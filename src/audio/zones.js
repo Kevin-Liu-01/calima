@@ -101,7 +101,9 @@ export class ZoneEmitters {
     if (have) {
       have.x = x; have.y = y; have.z = z;
       have.chain.setPosition(x, y, z);
-      if (opts.volume != null) have.loop.volume = opts.volume;
+      // the set's own level as well as the caller's, as when it was made (it was dropped on a refresh: a pump, a Brazier
+      // or the sluice fell from its level to 1 a quarter second after it started)
+      if (opts.volume != null) have.loop.volume = opts.volume * have.rowGain;
       return true;
     }
     const first = this.bank.first(setId);
@@ -127,7 +129,7 @@ export class ZoneEmitters {
     loop.start();
     loop.volume = (opts.volume ?? 0.4) * (first.row.gain ?? 1);
     chain.loop = loop;
-    this._live.set(id, { loop, chain, set: setId, x, y, z });
+    this._live.set(id, { loop, chain, set: setId, x, y, z, rowGain: first.row.gain ?? 1 });
     return true;
   }
 

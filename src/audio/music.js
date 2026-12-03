@@ -49,6 +49,7 @@
  */
 
 import { clockFor } from './clock.js';
+import { THEME_MIX, THEME_XFADE_BARS } from './m3/mix.js';
 
 export const BPM = 96;
 export const BEAT = 60 / BPM;   // 0.625 s
@@ -152,6 +153,15 @@ export class MusicDirector {
     this.loopEnd = PHRASE;
     this.missing = [];
 
+    /**
+     * The biome theme (Milestone 3, row AU2). 'pans' is the strings and whistle stems above; every other biome is ONE
+     * stem, `music/<biome>`, built when its loop has been fetched (src/audio/m3/director.js asks). It starts in step
+     * with the bars already running, so the same tension layer fits under all of them.
+     */
+    this._theme = 'pans';
+    this._themes = new Map();     // biome -> its stem entry
+    this.themeLog = [];
+
     this._level = 0;           // master fade (pause / title), real-time
     this._levelTarget = 1;
 
@@ -246,21 +256,10 @@ export class MusicDirector {
     const xfade = BAR * (opts.xfadeBars ?? XFADE_BARS[`${from}>${to}`] ?? 1);
     const at = this._nextBar();
     const mix = MIX[to];
-    const now = this._clock.now();
 
     for (const [key, s] of Object.entries(this._stems)) {
-      const g = s.gain.gain;
-      // Cancel whatever ramp is in flight WITHOUT jumping: cancelAndHold keeps
-      // the curve's current value. The fallback path re-anchors by hand.
-      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(now);
-      else { g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); }
-      const target = (mix[key] ?? 0) * s.rowGain;
-      s.from = g.value;
-      s.at = at;
-      s.xfade = xfade;
-      s.target = target;
-      g.setValueAtTime(g.value, at);         // hold flat until the downbeat
-      g.linearRampToValueAtTime(target, at + xfade);
+      // Cancel whatever ramp is in flight WITHOUT jumping, hold flat until the downbeat, then ramp (_ramp).
+      this._ramp(s, this._want(key, mix, to), at, xfade);
     }
 
     // Honest quantisation error: how far the scheduled start is from the grid.
@@ -272,6 +271,78 @@ export class MusicDirector {
     });
     if (this.transitions.length > 64) this.transitions.shift();
     return true;
+  }
+
+  /* ------------------------------- biome themes ------------------------- */
+
+  get theme() { return this._theme; }
+
+  /** Can this biome's theme play now? */
+  hasTheme(id) { return id === 'pans' || this._themes.has(id) || !!this.bank.peek(`music/${id}`); }
+
+  /** Cross over to a biome's theme, on the bar. False when it is already the theme or its loop has not landed. */
+  setTheme(id, { xfadeBars = THEME_XFADE_BARS } = {}) {
+    if (!this.available || id === this._theme || !this.hasTheme(id)) return false;
+    const at = this._nextBar();
+    if (id !== 'pans' && !this._themes.has(id)) this._buildTheme(id, at);
+    const from = this._theme;
+    this._theme = id;
+    const mix = MIX[this.nextState] || MIX.calm, state = MIX[this.nextState] ? this.nextState : 'calm';
+    const xf = BAR * xfadeBars;
+    for (const key of ['strings', 'whistle']) if (this._stems[key]) this._ramp(this._stems[key], this._want(key, mix, state), at, xf);
+    for (const [k, s] of this._themes) { this._ramp(s, this._want(`theme:${k}`, mix, state), at, xf); s.offAt = k === id ? Infinity : at + xf + 0.5; }
+    this.themeLog.push({ from, to: id, at: +at.toFixed(3), barError: +(Math.abs((at - this.origin) / BAR - Math.round((at - this.origin) / BAR)) * BAR).toFixed(6) });
+    if (this.themeLog.length > 32) this.themeLog.shift();
+    return true;
+  }
+
+  _buildTheme(id, at) {
+    const first = this.bank.peek(`music/${id}`);
+    const gain = this.ac.createGain();
+    gain.gain.value = 0;
+    gain.connect(this.out);
+    const node = this.ac.createBufferSource();
+    node.buffer = first.buffer;
+    node.loop = true;
+    node.loopStart = 0;
+    // two of the stems' phrases, so it never drifts against them
+    node.loopEnd = Math.min(this.loopEnd * 2, first.buffer.duration);
+    node.connect(gain);
+    node.start(at, Math.max(0, at - this.origin) % node.loopEnd);
+    const entry = { set: `music/${id}`, node, gain, target: 0, rowGain: first.row.gain ?? 1, from: 0, at: 0, xfade: 0, offAt: Infinity };
+    this._themes.set(id, entry);
+    this._stems[`theme:${id}`] = entry;
+    this._stemList.push(entry);
+    return entry;
+  }
+
+  /** What a stem should play at in a state: the Pans' two stems and the biome themes only while theirs is the theme. */
+  _want(key, mix, state) {
+    if (key === 'strings' || key === 'whistle') return this._theme === 'pans' ? (mix[key] ?? 0) * this._stems[key].rowGain : 0;
+    if (key.startsWith('theme:')) return this._theme === key.slice(6) ? THEME_MIX[state] * this._stems[key].rowGain : 0;
+    return (mix[key] ?? 0) * this._stems[key].rowGain;
+  }
+
+  /** Hold a stem where it is until `at` (a downbeat), then ramp it to `target` over `xfade` seconds. */
+  _ramp(s, target, at, xfade) {
+    const g = s.gain.gain, now = this._clock.now();
+    if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(now);
+    else { g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); }
+    s.from = g.value; s.at = at; s.xfade = xfade; s.target = target;
+    g.setValueAtTime(g.value, at);
+    g.linearRampToValueAtTime(target, at + xfade);
+  }
+
+  /** A theme that has faded out stops, so its 40 s buffer can leave memory. */
+  _reapThemes() {
+    const now = this._clock.now();
+    for (const [id, s] of this._themes) {
+      if (id === this._theme || now < s.offAt) continue;
+      try { s.node.stop(); s.node.disconnect(); s.gain.disconnect(); } catch { /* torn down */ }
+      this._themes.delete(id);
+      delete this._stems[`theme:${id}`];
+      const i = this._stemList.indexOf(s); if (i >= 0) this._stemList.splice(i, 1);
+    }
   }
 
   /** True only if every transition this session landed on the bar grid. */
@@ -330,6 +401,7 @@ export class MusicDirector {
       this._state = this._pending.to;
       this._pending = null;
     }
+    if (this._themes.size) this._reapThemes();
     // and when there is no render thread to execute the scheduled ramps, walk
     // the same curve by hand so the mix is still correct (see _driveGains)
     if (this._clock.stalled) this._driveGains();
@@ -391,6 +463,8 @@ export class MusicDirector {
     return {
       available: this.available,
       state: this._state,
+      theme: this._theme,
+      themes: this.themeLog.slice(-8),
       next: this.nextState,
       bpm: BPM, bar: BAR, phrase: PHRASE, loopEnd: +this.loopEnd.toFixed(3),
       clockBar: +this.clock.toFixed(3),
@@ -410,6 +484,7 @@ export class MusicDirector {
     }
     this._stems = {};
     this._stemList.length = 0;
+    this._themes.clear();
     this.available = false;
   }
 }

@@ -1,17 +1,17 @@
-# Audio bank — the slice (BUILD M1.6k) and the first hour (Milestone 2)
+# Audio bank — the slice (BUILD M1.6k), the first hour (Milestone 2) and hour two (Milestone 3)
 
 Every file in `public/audio/` is **synthesized by this repository's own code** and released under
 [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). No recording and no third-party audio is bundled.
 
 | field | value |
 |---|---|
-| files | 224 |
-| sets | 137 (122 counted cues: 77 the slice's, 45 the first hour's) |
-| total size | 5.02 MB (budget 8 MB in Milestone 1, 12 MB in Milestone 2) |
-| load | boot 3.56 MB (166 files, before control); late 1.46 MB (58 files, after New Game or Continue gives control) |
+| files | 342 |
+| sets | 243 (228 counted cues: 77 the slice's, 45 the first hour's, 106 hour two's) |
+| total size | 9.31 MB (budget 8 MB in Milestone 1, 12 MB in Milestone 2, 30 MB in all) |
+| load | boot 3.63 MB (177 files, before control); late 5.68 MB (165 files, after New Game or Continue gives control; 107 of them, 4.22 MB, only near their region) |
 | format | Ogg Opus, 48 kHz (48 kb/s mono point sources, 96 kb/s stereo beds and music) |
-| recipes | `src/audio/slice/recipes.js`, `src/audio/m2/recipes.js` (deterministic; seeds per set in `tools/gates/audio/build-bank.mjs`) |
-| cue list | `src/audio/slice/cues.js` with `src/audio/m2/cues.js` (bus, range, place, level) |
+| recipes | `src/audio/slice/recipes.js`, `src/audio/m2/recipes.js`, `src/audio/m3/{voices,recipes,score}.js` (deterministic; seeds per set in `tools/gates/audio/build-bank.mjs`) |
+| cue list | `src/audio/slice/cues.js` with `src/audio/m2/cues.js` and `src/audio/m3/cues.js` (bus, range, place, level) |
 | runtime index | `src/audio/manifest.js` (generated) |
 
 Brea's breath and effort set (`brea/`) is the existing synthesized set, kept until Milestone 3 regenerates it.
@@ -242,3 +242,121 @@ Brea's breath and effort set (`brea/`) is the existing synthesized set, kept unt
 | `alidade/hold.ogg` | `alidade/hold` | 1 | 3.00 s | 24.1 KB | brea | late (scar) |
 | `alidade/mark.ogg` | `alidade/mark` | 1 | 1.10 s | 13.7 KB | brea | late (scar) |
 | `alidade/true.ogg` | `alidade/true` | 1 | 2.80 s | 26.1 KB | brea | late (scar) |
+| `peg/notice.ogg` | `peg/notice` | 1 | 0.42 s | 5.5 KB | inst | late (region pans) |
+| `peg/alarm.ogg` | `peg/alarm` | 1 | 0.60 s | 3.7 KB | inst | late (region pans) |
+| `peg/ease.ogg` | `peg/ease` | 1 | 0.50 s | 6.2 KB | inst | late (region pans) |
+| `peg/windup.ogg` | `peg/windup` | 1 | 0.45 s | 2.9 KB | inst | boot |
+| `peg/hurt-1.ogg` | `peg/hurt` | 1 | 0.40 s | 4.6 KB | inst | late (region pans) |
+| `peg/hurt-2.ogg` | `peg/hurt` | 1 | 0.40 s | 4.7 KB | inst | late (region pans) |
+| `peg/down.ogg` | `peg/down` | 1 | 0.90 s | 10.9 KB | inst | late (region pans) |
+| `plumb/notice.ogg` | `plumb/notice` | 1 | 1.00 s | 7.0 KB | inst | late (region pans) |
+| `plumb/alarm.ogg` | `plumb/alarm` | 1 | 1.40 s | 14.6 KB | inst | late (region pans) |
+| `plumb/ease.ogg` | `plumb/ease` | 1 | 1.10 s | 8.0 KB | inst | late (region pans) |
+| `plumb/windup.ogg` | `plumb/windup` | 1 | 0.60 s | 4.0 KB | inst | boot |
+| `plumb/hurt-1.ogg` | `plumb/hurt` | 1 | 0.70 s | 4.3 KB | inst | late (region pans) |
+| `plumb/hurt-2.ogg` | `plumb/hurt` | 1 | 0.70 s | 4.7 KB | inst | late (region pans) |
+| `plumb/down.ogg` | `plumb/down` | 1 | 2.00 s | 13.1 KB | inst | late (region pans) |
+| `gauge/notice.ogg` | `gauge/notice` | 1 | 1.40 s | 13.7 KB | inst | late (region pans) |
+| `gauge/alarm.ogg` | `gauge/alarm` | 1 | 1.90 s | 14.0 KB | inst | late (region pans) |
+| `gauge/ease.ogg` | `gauge/ease` | 1 | 1.50 s | 12.6 KB | inst | late (region pans) |
+| `gauge/windup.ogg` | `gauge/windup` | 1 | 0.90 s | 7.2 KB | inst | boot |
+| `gauge/hurt-1.ogg` | `gauge/hurt` | 1 | 0.90 s | 6.6 KB | inst | late (region pans) |
+| `gauge/hurt-2.ogg` | `gauge/hurt` | 1 | 0.90 s | 6.1 KB | inst | late (region pans) |
+| `gauge/down.ogg` | `gauge/down` | 1 | 2.60 s | 15.5 KB | inst | late (region pans) |
+| `sonde/fans.ogg` | `sonde/fans` | 1 | 4.00 s | 26.0 KB | inst | late (region pans) |
+| `sonde/adrift.ogg` | `sonde/adrift` | 1 | 2.20 s | 14.2 KB | inst | late (region pans) |
+| `sonde/fans-foul.ogg` | `sonde/fans-foul` | 1 | 1.60 s | 9.5 KB | inst | late (region pans) |
+| `sonde/fall.ogg` | `sonde/fall` | 1 | 2.40 s | 16.0 KB | inst | late (region pans) |
+| `sonde/tether-snap.ogg` | `sonde/tether-snap` | 1 | 1.20 s | 7.0 KB | inst | late (region pans) |
+| `sonde/puncture.ogg` | `sonde/puncture` | 1 | 1.20 s | 7.0 KB | inst | late (region pans) |
+| `sonde/envelope-tear.ogg` | `sonde/envelope-tear` | 1 | 2.00 s | 11.1 KB | inst | late (region pans) |
+| `sonde/flare.ogg` | `sonde/flare` | 1 | 1.30 s | 8.1 KB | inst | late (region pans) |
+| `sonde/notice.ogg` | `sonde/notice` | 1 | 1.00 s | 7.5 KB | inst | late (region pans) |
+| `sonde/alarm.ogg` | `sonde/alarm` | 1 | 1.20 s | 9.7 KB | inst | late (region pans) |
+| `sonde/ease.ogg` | `sonde/ease` | 1 | 1.10 s | 7.9 KB | inst | late (region pans) |
+| `tiller/notice.ogg` | `tiller/notice` | 1 | 0.90 s | 6.0 KB | inst | late (region holds) |
+| `tiller/alarm.ogg` | `tiller/alarm` | 1 | 1.10 s | 9.9 KB | inst | late (region holds) |
+| `tiller/ease.ogg` | `tiller/ease` | 1 | 1.00 s | 7.3 KB | inst | late (region holds) |
+| `tiller/windup.ogg` | `tiller/windup` | 1 | 0.60 s | 4.5 KB | inst | boot |
+| `tiller/hurt-1.ogg` | `tiller/hurt` | 1 | 0.70 s | 4.4 KB | inst | late (region holds) |
+| `tiller/hurt-2.ogg` | `tiller/hurt` | 1 | 0.70 s | 5.4 KB | inst | late (region holds) |
+| `tiller/down.ogg` | `tiller/down` | 1 | 1.90 s | 14.1 KB | inst | late (region holds) |
+| `sickle/idle.ogg` | `sickle/idle` | 1 | 3.00 s | 19.9 KB | inst | late (region holds) |
+| `sickle/notice.ogg` | `sickle/notice` | 1 | 0.60 s | 3.9 KB | inst | late (region holds) |
+| `sickle/alarm.ogg` | `sickle/alarm` | 1 | 0.90 s | 6.9 KB | inst | late (region holds) |
+| `sickle/ease.ogg` | `sickle/ease` | 1 | 0.80 s | 6.2 KB | inst | late (region holds) |
+| `sickle/clearcut.ogg` | `sickle/clearcut` | 1 | 0.65 s | 4.2 KB | inst | boot |
+| `sickle/lunge.ogg` | `sickle/lunge` | 1 | 0.50 s | 3.4 KB | inst | boot |
+| `sickle/hurt-1.ogg` | `sickle/hurt` | 1 | 0.50 s | 6.0 KB | inst | late (region holds) |
+| `sickle/hurt-2.ogg` | `sickle/hurt` | 1 | 0.50 s | 5.2 KB | inst | late (region holds) |
+| `sickle/down.ogg` | `sickle/down` | 1 | 1.50 s | 9.6 KB | inst | late (region holds) |
+| `screed/notice.ogg` | `screed/notice` | 1 | 1.30 s | 8.5 KB | inst | late (region holds) |
+| `screed/alarm.ogg` | `screed/alarm` | 1 | 1.80 s | 15.2 KB | inst | late (region holds) |
+| `screed/ease.ogg` | `screed/ease` | 1 | 1.60 s | 10.5 KB | inst | late (region holds) |
+| `screed/windup.ogg` | `screed/windup` | 1 | 0.90 s | 8.2 KB | inst | boot |
+| `screed/hurt-1.ogg` | `screed/hurt` | 1 | 1.00 s | 7.9 KB | inst | late (region holds) |
+| `screed/hurt-2.ogg` | `screed/hurt` | 1 | 1.00 s | 7.8 KB | inst | late (region holds) |
+| `screed/down.ogg` | `screed/down` | 1 | 2.80 s | 21.6 KB | inst | late (region holds) |
+| `kiln/idle.ogg` | `kiln/idle` | 1 | 5.00 s | 28.1 KB | inst | late (region malpais) |
+| `kiln/plugged.ogg` | `kiln/plugged` | 1 | 5.00 s | 28.0 KB | inst | late (region malpais) |
+| `kiln/couple.ogg` | `kiln/couple` | 1 | 1.80 s | 12.1 KB | inst | late (region malpais) |
+| `kiln/hose-lock.ogg` | `kiln/hose-lock` | 1 | 1.00 s | 6.9 KB | inst | late (region malpais) |
+| `kiln/hose-free.ogg` | `kiln/hose-free` | 1 | 1.20 s | 7.4 KB | inst | late (region malpais) |
+| `kiln/uncouple.ogg` | `kiln/uncouple` | 1 | 1.60 s | 9.8 KB | inst | late (region malpais) |
+| `kiln/wake.ogg` | `kiln/wake` | 1 | 2.20 s | 14.4 KB | inst | late (region malpais) |
+| `kiln/wake-held.ogg` | `kiln/wake-held` | 1 | 1.40 s | 8.4 KB | inst | late (region malpais) |
+| `kiln/door-spring.ogg` | `kiln/door-spring` | 1 | 1.40 s | 9.6 KB | inst | late (region malpais) |
+| `kiln/door-shut.ogg` | `kiln/door-shut` | 1 | 1.10 s | 6.2 KB | inst | late (region malpais) |
+| `kiln/mortar.ogg` | `kiln/mortar` | 1 | 1.30 s | 6.4 KB | inst | boot |
+| `kiln/mortar-hold.ogg` | `kiln/mortar-hold` | 1 | 0.90 s | 8.2 KB | inst | late (region malpais) |
+| `kiln/whistle.ogg` | `kiln/whistle` | 1 | 1.80 s | 13.0 KB | inst | boot |
+| `kiln/notice.ogg` | `kiln/notice` | 1 | 1.20 s | 7.4 KB | inst | late (region malpais) |
+| `kiln/alarm.ogg` | `kiln/alarm` | 1 | 1.80 s | 13.8 KB | inst | late (region malpais) |
+| `kiln/ease.ogg` | `kiln/ease` | 1 | 1.50 s | 9.2 KB | inst | late (region malpais) |
+| `kiln/hurt-1.ogg` | `kiln/hurt` | 1 | 1.00 s | 7.6 KB | inst | late (region malpais) |
+| `kiln/hurt-2.ogg` | `kiln/hurt` | 1 | 1.00 s | 7.3 KB | inst | late (region malpais) |
+| `kiln/down.ogg` | `kiln/down` | 1 | 2.80 s | 18.1 KB | inst | late (region malpais) |
+| `spindle/ring-spin.ogg` | `spindle/ring-spin` | 1 | 4.00 s | 34.7 KB | inst | late (region malpais) |
+| `spindle/ring-drag.ogg` | `spindle/ring-drag` | 1 | 1.50 s | 14.9 KB | inst | late (region malpais) |
+| `spindle/ring-stop.ogg` | `spindle/ring-stop` | 1 | 1.60 s | 11.3 KB | inst | late (region malpais) |
+| `spindle/thrust-windup.ogg` | `spindle/thrust-windup` | 1 | 0.70 s | 4.6 KB | inst | boot |
+| `spindle/thrust.ogg` | `spindle/thrust` | 1 | 0.60 s | 3.8 KB | inst | late (region malpais) |
+| `spindle/thrust-recover.ogg` | `spindle/thrust-recover` | 1 | 0.80 s | 6.9 KB | inst | late (region malpais) |
+| `spindle/deflect-1.ogg` | `spindle/deflect` | 1 | 0.60 s | 6.3 KB | inst | late (region malpais) |
+| `spindle/deflect-2.ogg` | `spindle/deflect` | 1 | 0.60 s | 6.3 KB | inst | late (region malpais) |
+| `spindle/deflect-3.ogg` | `spindle/deflect` | 1 | 0.60 s | 6.2 KB | inst | late (region malpais) |
+| `spindle/bearing.ogg` | `spindle/bearing` | 1 | 1.00 s | 8.2 KB | inst | late (region malpais) |
+| `spindle/notice.ogg` | `spindle/notice` | 1 | 0.90 s | 8.2 KB | inst | late (region malpais) |
+| `spindle/alarm.ogg` | `spindle/alarm` | 1 | 1.20 s | 9.1 KB | inst | late (region malpais) |
+| `spindle/ease.ogg` | `spindle/ease` | 1 | 1.10 s | 7.8 KB | inst | late (region malpais) |
+| `spindle/hurt-1.ogg` | `spindle/hurt` | 1 | 0.70 s | 4.3 KB | inst | late (region malpais) |
+| `spindle/hurt-2.ogg` | `spindle/hurt` | 1 | 0.70 s | 4.3 KB | inst | late (region malpais) |
+| `spindle/down.ogg` | `spindle/down` | 1 | 2.20 s | 15.4 KB | inst | late (region malpais) |
+| `davit/idle.ogg` | `davit/idle` | 1 | 4.00 s | 23.9 KB | inst | late (region malpais) |
+| `davit/winch.ogg` | `davit/winch` | 1 | 4.00 s | 30.6 KB | inst | late (region malpais) |
+| `davit/crane-swing.ogg` | `davit/crane-swing` | 1 | 1.40 s | 10.1 KB | inst | late (region malpais) |
+| `davit/reseat.ogg` | `davit/reseat` | 1 | 0.90 s | 9.0 KB | inst | late (region malpais) |
+| `davit/plate-off.ogg` | `davit/plate-off` | 1 | 0.90 s | 8.9 KB | inst | late (region malpais) |
+| `davit/winch-break.ogg` | `davit/winch-break` | 1 | 1.60 s | 13.4 KB | inst | late (region malpais) |
+| `davit/windup.ogg` | `davit/windup` | 1 | 0.60 s | 5.1 KB | inst | boot |
+| `davit/notice.ogg` | `davit/notice` | 1 | 0.80 s | 7.2 KB | inst | late (region malpais) |
+| `davit/alarm.ogg` | `davit/alarm` | 1 | 1.20 s | 12.0 KB | inst | late (region malpais) |
+| `davit/ease.ogg` | `davit/ease` | 1 | 0.90 s | 7.9 KB | inst | late (region malpais) |
+| `davit/hurt-1.ogg` | `davit/hurt` | 1 | 0.70 s | 4.5 KB | inst | late (region malpais) |
+| `davit/hurt-2.ogg` | `davit/hurt` | 1 | 0.70 s | 5.6 KB | inst | late (region malpais) |
+| `davit/down.ogg` | `davit/down` | 1 | 2.00 s | 15.6 KB | inst | late (region malpais) |
+| `kite/open.ogg` | `kite/open` | 1 | 1.10 s | 6.9 KB | brea | late (region pans) |
+| `kite/fold.ogg` | `kite/fold` | 1 | 0.90 s | 5.1 KB | brea | late (region pans) |
+| `kite/land.ogg` | `kite/land` | 1 | 0.90 s | 5.2 KB | brea | late (region pans) |
+| `kite/luff.ogg` | `kite/luff` | 1 | 4.00 s | 22.2 KB | brea | late (region pans) |
+| `kite/air.ogg` | `kite/air` | 1 | 6.00 s | 33.9 KB | brea | late (region pans) |
+| `line/cloth.ogg` | `line/cloth` | 1 | 4.00 s | 23.2 KB | ambience | late (region pans) |
+| `yards/well.ogg` | `yards/well` | 1 | 5.00 s | 28.1 KB | sfx | late (region malpais) |
+| `yards/quench.ogg` | `yards/quench` | 1 | 3.40 s | 18.8 KB | sfx | late (region malpais) |
+| `kiln/shell-1.ogg` | `kiln/shell` | 1 | 1.90 s | 9.5 KB | sfx | late (region malpais) |
+| `kiln/shell-2.ogg` | `kiln/shell` | 1 | 1.90 s | 9.3 KB | sfx | late (region malpais) |
+| `music/holds.ogg` | `music/holds` | 2 | 40.00 s | 642.6 KB | music | late (region holds) |
+| `music/malpais.ogg` | `music/malpais` | 2 | 40.00 s | 608.4 KB | music | late (region malpais) |
+| `music/cloudline.ogg` | `music/cloudline` | 2 | 40.00 s | 650.0 KB | music | late (region cloudline) |
+| `music/flank.ogg` | `music/flank` | 2 | 40.00 s | 655.7 KB | music | late (region flank) |
+| `music/caldera.ogg` | `music/caldera` | 2 | 40.00 s | 649.4 KB | music | late (region caldera) |

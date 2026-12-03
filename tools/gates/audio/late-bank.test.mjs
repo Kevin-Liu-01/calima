@@ -2,7 +2,8 @@
  * The first-load cap's audio half (node --test; Tier 0 runs every *.test.mjs). No browser:
  *
  *   late-split        the manifest's load phases: every first-hour row (src/audio/m2/cues.js) is late except the Kit
- *                     Rack's UI clicks and the tells; every slice row is boot; DEFERRED_FILES is exactly the late rows' files, each on
+ *                     Rack's UI clicks and the tells; hour two's the same (src/audio/m3/cues.js: its tells boot, the rest
+ *                     late and in a region's pack); every slice row is boot; DEFERRED_FILES is exactly the late rows' files, each on
  *                     disk; BOOT_BYTES + LATE_BYTES = BANK_BYTES
  *   late-tells        every tell is boot: each row marked `tell`, every set the attack table plays on a wind-up
  *                     (../../../src/audio/slice/director.js ATTACK_CUES) and the Screed's charge (a Continue at 'seal-1'
@@ -25,6 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MANIFEST, DEFERRED_FILES, LATE_SETS, BOOT_BYTES, LATE_BYTES, BANK_BYTES } from '../../../src/audio/manifest.js';
 import { M2_CUES } from '../../../src/audio/m2/cues.js';
+import { M3_CUES } from '../../../src/audio/m3/cues.js';
 import { ATTACK_CUES } from '../../../src/audio/slice/director.js';
 import { SampleBank, lateRank } from '../../../src/audio/bank.js';
 import { deferredFiles, loadBudgets } from '../../tier0/budgets.mjs';
@@ -33,12 +35,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 
 test('late-split: the first hour\'s rows load after control, the Kit Rack\'s and the slice\'s before', () => {
   const m2 = new Set(M2_CUES.map((c) => c.set));
+  const m3 = new Map(M3_CUES.map((c) => [c.set, c]));
   const wrong = [];
   for (const r of MANIFEST) {
-    const want = m2.has(r.set) && !r.set.startsWith('rack/') && !M2_CUES.find((c) => c.set === r.set).tell ? 'late' : 'boot';
+    const want = m3.has(r.set) ? (m3.get(r.set).tell ? 'boot' : 'late') : m2.has(r.set) && !r.set.startsWith('rack/') && !M2_CUES.find((c) => c.set === r.set).tell ? 'late' : 'boot';
     const got = r.load === 'late' ? 'late' : 'boot';
     if (want !== got) wrong.push(`${r.id}: ${got}, want ${want}`);
-    if (got === 'late') assert.ok(['holds', 'ninewalls', 'scar', 'malpais'].includes(r.place), `${r.id}: a late row names its place (${r.place})`);
+    if (got === 'late') assert.ok(['holds', 'ninewalls', 'scar', 'malpais', ...(m3.has(r.set) ? ['pans'] : [])].includes(r.place), `${r.id}: a late row names its place (${r.place})`);
+    if (got === 'late' && m3.has(r.set)) assert.ok(r.region, `${r.id}: an hour-two row names its region's pack`);
   }
   assert.deepEqual(wrong, []);
   const late = MANIFEST.filter((r) => r.load === 'late');

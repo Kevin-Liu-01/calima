@@ -4,7 +4,7 @@
  *   cues-30          30 or more distinct counted cues, each with its files on disk and a CC0 row in the manifest
  *   six-buses        the mix graph has the six buses (ambience, world SFX, Instruments, Brea, UI, music) and each
  *                    reaches the output; the UI bypasses the world low-pass; every cue names one of the six
- *   size-8mb         public/audio/ <= 8 MB
+ *   size-8mb         the slice's own files <= 8 MB (until Milestone 3: all of public/audio/; now 30 MB in all, the M3 row)
  *   no-r4-names      every folder under public/audio/ is on the slice's allowlist (cues.js FOLDERS) and every file is
  *                    a manifest row (no stray, no Round-4 set left on disk)
  *   chirp-20-of-20   20 lamp-state changes (four Instruments at 10-40 m, each calm -> wary -> hostile -> wary -> calm ->
@@ -81,8 +81,9 @@ test('six-buses: ambience, world SFX, Instruments, Brea, UI and music each reach
   assert.deepEqual(BUSES.filter((b) => !used.has(b)), [], 'every bus carries a cue');
 });
 
-test('size-8mb: public/audio is 8 MB or less', () => {
-  const { files } = walk(AUDIO);
+test('size-8mb: the slice\'s files are 8 MB or less', () => {
+  const later = new Set(CUES.filter((c) => c.m2 || c.m3).flatMap(filesOf));
+  const files = walk(AUDIO).files.filter((f) => !later.has(f));
   const bytes = files.reduce((a, f) => a + statSync(path.join(AUDIO, f)).size, 0);
   assert.ok(bytes <= 8 * 1048576, `public/audio: ${(bytes / 1048576).toFixed(3)} MB`);
 });

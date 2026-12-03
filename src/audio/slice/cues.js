@@ -19,11 +19,12 @@
  * row tools/gates/audio/slice-audio.test.mjs holds the disk to).
  */
 import { M2_CUES, M2_FOLDERS, M2_TECH_RANGES } from '../m2/cues.js';
+import { M3_CUES, M3_FOLDERS } from '../m3/cues.js';
 
 export const BUSES = ['ambience', 'sfx', 'inst', 'brea', 'ui', 'music'];
 
 /** Every folder public/audio/ may contain (the allowlist the disk is held to). */
-export const FOLDERS = ['amb', 'foot', 'cloth', 'gear', 'make', 'bow', 'lance', 'alidade', 'lamp', 'plumb', 'peg', 'gauge', 'inst', 'mstep', 'saltrow', 'brazier', 'ui', 'music', 'brea', ...M2_FOLDERS];
+export const FOLDERS = ['amb', 'foot', 'cloth', 'gear', 'make', 'bow', 'lance', 'alidade', 'lamp', 'plumb', 'peg', 'gauge', 'inst', 'mstep', 'saltrow', 'brazier', 'ui', 'music', 'brea', ...M2_FOLDERS, ...M3_FOLDERS];
 
 const P = (o) => Object.assign({ n: 1, ch: 1, loop: false, peak: -1, gain: 1, place: 'pans', counted: true }, o);
 
@@ -148,6 +149,8 @@ export const CUES = [
   })),
   /* Milestone 2: the rest of the first hour (../m2/cues.js; each row `m2: true`) */
   ...M2_CUES,
+  /* Milestone 3: the ten kinds' voices, the kite, the line-posts, the Kiln Yards, the score (../m3/cues.js; `m3: true`) */
+  ...M3_CUES,
 ];
 
 for (const c of CUES) c.rangeFrom = rangeFromOf(c);
@@ -157,9 +160,11 @@ export const CUE_BY_SET = new Map(CUES.map((c) => [c.set, c]));
 /** The distinct cues counted (the slice's and the first hour's). */
 export const COUNTED = CUES.filter((c) => c.counted);
 /** The slice's own counted cues (M1.6k: "30 or more"; the slice walk's audibility rows). */
-export const SLICE_COUNTED = COUNTED.filter((c) => !c.m2);
+export const SLICE_COUNTED = COUNTED.filter((c) => !c.m2 && !c.m3);
 /** The first hour's new counted cues (Milestone 2: "30 or more new cues"). */
 export const M2_COUNTED = COUNTED.filter((c) => c.m2);
+/** Hour two's counted cues (Milestone 3). */
+export const M3_COUNTED = COUNTED.filter((c) => c.m3);
 
 /** Files a row ships (`<set>.ogg`, or `<set>-<k>.ogg` for k = 1..n). */
 export function filesOf(c) {

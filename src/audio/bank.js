@@ -17,6 +17,9 @@
  * TWO PHASES (the first-load cap: the bytes fetched before she is under control). `load()` fetches the boot rows (every
  * manifest row without `load: 'late'`: the slice's bank, the music, the UI); `loadLate()` fetches the late rows (the
  * first hour's Milestone 2 bank) after New Game or Continue gives control, the rows of the place she is nearest first.
+ * REGION PACKS (Milestone 3). A late row that names a `region` (hour two's voices, cloth and music) is not part of
+ * `loadLate()`: `loadRegion(id)` fetches that region's rows the first time she comes near it, and `dropRegion(id)` lets
+ * the long music loops go again when she has left (the short cues stay). ./m3/director.js decides when.
  * The manifest's `load` field is the one list: the shipped ledger (tools/tier0/budgets.mjs) reads the same rows.
  * Every ask for a late set is logged (`lateAudit()`): when it was first asked for, when it was decoded, and whether the
  * ask came before the decode (a miss).
@@ -28,6 +31,8 @@ import { MANIFEST, SETS, AUDIO_BASE } from './manifest.js';
 export const ALLOWED_LICENSES = ['CC0-1.0', 'CC-PD', 'Unlicense', 'PD'];
 
 const isLate = (e) => e.load === 'late';
+/** A late row fetched by region, not by the late phase. */
+const inPack = (e) => isLate(e) && !!e.region;
 
 /**
  * The late phase's order (lower first), GameAudio's rank: the rows of a machine kind standing near her (`near`: kinds, the
@@ -66,11 +71,15 @@ export class SampleBank {
     this.lateSets = new Set(manifest.filter(isLate).map((e) => e.set));
     /** @type {Promise<SampleBank>|null} */
     this.lateReady = null;
-    this.late = { state: 'waiting', rows: manifest.filter(isLate).length, decoded: 0, bytes: 0, controlAt: null, startedAt: null, doneAt: null };
+    this.late = { state: 'waiting', rows: manifest.filter((e) => isLate(e) && !inPack(e)).length, decoded: 0, bytes: 0, controlAt: null, startedAt: null, doneAt: null };
     /** @type {Map<string, number>} late set -> performance.now() its first variant was decoded */
     this._decodedAt = new Map();
     /** @type {Map<string, {set:string, at:number, missed:boolean, n:number, misses:number}>} late set -> its first ask */
     this._asks = new Map();
+
+    /** The region packs: region -> { state, rows, decoded, bytes, at, doneAt, promise }. */
+    this.packs = new Map();
+    for (const e of manifest) if (inPack(e)) { const k = this.packs.get(e.region) || { state: 'waiting', rows: 0, decoded: 0, bytes: 0, at: null, doneAt: null, promise: null }; k.rows++; this.packs.set(e.region, k); }
 
     // round-robin cursors per set, so two consecutive footsteps never repeat
     this._cursor = new Map();
@@ -154,7 +163,7 @@ export class SampleBank {
     L.state = 'loading';
     L.startedAt = performance.now();
     if (controlAt != null) L.controlAt = controlAt;
-    const left = this._licensed(this.manifest.filter(isLate));
+    const left = this._licensed(this.manifest.filter((e) => isLate(e) && !inPack(e)));
     const next = () => {
       if (!left.length) return null;
       let k = 0;
@@ -178,6 +187,41 @@ export class SampleBank {
       return this;
     });
     return this.lateReady;
+  }
+
+  /**
+   * Fetch + decode one region's pack (once; again after a drop, only what was dropped). Its short cues come before its
+   * music. Resolves when every row has landed or failed.
+   */
+  loadRegion(ac, region, { concurrency = 3, timeoutMs = 20000 } = {}) {
+    const K = this.packs.get(region);
+    if (!K) return Promise.resolve(this);
+    if (K.state === 'loading' || K.state === 'done') return K.promise;
+    K.state = 'loading';
+    K.at = performance.now();
+    const left = this._licensed(this.manifest.filter((e) => inPack(e) && e.region === region && !this._buffers.has(e.id)))
+      .sort((a, b) => (a.music ? 1 : 0) - (b.music ? 1 : 0));
+    const onRow = (row, bytes) => { K.decoded++; K.bytes += bytes; if (!this._decodedAt.has(row.set)) this._decodedAt.set(row.set, performance.now()); };
+    K.promise = this._fetch(ac, left.length, () => left.shift() || null, { concurrency, timeoutMs, onRow })
+      .then(() => { K.state = 'done'; K.doneAt = performance.now(); return this; });
+    return K.promise;
+  }
+
+  /** She has left a region: its music (40 s of stereo, 15 MB decoded) goes; its short cues stay. Returns rows dropped. */
+  dropRegion(region) {
+    const K = this.packs.get(region);
+    if (!K || K.state !== 'done') return 0;
+    let n = 0;
+    for (const e of this.manifest) if (inPack(e) && e.region === region && e.music && this._buffers.delete(e.id)) { n++; this._decodedAt.delete(e.set); }
+    if (n) K.state = 'dropped';
+    return n;
+  }
+
+  /** The packs as the rows read them. */
+  packAudit() {
+    const out = {};
+    for (const [id, k] of this.packs) out[id] = { state: k.state, rows: k.rows, decoded: k.decoded, megabytes: +(k.bytes / 1048576).toFixed(3), ms: k.doneAt ? Math.round(k.doneAt - k.at) : null };
+    return out;
   }
 
   /**

@@ -2,7 +2,7 @@
  * Milestone 2 audio rows that need no browser (node --test; Tier 0 runs every *.test.mjs). The first hour's sound:
  *
  *   m2-cues-30        30 or more NEW counted cues (src/audio/m2/cues.js), each with its files on disk and a CC0 row in the
- *                     manifest; their folders on the allowlist; public/audio <= 12 MB
+ *                     manifest; their folders on the allowlist; the slice's and the first hour's files <= 12 MB
  *   m2-zones          the zones on the regions seam: a walk from Saltrow up the road into Ninewalls, out along the Scar
  *                     to Benchmark 1 and on to the Malpais edge, with the real region map and tracker (src/core/regions.js)
  *                     driving the real director (src/audio/m2/director.js) through its events: at every `leave` the left
@@ -77,7 +77,8 @@ test('m2-cues-30: 30 or more new counted cues on disk with CC0 rows; public/audi
   assert.deepEqual(missing, []);
   const sets = new Set(CUES.map((c) => c.set));
   assert.equal(sets.size, CUES.length, 'a set listed twice');
-  const bytes = walkFiles(AUDIO).reduce((a, f) => a + statSync(f).size, 0);
+  const hour2 = new Set(CUES.filter((c) => c.m3).flatMap(filesOf).map((f) => path.join(AUDIO, f)));
+  const bytes = walkFiles(AUDIO).filter((f) => !hour2.has(f)).reduce((a, f) => a + statSync(f).size, 0);
   console.log(`# m2-cues-30: ${M2_COUNTED.length} new counted cues (${M2_CUES.reduce((a, c) => a + c.n, 0)} files); public/audio ${(bytes / 1048576).toFixed(3)} MB`);
   assert.ok(bytes <= 12 * 1048576, `public/audio: ${(bytes / 1048576).toFixed(3)} MB`);
 });

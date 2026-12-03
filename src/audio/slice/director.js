@@ -50,20 +50,29 @@ export const KIND_CUES = Object.freeze({
   // (mstep/heavy: the third class A76-footfalls hears) with its hull's clank as a layer over it
   tiller: { step: 'tiller/step', idle: 'tiller/idle', weak: 'bow/hit-weak' },
   screed: { step: null, layer: 'screed/step', idle: 'screed/idle', weak: 'bow/hit-weak' },
+  // Milestone 3 (src/audio/m3): the Sickle's hub, and hour two's four. `own`: their beds follow their rules' states
+  // (a stopped ring is silent), so ../m3/director.js runs them, and not the servo-loop slot
+  sickle: { step: null, idle: 'sickle/idle', weak: 'bow/hit-weak' },
+  kiln: { step: 'mstep/heavy', idle: 'kiln/idle', own: true, weak: 'bow/hit-weak' },
+  spindle: { step: 'mstep/medium', idle: 'spindle/ring-spin', own: true, weak: 'bow/hit-weak' },
+  davit: { step: 'mstep/medium', idle: 'davit/idle', own: true, weak: 'bow/hit-weak' },
+  sonde: { step: null, idle: 'sonde/fans', own: true, weak: 'bow/hit-weak' },
 });
 /** attack id -> [phase, set] or a list of them */
 export const ATTACK_CUES = Object.freeze({
-  mallet: ['strike', 'peg/mallet'],
-  'peg-shot': ['strike', 'peg/shot'],
+  // Milestone 3: each kind's own wind-up voice (a tell), where the first two milestones had none or the shared one
+  mallet: [['windup', 'peg/windup'], ['strike', 'peg/mallet']],
+  'peg-shot': [['windup', 'peg/windup'], ['strike', 'peg/shot']],
   'swarm-rush': ['windup', 'peg/rush'],
   pendulum: ['windup', 'plumb/bob'],
   'bob-drop': ['windup', 'plumb/bob'],
+  sightline: ['windup', 'plumb/windup'],
   // the Tiller (M2): the trample's tell on its wind-up (heard 1 s or more before contact, src/audio/m2/mix.js TRAMPLE);
   // its close blows keep the generic wind-up and strike
   'herd-trample': [['windup', 'tiller/trample'], ['strike', 'inst/strike']],
-  'hopper-burst': [['windup', 'inst/windup'], ['strike', 'inst/strike']],
-  'auger-jab': [['windup', 'inst/windup'], ['strike', 'inst/strike']],
-  'drum-shove': [['windup', 'inst/windup'], ['strike', 'inst/strike']],
+  'hopper-burst': [['windup', 'tiller/windup'], ['strike', 'inst/strike']],
+  'auger-jab': [['windup', 'tiller/windup'], ['strike', 'inst/strike']],
+  'drum-shove': [['windup', 'tiller/windup'], ['strike', 'inst/strike']],
 });
 
 const PRI = { amb: 1, work: 3, chirp: 7, inst: 6, big: 8 };
@@ -151,7 +160,7 @@ export class SliceAudio {
     if (cue) {
       const list = Array.isArray(cue[0]) ? cue : [cue];
       for (let i = 0; i < list.length; i++) if (list[i][0] === e.phase) this.at(list[i][1], m.position, 'inst', 1, PRI.big, 1);
-    }
+    } else if (e.phase === 'windup' && this.game.bank?.has(`${kind}/windup`)) this.at(`${kind}/windup`, m.position, 'inst', 1, PRI.big, 1);
     return true;     // a kind of the slice: never the generic voice
   }
 
@@ -159,6 +168,8 @@ export class SliceAudio {
   stepSet(m) { return KIND_CUES[m?.kind]?.step || null; }
   /** A layer played over a kind's footfall (the Screed's hull), or null. */
   stepLayer(m) { return KIND_CUES[m?.kind]?.layer || null; }
+  /** Does hour two's director run this kind's bed (src/audio/m3/director.js)? */
+  ownsBed(m) { return !!KIND_CUES[m?.kind]?.own; }
   /** The idle bed for a slice kind. */
   idleSet(m) { return KIND_CUES[m?.kind]?.idle || null; }
   /** An arrow in a weak point. */
@@ -216,7 +227,8 @@ export class SliceAudio {
     let hostile = false;
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
-      const s = lampStateFor(m);
+      // hour two's four are docile machines whose lamp is their brain's (`kindLamp`)
+      const s = m.kindLamp ?? lampStateFor(m);
       const was = this._lamp.get(m);
       if (was === undefined) { this._lamp.set(m, s); continue; }       // first sight: its state, no chirp
       const dx = m.position.x - (p ? p.position.x : L.x), dz = m.position.z - (p ? p.position.z : L.z);
