@@ -136,10 +136,10 @@ export const STOW_LANCE_R = 0.045;
  *  0.044 m off its root, bar 0.05). Round 4 bounds the LIFT instead (PANEL_SOFT), so the lee is the brief's 0.17 again. */
 export const PANEL_LEE = { moving: 0.17, panelL: 0.10, panelR: 0.17, panelB: 0.17 };
 /** (the flap, round 4) THE MOST THE WIND CAN HOLD A PANEL OUT: the air's mean acceleration on a column bends off toward this
- *  (m/s2, aero.js), so it leans at most about atan(soft / g) off plumb standing at 5.5 m/s: 23 deg front-left, 21-22 the others.
+ *  (m/s2, aero.js), so it leans at most about atan(soft / g) off plumb standing at 5.5 m/s: 23 deg front-left, 20-21 the others.
  *  The trade wind (5.5 m/s) at face-on drag is 20 m/s2, 64 deg: a panel twisted face-on to it stood 40-55 deg out for as long
  *  as the wind held. It grows with her own speed (solver.js ASOFT_V), so a run's air presses them as it did. */
-export const PANEL_SOFT = { panelL: 4.2, panelR: 4, panelB: 3.8 };
+export const PANEL_SOFT = { panelL: 4.1, panelR: 3.5, panelB: 3.7 };
 /** (the flap, round 4) the stuck panel's numbers (BreaCloth._unhang): seconds, m/s, degrees */
 export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 22, degStill: 14, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(18 * Math.PI / 180), cosDoneStill: Math.cos(10 * Math.PI / 180) };
 /** a stuck panel's drop ended: its own colliders back, its clocks at 0 */

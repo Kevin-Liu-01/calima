@@ -17,7 +17,7 @@ export const SHELTER = 0.3;
 export const TURB = 0.15;
 /** (the flap, round 4) the standing panel's limit: its turbulence's share of TURB, and how its limit follows the gust;
  *  SOFT_HEM: its hem takes 1 + this of the limited air, its top row 1 - this (it curls along its length, never a board) */
-export const SOFT_TURB = 2.2, SOFT_HEM = 0.8, GUST = { v: 5.5, min: 0.6, max: 1.6 };
+export const SOFT_TURB = 2.5, SOFT_HEM = 0.6, GUST = { v: 5.5, min: 0.6, max: 1.6 };
 
 /**
  * Accumulate the aero force (N) on every free particle of piece P into P.f (Float64Array 3n, overwritten).
