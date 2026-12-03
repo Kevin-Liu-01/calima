@@ -29,9 +29,9 @@ export const STEAM_LOOK = Object.freeze({
    * heart is; life (s) from the mouth to the end; grow how many times its first half-width it swells to; the reach (m) the
    * wind carries its end: base + per m/s of wind, at most max
    */
-  hornito: Object.freeze({ opacity: 0.62, solid: 0.35, shade: 0.4, life: 9, grow: 2.6, reach: Object.freeze([0.8, 1.6, 9]) }),
+  hornito: Object.freeze({ opacity: 0.62, solid: 0.35, shade: 0.4, life: 9, grow: 2.6, reach: Object.freeze([0.8, 1.1, 6]) }),
   vent: Object.freeze({ opacity: 0.5, solid: 0.15, shade: 0.25, life: 7, grow: 2.0, reach: Object.freeze([0.5, 1.2, 7]) }),
-  stack: Object.freeze({ opacity: 0.95, solid: 1, shade: 0.75, life: 11, grow: 2.2, reach: Object.freeze([9, 4.5, 30]) }),
+  stack: Object.freeze({ opacity: 0.95, solid: 1, shade: 0.5, life: 11, grow: 2.2, reach: Object.freeze([9, 4.5, 30]) }),
   /** strip segments along a plume */
   segs: 18,
 });

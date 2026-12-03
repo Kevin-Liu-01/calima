@@ -151,9 +151,9 @@ export function tubeBoxes(ground = null) {
 export const VENTS = Object.freeze([
   [262, -168, 0.9], [244, -186, 1.1], [257, -207, 0.8], [233, -168, 0.7], [276, -152, 0.8],
 ].map(([e, n, k], i) => rec(`vent-${i + 1}`, e, n, { k })));
-// (M3 wave 4) a stack's plume rises 6-8 m and is carried downwind (malpais-steam.js): F57's lens holds it whole, bent left
+// (M3 wave 4) a stack's plume rises 3.5-6 m and is carried downwind (malpais-steam.js): F57's lens holds it whole, bent left
 // over the sky and over tower-b. At 4c14e00 the plumes rose 9-10 m straight up, out of the frame's top edge
-const STEAM_STACKS = Object.freeze({ 'stack-4': Object.freeze({ h: 6, mouth: 0.99 }), 'stack-20': Object.freeze({ h: 8, mouth: 0.93 }) });
+const STEAM_STACKS = Object.freeze({ 'stack-4': Object.freeze({ h: 6, mouth: 0.99 }), 'stack-20': Object.freeze({ h: 3.5, mouth: 0.93 }) });
 export const STEAM = Object.freeze([
   ...HORNITOS.filter((h) => h.steam).map((h) => Object.freeze({ id: `steam-${h.id}`, kind: 'hornito', x: h.x, z: h.z, base: h.h * 0.97, h: +Math.min(11, 16.5 - h.h).toFixed(2), r: +(h.r * 0.32).toFixed(2) })),
   ...VENTS.map((v) => Object.freeze({ id: `steam-${v.id}`, kind: 'vent', x: v.x, z: v.z, base: 0, h: +(8 * v.k).toFixed(2), r: 0.45 })),

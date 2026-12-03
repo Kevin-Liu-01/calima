@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "about": "The Survey Kite's read-out, in flight only (BIBLE 18): WIND 045 · 5 m/s · LIFT +0.8.",
+  "readout": {
+    "wind": "WIND",
+    "speed": "m/s",
+    "lift": "LIFT"
+  }
+}

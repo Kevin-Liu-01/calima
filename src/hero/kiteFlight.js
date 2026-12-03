@@ -39,6 +39,7 @@ import { TRIG } from '../world/island/sites.js';
 import { buildSurveyKite, placeKite } from '../entities/anim/kite/surveyKite.js';
 import { kiteClipPose, createKitePose } from '../entities/anim/kite/kiteClips.js';
 import { installGlassLine } from '../game/hour2/glass-line.js';
+import { KiteRead } from '../ui/kiteread.js';
 
 const WATER_LEVEL = Math.max(SEA_LEVEL, GLASS_LEVEL);
 /** m: an open within this of a trig pillar's centre is "from" it (the quest's 'launch' beat: T1's top) */
@@ -188,6 +189,9 @@ export function installKiteFlight(player) {
       const K = this._kite(), an = player.animator, root = an.space?.root || player.model;
       K.group.visible = true;
       const flying = an._kiteFl && an._kiteFl.state !== 'none';
+      // the read-out (src/ui/kiteread.js): made on the first flight, shown in the glide and the landing only
+      if (flying && !this.read && typeof document !== 'undefined') this.read = new KiteRead();
+      this.read?.update(this.f, !!flying && this.active && player.flight !== 'opening' && player.flight !== 'folding', KITE.windK);
       const info = flying ? an.hangPoseInfo?.() : null;
       if (info) { placeKite(K, root, info); return; }
       // stowed: on the mount, which rides her back (spine_02's live place: kiteClips.js BACK_REF)

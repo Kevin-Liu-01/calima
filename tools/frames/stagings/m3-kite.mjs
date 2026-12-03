@@ -75,9 +75,11 @@ export const FRAMES = Object.freeze([
 ]);
 
 /** F53 and F55: the pilot's real open off T1, stepped to a moment and held. */
-const T1_OPEN = Object.freeze({ x: -188.68, y: 13.68, z: 355.79, bearing: 283, airborneS: 0.466, speed: 4.58 });
-const openOffT1 = (seconds, want) => ({
+const openOffT1 = {
   async beforeFreeze(f, api) {
+    // (a hook is serialised on its own: everything it needs is inside it)
+    const T1_OPEN = { x: -188.68, y: 13.68, z: 355.79, bearing: 283, airborneS: 0.466, speed: 4.58 };
+    const seconds = f.id === 'F53' ? 0.3 : 3, want = f.id === 'F53' ? 'opening' : 'gliding';
     const C = api.C, p = C.player, E = C.engine, pilot = p.kitePilot;
     if (!pilot) { api.standIn('no kite pilot in this build'); return; }
     const owned0 = pilot.owned, u0 = p.update, air0 = p.airTime;
@@ -114,7 +116,7 @@ const openOffT1 = (seconds, want) => ({
     if (p.flight !== want) api.standIn(`the flight state at the freeze is '${p.flight}', not '${want}'`);
     api.standIn(`read (not a stand-in): ${JSON.stringify({ state: p.flight, t: +pilot.f.t.toFixed(3), steps: n, at: p.position.toArray().map((v) => +v.toFixed(2)), agl: +pilot.f.agl.toFixed(2), opened: pilot.last.open, readout: !!document.querySelector('[data-readout="kite"]') })}`);
   },
-});
+};
 
 const hangUnderKite = {
   async beforeFreeze(f, api) {
@@ -199,7 +201,7 @@ const hangUnderKite = {
 };
 
 /** @type {Record<string, { world?: Function, beforeFreeze?: Function }>} in-page hooks per frame id */
-export const STAGINGS = { F51: hangUnderKite, F52: hangUnderKite, F53: openOffT1(0.3, 'opening'), F55: openOffT1(3, 'gliding') };
+export const STAGINGS = { F51: hangUnderKite, F52: hangUnderKite, F53: openOffT1, F55: openOffT1 };
 
 /** @type {Record<string, 'sim' | 'wall'>} the glide is the law's sim time; the hang settles on the wall clock */
 export const STAGED = { F51: 'wall', F52: 'wall', F53: 'wall', F55: 'wall' };

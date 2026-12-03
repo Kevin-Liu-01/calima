@@ -79,7 +79,7 @@ async function steamVisibility(C, st) {
  * (the paired toggle of the whole frame, attrib.mjs, read +-1 ms of noise at 3 pairs on this machine: 7b06488). Restores
  * everything.
  */
-async function steamCost(C, st, { N = 24, reps = 3 } = {}) {
+async function steamCost(C, st, { N = 96, reps = 5 } = {}) {
   const E = C.engine, R = E.renderer, gl = R.getContext();
   const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   if (!ext || !E.sceneTarget) return { error: 'no timer query or no scene target' };

@@ -354,7 +354,7 @@ test('F51 and F52 stand where the law puts her 20 s into the glide off T2 (tools
   const r = fly(islandWorld(), { x: T.x, y: openHeightOffTop(heightAt(T.x, T.z) + TRIG_TOP), z: T.z, headingDeg: F51_AT.headingDeg, maxS: F51_AT.seconds });
   near(r.f.x, F51_AT.e, 0.1, 'e'); near(-r.f.z, F51_AT.n, 0.1, 'n'); near(r.f.y, F51_AT.y, 0.1, 'y'); near(r.f.agl, F51_AT.agl, 0.1, 'agl');
   assert.equal(r.state, 'gliding');
-  for (const f of FRAMES) { assert.deepEqual(f.at.en, [F51_AT.e, F51_AT.n], f.id); assert.equal(f.bearing, F51_AT.headingDeg, f.id); }
+  for (const f of FRAMES.filter((q) => q.id === 'F51' || q.id === 'F52')) { assert.deepEqual(f.at.en, [F51_AT.e, F51_AT.n], f.id); assert.equal(f.bearing, F51_AT.headingDeg, f.id); }
 });
 
 test('the island world steps: a glide off T1 over the Pans lands, undamaged', () => {
