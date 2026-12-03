@@ -69,14 +69,16 @@ function patch(mat, uPose, detail, depth = false) {
 
 /**
  * The soft dark where an animal meets the ground: a disc under it (its legs are thinner than a shadow-map texel, so the sun's
- * shadow alone left it floating). One instance an animal, drawn a little nearer the camera than the ground it lies on.
+ * shadow alone left it floating). One instance an animal. It is drawn with the opaque things, after the ground (order 0) and
+ * before the animals (2), pulled 0.4 m toward the camera: the drawn ground stands 2-3 cm over the terrain's height in places
+ * (the Pans' salt hid the disc at cda74ab), and the animal drawn after it keeps its own legs clean.
  */
 const CONTACT_M = 22, CONTACT_MESH = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
 function contactMaterial() {
-  const m = new THREE.MeshBasicMaterial({ name: 'fauna-contact', color: 0x000000, transparent: true, depthWrite: false, fog: false });
+  const m = new THREE.MeshBasicMaterial({ name: 'fauna-contact', color: 0x000000, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDark; varying vec3 vContact;')
-      .replace('#include <project_vertex>', 'vContact = vec3( position.xz, aDark );\n#include <project_vertex>\nmvPosition.xyz *= 1.0 - min( 0.5, 0.035 / length( mvPosition.xyz ) ); gl_Position = projectionMatrix * mvPosition;');
+      .replace('#include <project_vertex>', 'vContact = vec3( position.xz, aDark );\n#include <project_vertex>\nmvPosition.xyz *= 1.0 - min( 0.5, 0.4 / length( mvPosition.xyz ) ); gl_Position = projectionMatrix * mvPosition;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vContact;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n{ float cr = 1.0 - min( 1.0, length( vContact.xy ) ); diffuseColor.a = vContact.z * cr * cr * ( 3.0 - 2.0 * cr ); }');
   };
@@ -148,7 +150,7 @@ export class SpeciesDraw {
         if (shares) g2.setDrawRange(n0, n1);
       };
       im.onAfterShadow = () => { im.count = this.n[k]; if (shares) g2.setDrawRange(0, n0); };
-       im.receiveShadow = true; im.userData.__calShadow = 1; im.raycast = () => {};
+       im.receiveShadow = true; im.renderOrder = 2; im.userData.__calShadow = 1; im.raycast = () => {};
       this.lod.push({ im, an }); this.group.add(im); this.tris.push(n0 / 3);
     }
     const cg = new THREE.BufferGeometry(); cg.setIndex(CONTACT_MESH.index); for (const k of ['position', 'normal', 'uv']) cg.setAttribute(k, CONTACT_MESH.attributes[k]);
@@ -196,8 +198,7 @@ export class SpeciesDraw {
     this.contacts++;
     _e.set(n ? 0 : a.pitch, a.heading, n ? 0 : a.roll); _q.setFromEuler(_e);
     if (n) _q.premultiply(_q2.setFromUnitVectors(_up, n));
-    // 2 cm up: the drawn ground stands a little over the terrain's height in places (the Pans' salt hid the disc at 6efa1e7)
-    _p.set(0, 0.02, c.z || 0).applyQuaternion(_q); _p.x += a.x; _p.y += a.y; _p.z += a.z;
+    _p.set(0, 0.01, c.z || 0).applyQuaternion(_q); _p.x += a.x; _p.y += a.y; _p.z += a.z;
     this.contact.setMatrixAt(i, _m.compose(_p, _q, _s2.set(c.w, 1, c.l)));
     this.dark.setX(i, c.k * Math.min(1, (CONTACT_M - dist) / 6));
   }
