@@ -52,10 +52,10 @@ export const SCUTES = [
  * the stowed kit): at the hip and beside mid-thigh her left hand passes through any bag in a run, a crouch or a roll, and
  * behind the thigh (the cut before this one) only a 9 x 11 cm bag fits, which no lens saw past the back panel.
  */
-export const SATCHEL = { c: [0.264, 0.466, -0.098], hw: 0.06, hh: 0.072, d: 0.052, out: [0.95, 0.03, -0.31] };
+export const SATCHEL = { c: [0.26, 0.469, -0.097], hw: 0.059, hh: 0.073, d: 0.044, out: [0.945, 0.06, -0.32] };
 /** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it;
  *  `ride` its share of the thigh at the top, `full` where it is all the thigh's. */
-export const TABARD = { halfTop: 0.078, halfHem: 0.15, yTop: 1.04, yPale: 0.74, yHem: 0.53, off: 0.015, rows: 18, cols: 6, ride: 0.68, full: 0.86 };
+export const TABARD = { halfTop: 0.078, halfHem: 0.13, yTop: 1.04, yPale: 0.8, yHem: 0.66, off: 0.013, rows: 16, cols: 6, ride: 0.6, full: 0.8, most: 0.8 };
 
 /** One half of a two-sided sheet, its own vertices only (a rim's skin is read from the sheet's nearest points: the other side's
  *  are 6 mm off across the tabard's slit, and a rim skinned to both thighs opened 16 times in a crouch). */
@@ -132,17 +132,17 @@ function cowlInto(cowl, roll, surf, J, trim) {
   }
   recomputeNormals(cowl);
   // the hood, thrown back: a fat lumpy roll from over one collarbone round the nape to the other (bearing -PI/2 is behind)
-  const N = 26, SD = 8, base = roll.pos.length / 3;
+  const N = 34, SD = 12, base = roll.pos.length / 3;
   for (let n = 0; n <= N; n++) {
     const u = n / N, th = -Math.PI / 2 + (u - 0.5) * 2 * 2.05, s = Math.sin(th), k = Math.cos(th);
     const back = Math.max(0, -s), end = sstep(0, 0.16, u) * sstep(1, 0.84, u);
-    const a = mix(0.006, 0.038 + 0.026 * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.05 + 0.03 * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
+    const a = mix(0.006, 0.037 + 0.018 * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.05 + 0.022 * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
     const y = 1.506 - 0.022 * Math.max(0, s) + 0.012 * back;
     const rN = (surf.radial(y, th, 0, cz, 0.02, 0.2, (q) => Math.abs(q.x) < 0.13) || 0.09);
     const rc = Math.min(rN, 0.096 + 0.04 * back) + a * 0.55;
     for (let m = 0; m <= SD; m++) {
       const ph = TAU * (m % SD) / SD, cr = 1 + 0.1 * Math.sin(ph * 3 + th * 5);
-      const rr = rc + Math.cos(ph) * a * cr, p = [k * rr, y + Math.sin(ph) * b2 * cr, cz + s * rr];
+      const rr = rc + Math.cos(ph) * a * cr + 0.004 * Math.sin(th * 9 + ph * 2) * end, p = [k * rr, y + Math.sin(ph) * b2 * cr, cz + s * rr];
       roll.pos.push(...p); roll.nrm.push(k * Math.cos(ph), Math.sin(ph), s * Math.cos(ph));
       roll.uv.push(wv[0] + wv[2] * Math.abs(((u * 8) % 2) - 1), wv[1] + wv[3] * (m / SD));
       const sk = skin(p); roll.jnt.push(...sk.j); roll.wgt.push(...sk.w);
@@ -281,7 +281,12 @@ function satchelInto(bag, flap, metal, strap, surf, legF, allF, J, trim) {
   for (const ctl of [front, back]) strapAlong(strap, surf, surf, ctl, { width: 0.03, margin: 0.012, segs: 30, cols: 2, rect: strapR, tile: 0.2, rigid: skinS });
   // the hanger from the belt down her thigh to the bag, and two straps round the leg that hold it
   strapAlong(strap, legF, legF, [[0.19, 1.05, -0.04], [0.21, 0.95, -0.05], [0.215, 0.8, -0.06], [0.21, 0.66, -0.075], at(0, S.hh * 0.9, -S.d * 0.3)], { width: 0.026, margin: 0.008, segs: 22, cols: 2, rect: strapR, tile: 0.2 });
-  for (const y of [0.6, 0.545]) limbStrap(strap, legF, legF, { cx: 0.111, cz: -0.05, y, h: 0.02, off: 0.005, cols: 22, rect: strapR, keep: (q) => q.x > 0.005 });
+  for (const y of [0.6, 0.56]) limbStrap(strap, legF, legF, { cx: 0.111, cz: -0.05, y, h: 0.02, off: 0.005, cols: 22, rect: strapR, keep: (q) => q.x > 0.005 });
+  // the pad it rests on, between the side of her knee and the bag's back (a tongue from the leg straps met her hand in a climb)
+  {
+    const th = 114 * Math.PI / 180, o = [Math.sin(th), 0, Math.cos(th)], x = [o[2], 0, -o[0]];
+    boxInto(strap, [0.111 + o[0] * 0.116, 0.46, -0.05 + o[2] * 0.116], [0.027, 0.028, 0.028], [x, [0, 1, 0], o], leather, jP);
+  }
   recomputeNormals(strap);
   faceOut(strap, allF);
   return { X, Y, Z };
@@ -316,7 +321,7 @@ function tabardInto(violet, pale, surf, J, trim) {
     const z = rAt[r] + T.off + 0.005 * Math.cos(u * Math.PI * 1.5) * sstep(0.05, 0.6, t) - 0.034 * (u * w / 0.108) ** 2;
     return [u * w, y, z];
   };
-  const skinAt = (p) => { const k = mix(T.ride, 1, Math.min(1, Math.max(0, (T.yTop - p[1]) / (T.yTop - T.full)))), l = p[0] > 0 ? 1 : 0; return { j: [jP, jL, jR, 0], w: [1 - k, k * l, k * (1 - l), 0] }; };
+  const skinAt = (p) => { const k = mix(T.ride, T.most, Math.min(1, Math.max(0, (T.yTop - p[1]) / (T.yTop - T.full)))), l = p[0] > 0 ? 1 : 0; return { j: [jP, jL, jR, 0], w: [1 - k, k * l, k * (1 - l), 0] }; };
   for (const [part, r0, r1] of [[violet, 0, rowPale], [pale, rowPale, T.rows]]) {
     const base = part.pos.length / 3;
     const C2 = 2 * T.cols + 1;
@@ -365,8 +370,8 @@ function greavesInto(guards, bands, boots, J, trim) {
       return mix(mix(RR[i][j], RR[i][j + 1], g), mix(RR[i + 1][j], RR[i + 1][j + 1], g), f);
     };
     // (flared: proud of the knee, its outer edge standing off the calf, its inner one close to it: the other leg passes there)
-    const off = (t) => (mix(0.03, 0.03, t) + 0.016 * Math.sin(Math.PI * Math.min(1, t * 1.08))) + 0.005 * sstep(0.85, 1, t);
-    const wing = (t, k) => (Math.sign(Math.cos(Math.PI / 2 + k)) === side ? mix(-0.004, 0.018, sstep(0.05, 0.5, t)) : 0.004) * Math.abs(k) ** 2;
+    const off = (t) => (mix(0.03, 0.03, t) + 0.007 * Math.sin(Math.PI * Math.min(1, t * 1.08))) + 0.005 * sstep(0.85, 1, t);
+    const wing = (t, k) => (Math.sign(Math.cos(Math.PI / 2 + k)) === side ? mix(-0.004, 0.014, sstep(0.05, 0.5, t)) : 0.004) * Math.abs(k) ** 2;
     const sheet = (part, rect, ts, hw, lift) => {
       const base = part.pos.length / 3;
       for (let r = 0; r < ts.length; r++) for (let c = 0; c <= COLS; c++) {

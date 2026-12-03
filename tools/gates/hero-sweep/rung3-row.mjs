@@ -69,7 +69,7 @@ const bindP = Array.from({ length: pos.count }, (_, i) => new V3().fromBufferAtt
 globalThis.__bindRange = [Math.min(...bindP.map((q) => q.y)), Math.max(...bindP.map((q) => q.y))].map((v) => +v.toFixed(3));
 for (let i = 0; i < pos.count; i++) {
   const [n, w] = topBone(i), y = bindP[i].y, x = bindP[i].x;
-  if (y < 1.06 && y > 0.5 && Math.abs(x) < 0.09 + 0.075 * (1.06 - y) / 0.5 && bindP[i].z > 0.06 && anyBone(i, /^(pelvis|thigh)/) && (y > 0.83 || (/^thigh/.test(n) && w > 0.99))) P.tabard.push(i);
+  if (y < 1.06 && y > 0.5 && Math.abs(x) < 0.09 + 0.075 * (1.06 - y) / 0.5 && bindP[i].z > 0.06 && anyBone(i, /^(pelvis|thigh)/) && (y > 0.83 || (bindP[i].z > 0.1 && /^(thigh|pelvis)/.test(n)))) P.tabard.push(i);
   else if (y > 1.02 && y < 1.13 && Math.abs(x) < 0.17 && bindP[i].z > 0.06 && anyBone(i, /^(pelvis|thigh)/)) P.strap.push(i);
   else if (/^calf/.test(n) && w > 0.99) P.greaves.push(i);
   else if (n === 'thigh_l' && w > 0.99 && y < 0.8 && bindP[i].x > 0.17) P.satchel.push(i);
