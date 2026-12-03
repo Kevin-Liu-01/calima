@@ -472,6 +472,10 @@ function patchShaderChunks() {
       float calSeg = calAdy > 0.05 ? calDist * calOv / calAdy
         : ( ( calCamPos.y > calFogD.y && calCamPos.y < calFogD.z ) ? calDist : 0.0 );
       float calWw = smoothstep( calFogE.z, calFogE.w, dot( vFogWorldPos.xz, calFogE.xy ) );
+      // (M3 wave 4) a lens INSIDE the slab draws no deck: the ground, the sea and the Yards' kit already take none of it
+      // (island/aerial.js DECK), so there every material without that cap (Brea, the Kinds, a benchmark, the quench tank)
+      // stood 30-80 % white at 5-25 m on clear ground. 1 exactly for a lens under base - 10 m, full again over the heaps
+      calWw *= 1.0 - smoothstep( calFogD.y - 10.0, calFogD.y, calCamPos.y ) * ( 1.0 - smoothstep( calFogD.z + 22.0, calFogD.z + 40.0, calCamPos.y ) );
       float calBreak = smoothstep( 0.18, 0.52, calNoise2( vFogWorldPos.xz * ( 1.0 / 260.0 ) - calCloudDrift * 2.0 ) + 0.22 );
       calTauC = calFogD.x * calSeg * calWw * calBreak;
     }

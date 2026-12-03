@@ -13,6 +13,8 @@
  */
 import { HORNITOS, TUBE_SHELTER, STEAM } from '../../../src/world/sites/malpais-layout.js';
 import { heightAt } from '../../../src/world/island/recipe.js';
+import { WELLHEADS } from '../../../src/world/sites/kilnyards-layout.js';
+import { WIND_ROADS, POST_HEIGHT_M } from '../../../src/game/kite/roads.js';
 
 /* (M3 wave 2b, MP4) the steam as counted subjects: each plume a column of air over its foot, from 0.5 m over the rim or
  * the vent to 0.8 of its rise (the recipe's ground in Node; the page's drawn ground differs by centimetres) */
@@ -106,6 +108,22 @@ export const FRAMES = Object.freeze([
     ],
     ref: { written: "the hornito field from its north-east rim: seven spatter chimneys of 3-6 m on the lava flat, four of them steaming; the tube shelter's mouth at the field's east edge, a lava tube's crust with a broken lip over its mouth, running away down the flow; the shelter's Brazier unlit just inside the mouth, a dormant Peg nest deeper in; morning light from the left (MP4, MP6, R11)" },
   },
+  {
+    /* M3 wave 4 (the veil): Brea on the apron beside a hot wellhead, the Yards' kit behind her, at leg 6's hour. A lane frame:
+     * at c648b24 the trade deck laid its white over her and benchmark 5 while the ground and the kit stayed dark */
+    id: 'F57-lit', subject: 'Brea lit on the Yards apron (the veil check)', in: 'M3', hour: 12.9, weather: 'trade',
+    at: { en: [212, -31] }, bearing: 20, camera: { mode: 'orbit', yawRel: 150, dist: 5.5, height: 1.9, target: { fwd: 1.5, side: 0.8, up: 1.2 }, fov: 50 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200 }, { name: 'a wellhead', kind: 'shapes', min: 1, minPx: 30, inLens: 0.5, shapes: WELLHEADS.map((w) => ({ id: w.id, kind: 'cylinder', x: w.x, z: w.z, r: w.r, h: w.h })) }],
+    ref: { written: "lane frame (area A, wave 4): her skin, wrap and kit keep their own colour and contrast at the Yards, as they do in the Pans; no white over her that the ground beside her does not have" },
+  },
+  {
+    /* M3 wave 4 (area A's staging of area B's road): the five posts of the Organ Shelf glide road, from the field's end
+     * looking back up the line to T1 (Node: the five posts 55-365 px, 36 px or more apart, all clear of the ground; the trade
+     * blows their cloths 93 deg across the lens, to the right) */
+    id: 'F54', subject: 'the Organ Shelf wind road: five posts, their cloths streaming', in: 'M3', hour: 17.75, weather: 'trade',
+    at: { en: [-262, -338] }, bearing: 132, camera: { mode: 'eye', eye: 1.7, pitch: -2, fov: 40 }, state: { pose: 'idle', hud: false },
+    ref: { written: '5 cane posts, 3 m, each with a cloth streaming SW; lift on (R4: the Organ Shelf road is a glide road, so its cloths stream whenever the kite may fly)' },
+  },
 ]);
 
 /**
@@ -122,7 +140,22 @@ const malpaisBuilt = {
     api.undo(() => M.release());
   },
 };
-export const STAGINGS = Object.freeze({ F56: malpaisBuilt, 'F56-night': malpaisBuilt, F57: malpaisBuilt, F58: malpaisBuilt });
+/** F54's posts: the page's own when the road is built; else the same builder, named as a stand-in. */
+const organPosts = {
+  async world(f, api) {
+    const C = api.C;
+    if (C.world?.linePosts?.['organ-shelf']) return;
+    const { LinePosts } = await import('/src/entities/anim/kite/linePosts.js');
+    const before = C.world?.linePosts;
+    const L = new LinePosts(C, 'organ-shelf');
+    for (const m of [L.mat, L.clothMat]) C.environment?.registerMaterial?.(m);
+    L.update(C.engine?.simTime ?? 0);
+    try { C.engine.compileAsDrawn?.(L.group, C.camera, C.scene); await C.engine._awaitProgramsReady?.(10000); } catch (e) { api.standIn(`posts program warm: ${e.message}`); }
+    api.standIn(`the Organ Shelf road is not built on the page (only the Scar's is): its five posts are put up for the frame by the road's own builder; ${L.streaming} of ${L.records.length} cloths streaming`);
+    api.undo(() => { L.dispose(); if (C.world) C.world.linePosts = before; });
+  },
+};
+export const STAGINGS = Object.freeze({ F56: malpaisBuilt, 'F56-night': malpaisBuilt, F57: malpaisBuilt, F58: malpaisBuilt, 'F57-lit': malpaisBuilt, F54: organPosts });
 
 /**
  * The accepted frames the Malpais can be seen in, by their computed masks (tools/world/skyline-masks.mjs --region m3,
@@ -130,5 +163,8 @@ export const STAGINGS = Object.freeze({ F56: malpaisBuilt, 'F56-night': malpaisB
  * here with headroom 0 so the list is the whole accepted set and the empty ones are explicit.
  */
 export const MASKS = Object.freeze({
-  region: Object.freeze({ malpais: 12, yards: Object.freeze({ site: 'kiln-yards', r: 80, headroom: 32 }), hornitos: Object.freeze({ site: 'hornito-field', r: 45, headroom: 20 }) }),
+  region: Object.freeze({ malpais: 12, yards: Object.freeze({ site: 'kiln-yards', r: 80, headroom: 32 }), hornitos: Object.freeze({ site: 'hornito-field', r: 45, headroom: 20 }),
+    // (M3 wave 4) the Scar road's seven line-posts (on the page since 5864e91, outside the Malpais' ground): 3 m canes, a
+    // 1.25 m cloth under the head; the post's cell and its neighbours
+    posts: Object.freeze({ at: Object.freeze(WIND_ROADS.scar.map((p) => Object.freeze({ id: p.id, x: p.x, z: p.z }))), r: 4, headroom: POST_HEIGHT_M + 0.5 }) }),
 });

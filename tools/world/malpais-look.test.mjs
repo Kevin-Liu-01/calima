@@ -142,27 +142,25 @@ test('MP4 data: >= 3 steaming hornitos and >= 3 vents; every plume inside its co
   const kinds = (k) => STEAM.filter((s) => s.kind === k);
   assert.ok(kinds('hornito').length >= 3 && kinds('vent').length >= 3, `${kinds('hornito').length} hornitos, ${kinds('vent').length} vents`);
   const room = { hornito: MASKS.region.hornitos.headroom, vent: MASKS.region.malpais, stack: MASKS.region.yards.headroom };
-  for (const s of STEAM) assert.ok(s.base + s.h * 1.15 <= room[s.kind], `${s.id}: plume top ${(s.base + s.h * 1.15).toFixed(1)} m over its ground > ${room[s.kind]}`);
+  const { STEAM_LOOK } = await import('../../src/world/sites/malpais-steam.js');
+  // (wave 4) the axis' top, and the swollen end's drawn half-width (1.25 of the column's) over it
+  for (const s of STEAM) { const top = s.base + s.h + s.r * (1 + STEAM_LOOK[s.kind].grow) * 1.25; assert.ok(top <= room[s.kind], `${s.id}: plume top ${top.toFixed(1)} m over its ground > ${room[s.kind]}`); }
   const g = (x, z) => heightAt(x, z);
   for (const v of VENTS) assert.ok(aaShareOk(v), `${v.id} off the Malpais`);
   const st = buildSteam(STEAM, g);
   assert.equal(st.counts.draws, 2);
-  for (const m of st.materials) assert.equal(m.emissive.getHex(), 0, `${m.name} emissive`);
-  // (wave 3) a standard material (the sky's IBL lights it; a Lambert puff took none of it), one a group, one program
-  assert.equal(st.materials.length, 2);
-  for (const m of st.materials) {
-    assert.ok(m.isMeshStandardMaterial, `${m.name} is not a standard material`);
-    const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
-    m.onBeforeCompile(sh);
-    for (const k of ['#include <project_vertex>', '#include <worldpos_vertex>', '#include <defaultnormal_vertex>']) assert.ok(!sh.vertexShader.includes(k), `${k} not replaced`);
-    assert.ok(sh.fragmentShader.includes('diffuseColor.a *= a'), 'the puff\'s cover not applied');
-    assert.ok(sh.uniforms.uSteamK.value.x > 0 && sh.uniforms.uSteamK.value.x <= 0.9, 'the cover');
-  }
-  assert.equal(new Set(st.materials.map((m) => m.customProgramCacheKey())).size, 1);
-  // the stacks' plumes denser than the flow's
+  // (wave 4) one material: a plain shader with no emissive, lit from the environment's own uniforms, one read of every
+  // pixel of a plume (one strip a plume), every uniform it reads either its own or the environment's shared set
+  assert.equal(st.materials.length, 1);
+  const m = st.materials[0];
+  assert.ok(m.isShaderMaterial && !m.emissive && m.depthWrite === false && m.forceSinglePass === true);
+  const env = ['calFogA', 'calFogB', 'calFogC', 'calFogG', 'calFogExt', 'calFogHorizon', 'calFogZenith', 'calFogSun', 'calSunDir', 'calSunCol', 'calCamPos', 'calCloudTex'];
+  for (const src of [m.vertexShader, m.fragmentShader]) for (const [, names] of src.matchAll(/uniform \w+ ([^;]+);/g)) for (const n of names.split(',').map((q) => q.trim())) assert.ok(n in m.uniforms || env.includes(n), `uniform ${n} bound by nobody`);
+  assert.ok((m.fragmentShader.match(/texture2D\(/g) || []).length <= 2, 'at most two reads a pixel');
+  assert.equal(st.counts.triangles, STEAM.length * STEAM_LOOK.segs * 2);
   assert.ok(STEAM.some((s) => s.kind === 'stack'));
-  // (wave 3, MP4 per source) every source has its solo plume, its puffs that source's only
-  for (const s of STEAM) { const m = st.solo(s.id); assert.ok(m && m.geometry.instanceCount === Math.round(s.n * 2), `${s.id} solo`); }
+  // (wave 3, MP4 per source) every source has its solo plume
+  for (const s of STEAM) { const q = st.solo(s.id); assert.ok(q && q.geometry.instanceCount === 1, `${s.id} solo`); }
   st.dispose();
   function aaShareOk(v) { const w = new Float64Array(6); biomesAt(v.x, v.z, w); return w[2] > 0.5; }
 });

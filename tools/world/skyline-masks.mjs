@@ -23,7 +23,8 @@
  *
  *   --region m3   (Milestone 3 wave 1, area A: the smallest change) the Malpais' region instead of the Holds': every
  *                 cell whose dominant biome is the Malpais, at the headrooms of tools/frames/stagings/m3-world.mjs MASKS
- *                 (its ground everywhere, the Yards' towers and stacks, the hornitos and their steam)
+ *                 (its ground everywhere, the Yards' towers and stacks, the hornitos and their steam,
+ *                 and from wave 4 the Scar road's seven line-posts)
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -126,6 +127,11 @@ function regionGridM3() {
     if (bi === 2) head[k] = R.malpais;
     if (yards && Math.hypot(x - yards.x, z - yards.z) <= R.yards.r) head[k] = Math.max(head[k], R.yards.headroom);
     if (horn && Math.hypot(x - horn.x, z - horn.z) <= R.hornitos.r) head[k] = Math.max(head[k], R.hornitos.headroom);
+  }
+  // (wave 4) the line-posts: every cell within r of a post (at least the post's own), at the post's height
+  for (const p of R.posts?.at || []) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = -half + i * c, z = -half + j * c;
+    if (Math.hypot(x - p.x, z - p.z) <= Math.max(R.posts.r, c * 0.75)) head[j * n + i] = Math.max(head[j * n + i], R.posts.headroom);
   }
   return (x, z) => {
     const i = Math.round((x + half) / c), j = Math.round((z + half) / c);

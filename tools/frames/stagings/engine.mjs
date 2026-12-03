@@ -37,15 +37,22 @@ const LENS = { mode: 'chase', pitch: -8, fov: 55 };
  * Two orbit lenses (7.5 m and 4.5 m behind her, turned 27 deg up) drew her see-through with her dither at 1 (runs
  * 20261120T000919Z-4e451a2-polish-x1-partial, 20261120T013206Z-4e451a2-polish-x3-partial); the chase lens draws her
  * whole. The disc reads 201.5 at its centre against the dust's 166.6 at 5-8 deg (x3, the probe below) */
-const RIM = { en: [216, 32] };
-const RIM_LENS = { mode: 'chase', pitch: -24, fov: 62 };
+/* M3 wave 4 (area A, "a working F45 lens"): from (216, 32) facing 174 tower-b stood 66 deg off the lens's axis (10 % of it
+ * in the safe area, every review since M2) and Brea 59 % in. The towers stand on bearings 162 and 207 of a mark at (200, 40)
+ * on the same shelf (ground 152.6 m), 30-34 m off, either side of the sun's 166 when the lens faces 178. The lens stands
+ * 5 m behind her, 0.9 m up, turned 21 deg up at fov 66. Node (subject-math, the terrain): tower-a and tower-b 480-500 px,
+ * 100 % in the safe area, 100 % clear of the ground; the disc at (690, 75) of 1600 x 900; Brea about 290 px, whole. The old
+ * orbit lenses drew her see-through: the trade deck's white over every material without its cap (this milestone's fix in
+ * environment.js), not her dither */
+const RIM = { en: [200, 40] };
+const RIM_LENS = { mode: 'orbit', yawRel: 180, dist: 5, height: 0.9, target: { fwd: 10, side: 0, up: 6.66 }, fov: 66 };
 const STATE = { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'plumb', dist: 30, side: 180, face: 'brea' }] };
 
 /** @type {object[]} frameset.json-shaped frame definitions, `in: 'M2'` */
 export const frames = [
   {
     id: 'F45', subject: 'calima at noon at the Malpais edge: over the rim to the Kiln Yards and the sun', in: 'M2', hour: 12, weather: 'calima',
-    at: RIM, bearing: 174, camera: RIM_LENS, state: STATE,
+    at: RIM, bearing: 178, camera: RIM_LENS, state: STATE,
     ref: { crops: ['board-calima'], written: "the board's calima panel with its glowing ground masked; measured: visibility 120-180 m, the sun a disc under 3 deg with no halo past 6 deg, Instruments' sight x0.5 on a Plumb, 0 emissive terrain texels, sun altitude (EN4)" },
   },
   {
@@ -61,7 +68,13 @@ export const STAGED = { F45: 'wall', 'F45-trade': 'wall' };
 export const stagings = {
   F45: {
     // the dust snapped in at noon (page.mjs sets the weather; a fade would still be running at the freeze)
-    world(f, api) {
+    async world(f, api) {
+      // (M3 wave 4) the mark stands in the Malpais: its near form is built before the shot, or the film catches it half built
+      const M = api.C?.terrain?.malpais;
+      if (M?.ensure) {
+        const ok = await Promise.race([M.ensure(), api.sleep(20000).then(() => 'timeout')]);
+        if (ok !== true) api.standIn(`the Malpais was not built (${ok === 'timeout' ? '20 s' : M.state})`); else api.undo(() => M.release());
+      }
       const env = api.C.environment;
       if (env.weather !== 'calima' || env.weatherParams.calima < 0.999) { env.setWeather('calima', 0); }
       api.standIn(`calima weight ${env.weatherParams.calima.toFixed(3)}, sun altitude ${env.sunAltitudeDeg?.toFixed?.(1) ?? '?'} deg, perception ${env.perceptionScale}`);

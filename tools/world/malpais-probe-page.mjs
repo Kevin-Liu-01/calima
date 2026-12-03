@@ -22,15 +22,13 @@ export const TOPDOWN = Object.freeze({ frame: 'F56', span: 40, px: 512, sites: O
  * (M3 wave 3, MP4: "the Yards' stack steam visible over the sky in F57") what the steam adds to the frame, on the frozen
  * frame: the frame drawn with the steam and without it, and with only the sky dome (the pixels nothing else covers: the
  * sky), read back after the whole post chain. Pixels the steam changes by more than 3 of 255 in any channel, all and over
- * the sky, the luma it moves them by, where they are (a 16 x 9 grid, top row first) and their box; then the same with
- * wave 2b's cover (0.3) in the standard material, and with wave 2b's Lambert material and cover, so each change's share is
- * read (the first film at 55126d7 tried envMapIntensity 0 for the second: three reads scene.environmentIntensity for a
- * material with no envMap of its own, so it changed nothing). Restores everything.
+ * the sky, the luma it moves them by, where they are (a 16 x 9 grid, top row first) and their box. (Wave 4: the plumes are
+ * one shader now; wave 3's Lambert and cover variants are gone.) Restores everything.
  */
 async function steamVisibility(C, st) {
   const E = C.engine, R = E.renderer, gl = R.getContext();
   const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight, n = bw * bh * 4;
-  const A = new Uint8Array(n), B = new Uint8Array(n), K = new Uint8Array(n), A1 = new Uint8Array(n), A2 = new Uint8Array(n);
+  const A = new Uint8Array(n), B = new Uint8Array(n), K = new Uint8Array(n);
   const shot = (buf) => { E.render(0); E.render(0); gl.readPixels(0, 0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, buf); };
   const solos = st.group.children.filter((m) => m.name.startsWith('malpais-steam-solo-'));
   const was = st.group.children.map((m) => m.visible), gwas = st.group.visible;
@@ -46,21 +44,6 @@ async function steamVisibility(C, st) {
     C.scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible && o.name !== 'sky') { o.visible = false; hidden.push(o); } });
     try { shot(K); } finally { for (const o of hidden) o.visible = true; }
     st.group.visible = true;
-    // wave 2b's cover (0.3 in every group) in the standard material, then in a Lambert material (wave 2b's own)
-    const meshes = st.group.children.filter((m) => !m.name.startsWith('malpais-steam-solo-'));
-    const covers = st.materials.map((m) => [m.userData.cover, m.userData.cover?.value.x]);
-    try {
-      for (const [K2] of covers) if (K2) K2.value.x = 0.3;
-      shot(A1);
-      const T = await import('three');
-      const lam = new Map();
-      for (const m of meshes) {
-        const sm = m.material;
-        if (!lam.has(sm)) { const l = new T.MeshLambertMaterial({ color: sm.color.getHex(), transparent: true, depthWrite: false }); l.onBeforeCompile = sm.onBeforeCompile; l.customProgramCacheKey = () => 'cal-malpais-steam-probe-lambert'; lam.set(sm, l); }
-        m.userData.__probeMat = sm; m.material = lam.get(sm);
-      }
-      try { shot(A2); } finally { for (const m of meshes) { m.material = m.userData.__probeMat; delete m.userData.__probeMat; } for (const l of lam.values()) l.dispose(); }
-    } finally { for (const [K2, v] of covers) if (K2) K2.value.x = v; }
     const L = (b, i) => 0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2];
     const count = (X) => {
       let all = 0, sky = 0, skyUpper = 0, dL = 0, dLmax = 0, dLmin = 0, x0 = bw, y0 = bh, x1 = -1, y1 = -1;
@@ -83,8 +66,6 @@ async function steamVisibility(C, st) {
     let skyPx = 0; for (let i = 0; i < n; i += 4) if (Math.max(Math.abs(K[i] - B[i]), Math.abs(K[i + 1] - B[i + 1]), Math.abs(K[i + 2] - B[i + 2])) <= 2) skyPx++;
     out.skyPixels = skyPx;
     out.now = count(A);
-    out.standardCover03 = count(A1);
-    out.lambertCover03 = count(A2);
     out.method = 'readPixels after the post chain; changed = any channel > 3 of 255 against the frame without steam; sky = the pixels the sky dome alone draws the same (<= 2)';
   } finally { restore(); E.render(0); }
   return out;
@@ -94,7 +75,7 @@ async function steamVisibility(C, st) {
  * (M3 wave 3, MP4 "costs <= 0.15 ms* GPU in frame", per source) the steam's raster cost one plume at a time, timed on
  * the GPU (EXT_disjoint_timer_query_webgl2) round N back-to-back draws of the scene into the scene target with everything
  * but the steam hidden: each source's plume alone (steam.solo) against no steam, alternated, the median of `reps` pairs.
- * With nothing else drawn no puff fragment is rejected by depth, so it is an upper bound on the plume's cost in the frame
+ * With nothing else drawn no steam fragment is rejected by depth, so it is an upper bound on the plume's cost in the frame
  * (the paired toggle of the whole frame, attrib.mjs, read +-1 ms of noise at 3 pairs on this machine: 7b06488). Restores
  * everything.
  */
@@ -127,7 +108,7 @@ async function steamCost(C, st, { N = 24, reps = 3 } = {}) {
     return ns == null ? null : ns / 1e6 / N;
   };
   const med = (a) => { const b = a.filter((v) => v != null).sort((x, y) => x - y); return b.length ? b[(b.length - 1) >> 1] : null; };
-  const out = { method: `GPU time of ${N} back-to-back draws of the scene into the scene target, only the steam drawn: a plume alone minus no steam, median of ${reps} alternated pairs (an upper bound: nothing occludes a puff)`, rows: [] };
+  const out = { method: `GPU time of ${N} back-to-back draws of the scene into the scene target, only the steam drawn: a plume alone minus no steam, median of ${reps} alternated pairs (an upper bound: nothing occludes a plume)`, rows: [] };
   try {
     for (const id of ['all', ...STEAM.map((s) => s.id)]) {
       const d = [];
@@ -171,7 +152,7 @@ export async function probe(f) {
     if (st) {
       const T = await import('three');
       const cam = C.camera, fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-      out.steam = { counts: st.counts, t: st.uniforms.uSteamT.value, wind: [st.uniforms.uSteamWind.value.x, st.uniforms.uSteamWind.value.y], meshes: st.group.children.map((m) => ({ name: m.name, visible: m.visible, parentVisible: st.group.visible, inScene: !!m.parent?.parent?.parent, sizeCulled: m.userData.__sizeCulled === true, inFrustum: fr.intersectsObject(m), puffs: m.geometry.instanceCount, renderOrder: m.renderOrder, programs: m.material.version })) };
+      out.steam = { counts: st.counts, t: st.uniforms.uSteamT.value, wind: [st.uniforms.uSteamWind.value.x, st.uniforms.uSteamWind.value.y], meshes: st.group.children.map((m) => ({ name: m.name, visible: m.visible, parentVisible: st.group.visible, inScene: !!m.parent?.parent?.parent, sizeCulled: m.userData.__sizeCulled === true, inFrustum: fr.intersectsObject(m), plumes: m.geometry.instanceCount, renderOrder: m.renderOrder, programs: m.material.version })) };
       // (wave 3) dynamic resolution held at scale 1 for both (at 7b06488 the Lambert swap's compile stall moved every pixel of
       // F57: the scale changed under the readback)
       const E = C.engine, drs = E.drsEnabled;

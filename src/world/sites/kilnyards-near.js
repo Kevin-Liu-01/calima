@@ -99,18 +99,40 @@ function towerNear(t, seed, which = 'all', groundAt = () => 1.2) {
       parts.push(paint(flat(g), (x, y, z, c, k) => { c.copy(CONCRETE).multiplyScalar(0.8); k[0] = KIT.concrete; k[1] = x + z; k[2] = y; }));
     }
   }
-  // fallen tiles and shell pieces at its foot, outside the colonnade, each lying on the ground under it (wave 2b: at
-  // 9d1acc3 they lay on the tower's own foot level, so on the shelf's falling edge they floated up to 2 m in the air beside
-  // the towers in F57 and F45); `groundAt(lx, lz)` is the ground's height under a point, relative to the tower's origin
-  for (let i = 0; i < 70; i++) {
-    const a = R() * Math.PI * 2, d = t.r0 + 0.5 + R() * 6;
-    const s = 0.5 + R() * 1.3;
-    const g = new THREE.BoxGeometry(s * 1.2, 0.08 + R() * 0.1, s * 0.6);
-    g.rotateZ((R() - 0.5) * 0.5); g.rotateX((R() - 0.5) * 0.5); g.rotateY(R() * Math.PI);
+  // the shell's fallen rubble at its foot, outside the colonnade, each piece on the ground under it; `groundAt(lx, lz)` is
+  // the ground's height under a point, relative to the tower's origin.
+  // (M3 wave 4: "the loose brown planks in the Malpais".) Waves 2-3c strewed 70 thin boxes 0.6-2.2 m long and 0.08-0.18 m
+  // thick a tower, one flat colour each, up to 6.5 m out: on the shelf in warm light they read as planks (the caldera
+  // flight's landing, 14 m from tower-b, 5864e91). Now a broken lump of the shell is a lump: blocky, as thick as the wall
+  // (0.38 m) and more, sunk a third into the ground, its outer face still in tile courses and its breaks cast concrete; most
+  // of it heaped within 2.5 m of the foot, a few small ones further out
+  for (let i = 0; i < 64; i++) {
+    const a = R() * Math.PI * 2, d = t.r0 + 0.3 + Math.pow(R(), 2.4) * 4.2, near = 1 - (d - t.r0) / 5;
+    const s = (0.16 + 0.5 * R() * R()) * (0.55 + 0.6 * near);
+    const g = new THREE.BoxGeometry(s * (1.5 + R() * 0.7), s * (0.75 + 0.3 * R()), s * (1.2 + R() * 0.5), 2, 1, 2);
+    // the broken outline: corners knocked in, the same way at both ends of an edge (welded by position)
+    const q = g.attributes.position, kk = 1 + R() * 9;
+    for (let v = 0; v < q.count; v++) {
+      const X = q.getX(v), Y = q.getY(v), Z = q.getZ(v);
+      const h = Math.sin(Math.round(X * 97) * 1.7 + Math.round(Y * 89) * 2.3 + Math.round(Z * 83) * 3.1 + kk) * 0.5 + 0.5;
+      const k = 0.62 + 0.38 * h;
+      q.setXYZ(v, X * k, Y * (0.8 + 0.2 * h), Z * (0.62 + 0.38 * (1 - h)));
+    }
+    g.computeVertexNormals();
+    const f = flat(g), N = f.attributes.normal, P = f.attributes.position, tone = 0.55 + R() * 0.4;
+    f.computeVertexNormals();
+    const up0 = []; for (let v = 0; v < N.count; v++) up0.push(N.getY(v) > 0.6 ? 1 : 0);
+    const uv = []; for (let v = 0; v < P.count; v++) uv.push(P.getX(v), P.getZ(v));
+    f.rotateZ((R() - 0.5) * 0.9); f.rotateX((R() - 0.5) * 0.9); f.rotateY(R() * Math.PI * 2);
     const lx = Math.cos(a) * d, lz = Math.sin(a) * d;
-    g.translate(lx, groundAt(lx, lz) + 0.02, lz);
-    const tone = 0.7 + R() * 0.5;
-    parts.push(paint(flat(g), (x, y, z, c, k) => { c.copy(TILE).multiplyScalar(tone); k[0] = KIT.none; }));
+    f.translate(lx, groundAt(lx, lz) + s * 0.12, lz);
+    let v = 0;
+    parts.push(paint(f, (x, y, z, c, k) => {
+      const face = up0[v];
+      c.copy(face ? TILE : TILE_DARK).multiplyScalar(face ? tone : tone * 0.85);
+      k[0] = face ? KIT.tile : KIT.concrete; k[1] = uv[v * 2] + kk; k[2] = uv[v * 2 + 1] + kk;
+      v++;
+    }));
   }
   return parts;
 }

@@ -15,6 +15,11 @@
  *   (src/entities/anim/kite/greyKite.js), re-seated on the bar every frame. Nothing in play opens the kite before wave 3,
  *   so for the frame her own update is replaced by one that holds her where the law put her and runs only her lens, her
  *   animator and her rig (undone at unstage): the hang is the static blockout pose, not a flight clip.
+ *   F53  (M3 wave 4, area A's staging of area B's kite) the kite opening off T1's top: the pilot's own open (onSpace) at the
+ *        point flight-page.mjs opens at by input (5864e91: (-188.68, 13.68, 355.79), 0.466 s airborne, bearing 283), the law
+ *        stepped at 1/60 s to 0.5 of the open (0.3 of 0.6 s), held there.
+ *   F55  the read-out in flight: the same open, flown 3 s by the law with nothing on the bar, held there, the HUD on. The
+ *        subject check asks for the read-out's element; while the page has none the frame is refused by name.
  *   The frames' place and bearing are the law's 20 s point (`F51_AT`); tools/gates/kite/flight-law.test.mjs re-steps the
  *   law in Node and fails if they drift.
  */
@@ -22,6 +27,9 @@ export const lane = 'm3-kite';
 
 /** the law's 20 s point of F51's glide (Node: tools/gates/kite/row0.mjs, R.c.F51) */
 export const F51_AT = Object.freeze({ from: 'T2', headingDeg: 218, seconds: 20, e: -49.4, n: -417.3, y: 61.4, agl: 57.4 });
+
+/** where the pilot's open off T1 happens (flight-page.mjs by input at 5864e91) */
+export const T1_AT = Object.freeze({ e: -188.68, n: -355.79 });
 
 /** @type {ReadonlyArray<object>} */
 export const FRAMES = Object.freeze([
@@ -49,7 +57,64 @@ export const FRAMES = Object.freeze([
     state: { pose: 'idle', hud: false },
     ref: { written: "Kevin's bars (no reference): the bar at sternum-to-chin height, 0.30-0.40 m in front of the chest, elbows below the shoulders; never a hand behind the head; the whole kite in frame" },
   },
+  {
+    id: 'F53', subject: "the kite opening off T1's top, 0.5 of the open", in: 'M3', hour: 18.25, weather: 'trade',
+    at: { en: [T1_AT.e, T1_AT.n] }, bearing: 283,
+    // off her left front, a little under her: T1's drum behind her on the right of the frame, the kite coming round her hip
+    camera: { mode: 'orbit', yawRel: 55, dist: 6.2, height: 0.9, target: { fwd: -0.3, side: 0, up: 1.1 }, fov: 45, lookAt: 'off' },
+    state: { pose: 'idle', hud: false },
+    ref: { written: "the furled roll leaves the case's lower flap at the waist; no hand above the shoulder; the kite open within the frame (sim time, frozen at 0.5 of the open)" },
+  },
+  {
+    id: 'F55', subject: 'the read-out in flight, off T1 over the Pans', in: 'M3', hour: 18.25, weather: 'trade',
+    at: { en: [T1_AT.e, T1_AT.n] }, bearing: 283,
+    camera: { mode: 'chase', pitch: 8, fov: 55 },
+    state: { pose: 'idle', hud: true },
+    ref: { written: 'exactly `WIND 045 \u00b7 5 m/s` \u00b7 `LIFT +0.8` in form, bottom-centre, two numerals and a streamer glyph; no minimap, no altitude tape' },
+  },
 ]);
+
+/** F53 and F55: the pilot's real open off T1, stepped to a moment and held. */
+const T1_OPEN = Object.freeze({ x: -188.68, y: 13.68, z: 355.79, bearing: 283, airborneS: 0.466, speed: 4.58 });
+const openOffT1 = (seconds, want) => ({
+  async beforeFreeze(f, api) {
+    const C = api.C, p = C.player, E = C.engine, pilot = p.kitePilot;
+    if (!pilot) { api.standIn('no kite pilot in this build'); return; }
+    const owned0 = pilot.owned, u0 = p.update, air0 = p.airTime;
+    pilot.owned = true;
+    const K0 = pilot._kite(); K0.group.visible = true;
+    // linked before the frame (the first frame a program is ever in draws nothing)
+    try { E.compileAsDrawn?.(K0.group, C.camera, C.scene); await E._awaitProgramsReady?.(10000); } catch (e) { api.standIn(`kite program warm: ${e.message}`); }
+    const env = C.environment;
+    env.setWeather('trade', 0);
+    p.position.set(T1_OPEN.x, T1_OPEN.y, T1_OPEN.z);
+    p.grounded = false; p.airTime = T1_OPEN.airborneS;
+    const br = T1_OPEN.bearing * Math.PI / 180;
+    p.heading = Math.PI - br; p.velocity.set(Math.sin(br) * T1_OPEN.speed, -3, -Math.cos(br) * T1_OPEN.speed);
+    const lens0 = p._updateCamera;
+    const took = pilot.onSpace();
+    if (!took || p.flight !== 'opening') api.standIn(`the open was refused: ${JSON.stringify(pilot.last.refused)}`);
+    // her own flight update, a fixed step at a time, then held at the moment (dt 0: the law holds, the lens and rig run)
+    let n = 0; const steps = Math.round(seconds * 60);
+    p.update = function (dt, t) { const go = n < steps; if (go) n++; pilot.step(go ? 1 / 60 : 0, t, 1 / 60); };
+    api.undo(() => {
+      p.update = u0; p.flight = 'none'; pilot.active = false; pilot.owned = owned0; p.grounded = true; p.airTime = air0; p.velocity.set(0, 0, 0);
+      try { p.animator.setKiteFlight('none', 0, { bank: 0, forced: false }); } catch (e) { /* */ }
+      if (pilot.K) pilot.K.group.visible = owned0;
+      p._updateCamera = lens0;
+      p._snapToGround?.();
+    });
+    E.requestTimeScale('studio', null);
+    const t0 = performance.now();
+    while ((n < steps || performance.now() - t0 < 1200) && performance.now() - t0 < 20000) await api.frames(1);
+    if ((p._fadeCur ?? 1) < 0.999 || (p.fade ?? 1) < 0.999 || p._fadeApplied !== 1) {
+      p.fade = 1; p._fadeCur = 1; p._fadeApplied = -1;
+      try { p._applyFade(1 / 60, performance.now() / 1000); } catch (e) { api.standIn(`hero fade not reset: ${e.message}`); }
+    }
+    if (p.flight !== want) api.standIn(`the flight state at the freeze is '${p.flight}', not '${want}'`);
+    api.standIn(`read (not a stand-in): ${JSON.stringify({ state: p.flight, t: +pilot.f.t.toFixed(3), steps: n, at: p.position.toArray().map((v) => +v.toFixed(2)), agl: +pilot.f.agl.toFixed(2), opened: pilot.last.open, readout: !!document.querySelector('[data-readout="kite"]') })}`);
+  },
+});
 
 const hangUnderKite = {
   async beforeFreeze(f, api) {
@@ -134,7 +199,7 @@ const hangUnderKite = {
 };
 
 /** @type {Record<string, { world?: Function, beforeFreeze?: Function }>} in-page hooks per frame id */
-export const STAGINGS = { F51: hangUnderKite, F52: hangUnderKite };
+export const STAGINGS = { F51: hangUnderKite, F52: hangUnderKite, F53: openOffT1(0.3, 'opening'), F55: openOffT1(3, 'gliding') };
 
 /** @type {Record<string, 'sim' | 'wall'>} the glide is the law's sim time; the hang settles on the wall clock */
-export const STAGED = { F51: 'wall', F52: 'wall' };
+export const STAGED = { F51: 'wall', F52: 'wall', F53: 'wall', F55: 'wall' };

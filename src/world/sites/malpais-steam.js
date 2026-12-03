@@ -1,174 +1,190 @@
 import * as THREE from 'three';
-import { patchAerial, patchDeck } from '../island/aerial.js';
 
 /**
- * THE MALPAIS' STEAM (Milestone 3 wave 2b, area A; M3 briefs MP4: ">= 3 steam sources in F56 and >= 3 in F58; each is
- * fumarole white, 0 emissive, and costs <= 0.15 ms* GPU in frame"; BIBLE §3.3 "fumarole steam", the hornito field
- * "steaming"). The sources are data (./malpais-layout.js STEAM: the steaming hornitos, the vents in the flow, two of the
- * Yards' flue stacks); each is a plume of soft puffs that rise, slow, swell and thin out, carried downwind by the wind
- * seam (environment.windAt at the plume's foot, eased) so every plume leans the way the wind blows.
+ * THE MALPAIS' STEAM (Milestone 3, area A; M3 briefs MP4: ">= 3 steam sources in F56 and >= 3 in F58; each is fumarole
+ * white, 0 emissive, and costs <= 0.15 ms* GPU in frame"; BIBLE §3.3 "fumarole steam", the hornito field "steaming"). The
+ * sources are data (./malpais-layout.js STEAM: the steaming hornitos, the vents in the flow, two of the Yards' stacks).
  *
- * Cheap by construction: one quad per puff, every puff of a group in ONE instanced draw (a group's plumes share their
- * place: the hornito field and the flow's vents, the Yards), the motion entirely in the vertex shader from one time
- * uniform (no per-frame upload), no shadow cast, no depth write. Lit like everything else (its normal the
- * world's up, so a plume takes the sky and the low sun as a cloud does) and never emissive: fumarole white is its albedo.
- * The time is the environment's own clock in seconds (its game hours x the day's real length): a frozen clock (a staged
- * frame, a pause) freezes the steam where it is, so a film repeats.
+ * (M3 wave 4) A PLUME IS ONE RIBBON, not a cloud of puffs. Waves 2b-3 drew 16-32 soft puffs a plume in a lit standard
+ * material: up to 1.62 ms for one plume (F57's stack-4, 4c14e00) and, over F57's sky, round smudges that read as cloud. Now
+ * each plume is one strip that follows its axis (up from the mouth, slowing, then bent over and carried downwind by the
+ * wind seam), turned about that axis to face the lens, so every pixel of it is shaded once. Its torn, rolling body is drawn
+ * in the fragment from two reads of the sky's own noise (CAL.skyNoise, already on the GPU), carried along the axis with the
+ * steam's age. Its light is worked out per vertex from the environment's shared uniforms (the sky's horizon and zenith,
+ * the sun's colour and direction, the air between it and the lens) and shaded round the column: a lit flank, a grey heart
+ * and underside, a bright thin edge toward the sun. Albedo only: nothing is emissive.
  *
- * (M3 wave 3: the Yards' stack plumes did not show over F57's dusk sky.) A standard material now (roughness 1, no
- * metal), so the sky's IBL lights a puff as it lights the ground and the rock (three's Lambert takes scene.environment only
- * as a reflection, not as light), and the stacks' plumes are denser than the flow's (STEAM_LOOK.opacity by group; one
- * material a group, one program). What each part did is measured on the page (tools/world/malpais-probe-page.mjs
- * steamVisibility: the frame with and without the steam, with Lambert and wave 2b's cover in its place).
+ * One draw a group (the Yards' stacks; the hornito field and the flow's vents), no per-frame upload but three uniforms, no
+ * shadow, no depth write. The time is the environment's own clock in seconds, so a frozen clock freezes the steam.
  *
  *   const st = buildSteam(STEAM, ground)   st.group (one mesh a group) · st.materials · st.update(env) · st.dispose()
- *   st.counts                              { sources, puffs, draws, triangles }
- *   st.solo(id)                            (MP4's cost per source) a mesh of that one source's plume, in the same
- *                                          material, for a paired toggle against none (malpais-region.js perfSwitches)
+ *   st.counts                              { sources, draws, triangles }
+ *   st.solo(id)                            (MP4's cost per source) that one plume's mesh, hidden until asked
  */
-/** Fumarole white (sRGB), and the plume's look: the most a puff covers, its life (s) by kind, how far the wind carries it. */
-export const STEAM_LOOK = Object.freeze({ color: 0xe4e8e8, opacity: Object.freeze({ flow: 0.3, yards: 0.85 }), shade: Object.freeze({ flow: 0.2, yards: 0.6 }), solid: Object.freeze({ flow: 0, yards: 1 }), life: Object.freeze({ hornito: 9, vent: 7, stack: 8 }), carry: 0.32, grow: Object.freeze({ hornito: 4.0, vent: 2.6, stack: 4.0 }), puffs: 2.0 });
-/* (M3 wave 3, MP4's cost per source: the vents nearest F56's lens, 34-42 m, carried most of the steam's 1.45 ms) a vent's
- * plume swells less (2.6 times its first radius, was 4) and has fewer puffs (./malpais-layout.js STEAM): a crack's breath,
- * not a chimney's */
+export const STEAM_LOOK = Object.freeze({
+  /** fumarole white (sRGB) */
+  color: 0xe4e8e8,
+  /**
+   * by kind: opacity the most it covers; solid 0 (a breath, torn to wisps) to 1 (a dense column); shade how grey its own
+   * heart is; life (s) from the mouth to the end; grow how many times its first half-width it swells to; the reach (m) the
+   * wind carries its end: base + per m/s of wind, at most max
+   */
+  hornito: Object.freeze({ opacity: 0.62, solid: 0.35, shade: 0.4, life: 9, grow: 2.6, reach: Object.freeze([0.8, 1.6, 9]) }),
+  vent: Object.freeze({ opacity: 0.5, solid: 0.15, shade: 0.25, life: 7, grow: 2.0, reach: Object.freeze([0.5, 1.2, 7]) }),
+  stack: Object.freeze({ opacity: 0.95, solid: 1, shade: 0.75, life: 11, grow: 2.2, reach: Object.freeze([9, 4.5, 30]) }),
+  /** strip segments along a plume */
+  segs: 18,
+});
 
-const VERT_PARS = /* glsl */ `
-#include <common>
-attribute vec4 iSrc;   // the plume's foot (engine x, y, z) and this puff's phase in its life
-attribute vec4 iPar;   // the plume's rise (m), a puff's starting radius (m), a seed, its life (s)
-attribute float iGrow; // how many times its first radius a puff swells to at the end of its life
+const VERT = /* glsl */ `
+attribute vec2 aStrip;     // t 0 (the mouth) to 1 (the end), side -1 or 1
+attribute vec4 iSrc;       // the mouth (engine x, y, z), a seed 0..1
+attribute vec4 iPar;       // the rise (m), the half-width at the mouth (m), the life (s), the swell
+attribute vec3 iReach;     // how far the wind carries the end (m): base, per m/s, most
+attribute vec3 iLook;      // opacity, solid, shade
 uniform float uSteamT;
 uniform vec2 uSteamWind;   // the wind at the plumes, m/s (x, z)
-varying vec2 vSt;
-varying float vStA;
-varying float vStSeed;
+uniform float uSteamEnv;   // the scene's environment intensity
+// the environment's shared air and light (bound by registerMaterial)
+uniform vec4 calFogA, calFogB, calFogC, calFogG;
+uniform vec3 calFogExt, calFogHorizon, calFogZenith, calFogSun, calSunDir, calSunCol, calCamPos;
+varying vec4 vS;   // side, t, the steam's age coordinate, seed
+varying vec4 vL;   // the axis frame against the sun: side, to the lens, forward glow; how side-on the strip is seen
+varying vec2 vUp;  // the frame's up: side, to the lens
+varying vec3 vLook;
+varying vec3 vAmb, vSun, vAir;
+varying float vTr;
+float stAvg(float k, float ref, float dy) { float b = exp(-(calCamPos.y - ref) * k), e = dy * k; return abs(e) < 0.002 ? b : b * (1.0 - exp(-e)) / e; }
+float stHG(float g, float c) { return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5); }
+void main() {
+  float t = aStrip.x, sd = iSrc.w;
+  float spd = length(uSteamWind);
+  vec2 wd = spd > 1e-3 ? uSteamWind / spd : vec2(0.0);
+  float reach = min(iReach.x + iReach.y * spd, iReach.z) * smoothstep(0.0, 0.5, spd);
+  // up fast from the mouth and slowing; downwind slowly, then at the wind's pace
+  float rise = iPar.x * (1.0 - pow(1.0 - t, 2.4));
+  float carry = reach * t * t * (1.6 - 0.6 * t);
+  float ph = sd * 6.2832;
+  float wob = t * (0.25 + 0.5 * iPar.y);
+  vec2 sway = vec2(sin(t * 7.0 + ph - uSteamT * 0.55), cos(t * 6.0 + ph * 1.7 - uSteamT * 0.43)) * wob;
+  vec3 P = iSrc.xyz + vec3(wd.x * carry + sway.x, rise + 0.35 * wob * sin(t * 9.0 + ph - uSteamT * 0.6), wd.y * carry + sway.y);
+  vec3 T = normalize(vec3(wd.x * reach * t * (3.2 - 1.8 * t), iPar.x * 2.4 * pow(1.0 - t, 1.4) + 0.05 * iPar.x, wd.y * reach * t * (3.2 - 1.8 * t)));
+  vec3 toCam = normalize(cameraPosition - P);
+  vec3 c = cross(T, toCam);
+  float cl = length(c);
+  vec3 camR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 R = normalize(mix(camR, c / max(cl, 1e-3), smoothstep(0.05, 0.25, cl)));
+  vec3 N = normalize(cross(R, T)); if (dot(N, toCam) < 0.0) N = -N;
+  float w = iPar.y * (1.0 + iPar.w * pow(t, 0.75));
+  // the strip is drawn wider than the column: its torn edge stands out past it
+  vec3 W = P + R * aStrip.y * w * 1.25;
+  gl_Position = projectionMatrix * viewMatrix * vec4(W, 1.0);
+  vS = vec4(aStrip.y * 1.25, t, t - fract(uSteamT / (iPar.z * 64.0)) * 64.0, sd);
+  vec3 S = calSunDir;
+  float fwd = max(dot(-toCam, S), 0.0);
+  vL = vec4(dot(R, S), dot(N, S), fwd * fwd * fwd, smoothstep(0.04, 0.2, cl));
+  vUp = vec2(R.y, N.y);
+  vLook = iLook;
+  // the sky's light on white steam (the mean of its horizon and zenith, as the sky IBL lights the rock), and the sun's
+  vAmb = mix(calFogHorizon, calFogZenith, 0.4) * max(uSteamEnv, 0.0);
+  vSun = calSunCol * 0.31831 * smoothstep(-0.06, 0.04, S.y);
+  // the air between it and the lens (the environment's main and mist layers, at the vertex)
+  vec3 D = W - calCamPos; float dist = length(D); vec3 V = D / max(dist, 1e-3);
+  float tau = (calFogA.x * clamp(stAvg(calFogA.y, calFogA.z, D.y), 0.0, 12.0) + calFogC.x * clamp(stAvg(calFogC.y, calFogC.z, D.y), 0.0, 40.0)) * dist * calFogExt.y;
+  vTr = max(exp(-tau), 1.0 - calFogB.z);
+  float up = clamp(V.y * 1.55 + 0.10, 0.0, 1.0), cs = dot(V, S);
+  vAir = mix(calFogHorizon, calFogZenith, up * up) + calFogSun * (stHG(calFogG.x, cs) * calFogG.y + stHG(calFogG.z, cs) * calFogG.w) * calFogB.x;
+}
 `;
-/* the puff's place and size (replaces project_vertex; vViewPosition and the fog read this mvPosition) */
-const VERT_PROJECT = /* glsl */ `
-  float stLife = iPar.w;
-  float stCyc = iSrc.w + uSteamT / stLife;
-  float age = fract(stCyc);
-  float sd = iPar.z;
-  float rise = iPar.x * (1.0 - (1.0 - age) * (1.0 - age));
-  vec2 drift = uSteamWind * age * age * stLife * ${STEAM_LOOK.carry.toFixed(3)};
-  vec2 wob = vec2(sin(age * 6.0 + sd * 13.0), cos(age * 5.0 + sd * 7.0)) * (0.2 + age * 1.1);
-  vec3 stWorld = vec3(iSrc.x + drift.x + wob.x, iSrc.y + rise, iSrc.z + drift.y + wob.y);
-  float stSize = iPar.y * (1.0 + age * iGrow);
-  vec4 mvPosition = viewMatrix * vec4(stWorld, 1.0);
-  float ang = sd * 6.2832 + age * 0.7;
-  vec2 q = vec2(position.x * cos(ang) - position.y * sin(ang), position.x * sin(ang) + position.y * cos(ang));
-  mvPosition.xy += q * stSize * 2.0;
-  gl_Position = projectionMatrix * mvPosition;
-  vSt = position.xy;
-  vStA = smoothstep(0.0, 0.14, age) * pow(1.0 - age, 1.3);
-  vStSeed = sd * 17.0 + floor(stCyc) * 0.618;
-`;
-const FRAG_PARS = /* glsl */ `
-#include <common>
-uniform vec4 uSteamK;   // x the most a puff covers, y how dark its own shade (core and underside), z how solid (0 thin, 1 dense)
-varying vec2 vSt;
-varying float vStA;
-varying float vStSeed;
-float stH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float stN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(stH(i), stH(i + vec2(1.0, 0.0)), f.x), mix(stH(i + vec2(0.0, 1.0)), stH(i + vec2(1.0, 1.0)), f.x), f.y); }
-`;
-const FRAG_COLOR = /* glsl */ `
-#include <color_fragment>
-{
-  // (wave 2b, after the film at d6d482e: the puffs read as round cotton balls) a soft core and a torn edge: the cover
-  // falls off from the centre all the way out, and two octaves of noise eat into it, so neighbours merge into a plume
-  float r = length(vSt) * 2.0;
-  vec2 o = vec2(vStSeed, vStSeed * 1.7);
-  float n = 0.6 * stN(vSt * 2.3 + o) + 0.4 * stN(vSt * 5.9 + o * 2.3);
-  float core = 1.0 - smoothstep(0.0, 1.0, r);
-  // (wave 3) uSteamK.z, how solid a plume is: 0 a fumarole's thin breath (wave 2b's cover), 1 a stack's dense column (its
-  // cover falls off with the radius, not its square, and the noise eats less of its heart: at 7b06488 the stacks' plumes
-  // were a faint wisp over F57's sky, 25,329 pixels moved by 4.5 luma on average)
-  float a = mix(core * core * smoothstep(0.15, 0.75, n + 0.35 * core), core * smoothstep(0.05, 0.6, n + 0.5 * core), uSteamK.z) * vStA * uSteamK.x;
-  // a puff in its own shade: its underside, and (wave 3) its dense core, by the group's uSteamK.y. At a1359f9 a stack's
-  // plume took the dusk sky's light evenly and came out the colour of the lit clouds behind it (+12.7 luma over 23,940 sky
-  // pixels): a dense plume's heart is grey
-  diffuseColor.rgb *= 1.0 - uSteamK.y * (0.6 * core * core + 0.4 * (1.0 - clamp(vSt.y + 0.5, 0.0, 1.0)));
-  diffuseColor.a *= a;
-  if (diffuseColor.a < 0.003) discard;
+const FRAG = /* glsl */ `
+uniform sampler2D calCloudTex;   // CAL.skyNoise: four tiling fbm fields
+uniform vec3 uSteamCol;
+varying vec4 vS;
+varying vec4 vL;
+varying vec2 vUp;
+varying vec3 vLook;
+varying vec3 vAmb, vSun, vAir;
+varying float vTr;
+void main() {
+  float t = vS.y, solid = vLook.y;
+  // the body: one read rolls the column's edge, the second (through the first) tears it
+  vec4 a = texture2D(calCloudTex, vec2(vS.x * 0.13 + vS.w, vS.z * 1.5 + vS.w * 3.1));
+  float u = vS.x + (a.r - 0.5) * 1.5 * smoothstep(0.02, 0.35, t);
+  vec4 b = texture2D(calCloudTex, vec2(u * 0.22 + vS.w * 2.3, vS.z * 2.5 + a.g * 0.12));
+  float n = clamp((0.6 * a.g + 0.4 * b.b - 0.28) * 2.3, 0.0, 1.0);
+  float edge = 1.0 - u * u;
+  float d = edge + (n - 0.5) * mix(1.9, 1.25, solid) * (0.35 + 0.65 * smoothstep(0.0, 0.3, t)) - t * mix(0.75, 0.45, solid) - 0.2 * (1.0 - solid);
+  float dens = smoothstep(0.0, mix(1.0, 0.55, solid), d) * smoothstep(1.25, 1.0, abs(vS.x));
+  float al = dens * vLook.x * smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.55, t) * vL.w;
+  if (al < 0.004) discard;
+  // the light round the column: the sun on its flank (wrapped), the sky from above, its own grey heart and hollows
+  float z = sqrt(max(0.0, 1.0 - min(u * u, 1.0)));
+  float l = u * vL.x + z * vL.y + (n - 0.5) * 1.1;
+  float sunK = smoothstep(-0.9, 1.1, l) * (1.0 - 0.45 * vLook.z * dens) + (1.0 - dens) * vL.z * 1.6;
+  float skyK = 0.78 + 0.22 * clamp(u * vUp.x + z * vUp.y + (n - 0.5), -1.0, 1.0);
+  float own = 1.0 - vLook.z * dens * (0.35 + 0.5 * (1.0 - n));
+  vec3 c = uSteamCol * (vAmb * skyK * own + vSun * sunK);
+  gl_FragColor = vec4(mix(vAir, c, vTr), al);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
 `;
 
-function quad() {
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
+function strip(segs) {
+  const g = new THREE.InstancedBufferGeometry(), p = [], s = [], idx = [];
+  for (let i = 0; i <= segs; i++) for (const sd of [-1, 1]) { p.push(0, 0, 0); s.push(i / segs, sd); }
+  for (let i = 0; i < segs; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('aStrip', new THREE.Float32BufferAttribute(s, 2));
+  g.setIndex(idx);
   return g;
 }
 
-/** A deterministic 0..1 sequence (no Math.random: a film repeats). */
-function seq(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-
 /**
- * @param {ReadonlyArray<{id, kind, x, z, base, h, r, n}>} sources   engine frame (./malpais-layout.js STEAM)
- * @param {(x: number, z: number) => number} ground                  the drawn terrain
+ * @param {ReadonlyArray<{id, kind, x, z, base, h, r}>} sources   engine frame (./malpais-layout.js STEAM)
+ * @param {(x: number, z: number) => number} ground               the drawn terrain
  */
 export function buildSteam(sources, ground) {
-  const U = { uSteamT: { value: 0 }, uSteamWind: { value: new THREE.Vector2(0, 0) } };
-  const mats = new Map();
-  const matFor = (k) => {
-    if (mats.has(k)) return mats.get(k);
-    const K = { value: new THREE.Vector4(STEAM_LOOK.opacity[k] ?? STEAM_LOOK.opacity.flow, STEAM_LOOK.shade[k] ?? STEAM_LOOK.shade.flow, STEAM_LOOK.solid[k] ?? 0, 0) };
-    const mat = new THREE.MeshStandardMaterial({ color: STEAM_LOOK.color, roughness: 1, metalness: 0, transparent: true, depthWrite: false, emissive: 0x000000 });
-    mat.name = `malpais-steam-${k}`;
-    mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, U, { uSteamK: K });
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', VERT_PARS)
-        .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );')
-        .replace('#include <project_vertex>', VERT_PROJECT)
-        .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4( stWorld, 1.0 );');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', FRAG_PARS).replace('#include <color_fragment>', FRAG_COLOR);
-      patchAerial(shader); patchDeck(shader);
-    };
-    // one program for every group (the cover is a uniform)
-    mat.customProgramCacheKey = () => 'cal-malpais-steam-std';
-    mat.userData.cover = K;
-    mats.set(k, mat);
-    return mat;
-  };
+  const U = { uSteamT: { value: 0 }, uSteamWind: { value: new THREE.Vector2(0, 0) }, uSteamEnv: { value: 1 }, uSteamCol: { value: new THREE.Color(STEAM_LOOK.color) } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  mat.forceSinglePass = true;
+  mat.name = 'malpais-steam';
+  mat.customProgramCacheKey = () => 'cal-malpais-steam-ribbon';
+  // registerMaterial binds the environment's uniform objects by name (calFogA, calSunCol, calCloudTex, ...)
   const groupOf = (s) => (s.kind === 'stack' ? 'yards' : 'flow');
 
   /** one instanced mesh of a list of plumes */
-  const meshOf = (list, k, name) => {
-    const n = list.reduce((a, s) => a + Math.round(s.n * STEAM_LOOK.puffs), 0);
-    const src = new Float32Array(n * 4), par = new Float32Array(n * 4), grw = new Float32Array(n);
-    let i = 0;
+  const meshOf = (list, name) => {
+    const n = list.length;
+    const src = new Float32Array(n * 4), par = new Float32Array(n * 4), rch = new Float32Array(n * 3), look = new Float32Array(n * 3);
     const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
-    for (const s of list) {
-      const R = seq(Math.floor(s.x * 73 + s.z * 31));
-      const y0 = ground(s.x, s.z) + s.base, life = STEAM_LOOK.life[s.kind] || 8;
-      const ns = Math.round(s.n * STEAM_LOOK.puffs);
-      for (let j = 0; j < ns; j++, i++) {
-        src.set([s.x, y0, s.z, (j + R() * 0.6) / ns], i * 4);
-        par.set([s.h * (0.85 + 0.3 * R()), s.r * (0.8 + 0.4 * R()), R(), life * (0.85 + 0.3 * R())], i * 4);
-        grw[i] = STEAM_LOOK.grow[s.kind] ?? 4.0;
-      }
-      lo.min(new THREE.Vector3(s.x - 30, y0 - 2, s.z - 30)); hi.max(new THREE.Vector3(s.x + 30, y0 + s.h + 6, s.z + 30));
-    }
-    const g = quad();
+    list.forEach((s, i) => {
+      const K = STEAM_LOOK[s.kind] || STEAM_LOOK.vent;
+      const y0 = ground(s.x, s.z) + s.base, sd = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1;
+      src.set([s.x, y0, s.z, sd], i * 4);
+      par.set([s.h, s.r, K.life, K.grow], i * 4);
+      rch.set(K.reach, i * 3);
+      look.set([K.opacity, K.solid, K.shade], i * 3);
+      const pad = K.reach[2] + s.r * (1 + K.grow) * 1.25 + 2;
+      lo.min(new THREE.Vector3(s.x - pad, y0 - 3, s.z - pad)); hi.max(new THREE.Vector3(s.x + pad, y0 + s.h + 6, s.z + pad));
+    });
+    const g = strip(STEAM_LOOK.segs);
     g.setAttribute('iSrc', new THREE.InstancedBufferAttribute(src, 4));
     g.setAttribute('iPar', new THREE.InstancedBufferAttribute(par, 4));
-    g.setAttribute('iGrow', new THREE.InstancedBufferAttribute(grw, 1));
+    g.setAttribute('iReach', new THREE.InstancedBufferAttribute(rch, 3));
+    g.setAttribute('iLook', new THREE.InstancedBufferAttribute(look, 3));
     g.instanceCount = n;
-    // the puffs are placed in the shader: the bounds are the plumes' reach (30 m downwind of any foot), not the quad's
+    // the strip is placed in the shader: the bounds are the plumes' reach
     g.boundingBox = new THREE.Box3(lo, hi);
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    const m = new THREE.Mesh(g, matFor(k));
+    const m = new THREE.Mesh(g, mat);
     m.name = name;
     m.castShadow = false; m.receiveShadow = false;
-    // its origin is not where it stands (the puffs are placed in the shader): the engine's small-mesh cull reads the origin
+    // its origin is not where it stands: the engine's small-mesh cull reads the origin
     m.userData.noSizeCull = true;
     // after the sky dome (environment.js draws it last of the opaque, renderOrder 1000), as every transparent is
     m.renderOrder = 1001;
-    return { mesh: m, geo: g, n };
+    return { mesh: m, geo: g };
   };
 
   // one draw a group: the Yards' stacks, and everything else (the hornito field and the vents in the flow)
@@ -177,40 +193,38 @@ export function buildSteam(sources, ground) {
   const group = new THREE.Group();
   group.name = 'malpais-steam';
   const geos = [];
-  let puffs = 0;
   for (const [k, list] of groups) {
-    const { mesh, geo, n } = meshOf(list, k, `malpais-steam-${k}`);
+    const { mesh, geo } = meshOf(list, `malpais-steam-${k}`);
     group.add(mesh);
     geos.push(geo);
-    puffs += n;
   }
-  const feet = sources.map((s) => ({ x: s.x, z: s.z }));
-  const cx = feet.reduce((a, f) => a + f.x, 0) / Math.max(1, feet.length), cz = feet.reduce((a, f) => a + f.z, 0) / Math.max(1, feet.length);
+  const cx = sources.reduce((a, s) => a + s.x, 0) / Math.max(1, sources.length), cz = sources.reduce((a, s) => a + s.z, 0) / Math.max(1, sources.length);
   const w = { x: 0, z: 0 };
   let primed = false;
   const solos = new Map();
   return {
     group,
-    get materials() { return [...mats.values()]; },
+    materials: [mat],
     uniforms: U,
-    counts: { sources: sources.length, puffs, draws: geos.length, triangles: puffs * 2 },
+    counts: { sources: sources.length, draws: geos.length, triangles: sources.length * STEAM_LOOK.segs * 2 },
     /** (MP4) one source's plume alone, built on first ask and kept; a child of the steam's group, hidden until asked */
     solo(id) {
       if (solos.has(id)) return solos.get(id);
       const s = sources.find((q) => q.id === id);
       if (!s) return null;
-      const { mesh, geo } = meshOf([s], groupOf(s), `malpais-steam-solo-${id}`);
+      const { mesh, geo } = meshOf([s], `malpais-steam-solo-${id}`);
       mesh.visible = false;
       group.add(mesh);
       geos.push(geo);
       solos.set(id, mesh);
       return mesh;
     },
-    /** Each frame: the clock and the wind (eased over about a second of frames). */
+    /** Each frame: the clock, the sky's light and the wind (eased over about a second of frames). */
     update(env) {
       if (!env) return;
       const day = env.dayLengthSeconds || 1800, t = (Number(env.time) || 0) * (day / 24);
       U.uSteamT.value = t;
+      U.uSteamEnv.value = env.ctx?.scene?.environmentIntensity ?? 1;
       if (typeof env.windAt === 'function') {
         env.windAt(cx, cz, w);
         const k = primed ? 0.04 : 1;
@@ -219,6 +233,6 @@ export function buildSteam(sources, ground) {
         primed = true;
       }
     },
-    dispose() { for (const g of geos) g.dispose(); for (const m of mats.values()) m.dispose(); group.parent?.remove(group); },
+    dispose() { for (const g of geos) g.dispose(); mat.dispose(); group.parent?.remove(group); },
   };
 }

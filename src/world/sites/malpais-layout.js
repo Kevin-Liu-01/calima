@@ -141,22 +141,21 @@ export function tubeBoxes(ground = null) {
 /**
  * THE STEAM (M3 MP4: ">= 3 steam sources in F56 and >= 3 in F58; each is fumarole white, 0 emissive"): the sources, as
  * data, in the engine frame: { id, kind: 'hornito' | 'vent' | 'stack', x, z, base (m over the ground at x, z: a
- * hornito's or a stack's top), h (the plume's rise, m), r (a puff's starting radius, m), n (puffs in flight) }.
+ * hornito's or a stack's top), h (the plume's rise, m), r (its half-width at the mouth, m) }.
  * The plumes keep inside the computed masks' headrooms (tools/frames/stagings/m3-world.mjs MASKS: the Malpais ground
- * 12 m, the hornito field 20 m, the Yards 32 m over the shelf; a puff rises to 1.15 of its plume's rise at most): a vent's
- * plume rises at most 10 m, a hornito's to 19.6 m over its foot, a stack's to 31 m.
+ * 12 m, the hornito field 20 m, the Yards 32 m over the shelf), their swollen end's half-width counted
+ * (malpais-steam.js STEAM_LOOK; tools/world/malpais-look.test.mjs).
  *   VENTS   fumaroles in the cold flow: cracks that breathe, no cone (two on Rust Cone's south-west foot, three in the aa
  *           between it and the hornito field)
  */
 export const VENTS = Object.freeze([
   [262, -168, 0.9], [244, -186, 1.1], [257, -207, 0.8], [233, -168, 0.7], [276, -152, 0.8],
 ].map(([e, n, k], i) => rec(`vent-${i + 1}`, e, n, { k })));
-const STEAM_STACKS = Object.freeze({ 'stack-4': 9, 'stack-20': 10 });
+// (M3 wave 4) a stack's plume rises 6-8 m and is carried downwind (malpais-steam.js): F57's lens holds it whole, bent left
+// over the sky and over tower-b. At 4c14e00 the plumes rose 9-10 m straight up, out of the frame's top edge
+const STEAM_STACKS = Object.freeze({ 'stack-4': Object.freeze({ h: 6, mouth: 0.99 }), 'stack-20': Object.freeze({ h: 8, mouth: 0.93 }) });
 export const STEAM = Object.freeze([
-  ...HORNITOS.filter((h) => h.steam).map((h) => Object.freeze({ id: `steam-${h.id}`, kind: 'hornito', x: h.x, z: h.z, base: h.h, h: +Math.min(13, (19.6 - h.h) / 1.15).toFixed(2), r: h.r * 0.45, n: 14 })),
-  // (M3 wave 3, MP4's cost per source) a vent's plume 8 puffs in flight (was 12), its puffs swelling less (malpais-steam.js)
-  ...VENTS.map((v) => Object.freeze({ id: `steam-${v.id}`, kind: 'vent', x: v.x, z: v.z, base: 0.2, h: 9 * v.k, r: 0.8, n: 8 })),
-  // (M3 wave 3, F57: at 55126d7 a stack's plume moved its pixels over the dusk sky by 10 luma on average: a pale smear that
-  // read as cloud) a stack's plume thicker at its mouth (the stack's own radius) and 16 puffs in flight (was 0.8 r, 12)
-  ...YARDS.stacks.filter((s) => STEAM_STACKS[s.id]).map((s) => Object.freeze({ id: `steam-${s.id}`, kind: 'stack', x: s.x, z: s.z, base: s.h, h: STEAM_STACKS[s.id], r: s.r, n: 16 })),
+  ...HORNITOS.filter((h) => h.steam).map((h) => Object.freeze({ id: `steam-${h.id}`, kind: 'hornito', x: h.x, z: h.z, base: h.h * 0.97, h: +Math.min(11, 16.5 - h.h).toFixed(2), r: +(h.r * 0.32).toFixed(2) })),
+  ...VENTS.map((v) => Object.freeze({ id: `steam-${v.id}`, kind: 'vent', x: v.x, z: v.z, base: 0, h: +(8 * v.k).toFixed(2), r: 0.45 })),
+  ...YARDS.stacks.filter((s) => STEAM_STACKS[s.id]).map((s) => Object.freeze({ id: `steam-${s.id}`, kind: 'stack', x: s.x, z: s.z, base: s.h * STEAM_STACKS[s.id].mouth, h: STEAM_STACKS[s.id].h, r: +(s.r * 0.8).toFixed(2) })),
 ]);
