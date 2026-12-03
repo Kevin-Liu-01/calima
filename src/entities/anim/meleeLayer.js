@@ -6056,6 +6056,27 @@ export class MeleeLayer {
     this._dbg.armHullFinalLeft = worst;
   }
 
+  /**
+   * THE ARMS AGAINST THE MACHINES AS THEY STAND NOW (A106). Her animator runs before the machines, so `postFix` clears her
+   * forearms of where their legs were a step ago; a leg that swung up to 0.3 m in one step was drawn in her fist for that
+   * frame (0.077-0.079 m, a Plumb's shin, one run in three or four). melee.js calls this after the machines; it costs two
+   * distance reads and moves nothing unless a forearm is in a hull.
+   */
+  lateHulls() {
+    const an = this.an, st = this._dbg.stance;
+    if (!this.ok || !this._held || !(this.w >= 0.2) || (st !== 'swing' && st !== 'ready') || !an.b.handR) return;
+    const mel = this.ctx.combat?.melee;
+    if (!mel?.approachMachine) return;
+    const hulls = mel.armHulls?.();
+    if (!hulls || !hulls.length) return;
+    an.space?.syncFrame?.();
+    an.model.updateWorldMatrix(true, false);
+    const M = an.model.matrixWorld, goal = ARM_CLEAR - ARM_CLEAR_FINAL;
+    _ahSh.set(0, 0, 0);
+    if (this._armDeficit(hulls, M) > goal) { this._armHullFinal(an); if (this._lhOnW > 1e-3) this._reseatLeft(); }
+    if (this._lhOnW > 1e-3 && this._armDeficitL(hulls, M) > goal) this._leftHullFinal(an);
+  }
+
   /** The hand guard's passes (see `postFix`).
    *  (M1a regfix 3, A104 light-2: three passes of at most 0.30 rad each could not bring back a haft that came into the
    *  last pass far inside. Page probe at e4e0511, fresh page: on the second sim step of one rendered frame of light-2's

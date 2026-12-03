@@ -1698,6 +1698,8 @@ export class Melee {
       const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
       if (tl > 0.01 && tl < 1.5) this._tan.set(tx / tl, ty / tl, tz / tl);
     }
+    // (A106: the machines have moved since her arms were posed; a leg that came into a forearm this step is cleared now)
+    this.layer?.lateHulls?.();
     if (this.active) this._advance(dt);
     this._updateTrail(dt);
     if (!this.layer) this._poseLanceFallback();
