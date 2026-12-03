@@ -15,7 +15,7 @@ function basalt() {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPoolP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPoolP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float plG = plF( vPoolP.xz + vPoolP.y * vec2( 0.7, 0.4 ) ), plWet = 1.0 - smoothstep( 0.0, 0.05, vPoolP.y + 0.02 * plG );
+float plG = plF( vPoolP.xz + vPoolP.y * vec2( 0.7, 0.4 ) ), plWet = ( 1.0 - smoothstep( 0.0, 0.05, vPoolP.y + 0.02 * plG ) ) * ( 1.0 - smoothstep( 0.75, 0.9, length( vPoolP.xz ) ) );
 diffuseColor.rgb *= mix( vec3( 0.016, 0.0155, 0.015 ), vec3( 0.062, 0.056, 0.05 ), plG * plG * 1.3 ) * mix( 1.0, 0.5, plWet );`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( 0.95, 0.35, plWet );')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
