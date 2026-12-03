@@ -149,8 +149,11 @@ async function yards(page) {
         const ae = Q.Y?.awake?.() ?? 0; if (ae > S.maxEnc) S.maxEnc = ae;
         if (S.sprung !== null && S.shut === null) { const k = ks.find((m) => m.brain.door === 'sprung'); if (!k) S.shut = Q.Y?.t ?? null; }
         if (L.davit && S.frames % 30 === 0) {
-          const d = L.davit, near = Math.min(...ks.map((m) => Math.hypot(m.position.x - d.position.x, m.position.z - d.position.z)));
-          S.davitD.push(+near.toFixed(2));
+          // the Davit's distance to ITS Kiln (wave 4: brain.leadId), from the drawn places of both, and to any Kiln
+          const d = L.davit, dist = (m) => Math.hypot(m.position.x - d.position.x, m.position.z - d.position.z);
+          const lead = ks.find((m) => m.brain.id === d.brain.leadId);
+          if (lead) S.davitD.push(+dist(lead).toFixed(2));
+          S.davitNear = Math.min(S.davitNear ?? Infinity, +Math.min(...ks.map(dist)).toFixed(2));
         }
       }
       if (!window.__ROW_STOP__) requestAnimationFrame(f);
@@ -244,7 +247,14 @@ async function yards(page) {
     frames: row.frames, twoAwakeFrames: row.twoAwake, maxAwakeLive: row.maxAwake, maxAwakeEncounter: row.maxEnc,
     quenched: R.end.yards?.wells?.filter((w) => w.state !== 'hot').length ?? null, quiet: !!R.end.yards?.quiet,
     staggerS: row.sprung !== null && row.shut !== null ? +(row.shut - row.sprung).toFixed(3) : null,
-    davitIn: R.end.live?.stats?.davitIn ?? null, davitFollow: dd.length ? { n: dd.length, median: dd.slice().sort((a, b) => a - b)[dd.length >> 1], min: Math.min(...dd), max: Math.max(...dd) } : null,
+    davitIn: R.end.live?.stats?.davitIn ?? null,
+    // measured from the first sample inside 20 +-3 m of its Kiln (it has walked in) to the end
+    davitFollow: (() => {
+      const i = dd.findIndex((d) => Math.abs(d - 20) <= 3), a = i >= 0 ? dd.slice(i) : [];
+      if (!a.length) return { n: dd.length, verdict: 'FAIL', why: 'never reached its ring' };
+      const inBand = a.filter((d) => Math.abs(d - 20) <= 3).length / a.length, med = a.slice().sort((x, y) => x - y)[a.length >> 1];
+      return { verdict: inBand >= 0.95 && med >= 19 && med <= 21 ? 'PASS' : 'FAIL', n: a.length, walkedInSamples: i, inBand: +inBand.toFixed(3), median: med, min: Math.min(...a), max: Math.max(...a), nearestAnyKilnM: row.davitNear };
+    })(),
   };
   log(`yards verdict ${JSON.stringify(R.verdict)}`);
 }

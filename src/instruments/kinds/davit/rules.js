@@ -11,7 +11,10 @@ import { DAVIT_CUES } from './cues.js';
  * `off` -> `sealed`). Each repair takes one plate off the rack. Moving out of reach starts the 4 s over.
  * THE RACK. Three plates, countable; one fewer per repair and per plate shot off. No plate, no repair.
  * THE WINCH DRUM. Its weak point: Pried (`off`), it makes no more repairs.
- * THE FOLLOW. With no repair to make it keeps `followM` (about 20 m) behind the nearest large kind (behind its heading).
+ * THE FOLLOW. With no repair to make it keeps `followM` (about 20 m) behind a large kind (behind its heading): the nearest
+ * one when it starts, and that one for as long as it lives (`leadId`; wave 4: "the nearest" changed hands as two Kilns
+ * walked). `world.way(at, lead)` (./follow.js at the Yards) gives the next point to walk to where the ground has edges
+ * and things on it; without it, it walks straight at the point behind.
  */
 
 export const DAVIT_RULES = Object.freeze({
@@ -20,6 +23,7 @@ export const DAVIT_RULES = Object.freeze({
   plates: 3,
   walk: 1.6,                    // * m/s
   followM: 20, followTolM: 3,   // IK6: about 20 m behind a large kind
+  wayS: 0.5,                    // * how often its way round the Yards is found again
 });
 
 /** The parts of an Instrument that are `off` (records of the hit-parts seam), as [name, record] pairs. */
@@ -32,6 +36,9 @@ export class DavitBrain {
     this.winch = { state: 'sealed', hits: 0 };   // the weak point: Pried -> 'off'
     this.job = null;                             // { inst, name, part, t }
     this.repairs = 0;
+    this.leadId = null;                          // the large kind it follows
+    this.lead = null;                            // the last step's record of it (the page row reads its distance)
+    this._way = null; this._wayT = 0;
     /** 'idle' | 'following' | 'to-repair' | 'reseating' | 'spent' (no plate or the winch Pried) */
     this.state = 'idle';
     this.events = [];
@@ -92,12 +99,24 @@ export class DavitBrain {
       }
       return this.job ? 'reseating' : (this.canRepair() ? 'idle' : 'spent');
     }
-    // no repair: keep followM behind the nearest large kind
-    let lead = null, ld = Infinity;
-    for (const inst of list) { if (!inst.large) continue; const d = Math.hypot(inst.x - this.x, inst.z - this.z); if (d < ld) { ld = d; lead = inst; } }
+    // no repair: keep followM behind its large kind
+    let lead = list.find((i) => i.large && i.id === this.leadId) || null;
+    if (!lead) {
+      let ld = Infinity;
+      for (const inst of list) { if (!inst.large) continue; const d = Math.hypot(inst.x - this.x, inst.z - this.z); if (d < ld) { ld = d; lead = inst; } }
+      this.leadId = lead ? lead.id : null; this._way = null; this._wayT = 0;
+    }
+    this.lead = lead;
     if (lead) {
-      const h = lead.heading ?? 0;
-      this._walkTo(lead.x - Math.sin(h) * R.followM, lead.z - Math.cos(h) * R.followM, dt, 0.5);
+      if (typeof world.way === 'function') {
+        this._wayT -= dt;
+        if (this._wayT <= 0 || !this._way) { this._wayT = R.wayS; this._way = world.way(this, lead); }
+        const w = this._way;
+        if (w) this._walkTo(w.x, w.z, dt, w.last ? 0.4 : 0);
+      } else {
+        const h = lead.heading ?? 0;
+        this._walkTo(lead.x - Math.sin(h) * R.followM, lead.z - Math.cos(h) * R.followM, dt, 0.5);
+      }
       return this.canRepair() ? 'following' : 'spent';
     }
     return this.canRepair() ? 'idle' : 'spent';

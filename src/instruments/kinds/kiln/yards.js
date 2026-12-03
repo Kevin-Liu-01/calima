@@ -2,7 +2,8 @@ import { ensureKind, spawnLive, despawnLive } from './live-kind.js';
 import { KILN_KIND } from './kind.js';
 import { SPINDLE_KIND } from '../spindle/kind.js';
 import { DAVIT_KIND } from '../davit/kind.js';
-import { DavitBrain } from '../davit/rules.js';
+import { DavitBrain, DAVIT_RULES } from '../davit/rules.js';
+import { yardFollow, DAVIT_UV } from '../davit/follow.js';
 import { ISLAND_SCALE as SCALE } from '../../../world/island/extent.js';
 
 /**
@@ -17,8 +18,9 @@ import { ISLAND_SCALE as SCALE } from '../../../world/island/extent.js';
  *                (the encounter's role 'awake' or 'going'), read every frame into `stats` (the page row)
  *   the Spindle  the encounter's SpindleEscort pose; grey (its ring is not ruled on)
  *   the Davit    "from the third wellhead" (Q4): it enters once two heads are quenched (the third is the next a Kiln
- *                plugs into), walking in from the shelf's east end beyond the patrol, and keeps about 20 m behind the
- *                nearest Kiln (DavitBrain `followM`), re-seating any part of a Kiln that is `off` (the Kiln's hose)
+ *                plugs into), walking in from the end of the shelf that is farther from every Kiln, and keeps 20 m from
+ *                its Kiln (the one on its feet when it comes in), behind it as far as the apron has room
+ *                (../davit/follow.js), re-seating any part of a Kiln that is `off` (the Kiln's hose)
  *   Brine        a Brine Pot that lands with the door inside its mist springs a hot door (KilnBrain.brine: IK2's
  *                2.0 s stagger, damage x1); the quench of the head is the quest's own (it listens to the same event)
  *
@@ -31,10 +33,6 @@ import { ISLAND_SCALE as SCALE } from '../../../world/island/extent.js';
  *   L.ready / L.report() / L.dispose()
  */
 const BRINE_R = 3.0;          // src/combat/pots.js POTS.brine.radius (its mist: a squat dome, top r x 1.1)
-/** Where the Davit may stand: the apron and the shelf behind it, in the apron's (u, v) metres (the seam's frame; the
- * patrol shelf is at v 12.5). Off it the ground falls away: at 17ed6fd it followed 20 m behind a Kiln onto the slope at
- * u 25-34 and stood tilted and half sunk. */
-const DAVIT_UV = Object.freeze({ u: [-21, 21], v: [-7.5, 13.5] });
 
 export class YardsLive {
   constructor(ctx, Y, { seam } = {}) {
@@ -70,21 +68,25 @@ export class YardsLive {
     if (!this.ready) this.failed = 'kiln spawn';
   }
 
-  /** The Davit walks in once two heads are quenched (the third wellhead is next): from beyond the shelf's east end. */
+  /** The Davit walks in once two heads are quenched (the third wellhead is next): from the shelf's end farther off. */
   _davitIn() {
     if (this.davit || !this._ok?.davit || this.stats.davitIn) return;
     if ((this.seam?.quenchedCount?.() ?? 0) < 2 || this.Y.quiet) return;
-    const P = this.Y.R?.patrol, e = P ? P[P.length - 1] : { x: this.kilns[0]?.brain.x ?? 0, z: this.kilns[0]?.brain.z ?? 0 };
-    const w = P ? P[0] : e, ux = e.x - w.x, uz = e.z - w.z;
-    // in at the shelf's east end (the apron's edge, past the patrol's end)
-    const at = this._onApron(e.x + ux * 0.1, e.z + uz * 0.1);
-    const x = at.x, z = at.z;
-    const brain = new DavitBrain({ x, z, heading: Math.atan2(-ux, -uz) });
-    const m = spawnLive(this.ctx, DAVIT_KIND.id, x, z, brain.heading, { brain });
+    const ks = this.kilns.filter((m) => m.alive !== false);
+    if (!ks.length) return;
+    const P = this.Y.R?.patrol || [{ x: ks[0].brain.x + 20, z: ks[0].brain.z }, { x: ks[0].brain.x - 20, z: ks[0].brain.z }];
+    const clear = (p) => Math.min(...ks.map((m) => Math.hypot(m.brain.x - p.x, m.brain.z - p.z)));
+    const ends = [P[0], P[1]].map((p, i) => this._onApron(p.x + (p.x - P[1 - i].x) * 0.1, p.z + (p.z - P[1 - i].z) * 0.1));
+    const at = clear(ends[0]) >= clear(ends[1]) ? ends[0] : ends[1];
+    const lead = ks.find((m) => m.awake) || ks[0];
+    const brain = new DavitBrain({ x: at.x, z: at.z, heading: Math.atan2(lead.brain.x - at.x, lead.brain.z - at.z) });
+    brain.leadId = lead.brain.id;
+    const m = spawnLive(this.ctx, DAVIT_KIND.id, at.x, at.z, brain.heading, { brain });
     if (!m) return;
     m.yardsBound = true;
     this.davit = m;
-    this.stats.davitIn = { t: +(this.Y.t ?? 0).toFixed(1), quenched: this.seam.quenchedCount(), at: { x: +x.toFixed(1), z: +z.toFixed(1) } };
+    this.follow = yardFollow(this.seam);
+    this.stats.davitIn = { t: +(this.Y.t ?? 0).toFixed(1), quenched: this.seam.quenchedCount(), at: { x: +at.x.toFixed(1), z: +at.z.toFixed(1) }, lead: lead.brain.id, kilnsOff: +clear(at).toFixed(1) };
     this.stats.spawned.push({ kind: 'davit' });
   }
 
@@ -102,6 +104,13 @@ export class YardsLive {
   /** The Kilns as the Davit's `world.instruments` (the hit-parts records it reads). */
   _instruments() {
     return this.kilns.filter((m) => m.alive !== false).map((m) => ({ id: m.brain.id, x: m.brain.x, z: m.brain.z, heading: m.brain.heading, large: true, alive: true, parts: m.kilnParts }));
+  }
+
+  /** What the Davit goes round besides the ground's own blockers: the other Kilns and the Spindle. */
+  _others(lead) {
+    const o = this.kilns.filter((m) => m.alive !== false && m.brain.id !== lead.id).map((m) => ({ x: m.brain.x, z: m.brain.z, r: 5 }));
+    if (this.spindle && this.spindle.alive !== false) o.push({ x: this.spindle.position.x, z: this.spindle.position.z, r: 2.6 });
+    return o;
   }
 
   _brine(at) {
@@ -147,7 +156,7 @@ export class YardsLive {
     this._davitIn();
     if (this.davit && this.davit.alive !== false) {
       const DB = this.davit.brain;
-      DB.step(dt, { instruments: this._instruments() });
+      DB.step(dt, { instruments: this._instruments(), way: this.follow ? (a, lead) => this.follow.way(a, lead, this._others(lead), DAVIT_RULES.followM, DAVIT_RULES.followTolM) : undefined });
       DB.events.length = 0;
       const c = this._onApron(DB.x, DB.z);
       DB.x = c.x; DB.z = c.z;
@@ -167,7 +176,7 @@ export class YardsLive {
       ready: this.ready, failed: this.failed, awakeNow: this.awakeNow ?? 0, stats: { ...this.stats, spawned: this.stats.spawned.length },
       kilns: this.kilns.map((m) => ({ id: m.brain.id, role: this.Y.kilns[m.yardsIndex]?.role ?? null, state: m.brain.state, door: m.brain.door, lamp: m.kindLamp, awake: !!m.awake, x: r3(m.position.x), y: r3(m.position.y), z: r3(m.position.z), heading: r3(m.heading), alive: m.alive !== false })),
       spindle: this.spindle ? { x: r3(this.spindle.position.x), z: r3(this.spindle.position.z), lamp: this.spindle.kindLamp } : null,
-      davit: this.davit ? { state: this.davit.brain.state, plates: this.davit.brain.plates, x: r3(this.davit.position.x), z: r3(this.davit.position.z), lamp: this.davit.kindLamp } : null,
+      davit: this.davit ? { state: this.davit.brain.state, lead: this.davit.brain.leadId, leadM: this.davit.brain.lead ? r3(Math.hypot(this.davit.brain.lead.x - this.davit.brain.x, this.davit.brain.lead.z - this.davit.brain.z)) : null, plates: this.davit.brain.plates, x: r3(this.davit.position.x), z: r3(this.davit.position.z), lamp: this.davit.kindLamp } : null,
     };
   }
 

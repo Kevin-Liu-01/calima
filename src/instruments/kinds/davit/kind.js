@@ -22,10 +22,13 @@ export class DavitLive extends Base {
     this.brain = opts.brain || new DavitBrain({ x: this.position.x, z: this.position.z, heading: this.heading });
   }
 
-  drive() {
+  drive(dt = 0) {
     const B = this.brain;
-    this.pose.x = B.x; this.pose.z = B.z; this.pose.heading = B.heading;
-    super.drive();
+    this.pose.x = B.x; this.pose.z = B.z;
+    // it turns to its way at 1.2 rad/s at most (the brain's heading is the way it walks, which can swing at once)
+    const e = Math.atan2(Math.sin(B.heading - this.pose.heading), Math.cos(B.heading - this.pose.heading));
+    this.pose.heading += Math.max(-1.2 * dt, Math.min(1.2 * dt, e));
+    super.drive(dt);
   }
 
   animateKind() {
