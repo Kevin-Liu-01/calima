@@ -142,6 +142,8 @@ export const PANEL_LEE = { moving: 0.17, panelL: 0.10, panelR: 0.17, panelB: 0.1
 export const PANEL_SOFT = { panelL: 4.7, panelR: 4, panelB: 4 };
 /** (the flap, round 4) the stuck panel's numbers (BreaCloth._unhang): seconds, m/s, degrees */
 export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 22, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(18 * Math.PI / 180) };
+/** a stuck panel's drop ended: its own colliders back, its clocks at 0 */
+const unhung = (P) => { P.freeT = 0; P.hungT = 0; P.mask = P.maskAll; P.vpMask = P.vpAll; };
 export const VPASS = { on: true, iters: 6, margin: 0.004, maxStep: 0.1, reach: 0.06, quiver: 0.012 };
 /** (fix round 1) the tail's own air: cd 0.4 (the linen's 0.7), `edge` 0.8 of its face-on drag edge-on (a wrung strip
  *  this narrow twists to the flow: at 0 a wind from her side met it edge-on and lifted it 2-6 deg at 5.5 m/s), the air's
@@ -1345,19 +1347,14 @@ export class BreaCloth {
   _unhang(dt) {
     const g = this._hangBits ?? (this._hangBits = ['stowLance', 'stowBow', 'upArmL', 'upArmR', 'foreArmL', 'foreArmR', 'handR'].reduce((m, k) => m | (this.bits[k] || 0), 0));
     const W = this.sys.wind, ws = Math.sqrt(W.x * W.x + W.z * W.z), cosMax = Math.cos((UNHANG.deg + UNHANG.perMs * Math.max(0, ws - 6)) * Math.PI / 180);
-    // standing: calm, on the ground, upright on straight legs, in no clip that lifts a knee or turns her over
-    const b = this.an.b, hip = _v1, knee = _v2, p = this.an.ctx?.player, v = this.rootP.vFed;
-    let upright = v[0] * v[0] + v[2] * v[2] < UNHANG.v * UNHANG.v && !(p && (p.dodging || p.mantling || p.sliding || p.riding || p.crouching || p.grounded === false));
-    // (a raised or bent leg may carry a panel: a crouch, a sit, a climb, a kneel)
-    if (upright) for (const [h, k] of [[b.thighL, b.calfL], [b.thighR, b.calfR]]) { boneWorld(h.bone, hip); boneWorld(k.bone, knee); if (hip.y - knee.y < 0.8 * hip.distanceTo(knee)) upright = false; }
+    const v = this.rootP.vFed, upright = v[0] * v[0] + v[2] * v[2] < UNHANG.v * UNHANG.v && this._upright();
     for (const P of this.pieces) {
       if (P.kind !== 'panel') continue;
       if (P.maskAll === undefined) { P.maskAll = P.mask; P.vpAll = P.vpMask; P.hungT = 0; P.freeT = 0; }
       // (the wind limit, PANEL_SOFT, comes in as she stands and goes as she moves off)
       P.softK += ((upright ? 1 : 0) - P.softK) * (1 - Math.exp(-dt / UNHANG.soft));
       P.lee = PANEL_LEE.moving + ((PANEL_LEE[P.name] ?? PANEL_LEE.moving) - PANEL_LEE.moving) * P.softK;
-      const free = () => { P.freeT = 0; P.hungT = 0; P.mask = P.maskAll; P.vpMask = P.vpAll; };
-      if (P.asleep) { if (P.freeT > 0) free(); P.hungT = 0; continue; }
+      if (P.asleep) { if (P.freeT > 0) unhung(P); P.hungT = 0; continue; }
       let cos = 1;
       const x = P.x, C = P.C, last = (P.R - 1) * C;
       for (let c = 0; c < C; c++) {
@@ -1366,14 +1363,14 @@ export class BreaCloth {
         if (q < cos) cos = q;
       }
       if (!(P.freeT > 0) && cos > cosMax) { P.hungT = 0; continue; }
-      if (!upright) { if (P.freeT > 0) free(); P.hungT = 0; continue; }
+      if (!upright) { if (P.freeT > 0) unhung(P); P.hungT = 0; continue; }
       if (!(P.freeT > 0)) {
         P.hungT += dt;
         if (P.hungT < UNHANG.after) continue;
         P.freeT = UNHANG.most; P.mask = P.maskAll & ~g; P.vpMask = P.vpAll & ~g;
       }
       P.freeT -= dt;
-      if (P.freeT <= 0 || cos > UNHANG.cosDone) { free(); continue; }
+      if (P.freeT <= 0 || cos > UNHANG.cosDone) { unhung(P); continue; }
       const step = UNHANG.down * dt;
       for (let i = C; i < P.n; i++) {
         if (P.w[i] === 0) continue;
@@ -1381,6 +1378,15 @@ export class BreaCloth {
         if (over > 0) { const d = over < step ? over : step; x[i * 3 + 1] -= d; P.xp[i * 3 + 1] -= d; }
       }
     }
+  }
+
+  /** Standing: on the ground, upright on straight legs, in no clip that lifts a knee or turns her over. */
+  _upright() {
+    const b = this.an.b, hip = _v1, knee = _v2, p = this.an.ctx?.player;
+    if (p && (p.dodging || p.mantling || p.sliding || p.riding || p.crouching || p.grounded === false)) return false;
+    // (a raised or bent leg may carry a panel: a crouch, a sit, a climb, a kneel)
+    for (const [h, k] of [[b.thighL, b.calfL], [b.thighR, b.calfR]]) { boneWorld(h.bone, hip); boneWorld(k.bone, knee); if (hip.y - knee.y < 0.8 * hip.distanceTo(knee)) return false; }
+    return true;
   }
 
   /** The deterministic reset (the sim-time slate): roots and colliders read now, the settle, the bones written. */
@@ -1393,6 +1399,14 @@ export class BreaCloth {
     this.meshes.kit?.skeleton?.update();
     for (const r of S.roots) { decomp(r.bone, _pp, _pq); r.primed = false; ClothSystem.setRoot(r, _pp[0], _pp[1], _pp[2], _pq, _vs.x, 1 / 60); }
     this._updateColliders(1 / 60);
+    // (C11: what the wind limit and the stuck panel's drop remember of the run before goes too: standing or not is read
+    //  off the pose she is reset in, never carried)
+    const soft = this._upright() ? 1 : 0;
+    for (const P of this.pieces) {
+      if (P.kind !== 'panel') continue;
+      if (P.maskAll !== undefined) unhung(P);
+      P.softK = soft; P.lee = soft ? PANEL_LEE[P.name] ?? PANEL_LEE.moving : PANEL_LEE.moving;
+    }
     S.reset(t);
     this._driveChains();
     this._writeBones();
