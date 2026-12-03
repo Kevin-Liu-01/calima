@@ -98,6 +98,10 @@ export async function runNode() {
   const shipped = FAUNA_FILES.reduce((n, f) => n + statSync(path.join(REPO, 'public', f)).size, 0) / 1e6, resident = SPECIES.filter((s) => !s.slateOnly).reduce((n, s) => n + (F[s.id]?.residentBytes || 0), 0) / 1048576;
   add('FA5', 'shipped', shipped <= 4, `${shipped.toFixed(3)} MB`, '<= 4 MB');
   add('FA5', 'resident, all five at once', resident <= 3, `${resident.toFixed(2)} MB`, '<= 3 MB');
+  // an animal's shadow falls nearer than the sun's bias reaches (0.00022 of 2000 m): its caster is moved by that bias, and never by more
+  const src = (f) => readFileSync(path.join(REPO, f), 'utf8'), num = (f, re) => Number(re.exec(src(f))?.[1] ?? NaN);
+  const bias = num('src/world/environment.js', /shadowBias: -([\d.]+)/), moved = num('src/world/fauna/draw.js', /CAST_BIAS = ([\d.]+) \* 2/), left = (bias - moved) * 2000;
+  add('shadow', 'what is left of the sun\'s bias for an animal\'s shadow, m', left >= 0 && left <= 0.05, left.toFixed(3), '0 to 0.05');
   add('FA5', 'textures shipped', Object.values(F).every((f) => f?.textures === 0), '0', '0');
   return { rows, files: F, homes, law, rings: RINGS };
 }
