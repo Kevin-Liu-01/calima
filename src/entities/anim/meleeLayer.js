@@ -392,6 +392,8 @@ const RECOIL_RATE = 11;
 const STANCE_STEP_MAX = 0.10;
 /** M2 fix wave 3 (A101, ruling 5): the guard stance's weight loads at this rate (1/s) once both feet are welded */
 const STANCE_IN_RATE = 16;
+/** in the guard, the locomotion's weight under which she stands (her legs load into the stance) */
+const GUARD_STAND_W = 0.25;
 const STANCE = {
   ready: { thighL: -0.54, thighR: 0.16, calfL: 0.72, calfR: 0.34, footL: -0.17, footR: -0.30, abd: 0.15, dx: 0.0, dy: -0.115 },
   /* fix round 1 (V47: "four different actions", the body doing the work): light-1 is
@@ -428,10 +430,10 @@ const BEATS = [
     id: 'light-1', clip: [0.10, 0.62], mirror: false, clipW: 0.16,
     /* M1.3d: the press's cock is the chamber a held press grows into the heavy from, so both hands are at
      * their sockets in it (the left on `grip2`: it was 0.12 m short of it, and the heavy's windup started there) */
-    cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.40, 0.47, 0.79], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
+    cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.53, 0.53, 0.66], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
     /* fix round 1: a LEVEL THRUST, the front arm long and the hips driven over the lead foot */
     contact: { hand: [-0.12, 1.10, 0.45], shaft: [0.06, 0.05, 0.997], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.34, yaw: -0.42, py: 0.08, pitch: 0.45, roll: -0.04, dz: 0.22 },
-    follow: { hand: [-0.13, 1.06, 0.46], shaft: [0.16, -0.20, 0.966], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
+    follow: { hand: [-0.13, 1.06, 0.46], shaft: [0.16, -0.29, 0.943], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
   },
   {
     id: 'light-2', clip: [0.10, 0.62], mirror: true, clipW: 0.16,
@@ -462,12 +464,12 @@ const BEATS = [
  * the left palm on `grip2` at the cock, the contact and the follow-through, 0.10-0.16 m of reach to spare. */
 const HEAVY = {
   id: 'heavy', clip: [0.0, 0.92], mirror: false, clipW: 0.18,
-  cock: { hand: [-0.26, 1.30, -0.06], shaft: [0.30, 0.42, 0.86], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.52, py: -0.40, pitch: 0.0, roll: 0.08, dz: -0.10 },
+  cock: { hand: [-0.26, 1.30, -0.06], shaft: [0.30, 0.45, 0.841], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.52, py: -0.40, pitch: 0.0, roll: 0.08, dz: -0.10 },
   /* fix round 1: the LOWEST, LONGEST drive: the hips sink furthest and travel furthest */
   /* (a fist 0.04 m lower took A105's face clearance at a jog from 0.156 to 0.153 m and put the jogging heavy's
    * forearm 0.067 m off her belly axis, A104's R9 bar 0.10: kept here; BACKLOG) */
   contact: { hand: [-0.29, 1.27, 0.03], shaft: [0.25, 0.02, 0.968], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.64, py: 0.14, pitch: 0.44, roll: -0.05, dz: 0.32 },
-  follow: { hand: [-0.29, 1.23, 0.05], shaft: [0.26, -0.06, 0.964], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.62, py: 0.16, pitch: 0.44, roll: -0.08, dz: 0.34 },
+  follow: { hand: [-0.29, 1.23, 0.05], shaft: [0.26, -0.15, 0.954], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.62, py: 0.16, pitch: 0.44, roll: -0.08, dz: 0.34 },
 };
 
 /* ------------------- M1.3d: THE BODY PERFORMS THE HEAVY ------------------- */
@@ -2319,7 +2321,11 @@ export class MeleeLayer {
     if (stance === 'swing' && !this._weldWas) this._weldSwing = this._stanceW > 0.5 || (beat === UNDERCUT && (an._moveW || 0) < 0.3);
     else if (stance !== 'swing') this._weldSwing = false;
     this._weldWas = stance === 'swing';
-    const welded = ((an._strideT || 0) > 0.10 || this._weldSwing) ? 1 : 0;
+    /* (...OR STANDING IN THE GUARD. Stopped out of a run the idle's weight shift and the stride's last phase can hold a
+     *  stance weight under 0.40 for over a second, so `_strideT` stayed 0: she stood upright in the guard, the blade 0.2 m
+     *  over its canon height (A101's tip, 0.643-0.650 m on the page), then dropped into the stance. The locomotion's own
+     *  weight says she stands) */
+    const welded = ((an._strideT || 0) > 0.10 || this._weldSwing || (stance === 'ready' && (an._moveW || 0) < GUARD_STAND_W)) ? 1 : 0;
     /* (M2 fix wave 3, A101 under ruling 5: the guard is AT REST when it reads ready. Stopping out of a run with the guard
      *  up, her legs loaded into the guard's stance at 7/s: the pelvis was still sinking 0.3-0.5 s after she stopped, and
      *  the guard's blade rode 0.06-0.10 m over its canon height through that (A101's read after the sprint's held click:
@@ -5051,8 +5057,9 @@ export class MeleeLayer {
       _eC.subVectors(_slG, _c);                       // the wrist goal on the haft
       /* (the lance rows, A101 light-2: `sFar` above takes the palm as straight on from the arm; the palm sits beside the
        *  wrist, so at full stretch the wrist goal was still 0.04-0.06 m past the arm and the palm hung off the haft. Where
-       *  the wrist's own goal is out of reach, the fist slides along the haft to the nearest place it can be held) */
-      if (pass > 0 && on >= 0.9 && this._prevStance === 'swing') {
+       *  the wrist's own goal is out of reach, the fist slides along the haft to the nearest place it can be held. Through the
+       *  guard's settle out of a swing too: the first guard frame after light-2 was still at the arm's end, 0.05-0.06 m) */
+      if (pass > 0 && on >= 0.9 && (this._prevStance === 'swing' || (D.stance === 'ready' && this._settleT < SETTLE_T))) {
         _slV.subVectors(_eC, _eS);
         const Rw = LH_REACH_K * (an._lenUpL + an._lenLoL) + 0.7 * LH_CLAV_MAX, bw = _slV.dot(_a), dw = bw * bw - (_slV.lengthSq() - Rw * Rw);
         if (_slV.lengthSq() > Rw * Rw) {

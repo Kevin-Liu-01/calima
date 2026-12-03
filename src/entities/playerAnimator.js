@@ -1677,7 +1677,13 @@ export class PlayerAnimator {
     /* (M1a debt, M1.3f blendUnstowLanceRoll: the haft's last fix above moves the hands on the pose the renderer draws,
      *  after the roll's guards, and on the somersault's fastest steps it put the left hand back over the inverted crown
      *  for one step: the crown guard again on the final pose, in a roll or a jump only) */
-    if (guardW > 0.02) for (let it = 0; it < 3 && this._rollCrownGuard(guardW, !!(this.melee?.w > 0.02)); it++) { /* re-tested */ }
+    // (the lance rows, blendUnstowLanceRoll: ...and the plane guard with it. The left hand's late seat on the haft put its
+    //  forearm 0-0.075 m over the shoulder behind the head for one step of the somersault, in 9 of 56 bench rolls)
+    if (guardW > 0.02) {
+      const lanceUp = !!(this.melee?.w > 0.02);
+      if (lanceUp) for (let it = 0; it < 7 && this._rollArmGuard(guardW, true, true); it++) { /* re-tested */ }
+      else for (let it = 0; it < 3 && this._rollCrownGuard(guardW, false); it++) { /* re-tested */ }
+    }
     /* (M1a cloth fix round 1: the cloth wrap pass (anim/clothWrap.js) is gone with the old cloth path; the grid cloth's
      *  drawing pass (anim/cloth/rig.js _vertexPass) holds the panels and the tail off the body) */
 

@@ -526,6 +526,35 @@ function inject(i) {
   }
 }
 
+/* A101's aim clause in Node (`--case aimAfterSwing`, not in the default list): a light's recover at 0.15, then RMB held; when
+ * is the bow in her left hand (bar 1.2 s), is it ever there with the lance, and what took the time */
+if (CASE === 'aimAfterSwing') {
+  const out = [], SUBS = Number(flag('--sub', 1)), info = R.ctx.renderer.info.render; let sub = 0;
+  // (--sub n: n steps a drawn frame, as the page runs them at 30 (2) or 15 (4) frames a second)
+  const tick0 = tick; const tk = (v) => { const f = info.frame; tick0(v); info.frame = ++sub % SUBS ? f : f + 1; };
+  for (const [label, sp] of [['idle', 0], ['jog', SPEEDS.jog], ['sprint', SPEEDS.sprint]]) for (const at of [0.15, 0.5, 0.9]) {
+    reset(R); emu.holsterT = 0; for (let i = 0; i < 40; i++) tk();
+    if (!KIT) kitInit();
+    R.melee.drawLance(30); for (let i = 0; i < 90 && R.melee.stance !== 'ready'; i++) tk();
+    for (let i = 0; i < 40; i++) tk(sp);
+    R.melee.swing({}); for (let i = 0; i < 200 && !(R.melee.phase === 'recover' && R.melee._t / R.melee._phaseEnd > at); i++) tk(sp);
+    R.player.aiming = true;
+    let tHand = null, both = 0, seen = []; let last = '';
+    for (let i = 1; i <= 100; i++) {
+      tk(sp);
+      const held = group.visible && group.parent === node, lance = R.melee.lance?.group?.parent?.name || '';
+      if (held && /hand_r/.test(lance)) both++;
+      if (held && tHand === null) tHand = i / 60;
+      const key = `${R.melee.stance}/${an._bp?.owner ?? ''}/${an._bp?.mode ?? ''}/${/hand/.test(lance) ? lance : 'back'}`;
+      if (key !== last) { seen.push(`${(i / 60).toFixed(2)} ${key}`); last = key; }
+    }
+    R.player.aiming = false; R.player.velocity.set(0, 0, 0); R.player.moveSpeed = 0;
+    out.push(`${label} @${at}: bow in hand ${tHand === null ? 'never' : tHand.toFixed(3) + ' s'} both ${both} | ${seen.join(' > ')}`);
+  }
+  console.log(`@@RESULT ${JSON.stringify({ aim: out })}`); for (const o of out) console.log(o);
+  process.exit(0);
+}
+
 /* ---- the one case this process runs */
 const c = CASES[CASE];
 if (!c) { console.log(`@@RESULT ${JSON.stringify({ error: `no case ${CASE}` })}`); process.exit(1); }

@@ -21,6 +21,9 @@ import {
   smoothstep,
 } from './playerCommon.js';
 
+/** how long after the stride's weight is out the standing step's home still follows the stance (s; see `_stanceStep`) */
+const STOP_REHOME = 0.4;
+
 export class LocomotionDriver {
   /** Feet world positions + planted flags (gates: A13-no-skate). */
   debugFeet() {
@@ -1119,6 +1122,7 @@ export class LocomotionDriver {
     const b = this.b;
     this._mStepT = Math.max(0, this._mStepT - dt);
     this._mStepRekey = Math.max(0, (this._mStepRekey || 0) - dt);
+    const stopT = this._stopT = moveW > 0.05 ? 0 : Math.min(9, (this._stopT ?? 9) + dt);
     /* WHAT DECIDES WHETHER SHE NEEDS A STEP IS WHETHER SHE IS STRIDING, NOT
      * HOW FAST SHE IS GOING (fix round 2, second pass).
      *
@@ -1189,8 +1193,20 @@ export class LocomotionDriver {
      * world position; when the lock is off, the bone is. */
     this.model.updateWorldMatrix(true, false);
     _m4.copy(this.model.matrixWorld).invert();
+    /* THE GUARD OUT OF A RUN. The window arms as she stops (her guard's stance loads), so the home captured on that frame
+     * was the stride's last pose, 0.15-0.2 m off the stance she settles into: each step landed at it, the clip's foot read
+     * off it at once and both feet marched on the spot for the whole window (1.15 s), the pelvis carried 0.15 m up and then
+     * dropped. While the stride is still blending out, and the stance after it loads, the home is the stance the clip has
+     * now, and a foot in flight lands there. A swing's homes are captured once, as before */
+    const settling = stopT < STOP_REHOME && this.ctx.combat?.melee?.stance !== 'swing';
     // the stance she is standing in, captured once per armed window
     for (let s = 0; s < 2; s++) {
+      if (settling) {
+        const c = this._charOf(s === 0 ? b.ballL.bone : b.ballR.bone, _v5), f = this._flight[s];
+        if (this._stepHome[s]) { this._stepHome[s][0] = c.x; this._stepHome[s][1] = c.z; } else this._stepHome[s] = [c.x, c.z];
+        if (f && !f.loco) { f.hx = c.x; f.hz = c.z; }
+        continue;
+      }
       if (this._stepHome[s]) continue;
       // capture off the CLIP, which is the stance she is standing in; the lock
       // has not moved yet on the frame the window arms
@@ -1500,8 +1516,8 @@ export class LocomotionDriver {
    * the plane (plus 0.02 m) has its wrist lowered by the excess and brought 0.03 m forward, re-solved on its own elbow's
    * pole. Weighted by the roll; nothing outside a roll. No allocation.
    */
-  _rollArmGuard(w, rigid = false) {
-    if (!(w > 0.02) || !this.b.head || !this.T.headOff) return;
+  _rollArmGuard(w, rigid = false, late = false) {
+    if (!(w > 0.02) || !this.b.head || !this.T.headOff) return false;
     const b = this.b, hb = b.head.bone;
     this._charOf(hb, _rgH);
     this._liveW(hb, _rgQ); _rgQ.multiply(b.head.invW);
@@ -1525,15 +1541,18 @@ export class LocomotionDriver {
         else if (q === 1) { if (!kn) continue; this._charOf(kn, _rgP); }
         else if (q === 2) { if (!tp) continue; this._charOf(tp, _rgP); }
         else _rgP.copy(_rgE).lerp(_rgW, (q - 2) * 0.25);
-        const over = _rgP.y - (_rgS.y - 0.03);
+        let over = _rgP.y - (_rgS.y - 0.03);
         if (over <= 0) continue;
         if (_rgT.subVectors(_rgP, _rgC).dot(_rgF) > 0.02) continue;
+        // (late: a forearm point comes down by its own share of what the wrist does)
+        if (late && q > 2) over = Math.min(0.12, over / (0.25 * (q - 2)));
         if (over > need) need = over;
       }
       _rgNeed[s] = need; if (need > needMax) needMax = need;
     }
     if (needMax > 0) this._rollArmPlaneFix(w, rigid, needMax);
     for (let it = 0; it < 3 && this._rollCrownGuard(w, rigid); it++) { /* re-tested after each solve */ }
+    return needMax > 0;
   }
 
   /** (the plane pass of `_rollArmGuard`: each wrist lowered by its need, the larger for both when `rigid`) */
