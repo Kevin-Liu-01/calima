@@ -104,7 +104,7 @@ const report = {
 
 const where = () => {
   const C = window.__CTX__, p = C.player, dc = document.querySelector('.mn-death.show');
-  return { state: C.state, x: p.position.x, y: p.position.y, z: p.position.z, hp: Math.round(p.health ?? 0), dead: !!dc };
+  return { state: C.state, x: p.position.x, y: p.position.y, z: p.position.z, hp: Math.round(p.health ?? 0), maxHp: Math.round(p.maxHealth ?? 0), dead: !!dc };
 };
 
 /** What the page holds for a beat (serialised: no closure). `needs` is [[id, probe source]]. */
@@ -160,10 +160,38 @@ async function waitUntil(page, test, ms, every = 250) {
 }
 const pluggedWell = (st) => (st.yards?.wells || []).find((w) => w.plugged && w.state === 'hot')?.id ?? null;
 
+/**
+ * (M3 wave 4) E held until what it does is seen (`done`), up to `ms`: a prompt's hold is in game time, so a press of fixed
+ * wall time is too short on a page that runs slow (the first chained leg 6 at 726b17f ran at about 10 frames a second: 650 ms of E
+ * at the stud was not the prompt's 0.5 s).
+ */
+async function holdUntil(page, K, done, ms = 6000) {
+  await K.down('KeyE');
+  try { return await waitUntil(page, done, ms, 80); } finally { await K.up('KeyE'); await sleep(150); }
+}
+const promptNow = (page) => page.evaluate(() => window.__CTX__.interactables?.current?.label ?? null);
+
+/**
+ * (M3 wave 4) TALK at Oro, as a player does: the prompt read first. At 726b17f, from leg 4's own save, the walk ended nearer
+ * the guild's notice board than him, E opened the notices and no key of the scene's closes them (leg 6 stood still).
+ */
+async function talkOro(page, K, A) {
+  const tried = [];
+  for (const r of [null, 1.3, 0.8]) {
+    if (r != null) await SH.walkTo(page, K, A, r, { maxS: 5, sprint: false });
+    const label = await waitUntil(page, async () => { const l = await promptNow(page); return l && /ORO/i.test(l) ? l : null; }, 900, 60);
+    tried.push(label ?? await promptNow(page));
+    if (!label) continue;
+    const open = await holdUntil(page, K, async () => (await page.evaluate(yardsNow)).busy, 5000);
+    return { talked: !!open, tried, played: open ? await SH.playScene(page, K, 60) : false };
+  }
+  return { talked: false, tried, played: false, why: 'Oro\'s prompt was never the nearest one' };
+}
+
 async function fillAtTank(page, K) {
   const w = await SH.walkPath(page, K, TANK, 2.2, { maxS: 60 });
-  await SH.holdE(page, K, 500);
-  await sleep(400);
+  const b0 = (await page.evaluate(yardsNow)).brine;
+  await holdUntil(page, K, async () => (await page.evaluate(yardsNow)).brine > b0, 4000);
   return { walk: w.ok, brine: (await page.evaluate(yardsNow)).brine };
 }
 
@@ -223,8 +251,7 @@ async function viaStud(page, K, maxS) {
   const label = await waitUntil(page, () => page.evaluate(() => { const l = window.__CTX__.interactables?.current?.label ?? ''; return /^WALK THE LINE/.test(l) ? l : null; }), 2500, 80);
   if (!label) return { ok: false, walk: w, near, why: 'no WALK THE LINE prompt at the stud', report: await page.evaluate(() => window.__CTX__.hour2?.walkLine?.report?.() ?? null), prompt: await page.evaluate(() => window.__CTX__.interactables?.current?.label ?? null) };
   const hour0 = await page.evaluate(() => window.__CTX__.environment.time);
-  await SH.holdE(page, K, 650);
-  const gone = await waitUntil(page, async () => { const p = (await page.evaluate(yardsNow)).p; return Math.hypot(p.x - stud.x, p.z - stud.z) > 40 ? p : null; }, 2500, 60);
+  const gone = await holdUntil(page, K, async () => { const p = (await page.evaluate(yardsNow)).p; return Math.hypot(p.x - stud.x, p.z - stud.z) > 40 ? p : null; });
   return { ok: !!gone, walk: w, label, at: gone, hour0: +hour0.toFixed(3), hour1: +(await page.evaluate(() => window.__CTX__.environment.time)).toFixed(3) };
 }
 
@@ -398,11 +425,8 @@ const DRIVE = {
     const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
     const line = await viaStud(page, K, left());
     const w = await walkLong(page, K, A, 2.4, left());
-    await sleep(300);
-    await SH.holdE(page, K, 500);
-    await sleep(500);
-    const played = await SH.playScene(page, K, 60);
-    return { line, walk: w, played, brine: (await page.evaluate(yardsNow)).brine };
+    const talk = await talkOro(page, K, A), played = talk.played;
+    return { line, walk: w, talk, played, brine: (await page.evaluate(yardsNow)).brine };
   },
   climb: async (page, K, b, maxS) => {
     // (M3 wave 4) the beat is the region entered (its event); the walk on to the Yards is the next beat's
@@ -444,11 +468,11 @@ const DRIVE = {
     out.walk = await walkLong(page, K, A, 1.6, left());
     out.adopted = !!(await waitUntil(page, async () => (await bzNow()).obj, 10000, 250));
     const s1 = await bzNow();
-    if (!s1.lit) { await SH.holdE(page, K, 2300); await sleep(150); }
+    if (!s1.lit) await holdUntil(page, K, async () => (await bzNow()).lit, 8000);
     out.kindled = (await bzNow()).lit;
     out.hour0 = (await bzNow()).hour;
-    await SH.holdE(page, K, 550);
-    await sleep(400);
+    await holdUntil(page, K, async () => (await bzNow()).busy, 5000);
+    await sleep(250);
     out.dialog = await page.evaluate(() => ({ open: !!window.__CTX__.systemsGame?.present?.busy, rows: [...document.querySelectorAll('#cal-sys .sys-row')].map((r) => r.firstChild?.textContent ?? ''), title: document.querySelector('#cal-sys h4')?.textContent ?? null }));
     const golden = out.dialog.rows.findIndex((r) => /GOLDEN/.test(r));
     out.pick = out.hour0 < 18 && golden >= 0 ? `Digit${golden + 1}` : 'Enter';
@@ -474,11 +498,8 @@ const DRIVE = {
     const p = st.p, d = Math.hypot(p.x - A.x, p.z - A.z), t0 = Date.now();
     const line = d > 120 ? await viaStud(page, K, maxS) : null;
     const w = await walkLong(page, K, A, 2.4, Math.max(40, maxS - (Date.now() - t0) / 1000));
-    await sleep(300);
-    await SH.holdE(page, K, 500);
-    await sleep(500);
-    const played = await SH.playScene(page, K, 60);
-    return { line, walk: w, played, card: await page.evaluate(() => document.querySelector('.cal-tip')?.textContent?.slice(0, 160) ?? null) };
+    const talk = await talkOro(page, K, A), played = talk.played;
+    return { line, walk: w, talk, played, card: await page.evaluate(() => document.querySelector('.cal-tip')?.textContent?.slice(0, 160) ?? null) };
   },
 };
 for (const n of [1, 2, 3, 4]) {
@@ -603,6 +624,8 @@ async function boot(page, rec) {
   });
   if (cont) throw new Error(`continue: ${cont}`);
   await page.waitForFunction(() => window.__CTX__?.state === 'playing', { timeout: 60000, polling: 50 });
+  // (M3 wave 4) and the loading sheet away (a slow page: leg 5 of the first chain was read with the sheet still up)
+  await page.waitForFunction(() => { const L = document.getElementById('loading'); return !L || L.classList.contains('hidden'); }, { timeout: 60000, polling: 100 }).catch(() => {});
   await sleep(2000);
 }
 
