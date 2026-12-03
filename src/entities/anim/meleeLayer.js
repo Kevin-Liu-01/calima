@@ -2074,7 +2074,13 @@ export class MeleeLayer {
       if (this._pullWas && stance === 'ready') this._rideK = 1;
       this._pullWas = pull;
     }
-    const rideW = Math.max(this._strideW || 0, (an._moveW || 0) * (1 - (an._crouchW || 0)));
+    /* (from her speed, gone within 0.16 s of a stop: the animator's own move weight tails off over half a second, and the
+     *  last tenth of it still stood the standing guard's blade 0.09 m over its height, A101's tip) */
+    this._rideV = damp(this._rideV || 0, clamp(((this.ctx.player?.moveSpeed ?? 0) - 0.4) / 0.8, 0, 1), 12, dt);
+    // (...and in a swing, or stopping out of one, only on the stride itself: a standing swing's step-in is 1.15 m/s and the
+    //  hand stays on its keys)
+    if (stance === 'swing') this._rideSw = 1; else this._rideSw = damp(this._rideSw || 0, 0, 10, dt);
+    const rideW = smoothstep(this._rideV, 0.15, 0.9) * (1 - (an._crouchW || 0)) * (1 + ((this._strideW || 0) - 1) * this._rideSw);
     if (rideW > 0.01 && this._rideK > 1e-3 && (stance === 'ready' || stance === 'swing' || (stance === 'draw' && this._held))) {
       an._charOf(b.upArmR.bone, _eS);
       const k = this._rideK * rideW;
@@ -5046,7 +5052,7 @@ export class MeleeLayer {
       /* (the lance rows, A101 light-2: `sFar` above takes the palm as straight on from the arm; the palm sits beside the
        *  wrist, so at full stretch the wrist goal was still 0.04-0.06 m past the arm and the palm hung off the haft. Where
        *  the wrist's own goal is out of reach, the fist slides along the haft to the nearest place it can be held) */
-      if (pass > 0 && on >= 0.999 && this._prevStance === 'swing') {
+      if (pass > 0 && on >= 0.9 && this._prevStance === 'swing') {
         _slV.subVectors(_eC, _eS);
         const Rw = LH_REACH_K * (an._lenUpL + an._lenLoL) + 0.7 * LH_CLAV_MAX, bw = _slV.dot(_a), dw = bw * bw - (_slV.lengthSq() - Rw * Rw);
         if (_slV.lengthSq() > Rw * Rw) {
@@ -5087,7 +5093,7 @@ export class MeleeLayer {
      *  palm normal 10-15 deg off the socket frame and finger joints in the haft in the guard on the move at 1d2de89. On
      *  the late seat's last call (`finish`), with the hand fully on the haft, the wrist goes once more by the palm's miss
      *  with the fist's turn kept as it is, so the palm lands where the wrist lands) */
-    if (finish && on >= 0.999 && D.lhPalmErr > LH_SEAT_EPS && D.lhPalmErr < (D.stance === 'swing' ? 0.10 : 0.05)) {
+    if (finish && on >= (D.stance === 'swing' ? 0.9 : 0.999) && D.lhPalmErr > LH_SEAT_EPS && D.lhPalmErr < (D.stance === 'swing' ? 0.10 : 0.05)) {
       _q3.copy(_q1);
       _slW.copy(_c).sub(_b).add(_slG);
       /* (...and where that wrist goal is past the arm's reach (the guard at a jog: 0.470-0.478 m from the shoulder for a
