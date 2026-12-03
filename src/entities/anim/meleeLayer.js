@@ -510,6 +510,8 @@ const GUARD_ELBOW_OUT = 0.04;
 const GUARD_MOVE_POLE = new THREE.Vector3(-0.45, -0.89, -0.10).normalize();
 /** ...and on the drawn matrices, this many passes. */
 const UC_SEAT_LATE_N = 4;
+/** (the lance rows) a swing's palm off the haft's line by more than this brings the haft to it, by at most so much a frame (m) */
+const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08;
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
 const _ucC = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
@@ -5138,6 +5140,37 @@ export class MeleeLayer {
   }
 
   /**
+   * A101 light-2: the same for a two-handed light or heavy where the left fist, slid all the way down to the right one, is
+   * still off the haft (0.06-0.07 m on light-2's recover out of a step-in: the right fist was pushed out to her right).
+   * The right fist carries the haft in to the left palm, at most SWING_SEAT_MAX a frame in all.
+   */
+  _swingSeatLate(an) {
+    const D = this._dbg, b = an.b;
+    D.swingSeatLate = 0;
+    if (D.stance !== 'swing' && !(D.stance === 'ready' && this._settleT < SETTLE_T)) return;
+    if (D.beat === 'undercut' || (D.beat === 'light-3' && D.stance === 'swing') || !(this._lhOnW >= 0.9) || (D.stance === 'ready' && (an._moveW || 0) > 0.2)) return;
+    let left = SWING_SEAT_MAX;
+    for (let i = 0; i < 3 && left > 1e-3; i++) {
+      an._charOf(b.handL.bone, _ucC);
+      an._liveW(b.handL.bone, _ucQ);
+      this._gripChar(_grip); this._shaftChar(_a);
+      _ucV.copy(this.haftOffLL).applyQuaternion(_ucQ).add(_ucC).sub(_grip);
+      _ucV.addScaledVector(_a, -_ucV.dot(_a));        // the palm off the haft's line
+      const miss = _ucV.length();
+      if (!(miss > SWING_SEAT_TOL)) break;
+      const m = Math.min(left, miss);
+      _ucV.multiplyScalar(m / miss); left -= m;
+      an._charOf(b.handR.bone, _ahG).add(_ucV);
+      const up = Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
+      _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
+      an._ikArm('r', _ahG, _ucP, 1, null);
+      this._alignHaft(1);
+      this._seatLeft(this._lhOnW, this._lhArmW, this._lhOnWant, 0);
+      D.swingSeatLate = i + 1;
+    }
+  }
+
+  /**
    * M1a debt fix 1 (M1.3d), THE SAME ON THE DRAWN MATRICES: the stance's pelvis drop and the conform move her
    * body after this layer, and through a crouched Undercut's strike they took the left shoulder 0.08-0.10 m
    * further from the haft than the pose pass solved for (bench: the late reseat read 0.096 m before and after,
@@ -5279,7 +5312,7 @@ export class MeleeLayer {
    * the right hand in 0.04 m steps until the forearm is `ARM_CLEAR_FINAL` clear.
    */
   _leftHullFinal(an) {
-    const D = this._dbg;
+    const D = this._dbg, b = an.b;
     D.armHullFinalL = 0;
     if (!(this._lhOnW > 1e-3)) return;
     const st = D.stance;
@@ -5315,6 +5348,21 @@ export class MeleeLayer {
       worst = this._armDeficitL(hulls, M);
     }
     n += backs * 1000;
+    /* (...and if it is still in: the fist comes off the haft and back toward its own shoulder, as the right one does. One
+     *  frame in 111 of light-1's recover at a Gauge, 0.015 m in its shin, on the page at 1d06bbb) */
+    let folds = 0;
+    if (worst > goal) an._charOf(b.handL.bone, _ahG);
+    while (worst > goal && folds < 8) {
+      an._charOf(b.upArmL.bone, _ahA);
+      _ahX.subVectors(_ahA, _ahG);
+      const lx = _ahX.length();
+      if (lx < 0.27) break;
+      _ahG.addScaledVector(_ahX, Math.min(0.04, lx - 0.25) / lx);
+      an._ikArm('l', _ahG, _pole, 1, null);
+      folds++;
+      worst = this._armDeficitL(hulls, M);
+    }
+    n += folds * 100000;
     D.armHullFinalL = n;
     D.armHullDefL = worst;
   }
@@ -5967,7 +6015,10 @@ export class MeleeLayer {
     if (e && this._held && this.w >= 0.2 && this._lhOnW > 1e-3) {
       this._reseatLeft();
       this._ucSeatLate(an);
+      this._swingSeatLate(an);
       this._leftHullFinal(an);
+      // (A104 light-3: the late seat poses the leaving arm again, without the bow's clearance: 0.077 m off the stowed limb once)
+      if (this._dbg.stance === 'swing' && this._dbg.beat === 'light-3' && this._lhOnW < 0.999) this._clearLeftArmOfBow(this._lhArmW);
       this._leftHeadSlide(this._lhOnW, this._lhArmW);   // (M1a regressions, W6: on the drawn matrices too)
       this._dbg.forearmToSpineL = this._leftForeGap();
     }
@@ -6066,8 +6117,7 @@ export class MeleeLayer {
     const an = this.an, st = this._dbg.stance;
     if (!this.ok || !this._held || !(this.w >= 0.2) || (st !== 'swing' && st !== 'ready') || !an.b.handR) return;
     const mel = this.ctx.combat?.melee;
-    if (!mel?.approachMachine) return;
-    const hulls = mel.armHulls?.();
+    const hulls = mel?.armHulls?.();
     if (!hulls || !hulls.length) return;
     an.space?.syncFrame?.();
     an.model.updateWorldMatrix(true, false);
