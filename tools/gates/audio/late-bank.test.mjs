@@ -95,7 +95,11 @@ test('late-ledger: the ledger defers exactly the files the game loads late (the 
   const { M3_LIVE_FILES } = await import('../../../src/instruments/kinds/kiln/files.js');
   const live = M3_LIVE_FILES.map((f) => `public/${f}`);
   for (const f of live) assert.equal(D.when.get(f), 'control', `${f}: the live M3 kinds are fetched after control`);
-  assert.equal(D.files.size, audio.length + region.length + malpais.length + live.length, 'nothing else is deferred');
+  // (M3 wave 4) and the animals, each fetched when one of its homes is near her
+  const { FAUNA_FILES } = await import('../../../src/world/fauna/files.js');
+  const fauna = FAUNA_FILES.map((f) => `public/${f}`);
+  for (const f of fauna) assert.ok(D.files.has(f), `${f}: the animals are fetched after control`);
+  assert.equal(D.files.size, audio.length + region.filter((f) => !fauna.includes(f)).length + malpais.length + live.length + fauna.length, 'nothing else is deferred');
   const raw = readFileSync(path.join(ROOT, 'tools/tier0/budgets.mjs'), 'utf8');
   assert.ok(!/audio\/(holds|screed|forge|tiller)\//.test(raw), 'the ledger names no audio file itself');
 });
