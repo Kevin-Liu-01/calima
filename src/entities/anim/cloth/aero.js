@@ -27,7 +27,8 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
   // (fix round 1, EDGE: a sheet edge-on to the flow still takes `edge` of its face-on drag (skin friction, the flutter and
   //  the twist a grid this coarse cannot hold): at 0 a side wind met the tail's strip edge-on and lifted it 2-6 deg at
   //  5.5 m/s (C6, band 25-50), and the back panel's hem went 54 deg off downwind at 2.5 m/s from her side)
-  const cd = P.cd ?? mat.cd, cl = mat.cl, airK = P.airK ?? 1, shC = mat.shelter ?? SHELTER, shL = mat.leeShelter ?? SHELTER, ed = P.edge ?? mat.edge ?? 0, aMax = P.aMax ?? mat.aMax ?? 0;
+  const cd = P.cd ?? mat.cd, cl = mat.cl, airK = P.airK ?? 1, shC = mat.shelter ?? SHELTER, shL = SHELTER + ((mat.leeShelter ?? SHELTER) - SHELTER) * (P.softK ?? 1), ed = P.edge ?? mat.edge ?? 0, aMax = P.aMax ?? mat.aMax ?? 0;
+  const aSoft = P.aSoftNow || 0;
   const ws = Math.sqrt(wx * wx + wz * wz);
   const lee = P.lee || 0, ux0 = ws > 1e-6 ? wx / ws : 0, uz0 = ws > 1e-6 ? wz / ws : 0, rx = P.root.p[0], rz = P.root.p[2];
   const C = P.C || 1;
@@ -71,6 +72,8 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
     //  narrow strip in a strong wind stops taking more once it streams; at 9 m/s the tail's turbulence peaks lifted it
     //  to 83-90 deg from plumb, C6's cap 80)
     if (aMax > 0) { const m = P.m[i], a2 = (fx * fx + fy * fy + fz * fz) / (m * m); if (a2 > aMax * aMax) { const g = aMax / Math.sqrt(a2); fx *= g; fy *= g; fz *= g; } }
+    // (the flap, round 4: aSoft, the limit the air's acceleration bends off toward, m/s2: rig.js PANEL_SOFT)
+    if (aSoft > 0) { const m = P.m[i], a2 = (fx * fx + fy * fy + fz * fz) / (m * m), g = 1 / Math.sqrt(1 + a2 / (aSoft * aSoft)); fx *= g; fy *= g; fz *= g; }
     f[k] = fx; f[k + 1] = fy; f[k + 2] = fz;
   }
 }

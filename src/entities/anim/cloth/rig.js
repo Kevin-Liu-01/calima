@@ -98,10 +98,10 @@ const TAIL = { stem: 'dyn_wrapSash', name: 'wrapSash', C: 2, R: 8, wrung: 3, spl
 export const TETHER = { on: false, u: 0.75, slack: 0.02, alpha: 0.02 };
 /** Round 4: the front panels' backstop, m in front of the pelvis root's frontal plane (solver.js ClothPiece.backstop), and
  *  each panel's share of her travel met as air where it is not its material's (solver.js ClothPiece.air; -1: the material's) */
-export const BACKSTOP = { front: 0.0 };
+export const BACKSTOP = { front: 0.0, back: -0.045, backHem: 0.04 };
 /** (fix round 1) The most a free column's chord may stand off plumb (deg) for its piece to sleep (solver.js _plumb). */
 export const SLEEP_PLUMB = { panel: 10, tail: 20 };
-export const PANEL_AIR = { panelL: 2.35, panelR: -1, panelB: -1 };
+export const PANEL_AIR = { panelL: -1, panelR: -1, panelB: -1 };
 /** (cloth round 6) a panel's own free swing (m/s; solver.js, the material's `vSwing` where 0). The short front-right
  *  panel at the lined linen's 1.0 came back from a sprint at that speed and passed its rest by 2.7 cm (C4, band 4-15 cm);
  *  at 1.3 by 5.4 cm. Node sweep, each clip frame a fail: the front-left at 2.0 passes its rest by 9.7 cm but goes 6 mm
@@ -130,21 +130,18 @@ export const TAIL_VP_REACH = 0.025;
  *  panels keep out of the lance itself, its caps' radius (their stand-off off the kit's capsule, _buildPanel); the tail
  *  keeps the kit's keep-out, as the spring chains do. */
 export const STOW_LANCE_R = 0.045;
-/** (the flap, round 2) Her lee for the sash panels (m, aero.js P.lee: full shelter within 0.6 of it of the line through
- *  her root along the wind, none past it). At 0.17 a panel's outer column, hung on her surface 0.15-0.22 m off that line,
- *  stood in the full wind: with the wind from her front the back panel's edge column flared to 0.36 m off its belt
- *  point and twisted the sheet (Node, the Scout, 5.5 m/s). Her hips are 0.36 m across; a bluff body's near wake is about
- *  its width: full shelter to 0.18 m, none past 0.30. */
-export const PANEL_LEE = 0.30;
-/** (the flap, round 2) a panel's own drag coefficient (aero.js P.cd; 0: its material's), and (PANEL_AIR) its share of her
- *  travel met as air. The long front-left panel in the trade wind from behind her had two ways to hang: 15-19 deg in her
- *  lee, or twisted face-on to the wind with its edge column out of the lee, 30-45 deg off plumb and 0.55-0.6 m from her
- *  hips, for as long as the wind held (Node, 17 s; A-cloth-fitted-set's flap clause: column 41 deg, reach 0.575 m). At cd
- *  0.5 the wind cannot hold it out (column 24.9 deg, reach 0.43 m); its air share 2.35 (the lined linen's 1.6) gives its
- *  hem the run's press it had at cd 1.0: ahead of the knee plane in 0.9 % of run frames (C8, bar 2 %; at 1.6 9 %).
- *  cd 0.45 doubled its stride-to-stride repeat at a sprint (0.063 m, C8 bar 0.03); air 2.45 put it into a shin in the
- *  Node sweep's roll. The other panels keep the material's. */
-export const PANEL_CD = { panelL: 0.5, panelR: 0, panelB: 0 };
+/** (the flap, round 2; round 4) Her lee for the sash panels (m, aero.js P.lee: full shelter within 0.6 of it of the line
+ *  through her root along the wind, none past it; `leeShelter` of the wind inside it). Round 2 held the panels down with a
+ *  wider lee (0.30) and the front-left's own drag (0.5); that panel then hung dead in the trade wind (A-sweep-wind: 0.037-
+ *  0.044 m off its root, bar 0.05). Round 4 bounds the LIFT instead (PANEL_SOFT), so the lee is the brief's 0.17 again. */
+export const PANEL_LEE = { moving: 0.17, panelL: 0.10, panelR: 0.17, panelB: 0.17 };
+/** (the flap, round 4) THE MOST THE WIND CAN HOLD A PANEL OUT: the air's acceleration on a particle bends off toward this
+ *  (m/s2, aero.js), so a panel leans at most about atan(soft / g) off plumb standing: 26 deg front-left, 22 the others.
+ *  The trade wind (5.5 m/s) at face-on drag is 20 m/s2, 64 deg: a panel twisted face-on to it stood 40-55 deg out for as long
+ *  as the wind held. It grows with her own speed (solver.js ASOFT_V), so a run's air presses them as it did. */
+export const PANEL_SOFT = { panelL: 4.7, panelR: 4, panelB: 4 };
+/** (the flap, round 4) the stuck panel's numbers (BreaCloth._unhang): seconds, m/s, degrees */
+export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 22, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(18 * Math.PI / 180) };
 export const VPASS = { on: true, iters: 6, margin: 0.004, maxStep: 0.1, reach: 0.06, quiver: 0.012 };
 /** (fix round 1) the tail's own air: cd 0.4 (the linen's 0.7), `edge` 0.8 of its face-on drag edge-on (a wrung strip
  *  this narrow twists to the flow: at 0 a wind from her side met it edge-on and lifted it 2-6 deg at 5.5 m/s), the air's
@@ -527,14 +524,15 @@ export class BreaCloth {
     //  the tail and the spring chains keep; the collider is the kit's capsule, so the panels' stand-off from it is less)
     { const k = cols.findIndex((c) => c.name === 'stowLance'), r0 = this.an._stowCap?.r ?? 0; if (k >= 0 && r0 > 0) offC[k] = off + STOW_LANCE_R - r0; }
     const P = new ClothPiece({ name, mat, C, R, X, Q0, root, pinned, cons, lraPin, mass, area, mask, off, offPerCollider: offC });
-    P.fwd = fwd; P.stem = stem; P.kind = 'panel'; P.lee = PANEL_LEE; P.edges = true; P.sQ = sQ;
+    P.fwd = fwd; P.stem = stem; P.kind = 'panel'; P.lee = PANEL_LEE[name] ?? 0.17; P.edges = true; P.sQ = sQ;
     // (fix round 1: no sleep with a free column more than SLEEP_PLUMB.panel deg off plumb, solver.js _plumb)
     P.plumbCos = Math.cos(SLEEP_PLUMB.panel * Math.PI / 180);
     P.edgesLegs = stem !== 'dyn_panelB';   // (the fronts over the thighs: their leg edges every substep, solver.js)
     // (round 4: the fronts never slip between her legs to the back: solver.js ClothPiece.backstop)
     if (stem !== 'dyn_panelB') P.backstop = BACKSTOP.front;
+    else { P.frontstop = BACKSTOP.back; P.frontstopHem = BACKSTOP.backHem; }
     P.air = PANEL_AIR[name] ?? -1;
-    if (PANEL_CD[name] > 0) P.cd = PANEL_CD[name];
+    P.aSoft = PANEL_SOFT[name] ?? 0;
     P.vSwing = PANEL_SWING[name] ?? 0;
     P.pinMask = (bits.thighL || 0) | (bits.thighR || 0);
     // (the hard pass's margin: a cell's chord sag on the inner thigh, 0.12 m along a row over a 0.078 m radius, 0.028 m
@@ -1323,6 +1321,7 @@ export class BreaCloth {
     else { this._updateColliders(dt); S.collFresh = true; }
     const k1 = pf ? S.clock() : 0;
     S.wind.x = Number.isFinite(wind?.x) ? wind.x : 0; S.wind.z = Number.isFinite(wind?.z) ? wind.z : 0;
+    this._unhang(dt);
     S.update(dt, t);
     const k2 = pf ? S.clock() : 0;
     // (fix round 1: the kept chains first (they read the particles only): the tail's cl_ bones hang under its chain's
@@ -1335,6 +1334,53 @@ export class BreaCloth {
     if (S.clock) S.ringPut(S.clock() - t0);
     // (a bench's breakdown of the frame, when it hands an object: roots, colliders, solve, bones, sheet pass, chains)
     if (pf) { const k5 = S.clock(); pf.roots = (pf.roots || 0) + k0 - t0; pf.coll = (pf.coll || 0) + k1 - k0; pf.solve = (pf.solve || 0) + k2 - k1; pf.chains = (pf.chains || 0) + k3 - k2; pf.bones = (pf.bones || 0) + k4 - k3; pf.vpass = (pf.vpass || 0) + k5 - k4; pf.n = (pf.n || 0) + 1; }
+  }
+
+  /** (the flap, round 4) A STUCK PANEL COMES DOWN. The bow and the lance cross at her belt and her arms hang beside it: a
+   *  run, a turn or a roll can throw a panel over one of them, or fold it up on her belly, and it then stays there, 30-55 deg
+   *  off plumb for good, in still air too (the flap in play: only a reset cleared it). Once she has stood calm, upright on
+   *  straight legs, for UNHANG.after s with a column more than the wind can hold off plumb (UNHANG.deg, more in a squall),
+   *  that panel passes the stowed weapons and her arms and its particles sink at UNHANG.down m/s toward where a hanging panel
+   *  has them, sliding on her body, until every column is back under UNHANG.done (or UNHANG.most s have gone). */
+  _unhang(dt) {
+    const g = this._hangBits ?? (this._hangBits = ['stowLance', 'stowBow', 'upArmL', 'upArmR', 'foreArmL', 'foreArmR', 'handR'].reduce((m, k) => m | (this.bits[k] || 0), 0));
+    const W = this.sys.wind, ws = Math.sqrt(W.x * W.x + W.z * W.z), cosMax = Math.cos((UNHANG.deg + UNHANG.perMs * Math.max(0, ws - 6)) * Math.PI / 180);
+    // standing: calm, on the ground, upright on straight legs, in no clip that lifts a knee or turns her over
+    const b = this.an.b, hip = _v1, knee = _v2, p = this.an.ctx?.player, v = this.rootP.vFed;
+    let upright = v[0] * v[0] + v[2] * v[2] < UNHANG.v * UNHANG.v && !(p && (p.dodging || p.mantling || p.sliding || p.riding || p.crouching || p.grounded === false));
+    // (a raised or bent leg may carry a panel: a crouch, a sit, a climb, a kneel)
+    if (upright) for (const [h, k] of [[b.thighL, b.calfL], [b.thighR, b.calfR]]) { boneWorld(h.bone, hip); boneWorld(k.bone, knee); if (hip.y - knee.y < 0.8 * hip.distanceTo(knee)) upright = false; }
+    for (const P of this.pieces) {
+      if (P.kind !== 'panel') continue;
+      if (P.maskAll === undefined) { P.maskAll = P.mask; P.vpAll = P.vpMask; P.hungT = 0; P.freeT = 0; }
+      // (the wind limit, PANEL_SOFT, comes in as she stands and goes as she moves off)
+      P.softK += ((upright ? 1 : 0) - P.softK) * (1 - Math.exp(-dt / UNHANG.soft));
+      P.lee = PANEL_LEE.moving + ((PANEL_LEE[P.name] ?? PANEL_LEE.moving) - PANEL_LEE.moving) * P.softK;
+      const free = () => { P.freeT = 0; P.hungT = 0; P.mask = P.maskAll; P.vpMask = P.vpAll; };
+      if (P.asleep) { if (P.freeT > 0) free(); P.hungT = 0; continue; }
+      let cos = 1;
+      const x = P.x, C = P.C, last = (P.R - 1) * C;
+      for (let c = 0; c < C; c++) {
+        const i = c * 3, k = (c + last) * 3, dx = x[k] - x[i], dy = x[k + 1] - x[i + 1], dz = x[k + 2] - x[i + 2];
+        const q = -dy / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
+        if (q < cos) cos = q;
+      }
+      if (!(P.freeT > 0) && cos > cosMax) { P.hungT = 0; continue; }
+      if (!upright) { if (P.freeT > 0) free(); P.hungT = 0; continue; }
+      if (!(P.freeT > 0)) {
+        P.hungT += dt;
+        if (P.hungT < UNHANG.after) continue;
+        P.freeT = UNHANG.most; P.mask = P.maskAll & ~g; P.vpMask = P.vpAll & ~g;
+      }
+      P.freeT -= dt;
+      if (P.freeT <= 0 || cos > UNHANG.cosDone) { free(); continue; }
+      const step = UNHANG.down * dt;
+      for (let i = C; i < P.n; i++) {
+        if (P.w[i] === 0) continue;
+        const c = i % C, over = x[i * 3 + 1] - (x[c * 3 + 1] - 0.92 * P.lraMax[i] * (P.restScale || 1));
+        if (over > 0) { const d = over < step ? over : step; x[i * 3 + 1] -= d; P.xp[i * 3 + 1] -= d; }
+      }
+    }
   }
 
   /** The deterministic reset (the sim-time slate): roots and colliders read now, the settle, the bones written. */

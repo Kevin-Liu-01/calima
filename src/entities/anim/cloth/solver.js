@@ -25,6 +25,9 @@
 import { SUB_H, SUB_MAX, V_CAP, SLEEP_D, SLEEP_T, SLEEP_WIND, SLEEP_ACC, SLEEP_RV, SLEEP_YAW, SLEEP_EMA, SLEEP_BLEND, SLEEP_TILT, SLEEP_PEN, RESET_SUBSTEPS, RESEAT_D } from './materials.js';
 import { at, collideCapsule, collideGround, pushOut } from './colliders.js';
 import { aeroForces } from './aero.js';
+/** (the flap, round 4) her speed (m/s) at which a piece's wind limit (`aSoft`, aero.js) has doubled; it grows with the square:
+ *  standing, the wind can only lean a panel; at a run the air of her travel presses it as it did (C8). */
+export const ASOFT_V = 0.5;
 
 const G = 9.81;
 /** (fix round 1) Asleep, the ride again once the root has moved RIDE_D (m) or turned acos(RIDE_COS) x 2 from its last. */
@@ -119,6 +122,13 @@ export class ClothPiece {
      *  back: with the air of her own travel pressing a front panel back, it slipped round a thigh's inside and was caught
      *  behind it (a sprint, the hem 0.15 m behind her root, the chord 40 deg back) */
     this.backstop = -1e9;
+    /** the FRONTSTOP (the flap, round 4): the back panel's mirror of it. Its first free row never passes in front of the
+     *  plane `frontstop` m along the root's forward (its hem `frontstopHem`, straight between): thrown round by a run or a
+     *  turn, its top row slipped over the hips' capsule, through her side, and the panel hung from her hip, 45-50 deg off
+     *  plumb, for good. 1e9: off */
+    this.frontstop = 1e9; this.frontstopHem = 0;
+    /** (the flap, round 4) the wind limit's weight, 0-1: on while she stands upright on straight legs (rig.js _unhang) */
+    this.aSoft = 0; this.softK = 0;
     /** the share of her travel this piece meets as air, over its material's `air` (round 4; -1: the material's) */
     this.air = -1;
     /** its yaw share over its material's (round 5; -1: the material's) */
@@ -518,6 +528,7 @@ export class ClothSystem {
     const air = p.air >= 0 ? p.air : mat.air;
     // (round 5, the FALL's air: the carried share of her vertical travel moves the particles by position, so it was never
     //  in their velocity and never met as air: in a 1.2 m drop the panels rose 1-4 deg (C5, bar 10). It is met in full)
+    p.aSoftNow = p.aSoft > 0 && p.softK > 0.02 ? p.aSoft * (1 + (r.vFed[0] * r.vFed[0] + r.vFed[2] * r.vFed[2]) / (ASOFT_V * ASOFT_V)) / (p.softK * p.softK) : 0;
     aeroForces(p, this.wind.x - air * r.vFed[0], this.wind.z - air * r.vFed[2], t, -(1 - sh.vert) * r.vFed[1]);
     const damp = Math.exp(-mat.kd * h);
     // (round 2, the FALL: the carried share of her vertical travel moves the particles by position, so its acceleration
@@ -674,6 +685,7 @@ export class ClothSystem {
       }
       }
       if (p.backstop > -1e8) this._backstop(p, r);
+      if (p.frontstop < 1e8) this._frontstop(p, r);
       // ---- the STRAIN LIMIT (round 3): after the colliders, every structural edge back to at most `strain` x its rest.
       //      The colliders have the last word in each pass above, and a thigh or the hips under a panel pushed its
       //      particles apart along the row (C8: edges at 1.38 x rest in 967 of 1440 run frames at 5170040, the across
@@ -778,6 +790,23 @@ export class ClothSystem {
       if (d >= d0) continue;
       const e = d0 - d;
       x[q] += nx * e; x[q + 1] += ny * e; x[q + 2] += nz * e;
+    }
+  }
+
+  /** The frontstop (see ClothPiece): the back panel's particles behind their row's plane. */
+  _frontstop(p, r) {
+    qrot(r.iq, 0, 1, 0, _n, 0);
+    if (_n[1] < 0.6) return;
+    qrot(r.iq, p.fwd[0], p.fwd[1], p.fwd[2], _n, 0);
+    const hl = Math.sqrt(_n[0] * _n[0] + _n[2] * _n[2]);
+    if (hl < 1e-3) return;
+    const nx = _n[0] / hl, nz = _n[2] / hl, ox = r.ip[0], oz = r.ip[2], k = p.restScale || 1, a = p.frontstop * k, b = p.frontstopHem * k;
+    const x = p.x, w = p.w, N = p.n, C = p.C, R = p.R - 2;
+    for (let i = 0; i < N; i++) {
+      if (w[i] === 0) continue;
+      const q = i * 3, d = (x[q] - ox) * nx + (x[q + 2] - oz) * nz, row = (i / C | 0) - 1, d0 = a + (b - a) * (row < 0 ? 0 : row / R);
+      if (d <= d0) continue;
+      x[q] -= nx * (d - d0); x[q + 2] -= nz * (d - d0);
     }
   }
 
