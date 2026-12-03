@@ -15,6 +15,8 @@ import { RHO } from './materials.js';
 
 export const SHELTER = 0.3;
 export const TURB = 0.15;
+/** (the flap, round 4) the standing panel's limit: its turbulence's share of TURB, and how its limit follows the gust */
+export const SOFT_TURB = 2.2, GUST = { v: 5.5, min: 0.8, max: 1.6 };
 
 /**
  * Accumulate the aero force (N) on every free particle of piece P into P.f (Float64Array 3n, overwritten).
@@ -30,6 +32,8 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
   const cd = P.cd ?? mat.cd, cl = mat.cl, airK = P.airK ?? 1, shC = mat.shelter ?? SHELTER, shL = SHELTER + ((mat.leeShelter ?? SHELTER) - SHELTER) * (P.softK ?? 1), ed = P.edge ?? mat.edge ?? 0, aMax = P.aMax ?? mat.aMax ?? 0;
   const aSoft = P.aSoftNow || 0;
   const ws = Math.sqrt(wx * wx + wz * wz);
+  // (the flap, round 4: standing, a panel's turbulence is SOFT_TURB of the sheet's: its limit flattens the gusts)
+  const turb = aSoft > 0 ? TURB * (1 + (SOFT_TURB - 1) * P.softK) : TURB;
   const lee = P.lee || 0, ux0 = ws > 1e-6 ? wx / ws : 0, uz0 = ws > 1e-6 ? wz / ws : 0, rx = P.root.p[0], rz = P.root.p[2];
   const C = P.C || 1;
   let tx = 0, ty = 0, tz = 0;
@@ -42,9 +46,9 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
       const q = (i + (C >> 1)) * 3, px = x[q], py = x[q + 1], pz = x[q + 2];
       const g1 = Math.sin(px * 1.7 + pz * 1.3 - t * 3.1) * 0.6 + Math.sin(px * 4.3 - pz * 3.7 + py * 2.9 + t * 7.3) * 0.4;
       const g2 = Math.sin(pz * 2.1 - px * 0.9 + t * 2.3 + 1.7) * 0.6 + Math.sin(pz * 5.1 + px * 4.1 - py * 3.3 - t * 8.9) * 0.4;
-      tx = (g1 * wx - g2 * wz * 0.6) * TURB;
-      tz = (g1 * wz + g2 * wx * 0.6) * TURB;
-      ty = Math.sin(py * 3.1 + t * 4.7 + px) * 0.3 * TURB * ws;
+      tx = (g1 * wx - g2 * wz * 0.6) * turb;
+      tz = (g1 * wz + g2 * wx * 0.6) * turb;
+      ty = Math.sin(py * 3.1 + t * 4.7 + px) * 0.3 * turb * ws;
     }
     if (P.w[i] === 0) continue;
     let ux = wx + tx, uy = wy + ty, uz = wz + tz;
@@ -72,8 +76,19 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
     //  narrow strip in a strong wind stops taking more once it streams; at 9 m/s the tail's turbulence peaks lifted it
     //  to 83-90 deg from plumb, C6's cap 80)
     if (aMax > 0) { const m = P.m[i], a2 = (fx * fx + fy * fy + fz * fz) / (m * m); if (a2 > aMax * aMax) { const g = aMax / Math.sqrt(a2); fx *= g; fy *= g; fz *= g; } }
-    // (the flap, round 4: aSoft, the limit the air's acceleration bends off toward, m/s2: rig.js PANEL_SOFT)
-    if (aSoft > 0) { const m = P.m[i], a2 = (fx * fx + fy * fy + fz * fz) / (m * m), g = 1 / Math.sqrt(1 + a2 / (aSoft * aSoft)); fx *= g; fy *= g; fz *= g; }
     f[k] = fx; f[k + 1] = fy; f[k + 2] = fz;
+  }
+  // (the flap, round 4: aSoft, rig.js PANEL_SOFT: the air's MEAN acceleration on each column bends off toward it, m/s2, and
+  //  the limit breathes with the gust (the wind over GUST.v, cubed, in GUST.min-max). Per particle it flattened the whole
+  //  panel's gusts: A-sweep-wind's sway and bearings went (Node, its own sequence 24 times: 2 passes; 8f7ecb6 17, this 17))
+  if (aSoft > 0) {
+    const u = ws / GUST.v, g3 = u * u * u, lim = aSoft * (g3 < GUST.min ? GUST.min : g3 > GUST.max ? GUST.max : g3);
+    for (let c = 0; c < C; c++) {
+      let X = 0, Y = 0, Z = 0, M = 0;
+      for (let i = c; i < n; i += C) { if (P.w[i] === 0) continue; const k = i * 3; X += f[k]; Y += f[k + 1]; Z += f[k + 2]; M += P.m[i]; }
+      if (!(M > 0)) continue;
+      const r2 = (X * X + Y * Y + Z * Z) / (M * M * lim * lim), g = 1 / Math.sqrt(Math.sqrt(1 + r2 * r2));
+      for (let i = c; i < n; i += C) { const k = i * 3; f[k] *= g; f[k + 1] *= g; f[k + 2] *= g; }
+    }
   }
 }
