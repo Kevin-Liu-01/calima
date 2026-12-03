@@ -55,7 +55,7 @@ export const SCUTES = [
 export const SATCHEL = { c: [0.26, 0.469, -0.097], hw: 0.059, hh: 0.073, d: 0.044, out: [0.945, 0.06, -0.32] };
 /** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it;
  *  `ride` its share of the thigh at the top, `full` where it is all the thigh's. */
-export const TABARD = { halfTop: 0.078, halfHem: 0.13, yTop: 1.04, yPale: 0.8, yHem: 0.66, off: 0.013, rows: 16, cols: 6, ride: 0.6, full: 0.8, most: 0.8 };
+export const TABARD = { halfTop: 0.078, halfHem: 0.15, yTop: 1.04, yPale: 0.76, yHem: 0.585, off: 0.015, rows: 18, cols: 6, ride: 0.6, full: 0.78, most: 0.9 };
 
 /** One half of a two-sided sheet, its own vertices only (a rim's skin is read from the sheet's nearest points: the other side's
  *  are 6 mm off across the tabard's slit, and a rim skinned to both thighs opened 16 times in a crouch). */
@@ -136,7 +136,7 @@ function cowlInto(cowl, roll, surf, J, trim) {
   for (let n = 0; n <= N; n++) {
     const u = n / N, th = -Math.PI / 2 + (u - 0.5) * 2 * 2.05, s = Math.sin(th), k = Math.cos(th);
     const back = Math.max(0, -s), end = sstep(0, 0.16, u) * sstep(1, 0.84, u);
-    const a = mix(0.006, 0.037 + 0.018 * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.05 + 0.022 * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
+    const a = mix(0.006, 0.041 + 0.018 * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.054 + 0.024 * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
     const y = 1.506 - 0.022 * Math.max(0, s) + 0.012 * back;
     const rN = (surf.radial(y, th, 0, cz, 0.02, 0.2, (q) => Math.abs(q.x) < 0.13) || 0.09);
     const rc = Math.min(rN, 0.096 + 0.04 * back) + a * 0.55;
@@ -370,8 +370,8 @@ function greavesInto(guards, bands, boots, J, trim) {
       return mix(mix(RR[i][j], RR[i][j + 1], g), mix(RR[i + 1][j], RR[i + 1][j + 1], g), f);
     };
     // (flared: proud of the knee, its outer edge standing off the calf, its inner one close to it: the other leg passes there)
-    const off = (t) => (mix(0.03, 0.03, t) + 0.007 * Math.sin(Math.PI * Math.min(1, t * 1.08))) + 0.005 * sstep(0.85, 1, t);
-    const wing = (t, k) => (Math.sign(Math.cos(Math.PI / 2 + k)) === side ? mix(-0.004, 0.014, sstep(0.05, 0.5, t)) : 0.004) * Math.abs(k) ** 2;
+    const off = (t) => (mix(0.03, 0.03, t) + 0.013 * Math.sin(Math.PI * Math.min(1, t * 1.08))) + 0.005 * sstep(0.85, 1, t);
+    const wing = (t, k) => (Math.sign(Math.cos(Math.PI / 2 + k)) === side ? mix(-0.004, 0.022, sstep(0.05, 0.5, t)) : 0.004) * Math.abs(k) ** 2;
     const sheet = (part, rect, ts, hw, lift) => {
       const base = part.pos.length / 3;
       for (let r = 0; r < ts.length; r++) for (let c = 0; c <= COLS; c++) {
