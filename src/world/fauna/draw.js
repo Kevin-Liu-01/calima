@@ -46,7 +46,7 @@ float fnPx = length( fwidth( vFaunaRest ) );
   if ( uDetail < 0.5 ) { float n = fnN( vFaunaRest * vec3( 620.0, 520.0, 130.0 ) ) * 0.65 + fnN( vFaunaRest * vec3( 190.0, 160.0, 46.0 ) ) * 0.35; d = mix( 1.0, 0.66 + 0.68 * n, 1.0 - smoothstep( 0.002, 0.009, fnPx ) ); }
   else if ( uDetail < 1.5 ) { vec3 q = vFaunaRest * vec3( 230.0, 230.0, 270.0 ); q.x += 0.5 * floor( mod( q.z, 2.0 ) ); vec3 c = fract( q ) - 0.5; float e = smoothstep( 0.5, 0.25, length( c ) ); d = mix( 1.0, 0.7 + 0.42 * e, 1.0 - smoothstep( 0.0015, 0.005, fnPx ) ); }
   else if ( uDetail < 2.5 ) { float n = fnN( vec3( vFaunaRest.x * 70.0, vFaunaRest.y * 70.0, vFaunaRest.z * 420.0 + vFaunaRest.x * 240.0 ) ); d = mix( 1.0, 0.9 + 0.2 * n, 1.0 - smoothstep( 0.002, 0.008, fnPx ) ); }
-  else { float n = fnN( vFaunaRest * 520.0 ); d = mix( 1.0, 0.9 + 0.2 * n, 1.0 - smoothstep( 0.001, 0.004, fnPx ) ); }
+  else { float n = fnN( vFaunaRest * 520.0 ), q = fnN( vFaunaRest * 170.0 + 3.0 ); d = mix( 0.9, ( 0.5 + 0.62 * smoothstep( 0.2, 0.75, q ) ) * ( 0.8 + 0.4 * n ), 1.0 - smoothstep( 0.0015, 0.006, fnPx ) ); }
   diffuseColor.rgb *= d;
 }
 `;
@@ -196,8 +196,8 @@ export class SpeciesDraw {
     this.contacts++;
     _e.set(n ? 0 : a.pitch, a.heading, n ? 0 : a.roll); _q.setFromEuler(_e);
     if (n) _q.premultiply(_q2.setFromUnitVectors(_up, n));
-    // its middle, forward of (or behind) its feet, on the ground it stands on
-    _p.set(0, 0.004, c.z || 0).applyQuaternion(_q); _p.x += a.x; _p.y += a.y; _p.z += a.z;
+    // 2 cm up: the drawn ground stands a little over the terrain's height in places (the Pans' salt hid the disc at 6efa1e7)
+    _p.set(0, 0.02, c.z || 0).applyQuaternion(_q); _p.x += a.x; _p.y += a.y; _p.z += a.z;
     this.contact.setMatrixAt(i, _m.compose(_p, _q, _s2.set(c.w, 1, c.l)));
     this.dark.setX(i, c.k * Math.min(1, (CONTACT_M - dist) / 6));
   }
