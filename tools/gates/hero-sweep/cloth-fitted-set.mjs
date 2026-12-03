@@ -20,12 +20,13 @@
  *           hides (none when its program was linked without the piece stage: src/core/engine.js keepPrograms' keepers
  *           before the cloth lane's fix linked the Scout's program with the prototype's empty onBeforeCompile).
  *   flap    (the flap, round 2: the panels against HER BODY, not the grid) in the trade wind held at 5.5 m/s from the
- *           world's own bearing (the brief's C6 speed), standing 3 s and 1.5 s after a 2 s run's stop, each read the worst
- *           of 1 s of frames: every panel column's chord (its pin to its hem particle) within FLAP_COL deg (27: C6's 25 deg
- *           cap on a panel's lift at 5.5 m/s over C2's calm 2 deg; a column that lies on her body is exempt, as C2's "where
- *           it hangs free"; a stowed prop is not her body), and the drawn panel vertices within FLAP_REACH m of her pelvis
- *           axis (0.45: a 0.58 m panel hung from the belt's 0.20 m at C6's 25 deg). The flap filmed in the first hour: the
- *           back panel caught OUTSIDE the stow kit's 0.11 m lance capsule, and a panel's edge column out of her lee.
+ *           world's own bearing (the brief's C6 speed), standing 3 s and 1.5 s after a 2 s run's stop, then the same two
+ *           reads again after a fight's verbs (bow out, aim, draw, loose, put away; lance out, a swing, put away), each read
+ *           the worst of 1 s of frames: EVERY panel column's chord (its pin to its hem particle) within FLAP_COL deg of plumb
+ *           (27: C6's 25 deg cap on a panel's lift at 5.5 m/s over C2's calm 2 deg; round 4: a column that touches her body
+ *           is graded too), and the drawn panel vertices within FLAP_REACH m of her pelvis axis (0.47, the orchestrator's
+ *           ruling 7; 0.45 to round 3). The flap filmed in the first hour: a panel hung on a stowed weapon or an arm and left
+ *           there, and a panel twisted face-on to the wind.
  *   sheet   (page; the drawn sheets, round 4) WHAT THE GPU DRAWS, not what the CPU reads: each skinned mesh of hers is
  *           rendered ALONE with its own material (into a half-float target: the scene pass's own program) and read back; a
  *           drawn pixel farther than SHEET_PAD px from the same triangles skinned by her bones alone (CPU, no face shape on)
@@ -62,14 +63,14 @@ const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[
 const BAR_OUT = 0.20;
 /** The flap clause's bars (see the header): a panel column's chord off plumb (deg) and the drawn panels' reach from her
  *  pelvis axis (m), in the trade wind at 5.5 m/s, standing and after a run's stop. */
-const FLAP_COL = 27, FLAP_REACH = 0.45;
+const FLAP_COL = 27, FLAP_REACH = 0.47;
 /** The sheet clause (see the header): drawn pixels of her meshes off the same triangles skinned by her bones alone (+ SHEET_PAD px),
  *  in total per read, at 800 x 450. */
 const SHEET_PX = 60, SHEET_PAD = 4, MORPH_M = 0.05;
 const BODY_COLS = /^(torso\d|hips|thigh[LR]|shin[LR]|upArm[LR]|foreArm[LR]|handR|head|neck)$/;
 
-/** The panels against her body now: per panel its worst FREE column's chord off plumb (deg; a column with a particle within
- *  its stand-off + 5 mm of a body collider lies on her and is not graded), its centroid chord (belt row to hem row), and
+/** The panels against her body now: per panel its worst column's chord off plumb (deg; every column, on her body or
+ *  not: `onBody` counts those with a particle within their stand-off + 5 mm of a body collider), its centroid chord (belt row to hem row), and
  *  the drawn panel vertices' reach from her pelvis axis (readFitted). Self-contained: sent to the page as source. */
 export function readFlap(M, rig, reach) {
   const out = { reach: +reach.toFixed(3), panels: {} };
@@ -92,7 +93,7 @@ export function readFlap(M, rig, reach) {
     let worst = 0, worstC = -1, onB = 0;
     for (let c = 0; c < C; c++) {
       let lies = false; for (let r = 1; r < R && !lies; r++) lies = onBody(c + r * C);
-      if (lies) { onB++; continue; }
+      if (lies) onB++;   // (round 4: a column on her body is graded too)
       const a = c * 3, b = (c + (R - 1) * C) * 3, dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], l = Math.hypot(dx, dy, dz);
       const d = Math.acos(Math.max(-1, Math.min(1, -dy / l))) * 57.2958;
       if (d > worst) { worst = d; worstC = c; }
@@ -264,7 +265,7 @@ async function runNode() {
   const { loadPartRow } = await import('./load.mjs');
   const { ARMOR_ROWS } = await import('../../../src/hero/rows.js');
   const { peekClothRig } = await import('../../../src/entities/anim/cloth/rig.js');
-  const R = await B.makeBench({});
+  const R = await B.makeBench({ melee: true });
   B.reset(R);
   // (the bench's assets: the deferred rows load and unload as src/core/assets.js does it, by row)
   const A = R.ctx.assets;
@@ -296,6 +297,15 @@ async function runNode() {
   flapRead('flap: standing in the trade wind', 0, 180);
   go(5, 120);
   flapRead('flap: 1.5 s after a run', 0, 150);
+  // a fight's verbs, then the two reads again
+  const C = R.combat, p = R.player, wait = (n) => { for (let i = 0; i < n; i++) { p.velocity.set(0, 0, 0); p.moveSpeed = 0; B.step(R); } };
+  C.weaponDrawn = 'bow'; p.aiming = true; wait(50);
+  for (let i = 0; i < 40; i++) { C.drawStrength = i / 40; B.step(R); }
+  C.drawStrength = 0; wait(20); p.aiming = false; C.weaponDrawn = false; wait(40);
+  R.melee.drawLance(30); wait(70); R.melee.swing?.({ heavy: false }); wait(60); R.melee.holsterLance(); wait(70);
+  flapRead('flap: standing after the verbs', 0, 180);
+  go(5, 120);
+  flapRead('flap: 1.5 s after a run, after the verbs', 0, 150);
   return reads;
 }
 
@@ -467,6 +477,23 @@ async function runPage() {
     await page.keyboard.down('KeyW'); await sleep(2000); await page.keyboard.up('KeyW');
     await sleep(1500);
     await flapRead('flap 1.5 s after a run');
+    // a fight's verbs by input (bow out, aim, draw, loose, away; lance out, a swing, away), then the two reads again
+    const verbs = async () => {
+      await page.mouse.move(800, 450);
+      await page.keyboard.press('Digit1'); await sleep(400);
+      await page.mouse.down({ button: 'right' }); await sleep(900);
+      await page.mouse.down({ button: 'left' }); await sleep(900); await page.mouse.up({ button: 'left' }); await sleep(400);
+      await page.mouse.up({ button: 'right' }); await sleep(500);
+      await page.keyboard.press('Digit2'); await sleep(1200);
+      await page.mouse.down({ button: 'left' }); await sleep(120); await page.mouse.up({ button: 'left' }); await sleep(1100);
+      await page.evaluate(() => { window.__CTX__.combat?.melee?.holsterLance?.(); }); await sleep(1500);
+    };
+    await verbs();
+    await sleep(1500);
+    await flapRead('flap standing after the verbs');
+    await page.keyboard.down('KeyW'); await sleep(2000); await page.keyboard.up('KeyW');
+    await sleep(1500);
+    await flapRead('flap 1.5 s after a run, after the verbs');
     await page.evaluate(() => { const E = window.__CTX__.environment; if (E?.__flapWind) { E.windAt = E.__flapWind; delete E.__flapWind; } });
     // --diag: every drawn mesh that carries a PIECE mask, in the whole scene: its owner, the program it is drawn with,
     // whether that program binds uHidePiece, and the value it binds
