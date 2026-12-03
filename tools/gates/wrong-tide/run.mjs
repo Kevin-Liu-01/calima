@@ -9,6 +9,7 @@
  * clock); `mist` (her own Brine mist: 4 s in it with rung 2 and with rung 3, her speed factor and build-up); `gauge` (struck
  * by one arrow's damage: awake, its attacks, the Brine on her, it wades away and is calm again; never under the spared floor
  * while the quest runs). The outline at 20 m is rung3-probe-page.mjs (a film probe: the world frozen).
+ * `stab` (M3 wave 4: Stilt Stab, with her standing 2.6 m off its nose, and its two pictures).
  * Output: <review>/runs/<utc>-<commit>-<label>/report.json and pictures, never the repo.
  */
 import puppeteer from 'puppeteer';
@@ -141,6 +142,36 @@ async function gaugeRow() {
   return out;
 }
 
+/**
+ * STILT STAB on the page: she strikes it and stands 2.6 m off its nose, kept there (a staged row: she does not step back), up
+ * to 14 s. What its attacks were, each stab's windup, its distance at the strike, how far a foot of it rose, and her health.
+ */
+async function stabStart() {
+  const C = window.__CTX__, k = C.wrongTide.keeper(), P = C.player;
+  if (!k) return { why: 'no keeper' };
+  const O = (window.__stab = { ev: [], hp: [], lift: 0, done: false });
+  C.events.on('machine-attack-phase', (e) => { if (e?.machine && e.machine !== k) return; O.ev.push({ kind: e.kind, phase: e.phase, t: +C.engine.simTime.toFixed(2), d: +Math.hypot(P.position.x - k.position.x, P.position.z - k.position.z).toFixed(2), hp: Math.round(P.health) }); });
+  k._calm(); C.brineOnHer.reset(); P.health = P.maxHealth; k.health = k.maxHealth;
+  const put = () => { const h = k.sc.heading; P.position.set(k.position.x + Math.sin(h) * 2.6, P.position.y, k.position.z + Math.cos(h) * 2.6); P._snapToGround?.(); };
+  put();
+  P.camYaw = Math.atan2(k.position.x - P.position.x, k.position.z - P.position.z) + Math.PI * 0.7;
+  Object.defineProperty(k, 'spare', { get: () => true, set() {}, configurable: true });
+  k.takeDamage({ impact: 4, source: 'player', point: null });
+  const bones = []; k.root.traverse((o) => { if (o.isBone && /foot|hoof|toe|paw/i.test(o.name)) bones.push(o); });
+  const y0 = new Map(), v = new P.position.constructor();
+  const t0 = C.engine.simTime;
+  const f = () => {
+    if (C.engine.simTime - t0 > 14 || O.done) { O.done = true; delete k.spare; k.spare = false; k._calm(); return; }
+    if (P.health < 30) P.health = P.maxHealth;
+    // (held at 2.6 m until the strike; she is not stepping back, so the row reads the stab and not the jet)
+    if (!k._attack || k._attack.phase === 'recover') { const d = Math.hypot(P.position.x - k.position.x, P.position.z - k.position.z); if (d > 3.0 || d < 2.0) put(); }
+    if (k._attack?.kind === 'stilt-stab' && k._attack.phase === 'strike') for (const b of bones) { const y = v.setFromMatrixPosition(b.matrixWorld).y; if (!y0.has(b)) y0.set(b, y); O.lift = Math.max(O.lift, y - y0.get(b)); }
+    requestAnimationFrame(f);
+  };
+  requestAnimationFrame(f);
+  return { ok: true, bones: bones.map((b) => b.name) };
+}
+
 async function main() {
   mkdirSync(runDir, { recursive: true });
   let vite = null, browser = null, profile = null, slotTaken = false;
@@ -203,6 +234,23 @@ async function main() {
       try { report.rows[id] = await page.evaluate(fn); } catch (e) { report.rows[id] = { pass: false, error: String(e).slice(0, 300) }; }
       log(`${id}: ${JSON.stringify(report.rows[id])}`);
       if (id === 'gauge') await shot(page, '08-gauge');
+    }
+    if (!args.includes('--no-stab')) {
+      // (rested 25 s of play so the fight row's calm is over, or at once if it is)
+      const st = await page.evaluate(stabStart), phase = (kind, ph, ms) => page.waitForFunction((a, b) => { const x = window.__CTX__.wrongTide.keeper()?._attack; return window.__stab.done || (x?.kind === a && x.phase === b); }, { timeout: ms, polling: 16 }, kind, ph).then(() => true, () => false);
+      if (st.ok) {
+        // (the pictures are taken frozen: the game's time scale at 0 while the shutter is open)
+        const freeze = (on) => page.evaluate((q) => { const E = window.__CTX__.engine; if (q) { window.__ts = E.timeScale ?? 1; E.timeScale = 0; } else E.timeScale = window.__ts ?? 1; }, on);
+        if (await phase('stilt-stab', 'windup', 20000)) { await sleep(350); await freeze(true); await shot(page, '09-stilt-stab-windup'); await freeze(false); }
+        if (await phase('stilt-stab', 'strike', 8000)) { await freeze(true); await shot(page, '10-stilt-stab-strike'); await freeze(false); }
+        await page.waitForFunction(() => window.__stab.done, { timeout: 60000, polling: 200 }).catch(() => {});
+      }
+      const O = await page.evaluate(() => window.__stab ?? null);
+      const stabs = (O?.ev || []).filter((e) => e.kind === 'stilt-stab'), strikes = stabs.filter((e) => e.phase === 'strike');
+      const drop = []; for (let i = 1; i < (O?.ev || []).length; i++) { const a = O.ev[i - 1], b = O.ev[i]; if (a.kind === 'stilt-stab' && a.phase === 'strike' && b.hp < a.hp) drop.push(a.hp - b.hp); }
+      const windups = stabs.filter((e) => e.phase === 'windup').map((e) => { const s = strikes.find((q) => q.t > e.t); return s ? +(s.t - e.t).toFixed(2) : null; }).filter((x) => x != null);
+      report.rows.stab = { pass: strikes.length > 0 && drop.length > 0 && windups.every((w) => w >= 0.45), strikes: strikes.length, windups, hits: drop, at: strikes.map((e) => e.d), lift: +(O?.lift ?? 0).toFixed(2), kinds: [...new Set((O?.ev || []).map((e) => e.kind))], start: st, ev: O?.ev };
+      log(`stab: ${JSON.stringify({ ...report.rows.stab, ev: undefined })}`);
     }
     report.systemErrors = await page.evaluate(() => (window.__GAME__?.systemErrors || []).map((e) => `${e.key}: ${e.message}`).slice(0, 8));
     report.chromeSeconds = Math.round((Date.now() - tC) / 1000);

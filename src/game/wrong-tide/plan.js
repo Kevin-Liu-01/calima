@@ -25,8 +25,15 @@ export const B2 = Object.freeze({ id: 'b2', name: 'Benchmark 2', region: 'pans',
 export const B2_DEPTH = 0.58;
 export const GLASS_DEEPEST = 0.62;
 
-/** How she follows it: this near, for this long, once it has set out (or near it where it stands, if she came late). */
-export const FOLLOW = Object.freeze({ nearM: 32, holdS: 8, lateM: 18 });
+/**
+ * How she follows it (M3 wave 4; was 8 s within 32 m, and 18 m of it where it stands if she came late): counted in metres of
+ * the Gauge's OWN walk out, made while she is within `nearM` of it. `needM` is 65 % of the 103 m from Sluice 3 by TIDE.via to
+ * where it reads. Standing by it, or running ahead to the post, counts nothing. If it gets there first she has lost it, and
+ * the cistern's rest offers the next tide.
+ */
+export const FOLLOW = Object.freeze({ nearM: 26, needM: 67 });
+/** The Gauge is at the post, for 'find-b2', within this of it (m): while it is still walking out, the post is not yet its mark. */
+export const AT_POST_M = 12;
 /** The post is found within this of it (m). */
 export const FOUND_M = 9;
 /** The re-survey stands within this of the post (she cannot stand on it: it is a post, not a pad). */
@@ -54,21 +61,24 @@ export const SCUTES = Object.freeze({ item: 'gauge-float-scute', n: 3 });
 export const offered = (glassLine) => !!(glassLine && (glassLine.done === true || glassLine.report?.().done === true));
 
 /**
- * Following the Gauge, as a small state: step(dt, { job, d }) -> true the step it is followed. `job` is the keeper's
- * ('toGlass' walking out, 'wade' standing in the Glass), `d` how far she is (m).
+ * Following the Gauge, as a small state: step({ job, d, moved }) -> true the step it is followed. `job` is the keeper's
+ * ('toGlass' walking out, 'wade' standing in the Glass), `d` how far she is (m), `moved` what it walked this step (m).
+ * `lost` is true from the step it stands in the Glass with too little of its walk followed, until it next sets out.
  */
 export class Follow {
-  constructor() { this.t = 0; this.done = false; this.why = null; }
-  reset() { this.t = 0; this.done = false; this.why = null; }
-  step(dt, { job, d }) {
+  constructor() { this.reset(); }
+  reset() { this.m = 0; this.t = 0; this.done = false; this.lost = false; this.why = null; }
+  step(dt, { job, d, moved = 0 }) {
     if (this.done) return false;
-    if (job === 'toGlass' && d <= FOLLOW.nearM) this.t += dt;
-    if (job === 'toGlass' && this.t >= FOLLOW.holdS) this.why = 'followed';
-    else if (job === 'wade' && d <= FOLLOW.lateM) this.why = 'late';
-    this.done = !!this.why;
+    if (job === 'toGlass' && d <= FOLLOW.nearM) { this.m += moved; this.t += dt; }
+    if (job === 'toGlass' && this.m >= FOLLOW.needM) { this.done = true; this.why = 'followed'; }
+    else if (job === 'wade') this.lost = true;
     return this.done;
   }
 }
+
+/** Is the post found? She is at it, and the Gauge is not still on its way there (a record continued has it at Sluice 3). */
+export const postFound = (dPost, { job = null, gaugeToPost = 0 } = {}) => dPost <= FOUND_M && !(job === 'toGlass' && gaugeToPost > AT_POST_M);
 
 /** Hours the rest passes so the tide's turn is `leadS` of play away when she wakes (the mean clock: 75 s an hour). */
 export function tideRestHours(leavesInS, leadS, sPerHour = 75) { return Math.max(0.25, (leavesInS - leadS) / sPerHour); }

@@ -8,7 +8,7 @@
  *                28/28 chained): "The Scar" and "True Ground" walked to their ends on their own events, at the Malpais
  *                edge (src/game/hour2/plan.js PLACES.malpaisEdge) at 12:19 in the asked calima, the Ninewalls Brazier lit
  *                and rested at, the line off the walls, Oro's kit less the pots a fight spends
- *   fixture(5)   after "A Line Over the Glass": the Survey Kite owned, at the Sounding Ring in trade weather. The kite
+ *   fixture(5)   after "A Line Over the Glass": the Survey Kite owned, by Ansel at the guild house in trade weather. The kite
  *                quest's record is not written yet (its spine lands in wave 2): `areas.hour2` carries the plan's stage ids
  *                as done, which the runtime does not read today
  *   fixture(6)   after "The Wrong Tide" and the fishing hut: rung 3 owned, the Hand Net held, at the fishing hut
@@ -83,6 +83,9 @@ export function wrongTideDone() {
 
 const WALLS_TRUE = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`wall-${i + 1}`, { state: 'whole', painted: false }]));
 const at = (p, yaw = 0) => ({ x: p.x, y: heightAt(p.x, p.z) + 0.05, z: p.z, yaw, pitch: 0, heading: 0 });
+// (M3 wave 4, area G1) where leg 4 ends: 'kite-given' is Ansel's, so she stands by him (it stood her at the Ring's foot, 137 m
+// from him, and leg 5's first beat paid for a walk that leg 4 makes; plan.js WALKS[4] ends ['ring', 'ansel'])
+const LEG4_END = { x: -261.9, z: 217.4 };
 const NINEWALLS_REST = { id: 'ninewalls', x: -11, y: heightAt(-11, 213) + 0.05, z: 213, yaw: 0, hour: 12 };
 const doneThrough = (leg) => BEATS.filter((b) => b.leg < leg).map((b) => b.id);
 
@@ -116,7 +119,7 @@ export function fixture(leg, { savedAt = 1_700_000_000_000 } = {}) {
   if (leg === 5) {
     const s = firstHourEnd();
     return makeRecord({
-      ...s, hour: 15.5, weather: 'trade', place: 'SALTROW', position: at(PLACES.ring), satchel: withKite(s.satchel),
+      ...s, hour: 15.5, weather: 'trade', place: 'SALTROW', position: at(LEG4_END), satchel: withKite(s.satchel),
       areas: { ...s.areas, hour2: { quests: { [GLASS_LINE_ID]: { done: true, rewarded: true, quest: glassLineDone() } }, done: doneThrough(5), kite: true, sonde: 'cut' } },
     }, { kind: 'checkpoint', reason: `${GLASS_LINE_ID}:quest:done`, slot: 1, savedAt });
   }

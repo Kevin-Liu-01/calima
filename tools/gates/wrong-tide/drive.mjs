@@ -15,7 +15,7 @@ export const now = (page) => page.evaluate(() => {
   return { stage: W?.spine?.current?.()?.id ?? null, reached: W?.spine?.report?.().reached ?? [], started: !!W?.spine?.started, done: !!W?.spine?.done, busy: !!C.systemsGame?.present?.busy,
     p: { x: +p.position.x.toFixed(1), y: +p.position.y.toFixed(2), z: +p.position.z.toFixed(1) }, hp: Math.round(p.health), hour: +(C.environment.time ?? 0).toFixed(2), water: +(p.waterDepth ?? 0).toFixed(2),
     gauge: k ? { job: k._job, x: +k.position.x.toFixed(1), z: +k.position.z.toFixed(1), d: +Math.hypot(k.position.x - p.position.x, k.position.z - p.position.z).toFixed(1), leavesIn: k.leavesIn?.() ?? null, pan: k._pan } : null,
-    salt: C.inventory?.count?.('metal-shards') ?? null, scutes: C.inventory?.count?.('gauge-float-scute') ?? null, rung: C.systemsGame?.rung ?? null, armor: p.hero?.loadout?.armorId ?? null, follow: W?.stats?.followS ?? null, errors: W?.lastError ?? null };
+    salt: C.inventory?.count?.('metal-shards') ?? null, scutes: C.inventory?.count?.('gauge-float-scute') ?? null, rung: C.systemsGame?.rung ?? null, armor: p.hero?.loadout?.armorId ?? null, follow: W?.stats?.followM ?? null, lost: W?.stats?.lost ?? null, errors: W?.lastError ?? null };
 });
 export async function until(page, fn, ms, every = 250) { const t0 = Date.now(); for (;;) { const s = await now(page); if (fn(s)) return s; if (Date.now() - t0 > ms) return null; await sleep(every); } }
 /** E held until `done(now)` is true, up to `ms`. A prompt's hold is in game time, so a press of fixed wall time is too short on a slow page. */
@@ -71,7 +71,8 @@ export const DRIVE5 = {
     out.woke = await now(page);
     await K.tap('KeyW');
     const G = await anchor(page, 'gauge');
-    out.toGauge = await SH.walkPath(page, K, G, 12, { maxS: 40 });
+    // to meet it: straight at where it stands now, then behind it (it sets out 6 s after she wakes)
+    out.toGauge = await SH.walkPath(page, K, G, 20, { maxS: 40 });
     const t0 = Date.now();
     out.path = [];
     while ((Date.now() - t0) / 1000 < maxS) {
@@ -88,8 +89,9 @@ export const DRIVE5 = {
   'find-b2': async (page, K, b, maxS) => {
     const at = await anchor(page, 'b2');
     const w = await SH.walkTo(page, K, at, 3.2, { maxS, sprint: false });
-    await sleep(300);
-    return { walk: { ok: w.ok, why: w.why ?? null, d: w.d ?? null }, post: await page.evaluate(() => !!window.__CTX__.wrongTide?.post), after: await now(page) };
+    // (she may be there first: the post is found when the Gauge comes to it)
+    const s = await until(page, (q) => q.reached.includes('find-b2'), maxS * 1000, 200);
+    return { walk: { ok: w.ok, why: w.why ?? null, d: w.d ?? null }, reached: !!s, post: await page.evaluate(() => !!window.__CTX__.wrongTide?.post), after: await now(page) };
   },
   'resurvey-b2': async (page, K, b, maxS) => {
     const at = await anchor(page, 'b2');

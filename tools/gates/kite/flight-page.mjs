@@ -24,7 +24,7 @@
 //      posts shot from the ground.
 //   4. (wave 3c) leg 4's own 'launch' and 'fly' drivers off T1 (glass-line-drive.mjs), for the open's bearing.
 //   The caldera's home (wave 3c): the ride with the face on her right for 16 s, then home to roads.js CALDERA_FIELD.
-//   node tools/gates/kite/flight-page.mjs --port 5282 [--label kite-flight] [--only t1,fold,caldera,scar,t1drive]
+//   node tools/gates/kite/flight-page.mjs --port 5282 [--armor pan-3] [--label kite-flight] [--only t1,fold,caldera,scar,t1drive]
 import puppeteer from 'puppeteer';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -47,6 +47,7 @@ const log = (...a) => console.log(`[kite-flight ${new Date().toISOString().slice
 const PORT = guardPort(flag('--port'));
 if (PORT === 5173) throw new Error('port 5173 is the owner preview: never');
 const LABEL = flag('--label', 'kite-flight');
+const ARMOR = flag('--armor');   // (M3 wave 4, area G1) fly in a rung of the ladder: KF4 and the owner's bars per rung
 const ONLY = (flag('--only', 't1,fold,caldera,scar,t1drive') || '').split(',');
 const commit = (() => { try { return execFileSync('git', ['-C', REPO, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { return '?'; } })();
 const dirty = (() => { try { return execFileSync('git', ['-C', REPO, 'status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).trim().length > 0; } catch { return true; } })();
@@ -313,6 +314,12 @@ try {
   out.bootSeconds = Math.round((Date.now() - t0) / 1000);
   log(`booted in ${out.bootSeconds} s`);
   out.install = await page.evaluate(INSTALL);
+  if (ARMOR) {
+    out.armor = await page.evaluate(async (id) => { const p = window.__CTX__.player; await p.hero.loadout.equipArmor(id); p.hero.update?.(0); await new Promise((r) => setTimeout(r, 1500)); return p.hero.loadout.armorId; }, ARMOR);
+    // KF4's times as the page plays them: the simulation time of every change of the flight state
+    await page.evaluate(() => { const C = window.__CTX__, T = (window.__KF4 = []); let was = 'none'; const f = () => { const s = C.player.flight; if (s !== was) { T.push({ from: was, to: s, t: +C.engine.simTime.toFixed(3) }); was = s; } requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    log(`armor ${out.armor}`);
+  }
   const S = await page.evaluate(async () => { const s = await import('/src/world/island/sites.js'); const r = await import('/src/game/kite/roads.js'); const T = s.TRIG.find((t) => t.id === 'T1'); const pil = (id) => { const q = (window.__CTX__.props?.survey?.pillars || []).find((x) => x.id === id); return q ? { x: q.x, z: q.z, deck: q.deck, d: q.stepsDir } : null; };
     return { T1: { x: T.x, z: T.z, top: s.TRIG_TOP }, field: r.TEST_FLIGHT.field, bearing: r.TEST_FLIGHT.bearing, caldera: { ...r.CALDERA_LAUNCH }, scarLaunch: { ...r.SCAR_LAUNCH }, calderaField: { ...r.CALDERA_FIELD }, P1: pil('T1'), P3: pil('T3'),
       posts: (window.__CTX__.world?.linePosts?.scar || []).map((q) => ({ id: q.id, x: q.x, y: +q.y.toFixed(2), z: q.z, recipe: null })) }; });
@@ -460,6 +467,7 @@ try {
     log(`t1drive: open ${JSON.stringify(F.summary.last.open)} land ${JSON.stringify(F.summary.last.land)} bad ${F.summary.bars.bad}`);
   }
 } catch (e) { out.errors.push(String(e?.stack || e).slice(0, 600)); log('error', String(e?.message || e)); }
+if (ARMOR) { try { out.kf4 = await page.evaluate(() => window.__KF4); log(`kf4 ${JSON.stringify(out.kf4)}`); } catch { /* the page is gone */ } }
 out.chromeSeconds = Math.round((Date.now() - t0) / 1000);
 await teardown();
 writeFileSync(path.join(runDir, 'run.json'), JSON.stringify(out, null, 1));

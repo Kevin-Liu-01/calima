@@ -130,6 +130,7 @@ export class Gauge extends ExpansionMachine {
     this._seeded = seedAuthoredWeights(this);
     this._pan = false;                           // the Pan Houses' clock (after "The Wrong Tide")
     this.spare = false;                          // the quest needs it alive (SPARED_FLOOR)
+    this.brisk = false;                          // the quest has it walk out at TIDE.outMS
     this._provokedT = 0.5; this._provokedT = 0;  // sim seconds left awake
     this._gateWantAtk = 0;                       // the jet's windup opens the gate
     this._homeward = false;
@@ -325,7 +326,7 @@ export class Gauge extends ExpansionMachine {
         return 'blocked';
       }
     }
-    _st.x = gx; _st.z = gz; _st.speed = this._homeward ? Math.max(this.walkSpeed, TIDE.homeMS * (this._punctured ? 0.6 : 1)) : this.walkSpeed;
+    _st.x = gx; _st.z = gz; _st.speed = this._homeward ? Math.max(this.walkSpeed, TIDE.homeMS * (this._punctured ? 0.6 : 1)) : this.brisk && this._job === 'toGlass' ? Math.max(this.walkSpeed, TIDE.outMS * (this._punctured ? 0.6 : 1)) : this.walkSpeed;
     moveTowardS(this, dt);
     if (W) { const dd = W.depthAt(p.x, p.z); if (dd > this._maxDepth) this._maxDepth = dd; }
     return 'walking';

@@ -15,7 +15,7 @@ import { ensureBrine, stepBrine } from '../../combat/brineOnHer.js';
 import { TIDE, panOpen } from '../../instruments/kinds/gauge-rules.js';
 import { PLACES, S_PER_GAME_HOUR } from '../hour2/plan.js';
 import {
-  WRONG_TIDE_ID, GLASS_LINE_ID, WRONG_TIDE_STAGES, WRONG_TIDE_REWARD, SCUTES, B2, FOLLOW, FOUND_M, PAD_R, MARKS, PAN, Follow, offered, tideRestHours,
+  WRONG_TIDE_ID, GLASS_LINE_ID, WRONG_TIDE_STAGES, WRONG_TIDE_REWARD, SCUTES, B2, FOLLOW, PAD_R, MARKS, PAN, Follow, postFound, offered, tideRestHours,
 } from './plan.js';
 import { MAKE_RECKONER, canMake, rungIndex } from './ladder.js';
 
@@ -28,7 +28,7 @@ import { MAKE_RECKONER, canMake, rungIndex } from './ladder.js';
  *   offered     once "A Line Over the Glass" is done; TALK at Ansel, or 2 s within 6 m of her, plays 'tide' and starts it
  *   the rest    the cistern's Brazier offers REST UNTIL THE TIDE TURNS (braziers.tideFor); the Gauge's clock is carried to
  *               TIDE.leadS before it sets out (gauge.js tideTurn). Waiting for its own clock works as well
- *   the walk    she follows it out of Sluice 3 (Follow) -> 'tide-followed'
+ *   the walk    she follows it out of Sluice 3, most of its walk (Follow: metres of it) -> 'tide-followed'; lost: the next tide
  *   the post    Benchmark 2 (src/world/sites/benchmark2.js, built when the quest is offered) -> 'benchmark-found'
  *   the survey  ResurveyLive at the post: T1, T6 and the Ring; done: the Pans are true ground (a WALK THE LINE node), the
  *               Gauge goes home on the Pan Houses' clock (panClock)
@@ -54,7 +54,9 @@ export class WrongTideQuest {
     this._placeMake();
     this.follow = new Follow();
     this.spine = new QuestSpine({ strings: this.S, hooks: this._hooks(), id: WRONG_TIDE_ID, stages: WRONG_TIDE_STAGES, reward: WRONG_TIDE_REWARD, triangles: {}, closingCard: null });
-    this.stats = { followS: 0, why: null, scutes: 0, raked: 0, made: null, rests: 0, refused: null, gaugeHome: null };
+    // (the objective shows how much of its walk she has followed)
+    { const base = this.spine.noteText.bind(this.spine); this.spine.noteText = () => { const n = base(); return this.spine.current()?.id === 'gauge-tide' && this.follow.m > 0 ? `${n}  ${Math.floor(this.follow.m)} / ${FOLLOW.needM} m` : n; }; }
+    this.stats = { followS: 0, followM: 0, lost: 0, why: null, scutes: 0, raked: 0, made: null, rests: 0, refused: null, gaugeHome: null };
     this.pan = { left: PAN.holds };
     this.entry = {};
     this.post = null;
@@ -174,7 +176,7 @@ export class WrongTideQuest {
       this.stats.rests++;
       this.keeper()?.tideTurn?.(TIDE.leadS);
     });
-    on('gauge-left', () => { if (this.spine.current()?.id === 'gauge-tide') this.spine._turn('gauge-leaves'); });
+    on('gauge-left', () => { if (this.spine.current()?.id === 'gauge-tide') { this.follow.reset(); this._gaugeAt = null; this.spine._turn('gauge-leaves'); } });
     on('gauge-returned', (e) => {
       if (!e.pan || this.spine.current()?.id !== 'clock-returns') return;
       this.stats.gaugeHome = +this.spine.t.toFixed(1);
@@ -346,6 +348,7 @@ export class WrongTideQuest {
     if (k) {
       // (the quest needs it alive from the first hour on: spared until the rung is made, not only while the quest runs)
       k.spare = !this.spine.done;
+      k.brisk = this.spine.current()?.id === 'gauge-tide' || this.spine.current()?.id === 'find-b2';
       if (this.pansTrue() && !this._gaugeSet) { this._gaugeSet = true; k.panClock?.(true, { quiet: this.spine.current()?.id !== 'clock-returns' }); }
     }
     if (this.waiting()) {
@@ -359,14 +362,21 @@ export class WrongTideQuest {
     const cur = this.spine.current()?.id ?? null;
     if (cur === 'gauge-tide' && k) {
       const d = Math.hypot(p.x - k.position.x, p.z - k.position.z);
-      if (this.follow.step(dt, { job: k._job, d })) {
+      // (what it walked since the last frame; a rest that sets it back at Sluice 3 is not a walk)
+      const G = k.position, moved = this._gaugeAt ? Math.hypot(G.x - this._gaugeAt.x, G.z - this._gaugeAt.z) : 0;
+      (this._gaugeAt ??= { x: 0, z: 0 }).x = G.x; this._gaugeAt.z = G.z;
+      const lost0 = this.follow.lost, m0 = Math.floor(this.follow.m / 5);
+      const followed = this.follow.step(dt, { job: k._job, d, moved: moved < 1 ? moved : 0 });
+      if (Math.floor(this.follow.m / 5) !== m0) ctx.events?.emit?.('quest-objective', { questId: WRONG_TIDE_ID, label: this.spine.noteText() });
+      if (this.follow.lost && !lost0) { this.stats.lost++; ctx.events?.emit?.('tide-lost', { m: +this.follow.m.toFixed(1), d: +d.toFixed(1) }); this.spine._turn('gauge-lost'); }
+      if (followed) {
         this.stats.why = this.follow.why;
         ctx.events?.emit?.('tide-followed', { why: this.follow.why, d: +d.toFixed(1) });
         this.spine.notify('tide-followed', {});
       }
-      this.stats.followS = +this.follow.t.toFixed(2);
+      this.stats.followS = +this.follow.t.toFixed(2); this.stats.followM = +this.follow.m.toFixed(1);
     } else if (cur === 'find-b2') {
-      if (Math.hypot(p.x - B2.x, p.z - B2.z) <= FOUND_M) {
+      if (postFound(Math.hypot(p.x - B2.x, p.z - B2.z), { job: k?._job ?? null, gaugeToPost: k ? Math.hypot(k.position.x - B2.x, k.position.z - B2.z) : 0 })) {
         ctx.events?.emit?.('benchmark-found', { id: B2.id });
         this.spine.notify('benchmark-found', { id: B2.id });
       }

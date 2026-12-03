@@ -13,7 +13,7 @@ import { site } from '../../world/sites/layout.js';
 import { beatsOfLeg, PLACES, JOG_MS } from '../hour2/plan.js';
 import { ResurveyHold } from '../resurvey/rules.js';
 import { TIDE, tideIn } from '../../instruments/kinds/gauge-rules.js';
-import { WRONG_TIDE_ID, WRONG_TIDE_STAGES, WRONG_TIDE_REWARD, B2, B2_DEPTH, GLASS_DEEPEST, MARKS, FOLLOW, FOUND_M, PAD_R, Follow, offered, tideRestHours } from './plan.js';
+import { WRONG_TIDE_ID, WRONG_TIDE_STAGES, WRONG_TIDE_REWARD, B2, B2_DEPTH, GLASS_DEEPEST, MARKS, FOLLOW, FOUND_M, AT_POST_M, PAD_R, Follow, postFound, offered, tideRestHours } from './plan.js';
 import { RUNGS, rungIndex, sourceOpen, rungHeld, canMake, MAKE_RECKONER, RUNG_ARMOUR } from './ladder.js';
 
 const quest = JSON.parse(readFileSync(new URL('../text/quests/wrong-tide.json', import.meta.url), 'utf8'));
@@ -135,22 +135,54 @@ test('the three marks stand in plain sight of the post (her eye 1.6 m over the b
   assert.equal(R.done, true);
 });
 
-test('following: 8 s within 32 m of it walking out; not while it stands at Sluice 3, not from far off; late by it in the Glass', () => {
+test('following: 65 % of its own walk out, made with her within 26 m; nothing for standing by it, from far off, or at the post ahead of it', () => {
+  const G = PLACES.gauge, V = TIDE.via, W = { x: -382, z: 175 };
+  const walk = Math.hypot(G.x - V.x, G.z - V.z) + Math.hypot(V.x - W.x, V.z - W.z);
+  assert.ok(FOLLOW.needM / walk >= 0.6 && FOLLOW.needM / walk <= 0.75, `${FOLLOW.needM} of ${walk.toFixed(1)} m`);
   const F = new Follow();
-  for (let i = 0; i < 1200; i++) assert.equal(F.step(1 / 60, { job: 'station', d: 5 }), false);
-  for (let i = 0; i < 600; i++) assert.equal(F.step(1 / 60, { job: 'toGlass', d: FOLLOW.nearM + 5 }), false);
-  let n = 0; while (!F.step(1 / 60, { job: 'toGlass', d: 20 })) n++;
-  assert.ok(Math.abs(n / 60 - FOLLOW.holdS) < 0.1, `${(n / 60).toFixed(2)} s`);
-  const L = new Follow();
-  assert.equal(L.step(1 / 60, { job: 'wade', d: 30 }), false);
-  assert.equal(L.step(1 / 60, { job: 'wade', d: 10 }), true);
-  assert.equal(L.why, 'late');
+  for (let i = 0; i < 1200; i++) assert.equal(F.step(1 / 60, { job: 'station', d: 5, moved: 0 }), false);
+  for (let i = 0; i < 600; i++) assert.equal(F.step(1 / 60, { job: 'toGlass', d: FOLLOW.nearM + 1, moved: TIDE.outMS / 60 }), false);
+  assert.equal(F.m, 0);
+  let n = 0; while (!F.step(1 / 60, { job: 'toGlass', d: 12, moved: TIDE.outMS / 60 })) n++;
+  assert.ok(Math.abs(n * TIDE.outMS / 60 - FOLLOW.needM) < 0.1, `${(n * TIDE.outMS / 60).toFixed(1)} m`);
+  // the old rule's 8 s beside it is not enough now
+  const S = new Follow(); let ok = false; for (let i = 0; i < 480; i++) ok = S.step(1 / 60, { job: 'toGlass', d: 10, moved: TIDE.outMS / 60 }) || ok;
+  assert.equal(ok, false);
+  // lost: it stands in the Glass before she has followed enough; the next tide starts again
+  assert.equal(S.step(1 / 60, { job: 'wade', d: 3, moved: 0 }), false); assert.equal(S.lost, true);
+  S.reset(); assert.equal(S.lost, false); assert.equal(S.m, 0);
 });
 
-test('the rest wakes her with time to walk to it: the lead covers the Brazier to Sluice 3 at a jog, with 4 s to spare', () => {
-  const walk = Math.hypot(PLACES.brazier.x - PLACES.gauge.x, PLACES.brazier.z - PLACES.gauge.z) / JOG_MS;
-  assert.ok(TIDE.leadS >= walk + 4, `${walk.toFixed(1)} s walk, ${TIDE.leadS} s lead`);
-  assert.ok(tideRestHours(265, TIDE.leadS) > 3 && tideRestHours(265, TIDE.leadS) < 3.5);
+test('she cannot find the post before the Gauge shows it: she runs ahead and stands there, and it is found when the Gauge is 12 m off', () => {
+  assert.equal(postFound(3, { job: 'toGlass', gaugeToPost: 60 }), false);
+  assert.equal(postFound(3, { job: 'toGlass', gaugeToPost: AT_POST_M - 1 }), true);
+  assert.equal(postFound(3, { job: 'wade', gaugeToPost: 5.4 }), true);
+  assert.equal(postFound(3, { job: 'station', gaugeToPost: 94 }), true, 'a record continued');
+  assert.equal(postFound(FOUND_M + 1, { job: 'wade', gaugeToPost: 5 }), false);
+});
+
+test('the beat fits: from Ansel by the Brazier at a jog, the rest, and the Gauge followed (Node times; the page row decides)', () => {
+  // her: the scene 4 s, the Brazier, the rest REST_S 12 s; then a jog from the Brazier at the Gauge, which sets out leadS later
+  let t = 4 + Math.hypot(PLACES.ansel.x - PLACES.brazier.x, PLACES.ansel.z - PLACES.brazier.z) / JOG_MS + 12;
+  const F = new Follow(), her = { ...PLACES.brazier }, g = { ...PLACES.gauge }, pts = [TIDE.via, { x: -382, z: 175 }]; let s = 0, w = 0;
+  for (; s < 120 && !F.done && pts.length; s += 1 / 60) {
+    let moved = 0;
+    if (s >= TIDE.leadS) { const dx = pts[0].x - g.x, dz = pts[0].z - g.z, L = Math.hypot(dx, dz); moved = Math.min(L, TIDE.outMS / 60); g.x += dx / L * moved; g.z += dz / L * moved; if (L < 1) pts.shift(); }
+    const dx = g.x - her.x, dz = g.z - her.z, L = Math.hypot(dx, dz); if (L > 12) { her.x += dx / L * JOG_MS / 60; her.z += dz / L * JOG_MS / 60; }
+    F.step(1 / 60, { job: s >= TIDE.leadS ? 'toGlass' : 'station', d: L, moved }); w = L;
+  }
+  const total = t + s, budget = beatsOfLeg(5).find((b) => b.id === 'gauge-tide').budgetS;
+  console.log(`  gauge-tide ${total.toFixed(1)} s at a jog (${F.m.toFixed(1)} m followed, ${w.toFixed(1)} m off)`);
+  assert.equal(F.why, 'followed');
+  // (at a jog; she can sprint. The budget is the page's)
+  assert.ok(total <= budget + 5, `${total.toFixed(1)} s of ${budget}`);
+});
+
+test('the rest wakes her just before it sets out, and a jog from the Brazier is beside it with 80 % of its walk to go', () => {
+  // it walks leadS late at outMS; a jog closes at least the difference
+  const meet = (Math.hypot(PLACES.brazier.x - PLACES.gauge.x, PLACES.brazier.z - PLACES.gauge.z) - FOLLOW.nearM) / JOG_MS;
+  assert.ok(Math.max(0, meet - TIDE.leadS) * TIDE.outMS <= 0.2 * 103, `${meet.toFixed(1)} s to it, ${TIDE.leadS} s lead`);
+  assert.ok(tideRestHours(265, TIDE.leadS) > 3 && tideRestHours(265, TIDE.leadS) < 3.6);
   assert.equal(tideRestHours(5, TIDE.leadS), 0.25);
   assert.ok(Math.abs(tideIn(0.9, 0.55, 600) - 390) < 1e-9);
 });

@@ -28,11 +28,12 @@ export const SPARED_FLOOR = 0.12;
 
 /**
  * THE TIDE, as "The Wrong Tide" uses it. `leadS`: after the cistern's rest she wakes this long before the Gauge leaves
- * Sluice 3 (the walk from the Brazier to it is 74 m, 15 s at a jog). `homeMS`: how fast it walks home once Benchmark 2 is
- * made true. `via`: it goes round the bronze post on its east side, 8 m off, so it never walks through it (its straight line
+ * Sluice 3 (wave 4: 6 s, was 20; the walk from the Brazier to it is 74 m, 15 s at a jog, and she meets it on its way).
+ * `outMS`: how fast it walks out while the quest has it followed (its own clock's walk stays 1.1 m/s); `homeMS`: how fast it
+ * walks home once Benchmark 2 is made true. `via`: it goes round the bronze post on its east side, 8 m off, so it never walks through it (its straight line
  * passes 0.6 m from B2); the place it stands to read is unchanged (the Glass's deepest water, 5.4 m from the post).
  */
-export const TIDE = Object.freeze({ leadS: 20, homeMS: 2.0, via: Object.freeze({ x: -372, z: 180, r: 2.0 }) });
+export const TIDE = Object.freeze({ leadS: 6, outMS: 2.2, homeMS: 2.2, via: Object.freeze({ x: -372, z: 180, r: 2.0 }) });
 /** The Pan Houses' clock: Sluice 3 opens at these hours of the day, for this long. No wrong tide, no walk to the Glass. */
 export const PAN_CLOCK = Object.freeze({ opens: Object.freeze([6, 18]), openH: 1.0 });
 
