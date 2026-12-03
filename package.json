@@ -16,16 +16,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Kevin-Liu-01/Horizon-Zero-Claude.git"
+    "url": "git+https://github.com/Kevin-Liu-01/calima.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "bugs": {
-    "url": "https://github.com/Kevin-Liu-01/Horizon-Zero-Claude/issues"
+    "url": "https://github.com/Kevin-Liu-01/calima/issues"
   },
-  "homepage": "https://github.com/Kevin-Liu-01/Horizon-Zero-Claude#readme",
+  "homepage": "https://github.com/Kevin-Liu-01/calima#readme",
   "devDependencies": {
     "@gltf-transform/core": "^4.4.2",
     "@gltf-transform/extensions": "^4.4.2",

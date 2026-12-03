@@ -305,7 +305,7 @@ function muxOggOpus(codecPrivate, packets, serial) {
     full.writeUInt32LE(crc32(full), 22);
     pages.push(full);
   };
-  const vendor = Buffer.from('horizon-zero-claude', 'utf8');
+  const vendor = Buffer.from('calima', 'utf8');
   const vlen = Buffer.alloc(4); vlen.writeUInt32LE(vendor.length);
   const tags = Buffer.concat([Buffer.from('OpusTags', 'ascii'), vlen, vendor, Buffer.alloc(4)]);
   emit([codecPrivate], 0, 2);

@@ -3,6 +3,10 @@
 import puppeteer from 'puppeteer';
 import { spawn } from 'child_process';
 import net from 'net';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');   // the repo this tool is in
 
 const args = process.argv.slice(2);
 const getFlag = (flag, dflt) => {
@@ -23,7 +27,7 @@ function portOpen(port) {
 let viteProc = null;
 if (!(await portOpen(PORT))) {
   viteProc = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], {
-    cwd: '/Users/kevinliu/horizon-zero-claude', stdio: 'ignore', detached: false,
+    cwd: ROOT, stdio: 'ignore', detached: false,
   });
   for (let i = 0; i < 60; i++) {
     if (await portOpen(PORT)) break;
