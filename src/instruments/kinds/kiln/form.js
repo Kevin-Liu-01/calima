@@ -20,6 +20,10 @@
  * hoops, and the trunnion sits between a matched pair of yoke cheeks: a structure, not a neck. Nothing glows but the
  * door. No head, no neck, no eye, no face, no tail.
  *
+ * WAVE 4 (the wave-3c review: "a round, pale port beside the door could read as an eye"): the lamp is no longer a disc.
+ * It is an upright lantern in a cage with a cap and a bail, the Davit's and the Sonde's family, standing on its bracket
+ * beside the fire body, behind the line of the firebox's face.
+ *
  * Body frame: metres, y up from the ground under the hull's centre, +z forward (yaw 0 faces +z). Each knee is in the
  * sagittal plane (bible §7.1 rule 8): hip, knee and foot of a leg share one x.
  *
@@ -73,9 +77,11 @@ export const KILN_PARTS = Object.freeze([
   box('yokeCheekR', [0.55, 3.80, -0.20], [0.12, 0.45, 0.40], { tone: 'joint' }),
   box('yokeCheekL', [-0.55, 3.80, -0.20], [0.12, 0.45, 0.40], { tone: 'joint' }),
   // wave 2: the lamp low at the front right, in a drum on a bracket off the fire body, beside the firebox surround
-  box('lampBracket', [0.80, 1.25, 1.06], [0.16, 0.12, 0.20], { tone: 'joint' }),
-  cyl('lampDrum', [0.85, 1.25, 1.26], 0.17, 0.28, 'z', { tone: 'joint' }),
-  cyl('lamp', [0.85, 1.25, 1.415], 0.13, 0.03, 'z', { lamp: true, hit: 'lamp' }),
+  // wave 4: an upright caged lantern on its foot on the bracket, 0.39 m back from the firebox's face (the round lamp in
+  // its drum beside the door read as an eye: the wave-3c review)
+  box('lampBracket', [0.92, 1.06, 0.94], [0.16, 0.08, 0.40], { tone: 'joint' }),
+  cyl('lampDrum', [0.92, 1.115, 1.06], 0.07, 0.03, 'y', { tone: 'joint' }),
+  cyl('lamp', [0.92, 1.30, 1.06], 0.13, 0.28, 'y', { lamp: true, hit: 'lamp' }),
   // the firebox: a surround (oxblood in the art wave) and the door, its hinge on the left
   box('fireboxSurround', [0, 1.55, 1.30], [1.20, 1.10, 0.30]),
   box('fireboxDoor', [0, 1.55, 1.48], [0.80, 0.80, 0.06], { hit: 'fireboxDoor', dark: true }),
@@ -95,7 +101,7 @@ export const KILN_PARTS = Object.freeze([
 ]);
 
 /** The hull's lamp anchor and radius (body frame), as the lamp system will take it. */
-export const KILN_LAMP = Object.freeze({ at: [0.85, 1.25, 1.43], r: 0.13 });
+export const KILN_LAMP = Object.freeze({ at: [0.92, 1.30, 1.06], r: 0.13, h: 0.28, shape: 'lantern' });
 
 /**
  * The hit parts (the seam of M2 briefs §3.2: `sealed` | `seized` | `off`; M3 adds reseat). The door's own state is

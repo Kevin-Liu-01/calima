@@ -1,9 +1,9 @@
 /**
- * M3 wave 3, area C: the SURFACES as built (public/models/instruments/{kiln,davit,sonde}.glb, from
+ * M3 wave 3, area C: the SURFACES as built (public/models/instruments/{kiln,spindle,davit,sonde}.glb, from
  * tools/build/instruments/gen-m3-art.mjs), browser-free:  node --test tools/gates/instruments/m3/art.test.mjs
  *
- *   IK1 at art   height within 0.1 m of the roster (Kiln 5.5, Davit 4.2, Sonde 3.0), length and width within 0.16 m;
- *                LOD0 triangles under the class cap (80 k / 50 k / 25 k); every texture inside 1024 x 1024
+ *   IK1 at art   height within 0.1 m of the roster (Kiln 5.5, Spindle 3.8, Davit 4.2, Sonde 3.0), length and width within 0.16 m;
+ *                LOD0 triangles under the class cap (80 k / 50 k / 50 k / 25 k); every texture inside 1024 x 1024
  *   one source   the anchors the rules use are the form's exactly: the firebox door, the hose coupling, the keel ring,
  *                and the lamp at its form position (within 0.02 m); the moving and removable pieces are their own
  *                nodes (the Kiln's door, stack and hose; the Davit's three plates; the Sonde's two rotors)
@@ -26,9 +26,9 @@ import { KILN_DOOR, KILN_COUPLING } from '../../../../src/instruments/kinds/kiln
 import { SONDE_KEEL } from '../../../../src/instruments/kinds/sonde/form.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
-const KINDS = ['kiln', 'davit', 'sonde'];
-const CAP = { kiln: 80000, davit: 50000, sonde: 25000 };
-const TOOLS = { kiln: ['door', 'stack', 'hose'], davit: ['plate1', 'plate2', 'plate3'], sonde: ['rotorR', 'rotorL'] };
+const KINDS = ['kiln', 'spindle', 'davit', 'sonde'];
+const CAP = { kiln: 80000, spindle: 50000, davit: 50000, sonde: 25000 };
+const TOOLS = { kiln: ['door', 'stack', 'hose'], spindle: ['ring'], davit: ['plate1', 'plate2', 'plate3'], sonde: ['rotorR', 'rotorL'] };
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const ICE = [0xd6, 0xf0, 0xee].map((c) => lin(c / 255));
 

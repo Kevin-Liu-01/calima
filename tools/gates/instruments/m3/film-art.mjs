@@ -14,12 +14,13 @@
  */
 import puppeteer from 'puppeteer';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '../../../chrome-profile.mjs';
-import { RUNS, SLOTS, assertOutsideRepo } from '../../../frames/paths.mjs';
+import { RUNS, assertOutsideRepo } from '../../../frames/paths.mjs';
+import { takeMachineSlot, releaseMachineSlot } from '../../../chrome-slot.mjs';
 import sharp from 'sharp';
 import { deltaE } from '../../../../src/instruments/lib/color.js';
 
@@ -34,28 +35,7 @@ const log = (m) => console.log(`[art ${utc()}] ${m}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
 
-function memory() {
-  let free = 0, level = '?';
-  try { free = Number(/free percentage:\s*(\d+)%/.exec(execFileSync('memory_pressure', ['-Q'], { encoding: 'utf8' }))?.[1] || 0); } catch { /* */ }
-  try { level = execFileSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' }).trim(); } catch { /* */ }
-  return { free, level, ok: free >= 50 && level === '1' };
-}
-const SLOT = path.join(SLOTS, 'slot1');
-let slotHeld = false, vite = null, browser = null, profile = null;
-const releaseSlot = () => { if (slotHeld) { try { rmSync(SLOT, { recursive: true, force: true }); } catch { /* */ } slotHeld = false; log('slot released'); } };
-async function takeSlot() {
-  const until = Date.now() + WAIT_S * 1000;
-  for (let said = 0; Date.now() < until; said++) {
-    const m = memory();
-    if (m.ok) {
-      try { mkdirSync(SLOT); slotHeld = true; } catch { /* held */ }
-      if (slotHeld) { writeFileSync(path.join(SLOT, 'owner.txt'), `int m3-instruments-c ${process.pid} ${utc()}\n`); log(`slot taken (memory ${m.free} % free, level ${m.level})`); return true; }
-    }
-    if (!(said % 12)) { let owner = ''; try { owner = readFileSync(path.join(SLOT, 'owner.txt'), 'utf8').trim(); } catch { /* */ } log(`waiting: memory ${m.free} % free, level ${m.level}${owner ? `, slot held by "${owner}"` : ''}`); }
-    await sleep(5000);   // the slot protocol's 5 s (a 10 s poll lost the slot to the 5 s pollers for 50 min at c66bf8e)
-  }
-  return false;
-}
+const releaseSlot = () => releaseMachineSlot(log);
 const portOn = (p, host) => new Promise((r) => { const s = net.connect(p, host); s.once('connect', () => { s.destroy(); r(true); }); s.once('error', () => r(false)); });
 async function teardown() {
   try { await browser?.close(); } catch { try { browser?.process()?.kill('SIGKILL'); } catch { /* */ } }
@@ -90,7 +70,7 @@ assertOutsideRepo(runDir, REPO);
 const run = { tool: 'tools/gates/instruments/m3/film-art.mjs', commit, dirty, tree: REPO, port: PORT, parts: PARTS, startedAt: utc(), shots: [], rows: {}, timelines: {}, events: {}, measured: {}, console: [] };
 
 if (await portOn(PORT, '127.0.0.1')) { console.error(`port ${PORT} is in use; not starting a second server`); process.exit(3); }
-if (!(await takeSlot())) { console.error('SLOT-NOT-AVAILABLE'); process.exit(4); }
+{ const slot = await takeMachineSlot({ who: `m3c-art ${PORT}`, log, waitS: WAIT_S }); if (!slot.ok) { console.error('SLOT-NOT-AVAILABLE', slot.why); process.exit(4); } }
 let code = 0;
 try {
   mkdirSync(runDir, { recursive: true });

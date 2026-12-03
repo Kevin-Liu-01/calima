@@ -3,6 +3,8 @@ import { ExpansionMachine } from '../../../entities/machines/rig/expansion-base.
 import { registerKindTables } from '../../../entities/machines/ai/tables.js';
 import { registerDoctrine } from '../../../entities/machines/ai/doctrine.js';
 import { LAMP_STATES, lampGain } from '../../lamps.js';
+import { installHull, prepareEntry } from '../../lib/hull.js';
+import { weatherTexture, weatherHull, DUST } from './weathering.js';
 
 /**
  * THE FOUR M3 KINDS AS LIVE, SPAWNABLE MACHINES (Milestone 3 wave 3c, area C; BUILD M3.4). Shared by the Kiln, the
@@ -32,7 +34,13 @@ import { LAMP_STATES, lampGain } from '../../lamps.js';
  * THE MODEL. The asset normaliser recentres a model on its box; these GLBs are built in the form's body frame (the
  * rules' anchors: the door, the coupling, the keel), so the constructor undoes the recentring and the body frame is the
  * form's again. Tool nodes (`r5Tools`: the Kiln's door, stack and hose, the Davit's plates, the Sonde's rotors) hang on
- * pivots at their anchors, as on the art page (tools/gates/instruments/m3/art.js). The LOD1 caster proxy is hidden.
+ * pivots at their anchors, as on the art page (tools/gates/instruments/m3/art.js). The LOD1 caster proxy casts for the
+ * whole kind where the engine's shadow pass takes one (lib/hull.js installHull, as every other kind's), else it is hidden.
+ *
+ * THE SURFACE (wave 4). Every hull and tool mesh is worn by ./weathering.js (one shared texture, made while the kind
+ * loads). The glass and the Kiln's fire are NOT eyes: the engine paints a machine's emissive materials in its state's
+ * colour each frame (machine.js `_collectEmissive`: calm is bone-gold), which at ddffee4 painted the Kiln's coals and the
+ * canisters pale; they are taken off that list here and keep their own colours.
  */
 
 const D2R = Math.PI / 180;
@@ -69,7 +77,10 @@ export function ensureKind(ctx, d) {
       if (d.build) ctx.assets.models[d.id] = d.build();
       else await ctx.assets.loadExtra({ [d.id]: { ...d.spec, shadowPolicy: d.spec.shadowPolicy } });
     }
-    if (!ctx.assets.models[d.id]) return false;
+    const entry = ctx.assets.models[d.id];
+    if (!entry) return false;
+    prepareEntry(entry, d.id);
+    await weatherTexture();
     registerKindTables(d.id, LIVE_TABLES);
     registerDoctrine(d.id, {});
     d.Cls.sizeClass = d.sizeClass;
@@ -106,7 +117,7 @@ export function despawnLive(ctx, m) {
 /** The GLB's extras (the normaliser keeps them on the entry; a code-built entry carries its own). */
 export const extrasOf = (entry) => entry?.extras || entry?.gltf?.parser?.json?.asset?.extras || {};
 
-/** A live M3 kind's class. `o`: { id, displayName, bodyRadius, maxHealth } */
+/** A live M3 kind's class. `o`: { id, displayName, bodyRadius, maxHealth, dust } (dust: a DUST name of ./weathering.js) */
 export function liveKindClass(o) {
   class LiveInstrument extends ExpansionMachine {
     constructor(ctx, manager, opts = {}) {
@@ -127,7 +138,12 @@ export function liveKindClass(o) {
       if (inner && src) { inner.scale.setScalar(1); inner.rotation.y = 0; src.position.set(0, 0, 0); }
       this.nodes = {};
       this.model.traverse((n) => { if (n.name) this.nodes[n.name] = this.nodes[n.name] || n; if (n.isMesh) n.userData.noSizeCull = true; });
-      for (const [n, q] of Object.entries(this.nodes)) if (/-lod1$/.test(n)) q.visible = false;
+      this._eyeMats = []; this._emisMats = [];
+      for (const [n, q] of Object.entries(this.nodes)) if (/-lod1$/.test(n)) { q.visible = false; q.userData.casterProxy = true; }
+      // the wear, before the tool nodes are hung on their pivots (the matrix to the body frame is the rest pose's)
+      installHull(this);
+      const frame = src || this.model;
+      for (const q of Object.values(this.nodes)) if (q.isMesh && q.material?.userData?.instrumentHull && !q.userData?.casterProxy) weatherHull(q, frame, { dust: DUST[o.dust] || DUST.ash });
       this.tools = {};
       for (const [name, anchor] of Object.entries(ex.r5Tools || {})) {
         const node = this.nodes[name];

@@ -1,6 +1,6 @@
 /**
  * M3 wave 3c, area C: the live kinds' pure halves in Node. The page row is ./live-kinds.mjs (Chrome).
- *   files    the three live GLBs the kinds fetch on demand ship in public/ and are the shipped ledger's deferred rows
+ *   files    the four live GLBs the kinds fetch on demand ship in public/ and are the shipped ledger's deferred rows
  *   fire     the fire behind the sprung door glows within base +-flicker and is dark while the door is shut
  *   davit    the cab lantern: upright (a lantern, not a disc on the cab's face), off the centre line, set back from the
  *            cab's face and at or under 0.6 of the height (measure.mjs's lens rule)
@@ -18,7 +18,7 @@ import { loadBudgets, deferredFiles } from '../../../tier0/budgets.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
 test('live files: shipped, and deferred by the ledger (IK11: not in the first load)', async () => {
-  assert.deepEqual(Object.keys(M3_LIVE_URLS).sort(), ['davit', 'kiln', 'sonde']);
+  assert.deepEqual(Object.keys(M3_LIVE_URLS).sort(), ['davit', 'kiln', 'sonde', 'spindle']);
   for (const f of M3_LIVE_FILES) assert.ok(fs.existsSync(path.join(ROOT, 'public', f)), f);
   const D = await deferredFiles(ROOT, loadBudgets(ROOT).shipped.deferred);
   for (const f of M3_LIVE_FILES) assert.equal(D.when.get(`public/${f}`), 'control', f);

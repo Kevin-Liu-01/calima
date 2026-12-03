@@ -5,7 +5,7 @@
  * state and never keeps a copy of it) in fixed sim steps of 1/60 s, so every number the page reports is the rules'
  * clock, the same in every run.
  *
- *   art.html?view=turn&kind=kiln|davit|sonde[&lamp=calm|wary|hostile]   a turntable beside Brea: __ART__.pose({ yaw })
+ *   art.html?view=turn&kind=kiln|spindle|davit|sonde[&lamp=calm|wary|hostile]   a turntable beside Brea: __ART__.pose({ yaw })
  *   art.html?view=kiln     the Kiln at a wellhead: plugged and still, it wakes, shells for the area, Brine on the door
  *   art.html?view=davit    the Davit walks to a Kiln whose hose is off and re-seats it from its rack
  *   art.html?view=sonde    the Sonde moored on its banded tether; the row of its sight range on foot and in the glide
@@ -26,6 +26,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { configureKTX2, ktx2Loader } from '../../../../src/core/ktx2.js';
 import { LAMP_STATES } from '../../../../src/instruments/lamps.js';
 import { KilnBrain, KILN_RULES, planVolley, shellWarning, kilnDamage, rng } from '../../../../src/instruments/kinds/kiln/rules.js';
+import { weatherTexture, weatherHull, DUST } from '../../../../src/instruments/kinds/kiln/weathering.js';
 import { fireFlicker, FIRE_GLOW } from '../../../../src/instruments/kinds/kiln/fire.js';
 import { DavitBrain, DAVIT_RULES } from '../../../../src/instruments/kinds/davit/rules.js';
 import { SondeBrain, SONDE_RULES, sondeSightM, downwind } from '../../../../src/instruments/kinds/sonde/rules.js';
@@ -92,6 +93,9 @@ async function loadKind(kind) {
     if (o.name) nodes[o.name] = o;
   });
   for (const [n, o] of Object.entries(nodes)) if (/-lod1$/.test(n)) o.visible = false;
+  // the game's own wear (wave 4), as the live kinds put it on
+  await weatherTexture();
+  if (q.get('worn') !== '0') for (const [n, o] of Object.entries(nodes)) if (o.isMesh && o.material?.userData?.instrumentHull && !/-lod1$/.test(n)) weatherHull(o, model, { dust: kind === 'sonde' ? DUST.sand : DUST.ash });
   const tools = {};
   for (const [name, anchor] of Object.entries(ex.r5Tools || {})) {
     const node = nodes[name];
@@ -208,8 +212,9 @@ async function turn() {
   tag('Brea', `scale figure · ${brea.bodyHeight ?? 1.72} m`, [bx, brea.H + 0.3, 0]);
   A.pose = ({ yaw = 0 } = {}) => {
     K.root.rotation.y = THREE.MathUtils.degToRad(yaw);
+    if (K.tools.ring) K.tools.ring.rotation.y = yaw * 0.05;
     if (K.tools.rotorR) { K.tools.rotorR.rotation.y = yaw * 0.07; K.tools.rotorL.rotation.y = -yaw * 0.07; }
-    note.textContent = `M3 wave 3 (area C): the ${k}'s surfaces on its accepted form, turned ${yaw} deg, beside Brea. Lamp ${LAMP0} ${LAMP_STATES[LAMP0].token}; staff banded every 0.5 m.`;
+    note.textContent = `M3 wave 4 (area C): the ${k}'s surfaces on its accepted form, turned ${yaw} deg, beside Brea. Lamp ${LAMP0} ${LAMP_STATES[LAMP0].token}; staff banded every 0.5 m.`;
     render();
     return { yaw, lampPx: A.lampPx };
   };
@@ -540,6 +545,7 @@ async function sondeView() {
     return { flight, firstSeenM: null };
   };
   A.seek = (t = 0, lensName = 'post') => {
+    if (K.tools.ring) K.tools.ring.rotation.y = yaw * 0.05;
     if (K.tools.rotorR) { K.tools.rotorR.rotation.y = t * 25; K.tools.rotorL.rotation.y = -t * 25; }
     camera.fov = lensName === 'post' ? 74 : 40;
     if (lensName === 'post') { camera.position.set(dw.x * 4.6 + dw.z * 12, 1.6, dw.z * 4.6 - dw.x * 12); camera.lookAt(dw.x * 4.6, 1.6 + 12 * Math.tan(25 * Math.PI / 180), dw.z * 4.6); }

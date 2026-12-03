@@ -22,7 +22,7 @@ export const SONDE_URL = M3_LIVE_URLS.sonde;
 /** s after it is down until the machine is taken out of the world */
 export const GONE_S = 20;
 
-const Base = liveKindClass({ id: SONDE_ID, displayName: 'Sonde', bodyRadius: 0.3, maxHealth: 300 });
+const Base = liveKindClass({ id: SONDE_ID, displayName: 'Sonde', bodyRadius: 0.3, maxHealth: 300, dust: 'sand' });
 
 function bandTexture() {
   const c = document.createElement('canvas'); c.width = 2; c.height = 2;
