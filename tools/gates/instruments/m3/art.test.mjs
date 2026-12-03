@@ -28,7 +28,7 @@ import { SONDE_KEEL } from '../../../../src/instruments/kinds/sonde/form.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const KINDS = ['kiln', 'spindle', 'davit', 'sonde'];
 const CAP = { kiln: 80000, spindle: 50000, davit: 50000, sonde: 25000 };
-const TOOLS = { kiln: ['door', 'stack', 'hose'], spindle: ['ring'], davit: ['plate1', 'plate2', 'plate3'], sonde: ['rotorR', 'rotorL'] };
+const TOOLS = { kiln: ['door', 'stack', 'hose'], spindle: ['ring', 'staff'], davit: ['plate1', 'plate2', 'plate3', 'hook', 'cable'], sonde: ['rotorR', 'rotorL'] };
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const ICE = [0xd6, 0xf0, 0xee].map((c) => lin(c / 255));
 

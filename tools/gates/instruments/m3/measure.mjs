@@ -9,7 +9,7 @@ import { KILN_DOOR } from '../../../../src/instruments/kinds/kiln/form.js';
 import * as THREE from 'three';
 import { Machine } from '../../../../src/entities/machines/machine.js';
 import { SpindleRing, SpindleThrust, SpindleEscort, SPINDLE_RULES } from '../../../../src/instruments/kinds/spindle/rules.js';
-import { DavitBrain, DAVIT_RULES } from '../../../../src/instruments/kinds/davit/rules.js';
+import { DavitBrain, DavitHook, DAVIT_RULES } from '../../../../src/instruments/kinds/davit/rules.js';
 import { SondeBrain, SONDE_RULES, downwind, bearingOf, sondeSightM } from '../../../../src/instruments/kinds/sonde/rules.js';
 import { reseat } from '../../../../src/instruments/lib/kindkit.js';
 import { ST, STATUS, StatusBook } from '../../../../src/combat/status.js';
@@ -483,11 +483,12 @@ function cueScenarios() {
     for (let t = 0; t < 60; t += DT) d.step(DT, { instruments: [big] });
     d.shootPlate(); for (let t = 0; t < 2; t += DT) d.step(DT, { instruments: [big] });
     const d2 = new DavitBrain(); d2.pryWinch(); d2.step(DT, { instruments: [big] });
-    out.davit = { events: [...d.events, ...d2.events], states: Object.keys(DAVIT_CUES.state), cues: DAVIT_CUES, initial: ['idle'] };
+    const h = new DavitHook(); h.start(0); while (h.busy) { h.step(DT); h.struck(0, 2); }   // wave 4: the hook swing
+    out.davit = { events: [...d.events, ...d2.events, ...h.events], states: Object.keys(DAVIT_CUES.state), cues: DAVIT_CUES, initial: ['idle', 'rest'] };
   }
   { // the Sonde: moored, a night flare, cut and adrift to the ground; three punctures; fouled fans
     const env = { wind: { speed: 5, fromDeg: 45 }, groundY: flat };
-    const a = new SondeBrain(); for (let t = 0; t < 10; t += DT) a.step(DT, env); a.flare({ night: true }); a.cutTether(); for (let t = 0; t < 70 && a.flying; t += DT) a.step(DT, env);
+    const a = new SondeBrain(); for (let t = 0; t < 10; t += DT) a.step(DT, env); a.flare({ night: true }); a.step(DT, { ...env, calima: true, her: { x: 10, y: 0, z: 0, moving: true } }); a.cutTether(); for (let t = 0; t < 70 && a.flying; t += DT) a.step(DT, env);
     const b = new SondeBrain(); b.puncture(); b.puncture(); b.puncture(); for (let t = 0; t < 20 && b.flying; t += DT) b.step(DT, env);
     const c = new SondeBrain(); for (let t = 0; t < 5; t += DT) c.step(DT, env); c.foulFans(0); for (let t = 0; t < 10 && c.flying; t += DT) c.step(DT, env);
     out.sonde = { events: [...a.events, ...b.events, ...c.events], states: Object.keys(SONDE_CUES.state), cues: SONDE_CUES, initial: ['moored'] };

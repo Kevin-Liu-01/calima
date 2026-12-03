@@ -1,5 +1,6 @@
 import { SONDE_ROSTER, SONDE_KEEL, SONDE_POST } from './form.js';
 import { SONDE_CUES } from './cues.js';
+import { sondeHearsM } from '../../../audio/m3/mix.js';
 
 /**
  * THE SONDE'S RULES (M3 wave 1, area C; bible §7.4 #8; row IK7 of the M3 brief). Simulation time, no scene: the Node
@@ -43,6 +44,7 @@ export const SONDE_RULES = Object.freeze({
   sightM: 40,                   // * its sight range, on foot
   kiteRangeK: 2,                // bible: it sees a kite-flying Brea at double range
   flareFlagS: 8,                // bible §15 Flagged
+  heardHoldS: 4,                // * in calima it stays wary this long after the last step it heard
 });
 
 /** The unit vector (x, z) the wind blows TOWARD. */
@@ -70,6 +72,15 @@ export function sondeSightM(flight, base = SONDE_RULES.sightM) {
   return flight === 'gliding' ? base * SONDE_RULES.kiteRangeK : base;
 }
 
+/**
+ * Does it hear her? `d` metres from the hull, her gait (`crouch` steps are not heard; standing she makes none). How far is
+ * the audio's own number (src/audio/m3/mix.js `sondeHearsM`: 25 m, half as far again in calima), so what the player can
+ * hear of herself and what the Sonde hears are one rule.
+ */
+export function sondeHears(d, { moving = false, crouching = false, calima = false } = {}) {
+  return !!moving && !crouching && d <= sondeHearsM({ calima });
+}
+
 export class SondeBrain {
   /** `post` { x, y, z }: the anchor post's foot. It starts moored over the post at its hover height. */
   constructor({ post = { x: 0, y: 0, z: 0 } } = {}) {
@@ -82,6 +93,7 @@ export class SondeBrain {
     this.tethered = true;
     this.punctures = 0;
     this.fouled = false;
+    this.heardT = 0; this.heardAt = null;
     this.t = 0; this.downAt = null; this.cutAt = null; this.fouledAt = null; this._sinkMps = 0;
     this.events = [];
   }
@@ -132,11 +144,26 @@ export class SondeBrain {
     return { flagS: SONDE_RULES.flareFlagS };
   }
 
-  /** Sim time. env = { wind: Wind, calima: bool, groundY: (x, z) => y }. */
+  /** Is it hunting by sound (calima) and did it hear her within `heardHoldS`? */
+  get hunting() { return this.heardT > 0 && this.state === 'moored'; }
+
+  /** In calima it hunts by sound: `her` { x, y, z, moving, crouching }. Outside calima it does not (it has its sight). */
+  _listen(dt, env) {
+    this.heardT = Math.max(0, this.heardT - dt);
+    const p = env.her;
+    if (!env.calima || !p || this.state !== 'moored') { if (!env.calima) this.heardT = 0; return; }
+    if (!sondeHears(Math.hypot(p.x - this.x, (p.y ?? this.y) - this.y, p.z - this.z), { ...p, calima: true })) return;
+    if (this.heardT === 0) this._ev('heard', { at: { x: p.x, z: p.z } });
+    this.heardT = SONDE_RULES.heardHoldS;
+    this.heardAt = { x: p.x, z: p.z };
+  }
+
+  /** Sim time. env = { wind: Wind, calima: bool, groundY: (x, z) => y, her?: { x, y, z, moving, crouching } }. */
   step(dt, env = {}) {
     const R = SONDE_RULES, gy = env.groundY || (() => this.post.y);
     this.t += dt;
     if (this.state === 'down') return;
+    this._listen(dt, env);
     const dw = downwind(env.wind), ws = env.wind?.speed ?? 0;
     if (ws > 0.05) this.heading = Math.atan2(-dw.x, -dw.z);   // nose into the wind
     if (this.state === 'moored') {

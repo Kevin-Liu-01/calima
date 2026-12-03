@@ -238,7 +238,7 @@ export class YardsEncounter {
           if (a && world.wellheads.some((x) => x.state === 'hot' && !x.plugged)) { a.role = 'going'; a.brain.state = 'idle'; out.push({ type: 'kiln-going', kiln: a.brain.id }); }
           else if (a) { a.role = 'cold'; a.brain.state = 'idle'; out.push({ type: 'kiln-cold', kiln: a.brain.id, why: 'no hot wellhead' }); }
         }
-      } else if (k.role === 'awake') this._patrol(k, dt);
+      } else if (k.role === 'awake' && !k.hold) this._patrol(k, dt);   // (M3 wave 4, area C: it stands while it lays its stack)
     }
     // the Spindle escorts the awake Kiln, toward her when she is near
     const ward = this.ward();

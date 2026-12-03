@@ -73,6 +73,9 @@ export const ATTACK_CUES = Object.freeze({
   'hopper-burst': [['windup', 'tiller/windup'], ['strike', 'inst/strike']],
   'auger-jab': [['windup', 'tiller/windup'], ['strike', 'inst/strike']],
   'drum-shove': [['windup', 'tiller/windup'], ['strike', 'inst/strike']],
+  // hour two (M3 wave 4, area C): the Spindle's thrust and the Davit's hook swing (the Kiln's mortar is 'kiln:volley')
+  'staff-thrust': [['windup', 'spindle/thrust-windup'], ['strike', 'spindle/thrust'], ['recover', 'spindle/thrust-recover']],
+  'hook-swing': [['windup', 'davit/windup'], ['strike', 'davit/crane-swing']],
 });
 
 const PRI = { amb: 1, work: 3, chirp: 7, inst: 6, big: 8 };

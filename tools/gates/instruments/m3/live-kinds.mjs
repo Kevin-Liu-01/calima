@@ -10,6 +10,10 @@
 //     ('pot-landed', the quest's own quench law), the game running at x3; on every frame the live Kilns that are awake
 //     are counted (the encounter's 'awake' and 'going'). PASS: 0 frames with two awake, all four quenched, the Yards
 //     quiet, the Davit in from the third wellhead and following.
+//   - THE FIGHT ON THE PAGE (wave 4): she stands 7 m from the Spindle (it sees her: the staff thrust), then 25-60 m from the
+//     awake Kiln (a volley of three), then beside the Davit (the hook swing). Filmed at each strike; PASS: 'kiln:volley'
+//     with from and three shells, each warned 1.2 s or more ahead, and 'staff-thrust' and 'hook-swing' sent as
+//     'machine-attack-phase' windup, strike, recover, end; the audio's own shell count where its director runs.
 //   - IK2 on the page: the door's stagger (sim seconds from 'door-sprung' to 'door-shut', from the encounter's clock).
 // Part 2, MOORING (leg 4's start: fixture(4)). "A Line Over the Glass" runs and the live Sonde stands at MOORING.
 //   - frames: the moored Sonde on its tether beside Brea, level with its hull; then adrift after the cut
@@ -46,7 +50,7 @@ const LABEL = flag('--label', 'm3c-live');
 const ONLY = flag('--only', null);
 const commit = (() => { try { return execFileSync('git', ['-C', REPO, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { return '?'; } })();
 const dirty = (() => { try { return execFileSync('git', ['-C', REPO, 'status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).trim().length > 0; } catch { return true; } })();
-const BUDGET_S = 600;
+const BUDGET_S = 480;
 
 const portOn = (p, host) => new Promise((r) => { const s = net.connect(p, host); s.once('connect', () => { s.destroy(); r(true); }); s.once('error', () => r(false)); });
 const portOpen = async (p) => (await portOn(p, '127.0.0.1')) || (await portOn(p, '::1'));
@@ -85,6 +89,26 @@ const PLACE = ({ x, z, fx, fz }) => {
   return { x: +p.position.x.toFixed(2), y: +p.position.y.toFixed(2), z: +p.position.z.toFixed(2), hp: C.player.health ?? null };
 };
 const frames = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+
+/** Run until `cond` (a name in COND) holds, then stop the sim there; false after `ms`. */
+const FREEZE = (name, ms) => new Promise((r) => {
+  const C = window.__CTX__, Q = window.__KY__, t0 = performance.now();
+  const COND = {
+    thrust: () => Q.live.fight?.thrust.phase === 'dash' && Q.live.fight.thrust.dashed > 0.6 * Q.live.fight.thrust.dashM,
+    windup: () => Q.live.fight?.thrust.phase === 'windup' && Q.live.fight.thrust.t > 0.5,
+    shadow: () => (Q.live.fight?.inFlight() || []).filter((q) => q.warn.shadow).length >= 2,
+    swing: () => Q.live.fight?.hook.phase === 'strike' && Q.live.fight.hook.t > 0.2,
+  };
+  const f = () => { C.player.health = C.player.maxHealth ?? 100; if (COND[name]()) { C.engine.requestTimeScale('m3cfreeze', 0); r(true); } else if (performance.now() - t0 > ms) r(false); else requestAnimationFrame(f); };
+  f();
+});
+const THAW = () => window.__CTX__.engine.requestTimeScale('m3cfreeze', null);
+const poseOf = (which) => { const L = window.__KY__.live, m = which === 'kiln' ? L.kilns.find((q) => window.__KY__.Y.kilns[q.yardsIndex].role === 'awake') : L[which]; return m ? { x: m.position.x, y: m.position.y, z: m.position.z, h: m.heading, p: { x: window.__CTX__.player.position.x, y: window.__CTX__.player.position.y, z: window.__CTX__.player.position.z } } : null; };
+/** A lens square to the line from her to the machine, `far` m off its middle, on the yard's south side. */
+const sideLens = (q, far, fov, up = 2.4) => {
+  const mx = (q.x + q.p.x) / 2, mz = (q.z + q.p.z) / 2, dx = q.p.x - q.x, dz = q.p.z - q.z, L = Math.hypot(dx, dz) || 1, sg = UV(mx - dz / L, mz + dx / L).v < UV(mx, mz).v ? 1 : -1;
+  return { eye: { x: mx - (dz / L) * far * sg, y: q.y + up, z: mz + (dx / L) * far * sg }, at: { x: mx, y: q.y + 1.7, z: mz }, fov };
+};
 
 async function boot(page, leg) {
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 180000 });
@@ -185,6 +209,40 @@ async function yards(page) {
   await page.evaluate(frames, 10);
   const e2 = AP(au.u - 6, au.v - 16), m2 = AP(au.u - 5, au.v);
   await shoot(page, 'kiln-awake-spindle-brea', { eye: { x: e2.x, y: A.y + 3.0, z: e2.z }, at: { x: m2.x, y: A.y + 2.2, z: m2.z }, fov: 52 }, 'the awake Kiln on the shelf (lamp wary) and its grey Spindle escort, Brea 12 m west of them');
+  // 2b) the fight: the Spindle's thrust, then the awake Kiln's volley
+  await page.evaluate(() => {
+    const S = window.__FIGHT__ = { phases: [], volleys: [], damage: [], audio0: null }, ev = window.__CTX__.events, t = () => +(window.__KY__.Y?.t ?? 0).toFixed(2);
+    ev.on('machine-attack-phase', (e) => { if (['kiln', 'spindle', 'davit'].includes(e?.machine?.kind)) S.phases.push([t(), e.machine.kind, e.attack, e.phase]); });
+    ev.on('kiln:volley', (e) => S.volleys.push({ t: t(), kiln: e.kiln, from: e.from, n: e.shells?.length ?? 0, lead: Math.min(...(e.shells || []).map((s) => s.impactT - s.warnT)), her: Math.hypot(window.__CTX__.player.position.x - e.from.x, window.__CTX__.player.position.z - e.from.z) }));
+    ev.on('player-damage', (e) => S.damage.push([t(), e?.from?.kind ?? String(e?.from), e?.amount]));
+  });
+  {
+    const q0 = await page.evaluate(poseOf, 'spindle');
+    if (q0) {
+      const su = UV(q0.x, q0.z), b = AP(su.u - 5.5, Math.max(su.v - 4, 4));
+      await page.evaluate(PLACE, { ...b, fx: q0.x, fz: q0.z });
+      R.thrust = { windup: await page.evaluate(FREEZE, 'windup', 9000) };
+      if (R.thrust.windup) await shoot(page, 'spindle-thrust-windup', sideLens(await page.evaluate(poseOf, 'spindle'), 10, 48), 'the Spindle winds up: the staff drawn out of the hub and levelled at her');
+      await page.evaluate(THAW);
+      R.thrust.strike = await page.evaluate(FREEZE, 'thrust', 9000);
+      if (R.thrust.strike) await shoot(page, 'spindle-thrust', sideLens(await page.evaluate(poseOf, 'spindle'), 10, 48), 'the staff thrust, in the dash');
+      await page.evaluate(THAW);
+    }
+    const kq = await page.evaluate(poseOf, 'kiln');
+    if (kq) {
+      const ends = [AP(-21, -6), AP(21, -6)].sort((m, n) => Math.hypot(n.x - kq.x, n.z - kq.z) - Math.hypot(m.x - kq.x, m.z - kq.z)), b = ends[0];
+      R.volleyPlace = await page.evaluate(PLACE, { ...b, fx: kq.x, fz: kq.z });
+      R.shadow = await page.evaluate(FREEZE, 'shadow', 22000);
+      if (R.shadow) {
+        const q = await page.evaluate(poseOf, 'kiln'), dx = q.x - q.p.x, dz = q.z - q.p.z, L = Math.hypot(dx, dz) || 1;
+        await shoot(page, 'kiln-volley', { eye: { x: q.p.x - (dx / L) * 8 + (dz / L) * 3, y: q.p.y + 3.4, z: q.p.z - (dz / L) * 8 - (dx / L) * 3 }, at: { x: q.p.x + (dx / L) * 8, y: q.p.y + 2.2, z: q.p.z + (dz / L) * 8 }, fov: 58 }, 'a volley from the awake Kiln, over her shoulder: the shells on their lob and their shadows on the ground round her');
+      }
+      await page.evaluate(THAW);
+      await sleep(3000);
+    }
+    await page.evaluate(() => { const p = window.__CTX__.player; p.health = p.maxHealth ?? 100; });
+  }
+  // the plugged pose again: 25 s or so have gone by (the plugged Kiln has not moved)
   // 3) Brine on the plugged Kiln's hot door (a pot landing 1.2 m in front of it): the door springs; the fire behind it
   const f = [Math.sin(P.h), Math.cos(P.h)], rt = [Math.cos(P.h), -Math.sin(P.h)];
   R.brea3 = await page.evaluate(PLACE, { x: b1.x, z: b1.z, fx: P.x, fz: P.z });
@@ -231,6 +289,16 @@ async function yards(page) {
         await shoot(page, 'davit-brea', { eye: { x: e4.x, y: Dv.y + 2.4, z: e4.z }, at: { x: m4.x, y: Dv.y + 1.9, z: m4.z }, fov: 44 }, 'the Davit in from the third wellhead (its cab lantern upright on the roof corner), Brea 6 m off it');
         const fd = [Math.sin(Dv.h), Math.cos(Dv.h)];
         await shoot(page, 'davit-front', { eye: { x: Dv.x + fd[0] * 9, y: Dv.y + 2.0, z: Dv.z + fd[1] * 9 }, at: { x: Dv.x, y: Dv.y + 2.0, z: Dv.z }, fov: 34 }, 'the Davit nose-on: the cab face plain, the lantern above its right corner');
+        // the hook swing: she stands 2.6 m off its nose
+        {
+          const q = await page.evaluate(poseOf, 'davit');
+          await page.evaluate(PLACE, { x: q.x + Math.sin(q.h) * 2.6, z: q.z + Math.cos(q.h) * 2.6, fx: q.x, fz: q.z });
+          R.swing = await page.evaluate(FREEZE, 'swing', 9000);
+          if (R.swing) await shoot(page, 'davit-swing', sideLens(await page.evaluate(poseOf, 'davit'), 9, 46), 'the Davit\'s hook swing, in the strike: the hook let down and swung through her');
+          await page.evaluate(THAW);
+          await sleep(1800);
+          await page.evaluate(() => { const p = window.__CTX__.player; p.health = p.maxHealth ?? 100; });
+        }
         await page.evaluate(PLACE, { ...away, fx: W0[0].x, fz: W0[0].z });
         await page.evaluate(() => window.__CTX__.engine.requestTimeScale('m3c', 3));
       }
@@ -241,12 +309,19 @@ async function yards(page) {
   await page.evaluate(() => { window.__ROW_STOP__ = true; window.__CTX__.engine.requestTimeScale('m3c', null); });
   R.row = await page.evaluate(() => ({ ...window.__ROW__, davitD: undefined, davitDist: window.__ROW__.davitD }));
   R.end = await page.evaluate(() => { const Q = window.__KY__; return { live: Q.live?.report?.(), yards: Q.Y?.report?.(), stage: Q.spine.current()?.id ?? null, reached: Q.spine.report().reached, hp: window.__CTX__.player.health ?? null }; });
+  R.fight = await page.evaluate(() => ({ ...window.__FIGHT__, stats: window.__KY__.live?.report?.().fight ?? null, audio: window.__CTX__.audio?.m3?.stats?.() ?? null }));
   const row = R.row, dd = row.davitDist || [];
+  const seqOf = (a) => { const p = R.fight.phases.filter((q) => q[2] === a).map((q) => q[3]), i = p.indexOf('windup'); return i >= 0 ? p.slice(i, i + 4).join(',') : ''; };
   R.verdict = {
     encounterRule: row.twoAwake === 0 && row.maxAwake <= 1 && row.frames > 300 ? 'PASS' : 'FAIL',
     frames: row.frames, twoAwakeFrames: row.twoAwake, maxAwakeLive: row.maxAwake, maxAwakeEncounter: row.maxEnc,
     quenched: R.end.yards?.wells?.filter((w) => w.state !== 'hot').length ?? null, quiet: !!R.end.yards?.quiet,
     staggerS: row.sprung !== null && row.shut !== null ? +(row.shut - row.sprung).toFixed(3) : null,
+    fight: {
+      volley: R.fight.volleys.some((v) => v.n === 3 && v.lead >= 1.2 && Number.isFinite(v.from?.x) && v.her >= 25 && v.her <= 60) ? 'PASS' : 'FAIL',
+      thrust: seqOf('staff-thrust') === 'windup,strike,recover,end' ? 'PASS' : 'FAIL', swing: seqOf('hook-swing') === 'windup,strike,recover,end' ? 'PASS' : 'FAIL',
+      volleys: R.fight.volleys.length, thrusts: R.fight.phases.filter((q) => q[2] === 'staff-thrust' && q[3] === 'windup').length, swings: R.fight.phases.filter((q) => q[2] === 'hook-swing' && q[3] === 'windup').length, damage: R.fight.damage, audioShells: R.fight.audio?.counts?.shell ?? null,
+    },
     davitIn: R.end.live?.stats?.davitIn ?? null,
     // measured from the first sample inside 20 +-3 m of its Kiln (it has walked in) to the end
     davitFollow: (() => {

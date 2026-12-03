@@ -4,6 +4,10 @@ import { SPINDLE_KIND } from '../spindle/kind.js';
 import { DAVIT_KIND } from '../davit/kind.js';
 import { DavitBrain, DAVIT_RULES } from '../davit/rules.js';
 import { yardFollow, DAVIT_UV } from '../davit/follow.js';
+import { YardsFight, sendFight } from './fight.js';
+import { ShellsView } from './shells-view.js';
+import { STREET, streetPoint } from '../../../world/settlements/saltrow-layout.js';
+import { CENTRE, OUTER_R } from '../../../world/settlements/ninewalls-layout.js';
 import { ISLAND_SCALE as SCALE } from '../../../world/island/extent.js';
 
 /**
@@ -24,6 +28,12 @@ import { ISLAND_SCALE as SCALE } from '../../../world/island/extent.js';
  *   Brine        a Brine Pot that lands with the door inside its mist springs a hot door (KilnBrain.brine: IK2's
  *                2.0 s stagger, damage x1); the quench of the head is the quest's own (it listens to the same event)
  *
+ *   the fight    (wave 4, ./fight.js) what strikes her: the awake Kiln's mortar ('kiln:volley' { kiln, from, shells } on
+ *                ctx.events: the audio's seam, src/audio/m3/director.js), the Spindle's staff thrust and the Davit's hook swing.
+ *                Each blow is sent as 'machine-attack-phase' { machine, kind, attack, phase } as every other kind's, and
+ *                its damage goes the way every kind's does ('player-damage' { amount, from }: the dodge and the Windwall
+ *                read it; a parry stops the blow)
+ *
  * While the kinds load (their GLBs are fetched on the first stand-up) the quest's grey stand-ins stand; `ready` says
  * when the kinds have taken over (the quest then hides its stand-ins). Bound machines carry `yardsBound`, so the quest's
  * own "a live Kiln already stands at the Yards" check does not count them.
@@ -32,6 +42,9 @@ import { ISLAND_SCALE as SCALE } from '../../../world/island/extent.js';
  *   L.sync(dt)                                  after the encounter's step, every frame
  *   L.ready / L.report() / L.dispose()
  */
+/** The dwelling rings a shell never lands in: Ninewalls and Saltrow (no one lives at the Yards). */
+const MID = streetPoint(STREET.length / 2, 0);
+const DWELLINGS = [{ id: 'ninewalls', x: CENTRE.x, z: CENTRE.z, r: OUTER_R + 3 }, { id: 'saltrow', x: MID.x, z: MID.z, r: STREET.length / 2 + 22 }];
 const BRINE_R = 3.0;          // src/combat/pots.js POTS.brine.radius (its mist: a squat dome, top r x 1.1)
 
 export class YardsLive {
@@ -64,6 +77,9 @@ export class YardsLive {
       const m = spawnLive(ctx, SPINDLE_KIND.id, s.x, s.z, s.heading ?? 0);
       if (m) { m.yardsBound = true; this.spindle = m; this.stats.spawned.push({ kind: 'spindle' }); }
     }
+    this.fight = new YardsFight();
+    this.shells = new ShellsView(ctx.scene, (x, z) => ctx.terrain?.getHeight?.(x, z) ?? 0);
+    if (this.spindle) { this.spindle.thrustRules = this.fight.thrust; this._parryable(this.spindle, 'spindle'); }
     this.ready = this.kilns.length === Y.kilns.length;
     if (!this.ready) this.failed = 'kiln spawn';
   }
@@ -84,6 +100,8 @@ export class YardsLive {
     const m = spawnLive(this.ctx, DAVIT_KIND.id, at.x, at.z, brain.heading, { brain });
     if (!m) return;
     m.yardsBound = true;
+    m.hookRules = this.fight.hook;
+    this._parryable(m, 'davit');
     this.davit = m;
     this.follow = yardFollow(this.seam);
     this.stats.davitIn = { t: +(this.Y.t ?? 0).toFixed(1), quenched: this.seam.quenchedCount(), at: { x: +at.x.toFixed(1), z: +at.z.toFixed(1) }, lead: lead.brain.id, kilnsOff: +clear(at).toFixed(1) };
@@ -113,6 +131,60 @@ export class YardsLive {
     return o;
   }
 
+  /** The Windwall's parry calls the striker's `_cancelAttack`: it stops the blow here. */
+  _parryable(m, who) { const base = m._cancelAttack; m._cancelAttack = (...a) => { this.fight?.parry(who); return base?.apply(m, a); }; }
+
+  /** Is (x, z) open ground on the apron for a dash: no wellhead, rack post or Kiln on it? */
+  _clear(x, z) {
+    const S = this.seam, q = S?.apronUV?.(x / SCALE, -z / SCALE);
+    if (q && (q.u < DAVIT_UV.u[0] || q.u > DAVIT_UV.u[1] || q.v < DAVIT_UV.v[0] || q.v > DAVIT_UV.v[1])) return false;
+    for (const w of S?.WELLHEADS || []) if (Math.hypot(w.x - x, w.z - z) < (w.r ?? 1) + 1.0) return false;
+    for (const p of (this._posts || (this._posts = S?.rackPosts?.() || []))) if (Math.hypot(p.x - x, p.z - z) < 1.2) return false;
+    for (const m of this.kilns) if (Math.hypot(m.brain.x - x, m.brain.z - z) < 3.4) return false;
+    return true;
+  }
+
+  /** One step of the fight, and what it did put on the game's own events. */
+  _fight(dt) {
+    const F = this.fight, ctx = this.ctx, Y = this.Y, P = ctx.player, ev = ctx.events;
+    if (!F) return;
+    const p = P?.position, gy = p ? ctx.terrain?.getHeight?.(p.x, p.z) ?? p.y : 0;
+    const her = p && (P.health ?? 1) > 0 ? { x: p.x, z: p.z, up: p.y - gy > 3 } : null;
+    const S = this.spindle && this.spindle.alive !== false ? this.spindle : null, D = this.davit && this.davit.alive !== false ? this.davit : null;
+    const down = (m) => m.state === 'stagger' || m.state === 'downed';
+    const people = [];
+    for (const q of ctx.people?.list || []) { const at = q?.position ?? q?.group?.position; if (at) people.push(at); }
+    const evs = F.step(dt, {
+      seen: !!Y.seen, her,
+      kilns: this.kilns.filter((m) => m.alive !== false).map((m) => ({ id: m.brain.id, x: m.brain.x, z: m.brain.z, heading: m.brain.heading, awake: Y.kilns[m.yardsIndex]?.role === 'awake', staggered: m.brain.staggered })),
+      spindle: S && Y.spindle ? { x: Y.spindle.x, z: Y.spindle.z, heading: S.pose.heading, stopped: S.ringRules.stopT > 0, staggered: down(S) } : null,
+      davit: D ? { x: D.brain.x, z: D.brain.z, heading: D.pose.heading, busy: D.brain.state === 'to-repair' || D.brain.state === 'reseating' } : null,
+      places: { dwellings: DWELLINGS, people }, clear: (x, z) => this._clear(x, z),
+    });
+    sendFight(evs, {
+      emit: (n, e) => ev?.emit?.(n, e), stats: this.stats, groundAt: (x, z) => ctx.terrain?.getHeight?.(x, z) ?? 0,
+      kilnOf: (id) => this.kilns.find((m) => m.brain.id === id), spindle: S, davit: D,
+    });
+    // what stands still for a blow: the Kiln that lays its stack, turned to her; the Spindle in its thrust
+    for (const m of this.kilns) {
+      const k = Y.kilns[m.yardsIndex];
+      if (!k) continue;
+      k.hold = k.role === 'awake' && F.hold(m.brain.id);
+      if (k.hold) m.brain.heading = F.lay.heading;
+    }
+    if (S && Y.spindle && F.thrust.busy) { const b = F.thrust.body(); Y.spindle.x = b.x; Y.spindle.z = b.z; Y.spindle.heading = F.thrust.heading; }
+    this.shells?.draw(F.inFlight(), (id) => this._mouth(id));
+  }
+
+  /** The stack's mouth now, in the world (the top of the raised stack). */
+  _mouth(id) {
+    const m = this.kilns.find((q) => q.brain.id === id), st = m?.tools?.stack;
+    if (!st) return { x: m?.position.x ?? 0, y: (m?.position.y ?? 0) + 5.5, z: m?.position.z ?? 0 };
+    st.updateWorldMatrix(true, false);
+    const e = st.matrixWorld.elements, h = 5.5 - 3.78;
+    return { x: e[12] + e[4] * h, y: e[13] + e[5] * h, z: e[14] + e[6] * h };
+  }
+
   _brine(at) {
     const ay = Number.isFinite(at.y) ? at.y : (this.ctx.terrain?.getHeight?.(at.x, at.z) ?? 0);
     for (const m of this.kilns) {
@@ -129,6 +201,8 @@ export class YardsLive {
   sync(dt) {
     if (!this.ready || this.disposed) return;
     const Y = this.Y;
+    this._fight(dt);
+    const alert = !!this.fight?.alert;
     let awake = 0;
     for (const m of this.kilns) {
       const k = Y.kilns[m.yardsIndex];
@@ -136,8 +210,8 @@ export class YardsLive {
       const B = k.brain;
       m.awake = k.role === 'awake' || k.role === 'going';
       const seesHer = Y.seen && Y.seenBy === B.id;
-      m.hostile = seesHer;
-      m.lampWant = k.role === 'cold' ? 'dark' : seesHer ? 'hostile' : m.awake ? 'wary' : 'calm';
+      m.hostile = seesHer || (alert && k.role === 'awake');
+      m.lampWant = k.role === 'cold' ? 'dark' : m.hostile ? 'hostile' : m.awake ? 'wary' : 'calm';
       const w = B.well ? this.seam?.wellheads?.().find((q) => q.id === B.well.id) : null;
       m.wellAt = w ? { x: w.x, y: this.ctx.terrain?.getHeight?.(w.x, w.z) ?? 0, z: w.z } : null;
       // a stagger the encounter does not step (an awake or cold Kiln's brain is not stepped by it): run its clock here
@@ -149,14 +223,18 @@ export class YardsLive {
     }
     if (this.spindle && Y.spindle) {
       const s = Y.spindle, S = this.spindle;
-      S.pose.x = s.x; S.pose.z = s.z; S.pose.heading = s.heading ?? S.pose.heading;
-      S.lampWant = Y.quiet ? 'calm' : (Y.seen && Y.seenBy === 'spindle') ? 'hostile' : 'wary';
+      S.pose.x = s.x; S.pose.z = s.z;
+      if (this.fight?.thrust.busy) { const q = Math.atan2(Math.sin(s.heading - S.pose.heading), Math.cos(s.heading - S.pose.heading)); S.pose.heading += Math.max(-7 * dt, Math.min(7 * dt, q)); }
+      else S.pose.heading = s.heading ?? S.pose.heading;
+      S.lampWant = Y.quiet ? 'calm' : alert ? 'hostile' : 'wary';
       S.awake = !Y.quiet;
     }
     this._davitIn();
     if (this.davit && this.davit.alive !== false) {
       const DB = this.davit.brain;
-      DB.step(dt, { instruments: this._instruments(), way: this.follow ? (a, lead) => this.follow.way(a, lead, this._others(lead), DAVIT_RULES.followM, DAVIT_RULES.followTolM) : undefined });
+      const hooking = this.fight?.hook.busy, face = this.fight?.davitFace;
+      if (face != null) DB.heading = face;
+      if (!hooking && face == null) DB.step(dt, { instruments: this._instruments(), way: this.follow ? (a, lead) => this.follow.way(a, lead, this._others(lead), DAVIT_RULES.followM, DAVIT_RULES.followTolM) : undefined });
       DB.events.length = 0;
       const c = this._onApron(DB.x, DB.z);
       DB.x = c.x; DB.z = c.z;
@@ -173,6 +251,7 @@ export class YardsLive {
   report() {
     const r3 = (v) => +(+v).toFixed(2);
     return {
+      fight: this.fight ? { alert: this.fight.alert, laying: this.fight.lay?.id ?? null, thrust: this.fight.thrust.phase, hook: this.fight.hook.phase, inFlight: this.fight.shells.length, ...this.fight.stats } : null,
       ready: this.ready, failed: this.failed, awakeNow: this.awakeNow ?? 0, stats: { ...this.stats, spawned: this.stats.spawned.length },
       kilns: this.kilns.map((m) => ({ id: m.brain.id, role: this.Y.kilns[m.yardsIndex]?.role ?? null, state: m.brain.state, door: m.brain.door, lamp: m.kindLamp, awake: !!m.awake, x: r3(m.position.x), y: r3(m.position.y), z: r3(m.position.z), heading: r3(m.heading), alive: m.alive !== false })),
       spindle: this.spindle ? { x: r3(this.spindle.position.x), z: r3(this.spindle.position.z), lamp: this.spindle.kindLamp } : null,
@@ -184,6 +263,8 @@ export class YardsLive {
     this.disposed = true;
     try { if (typeof this._potOff === 'function') this._potOff(); } catch { /* */ }
     for (const m of [...this.kilns, this.spindle, this.davit]) if (m) despawnLive(this.ctx, m);
+    this.shells?.dispose(); this.shells = null; this.fight = null;
+    for (const k of this.Y?.kilns || []) k.hold = false;
     this.kilns = []; this.spindle = null; this.davit = null; this.ready = false;
   }
 }

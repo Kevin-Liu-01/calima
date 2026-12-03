@@ -516,7 +516,7 @@ function kiln() {
  */
 function spindle() {
   const F = M3_FORMS.spindle, N = byName(F.parts);
-  const hull = new KBucket('spindle-hull'), ring = new KBucket('ring');
+  const hull = new KBucket('spindle-hull'), ring = new KBucket('ring'), lance = new KBucket('staff');
   const done = new Set(), take = (...n) => n.forEach((q) => done.add(q));
   const ax = N.get('hub').c;
   // the spool: four enamel staves with brass beads, hoops at its waist, its foot and under the hub
@@ -549,11 +549,11 @@ function spindle() {
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ball(hull, V(p.c[0] + Math.cos(a) * p.r * 0.72, p.c[1] + p.h / 2, p.c[2] + Math.sin(a) * p.r * 0.72), 0.026, { surf: 'chrome', tone: C.CHROME, w: 8, h: 6, wear: 0.2 }); }
     take('hubBearing'); }
   { const p = N.get('staffClamp'); turned(hull, p.c, p.r, p.r * 0.8, p.h, 'y', 'graphite', C.GUNMETAL, 0.3); for (const s of [-1, 1]) { hoop(hull, [p.c[0], p.c[1] + s * 0.035, p.c[2]], 'y', p.r * 0.92, 0.012, { radial: 20 }); } for (const s of [-1, 1]) strut(hull, V(p.c[0] + s * 0.06, p.c[1], p.c[2]), V(p.c[0] + s * 0.13, p.c[1], p.c[2]), 0.014, 0.022, { ...BRASS, sides: 8 }); take('staffClamp'); }
-  // the staff (graduated above the bearing) and its brass ferrule, a spike
-  { const p = N.get('staff'), y0 = 2.56; strut(hull, vec(p.a), V(p.a[0], y0, p.a[2]), p.r, p.r, { ...IRON, sides: 8 });
-    const mk = hull.mark(); staff(hull, V(p.a[0], y0, p.a[2]), vec(p.b), p.r, p.r * 0.92, { sides: 10, face: V(0, 0, 1) }); edges(hull, mk, () => 0.3);
-    for (const y of [2.9, 3.25, 3.6]) strut(hull, V(p.a[0], y - 0.012, p.a[2]), V(p.a[0], y + 0.012, p.a[2]), p.r * 1.25, p.r * 1.25, { ...BRASS, sides: 12 });
-    const f = N.get('ferrule'); strut(hull, V(f.c[0], f.c[1] - f.h / 2, f.c[2]), V(f.c[0], f.c[1] - f.h * 0.1, f.c[2]), p.r * 1.1, p.r * 0.7, { ...BRASS, sides: 10 }); strut(hull, V(f.c[0], f.c[1] - f.h * 0.1, f.c[2]), V(f.c[0], f.c[1] + f.h / 2, f.c[2]), p.r * 0.6, 0.003, { ...BRASS, sides: 8 });
+  // the staff (graduated above the bearing) and its brass ferrule, a spike: its own node (the thrust draws it up and levels it)
+  { const p = N.get('staff'), y0 = 2.56; strut(lance, vec(p.a), V(p.a[0], y0, p.a[2]), p.r, p.r, { ...IRON, sides: 8 });
+    const mk = lance.mark(); staff(lance, V(p.a[0], y0, p.a[2]), vec(p.b), p.r, p.r * 0.92, { sides: 10, face: V(0, 0, 1) }); edges(lance, mk, () => 0.3);
+    for (const y of [2.9, 3.25, 3.6]) strut(lance, V(p.a[0], y - 0.012, p.a[2]), V(p.a[0], y + 0.012, p.a[2]), p.r * 1.25, p.r * 1.25, { ...BRASS, sides: 12 });
+    const f = N.get('ferrule'); strut(lance, V(f.c[0], f.c[1] - f.h / 2, f.c[2]), V(f.c[0], f.c[1] - f.h * 0.1, f.c[2]), p.r * 1.1, p.r * 0.7, { ...BRASS, sides: 10 }); strut(lance, V(f.c[0], f.c[1] - f.h * 0.1, f.c[2]), V(f.c[0], f.c[1] + f.h / 2, f.c[2]), p.r * 0.6, 0.003, { ...BRASS, sides: 8 });
     take('staff', 'ferrule'); }
   // the ring (its own node): a brass limb the form's section, enamel faces in twelve segments, graduated, on three spokes
   { const p = N.get('ring'), rI = p.R - p.tube, rO = p.R + p.tube, hh = p.tube * 0.82, M = at(p.c[0], p.c[1], p.c[2]);
@@ -603,7 +603,7 @@ function spindle() {
   weather(hull, { lowY: 0.4, topY: 2.4, k: 0.10 });
   return {
     hull, sensors: [],
-    tools: [{ bucket: ring, anchor: N.get('ring').c }],
+    tools: [{ bucket: ring, anchor: N.get('ring').c }, { bucket: lance, anchor: N.get('staff').a }],
     lamp: { at: dr.face, r: dr.radius * 0.92, shape: 'disc', axis: [0, 0, 1] },
     sockets: { hubBearing: N.get('hubBearing').c, staffTop: N.get('staff').b },
   };
@@ -613,7 +613,7 @@ function spindle() {
 function davit() {
   const F = M3_FORMS.davit, N = byName(F.parts);
   const hull = new KBucket('davit-hull'), glass = new KBucket('davit-glass');
-  const plates = [1, 2, 3].map((i) => new KBucket(`plate${i}`));
+  const plates = [1, 2, 3].map((i) => new KBucket(`plate${i}`)), hook = new KBucket('hook'), cable = new KBucket('cable');
   const done = new Set(), take = (...n) => n.forEach((q) => done.add(q));
   // the cab plated, its front kept plain (no slot, no window, no lamp: never a face)
   { const p = N.get('hull'); platedBox(hull, p.c, p.s, { panelMax: 0.95 }); take('hull'); }
@@ -646,6 +646,9 @@ function davit() {
     for (const z of [-hz, hz]) rivet(hull, V(c.x + Math.sign(c.x) * 0.024, c.y + hy, c.z + z), V(Math.sign(c.x), 0, 0), 0.012);
     take(n);
   }
+  // the working hook and its cable: their own nodes (the hook swing lets the hook down and swings it), hung at the sheave
+  for (const n of ['hookBlockR', 'hookR']) { dressPart(hook, N.get(n)); take(n); }
+  dressPart(cable, N.get('cableR')); take('cableR');
   // the derrick's chords: enamel bars with brass collars (the default dress); laces gunmetal (joint)
   // wave 3c: the cab lantern on its foot at the roof's right-front corner, set back from the cab's face (the round
   // front lamp in a drum on the cab's face read as an eye): an upright caged lantern lit all round, the Sonde's family
@@ -675,7 +678,7 @@ function davit() {
   weather(hull, { lowY: 0.4, topY: 2.4, k: 0.10 });
   return {
     hull, sensors: [{ bucket: glass, name: 'r5-davit-glass', emissive: C.ICE }],
-    tools: plates.map((b, i) => ({ bucket: b, anchor: N.get(`plate${i + 1}`).c })),
+    tools: [...plates.map((b, i) => ({ bucket: b, anchor: N.get(`plate${i + 1}`).c })), { bucket: hook, anchor: N.get('cableR').a }, { bucket: cable, anchor: N.get('cableR').a }],
     lamp: { at: L.c, r: L.r, h: L.h, shape: 'lantern', axis: [0, 1, 0] },
     sockets: { winch: N.get('winch').c, hookR: N.get('hookBlockR').c },
   };

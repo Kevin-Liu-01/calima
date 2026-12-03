@@ -77,27 +77,35 @@ export class SpindleRing {
 
 /** The staff thrust on sim time: `start(x, z, heading)`, `step(dt)`, `tip()`, `struck(px, pz)`. */
 export class SpindleThrust {
-  constructor() { this.phase = null; this.t = 0; this.x0 = 0; this.z0 = 0; this.heading = 0; this.dashed = 0; this._hit = false; this.events = []; }
+  constructor() { this.phase = null; this.dashM = SPINDLE_RULES.thrustDashM; this.t = 0; this.x0 = 0; this.z0 = 0; this.heading = 0; this.dashed = 0; this._hit = false; this.events = []; }
   get busy() { return this.phase !== null; }
   /** Each phase it enters is an event with its cue id (./cues.js, IK8); back to rest is 'rest'. */
   _phase(p) { this.events.push({ type: 'state', from: this.phase ?? 'rest', to: p ?? 'rest', cue: SPINDLE_CUES.state[p ?? 'rest'] ?? null }); this.phase = p; }
-  start(x, z, heading) {
+  /** `dashM`: a shorter dash where its way is short (she is near, or the apron ends); the pace is the same. */
+  start(x, z, heading, dashM = SPINDLE_RULES.thrustDashM) {
     if (this.phase) return false;
     this._phase('windup'); this.t = 0; this.x0 = x; this.z0 = z; this.heading = heading; this.dashed = 0; this._hit = false;
+    this.dashM = Math.max(0, Math.min(SPINDLE_RULES.thrustDashM, dashM));
     return true;
   }
   /** The body's place (along the locked heading). */
   body() { return { x: this.x0 + Math.sin(this.heading) * this.dashed, z: this.z0 + Math.cos(this.heading) * this.dashed }; }
   /** The staff's tip (the staff leads by its length, level with the dash). */
   tip() { const L = this.dashed + SPINDLE_RULES.staffM; return { x: this.x0 + Math.sin(this.heading) * L, z: this.z0 + Math.cos(this.heading) * L, reach: L }; }
+  /** Stopped where it is (a parry, a stagger): it recovers. True if it was winding up or dashing. */
+  cancel() {
+    if (this.phase !== 'windup' && this.phase !== 'dash') return false;
+    this._hit = true; this._phase('recover'); this.t = 1e-6;
+    return true;
+  }
   step(dt) {
     const R = SPINDLE_RULES;
     if (!this.phase) return null;
     this.t += dt;
     if (this.phase === 'windup') { if (this.t >= R.thrustWindupS) { this._phase('dash'); this.t = 0; return 'dash'; } return null; }
     if (this.phase === 'dash') {
-      this.dashed = Math.min(R.thrustDashM, this.dashed + (R.thrustDashM / R.thrustDashS) * dt);
-      if (this.dashed >= R.thrustDashM - 1e-9) { this._phase('recover'); this.t = 0; return 'reach'; }
+      this.dashed = Math.min(this.dashM, this.dashed + (R.thrustDashM / R.thrustDashS) * dt);
+      if (this.dashed >= this.dashM - 1e-9) { this._phase('recover'); this.t = 0; return 'reach'; }
       return null;
     }
     if (this.phase === 'recover' && this.t >= 0.5) { this._phase(null); return 'done'; }

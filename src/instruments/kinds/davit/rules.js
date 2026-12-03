@@ -24,6 +24,8 @@ export const DAVIT_RULES = Object.freeze({
   walk: 1.6,                    // * m/s
   followM: 20, followTolM: 3,   // IK6: about 20 m behind a large kind
   wayS: 0.5,                    // * how often its way round the Yards is found again
+  // the Hook Swing (bible §7.4 #7; wave 4): the boom's hook let down and swung across its front by the turning hull
+  hook: Object.freeze({ reachM: 3.4, minM: 0.9, windupS: 0.8, strikeS: 0.45, recoverS: 1.0, backRad: 0.70, sweepRad: 1.60, damage: 18, everyS: 4.5 }),   // *
 });
 
 /** The parts of an Instrument that are `off` (records of the hit-parts seam), as [name, record] pairs. */
@@ -122,3 +124,48 @@ export class DavitBrain {
     return this.canRepair() ? 'idle' : 'spent';
   }
 }
+
+/**
+ * THE HOOK SWING on sim time (wave 4). `start(bearing)` with the bearing to her (yaw 0 faces +z); the wind-up turns the
+ * hull back `backRad` off it and lets the hook down, the strike sweeps it `sweepRad` through her bearing, then it
+ * recovers. `yaw()` is the hull's turn off `bearing` now; `drop()` how far down the hook is and `out()` how far it has
+ * swung out (both 0 to 1). `struck(bearing, d)` is the one hit of a swing: in the strike, inside the reach, as the sweep
+ * passes her.
+ */
+export class DavitHook {
+  constructor() { this.phase = null; this.t = 0; this.bearing = 0; this._hit = false; this._last = 0; this.events = []; }
+  get busy() { return this.phase !== null; }
+  _phase(p) { this.events.push({ type: 'state', from: this.phase ?? 'rest', to: p ?? 'rest', cue: DAVIT_CUES.state[p ?? 'rest'] ?? null }); this.phase = p; this.t = 0; }
+  start(bearing) { if (this.phase) return false; this.bearing = bearing; this._hit = false; this._last = 0; this._phase('windup'); return true; }
+  cancel() { if (this.phase !== 'windup' && this.phase !== 'strike') return false; this._hit = true; this._from = this.yaw(); this._phase('recover'); return true; }
+  yaw() {
+    const H = DAVIT_RULES.hook;
+    if (this.phase === 'windup') return -H.backRad * smooth(this.t / H.windupS);
+    if (this.phase === 'strike') return -H.backRad + H.sweepRad * smooth(this.t / H.strikeS);
+    if (this.phase === 'recover') return (this._from ?? H.sweepRad - H.backRad) * (1 - smooth(this.t / H.recoverS));
+    return 0;
+  }
+  drop() { const H = DAVIT_RULES.hook; return this.phase === 'windup' ? smooth(this.t / (H.windupS * 0.8)) : this.phase === 'strike' ? 1 : this.phase === 'recover' ? 1 - smooth(this.t / H.recoverS) : 0; }
+  out() { const H = DAVIT_RULES.hook; return this.phase === 'strike' ? smooth(this.t / (H.strikeS * 0.5)) : this.phase === 'recover' ? Math.max(0, 1 - this.t / (H.recoverS * 0.7)) : 0; }
+  step(dt) {
+    const H = DAVIT_RULES.hook;
+    if (!this.phase) return null;
+    this._last = this.yaw();
+    this.t += dt;
+    if (this.phase === 'windup' && this.t >= H.windupS) { this._from = null; this._phase('strike'); return 'strike'; }
+    if (this.phase === 'strike' && this.t >= H.strikeS) { this._phase('recover'); return 'recover'; }
+    if (this.phase === 'recover' && this.t >= H.recoverS) { this._from = null; this._phase(null); return 'done'; }
+    return null;
+  }
+  /** Did this step's sweep pass a target at `bearing` and `d` metres (body radius `bodyR`)? Once per swing. */
+  struck(bearing, d, bodyR = 0.3) {
+    const H = DAVIT_RULES.hook;
+    if (this._hit || this.phase !== 'strike' || d - bodyR > H.reachM || d + bodyR < H.minM) return false;
+    const off = Math.atan2(Math.sin(bearing - this.bearing), Math.cos(bearing - this.bearing)), pad = Math.asin(Math.min(1, bodyR / Math.max(0.3, d)));
+    if (off < this._last - pad || off > this.yaw() + pad) return false;
+    this._hit = true;
+    this.events.push({ type: 'hook-hit', cue: DAVIT_CUES.event['hook-hit'] });
+    return true;
+  }
+}
+const smooth = (k) => { const u = Math.max(0, Math.min(1, k)); return u * u * (3 - 2 * u); };

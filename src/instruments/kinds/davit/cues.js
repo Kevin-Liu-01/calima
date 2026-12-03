@@ -5,7 +5,9 @@
  */
 export const DAVIT_CUES = Object.freeze({
   /** DavitBrain.state, fired on entering it */
-  state: Object.freeze({ idle: 'davit/idle', following: 'mstep/medium', 'to-repair': 'mstep/medium', reseating: 'davit/winch', spent: 'davit/idle' }),
-  event: Object.freeze({ 'repair-start': 'davit/crane-swing', reseated: 'davit/reseat', 'plate-off': 'davit/plate-off', 'winch-off': 'davit/winch-break' }),
+  state: Object.freeze({ idle: 'davit/idle', following: 'mstep/medium', 'to-repair': 'mstep/medium', reseating: 'davit/winch', spent: 'davit/idle',
+    // the Hook Swing's phases (DavitHook.phase)
+    windup: 'davit/windup', strike: 'davit/crane-swing', recover: 'davit/idle', rest: 'davit/idle' }),
+  event: Object.freeze({ 'repair-start': 'davit/crane-swing', reseated: 'davit/reseat', 'plate-off': 'davit/plate-off', 'winch-off': 'davit/winch-break', 'hook-hit': 'inst/strike' }),
   lamp: Object.freeze({ calm: 'lamp/calm', wary: 'lamp/wary', hostile: 'lamp/hostile', dark: 'lamp/dark' }),
 });

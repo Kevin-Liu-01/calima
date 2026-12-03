@@ -17,7 +17,7 @@
  *
  *   game.m3.stats()               what the rows read
  *   game.m3.volley(from, plan)    play a Kiln's volley: `plan.shells` as planVolley gives them (kiln/rules.js). Also on
- *                                 the event 'kiln:volley' { from: {x, y, z}, shells }. Nothing in the game sends it yet.
+ *                                 the event 'kiln:volley' { from: {x, y, z}, shells } (src/instruments/kinds/kiln/yards.js sends it).
  */
 import { LoopEmitter } from '../spatial.js';
 import { KILN_CUES } from '../../instruments/kinds/kiln/cues.js';

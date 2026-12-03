@@ -74,13 +74,21 @@ export class SondeLive extends Base {
     return w;
   }
 
+  /** Her, as it hears her (rules.js `sondeHears`): where she is, whether her steps sound (player.noise), crouched or not. */
+  _her() {
+    const p = this.ctx.player, h = this._herRec || (this._herRec = { x: 0, y: 0, z: 0, moving: false, crouching: false });
+    if (!p?.position || !((p.health ?? 1) > 0)) return null;
+    h.x = p.position.x; h.y = p.position.y; h.z = p.position.z; h.moving = (p.noise ?? 0) > 0; h.crouching = !!p.crouching;
+    return h;
+  }
+
   drive(dt) {
     const B = this.rules, T = this.ctx.terrain;
     const wind = this._windAt();
     const wasTethered = B.tethered;
     // the ground it comes down on: the land, or the sea's face where it has drifted out over the water
     const sea = this.ctx.water?.seaLevel;
-    B.step(Math.min(dt, 0.1), { wind, groundY: (x, z) => Math.max(T?.getHeight?.(x, z) ?? B.post.y, Number.isFinite(sea) ? sea : -Infinity), calima: this.ctx.environment?.weather === 'calima' });
+    B.step(Math.min(dt, 0.1), { wind, groundY: (x, z) => Math.max(T?.getHeight?.(x, z) ?? B.post.y, Number.isFinite(sea) ? sea : -Infinity), calima: this.ctx.environment?.weather === 'calima', her: this._her() });
     for (const e of B.events.splice(0)) {
       if (e.type === 'tether-cut') { this.stats.cutAt = +B.t.toFixed(2); this.stats.cutPos = { x: B.x, z: B.z }; this.stats.windFromAtCut = +wind.fromDeg.toFixed(1); }
       if (e.type === 'down') { this.stats.downAt = +B.t.toFixed(2); this.stats.downPos = { x: +B.x.toFixed(2), z: +B.z.toFixed(2) }; }
@@ -94,7 +102,7 @@ export class SondeLive extends Base {
   animateKind(dt) {
     const B = this.rules;
     for (const r of this.rotors) r.rotation.y += dt * (B.flying ? 14 : 0) * (r === this.tools.rotorL ? -1 : 1);
-    this.lampWant = B.state === 'down' ? 'dark' : B.tethered ? 'calm' : 'wary';
+    this.lampWant = B.state === 'down' ? 'dark' : B.tethered && !B.hunting ? 'calm' : 'wary';
     this.awake = false;
     this._drawLine();
     if (B.state === 'down') {

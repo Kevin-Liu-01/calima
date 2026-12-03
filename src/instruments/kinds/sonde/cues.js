@@ -8,7 +8,7 @@ export const SONDE_CUES = Object.freeze({
   state: Object.freeze({ moored: 'sonde/fans', adrift: 'sonde/adrift', sinking: 'sonde/fans-foul', falling: 'sonde/fall', down: 'inst/collapse' }),
   event: Object.freeze({
     'tether-cut': 'sonde/tether-snap', puncture: 'sonde/puncture', 'fans-fouled': 'sonde/fans-foul', 'brought-down': 'sonde/envelope-tear',
-    flare: 'sonde/flare', down: 'inst/collapse',
+    flare: 'sonde/flare', heard: 'lamp/wary', down: 'inst/collapse',
   }),
   lamp: Object.freeze({ calm: 'lamp/calm', wary: 'lamp/wary', hostile: 'lamp/hostile', dark: 'lamp/dark' }),
 });
