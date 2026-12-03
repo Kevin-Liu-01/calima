@@ -26,7 +26,7 @@ import * as THREE from 'three';
  */
 const N = 256;
 /** Tiles a metre, near and far. */
-export const WEATHER = Object.freeze({ near: 0.62, far: 0.17, size: N });
+export const WEATHER = Object.freeze({ near: 0.86, far: 0.19, size: N });
 /** Dust by place (linear): the Malpais' ash, the Pans' salt sand. */
 export const DUST = Object.freeze({ ash: Object.freeze([0.085, 0.072, 0.062]), sand: Object.freeze([0.36, 0.27, 0.17]) });
 
@@ -117,8 +117,10 @@ uniform sampler2D uWeather;
 uniform vec3 uDust;
 varying vec3 vWxP;
 varying vec3 vWxN;
-vec4 wxTri(vec3 p, vec3 w, float s, vec2 o) {
-  return texture2D(uWeather, p.zy * s + o) * w.x + texture2D(uWeather, p.xz * s + o) * w.y + texture2D(uWeather, p.xy * s + o) * w.z;
+// each side of the body takes its own part of the tile, so left and right (front and back) never wear alike
+vec4 wxTri(vec3 p, vec3 w, vec3 n, float s, vec2 o) {
+  vec3 k = step(0.0, n);
+  return texture2D(uWeather, p.zy * s + o + k.x * vec2(0.43, 0.17)) * w.x + texture2D(uWeather, p.xz * s + o + k.y * vec2(0.29, 0.61)) * w.y + texture2D(uWeather, p.xy * s + o + k.z * vec2(0.71, 0.53)) * w.z;
 }`;
 
 const GLSL_WEAR = `
@@ -128,25 +130,26 @@ const GLSL_WEAR = `
   float wxE = clamp((fract(wxU) - 0.5) / 0.4, 0.0, 1.0);          // how near a plate's edge (the generator's)
   vec3 wxN = normalize(vWxN);
   vec3 wxW = wxN * wxN; wxW *= wxW; wxW /= (wxW.x + wxW.y + wxW.z);
-  vec4 wa = wxTri(vWxP, wxW, ${WEATHER.near.toFixed(3)}, vec2(0.0));
-  vec4 wb = wxTri(vWxP, wxW, ${WEATHER.far.toFixed(3)}, vec2(0.37, 0.11));
+  vec4 wa = wxTri(vWxP, wxW, wxN, ${WEATHER.near.toFixed(3)}, vec2(0.0));
+  vec4 wb = wxTri(vWxP, wxW, wxN, ${WEATHER.far.toFixed(3)}, vec2(0.37, 0.11));
   vec3 wc = diffuseColor.rgb;
   float wxUp = smoothstep(0.35, 0.95, wxN.y);
   float wxFoot = 1.0 - smoothstep(0.0, 1.25, vWxP.y);
   if (wxSlot == 0) {
     // enamel: faded in patches, yellowed, run-off down the upright faces, scratched, chipped to the iron at the edges
     float wxPale = step(0.22, dot(wc, vec3(0.333)));              // ink and oxblood keep their own colour
-    wc *= mix(0.66, 1.0, wb.b);
+    wc *= mix(0.60, 0.97, wb.b);
     wc = mix(wc, wc * vec3(0.95, 0.83, 0.62), 0.75 * smoothstep(0.35, 0.95, wa.b) * wxPale);
-    float wxRun = smoothstep(0.60, 0.98, wa.g) * smoothstep(0.30, 0.75, wb.b * 0.5 + wb.r * 0.5) * (1.0 - abs(wxN.y));
-    wc = mix(wc, wc * vec3(0.42, 0.27, 0.16), 0.80 * wxRun);
+    float wxRun = smoothstep(0.50, 0.97, wa.g) * smoothstep(0.22, 0.70, wb.b * 0.5 + wb.r * 0.5) * (1.0 - abs(wxN.y));
+    wc = mix(wc, wc * vec3(0.40, 0.27, 0.17), 0.85 * wxRun);
     wc = mix(wc, wc * 0.55, 0.5 * smoothstep(0.90, 1.0, wa.a));
     wc = mix(wc, uDust * 1.6, 0.55 * wxUp * smoothstep(0.1, 0.8, wa.b));
     wc = mix(wc, uDust, wxFoot * (0.25 + 0.5 * wa.b));
-    float wxCov = 0.006 + 0.05 * smoothstep(0.72, 1.0, wb.b) + 0.52 * wxE * wxE;
+    float wxCov = 0.004 + 0.03 * smoothstep(0.78, 1.0, wb.b) + 0.40 * wxE * wxE;
+    float wxF = wa.r * 0.84 + wa.a * 0.16;                        // the flake's outline is broken by the specks
     float wxT = 1.0 - wxCov;
-    float wxChip = smoothstep(wxT, wxT + 0.025, wa.r);
-    float wxRim = smoothstep(wxT - 0.11, wxT, wa.r) * (1.0 - wxChip);
+    float wxChip = smoothstep(wxT, wxT + 0.03, wxF);
+    float wxRim = smoothstep(wxT - 0.13, wxT, wxF) * (1.0 - wxChip);
     wc = mix(wc, vec3(0.155, 0.066, 0.026), 0.62 * wxRim * smoothstep(0.0, 0.05, wxCov));
     wc = mix(wc, mix(vec3(0.030, 0.028, 0.028), vec3(0.100, 0.044, 0.020), smoothstep(0.45, 0.8, wa.b)), wxChip);
     roughnessFactor = mix(roughnessFactor + 0.16 + 0.24 * wa.b, 0.82, max(wxChip, max(wxRun * 0.7, wxUp * 0.6)));

@@ -318,7 +318,9 @@ function lantern(b, L, { bars = 4, mid = false, loop = false } = {}) {
 /** The default dress of a part by its tone (a kind dresses its special parts itself first). */
 function dressPart(b, p) {
   if (p.type === 'strut') {
-    if (p.tone === 'joint') return limb(b, p);
+    // a cable or a thin tie stays a plain bar; a leg carries its guard
+    if (p.tone === 'joint' && p.r < 0.03) return strut(b, vec(p.a), vec(p.b), p.r, p.r, { ...IRON, sides: 7 });
+    if (p.tone === 'joint') return limb(b, p, { guard: /^(thigh|shin)/.test(p.name) });
     if (p.tone === 'brass') return strut(b, vec(p.a), vec(p.b), p.r, p.r, { surf: 'bronze', tone: C.BRASS, sides: 10, wear: 0.6 });
     // an enamel bar with brass collars at its ends
     const A = vec(p.a), B = vec(p.b), d = B.clone().sub(A).normalize();
@@ -485,14 +487,15 @@ function kiln() {
   for (const [sx, z] of [[1, 0.45], [1, -0.45], [-1, 0.45], [-1, -0.45]]) {
     const top = V(sx * 1.52, 2.225, z), in1 = V(sx * 1.43, 2.36, z * 0.95), in2 = V(sx * 1.14, 2.35, z * 0.9);
     strut(hull, top, in1, 0.028, 0.028, { ...IRON, sides: 8 }); strut(hull, in1, in2, 0.028, 0.028, { ...IRON, sides: 8 });
-    ball(hull, in1, 0.038, { ...BRASS, w: 8, h: 6 }); ball(hull, in2, 0.045, { ...BRASS, w: 8, h: 6 });
+    ball(hull, in1, 0.038, { ...BRASS, w: 8, h: 6 }); const on = V(in2.x, 0, in2.z).normalize(); strut(hull, V(on.x * 1.21, in2.y, on.z * 1.21), V(on.x * 1.30, in2.y, on.z * 1.30), 0.07, 0.055, { ...BRASS, sides: 12 });
     strut(hull, V(sx * 1.52, 1.475, z), V(sx * 1.4, 1.30, z * 0.9), 0.02, 0.02, { ...IRON, sides: 6 }); strut(hull, V(sx * 1.4, 1.30, z * 0.9), V(sx * 1.2, 1.28, z * 0.85), 0.02, 0.02, { ...IRON, sides: 6 });
+    { const on = V(1.2 * sx, 0, z * 0.85).normalize(); strut(hull, V(on.x * 1.25, 1.28, on.z * 1.25), V(on.x * 1.34, 1.28, on.z * 1.34), 0.05, 0.04, { ...BRASS, sides: 10 }); }
   }
   for (const sx of [-1, 1]) {
     strut(hull, V(sx * 0.72, 1.16, 1.30), V(sx * 0.72, 1.94, 1.30), 0.018, 0.018, { ...BRASS, sides: 8 });
     for (const y of [1.2, 1.9]) strut(hull, V(sx * 0.6, y, 1.30), V(sx * 0.72, y, 1.30), 0.014, 0.014, { ...IRON, sides: 6 });
   }
-  for (const [x, z, y1] of [[-0.62, -0.9, 4.5], [0.62, -0.9, 4.2], [-0.86, -0.62, 4.0], [0.86, -0.62, 3.8]]) antenna(hull, V(x, 2.92, z), V(x, y1, z), { r: 0.011, finial: 0.16 });
+  for (const [x, z, y1] of [[-0.62, -0.9, 4.5], [0.62, -0.9, 4.2], [-0.86, -0.62, 4.0], [0.86, -0.62, 3.8]]) antenna(hull, V(x, 2.70, z), V(x, y1, z), { r: 0.011, finial: 0.16 });
   const T = F.parts.find((p) => p.name === 'trunnion');
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; bolt(hull, V(s * 0.612, T.c[1] + Math.sin(a) * 0.12, T.c[2] + Math.cos(a) * 0.12), V(s, 0, 0), 0.018); }
   return {
@@ -689,6 +692,8 @@ function sonde() {
   const prof = [];
   const ogive = (za, zb, ra, rb, n) => { for (let i = 0; i <= n; i++) { const t = i / n; prof.push([za + (zb - za) * t, ra + (rb - ra) * t]); } };
   ogive(z0, z1, ES.r, R, 6); prof.pop(); ogive(z1, z2, R, R, 4); prof.pop(); ogive(z2, z3, R, EN.r2 ?? 0.02, 6);
+  // rings beside each hoop (the edge field's falloff)
+  for (const z of [z1, (z1 + z2) / 2, z2]) for (const s of [-0.12, 0.12]) { const q = z + s, i = prof.findIndex(([y]) => y > q), [za, ra] = prof[i - 1], [zb, rb] = prof[i]; if (q - za > 0.02 && zb - q > 0.02) prof.splice(i, 0, [q, ra + (rb - ra) * (q - za) / (zb - za)]); }
   const EM = at(0, E.c[1], 0, AXIS_Z.clone());
   lathe(hull, [P(0, z0, 'graphite', C.GUNMETAL), ...prof.map(([z, r]) => P(r * 0.975, z, 'graphite', C.GUNMETAL)), P(0, z3, 'graphite', C.GUNMETAL)], EM, { segs: 36, crease: 60, wear: 0.3 });
   const mkE = hull.mark();
@@ -696,7 +701,7 @@ function sonde() {
   // wave 4: the edge field along each gore's two seams and at the hoops, and a brass bead down every seam
   edges(hull, mkE, (p) => {
     const rr = Math.hypot(p.x, p.y - E.c[1]), g = Math.PI / 6, ph = Math.atan2(p.x, -(p.y - E.c[1])), k = ((ph % g) + g) % g;
-    const seam = Math.min(k, g - k) * rr, hp = Math.min(Math.abs(p.z - z1), Math.abs(p.z - (z1 + z2) / 2), Math.abs(p.z - z2));
+    const seam = Math.max(0, Math.min(k, g - k) - 0.014) * rr, hp = Math.min(Math.abs(p.z - z1), Math.abs(p.z - (z1 + z2) / 2), Math.abs(p.z - z2));
     return Math.max(1 - seam / 0.09, 0.8 * (1 - hp / 0.1));
   });
   for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; bead(hull, prof.filter((_, i) => i % 2 === 0 || i === prof.length - 1).map(([z, r]) => V(Math.sin(a) * r, 0, Math.cos(a) * r).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).add(V(0, E.c[1], z))), 0.010, 4); }
