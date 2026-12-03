@@ -781,3 +781,60 @@ The review was taken at **ddffee4** in the r5/m3 tree, which had 0 tracked files
 7. A-single-rest-saltrow's stale RESPAWN label.
 9. The slice runner's new-game page stalls before the title (5 of 5 today, `main` included); re-run the slice once it is cleared.
 8. Not run: A-region-hitch, IK10 and IK11. F53-F55 are not staged.
+
+## Milestone 3 wave 4 review, areas G1 and H (Dec 3 2026)
+
+Taken at **7145635** on r5/m3, in a clean detached worktree on port 5288. Every number is at that commit unless
+another is named. Nothing was pushed.
+
+**Verdict: NOT CLEAN.** "The Wrong Tide" plays from start to reward, and no accepted frame changed. Several rows
+fail or were not measured.
+
+### Gates
+
+- **Tier 0 (Node): 8 of 8.** 579 tests, 0 failing. First load 56.35 of 60 MB. The headless boot was not run.
+- **Kept rows (the A, C and E review, same commit): 19 of 20.** A43-corpse-lifecycle fails; its cause is not known.
+- **The slice: not measured.** That review's run never reached the title. Two hit-feel kit rows also failed there.
+- **Accepted frames: no change.** Against c648b24, share of pixels changed: F08 0.01 %, F11 0.07 %, F13 0.11 %,
+  F05 4.4 %, F10 4.4 %, F09 5.7 %, F02 6.9 %, F03 10.4 %. Two films of this commit differ by F02 12.7 %,
+  F03 20.0 % and F05 3.2 %. F10's raised right arm is a moment in her idle; r5/int shows it too.
+- **Weapon rows, worn with rung 3 in the page:** A100, A103, A105, A107 and A-stow-clearance pass. A101, A102,
+  A104 and A106 fail. The same four fail in the Starter outfit, so rung 3 is not the cause. A102 passed in an
+  earlier review (docs/STATE.md); check it again.
+
+### Area G1
+
+- **PASS:** quest by input 5 of 5; save and Continue; Mist-fighter (rung 2 slowed to 0.7, rung 3 not slowed);
+  the Gauge fight (4 jets, spared at 12 %); C3 1.444 of 1.46; hands 0 steps; stow 4.5 cm; kite 21 cm.
+- **PASS at ec1634f (rung files unchanged since):** outline at 20 m against rung 2: 0.083 / 0.070 / 0.079, bar 0.045.
+- **PASS, barely:** C2 0.0498 m/s average, bar 0.05. The peak is 1.81 m/s.
+- **FAIL:** C1 as written (51 frames, 6.0 cm). The first beat (62.7 s of 60).
+- **UNMEASURED:** KF4 on rung 3 in the page; Stilt Stab on the page.
+- **Weak:** against rung 1 the outline differs by only 0.016-0.034 (no bar).
+- **Differs from the bible:** "through one tide" is met after 8 s within 32 m. She can reach the post before
+  the Gauge does.
+
+### Area H: sound
+
+- **PASS:** AU1 (92 voices, 62 cue ids), AU2, AU3 loudness (re-measured: -18.4, -19.1, -19.1 LUFS; peaks -1.7,
+  -1.7, -3.8 dB), AU5 in Node, AU6.
+- **FAIL by about 0.2 dB as written:** AU3 music under ambience (Pans 7.79 of 8); the hostile drop in hour two
+  (5.83 of 6).
+- **FAIL: AU4.** Brea's set was not regenerated; its 10 files date from Nov 13.
+- **UNMEASURED:** AU5 on the page. The volley and the Sonde's hearing are wired since 6c6cb02.
+- **Note:** the Gauge's and Screed's wind-ups are the most alike pair of two kinds (a rough spectrum measure).
+
+### Area H: animals
+
+- **PASS:** FA1, FA2, FA3 (0 of 62,088 legs, 0 of 108,000 places, control 823 of 823), FA4, FA5 main thread
+  (0.0047 ms) and size (0.73 MB shipped, 2.02 MB resident).
+- **UNMEASURED:** FA5 GPU. The lane read 0.1 ms at 0921bc5 on a busy machine.
+- **Look:** F64-lizard is dark; F64-gullstand shows no shadow; F64-crab reads as white clay.
+
+### Open
+
+1. Merge r5/int's fixes: rung 2 draws three hats in live play (fixed in 901af1d; also on main at 8f7ecb6).
+2. Rung 3's outline against rung 1; F47's lens cuts her feet.
+3. AU4, the two AU3 music clauses, C1, the first beat's time, how long she follows the Gauge.
+4. Measure FA5 GPU on a quiet machine, KF4 on rung 3, AU5 on the page.
+5. A43, A102, and the slice's stall before the title.
