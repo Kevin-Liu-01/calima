@@ -139,7 +139,7 @@ export const PANEL_LEE = { moving: 0.17, panelL: 0.10, panelR: 0.17, panelB: 0.1
  *  (m/s2, aero.js), so it leans at most about atan(soft / g) off plumb standing at 5.5 m/s: about 20-21 deg.
  *  The trade wind (5.5 m/s) at face-on drag is 20 m/s2, 64 deg: a panel twisted face-on to it stood 40-55 deg out for as long
  *  as the wind held. It grows with her own speed (solver.js ASOFT_V), so a run's air presses them as it did. */
-export const PANEL_SOFT = { panelL: 3.7, panelR: 3.5, panelB: 3.7 };
+export const PANEL_SOFT = { panelL: 3.8, panelR: 3.5, panelB: 3.5 };
 /** (the flap, round 4) the stuck panel's numbers (BreaCloth._unhang): seconds, m/s, degrees */
 export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 23, degStill: 14, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(20 * Math.PI / 180), cosDoneStill: Math.cos(10 * Math.PI / 180) };
 /** a stuck panel's drop ended: its own colliders back, its clocks at 0 */

@@ -17,7 +17,7 @@ export const SHELTER = 0.3;
 export const TURB = 0.15;
 /** (the flap, round 4) the standing panel's limit: its turbulence's share of TURB, and how its limit follows the gust;
  *  SOFT_HEM: its hem takes 1 + this of the limited air, its top row 1 - this (it curls along its length, never a board) */
-export const SOFT_TURB = 2.5, SOFT_HEM = 0.6, GUST = { v: 5.5, min: 0.6, max: 1.6 };
+export const SOFT_TURB = 1.8, SOFT_HEM = 0.75, GUST = { v: 5.5, min: 0.6, max: 1.6 };
 
 /**
  * Accumulate the aero force (N) on every free particle of piece P into P.f (Float64Array 3n, overwritten).
@@ -80,11 +80,11 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
     f[k] = fx; f[k + 1] = fy; f[k + 2] = fz;
   }
   // (the flap, round 4: aSoft, rig.js PANEL_SOFT: the air's MEAN acceleration on each column bends off toward it, m/s2; the
-  //  limit breathes with the gust (the wind over GUST.v, squared, in GUST.min-max), and the hem takes more of it than the top.
+  //  limit breathes with the gust (the wind over GUST.v, to the 2.5, in GUST.min-max), and the hem takes more of it than the top.
   //  Per particle it flattened the panel's gusts and bearings (A-sweep-wind on the page at 53274f4: 2 of 3); one limit down a
   //  whole column made it a board (c1d152f: 1 of 3))
   if (aSoft > 0) {
-    const u = ws / GUST.v, g2 = u * u, lim = aSoft * (g2 < GUST.min ? GUST.min : g2 > GUST.max ? GUST.max : g2), hem = SOFT_HEM * P.softK, R1 = n / C - 1;
+    const u = ws / GUST.v, g2 = u * u * Math.sqrt(u), lim = aSoft * (g2 < GUST.min ? GUST.min : g2 > GUST.max ? GUST.max : g2), hem = SOFT_HEM * P.softK, R1 = n / C - 1;
     for (let c = 0; c < C; c++) {
       let X = 0, Y = 0, Z = 0, M = 0;
       for (let i = c; i < n; i += C) { if (P.w[i] === 0) continue; const k = i * 3; X += f[k]; Y += f[k + 1]; Z += f[k + 2]; M += P.m[i]; }
