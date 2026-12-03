@@ -61,7 +61,7 @@ export class SpindleLive extends Base {
     st.rotation.x = a;
     st.position.y = this._y0 + LIFT * this._lift + GRIP * (1 - Math.cos(a));
     st.position.z = this._z0 - GRIP * Math.sin(a);
-    this.body.rotation.x = p === 'windup' ? -0.05 * Math.min(1, k * 2) : p === 'dash' ? Math.min(0.2, this.body.rotation.x + 1.6 * dt) : this.body.rotation.x * Math.max(0, 1 - 6 * dt);
+    this.body.rotation.x = p === 'windup' ? -0.05 * Math.min(1, k * 2) : p === 'dash' ? Math.min(0.2, this.body.rotation.x + 4 * dt) : this.body.rotation.x * Math.max(0, 1 - 6 * dt);
   }
 }
 
