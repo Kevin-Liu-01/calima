@@ -136,12 +136,12 @@ export const STOW_LANCE_R = 0.045;
  *  0.044 m off its root, bar 0.05). Round 4 bounds the LIFT instead (PANEL_SOFT), so the lee is the brief's 0.17 again. */
 export const PANEL_LEE = { moving: 0.17, panelL: 0.10, panelR: 0.17, panelB: 0.17 };
 /** (the flap, round 4) THE MOST THE WIND CAN HOLD A PANEL OUT: the air's mean acceleration on a column bends off toward this
- *  (m/s2, aero.js), so it leans at most about atan(soft / g) off plumb standing at 5.5 m/s: 23 deg front-left, 20-21 the others.
+ *  (m/s2, aero.js), so it leans at most about atan(soft / g) off plumb standing at 5.5 m/s: about 20-21 deg.
  *  The trade wind (5.5 m/s) at face-on drag is 20 m/s2, 64 deg: a panel twisted face-on to it stood 40-55 deg out for as long
  *  as the wind held. It grows with her own speed (solver.js ASOFT_V), so a run's air presses them as it did. */
-export const PANEL_SOFT = { panelL: 4.1, panelR: 3.5, panelB: 3.7 };
+export const PANEL_SOFT = { panelL: 3.7, panelR: 3.5, panelB: 3.7 };
 /** (the flap, round 4) the stuck panel's numbers (BreaCloth._unhang): seconds, m/s, degrees */
-export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 22, degStill: 14, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(18 * Math.PI / 180), cosDoneStill: Math.cos(10 * Math.PI / 180) };
+export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 23, degStill: 14, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(20 * Math.PI / 180), cosDoneStill: Math.cos(10 * Math.PI / 180) };
 /** a stuck panel's drop ended: its own colliders back, its clocks at 0 */
 const unhung = (P) => { P.freeT = 0; P.hungT = 0; P.mask = P.maskAll; P.vpMask = P.vpAll; };
 export const VPASS = { on: true, iters: 6, margin: 0.004, maxStep: 0.1, reach: 0.06, quiver: 0.012 };
@@ -1341,18 +1341,20 @@ export class BreaCloth {
   /** (the flap, round 4) A STUCK PANEL COMES DOWN. The bow and the lance cross at her belt and her arms hang beside it: a
    *  run, a turn or a roll can throw a panel over one of them, or fold it up on her belly, and it then stays there, 30-55 deg
    *  off plumb for good, in still air too (the flap in play: only a reset cleared it). Once she has stood calm, upright on
-   *  straight legs, for UNHANG.after s with a column more than the wind can hold off plumb (UNHANG.degStill in still air, UNHANG.deg in the trade wind, more in a squall),
+   *  a straight leg, for UNHANG.after s with a column more than the wind can hold off plumb (UNHANG.degStill in still air, UNHANG.deg in the trade wind, more in a squall),
    *  that panel passes the stowed weapons and her arms and its particles sink at UNHANG.down m/s toward where a hanging panel
    *  has them, sliding on her body, until every column is back under UNHANG.done (or UNHANG.most s have gone). */
   _unhang(dt) {
     const g = this._hangBits ?? (this._hangBits = ['stowLance', 'stowBow', 'upArmL', 'upArmR', 'foreArmL', 'foreArmR', 'handR'].reduce((m, k) => m | (this.bits[k] || 0), 0));
     const W = this.sys.wind, ws = Math.sqrt(W.x * W.x + W.z * W.z), cosMax = Math.cos((UNHANG.degStill + (UNHANG.deg - UNHANG.degStill) * Math.min(1, ws / 4) + UNHANG.perMs * Math.max(0, ws - 6)) * Math.PI / 180);
-    const v = this.rootP.vFed, upright = v[0] * v[0] + v[2] * v[2] < UNHANG.v * UNHANG.v && this._upright();
+    const v = this.rootP.vFed, calm = v[0] * v[0] + v[2] * v[2] < UNHANG.v * UNHANG.v, legs = calm ? this._upright() : 0;
     for (const P of this.pieces) {
       if (P.kind !== 'panel') continue;
       if (P.maskAll === undefined) { P.maskAll = P.mask; P.vpAll = P.vpMask; P.hungT = 0; P.freeT = 0; }
+      // (a front panel hangs over its own thigh; the back panel over neither)
+      const upright = P.name === 'panelL' ? (legs & 1) > 0 : P.name === 'panelR' ? (legs & 2) > 0 : legs > 0;
       // (the wind limit, PANEL_SOFT, comes in as she stands and goes as she moves off)
-      P.softK += ((upright ? 1 : 0) - P.softK) * (1 - Math.exp(-dt / UNHANG.soft));
+      P.softK += ((legs ? 1 : 0) - P.softK) * (1 - Math.exp(-dt / UNHANG.soft));
       P.lee = PANEL_LEE.moving + ((PANEL_LEE[P.name] ?? PANEL_LEE.moving) - PANEL_LEE.moving) * P.softK;
       if (P.asleep) { if (P.freeT > 0) unhung(P); P.hungT = 0; continue; }
       let cos = 1;
@@ -1380,13 +1382,15 @@ export class BreaCloth {
     }
   }
 
-  /** Standing: on the ground, upright on straight legs, in no clip that lifts a knee or turns her over. */
+  /** Standing: on the ground, in no clip that lifts a knee or turns her over: the legs that hold her up straight, 1 the left,
+   *  2 the right, 0 neither (a crouch, a sit, a kneel). One is enough: she stands with a foot up on a kerb, too, and a panel
+   *  thrown over the stowed lance there stayed 39 deg out (the page, be73c0c); only the panel over the raised thigh waits. */
   _upright() {
     const b = this.an.b, hip = _v1, knee = _v2, p = this.an.ctx?.player;
-    if (p && (p.dodging || p.mantling || p.sliding || p.riding || p.crouching || p.grounded === false)) return false;
-    // (a raised or bent leg may carry a panel: a crouch, a sit, a climb, a kneel)
-    for (const [h, k] of [[b.thighL, b.calfL], [b.thighR, b.calfR]]) { boneWorld(h.bone, hip); boneWorld(k.bone, knee); if (hip.y - knee.y < 0.8 * hip.distanceTo(knee)) return false; }
-    return true;
+    if (p && (p.dodging || p.mantling || p.sliding || p.riding || p.crouching || p.grounded === false)) return 0;
+    let legs = 0;
+    for (const [h, k, bit] of [[b.thighL, b.calfL, 1], [b.thighR, b.calfR, 2]]) { boneWorld(h.bone, hip); boneWorld(k.bone, knee); if (hip.y - knee.y >= 0.8 * hip.distanceTo(knee)) legs |= bit; }
+    return legs;
   }
 
   /** The deterministic reset (the sim-time slate): roots and colliders read now, the settle, the bones written. */
