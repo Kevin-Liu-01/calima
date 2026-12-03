@@ -60,8 +60,9 @@ export const FRAMES = Object.freeze([
   {
     id: 'F53', subject: "the kite opening off T1's top, 0.5 of the open", in: 'M3', hour: 18.25, weather: 'trade',
     at: { en: [T1_AT.e, T1_AT.n] }, bearing: 283,
-    // off her left front, a little under her: T1's drum behind her on the right of the frame, the kite coming round her hip
-    camera: { mode: 'orbit', yawRel: 55, dist: 6.2, height: 0.9, target: { fwd: -0.3, side: 0, up: 1.1 }, fov: 45, lookAt: 'off' },
+    // off her right front, level with her hip: her right hand takes the roll off its mount and brings it round that side (at
+    // 6aff6f8, from her left front, her own body hid half of it: 51 % unoccluded), T1's drum behind her
+    camera: { mode: 'orbit', yawRel: -75, dist: 4.6, height: 0.9, target: { fwd: -0.5, side: 0, up: 0.95 }, fov: 45, lookAt: 'off' },
     state: { pose: 'idle', hud: false },
     ref: { written: "the furled roll leaves the case's lower flap at the waist; no hand above the shoulder; the kite open within the frame (sim time, frozen at 0.5 of the open)" },
   },

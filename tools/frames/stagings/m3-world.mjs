@@ -117,6 +117,13 @@ export const FRAMES = Object.freeze([
     ref: { written: "lane frame (area A, wave 4): her skin, wrap and kit keep their own colour and contrast at the Yards, as they do in the Pans; no white over her that the ground beside her does not have" },
   },
   {
+    /* M3 wave 4 (the loose boards): tower-b's foot from the caldera flight's landing field, where the review saw them */
+    id: 'F57-rubble', subject: "tower-b's fallen rubble from the landing field", in: 'M3', hour: 18.25, weather: 'trade',
+    at: { en: [196, 28] }, bearing: 214, camera: { mode: 'eye', eye: 1.7, pitch: -10, fov: 60 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: 'the Malpais ground', kind: 'ground', region: 'malpais', minShare: 0.15 }],
+    ref: { written: "lane frame (area A, wave 4): the tower's fallen shell lies as broken lumps of masonry, heaped at its foot; no thin flat boards strewn on the ground" },
+  },
+  {
     /* M3 wave 4 (area A's staging of area B's road): the five posts of the Organ Shelf glide road, from the field's end
      * looking back up the line to T1 (Node: the five posts 55-365 px, 36 px or more apart, all clear of the ground; the trade
      * blows their cloths 93 deg across the lens, to the right) */
@@ -155,7 +162,7 @@ const organPosts = {
     api.undo(() => { L.dispose(); if (C.world) C.world.linePosts = before; });
   },
 };
-export const STAGINGS = Object.freeze({ F56: malpaisBuilt, 'F56-night': malpaisBuilt, F57: malpaisBuilt, F58: malpaisBuilt, 'F57-lit': malpaisBuilt, F54: organPosts });
+export const STAGINGS = Object.freeze({ F56: malpaisBuilt, 'F56-night': malpaisBuilt, F57: malpaisBuilt, F58: malpaisBuilt, 'F57-lit': malpaisBuilt, 'F57-rubble': malpaisBuilt, F54: organPosts });
 
 /**
  * The accepted frames the Malpais can be seen in, by their computed masks (tools/world/skyline-masks.mjs --region m3,
