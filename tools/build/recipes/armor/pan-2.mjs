@@ -207,7 +207,7 @@ function hatInto(part, band, F, fit, rects, joint, bit) {
  * (over the hem, outside the front V, clear of the armholes and the neckline), its cut edge faired, then bound in
  * violet. Skin: the top's own, so the two never part.
  */
-function vestInto(vest, smock, trim) {
+export function vestInto(vest, smock, trim, { off = VEST.off, cell = 'linen' } = {}) {
   const n = smock.pos.length / 3;
   // weld the top's uv seams: one vertex per place, its normal the average
   const id = new Map(), rep = [], nrm = [], of = new Int32Array(n);
@@ -290,11 +290,11 @@ function vestInto(vest, smock, trim) {
     P[q.i] = V.sub(q.p, V.mul(nn, h / f));
   }
   // out along the top's normal, uv in the linen cell (u round her, v up, mirrored at 0.18 m so it never smears)
-  const lin = trim.rect('linen'), tile = 0.18;
+  const lin = trim.rect(cell), tile = 0.18;
   const tri = (s) => Math.abs(((s / tile) % 2 + 2) % 2 - 1);
   const base = vest.pos.length / 3;
   P.forEach((p, k) => {
-    const q = V.add(p, V.mul(N[k], VEST.off));
+    const q = V.add(p, V.mul(N[k], off));
     vest.pos.push(...q); vest.nrm.push(...N[k]);
     const th = Math.atan2(q[2] + 0.02, q[0]);
     vest.uv.push(lin[0] + lin[2] * tri(th * 0.15 + 0.5), lin[1] + lin[3] * tri(q[1] - 1.1));

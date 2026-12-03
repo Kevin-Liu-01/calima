@@ -1,130 +1,461 @@
 /**
- * CALIMA — recipe: Pan Whites III, Brine-Cured (armory W1; bible §4.2): variant I with
- * its linen stiffened by salt crust on the hems (`_SALT` per vertex, read by
- * src/hero/clothShader.js: crust grows up from each hem, broken by the cloth detail) +
- * celadon ceramic shoulder scutes salvaged from Gauge floats (rigid on the clavicles,
- * never the upper arm) + crusted shin guards (rigid on the calves). Shares the Pan sheet.
+ * CALIMA — recipe: rung 3, RECKONER · Brine-Cured (BIBLE §8.4 the armour ladder: "cowl, slung survey satchel, celadon
+ * shoulder scutes, bronze-banded shin guards, tabard with a pale lower panel"; M3 area G1). The reward of "The Wrong Tide".
+ *
+ * "Each rung is cut to be fitted over the one below it" (BIBLE §8.4): as rung 2 (pan-2.mjs), this file holds ONLY the
+ * rung's own pieces, built over the Starter as the Starter ships, and src/hero/outfit.js binds the Starter's set first and
+ * these over it (`r5Outfit.over`). All on the Starter's painted sheet (`sharedAtlas`: no texture of its own). It replaces
+ * the W1 cut of this file (a whole set of its own against an older body), whose shoulder tiles it keeps.
+ *
+ *   jerkin    the Scout's vest, brine-cured: the same cut (pan-2.mjs vestInto) in leather, bound in violet
+ *   cowl      a deep violet cowl over the scarf: a mantle lying on the shoulders to the collarbones, its edge bound, and the
+ *             hood thrown back, one fat roll round the back and the sides of the neck (never over the wrap or its tail)
+ *   scutes    celadon shoulder scutes off a Gauge's floats, three lapped tiles a side, rigid on the clavicle (never the
+ *             upper arm: a raised bow arm shrugs under them), each rimmed in bronze
+ *   satchel   the survey satchel slung low on her LEFT thigh, on a strap from her right shoulder to the belt and a hanger
+ *             from the belt, bound round the leg; a flap, two bronze keepers, a rolled sheet under the flap. Rigid on the
+ *             thigh: in a run her left hand and forearm pass clear of it (2 cm or more; see SATCHEL)
+ *   tabard    a front tabard from the belt to the knee, violet above and pale linen below, hung on the Starter's two front
+ *             cloth chains (it rides the panels' own motion: dyn_panelL on her left, dyn_panelR on her right), so the cloth
+ *             solver has no new piece and the panels swing under it, never through it
+ *   greaves   shin guards in cured leather with three bronze bands, flared at the knee; rigid on the calves
+ *
+ * Her outline (the rung-2 measure, tools/gates/systems/rung3-outline.mjs): the hat is gone, the shoulders are square and
+ * even, the neck is thick, the left hip has a bag, the front has a straight hanging panel and the shins stand out.
+ * Budgets: the file <= 0.15 MB (A-armory-budget); with the Starter under it <= 60 k triangles, <= 6 draws.
  */
-import { panVariant } from './lib/panvariant.mjs';
-import { drapeInto, rigid, skirtPanels } from './lib/garment.mjs';
-import { Field, emptyPart, mix, sstep, V } from './lib/part.mjs';
+import path from 'node:path';
+import { panBase, panLayout, PAN_FIT } from '../outfit-pan-1.mjs';
+import { vestInto } from './pan-2.mjs';
+import { outfitDoc, writeOutfit } from './lib/output.mjs';
+import { drapeInto, rigid, strapAlong, limbStrap, boxInto, TAU } from './lib/garment.mjs';
+import { Field, emptyPart, mix, sstep, V, recomputeNormals } from './lib/part.mjs';
+import { romFit } from './lib/romfit.mjs';
+import { bakeVertexAO } from './lib/vertexao.mjs';
+import { rimTubes, faceOut, backFaces, chainSkin } from './lib/rung1.mjs';
+import { softSheet, tubeInto } from './lib/smock.mjs';
+import { CHAINS } from '../brea.mjs';
 import { ROOT } from '../lib/human/face.mjs';
 
 export const LANE = 'armory';
 export const OUTPUTS = ['public/models/armory/armor-pan-3.glb'];
 const RECIPE = 'tools/build/recipes/armor/pan-3.mjs';
 
-export async function build({ out = ROOT } = {}) {
-  return panVariant({
-    out, file: OUTPUTS[0], recipe: RECIPE, variant: 'pan-3', name: 'Pan Whites III — Brine-Cured', pieces: ['scutes', 'shin guards', 'brine-stiffened hem band', 'salt hems'],
-    salt: (p, x, y) => {
-      switch (p.slot) {
-        case 'skirt': return sstep(0.90, 0.74, y) * 0.86;
-        case 'under': return 0.92;
-        case 'trousers': return sstep(0.6, 0.45, y) * 0.62;
-        case 'boots': return sstep(0.13, 0.02, y) * 0.56;
-        case 'sleeves': return sstep(0.33, 0.41, Math.abs(x)) * 0.72;
-        case 'cuffs': return 0.8;
-        case 'smock': return sstep(1.46, 1.52, y) * 0.5;
-        case 'sash': return 0.6;
-        case 'crusthem': return sstep(0.74, 0.63, y) * 0.75 + 0.15;
-        default: return 0;
-      }
-    },
-    add: addPieces,
+/** The scutes, inner to outer (m, bind): x0/x1 the tile's inner and outer |x|, r its arc radius, arc its half angle. */
+export const SCUTES = [
+  { x0: 0.118, x1: 0.18, r0: 0.08, r1: 0.094, arc: 1.06, drop: 0.008, y: 1.529, z: -0.032 },
+  { x0: 0.15, x1: 0.226, r0: 0.09, r1: 0.104, arc: 1.1, drop: 0.026, y: 1.513, z: -0.034 },
+  { x0: 0.2, x1: 0.268, r0: 0.094, r1: 0.11, arc: 1.02, drop: 0.056, y: 1.494, z: -0.036 },
+];
+/**
+ * The satchel: its middle (m, bind, her left is +x), half width along her side, half height, thickness, its outward face.
+ * It rides her left thigh, not her hip: at the hip her left hand and forearm pass through any bag in a run (the sweep over
+ * the range of motion: -1 to -2 cm everywhere from her front to her back pocket); here they clear it by 2 cm or more.
+ */
+export const SATCHEL = { c: [0.237, 0.668, -0.095], hw: 0.066, hh: 0.078, d: 0.036, out: [0.93, 0.05, -0.36] };
+/** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it. */
+export const TABARD = { halfTop: 0.072, halfHem: 0.088, yTop: 1.078, yPale: 0.7, yHem: 0.5, off: 0.02, rows: 16, cols: 8 };
+
+/* ------------------------------------------------------------------ the cowl */
+
+/** The mantle: a ring of cloth from round the scarf's foot down over the collarbones; and the thrown-back hood's roll. */
+function cowlInto(cowl, roll, surf, J, trim) {
+  const C = 44, cz = -0.035;
+  const jN = J('neck_01'), jS = J('spine_03'), jL = J('clavicle_l'), jR = J('clavicle_r');
+  const inner = [], outer = [];
+  for (let c = 0; c <= C; c++) {
+    const th = -Math.PI / 2 + TAU * (c % C) / C, s = Math.sin(th), k = Math.cos(th), f = Math.max(0, s), b = Math.max(0, -s);
+    inner.push([k * 0.083, 1.505 - 0.026 * f, cz + s * (0.083 + 0.006 * f)]);
+    // the lower edge: out to the point of the shoulder at the sides, a deep point on the breastbone, a shallow one behind
+    // (over the shoulder blades it stops above the case's mouth and the stowed bow: y 1.44)
+    const rx = 0.17, rz = 0.135 + 0.035 * f ** 3;
+    const wob = 0.007 * Math.sin(th * 5 + 0.6) + 0.004 * Math.sin(th * 9 + 2.0);
+    outer.push([k * rx, 1.452 - 0.098 * f ** 2.2 - 0.012 * b ** 2 + wob, cz + s * rz]);
+  }
+  const wv = trim.rect('wrapV');
+  const skin = (p) => {
+    const wn = 0.35 * sstep(1.48, 1.52, p[1]), cl = (1 - wn) * 0.75 * sstep(0.05, 0.15, Math.abs(p[0]));
+    return { j: [jN, jS, p[0] >= 0 ? jL : jR, 0], w: [wn, 1 - wn - cl, cl, 0] };
+  };
+  drapeInto(cowl, surf, inner, outer, {
+    rows: 9, margin: 0.01, marginAt: (t, u) => 0.0085 + 0.008 * Math.abs(Math.sin(t * Math.PI * 2.6 + 1.4 * Math.sin(u * TAU * 2))) * sstep(0.02, 0.3, t) * (1 - 0.6 * t),
+    uvOf: (t, u) => [wv[0] + wv[2] * Math.abs(((u * 10) % 2) - 1), wv[1] + wv[3] * t],
+    skinOf: skin,
   });
+  // (the drape reads every ridge of what it lies on: three passes of the sheet's own smoothing, then out over the surface again)
+  {
+    const R = 9, cc = C + 1, at = (r, c) => (r * cc + ((c % C) + C) % C) * 3;
+    for (let pass = 0; pass < 5; pass++) {
+      const o = cowl.pos.slice();
+      for (let r = 1; r < R; r++) for (let c = 0; c <= C; c++) for (let k = 0; k < 3; k++)
+        cowl.pos[(r * cc + c) * 3 + k] = 0.4 * o[at(r, c) + k] + 0.15 * (o[at(r - 1, c) + k] + o[at(r + 1, c) + k] + o[at(r, c - 1) + k] + o[at(r, c + 1) + k]);
+    }
+    for (let i = cc; i < cowl.pos.length / 3; i++) {
+      const p = cowl.pos.slice(i * 3, i * 3 + 3), near = surf.nearest(...p, 1)[0];
+      const h = (p[0] - near.p.x) * near.p.nx + (p[1] - near.p.y) * near.p.ny + (p[2] - near.p.z) * near.p.nz;
+      if (h < 0.006) { const q = V.add(p, V.mul([near.p.nx, near.p.ny, near.p.nz], 0.006 - h)); cowl.pos[i * 3] = q[0]; cowl.pos[i * 3 + 1] = q[1]; cowl.pos[i * 3 + 2] = q[2]; }
+    }
+    // broad folds, hanging: outward only
+    for (let r = 1; r <= R; r++) for (let c = 0; c <= C; c++) {
+      const i = (r * cc + c) * 3, th = -Math.PI / 2 + TAU * c / C, t = r / R;
+      const f = 0.007 * Math.max(0, Math.sin(t * Math.PI * 2.3 + 1.1 * Math.sin(th * 2 + 0.5))) * (1 - 0.5 * t);
+      cowl.pos[i] += Math.cos(th) * f; cowl.pos[i + 1] += 0.4 * f; cowl.pos[i + 2] += Math.sin(th) * f;
+    }
+    for (let k = 0; k < 3; k++) for (let r = 0; r <= R; r++) cowl.pos[(r * cc + C) * 3 + k] = cowl.pos[r * cc * 3 + k];
+  }
+  recomputeNormals(cowl);
+  // (wound outward: away from the neck's axis or up)
+  for (let t = 0; t < cowl.idx.length; t += 3) {
+    const P = [0, 1, 2].map((q) => { const i = cowl.idx[t + q] * 3; return [cowl.pos[i], cowl.pos[i + 1], cowl.pos[i + 2]]; });
+    const n = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])), g = V.mul(V.add(V.add(P[0], P[1]), P[2]), 1 / 3);
+    if (V.dot(n, V.sub(g, [g[0] * 0.2, 1.4, cz])) < 0) { const q = cowl.idx[t + 1]; cowl.idx[t + 1] = cowl.idx[t + 2]; cowl.idx[t + 2] = q; }
+  }
+  recomputeNormals(cowl);
+  // the hood, thrown back: a fat lumpy roll from over one collarbone round the nape to the other (bearing -PI/2 is behind)
+  const N = 26, SD = 8, base = roll.pos.length / 3;
+  for (let n = 0; n <= N; n++) {
+    const u = n / N, th = -Math.PI / 2 + (u - 0.5) * 2 * 2.05, s = Math.sin(th), k = Math.cos(th);
+    const back = Math.max(0, -s), end = sstep(0, 0.16, u) * sstep(1, 0.84, u);
+    const a = mix(0.006, 0.026, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.034, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
+    const y = 1.498 - 0.022 * Math.max(0, s) + 0.006 * back;
+    const rN = (surf.radial(y, th, 0, cz, 0.02, 0.2, (q) => Math.abs(q.x) < 0.13) || 0.09);
+    const rc = Math.min(rN, 0.096 + 0.04 * back) + a * 0.55;
+    for (let m = 0; m <= SD; m++) {
+      const ph = TAU * (m % SD) / SD, cr = 1 + 0.1 * Math.sin(ph * 3 + th * 5);
+      const rr = rc + Math.cos(ph) * a * cr, p = [k * rr, y + Math.sin(ph) * b2 * cr, cz + s * rr];
+      roll.pos.push(...p); roll.nrm.push(k * Math.cos(ph), Math.sin(ph), s * Math.cos(ph));
+      roll.uv.push(wv[0] + wv[2] * Math.abs(((u * 8) % 2) - 1), wv[1] + wv[3] * (m / SD));
+      const sk = skin(p); roll.jnt.push(...sk.j); roll.wgt.push(...sk.w);
+    }
+  }
+  const cc = SD + 1;
+  for (let n = 0; n < N; n++) for (let m = 0; m < SD; m++) {
+    const a = base + n * cc + m, b = a + 1, d = a + cc, e = d + 1;
+    roll.idx.push(a, d, b, b, d, e);
+  }
+  recomputeNormals(roll);
+  // (the winding is checked against the roll's own outward normals: flipped whole if it faces in)
+  let dot = 0;
+  for (let t = 0; t < roll.idx.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((q) => { const i = roll.idx[t + q] * 3; return [roll.pos[i], roll.pos[i + 1], roll.pos[i + 2]]; });
+    const nn = V.cross(V.sub(b, a), V.sub(c, a)), g = V.mul(V.add(V.add(a, b), c), 1 / 3), ax = Math.atan2(g[2] - cz, g[0]);
+    const ctr = [Math.cos(ax) * 0.13, 1.498, cz + Math.sin(ax) * 0.13];
+    dot += Math.sign(V.dot(nn, V.sub(g, ctr)));
+  }
+  if (dot < 0) { for (let t = 0; t < roll.idx.length; t += 3) { const q = roll.idx[t + 1]; roll.idx[t + 1] = roll.idx[t + 2]; roll.idx[t + 2] = q; } recomputeNormals(roll); }
 }
 
-/** Pan III's pieces on Pan I's base (exported for the offline checks). */
-export const addPieces = async (base) => {
-      const { trim, J, bodyPart } = base;
-      const surf = new Field(base.parts.filter((q) => q.slot === 'smock' || q.slot === 'sling' || q.slot === 'harness' || q.slot === 'sleeves' || q.slot === 'armband'), 0.04);
-      const scutes = emptyPart('scutes', { trim: true });
-      const rc = trim.rect('celadon');
-      // FIX ROUND 1 (judges: "at 20 m Pan III has Pan I's silhouette, separated only by a whiter hem and two jade
-      // dots"): the scutes are a SHOULDER now. Three tiles a side, each larger and standing further off than the one
-      // inside it: the two inner ones rigid on the clavicle (bible: pauldrons sit on the clavicle), the outer one a
-      // flared lame that stands 3 cm off the deltoid, past the shoulder line. Like a real pauldron's lames they are
-      // articulated: each takes a share of its upper arm (12 / 30 / 50 %, the same for every vertex of a tile, so each
-      // stays a rigid plate), so a raised bow or draw arm lifts them instead of rising 2-4 cm through them
-      for (const side of [1, -1]) {
-        const jc = J(side > 0 ? 'clavicle_l' : 'clavicle_r'), ju = J(side > 0 ? 'upperarm_l' : 'upperarm_r');
-        // (W1 exit, judges: "weighted to the upper arm, against bible §4.1/§4.2: a constant two-bone blend is not rigid
-        // when the bones turn apart"): every tile is RIGID on its clavicle again. The clearance a raised arm needs comes
-        // from the shape: each lame stands further off the deltoid the further out it lies (2.0 / 3.2 / 4.6 cm at its
-        // outer edge), so the shrug of a full draw rises under them, not through them, and the mantle is broad enough to
-        // change her shoulder line in black fill
-        const TILES = [
-          { x0: 0.088, x1: 0.158, r0: 0.07, r1: 0.084, arc: 1.3, drop: 0.004, m0: 0.012, m1: 0.016, arm: 0 },
-          { x0: 0.132, x1: 0.2, r0: 0.074, r1: 0.09, arc: 1.22, drop: 0.012, m0: 0.016, m1: 0.026, arm: 0 },
-          { x0: 0.172, x1: 0.236, r0: 0.08, r1: 0.096, arc: 1.12, drop: 0.026, m0: 0.022, m1: 0.04, arm: 0 },
-        ];
-        TILES.forEach((T, i) => {
-          const COLS = 6;
-          const inner = [], outer = [];
-          for (let c = 0; c <= COLS; c++) {
-            const u = 2 * c / COLS - 1, round = 1 - 0.45 * u ** 4;
-            // around the shoulder's top, front to back; the front reach is two thirds of the back's (fix round 1: the
-            // lance's thrust brings the deltoid's front up through a plate's front edge)
-            const a = T.arc * u * (u > 0 ? 0.66 : i === 2 ? 0.7 : 1);   // (the outer lame's back reach too: the heavy swung it into the stowed bow)
-            const yy = 1.464 - i * 0.005, zc = -0.03;
-            inner.push([side * T.x0, yy - T.r0 * (1 - Math.cos(a)), zc + T.r0 * Math.sin(a)]);
-            const r = T.r1 * (0.92 + 0.08 * round);
-            outer.push([side * (T.x0 + (T.x1 - T.x0) * round), yy - r * (1 - Math.cos(a)) - T.drop * round, zc + r * Math.sin(a)]);
-          }
-          // each tile takes ONE share of the upper arm, all of it alike, so it stays a rigid plate (no stretch)
-          const skin = T.arm > 0 ? () => ({ j: [jc, ju, 0, 0], w: [1 - T.arm, T.arm, 0, 0] }) : rigid(jc);
-          drapeInto(scutes, surf, inner, outer, {
-            rows: 2, margin: T.m0, marginAt: (t) => mix(T.m0, T.m1, t),
-            uvOf: (t, c) => [rc[0] + rc[2] * c, rc[1] + rc[3] * t],
-            skinOf: skin,
-          });
-        });
+/* ------------------------------------------------------------------ the scutes */
+
+function scutesInto(scutes, J, trim) {
+  const rc = trim.rect('celadon');
+  for (const side of [1, -1]) {
+    const jc = J(side > 0 ? 'clavicle_l' : 'clavicle_r');
+    SCUTES.forEach((T, i) => {
+      // a tile is a smooth curved plate of its own (it is glazed ware, never draped cloth): arcs round the shoulder's top,
+      // front to back, from its inner edge out and down to its lower one, bellied by `belly`; its corners rounded
+      const COLS = 10, ROWS = 5, base = scutes.pos.length / 3;
+      for (let r = 0; r <= ROWS; r++) for (let c = 0; c <= COLS; c++) {
+        const t = r / ROWS, u = 2 * c / COLS - 1, round = 1 - 0.34 * Math.abs(u) ** 3.2;
+        // (the front reach is two thirds of the back's: a lance thrust brings the deltoid's front up there; the outer
+        //  tile's back reach short too: the heavy's swing clears the stowed bow)
+        const ang = T.arc * u * (u > 0 ? 0.66 : i === 2 ? 0.74 : 0.95);
+        const tt = t * round, rad = mix(T.r0, T.r1, tt);
+        const x = side * (mix(T.x0, T.x1, tt) + 0.0);
+        const y = T.y - rad * (1 - Math.cos(ang)) - T.drop * tt ** 1.6 + 0.008 * Math.sin(Math.PI * t);
+        scutes.pos.push(x, y, T.z + rad * Math.sin(ang)); scutes.nrm.push(0, 1, 0);
+        scutes.uv.push(rc[0] + rc[2] * (c / COLS), rc[1] + rc[3] * t);
+        scutes.jnt.push(jc, 0, 0, 0); scutes.wgt.push(1, 0, 0, 0);
       }
-      scutes.pieceBit = 1;          // the gates' "shoulder piece" bit; never hidden
-      // shin guards: crusted plates over the esparto. Fix round 1: they change the leg's outline (they read in black
-      // fill): wider round the shin, standing 2.5 cm off it, their top flared out under the knee like a greave's
-      const guards = emptyPart('guards', { trim: true });
-      const bootF = new Field(base.parts.filter((q) => q.slot === 'boots' || q.slot === 'straps'), 0.03);
-      const rg = trim.rect('crust');
-      const rl = trim.rect('linen');
-      for (const side of [1, -1]) {
-        const cx = side * 0.111, cz = -0.06;
-        const COLS = 7;
-        const inner = [], outer = [];
-        for (let c = 0; c <= COLS; c++) {
-          const a = Math.PI / 2 - 1.2 + 2.4 * (c / COLS);
-          // (W1 exit: up to the knee, the board's "bronze knee and shin plates": the plate's top flares over the kneecap)
-          inner.push([cx + Math.cos(a) * 0.092, 0.488, cz + Math.sin(a) * 0.112]);
-          outer.push([cx + Math.cos(a) * 0.064, 0.17, cz + Math.sin(a) * 0.09]);
-        }
-        drapeInto(guards, bootF, inner, outer, {
-          rows: 3, margin: 0.022, marginAt: (t) => mix(0.036, 0.019, t),
-          uvOf: (t, c) => [rg[0] + rg[2] * c, rg[1] + rg[3] * t],
-          skinOf: rigid(J(side > 0 ? 'calf_l' : 'calf_r')),
-        });
+      const cc = COLS + 1;
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+        const a = base + r * cc + c, b = a + 1, d = a + cc, e = d + 1;
+        if (side > 0) scutes.idx.push(a, b, d, b, e, d); else scutes.idx.push(a, d, b, b, d, e);
       }
-      // FIX ROUND 1, the third added piece (bible §4.1: <= 3): a brine-stiffened hem band. Salt-crusted linen lapped
-      // over the skirt's hem and hanging 13 cm below it, so at 20 m Pan III's skirt reaches the knee where Pan I's stops
-      // above it: a silhouette, not only a paler hem. Four panels on the skirt's own slits, ridden like the hem it laps
-      // (the thigh's share of the skirt's last row), on the sheet's crust cell
-      const skirtF = new Field(base.parts.filter((q) => q.slot === 'skirt'), 0.04);
-      const slits = [-Math.PI / 2, 0.02, Math.PI / 2, Math.PI - 0.02];
-      const hems = skirtPanels((slot) => emptyPart(slot, { trim: true }), skirtF, base.joints, {
-        // (W1 exit, judges: "the hem band reads as fleece or fur trim", "flares as a stiff white plank off the left thigh"):
-        // it is linen stiffened by brine, hanging as cloth: soft folds of its own, four rows, the skirt's thigh share easing
-        // in down its length as the hem it laps does, on the sheet's linen cell (the crust is the `_SALT` the shader grows)
-        slot: 'crusthem', yTop: 0.79, yHem: 0.622, off: 0.006, flare: 0.03, slits, rows: 3, colsPer: 12, ripA: 0.0075, seed: 21,
-        floorY: 0.762, overlap: 0.05, weightY: (y) => 0.86 + 0.06 * Math.min(1, Math.max(0, (0.76 - y) / 0.14)), lip: 0.003,
-        hem: (th, y0) => y0 + 0.014 * Math.pow(Math.abs(Math.sin(th)), 3) + 0.006 * Math.cos(5 * th + 0.4),
-      });
-      for (const h of hems) {
-        // the panels' metric uv onto the linen cell (mirrored along the hem, down the band)
-        for (let i = 0; i < h.uv.length; i += 2) {
-          const f = h.uv[i] / 0.12, tri = Math.abs((f % 2) - 1);
-          h.uv[i] = rl[0] + rl[2] * tri; h.uv[i + 1] = rl[1] + rl[3] * Math.min(1, Math.max(0, h.uv[i + 1] / 0.19));
-        }
+    });
+  }
+  recomputeNormals(scutes);
+  // up and out, whatever the winding came to
+  for (let t = 0; t < scutes.idx.length; t += 3) {
+    const P = [0, 1, 2].map((q) => { const i = scutes.idx[t + q] * 3; return [scutes.pos[i], scutes.pos[i + 1], scutes.pos[i + 2]]; });
+    const n = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])), g = V.mul(V.add(V.add(P[0], P[1]), P[2]), 1 / 3);
+    if (V.dot(n, V.sub(g, [Math.sign(g[0]) * 0.13, 1.36, -0.03])) < 0) { const q = scutes.idx[t + 1]; scutes.idx[t + 1] = scutes.idx[t + 2]; scutes.idx[t + 2] = q; }
+  }
+  recomputeNormals(scutes);
+}
+
+/* ------------------------------------------------------------------ the satchel */
+
+function satchelInto(bag, flap, metal, strap, surf, legF, allF, J, trim) {
+  const jB = J('pelvis'), jP = J('thigh_l'), S = SATCHEL;   // (jP: the bag's own joint)
+  const leather = trim.rect('pouch'), strapR = trim.rect('strapB'), bronze = trim.rect('bronze'), brass = trim.rect('brass'), lin = trim.rect('linen');
+  const Z = V.norm(S.out), Yw = [0, 1, 0];
+  const X = V.norm(V.cross(Yw, Z)), Y = V.norm(V.cross(Z, X));
+  const at = (a, b, c) => V.add(S.c, V.add(V.add(V.mul(X, a), V.mul(Y, b)), V.mul(Z, c)));
+  // the body: a box with a soft belly (front and back sheets and a gusset round them)
+  const rim = [], RN = 20;
+  for (let k = 0; k < RN; k++) {
+    const a = (k / RN) * TAU, u = Math.cos(a), v = Math.sin(a), m = Math.max(Math.abs(u), Math.abs(v)) ** 0.72;
+    rim.push([(u / m) * S.hw * 0.98, (v / m) * S.hh * 0.98]);
+  }
+  for (const [sgn, belly] of [[1, 0.012], [-1, 0.0]]) {
+    const b0 = bag.pos.length / 3;
+    const n0 = V.mul(Z, sgn);
+    bag.pos.push(...at(0, 0, sgn * S.d / 2 + sgn * belly)); bag.nrm.push(...n0); bag.uv.push(leather[0] + leather[2] / 2, leather[1] + leather[3] / 2); bag.jnt.push(jP, 0, 0, 0); bag.wgt.push(1, 0, 0, 0);
+    for (const f of [0.55, 1]) for (let k = 0; k < RN; k++) {
+      const [u, v] = rim[k];
+      bag.pos.push(...at(u * f, v * f, sgn * (S.d / 2 + belly * (1 - f * f)))); bag.nrm.push(...n0);
+      bag.uv.push(leather[0] + leather[2] * (0.5 + 0.48 * u * f / S.hw), leather[1] + leather[3] * (0.5 - 0.48 * v * f / S.hh));
+      bag.jnt.push(jP, 0, 0, 0); bag.wgt.push(1, 0, 0, 0);
+    }
+    for (let k = 0; k < RN; k++) {
+      const k2 = (k + 1) % RN, A = b0 + 1 + k, B = b0 + 1 + k2, C = b0 + 1 + RN + k, D = b0 + 1 + RN + k2;
+      const tri = [[b0, A, B], [A, C, B], [B, C, D]];
+      for (const [a, b, c] of tri) bag.idx.push(...(sgn > 0 ? [a, b, c] : [a, c, b]));
+    }
+  }
+  {
+    const b0 = bag.pos.length / 3;
+    for (let k = 0; k <= RN; k++) for (const s of [1, -1]) {
+      const [u, v] = rim[k % RN];
+      bag.pos.push(...at(u * 1.015, v * 1.015, s * S.d / 2)); bag.nrm.push(...V.norm(V.add(V.mul(X, u), V.mul(Y, v))));
+      bag.uv.push(leather[0] + leather[2] * Math.abs(((k / RN) * 4) % 2 - 1), leather[1] + leather[3] * (s > 0 ? 0.1 : 0.4));
+      bag.jnt.push(jP, 0, 0, 0); bag.wgt.push(1, 0, 0, 0);
+    }
+    for (let k = 0; k < RN; k++) { const a = b0 + k * 2, b = a + 1, c = a + 2, d = a + 3; bag.idx.push(a, b, c, b, d, c); }
+  }
+  // the gusset's winding: out from the bag's middle
+  for (let t = 0; t < bag.idx.length; t += 3) {
+    const P = [0, 1, 2].map((q) => { const i = bag.idx[t + q] * 3; return [bag.pos[i], bag.pos[i + 1], bag.pos[i + 2]]; });
+    const n = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])), g = V.mul(V.add(V.add(P[0], P[1]), P[2]), 1 / 3);
+    if (V.dot(n, V.sub(g, S.c)) < 0) { const q = bag.idx[t + 1]; bag.idx[t + 1] = bag.idx[t + 2]; bag.idx[t + 2] = q; }
+  }
+  recomputeNormals(bag);
+  // the rolled sheet under the flap (the survey: pale linen, its two ends showing)
+  tubeInto(flap, [at(-S.hw * 1.12, S.hh * 0.8, 0.004), at(S.hw * 1.12, S.hh * 0.8, 0.004)], 0.017, { sides: 8, rect: lin, joint: jP });
+  // the flap: over the top and two thirds down the front, its corners rounded
+  const fZ = V.norm(V.add(Z, V.mul(Y, 0.1)));
+  softSheet(flap, at(0, S.hh * 0.3, S.d / 2 + 0.02), [X, V.norm(V.cross(fZ, X)), fZ], { hw: S.hw * 1.05, hh: S.hh * 0.68, belly: 0.008, nu: 6, nv: 5, rect: leather, joint: jP, round: 0.2, bottomRound: 0.75 });
+  softSheet(flap, at(0, S.hh * 0.98, 0.002), [X, Z, Y], { hw: S.hw * 1.03, hh: S.d * 0.62, belly: 0.005, nu: 5, nv: 2, rect: leather, joint: jP, round: 0.2 });
+  recomputeNormals(flap);
+  // two keeper straps with bronze plates, and a brass toggle on each
+  for (const s of [-1, 1]) {
+    boxInto(strap, at(s * S.hw * 0.52, -S.hh * 0.16, S.d / 2 + 0.0185), [0.0085, S.hh * 0.5, 0.004], [X, Y, Z], strapR, jP);
+    boxInto(metal, at(s * S.hw * 0.52, -S.hh * 0.42, S.d / 2 + 0.024), [0.0115, 0.014, 0.0022], [X, Y, Z], [bronze[0], bronze[1] + bronze[3] * 0.55, bronze[2], bronze[3] * 0.4], jP);
+    tubeInto(metal, [at(s * S.hw * 0.52 - 0.011, -S.hh * 0.42, S.d / 2 + 0.028), at(s * S.hw * 0.52 + 0.011, -S.hh * 0.42, S.d / 2 + 0.028)], 0.003, { sides: 6, rect: brass, joint: jP });
+  }
+  // the strap: over her RIGHT shoulder, front and back, down to the belt on her left
+  const front = [[-0.118, 1.478, -0.02], [-0.118, 1.42, 0.05], [-0.108, 1.33, 0.11], [-0.04, 1.215, 0.14], [0.05, 1.115, 0.13], [0.15, 1.075, 0.07], [0.19, 1.06, 0.0]];
+  const back = [[-0.118, 1.478, -0.02], [-0.112, 1.43, -0.1], [-0.08, 1.335, -0.13], [0.0, 1.215, -0.125], [0.1, 1.12, -0.125], [0.165, 1.075, -0.1], [0.19, 1.06, -0.04]];
+  const skinS = (q) => {
+    const k = sstep(1.1, 1.02, q[1]);
+    const sk = surf.skin(q[0], q[1], q[2], 4);
+    if (k <= 0) return sk;
+    if (k >= 1) return { j: [jB, 0, 0, 0], w: [1, 0, 0, 0] };
+    const acc = new Map(sk.j.map((j, m) => [j, sk.w[m] * (1 - k)]));
+    acc.set(jB, (acc.get(jB) || 0) + k);
+    const top = [...acc.entries()].filter((e) => e[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((u, e) => u + e[1], 0);
+    const j = [0, 0, 0, 0], w = [0, 0, 0, 0]; top.forEach((e, m) => { j[m] = e[0]; w[m] = e[1] / sum; });
+    return { j, w };
+  };
+  for (const ctl of [front, back]) strapAlong(strap, surf, surf, ctl, { width: 0.03, margin: 0.012, segs: 30, cols: 2, rect: strapR, tile: 0.2, rigid: skinS });
+  // the hanger from the belt down her thigh to the bag, and two straps round the leg that hold it
+  strapAlong(strap, legF, legF, [[0.19, 1.05, -0.04], [0.215, 0.96, -0.075], [0.222, 0.86, -0.085], [0.222, 0.76, -0.09], at(0, S.hh * 0.7, -S.d * 0.4)], { width: 0.026, margin: 0.008, segs: 22, cols: 2, rect: strapR, tile: 0.2 });
+  for (const y of [0.712, 0.626]) limbStrap(strap, legF, legF, { cx: 0.111, cz: -0.05, y, h: 0.02, off: 0.005, cols: 22, rect: strapR, keep: (q) => q.x > 0.005 });
+  recomputeNormals(strap);
+  faceOut(strap, allF);
+  return { X, Y, Z };
+}
+
+/* ------------------------------------------------------------------ the tabard */
+
+/**
+ * The front tabard: a straight hanging sheet a hand's breadth wide each side of her centre, over the two front panels. Its
+ * skin is the panels' own chains (chainSkin: each height on the chain's joints at that height), her left half on dyn_panelL
+ * and her right on dyn_panelR, blended over the middle 10 cm; under the short right chain's end the right half rides its
+ * last joint. Two sheets: the violet (belt to `yPale`), the pale linen (to the hem); the other faces 2.4 mm behind.
+ */
+function tabardInto(violet, pale, surf, doc, J, trim) {
+  const T = TABARD, jP = J('pelvis');
+  const jn = new Map(doc.getRoot().listSkins()[0].listJoints().map((j, i) => [j.getName(), i]));
+  const chain = (k) => { const c = CHAINS[k]; return { joints: c.names.slice(0, -1).map((n) => { const i = jn.get(n); if (i == null) throw new Error(`[pan-3] no joint ${n}`); return i; }), ys: c.points.map((p) => p[1]) }; };
+  const L = chain('panelL'), R = chain('panelR');
+  const sash = trim.rect('sash'), lin = trim.rect('linen');
+  // the surface under it: the largest radius over its width at each height (a straight board of cloth, never in between legs)
+  const rAt = [];
+  for (let r = 0; r <= T.rows; r++) {
+    const y = mix(T.yTop, T.yHem, r / T.rows);
+    let m = 0;
+    for (let c = 0; c <= 6; c++) { const x = mix(-T.halfTop, T.halfTop, c / 6), q = surf.nearest(x, y, 0.13, 6).filter((n) => Math.abs(n.p.y - y) < 0.05 && n.p.z > 0); for (const n of q) m = Math.max(m, n.p.z); }
+    rAt.push(m || 0.12);
+  }
+  for (let r = 1; r <= T.rows; r++) rAt[r] = Math.max(rAt[r], rAt[r - 1] - 0.004);
+  const pt = (r, c) => {
+    const t = r / T.rows, u = (c / T.cols) * 2 - 1;
+    const w = mix(T.halfTop, T.halfHem, t), y = mix(T.yTop, T.yHem, t) - (r === T.rows ? 0.012 * (1 - Math.abs(u)) - 0.004 * Math.cos(u * 9) : 0);
+    const z = rAt[r] + T.off + 0.006 * Math.cos(u * Math.PI * 1.5) * sstep(0.05, 0.6, t) - 0.028 * u * u * (0.35 + 0.65 * sstep(0.6, 0, t));
+    return [u * w, y, z];
+  };
+  const rowPale = Math.round((T.yTop - T.yPale) / (T.yTop - T.yHem) * T.rows);
+  const skinAt = (p) => {
+    const s = sstep(-0.05, 0.05, p[0]);
+    const acc = new Map();
+    for (const [c, k] of [[L, s], [R, 1 - s]]) {
+      if (k <= 0) continue;
+      const [j, w] = chainSkin(c, Math.max(p[1], c.ys[c.ys.length - 1] + 0.002), jP);
+      for (let m = 0; m < 4; m++) if (w[m] > 0) acc.set(j[m], (acc.get(j[m]) || 0) + w[m] * k);
+    }
+    const top = [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((u, e) => u + e[1], 0);
+    const j = [0, 0, 0, 0], w = [0, 0, 0, 0]; top.forEach((e, m) => { j[m] = e[0]; w[m] = e[1] / sum; });
+    return { j, w };
+  };
+  for (const [part, r0, r1] of [[violet, 0, rowPale], [pale, rowPale, T.rows]]) {
+    const base = part.pos.length / 3;
+    for (let r = r0; r <= r1; r++) for (let c = 0; c <= T.cols; c++) {
+      const p = pt(r, c), u = c / T.cols, t = (r - r0) / (r1 - r0);
+      part.pos.push(...p); part.nrm.push(0, 0, 1);
+      // the violet: the sash cell run down the tabard (u down it, v across, its two brass tick lines along the edges)
+      if (part === violet) { const f = Math.abs(((t * 2.2) % 2) - 1); part.uv.push(sash[0] + sash[2] * f, sash[1] + sash[3] * u); }
+      else part.uv.push(lin[0] + lin[2] * Math.abs(((u * 1.4) % 2) - 1), lin[1] + lin[3] * t);
+      const sk = skinAt(p); part.jnt.push(...sk.j); part.wgt.push(...sk.w);
+    }
+    const cc = T.cols + 1;
+    for (let r = 0; r < r1 - r0; r++) for (let c = 0; c < T.cols; c++) {
+      const a = base + r * cc + c, b = a + 1, d = a + cc, e = d + 1;
+      part.idx.push(a, d, b, b, d, e);
+    }
+    recomputeNormals(part);
+  }
+}
+
+/* ------------------------------------------------------------------ the greaves */
+
+function greavesInto(guards, bands, boots, J, trim) {
+  const leather = trim.rect('pouch'), br = trim.rect('bronze'), rb = [br[0], br[1] + br[3] * 0.1, br[2], br[3] * 0.8];
+  for (const side of [1, -1]) {
+    const cx = side * 0.111, cz = -0.05, jc = J(side > 0 ? 'calf_l' : 'calf_r');
+    const COLS = 12, ROWS = 9, half = 1.12, y0 = 0.5, y1 = 0.155;
+    const keep = (q) => Math.sign(q.x) === side;
+    // the leg's own radius under the plate (boots, straps and knee pad), the largest over a band each way, then smoothed:
+    // a stiff plate bridges what it lies on
+    const RR = [];
+    for (let r = 0; r <= ROWS; r++) {
+      const row = [], y = mix(y0, y1, r / ROWS);
+      for (let c = 0; c <= COLS; c++) row.push(Math.min(0.092, boots.radial(Math.min(y, 0.45), Math.PI / 2 - half + 2 * half * (c / COLS), cx, cz, 0.03, 0.3, keep) || 0.07));
+      RR.push(row);
+    }
+    for (let p = 0; p < 4; p++) {
+      const o = RR.map((row) => row.slice());
+      for (let r = 0; r <= ROWS; r++) for (let c = 0; c <= COLS; c++) {
+        const at = (i, j) => o[Math.min(ROWS, Math.max(0, i))][Math.min(COLS, Math.max(0, j))];
+        RR[r][c] = Math.max(o[r][c], 0) * 0.4 + 0.15 * (at(r - 1, c) + at(r + 1, c) + at(r, c - 1) + at(r, c + 1));
       }
-      void V;
-      return [scutes, guards, ...hems];
-};
+    }
+    const rAt = (t, u) => {
+      const a = t * ROWS, b = u * COLS, i = Math.min(ROWS - 1, Math.floor(a)), j = Math.min(COLS - 1, Math.floor(b)), f = a - i, g = b - j;
+      return mix(mix(RR[i][j], RR[i][j + 1], g), mix(RR[i + 1][j], RR[i + 1][j + 1], g), f);
+    };
+    const off = (t) => mix(0.026, 0.011, sstep(0, 0.34, t)) + 0.005 * sstep(0.85, 1, t);
+    const sheet = (part, rect, ts, hw, lift) => {
+      const base = part.pos.length / 3;
+      for (let r = 0; r < ts.length; r++) for (let c = 0; c <= COLS; c++) {
+        const u = c / COLS, k = 2 * u - 1, th = Math.PI / 2 - k * hw * -1;
+        // the plate's two ends: the top rises to a point over the kneecap, the foot comes to one over the instep
+        const t = ts[r], edge = part === guards ? (r === 0 ? 0.022 * (1 - k * k) - 0.02 * k * k : r === ts.length - 1 ? -0.02 * (1 - k * k) + 0.012 * k * k : 0) : 0;
+        const rr = rAt(t, Math.min(1, Math.max(0, 0.5 + k * hw / (2 * half)))) + off(t) + lift(r, ts.length) - 0.006 * Math.abs(k) ** 4;
+        part.pos.push(cx + Math.cos(th) * rr, mix(y0, y1, t) + edge, cz + Math.sin(th) * rr); part.nrm.push(Math.cos(th), 0, Math.sin(th));
+        part.uv.push(rect[0] + rect[2] * u, rect[1] + rect[3] * (r / (ts.length - 1)));
+        part.jnt.push(jc, 0, 0, 0); part.wgt.push(1, 0, 0, 0);
+      }
+      const cc = COLS + 1;
+      for (let r = 0; r < ts.length - 1; r++) for (let c = 0; c < COLS; c++) {
+        const a = base + r * cc + c, b = a + 1, d = a + cc, e = d + 1;
+        part.idx.push(a, b, d, b, e, d);
+      }
+    };
+    sheet(guards, leather, Array.from({ length: ROWS + 1 }, (_, r) => r / ROWS), half, () => 0);
+    // three bronze bands round the plate, 2 cm tall, proud of it, their edges turned in
+    for (const t0 of [0.1, 0.48, 0.82]) {
+      const h = 0.032;
+      sheet(bands, rb, [t0 - h, t0 - h * 0.8, t0, t0 + h * 0.8, t0 + h], half * 1.02, (r, n) => (r === 0 || r === n - 1 ? 0.0005 : 0.0052));
+    }
+  }
+  for (const part of [guards, bands]) {
+    recomputeNormals(part);
+    for (let t = 0; t < part.idx.length; t += 3) {
+      const P = [0, 1, 2].map((q) => { const i = part.idx[t + q] * 3; return [part.pos[i], part.pos[i + 1], part.pos[i + 2]]; });
+      const n = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])), g = V.mul(V.add(V.add(P[0], P[1]), P[2]), 1 / 3);
+      const sx = part.jnt[part.idx[t] * 4] === J('calf_l') ? 1 : -1;
+      if (V.dot(n, V.sub(g, [sx * 0.111, g[1], -0.05])) < 0) { const q = part.idx[t + 1]; part.idx[t + 1] = part.idx[t + 2]; part.idx[t + 2] = q; }
+    }
+    recomputeNormals(part);
+  }
+}
+
+/* ------------------------------------------------------------------ the build */
+
+export async function reckonerParts() {
+  const base = await panBase();
+  const { trim, J, doc } = base;
+  const layout = await panLayout(base.sheetParts, trim, base.W, base.H);
+  romFit(base.parts, base, PAN_FIT);
+  const under = base.parts;
+  const slot = (s) => under.filter((p) => p.slot === s);
+  const mk = (s) => emptyPart(s, { trim: true });
+  const jerkin = vestInto(mk('jerkin'), slot('smock')[0], trim, { off: 0.0036, cell: 'pouch' });
+  const jerkinRim = mk('jerkinrim');
+  rimTubes(jerkinRim, jerkin, { r: 0.0016, sides: 3, rect: trim.rect('bind'), tile: 0.1 });
+  const torso = [...slot('smock'), ...slot('binds'), ...slot('underyoke'), ...slot('harness'), jerkin, base.fitBody];
+  const cowl = mk('cowl'), roll = mk('hood'), cowlRim = mk('cowlrim');
+  cowlInto(cowl, roll, new Field([...torso, ...slot('scarf')], 0.03), J, trim);
+  rimTubes(cowlRim, cowl, { r: 0.0028, sides: 4, rect: trim.rect('bind'), tile: 0.1, skip: (p) => p[1] > 1.485 });
+  const scutes = mk('scutes'), scuteRim = mk('scuterim');
+  scutesInto(scutes, J, trim);
+  rimTubes(scuteRim, scutes, { r: 0.0024, sides: 4, rect: trim.rect('bronze'), tile: 0.1 });
+  const scuteBack = mk('scuteback');
+  backFaces(scuteBack, scutes, { inset: 0.003 });
+  const bag = mk('satchel'), flap = mk('satflap'), bagMetal = mk('satmetal'), strap = mk('satstrap');
+  const torsoF = [...slot('smock'), ...slot('binds'), ...slot('harness'), ...slot('girdle'), jerkin];
+  satchelInto(bag, flap, bagMetal, strap, new Field(torsoF, 0.04), new Field([...slot('trousers'), ...slot('girdle'), ...slot('belt2')], 0.03), new Field([...torsoF, ...slot('trousers')], 0.04), J, trim);
+  const tabard = mk('tabard'), pale = mk('tabpale');
+  tabardInto(tabard, pale, new Field([...slot('panel'), ...slot('peplum'), ...slot('girdle'), ...slot('belt2'), ...slot('buckle'), ...slot('sashband'), ...slot('trousers')], 0.04), doc, J, trim);
+  const tabBack = mk('tabback');
+  backFaces(tabBack, tabard, { inset: 0.0024 }); backFaces(tabBack, pale, { inset: 0.0024 });
+  const tabRim = mk('tabrim');
+  rimTubes(tabRim, tabard, { r: 0.0024, sides: 4, rect: trim.rect('bind'), tile: 0.1, skip: (p) => p[1] > 1.07 || p[1] < TABARD.yPale + 0.004 });
+  rimTubes(tabRim, pale, { r: 0.0024, sides: 4, rect: trim.rect('bind'), tile: 0.1, skip: (p) => p[1] > TABARD.yPale - 0.004 });
+  const greaves = mk('greaves'), bands = mk('bands'), greaveRim = mk('greaverim');
+  greavesInto(greaves, bands, new Field([...slot('boots'), ...slot('straps'), ...slot('knee')], 0.03), J, trim);
+  // (the rims leg by leg: one sheet of both legs would join the two runs across the gap)
+  for (const side of [1, -1]) {
+    const one = { ...emptyPart('g', { trim: true }), pos: greaves.pos, nrm: greaves.nrm, uv: greaves.uv, jnt: greaves.jnt, wgt: greaves.wgt, idx: [] };
+    const jc = J(side > 0 ? 'calf_l' : 'calf_r');
+    for (let t = 0; t < greaves.idx.length; t += 3) if (greaves.jnt[greaves.idx[t] * 4] === jc) one.idx.push(greaves.idx[t], greaves.idx[t + 1], greaves.idx[t + 2]);
+    rimTubes(greaveRim, one, { r: 0.0022, sides: 4, rect: trim.rect('strapB'), tile: 0.1 });
+  }
+  const greaveBack = mk('greaveback');
+  backFaces(greaveBack, greaves, { inset: 0.003 });
+  const added = [jerkin, jerkinRim, cowl, roll, cowlRim, scutes, scuteBack, scuteRim, bag, flap, bagMetal, strap, tabard, pale, tabBack, tabRim, greaves, greaveBack, bands, greaveRim];
+  return { base, under, added, layout };
+}
+
+export async function build({ out = ROOT } = {}) {
+  const { base, under, added, layout } = await reckonerParts();
+  const nAdded = added.reduce((n, p) => n + p.pos.length / 3, 0);
+  const ao = bakeVertexAO([...added, ...under], { body: base.bodyPart }).slice(0, nAdded);
+  // (pieces: the same material program as rung 2's, so wearing it compiles nothing new; no piece of it is ever hidden)
+  outfitDoc(base.doc, added, { name: 'Outfit_pan_3', matName: 'MI_pan-3', tex: null, pieces: true, extra: { _AO: ['SCALAR', ao] } });
+  for (const m of base.doc.getRoot().listMeshes()) for (const pr of m.listPrimitives()) pr.getAttribute('_AO')?.setNormalized(true);
+  const r = await writeOutfit(base.doc, path.join(out, OUTPUTS[0]), {
+    lean: true, recipe: RECIPE, sources: ['mco-fantasy-standard', 'ubc-standard', 'brea-generated'], licence: 'CC0-1.0',
+    r5Outfit: {
+      set: 'pan', variant: 'pan-3', name: 'Pan Whites III — Brine-Cured', rung: 3, tier: 'reckoner',
+      over: 'heroOutfitPan1', sharedAtlas: 'heroOutfitPan1',
+      density: +layout.D.toFixed(1), detailRep: +((base.W / layout.D) / 0.026).toFixed(1),
+      pieces: ['jerkin', 'cowl', 'scutes', 'satchel', 'tabard', 'greaves'], hasPieces: true, hasSalt: false, hasAo: true, cut: 'starter',
+    },
+  });
+  const per = {};
+  for (const p of added) per[p.slot] = (per[p.slot] || 0) + p.idx.length / 3;
+  return { ...r, perSlot: per };
+}
