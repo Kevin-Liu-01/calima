@@ -28,6 +28,9 @@
  *                        back home the Pans return; the calima (environment.setWeather) thins the trade wind under half
  *                        and drops a 100 m one-shot under 0.4; every first-hour event (the Windwall, the gaff, the pots,
  *                        the Screed, the re-survey, the trample's wind-up) plays its cue through the game's own bus.
+ *   A-audio-hour2-live   Milestone 3: in the Pans only the Pans' pack is fetched; every hour-two cue decodes and plays;
+ *                        the kite's sail follows the air; set down at a wellhead, the Malpais' pack lands, its theme takes
+ *                        over on a bar, the wellheads hiss, a volley and a quench play; back home the Pans theme returns.
  */
 const ARM = `
   const _arm = async () => {
@@ -366,6 +369,88 @@ export const GATES = [
       };
       const failed = Object.keys(checks).filter(k => !checks[k]);
       return { pass: failed.length === 0, detail: { failed, checks, late, bank: { rows, decoded, worstMs: +worstMs.toFixed(1) }, atHome0, atNine, atHome1, crossings, calima, played, silent } };
+    })()`,
+  },
+  {
+    id: 'A-audio-hour2-live', kind: 'action', lane: 'audio',
+    title: "Milestone 3 live: hour two's sounds come by region; every voice plays through the game's bus; the biome theme follows her; the kite and the Yards sound",
+    settle: 400, timeout: 150000,
+    assert: `(async () => {
+      ${ARM}
+      const a = await _arm();
+      if (!a.ac) return { pass: null, detail: 'SKIP: no AudioContext' };
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const until = async (f, ms) => { const t = performance.now(); while (!f() && performance.now() - t < ms) await sleep(60); return f(); };
+      await until(() => a.bankLate, 6000);
+      if (a.bankLate) { try { await a.bankLate; } catch (e) {} }
+      const { M3_CUES } = await import('/src/audio/m3/cues.js');
+      const MAN = (await import('/src/audio/manifest.js')).MANIFEST;
+      const { WELLHEADS } = await import('/src/world/sites/kilnyards-layout.js');
+      const { regionById } = await import('/src/core/regions.js');
+      const m3 = new Map(M3_CUES.map(c => [c.set, c]));
+      const atBoot = MAN.filter(r => m3.has(r.set) && r.load !== 'late');
+      const tells = atBoot.filter(r => a.bank.get(r.id)).length;
+      const pack = (id) => a.bank.packs.get(id);
+      await until(() => pack('pans').state === 'done', 8000);
+      const P = __CTX__.player, E = __CTX__.events, home = { x: P.position.x, y: P.position.y, z: P.position.z };
+      const first = { packs: JSON.parse(JSON.stringify(a.bank.packAudit())), theme: a.music && a.music.theme };
+      const go = async (x, z, ms) => { P.position.x = x; P.position.z = z; if (P._snapToGround) P._snapToGround(); await sleep(ms); };
+      const out = { played: {}, silent: [], worstMs: 0, rows: 0, decoded: 0 };
+      let yards = null, back = null, kite = null, volley = null;
+      const heard = async (region) => {
+        for (const c of M3_CUES) {
+          if (c.music || (c.tell ? region !== 'pans' : c.region !== region)) continue;
+          const n0 = a.cueCounts()[c.set] || 0;
+          a.playAt(c.set, { x: P.position.x + 6, y: P.position.y + 1, z: P.position.z }, { category: c.bus === 'brea' ? 'brea' : c.bus, volume: 0.2, priority: 9 });
+          await sleep(35);
+          if (!((a.cueCounts()[c.set] || 0) > n0)) out.silent.push(c.set);
+        }
+        for (const r of MAN) if (m3.has(r.set) && (r.region === region || (!r.region && region === 'pans'))) { out.rows++; const b = a.bank.get(r.id); if (b) { out.decoded++; out.worstMs = Math.max(out.worstMs, Math.abs(b.duration - r.dur) * 1000); } }
+      };
+      try {
+        await heard('pans');
+        // the kite: the sail's loop follows the air over her (the flight state and her velocity, as the pilot sets them)
+        const f0 = P.flight, v0 = P.velocity.clone();
+        P.flight = 'gliding'; P.velocity.set(-8, -1, 8); a.m3._kiteUpdate(P, true);
+        const slow = (P.velocity.set(-3.6, 0, 3.6), a.m3._kiteUpdate(P, true), { air: a.m3.air, luff: a.m3._kite ? a.m3._kite.luff.volume : null });
+        const fast = (P.velocity.set(8, -1, -8), a.m3._kiteUpdate(P, true), { air: a.m3.air, luff: a.m3._kite ? a.m3._kite.luff.volume : null });
+        P.flight = f0; P.velocity.copy(v0); a.m3._kiteUpdate(P, true);
+        const k0 = a.cueCounts();
+        E.emit('kite:open', {}); E.emit('kite:land', {}); await sleep(200);
+        const k1 = a.cueCounts();
+        kite = { slow, fast, open: (k1['kite/open'] || 0) - (k0['kite/open'] || 0), land: (k1['kite/land'] || 0) - (k0['kite/land'] || 0) };
+        // the Yards: the Malpais pack, the theme after its hold, the wellheads' steam, a volley, a quench
+        const W = WELLHEADS[0];
+        await go(W.x + 8, W.z + 8, 500);
+        await until(() => pack('malpais').state === 'done', 10000);
+        await until(() => a.music && a.music.theme === 'malpais', 20000);
+        await sleep(1500);
+        yards = { packs: JSON.parse(JSON.stringify(a.bank.packAudit())), theme: a.music && a.music.theme, log: a.music ? a.music.themeLog.slice(-3) : null, beds: a.m3.stats().beds, region: __CTX__.regions && __CTX__.regions.tracker.current };
+        await heard('malpais');
+        const c0 = a.cueCounts();
+        E.emit('kiln:volley', { from: { x: W.x + 40, y: P.position.y, z: W.z }, shells: [{ x: W.x, z: W.z, fireT: 0.05, warnT: 0.5, impactT: 1.9 }] });
+        E.emit('wellhead-quenched', { id: W.id, n: 1, by: 'brine' });
+        await sleep(2600);
+        const c1 = a.cueCounts(), d = (s) => (c1[s] || 0) - (c0[s] || 0);
+        volley = { mortar: d('kiln/mortar'), whistle: d('kiln/whistle'), shell: d('kiln/shell'), quench: d('yards/quench') };
+        await go(home.x, home.z, 500);
+        await until(() => a.music && a.music.theme === 'pans', 20000);
+        back = { theme: a.music && a.music.theme, malpais: pack('malpais').state, stats: a.m3.stats() };
+      } finally { await go(home.x, home.z, 200); }
+      const checks = {
+        tells: tells === atBoot.length && tells > 0,
+        pansPackOnly: first.packs.pans.state === 'done' && first.packs.malpais.state === 'waiting' && first.packs.cloudline.state === 'waiting' && first.theme === 'pans',
+        decoded: out.rows > 0 && out.decoded === out.rows && out.worstMs < 30,
+        everyCue: out.silent.length === 0,
+        kite: kite && kite.slow.luff != null && kite.fast.luff > kite.slow.luff * 1.5 && kite.open === 1 && kite.land === 1,
+        malpaisPack: yards && yards.packs.malpais.state === 'done' && yards.packs.malpais.decoded === yards.packs.malpais.rows,
+        malpaisTheme: yards && yards.theme === 'malpais' && yards.log.every(t => t.barError < 1e-3),
+        wells: yards && yards.beds.filter(b => b.startsWith('well:')).length >= 1,
+        volley: volley && volley.mortar >= 1 && volley.whistle >= 1 && volley.shell >= 1 && volley.quench >= 1,
+        home: back && back.theme === 'pans',
+      };
+      const failed = Object.keys(checks).filter(k => !checks[k]);
+      return { pass: failed.length === 0, detail: { failed, checks, tells, first, out, kite, yards, volley, back } };
     })()`,
   },
 ];
