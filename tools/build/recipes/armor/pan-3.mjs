@@ -43,7 +43,7 @@ const RECIPE = 'tools/build/recipes/armor/pan-3.mjs';
 export const SCUTES = [
   { x0: 0.118, x1: 0.18, r0: 0.08, r1: 0.094, arc: 1.06, drop: 0.008, y: 1.529, z: -0.032 },
   { x0: 0.15, x1: 0.222, r0: 0.09, r1: 0.104, arc: 1.1, drop: 0.026, y: 1.505, z: -0.034 },
-  { x0: 0.2, x1: 0.256, r0: 0.094, r1: 0.11, arc: 1.02, drop: 0.05, y: 1.487, z: -0.036 },
+  { x0: 0.2, x1: 0.252, r0: 0.094, r1: 0.11, arc: 1.02, drop: 0.05, y: 1.487, z: -0.036 },
 ];
 /**
  * The satchel: its middle (m, bind, her left is +x), half width along her side, half height, thickness, its outward face.
@@ -51,9 +51,9 @@ export const SCUTES = [
  * any bag at the hip. The spot comes from a search round both thighs over every clip of rung3-row.mjs (hands, forearms and
  * the stowed lance, bow and quiver): here nothing comes closer than 1 cm to it in any of them.
  */
-export const SATCHEL = { c: [0.0875, 0.638, -0.165], hw: 0.048, hh: 0.057, d: 0.02, out: [-0.2, 0.05, -0.978] };
+export const SATCHEL = { c: [0.103, 0.63, -0.165], hw: 0.046, hh: 0.056, d: 0.02, out: [-0.07, 0.05, -0.996] };
 /** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it. */
-export const TABARD = { halfTop: 0.08, halfHem: 0.1, yTop: 1.08, yPale: 0.895, yHem: 0.79, off: 0.013, rows: 12, cols: 5, ride: 0.68 };
+export const TABARD = { halfTop: 0.08, halfHem: 0.108, yTop: 1.08, yPale: 0.885, yHem: 0.778, off: 0.013, rows: 12, cols: 5, ride: 0.68 };
 
 /** One half of a two-sided sheet, its own vertices only (a rim's skin is read from the sheet's nearest points: the other side's
  *  are 6 mm off across the tabard's slit, and a rim skinned to both thighs opened 16 times in a crouch). */
@@ -134,8 +134,8 @@ function cowlInto(cowl, roll, surf, J, trim) {
   for (let n = 0; n <= N; n++) {
     const u = n / N, th = -Math.PI / 2 + (u - 0.5) * 2 * 2.05, s = Math.sin(th), k = Math.cos(th);
     const back = Math.max(0, -s), end = sstep(0, 0.16, u) * sstep(1, 0.84, u);
-    const a = mix(0.006, 0.026, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.034, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
-    const y = 1.498 - 0.022 * Math.max(0, s) + 0.006 * back;
+    const a = mix(0.006, 0.026 + 0.012 * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.034 + 0.016 * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
+    const y = 1.498 - 0.022 * Math.max(0, s) + 0.012 * back;
     const rN = (surf.radial(y, th, 0, cz, 0.02, 0.2, (q) => Math.abs(q.x) < 0.13) || 0.09);
     const rc = Math.min(rN, 0.096 + 0.04 * back) + a * 0.55;
     for (let m = 0; m <= SD; m++) {

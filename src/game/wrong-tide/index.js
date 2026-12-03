@@ -195,7 +195,8 @@ export class WrongTideQuest {
   /* ------------------------------------------------------------ Benchmark 2 */
 
   _wantPost() {
-    if (this.ctx.params?.has?.('shot') && !this._postForced) return false;
+    if (this._postForced) return true;
+    if (this.ctx.params?.has?.('shot')) return false;
     return this.spine.started || this.spine.done || this.waiting() || this.pansTrue();
   }
 
