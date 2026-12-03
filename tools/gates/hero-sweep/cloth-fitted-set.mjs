@@ -26,21 +26,19 @@
  *           it hangs free"; a stowed prop is not her body), and the drawn panel vertices within FLAP_REACH m of her pelvis
  *           axis (0.45: a 0.58 m panel hung from the belt's 0.20 m at C6's 25 deg). The flap filmed in the first hour: the
  *           back panel caught OUTSIDE the stow kit's 0.11 m lance capsule, and a panel's edge column out of her lee.
- *   sheet   (page; the drawn sheets, round 3) WHAT THE GPU DRAWS, not what the CPU reads: each mesh she draws (and every
- *           skinned or unculled mesh within 3 m of her) is rendered ALONE with its own material and program (camera and
- *           mesh on a spare layer, the scene's lights with them, the scene background off) and read back; its drawn pixels
- *           outside the screen box of its VISIBLE vertices as the CPU skins them (getVertexPosition; a vertex whose `_piece`
- *           bit the drawn program hides is not visible), that box grown by SHEET_PAD px, are the sheet. Bar SHEET_PX in
- *           total over her skinned meshes (a held weapon is reported, not graded), at every read: standing straight after
- *           CONTINUE and through a bow aim, draw, loose, the lance out and a swing; then a second load for the runs and the
- *           flap's reads. (The flap filmed in the first hour and at a bow aim: the piece masks (clothShader.js uHidePiece,
- *           stowkit.js uKitHide) put a hidden vertex at the bind-space origin BEFORE skinning; each such vertex is then
- *           moved by its own bones, so in any pose away from the bind the hidden hat copies, the stowed bow or lance
- *           opened into flat sheets a metre across, drawn where no CPU read puts a vertex.)
+ *   sheet   (page; the drawn sheets, round 4) WHAT THE GPU DRAWS, not what the CPU reads: each skinned mesh of hers is
+ *           rendered ALONE with its own material (into a half-float target: the scene pass's own program) and read back; a
+ *           drawn pixel farther than SHEET_PAD px from the same triangles skinned by her bones alone (CPU, no face shape on)
+ *           is the sheet. Bar SHEET_PX per read over her skinned meshes (a held weapon is reported, not graded), and no
+ *           skinned vertex of hers farther than MORPH_M from where her bones alone put it. Every read is taken as she is
+ *           and once more with her spoken face shapes held on (`talk`): standing straight after CONTINUE, through a bow
+ *           aim, draw, loose, the lance out and a swing; then a second load for the runs and the flap's reads.
+ *           (Found by this pick at 8f7ecb6: Brea_Skin. The rig's re-skinned copy of it read the face's offset targets as
+ *           whole positions, so each spoken shape pulled her whole skin toward the bind origin: the rust sheets of a bow
+ *           aim and of leg 2's pictures, whenever she spoke. The round 3 pick, a screen box round the CPU's vertices, was
+ *           blind to it: the CPU's getVertexPosition took the same wrong shape, and it graded the canvas's programs.)
  *   --diag  (page) every drawn PIECE-mask mesh in the scene, its program, and who else holds the Scout's program.
- *   --list  (page) every mesh near her at each read: visible chain, skinned, parents, material and skeleton uuids, the
- *           skeleton's bone count and bone texture, bones[0]'s world matrix, frustumCulled, an onBeforeRender, and its
- *           drawn / outside pixels.
+ *   --list  (page) every mesh of hers at each read: material, piece bits, morph targets, its drawn / outside pixels.
  *   --grid  (page) each panel's chord in her frame (plumb, colOff: a column's hem off its belt point), still air, a reset.
  *   --wide  (page) every vertex she draws farther than 0.40 m from her pelvis axis, by mesh, bone and ancestry.
  *
@@ -65,9 +63,9 @@ const BAR_OUT = 0.20;
 /** The flap clause's bars (see the header): a panel column's chord off plumb (deg) and the drawn panels' reach from her
  *  pelvis axis (m), in the trade wind at 5.5 m/s, standing and after a run's stop. */
 const FLAP_COL = 27, FLAP_REACH = 0.45;
-/** The sheet clause (see the header): drawn pixels of her meshes outside their CPU-skinned visible box (+ SHEET_PAD px),
- *  in total per read, at 1600 x 900. */
-const SHEET_PX = 200, SHEET_PAD = 6;
+/** The sheet clause (see the header): drawn pixels of her meshes off the same triangles skinned by her bones alone (+ SHEET_PAD px),
+ *  in total per read, at 800 x 450. */
+const SHEET_PX = 60, SHEET_PAD = 4, MORPH_M = 0.05;
 const BODY_COLS = /^(torso\d|hips|thigh[LR]|shin[LR]|upArm[LR]|foreArm[LR]|handR|head|neck)$/;
 
 /** The panels against her body now: per panel its worst FREE column's chord off plumb (deg; a column with a particle within
@@ -174,79 +172,73 @@ export function readFitted(M, rig, bits, uOf, BAR) {
   return out;
 }
 
-/** (page) The drawn-pixel pick: every candidate mesh rendered alone with its own material (see the header's `sheet`).
- *  Self-contained: sent to the page as source. Returns { total, meshes: [...] } (total over her meshes). */
-export async function pickDrawn(PAD, list) {
-  const C = window.__CTX__, R = C.renderer, S = C.scene, cam = C.camera, P = C.player, M = P.model, gl = R.getContext();
+/** (page) The drawn-pixel pick (see the header's `sheet`): every mesh of hers rendered ALONE with its own material into a
+ *  half-float target (the scene pass's program, not the canvas's), then the same triangles where the CPU skins them with no
+ *  face shape on (her bones alone); a drawn pixel farther than PAD px from the second is outside. `talk`: the spoken shapes
+ *  are held at full for the read (a mouth open wide), whatever she says now. Self-contained: sent to the page as source.
+ *  Returns { total, morph, meshes: [...] }: total over her skinned meshes; morph, the farthest any of her skinned vertices
+ *  stands from where her bones alone put it (m). */
+export async function pickDrawn(PAD, list, talk) {
+  const C = window.__CTX__, R = C.renderer, S = C.scene, cam = C.camera, M = C.player.model;
+  const THREE = await import(window.__threeUrl);
   await new Promise((r) => requestAnimationFrame(r));
   S.updateMatrixWorld(true);
-  const T = M.position.constructor, v = new T();
-  let pel = null; M.traverse((o) => { if (!pel && o.isBone && o.name === 'pelvis') pel = o; });
-  const pp = new T().setFromMatrixPosition(pel.matrixWorld);
-  const inHer = (o) => { let q = o; while (q) { if (q === M) return true; q = q.parent; } return false; };
+  const v = new THREE.Vector3(), u = new THREE.Vector3();
   const shown = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
   const cands = [];
-  S.traverse((o) => {
-    if (!o.isMesh || !o.geometry?.attributes?.position || !shown(o)) return;
-    const her = inHer(o);
-    if (!her) { if (!(o.isSkinnedMesh || o.frustumCulled === false)) return; v.setFromMatrixPosition(o.matrixWorld); if (v.distanceTo(pp) > 3) return; }
-    cands.push({ o, her });
-  });
-  const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, buf = new Uint8Array(W * H * 4);
-  const LAYER = 31, camMask = cam.layers.mask, bg = S.background, sAuto = R.shadowMap.autoUpdate, lights = [];
+  M.traverse((o) => { if (o.isMesh && o.geometry?.attributes?.position && shown(o)) cands.push(o); });
+  const W = 800, H = 450, rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
+  const buf = new Uint16Array(W * H * 4), LAYER = 31, camMask = cam.layers.mask, bg = S.background, sAuto = R.shadowMap.autoUpdate, lights = [];
   S.traverse((o) => { if (o.isLight) lights.push([o, o.layers.mask]); });
-  let Col = null; M.traverse((o) => { if (!Col && o.material?.color?.isColor) Col = o.material.color.constructor; });
-  const cc = new Col(); const ca = R.getClearAlpha(); R.getClearColor(cc);
-  const out = { total: 0, meshes: [] };
+  const cc = new THREE.Color(), ca = R.getClearAlpha(), rt0 = R.getRenderTarget(), ac0 = R.autoClear; R.getClearColor(cc);
+  const out = { total: 0, morph: 0, meshes: [] };
+  const mask = () => {
+    R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(S, cam); R.readRenderTargetPixels(rt, 0, 0, W, H, buf);
+    const m = new Uint8Array(W * H); for (let i = 0; i < m.length; i++) m[i] = (buf[i * 4] | buf[i * 4 + 1] | buf[i * 4 + 2] | buf[i * 4 + 3]) ? 1 : 0; return m;
+  };
+  const grow = (m) => {
+    const a = new Uint8Array(W * H), b = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y * W + x]) for (let k = Math.max(0, x - PAD); k <= Math.min(W - 1, x + PAD); k++) a[y * W + k] = 1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (a[y * W + x]) for (let k = Math.max(0, y - PAD); k <= Math.min(H - 1, y + PAD); k++) b[k * W + x] = 1;
+    return b;
+  };
+  const basic = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   try {
-    S.background = null; R.shadowMap.autoUpdate = false; cam.layers.set(LAYER);
-    for (const [L] of lights) L.layers.enable(LAYER);
-    R.setRenderTarget(null);
-    for (const { o, her } of cands) {
+    S.background = null; R.shadowMap.autoUpdate = false; R.autoClear = false;
+    cam.layers.set(LAYER); for (const [L] of lights) L.layers.enable(LAYER);
+    for (const o of cands) {
+      const g = o.geometry, pos = g.attributes.position, pc = g.getAttribute('_piece') || g.getAttribute('_PIECE'), inf = o.morphTargetInfluences;
+      // (the face's own clock ticks on a draw: held off for the read, its shapes given here)
+      const obr = o.onBeforeRender, inf0 = inf ? inf.slice() : null;
+      if (inf) { o.onBeforeRender = () => {}; if (talk) for (let i = 0; i < inf.length; i++) inf[i] = Math.max(inf[i], 0.6); }
       const m0 = o.layers.mask; o.layers.enable(LAYER);
-      try { R.setClearColor(0xff00ff, 1); R.clear(); R.render(S, cam); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf); } finally { o.layers.mask = m0; }
-      // the key: a pixel no mesh drew (the clear colour as the drawing buffer holds it)
-      const k0 = buf[0], k1 = buf[1], k2 = buf[2];
-      // the CPU's box of its visible vertices, in drawing-buffer pixels (origin bottom left, as readPixels)
-      const g = o.geometry, pos = g.attributes.position, pc = g.getAttribute('_piece') || g.getAttribute('_PIECE');
-      const mats = [].concat(o.material || []);
-      let bits = 0; for (const mm of mats) { const q = R.properties.get(mm)?.uniforms; bits |= (q?.uHidePiece?.value ?? q?.uKitHide?.value ?? 0) | 0; }
-      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, nv = 0, near = 0;
+      let A; try { A = mask(); } finally { o.layers.mask = m0; }
+      // the piece bits the DRAWN program hides (none when it was linked without the piece stage)
+      let bits = 0; for (const mm of [].concat(o.material || [])) { const q = R.properties.get(mm), map = q?.currentProgram?.getUniforms?.()?.map || {}; if ('uHidePiece' in map) bits |= (q.uniforms?.uHidePiece?.value ?? 0) | 0; if ('uKitHide' in map) bits |= (q.uniforms?.uKitHide?.value ?? 0) | 0; }
+      const wp = new Float32Array(pos.count * 3); let mo = 0;
       for (let i = 0; i < pos.count; i++) {
-        if (pc && bits && (Math.round(pc.getX(i)) & bits)) continue;
-        if (o.isSkinnedMesh) o.getVertexPosition(i, v); else v.fromBufferAttribute(pos, i);
-        o.localToWorld(v); v.project(cam);
-        // (a vertex at or behind the near plane: its projection says nothing; the mesh is not graded)
-        if (v.z > 1 || v.z < -1) { near++; continue; }
-        const px = (v.x + 1) / 2 * W, py = (v.y + 1) / 2 * H; nv++;
-        if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+        v.fromBufferAttribute(pos, i);
+        if (o.isSkinnedMesh) { o.applyBoneTransform(i, v); if (inf) { o.getVertexPosition(i, u); mo = Math.max(mo, u.sub(v).applyMatrix3(new THREE.Matrix3().setFromMatrix4(o.matrixWorld)).length()); } }
+        o.localToWorld(v); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z;
       }
-      x0 -= PAD; y0 -= PAD; x1 += PAD; y1 += PAD;
-      if (near) { x0 = -1e9; y0 = -1e9; x1 = 1e9; y1 = 1e9; }
-      let n = 0, outN = 0, bx0 = 1e9, by0 = 1e9, bx1 = -1, by1 = -1;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const j = (y * W + x) * 4;
-        if (buf[j] === k0 && buf[j + 1] === k1 && buf[j + 2] === k2) continue;
-        n++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
-        if (x < x0 || x > x1 || y < y0 || y > y1) outN++;
-      }
-      // (graded: her skinned meshes, the body, the clothes, the wrap and the stow kit; a held weapon is reported only: the
-      //  bow's own vertex hook bends its string and limbs on the GPU, combat/bow.js, 0.2 k px past the CPU's box in a draw)
-      if (her && o.isSkinnedMesh) out.total += outN;
-      if (!list && !outN) continue;
-      let anc = [], q = o.parent; while (q && anc.length < 5) { anc.push(q.name || q.type); q = q.parent; }
-      const sk = o.skeleton, b0 = sk?.bones?.[0]?.matrixWorld?.elements;
-      out.meshes.push({ name: o.name || o.type, part: o.userData?.heroPart || null, her, skinned: !!o.isSkinnedMesh, anc: anc.join('<'),
-        mat: mats.map((mm) => `${mm.name || mm.type}:${mm.uuid.slice(0, 8)}${mm.userData?.fadeU ? ':fade' : ''}`).join(','), bits, verts: pos.count, visVerts: nv,
-        skel: sk ? { id: sk.uuid.slice(0, 8), bones: sk.bones.length, tex: sk.boneTexture ? sk.boneTexture.image.width : null, mats: sk.boneMatrices ? sk.boneMatrices.length / 16 : null, b0: b0 ? [b0[12], b0[13], b0[14]].map((u) => +u.toFixed(3)) : null } : null,
-        culled: o.frustumCulled, obr: o.onBeforeRender && String(o.onBeforeRender).length > 40 ? String(o.onBeforeRender).slice(0, 60) : null,
-        drawn: n, outside: outN, nearCam: near, drawnBox: n ? [bx0, by0, bx1, by1] : null, cpuBox: nv ? [x0, y0, x1, y1].map((u) => Math.round(u)) : null });
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.BufferAttribute(wp, 3));
+      const ix = g.index ? g.index.array : null, n = Math.min(g.drawRange.count < 0 ? Infinity : g.drawRange.count, ix ? ix.length : pos.count), idx = [];
+      for (let t = g.drawRange.start; t + 2 < g.drawRange.start + n; t += 3) { const a = ix ? ix[t] : t, b = ix ? ix[t + 1] : t + 1, c = ix ? ix[t + 2] : t + 2; if (pc && bits && (Math.round(pc.getX(a)) & bits)) continue; idx.push(a, b, c); }
+      cg.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+      const cm = new THREE.Mesh(cg, basic); cm.frustumCulled = false; cm.layers.set(LAYER); cm.matrixAutoUpdate = false; S.add(cm); cm.updateMatrixWorld(true);
+      let B; try { B = mask(); } finally { S.remove(cm); cg.dispose(); }
+      if (inf) { o.onBeforeRender = obr; for (let i = 0; i < inf.length; i++) inf[i] = inf0[i]; }
+      const D = grow(B); let nA = 0, outN = 0, nB = 0; for (let i = 0; i < A.length; i++) { if (A[i]) { nA++; if (!D[i]) outN++; } if (B[i]) nB++; }
+      // (graded: her skinned meshes; a held weapon is reported only: the bow's own vertex hook bends its string and limbs)
+      if (o.isSkinnedMesh) { out.total += outN; out.morph = Math.max(out.morph, mo); }
+      if (list || outN || mo > 0.05) out.meshes.push({ name: o.name || o.type, part: o.userData?.heroPart || null, skinned: !!o.isSkinnedMesh, mat: [].concat(o.material || []).map((m) => m.name).join(), bits, verts: pos.count, skel: o.skeleton ? o.skeleton.bones.length : null, relative: g.morphAttributes.position ? g.morphTargetsRelative : null, morph: +mo.toFixed(3), drawn: nA, cpu: nB, outside: outN });
     }
   } finally {
-    S.background = bg; R.shadowMap.autoUpdate = sAuto; cam.layers.mask = camMask;
+    S.background = bg; R.shadowMap.autoUpdate = sAuto; cam.layers.mask = camMask; R.autoClear = ac0;
     for (const [L, mk] of lights) L.layers.mask = mk;
-    R.setClearColor(cc, ca);
+    R.setClearColor(cc, ca); R.setRenderTarget(rt0); rt.dispose(); basic.dispose();
   }
+  out.morph = +out.morph.toFixed(4);
   return out;
 }
 
@@ -258,9 +250,9 @@ const verdict = (reads) => {
   // (the flap clause: every flap read passes FLAP_COL and FLAP_REACH)
   const flaps = reads.filter((r) => r.flap);
   const flap = flaps.length ? { pass: flaps.every((r) => flapPass(r.flap)), col: Math.max(...flaps.flatMap((r) => Object.values(r.flap.panels).map((p) => p.col))), reach: Math.max(...flaps.map((r) => r.flap.reach)) } : null;
-  // (the sheet clause, page only: the drawn pixels of her meshes outside their CPU-skinned visible box, worst read)
+  // (the sheet clause, page only: the drawn pixels of her meshes off her bones' own skin, and the face shapes' reach, worst read)
   const sh = reads.filter((r) => r.sheet != null);
-  const sheet = sh.length ? { px: Math.max(...sh.map((r) => r.sheet)), at: sh.reduce((a, r) => (r.sheet > a.sheet ? r : a), sh[0]).label, reads: sh.length, pass: sh.every((r) => r.sheet <= SHEET_PX) } : null;
+  const sheet = sh.length ? { px: Math.max(...sh.map((r) => r.sheet)), at: sh.reduce((a, r) => (r.sheet > a.sheet ? r : a), sh[0]).label, morph: Math.max(...sh.map((r) => r.morph ?? 0)), reads: sh.length, pass: sh.every((r) => r.sheet <= SHEET_PX && (r.morph ?? 0) <= MORPH_M) } : null;
   const pass = !noRig && loose === 0 && outN === 0 && hats <= 1 && !!flap && flap.pass && (!sheet || sheet.pass);
   return { pass, noRig, loose, out: outN, worst: +worst.toFixed(3), reach: Math.max(...reads.filter((r) => !r.flap).map((r) => r.reach)), hatsShown: hats, flap, sheet };
 };
@@ -368,6 +360,8 @@ async function runPage() {
       await page.waitForFunction(() => window.__CTX__?.state === 'playing' && document.getElementById('loading')?.classList.contains('hidden') !== false, { timeout: 120000, polling: 100 });
       await sleep(3000);
       await page.evaluate(`window.__readFitted = ${readFitted.toString()}; window.__pickDrawn = ${pickDrawn.toString()};`);
+      // (the page's own three, as Vite serves it)
+      await page.evaluate(async () => { const t = await (await fetch('/src/hero/parts.js')).text(), m = /from ["']([^"']*three[^"']*)["']/.exec(t); window.__threeUrl = new URL(m[1], location.href).href; });
     };
     await boot();
     const read = async (label) => {
@@ -384,9 +378,11 @@ async function runPage() {
       }, BAR_OUT);
       r.label = label; reads.push(r);
       // the sheet: what the GPU draws against where the CPU skins it
-      const pk = await page.evaluate(async (PAD, list) => window.__pickDrawn(PAD, list), SHEET_PAD, args.includes('--list'));
-      r.sheet = pk.total;
-      console.log('SHEET', label, JSON.stringify({ total: pk.total, meshes: pk.meshes }));
+      for (const talk of [false, true]) {
+        const pk = await page.evaluate(async (PAD, list, tk) => window.__pickDrawn(PAD, list, tk), SHEET_PAD, args.includes('--list'), talk);
+        r.sheet = Math.max(r.sheet ?? 0, pk.total); r.morph = Math.max(r.morph ?? 0, pk.morph);
+        console.log('SHEET', label, talk ? '(talk)' : '', JSON.stringify(pk));
+      }
       // --wide: every vertex she draws (any mesh on her, the caster out) farther than 0.40 m from her pelvis axis, by mesh
       // and its dominant bone
       if (args.includes('--wide')) {
