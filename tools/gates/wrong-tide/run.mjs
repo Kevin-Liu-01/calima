@@ -151,7 +151,8 @@ async function stabStart() {
   if (!k) return { why: 'no keeper' };
   const O = (window.__stab = { ev: [], hp: [], lift: 0, done: false });
   C.events.on('machine-attack-phase', (e) => { if (e?.machine && e.machine !== k) return; O.ev.push({ kind: e.kind, phase: e.phase, t: +C.engine.simTime.toFixed(2), d: +Math.hypot(P.position.x - k.position.x, P.position.z - k.position.z).toFixed(2), hp: Math.round(P.health) }); });
-  k._calm(); C.brineOnHer.reset(); P.health = P.maxHealth; k.health = k.maxHealth;
+  // (the fight row leaves it wading off, which nothing wakes it from: back to its own loop first)
+  k._calm(); k._job = 'station'; k._homeward = false; k._wadeOff = false; C.brineOnHer.reset(); P.health = P.maxHealth; k.health = k.maxHealth;
   const put = () => { const h = k.sc.heading; P.position.set(k.position.x + Math.sin(h) * 2.6, P.position.y, k.position.z + Math.cos(h) * 2.6); P._snapToGround?.(); };
   put();
   P.camYaw = Math.atan2(k.position.x - P.position.x, k.position.z - P.position.z) + Math.PI * 0.7;
