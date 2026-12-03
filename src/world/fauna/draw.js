@@ -96,7 +96,7 @@ async function bakePoses(gltf, skinned, fps = 24) {
 
 /** One species ready to draw. */
 export class SpeciesDraw {
-  constructor(sp) { this.sp = sp; this.ready = false; this.lod = []; this.n = [0, 0]; }
+  constructor(sp, parent = null) { this.sp = sp; this.parent = parent; this.ready = false; this.lod = []; this.n = [0, 0]; }
 
   async load(ctx, url) {
     const gltf = await ctx.assets.loader.loadAsync(url);
@@ -128,7 +128,7 @@ export class SpeciesDraw {
     ctx.renderer?.initTexture?.(tex);
     for (const l of this.lod) { l.im.count = 0; l.im.visible = false; }
     s.remove(this.group);
-    ctx.scene.add(this.group);
+    (this.parent || ctx.scene).add(this.group);
     this.ready = true;
     return this;
   }

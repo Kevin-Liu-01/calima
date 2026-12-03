@@ -33,6 +33,9 @@ const frames0 = [
   frame('F64-shearwater', 'a shearwater at dusk, mid-glide', { x: sx, z: sz, up: 2.4, bearing: 110, fov: 12, hour: 19, h: 0.45, fauna: [{ species: 'shearwater', x: sx, z: sz, up: 2.3, heading: side(110, 40), clip: 'glide', t: 0.3, roll: -0.4 }], written: 'F64: a shearwater low over the coast at dusk, mid-glide, banked.' }),
   frame('F64-crab', 'blind crabs at the Jameo pool', { x: POOL.x + 0.1, z: POOL.z, y: crabY, bearing: 60, eye: 1.6, fov: 8, hour: 13, h: 0.12, fauna: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const a = i * 0.785 + 0.3, r = 0.58 + (i % 3) * 0.07; return { species: 'blind-crab', x: +(POOL.x + Math.cos(a) * r).toFixed(3), z: +(POOL.z + Math.sin(a) * r).toFixed(3), heading: +(i * 1.9).toFixed(2), clip: i % 2 ? 'walk' : 'idle', t: (i * 0.17) % 1, pool: true }; }), written: 'F64: pale blind crabs round a dark pool at the Jameo, mid-clip.' }),
   frame('F64-goat', 'the feral goat on the slate', { x: -164, z: 260, up: 0.55, bearing: 180, fov: 10, hour: 13, h: 0.6, fauna: [{ species: 'goat', x: -164, z: 260, heading: side(180, 25), clip: 'walk', t: 0.3 }], written: 'FA2: the goat with its clips, flat open ground; placed in Milestone 4.' }),
+  // FA5's cost frame (never judged): 26 animals 8-48 m off the same Holds lens, a normal lens
+  { ...frame('F64-cost', 'the fauna cost frame: 14 rabbits and 12 lizards near her in the Holds', { x: rx, z: rz, up: 0.12, bearing: 80, fov: 55, hour: 17.5, h: 0.16, written: 'lane frame (FA5): measured only.',
+    fauna: Array.from({ length: 26 }, (_, i) => { const r = 8 + (i * 1.6), a = (80 + ((i * 37) % 70) - 35) * D2R; return { species: i % 2 && i < 25 ? 'giant-lizard' : 'rabbit', x: +(rx - Math.sin(80 * D2R) * 10 + Math.sin(a) * r).toFixed(2), z: +(rz + Math.cos(80 * D2R) * 10 - Math.cos(a) * r).toFixed(2), heading: i, clip: i % 3 ? 'walk' : 'idle', t: (i * 0.13) % 1, lod: true }; }) }), subjects: [] },
 ];
 void basin;
 export const FRAMES = Object.freeze(frames0);

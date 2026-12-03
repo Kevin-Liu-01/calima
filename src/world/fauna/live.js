@@ -30,6 +30,7 @@ const SOLID = { filter: (c) => !c.dynamic && c.kind !== 'npc' };     // what sta
 export class Fauna {
   constructor(ctx) {
     this.ctx = ctx;
+    this.group = new THREE.Group(); this.group.name = 'fauna'; ctx.scene?.add(this.group);   // one scene child for all of it
     this.auto = !ctx.params?.has?.('shot');
     this.draw = new Map(); this.loading = new Map(); this.failed = new Set();
     this.regions = new Set(); this.homes = new Map(); this.up = new Map(); this.empty = new Map();
@@ -66,7 +67,7 @@ export class Fauna {
   ensure(id) {
     if (this.draw.get(id)?.ready) return Promise.resolve(this.draw.get(id));
     if (this.loading.has(id)) return this.loading.get(id);
-    const sp = speciesById(id), d = new SpeciesDraw(sp);
+    const sp = speciesById(id), d = new SpeciesDraw(sp, this.group);
     const p = d.load(this.ctx, `/${faunaFile(id)}`).then(() => {
       this.loading.delete(id);
       const list = this.clipInfo || (this.clipInfo = {}); list[id] = d.clips;
@@ -121,7 +122,7 @@ export class Fauna {
     if (this.pool) return this.pool;
     this.pool = buildPool((x, z) => this.ctx.terrain.getHeight(x, z));
     this.pool.group.traverse((o) => { if (o.isMesh) { o.userData.__calShadow = 1; this.ctx.environment?.registerMaterial?.(o.material); } });
-    this.ctx.scene.add(this.pool.group);
+    this.group.add(this.pool.group);
     return this.pool;
   }
 
@@ -189,7 +190,7 @@ export class Fauna {
       const d = this.draw.get(a.species); if (!d?.ready) return;
       const dx = a.x - cam.x, dy = a.y - cam.y, dz = a.z - cam.z, r = Math.hypot(dx, dy, dz);
       if (!still && (r > a.sp.drawM || (r > 12 && (dx * dir.x + dy * dir.y + dz * dir.z) / r < 0.15))) return;
-      d.add(a, still ? 0 : r);
+      d.add(a, still && !a.lod ? 0 : r);
     };
     for (const a of this.mover.list) put(a, false);
     for (const a of this.staged) put(a, true);
@@ -201,7 +202,7 @@ export class Fauna {
     for (const s of list) await this.ensure(s.species);
     for (const s of list) {
       const sp = this._sp(s.species), y = s.y ?? (sp.moves === 'ambient' ? this._crabY(s) : this.ctx.terrain.getHeight(s.x, s.z));
-      this.staged.push({ species: s.species, sp, x: s.x, y, z: s.z, heading: s.heading || 0, pitch: s.pitch || 0, roll: s.roll || 0, clip: s.clip || 'idle', ct: s.t ?? 0.3, prev: s.prev ? s.prev.clip : null, pt: s.prev?.t || 0, blend: s.prev?.blend ?? 1 });
+      this.staged.push({ species: s.species, sp, x: s.x, y, z: s.z, heading: s.heading || 0, pitch: s.pitch || 0, roll: s.roll || 0, clip: s.clip || 'idle', ct: s.t ?? 0.3, prev: s.prev ? s.prev.clip : null, pt: s.prev?.t || 0, blend: s.prev?.blend ?? 1, lod: !!s.lod });
     }
     this._draw();
     return this.staged;
