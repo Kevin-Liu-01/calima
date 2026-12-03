@@ -6,9 +6,9 @@
 const S = (o) => Object.freeze({ ...o, regions: Object.freeze(o.regions), clips: Object.freeze(o.clips), loot: Object.freeze(o.loot), drops: Object.freeze((o.drops || []).map(Object.freeze)) });
 
 export const SPECIES = Object.freeze([
-  S({ id: 'rabbit', name: 'Rabbit', regions: ['holds', 'caldera'], density: 2.5, moves: 'walk', triCap: 8000, clips: ['idle', 'graze', 'walk', 'run', 'death'], loot: ['hide', 'meat'],
+  S({ id: 'rabbit', name: 'Rabbit', regions: ['holds', 'caldera'], density: 6, moves: 'walk', triCap: 8000, clips: ['idle', 'graze', 'walk', 'run', 'death'], loot: ['hide', 'meat'],
     drops: [{ id: 'hide', n: 1 }, { id: 'meat', n: 1 }], scareM: 9, homeM: 8, walk: 0.75, run: 5.5, stride: { walk: 0.42, run: 1.5 }, fleeM: [9, 16], idleS: [2.5, 8], half: 0.13, hit: { y: 0.11, r: 0.17 }, drawM: 75, detail: 0, hp: 1 }),
-  S({ id: 'giant-lizard', name: 'Giant Lizard', regions: ['malpais', 'holds'], density: 2, moves: 'walk', triCap: 8000, clips: ['idle', 'walk', 'run', 'death'], loot: ['scale', 'meat'],
+  S({ id: 'giant-lizard', name: 'Giant Lizard', regions: ['malpais', 'holds'], density: 6, moves: 'walk', triCap: 8000, clips: ['idle', 'walk', 'run', 'death'], loot: ['scale', 'meat'],
     drops: [{ id: 'scale', n: 2 }, { id: 'meat', n: 1 }], scareM: 6, homeM: 6, walk: 0.28, run: 2.8, stride: { walk: 0.2, run: 0.42 }, fleeM: [5, 10], idleS: [5, 16], half: 0.17, hit: { y: 0.07, r: 0.17 }, drawM: 60, detail: 1, hp: 1 }),
   S({ id: 'gull', name: 'Gull', regions: ['pans'], density: 4, moves: 'fly', triCap: 8000, clips: ['fly', 'glide', 'idle', 'walk', 'death'], loot: ['feather'],
     drops: [{ id: 'feather', n: 3 }], scareM: 11, homeM: 22, walk: 0.35, run: 0.5, air: 9, height: [9, 20], circle: [12, 26], stride: { walk: 0.16, run: 0.16 }, idleS: [2, 6], half: 0.09, hit: { y: 0.21, r: 0.22 }, drawM: 180, detail: 2, hp: 1, hours: [6, 20], lands: true }),

@@ -1,7 +1,7 @@
 /**
  * THE FAUNA'S PAGE ROWS (area H; tools/world/fauna-rows.mjs --page). One short Chrome session (under 3 minutes): the game
  * under ?shot, the fauna switched on. At a place in each region: the animals stand, then the live mover is stepped for one
- * game hour (75 s) at 30 steps a second with her walking round, and every leg and place is judged by the world's own
+ * game hour (75 s) at 30 steps a second with her jogging at one after another, and every leg and place is judged by the world's own
  * collision (a thin capsule pushed out of solids: the mover's own question is a line). Then an arrow, the loot, the cost
  * on the main thread and a picture of each region's animals as they stood.
  */
@@ -29,6 +29,8 @@ const REGION = async ({ place, seconds }) => {
   C.environment.setTime(place.hour); C.environment.timeFrozen = true; C.state = 'playing';
   p.position.set(place.x, 0, place.z); p.velocity?.set?.(0, 0, 0); p._snapToGround?.();
   C.engine.regionTick?.(p.position.x, p.position.z);
+  // the Malpais' rocks and their colliders come with its build: wait for them, and for the walk grid to take them in
+  if (place.id === 'malpais') { const MR = C.terrain?.malpais; await Promise.race([MR?.ensure?.(), sleep2(25000)]); await sleep2(2500); }
   F.auto = true;
   // stand them: scans are asked for at once (the game's own asks twice a second)
   for (let k = 0; k < 90; k++) { F._scan(p.position.x, p.position.z); await sleep2(k < 20 ? 120 : 60); if (k > 40 && k % 10 === 0 && !F.loading.size) { const n = F.up.size; F._scan(p.position.x, p.position.z); if (F.up.size === n) break; } }
@@ -37,6 +39,8 @@ const REGION = async ({ place, seconds }) => {
   const solid = { filter: (c) => !c.dynamic && c.kind !== 'npc', axis: 'xz', passes: 1 };
   const push = (x, y, z) => { q.set(x, y, z); const r = col.resolveCapsule(q, 0.05, 0.25, solid); return r.hit ? { d: r.depth, kind: r.collider?.kind, id: r.collider?.id } : null; };
   const out = { place: place.id, stood: {}, notStood: M.stats.notStood, legs: 0, legsCrossing: 0, samples: 0, inside: 0, inRing: 0, badPose: 0, steps: 0, inWater: 0, under: 0, worst: [], states: {} };
+  // the judge's control: the same push at the middle of every standing solid round here must say 'inside'
+  { let n = 0, hit = 0; for (const c of col.sphereQuery(place.x, p.position.y, place.z, 80, [], null).slice()) { if (!c.blocking || c.dynamic || c.kind === 'npc' || c.type === 'mesh') continue; const x = c.type === 'capsule' ? (c.ax + c.bx) / 2 : c.cx, z = c.type === 'capsule' ? (c.az + c.bz) / 2 : c.cz, y = c.type === 'capsule' ? (c.ay + c.by) / 2 : c.cy; n++; if (push(x, y, z)) hit++; } out.control = { solids: n, said: hit }; out.malpais = C.terrain?.malpais?.state; }
   for (const a of M.list) out.stood[a.species] = (out.stood[a.species] || 0) + 1;
   const { inRing } = await import('/src/world/fauna/spawns.js');
   M.onLeg = (a, ax, ay, az, bx, by, bz) => {
@@ -47,7 +51,9 @@ const REGION = async ({ place, seconds }) => {
   const her = { x: 0, z: 0, quiet: false }, dt = 1 / 30, N = Math.round(seconds / dt);
   const t0 = performance.now(); let stepMs = 0;
   for (let i = 0; i < N; i++) {
-    her.x = place.x + Math.sin(i * dt * 0.16) * 34; her.z = place.z + Math.cos(i * dt * 0.11) * 34;
+    // she jogs (5 m/s) at one animal after another, four seconds each, so they run
+    if (i % 120 === 0) { const g = M.list.filter((a) => a.ground && a.sp.moves !== 'ambient'); out.goal = g.length ? g[Math.floor(i / 120) % g.length] : null; if (i === 0) { her.x = place.x; her.z = place.z; } }
+    { const g = out.goal, gx = g ? g.x : place.x, gz = g ? g.z : place.z, L = Math.hypot(gx - her.x, gz - her.z); if (L > 0.5) { const k = Math.min(1, (5 * dt) / L); her.x += (gx - her.x) * k; her.z += (gz - her.z) * k; } }
     const s0 = performance.now(); M.step(dt, her); stepMs += performance.now() - s0; out.steps++;
     for (const a of M.list) {
       out.states[`${a.species}:${a.state}`] = (out.states[`${a.species}:${a.state}`] || 0) + 1;
@@ -63,7 +69,7 @@ const REGION = async ({ place, seconds }) => {
     if (i % 300 === 0) await sleep2(0);
   }
   out.judgedMs = Math.round(performance.now() - t0); out.stepMsMean = +(stepMs / N).toFixed(4); out.animals = M.list.length;
-  M.onLeg = null;
+  M.onLeg = null; delete out.goal; out.groundLegs = M.stats.legs; out.scared = M.stats.scared;
   // the whole per-frame cost here, drawn from her lens: 300 updates
   F.auto = true; F.scanT = 1e9; const u = []; for (let i = 0; i < 300; i++) { const s0 = performance.now(); F.update(1 / 60); u.push(performance.now() - s0); } F.auto = false; F.scanT = 0;
   u.sort((a, b) => a - b); out.updateMs = { mean: +(u.reduce((a, b) => a + b, 0) / u.length).toFixed(4), p95: +u[285].toFixed(4), max: +u[299].toFixed(3) };
@@ -80,7 +86,7 @@ const ARROW = async () => {
   const w = C.combat.arrows.fire(from, dir, 30, 'hunter', 1); let killed = -1;
   for (let i = 0; i < 40 && killed < 0; i++) { w.pos.addScaledVector(w.vel, 1 / 60); F.update(1 / 60); if (!a.alive) killed = i; }
   for (let i = 0; i < 80; i++) F.update(1 / 60);
-  const entry = a.loot, inv = C.items || C.inventory, count = (id) => inv?.count?.(id) ?? inv?.get?.(id) ?? inv?.counts?.[id] ?? null;
+  const entry = a.loot, inv = C.inventory, count = (id) => inv?.count?.(id) ?? inv?.get?.(id) ?? inv?.counts?.[id] ?? null;
   const before = a.sp.drops.map((d) => count(d.id));
   if (entry) C.interactables._fire(entry);
   const after = a.sp.drops.map((d) => count(d.id));
@@ -113,7 +119,7 @@ export async function main() {
     out.autoUnderShot = await page.evaluate(() => ({ auto: window.__CTX__.fauna.auto, standing: window.__CTX__.fauna.up.size, files: performance.getEntriesByType('resource').filter((r) => /models\/fauna/.test(r.name)).length }));
     await page.waitForFunction(() => window.__CTX__.nav?.ready, { timeout: 60000, polling: 200 });
     for (const place of PLACES) {
-      const r = await page.evaluate(REGION, { place, seconds: 75 });
+      const r = await page.evaluate(REGION, { place, seconds: 300 });
       out.regions.push(r); log(place.id, JSON.stringify(r.stood), 'legs', r.legs, 'crossing', r.legsCrossing, 'inside', r.inside, 'ms', r.updateMs?.mean);
       if (place.id === 'holds' && !out.arrow) { out.arrow = await page.evaluate(ARROW); log('arrow', JSON.stringify(out.arrow)); }
       await sleep(300); writeFileSync(path.join((mkdirSync(runDir, { recursive: true }), runDir), `${place.id}.png`), await page.screenshot({ type: 'png' }));
@@ -122,6 +128,8 @@ export async function main() {
   } catch (e) { out.errors.push(String(e?.stack || e).slice(0, 800)); log('failed:', e?.message || e); } finally { clearTimeout(cap); await teardown(); }
   const sum = (k) => out.regions.reduce((n, r) => n + (r[k] || 0), 0), R = out.regions;
   out.rows = [
+    { id: 'FA3', what: 'the judge says inside for solids it is put in (control)', value: R.map((r) => `${r.place} ${r.control?.said}/${r.control?.solids}`).join(', '), pass: R.every((r) => r.control && r.control.said >= r.control.solids * 0.9) && R.reduce((n, r) => n + r.control.solids, 0) > 50 },
+    { id: 'FA3', what: 'ground legs taken, frights', value: `${R.at(-1)?.groundLegs}, ${R.at(-1)?.scared}`, pass: (R.at(-1)?.groundLegs || 0) > 300 && (R.at(-1)?.scared || 0) > 20 },
     { id: 'FA3', what: 'legs through collision', value: `${sum('legsCrossing')} of ${sum('legs')}`, pass: R.length === PLACES.length && sum('legs') > 100 && sum('legsCrossing') === 0 && sum('inside') === 0 },
     { id: 'FA3', what: 'places inside something solid', value: `${sum('inside')} of ${sum('samples')}`, pass: sum('inside') === 0 },
     { id: 'FA3', what: 'frames with no clip or a broken pose', value: sum('badPose'), pass: sum('badPose') === 0 },
