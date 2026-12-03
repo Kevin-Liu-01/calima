@@ -430,7 +430,7 @@ const BEATS = [
     id: 'light-1', clip: [0.10, 0.62], mirror: false, clipW: 0.16,
     /* M1.3d: the press's cock is the chamber a held press grows into the heavy from, so both hands are at
      * their sockets in it (the left on `grip2`: it was 0.12 m short of it, and the heavy's windup started there) */
-    cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.53, 0.53, 0.66], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
+    cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.51, 0.53, 0.678], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
     /* fix round 1: a LEVEL THRUST, the front arm long and the hips driven over the lead foot */
     contact: { hand: [-0.12, 1.10, 0.45], shaft: [0.06, 0.05, 0.997], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.34, yaw: -0.42, py: 0.08, pitch: 0.45, roll: -0.04, dz: 0.22 },
     follow: { hand: [-0.13, 1.06, 0.46], shaft: [0.16, -0.29, 0.943], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
@@ -512,7 +512,7 @@ const GUARD_MOVE_POLE = new THREE.Vector3(-0.45, -0.89, -0.10).normalize();
 /** ...and on the drawn matrices, this many passes. */
 const UC_SEAT_LATE_N = 4;
 /** (the lance rows) a swing's palm off the haft's line by more than this brings the haft to it, by at most so much a frame (m) */
-const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.145, SWING_HAFT_CLEAR = 0.135;
+const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.132, SWING_HAFT_CLEAR = 0.128;
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
 const _ucC = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
@@ -5157,18 +5157,28 @@ export class MeleeLayer {
     if (D.stance !== 'swing' || D.beat === 'undercut') return false;
     let left = 0.05;
     for (let i = 0; i < 3 && left > 1e-3; i++) {
+      // (...or its wrap tail still inside the hand guard's own clearance: the heavy's strike 0.057 m off it once, bar 0.06)
       const gap = this._shaftGap(true);
-      if (gap >= SWING_HAFT_CLEAR) break;
+      let need = SWING_HAFT_CLEAR - gap;
+      const tail = need <= 0;
+      if (tail) { need = this._clearDeficit(); if (!(need > 0.003) || this._dbg.hairClearGuard >= HAIR_CLEAR - 0.003) break; }
       _ucV.subVectors(_gapPt, _gapBone);
       const l = _ucV.length();
       if (l < 1e-4) break;
-      const m = Math.min(left, SWING_HAFT_CLEAR - gap + 0.005); left -= m;
+      const m = Math.min(left, need + 0.005); left -= m;
       an._charOf(an.b.handR.bone, _ahG).addScaledVector(_ucV, m / l);
       const up = Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
       _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
-      an._ikArm('r', _ahG, _ucP, 1, null);
-      this._alignHaft(1);
-      if (this._guardOn) this._handOffSelf(an, an.b.handR);   // (the align undoes the hand guard's turn)
+      if (tail) {
+        // (off the tail the fist only slides: the haft keeps the direction it has)
+        an._liveW(an.b.handR.bone, _ucQ);
+        an._ikArm('r', _ahG, _ucP, 1, null);
+        an.space.setCharQ(an.b.handR, _ucQ);
+      } else {
+        an._ikArm('r', _ahG, _ucP, 1, null);
+        this._alignHaft(1);
+        if (this._guardOn) this._handOffSelf(an, an.b.handR);   // (the align undoes the hand guard's turn)
+      }
       D.swingHaftClear = i + 1;
     }
     return D.swingHaftClear > 0;
