@@ -1,0 +1,31 @@
+/* ===========================================================================
+   THE CERTIFICATION NET (M3 area G1; BIBLE §15, §18 "Skills"). The hub's SKILLS tab: the net on the left (44 px circles
+   with the broad arrow, 1 px rules, never a hexagon), the selected rank's detail on the right. Glass, Chakra Petch for
+   labels, IBM Plex Mono for numerals and plain words, the lilac selection line.
+   =========================================================================== */
+body.cal-gs .mn-hub[data-tab='skills'] .mn-hub-body { padding: 14px 32px; }
+.sk { position: relative; display: grid; height: 100%; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; color: var(--cal-glass-text); font-family: var(--cal-font-ui); }
+.sk-net { position: relative; min-height: 0; display: flex; flex-direction: column; padding: 18px 24px 12px; }
+.sk-head { font-family: var(--cal-font-display); font-weight: 600; font-size: 19px; letter-spacing: 0.16em; padding-bottom: 12px; border-bottom: 1px solid var(--cal-glass-line); }
+.sk-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.sk-stage svg { overflow: visible; }
+.sk-node { cursor: pointer; }
+.sk-node:focus { outline: none; }
+.sk-col { position: relative; padding: 18px 22px; min-height: 0; overflow: auto; background-color: rgba(var(--cal-glass-rgb), 0.55); box-shadow: inset 0 1px 0 var(--cal-glass-hi), inset 0 0 0 1px var(--cal-glass-line); }
+.sk-cert { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--cal-glass-line); }
+.sk-cert b { font-family: var(--cal-font-display); font-weight: 600; font-size: 18px; letter-spacing: 0.18em; }
+.sk-cert span { font-family: var(--cal-font-mono); font-size: 12px; color: var(--cal-glass-text-2); }
+.sk-state { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 11px; letter-spacing: 0.24em; color: var(--cal-glass-text-2); }
+.sk-state i { width: 9px; height: 9px; border: 1px solid var(--cal-select-line); border-radius: 50%; }
+.sk-state.earned i { background: var(--cal-select-line); }
+.sk-state.next i { border-style: dashed; }
+.sk-perk { margin-top: 8px; font-family: var(--cal-font-display); font-weight: 600; font-size: 24px; letter-spacing: 0.06em; line-height: 1.15; }
+.sk-does { margin-top: 8px; font-family: var(--cal-font-mono); font-size: 13px; line-height: 1.5; }
+.sk-bar { position: relative; margin-top: 16px; height: 3px; background: rgba(241, 238, 230, 0.16); }
+.sk-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cal-select-line); }
+.sk-n { margin-top: 8px; font-family: var(--cal-font-mono); font-size: 12px; color: var(--cal-glass-text-2); }
+.sk-sub { margin-top: 24px; padding-bottom: 8px; border-bottom: 1px solid var(--cal-glass-line); font-weight: 600; font-size: 12px; letter-spacing: 0.24em; }
+.sk-acts { margin: 10px 0 0; padding: 0; list-style: none; font-family: var(--cal-font-mono); font-size: 12.5px; line-height: 1.75; }
+.sk-acts li { display: flex; justify-content: space-between; gap: 10px; }
+.sk-acts li b { font-weight: 500; color: var(--cal-glass-text-2); }
+.sk-kills { margin-top: 14px; font-family: var(--cal-font-mono); font-size: 12px; color: var(--cal-glass-text-2); }

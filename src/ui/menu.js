@@ -38,6 +38,7 @@ import { REST } from '../world/island/sites.js';
 import { TitleStage, buildTitle, fillStations, saveLine, fillTolerance, fillExtras, MENU_AT_S, TITLE_HOUR, TITLE_TEXT, underSheet } from './title.js';
 import { MakingLedger } from './making.js';
 import { CharacterPage } from './character.js';
+import { SkillsPage } from './skills.js';
 import './glass.css';
 import { fillSlots, fillManualCards, ContextCard, RESUME_FLAG } from './slots.js';
 
@@ -69,8 +70,8 @@ const TABS = [
   { id: 'crafting', key: 'KeyO', hint: 'O', label: 'MAKING' },
   // M1.6i: the Character page is this lane's own page (src/ui/character.js): the worn set on a turntable, the rungs
   { id: 'character', key: 'KeyP', hint: 'P', label: 'CHARACTER' },
-  { id: 'skills', key: 'KeyK', hint: 'K', label: 'SKILLS',
-    open: (ctx) => ctx.progression?.openSkills?.() },
+  // M3 G1: the certification net (src/ui/skills.js), mounted in the hub body (it delegated to a screen that no longer exists)
+  { id: 'skills', key: 'KeyK', hint: 'K', label: 'SKILLS' },
   { id: 'notebook', key: 'KeyN', hint: 'N', label: 'FIELD BOOKS',
     open: (ctx) => ctx.items?.openNotebook?.() },
   { id: 'settings', key: 'Comma', hint: ',', label: 'SETTINGS' },
@@ -149,6 +150,7 @@ export class Menus {
     this.beacon = new WaypointBeacon(ctx, this.map);
     this.making = new MakingLedger(ctx);
     this.character = new CharacterPage(ctx);
+    this.skills = new SkillsPage(ctx);
     this.titleStageShot = new TitleStage(ctx);
 
     this.hubOpen = false;
@@ -544,6 +546,7 @@ export class Menus {
       else if (id === 'settings') this.settingsPanel.mount(this.hubBody);
       else if (id === 'crafting') this.making.mount(this.hubBody);
       else if (id === 'character') this.character.mount(this.hubBody);
+      else if (id === 'skills') this.skills.mount(this.hubBody);
     }
     this._paintStatus();
     this._emit('ui-nav', { tab: id });
@@ -562,6 +565,7 @@ export class Menus {
     if (this.map.root?.parentNode === this.hubBody) this.map.unmount();
     if (this.making.root?.parentNode === this.hubBody) this.making.unmount();
     if (this.character.root?.parentNode === this.hubBody) this.character.unmount();
+    if (this.skills.root?.parentNode === this.hubBody) this.skills.unmount();
     this.hubBody.innerHTML = '';
   }
 
@@ -971,7 +975,7 @@ export class Menus {
       }
       // M opens the hub straight onto the map from play; the other keys belong
       // to their own lanes while the hub is closed.
-      if ((tab.id === 'map' || tab.id === 'crafting' || tab.id === 'character') && ctx.state === 'playing') {
+      if ((tab.id === 'map' || tab.id === 'crafting' || tab.id === 'character' || tab.id === 'skills') && ctx.state === 'playing') {
         this.openHub(tab.id);
         this._consume(e);
       }
@@ -1210,6 +1214,7 @@ export class Menus {
       slots: this.modal === 'slots' ? this._slots?.audit?.() ?? null : null,
       map: this.map.audit(),
       character: this.character.audit(),
+      skills: this.skills.audit(),
       beacon: this.beacon.audit(),
       settings: this.settings.audit(),
       tips: this.tips.audit(),
@@ -1227,6 +1232,7 @@ export class Menus {
     this.contextCard?.dispose();
     this.map.dispose();
     this.character.dispose();
+    this.skills.dispose();
     this.root?.remove();
     document.body.classList.remove('cal-menus', 'cal-gs', 'cal-hub-open', 'cal-dead', 'cal-title-live', 'cal-t2');
     if (this.ctx.menus === this) this.ctx.menus = null;

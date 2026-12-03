@@ -20,5 +20,20 @@
     "undercut": "UNDERCUT",
     "reed": "METRES HIDDEN IN REED"
   },
-  "count": "{n} OF {of} COUNTED"
+  "count": "{n} OF {of} COUNTED",
+  "screen": {
+    "about": "The SKILLS tab's words (BIBLE 15, 18 'Skills'): the net's three disciplines, what each rank does in plain words, the acts each discipline counts. A rank's state is a word and a shape, never only a colour.",
+    "earned": "EARNED", "next": "NEXT", "later": "LATER",
+    "rank": "RANK {n}", "counts": "COUNTS", "progress": "{n} / {of} COUNTED", "kills": "No kill is counted.",
+    "does": {
+      "transect": ["Crouch-walk noise is 30 % less.", "Reed hides a crouch-walk from 3 m/s.", "Moving along a cut Peg lane makes no reed noise.", "Undercut works on ram seals and the firebox."],
+      "bearing": ["Steady holds for 5 s.", "A held bearing also reads its range in metres.", "A held Steady draws 10 % faster.", "Sighting reads 25 % farther."],
+      "ballast": ["Health +15.", "A third Gourd.", "One more pot and six more of each element arrow.", "Health +15; a quick-make takes 0.8 s."]
+    },
+    "acts": {
+      "transect": ["a live transect crossed unseen", "an Undercut", "25 m moved hidden in reed"],
+      "bearing": ["a triangle sighted", "three bearings closed at a benchmark", "a lamp darkened, not killed", "a vial cracked at 30 m or more"],
+      "ballast": ["a benchmark re-surveyed", "a tool Pried", "a pot or a net made"]
+    }
+  }
 }
