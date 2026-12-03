@@ -8,7 +8,7 @@ Every file in `public/audio/` is **synthesized by this repository's own code** a
 | files | 342 |
 | sets | 243 (228 counted cues: 77 the slice's, 45 the first hour's, 106 hour two's) |
 | total size | 9.29 MB (budget 8 MB in Milestone 1, 12 MB in Milestone 2, 30 MB in all) |
-| load | boot 3.63 MB (177 files, before control); late 5.66 MB (165 files, after New Game or Continue gives control; 107 of them, 4.21 MB, only near their region) |
+| load | boot 3.62 MB (177 files, before control); late 5.66 MB (165 files, after New Game or Continue gives control; 107 of them, 4.21 MB, only near their region) |
 | format | Ogg Opus, 48 kHz (48 kb/s mono point sources, 96 kb/s stereo beds and music) |
 | recipes | `src/audio/slice/recipes.js`, `src/audio/m2/recipes.js`, `src/audio/m3/{voices,recipes,score}.js` (deterministic; seeds per set in `tools/gates/audio/build-bank.mjs`) |
 | cue list | `src/audio/slice/cues.js` with `src/audio/m2/cues.js` and `src/audio/m3/cues.js` (bus, range, place, level) |
@@ -259,7 +259,7 @@ Brea's breath and effort set (`brea/`) is the existing synthesized set, kept unt
 | `gauge/notice.ogg` | `gauge/notice` | 1 | 1.40 s | 13.7 KB | inst | late (region pans) |
 | `gauge/alarm.ogg` | `gauge/alarm` | 1 | 1.90 s | 14.0 KB | inst | late (region pans) |
 | `gauge/ease.ogg` | `gauge/ease` | 1 | 1.50 s | 12.6 KB | inst | late (region pans) |
-| `gauge/windup.ogg` | `gauge/windup` | 1 | 0.90 s | 7.2 KB | inst | boot |
+| `gauge/windup.ogg` | `gauge/windup` | 1 | 0.90 s | 7.7 KB | inst | boot |
 | `gauge/hurt-1.ogg` | `gauge/hurt` | 1 | 0.90 s | 6.6 KB | inst | late (region pans) |
 | `gauge/hurt-2.ogg` | `gauge/hurt` | 1 | 0.90 s | 6.1 KB | inst | late (region pans) |
 | `gauge/down.ogg` | `gauge/down` | 1 | 2.60 s | 15.5 KB | inst | late (region pans) |
@@ -293,7 +293,7 @@ Brea's breath and effort set (`brea/`) is the existing synthesized set, kept unt
 | `screed/notice.ogg` | `screed/notice` | 1 | 1.30 s | 8.5 KB | inst | late (region holds) |
 | `screed/alarm.ogg` | `screed/alarm` | 1 | 1.80 s | 15.2 KB | inst | late (region holds) |
 | `screed/ease.ogg` | `screed/ease` | 1 | 1.60 s | 10.5 KB | inst | late (region holds) |
-| `screed/windup.ogg` | `screed/windup` | 1 | 0.90 s | 8.2 KB | inst | boot |
+| `screed/windup.ogg` | `screed/windup` | 1 | 0.90 s | 6.9 KB | inst | boot |
 | `screed/hurt-1.ogg` | `screed/hurt` | 1 | 1.00 s | 7.9 KB | inst | late (region holds) |
 | `screed/hurt-2.ogg` | `screed/hurt` | 1 | 1.00 s | 7.8 KB | inst | late (region holds) |
 | `screed/down.ogg` | `screed/down` | 1 | 2.80 s | 21.6 KB | inst | late (region holds) |

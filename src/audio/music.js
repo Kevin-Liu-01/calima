@@ -49,7 +49,7 @@
  */
 
 import { clockFor } from './clock.js';
-import { THEME_MIX, THEME_XFADE_BARS } from './m3/mix.js';
+import { THEME_MIX, TENSION_K, THEME_XFADE_BARS } from './m3/mix.js';
 
 export const BPM = 96;
 export const BEAT = 60 / BPM;   // 0.625 s
@@ -77,11 +77,12 @@ export const STATES = ['calm', 'suspicious', 'combat', 'resolve'];
  * kit so the low end never drops out mid-transition.
  */
 export const MIX = {
-  calm: { strings: 0.9, whistle: 0.8, pedal: 0, ratchet: 0 },
+  // calm: 8.1 dB under the Pans' beds (it read 7.79 at 7145635; the bar is 8)
+  calm: { strings: 0.868, whistle: 0.772, pedal: 0, ratchet: 0 },
   // lamps up (wary): the ratchet tension layer swells over the strings; hostile: the tension mix at the calm theme's
   // loudness, which the music bus then ducks 6 dB (src/audio/slice/director.js; TECH §14)
   suspicious: { strings: 0.6, whistle: 0, pedal: 0.55, ratchet: 3.1 },
-  combat: { strings: 0.3, whistle: 0, pedal: 0.5, ratchet: 1.2 },
+  combat: { strings: 0.283, whistle: 0, pedal: 0.47, ratchet: 1.13 },
   resolve: { strings: 0.85, whistle: 0.5, pedal: 0.15, ratchet: 0 },
 };
 
@@ -289,7 +290,7 @@ export class MusicDirector {
     this._theme = id;
     const mix = MIX[this.nextState] || MIX.calm, state = MIX[this.nextState] ? this.nextState : 'calm';
     const xf = BAR * xfadeBars;
-    for (const key of ['strings', 'whistle']) if (this._stems[key]) this._ramp(this._stems[key], this._want(key, mix, state), at, xf);
+    for (const key of Object.keys(STEM_SETS)) if (this._stems[key]) this._ramp(this._stems[key], this._want(key, mix, state), at, xf);
     for (const [k, s] of this._themes) { this._ramp(s, this._want(`theme:${k}`, mix, state), at, xf); s.offAt = k === id ? Infinity : at + xf + 0.5; }
     this.themeLog.push({ from, to: id, at: +at.toFixed(3), barError: +(Math.abs((at - this.origin) / BAR - Math.round((at - this.origin) / BAR)) * BAR).toFixed(6) });
     if (this.themeLog.length > 32) this.themeLog.shift();
@@ -320,7 +321,7 @@ export class MusicDirector {
   _want(key, mix, state) {
     if (key === 'strings' || key === 'whistle') return this._theme === 'pans' ? (mix[key] ?? 0) * this._stems[key].rowGain : 0;
     if (key.startsWith('theme:')) return this._theme === key.slice(6) ? THEME_MIX[state] * this._stems[key].rowGain : 0;
-    return (mix[key] ?? 0) * this._stems[key].rowGain;
+    return (mix[key] ?? 0) * (TENSION_K[this._theme] ?? 1) * this._stems[key].rowGain;
   }
 
   /** Hold a stem where it is until `at` (a downbeat), then ramp it to `target` over `xfade` seconds. */

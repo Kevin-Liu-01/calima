@@ -85,7 +85,7 @@ export const VOICES = {
     ease: { sec: 1.5, range: 40, on: 'its lamp goes back to calm', parts: [
       ['chime', { f: [440, 330], gap: 0.36, body: 'bar', decay: 0.8 }], ['escapement', { at: 0.7, rate: 1.6, f: 900, g: 0.5 }]] },
     windup: { sec: 0.9, range: 45, tell: true, on: 'an attack winds up', parts: [
-      ['whine', { f: [[0, 120], [1, 420]], h: [1, 0.5, 0.3, 0.2], air: 0.4, g: 0.6, env: UP }], ['ratchet', { rate: [[0, 6], [1, 24]], f: 1300, decay: 0.016, g: 0.7 }]] },
+      ['chime', { f: [330, 440, 523.3, 659.3], gap: 0.19, body: 'bar', decay: 0.4, fall: 1, bright: 0.8 }], ['escapement', { rate: [[0, 4], [1, 13]], f: 1250, lift: 1.5, decay: 0.03, g: 0.7, level: [[0, 0.6], [1, 1]] }], ['whine', { f: [[0, 700], [1, 1400]], h: [1, 0.15], air: 0.5, g: 0.25, env: UP }]] },
     hurt: { sec: 0.9, range: 45, on: 'knocked off its feet', parts: [
       ['clink', { f: 520, n: 3, span: 0.2, decay: 0.22, body: 'bar' }], ['rattle', { f: 2100, density: 150, span: 0.5, g: 0.7, dens: FADE }]] },
     down: { sec: 2.6, range: 70, on: 'stopped for good', parts: [
@@ -200,7 +200,7 @@ export const VOICES = {
     ease: { sec: 1.6, range: 45, on: 'its lamp goes back to calm', parts: [
       ['whine', { f: [[0, 230], [1, 135]], h: [1, 0.7, 0.45, 0.3], air: 0.2, g: 0.7, env: SWELL }], ['clink', { at: 1.0, f: 240, decay: 0.3, g: 0.7 }]] },
     windup: { sec: 0.9, range: 60, tell: true, on: 'a close attack winds up', parts: [
-      ['ratchet', { rate: [[0, 8], [1, 34]], f: 1200, decay: 0.014 }], ['whine', { f: [[0, 150], [1, 420]], h: [1, 0.6, 0.4], air: 0.2, g: 0.7, env: UP }], ['clink', { f: 320, decay: 0.2, g: 0.8 }]] },
+      ['clink', { f: 260, n: 5, span: 0.78, bias: 0.6, decay: 0.16, spread: 0.06, fall: -0.4, bright: 0.9, strike: 0.6 }], ['whine', { f: [[0, 95], [1, 185]], h: [1, 0.8, 0.5, 0.3], air: 0.15, trem: [[0, 0.3], [1, 0.8]], tremHz: 14, g: 0.8, env: UP }], ['rattle', { f: 700, density: 170, decay: 0.012, spread: 0.6, g: 0.5, dens: [[0, 0.15], [1, 1]] }]] },
     hurt: { sec: 1.0, range: 60, on: 'knocked off its feet', parts: [
       ['clink', { f: 300, n: 5, span: 0.35, decay: 0.28 }], ['rattle', { f: 1200, density: 240, span: 0.6, g: 0.9, dens: FADE }]] },
     down: { sec: 2.8, range: 90, on: 'stopped for good', parts: [

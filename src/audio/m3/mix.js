@@ -14,7 +14,12 @@ export const bedsOf = (place) => (place === 'pans' ? [['amb/pans', 1], ['amb/tra
 export const THEME_PLACE = Object.freeze({ pans: 'pans', holds: 'holds', malpais: 'malpais', cloudline: 'holds', flank: 'holds', caldera: 'holds' });
 
 /** A biome theme's level in each music state (the Pans theme's two stems keep theirs: ../music.js MIX). */
-export const THEME_MIX = Object.freeze({ calm: 0.9, suspicious: 0.5, combat: 0.25, resolve: 0.75 });
+export const THEME_MIX = Object.freeze({ calm: 0.9, suspicious: 0.5, combat: 0.235, resolve: 0.75 });
+/**
+ * The tension layer's level under each theme. The themes are not equally loud in calm (each is 8 dB under its own bed), so
+ * one tension level dropped 6.5 dB in the Pans and only 5.3 in the Holds when a lamp turned hostile (the bar is 6).
+ */
+export const TENSION_K = Object.freeze({ pans: 1, holds: 0.87, malpais: 0.93, cloudline: 0.87, flank: 0.87, caldera: 0.87 });
 /** s: a new region must hold this long before its theme is asked for; bars: the crossfade. */
 export const THEME_HOLD_S = 6, THEME_XFADE_BARS = 2;
 

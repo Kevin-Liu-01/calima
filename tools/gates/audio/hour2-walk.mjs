@@ -21,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { M3_CUES } from '../../../src/audio/m3/cues.js';
 import { SCORE } from '../../../src/audio/m3/score.js';
-import { kiteLevels, lineLevel, THEME_MIX, THEME_HOLD_S, THEME_PLACE } from '../../../src/audio/m3/mix.js';
+import { kiteLevels, lineLevel, THEME_MIX, TENSION_K, THEME_HOLD_S, THEME_PLACE } from '../../../src/audio/m3/mix.js';
 import { bedLevels } from '../../../src/audio/m2/mix.js';
 import { MUSIC, FOLEY } from '../../../src/audio/slice/mix.js';
 import { MIX as MUSIC_MIX, STEM_SETS, BAR } from '../../../src/audio/music.js';
@@ -125,7 +125,7 @@ export function renderHour2() {
   const duck = Math.pow(10, -MUSIC.hostileDuckDb / 20), bar = (t) => Math.floor(t / BAR) * BAR;
   for (const [key, set] of Object.entries(STEM_SETS)) {
     const melody = key === 'strings' || key === 'whistle';
-    M.loop(set, 0, SEC, (t) => (melody && themeAt(bar(t)) !== 'pans' ? 0 : MUSIC_MIX[stateAt(bar(t))][key] ?? 0) * (hostileAt(t) ? duck : 1), { tau: BAR / 3 });
+    M.loop(set, 0, SEC, (t) => (melody && themeAt(bar(t)) !== 'pans' ? 0 : (MUSIC_MIX[stateAt(bar(t))][key] ?? 0) * (melody ? 1 : TENSION_K[themeAt(bar(t))] ?? 1)) * (hostileAt(t) ? duck : 1), { tau: BAR / 3 });
   }
   for (const id of ['holds', 'malpais']) M.loop(`music/${id}`, 0, SEC, (t) => (themeAt(bar(t)) === id ? THEME_MIX[stateAt(bar(t))] : 0) * (hostileAt(t) ? duck : 1), { tau: BAR / 3 });
   return { M, E };
@@ -145,6 +145,21 @@ export function musicUnder() {
     } else { const cue = M3_CUES.find((q) => q.set === c.sets[0]); mus = themeLufs(cue, cue.gain); }
     out[c.biome] = { bedLufs: +bed.toFixed(2), musicLufs: +mus.toFixed(2), underDb: +(bed - mus).toFixed(2), bed: THEME_PLACE[c.biome], pass: Math.abs(bed - mus - MUSIC.underAmbienceDb) <= 1 };
   }
+  return out;
+}
+
+/** Each biome's music in a state, with the hostile duck on it: what she hears while a lamp is hostile, LUFS. */
+function stateLufs(biome, state) {
+  const n = 40 * 48000, L = new Float32Array(n), R = new Float32Array(n);
+  const add = (set, k) => { if (!(k > 0)) return; const row = SETS[set][0], x = decode(row.file), g = k * (row.gain ?? 1) * busGain('music'), r = x[1] || x[0]; for (let i = 0; i < n; i++) { L[i] += x[0][i % r.length] * g; R[i] += r[i % r.length] * g; } };
+  for (const [key, set] of Object.entries(STEM_SETS)) { const melody = key === 'strings' || key === 'whistle'; add(set, melody ? (biome === 'pans' ? MUSIC_MIX[state][key] : 0) : MUSIC_MIX[state][key] * TENSION_K[biome]); }
+  if (biome !== 'pans') add(`music/${biome}`, THEME_MIX[state]);
+  return integratedLufs([L, R]);
+}
+/** How far each biome's music drops when a lamp turns hostile: its calm mix against its fighting mix under the duck. */
+export function hostileDrop() {
+  const out = {};
+  for (const c of SCORE) if (c.biome) out[c.biome] = +(stateLufs(c.biome, 'calm') - stateLufs(c.biome, 'combat') + MUSIC.hostileDuckDb).toFixed(2);
   return out;
 }
 
@@ -170,7 +185,7 @@ async function main() {
   const a = lufsOver(amb, CALM), m = lufsOver(mus, CALM), hos = lufsOver(mus, [[190, 230]]);
   const aud = audibility();
   const report = { row: 'AU3: the three hours\' walks, offline', commit, dirty, walks: { slice: L(slice), firstHour: L(first), hourTwo: L(hour2) },
-    music: { calmAmbienceLufs: +a.toFixed(2), calmMusicLufs: +m.toFixed(2), underDb: +(a - m).toFixed(2), hostileMusicLufs: +hos.toFixed(2), hostileUnderCalmDb: +(m - hos).toFixed(2), duckDb: MUSIC.hostileDuckDb, byBiome: musicUnder() },
+    music: { calmAmbienceLufs: +a.toFixed(2), calmMusicLufs: +m.toFixed(2), underDb: +(a - m).toFixed(2), hostileMusicLufs: +hos.toFixed(2), hostileUnderCalmDb: +(m - hos).toFixed(2), duckDb: MUSIC.hostileDuckDb, byBiome: musicUnder(), hostileDropByBiome: hostileDrop() },
     audibility: { cues: aud.length, audible: aud.filter((r) => r.audible).length, least: Math.min(...aud.map((r) => r.marginDb)), failing: aud.filter((r) => !r.audible), rows: aud }, played: Object.fromEntries([...H.M.played].sort()) };
   wav24(path.join(out, 'hour2-walk.wav'), hour2);
   writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));

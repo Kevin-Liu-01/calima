@@ -36,7 +36,7 @@ import { SETS } from '../../../src/audio/manifest.js';
 import { distanceGain, airCutoff, MUSIC, FOLEY, creakLevel } from '../../../src/audio/slice/mix.js';
 import { bedLevels, placeBeds, calimaFarGain } from '../../../src/audio/m2/mix.js';
 import { MIX as MUSIC_MIX, STEM_SETS, BAR } from '../../../src/audio/music.js';
-import { THEME_MIX, THEME_HOLD_S } from '../../../src/audio/m3/mix.js';
+import { THEME_MIX, TENSION_K, THEME_HOLD_S } from '../../../src/audio/m3/mix.js';
 import { biquad } from '../../../src/audio/slice/dsp.js';
 import { integratedLufs, truePeakDb, samplePeakDb, bandLevels, BANDS, shortTermMax } from './lufs.mjs';
 import { Mixer, renderWalk, decode, busGain, bedBands, wav24, lufsOver } from './slice-walk.mjs';
@@ -216,7 +216,7 @@ export function renderHourWalk() {
   const pansTheme = (t) => t < 22 + THEME_HOLD_S + BAR;
   for (const [key, set] of Object.entries(STEM_SETS)) {
     const melody = key === 'strings' || key === 'whistle';
-    M.loop(set, 0, sec, (t) => { const bar = Math.floor(t / BAR) * BAR; return (melody && !pansTheme(bar) ? 0 : (MUSIC_MIX[stateAt(bar)][key] ?? 0)) * (hostileAt(t) ? duck : 1); }, { tau: BAR / 3 });
+    M.loop(set, 0, sec, (t) => { const bar = Math.floor(t / BAR) * BAR; return (melody && !pansTheme(bar) ? 0 : (MUSIC_MIX[stateAt(bar)][key] ?? 0) * (melody || pansTheme(bar) ? 1 : TENSION_K.holds)) * (hostileAt(t) ? duck : 1); }, { tau: BAR / 3 });
   }
   M.loop('music/holds', 0, sec, (t) => { const bar = Math.floor(t / BAR) * BAR; return pansTheme(bar) ? 0 : THEME_MIX[stateAt(bar)] * (hostileAt(t) ? duck : 1); }, { tau: BAR / 3 });
   return { M, sec, E };

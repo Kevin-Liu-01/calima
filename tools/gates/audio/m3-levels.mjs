@@ -9,7 +9,7 @@
  * A cue with a range: the level that puts its loudest 50 ms (0.4 s for a loop) `WANT` dB over its place's beds in its
  * best octave band, at its range, through the game's own distance law. Never quieter than `MIN`, never louder than `MAX`.
  * The mortar's whistle must be heard from its first moment, so it is set by its first 50 ms and not its loudest.
- * A theme: the level that puts its calm mix 8 dB under its biome's bed.
+ * A theme: the level that puts its calm mix 8.1 dB under its biome's bed (the bar is 8).
  */
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -24,6 +24,8 @@ import { decode, busGain, bedBands } from './slice-walk.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const WANT = 6, MIN = 0.35, MAX = 24;
+/** dB: the bar is 8 under, so a theme is set a little further (at 8.00 exactly a rounding failed it). */
+export const THEME_MARGIN = 0.1;
 const bands = new Map();
 const placeBands = (p) => bands.get(p) || bands.set(p, bedBands(bedsOf(p))).get(p);
 
@@ -61,7 +63,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     let g = c.gain, note;
     if (c.music) {
       const bed = bedLufs(c.place), at1 = themeLufs(c, 1);
-      g = Math.pow(10, (bed - MUSIC.underAmbienceDb - at1) / 20);
+      g = Math.pow(10, (bed - MUSIC.underAmbienceDb - THEME_MARGIN - at1) / 20);
       note = `bed ${bed.toFixed(1)} LUFS, theme at ${(themeLufs(c, c.gain)).toFixed(1)} (now ${(bed - themeLufs(c, c.gain)).toFixed(2)} dB under)`;
     } else if (c.range > 0) {
       const worst = Math.min(...SETS[c.set].map((r) => marginOf(c, 1, r.file).margin));

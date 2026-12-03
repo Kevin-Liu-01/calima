@@ -5,6 +5,7 @@
  *                   names only the six generators; no two voices are the same data; every file is on disk
  *   au1-cue-ids     every cue id the four new kinds' own files list is in the manifest
  *   au1-played      the director plays them: a lamp change, a stagger, a stop, the Sickle's attacks, the four's states
+ *   au3-music   in every biome the calm music is 8 dB or more under its bed, and drops 6 dB or more when a lamp is hostile
  *   au2-score       7 or more music cues, one per biome and a tension layer; their instruments are the five of the bible;
  *                   nothing in the recipe lists matches the private list (read at run time; without it: skipped)
  *   au2-themes      a theme change starts on a bar, in step with the bars already running; an old theme stops
@@ -42,6 +43,7 @@ import { SONDE_CUES } from '../../../src/instruments/kinds/sonde/cues.js';
 import { WIND_ROADS } from '../../../src/game/kite/roads.js';
 import { bandLevels, BANDS } from './lufs.mjs';
 import { renderCue } from './build-bank.mjs';
+import { musicUnder, hostileDrop } from './hour2-walk.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const AUDIO = path.join(REPO, 'public/audio');
@@ -222,6 +224,15 @@ test('au2-themes: a theme change lands on a bar, in step, and the old theme stop
   assert.ok(h.node.stopped && !M._themes.has('holds') && !M._stems['theme:holds'], 'the old theme is let go');
   assert.ok(M._stems.strings.target > 0);
   assert.ok(M.themeLog.every((t) => t.barError < 1e-3));
+});
+
+test('au3-music: 8 dB or more under the beds in calm, and 6 dB or more down while a lamp is hostile, in every biome', () => {
+  const under = musicUnder(), drop = hostileDrop();
+  assert.equal(Object.keys(under).length, 6); assert.equal(Object.keys(drop).length, 6);
+  // as written: no tolerance below the bar; and not so far under that it is lost
+  for (const [b, u] of Object.entries(under)) assert.ok(u.underDb >= 8 && u.underDb <= 9, `${b}: ${u.underDb} dB under`);
+  for (const [b, d] of Object.entries(drop)) assert.ok(d >= 6 && d <= 7, `${b}: drops ${d} dB`);
+  console.log(`# au3-music: under ${JSON.stringify(Object.fromEntries(Object.entries(under).map(([k, v]) => [k, v.underDb])))}; hostile drop ${JSON.stringify(drop)}`);
 });
 
 test('au5-whistle: heard 1.2 s or more before the shell lands, 60 m away', () => {
