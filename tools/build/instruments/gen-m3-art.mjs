@@ -324,7 +324,9 @@ function dressPart(b, p) {
     if (p.tone === 'brass') return strut(b, vec(p.a), vec(p.b), p.r, p.r, { surf: 'bronze', tone: C.BRASS, sides: 10, wear: 0.6 });
     // an enamel bar with brass collars at its ends
     const A = vec(p.a), B = vec(p.b), d = B.clone().sub(A).normalize();
+    const mk = b.mark();
     strut(b, A, B, p.r, p.r, { surf: 'glaze', tone: C.ENAMEL, sides: 10, wear: 0.45 });
+    edges(b, mk, () => 0.36);
     for (const q of [A, B]) strut(b, q.clone().addScaledVector(d, -0.025), q.clone().addScaledVector(d, 0.025), p.r * 1.3, p.r * 1.3, { surf: 'bronze', tone: C.BRASS, sides: 10, wear: 0.6 });
     return;
   }
@@ -602,7 +604,7 @@ function spindle() {
   return {
     hull, sensors: [],
     tools: [{ bucket: ring, anchor: N.get('ring').c }],
-    lamp: { at: dr.face, r: dr.radius, shape: 'disc', axis: [0, 0, 1] },
+    lamp: { at: dr.face, r: dr.radius * 0.92, shape: 'disc', axis: [0, 0, 1] },
     sockets: { hubBearing: N.get('hubBearing').c, staffTop: N.get('staff').b },
   };
 }
