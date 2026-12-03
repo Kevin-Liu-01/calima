@@ -22,7 +22,7 @@ const shapes = [
     ...LEGS.flatMap((l, i) => [cone(`hip${i}L`, [0.03, 0.028, l.z], [l.kx, 0.056, l.kz], 0.0072, 0.0052, 0.006, { flat: { n: [0, 0, 1], k: 0.72 } }), ball(`knee${i}L`, [l.kx, 0.056, l.kz], [0.0058, 0.0055, 0.0058], 0.003), cone(`knee${i}L`, [l.kx, 0.056, l.kz], [l.kx + (l.fx - l.kx) * 0.55, 0.026, l.kz + (l.fz - l.kz) * 0.55], 0.0048, 0.0036, 0.003), cone(`knee${i}L`, [l.kx + (l.fx - l.kx) * 0.55, 0.026, l.kz + (l.fz - l.kz) * 0.55], [l.fx, 0.001, l.fz], 0.0032, 0.0009, 0.002)])),
 ];
 // a cave animal with no colour of its own: thin shell over darker flesh, wet. Horn at the edges, amber at the joints
-const C = { shell: hex('#b39e80'), thin: hex('#7f694d'), flesh: hex('#573a2c'), joint: hex('#84492a'), tip: hex('#432a1e'), bright: hex('#d6c9b0') };
+const C = { shell: hex('#8e7c68'), thin: hex('#5f4f41'), flesh: hex('#45302a'), joint: hex('#6b3a26'), tip: hex('#33211a'), bright: hex('#b9ab97') };
 const color = (p, n, b) => {
   const s = noise(p[0] * 420, p[1] * 420, p[2] * 420), g = noise(p[0] * 95, p[1] * 95, p[2] * 95 + 4), f = noise(p[0] * 210, p[1] * 210, p[2] * 210 + 9);
   let c = mix(C.shell, C.thin, 0.15 + 0.6 * g);

@@ -12,7 +12,7 @@ const LOD0_M = 11, CAST_M = 22, CAST_TEXEL = 0.12;   // the full body this near;
 // the sun's shadow bias (environment.js) is 0.00022 of the light's 2000 m range: 0.44 m along the light. An animal's shadow falls
 // nearer than that, so it was lost (the standing gull at 7145635; the goat kept a strip). Its caster stands that much nearer the light.
 const CAST_BIAS = 0.00021 * 2;   // in clip space (depth x 2)
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _s2 = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 const PARS = /* glsl */ `
 attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec3 aAnim;
 uniform highp sampler2D uPose;
@@ -67,6 +67,23 @@ function patch(mat, uPose, detail, depth = false) {
   return mat;
 }
 
+/**
+ * The soft dark where an animal meets the ground: a disc under it (its legs are thinner than a shadow-map texel, so the sun's
+ * shadow alone left it floating). One instance an animal, drawn a little nearer the camera than the ground it lies on.
+ */
+const CONTACT_M = 22, CONTACT_MESH = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
+function contactMaterial() {
+  const m = new THREE.MeshBasicMaterial({ name: 'fauna-contact', color: 0x000000, transparent: true, depthWrite: false, fog: false });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDark; varying vec3 vContact;')
+      .replace('#include <project_vertex>', 'vContact = vec3( position.xz, aDark );\n#include <project_vertex>\nmvPosition.xyz *= 1.0 - min( 0.5, 0.035 / length( mvPosition.xyz ) ); gl_Position = projectionMatrix * mvPosition;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vContact;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{ float cr = 1.0 - min( 1.0, length( vContact.xy ) ); diffuseColor.a = vContact.z * cr * cr * ( 3.0 - 2.0 * cr ); }');
+  };
+  m.customProgramCacheKey = () => 'fauna-contact';
+  return m;
+}
+
 const nextFrame = () => new Promise((r) => { let d = false; const go = () => { if (!d) { d = true; r(); } }; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go); setTimeout(go, 50); });
 
 /** Bake a GLB's clips into a pose texture: rows are frames, three texels a bone. Sliced over frames. */
@@ -99,7 +116,7 @@ async function bakePoses(gltf, skinned, fps = 24) {
 
 /** One species ready to draw. */
 export class SpeciesDraw {
-  constructor(sp, parent = null) { this.sp = sp; this.parent = parent; this.ready = false; this.lod = []; this.n = [0, 0]; this.cast = 0; }
+  constructor(sp, parent = null) { this.sp = sp; this.parent = parent; this.ready = false; this.lod = []; this.n = [0, 0]; this.cast = 0; this.contacts = 0; }
 
   async load(ctx, url) {
     const gltf = await ctx.assets.loader.loadAsync(url);
@@ -134,22 +151,28 @@ export class SpeciesDraw {
        im.receiveShadow = true; im.userData.__calShadow = 1; im.raycast = () => {};
       this.lod.push({ im, an }); this.group.add(im); this.tris.push(n0 / 3);
     }
+    const cg = new THREE.BufferGeometry(); cg.setIndex(CONTACT_MESH.index); for (const k of ['position', 'normal', 'uv']) cg.setAttribute(k, CONTACT_MESH.attributes[k]);
+    this.dark = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1); this.dark.setUsage(THREE.DynamicDrawUsage); cg.setAttribute('aDark', this.dark);
+    this.contact = new THREE.InstancedMesh(cg, contactMaterial(), CAP); Object.assign(this.contact, { name: `fauna-${this.sp.id}-contact`, count: 0, frustumCulled: false, visible: false, castShadow: false, receiveShadow: false, renderOrder: 1, raycast() {} });
+    this.contact.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.contact.userData.__calShadow = 1; this.group.add(this.contact);
     let vb = 0; for (const a of Object.values(this.lod[0].im.geometry.attributes)) vb += a.array.byteLength; for (const l of this.lod) vb += l.im.geometry.index.array.byteLength;
     this.residentBytes = bytes + vb;
     ctx.environment?.registerMaterial?.(this.mat);
     // one instance of each level in the group while the program is linked off the frame, then back to none
     for (const l of this.lod) { l.im.count = 1; l.im.visible = true; l.im.setMatrixAt(0, _m.identity()); }
+    this.contact.count = 1; this.contact.visible = true; this.contact.setMatrixAt(0, _m.identity());
     const s = new THREE.Group(); s.add(this.group);
     await ctx.engine?.compileOffFrame?.(s, { timeoutMs: 8000 });
     ctx.renderer?.initTexture?.(tex);
     for (const l of this.lod) { l.im.count = 0; l.im.visible = false; }
+    this.contact.count = 0; this.contact.visible = false;
     s.remove(this.group);
     (this.parent || ctx.scene).add(this.group);
     this.ready = true;
     return this;
   }
 
-  begin() { this.n[0] = this.n[1] = this.cast = 0; }
+  begin() { this.n[0] = this.n[1] = this.cast = this.contacts = 0; }
 
   row(clip, t) { const c = this.clips[clip] || this.clips.idle; return c.start + t * (c.n - 1); }
 
@@ -166,9 +189,23 @@ export class SpeciesDraw {
     return true;
   }
 
+  /** Its contact disc: at its feet, lying along the ground's normal `n` (null: along the animal's own). */
+  ground(a, dist, n) {
+    const c = this.sp.contact, i = this.contacts;
+    if (!c || i >= CAP || dist > CONTACT_M) return;
+    this.contacts++;
+    _e.set(n ? 0 : a.pitch, a.heading, n ? 0 : a.roll); _q.setFromEuler(_e);
+    if (n) _q.premultiply(_q2.setFromUnitVectors(_up, n));
+    // its middle, forward of (or behind) its feet, on the ground it stands on
+    _p.set(0, 0.004, c.z || 0).applyQuaternion(_q); _p.x += a.x; _p.y += a.y; _p.z += a.z;
+    this.contact.setMatrixAt(i, _m.compose(_p, _q, _s2.set(c.w, 1, c.l)));
+    this.dark.setX(i, c.k * Math.min(1, (CONTACT_M - dist) / 6));
+  }
+
   end() {
+    { const n = this.contacts, c = this.contact; c.visible = n > 0; if (n || c.count) { c.count = n; c.instanceMatrix.needsUpdate = true; this.dark.needsUpdate = true; } }
     for (let k = 0; k < 2; k++) { const { im, an } = this.lod[k], n = this.n[k]; im.visible = n > 0; im.castShadow = this.casts && (k ? this.cast : n) > 0; if (!n && !im.count) continue; im.count = n; im.instanceMatrix.needsUpdate = true; an.needsUpdate = true; }
   }
 
-  dispose() { this.group?.removeFromParent(); for (const l of this.lod) l.im.geometry.dispose(); this.mat?.dispose(); this.depth?.dispose(); this.tex?.dispose(); this.ready = false; }
+  dispose() { this.group?.removeFromParent(); for (const l of this.lod) l.im.geometry.dispose(); if (this.contact) { this.contact.geometry.dispose(); this.contact.material.dispose(); } this.mat?.dispose(); this.depth?.dispose(); this.tex?.dispose(); this.ready = false; }
 }

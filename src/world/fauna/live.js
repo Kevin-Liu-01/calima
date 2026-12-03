@@ -24,7 +24,7 @@ import { POOL } from './jameo.js';
 const NEAR = { walk: 80, fly: 190, ambient: 60 }, FAR = { walk: 100, fly: 230, ambient: 80 };
 const MAX = { walk: 14, fly: 10, ambient: 12 };   // animals a species may have standing at once
 const RESPAWN_S = 900;                            // a killed animal's home stays empty this long (sim seconds)
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3();
 const SOLID = { filter: (c) => !c.dynamic && c.kind !== 'npc' };     // what stands still
 
 export class Fauna {
@@ -190,7 +190,11 @@ export class Fauna {
       const d = this.draw.get(a.species); if (!d?.ready) return;
       const dx = a.x - cam.x, dy = a.y - cam.y, dz = a.z - cam.z, r = Math.hypot(dx, dy, dz);
       if (!still && (r > a.sp.drawM || (r > 12 && (dx * dir.x + dy * dir.y + dz * dir.z) / r < 0.15))) return;
-      d.add(a, still && !a.lod ? 0 : r);
+      if (!d.add(a, still && !a.lod ? 0 : r) || r > 22) return;
+      // the dark at its feet: a crab's along its own lean (it sits on the pool's rock); any other's along the ground, if it stands on it
+      if (a.sp.moves === 'ambient') { d.ground(a, r, null); return; }
+      const T = this.ctx.terrain, h = T.getHeight(a.x, a.z);
+      if (a.y - h < 0.12) d.ground(a, r, _n.set(h - T.getHeight(a.x + 0.2, a.z), 0.2, h - T.getHeight(a.x, a.z + 0.2)).normalize());
     };
     for (const a of this.mover.list) put(a, false);
     for (const a of this.staged) put(a, true);

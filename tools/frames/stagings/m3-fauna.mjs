@@ -22,12 +22,12 @@ function frame(id, subject, { x, z, up = 0.1, y = null, bearing, eye = 1.3, fov,
     ref: { written: `${written} Lens 10 m away, vertical field of view ${fov} deg.` },
   };
 }
-const rx = -112.98, rz = 232.16, gx = -313.4, gz = 268.4, sx = -320.5, sz = 261.3, lx = 253.91, lz = 237.34, crabY = poolLevel(heightAt) - 0.03;
+const rx = -112.98, rz = 232.16, gx = -313.4, gz = 268.4, sx = -320.5, sz = 261.3, lx = 291, lz = 216, crabY = poolLevel(heightAt) - 0.03;
 /** An animal's heading (radians, 0 = +z) that shows its side to a lens looking along `bearing`, turned `off` deg toward it. */
 const side = (bearing, off = 25, left = 1) => Math.atan2(Math.sin((bearing + left * (90 + off)) * D2R), -Math.cos((bearing + left * (90 + off)) * D2R));
 const frames0 = [
   frame('F64-rabbit', 'a rabbit in the Holds, mid-hop', { x: rx, z: rz, up: 0.12, bearing: 80, eye: 1.8, fov: 6, hour: 17.5, h: 0.25, fauna: [{ species: 'rabbit', x: rx, z: rz, heading: side(80), clip: 'walk', t: 0.3 }, { species: 'rabbit', x: rx + 0.55, z: rz - 0.55, heading: side(80, 10, -1), clip: 'idle', t: 0.2 }], written: 'F64: a rabbit in the ash fields, evening light, mid-hop; a second one sitting up behind it.' }),
-  frame('F64-lizard', 'a giant lizard in the Malpais, mid-stride', { x: lx, z: lz, up: 0.06, bearing: 60, eye: 1.8, fov: 5, hour: 9.5, h: 0.2, fauna: [{ species: 'giant-lizard', x: lx, z: lz, heading: side(60, 30), clip: 'walk', t: 0.3 }], written: 'F64: a giant lizard on the cold lava, morning light, mid-stride.' }),
+  frame('F64-lizard', 'a giant lizard in the Malpais, mid-stride', { x: lx, z: lz, up: 0.07, bearing: 345, eye: 1.8, fov: 4.2, hour: 10.5, h: 0.2, fauna: [{ species: 'giant-lizard', x: lx, z: lz, heading: side(345, 30), clip: 'walk', t: 0.3 }], written: 'F64: a giant lizard on the cold lava, morning light from behind the lens, mid-stride.' }),
   frame('F64-gull', 'a gull over the Pans, mid-wingbeat', { x: gx, z: gz, up: 2.2, bearing: 135, fov: 10, hour: 17, h: 0.5, air: true, fauna: [{ species: 'gull', x: gx, z: gz, up: 2, heading: side(135, 30), clip: 'fly', t: 0.2, roll: 0.18 }], written: 'F64: a gull over the salt pans, late sun, mid-wingbeat.' }),
   frame('F64-gullstand', 'a gull standing on the Pans', { x: gx, z: gz, up: 0.22, bearing: 135, fov: 5, hour: 17, h: 0.35, fauna: [{ species: 'gull', x: gx, z: gz, heading: side(135, 15), clip: 'idle', t: 0.02 }], written: 'lane frame: the gull on the ground, its folded wing.' }),
   frame('F64-shearwater', 'a shearwater at dusk, mid-glide', { x: gx, z: gz, up: 2.4, bearing: 135, fov: 9, hour: 19, h: 0.45, air: true, fauna: [{ species: 'shearwater', x: gx, z: gz, up: 2.3, heading: side(135, 35), clip: 'glide', t: 0.3, roll: -0.4 }], written: 'F64: a shearwater low over the salt pans at dusk, mid-glide, banked.' }),
