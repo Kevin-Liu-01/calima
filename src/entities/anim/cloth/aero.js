@@ -15,8 +15,9 @@ import { RHO } from './materials.js';
 
 export const SHELTER = 0.3;
 export const TURB = 0.15;
-/** (the flap, round 4) the standing panel's limit: its turbulence's share of TURB, and how its limit follows the gust */
-export const SOFT_TURB = 2.2, GUST = { v: 5.5, min: 0.8, max: 1.6 };
+/** (the flap, round 4) the standing panel's limit: its turbulence's share of TURB, and how its limit follows the gust;
+ *  SOFT_HEM: its hem takes 1 + this of the limited air, its top row 1 - this (it curls along its length, never a board) */
+export const SOFT_TURB = 2.2, SOFT_HEM = 0.8, GUST = { v: 5.5, min: 0.6, max: 1.6 };
 
 /**
  * Accumulate the aero force (N) on every free particle of piece P into P.f (Float64Array 3n, overwritten).
@@ -78,17 +79,18 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
     if (aMax > 0) { const m = P.m[i], a2 = (fx * fx + fy * fy + fz * fz) / (m * m); if (a2 > aMax * aMax) { const g = aMax / Math.sqrt(a2); fx *= g; fy *= g; fz *= g; } }
     f[k] = fx; f[k + 1] = fy; f[k + 2] = fz;
   }
-  // (the flap, round 4: aSoft, rig.js PANEL_SOFT: the air's MEAN acceleration on each column bends off toward it, m/s2, and
-  //  the limit breathes with the gust (the wind over GUST.v, cubed, in GUST.min-max). Per particle it flattened the whole
-  //  panel's gusts: A-sweep-wind's sway and bearings went (Node, its own sequence 24 times: 2 passes; 8f7ecb6 17, this 17))
+  // (the flap, round 4: aSoft, rig.js PANEL_SOFT: the air's MEAN acceleration on each column bends off toward it, m/s2; the
+  //  limit breathes with the gust (the wind over GUST.v, squared, in GUST.min-max), and the hem takes more of it than the top.
+  //  Per particle it flattened the panel's gusts and bearings (A-sweep-wind on the page at 53274f4: 2 of 3); one limit down a
+  //  whole column made it a board (c1d152f: 1 of 3))
   if (aSoft > 0) {
-    const u = ws / GUST.v, g3 = u * u * u, lim = aSoft * (g3 < GUST.min ? GUST.min : g3 > GUST.max ? GUST.max : g3);
+    const u = ws / GUST.v, g2 = u * u, lim = aSoft * (g2 < GUST.min ? GUST.min : g2 > GUST.max ? GUST.max : g2), hem = SOFT_HEM * P.softK, R1 = n / C - 1;
     for (let c = 0; c < C; c++) {
       let X = 0, Y = 0, Z = 0, M = 0;
       for (let i = c; i < n; i += C) { if (P.w[i] === 0) continue; const k = i * 3; X += f[k]; Y += f[k + 1]; Z += f[k + 2]; M += P.m[i]; }
       if (!(M > 0)) continue;
       const r2 = (X * X + Y * Y + Z * Z) / (M * M * lim * lim), g = 1 / Math.sqrt(Math.sqrt(1 + r2 * r2));
-      for (let i = c; i < n; i += C) { const k = i * 3; f[k] *= g; f[k + 1] *= g; f[k + 2] *= g; }
+      for (let i = c; i < n; i += C) { const k = i * 3, h = g * (1 + hem * (2 * (i - c) / C / R1 - 1)); f[k] *= h; f[k + 1] *= h; f[k + 2] *= h; }
     }
   }
 }
