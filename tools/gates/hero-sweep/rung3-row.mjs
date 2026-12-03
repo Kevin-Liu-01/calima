@@ -17,6 +17,8 @@
  *   bars      the owner's: 0 steps with a wrist behind the head plane above the shoulders or over the head (M3 R10)
  *   C1        the tabard in her legs: a vertex under her skin by more than 3 mm; frames, beside the Starter's own front
  *             panels on the same read
+ *   C1strap   (M3 wave 4) the bag's shoulder strap over the belt, which C1 counted as tabard before: against the Starter's own
+ *             belt and belly on the same frames
  *   C2        standing, the tabard's hem moves only as the thighs it rides do: 0.05 m/s or less against them on average after 2 s
  *   C3        the tabard's edges: no edge over 1.46 of its length in any clip (the recipe's own bar)
  */
@@ -56,7 +58,7 @@ if (!own || !kit || !skin || !starter) throw new Error(`rung3-row: own ${!!own} 
 const bn = own.skeleton.bones.map((x) => x.name), pos = own.geometry.attributes.position, si = own.geometry.attributes.skinIndex, sw = own.geometry.attributes.skinWeight;
 const invB = own.skeleton.boneInverses;
 void invB;
-const P = { scutes: [], satchel: [], greaves: [], tabard: [], cowl: [] };
+const P = { scutes: [], satchel: [], greaves: [], tabard: [], cowl: [], strap: [] };
 const topBone = (i) => { let k0 = 0; for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, k0)) k0 = k; return [bn[si.getComponent(i, k0)], sw.getComponent(i, k0)]; };
 const anyBone = (i, re) => { for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0.05 && re.test(bn[si.getComponent(i, k)])) return true; return false; };
 // The file's positions are quantised. The bind place in metres is read back off two joints whose place is known
@@ -67,9 +69,10 @@ const bindP = Array.from({ length: pos.count }, (_, i) => new V3().fromBufferAtt
 globalThis.__bindRange = [Math.min(...bindP.map((q) => q.y)), Math.max(...bindP.map((q) => q.y))].map((v) => +v.toFixed(3));
 for (let i = 0; i < pos.count; i++) {
   const [n, w] = topBone(i), y = bindP[i].y, x = bindP[i].x;
-  if (Math.abs(x) < 0.12 && y < 1.09 && y > 0.7 && bindP[i].z > 0.1 && anyBone(i, /^(pelvis|thigh)/)) P.tabard.push(i);
+  if (y < 1.06 && y > 0.5 && Math.abs(x) < 0.09 + 0.075 * (1.06 - y) / 0.5 && bindP[i].z > 0.06 && anyBone(i, /^(pelvis|thigh)/) && (y > 0.83 || (/^thigh/.test(n) && w > 0.99))) P.tabard.push(i);
+  else if (y > 1.02 && y < 1.13 && Math.abs(x) < 0.17 && bindP[i].z > 0.06 && anyBone(i, /^(pelvis|thigh)/)) P.strap.push(i);
   else if (/^calf/.test(n) && w > 0.99) P.greaves.push(i);
-  else if (n === 'thigh_l' && w > 0.99 && y < 0.8) P.satchel.push(i);
+  else if (n === 'thigh_l' && w > 0.99 && y < 0.8 && bindP[i].x > 0.17) P.satchel.push(i);
   else if (/^clavicle/.test(n) && w > 0.99) P.scutes.push(i);
   else if (y > 1.35 && Math.abs(x) < 0.2 && anyBone(i, /^(neck_01|clavicle)/)) P.cowl.push(i);
 }
@@ -121,7 +124,7 @@ const out = { verts: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.
 const kite = buildSurveyKite({ furl: 0 });
 (an.space?.root || model).add(kite.group);
 
-function begin() { return { steps: 0, hand: { min: Infinity, bad: 0, at: null }, face: { min: Infinity, bad: 0 }, stow: { min: Infinity, at: null }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, belly: { frames: 0, deep: 0 }, shin: { greave: 0, boot: 0, gMin: 0, bMin: 0 }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null } }; }
+function begin() { return { steps: 0, hand: { min: Infinity, bad: 0, at: null }, face: { min: Infinity, bad: 0 }, stow: { min: Infinity, at: null }, legs: { frames: 0, deep: 0 }, strap: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, belly: { frames: 0, deep: 0 }, shin: { greave: 0, boot: 0, gMin: 0, bMin: 0 }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null } }; }
 let step0 = 0;
 function sample(S, name, { held = null, info = null } = {}) {
   S.steps++; step0++;
@@ -155,6 +158,7 @@ function sample(S, name, { held = null, info = null } = {}) {
       if (d < S.stow.min) { S.stow.min = d; S.stow.at = `${k} step ${S.steps}`; }
     }
     const tab = setOf(own, P.tabard), deep = inLegs(tab), dp = inLegs(setOf(starter, panelV, 2));
+    const ds2 = inLegs(setOf(own, P.strap)); if (ds2 > 0.003) S.strap.frames++; S.strap.deep = Math.max(S.strap.deep, ds2);
     if (deep > 0.003) S.legs.frames++; S.legs.deep = Math.max(S.legs.deep, deep);
     const db = inLegs(setOf(starter, bellyV, 2));
     if (db > 0.003) S.belly.frames++; S.belly.deep = Math.max(S.belly.deep, db);
@@ -197,14 +201,14 @@ for (const name of ONLY) {
     CLIPS[name].run(R, () => sample(S, name, { held }));
   }
   const r = (v) => (Number.isFinite(v) ? +v.toFixed(4) : null);
-  out.clips[name] = { steps: S.steps, hand: r(S.hand.min), handBad: S.hand.bad, handAt: S.hand.at, face: r(S.face.min), faceBad: S.face.bad, stow: r(S.stow.min), stowAt: S.stow.at, legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), belly: S.belly.frames, bellyDeep: r(S.belly.deep), greave: S.shin.greave, boot: S.shin.boot, greaveMin: r(S.shin.gMin), bootMin: r(S.shin.bMin), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at };
+  out.clips[name] = { steps: S.steps, hand: r(S.hand.min), handBad: S.hand.bad, handAt: S.hand.at, face: r(S.face.min), faceBad: S.face.bad, stow: r(S.stow.min), stowAt: S.stow.at, strap: S.strap.frames, strapDeep: r(S.strap.deep), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), belly: S.belly.frames, bellyDeep: r(S.belly.deep), greave: S.shin.greave, boot: S.shin.boot, greaveMin: r(S.shin.gMin), bootMin: r(S.shin.bMin), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at };
   console.log(name.padEnd(12), JSON.stringify(out.clips[name]));
 }
 // C2: standing still, the hem's speed after 2 s
 {
   reset(R); for (let i = 0; i < 120; i++) step(R);
   const hem = P.tabard.filter((i) => bindP[i].y < 0.83); const hemS = hem.filter((_, k) => k % 3 === 0), thighM = () => ['thigh_l', 'thigh_r'].map((q) => own.skeleton.bones[bn.indexOf(q)].matrixWorld.clone()); let prevT = thighM(), prev = setOf(own, hem, 3), mx = 0, sum = 0, n = 0;
-  for (let k = 0; k < 120; k++) { step(R); model.updateMatrixWorld(true); const cur = setOf(own, hem, 3); let v = 0; const D0 = prevT, T = thighM(); cur.forEach((p, i) => { const k = bindP[hemS[i]].x > 0 ? 0 : 1, q = prev[i].clone().applyMatrix4(D0[k].clone().invert()).applyMatrix4(T[k]); v = Math.max(v, p.distanceTo(q) * 60); }); prevT = T; mx = Math.max(mx, v); sum += v; n++; prev = cur; }
+  for (let k = 0; k < 120; k++) { step(R); model.updateMatrixWorld(true); const cur = setOf(own, hem, 3); let v = 0; const D0 = prevT, T = thighM(); cur.forEach((p, i) => { const k = topBone(hemS[i])[0] === 'thigh_r' ? 1 : 0, q = prev[i].clone().applyMatrix4(D0[k].clone().invert()).applyMatrix4(T[k]); v = Math.max(v, p.distanceTo(q) * 60); }); prevT = T; mx = Math.max(mx, v); sum += v; n++; prev = cur; }
   out.C2 = { maxMS: +mx.toFixed(4), meanMS: +(sum / n).toFixed(4), hemVerts: hem.length };
   console.log('C2', JSON.stringify(out.C2));
 }
@@ -214,6 +218,7 @@ out.rows = {
   kite: { pass: !out.clips.kite || out.clips.kite.roll >= 0.045, min: out.clips.kite?.roll ?? null }, bars: { pass: sum('behind') === 0, steps: sum('behind') },
   C1: { pass: sum('legs') <= sum('panels'), tabardFrames: sum('legs'), tabardDeepest: max('legsDeep'), starterPanelFrames: sum('panels'), starterPanelDeepest: max('panelsDeep') },
   C1belly: { pass: sum('legs') <= sum('belly') && max('legsDeep') <= max('bellyDeep'), tabardFrames: sum('legs'), tabardDeepest: max('legsDeep'), starterBellyFrames: sum('belly'), starterBellyDeepest: max('bellyDeep') },
+  C1strap: { pass: sum('strap') <= sum('belly') && max('strapDeep') <= max('bellyDeep'), strapFrames: sum('strap'), strapDeepest: max('strapDeep'), starterBellyFrames: sum('belly'), starterBellyDeepest: max('bellyDeep') },
   shins: { pass: sum('greave') <= sum('boot'), greaveSteps: sum('greave'), starterBootSteps: sum('boot'), greaveMin: min('greaveMin'), bootMin: min('bootMin') },
   C2: { pass: out.C2.meanMS <= 0.05, ...out.C2 }, C3: { pass: sum('stretchOver') === 0, max: max('stretch'), over: sum('stretchOver') },
 };

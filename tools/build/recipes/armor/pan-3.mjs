@@ -41,19 +41,21 @@ const RECIPE = 'tools/build/recipes/armor/pan-3.mjs';
 
 /** The scutes, inner to outer (m, bind): x0/x1 the tile's inner and outer |x|, r its arc radius, arc its half angle. */
 export const SCUTES = [
-  { x0: 0.118, x1: 0.18, r0: 0.08, r1: 0.094, arc: 1.06, drop: 0.008, y: 1.529, z: -0.032 },
-  { x0: 0.15, x1: 0.222, r0: 0.09, r1: 0.104, arc: 1.1, drop: 0.026, y: 1.505, z: -0.034 },
-  { x0: 0.2, x1: 0.252, r0: 0.094, r1: 0.11, arc: 1.02, drop: 0.05, y: 1.487, z: -0.036 },
+  { x0: 0.118, x1: 0.188, r0: 0.08, r1: 0.1, arc: 1.06, drop: 0.008, y: 1.529, z: -0.032 },
+  { x0: 0.156, x1: 0.23, r0: 0.094, r1: 0.114, arc: 1.12, drop: 0.028, y: 1.5, z: -0.034 },
+  { x0: 0.204, x1: 0.256, r0: 0.096, r1: 0.114, arc: 1.06, drop: 0.056, y: 1.483, z: -0.038 },
 ];
 /**
  * The satchel: its middle (m, bind, her left is +x), half width along her side, half height, thickness, its outward face.
- * It rides on the back of her left thigh, not on her hip: in a run, a crouch-walk or a climb her left hand passes through
- * any bag at the hip. The spot comes from a search round both thighs over every clip of rung3-row.mjs (hands, forearms and
- * the stowed lance, bow and quiver): here nothing comes closer than 1 cm to it in any of them.
+ * It hangs low on the OUTSIDE of her left thigh, its middle at the knee, on a hanger from the belt: rigid on the thigh. The
+ * place comes from a search round both thighs, the hips and the back over every clip of rung3-row.mjs (hands, forearms and
+ * the stowed kit): at the hip and beside mid-thigh her left hand passes through any bag in a run, a crouch or a roll, and
+ * behind the thigh (the cut before this one) only a 9 x 11 cm bag fits, which no lens saw past the back panel.
  */
-export const SATCHEL = { c: [0.103, 0.63, -0.165], hw: 0.046, hh: 0.056, d: 0.02, out: [-0.07, 0.05, -0.996] };
-/** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it. */
-export const TABARD = { halfTop: 0.08, halfHem: 0.108, yTop: 1.08, yPale: 0.885, yHem: 0.778, off: 0.013, rows: 12, cols: 5, ride: 0.68 };
+export const SATCHEL = { c: [0.264, 0.466, -0.098], hw: 0.06, hh: 0.072, d: 0.052, out: [0.95, 0.03, -0.31] };
+/** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it;
+ *  `ride` its share of the thigh at the top, `full` where it is all the thigh's. */
+export const TABARD = { halfTop: 0.078, halfHem: 0.15, yTop: 1.04, yPale: 0.74, yHem: 0.53, off: 0.015, rows: 18, cols: 6, ride: 0.68, full: 0.86 };
 
 /** One half of a two-sided sheet, its own vertices only (a rim's skin is read from the sheet's nearest points: the other side's
  *  are 6 mm off across the tabard's slit, and a rim skinned to both thighs opened 16 times in a crouch). */
@@ -96,7 +98,7 @@ function cowlInto(cowl, roll, surf, J, trim) {
     return { j: [jN, jS, p[0] >= 0 ? jL : jR, 0], w: [wn, 1 - wn - cl, cl, 0] };
   };
   drapeInto(cowl, surf, inner, outer, {
-    rows: 9, margin: 0.01, marginAt: (t, u) => 0.0085 + 0.008 * Math.abs(Math.sin(t * Math.PI * 2.6 + 1.4 * Math.sin(u * TAU * 2))) * sstep(0.02, 0.3, t) * (1 - 0.6 * t),
+    rows: 9, margin: 0.01, marginAt: (t, u) => 0.0125 + 0.008 * Math.abs(Math.sin(t * Math.PI * 2.6 + 1.4 * Math.sin(u * TAU * 2))) * sstep(0.02, 0.3, t) * (1 - 0.6 * t),
     uvOf: (t, u) => [wv[0] + wv[2] * Math.abs(((u * 10) % 2) - 1), wv[1] + wv[3] * t],
     skinOf: skin,
   });
@@ -111,7 +113,7 @@ function cowlInto(cowl, roll, surf, J, trim) {
     for (let i = cc; i < cowl.pos.length / 3; i++) {
       const p = cowl.pos.slice(i * 3, i * 3 + 3), near = surf.nearest(...p, 1)[0];
       const h = (p[0] - near.p.x) * near.p.nx + (p[1] - near.p.y) * near.p.ny + (p[2] - near.p.z) * near.p.nz;
-      if (h < 0.006) { const q = V.add(p, V.mul([near.p.nx, near.p.ny, near.p.nz], 0.006 - h)); cowl.pos[i * 3] = q[0]; cowl.pos[i * 3 + 1] = q[1]; cowl.pos[i * 3 + 2] = q[2]; }
+      if (h < 0.012) { const q = V.add(p, V.mul([near.p.nx, near.p.ny, near.p.nz], 0.012 - h)); cowl.pos[i * 3] = q[0]; cowl.pos[i * 3 + 1] = q[1]; cowl.pos[i * 3 + 2] = q[2]; }
     }
     // broad folds, hanging: outward only
     for (let r = 1; r <= R; r++) for (let c = 0; c <= C; c++) {
@@ -134,8 +136,8 @@ function cowlInto(cowl, roll, surf, J, trim) {
   for (let n = 0; n <= N; n++) {
     const u = n / N, th = -Math.PI / 2 + (u - 0.5) * 2 * 2.05, s = Math.sin(th), k = Math.cos(th);
     const back = Math.max(0, -s), end = sstep(0, 0.16, u) * sstep(1, 0.84, u);
-    const a = mix(0.006, 0.026 + 0.012 * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.034 + 0.016 * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
-    const y = 1.498 - 0.022 * Math.max(0, s) + 0.012 * back;
+    const a = mix(0.006, 0.038 + 0.026 * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.05 + 0.03 * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
+    const y = 1.506 - 0.022 * Math.max(0, s) + 0.012 * back;
     const rN = (surf.radial(y, th, 0, cz, 0.02, 0.2, (q) => Math.abs(q.x) < 0.13) || 0.09);
     const rc = Math.min(rN, 0.096 + 0.04 * back) + a * 0.55;
     for (let m = 0; m <= SD; m++) {
@@ -278,8 +280,8 @@ function satchelInto(bag, flap, metal, strap, surf, legF, allF, J, trim) {
   };
   for (const ctl of [front, back]) strapAlong(strap, surf, surf, ctl, { width: 0.03, margin: 0.012, segs: 30, cols: 2, rect: strapR, tile: 0.2, rigid: skinS });
   // the hanger from the belt down her thigh to the bag, and two straps round the leg that hold it
-  strapAlong(strap, legF, legF, [[0.19, 1.05, -0.04], [0.212, 0.96, -0.08], [0.205, 0.86, -0.12], [0.15, 0.76, -0.155], at(0, S.hh * 0.7, -S.d * 0.4)], { width: 0.026, margin: 0.008, segs: 22, cols: 2, rect: strapR, tile: 0.2 });
-  for (const y of [S.c[1] + 0.034, S.c[1] - 0.038]) limbStrap(strap, legF, legF, { cx: 0.111, cz: -0.05, y, h: 0.02, off: 0.005, cols: 22, rect: strapR, keep: (q) => q.x > 0.005 });
+  strapAlong(strap, legF, legF, [[0.19, 1.05, -0.04], [0.21, 0.95, -0.05], [0.215, 0.8, -0.06], [0.21, 0.66, -0.075], at(0, S.hh * 0.9, -S.d * 0.3)], { width: 0.026, margin: 0.008, segs: 22, cols: 2, rect: strapR, tile: 0.2 });
+  for (const y of [0.6, 0.545]) limbStrap(strap, legF, legF, { cx: 0.111, cz: -0.05, y, h: 0.02, off: 0.005, cols: 22, rect: strapR, keep: (q) => q.x > 0.005 });
   recomputeNormals(strap);
   faceOut(strap, allF);
   return { X, Y, Z };
@@ -311,10 +313,10 @@ function tabardInto(violet, pale, surf, J, trim) {
     const t = r / T.rows, h = c <= T.cols ? 1 : -1, k = (c <= T.cols ? c : c - T.cols - 1) / T.cols, w = mix(T.halfTop, T.halfHem, t), u = h * k;
     const y = mix(T.yTop, T.yHem, t) - (r === T.rows ? 0.03 * (1 - u * u) : 0);
     if (k === 0) { const z0 = rAt[r] + T.off + 0.005 * sstep(0.05, 0.6, t); return [h * 0.0025, y, z0]; }
-    const z = rAt[r] + T.off + 0.005 * Math.cos(u * Math.PI * 1.5) * sstep(0.05, 0.6, t) - 0.034 * u * u;
+    const z = rAt[r] + T.off + 0.005 * Math.cos(u * Math.PI * 1.5) * sstep(0.05, 0.6, t) - 0.034 * (u * w / 0.108) ** 2;
     return [u * w, y, z];
   };
-  const skinAt = (p) => { const k = T.ride * Math.min(1, Math.max(0, (1.06 - p[1]) / 0.26)), l = p[0] > 0 ? 1 : 0; return { j: [jP, jL, jR, 0], w: [1 - k, k * l, k * (1 - l), 0] }; };
+  const skinAt = (p) => { const k = mix(T.ride, 1, Math.min(1, Math.max(0, (T.yTop - p[1]) / (T.yTop - T.full)))), l = p[0] > 0 ? 1 : 0; return { j: [jP, jL, jR, 0], w: [1 - k, k * l, k * (1 - l), 0] }; };
   for (const [part, r0, r1] of [[violet, 0, rowPale], [pale, rowPale, T.rows]]) {
     const base = part.pos.length / 3;
     const C2 = 2 * T.cols + 1;
@@ -341,7 +343,7 @@ function greavesInto(guards, bands, boots, J, trim) {
   const leather = trim.rect('pouch'), br = trim.rect('bronze'), rb = [br[0], br[1] + br[3] * 0.1, br[2], br[3] * 0.8];
   for (const side of [1, -1]) {
     const cx = side * 0.111, cz = -0.05, jc = J(side > 0 ? 'calf_l' : 'calf_r');
-    const COLS = 12, ROWS = 9, half = 1.12, y0 = 0.5, y1 = 0.155;
+    const COLS = 12, ROWS = 9, half = 1.3, y0 = 0.465, y1 = 0.15;
     const keep = (q) => Math.sign(q.x) === side;
     // the leg's own radius under the plate (boots, straps and knee pad), the largest over a band each way, then smoothed:
     // a stiff plate bridges what it lies on
@@ -362,14 +364,16 @@ function greavesInto(guards, bands, boots, J, trim) {
       const a = t * ROWS, b = u * COLS, i = Math.min(ROWS - 1, Math.floor(a)), j = Math.min(COLS - 1, Math.floor(b)), f = a - i, g = b - j;
       return mix(mix(RR[i][j], RR[i][j + 1], g), mix(RR[i + 1][j], RR[i + 1][j + 1], g), f);
     };
-    const off = (t) => mix(0.026, 0.011, sstep(0, 0.34, t)) + 0.005 * sstep(0.85, 1, t);
+    // (flared: proud of the knee, its outer edge standing off the calf, its inner one close to it: the other leg passes there)
+    const off = (t) => (mix(0.03, 0.03, t) + 0.016 * Math.sin(Math.PI * Math.min(1, t * 1.08))) + 0.005 * sstep(0.85, 1, t);
+    const wing = (t, k) => (Math.sign(Math.cos(Math.PI / 2 + k)) === side ? mix(-0.004, 0.018, sstep(0.05, 0.5, t)) : 0.004) * Math.abs(k) ** 2;
     const sheet = (part, rect, ts, hw, lift) => {
       const base = part.pos.length / 3;
       for (let r = 0; r < ts.length; r++) for (let c = 0; c <= COLS; c++) {
         const u = c / COLS, k = 2 * u - 1, th = Math.PI / 2 - k * hw * -1;
         // the plate's two ends: the top rises to a point over the kneecap, the foot comes to one over the instep
         const t = ts[r], edge = part === guards ? (r === 0 ? 0.022 * (1 - k * k) - 0.02 * k * k : r === ts.length - 1 ? -0.02 * (1 - k * k) + 0.012 * k * k : 0) : 0;
-        const rr = rAt(t, Math.min(1, Math.max(0, 0.5 + k * hw / (2 * half)))) + off(t) + lift(r, ts.length) - 0.006 * Math.abs(k) ** 4;
+        const rr = rAt(t, Math.min(1, Math.max(0, 0.5 + k * hw / (2 * half)))) + off(t) + lift(r, ts.length) + wing(t, k);
         part.pos.push(cx + Math.cos(th) * rr, mix(y0, y1, t) + edge, cz + Math.sin(th) * rr); part.nrm.push(Math.cos(th), 0, Math.sin(th));
         part.uv.push(rect[0] + rect[2] * u, rect[1] + rect[3] * (r / (ts.length - 1)));
         part.jnt.push(jc, 0, 0, 0); part.wgt.push(1, 0, 0, 0);

@@ -14,7 +14,7 @@
 export const lane = 'g1-ladder';
 
 const STUDIO = { light: 'studio', hour: 13.0, weather: 'trade', at: 'place:openGround', bearing: 180 };
-const BODY = (yawRel) => ({ mode: 'orbit', yawRel, dist: 2.5, height: 1.0, target: 'body', fov: 40 });
+const BODY = (yawRel) => ({ mode: 'orbit', yawRel, dist: 3.6, height: 0.95, target: 'body', fov: 40 });
 const REF = { written: 'the armour row\'s third figure (the mast and caption masked): a violet cowl, leather over the violet, bronze-banded shins, a tabard with a pale lower panel, a bag; the wrap, the tail, the stripe and the back carry kept' };
 
 const FIGURE = [{ name: 'Brea, the whole figure', kind: 'hero', minPx: 500, inLens: 0.8 }];
