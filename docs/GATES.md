@@ -79,7 +79,7 @@ rows and the studio is deleted.
 | `A29b-slope-no-ghost` | island |
 | `A30-dodge-window` | island |
 | `A32b-lookup-no-ghost` | island |
-| `A43-corpse-lifecycle` | island: the carried row (staged by role); instruments-core's shadow no longer applies |
+| `A43-corpse-lifecycle` | island: the carried row (staged by role); instruments-core's shadow no longer applies. Staging patch: a machine a quest spares (the Gauge, until "The Wrong Tide" ends) loses that protection in the tick of the killing blow; eight wrecks and every bar unchanged |
 | `A44-socket-integrity` | island |
 | `A44b-socket-vertex-integrity` | island |
 | `A45-no-skate-per-species` | island — re-keyed by Instrument role |

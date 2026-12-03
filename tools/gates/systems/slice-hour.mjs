@@ -1167,13 +1167,18 @@ if (IS_MAIN) try {
       '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
   report.chrome = await browser.version();
 
+  // one browser context, one tab, for the whole session: frames, kit and run are documents of the same tab. A second
+  // page (a new tab, or a context of its own) got one animation frame after the frames page had run, so the game
+  // stood on its loading sheet before the title (375c3ff, ddffee4, 7145635: raf 1, visible, no error)
+  const tab = await browser.newPage();
+  await tab.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1.25 });
+
   /* ---- A. the systems' frames, staged by the Frame Set's own page.mjs ---- */
   // --run-only (M1b): no frames page at all (no frames, no staged rows, no kit): one game loaded in the session, not
   // two, for a machine short of memory
   if (!RUN_ONLY) {
     const set = loadFrameSet();
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1.25 });
+    const page = tab;
     page.on('console', (m) => { if (m.type() === 'error') report.console.push({ at: 'frames', text: m.text().slice(0, 300) }); });
     page.on('pageerror', (e) => report.console.push({ at: 'frames', text: `pageerror: ${String(e).slice(0, 300)}` }));
     await page.goto(`http://127.0.0.1:${PORT}/?shot=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -1299,14 +1304,22 @@ if (IS_MAIN) try {
         for (let r = 2; r <= KIT_REPEAT; r++) report.rows[`kit${r}`] = await runKit(page, { sleep, log: (...a) => log(`[kit ${r}]`, ...a), only: KIT_ONLY, skip: new Set(['vial-range']) });
       } catch (e) { report.rows.kit = { error: String(e?.message || e).slice(0, 300) }; }
     }
-    await page.close();
+    // the frames document goes: its listeners, its keys and buttons, its game, and all it kept on this origin, so the
+    // run starts as clean as the context of its own did (the profile itself is new each session)
+    for (const ev of ['console', 'pageerror']) page.removeAllListeners(ev);
+    await page.mouse.reset().catch(() => {});
+    for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyV', 'KeyC', 'ShiftLeft', 'Space']) await page.keyboard.up(k).catch(() => {});
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await page.goto('about:blank', { waitUntil: 'load', timeout: 30000 });
+    const cdp = await page.createCDPSession();
+    await cdp.send('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${PORT}`, storageTypes: 'all' });
+    await cdp.detach();
+    await sleep(1500);
   }
   if (NO_RUN) throw Object.assign(new Error('--no-run'), { noRun: true });
 
-  /* ---- B. the run, from the real title, in a clean profile context ---- */
-  const bctx = await browser.createBrowserContext();
-  const page = await bctx.newPage();
-  await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1.25 });
+  /* ---- B. the run, from the real title, on an origin that holds nothing ---- */
+  const page = tab;
   page.on('console', (m) => { if (m.type() === 'error') report.console.push({ at: 'run', text: m.text().slice(0, 300) }); });
   page.on('pageerror', (e) => report.console.push({ at: 'run', text: `pageerror: ${String(e).slice(0, 300)}` }));
   const K = keys(page);
@@ -1360,6 +1373,7 @@ if (IS_MAIN) try {
   const takeHitch = async (tag) => { const h = await page.evaluate(() => { const H = window.__hitch; return H ? { n: H.n, s: +(H.ms / 1000).toFixed(1), maxMs: +H.max.toFixed(1), over33: H.over33.length, over50: H.over50,
       list: H.over33.map((x) => ({ ...x, loaf: (H.loaf || []).filter((l) => l.t <= x.t * 1000 + 5 && l.t + l.d >= x.t * 1000 - x.ms - 5) })), tool: H.tool, toolOver33: H.toolOver33, sheet: H.sheet || 0, sheetMaxMs: +(H.sheetMax || 0).toFixed(1) } : null; }).catch(() => null); if (h) hitchSegs.segments.push({ tag, ...h }); };
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  report.storageAtRun = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cal.v6')));   // a clean start: no record
   // M1b: at bab1f0c the run's page sat 240 s short of the title's 'press' with no console error (the frames page had
   // booted in the same session): what it was doing is recorded, and the page is loaded once more before giving up
   const atPress = () => page.waitForFunction(() => window.__CTX__?.state === 'title' && window.__CTX__?.menus?.titleStage === 'press', { timeout: 150000, polling: 100 });
@@ -1594,7 +1608,6 @@ if (IS_MAIN) try {
   report.lateAudit = await page.evaluate(() => window.__CTX__.audio?.lateAudit?.() ?? null).catch((e) => ({ error: String(e).slice(0, 200) }));
   log(`lowest hp in play ${report.hp?.min ?? '?'} (${report.hp?.under25Frames ?? '?'} frames under 25); late bank ${report.lateAudit ? `${report.lateAudit.state}, ${report.lateAudit.asked} asked, ${(report.lateAudit.missed || []).length} missed` : 'not read'}`);
   report.rows['save-continue'] = await reloadContinue(page, 'c');
-  await bctx.close();
 } catch (e) {
   if (!e?.noRun) {
     report.error = String(e?.stack || e).slice(0, 1200);

@@ -621,6 +621,16 @@ export const PATCHED = [
     ],
   },
   {
+    id: 'A43-corpse-lifecycle',
+    why: 'since 0bcfe5c "The Wrong Tide" spares the Gauge (no blow takes it under 12 % until its rung is made), and the Gauge is one of the eight nearest: seven wrecks, by the quest\'s rule, not a lifecycle fault. The row lifts that protection in the tick of the killing blow, so the same eight machines die as before; every clause and bar is unchanged, and a machine that lives through its blow is named',
+    patches: [
+      ["let mesh = null; m.root.traverse(o => { if (!mesh && o.isMesh) mesh = o; });\n        m.takeDamage({",
+        "let mesh = null; m.root.traverse(o => { if (!mesh && o.isMesh) mesh = o; });\n        if (m.spare) { m.spare = false; (window.__a43Spared = window.__a43Spared || []).push(m.kind); }\n        m.takeDamage({"],
+      ["frozen, freezeWallS, freezeSimS, disposed, stillInRoster: stillListed,",
+        "frozen, freezeWallS, freezeSimS, disposed, stillInRoster: stillListed,\n          kinds: live.map(m => m.kind), protectionLifted: window.__a43Spared || [], survivors: live.filter(m => !m._disposed).map(m => ({ kind: m.kind, alive: !!m.alive, state: m.state, healthK: +(m.health / (m.maxHealth || 1)).toFixed(3) })),"],
+    ],
+  },
+  {
     id: 'V21-camera-cover',
     why: 'the shot needs a tree trunk on open ground; the island has no tree within 220 m of the old valley origin (the row filmed nothing: "no tree"), so the turntable stands one 0.42 m trunk collider with a drawn trunk on a flat lane clear of every collider, and hides the reeds',
     patches: [
