@@ -45,10 +45,11 @@ const _rigs = new WeakMap(), _modes = new WeakMap();
  *  drives from each grid's centre column only: a whole panel on one chain of swing-only links, flat and standing off
  *  her hips in the first hour (A-cloth-fitted-set). A rig whose outfit (or caster) mesh has left her model is disposed
  *  and built again on the set she wears now; a build that failed (a set with no sash panels) is tried again when that
- *  set leaves her. Three property reads a frame. */
+ *  set leaves her. Three property reads a frame. (the reward's frame) A set put on again over the same cut (the Scout is
+ *  fitted over the Starter, whose sash it wears) is not a rebuild: `rehang`. */
 export function clothRigOf(an) {
   let r = _rigs.get(an);
-  if (r && r.stale()) { r.dispose(); r = undefined; _rigs.delete(an); }
+  if (r && r.stale() && !r.rehang()) { r.dispose(); r = undefined; _rigs.delete(an); }
   else if (r === null && _failedOn.has(an) && !_failedOn.get(an)?.parent) { r = undefined; _rigs.delete(an); _failedOn.delete(an); }
   if (r === undefined) {
     r = null;
@@ -873,7 +874,12 @@ export class BreaCloth {
         ng.drawRange = geo.drawRange; ng.boundingBox = geo.boundingBox; ng.boundingSphere = geo.boundingSphere;
         ng.name = geo.name; ng.userData = geo.userData;
         for (const k in geo.morphAttributes) ng.morphAttributes[k] = geo.morphAttributes[k];
-        this.rebound.push({ mesh, geo0: geo, skel0: g.sk, geo: ng });
+        // (the drawn sheets) a face's targets are OFFSETS (src/world/npc/people/face.js): read as whole positions, as a new
+        // geometry's default has it, each spoken shape pulled her whole skin toward the bind origin by its weight. Her bare
+        // arms, neck and legs opened into rust sheets a metre across whenever she spoke (the "flap" at a bow aim and in
+        // leg 2's pictures), and the CPU's own vertex read went with them
+        ng.morphTargetsRelative = geo.morphTargetsRelative;
+        this.rebound.push({ mesh, geo0: geo, skel0: g.sk, geo: ng, skel });
         mesh.geometry = ng;
         mesh.bind(skel, mesh.bindMatrix);
       }
@@ -1348,6 +1354,35 @@ export class BreaCloth {
 
   digest() { return this.ok ? this.sys.digest() : null; }
 
+  /** (the reward's frame) The set she put on is cut from the same geometry on the same joints (the Scout over the Starter's
+   *  own sash, and back): the new meshes take the re-skinned copies and skeletons the old ones had. No rebuild, no reset, no
+   *  GPU upload: the cloth goes on hanging as it hung (the rebuild was 30-60 ms in the slice's reward frame, half of it the
+   *  settle, and every buffer of her skin and clothes was sent to the GPU again). False: not the same cut, build again. */
+  rehang() {
+    const M = this.meshes, N = skinMeshes(this.model);
+    if (!this.ok || !N.outfit || N.skin !== M.skin || N.wrap !== M.wrap || N.kit !== M.kit || !N.caster !== !M.caster) return false;
+    const moves = [];
+    for (const R of this.rebound) {
+      if (R.mesh.parent) continue;
+      const m = R.mesh === M.outfit ? N.outfit : R.mesh === M.caster ? N.caster : null;
+      if (!m || m.geometry !== R.geo0 || !m.skeleton || !m.bindMatrix.equals(R.mesh.bindMatrix)) return false;
+      const a = m.skeleton, b = R.skel0;
+      if (a.bones.length !== b.bones.length) return false;
+      for (let i = 0; i < a.bones.length; i++) if (a.bones[i] !== b.bones[i] || !a.boneInverses[i].equals(b.boneInverses[i])) return false;
+      moves.push([R, m]);
+    }
+    // (every mesh that left is taken over; a caster or outfit that changed some other way is a rebuild)
+    if (!moves.length || ![M.outfit, M.caster].every((m) => !m || m.parent || moves.some(([R]) => R.mesh === m))) return false;
+    for (const [R, m] of moves) {
+      for (const P of this.pieces) for (const v of P.verts) if (v.mesh === R.mesh) v.mesh = m;
+      R.skel0 = m.skeleton; R.mesh = m;
+      m.geometry = R.geo;
+      m.bind(R.skel, m.bindMatrix);
+    }
+    this.meshes = N;
+    return true;
+  }
+
   /** Undo the re-skin: every mesh back on its own geometry and skeleton, the cl_ bones removed, the chains given back. */
   /** (the fitted set) true once the outfit or caster mesh this rig re-skinned has left her model (a set put on again). */
   stale() {
@@ -1357,7 +1392,17 @@ export class BreaCloth {
 
   dispose() {
     // (a mesh already taken off her, its skeleton released by parts.js releasePart, is left as it is)
-    for (const R of this.rebound || []) { if (R.mesh.parent) { R.mesh.geometry = R.geo0; R.mesh.bind(R.skel0, R.mesh.bindMatrix); } R.geo.dispose?.(); }
+    for (const R of this.rebound || []) {
+      // (a face built on the re-skinned copy after the rig stood: its targets go back to her own geometry)
+      for (const k in R.geo.morphAttributes) if (!R.geo0.morphAttributes[k]) { R.geo0.morphAttributes[k] = R.geo.morphAttributes[k]; R.geo0.morphTargetsRelative = R.geo.morphTargetsRelative; }
+      if (R.mesh.parent) { R.mesh.geometry = R.geo0; R.mesh.bind(R.skel0, R.mesh.bindMatrix); }
+      // (only the copy's own skin buffers are released: a dispose deletes the GPU buffer of every attribute it finds, and
+      //  all the others, and the index, are her own geometry's, still drawn)
+      for (const k of Object.keys(R.geo.attributes)) if (R.geo.attributes[k] === R.geo0.attributes[k]) R.geo.deleteAttribute(k);
+      if (R.geo.index === R.geo0.index) R.geo.setIndex(null);
+      R.geo.morphAttributes = {};
+      R.geo.dispose?.();
+    }
     this.rebound = [];
     for (const b of this.bones) b.removeFromParent();
     this.bones = [];
