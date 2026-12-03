@@ -36,8 +36,15 @@ test('A-outfit-hide-fits: armor-pan-2.glb is fitted over the Starter and carries
   assert.equal(x?.hide, undefined);
 });
 
-// (pan-3 and ash-1 were last built against a 9,153-vertex Brea; they are not in the M1a frames and fall back to their hide bit)
-for (const rel of ['public/models/armory/armor-pan-3.glb', 'public/models/armory/armor-ash-1.glb']) {
+// M3 G1: rung 3 (the Reckoner) is fitted over the Starter the same way
+test('A-outfit-hide-fits: armor-pan-3.glb is fitted over the Starter and carries no cover of its own', async () => {
+  const x = (await (await io()).read(path.join(ROOT, 'public/models/armory/armor-pan-3.glb'))).getRoot().getAsset().extras?.r5Outfit;
+  assert.equal(x?.over, 'heroOutfitPan1');
+  assert.equal(x?.hide, undefined);
+});
+
+// (ash-1 was last built against a 9,153-vertex Brea; it is not in the M1a frames and falls back to its hide bit)
+for (const rel of ['public/models/armory/armor-ash-1.glb']) {
   test(`A-outfit-hide-fits: ${path.basename(rel)}`, { todo: 'built against an older Brea (9,153 vertices); rebuild with the set' }, async () => {
     const b = await breaSkin(), h = await hideOf(rel);
     assert.deepEqual({ count: h?.count, tris: h?.tris }, b);

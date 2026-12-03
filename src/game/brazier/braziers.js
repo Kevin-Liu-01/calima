@@ -1,5 +1,5 @@
 import { buildBrazier, makeFireLight, vec3 } from '../../world/settlements/brazier.js';
-import { BRAZIERS, KINDLE_HOLD, dialogFor, REST_HOURS, NOON, NOON_WAKE } from './rules.js';
+import { BRAZIERS, KINDLE_HOLD, dialogFor, REST_HOURS, NOON, NOON_WAKE, TIDE_REST } from './rules.js';
 import { REST } from '../../world/island/sites.js';
 import { HOME_BRAZIER, BRAZIER_YAW, T1_SPOTS, clearOfFrames } from '../../world/settlements/brazier-spots.js';
 import { lampStateFor } from '../../instruments/lamps.js';
@@ -190,6 +190,8 @@ export class Braziers {
       weather: { state: env?.weather ?? 'trade', windFrom: toward + 180, speed: w.windMS ?? 5, calimaAt: env?.calimaAt ?? this.calimaAt ?? null },
       // Milestone 2 (HR5): the one rest that offers noon, pre-selected (the quest answers: src/game/hour.js)
       noon: !!this.noonFor?.(id),
+      // M3 G1 (R8): the Gauge's turn of the tide, at the cistern while "The Wrong Tide" waits on it: the hour she wakes
+      tide: this.tideFor?.(id) ?? null,
     });
   }
 
@@ -266,8 +268,8 @@ export class Braziers {
     const d = this.dialog(id);
     if (!b || !d || !b.obj) return { ok: false };
     if (d.mode === 'refused') { this.stats.refused++; return { ok: false, refused: true }; }
-    if (d.mode !== 'rest' || !(choice in REST_HOURS || choice === NOON) || !d.rows.some((r) => r.id === choice)) return { ok: false };
-    const toHour = choice === NOON ? NOON_WAKE : REST_HOURS[choice];
+    if (d.mode !== 'rest' || !(choice in REST_HOURS || choice === NOON || choice === TIDE_REST) || !d.rows.some((r) => r.id === choice)) return { ok: false };
+    const toHour = choice === TIDE_REST ? d.rows.find((r) => r.id === TIDE_REST).hour : choice === NOON ? NOON_WAKE : REST_HOURS[choice];
     const env = this.ctx.environment;
     this.resting = true;
     this.ctx.events?.emit?.('brazier-rest-start', { id, choice, toHour });

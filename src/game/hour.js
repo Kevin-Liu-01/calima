@@ -806,7 +806,7 @@ export class FirstHour {
       walkTheLine(id) {
         const why = this.canWalk(id);
         if (why) return { ok: false, why };
-        const b = ctx.props?.survey?.benchmarks?.find?.((q) => q.id === id) ?? BENCHMARKS.find((q) => q.id === id);
+        const b = ctx.props?.survey?.benchmarks?.find?.((q) => q.id === id) ?? BENCHMARKS.find((q) => q.id === id) ?? ctx.wrongTide?.node?.(id);   // (M3 G1: Benchmark 2 is the post in the Glass)
         const p = ctx.player;
         if (!b || !p) return { ok: false, why: 'no-place' };
         const from = { x: p.position.x, z: p.position.z };

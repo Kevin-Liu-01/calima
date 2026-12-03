@@ -16,7 +16,8 @@ import { figureSvg } from './figures.js';
  *   - the selected rung's detail (tier, name, tagline, perk, colours) with the one verb, WEAR;
  *   - eight rung cards in the ladder's order. In this build rungs 1 and 2 can be worn (Raker's Whites, Guild
  *     Whites: armory's `pan-1` and `pan-2`); rung 2 shows in colour and waits until it is hers (Raker's Morning,
- *     `systemsGame.rung === 'scout'`); rungs 3-8 are black silhouettes, LOCKED;
+ *     `systemsGame.rung === 'scout'`); M3 G1: rung 3 (Brine-Cured, `pan-3`) is a black silhouette until it is hers
+ *     ("The Wrong Tide"); rungs 4-8 are black silhouettes, LOCKED;
  *   - customization: the wrap's violet, locked (BIBLE §8.4), and the variant rows, none cut yet.
  * No level, experience, points or purchase anywhere (IP-PRIVATE §P2).
  *
@@ -28,7 +29,7 @@ import { figureSvg } from './figures.js';
  */
 
 /** Which armory variant is each wearable rung (engine ids, kept out of the words file). */
-const ARMOR_OF = Object.freeze({ starter: 'pan-1', scout: 'pan-2' });
+const ARMOR_OF = Object.freeze({ starter: 'pan-1', scout: 'pan-2', reckoner: 'pan-3' });
 const RUNG_OF_ARMOR = Object.freeze(Object.fromEntries(Object.entries(ARMOR_OF).map(([r, a]) => [a, r])));
 const RUNG_IDS = TEXT.rungs.map((r) => r.id);
 
@@ -178,7 +179,9 @@ export class CharacterPage {
     const i = RUNG_IDS.indexOf(rung.id);
     if (!ARMOR_OF[rung.id]) return 'locked';
     if (this.wornRung() === rung.id) return 'worn';
-    return i <= this.ownedIndex() ? 'owned' : 'open';
+    if (i <= this.ownedIndex()) return 'owned';
+    // (M3 G1) a rung past the next one to come stays a black silhouette: rung 3 shows once it is hers (F29's page is unchanged)
+    return i === 1 ? 'open' : 'locked';
   }
 
   mount(host) {

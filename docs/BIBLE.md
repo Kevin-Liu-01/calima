@@ -167,7 +167,7 @@ the Saltrow and Ninewalls cisterns, Mistfold, the Malpaís tube shelter and each
 | # | region | (E, N) | where |
 |---|---|---|---|
 | B1 | Holds | (12, −282) | on the Scar's line, 70 m south of Ninewalls ("True Ground") |
-| B2 | Pans | (−380, −180) | a bronze post standing in the Glass ("The Wrong Tide") |
+| B2 | Pans | (−380, −180) | a bronze post standing in the Glass ("The Wrong Tide") — restated at M3 (area G1, row 0): it stands in 0.58 m of water, 1.0 m out of it; the Glass is 0.62 m at its deepest and is not dug |
 | B3 | Pans | (−338, −308) | the foot of the Sounding Ring's rise |
 | B4 | Holds | (112, −150) | the rim of the Jameo |
 | B5 | Malpaís | (226, −36) | the wellhead apron of the Kiln Yards |
@@ -483,7 +483,7 @@ Sizes are final (Screed 3.8 m, Kiln 5.5 m). Names, roles and looks here are cano
 - **Look:** a lighthouse on stilts: a squat float drum with a verdigris waterline band on four very long thin
   stilts, a graduated staff mast (0–6 m) with a sliding float ring, a sluice nozzle. The mast is a tall lantern-glass column hung with faded violet banners.
 - **Behaviour:** opens and closes sluices on its own tide clock; the Pan Houses depend on it and resent it. Neutral
-  unless the pans are damaged or it is attacked. Wades to 1.2 m.
+  unless the pans are damaged or it is attacked. Wades to 1.2 m. (M3 row 0: 1.2 m is its limit; in the Glass, 0.62 m at its deepest, it stands in 0.62 m.)
 - **Attacks:** Brine Jet; Stilt Stab; Wade Away.
 - **Weak points:** ballast tanks (puncture → lists, −40 % speed); four knee seals. **Components:** brine pump, mast.
 

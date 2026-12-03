@@ -10,10 +10,12 @@
  *   perk    key in PERKS
  *   armor / resist   the small secondary numbers (bible tables)
  */
+// (M3 G1) rung 3's numbers follow the ladder's rule (bible §15: armour and resist rise by at most 5 % a rung): 0.15 and
+// 0.25 Brine (were the W1 set's 0.20 and 0.50)
 export const ARMOR = {
   'pan-1': { row: 'heroOutfitPan1', set: 'pan', name: "Pan Whites I — Raker's Whites", perk: 'brineWade', armor: 0.05, resist: { brine: 0.20 } },
   'pan-2': { row: 'armorPan2', set: 'pan', name: 'Pan Whites II — Guild Whites', perk: 'shrug', armor: 0.10, resist: {} },
-  'pan-3': { row: 'armorPan3', set: 'pan', name: 'Pan Whites III — Brine-Cured', perk: 'mistFighter', armor: 0.20, resist: { brine: 0.50 } },
+  'pan-3': { row: 'armorPan3', set: 'pan', name: 'Pan Whites III — Brine-Cured', perk: 'mistFighter', armor: 0.15, resist: { brine: 0.25 } },
   'ash-1': { row: 'armorAsh1', set: 'ash', name: 'Ash Wraps I — Pit Wraps', perk: 'ashStep', armor: 0.08, resist: { dust: 0.20 } },
 };
 export const DEFAULT_ARMOR = 'pan-1';

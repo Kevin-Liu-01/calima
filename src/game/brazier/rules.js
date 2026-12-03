@@ -33,6 +33,13 @@ export const NOON_HOUR = 12.0;
  */
 export const NOON_WAKE = 11.5;
 
+/**
+ * (M3 area G1, R8) The Gauge's turn of the tide as one more stop, at the cistern, while "The Wrong Tide" waits on it
+ * (braziers.js `tideFor`, as `noonFor`): the rest passes the hours it names, and the quest carries the Gauge's clock through
+ * it. Written apart from the bible's six, first in the list and pre-selected, like the noon row.
+ */
+export const TIDE_REST = 'tide';
+
 /** The Braziers of the slice. `home` is Brea's cistern (a New Game counts as a rest there; BIBLE 17). */
 export const BRAZIERS = Object.freeze([
   Object.freeze({ id: 'cistern', home: true, litAtStart: true, locked: false }),
@@ -97,7 +104,10 @@ export function dialogFor(T, brazier, state) {
   const rows = REST_ORDER.map((k) => ({ id: k, label: six[k], hour: REST_HOURS[k], forecast: forecastLine(T, REST_HOURS[k], state.weather) }));
   // the one rest that offers noon (state.noon: the runtime asks the quest), pre-selected: first, so it is the selection
   if (state.noon && T.brazier.noon) rows.unshift({ id: NOON, label: T.brazier.noon, hour: NOON_WAKE, forecast: forecastLine(T, NOON_WAKE, state.weather), preselected: true });
-  return { mode: 'rest', prompt: T.brazier.promptLit, rows, ...(state.noon ? { preselect: NOON } : {}) };
+  // the tide's turn (state.tide: the hour she wakes, or null)
+  const tide = Number.isFinite(state.tide) && !!T.brazier.tide;
+  if (tide) rows.unshift({ id: TIDE_REST, label: T.brazier.tide, hour: state.tide, forecast: forecastLine(T, state.tide, state.weather), preselected: true });
+  return { mode: 'rest', prompt: T.brazier.promptLit, rows, ...(state.noon ? { preselect: NOON } : tide ? { preselect: TIDE_REST } : {}) };
 }
 
 /** Every UI string a Brazier can print, for the "exactly the bible's six" row. */

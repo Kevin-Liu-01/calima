@@ -17,10 +17,11 @@
  *   Ash-step   stimulus noise filter: jog footsteps on ash, lapilli, sand are dropped
  *   Brine-wade stimulus noise filter on footsteps in brine (the build-up half needs
  *              combat-kit's Brine build-up filter, W2; `pendingHooks` names it)
- *   Mist-fighter  combat-kit's Brine build-up filter, W2 (pending)
+ *   Mist-fighter  her own Brine mist builds no Brine on her and does not slow her (src/combat/brineOnHer.js `mistFighter`)
  */
 import { ARMOR, DEFAULT_ARMOR } from './variants.js';
 import { ARMOR_ROWS } from './rows.js';
+import { ensureBrine } from '../combat/brineOnHer.js';
 
 const ASH_SURFACES = new Set(['ash', 'lapilli', 'sand', 'cinder', 'blacksand', 'black-sand']);
 const WET_SURFACES = new Set(['brine', 'pan', 'flooded', 'water', 'shallow', 'wet', 'salt-pan']);
@@ -43,10 +44,10 @@ export const PERKS = {
     apply(L) { const pc = L._perception(); if (pc) { L._flag0 = pc.flagDuration ?? FLAG_DEFAULT; pc.flagDuration = 3; } },
     clear(L) { const pc = L._perception(); if (pc && L._flag0 != null) pc.flagDuration = L._flag0; L._flag0 = null; },
   },
-  /** Mist-fighter: no Brine and no slow in her own Brine Pot mist; the pots and the filter land with combat-kit (W2). */
+  /** Mist-fighter (M3 G1): no Brine build-up and no slow in her own Brine Pot mist (src/combat/brineOnHer.js). */
   mistFighter: {
-    pendingHooks: ['combat.brineFilter (combat-kit W2)'],
-    apply() {}, clear() {},
+    apply(L) { const B = ensureBrine(L.ctx); if (B) B.mistFighter = true; },
+    clear(L) { const B = L.ctx.brineOnHer; if (B) B.mistFighter = false; },
   },
   /** Ash-step: at a jog, footsteps on ash, lapilli and sand emit no noise (sprint still does). */
   ashStep: {
@@ -97,6 +98,8 @@ export class HeroLoadout {
     if (!this.ctx.machines) return;
     PERKS[this.perk]?.apply(this);
     this._perkArmed = true;
+    const B = ensureBrine(this.ctx);
+    if (B) B.resist = ARMOR[this.armorId]?.resist?.brine ?? 0;
   }
 
   /** Swap the outfit. Deferred rows load here; the row she takes off is unloaded. */

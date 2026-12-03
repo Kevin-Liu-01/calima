@@ -26,13 +26,13 @@ test('the eight rungs of BIBLE 8.4, in order, with their tier labels and tagline
   assert.equal(T.rungs[0].name, "Raker's Whites");
   assert.equal(T.rungs[1].name, 'Guild Whites');
   assert.equal(T.rungs[1].perk, 'SHRUG');
-  for (const r of T.rungs.slice(0, 2)) assert.ok(r.swatches.length >= 4, `${r.id} swatches`);
+  for (const r of T.rungs.slice(0, 3)) assert.ok(r.swatches.length >= 4, `${r.id} swatches`);
 });
 
-test('rungs 1 and 2 are the wearable two; the page has no level, experience, points or purchase', () => {
+test('rungs 1, 2 and 3 are wearable (M3 G1; was rungs 1 and 2); the page has no level, experience, points or purchase', () => {
   const m = /const ARMOR_OF = Object\.freeze\(\{([^}]*)\}\)/.exec(PAGE);
   assert.ok(m, 'ARMOR_OF');
-  assert.deepEqual([...m[1].matchAll(/(\w+): '([\w-]+)'/g)].map((x) => [x[1], x[2]]), [['starter', 'pan-1'], ['scout', 'pan-2']]);
+  assert.deepEqual([...m[1].matchAll(/(\w+): '([\w-]+)'/g)].map((x) => [x[1], x[2]]), [['starter', 'pan-1'], ['scout', 'pan-2'], ['reckoner', 'pan-3']]);
   const { about, ...shown } = T;
   const words = JSON.stringify(shown).toUpperCase();
   for (const bad of ['LV.', 'LEVEL ', ' XP', 'EXPERIENCE', 'SKILL POINT', 'PURCHASE', 'UPGRADE', 'BUY']) {

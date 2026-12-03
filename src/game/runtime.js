@@ -10,6 +10,7 @@ import { SiteRefill, HourMeter } from './sites/refill.js';
 import { saveFieldsOf } from './save/fields.js';
 import { FirstHour } from './hour.js';
 import { installHourTwo } from './hour2/index.js';
+import { installWrongTide } from './wrong-tide/index.js';
 import { REST, TRIG, TRIG_TOP, siteById } from '../world/island/sites.js';
 import { DITCH } from '../world/island/reedmask.js';
 import { SLOT } from '../core/save.js';
@@ -18,7 +19,7 @@ import { vec3 } from '../world/settlements/brazier.js';
 import { streetPoint } from '../world/settlements/saltrow-layout.js';
 
 /** Which armour each rung puts on her (armory's variant ids, src/hero/variants.js; BIBLE §8.4). */
-export const RUNG_ARMOR = Object.freeze({ starter: 'pan-1', scout: 'pan-2' });
+export const RUNG_ARMOR = Object.freeze({ starter: 'pan-1', scout: 'pan-2', reckoner: 'pan-3' });   // (= ladder.js RUNG_ARMOUR)
 
 /**
  * THE SYSTEMS RUNTIME (BUILD M1.6a, M1.6c, M1.6f): the live half of the quest spine, the Braziers and save v6.
@@ -575,5 +576,6 @@ export function installGame(ctx) {
   ctx.game?.systems?.push?.(sys);
   // Milestone 3 (area E): hour two's quests and its save field, beside the first hour (src/game/hour2/index.js)
   installHourTwo(ctx, sys);
+  installWrongTide(ctx, sys);   // M3 area G1: "The Wrong Tide", Benchmark 2, rung 3
   return sys;
 }

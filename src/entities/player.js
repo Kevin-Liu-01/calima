@@ -1159,6 +1159,7 @@ export class Player {
 
     // --- water (camera-feel-10)
     this.waterDepth = 0;
+    this.brineK = 1;
     this.wading = false;
     this._wasWading = false;
 
@@ -2053,6 +2054,7 @@ void main() {
       targetSpeed *= Math.min(1, wishLen);          // analog stick ramps
       targetSpeed *= this._gradeScale(wish);        // camera-feel-02
       targetSpeed *= this._wadeScale();             // camera-feel-10
+      targetSpeed *= this.brineK;                   // M3 G1: Brine on her (src/combat/brineOnHer.js; 1 with none)
       targetSpeed *= 1 - this.edgeK * 0.85;         // camera-feel-12
     }
 

@@ -9,6 +9,8 @@ import { liftExtras, seedAuthoredWeights, weightAudit } from '../lib/generated.j
 import { prepareEntry, installHull } from '../lib/hull.js';
 import { prepareTools, detachTool, seatFeet } from '../lib/kindkit.js';
 import { GAUGE as SITE, fieldPoint } from '../../world/sites/layout.js';
+import { ATTACKS, BRINE_JET, PROVOKE, WADE_AWAY, SPARED_FLOOR, TIDE, tideIn, panOpen, panReading, wadesAway } from './gauge-rules.js';
+import { ensureBrine } from '../../combat/brineOnHer.js';
 
 /**
  * GAUGE — BIBLE §7.4 #4 (medium, 3.2 x 2.6 x 5.5 m; the tide keeper, role `keeper`; NEUTRAL, no attack set yet);
@@ -37,6 +39,17 @@ import { GAUGE as SITE, fieldPoint } from '../../world/sites/layout.js';
  *   events: `gauge-sluice` { id, sluice, tide, open, by }   (by: 'script' | 'clock' | 'interact')
  *
  * Weak points (bible; their rules are M1.6j's): two BALLAST TANKS and four KNEE SEALS. No component is torn yet.
+ *
+ * M3 AREA G1: THE ATTACK SET (rules and numbers: ./gauge-rules.js). It is still neutral: docile until she strikes it. A
+ * blow wakes it (`_provoke`): it fights for PROVOKE.calmS from her last blow, inside PROVOKE.leashM, with STILT STAB close,
+ * BRINE JET at range (the nozzle's brine along its nose: a little damage, and Brine on her, src/combat/brineOnHer.js) and
+ * WADE AWAY: hurt, or with a tank punctured, it breaks off, walks to the Glass and is calm again there. (Was: no attack
+ * set, "NEUTRAL ... it has no attack rows".)
+ * AND "THE WRONG TIDE" (src/game/wrong-tide/): `tideTurn(leadS)` puts the clock `leadS` before it leaves for the Glass (the
+ * cistern's rest), `panClock(on)` gives it the Pan Houses' clock once Benchmark 2 is true: it walks home at TIDE.homeMS,
+ * keeps Sluice 3 at 06:00 and 18:00 and never leaves again. `spare` keeps it alive while the quest needs it.
+ *   events: `gauge-left` { } (it sets out for the Glass) · `gauge-returned` { pan } (it stands at Sluice 3 again)
+ *           · `gauge-provoked` { } · `gauge-calm` { }
  */
 
 const URL = '/models/instruments/gauge.glb';
@@ -77,7 +90,7 @@ const STATION_HEADING = Math.PI - (SITE.nozzleBearing * Math.PI) / 180;   // its
 const QUAD_WALK = { stride: 1.0, duty: 0.68, lift: 0.2, offsets: { LF: 0, RH: 0.25, RF: 0.5, LH: 0.75 } };   // a slow wading walk
 const QUAD_RUN = { stride: 1.5, duty: 0.55, lift: 0.26, offsets: { LF: 0, RH: 0.25, RF: 0.5, LH: 0.75 } };
 
-const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _DOWN = new THREE.Vector3(0, -1, 0);
 /** The brine jet: brine-hot white (lib/vfx.js VFX_COLORS.brineHot), normally blended. */
 const JET_COLOR = 0xf1eee6, JET_OPACITY = 0.65;
 
@@ -115,6 +128,15 @@ export class Gauge extends ExpansionMachine {
     this._log = [];                              // (keeper) the clock's events: { t, ev, reading }
     this._clockT = 0.5; this._clockT = 0;
     this._seeded = seedAuthoredWeights(this);
+    this._pan = false;                           // the Pan Houses' clock (after "The Wrong Tide")
+    this.spare = false;                          // the quest needs it alive (SPARED_FLOOR)
+    this._provokedT = 0.5; this._provokedT = 0;  // sim seconds left awake
+    this._gateWantAtk = 0;                       // the jet's windup opens the gate
+    this._homeward = false;
+    this._wadeOff = false;
+    this._viaOn = 0;                             // walking by TIDE.via first
+    this._percept0 = null;
+    this._jetOut = 0.5; this._jetOut = 0;        // the Brine Jet's throw now (m; 0: none)
     const ring = detachTool(this, 'gauge-float');
     const gate = detachTool(this, 'gauge-gate');
 
@@ -155,6 +177,7 @@ export class Gauge extends ExpansionMachine {
     this._gate = hang(gate, entry.tools?.['gauge-gate'] || S.gateHinge);
     this._gateAxis = new THREE.Vector3(...S.gateAxis).normalize();
     this._jet = this._makeJet(pel, bp);
+    if (manager && !manager.kindRules?.gauge) manager.kindRules = { ...(manager.kindRules || {}), gauge: { attacks: ATTACKS, provoke: PROVOKE, wadeAway: WADE_AWAY, tide: TIDE } };
 
     this.gait = new GaitController(this, this.rig, {
       walk: QUAD_WALK, run: QUAD_RUN, runRef: 2.2,
@@ -208,6 +231,7 @@ export class Gauge extends ExpansionMachine {
   _resetKeeper() {
     const st = this.station;
     if (!st) return;
+    this._pan = false; this._viaOn = 0; this._calm();
     this._phi = OPEN_PHASE; this._held = true; this._reading = readingAt(OPEN_PHASE);
     this._job = 'station'; this._jobT = 0; this._arriveR = ARRIVE;
     this._gateWant = 0; this._gateK = 0;
@@ -284,8 +308,14 @@ export class Gauge extends ExpansionMachine {
   /** One walking step toward (_tx, _tz) with the wade limit; returns 'arrived' | 'blocked' | 'walking'. */
   _walk(dt) {
     const W = this._water(), p = this.position;
-    const dx = this._tx - p.x, dz = this._tz - p.z, d = Math.sqrt(dx * dx + dz * dz);
-    if (d < this._arriveR) { this.sc._speed += (0 - this.sc._speed) * (1 - Math.exp(-6 * dt)); return 'arrived'; }
+    // (G1) round the bronze post first, between Sluice 3 and the Glass (TIDE.via)
+    if (this._viaOn) {
+      const vx = TIDE.via.x - p.x, vz = TIDE.via.z - p.z;
+      if (vx * vx + vz * vz < TIDE.via.r * TIDE.via.r) this._viaOn = 0;
+    }
+    const gx = this._viaOn ? TIDE.via.x : this._tx, gz = this._viaOn ? TIDE.via.z : this._tz;
+    const dx = gx - p.x, dz = gz - p.z, d = Math.sqrt(dx * dx + dz * dz);
+    if (!this._viaOn && d < this._arriveR) { this.sc._speed += (0 - this.sc._speed) * (1 - Math.exp(-6 * dt)); return 'arrived'; }
     if (W) {
       const h = Math.atan2(dx, dz);
       const ahead = W.depthAt(p.x + Math.sin(h) * WADE_LOOK, p.z + Math.cos(h) * WADE_LOOK);
@@ -295,7 +325,7 @@ export class Gauge extends ExpansionMachine {
         return 'blocked';
       }
     }
-    _st.x = this._tx; _st.z = this._tz; _st.speed = this.walkSpeed;
+    _st.x = gx; _st.z = gz; _st.speed = this._homeward ? Math.max(this.walkSpeed, TIDE.homeMS * (this._punctured ? 0.6 : 1)) : this.walkSpeed;
     moveTowardS(this, dt);
     if (W) { const dd = W.depthAt(p.x, p.z); if (dd > this._maxDepth) this._maxDepth = dd; }
     return 'walking';
@@ -316,12 +346,13 @@ export class Gauge extends ExpansionMachine {
     this._jobT += dt;
     if (this.keeper) this._clock(dt);
     const j = this._job;
-    if (j === 'goto' || j === 'toGlass' || j === 'toStation') {
+    if (j === 'goto' || j === 'toGlass' || j === 'toStation' || j === 'wadeAway') {
       const r = this._walk(dt);
       if (r !== 'walking') {
         if (j === 'goto') this._job = this._then || 'idle';
-        else if (j === 'toGlass') { this._job = 'wade'; this._note('wade', 'clock'); }
-        else { this._job = 'station'; this._note('station', 'clock'); }
+        else if (j === 'toGlass' || j === 'wadeAway') { this._job = 'wade'; this._note('wade', 'clock'); if (this._pan) { this._goHome('home', 'pan'); this._homeward = true; return; } }
+        else { this._job = 'station'; this._note('station', 'clock'); this.ctx.events?.emit?.('gauge-returned', { id: this.gaugeId ?? 'gauge', pan: this._pan }); }
+        if (this._job !== 'toStation') this._homeward = false;
         this._jobT = 0;
       }
       return;
@@ -333,6 +364,14 @@ export class Gauge extends ExpansionMachine {
   /** The keeper's clock and its jobs (sim seconds). */
   _clock(dt) {
     const st = this.station;
+    // (G1) on the Pan Houses' clock: home, and Sluice 3 at their hours; no wrong tide and no walk to the Glass
+    if (this._pan) {
+      this._clockT += dt;
+      const hour = this.ctx.environment?.time ?? 12;
+      this._reading = panReading(hour);
+      if (this._job === 'station') { if (panOpen(hour)) this.openSluice('pan'); else this.closeSluice('pan'); }
+      return;
+    }
     if (this._held) {
       this._reading = readingAt(this._phi);
       // the scripted wrong tide (beat 0:05): her first approach to Sluice 3 opens it
@@ -352,11 +391,134 @@ export class Gauge extends ExpansionMachine {
     if (cross(CLOCK.closeAt)) this.closeSluice('clock');
     if (cross(CLOCK.leaveAt) && this._job === 'station') {
       const w = this.wadeSpot();
-      if (w) { this._tx = w.x; this._tz = w.z; this._job = 'toGlass'; this._jobT = 0; this._wadeStop = null; this._arriveR = WADE_ARRIVE; this._note('leave', 'clock'); }
+      if (w) { this._tx = w.x; this._tz = w.z; this._job = 'toGlass'; this._jobT = 0; this._wadeStop = null; this._arriveR = WADE_ARRIVE; this._viaOn = 1; this._note('leave', 'clock'); this.ctx.events?.emit?.('gauge-left', { id: this.gaugeId ?? 'gauge' }); }
     }
-    if (cross(CLOCK.returnAt) && (this._job === 'wade' || this._job === 'toGlass')) {
-      this._tx = st.x; this._tz = st.z; this._job = 'toStation'; this._jobT = 0; this._arriveR = ARRIVE; this._note('return', 'clock');
-    }
+    if (cross(CLOCK.returnAt) && (this._job === 'wade' || this._job === 'toGlass')) this._goHome('return', 'clock');
+  }
+
+  _goHome(ev, by) {
+    const st = this.station;
+    if (!st) return;
+    // (by the via only from the Glass's side of it)
+    this._viaOn = this.position.z < TIDE.via.z + 6 ? 1 : 0;
+    this._tx = st.x; this._tz = st.z; this._job = 'toStation'; this._jobT = 0; this._arriveR = ARRIVE; this._note(ev, by);
+  }
+
+  /* ---------------------------------------------- "The Wrong Tide" (G1) --- */
+
+  /** Sim seconds until it next leaves Sluice 3 for the Glass (its own clock), or null when it is not at Sluice 3. */
+  leavesIn() { return this.keeper && !this._pan && (this._job === 'station' || this._job === 'sluice') ? tideIn(this._phi, CLOCK.leaveAt, CLOCK.period) : null; }
+
+  /** Carry the clock through a rest: at Sluice 3, the sluice shut, `leadS` before it leaves. */
+  tideTurn(leadS = TIDE.leadS) {
+    const st = this.station;
+    if (!this.keeper || !st || this._pan) return false;
+    this._held = false; this._scripted = true;
+    this._phi = (((CLOCK.leaveAt - leadS / CLOCK.period) % 1) + 1) % 1;
+    this._reading = readingAt(this._phi);
+    this.closeSluice('rest');
+    this.position.set(st.x, this.ctx.terrain.getHeight(st.x, st.z), st.z);
+    this.heading = st.heading; if (this.sc) { this.sc.heading = st.heading; this.sc._speed = 0; } if (this.root) this.root.rotation.y = st.heading;
+    this._job = 'station'; this._jobT = 0; this._viaOn = 0; this._homeward = false;
+    this._note('tide-turn', 'rest');
+    return true;
+  }
+
+  /** The Pan Houses' clock (Benchmark 2 is true): it walks home now and keeps their hours. `quiet`: a record continued. */
+  panClock(on = true, { quiet = false } = {}) {
+    if (!this.keeper) return false;
+    this._pan = !!on;
+    if (!on) return true;
+    this._held = false; this._scripted = true;
+    const st = this.station;
+    if (quiet && st) { this.position.set(st.x, this.ctx.terrain.getHeight(st.x, st.z), st.z); this._job = 'station'; this._viaOn = 0; return true; }
+    const p = this.position, away = st ? Math.hypot(p.x - st.x, p.z - st.z) : 0;
+    if (away > ARRIVE) { this._goHome('home', 'pan'); this._homeward = true; } else { this._job = 'station'; this.ctx.events?.emit?.('gauge-returned', { id: this.gaugeId ?? 'gauge', pan: true }); }
+    return true;
+  }
+
+  /* ------------------------------------------------------ the fight (G1) -- */
+
+  takeDamage(hit) {
+    const floor = this.spare ? SPARED_FLOOR * (this.maxHealth || 1) : 0, h0 = this.health;
+    if (floor > 0) this.health = h0 + 1e6;
+    let r;
+    try { r = super.takeDamage(hit); } finally { if (floor > 0 && this.alive) this.health = Math.max(Math.min(h0, floor), this.health - 1e6); }
+    if (this.alive && r && (r.damage > 0 || r.tear > 0) && hit?.source !== 'machine') this._provoke();
+    return r;
+  }
+
+  _provoke() {
+    this._provokedT = PROVOKE.calmS;
+    if (!this.docile) return;
+    if (this._job === 'wadeAway') return;      // it has given up the fight: it keeps walking
+    this.docile = false;
+    this._percept0 = this.perceptCfg;
+    this.perceptCfg = { ...this.perceptCfg, gain: PROVOKE.gain, contactRange: PROVOKE.contactRange };
+    this.sc.suspicion = 1;
+    const P = this.ctx.player?.position;
+    if (P && this.lastKnown) this.lastKnown.copy(P);
+    this.setState('alert');
+    this.ctx.events?.emit?.('gauge-provoked', { id: this.gaugeId ?? 'gauge' });
+  }
+
+  /** Back in its own loop: calm, and (the keeper) home unless it is wading off. */
+  _calm() {
+    if (this._percept0) { this.perceptCfg = this._percept0; this._percept0 = null; }
+    this._provokedT = 0;
+    this._jetOut = 0;
+    if (this.docile) return;
+    if (this._attack) this._cancelAttack();
+    this.sc.suspicion = 0;
+    this.setState('patrol');
+    this.docile = true;
+    this.ctx.events?.emit?.('gauge-calm', { id: this.gaugeId ?? 'gauge' });
+    const st = this.station;
+    if (this.keeper && st && this._job !== 'wadeAway' && Math.hypot(this.position.x - st.x, this.position.z - st.z) > ARRIVE) this._goHome('calm', 'fight');
+  }
+
+  /** BRINE JET: the nozzle runs, then throws along its nose: BRINE_JET.ticks small blows, and Brine on her once. */
+  _brineJet() {
+    const m = this, J = BRINE_JET, arcCos = Math.cos((J.arcDeg * Math.PI) / 360);
+    let done = 0, wet = false;
+    return {
+      kind: 'brine-jet', windup: J.windup, strike: J.strike, recover: J.recover, cooldown: 1.6, track: true, needsHit: true, plant: true,
+      onUpdate: (a) => {
+        if (a.phase === 'windup') { m._gateWantAtk = 1; m._jetOut = 0.6 + 1.2 * a.phaseT; m.aiPose.coil = a.phaseT; } else if (a.phase === 'strike') {
+          m._jetOut = J.range * Math.min(1, a.phaseT * 3.2);
+          const want = Math.min(J.ticks, Math.floor(a.phaseT * J.ticks) + 1);
+          while (done < want) {
+            done++;
+            if (m.damagePlayer(J.damage / J.ticks, J.range, arcCos)) {
+              a.hit = true;
+              if (!wet) { wet = true; ensureBrine(m.ctx)?.add(J.brine, 'jet'); }
+            }
+          }
+        } else { m._jetOut = 0; m.aiPose.coil = 0; }
+      },
+      cleanup: () => { m._jetOut = 0; m._gateWantAtk = 0; m.aiPose.coil = 0; },
+    };
+  }
+
+  /** WADE AWAY: hurt, it shuts its gate and walks off into the Glass; legal only then (null otherwise). */
+  _wadeAwayMove() {
+    if (!wadesAway(this.health / (this.maxHealth || 1), this._punctured) || !this._water()) return null;
+    const m = this;
+    return {
+      kind: 'wade-away', windup: WADE_AWAY.windup, strike: WADE_AWAY.strike, recover: WADE_AWAY.recover, cooldown: 2, track: false, plant: true,
+      onStrike: () => { m._wadeOff = true; },
+    };
+  }
+
+  /** Walk to the Glass's deepest water and stand there, calm; the keeper's clock takes it from there. */
+  _startWadeAway() {
+    this._wadeOff = false;
+    const w = this.wadeSpot();
+    this._job = 'wadeAway';
+    this._calm();
+    if (!w) { this._job = 'idle'; return; }
+    this._tx = w.x; this._tz = w.z; this._jobT = 0; this._wadeStop = null; this._arriveR = WADE_ARRIVE; this._viaOn = this.position.z > TIDE.via.z + 6 ? 1 : 0; this._homeward = true;
+    this._note('wade-away', 'fight');
   }
 
   /**
@@ -389,10 +551,46 @@ export class Gauge extends ExpansionMachine {
     return jet;
   }
 
+  /** The Brine Jet's throw (its own one-instance mesh, made at the first jet): a thin white stream from the mouth along its nose. */
+  _drawThrow(t) {
+    const L = this._jetOut;
+    if (!(L > 0.05)) { if (this._throw) this._throw.visible = false; return; }
+    if (!this._throw) {
+      const S = this._S, pel = this.rig.pelvis, bp = pel.userData.bodyPos || [0, 0, 0];
+      const geo = new THREE.CylinderGeometry(0.05, 0.3, 1, 10, 1, true);
+      geo.translate(0, -0.5, 0);
+      const mat = new THREE.MeshBasicMaterial({ color: JET_COLOR, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+      const im = new THREE.InstancedMesh(geo, mat, 1);
+      im.setMatrixAt(0, new THREE.Matrix4()); im.instanceMatrix.needsUpdate = true;
+      im.frustumCulled = false; im.castShadow = false; im.name = 'gauge-throw'; im.raycast = () => {};
+      im.userData.noSnap = true; im.userData.noReparent = true; im.userData.noSizeCull = true; im.userData.noMerge = true;
+      im.position.set(S.mouth[0] - bp[0], S.mouth[1] - bp[1], S.mouth[2] - bp[2]);
+      pel.add(im);
+      this._throw = im;
+    }
+    const im = this._throw, S = this._S;
+    const drop = Math.max(0.3, S.mouth[1] - 1.0);
+    const n = Math.hypot(S.nozzleDir[0], S.nozzleDir[2]) || 1;
+    _v.set((S.nozzleDir[0] / n) * L, -drop * Math.min(1, L / 5), (S.nozzleDir[2] / n) * L).normalize();
+    im.quaternion.setFromUnitVectors(_DOWN, _v);
+    im.scale.set(1, L, 1);
+    im.material.opacity = 0.5 + 0.1 * Math.sin(t * 31);
+    im.visible = true;
+  }
+
   update(dt, t) {
+    if (!this.docile && this.alive) {
+      this._provokedT -= dt;
+      const P = this.ctx.player?.position, p = this.position;
+      const far = P ? (P.x - p.x) ** 2 + (P.z - p.z) ** 2 > PROVOKE.leashM * PROVOKE.leashM : true;
+      if (this._wadeOff && !this._attack) this._startWadeAway();
+      else if (this._provokedT <= 0 || far) this._calm();
+      // hurt, between its blows: it breaks off without waiting to be in range of one
+      else if (!this._attack && wadesAway(this.health / (this.maxHealth || 1), this._punctured) && this._water()) this._startWadeAway();
+    }
     const r = super.update(dt, t);
     // the gate swings on its own clock, even beyond the animation ring
-    const want = this._gateWant;
+    const want = Math.max(this._gateWant, this._gateWantAtk || 0);
     if (this._gateK !== want) {
       const s = dt / CLOCK.gateSeconds;
       this._gateK = want > this._gateK ? Math.min(want, this._gateK + s) : Math.max(want, this._gateK - s);
@@ -435,6 +633,7 @@ export class Gauge extends ExpansionMachine {
     if (jet) {
       const on = gk > 0.35 && this._gateWant > 0;
       jet.visible = on;
+      this._drawThrow(t);
       if (on) jet.material.opacity = JET_OPACITY * Math.min(1, (gk - 0.35) / 0.4) * (0.92 + 0.08 * Math.sin(t * 19));
     }
   }
@@ -453,8 +652,8 @@ export default {
   tables: {
     // neutral: its senses raise nothing (docile also keeps it in its own loop)
     perception: { gain: 0, periphRange: 0, scanSweep: 0.4, scanPeriod: 6.0, contactRange: 0 },
-    engage: { archetype: 'skittish', band: [6, 14], orbitSpeed: 0.5, backSpeed: 0.6 },
-    attacks: [],
+    engage: { archetype: 'orbit', band: [3.0, 10], orbitSpeed: 0.4, backSpeed: 0.6 },
+    attacks: ATTACKS.map((a) => ({ ...a, ...(a.params ? { params: { ...a.params } } : {}) })),
     attackMode: 'table',
     react: { staggerFrac: 9, downedFrac: 9 },
     elem: 140,

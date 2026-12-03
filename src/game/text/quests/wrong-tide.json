@@ -42,7 +42,7 @@
       { "on": "gauge-leaves", "measure": true, "lines": ["It's off Sluice 3. Bearing 345,", "into the Glass, slow."] },
       { "on": "b2-found", "measure": true, "lines": ["Benchmark 2. A bronze post a metre", "high, standing in the Glass."] },
       { "on": "b2-true", "measure": true, "lines": ["Three bearings, and they close.", "The pans can read the post again."] },
-      { "on": "gauge-back", "measure": true, "lines": ["Back on Sluice 3, on the hour.", "Tide 0.4 m."] },
+      { "on": "gauge-back", "measure": true, "lines": ["Back on Sluice 3, on our clock.", "Open at six and at eighteen."] },
       { "on": "scutes", "measure": true, "lines": ["Three float scutes the Gauge shed,", "and forty salt. That's the rung."] }
     ]
   }

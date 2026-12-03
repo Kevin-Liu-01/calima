@@ -70,6 +70,6 @@ test('rung 2: the reward pays rung 2 (Raker\'s Morning) and the runtime puts run
   const plan = readFileSync(path.join(ROOT, 'src/game/quest/plan.js'), 'utf8');
   assert.match(plan, /REWARD = Object\.freeze\(\{ rung: 'scout'/);
   const rt = readFileSync(path.join(ROOT, 'src/game/runtime.js'), 'utf8');
-  assert.match(rt, /RUNG_ARMOR = Object\.freeze\(\{ starter: 'pan-1', scout: 'pan-2' \}\)/);
+  assert.match(rt, /RUNG_ARMOR = Object\.freeze\(\{ starter: 'pan-1', scout: 'pan-2'[,}\s]/);
   assert.match(rt, /_reward\(r, words\) \{[\s\S]*?this\.wear\(r\.rung\)/);
 });

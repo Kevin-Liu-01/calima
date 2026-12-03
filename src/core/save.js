@@ -23,6 +23,7 @@
  */
 import { VERSION, META_KEY, slotKey, makeRecord, slotInfo, parse, classify } from '../game/save/format.js';
 import { SaveStore, MemoryStorage } from '../game/save/store.js';
+import { RUNGS, rungIndex, RUNG_ARMOUR } from '../game/wrong-tide/ladder.js';
 
 export const SAVE_VERSION = VERSION;
 
@@ -255,7 +256,8 @@ export class SaveSystem {
       if (ctx.systemsGame) ctx.systemsGame.rung = data.loadout?.rung ?? 'starter';
       // the armour she had on (M1.6l): put back through armory's loadout, never one above the rung she owns
       const L = ctx.player?.hero?.loadout, want = data.loadout?.wear ?? 'pan-1';
-      const owned = want === 'pan-1' || (want === 'pan-2' && (data.loadout?.rung ?? 'starter') !== 'starter');
+      const held = rungIndex(data.loadout?.rung ?? 'starter');
+      const owned = RUNGS.some((r, i) => i <= Math.max(0, held) && RUNG_ARMOUR[r] === want);
       if (L?.equipArmor && owned && L.armorId !== want) L.equipArmor(want).catch((err) => console.warn('[save] wear:', err?.message || err));
     });
 
