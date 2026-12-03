@@ -35,7 +35,7 @@ const frames0 = [
   frame('F64-goat', 'the feral goat on the slate', { x: -164, z: 260, up: 0.55, bearing: 180, fov: 10, hour: 13, h: 0.6, fauna: [{ species: 'goat', x: -164, z: 260, heading: side(180, 25), clip: 'walk', t: 0.3 }], written: 'FA2: the goat with its clips, flat open ground; placed in Milestone 4.' }),
   // FA5's cost frame (never judged): 26 animals 8-48 m off the same Holds lens, a normal lens
   { ...frame('F64-cost', 'the fauna cost frame: 14 rabbits and 12 lizards near her in the Holds', { x: rx, z: rz, up: 0.12, bearing: 80, fov: 55, hour: 17.5, h: 0.16, written: 'lane frame (FA5): measured only.',
-    fauna: Array.from({ length: 26 }, (_, i) => { const r = 8 + (i * 1.6), a = (80 + ((i * 37) % 70) - 35) * D2R; return { species: i % 2 && i < 25 ? 'giant-lizard' : 'rabbit', x: +(rx - Math.sin(80 * D2R) * 10 + Math.sin(a) * r).toFixed(2), z: +(rz + Math.cos(80 * D2R) * 10 - Math.cos(a) * r).toFixed(2), heading: i, clip: i % 3 ? 'walk' : 'idle', t: (i * 0.13) % 1, lod: true }; }) }), subjects: [] },
+    fauna: Array.from({ length: 26 }, (_, i) => { const r = 8 + (i * 1.6), a = (80 + ((i * 37) % 70) - 35) * D2R; return { species: i % 2 && i < 25 ? 'giant-lizard' : 'rabbit', x: +(rx - Math.sin(80 * D2R) * 10 + Math.sin(a) * r).toFixed(2), z: +(rz + Math.cos(80 * D2R) * 10 - Math.cos(a) * r).toFixed(2), heading: i, clip: i % 3 ? 'walk' : 'idle', t: (i * 0.13) % 1, lod: true }; }) }) },
 ];
 void basin;
 export const FRAMES = Object.freeze(frames0);
