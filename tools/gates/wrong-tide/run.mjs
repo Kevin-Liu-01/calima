@@ -84,6 +84,7 @@ async function cont(page, rec = null) {
   });
   if (why) throw new Error(`continue: ${why}`);
   await page.waitForFunction(() => window.__CTX__?.state === 'playing', { timeout: 60000, polling: 50 });
+  await page.waitForFunction(() => { const L = document.getElementById('loading'); return !L || L.classList.contains('hidden'); }, { timeout: 60000, polling: 100 }).catch(() => {});
   await sleep(2000);
 }
 
@@ -137,6 +138,48 @@ async function gaugeRow() {
   const out = { provoked: ev.some((e) => e.n === 'gauge-provoked'), states: [...states], strikes: kinds, jets, brinePeak: +peak.toFixed(1), throwSeen, floor: +floor.toFixed(3), alive, wadeAway: wade, calmAfter: k.docile, job: k._job, hpTaken: Math.round(was.hp - P.health) };
   k.health = k.maxHealth; delete k.spare; k.spare = false;
   out.pass = out.provoked && alive && floor > 0.1 && wade && out.calmAfter && kinds.includes('brine-jet') && jets > 0;
+  return out;
+}
+
+/** In the page: her figure's mask at 20 m (rung2-probe-page.mjs's measure: a 50 deg lens, 1080 px tall) in rungs 1, 2 and 3. */
+async function outlineRow() {
+  const C = window.__CTX__, P = C.player, H = P.hero, L = H.loadout, was = L.armorId;
+  const raf = () => new Promise((r) => requestAnimationFrame(() => r())), T = P.model.position.constructor;
+  const a = new T(), b = new T(), c = new T(), px = 1080 / (2 * 20 * Math.tan(25 * Math.PI / 180)), MW = 90, MH = 130;
+  const mask = (deg) => {
+    P.model.updateMatrixWorld(true);
+    const org = P.position.clone(), ang = (P.heading ?? P.model.rotation.y) + deg * Math.PI / 180, right = new T(Math.cos(ang), 0, -Math.sin(ang)), m = new Uint8Array(MW * MH);
+    const put = (p) => { const d = p.clone().sub(org); return [MW / 2 + d.dot(right) * px, MH - 6 - d.y * px]; };
+    P.model.traverseVisible((o) => {
+      if (!o.isMesh || !o.geometry?.attributes?.position || o.material?.colorWrite === false) return;
+      const g = o.geometry, idx = g.index, n = idx ? idx.count : g.attributes.position.count, dr = g.drawRange, end = Math.min(n, dr.start + (Number.isFinite(dr.count) ? dr.count : n));
+      const piece = g.getAttribute('_piece') || g.getAttribute('_PIECE'), hide = /^outfit:/.test(o.userData?.heroPart || '') ? (L._pieceBits > 0 ? L._pieceBits : 0) : (o.material?.userData?.clothU?.uHidePiece?.value | 0);
+      const vis = (i) => !(piece && hide && ((Math.round(piece.getX(i)) & hide) !== 0));
+      const pos = (i, t) => { if (o.isSkinnedMesh && o.getVertexPosition) o.getVertexPosition(i, t); else t.fromBufferAttribute(g.attributes.position, i); return t.applyMatrix4(o.matrixWorld); };
+      for (let k = dr.start; k + 2 < end; k += 3) {
+        const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
+        if (!vis(i0) || !vis(i1) || !vis(i2)) continue;
+        const A = put(pos(i0, a)), B = put(pos(i1, b)), D = put(pos(i2, c)), den = (B[1] - D[1]) * (A[0] - D[0]) + (D[0] - B[0]) * (A[1] - D[1]);
+        if (Math.abs(den) < 1e-9) continue;
+        const x0 = Math.max(0, Math.floor(Math.min(A[0], B[0], D[0]))), x1 = Math.min(MW - 1, Math.ceil(Math.max(A[0], B[0], D[0]))), y0 = Math.max(0, Math.floor(Math.min(A[1], B[1], D[1]))), y1 = Math.min(MH - 1, Math.ceil(Math.max(A[1], B[1], D[1])));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const w0 = ((B[1] - D[1]) * (x + 0.5 - D[0]) + (D[0] - B[0]) * (y + 0.5 - D[1])) / den, w1 = ((D[1] - A[1]) * (x + 0.5 - D[0]) + (A[0] - D[0]) * (y + 0.5 - D[1])) / den;
+          if (w0 >= 0 && w1 >= 0 && w0 + w1 <= 1) m[y * MW + x] = 1;
+        }
+      }
+    });
+    return m;
+  };
+  const M = {}, V = { front: 0, threeQuarter: 45, side: 90 };
+  for (const id of ['pan-1', 'pan-2', 'pan-3']) { await L.equipArmor(id); H.update?.(0); for (let i = 0; i < 90; i++) await raf(); M[id] = Object.fromEntries(Object.entries(V).map(([k, d]) => [k, mask(d)])); }
+  // the control: rung 3 again a second and a half later (what her idle alone moves)
+  for (let i = 0; i < 90; i++) await raf();
+  M.again = Object.fromEntries(Object.entries(V).map(([k, d]) => [k, mask(d)]));
+  await L.equipArmor(was); H.update?.(0);
+  const iou = (x, y) => { let i = 0, u = 0; for (let k = 0; k < x.length; k++) { i += x[k] & y[k]; u += x[k] | y[k]; } return +(1 - i / u).toFixed(3); };
+  const vs = (p, q) => Object.fromEntries(Object.keys(V).map((k) => [k, iou(M[p][k], M[q][k])]));
+  const out = { areaPx: Object.fromEntries(Object.keys(M).map((k) => [k, M[k].front.reduce((t, v) => t + v, 0)])), against2: vs('pan-3', 'pan-2'), against1: vs('pan-3', 'pan-1'), control: vs('pan-3', 'again') };
+  out.pass = Object.values(out.against2).every((v) => v >= 0.045);
   return out;
 }
 
@@ -198,7 +241,7 @@ async function main() {
         log(`save: ${JSON.stringify(report.rows.save)}`);
       }
     }
-    for (const [id, fn] of [['mist', mistRow], ['gauge', gaugeRow]]) {
+    for (const [id, fn] of [['outline', outlineRow], ['mist', mistRow], ['gauge', gaugeRow]]) {
       try { report.rows[id] = await page.evaluate(fn); } catch (e) { report.rows[id] = { pass: false, error: String(e).slice(0, 300) }; }
       log(`${id}: ${JSON.stringify(report.rows[id])}`);
       if (id === 'gauge') await shot(page, '08-gauge');
