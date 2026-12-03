@@ -94,6 +94,12 @@ for (let i = 0; i < kit.geometry.attributes.position.count; i++) { const c = Mat
 const sbn = starter.skeleton.bones.map((x) => x.name), sSi = starter.geometry.attributes.skinIndex, sSw = starter.geometry.attributes.skinWeight;
 const panelV = [];
 for (let i = 0; i < starter.geometry.attributes.position.count; i += 2) { let w = 0; for (let k = 0; k < 4; k++) if (/^(dyn_panel[LR]|cl_panel[LR])/.test(sbn[sSi.getComponent(i, k)] || '')) w += sSw.getComponent(i, k); if (w > 0.5 && starter.geometry.attributes.position.getY(i) > 0.5) panelV.push(i); }
+const bootV = [];
+for (let i = 0; i < starter.geometry.attributes.position.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^(calf|foot)_/.test(sbn[sSi.getComponent(i, k)] || '')) w += sSw.getComponent(i, k); if (w > 0.9) bootV.push(i); }
+// (the Starter's own front, belt to above the hips: what the tabard lies on, C1's second comparison)
+const sPos = starter.geometry.attributes.position, sBindOf = (n) => new V3().setFromMatrixPosition(starter.skeleton.boneInverses[sbn.indexOf(n)].clone().invert());
+const sP = sBindOf('pelvis'), sQ = (1.55 - 0.932) / (sBindOf('Head').y - sP.y), sO = new V3(0, 0.932, -0.046).addScaledVector(sP, -sQ), bellyV = [];
+for (let i = 0; i < sPos.count; i++) { const q = new V3().fromBufferAttribute(sPos, i).multiplyScalar(sQ).add(sO); let w = 0; for (let k = 0; k < 4; k++) if (/^(pelvis|spine)/.test(sbn[sSi.getComponent(i, k)] || '')) w += sSw.getComponent(i, k); if (Math.abs(q.x) < 0.12 && q.y > 0.9 && q.y < 1.12 && q.z > 0.06 && w > 0.8) bellyV.push(i); }
 const kbn = skin.skeleton.bones.map((x) => x.name), kSi = skin.geometry.attributes.skinIndex, kSw = skin.geometry.attributes.skinWeight, legV = [];
 for (let i = 0; i < kSi.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^(thigh|calf|pelvis)/.test(kbn[kSi.getComponent(i, k)] || '')) w += kSw.getComponent(i, k); if (w > 0.9) legV.push(i); }
 const legInner = {};
@@ -115,7 +121,7 @@ const out = { verts: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.
 const kite = buildSurveyKite({ furl: 0 });
 (an.space?.root || model).add(kite.group);
 
-function begin() { return { steps: 0, hand: { min: Infinity, bad: 0, at: null }, face: { min: Infinity, bad: 0 }, stow: { min: Infinity, at: null }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null } }; }
+function begin() { return { steps: 0, hand: { min: Infinity, bad: 0, at: null }, face: { min: Infinity, bad: 0 }, stow: { min: Infinity, at: null }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, belly: { frames: 0, deep: 0 }, shin: { greave: 0, boot: 0, gMin: 0, bMin: 0 }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null } }; }
 let step0 = 0;
 function sample(S, name, { held = null, info = null } = {}) {
   S.steps++; step0++;
@@ -132,6 +138,12 @@ function sample(S, name, { held = null, info = null } = {}) {
     }
   }
   { let bad = false; for (const s of ['l', 'r']) { const h = wp(B[`hand_${s}`]), m = wp(B[`middle_01_${s}`]), e = wp(B[`lowerarm_${s}`]); for (const [k, pts] of Object.entries(plates)) { if (k === 'greaves') continue; for (const p of pts) if (Math.min(segD(p, h, m, _t) - 0.035, segD(p, e, h, _t) - 0.038) < -0.01) { bad = true; break; } } } if (bad) S.hand.bad++; }
+  // the greaves beside the Starter's own boots on the same read (a tucked knee brings the shin to the hand whatever is on it)
+  if (/^(crouch|roll|sit|climb|mantle|slide)$/.test(name)) {
+    const deep = (pts) => { let d = 0; for (const s of ['l', 'r']) { const h = wp(B[`hand_${s}`]), m = wp(B[`middle_01_${s}`]), e = wp(B[`lowerarm_${s}`]); for (const p of pts) d = Math.min(d, segD(p, h, m, _t) - 0.035, segD(p, e, h, _t) - 0.038); } return d; };
+    const g = deep(plates.greaves), bt = deep(setOf(starter, bootV, 3));
+    if (g < -0.01) S.shin.greave++; if (bt < -0.01) S.shin.boot++; S.shin.gMin = Math.min(S.shin.gMin, g); S.shin.bMin = Math.min(S.shin.bMin, bt);
+  }
   const hd = B.Head, c = hd.localToWorld(new V3(0, 0.1 / (hd.matrixWorld.getMaxScaleOnAxis() || 1), 0));
   let f = Infinity; for (const p of plates.scutes) f = Math.min(f, p.distanceTo(c) - 0.105);
   S.face.min = Math.min(S.face.min, f); if (f < 0) S.face.bad++;
@@ -144,6 +156,8 @@ function sample(S, name, { held = null, info = null } = {}) {
     }
     const tab = setOf(own, P.tabard), deep = inLegs(tab), dp = inLegs(setOf(starter, panelV, 2));
     if (deep > 0.003) S.legs.frames++; S.legs.deep = Math.max(S.legs.deep, deep);
+    const db = inLegs(setOf(starter, bellyV, 2));
+    if (db > 0.003) S.belly.frames++; S.belly.deep = Math.max(S.belly.deep, db);
     if (dp > 0.003) S.panels.frames++; S.panels.deep = Math.max(S.panels.deep, dp);
     const at = new Map(P.tabard.map((i, k) => [i, tab[k]])), sc = scale0.k;
     for (const [i, j, L] of edges) { const r = at.get(i).distanceTo(at.get(j)) / (L * sc); if (r > S.stretch.max) S.stretch.max = r; if (r > 1.46) S.stretch.over++; }
@@ -183,7 +197,7 @@ for (const name of ONLY) {
     CLIPS[name].run(R, () => sample(S, name, { held }));
   }
   const r = (v) => (Number.isFinite(v) ? +v.toFixed(4) : null);
-  out.clips[name] = { steps: S.steps, hand: r(S.hand.min), handBad: S.hand.bad, handAt: S.hand.at, face: r(S.face.min), faceBad: S.face.bad, stow: r(S.stow.min), stowAt: S.stow.at, legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at };
+  out.clips[name] = { steps: S.steps, hand: r(S.hand.min), handBad: S.hand.bad, handAt: S.hand.at, face: r(S.face.min), faceBad: S.face.bad, stow: r(S.stow.min), stowAt: S.stow.at, legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), belly: S.belly.frames, bellyDeep: r(S.belly.deep), greave: S.shin.greave, boot: S.shin.boot, greaveMin: r(S.shin.gMin), bootMin: r(S.shin.bMin), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at };
   console.log(name.padEnd(12), JSON.stringify(out.clips[name]));
 }
 // C2: standing still, the hem's speed after 2 s
@@ -199,6 +213,8 @@ out.rows = {
   hands: { pass: sum('handBad') === 0, steps: sum('handBad'), min: min('hand') }, face: { pass: sum('faceBad') === 0, min: min('face') }, stow: { pass: min('stow') >= 0.004, min: min('stow') },
   kite: { pass: !out.clips.kite || out.clips.kite.roll >= 0.045, min: out.clips.kite?.roll ?? null }, bars: { pass: sum('behind') === 0, steps: sum('behind') },
   C1: { pass: sum('legs') <= sum('panels'), tabardFrames: sum('legs'), tabardDeepest: max('legsDeep'), starterPanelFrames: sum('panels'), starterPanelDeepest: max('panelsDeep') },
+  C1belly: { pass: sum('legs') <= sum('belly') && max('legsDeep') <= max('bellyDeep'), tabardFrames: sum('legs'), tabardDeepest: max('legsDeep'), starterBellyFrames: sum('belly'), starterBellyDeepest: max('bellyDeep') },
+  shins: { pass: sum('greave') <= sum('boot'), greaveSteps: sum('greave'), starterBootSteps: sum('boot'), greaveMin: min('greaveMin'), bootMin: min('bootMin') },
   C2: { pass: out.C2.meanMS <= 0.05, ...out.C2 }, C3: { pass: sum('stretchOver') === 0, max: max('stretch'), over: sum('stretchOver') },
 };
 console.log(JSON.stringify(out.rows, null, 1));

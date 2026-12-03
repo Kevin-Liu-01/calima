@@ -12,7 +12,7 @@
  *             hood thrown back, one fat roll round the back and the sides of the neck (never over the wrap or its tail)
  *   scutes    celadon shoulder scutes off a Gauge's floats, three lapped tiles a side, rigid on the clavicle (never the
  *             upper arm: a raised bow arm shrugs under them), each rimmed in bronze
- *   satchel   the survey satchel slung low on the back of her LEFT thigh, on a strap from her right shoulder to the belt and
+ *   satchel   the survey satchel slung on the back of her LEFT thigh, on a strap from her right shoulder to the belt and
  *             a hanger from the belt, bound round the leg; a flap, two bronze keepers, a rolled sheet under the flap.
  *             Rigid on the thigh (see SATCHEL)
  *   tabard    a front tabard from the belt to above mid-thigh over the Starter's two front panels, violet above and pale linen
@@ -42,18 +42,18 @@ const RECIPE = 'tools/build/recipes/armor/pan-3.mjs';
 /** The scutes, inner to outer (m, bind): x0/x1 the tile's inner and outer |x|, r its arc radius, arc its half angle. */
 export const SCUTES = [
   { x0: 0.118, x1: 0.18, r0: 0.08, r1: 0.094, arc: 1.06, drop: 0.008, y: 1.529, z: -0.032 },
-  { x0: 0.15, x1: 0.226, r0: 0.09, r1: 0.104, arc: 1.1, drop: 0.026, y: 1.513, z: -0.034 },
-  { x0: 0.2, x1: 0.268, r0: 0.094, r1: 0.11, arc: 1.02, drop: 0.056, y: 1.494, z: -0.036 },
+  { x0: 0.15, x1: 0.222, r0: 0.09, r1: 0.104, arc: 1.1, drop: 0.026, y: 1.505, z: -0.034 },
+  { x0: 0.2, x1: 0.256, r0: 0.094, r1: 0.11, arc: 1.02, drop: 0.05, y: 1.487, z: -0.036 },
 ];
 /**
  * The satchel: its middle (m, bind, her left is +x), half width along her side, half height, thickness, its outward face.
- * It rides low on the back of her left thigh, not on her hip. A search over the game's own clips (rung3-row.mjs's read: her
- * left hand and forearm, the stowed lance and quiver) found no place for a bag at her hip: her hand passes through any of
- * them in a run, a crouch-walk or a climb. Here the run, the sprint and the crouch pass clear.
+ * It rides on the back of her left thigh, not on her hip: in a run, a crouch-walk or a climb her left hand passes through
+ * any bag at the hip. The spot comes from a search round both thighs over every clip of rung3-row.mjs (hands, forearms and
+ * the stowed lance, bow and quiver): here nothing comes closer than 1 cm to it in any of them.
  */
-export const SATCHEL = { c: [0.167, 0.612, -0.153], hw: 0.05, hh: 0.06, d: 0.026, out: [0.462, 0.05, -0.887] };
+export const SATCHEL = { c: [0.0875, 0.638, -0.165], hw: 0.048, hh: 0.057, d: 0.02, out: [-0.2, 0.05, -0.978] };
 /** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it. */
-export const TABARD = { halfTop: 0.08, halfHem: 0.1, yTop: 1.08, yPale: 0.895, yHem: 0.79, off: 0.013, rows: 12, cols: 5, ride: 0.75 };
+export const TABARD = { halfTop: 0.08, halfHem: 0.1, yTop: 1.08, yPale: 0.895, yHem: 0.79, off: 0.013, rows: 12, cols: 5, ride: 0.68 };
 
 /** One half of a two-sided sheet, its own vertices only (a rim's skin is read from the sheet's nearest points: the other side's
  *  are 6 mm off across the tabard's slit, and a rim skinned to both thighs opened 16 times in a crouch). */
@@ -177,7 +177,7 @@ function scutesInto(scutes, J, trim) {
         const t = r / ROWS, u = 2 * c / COLS - 1, round = 1 - 0.34 * Math.abs(u) ** 3.2;
         // (the front reach is two thirds of the back's: a lance thrust brings the deltoid's front up there; the outer
         //  tile's back reach short too: the heavy's swing clears the stowed bow)
-        const ang = T.arc * u * (u > 0 ? 0.66 : i === 2 ? 0.74 : 0.95);
+        const ang = T.arc * u * (u > 0 ? (i === 2 ? 0.44 : 0.6) : i === 2 ? 0.74 : 0.95);
         const tt = t * round, rad = mix(T.r0, T.r1, tt);
         const x = side * (mix(T.x0, T.x1, tt) + 0.0);
         const y = T.y - rad * (1 - Math.cos(ang)) - T.drop * tt ** 1.6 + 0.008 * Math.sin(Math.PI * t);
@@ -278,8 +278,8 @@ function satchelInto(bag, flap, metal, strap, surf, legF, allF, J, trim) {
   };
   for (const ctl of [front, back]) strapAlong(strap, surf, surf, ctl, { width: 0.03, margin: 0.012, segs: 30, cols: 2, rect: strapR, tile: 0.2, rigid: skinS });
   // the hanger from the belt down her thigh to the bag, and two straps round the leg that hold it
-  strapAlong(strap, legF, legF, [[0.19, 1.05, -0.04], [0.212, 0.96, -0.08], [0.212, 0.86, -0.1], [0.2, 0.76, -0.125], at(0, S.hh * 0.7, -S.d * 0.4)], { width: 0.026, margin: 0.008, segs: 22, cols: 2, rect: strapR, tile: 0.2 });
-  for (const y of [0.648, 0.574]) limbStrap(strap, legF, legF, { cx: 0.111, cz: -0.05, y, h: 0.02, off: 0.005, cols: 22, rect: strapR, keep: (q) => q.x > 0.005 });
+  strapAlong(strap, legF, legF, [[0.19, 1.05, -0.04], [0.212, 0.96, -0.08], [0.205, 0.86, -0.12], [0.15, 0.76, -0.155], at(0, S.hh * 0.7, -S.d * 0.4)], { width: 0.026, margin: 0.008, segs: 22, cols: 2, rect: strapR, tile: 0.2 });
+  for (const y of [S.c[1] + 0.034, S.c[1] - 0.038]) limbStrap(strap, legF, legF, { cx: 0.111, cz: -0.05, y, h: 0.02, off: 0.005, cols: 22, rect: strapR, keep: (q) => q.x > 0.005 });
   recomputeNormals(strap);
   faceOut(strap, allF);
   return { X, Y, Z };
