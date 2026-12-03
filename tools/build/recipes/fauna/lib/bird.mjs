@@ -68,7 +68,7 @@ export function bird(o) {
   };
   /* ---- clips */
   const each = (fn) => { fn('L', 1); fn('R', -1); };
-  const aloft = (P) => each((s) => { P.scale(`fold${s}`, 0.02); P.scale(`leg${s}`, 0.55); P.rot(`leg${s}`, 96); P.rot(`shank${s}`, -12); P.rot(`foot${s}`, 62); });
+  const aloft = (P) => each((s) => { P.scale(`fold${s}`, 0.02); P.scale(`leg${s}`, 0.32); P.rot(`leg${s}`, 96); P.rot(`shank${s}`, -12); P.rot(`foot${s}`, 62); });
   const perched = (P) => each((s) => { P.scale(`wing${s}`, 0.02); });
   const stand = (P, pitch) => { P.rot('body', -pitch); P.pos('body', 0, o.standY, o.standZ || 0); P.rot('neck', pitch * 0.2 - o.neckUp); P.rot('head', pitch * 0.8 + o.neckUp * 0.9 - 4); P.rot('tail', pitch * 0.25); each((s) => P.rot(`leg${s}`, pitch)); if (o.sits) each((s) => { P.scale(`leg${s}`, 0.5); P.rot(`leg${s}`, -50); P.rot(`foot${s}`, 50); }); };
   const flap = (A, sweep) => (t, P) => {
