@@ -24,6 +24,8 @@ export const DRIVE5 = {
   'gauge-tide': async (page, K, b, maxS) => {
     const out = {};
     const s0 = await now(page);
+    // the fixture stands her at the Sounding Ring's foot (the end of the test flight): out from under its face first
+    if (Math.hypot(s0.p.x + 347, s0.p.z - 320) < 16) out.out = [await SH.walkTo(page, K, { x: -351, z: 300 }, 4, { maxS: 20 }), await SH.walkTo(page, K, { x: -330, z: 284 }, 4, { maxS: 20 })].map((w) => w.ok);
     if (!s0.started) {
       const A = await page.evaluate(() => { const e = window.__CTX__.systemsGame?.entry?.ansel; return e ? { x: e.position.x, z: e.position.z } : null; });
       if (!A) return { why: 'no Ansel prompt' };

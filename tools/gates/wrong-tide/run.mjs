@@ -122,7 +122,8 @@ async function gaugeRow() {
   const h = k.sc.heading; P.position.set(k.position.x + Math.sin(h) * 9, P.position.y, k.position.z + Math.cos(h) * 9); P._snapToGround?.();
   C.brineOnHer.reset();
   const st0 = { ...C.brineOnHer.stats };
-  k.spare = true;
+  // (the quest's own update gives `spare` its value every frame: held true here, as it is until the rung is made)
+  Object.defineProperty(k, 'spare', { get: () => true, set() {}, configurable: true });
   k.takeDamage({ impact: 12, source: 'player', point: null });
   let jets = 0, peak = 0, throwSeen = false; const t0 = sim(); const states = new Set();
   while (sim() - t0 < 24) { await raf(); peak = Math.max(peak, C.brineOnHer.build); states.add(k.state); if (k._throw?.visible) throwSeen = true; if (P.health < 40) P.health = 100; }
@@ -134,7 +135,7 @@ async function gaugeRow() {
   const floor = k.health / k.maxHealth, alive = k.alive;
   const t1 = sim(); let wade = false; while (sim() - t1 < 8) { await raf(); if (k._job === 'wadeAway') wade = true; }
   const out = { provoked: ev.some((e) => e.n === 'gauge-provoked'), states: [...states], strikes: kinds, jets, brinePeak: +peak.toFixed(1), throwSeen, floor: +floor.toFixed(3), alive, wadeAway: wade, calmAfter: k.docile, job: k._job, hpTaken: Math.round(was.hp - P.health) };
-  k.health = k.maxHealth; k.spare = false;
+  k.health = k.maxHealth; delete k.spare; k.spare = false;
   out.pass = out.provoked && alive && floor > 0.1 && wade && out.calmAfter && kinds.includes('brine-jet') && jets > 0;
   return out;
 }

@@ -343,7 +343,8 @@ export class WrongTideQuest {
     // a record continued past the survey: the Gauge on the Pan Houses' clock, at Sluice 3
     const k = this.keeper();
     if (k) {
-      k.spare = this.spine.started && !this.spine.done;
+      // (the quest needs it alive from the first hour on: spared until the rung is made, not only while the quest runs)
+      k.spare = !this.spine.done;
       if (this.pansTrue() && !this._gaugeSet) { this._gaugeSet = true; k.panClock?.(true, { quiet: this.spine.current()?.id !== 'clock-returns' }); }
     }
     if (this.waiting()) {

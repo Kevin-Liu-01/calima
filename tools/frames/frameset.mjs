@@ -13,7 +13,7 @@ import { CROPS } from './paths.mjs';
 export const FRAMESET_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'frameset.json');
 
 const MODES = ['chase', 'eye', 'pov', 'orbit', 'screen'];
-const SCREENS = ['title', 'map', 'crafting', 'character', 'sighting'];
+const SCREENS = ['title', 'map', 'crafting', 'character', 'sighting', 'skills'];
 const POSES = ['idle', 'run', 'draw', 'crouch', 'crouchAim', 'lanceHeavy', 'sit'];
 const WEATHER = ['trade', 'calima', 'fogbank', 'squall'];
 const LIGHTS = ['studio'];
