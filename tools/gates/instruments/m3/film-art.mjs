@@ -35,6 +35,7 @@ const log = (m) => console.log(`[art ${utc()}] ${m}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
 
+let vite = null, browser = null, profile = null;
 const releaseSlot = () => releaseMachineSlot(log);
 const portOn = (p, host) => new Promise((r) => { const s = net.connect(p, host); s.once('connect', () => { s.destroy(); r(true); }); s.once('error', () => r(false)); });
 async function teardown() {
