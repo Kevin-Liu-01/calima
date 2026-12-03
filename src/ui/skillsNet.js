@@ -16,12 +16,13 @@ export function netLayout() {
     const a = ARM[cert] * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
     for (let rank = 1; rank <= MAX_RANK; rank++) {
       const d = R0 + (rank - 1) * STEP * (cert === 'bearing' ? 0.82 : 1), x = +(CX + ux * d).toFixed(1), y = +(CY + uy * d).toFixed(1);
+      // (a discipline's name: over BEARING's arm; under the other two arms' ends, below the last numeral, clear of every circle)
       // the numeral beside its circle, off the rules: to the right of BEARING's arm, over the other two arms' outer side
       const n = { cert, rank, x, y, ...(cert === 'bearing' ? { tx: x + NODE_R + 8, ty: y + 4, anchor: 'start' } : { tx: x, ty: y + NODE_R + 16, anchor: 'middle' }) };
       nodes.push(n); at[`${cert}:${rank}`] = n;
     }
     const last = at[`${cert}:${MAX_RANK}`];
-    names.push(cert === 'bearing' ? { cert, x: last.x, y: last.y - NODE_R - 14, anchor: 'middle' } : { cert, x: last.x + (cert === 'ballast' ? -6 : 6), y: last.y - NODE_R - 14, anchor: 'middle' });
+    names.push(cert === 'bearing' ? { cert, x: last.x, y: last.y - NODE_R - 14, anchor: 'middle' } : { cert, x: last.x, y: last.y + NODE_R + 40, anchor: 'middle' });
   }
   const join = (idA, idB) => {
     const A = idA === 'datum' ? { ...datum, r: 5 } : { ...at[idA], r: NODE_R }, B = { ...at[idB], r: NODE_R };
