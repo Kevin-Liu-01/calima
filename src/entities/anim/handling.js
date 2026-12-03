@@ -55,6 +55,8 @@ export const BOW_STOW = {
  */
 export const GAFF_DRAW = {
   ask: table([['A', 0.033], ['B', 0.083], ['C', 0.033], ['D', 0.183]], { grip: 'C' }),
+  // (the lance rows: in a swap from the lance the reach starts while the left hand still seats the haft; the pull is a little quicker)
+  swap: table([['A', 0.050], ['B', 0.150], ['C', 0.033], ['D', 0.134]], { grip: 'C' }),
 };
 /*
  * THE GAFF'S STOW: from the ready the fist swings it back past the hip and onto its line over the frog (D), seats it down
@@ -63,6 +65,9 @@ export const GAFF_DRAW = {
  */
 export const GAFF_STOW = {
   ask: table([['D', 0.183], ['S', 0.050], ['C', 0.033], ['A', 0.117]], { release: 'S' }),
+  // (the lance rows, KT3 with the lance's longer draw: in a swap to the lance the fist swings back and seats it a little
+  //  quicker, so the left hand, already on its way to the haft, can take it as the gaff is let go)
+  swap: table([['D', 0.140], ['S', 0.033], ['C', 0.033], ['A', 0.117]], { release: 'S' }),
 };
 
 /** Finger curl targets (0 open .. 1 closed) and the most the curl may change in one second. */

@@ -83,6 +83,10 @@ const HEAD_KEEP = 0.75;
 const SETTLE_S = 0.12;
 /** M2 polish: the most the take waits, at the close, for the bow's release in a swap from the bow (s) */
 const BOW_TAKE_WAIT = 0.35;
+/** ...and the share of the lance's stow after which the reach for the gaff starts */
+const SEATING_K = 0.60;
+/** how far ahead of the gaff's release the lance's draw starts in a swap (s): the left hand's reach to the haft */
+const LANCE_LEAD = 0.167;
 const _vw = new THREE.Vector3(), _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vq = new THREE.Quaternion();
 
 /** The reach's elbow pole: out to her right and back (the elbow leads the hand round the hip). */
@@ -163,6 +167,13 @@ export class GaffLayer {
   /** Is the gaff in her right hand (owner handR)? */
   gaffInHand() { return this._gf?.owner === 'handR'; }
 
+  /** Will it still be in her right hand once this step (`dt`) is done? (The lance layer runs first: a swap's left hand may
+   *  take the haft on the very step the gaff is let go.) */
+  gaffKept(dt) {
+    const G = this._gf;
+    return G?.owner === 'handR' && !(G.mode === 2 && G.T && G.t + dt >= phaseEnd(G.T, 'S'));
+  }
+
   /** The handling record for the rows (handling.js makeHandlingInfo().gaff's fields), refilled in place. */
   gaffInfo(out = {}) {
     const G = this._gaffState();
@@ -234,6 +245,22 @@ export class GaffLayer {
     return out.copy(M.axis).applyQuaternion(q).negate().add(grip);
   }
 
+  /**
+   * The lance rows (KT3): is the lance on its way back onto her back in the LEFT hand alone, far enough along that the
+   * right hand, free since it let the haft go, may start its reach for the gaff? The take itself waits for the lance to be
+   * home (`_lanceOut`), so the two are never in her hands together.
+   */
+  _lanceSeating() {
+    const m = this.ctx.combat?.melee, lay = m?.layer;
+    return !!(m && m.stance === 'holster' && lay?.ok && !lay._held && lay.lanceOwner && m._drawT >= SEATING_K * (m._holsterDur || 1));
+  }
+
+  /** The lance is in one of her hands (or on its way). */
+  _lanceOut() {
+    const m = this.ctx.combat?.melee;
+    return !!(m && (m.lanceInHand || (m.stance !== 'holstered' && m.stance !== 'holster')));
+  }
+
   /** A request edge (combat's want changed). */
   _gaffRequest(want) {
     const G = this._gaffState();
@@ -241,7 +268,8 @@ export class GaffLayer {
     // capture where the hand starts (char): the wrist and the hand's orientation as the earlier layers left them
     this._charOf(this.b.handR.bone, G.start);
     this._liveW(this.b.handR.bone, G.startQ);
-    if (want) { G.mode = 1; G.T = GAFF_DRAW.ask; G.takeOk = false; } else { G.mode = 2; G.T = GAFF_STOW.ask; }
+    const toLance = !want && this.ctx.combat?.gaff?.after === 'lance';
+    if (want) { G.mode = 1; G.T = this._lanceSeating() ? GAFF_DRAW.swap : GAFF_DRAW.ask; G.takeOk = false; } else { G.mode = 2; G.T = toLance ? GAFF_STOW.swap : GAFF_STOW.ask; }
     G.t = 0;
   }
 
@@ -278,7 +306,7 @@ export class GaffLayer {
     // a stow asked mid-verb: the verb stops and the fist first settles back to the ready (SETTLE_S), then the stow runs
     if (!want && G.was && V?.busy && G.owner === 'handR' && G.mode === 0) { V.cancel(); G.settleT = SETTLE_S; G.vId = null; }
     // the right hand is the lance's while it is out: a draw waits for the lance to be home
-    const lanceOut = !!(this.ctx.combat?.melee && (this.ctx.combat.melee.stance !== 'holstered' || this.ctx.combat.melee.lanceInHand));
+    const lanceOut = !!(this.ctx.combat?.melee && (this.ctx.combat.melee.stance !== 'holstered' || this.ctx.combat.melee.lanceInHand)) && !this._lanceSeating();
     /* (M2 polish: ...and for the bow to be back on her back: the bow in her left fist, or its regrip holding her right hand
      *  (combat keeps the bow stowed while the gaff is asked for, `_updateWield`, so its stow runs first). Drawn beside it,
      *  key 3 with the bow out had both weapons in her hands) */
@@ -288,7 +316,7 @@ export class GaffLayer {
      *  and the swap is not the two sequences end to end */
     const bowHeld = this.bowInHand?.() === true;
     const bowOut = (this.bowNeedsRight ? this.bowNeedsRight() : this.bowRightBusy?.()) === true;
-    if (want !== G.was && !(want && (lanceOut || bowOut) && G.owner !== 'handR') && !(G.settleT > 0)) { this._gaffRequest(want); G.was = want; G.bowWait = 0; }
+    if (want !== G.was && !(want && (lanceOut || bowOut) && G.owner !== 'handR') && !(G.settleT > 0)) { this._gaffRequest(want); G.was = want; G.bowWait = 0; G.held = false; }
     const prop = gaff.prop;
     if (G.mode === 0) {
       if (G.owner !== 'handR') { G.w = 0; G.phase = ''; G.lastOk = false; V?.cancel?.(); if (this._oroKit) this._oroKit.tiltK = 0; this._gaffShowHeld(prop, false); return 0; }
@@ -313,10 +341,10 @@ export class GaffLayer {
     G.t += dt;
     const T = G.T;
     // (the take waits at the close while the bow is still in her left fist: see the request above)
-    if (G.mode === 1 && G.owner !== 'handR' && bowHeld && (G.bowWait || 0) < BOW_TAKE_WAIT) {
+    if (G.mode === 1 && G.owner !== 'handR' && (bowHeld || this._lanceOut()) && (G.bowWait || 0) < BOW_TAKE_WAIT) {
       const tC = phaseEnd(T, 'C') - 1e-4;
-      if (G.t > tC) { G.bowWait = (G.bowWait || 0) + (G.t - tC); G.t = tC; }
-    }
+      if (G.t > tC) { G.bowWait = (G.bowWait || 0) + (G.t - tC); G.t = tC; G.held = true; }
+    } else if (G.held) { G.held = false; G.t = phaseEnd(T, 'C'); }   // (the wait is over: the take lands on its own step, D starts from the next)
     phaseAt(T, G.t, _ph);
     const i = _ph[0], k = _ph[1], name = T.phases[i][0];
     G.phase = name; G.k = k;
@@ -378,18 +406,20 @@ export class GaffLayer {
         if (K) K.tiltK = 1;
       } else if (name === 'C') {
         W.copy(G.take); Q.copy(G.takeQ); curl = 1 - (1 - CURL_OPEN) * ease(k);
-        // (released: the gaff starts where the held one was, the hanger followed it, and swings back on its strap)
-        if (K) K.tiltK = 0;
+        // (released: the gaff starts where the held one was, the hanger followed it, and swings back on its strap; from the
+        //  step after the release: begun on the release's own step the hanger had already swung 0.011-0.021 m, W2)
+        if (K) K.tiltK = G.owner === 'handR' && (this._moveW || 0) < 0.2 ? 1 : 0;
       } else {
         // back down her side: the arm's weight lets go to the clip; the gaff swings back to hang on its strap
         W.copy(G.take); Q.copy(G.takeQ); curl = CURL_OPEN;
         if (K) K.tiltK = 0;
       }
       eT = phaseEnd(T, 'S');
+      /* a swap to the lance: its draw starts ahead of the release by the left hand's reach (the left hand is free; its
+       * take of the haft waits for the gaff to be in its frog, meleeLayer `_leftOnHaft`), the right opens and comes down */
+      if (gaff.after === 'lance' && G.t >= eT - LANCE_LEAD) { gaff.after = null; this.ctx.combat?.melee?.drawLance?.(); }
       if (G.owner === 'handR' && G.t >= eT) {
         G.owner = 'carry'; G.releaseAt = G.simT; K?.setHeld?.(K.held & ~1);
-        // a swap to the lance: its draw starts now (the left hand takes it; the right opens and comes down meanwhile)
-        if (gaff.after === 'lance') { gaff.after = null; this.ctx.combat?.melee?.drawLance?.(); }
       }
     }
     // the arm's weight: in over the draw's first phase (from the clip's arm), full through the sequence, letting go over

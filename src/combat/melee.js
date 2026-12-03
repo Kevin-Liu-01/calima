@@ -356,7 +356,7 @@ const GRAB_HOLD_MAX = 0.10;
  * out. */
 /** The most a finished draw clock waits for the layer's hand-over (a frame is
  *  what it normally costs — see `_advanceStance`). */
-const DRAW_WAIT_MAX = 0.12;
+const DRAW_WAIT_MAX = 0.16;
 /** M1a weapons round 2: the most the draw's clock waits for the left fist on the haft at its take (s) */
 const TAKE_WAIT_MAX = 0.10;
 const HOLSTER_T = 0.42;
@@ -366,7 +366,7 @@ const HOLSTER_T = 0.42;
 const HOLSTER_T_CALM = 0.50;
 /** The stow an AIM asks for (round 6): the bow waits for the lance's
  *  re-parent, so this is how long the left hand is empty after RMB. */
-const HOLSTER_T_AIM = 0.42;
+const HOLSTER_T_AIM = 0.38;
 /** How long the ready stance persists after the last swing. */
 const READY_HOLD = 3.6;
 /**
