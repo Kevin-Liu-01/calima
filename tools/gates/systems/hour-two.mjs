@@ -557,6 +557,18 @@ for (const n of [1, 2, 3, 4]) {
 Object.assign(DRIVE, DRIVE4);
 // (M3 wave 4, area G1) leg 5, "The Wrong Tide": tools/gates/wrong-tide/drive.mjs. 'hand-net' has no driver: the fishing hut is not built
 Object.assign(DRIVE, DRIVE5);
+// From leg 4's own save she stands 4 m from Ansel, and "The Wrong Tide" starts by itself after 2 s there (src/game/wrong-tide/
+// index.js): the scene is already up when the beat begins. The driver talks and plays it only when the quest has not started
+// (its fixture's case), so at c1e03c5 she stood in the open scene for the whole leg. It is played through here first.
+{
+  const tide = DRIVE['gauge-tide'];
+  DRIVE['gauge-tide'] = async (page, K, b, maxS) => {
+    await sleep(2500);
+    const opened = (await page.evaluate(yardsNow)).busy ? { played: await SH.playScene(page, K, 60) } : null;
+    const r = await tide(page, K, b, maxS);
+    return { ...(opened ? { opened } : {}), ...r };
+  };
+}
 
 /**
  * (M3 wave 3c) 'scar-flight' starts where 'tube-rest' left her, in the tube shelter on the hornito field (11.5 m), and the
@@ -710,6 +722,9 @@ async function runLeg(leg, startRec, startName) {
       let driven = null;
       // (M3 wave 3c) a beat the start record has already reached is not driven again (a --resume start)
       const already = DRIVE[b.id] && (await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, needs)).ok;
+      // (M3 wave 4) a quest's beats are in order: after one that is driven and not reached the rest of its quest cannot come
+      const stuck = b.quest && L.beats.find((x) => x.stuck === b.quest);
+      if (stuck && !already) { L.beats.push({ leg, beat: b.id, ok: false, why: `not run: '${stuck.beat}' before it was not reached` }); continue; }
       if (DRIVE[b.id] && !already) {
         // R8's shorter budget stands on a piece (B2's WALK THE LINE node); while that piece is missing the beat is driven
         // on its wave-1 route and budget (wave1S), and its numbers say so
@@ -739,6 +754,7 @@ async function runLeg(leg, startRec, startName) {
         : driven ? `driven, not reached: ${JSON.stringify(driven).slice(0, 200)}` : `no driver: every need is there, the beat is not driven yet (rule 14)`;
       const row = { leg, beat: b.id, ok: pr.ok, why, missing: pr.missing, hp: pr.hp, t: T(), hour: pr.hour, weather: pr.weather, at: pr.at, region: pr.region,
         budgetS: b.budgetS, danger: b.danger ?? null, numbers: { ...pr.numbers, quests: pr.quests, ...(driven ? { driven } : {}), ...(pr.ok && pr.missing.length ? { standIn: true } : {}) } };
+      if (driven && !pr.ok && b.quest && b.leg === 5) row.stuck = b.quest;   // (legs 4 and 6 keep driving: their drivers recover)
       if (driven) row.numbers.yards = await page.evaluate(yardsNow).catch(() => null);
       if (k === 0 || driven) row.shot = await shot(page, runDir, `l${leg}-${String(k + 1).padStart(2, '0')}-${b.id}`);
       k++;
