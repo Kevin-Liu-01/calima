@@ -70,23 +70,23 @@ test('mortar: the awake Kiln alone, 25-60 m, three shells, 1.2 s of warning, cle
 
 test('thrust: its phases, its reach, the step aside, Dust, the parry, the short dash', () => {
   const S = (o = {}) => ({ x: 0, z: 0, heading: 0, stopped: false, staggered: false, ...o });
-  const far = new YardsFight(), ev = run(far, 2, { seen: true, her: { x: 0, z: 8.5 }, spindle: S(), kilns: [] });
+  const far = new YardsFight(), ev = run(far, 5, { seen: true, her: { x: 0, z: 8.5 }, spindle: S(), kilns: [] });
   assert.deepEqual(phases(ev, 'staff-thrust'), ['windup', 'strike', 'recover', 'end']);
   assert.equal(far.stats.thrustHits, 1);
   const w = ev.find((e) => e.phase === 'windup'), h = ev.find((e) => e.type === 'hit');
   assert.ok(h.t - w.t >= SPINDLE_RULES.thrustWindupS, 'the wind-up is her warning');
-  const near = new YardsFight(); run(near, 1.2, { seen: true, her: { x: 0, z: 3 }, spindle: S(), kilns: [] });
+  const near = new YardsFight(); run(near, 3.6, { seen: true, her: { x: 0, z: 3 }, spindle: S(), kilns: [] });
   assert.equal(near.stats.thrustHits, 1);
   assert.ok(near.thrust.dashed <= 3 - FIGHT.stopM + 1e-6, `dashed ${near.thrust.dashed}`);
-  const aside = new YardsFight(); run(aside, 2, (t) => ({ seen: true, her: { x: t > 0.35 ? 1.6 : 0, z: 7 }, spindle: S(), kilns: [] }));
+  const aside = new YardsFight(); run(aside, 5, (t) => ({ seen: true, her: { x: t > 2.85 ? 1.6 : 0, z: 7 }, spindle: S(), kilns: [] }));
   assert.equal(aside.stats.thrusts, 1); assert.equal(aside.stats.thrustHits, 0);
-  const dust = new YardsFight(); run(dust, 3, { seen: true, her: { x: 0, z: 5 }, spindle: S({ stopped: true }), kilns: [] });
+  const dust = new YardsFight(); run(dust, 5, { seen: true, her: { x: 0, z: 5 }, spindle: S({ stopped: true }), kilns: [] });
   assert.equal(dust.stats.thrusts, 0);
-  const par = new YardsFight(); run(par, 0.5, { seen: true, her: { x: 0, z: 7 }, spindle: S(), kilns: [] }); assert.ok(par.parry('spindle'));
+  const par = new YardsFight(); run(par, 3.0, { seen: true, her: { x: 0, z: 7 }, spindle: S(), kilns: [] }); assert.ok(par.parry('spindle'));
   run(par, 1.5, { seen: true, her: { x: 0, z: 7 }, spindle: S(), kilns: [] }); assert.equal(par.stats.thrustHits, 0);
   // a wellhead 2 m ahead: it does not dash through it
-  const wall = new YardsFight(); run(wall, 2, { seen: true, her: { x: 0, z: 8 }, spindle: S(), kilns: [], clear: (x, z) => z < 2 }); assert.equal(wall.stats.thrusts, 0);
-  const unseen = new YardsFight(); run(unseen, 5, { seen: false, her: { x: 0, z: 5 }, spindle: S(), kilns: [] }); assert.equal(unseen.stats.thrusts, 0);
+  const wall = new YardsFight(); run(wall, 5, { seen: true, her: { x: 0, z: 8 }, spindle: S(), kilns: [], clear: (x, z) => z < 2 }); assert.equal(wall.stats.thrusts, 0);
+  const unseen = new YardsFight(); run(unseen, 8, { seen: false, her: { x: 0, z: 5 }, spindle: S(), kilns: [] }); assert.equal(unseen.stats.thrusts, 0);
 });
 
 test('swing: its phases, its reach, never while it repairs, turns first', () => {
@@ -125,5 +125,5 @@ test('sent: kiln:volley and the two attacks on the game\'s own events', () => {
   assert.deepEqual(ph(dv, 'hook-swing').slice(0, 4), ['windup', 'strike', 'recover', 'end']);
   assert.deepEqual(ph(kiln, 'cinder-mortar').slice(0, 3), ['windup', 'strike', 'end']);
   const dmg = sent.filter(([n]) => n === 'player-damage').map(([, e]) => e.amount);
-  assert.ok(dmg.includes(SPINDLE_RULES.thrustDmg) && dmg.includes(DAVIT_RULES.hook.damage) && dmg.includes(FIGHT.shellDmg), JSON.stringify(dmg));
+  assert.ok(dmg.includes(FIGHT.thrustDmg) && dmg.includes(DAVIT_RULES.hook.damage) && dmg.includes(FIGHT.shellDmg), JSON.stringify(dmg));
 });

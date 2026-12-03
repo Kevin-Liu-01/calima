@@ -35,7 +35,10 @@ export const FIGHT = Object.freeze({
   aimS: 1.5, volleyS: 10,             // * the stack laid this long; from one volley to the next
   facingRad: 0.2,                     // * laid only when it faces her this near
   shellR: 2.2, shellDmg: 22,          // *
-  thrustMax: 8.6, thrustS: 4.5, stopM: 1.7,   // * the thrust starts inside its 9 m reach
+  thrustMax: 8.6, stopM: 1.7,         // * the thrust starts inside its 9 m reach
+  // * the Yards' quest has her stand at four heads with the Spindle near: it faces her `warnS` first, then thrusts every
+  //   `thrustS`, at less than the rules' 30. Tuned so that a player who never dodges still lives through the four quenches
+  warnS: 2.5, thrustS: 9, thrustDmg: 12,
   swingFacingRad: 1.0,                // * the Davit turns to her before it winds up
   clearM: 0.8,                        // * how finely the dash's way is looked at
 });
@@ -45,7 +48,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export class YardsFight {
   constructor({ rand = Math.random } = {}) {
     this.rand = rand;
-    this.t = 0; this.alertT = 0;
+    this.t = 0; this.alertT = 0; this.facedT = 0;
     this.lay = null;                  // { id, t }: the Kiln laying its stack
     this.volleyAt = -99; this.thrustAt = -99; this.hookAt = -99;
     this.shells = [];                 // in flight: { kiln, from, shell, t0, done }
@@ -123,13 +126,14 @@ export class YardsFight {
       const was = T.phase, r = T.step(dt);
       if (r === 'dash') ev('strike');
       if (was !== 'recover' && T.phase === 'recover') ev('recover');
-      if (her && !her.up && T.struck(her.x, her.z, 0.3)) { this.stats.thrustHits++; this._thrustHit = true; out.push({ type: 'hit', who: 'spindle', amount: SPINDLE_RULES.thrustDmg }); }
+      if (her && !her.up && T.struck(her.x, her.z, 0.3)) { this.stats.thrustHits++; this._thrustHit = true; out.push({ type: 'hit', who: 'spindle', amount: FIGHT.thrustDmg }); }
       if (r === 'done') { ev('end', !!this._thrustHit); this.thrustAt = this.t; }
       return;
     }
-    if (!S || !her || her.up || !this.alert || S.staggered || S.stopped || this.t - this.thrustAt < FIGHT.thrustS) return;
-    const d = Math.hypot(her.x - S.x, her.z - S.z);
-    if (d > FIGHT.thrustMax) return;
+    const d = S && her ? Math.hypot(her.x - S.x, her.z - S.z) : Infinity;
+    if (!S || !her || her.up || !this.alert || S.staggered || S.stopped || d > FIGHT.thrustMax) { this.facedT = 0; return; }
+    this.facedT += dt;
+    if (this.facedT < FIGHT.warnS || this.t - this.thrustAt < FIGHT.thrustS) return;
     const h = Math.atan2(her.x - S.x, her.z - S.z), want = Math.min(SPINDLE_RULES.thrustDashM, Math.max(0, d - FIGHT.stopM)), can = this._way(w, S.x, S.z, h, want);
     // it thrusts only when what it can dash brings the staff to her
     if (can + SPINDLE_RULES.staffM < d - 0.3) return;
