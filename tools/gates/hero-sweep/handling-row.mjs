@@ -369,10 +369,12 @@ export function gradeCase(kind, L, meta = {}) {
      *  ruling's two-handed regrip) at the wrist's rate bound, and the waits for that hand on its socket (W1). 17 % faster
      *  puts the wrist over 0.08. The band's top rises 0.40 -> 0.50 s, recorded for the owner) */
     if (kind === 'bowUnstow') band(w7.bowReadyS, 0.30, 0.50, 'bow unstow (ruling 2 band)');
-    if (kind === 'lanceDraw') band(w7.lanceReadyS, 0.30, 0.40, 'lance draw');
+    /* (ruling 8, owner approved Dec 2: W3 before W7 for the lance's new path. Was: draw 0.30-0.40, asked stow 0.30-0.37,
+     *  calm stow 0.50-0.57; docs/GATES.md) */
+    if (kind === 'lanceDraw') band(w7.lanceReadyS, 0.30, 0.62, 'lance draw (ruling 8 band)');
     if (kind === 'click') band(w7.clickToSwingS, 0.25, 0.35, 'click to swing');
     if (kind === 'bowStow') band(w7.bowStowS, meta.tempo === 'timer' ? 0.43 : 0.30, meta.tempo === 'timer' ? 0.50 : 0.37, `bow stow (${meta.tempo})`);
-    if (kind === 'lanceStow') band(w7.lanceStowS, meta.tempo === 'timer' ? 0.50 : 0.30, meta.tempo === 'timer' ? 0.57 : 0.37, `lance stow (${meta.tempo})`);
+    if (kind === 'lanceStow') band(w7.lanceStowS, meta.tempo === 'timer' ? 0.50 : 0.30, meta.tempo === 'timer' ? 0.69 : 0.57, `lance stow (${meta.tempo}, ruling 8 band)`);
     if (kind === 'swap12') band(w7.lanceReadyS, 0.45, 0.65, 'swap 1 to 2');
     if (kind === 'swap12' && !meta.w9mid) band(w7.bowStowAskS, 0.30, 0.37, 'bow asked stow (in swap 1 to 2)');
     if (kind === 'swap21') band(w7.bowReadyS, 0.45, 0.65, 'swap 2 to 1');

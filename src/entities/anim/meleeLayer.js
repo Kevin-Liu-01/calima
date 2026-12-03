@@ -779,6 +779,14 @@ const ELBOW_ROLL = 1.9;
  */
 const JOG_TORSO_CAP = 30 * Math.PI / 180;
 const STRIDE_FWD = 0.15;
+/** The lance rows: in the guard on the move the right fist rides this far off its own shoulder joint (char, m). READY's
+ *  place is written for a standing trunk; a jog's lean brought the shoulder down and forward onto it, so the fist stood
+ *  0.1 m from the joint at her collar, read as behind her neck (unstowLanceJog), and the folded elbow flipped 0.3-0.4 m a
+ *  step. Out, down and in front of the shoulder, as the standing guard has it. */
+const RIDE_OFF = [-0.15, -0.30, 0.06], RIDE_RATE = 8;
+/** ...and the haft lies across her front there, the blade up to her left, so lance.fore is inside the left arm's reach: with READY's haft,
+ *  blade low and forward, the seat lifted the right fist to within 0.06 m of its shoulder every step to bring it there */
+const RIDE_SHAFT = [0.6, 0.3, 0.65];
 /** How much of the shaft's rise a cock keeps on the move (y of the unit shaft). */
 const STRIDE_SHAFT_RISE = 0.18;
 /** The most the arm guards' push may change in one animator step (m). */
@@ -2060,6 +2068,21 @@ export class MeleeLayer {
     this._strideHand(st, stance);
     /* A table is written over a standing trunk; a stride carries the chest and
      * the head well forward of it (0.2 m at a jog). The hands go with them. */
+    {
+      const pull = stance === 'draw' && this._held;
+      this._rideK = pull ? this._pullT01 || 0 : stance === 'ready' ? damp(this._rideK || 0, 1, RIDE_RATE, dt) : stance === 'swing' ? damp(this._rideK || 0, 0, RIDE_RATE, dt) : 0;
+      if (this._pullWas && stance === 'ready') this._rideK = 1;
+      this._pullWas = pull;
+    }
+    const rideW = Math.max(this._strideW || 0, (an._moveW || 0) * (1 - (an._crouchW || 0)));
+    if (rideW > 0.01 && this._rideK > 1e-3 && (stance === 'ready' || stance === 'swing' || (stance === 'draw' && this._held))) {
+      an._charOf(b.upArmR.bone, _eS);
+      const k = this._rideK * rideW;
+      _hand.x += (_eS.x + RIDE_OFF[0] - _hand.x) * k; _hand.y += (_eS.y + RIDE_OFF[1] - _hand.y) * k;
+      // (the stride's own carry forward, below, is in the ridden place already)
+      _hand.z += (_eS.z + RIDE_OFF[2] - (stance === 'draw' ? 0 : STRIDE_FWD * this._strideW) - _hand.z) * k;
+      _shaft.x += (RIDE_SHAFT[0] - _shaft.x) * k; _shaft.y += (RIDE_SHAFT[1] - _shaft.y) * k; _shaft.z += (RIDE_SHAFT[2] - _shaft.z) * k; _shaft.normalize();
+    }
     if ((this._strideW || 0) > 0.01 && (stance === 'swing' || stance === 'ready')) {
       _hand.z += STRIDE_FWD * this._strideW;
       _lh.z += STRIDE_FWD * this._strideW;
@@ -3260,6 +3283,7 @@ export class MeleeLayer {
          * haft at her right front), the haft sliding through both fists to their guard places (`_pullFrac`,
          * `_pullLeft`); the hips turn into the guard ahead of the shoulders (`PULL_HIP_LEAD`) */
         t = LEG_EASE(tr);
+        this._pullT01 = t;
         yawK = t;
         this._pullTH = smoothstep(clamp(tr + PULL_HIP_LEAD, 0, 1), 0, 1);
         pullLeg = true;
@@ -3525,6 +3549,10 @@ export class MeleeLayer {
      *  the stow's clock into the holstered fade when the clock ends first; on the clock it was squeezed into the last
      *  1-2 steps (the seat comes at 0.91-0.95 of the stow) and the open hand left the haft 0.13-0.19 m in one step,
      *  the lanceStowAsk bench) */
+    /* (the lance rows: a stow whose clock ended on the very step the haft was seated has not begun to let go: the fist
+     *  jumped 0.24 m to the arm's idle; it lets go over `LETGO_T` from here) */
+    if (stance === 'holstered' && this._lcPrevS === 'holster' && this._lSeated && !this._letGoOn) { this._letGoOn = true; this._letGoT = 0; }
+    if (stance === 'holstered') this._lcPrevS = 'holstered';
     if (stance !== 'holster') this._letGoOn = stance === 'holstered' && !!this._letGoOn && !!this.lance;
     if (this._letGoOn && stance === 'holstered') {
       this._letGoT += this._lastDt || 0;
@@ -5263,6 +5291,17 @@ export class MeleeLayer {
       worst = this._armDeficitL(hulls, M);
       n++;
     }
+    /* (the lance rows, A106: with the fist slid down to the right one and still in the metal, 0.03-0.05 m on light-1's
+     *  recover at a Peg and a Plumb, it is her lean that has it there, as for the right arm above: the upper spine pitches
+     *  back in small steps, both arms and the haft riding along, at most 0.48 rad) */
+    let backs = 0;
+    while (worst > goal && backs < 8 && an.b.spine2 && an.b.spine3) {
+      an._rot(an.b.spine2, X_AXIS, -0.03);
+      an._rot(an.b.spine3, X_AXIS, -0.03);
+      backs++;
+      worst = this._armDeficitL(hulls, M);
+    }
+    n += backs * 1000;
     D.armHullFinalL = n;
     D.armHullDefL = worst;
   }
