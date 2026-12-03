@@ -437,6 +437,7 @@ const BEATS = [
   },
   {
     id: 'light-2', clip: [0.10, 0.62], mirror: true, clipW: 0.16,
+    retArc: [0.03, 0, 0.10],
     /* fix round 1: a SWEEP CROSSING HER FRONT, the blade 33 deg to her right at contact
      * and the shoulders turned through it (it read as light-1 again at -8 deg) */
     cock: { hand: [-0.30, 1.26, -0.04], shaft: [0.62, 0.18, 0.763], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: 0.30, py: 0.24, pitch: 0.06, roll: 0.04, dz: -0.04 },
@@ -511,7 +512,7 @@ const GUARD_MOVE_POLE = new THREE.Vector3(-0.45, -0.89, -0.10).normalize();
 /** ...and on the drawn matrices, this many passes. */
 const UC_SEAT_LATE_N = 4;
 /** (the lance rows) a swing's palm off the haft's line by more than this brings the haft to it, by at most so much a frame (m) */
-const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08;
+const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.145, SWING_HAFT_CLEAR = 0.135;
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
 const _ucC = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
@@ -3367,6 +3368,13 @@ export class MeleeLayer {
       _hand.x -= k; _hand.z += 0.6 * k;
     }
 
+    /* (A104 / A101 light-2: on its way back to the guard the butt came in past her spine, 0.11 m, and the fist stood out to
+     *  her right past the left arm's reach. The fist bows in and forward over the leg) */
+    if (stance === 'swing' && A === beat.follow && beat.retArc) {
+      const u = clamp(t / RETURN_IN_SWING, 0, 1), kr = 4 * u * (1 - u);
+      _hand.x += beat.retArc[0] * kr; _hand.y += beat.retArc[1] * kr; _hand.z += beat.retArc[2] * kr;
+    }
+
     out.yaw = A.yaw + (B.yaw - A.yaw) * t;
     out.pitch = A.pitch + (B.pitch - A.pitch) * t;
     out.roll = A.roll + (B.roll - A.roll) * t;
@@ -5140,6 +5148,33 @@ export class MeleeLayer {
   }
 
   /**
+   * A104: a swing's haft still inside SWING_HAFT_CLEAR of her head, neck or spine after the hand guard (which only turns it
+   * about the fist, six turns): the right fist carries it straight off by what is missing, at most 0.05 m. True if it moved.
+   */
+  _swingHaftClear(an) {
+    const D = this._dbg;
+    D.swingHaftClear = 0;
+    if (D.stance !== 'swing' || D.beat === 'undercut') return false;
+    let left = 0.05;
+    for (let i = 0; i < 3 && left > 1e-3; i++) {
+      const gap = this._shaftGap(true);
+      if (gap >= SWING_HAFT_CLEAR) break;
+      _ucV.subVectors(_gapPt, _gapBone);
+      const l = _ucV.length();
+      if (l < 1e-4) break;
+      const m = Math.min(left, SWING_HAFT_CLEAR - gap + 0.005); left -= m;
+      an._charOf(an.b.handR.bone, _ahG).addScaledVector(_ucV, m / l);
+      const up = Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
+      _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
+      an._ikArm('r', _ahG, _ucP, 1, null);
+      this._alignHaft(1);
+      if (this._guardOn) this._handOffSelf(an, an.b.handR);   // (the align undoes the hand guard's turn)
+      D.swingHaftClear = i + 1;
+    }
+    return D.swingHaftClear > 0;
+  }
+
+  /**
    * A101 light-2: the same for a two-handed light or heavy where the left fist, slid all the way down to the right one, is
    * still off the haft (0.06-0.07 m on light-2's recover out of a step-in: the right fist was pushed out to her right).
    * The right fist carries the haft in to the left palm, at most SWING_SEAT_MAX a frame in all.
@@ -5165,6 +5200,18 @@ export class MeleeLayer {
       _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
       an._ikArm('r', _ahG, _ucP, 1, null);
       this._alignHaft(1);
+      if (this._guardOn) this._handOffSelf(an, an.b.handR);   // (the align undoes the hand guard's turn)
+      /* (A104: the haft never comes nearer her head, neck and spine than SWING_SEAT_CLEAR for it: the part of the move that
+       *  took it under goes back. 0.108-0.114 m on light-2 in two of three page runs at b9fe2cc, bar 0.12) */
+      const gap = this._shaftGap();
+      if (gap < SWING_SEAT_CLEAR) {
+        const back = Math.min(m, SWING_SEAT_CLEAR - gap + 0.005);
+        _ahG.addScaledVector(_ucV, -back / m);
+        an._ikArm('r', _ahG, _ucP, 1, null);
+        this._alignHaft(1);
+      if (this._guardOn) this._handOffSelf(an, an.b.handR);   // (the align undoes the hand guard's turn)
+        left = 0;
+      }
       this._seatLeft(this._lhOnW, this._lhArmW, this._lhOnWant, 0);
       D.swingSeatLate = i + 1;
     }
@@ -6016,6 +6063,7 @@ export class MeleeLayer {
       this._reseatLeft();
       this._ucSeatLate(an);
       this._swingSeatLate(an);
+      if (this._swingHaftClear(an) || this._dbg.swingSeatLate) this._reseatLeft();   // (the belly slide again: 0.099 m once, bar 0.10)
       this._leftHullFinal(an);
       // (A104 light-3: the late seat poses the leaving arm again, without the bow's clearance: 0.077 m off the stowed limb once)
       if (this._dbg.stance === 'swing' && this._dbg.beat === 'light-3' && this._lhOnW < 0.999) this._clearLeftArmOfBow(this._lhArmW);
