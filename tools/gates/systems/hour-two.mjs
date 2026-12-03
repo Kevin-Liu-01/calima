@@ -150,7 +150,7 @@ const southOf = (id, n) => ({ x: WELL_AT[id].x + 0.0872 * n, z: WELL_AT[id].z + 
 const yardsNow = () => {
   const C = window.__CTX__, Q = C.hour2?.kilnYards, r = Q?.report?.(), K = C.combat?.pots, P = C.player.position;
   return { stage: Q?.spine?.current?.()?.id ?? null, reached: Q?.spine?.report?.().reached ?? [], yards: r?.yards ?? null, quenched: r?.quenched ?? 0,
-    brine: K?.belt?.count?.brine ?? 0, potsOwned: !!K?.belt?.owned, casting: !!(K?.casting || K?.flying), p: { x: +P.x.toFixed(1), z: +P.z.toFixed(1) },
+    brine: K?.belt?.count?.brine ?? 0, pot: K?.belt?.selected ?? null, potsOwned: !!K?.belt?.owned, casting: !!(K?.casting || K?.flying), p: { x: +P.x.toFixed(1), z: +P.z.toFixed(1) },
     hp: Math.round(C.player.health ?? 0), busy: !!C.systemsGame?.present?.busy, state: C.state, stats: r?.stats ?? null };
 };
 const reachedIn = (page, id) => page.evaluate((i) => !!window.__CTX__.quests?.['kiln-yards']?.report?.().reached?.includes(i), id);
@@ -176,12 +176,15 @@ async function castAt(page, K, id) {
   const at = WELL_AT[id];
   const y = await page.evaluate((x, z) => window.__CTX__.terrain?.getHeight?.(x, z) ?? 143, at.x, at.z);
   const aim = await page.evaluate(SH.aimPoint, at.x, y, at.z, 0.4);
+  // the belt turns to the next pot she carries when the last Brine goes, and stays there after the tank: key 4 until it is
+  // Brine again (at ddffee4 and 3f12f78 quench-3's first throw was her Cinder Pot)
+  for (let i = 0; i < 4 && (await page.evaluate(yardsNow)).pot !== 'brine'; i++) { await K.tap('Digit4', 80); await sleep(120); }
   const b = await page.evaluate(yardsNow);
   const misses = (s) => s.stats?.brineMisses?.length ?? 0;
   await K.tap('KeyF', 90);
   const thrown = await waitUntil(page, async () => { const s = await page.evaluate(yardsNow); return s.casting || s.brine < b.brine; }, 1500, 60);
   const landed = thrown && await waitUntil(page, async () => { const s = await page.evaluate(yardsNow); return s.quenched > b.quenched || misses(s) > misses(b) ? s : null; }, 5000, 60);
-  return { aim, thrown: !!thrown, landed: !!landed };
+  return { aim, pot: b.pot, thrown: !!thrown, landed: !!landed };
 }
 
 /** (M3 wave 4) The Kiln on its way to plug in: the head it walks to (she can be there first), or null. */
@@ -554,13 +557,13 @@ function installReached() {
 
 /** Presented-frame intervals while playing with the loading sheet closed; screenshots apart (first-hour.mjs's). */
 function installHitch() {
-  const H = (window.__hitch = { n: 0, max: 0, over33: 0, over50: 0, pause: 0, skip: false, last: 0, was: false });
+  const H = (window.__hitch = { n: 0, max: 0, over33: 0, over50: 0, pause: 0, skip: false, last: 0, was: false, list: [] });
   const tick = (t) => {
     const C = window.__CTX__, L = document.getElementById('loading'), sheet = !!L && !L.classList.contains('hidden');
     const playing = C?.state === 'playing' && !sheet;
     if (H.last && playing && H.was) {
       const d = t - H.last;
-      if (H.pause || H.skip) { if (!H.pause) H.skip = false; } else { H.n++; if (d > H.max) H.max = d; if (d > 33.4) H.over33++; if (d > 50) H.over50++; }
+      if (H.pause || H.skip) { if (!H.pause) H.skip = false; } else { H.n++; if (d > H.max) H.max = d; if (d > 33.4) H.over33++; if (d > 50) { H.over50++; if (H.list.length < 24) { const p = C.player?.position; H.list.push({ ms: +d.toFixed(1), sim: +(C.engine?.simTime ?? 0).toFixed(2), x: +(p?.x ?? 0).toFixed(0), z: +(p?.z ?? 0).toFixed(0), travels: C.hour2?.walkLine?.stats?.walked ?? 0, flight: C.player?.flight ?? null }); } } }
     }
     H.was = playing; H.last = t; requestAnimationFrame(tick);
   };
@@ -675,6 +678,7 @@ async function runLeg(leg, startRec, startName) {
         const sim1 = await page.evaluate(() => window.__CTX__.engine?.simTime ?? null).catch(() => null);
         if (sim0 != null && sim1 != null) driven.simS = +(sim1 - sim0).toFixed(1);
         // the beat's own time: to its event, and (scar-flight, by ruling) from the kite's open
+        await sleep(150);   // the reached clock's own step is 50 ms
         const reachedAt = b.quest ? await page.evaluate((k) => window.__reached?.[k] ?? null, `${b.quest}:${b.id}`).catch(() => null) : null;
         if (reachedAt != null && sim0 != null && reachedAt >= sim0) driven.tookS = +(reachedAt - sim0).toFixed(1);
         if (b.id === SCAR_FLIGHT_BUDGET.beat) { const s = driven.flight?.land?.seconds; driven.fromOpenS = Number.isFinite(s) ? s : null; }
@@ -697,7 +701,7 @@ async function runLeg(leg, startRec, startName) {
     }
     // what a player would see if the leg sat still for 20 s (the world, the weather's own clock): the hitch counter runs
     await sleep(20000);
-    L.hitch = await page.evaluate(() => { const H = window.__hitch; return { frames: H.n, maxMs: +H.max.toFixed(1), over33: H.over33, over50: H.over50 }; });
+    L.hitch = await page.evaluate(() => { const H = window.__hitch; return { frames: H.n, maxMs: +H.max.toFixed(1), over33: H.over33, over50: H.over50, list: H.list }; });
     L.after20s = { ...(await page.evaluate(where)), hour: await page.evaluate(() => +window.__CTX__.environment.time.toFixed(3)), weather: await page.evaluate(() => window.__CTX__.environment.weather) };
     L.endRecordFull = await page.evaluate(() => { const S = window.__CTX__.progression.saves.store, n = S.continueSlot(); return n ? S.latest(n) : null; }).catch(() => null);
     L.endRecordAt = L.endRecordFull ? { kind: L.endRecordFull.kind, reason: L.endRecordFull.reason, hour: L.endRecordFull.hour, x: L.endRecordFull.position?.x, z: L.endRecordFull.position?.z } : null;
