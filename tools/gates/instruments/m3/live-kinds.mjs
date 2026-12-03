@@ -172,7 +172,7 @@ async function yards(page) {
         S.frames++; if (a > S.maxAwake) S.maxAwake = a; if (a >= 2) S.twoAwake++;
         const ae = Q.Y?.awake?.() ?? 0; if (ae > S.maxEnc) S.maxEnc = ae;
         if (S.sprung !== null && S.shut === null) { const k = ks.find((m) => m.brain.door === 'sprung'); if (!k) S.shut = Q.Y?.t ?? null; }
-        if (L.davit && S.frames % 30 === 0) {
+        if (L.davit && S.frames % 30 === 0 && !L.fight?.hook.busy && L.fight?.davitFace == null) {
           // the Davit's distance to ITS Kiln (wave 4: brain.leadId), from the drawn places of both, and to any Kiln
           const d = L.davit, dist = (m) => Math.hypot(m.position.x - d.position.x, m.position.z - d.position.z);
           const lead = ks.find((m) => m.brain.id === d.brain.leadId);
@@ -230,12 +230,12 @@ async function yards(page) {
     }
     const kq = await page.evaluate(poseOf, 'kiln');
     if (kq) {
-      const ends = [AP(-21, -6), AP(21, -6)].sort((m, n) => Math.hypot(n.x - kq.x, n.z - kq.z) - Math.hypot(m.x - kq.x, m.z - kq.z)), b = ends[0];
+      const ends = [AP(-17, 3), AP(17, 3), AP(-21, -2), AP(21, -2)].sort((m, n) => Math.hypot(n.x - kq.x, n.z - kq.z) - Math.hypot(m.x - kq.x, m.z - kq.z)), b = ends[0];
       R.volleyPlace = await page.evaluate(PLACE, { ...b, fx: kq.x, fz: kq.z });
       R.shadow = await page.evaluate(FREEZE, 'shadow', 22000);
       if (R.shadow) {
         const q = await page.evaluate(poseOf, 'kiln'), dx = q.x - q.p.x, dz = q.z - q.p.z, L = Math.hypot(dx, dz) || 1;
-        await shoot(page, 'kiln-volley', { eye: { x: q.p.x - (dx / L) * 8 + (dz / L) * 3, y: q.p.y + 3.4, z: q.p.z - (dz / L) * 8 - (dx / L) * 3 }, at: { x: q.p.x + (dx / L) * 8, y: q.p.y + 2.2, z: q.p.z + (dz / L) * 8 }, fov: 58 }, 'a volley from the awake Kiln, over her shoulder: the shells on their lob and their shadows on the ground round her');
+        await shoot(page, 'kiln-volley', { eye: { x: q.p.x - (dx / L) * 9 + (dz / L) * 5, y: q.p.y + 7.5, z: q.p.z - (dz / L) * 9 - (dx / L) * 5 }, at: { x: q.p.x + (dx / L) * 5, y: q.p.y + 2.0, z: q.p.z + (dz / L) * 5 }, fov: 70 }, 'a volley from the awake Kiln, over her shoulder: the shells on their lob and their shadows on the ground round her');
       }
       await page.evaluate(THAW);
       await sleep(3000);

@@ -21,7 +21,7 @@ export const DAVIT_RULES = Object.freeze({
   reseatS: 4.0,                 // IK6: 4.0 s +-0.3
   reachM: 3.5,                  // * the crane arms' reach from its centre
   plates: 3,
-  walk: 1.6,                    // * m/s
+  walk: 1.9,                    // * m/s
   followM: 20, followTolM: 3,   // IK6: about 20 m behind a large kind
   wayS: 0.5,                    // * how often its way round the Yards is found again
   // the Hook Swing (bible §7.4 #7; wave 4): the boom's hook let down and swung across its front by the turning hull

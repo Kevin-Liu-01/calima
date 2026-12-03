@@ -16,8 +16,9 @@ import { SPINDLE_ROSTER } from './form.js';
 export const SPINDLE_ID = 'spindle';
 export const SPINDLE_URL = M3_LIVE_URLS.spindle;
 
-/** How far the staff is drawn up before it is levelled (m), and how far it tilts forward from upright (rad). */
-const LIFT = 2.2, LEVEL = 1.99;
+/** How far the staff is drawn up before it is levelled (m), how far it tilts forward from upright (rad), and how much of it
+ * stays in the hub's clamp, where it turns (m). Level it clears the ring; the hull's lean in the dash brings its point down. */
+const LIFT = 1.57, LEVEL = 1.75, GRIP = 0.35;
 
 const Base = liveKindClass({ id: SPINDLE_ID, displayName: 'Spindle', bodyRadius: 0.9, maxHealth: 700 });
 
@@ -42,8 +43,8 @@ export class SpindleLive extends Base {
 
   /**
    * The thrust, drawn from its phase: in the wind-up the staff is drawn up out of the hub (LIFT m) and levelled toward her
-   * (LEVEL rad: its point at chest height 3 m ahead, over the ring); it stays levelled through the dash; in the recovery
-   * it stands again and goes home.
+   * (LEVEL rad, over the ring), turning in the hub's clamp; the hull leans into the dash; in the recovery it stands again
+   * and goes home.
    */
   _staff(dt) {
     const T = this.thrustRules, st = this.tools.staff, p = T?.phase ?? null;
@@ -55,9 +56,12 @@ export class SpindleLive extends Base {
     this._level = go(this._level, wantLevel, p === 'dash' ? 20 : 4);
     this._lift = this._level > 0.2 ? 1 : go(this._lift, wantLift, p ? 5 : 1.6);
     if (!this._y0) this._y0 = st.position.y || 1e-6;
-    st.position.y = this._y0 + LIFT * this._lift;
-    st.rotation.x = LEVEL * this._level * this._level * (3 - 2 * this._level);
-    this.body.rotation.x = p === 'windup' ? -0.05 * Math.min(1, k * 2) : p === 'dash' ? 0.1 : this.body.rotation.x * Math.max(0, 1 - 6 * dt);
+    if (this._z0 === undefined) this._z0 = st.position.z;
+    const a = LEVEL * this._level * this._level * (3 - 2 * this._level);
+    st.rotation.x = a;
+    st.position.y = this._y0 + LIFT * this._lift + GRIP * (1 - Math.cos(a));
+    st.position.z = this._z0 - GRIP * Math.sin(a);
+    this.body.rotation.x = p === 'windup' ? -0.05 * Math.min(1, k * 2) : p === 'dash' ? Math.min(0.2, this.body.rotation.x + 1.6 * dt) : this.body.rotation.x * Math.max(0, 1 - 6 * dt);
   }
 }
 
