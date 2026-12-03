@@ -141,7 +141,7 @@ export const PANEL_LEE = { moving: 0.17, panelL: 0.10, panelR: 0.17, panelB: 0.1
  *  as the wind held. It grows with her own speed (solver.js ASOFT_V), so a run's air presses them as it did. */
 export const PANEL_SOFT = { panelL: 3.8, panelR: 3.5, panelB: 3.5 };
 /** (the flap, round 4) the stuck panel's numbers (BreaCloth._unhang): seconds, m/s, degrees */
-export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 23, degStill: 14, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(20 * Math.PI / 180), cosDoneStill: Math.cos(10 * Math.PI / 180) };
+export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 22, degStill: 14, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(18 * Math.PI / 180), cosDoneStill: Math.cos(10 * Math.PI / 180) };
 /** a stuck panel's drop ended: its own colliders back, its clocks at 0 */
 const unhung = (P) => { P.freeT = 0; P.hungT = 0; P.mask = P.maskAll; P.vpMask = P.vpAll; };
 export const VPASS = { on: true, iters: 6, margin: 0.004, maxStep: 0.1, reach: 0.06, quiver: 0.012 };
