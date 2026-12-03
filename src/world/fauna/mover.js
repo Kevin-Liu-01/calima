@@ -47,7 +47,7 @@ export class Mover {
       state: 'idle', t: this.R() * 3, clip: 'idle', ct: this.R(), prev: null, pt: 0, blend: 1, speed: 0, rate: 1, tx: s.x, tz: s.z, hp: sp.hp, alive: true, dead: false, deadT: 0,
       vx: 0, vy: 0, vz: 0, phase: this.R() * TAU, dir: this.R() < 0.5 ? 1 : -1, flap: 0, lx: s.x, ly: 0, lz: s.z, ground: true,
     };
-    if (sp.moves === 'ambient') { a.y = s.y ?? D.height(s.x, s.z); this._in(a); return a; }
+    if (sp.moves === 'ambient') { a.y = s.y ?? D.height(s.x, s.z); a.pitch = s.pitch || 0; a.roll = s.roll || 0; this._in(a); return a; }
     if (sp.moves === 'walk') {
       if (!D.open(a.x, a.z) || D.ring(a.x, a.z) || D.depth(a.x, a.z) > 0.03) {
         let ok = false;   // the nearest open ground within 5 m

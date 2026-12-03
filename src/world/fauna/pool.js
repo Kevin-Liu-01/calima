@@ -1,29 +1,47 @@
 /** THE JAMEO POOL'S STAND-IN MESH (area H; ./jameo.js says why): one rock basin and one disc of dark water; 0 bytes shipped. */
 import * as THREE from 'three';
-import { POOL, poolLevel, basin } from './jameo.js';
+import { POOL, poolLevel, rockTop, crabStand } from './jameo.js';
 
-const h1 = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+const PARS = /* glsl */ `
+varying vec3 vPoolP;
+float plH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float plN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( plH( i ), plH( i + vec2( 1, 0 ) ), f.x ), mix( plH( i + vec2( 0, 1 ) ), plH( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+float plF( vec2 p ) { return plN( p * 9.0 ) * 0.4 + plN( p * 27.0 + 7.0 ) * 0.35 + plN( p * 83.0 - 3.0 ) * 0.25; }
+`;
+/** Basalt: pits and grain in the colour and the normal, wet (dark, smooth) at the water's edge. */
+function basalt() {
+  const m = new THREE.MeshStandardMaterial({ name: 'fauna-pool-rock', color: 0xffffff, roughness: 0.9, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPoolP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPoolP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float plG = plF( vPoolP.xz + vPoolP.y * vec2( 0.7, 0.4 ) ), plWet = 1.0 - smoothstep( 0.0, 0.05, vPoolP.y + 0.02 * plG );
+diffuseColor.rgb *= mix( vec3( 0.016, 0.0155, 0.015 ), vec3( 0.062, 0.056, 0.05 ), plG * plG * 1.3 ) * mix( 1.0, 0.5, plWet );`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( 0.95, 0.35, plWet );')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 px = dFdx( vViewPosition ), py = dFdy( vViewPosition ); float hx = dFdx( plG ) * 0.016, hy = dFdy( plG ) * 0.016; vec3 r1 = cross( py, normal ), r2 = cross( normal, px ); float dt = dot( px, r1 );
+  vec3 gr = sign( dt ) * ( hx * r1 + hy * r2 ); normal = normalize( abs( dt ) * normal + gr ); }`);
+  };
+  m.customProgramCacheKey = () => 'fauna-pool-rock';
+  return m;
+}
+
 export function buildPool(height) {
-  const y0 = poolLevel(height), seg = 30, rings = [0, 0.2, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1.05, 1.2, 1.45, 1.75], pos = [], col = [], idx = [];
-  rings.forEach((r, j) => {
-    for (let i = 0; i < seg; i++) {
-      const a = (i / seg) * Math.PI * 2 + (j % 2) * 0.1, k = r * (1 + (j > 6 ? 0.14 * (h1(i * 3 + j * 17) - 0.5) : 0)), x = POOL.x + Math.cos(a) * k, z = POOL.z + Math.sin(a) * k, g = height(x, z);
-      const lump = (h1(i * 7 + j * 31) - 0.5) * (j > 4 ? 0.07 : 0.025);
-      const out = Math.max(0, (r - 1.05) / 0.7), top = y0 + basin(r) + lump, y = out > 0 ? Math.max(g - 0.06, top * (1 - out) + (g - 0.12) * out) : Math.max(top, r > 0.9 ? g - 0.03 : top);
-      pos.push(x - POOL.x, y - y0, z - POOL.z);
-      const wet = 1 - Math.min(1, Math.max(0, (r - 0.6) / 0.35)), v = 0.05 + 0.05 * h1(i * 11 + j * 5) + 0.045 * (1 - wet); col.push(v * 1.06, v, v * 0.96);
-    }
-  });
-  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < seg; i++) { const a = j * seg + i, b = j * seg + (i + 1) % seg; idx.push(a, b, a + seg, b, b + seg, a + seg); }
-  let geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
-  geo = geo.toNonIndexed(); geo.computeVertexNormals();
-  const rock = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ name: 'fauna-pool-rock', vertexColors: true, roughness: 0.62, metalness: 0 }));
-  const water = new THREE.Mesh(new THREE.CircleGeometry(POOL.water, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ name: 'fauna-pool-water', color: 0x0c1516, roughness: 0.06, metalness: 0 }));
+  const y0 = poolLevel(height), seg = 64, N = 26, R = 1.8, pos = [], idx = [];
+  for (let j = 0; j <= N; j++) for (let i = 0; i < seg; i++) {
+    const a = (i / seg) * Math.PI * 2, r = R * (j / N), x = Math.cos(a) * r, z = Math.sin(a) * r, g = height(POOL.x + x, POOL.z + z) - y0;
+    const out = Math.min(1, Math.max(0, (r - 1.0) / 0.75)), k = out * out * (3 - 2 * out), top = rockTop(x, z);
+    pos.push(x, r < 0.9 ? top : Math.max(top * (1 - k) + (g - 0.1) * k, j < N ? g - 0.05 : g - 0.15), z);
+  }
+  for (let j = 0; j < N; j++) for (let i = 0; i < seg; i++) { const a = j * seg + i, b = j * seg + (i + 1) % seg; idx.push(a, b, a + seg, b, b + seg, a + seg); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const rock = new THREE.Mesh(geo, basalt());
+  const water = new THREE.Mesh(new THREE.CircleGeometry(POOL.water, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ name: 'fauna-pool-water', color: 0x05090a, roughness: 0.04, metalness: 0 }));
   water.position.y = -0.035;
   const g = new THREE.Group(); g.name = 'fauna-jameo-pool'; g.add(rock, water); g.position.set(POOL.x, y0, POOL.z);
   rock.receiveShadow = true; rock.castShadow = false;
   return { group: g, y0, dispose() { g.removeFromParent(); geo.dispose(); rock.material.dispose(); water.geometry.dispose(); water.material.dispose(); } };
 }
-/** The rock's own height at a point round the pool (a crab stands on it). */
-export const crabY = (height, r) => poolLevel(height) + Math.max(-0.028, basin(r));
+/** A crab's place on the rock: height in the world, pitch, roll. */
+export const crabPlace = (height, x, z, heading) => { const s = crabStand(x, z, heading); return { ...s, y: poolLevel(height) + s.y }; };

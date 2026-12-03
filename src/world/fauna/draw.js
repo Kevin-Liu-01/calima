@@ -118,7 +118,11 @@ export class SpeciesDraw {
       const an = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3); an.setUsage(THREE.DynamicDrawUsage); g2.setAttribute('aAnim', an);
       im.geometry = g2; im.name = `fauna-${this.sp.id}-lod${k}`; im.count = 0; im.frustumCulled = false; im.visible = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.customDepthMaterial = this.depth;
-      im.castShadow = this.sp.moves !== 'ambient';
+      // the engine ranks casters by the distance to their bounding sphere, and an instanced mesh stands at the origin: without
+      // a sphere that reaches everywhere it was taken off the list, and no animal had a shadow (seen at 6e39e69). end()
+      // takes it off the list while nothing in it casts.
+      g2.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); this.casts = this.sp.moves !== 'ambient';
+      im.castShadow = false;
       im.onBeforeShadow = (_r, _o, _c, cam, _g, _d) => {
         im.count = (cam.right - cam.left) > CAST_TEXEL * 2048 ? 0 : k ? this.cast : this.n[0];
         if (shares) g2.setDrawRange(n0, n1);
@@ -160,7 +164,7 @@ export class SpeciesDraw {
   }
 
   end() {
-    for (let k = 0; k < 2; k++) { const { im, an } = this.lod[k], n = this.n[k]; im.visible = n > 0; if (!n && !im.count) continue; im.count = n; im.instanceMatrix.needsUpdate = true; an.needsUpdate = true; }
+    for (let k = 0; k < 2; k++) { const { im, an } = this.lod[k], n = this.n[k]; im.visible = n > 0; im.castShadow = this.casts && (k ? this.cast : n) > 0; if (!n && !im.count) continue; im.count = n; im.instanceMatrix.needsUpdate = true; an.needsUpdate = true; }
   }
 
   dispose() { this.group?.removeFromParent(); for (const l of this.lod) l.im.geometry.dispose(); this.mat?.dispose(); this.depth?.dispose(); this.tex?.dispose(); this.ready = false; }

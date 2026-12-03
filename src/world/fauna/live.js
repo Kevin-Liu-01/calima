@@ -18,7 +18,7 @@ import { spawnsFor, inRing } from './spawns.js';
 import { faunaFile } from './files.js';
 import { Mover } from './mover.js';
 import { SpeciesDraw } from './draw.js';
-import { buildPool, crabY } from './pool.js';
+import { buildPool, crabPlace } from './pool.js';
 import { POOL } from './jameo.js';
 
 const NEAR = { walk: 80, fly: 190, ambient: 60 }, FAR = { walk: 100, fly: 230, ambient: 80 };
@@ -109,14 +109,14 @@ export class Fauna {
       if (!this.draw.get(s.species)?.ready) { this.ensure(s.species); continue; }
       if (m === 'walk' && d2 < 18 * 18) continue;                        // never appears beside her
       if (m !== 'ambient' && !this.ctx.nav?.ready) continue;
-      const a = this.mover.stand(m === 'ambient' ? { ...s, y: this._crabY(s) } : s, this._sp(s.species));
+      const a = this.mover.stand(m === 'ambient' ? { ...s, ...this._crabAt(s) } : s, this._sp(s.species));
       if (!a) { this.empty.set(s.id, this.t); continue; }
       a.region = s.region; this.up.set(s.id, a); count[s.species] = (count[s.species] || 0) + 1; made++;
     }
     if (this.regions.has('holds') && !this.pool && Math.hypot(POOL.x - px, POOL.z - pz) < 90) this.ensurePool();
   }
 
-  _crabY(s) { return crabY((x, z) => this.ctx.terrain.getHeight(x, z), Math.hypot(s.x - POOL.x, s.z - POOL.z)); }
+  _crabAt(s) { return crabPlace((x, z) => this.ctx.terrain.getHeight(x, z), s.x, s.z, s.heading || 0); }
 
   ensurePool() {
     if (this.pool) return this.pool;
@@ -201,8 +201,8 @@ export class Fauna {
   async stage(list) {
     for (const s of list) await this.ensure(s.species);
     for (const s of list) {
-      const sp = this._sp(s.species), y = s.y ?? (sp.moves === 'ambient' ? this._crabY(s) : this.ctx.terrain.getHeight(s.x, s.z));
-      this.staged.push({ species: s.species, sp, x: s.x, y, z: s.z, heading: s.heading || 0, pitch: s.pitch || 0, roll: s.roll || 0, clip: s.clip || 'idle', ct: s.t ?? 0.3, prev: s.prev ? s.prev.clip : null, pt: s.prev?.t || 0, blend: s.prev?.blend ?? 1, lod: !!s.lod });
+      const sp = this._sp(s.species), at = sp.moves === 'ambient' ? this._crabAt(s) : null, y = s.y ?? (at ? at.y : this.ctx.terrain.getHeight(s.x, s.z));
+      this.staged.push({ species: s.species, sp, x: s.x, y, z: s.z, heading: s.heading || 0, pitch: s.pitch ?? at?.pitch ?? 0, roll: s.roll ?? at?.roll ?? 0, clip: s.clip || 'idle', ct: s.t ?? 0.3, prev: s.prev ? s.prev.clip : null, pt: s.prev?.t || 0, blend: s.prev?.blend ?? 1, lod: !!s.lod });
     }
     this._draw();
     return this.staged;
