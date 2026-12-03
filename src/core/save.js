@@ -276,6 +276,16 @@ export class SaveSystem {
     step('progression', () => {
       if (data.legacy?.prog) this.prog?.deserialize?.(data.legacy.prog);
       if (data.tolerance && this.prog?._difficulty !== data.tolerance) this.prog?.setDifficulty?.(data.tolerance);
+      // (M3 wave 4, area E) the old progression's own body bonuses (100 and its levels) are put on as it loads, over the
+      // vitals this record holds: a save at 115 of 115 (Ballast I) came back at 100 of 100. The record's word is the last
+      const p = ctx.player, v = data.vitals;
+      if (opts.player !== false && p && Number.isFinite(v?.maxHealth) && v.maxHealth > 0) {
+        p.maxHealth = v.maxHealth;
+        p.health = Math.min(p.maxHealth, Number.isFinite(v.health) ? v.health : p.maxHealth);
+        if (Number.isFinite(v.maxGourd) && v.maxGourd > 0) p.maxGourd = v.maxGourd;
+        p.gourd = Math.max(0, Math.min(p.maxGourd, v.gourd ?? 0));
+        this._emit('player-hurt', { health: p.health, max: p.maxHealth });
+      }
     });
     step('braziers', () => ctx.braziers?.restore?.(data.braziers));
     step('quest', () => ctx.systemsGame?.restoreQuest?.(data.quest, data.triangles));
