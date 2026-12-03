@@ -1,5 +1,6 @@
 import { saveFieldsOf } from '../save/fields.js';
 import { KilnYardsQuest } from './kiln-yards.js';
+import { WalkLine } from './walk-line.js';
 
 /**
  * HOUR TWO, LIVE (Milestone 3 wave 3, area E): the hub the hour-two quests hang on, installed by the systems runtime
@@ -9,6 +10,7 @@ import { KilnYardsQuest } from './kiln-yards.js';
  *   ctx.hour2                       this
  *   ctx.hour2.part(key, { get, set })   a quest's or an area's slice of the field (its own key); set(null) on a fresh game
  *   ctx.hour2.kilnYards             "The Kiln Yards" (./kiln-yards.js)
+ *   ctx.hour2.walkLine              WALK THE LINE's prompt at the guild-house stud (./walk-line.js, M3 wave 4)
  *   ctx.hour2.heldRungs()           the rungs held at a giver's ('rung-7' at Oro's while rung 6 is not owned)
  *   ctx.hour2.report()
  *
@@ -29,6 +31,7 @@ export class HourTwo {
     ctx.hour2 = this;
     saveFieldsOf(ctx).register('hour2', { get: () => this._get(), set: (v) => this._set(v) });
     this.kilnYards = new KilnYardsQuest(this);
+    this.walkLine = new WalkLine(ctx);
     this._hookNewGame();
   }
 
@@ -74,11 +77,11 @@ export class HourTwo {
     sys.talk = (npc) => { if (npc === 'oro' && this.kilnYards.talk('oro')) return; return talk(npc); };
   }
 
-  update(dt) { this.kilnYards.update(dt); }
+  update(dt) { this.kilnYards.update(dt); this.walkLine.update(dt); }
 
-  report() { return { kilnYards: this.kilnYards.report(), held: this.heldRungs(), parts: [...this.parts.keys()] }; }
+  report() { return { kilnYards: this.kilnYards.report(), walkLine: this.walkLine.report(), held: this.heldRungs(), parts: [...this.parts.keys()] }; }
 
-  dispose() { this.kilnYards.dispose(); }
+  dispose() { this.kilnYards.dispose(); this.walkLine.dispose(); }
 }
 
 /** One call from the systems runtime: hour two beside the first hour, updated as a system of the game. */

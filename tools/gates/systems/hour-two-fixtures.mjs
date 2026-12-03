@@ -12,6 +12,9 @@
  *                quest's record is not written yet (its spine lands in wave 2): `areas.hour2` carries the plan's stage ids
  *                as done, which the runtime does not read today
  *   fixture(6)   after "The Wrong Tide" and the fishing hut: rung 3 owned, the Hand Net held, at the fishing hut
+ * (M3 wave 4) Fixtures 5 and 6 carry the Survey Kite as leg 4's reward leaves it: the item 'survey-kite' in her satchel
+ * (what the kite's pilot reads: src/hero/kiteFlight.js) and "A Line Over the Glass" as its own finished record. At ddffee4
+ * fixture 6 said `hour2.kite: true`, which nothing reads, and Space never opened a kite in leg 6's 'scar-flight'.
  * Fixtures 5 and 6 carry what their legs leave as plain fields under `areas.hour2` until the quests' spines exist; the
  * save seam's owners map them when the fields land (wave 1 skeleton: each beat fails by name anyway).
  */
@@ -21,7 +24,10 @@ import { TRUE_GROUND_ID, TRUE_GROUND_STAGES, TRUE_GROUND_REWARD, TRANSIT_CARD, O
 import { heightAt } from '../../../src/world/island/recipe.js';
 import { PLACES, BEATS, GLASS_LINE_ID, WRONG_TIDE_ID } from '../../../src/game/hour2/plan.js';
 import { scarDone, fixture as firstHour } from './first-hour-fixtures.mjs';
-import { questStrings } from './lib.mjs';
+import { readFileSync } from 'node:fs';
+import { makeQuestStrings } from '../../../src/game/strings.js';
+import { questStrings, loadText } from './lib.mjs';
+import { GLASS_LINE_STAGES, GLASS_LINE_REWARD, CANE_N, CORD_N, landingEvent } from '../../../src/game/hour2/glass-line-plan.js';
 import { CertRules, actsFromQuests } from '../../../src/game/certs/rules.js';
 
 /** "The Scar" done and "True Ground" walked to its end on its own events (the read at the Malpais edge). */
@@ -38,6 +44,26 @@ export function trueGroundDone() {
   }
   if (!tg.done) throw new Error(`fixture: "True Ground" stopped at ${tg.current()?.id}`);
   return { ...q, [TRUE_GROUND_ID]: tg.serialize() };
+}
+
+/** "A Line Over the Glass" walked to its end on its own events (leg 4's play), as its spine serializes it. */
+export function glassLineDone() {
+  const quest = JSON.parse(readFileSync(new URL('../../../src/game/text/quests/glass-line.json', import.meta.url), 'utf8'));
+  const sp = new QuestSpine({ strings: makeQuestStrings(loadText(), quest, {}), hooks: {}, id: GLASS_LINE_ID, stages: GLASS_LINE_STAGES, reward: GLASS_LINE_REWARD, triangles: {}, closingCard: null });
+  const at = (a) => ({ near: (anchor) => anchor === a, aim: () => false, bearing: () => 0 });
+  const step = (ev, e, where = null) => { if (ev) sp.notify(ev, e); sp.update(0.1, at(where)); };
+  sp.start();
+  step(null, null, 'guild-stud');
+  sp.talk('ansel'); step('scene-done', { scene: 'kite', exit: true });
+  step('gathered', { source: 'wreck', item: 'sailcloth' });
+  for (let i = 0; i < 2; i++) step('gathered', { source: 'cane-cord', n: (CANE_N + CORD_N) / 2 });
+  step('kite-rebuilt', {});
+  step('sonde-cut', { sonde: 'ring' });
+  step('kite:open', { from: 'T1' });
+  step('kite:land', landingEvent({ field: true, vs: 1, damage: 0 }));
+  sp.talk('ansel'); step('scene-done', { scene: 'kite-back', exit: true });
+  if (!sp.done) throw new Error(`fixture: "A Line Over the Glass" stopped at ${sp.current()?.id}`);
+  return sp.serialize();
 }
 
 const WALLS_TRUE = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`wall-${i + 1}`, { state: 'whole', painted: false }]));
@@ -68,21 +94,23 @@ function firstHourEnd() {
   };
 }
 
+const withKite = (satchel) => ({ ...satchel, ...Object.fromEntries(GLASS_LINE_REWARD.items) });
+
 export function fixture(leg, { savedAt = 1_700_000_000_000 } = {}) {
   if (leg === 4) return makeRecord(firstHourEnd(), { kind: 'checkpoint', reason: `${TRUE_GROUND_ID}:quest:done`, slot: 1, savedAt });
   if (leg === 5) {
     const s = firstHourEnd();
     return makeRecord({
-      ...s, hour: 15.5, weather: 'trade', place: 'SALTROW', position: at(PLACES.ring),
-      areas: { ...s.areas, hour2: { quests: { [GLASS_LINE_ID]: { done: true, rewarded: true } }, done: doneThrough(5), kite: true, sonde: 'cut' } },
+      ...s, hour: 15.5, weather: 'trade', place: 'SALTROW', position: at(PLACES.ring), satchel: withKite(s.satchel),
+      areas: { ...s.areas, hour2: { quests: { [GLASS_LINE_ID]: { done: true, rewarded: true, quest: glassLineDone() } }, done: doneThrough(5), kite: true, sonde: 'cut' } },
     }, { kind: 'checkpoint', reason: `${GLASS_LINE_ID}:quest:done`, slot: 1, savedAt });
   }
   if (leg === 6) {
     const s = firstHourEnd();
     return makeRecord({
       ...s, hour: 9.0, weather: 'trade', place: 'SALTROW', position: at(PLACES.fishingHut),
-      loadout: { ...s.loadout, rung: 'reckoner' },
-      areas: { ...s.areas, hour2: { quests: { [GLASS_LINE_ID]: { done: true, rewarded: true }, [WRONG_TIDE_ID]: { done: true, rewarded: true } }, done: doneThrough(6), kite: true, sonde: 'cut', nets: { 'hand-net': 1 }, rungs: ['reckoner'] } },
+      loadout: { ...s.loadout, rung: 'reckoner' }, satchel: withKite(s.satchel),
+      areas: { ...s.areas, hour2: { quests: { [GLASS_LINE_ID]: { done: true, rewarded: true, quest: glassLineDone() }, [WRONG_TIDE_ID]: { done: true, rewarded: true } }, done: doneThrough(6), kite: true, sonde: 'cut', nets: { 'hand-net': 1 }, rungs: ['reckoner'] } },
     }, { kind: 'checkpoint', reason: `${WRONG_TIDE_ID}:quest:done`, slot: 1, savedAt });
   }
   throw new Error(`no hour-two fixture for leg ${leg} (legs 4-6)`);

@@ -53,9 +53,10 @@ import { fixture } from './hour-two-fixtures.mjs';
 import * as SH from './slice-hour.mjs';
 import { DRIVE4 } from '../kite/glass-line-drive.mjs';   // (M3 wave 3, area B: leg 4's drivers, the smallest change)
 import { WELLHEADS, apronPoint } from '../../../src/world/sites/kilnyards-layout.js';
-import { walkRoute, footprint } from '../../../src/game/hour2/walk-route.js';
+import { walkRoute, fastRoute, footprint } from '../../../src/game/hour2/walk-route.js';
 import { BEATS, NEEDS, PLACES, LEGS as ALL_LEGS, LEG_CAP_S, beatsOfLeg } from '../../../src/game/hour2/plan.js';
 import { SCAR_LAUNCH } from '../../../src/game/kite/roads.js';
+import { SCAR_FLIGHT_BUDGET } from '../../../src/game/hour2/plan.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -95,7 +96,7 @@ const resumes = (() => {
 })();
 
 const report = {
-  row: 'A-hour-two', wave: 3, chain: CHAIN, handoff: HANDOFF, resume: RESUME, commit, dirty, tree: REPO, port: PORT, startedAt: new Date().toISOString(),
+  row: 'A-hour-two', wave: 4, chain: CHAIN, handoff: HANDOFF, resume: RESUME, commit, dirty, tree: REPO, port: PORT, startedAt: new Date().toISOString(),
   legs: [], beats: null, places: PLACES,
 };
 
@@ -166,16 +167,62 @@ async function fillAtTank(page, K) {
   return { walk: w.ok, brine: (await page.evaluate(yardsNow)).brine };
 }
 
-/** One cast of the selected pot (Brine first) at the foot of wellhead `id`, from where she stands. */
+/**
+ * One cast of the selected pot (Brine first) at the foot of wellhead `id`, from where she stands. (M3 wave 4) It waits for
+ * the pot to leave her hand and for what it did (a head quenched, or a miss the quest counted): at ddffee4 it read the
+ * count before the pot had landed, so quench-3 threw a second pot at a head the first had already put out.
+ */
 async function castAt(page, K, id) {
   const at = WELL_AT[id];
   const y = await page.evaluate((x, z) => window.__CTX__.terrain?.getHeight?.(x, z) ?? 143, at.x, at.z);
   const aim = await page.evaluate(SH.aimPoint, at.x, y, at.z, 0.4);
+  const b = await page.evaluate(yardsNow);
+  const misses = (s) => s.stats?.brineMisses?.length ?? 0;
   await K.tap('KeyF', 90);
-  const before = (await page.evaluate(yardsNow)).quenched;
-  const landed = await waitUntil(page, async () => { const s = await page.evaluate(yardsNow); return !s.casting && s.quenched >= before ? s : null; }, 4000, 200);
-  await sleep(300);
-  return { aim, landed: !!landed };
+  const thrown = await waitUntil(page, async () => { const s = await page.evaluate(yardsNow); return s.casting || s.brine < b.brine; }, 1500, 60);
+  const landed = thrown && await waitUntil(page, async () => { const s = await page.evaluate(yardsNow); return s.quenched > b.quenched || misses(s) > misses(b) ? s : null; }, 5000, 60);
+  return { aim, thrown: !!thrown, landed: !!landed };
+}
+
+/** (M3 wave 4) The Kiln on its way to plug in: the head it walks to (she can be there first), or null. */
+const goingWell = (st) => (st.yards?.kilns || []).find((k) => k.role === 'going' && k.well)?.well ?? null;
+
+/**
+ * (M3 wave 4) The head is hot and plugged: is now a good time to put it out? The awake Kiln walks to the nearest hot head
+ * when the plugged one goes cold, at 1.1 m/s, and the next beat is that walk. In Node, the encounter stepped by the plan's
+ * own rules over a whole patrol (73 s): put out while it walks WEST with under 24 m of shelf behind it (x < 208) the
+ * three waits are up to 38 s; at any other time of the patrol they are 27.5 s at most. A player reads it as the Kiln
+ * coming back toward her. Waits up to `ms`.
+ */
+async function goodMoment(page, ms) {
+  const t0 = Date.now();
+  let last = null;
+  for (;;) {
+    const st = await page.evaluate(yardsNow), k = (st.yards?.kilns || []).find((q) => q.role === 'awake');
+    if (!k) return { waitedS: +((Date.now() - t0) / 1000).toFixed(1), kiln: null };
+    if (last != null && Math.abs(k.x - last) > 0.05 && !(k.x < last && k.x < 208)) return { waitedS: +((Date.now() - t0) / 1000).toFixed(1), kiln: { x: k.x, west: k.x < last } };
+    if (Date.now() - t0 > ms) return { waitedS: +((Date.now() - t0) / 1000).toFixed(1), kiln: { x: k.x }, why: 'waited its time out' };
+    last = k.x;
+    await sleep(300);
+  }
+}
+
+/**
+ * (M3 wave 4) WALK THE LINE from the guild-house stud (src/game/hour2/walk-line.js): to the stud on foot, the prompt read,
+ * E held. Returns whether she stands at a benchmark; false leaves her at the stud (no node, Flagged, a wary Instrument).
+ */
+async function viaStud(page, K, maxS) {
+  const stud = PLACES.guildStud;
+  const offered = await page.evaluate(() => (window.__CTX__.travel?.nodes?.() ?? []).at(-1) ?? null);
+  if (!offered) return { ok: false, why: 'no travel node' };
+  const w = await walkLong(page, K, stud, 2.5, maxS);
+  const near = await SH.walkTo(page, K, stud, 1.5, { maxS: 8 });
+  const label = await waitUntil(page, () => page.evaluate(() => { const l = window.__CTX__.interactables?.current?.label ?? ''; return /^WALK THE LINE/.test(l) ? l : null; }), 2500, 80);
+  if (!label) return { ok: false, walk: w, near, why: 'no WALK THE LINE prompt at the stud', report: await page.evaluate(() => window.__CTX__.hour2?.walkLine?.report?.() ?? null), prompt: await page.evaluate(() => window.__CTX__.interactables?.current?.label ?? null) };
+  const hour0 = await page.evaluate(() => window.__CTX__.environment.time);
+  await SH.holdE(page, K, 650);
+  const gone = await waitUntil(page, async () => { const p = (await page.evaluate(yardsNow)).p; return Math.hypot(p.x - stud.x, p.z - stud.z) > 40 ? p : null; }, 2500, 60);
+  return { ok: !!gone, walk: w, label, at: gone, hour0: +hour0.toFixed(3), hour1: +(await page.evaluate(() => window.__CTX__.environment.time)).toFixed(3) };
 }
 
 /**
@@ -236,13 +283,15 @@ async function planLine(page, target, pad = ROUTE.pad) {
   };
   const F = footprint(G.cols, ROUTE.colliderPad);
   const tR = Date.now();
-  const pts = walkRoute(hAt, p, target, { cell: ROUTE.cell, box: bx, blocked: F.blocked });
+  // (M3 wave 4) the quickest line under the player's grade law; the shortest one only where that finds none
+  const quick = fastRoute(hAt, p, target, { cell: ROUTE.cell, box: bx, blocked: F.blocked });
+  const pts = quick ?? walkRoute(hAt, p, target, { cell: ROUTE.cell, box: bx, blocked: F.blocked });
   const routeMs = Date.now() - tR;
   // (M3 wave 3c) no line inside the box: once more over a wider one (Node, recipe ground: the tube shelter to T3 on Rust
   // Cone goes round by the Yards' shelf, none at a 60 or 90 m pad, 490 m at 120)
   if (!pts && pad < ROUTE.widePad) return planLine(page, target, ROUTE.widePad);
   const sig = await page.evaluate(fixedSig, bx);
-  return { from: p, pts, colliders: F.n, inBox: G.all, bigMesh: G.bigMesh, total: G.total, bx, sig, routeMs, pad };
+  return { from: p, pts, quick: !!quick, colliders: F.n, inBox: G.all, bigMesh: G.bigMesh, total: G.total, bx, sig, routeMs, pad };
 }
 
 /** In-page: where she is and whether the walk may go on (the light probe of followLine). */
@@ -258,7 +307,7 @@ const walkState = () => {
  * on a waypoint: a hop (Space); three hops and it returns stalled. Every 1.5 s the fixed blockers over the line's box
  * are read again: changed, it returns `redraw`. A dialog (present.busy) returns `interrupted` with the keys let go.
  */
-async function followLine(page, K, pts, radius, maxS, { near = 1.5, bx = null, sig = null } = {}) {
+async function followLine(page, K, pts, radius, maxS, { near = 1.5, bx = null, sig = null, until = null } = {}) {
   const t0 = Date.now();
   let i = 0, best = Infinity, bestAt = Date.now(), hops = 0, sigAt = Date.now(), metres = 0, last = null;
   await K.down('KeyW'); await K.down('ShiftLeft');
@@ -270,6 +319,8 @@ async function followLine(page, K, pts, radius, maxS, { near = 1.5, bx = null, s
       if (s.dead) return { ok: false, why: 'died', i, metres };
       if (s.busy) return { ok: false, interrupted: true, i, metres };
       if (s.state !== 'playing') return { ok: false, why: `the game left play (state ${s.state})`, i, metres };
+      // (M3 wave 4) a beat whose event comes on the way (the region entered) ends the walk where it comes
+      if (until && (await until())) return { ok: true, until: true, i, metres };
       const fin = i === pts.length - 1, d = Math.hypot(s.x - pts[i].x, s.z - pts[i].z);
       if (d <= (fin ? radius : near)) {
         if (fin) return { ok: true, i, metres, s: +((Date.now() - t0) / 1000).toFixed(1) };
@@ -302,7 +353,7 @@ async function followLine(page, K, pts, radius, maxS, { near = 1.5, bx = null, s
  * stalled on Ninewalls' west face against its outer wall and the climb between wall-3 and wall-4; at 3f3c32e a straight
  * climb 104 m short on the shelf; at 184e706 the climb was drawn three times on the machines' hulls (95.2 s, budget 75).
  */
-async function walkLong(page, K, target, radius, maxS, { replans = 3 } = {}) {
+async function walkLong(page, K, target, radius, maxS, { replans = 3, until = null } = {}) {
   const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000, stalls = [], plans = [];
   const done = async () => {
     const at = (await page.evaluate(yardsNow)).p;
@@ -312,15 +363,16 @@ async function walkLong(page, K, target, radius, maxS, { replans = 3 } = {}) {
   for (let k = 0; k <= replans && left() > 0; k++) {
     const tP = Date.now();
     const L = await planLine(page, target);
-    const plan = { from: L.from, waypoints: L.pts?.length ?? 0, colliders: L.colliders, bigMesh: L.bigMesh, routeMs: L.routeMs, planMs: Date.now() - tP, pad: L.pad };
+    const plan = { from: L.from, quick: L.quick, waypoints: L.pts?.length ?? 0, colliders: L.colliders, bigMesh: L.bigMesh, routeMs: L.routeMs, planMs: Date.now() - tP, pad: L.pad };
     plans.push(plan);
     const pts = L.pts ? L.pts.slice(1) : [target];
     if (!pts.length) pts.push(target);
-    const r = await followLine(page, K, pts, radius, left(), { bx: L.bx, sig: L.sig });
+    const r = await followLine(page, K, pts, radius, left(), { bx: L.bx, sig: L.sig, until });
     plan.walkS = +((Date.now() - tP - plan.planMs) / 1000).toFixed(1);
     plan.metres = Math.round(r.metres ?? 0);
-    plan.end = r.ok ? 'arrived' : r.redraw ? 'redraw' : r.interrupted ? 'interrupted' : r.stalled ? 'stalled' : (r.why ?? 'stopped');
+    plan.end = r.until ? 'until' : r.ok ? 'arrived' : r.redraw ? 'redraw' : r.interrupted ? 'interrupted' : r.stalled ? 'stalled' : (r.why ?? 'stopped');
     if (r.redraw) plan.redraw = { at: r.i, why: r.why };
+    if (r.until) return { ...(await done()), ok: true, until: true };
     if (r.ok) return done();
     if (r.interrupted) { await waitUntil(page, async () => !(await page.evaluate(yardsNow)).busy, Math.max(1000, left() * 1000)); k--; continue; }
     if (r.stalled) {
@@ -338,16 +390,20 @@ const DRIVE = {
   'oro-yards': async (page, K, b, maxS) => {
     const A = await page.evaluate(() => window.__CTX__.systemsGame?.A?.oro ?? null);
     if (!A) return { ok: false, why: 'no Oro anchor (systemsGame.A.oro)' };
-    // on foot from the fishing hut (R8's WALK THE LINE from B2 needs Benchmark 2, not built: the wave-1 walk)
-    const w = await walkLong(page, K, A, 2.4, maxS);
+    // (M3 wave 4) by the guild-house stud: 84 m on foot, WALK THE LINE to Benchmark 1, 76 m up to Oro (was: on foot all
+    // the way, 409 m in 114 s; R8's WALK THE LINE from B2 needs Benchmark 2, not built). With no line she walks it
+    const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
+    const line = await viaStud(page, K, left());
+    const w = await walkLong(page, K, A, 2.4, left());
     await sleep(300);
     await SH.holdE(page, K, 500);
     await sleep(500);
     const played = await SH.playScene(page, K, 60);
-    return { walk: w, played, brine: (await page.evaluate(yardsNow)).brine };
+    return { line, walk: w, played, brine: (await page.evaluate(yardsNow)).brine };
   },
   climb: async (page, K, b, maxS) => {
-    const w = await walkLong(page, K, YARDS_SW, 3, maxS);
+    // (M3 wave 4) the beat is the region entered (its event); the walk on to the Yards is the next beat's
+    const w = await walkLong(page, K, YARDS_SW, 3, maxS, { until: () => reachedIn(page, 'climb') });
     return { walk: w };
   },
   plugged: async (page, K, b, maxS) => {
@@ -356,7 +412,9 @@ const DRIVE = {
       const st = await page.evaluate(yardsNow);
       const id = pluggedWell(st);
       if (!id) { await sleep(1000); continue; }
-      const w = await SH.walkTo(page, K, southOf(id, 5), 1.2, { maxS: 30, sprint: false });
+      const at = southOf(id, 5), far = Math.hypot(st.p.x - at.x, st.p.z - at.z) > 15;
+      if (far) await walkLong(page, K, at, 3, Math.max(5, maxS - (Date.now() - t0) / 1000), { until: () => reachedIn(page, 'plugged') });
+      const w = await SH.walkTo(page, K, at, 1.2, { maxS: 30, sprint: false });
       await sleep(1200);
       const after = await page.evaluate(yardsNow);
       tries.push({ well: id, walk: w.ok, seen: after.yards?.seen ?? null, by: after.yards?.seenBy ?? null });
@@ -383,11 +441,11 @@ const DRIVE = {
     out.walk = await walkLong(page, K, A, 1.6, left());
     out.adopted = !!(await waitUntil(page, async () => (await bzNow()).obj, 10000, 250));
     const s1 = await bzNow();
-    if (!s1.lit) { await SH.holdE(page, K, 2500); await sleep(400); }
+    if (!s1.lit) { await SH.holdE(page, K, 2300); await sleep(150); }
     out.kindled = (await bzNow()).lit;
     out.hour0 = (await bzNow()).hour;
-    await SH.holdE(page, K, 600);
-    await sleep(700);
+    await SH.holdE(page, K, 550);
+    await sleep(400);
     out.dialog = await page.evaluate(() => ({ open: !!window.__CTX__.systemsGame?.present?.busy, rows: [...document.querySelectorAll('#cal-sys .sys-row')].map((r) => r.firstChild?.textContent ?? ''), title: document.querySelector('#cal-sys h4')?.textContent ?? null }));
     const golden = out.dialog.rows.findIndex((r) => /GOLDEN/.test(r));
     out.pick = out.hour0 < 18 && golden >= 0 ? `Digit${golden + 1}` : 'Enter';
@@ -408,31 +466,45 @@ const DRIVE = {
     if (st.stage !== 'rung-7-held') return { why: `the stage is '${st.stage}', not 'rung-7-held' (the beats before it come first)` };
     const A = await page.evaluate(() => window.__CTX__.systemsGame?.A?.oro ?? null);
     if (!A) return { why: 'no Oro anchor (systemsGame.A.oro)' };
-    const w = await walkLong(page, K, A, 2.4, maxS);
+    // (M3 wave 4) from the Scar's field by the guild-house stud and the line, when she is nearer the stud's road: 209 m
+    // and 104 m on foot (32 s and 26 s under the grade law) against 248 m of climb (70 s)
+    const p = st.p, d = Math.hypot(p.x - A.x, p.z - A.z), t0 = Date.now();
+    const line = d > 120 ? await viaStud(page, K, maxS) : null;
+    const w = await walkLong(page, K, A, 2.4, Math.max(40, maxS - (Date.now() - t0) / 1000));
     await sleep(300);
     await SH.holdE(page, K, 500);
     await sleep(500);
     const played = await SH.playScene(page, K, 60);
-    return { walk: w, played, card: await page.evaluate(() => document.querySelector('.cal-tip')?.textContent?.slice(0, 160) ?? null) };
+    return { line, walk: w, played, card: await page.evaluate(() => document.querySelector('.cal-tip')?.textContent?.slice(0, 160) ?? null) };
   },
 };
 for (const n of [1, 2, 3, 4]) {
   DRIVE[`quench-${n}`] = async (page, K, b, maxS) => {
     const t0 = Date.now(), casts = [], fills = [];
+    let moment = null, ahead = null;
     while ((Date.now() - t0) / 1000 < maxS && !(await reachedIn(page, `quench-${n}`))) {
       let st = await page.evaluate(yardsNow);
       if (st.brine < 1) { fills.push(await fillAtTank(page, K)); st = await page.evaluate(yardsNow); if (st.brine < 1) return { casts, fills, why: 'no Brine after the tank' }; }
-      const id = await waitUntil(page, async () => pluggedWell(await page.evaluate(yardsNow)), 60000, 500);
+      const tries = casts.length;
+      // (M3 wave 4) the Kiln on its way shows which head it walks to: she is there first
+      const id = await waitUntil(page, async () => {
+        const s = await page.evaluate(yardsNow), hot = pluggedWell(s);
+        if (hot) return hot;
+        const g = goingWell(s);
+        if (g && g !== ahead) { ahead = g; await SH.walkTo(page, K, southOf(g, 6), 1.0, { maxS: 20 }); }
+        return null;
+      }, 60000, 250);
       if (!id) return { casts, fills, why: 'no Kiln plugged in within 60 s' };
-      const tries = casts.filter((c) => c.well === id).length;
       await SH.walkTo(page, K, southOf(id, tries >= 2 ? 4 : 6), 1.0, { maxS: 40, sprint: false });
-      await sleep(400);
+      if (n === 1 && !moment) moment = await goodMoment(page, 32000);
+      await sleep(250);
       const c = await castAt(page, K, id);
       const s2 = await page.evaluate(yardsNow);
       casts.push({ well: id, from: s2.p, ...c, quenched: s2.quenched, miss: s2.stats?.brineMisses?.at(-1) ?? null });
       if (casts.length > 8) break;
     }
-    return { casts, fills };
+    if (moment) return { casts, fills, ahead, moment };
+    return { casts, fills, ahead };
   };
 }
 
@@ -448,7 +520,7 @@ Object.assign(DRIVE, DRIVE4);
  * 490 m and 131 m of rise from the tube's Brazier, about 138 s at a sprint under the game's grade law), with its own
  * allowance (WALK_UP_S, said in its numbers: over the beat's 70 s budget); then area B's driver from there.
  */
-const WALK_UP_S = 200;
+const WALK_UP_S = 170;
 if (DRIVE['scar-flight']) {
   const flyB = DRIVE['scar-flight'];
   const rr = SCAR_LAUNCH.bearing * Math.PI / 180, back = { x: SCAR_LAUNCH.x - Math.sin(rr) * 5, z: SCAR_LAUNCH.z + Math.cos(rr) * 5 };
@@ -464,6 +536,20 @@ if (DRIVE['scar-flight']) {
     const r = await flyB(page, K, b, maxS);
     return { ...r, walkUp };
   };
+}
+
+/** (M3 wave 4) The sim second each hour-two stage was reached, so a beat's time ends at its event and not at the driver's
+ * last look at it (the picture's turn of the head, the stow, the settle). */
+function installReached() {
+  const R = (window.__reached = {});
+  const tick = () => {
+    try {
+      const C = window.__CTX__, t = C?.engine?.simTime;
+      if (Number.isFinite(t)) for (const id of Object.keys(C.quests || {})) for (const s of C.quests[id]?.report?.().reached ?? []) if (R[`${id}:${s}`] == null) R[`${id}:${s}`] = t;
+    } catch { /* the read never stops the page */ }
+    setTimeout(tick, 50);
+  };
+  tick();
 }
 
 /** Presented-frame intervals while playing with the loading sheet closed; screenshots apart (first-hour.mjs's). */
@@ -543,6 +629,7 @@ async function runLeg(leg, startRec, startName) {
     page.on('console', (m) => { if (m.type() === 'error') L.console.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => L.console.push(`pageerror: ${String(e).slice(0, 300)}`));
     await page.evaluateOnNewDocument(installHitch);
+    await page.evaluateOnNewDocument(installReached);
     const rec = { ...startRec, savedAt: Date.now() };
     await boot(page, rec);
     const tPlay = Date.now();
@@ -587,8 +674,14 @@ async function runLeg(leg, startRec, startName) {
         // (M3 wave 3c) the beat's budget is GAME time: the sim seconds the drive took beside its wall seconds
         const sim1 = await page.evaluate(() => window.__CTX__.engine?.simTime ?? null).catch(() => null);
         if (sim0 != null && sim1 != null) driven.simS = +(sim1 - sim0).toFixed(1);
+        // the beat's own time: to its event, and (scar-flight, by ruling) from the kite's open
+        const reachedAt = b.quest ? await page.evaluate((k) => window.__reached?.[k] ?? null, `${b.quest}:${b.id}`).catch(() => null) : null;
+        if (reachedAt != null && sim0 != null && reachedAt >= sim0) driven.tookS = +(reachedAt - sim0).toFixed(1);
+        if (b.id === SCAR_FLIGHT_BUDGET.beat) { const s = driven.flight?.land?.seconds; driven.fromOpenS = Number.isFinite(s) ? s : null; }
+        driven.bar = b.id === SCAR_FLIGHT_BUDGET.beat ? { s: SCAR_FLIGHT_BUDGET.s, from: SCAR_FLIGHT_BUDGET.from, within: driven.fromOpenS != null && driven.fromOpenS <= SCAR_FLIGHT_BUDGET.s }
+          : { s: b.budgetS, within: driven.tookS != null ? driven.tookS <= b.budgetS : null };
         if (onWave1) driven.budget = { wave1S: b.wave1S, maxS, why: `R8's route needs ${pre.missing.filter((id) => /^travel:|^bm:/.test(id)).join(', ')}` };
-        log(`leg ${leg} ${b.id}: driven in ${driven.s} s (sim ${driven.simS ?? '?'} s, budget ${b.budgetS}) ${JSON.stringify(driven).slice(0, 300)}`);
+        log(`leg ${leg} ${b.id}: driven in ${driven.s} s (sim ${driven.simS ?? '?'} s, to its event ${driven.tookS ?? '?'} s, bar ${driven.bar.s}${driven.fromOpenS != null ? `, from the open ${driven.fromOpenS}` : ''}) ${JSON.stringify(driven).slice(0, 300)}`);
       }
       const pr = await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, needs);
       // wave 1: no beat has a driver. A beat whose needs are all there and that is not reached fails "no driver" (rule 14)

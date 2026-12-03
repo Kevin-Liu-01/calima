@@ -126,6 +126,8 @@ export const NEEDS = Object.freeze({
   // R8 (wired at M3 wave 2b): the two new pieces the shorter route needs. The rest's hook follows the noon rest's
   // (braziers.js `noonFor`, set by the runtime): the cistern's dialog offers the Gauge's turn of the tide as a stop
   'brazier:tide-rest': { what: 'R8: the cistern Brazier\'s rest offers the Gauge\'s turn of the tide as a stop, and the Gauge\'s tide clock is carried through it (systems: braziers ctx.braziers.tideFor, as noonFor; instruments: gauge.js reads the rest; writing: the row\'s words, W3)', probe: `typeof C.braziers?.tideFor === 'function'` },
+  // (M3 wave 4) the control for WALK THE LINE at the guild-house stud, the bible's home node (./walk-line.js)
+  'travel:stud-node': { what: 'WALK THE LINE from the guild-house stud to a re-surveyed benchmark (src/game/hour2/walk-line.js)', probe: `typeof C.hour2?.walkLine?.walk === 'function' && (C.travel?.nodes?.().length ?? 0) > 0` },
   'travel:b2-node': { what: 'R8: Benchmark 2, once re-surveyed, is a WALK THE LINE node (systems: TrueGround.nodes(); the bible\'s B2 reconciled by area G, as bm:b2)', probe: `false` },
 });
 
@@ -166,8 +168,8 @@ export const BEATS = Object.freeze([
     needs: ['site:fishing-hut'], note: 'R8: the hut on the Glass\'s shore, 84 m from the stud' }),
   // ---- leg 6: from leg 5's save - "The Kiln Yards"
   beat({ id: 'oro-yards', leg: 6, quest: KILN_YARDS_ID, event: 'scene-done', where: { scene: 'yards' }, budgetS: 52, wave1S: 72, place: 'oro',
-    needs: ['quest:kiln-yards', 'bm:b2', 'travel:b2-node'],
-    note: 'Oro gives it only after "True Ground"; R8: the hut to B2 on foot, WALK THE LINE to B1, B1 to Oro on foot' }),
+    needs: ['quest:kiln-yards', 'travel:stud-node', 'bm:b2', 'travel:b2-node'],
+    note: 'Oro gives it only after "True Ground"; R8: the hut to B2 on foot, WALK THE LINE to B1, B1 to Oro on foot. M3 wave 4, while B2 is not built: the hut to the guild-house stud on foot (84 m), WALK THE LINE to B1, B1 to Oro on foot' }),
   beat({ id: 'climb', leg: 6, quest: KILN_YARDS_ID, event: 'region-enter', where: { region: 'malpais' }, budgetS: 75, place: 'kilnYards',
     needs: ['quest:kiln-yards', 'region:malpais'], danger: 'walk-out', note: 'walked: it is upwind' }),
   beat({ id: 'plugged', leg: 6, quest: KILN_YARDS_ID, event: 'wellhead-reached', where: { unseen: true, plugged: true }, budgetS: 50, place: 'kilnYards',
@@ -183,6 +185,14 @@ export const BEATS = Object.freeze([
   beat({ id: 'rung-7-held', leg: 6, quest: KILN_YARDS_ID, event: 'quest-rewarded', where: { held: 'rung-7' }, budgetS: 45, place: 'oro',
     needs: ['quest:kiln-yards', 'card:rung-7-held'], note: 'the card says rung 7 is held at Oro\'s while rung 6 is not owned' }),
 ]);
+
+/**
+ * (M3 wave 4, the orchestrator's ruling, provisional) 'scar-flight' is timed from kite:open with 110 s: the flight law
+ * itself takes 96-101 s down the Scar's road, and the walk up from the tube shelter to the launch (131 m of climb: 112 s
+ * at the grade law's best) is said beside it. The beat's `budgetS` stays 70 in the legs' and the exit pairs' sums: with
+ * 110 in it legs 5+6 come to 924 s against EXIT_LAUNCH_S 900 (for a ruling).
+ */
+export const SCAR_FLIGHT_BUDGET = Object.freeze({ beat: 'scar-flight', s: 110, from: 'kite:open' });
 
 export const LEGS = Object.freeze([4, 5, 6]);
 export const beatsOfLeg = (leg) => BEATS.filter((b) => b.leg === leg);

@@ -69,3 +69,15 @@ test('(HT5, wave 1) a save from before M3 loads: the first hour\'s records carry
   st.write(r5);
   assert.deepEqual(st.read(1, r5.kind).areas.hour2, r5.areas.hour2);
 });
+
+test('(M3 wave 4) fixtures 5 and 6 hold the Survey Kite as leg 4 leaves it: the item in the satchel, "A Line Over the Glass" a finished record her spine restores; fixture 4 holds none', async () => {
+  const { GLASS_LINE_STAGES } = await import('../../../src/game/hour2/glass-line-plan.js');
+  assert.equal(fixture(4).satchel['survey-kite'] ?? 0, 0);
+  for (const leg of [5, 6]) {
+    const r = fixture(leg), q = r.areas.hour2.quests['glass-line'];
+    assert.equal(r.satchel['survey-kite'], 1, `leg ${leg}`);
+    assert.equal(q.quest.v, 1);
+    assert.equal(q.quest.done, true);
+    assert.deepEqual(q.quest.order.map((o) => o.id), GLASS_LINE_STAGES.map((s) => s.id));
+  }
+});
