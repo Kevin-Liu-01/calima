@@ -36,6 +36,7 @@ import { SETS } from '../../../src/audio/manifest.js';
 import { distanceGain, airCutoff, MUSIC, FOLEY, creakLevel } from '../../../src/audio/slice/mix.js';
 import { bedLevels, placeBeds, calimaFarGain } from '../../../src/audio/m2/mix.js';
 import { MIX as MUSIC_MIX, STEM_SETS, BAR } from '../../../src/audio/music.js';
+import { THEME_MIX, THEME_HOLD_S } from '../../../src/audio/m3/mix.js';
 import { biquad } from '../../../src/audio/slice/dsp.js';
 import { integratedLufs, truePeakDb, samplePeakDb, bandLevels, BANDS, shortTermMax } from './lufs.mjs';
 import { Mixer, renderWalk, decode, busGain, bedBands, wav24, lufsOver } from './slice-walk.mjs';
@@ -152,6 +153,13 @@ function script() {
   for (const t of [218, 219.4, 220.9, 230, 231.4]) E.push([t, 'forge/anvil', { d: 100, az: -2.6 }]);
   for (const t of [236, 238.6, 241.2]) E.push([t, 'saltrow/bell', { d: 300, az: -2.8 }]);
   E.push([244, 'alidade/raise', {}]); E.push([247, 'alidade/bearing', {}]);
+  // Milestone 3: each kind's own voice after its chirp, its wind-ups, hurt and down (src/audio/m3/director.js)
+  const V = (t, set, d, az) => E.push([t, set, { d, az }]);
+  V(44.3, 'tiller/notice', 22, 0.5); V(55.3, 'tiller/ease', 18, 0.6);
+  V(63.9, 'plumb/alarm', 14, -0.3); V(73.4, 'plumb/windup', 11, -0.3); V(80, 'plumb/hurt', 12, -0.3); V(89.2, 'plumb/down', 12, -0.3);
+  V(122.3, 'screed/alarm', 58, 0.2); V(127, 'screed/windup', 20, 0.1); V(138.4, 'screed/hurt', 4, 0.1); V(150, 'screed/windup', 9, 0.1); V(164.3, 'screed/ease', 4, 0.2);
+  V(126, 'sickle/alarm', 24, -0.7); V(140, 'sickle/lunge', 9, -0.6); V(146, 'sickle/clearcut', 6, 0.9); V(152, 'sickle/down', 8, 0.9);
+  V(186.3, 'peg/notice', 24, 1.2); V(187.3, 'peg/alarm', 16, 1.2); V(189.6, 'peg/windup', 4, 1); V(195.3, 'peg/ease', 12, 1);
   return { S, E, sec: HOUR_SEC };
 }
 
@@ -204,9 +212,13 @@ export function renderHourWalk() {
   const stateAt = (t) => (t >= 44 && t < 62 ? 'suspicious' : (t >= 62 && t < 90) || (t >= 121 && t < 165) || (t >= 186 && t < 196) ? 'combat' : (t >= 90 && t < 100) || (t >= 165 && t < 175) ? 'resolve' : 'calm');
   const hostileAt = (t) => (t >= 63.6 && t < 89) || (t >= 122 && t < 164) || (t >= 187 && t < 195);
   const duck = Math.pow(10, -MUSIC.hostileDuckDb / 20);
+  // Milestone 3: past the crossing (about 22 s) the Holds' own theme takes over from the Pans', under the same tension layer
+  const pansTheme = (t) => t < 22 + THEME_HOLD_S + BAR;
   for (const [key, set] of Object.entries(STEM_SETS)) {
-    M.loop(set, 0, sec, (t) => { const bar = Math.floor(t / BAR) * BAR; return (MUSIC_MIX[stateAt(bar)][key] ?? 0) * (hostileAt(t) ? duck : 1); }, { tau: BAR / 3 });
+    const melody = key === 'strings' || key === 'whistle';
+    M.loop(set, 0, sec, (t) => { const bar = Math.floor(t / BAR) * BAR; return (melody && !pansTheme(bar) ? 0 : (MUSIC_MIX[stateAt(bar)][key] ?? 0)) * (hostileAt(t) ? duck : 1); }, { tau: BAR / 3 });
   }
+  M.loop('music/holds', 0, sec, (t) => { const bar = Math.floor(t / BAR) * BAR; return pansTheme(bar) ? 0 : THEME_MIX[stateAt(bar)] * (hostileAt(t) ? duck : 1); }, { tau: BAR / 3 });
   return { M, sec, E };
 }
 

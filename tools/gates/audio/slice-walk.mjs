@@ -224,6 +224,11 @@ function script() {
   E.push([73, 'alidade/raise', {}]);
   E.push([75.5, 'alidade/bearing', {}]);
   E.push([77, 'plumb/chime', { d: 60, az: -0.4 }]);
+  // Milestone 3: each kind's own voice 0.3 s after its chirp (src/audio/m3/director.js), its wind-ups, hurt and down
+  const V = (t, set, d, az) => E.push([t, set, { d, az }]);
+  V(80.3, 'plumb/notice', 38, -0.4); V(83.3, 'plumb/ease', 38, -0.4);
+  V(118.8, 'plumb/notice', 25, -0.2); V(119.3, 'peg/notice', 28, 0.5); V(120.3, 'plumb/alarm', 25, -0.2); V(120.6, 'peg/alarm', 26, 0.5); V(122.2, 'peg/alarm', 29, 0.1);
+  V(125, 'peg/windup', 4, 0.4); V(133, 'peg/windup', 9, 0.6); V(138, 'plumb/windup', 12, -0.2); V(141, 'peg/hurt', 3, 0.2); V(146.6, 'peg/down', 3, 0.2); V(147.9, 'plumb/down', 25, -0.2); V(148.6, 'peg/ease', 30, 0.9);
   E.push([80, 'lamp/wary', { d: 38, az: -0.4 }]);
   E.push([83, 'lamp/calm', { d: 38, az: -0.4 }]);
   E.push([86, 'plumb/servo', { d: 30, az: -0.4 }]);

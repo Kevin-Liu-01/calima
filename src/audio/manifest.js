@@ -330,8 +330,8 @@ export const MANIFEST = [
   {id: 'davit/plate-off', set: 'davit/plate-off', file: 'davit/plate-off.ogg', bytes: 9074, dur: 0.9, ch: 1, gain: 2.529, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
   {id: 'davit/winch-break', set: 'davit/winch-break', file: 'davit/winch-break.ogg', bytes: 13754, dur: 1.6, ch: 1, gain: 1.485, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
   {id: 'davit/windup', set: 'davit/windup', file: 'davit/windup.ogg', bytes: 5174, dur: 0.6, ch: 1, gain: 3.653, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', tell: true, voice: true, kind: 'davit'},
-  {id: 'davit/notice', set: 'davit/notice', file: 'davit/notice.ogg', bytes: 7374, dur: 0.8, ch: 1, gain: 1.415, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
-  {id: 'davit/alarm', set: 'davit/alarm', file: 'davit/alarm.ogg', bytes: 12256, dur: 1.2, ch: 1, gain: 3.153, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
+  {id: 'davit/notice', set: 'davit/notice', file: 'davit/notice.ogg', bytes: 6672, dur: 0.8, ch: 1, gain: 1.849, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
+  {id: 'davit/alarm', set: 'davit/alarm', file: 'davit/alarm.ogg', bytes: 12567, dur: 1.2, ch: 1, gain: 2.658, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
   {id: 'davit/ease', set: 'davit/ease', file: 'davit/ease.ogg', bytes: 8072, dur: 0.9, ch: 1, gain: 2.524, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
   {id: 'davit/hurt', set: 'davit/hurt', file: 'davit/hurt-1.ogg', bytes: 4636, dur: 0.7, ch: 1, gain: 2.739, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
   {id: 'davit/hurt#2', set: 'davit/hurt', file: 'davit/hurt-2.ogg', bytes: 5765, dur: 0.7, ch: 1, gain: 2.739, loop: false, tags: ['inst','davit'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/voices.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', voice: true, kind: 'davit'},
@@ -347,10 +347,10 @@ export const MANIFEST = [
   {id: 'kiln/shell', set: 'kiln/shell', file: 'kiln/shell-1.ogg', bytes: 9693, dur: 1.9, ch: 1, gain: 6.394, loop: false, tags: ['sfx','kiln'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais'},
   {id: 'kiln/shell#2', set: 'kiln/shell', file: 'kiln/shell-2.ogg', bytes: 9503, dur: 1.9, ch: 1, gain: 6.394, loop: false, tags: ['sfx','kiln'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais'},
   {id: 'music/holds', set: 'music/holds', file: 'music/holds.ogg', bytes: 658040, dur: 40, ch: 2, gain: 0.878, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'holds', music: 'holds'},
-  {id: 'music/malpais', set: 'music/malpais', file: 'music/malpais.ogg', bytes: 622976, dur: 40, ch: 2, gain: 0.951, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', music: 'malpais'},
-  {id: 'music/cloudline', set: 'music/cloudline', file: 'music/cloudline.ogg', bytes: 665628, dur: 40, ch: 2, gain: 0.878, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'cloudline', music: 'cloudline'},
+  {id: 'music/malpais', set: 'music/malpais', file: 'music/malpais.ogg', bytes: 614638, dur: 40, ch: 2, gain: 0.95, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'malpais', region: 'malpais', music: 'malpais'},
+  {id: 'music/cloudline', set: 'music/cloudline', file: 'music/cloudline.ogg', bytes: 666267, dur: 40, ch: 2, gain: 0.879, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'cloudline', music: 'cloudline'},
   {id: 'music/flank', set: 'music/flank', file: 'music/flank.ogg', bytes: 671422, dur: 40, ch: 2, gain: 0.879, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'flank', music: 'flank'},
-  {id: 'music/caldera', set: 'music/caldera', file: 'music/caldera.ogg', bytes: 665002, dur: 40, ch: 2, gain: 0.879, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'caldera', music: 'caldera'},
+  {id: 'music/caldera', set: 'music/caldera', file: 'music/caldera.ogg', bytes: 656887, dur: 40, ch: 2, gain: 0.88, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'caldera', music: 'caldera'},
 ];
 
 /** set id -> the manifest rows in that set, in round-robin order. */
@@ -359,7 +359,7 @@ export const SETS = MANIFEST.reduce((m, e) => {
   return m;
 }, /** @type {Record<string, typeof MANIFEST>} */({}));
 
-export const BANK_BYTES = 9757538;
+export const BANK_BYTES = 9741333;
 
 /**
  * The load phases. 'boot' rows (every row without `load: 'late'`) load when the title first takes a key or a click;
@@ -368,6 +368,6 @@ export const BANK_BYTES = 9757538;
  */
 export const LATE_SETS = new Set(MANIFEST.filter((e) => e.load === 'late').map((e) => e.set));
 export const BOOT_BYTES = 3801368;
-export const LATE_BYTES = 5956170;
+export const LATE_BYTES = 5939965;
 /** The deferred files, relative to public/ (what the ledger leaves out of the first load). */
 export const DEFERRED_FILES = MANIFEST.filter((e) => e.load === 'late').map((e) => AUDIO_BASE.slice(1) + e.file);

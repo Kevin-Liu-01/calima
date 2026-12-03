@@ -7,8 +7,8 @@ Every file in `public/audio/` is **synthesized by this repository's own code** a
 |---|---|
 | files | 342 |
 | sets | 243 (228 counted cues: 77 the slice's, 45 the first hour's, 106 hour two's) |
-| total size | 9.31 MB (budget 8 MB in Milestone 1, 12 MB in Milestone 2, 30 MB in all) |
-| load | boot 3.63 MB (177 files, before control); late 5.68 MB (165 files, after New Game or Continue gives control; 107 of them, 4.22 MB, only near their region) |
+| total size | 9.29 MB (budget 8 MB in Milestone 1, 12 MB in Milestone 2, 30 MB in all) |
+| load | boot 3.63 MB (177 files, before control); late 5.66 MB (165 files, after New Game or Continue gives control; 107 of them, 4.21 MB, only near their region) |
 | format | Ogg Opus, 48 kHz (48 kb/s mono point sources, 96 kb/s stereo beds and music) |
 | recipes | `src/audio/slice/recipes.js`, `src/audio/m2/recipes.js`, `src/audio/m3/{voices,recipes,score}.js` (deterministic; seeds per set in `tools/gates/audio/build-bank.mjs`) |
 | cue list | `src/audio/slice/cues.js` with `src/audio/m2/cues.js` and `src/audio/m3/cues.js` (bus, range, place, level) |
@@ -339,8 +339,8 @@ Brea's breath and effort set (`brea/`) is the existing synthesized set, kept unt
 | `davit/plate-off.ogg` | `davit/plate-off` | 1 | 0.90 s | 8.9 KB | inst | late (region malpais) |
 | `davit/winch-break.ogg` | `davit/winch-break` | 1 | 1.60 s | 13.4 KB | inst | late (region malpais) |
 | `davit/windup.ogg` | `davit/windup` | 1 | 0.60 s | 5.1 KB | inst | boot |
-| `davit/notice.ogg` | `davit/notice` | 1 | 0.80 s | 7.2 KB | inst | late (region malpais) |
-| `davit/alarm.ogg` | `davit/alarm` | 1 | 1.20 s | 12.0 KB | inst | late (region malpais) |
+| `davit/notice.ogg` | `davit/notice` | 1 | 0.80 s | 6.5 KB | inst | late (region malpais) |
+| `davit/alarm.ogg` | `davit/alarm` | 1 | 1.20 s | 12.3 KB | inst | late (region malpais) |
 | `davit/ease.ogg` | `davit/ease` | 1 | 0.90 s | 7.9 KB | inst | late (region malpais) |
 | `davit/hurt-1.ogg` | `davit/hurt` | 1 | 0.70 s | 4.5 KB | inst | late (region malpais) |
 | `davit/hurt-2.ogg` | `davit/hurt` | 1 | 0.70 s | 5.6 KB | inst | late (region malpais) |
@@ -356,7 +356,7 @@ Brea's breath and effort set (`brea/`) is the existing synthesized set, kept unt
 | `kiln/shell-1.ogg` | `kiln/shell` | 1 | 1.90 s | 9.5 KB | sfx | late (region malpais) |
 | `kiln/shell-2.ogg` | `kiln/shell` | 1 | 1.90 s | 9.3 KB | sfx | late (region malpais) |
 | `music/holds.ogg` | `music/holds` | 2 | 40.00 s | 642.6 KB | music | late (region holds) |
-| `music/malpais.ogg` | `music/malpais` | 2 | 40.00 s | 608.4 KB | music | late (region malpais) |
-| `music/cloudline.ogg` | `music/cloudline` | 2 | 40.00 s | 650.0 KB | music | late (region cloudline) |
+| `music/malpais.ogg` | `music/malpais` | 2 | 40.00 s | 600.2 KB | music | late (region malpais) |
+| `music/cloudline.ogg` | `music/cloudline` | 2 | 40.00 s | 650.7 KB | music | late (region cloudline) |
 | `music/flank.ogg` | `music/flank` | 2 | 40.00 s | 655.7 KB | music | late (region flank) |
-| `music/caldera.ogg` | `music/caldera` | 2 | 40.00 s | 649.4 KB | music | late (region caldera) |
+| `music/caldera.ogg` | `music/caldera` | 2 | 40.00 s | 641.5 KB | music | late (region caldera) |

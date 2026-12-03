@@ -12,7 +12,7 @@
  *   Peg      small, dry brass ticks (2.9 kHz)               Plumb    bells and a gyro (880 Hz, 612 Hz)
  *   Tiller   a seed drill's low motor and tin (240 Hz)      Gauge    slow low brass, a pump's beat (330 Hz)
  *   Sickle   pairs of scissor blades (3.6 kHz)              Spindle  one singing wheel (392 Hz) and a long staff
- *   Davit    a winch's pawl and a hook block (700 Hz)       Sonde    two airy fans and thin tiles (1040 Hz, 5.2 kHz)
+ *   Davit    a winch's pawl (2.5 kHz), a hook block (470 Hz)      Sonde    two airy fans and thin tiles (1040 Hz, 5.2 kHz)
  *   Screed   heavy plates on a low pump (150 Hz)            Kiln     dead ceramic knocks (620 Hz) over a low draught (90 Hz)
  *
  * Row fields (beside `sec` and `parts`): range (m it must carry), loop, tell (a warning: loaded before control), on.
@@ -156,9 +156,9 @@ export const VOICES = {
     windup: { sec: 0.6, range: 40, tell: true, on: 'a hook attack winds up', parts: [
       ['ratchet', { rate: [[0, 16], [1, 50]], f: 1500 }], ['clink', { at: 0.05, f: 720, n: 2, span: 0.3, decay: 0.14, body: 'bar', g: 0.8 }], ['whine', { f: [[0, 240], [1, 560]], h: [1, 0.4], air: 0.1, g: 0.4, env: UP }]] },
     notice: { sec: 0.8, range: 35, on: 'its lamp turns wary', parts: [
-      ['ratchet', { rate: [[0, 8], [1, 22]], f: 1500, dur: 0.5 }], ['clink', { at: 0.5, f: 880, body: 'bar', decay: 0.18 }]] },
+      ['ratchet', { rate: [[0, 8], [1, 22]], f: 2500, low: 0.8, dur: 0.5 }], ['clink', { at: 0.45, f: 470, body: 'plate', decay: 0.2 }]] },
     alarm: { sec: 1.2, range: 50, on: 'its lamp turns hostile', parts: [
-      ['clink', { f: 720, n: 4, span: 0.9, decay: 0.2, body: 'bar', fall: 0, spread: 0.02 }], ['ratchet', { rate: 18, f: 1600, g: 0.6 }]] },
+      ['clink', { f: 470, n: 4, span: 0.9, decay: 0.16, body: 'plate', fall: 0, spread: 0.02 }], ['ratchet', { rate: 18, f: 2500, low: 0.7, g: 1 }]] },
     ease: { sec: 0.9, range: 30, on: 'its lamp goes back to calm', parts: [
       ['ratchet', { rate: [[0, 20], [1, 6]], f: 1400 }], ['clink', { at: 0.7, f: 660, body: 'bar', decay: 0.14, g: 0.7 }]] },
     hurt: { sec: 0.7, range: 40, on: 'knocked off its feet', parts: [
