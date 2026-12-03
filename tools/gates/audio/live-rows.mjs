@@ -146,7 +146,8 @@ export const GATES = [
       };
       const checks = {
         bankLoaded: au.loaded && au.failedCount === 0 && au.rejectedCount === 0 && au.unlicensed === 0,
-        everyRowDecoded: au.size === MAN.length,
+        // (Milestone 3: hour two's rows come with their region, so they are A-audio-hour2-live's)
+        everyRowDecoded: MAN.every(r => r.region || a.bank.get(r.id)),
         loopsWhole: worstLoopMs <= 1.5,
         director: !!(S && S.ready) && Object.keys(S.beds).length === 6,
         sixBusTrims: trims.amb > 0 && trims.inst > 0 && trims.brea > 0,
