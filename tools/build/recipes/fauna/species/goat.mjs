@@ -16,7 +16,9 @@ const shapes = [
   ball('head', [0, 0.866, 0.437], [0.05, 0.056, 0.074], 0.03, { pitch: 0.55 }), cone('head', [0, 0.85, 0.46], [0, 0.782, 0.565], 0.042, 0.026, 0.03), ball('head', [0, 0.776, 0.572], [0.028, 0.024, 0.026], 0.015),
   ...both(ball('head', [0.034, 0.878, 0.455], [0.016, 0.014, 0.026], 0.012, { pitch: 0.5 })),
   cone('jaw', [0, 0.815, 0.445], [0, 0.762, 0.548], 0.024, 0.016, 0.014),
-  cone('tail', [0, 0.645, -0.42], [0, 0.695, -0.5], 0.026, 0.016, 0.03),
+  // the beard's and the tail's solid hearts (the locks lie over them)
+  cone('jaw', [0, 0.776, 0.512], [0, 0.71, 0.498], 0.0235, 0.0245, 0.016), cone('jaw', [0, 0.71, 0.498], [0, 0.652, 0.476], 0.0245, 0.0135, 0.008), cone('jaw', [0, 0.652, 0.476], [0, 0.612, 0.45], 0.0135, 0.003, 0.006),
+  cone('tail', [0, 0.65, -0.425], [0, 0.69, -0.49], 0.027, 0.03, 0.03, { flat: { n: [0, 0.83, 0.55], k: 0.6 } }), cone('tail', [0, 0.69, -0.49], [0, 0.69, -0.54], 0.03, 0.021, 0.01, { flat: { n: [0, 1, 0], k: 0.6 } }), cone('tail', [0, 0.69, -0.54], [0, 0.668, -0.605], 0.021, 0.005, 0.01),
   ...both(cone('armL', [0.075, 0.5, 0.21], [0.08, 0.31, 0.2], 0.064, 0.034, 0.05), cone('foreL', [0.08, 0.31, 0.2], [0.08, 0.11, 0.21], 0.03, 0.019, 0.016), ball('foreL', [0.08, 0.3, 0.207], [0.029, 0.034, 0.029], 0.012),
     cone('hoofL', [0.08, 0.1, 0.21], [0.08, 0.05, 0.232], 0.022, 0.02, 0.012), cone('hoofL', [0.068, 0.05, 0.234], [0.065, 0.013, 0.25], 0.013, 0.016, 0.006), cone('hoofL', [0.092, 0.05, 0.234], [0.095, 0.013, 0.25], 0.013, 0.016, 0.006),
     ball('thighL', [0.082, 0.48, -0.315], [0.06, 0.13, 0.105], 0.05, { pitch: -0.25 }), cone('shinL', [0.092, 0.4, -0.29], [0.088, 0.25, -0.405], 0.052, 0.024, 0.035), cone('cannonL', [0.088, 0.25, -0.408], [0.088, 0.1, -0.385], 0.024, 0.0185, 0.014),
@@ -32,22 +34,29 @@ const color = (p, n, b) => {
   if (/arm|fore|hoof|shin|cannon|foot/.test(b)) c = mix(c, C.dark, 0.75 * ss(0.36, 0.22, p[1]));
   if (/fore|cannon/.test(b)) c = mix(c, C.pale, 0.6 * ss(-0.2, -0.8, n[2]) * ss(0.28, 0.2, p[1]));
   if (b === 'head') { c = mix(c, C.dark, 0.6 * ss(0.02, 0.0, Math.abs(p[0])) * ss(0.2, 0.7, n[1])); c = mix(c, C.pale, 0.7 * ss(0.02, 0.03, Math.abs(p[0])) * ss(0.02, 0.0, Math.abs(p[1] - 0.835 + (p[2] - 0.5) * 0.65))); c = mix(c, C.pale, 0.6 * ss(0.56, 0.58, p[2])); }
-  if (b === 'jaw') c = mix(c, C.dark, 0.5);
+  if (b === 'jaw') { c = mix(c, C.dark, 0.5); const k = ss(0.772, 0.755, p[1]) * ss(0.545, 0.53, p[2]); c = mix(c, mix(C.dark, C.coat, 0.25 + 0.5 * noise(p[0] * 260, p[1] * 22, p[2] * 260)), k); }
+  if (b === 'tail') { c = mix(c, mix(C.dark, C.coat, 0.2 + 0.5 * noise(p[0] * 260, p[1] * 60, p[2] * 40)), 0.9 * ss(-0.3, 0.2, n[1]) * ss(-0.43, -0.46, p[2])); c = mix(c, C.pale, 0.7 * ss(-0.1, -0.6, n[1])); }
   if (p[1] < 0.034 && /hoof|foot/.test(b)) return C.hoof;
   return c.map((v) => v * (0.68 + 0.6 * s));
 };
 export async function build() {
-  const m = await bodyMesh(shapes, { h: 0.0115, tris: 5600, soft: 0.026, color, ao: 0.016, gloss: (p, n, b) => (p[1] < 0.034 && /hoof|foot/.test(b) ? 0.4 : 0.02), bump: (p) => 0.006 * (noise(p[0] * 42, p[1] * 11, p[2] * 30) - 0.5) });
+  const m = await bodyMesh(shapes, { h: 0.0115, tris: 5400, soft: 0.026, color, ao: 0.016, gloss: (p, n, b) => (p[1] < 0.034 && /hoof|foot/.test(b) ? 0.4 : 0.02), bump: (p) => 0.006 * (noise(p[0] * 42, p[1] * 11, p[2] * 30) - 0.5) });
   // horns: up, back and out, ridged in front
   const sec = Array.from({ length: 13 }, (_, i) => { const t = i / 12, a = t * 1.9; const r = 0.0225 * (1 - t) ** 0.75 + 0.002, k = 1 + 0.09 * (i % 2); return { c: [0.022 + 0.03 * t + 0.06 * t * t, 0.905 + 0.17 * Math.sin(a) - 0.02 * t, 0.425 - 0.185 * (1 - Math.cos(a)) * 0.9], rx: r * 0.72 * k, ry: r * 1.15 * k, side: [1, 0, 0], up: V.norm([0, Math.sin(a) * 0.9, Math.cos(a)]), w: [['head', 1]] }; });
   const horn = loft(sec, { seg: 8, gloss: 0.35, color: (t, a) => mix(C.horn, C.dark, 0.25 + 0.55 * ss(0.6, 1, t)).map((v) => v * (0.8 + 0.35 * noise(t * 60, a, 2))) });
   m.append(horn).append(horn.mirrored());
   const ear = blade([0.045, 0.878, 0.418], [0.142, 0.862, 0.39], [0, 0.55, 0.8], (t) => 0.026 * Math.sin(Math.PI * (0.18 + 0.8 * t)) ** 0.8, { segs: 6, across: 2, th: 0.004, cup: 0.4, normal: [0.1, 0.5, 0.85], color: (t, s, top) => (top ? mix(hex('#8f6a55'), C.dark, Math.abs(s) * 0.7) : C.coat), weights: () => [['earL', 1]] });
   m.append(ear).append(ear.mirrored());
-  // the beard, the belly's and the tail's hair: hanging blades
-  const hair = (a, b, side, w, bone, n = 1) => m.append(blade(a, b, side, (t) => w * (1 - t * t * 0.85), { segs: 4, across: 1, th: 0.006, color: (t) => mix(C.dark, C.coat, 0.35 * t).map((v) => v * (0.8 + 0.5 * noise(a[0] * 90, a[2] * 90, t * 6))), weights: () => [[bone, 1]], bow: 0.008 * n }));
-for (const [x, z, l, w] of [[0.012, 0.5, 0.12, 0.02], [-0.012, 0.505, 0.125, 0.02], [0, 0.525, 0.15, 0.024], [0.008, 0.54, 0.12, 0.018], [-0.008, 0.54, 0.115, 0.018]]) { hair([x, 0.768, z], [x * 1.6, 0.768 - l, z - 0.02], [1, 0, 0.3], w, 'jaw'); hair([x, 0.768, z], [x * 1.6, 0.768 - l * 0.9, z - 0.018], [0.3, 0, 1], w, 'jaw'); }
-  for (let i = 0; i < 9; i++) { const x = (i % 3 - 1) * 0.012, z = -0.46 - Math.floor(i / 3) * 0.018; hair([x, 0.69, z], [x * 2, 0.6, z - 0.03], [1, 0, 0.4], 0.02, 'tail'); }
+  // hair: locks, each a rounded tapering tube that bends and ends in a point (flat strips read as a broom: the film at 7145635)
+  const lock = (pts, r, bone, tint = 0.35, root = 0.6) => {
+    const n = pts.length - 1;
+    const sec = Array.from({ length: 2 * n + 1 }, (_, i) => { const t = i / (2 * n), k = Math.min(n - 1, Math.floor(i / 2)), f = i / 2 - k, c = V.lerp(pts[k], pts[k + 1], f), ax = V.norm(V.sub(pts[k + 1], pts[k])), sd = V.norm(V.cross(ax, [0.3, 0.1, 1])), up = V.norm(V.cross(sd, ax)); const q = r * Math.max(0.04, (root + (1.1 - root) * Math.sin(Math.PI * Math.min(1, t * 1.35))) * (1 - t ** 3) ** 0.9); return { c, rx: q, ry: q * 0.75, side: sd, up, w: [[bone, 1]] }; });
+    m.append(loft(sec, { seg: 4, gloss: 0.05, color: (t, a) => mix(C.dark, C.coat, tint + 0.35 * t).map((v) => v * (0.75 + 0.5 * noise(pts[0][0] * 300 + a, pts[0][2] * 300, t * 9))) }));
+  };
+  // the beard: locks over its heart, gathering to one swept-back point
+  for (const [x, z, l, r] of [[0.02, 0.502, 0.125, 0.0125], [-0.02, 0.502, 0.13, 0.0125], [0.016, 0.522, 0.14, 0.0125], [-0.016, 0.522, 0.135, 0.0125], [0, 0.532, 0.155, 0.0135], [0.012, 0.484, 0.105, 0.012], [-0.012, 0.484, 0.1, 0.012]]) lock([[x * 0.8, 0.772, z], [x * 1.15, 0.772 - l * 0.4, z - 0.006], [x * 0.9, 0.772 - l * 0.75, z - 0.02], [x * 0.5, 0.772 - l, z - 0.042]], r, 'jaw', 0.12);
+  // the tail: short and held up, one tuft (its heart above) with a few locks lying along it to a point
+  for (const [x, y, b] of [[0, 0.005, 0], [0.018, -0.003, 0.011], [-0.018, -0.003, -0.011]]) lock([[x * 0.7, 0.676 + y, -0.45], [x * 1.25, 0.704 + y, -0.505], [x * 1.1, 0.7 + y * 0.6, -0.56], [b * 0.5, 0.672, -0.625 + Math.abs(b)]], 0.012, 'tail', 0.12, 0.15);
   for (const k of [1, -1]) { m.append(eye('head', [k * 0.0445, 0.872, 0.468], 0.0135, hex('#9a7420'), 1, 10, [0.7, 0.9, 1])); m.append(eye('head', [k * 0.052, 0.872, 0.469], 0.007, hex('#0b0806'), 1, 8, [0.4, 0.5, 1.2])); m.append(eye('head', [k * 0.0135, 0.781, 0.5945], 0.0055, hex('#120d0b'), 0.1, 6, [0.8, 1.2, 0.5])); }
   return m;
 }

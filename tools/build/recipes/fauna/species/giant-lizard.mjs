@@ -26,7 +26,7 @@ const shapes = [
   ...both(cone('armL', [0.028, 0.06, 0.075], [0.078, 0.05, 0.062], 0.019, 0.0125, 0.02), cone('foreL', [0.078, 0.05, 0.062], [0.088, 0.013, 0.084], 0.0125, 0.0085, 0.008), ...toes('handL', [0.088, 0, 0.088], 0.35, 0.034),
     cone('thighL', [0.024, 0.057, -0.115], [0.082, 0.055, -0.092], 0.025, 0.0165, 0.022), cone('shinL', [0.082, 0.055, -0.092], [0.088, 0.015, -0.128], 0.0165, 0.0095, 0.01), ...toes('footL', [0.088, 0, -0.126], 0.5, 0.048)),
 ];
-const C = { top: hex('#37352f'), mid: hex('#4c463a'), low: hex('#8d8468'), spot: hex('#cdbb63'), band: hex('#1f1d1b'), head: hex('#5c5344'), throat: hex('#c2ad77') };
+const C = { top: hex('#545043'), mid: hex('#6d6450'), low: hex('#a39876'), spot: hex('#dccb74'), band: hex('#24211d'), head: hex('#7a6d55'), throat: hex('#cdb983') };
 const color = (p, n, b) => {
   const a = Math.abs(p[0]), sc = noise(p[0] * 240, p[1] * 240, p[2] * 240);
   let c = mix(C.mid, C.top, ss(-0.1, 0.7, n[1]));

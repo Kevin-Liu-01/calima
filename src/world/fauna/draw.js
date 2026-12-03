@@ -9,6 +9,9 @@ import * as THREE from 'three';
 
 export const CAP = 16;
 const LOD0_M = 11, CAST_M = 22, CAST_TEXEL = 0.12;   // the full body this near; a shadow this near, in the maps whose texel is finer than this
+// the sun's shadow bias (environment.js) is 0.00022 of the light's 2000 m range: 0.44 m along the light. An animal's shadow falls
+// nearer than that, so it was lost (the standing gull at 7145635; the goat kept a strip). Its caster stands that much nearer the light.
+const CAST_BIAS = 0.00021 * 2;   // in clip space (depth x 2)
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 const PARS = /* glsl */ `
 attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec3 aAnim;
@@ -54,7 +57,7 @@ function patch(mat, uPose, detail, depth = false) {
     sh.uniforms.uPose = uPose; sh.uniforms.uDetail = uDetail;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFaunaRest = position;\n${depth ? SKIN : ''}transformed = ( faunaM * vec4( transformed, 1.0 ) ).xyz;`);
-    if (depth) return;
+    if (depth) { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position.z -= ${CAST_BIAS.toFixed(6)};`); return; }
     sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${SKIN}objectNormal = normalize( mat3( faunaM ) * objectNormal );`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_COLOR}`)
@@ -121,7 +124,7 @@ export class SpeciesDraw {
       // the engine ranks casters by the distance to their bounding sphere, and an instanced mesh stands at the origin: without
       // a sphere that reaches everywhere it was taken off the list, and no animal had a shadow (seen at 6e39e69). end()
       // takes it off the list while nothing in it casts.
-      g2.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); this.casts = this.sp.moves !== 'ambient';
+      g2.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); this.casts = true;
       im.castShadow = false;
       im.onBeforeShadow = (_r, _o, _c, cam, _g, _d) => {
         im.count = (cam.right - cam.left) > CAST_TEXEL * 2048 ? 0 : k ? this.cast : this.n[0];
