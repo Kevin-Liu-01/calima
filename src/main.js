@@ -15,7 +15,6 @@ import { QuickSlots } from './ui/quickslots.js';
 import { SightingSystem } from './ui/sighting.js';
 import { HUD } from './ui/hud.js';
 import { GameAudio } from './audio/audio.js';
-import { Studio } from './studio/studio.js';
 import { installProgression } from './core/progression.js';
 import { installMenus } from './ui/menu.js';
 import { installGame, RUNG_ARMOR } from './game/runtime.js';
@@ -139,7 +138,6 @@ class Game {
     ctx.audio = this._add(new GameAudio(ctx));
     ctx.hud = this._add(new HUD(ctx));
     installMenus(ctx); // pause hub, map, settings, title flow, death (registers its own systems)
-    ctx.studio = this._add(new Studio(ctx)); // last: its camera write wins the frame
 
     // M1.8c (TECH 9.1, F23 Gauge and F25 over 14 ms at 701b366): the ground draws after the other solids. Its shader is
     // the heaviest in the frame and it lies under nearly everything; drawn after them its covered pixels fail the depth
@@ -417,7 +415,7 @@ class Game {
     // world keeps living through death/victory so the crumple + scene read,
     // only hard pauses (pause menu / inventory) freeze the simulation
     const live = ctx.state === 'playing' || ctx.state === 'title' || ctx.state === 'dead'
-      || ctx.state === 'victory' || ctx.state === 'studio' || params.has('shot');
+      || ctx.state === 'victory' || params.has('shot');
     if (!live) {
       ctx.input.endFrame();
       engine.steps = 0;

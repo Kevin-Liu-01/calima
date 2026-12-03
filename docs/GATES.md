@@ -52,10 +52,12 @@ In that run the runner takes the studio out of every page before the row starts 
 `ctx.studio`. Rows whose only problem was where they stood carry a staging patch there (`PATCHED`): the row's
 own assert with its staging lines swapped, applied by exact text, so a later edit that moves those lines turns the
 row red instead of running the old staging. The re-staged rows (four on the turntable, A22 on the island) keep their ids and bars and replace the
-registered rows only in this run: the
-full carried suite (`tools/gates.r5.carried.mjs`, studio and all) stays runnable until the engine upgrade (M0.7) and
-the animator split (M1.3a) have both passed against it. After that (R4b) the carried file is cut to exactly these
-rows and the studio is deleted.
+registered rows only in this run. R4b is
+done: the photo mode (`src/studio/**`) is deleted, and `tools/gates.r5.carried.mjs` is cut to what these rows need (42 kept
+rows no lane file replaces, the 3 rows this run takes from it over a lane stub, the 5 re-staged rows that stood on the photo
+mode or the deleted handle rig, and 4 rows that loading lane files are built from). The old text: "the full carried suite
+(`tools/gates.r5.carried.mjs`, studio and all) stays runnable until the engine upgrade (M0.7) and the animator split (M1.3a)
+have both passed against it. After that (R4b) the carried file is cut to exactly these rows and the studio is deleted."
 
 ### A. Carried rows (51)
 
