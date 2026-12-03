@@ -2,13 +2,13 @@
  * DRAWING THE ANIMALS (area H, M3.9; FA5). One instanced mesh a species and level: each animal is an instance, skinned in
  * the vertex shader from its species' pose texture (every frame of every clip, three texels a bone, baked once from the
  * GLB's clips), so a species costs one draw however many of it are near, and no bone is moved on the main thread. Two
- * levels on one vertex set. One program for all of them: the coat's fine detail (fur, scale, barb, shell) is drawn in the
+ * levels on one vertex set; every shadow is drawn from the small one. One program for all of them: the coat's fine detail (fur, scale, barb, shell) is drawn in the
  * shader from the animal's own rest shape; no texture is shipped.
  */
 import * as THREE from 'three';
 
 export const CAP = 16;
-const LOD0_M = 20;
+const LOD0_M = 11, CAST_M = 22, CAST_TEXEL = 0.12;   // the full body this near; a shadow this near, in the maps whose texel is finer than this
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 const PARS = /* glsl */ `
 attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec3 aAnim;
@@ -96,7 +96,7 @@ async function bakePoses(gltf, skinned, fps = 24) {
 
 /** One species ready to draw. */
 export class SpeciesDraw {
-  constructor(sp, parent = null) { this.sp = sp; this.parent = parent; this.ready = false; this.lod = []; this.n = [0, 0]; }
+  constructor(sp, parent = null) { this.sp = sp; this.parent = parent; this.ready = false; this.lod = []; this.n = [0, 0]; this.cast = 0; }
 
   async load(ctx, url) {
     const gltf = await ctx.assets.loader.loadAsync(url);
@@ -111,12 +111,21 @@ export class SpeciesDraw {
     this.tris = [];
     for (let k = 0; k < 2; k++) {
       const geo = found[k].geometry, im = new THREE.InstancedMesh(geo, this.mat, CAP);
-      const g2 = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(geo.attributes)) g2.setAttribute(n, a); g2.setIndex(geo.index);
+      const g2 = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(geo.attributes)) g2.setAttribute(n, a);
+      // the near level's index holds the far level's after its own: its shadow draws those (one vertex set)
+      const far = found[1].geometry, n0 = geo.index.count, n1 = far.index.count, shares = k === 0 && far.attributes.position.count === geo.attributes.position.count;
+      if (shares) { const ix = new geo.index.array.constructor(n0 + n1); ix.set(geo.index.array, 0); ix.set(far.index.array, n0); g2.setIndex(new THREE.BufferAttribute(ix, 1)); g2.setDrawRange(0, n0); } else g2.setIndex(geo.index);
       const an = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3); an.setUsage(THREE.DynamicDrawUsage); g2.setAttribute('aAnim', an);
       im.geometry = g2; im.name = `fauna-${this.sp.id}-lod${k}`; im.count = 0; im.frustumCulled = false; im.visible = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.customDepthMaterial = this.depth;
-      im.castShadow = k === 0 && this.sp.moves !== 'ambient'; im.receiveShadow = true; im.userData.__calShadow = 1; im.raycast = () => {};
-      this.lod.push({ im, an }); this.group.add(im); this.tris.push(g2.index.count / 3);
+      im.castShadow = this.sp.moves !== 'ambient';
+      im.onBeforeShadow = (_r, _o, _c, cam, _g, _d) => {
+        im.count = (cam.right - cam.left) > CAST_TEXEL * 2048 ? 0 : k ? this.cast : this.n[0];
+        if (shares) g2.setDrawRange(n0, n1);
+      };
+      im.onAfterShadow = () => { im.count = this.n[k]; if (shares) g2.setDrawRange(0, n0); };
+       im.receiveShadow = true; im.userData.__calShadow = 1; im.raycast = () => {};
+      this.lod.push({ im, an }); this.group.add(im); this.tris.push(n0 / 3);
     }
     let vb = 0; for (const a of Object.values(this.lod[0].im.geometry.attributes)) vb += a.array.byteLength; for (const l of this.lod) vb += l.im.geometry.index.array.byteLength;
     this.residentBytes = bytes + vb;
@@ -133,14 +142,17 @@ export class SpeciesDraw {
     return this;
   }
 
-  begin() { this.n[0] = this.n[1] = 0; }
+  begin() { this.n[0] = this.n[1] = this.cast = 0; }
 
   row(clip, t) { const c = this.clips[clip] || this.clips.idle; return c.start + t * (c.n - 1); }
 
   add(a, dist) {
-    const k = dist < LOD0_M ? 0 : 1, L = this.lod[k], i = this.n[k];
+    const k = dist < LOD0_M ? 0 : 1, L = this.lod[k];
+    let i = this.n[k];
     if (i >= CAP) return false;
     this.n[k]++;
+    // the ones that cast stand first in the far level's list: the one in their way moves to the end
+    if (k && dist < CAST_M) { const j = this.cast++; if (j !== i) { L.im.getMatrixAt(j, _m); L.im.setMatrixAt(i, _m); L.an.setXYZ(i, L.an.getX(j), L.an.getY(j), L.an.getZ(j)); i = j; } }
     _e.set(a.pitch, a.heading, a.roll); _q.setFromEuler(_e); _p.set(a.x, a.y, a.z);
     L.im.setMatrixAt(i, _m.compose(_p, _q, _s));
     L.an.setXYZ(i, this.row(a.clip, a.ct), a.prev ? this.row(a.prev, a.pt) : 0, a.prev ? a.blend * a.blend * (3 - 2 * a.blend) : 1);

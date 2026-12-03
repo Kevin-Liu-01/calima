@@ -245,8 +245,8 @@ export class Mover {
     if (her && a.alive) {
       const d2 = (a.x - her.x) ** 2 + (a.z - her.z) ** 2, R = a.sp.scareM * (her.quiet ? 0.45 : 1);
       if (d2 < R * R) {
-        if (a.sp.moves === 'fly') { this._up(a, her); return; }
-        if (a.state !== 'run') { if (!this._flee(a, her) && a.state === 'walk') this._rest(a); }
+        if (a.sp.moves === 'fly') { this._up(a, her); this.stats.scared++; return; }
+        if (a.state !== 'run') { if (this._flee(a, her)) this.stats.scared++; else if (a.state === 'walk') this._rest(a); }
       }
     }
     if (a.state === 'idle') { a.t -= dt; if (a.t < 0) this._wander(a); } else {
