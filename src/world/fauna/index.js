@@ -3,15 +3,12 @@
  * systems (the loot rows), audio (the calls). Instruments NEVER call it: Instruments ignore animals (§3.2), so nothing
  * under src/instruments/ imports this file (tools/gates/instruments/m3/seams.test.mjs checks it).
  *
- * Typed and EMPTY on purpose: committed at M3 wave 2b by area C because its owner was not in the wave, as wave 1's seams
- * were committed on day 0 (empty but typed). No species, no spawn, no mover, nothing loaded: 0 bytes to the first load
- * and nothing in any accepted lens (FA4). Area H fills it in wave 3 beside behaviour (it needs the Malpais ground and the
- * nav grid): five species (BIBLE §3.5: rabbit, giant lizard, gull, shearwater, blind crab, the crab ambient only; the
- * goat built and placed in M4), their regions and densities, the loot (hide, horn, meat, scale, feather), one shared
- * mover on the walk grid, and `scare(point)`.
- *
- * Pure: no THREE, no DOM, so Node reads it.
+ * The species (./species.js), a region's homes (./spawns.js) and the one shared mover (./mover.js). The live half, which
+ * stands and draws the animals near her, is ./live.js (the only file here with three.js). Until it is installed the mover
+ * holds no animal. Pure: no THREE, no DOM, so Node reads it.
  */
+import { SPECIES } from './species.js';
+import { spawnsFor } from './spawns.js';
 
 /**
  * @typedef {'hide'|'horn'|'meat'|'scale'|'feather'} FaunaLoot
@@ -40,8 +37,8 @@
  * @property {number} x
  * @property {number} y
  * @property {number} z
- * @property {number} heading            radians
- * @property {'idle'|'walk'|'fly'|'flee'} state
+ * @property {number} heading            radians (0 faces +z)
+ * @property {'idle'|'walk'|'run'|'fly'|'down'|'up'|'fall'|'dead'} state
  *
  * @typedef {object} FaunaMover          the one shared mover on the walk grid (FA3: 0 path segments through
  *                                       collision, no animal inside a dwelling ring)
@@ -51,20 +48,26 @@
  * @property {(regionId: string) => void} leave    release them (on `depart`)
  */
 
-/** @type {ReadonlyArray<Readonly<Species>>} empty until area H */
-export const SPECIES = Object.freeze([]);
+export { SPECIES, spawnsFor };
 
-/** A region's spawns (empty until area H). @param {string} regionId @returns {ReadonlyArray<Readonly<Spawn>>} */
-export const spawnsFor = (regionId) => Object.freeze([]);   // eslint-disable-line no-unused-vars
+const NONE = Object.freeze([]);
+let live = null;
+/** The live half puts itself here (./live.js), and takes itself away with null. */
+export const bindLive = (l) => { live = l; };
 
-/** The shared mover (empty: no animals, steps nothing). @type {Readonly<FaunaMover>} */
-export const MOVER = Object.freeze({ animals: Object.freeze([]), step() {}, enter() {}, leave() {} });
+/** The shared mover: the live half's, or nothing at all before it is installed. @type {Readonly<FaunaMover>} */
+export const MOVER = Object.freeze({
+  get animals() { return live ? live.mover.animals : NONE; },
+  step(dt) { live?.mover.step(dt); },
+  enter(regionId) { live?.enter(regionId); },
+  leave(regionId) { live?.leave(regionId); },
+});
 
 /**
- * Startle every animal near a point (her footfall, a shot's impact, a Kiln's shell). Returns how many fled (0: there
- * are none yet). Instruments never call it.
+ * Startle every animal near a point (her footfall, a shot's impact, a Kiln's shell). Returns how many fled.
+ * Instruments never call it.
  * @param {{ x: number, z: number }} point
  * @param {number} [radiusM]  defaults to each species' own scareM
  * @returns {number}
  */
-export function scare(point, radiusM) { return 0; }   // eslint-disable-line no-unused-vars
+export function scare(point, radiusM) { return live ? live.mover.scare(point, radiusM ?? null) : 0; }

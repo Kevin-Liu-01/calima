@@ -166,6 +166,16 @@
       "attribution": "three-mesh-bvh © 2018 Garrett Johnson (MIT)"
     },
     {
+      "id": "fauna-m3",
+      "paths": [
+        "public/models/fauna/*.glb"
+      ],
+      "title": "Fauna: rabbit, giant lizard, gull, shearwater, blind crab and goat, with their clips (all procedural, no texture)",
+      "author": "CALIMA project",
+      "source_url": "tools/build/recipes/fauna/",
+      "licence": "project-original"
+    },
+    {
       "id": "font-chakra-petch",
       "paths": [
         "public/fonts/ChakraPetch-Regular.woff2",
@@ -330,6 +340,21 @@
       "attribution": null
     },
     {
+      "id": "instrument-gauge",
+      "paths": [
+        "public/models/instruments/gauge.glb"
+      ],
+      "title": "Gauge (the tide keeper: a lighthouse on stilts with a lantern-glass mast; M1.4 hull kit, generated)",
+      "author": "CALIMA project",
+      "source_url": "tools/build/instruments/gen-gauge.mjs",
+      "licence": "project-original",
+      "licence_text": null,
+      "archive_sha256": null,
+      "retrieved": null,
+      "modified": null,
+      "attribution": null
+    },
+    {
       "id": "instrument-m3-art",
       "paths": [
         "public/models/instruments/davit.glb",
@@ -340,21 +365,6 @@
       "title": "The Kiln, the Spindle, the Davit and the Sonde: surfaces on their accepted grey forms (M3 waves 3 and 4, generated from src/instruments/kinds/<kind>/form.js)",
       "author": "CALIMA project",
       "source_url": "tools/build/instruments/gen-m3-art.mjs",
-      "licence": "project-original",
-      "licence_text": null,
-      "archive_sha256": null,
-      "retrieved": null,
-      "modified": null,
-      "attribution": null
-    },
-    {
-      "id": "instrument-gauge",
-      "paths": [
-        "public/models/instruments/gauge.glb"
-      ],
-      "title": "Gauge (the tide keeper: a lighthouse on stilts with a lantern-glass mast; M1.4 hull kit, generated)",
-      "author": "CALIMA project",
-      "source_url": "tools/build/instruments/gen-gauge.mjs",
       "licence": "project-original",
       "licence_text": null,
       "archive_sha256": null,

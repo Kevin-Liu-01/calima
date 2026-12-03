@@ -1,0 +1,52 @@
+/**
+ * MILESTONE 3 FAUNA STAGINGS (area H; M3 briefs §3.3 F64: "the fauna sheet: rabbit, giant lizard, gull, shearwater, blind
+ * crab, each at 10 m; each within its triangle cap, in its own region's light, mid-clip; five lenses, one sheet") and the
+ * goat on the slate (FA2). Merged by ./index.mjs; filmed only when named (`film.mjs --only F64-rabbit,...`). Each lens
+ * stands 10 m from its animal; the field of view is narrow (a rabbit is 0.4 m long) and is given in the frame.
+ *
+ * A frame carries its animals as data (`fauna`: what src/world/fauna/live.js `stage` takes; `up` metres over the ground).
+ */
+import { heightAt } from '../../../src/world/island/recipe.js';
+import { poolLevel, basin, POOL } from '../../../src/world/fauna/jameo.js';
+
+export const lane = 'm3-fauna';
+const D2R = Math.PI / 180;
+
+/** A lens 10 m from (x, z), looking along `bearing` at a point `up` m over the ground there (or at y). */
+function frame(id, subject, { x, z, up = 0.1, y = null, bearing, eye = 1.3, fov, hour, weather = 'trade', fauna, written, h = 0.2 }) {
+  const lx = x - Math.sin(bearing * D2R) * 10, lz = z + Math.cos(bearing * D2R) * 10, ly = heightAt(lx, lz) + eye, ty = y ?? heightAt(x, z) + up;
+  return {
+    id, subject, in: 'M3', hour, weather, at: { en: [+lx.toFixed(2), +(-lz).toFixed(2)] }, bearing,
+    camera: { mode: 'eye', eye, pitch: +(Math.atan2(ty - ly, 10) / D2R).toFixed(2), fov }, state: { pose: 'idle', hud: false }, fauna,
+    subjects: [{ name: `the ${fauna[0].species}`, kind: 'shapes', minPx: 40, shapes: [{ id: fauna[0].species, kind: 'cylinder', x: fauna[0].x, z: fauna[0].z, r: h * 0.5, h, y0: +(ty - h / 2).toFixed(2) }] }],
+    ref: { written: `${written} Lens 10 m away, vertical field of view ${fov} deg.` },
+  };
+}
+const rx = -112.98, rz = 232.16, gx = -90.2, gz = 306.3, sx = -96, sz = 413.5, lx = 301.23, lz = 211.7, crabY = poolLevel(heightAt) - 0.03;
+/** An animal's heading (radians, 0 = +z) that shows its side to a lens looking along `bearing`, turned `off` deg toward it. */
+const side = (bearing, off = 25, left = 1) => Math.atan2(Math.sin((bearing + left * (90 + off)) * D2R), -Math.cos((bearing + left * (90 + off)) * D2R));
+const frames0 = [
+  frame('F64-rabbit', 'a rabbit in the Holds, mid-hop', { x: rx, z: rz, up: 0.12, bearing: 80, fov: 9, hour: 17.5, h: 0.16, fauna: [{ species: 'rabbit', x: rx, z: rz, heading: side(80), clip: 'walk', t: 0.3 }, { species: 'rabbit', x: rx + 0.55, z: rz - 0.55, heading: side(80, 10, -1), clip: 'idle', t: 0.2 }], written: 'F64: a rabbit in the ash fields, evening light, mid-hop; a second one sitting up behind it.' }),
+  frame('F64-lizard', 'a giant lizard in the Malpais, mid-stride', { x: lx, z: lz, up: 0.06, bearing: 290, fov: 8, hour: 9.5, h: 0.16, fauna: [{ species: 'giant-lizard', x: lx, z: lz, heading: side(290, 30), clip: 'walk', t: 0.3 }], written: 'F64: a giant lizard on the cold lava, morning light, mid-stride.' }),
+  frame('F64-gull', 'a gull over the Pans, mid-wingbeat', { x: gx, z: gz, up: 2.2, bearing: 130, fov: 12, hour: 17, h: 0.5, fauna: [{ species: 'gull', x: gx, z: gz, up: 2, heading: side(130, 35), clip: 'fly', t: 0.2, roll: 0.18 }], written: 'F64: a gull over the coast, late sun, mid-wingbeat.' }),
+  frame('F64-gull-ground', 'a gull standing on the Pans', { x: gx, z: gz, up: 0.22, bearing: 130, fov: 8, hour: 17, h: 0.25, fauna: [{ species: 'gull', x: gx, z: gz, heading: side(130, 20), clip: 'idle', t: 0.02 }], written: 'lane frame: the gull on the ground, its folded wing.' }),
+  frame('F64-shearwater', 'a shearwater at dusk, mid-glide', { x: sx, z: sz, up: 2.4, bearing: 110, fov: 12, hour: 19, h: 0.45, fauna: [{ species: 'shearwater', x: sx, z: sz, up: 2.3, heading: side(110, 40), clip: 'glide', t: 0.3, roll: -0.4 }], written: 'F64: a shearwater low over the coast at dusk, mid-glide, banked.' }),
+  frame('F64-crab', 'blind crabs at the Jameo pool', { x: POOL.x + 0.1, z: POOL.z, y: crabY, bearing: 60, eye: 1.6, fov: 8, hour: 13, h: 0.12, fauna: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const a = i * 0.785 + 0.3, r = 0.58 + (i % 3) * 0.07; return { species: 'blind-crab', x: +(POOL.x + Math.cos(a) * r).toFixed(3), z: +(POOL.z + Math.sin(a) * r).toFixed(3), heading: +(i * 1.9).toFixed(2), clip: i % 2 ? 'walk' : 'idle', t: (i * 0.17) % 1, pool: true }; }), written: 'F64: pale blind crabs round a dark pool at the Jameo, mid-clip.' }),
+  frame('F64-goat', 'the feral goat on the slate', { x: -164, z: 260, up: 0.55, bearing: 180, fov: 10, hour: 13, h: 0.6, fauna: [{ species: 'goat', x: -164, z: 260, heading: side(180, 25), clip: 'walk', t: 0.3 }], written: 'FA2: the goat with its clips, flat open ground; placed in Milestone 4.' }),
+];
+void basin;
+export const FRAMES = Object.freeze(frames0);
+
+const hook = {
+  async world(f, api) {
+    const C = api.C, F = C.fauna;
+    if (!F?.stage) { api.standIn('no live fauna in this build'); return; }
+    if (f.id === 'F64-lizard') { const M = C.terrain?.malpais; if (M?.ensure) { const ok = await Promise.race([M.ensure(), api.sleep(20000).then(() => 'timeout')]); if (ok !== true) api.standIn('the Malpais was not built'); api.undo(() => M.release()); } }
+    const pool = f.fauna.some((a) => a.pool);
+    if (pool) { F.ensurePool(); api.undo(() => { F.pool?.dispose(); F.pool = null; }); }
+    const list = await Promise.race([F.stage(f.fauna.map((a) => ({ ...a, y: a.up != null ? C.terrain.getHeight(a.x, a.z) + a.up : undefined }))), api.sleep(20000).then(() => null)]);
+    if (!list) api.standIn('the fauna did not load in 20 s');
+    api.undo(() => F.clearStage());
+  },
+};
+export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, hook])));

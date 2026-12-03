@@ -1,0 +1,155 @@
+/**
+ * DRAWING THE ANIMALS (area H, M3.9; FA5). One instanced mesh a species and level: each animal is an instance, skinned in
+ * the vertex shader from its species' pose texture (every frame of every clip, three texels a bone, baked once from the
+ * GLB's clips), so a species costs one draw however many of it are near, and no bone is moved on the main thread. Two
+ * levels on one vertex set. One program for all of them: the coat's fine detail (fur, scale, barb, shell) is drawn in the
+ * shader from the animal's own rest shape; no texture is shipped.
+ */
+import * as THREE from 'three';
+
+export const CAP = 16;
+const LOD0_M = 20;
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+const PARS = /* glsl */ `
+attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec3 aAnim;
+uniform highp sampler2D uPose;
+varying vec3 vFaunaRest;
+mat4 faunaBone( float b, float row ) {
+  int x = int( b + 0.5 ) * 3, y0 = int( row ); float f = row - float( y0 );
+  vec4 a = texelFetch( uPose, ivec2( x, y0 ), 0 ), c = texelFetch( uPose, ivec2( x + 1, y0 ), 0 ), d = texelFetch( uPose, ivec2( x + 2, y0 ), 0 );
+  if ( f > 0.001 ) { a = mix( a, texelFetch( uPose, ivec2( x, y0 + 1 ), 0 ), f ); c = mix( c, texelFetch( uPose, ivec2( x + 1, y0 + 1 ), 0 ), f ); d = mix( d, texelFetch( uPose, ivec2( x + 2, y0 + 1 ), 0 ), f ); }
+  return mat4( a.x, c.x, d.x, 0.0, a.y, c.y, d.y, 0.0, a.z, c.z, d.z, 0.0, a.w, c.w, d.w, 1.0 );
+}
+mat4 faunaSkin( float row ) {
+  mat4 m = faunaBone( skinIndex.x, row ) * skinWeight.x;
+  if ( skinWeight.y > 0.0 ) m += faunaBone( skinIndex.y, row ) * skinWeight.y;
+  if ( skinWeight.z > 0.0 ) m += faunaBone( skinIndex.z, row ) * skinWeight.z;
+  if ( skinWeight.w > 0.0 ) m += faunaBone( skinIndex.w, row ) * skinWeight.w;
+  return m;
+}
+`;
+const SKIN = 'mat4 faunaM = faunaSkin( aAnim.x ); if ( aAnim.z < 0.999 ) faunaM = faunaSkin( aAnim.y ) * ( 1.0 - aAnim.z ) + faunaM * aAnim.z;\n';
+const FRAG_PARS = /* glsl */ `
+varying vec3 vFaunaRest; uniform float uDetail;
+float fnH( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }
+float fnN( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( mix( fnH( i ), fnH( i + vec3( 1, 0, 0 ) ), f.x ), mix( fnH( i + vec3( 0, 1, 0 ) ), fnH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( fnH( i + vec3( 0, 0, 1 ) ), fnH( i + vec3( 1, 0, 1 ) ), f.x ), mix( fnH( i + vec3( 0, 1, 1 ) ), fnH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+`;
+// the coat: fur lies back along the body, scales are rows, a barb runs off a feather's shaft; gone before it is a pixel
+const FRAG_COLOR = /* glsl */ `
+float fnPx = length( fwidth( vFaunaRest ) );
+{
+  float d = 1.0;
+  if ( uDetail < 0.5 ) { float n = fnN( vFaunaRest * vec3( 620.0, 520.0, 130.0 ) ) * 0.65 + fnN( vFaunaRest * vec3( 190.0, 160.0, 46.0 ) ) * 0.35; d = mix( 1.0, 0.66 + 0.68 * n, 1.0 - smoothstep( 0.002, 0.009, fnPx ) ); }
+  else if ( uDetail < 1.5 ) { vec3 q = vFaunaRest * vec3( 230.0, 230.0, 270.0 ); q.x += 0.5 * floor( mod( q.z, 2.0 ) ); vec3 c = fract( q ) - 0.5; float e = smoothstep( 0.5, 0.25, length( c ) ); d = mix( 1.0, 0.7 + 0.42 * e, 1.0 - smoothstep( 0.0015, 0.005, fnPx ) ); }
+  else if ( uDetail < 2.5 ) { float n = fnN( vec3( vFaunaRest.x * 70.0, vFaunaRest.y * 70.0, vFaunaRest.z * 420.0 + vFaunaRest.x * 240.0 ) ); d = mix( 1.0, 0.9 + 0.2 * n, 1.0 - smoothstep( 0.002, 0.008, fnPx ) ); }
+  else { float n = fnN( vFaunaRest * 520.0 ); d = mix( 1.0, 0.9 + 0.2 * n, 1.0 - smoothstep( 0.001, 0.004, fnPx ) ); }
+  diffuseColor.rgb *= d;
+}
+`;
+
+function patch(mat, uPose, detail, depth = false) {
+  const uDetail = { value: detail };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uPose = uPose; sh.uniforms.uDetail = uDetail;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${PARS}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFaunaRest = position;\n${depth ? SKIN : ''}transformed = ( faunaM * vec4( transformed, 1.0 ) ).xyz;`);
+    if (depth) return;
+    sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${SKIN}objectNormal = normalize( mat3( faunaM ) * objectNormal );`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_COLOR}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( 0.14, 0.93, vColor.a );');
+  };
+  mat.customProgramCacheKey = () => (depth ? 'fauna-depth' : 'fauna');
+  return mat;
+}
+
+const nextFrame = () => new Promise((r) => { let d = false; const go = () => { if (!d) { d = true; r(); } }; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go); setTimeout(go, 50); });
+
+/** Bake a GLB's clips into a pose texture: rows are frames, three texels a bone. Sliced over frames. */
+async function bakePoses(gltf, skinned, fps = 24) {
+  const bones = skinned.skeleton.bones, inv = skinned.skeleton.boneInverses, clips = {}, rows = [];
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  let t0 = performance.now();
+  // a row of no clip is never made: the bind pose is not in the texture at all (FA3: 0 frames in the bind pose)
+  for (const c of gltf.animations) {
+    const n = Math.max(2, Math.round(c.duration * fps)) + 1;
+    clips[c.name] = { start: rows.length, n, s: c.duration, loop: c.userData?.loop !== false && c.name !== 'death' };
+    const act = mixer.clipAction(c); act.play();
+    for (let i = 0; i < n; i++) {
+      // the action's own time, set straight: a loop's last frame is its first again
+      act.time = Math.min(c.duration - 1e-5, (i / (n - 1)) * c.duration); mixer.update(0);
+      gltf.scene.updateMatrixWorld(true);
+      const row = new Float32Array(bones.length * 12);
+      for (let b = 0; b < bones.length; b++) { const e = _m.multiplyMatrices(bones[b].matrixWorld, inv[b]).elements; row.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]], b * 12); }
+      rows.push(row);
+      if (performance.now() - t0 > 3) { await nextFrame(); t0 = performance.now(); }
+    }
+    act.stop(); mixer.uncacheAction(c);
+  }
+  const W = bones.length * 3, data = new Float32Array(W * 4 * rows.length);
+  rows.forEach((r, i) => data.set(r, i * W * 4));
+  const tex = new THREE.DataTexture(data, W, rows.length, THREE.RGBAFormat, THREE.FloatType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  return { tex, clips, bytes: data.byteLength };
+}
+
+/** One species ready to draw. */
+export class SpeciesDraw {
+  constructor(sp) { this.sp = sp; this.ready = false; this.lod = []; this.n = [0, 0]; }
+
+  async load(ctx, url) {
+    const gltf = await ctx.assets.loader.loadAsync(url);
+    const found = {};
+    gltf.scene.traverse((o) => { if (o.isSkinnedMesh) found[/lod1/.test(o.name) || /lod1/.test(o.parent?.name || '') ? 1 : 0] = o; });
+    const { tex, clips, bytes } = await bakePoses(gltf, found[0]);
+    this.clips = clips; this.tex = tex;
+    const uPose = { value: tex };
+    this.mat = patch(new THREE.MeshStandardMaterial({ name: `fauna-${this.sp.id}`, vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.FrontSide }), uPose, this.sp.detail);
+    this.depth = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), uPose, this.sp.detail, true);
+    this.group = new THREE.Group(); this.group.name = `fauna-${this.sp.id}`;
+    this.tris = [];
+    for (let k = 0; k < 2; k++) {
+      const geo = found[k].geometry, im = new THREE.InstancedMesh(geo, this.mat, CAP);
+      const g2 = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(geo.attributes)) g2.setAttribute(n, a); g2.setIndex(geo.index);
+      const an = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3); an.setUsage(THREE.DynamicDrawUsage); g2.setAttribute('aAnim', an);
+      im.geometry = g2; im.name = `fauna-${this.sp.id}-lod${k}`; im.count = 0; im.frustumCulled = false; im.visible = false;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.customDepthMaterial = this.depth;
+      im.castShadow = k === 0 && this.sp.moves !== 'ambient'; im.receiveShadow = true; im.userData.__calShadow = 1; im.raycast = () => {};
+      this.lod.push({ im, an }); this.group.add(im); this.tris.push(g2.index.count / 3);
+    }
+    let vb = 0; for (const a of Object.values(this.lod[0].im.geometry.attributes)) vb += a.array.byteLength; for (const l of this.lod) vb += l.im.geometry.index.array.byteLength;
+    this.residentBytes = bytes + vb;
+    ctx.environment?.registerMaterial?.(this.mat);
+    // one instance of each level in the group while the program is linked off the frame, then back to none
+    for (const l of this.lod) { l.im.count = 1; l.im.visible = true; l.im.setMatrixAt(0, _m.identity()); }
+    const s = new THREE.Group(); s.add(this.group);
+    await ctx.engine?.compileOffFrame?.(s, { timeoutMs: 8000 });
+    ctx.renderer?.initTexture?.(tex);
+    for (const l of this.lod) { l.im.count = 0; l.im.visible = false; }
+    s.remove(this.group);
+    ctx.scene.add(this.group);
+    this.ready = true;
+    return this;
+  }
+
+  begin() { this.n[0] = this.n[1] = 0; }
+
+  row(clip, t) { const c = this.clips[clip] || this.clips.idle; return c.start + t * (c.n - 1); }
+
+  add(a, dist) {
+    const k = dist < LOD0_M ? 0 : 1, L = this.lod[k], i = this.n[k];
+    if (i >= CAP) return false;
+    this.n[k]++;
+    _e.set(a.pitch, a.heading, a.roll); _q.setFromEuler(_e); _p.set(a.x, a.y, a.z);
+    L.im.setMatrixAt(i, _m.compose(_p, _q, _s));
+    L.an.setXYZ(i, this.row(a.clip, a.ct), a.prev ? this.row(a.prev, a.pt) : 0, a.prev ? a.blend * a.blend * (3 - 2 * a.blend) : 1);
+    return true;
+  }
+
+  end() {
+    for (let k = 0; k < 2; k++) { const { im, an } = this.lod[k], n = this.n[k]; im.visible = n > 0; if (!n && !im.count) continue; im.count = n; im.instanceMatrix.needsUpdate = true; an.needsUpdate = true; }
+  }
+
+  dispose() { this.group?.removeFromParent(); for (const l of this.lod) l.im.geometry.dispose(); this.mat?.dispose(); this.depth?.dispose(); this.tex?.dispose(); this.ready = false; }
+}

@@ -99,6 +99,27 @@ export const ITEMS = {
     rarity: 'common', cap: 60, value: 1,
     desc: 'Gull and shearwater primaries, picked up along the dykes. Every Reed arrow takes one.',
   },
+  // M3.9 (area H, fauna; the smallest change): BIBLE §3.5's loot off animals, beside the feather
+  hide: {
+    name: 'Hide', category: 'resource', glyph: '▱', color: '#a9845c',
+    rarity: 'common', cap: 60, value: 2,
+    desc: 'Rabbit or goat skin, scraped and dried flat on a warm stone.',
+  },
+  horn: {
+    name: 'Goat Horn', category: 'resource', glyph: '☾', color: '#8a7a60',
+    rarity: 'uncommon', cap: 30, value: 6,
+    desc: 'Ridged and swept back. Toggles, buckles and nocks are cut from it.',
+  },
+  meat: {
+    name: 'Meat', category: 'resource', glyph: '◗', color: '#a5564a',
+    rarity: 'common', cap: 40, value: 2,
+    desc: 'Lean island meat. It keeps a week in salt.',
+  },
+  scale: {
+    name: 'Lizard Scale', category: 'resource', glyph: '◇', color: '#8d8468',
+    rarity: 'common', cap: 60, value: 3,
+    desc: 'Dark scales with a pale spot, shed or taken from a giant lizard.',
+  },
   obsidian: {
     name: 'Obsidian Flake', category: 'resource', glyph: '◭', color: '#2c2a33',
     rarity: 'common', cap: 60, value: 3,
@@ -213,6 +234,12 @@ export const ITEMS = {
   },
 
   /* ---- kept gear (M3 wave 3b, area B, the smallest change: the Survey Kite as an item; BIBLE §16) ---- */
+  // M3 G1: "The Wrong Tide" yields three (the Gauge sheds them at Sluice 3; never by killing it); rung 3 takes them
+  'gauge-float-scute': {
+    name: 'Gauge float scute', category: 'valuable', glyph: '◠', color: '#8fb8a4',
+    rarity: 'rare', cap: 6, value: 0, tags: ['kept'],
+    desc: 'A curved celadon tile off a Gauge\'s float drum, shed at the waterline.',
+  },
   'survey-kite': {
     name: 'Survey Kite', category: 'valuable', glyph: '◇', color: '#d9d4c7',
     rarity: 'rare', cap: 1, value: 0, tags: ['kept'],

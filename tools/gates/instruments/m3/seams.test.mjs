@@ -22,10 +22,13 @@ test('props in the hands: heldNet is a slot beside kiteBar, typed and empty (no 
   assert.match(src, /@type \{Readonly<\{[\s\S]*grip\?[\s\S]*keeperAxis\?[\s\S]*\}>\}\s*\*\/\s*heldNet:/, 'heldNet carries its type');
 });
 
-test('fauna: species, a spawn per region, one shared mover, scare(point); typed and empty', () => {
-  assert.deepEqual([...FAUNA.SPECIES], []);
-  assert.ok(Object.isFrozen(FAUNA.SPECIES));
-  for (const r of ['pans', 'holds', 'malpais', 'cloudline', 'flank', 'caldera']) assert.deepEqual([...FAUNA.spawnsFor(r)], [], r);
+// (M3 wave 4, area H: the seam is filled; it was "typed and empty" until then) the species and homes are read-only, and with no
+// live half installed (Node) the mover holds nothing and nothing takes fright
+test('fauna: species, a spawn per region, one shared mover, scare(point); nothing stands until the live half is installed', () => {
+  assert.deepEqual(FAUNA.SPECIES.map((s) => s.id), ['rabbit', 'giant-lizard', 'gull', 'shearwater', 'blind-crab', 'goat']);
+  assert.ok(Object.isFrozen(FAUNA.SPECIES) && FAUNA.SPECIES.every((s) => Object.isFrozen(s)));
+  for (const r of ['cloudline', 'flank', 'caldera']) assert.deepEqual([...FAUNA.spawnsFor(r)].filter((s) => s.species === 'goat'), [], r);
+  for (const r of ['pans', 'holds', 'malpais']) assert.ok(FAUNA.spawnsFor(r).length > 0 && Object.isFrozen(FAUNA.spawnsFor(r)), r);
   assert.deepEqual([...FAUNA.MOVER.animals], []);
   for (const f of ['step', 'enter', 'leave']) assert.equal(typeof FAUNA.MOVER[f], 'function', f);
   assert.doesNotThrow(() => { FAUNA.MOVER.step(1 / 60); FAUNA.MOVER.enter('malpais'); FAUNA.MOVER.leave('malpais'); });

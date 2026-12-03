@@ -20,6 +20,7 @@ import { installProgression } from './core/progression.js';
 import { installMenus } from './ui/menu.js';
 import { installGame, RUNG_ARMOR } from './game/runtime.js';
 import { webglSupport, showUnsupported } from './ui/unsupported.js';
+import { installFauna } from './world/fauna/live.js';
 
 const params = new URLSearchParams(location.search);
 
@@ -136,6 +137,7 @@ class Game {
     ctx.interactables = this._add(new Interactables(ctx));
     installProgression(ctx); // rest and save plumbing, Tolerance (registers its own systems)
     installGame(ctx); // systems: the quest spine, the Braziers, save v6 (src/game/runtime.js)
+    this._add(installFauna(ctx)); // M3.9: the animals near her (src/world/fauna/live.js; nothing fetched until she has control)
     ctx.audio = this._add(new GameAudio(ctx));
     ctx.hud = this._add(new HUD(ctx));
     installMenus(ctx); // pause hub, map, settings, title flow, death (registers its own systems)
@@ -244,7 +246,8 @@ class Game {
         out.programs += a.programs + b.programs; out.keepers += a.keepers + b.keepers;
       };
       warmSet(was, true);
-      for (const id of new Set(Object.values(RUNG_ARMOR))) {
+      // (M3 G1: rung 3 wears the same material program as rung 2, so nothing of it is warmed and its file is not fetched at boot)
+      for (const id of new Set(Object.values(RUNG_ARMOR).filter((v) => v !== RUNG_ARMOR.reckoner))) {
         if (!id || id === was || performance.now() - t0 > 6000) continue;
         await L.equipArmor(id);
         warmSet(id, false);
