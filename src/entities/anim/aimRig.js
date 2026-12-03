@@ -2659,7 +2659,10 @@ export class AimRig {
     if (w < 0.999) _ikQ.slerp(Q_IDENT, 1 - w);
     this._liveW(upE.bone, _ikQ2);
     _ikQ3.copy(_ikQ2).invert().multiply(_ikQ).multiply(_ikQ2);
-    upE.bone.quaternion.multiply(_ikQ3);
+    /* (A101 light-2: kept UNIT. `_ikQ2` is the live turn, its inverse taken as its conjugate, so a length off 1 by e came out of
+     *  a solve off by about 3e; 15-20 solves of one arm in a frame took a rounding error to 0.5: the upper arm drew 0.6 m long
+     *  and the left fist 0.3-0.8 m off the haft for a frame) */
+    upE.bone.quaternion.multiply(_ikQ3).normalize();
 
 
     // forearm: its live dir has been carried by the upper-arm rotation
@@ -2668,7 +2671,7 @@ export class AimRig {
     if (w < 0.999) _ikQ.slerp(Q_IDENT, 1 - w);
     this._liveW(loE.bone, _ikQ2); // re-read: includes the new upper-arm pose
     _ikQ3.copy(_ikQ2).invert().multiply(_ikQ).multiply(_ikQ2);
-    loE.bone.quaternion.multiply(_ikQ3);
+    loE.bone.quaternion.multiply(_ikQ3).normalize();
   }
 }
 
