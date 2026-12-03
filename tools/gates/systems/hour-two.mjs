@@ -425,7 +425,9 @@ async function walkLong(page, K, target, radius, maxS, { replans = 3, until = nu
     if (r.redraw) plan.redraw = { at: r.i, why: r.why };
     if (r.until) return { ...(await done()), ok: true, until: true };
     if (r.ok) return done();
-    if (r.interrupted) { await waitUntil(page, async () => !(await page.evaluate(yardsNow)).busy, Math.max(1000, left() * 1000)); k--; continue; }
+    // (M3 wave 4) a scene that opens by itself on the way is played through, as a player does; a sheet no scene key closes
+    // gets Escape. Until 5705724 the walk waited for it to end by itself: the chained leg 6 stood in Ansel's 'tide' scene
+    if (r.interrupted) { if (!(await SH.playScene(page, K, 60))) { await K.tap('Escape'); await sleep(500); } k--; continue; }
     if (r.stalled) {
       // the nav grid's walk to the waypoint she stalled on, once, then the line drawn again from there
       const w = await SH.walkPath(page, K, r.at, 2.5, { maxS: Math.min(15, left()) });
