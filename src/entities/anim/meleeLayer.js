@@ -440,7 +440,7 @@ const BEATS = [
     retArc: [0.03, 0, 0.10],
     /* fix round 1: a SWEEP CROSSING HER FRONT, the blade 33 deg to her right at contact
      * and the shoulders turned through it (it read as light-1 again at -8 deg) */
-    cock: { hand: [-0.30, 1.26, -0.04], shaft: [0.62, 0.18, 0.763], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: 0.30, py: 0.24, pitch: 0.06, roll: 0.04, dz: -0.04 },
+    cock: { hand: [-0.30, 1.26, -0.04], shaft: [0.62, 0.18, 0.763], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.42, yaw: 0.30, py: 0.24, pitch: 0.06, roll: 0.04, dz: -0.04 },
     contact: { hand: [-0.25, 1.21, 0.50], shaft: [-0.55, 0.0, 0.835], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.22, yaw: -0.27, py: -0.30, pitch: 0.22, roll: 0.06, dz: 0.06 },
     follow: { hand: [-0.35, 1.09, 0.33], shaft: [-0.73, -0.46, 0.39], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.35, yaw: -0.32, py: -0.42, pitch: 0.18, roll: 0.06, dz: 0.05 },
   },
@@ -512,7 +512,7 @@ const GUARD_MOVE_POLE = new THREE.Vector3(-0.45, -0.89, -0.10).normalize();
 /** ...and on the drawn matrices, this many passes. */
 const UC_SEAT_LATE_N = 4;
 /** (the lance rows) a swing's palm off the haft's line by more than this brings the haft to it, by at most so much a frame (m) */
-const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.132, SWING_HAFT_CLEAR = 0.128;
+const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.132, SWING_HAFT_CLEAR = 0.128, SWING_BELLY_CLEAR = 0.115;
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
 const _ucC = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
@@ -5185,6 +5185,31 @@ export class MeleeLayer {
   }
 
   /**
+   * A104: a two-handed swing's left forearm still within SWING_BELLY_CLEAR of her pelvis -> neck axis after the slide up the
+   * haft (late in light-2's windup the left arm is at its reach, so it cannot slide: 0.099-0.100 m in two page runs, bar
+   * 0.10): both fists and the haft go straight forward by what is missing, at most 0.03 m.
+   */
+  _swingBellyClear(an) {
+    const D = this._dbg;
+    D.swingBellyClear = 0;
+    if (D.stance !== 'swing' || D.beat === 'undercut' || D.beat === 'light-3' || !(this._lhOnW >= 0.9)) return;
+    let left = 0.03;
+    for (let i = 0; i < 3 && left > 1e-3; i++) {
+      const f = this._leftForeGap();
+      if (f >= SWING_BELLY_CLEAR) break;
+      const m = Math.min(left, SWING_BELLY_CLEAR - f + 0.005); left -= m;
+      an._liveW(an.b.handR.bone, _ucQ);
+      an._charOf(an.b.handR.bone, _ahG); _ahG.z += m;
+      const up = Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
+      _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
+      an._ikArm('r', _ahG, _ucP, 1, null);
+      an.space.setCharQ(an.b.handR, _ucQ);          // (the haft keeps its direction)
+      this._seatLeft(this._lhOnW, this._lhArmW, this._lhOnWant, D.lhSlide || 0);
+      D.swingBellyClear = i + 1;
+    }
+  }
+
+  /**
    * A101 light-2: the same for a two-handed light or heavy where the left fist, slid all the way down to the right one, is
    * still off the haft (0.06-0.07 m on light-2's recover out of a step-in: the right fist was pushed out to her right).
    * The right fist carries the haft in to the left palm, at most SWING_SEAT_MAX a frame in all.
@@ -6074,6 +6099,7 @@ export class MeleeLayer {
       this._ucSeatLate(an);
       this._swingSeatLate(an);
       if (this._swingHaftClear(an) || this._dbg.swingSeatLate) this._reseatLeft();   // (the belly slide again: 0.099 m once, bar 0.10)
+      this._swingBellyClear(an);
       this._leftHullFinal(an);
       // (A104 light-3: the late seat poses the leaving arm again, without the bow's clearance: 0.077 m off the stowed limb once)
       if (this._dbg.stance === 'swing' && this._dbg.beat === 'light-3' && this._lhOnW < 0.999) this._clearLeftArmOfBow(this._lhArmW);
