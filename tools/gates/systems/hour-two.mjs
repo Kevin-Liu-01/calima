@@ -52,6 +52,7 @@ import { takeMachineSlot, releaseMachineSlot } from '../../chrome-slot.mjs';
 import { fixture } from './hour-two-fixtures.mjs';
 import * as SH from './slice-hour.mjs';
 import { DRIVE4 } from '../kite/glass-line-drive.mjs';   // (M3 wave 3, area B: leg 4's drivers, the smallest change)
+import { DRIVE5 } from '../wrong-tide/drive.mjs';   // (M3 wave 4, area G1's: leg 5's five quest beats)
 import { WELLHEADS, apronPoint } from '../../../src/world/sites/kilnyards-layout.js';
 import { walkRoute, fastRoute, footprint } from '../../../src/game/hour2/walk-route.js';
 import { BEATS, NEEDS, PLACES, LEGS as ALL_LEGS, LEG_CAP_S, beatsOfLeg } from '../../../src/game/hour2/plan.js';
@@ -256,6 +257,26 @@ async function viaStud(page, K, maxS) {
 }
 
 /**
+ * (M3 wave 4) The nearest way onto the line from where she stands: the prompt at Benchmark 2's post (area G1's, WALK THE LINE
+ * TO BENCHMARK 1) once the Pans are true and it is the nearer, else the guild-house stud. R8's own route for leg 6: the
+ * hut to B2 is 40 m, to the stud 84.
+ */
+async function viaLine(page, K, maxS) {
+  const t0 = Date.now(), b2 = PLACES.b2;
+  const s = await page.evaluate(() => ({ p: { x: window.__CTX__.player.position.x, z: window.__CTX__.player.position.z }, nodes: window.__CTX__.travel?.nodes?.() ?? [] }));
+  const d = (q) => Math.hypot(s.p.x - q.x, s.p.z - q.z);
+  if (!(s.nodes.includes('b2') && s.nodes.length > 1 && d(b2) < d(PLACES.guildStud))) return viaStud(page, K, maxS);
+  const walk = await walkLong(page, K, b2, 2.6, Math.min(45, maxS));
+  const label = await waitUntil(page, async () => { const l = await promptNow(page); return /^WALK THE LINE/.test(l ?? '') ? l : null; }, 2500, 80);
+  if (label) {
+    const hour0 = await page.evaluate(() => window.__CTX__.environment.time);
+    const gone = await holdUntil(page, K, async () => { const p = (await page.evaluate(yardsNow)).p; return Math.hypot(p.x - b2.x, p.z - b2.z) > 60 ? p : null; });
+    if (gone) return { ok: true, from: 'b2', walk, label, at: gone, hour0: +hour0.toFixed(3), hour1: +(await page.evaluate(() => window.__CTX__.environment.time)).toFixed(3) };
+  }
+  return { b2: { walk, label, prompt: await promptNow(page) }, ...(await viaStud(page, K, Math.max(20, maxS - (Date.now() - t0) / 1000))) };
+}
+
+/**
  * The ground and the game's colliders over a box, read from the page (wave 3b): the drawn terrain's height at every
  * node of walk-route.js's grid (`cell` m, nodes on whole multiples of it) and every blocking static collider over 0.7 m
  * tall that touches the box, in the registered record's flat fields (a mesh as its bounding box when that is under
@@ -423,7 +444,7 @@ const DRIVE = {
     // (M3 wave 4) by the guild-house stud: 84 m on foot, WALK THE LINE to Benchmark 1, 76 m up to Oro (was: on foot all
     // the way, 409 m in 114 s; R8's WALK THE LINE from B2 needs Benchmark 2, not built). With no line she walks it
     const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
-    const line = await viaStud(page, K, left());
+    const line = await viaLine(page, K, left());
     const w = await walkLong(page, K, A, 2.4, left());
     const talk = await talkOro(page, K, A), played = talk.played;
     return { line, walk: w, talk, played, brine: (await page.evaluate(yardsNow)).brine };
@@ -496,7 +517,7 @@ const DRIVE = {
     // (M3 wave 4) from the Scar's field by the guild-house stud and the line, when she is nearer the stud's road: 209 m
     // and 104 m on foot (32 s and 26 s under the grade law) against 248 m of climb (70 s)
     const p = st.p, d = Math.hypot(p.x - A.x, p.z - A.z), t0 = Date.now();
-    const line = d > 120 ? await viaStud(page, K, maxS) : null;
+    const line = d > 120 ? await viaLine(page, K, maxS) : null;
     const w = await walkLong(page, K, A, 2.4, Math.max(40, maxS - (Date.now() - t0) / 1000));
     const talk = await talkOro(page, K, A), played = talk.played;
     return { line, walk: w, talk, played, card: await page.evaluate(() => document.querySelector('.cal-tip')?.textContent?.slice(0, 160) ?? null) };
@@ -534,6 +555,8 @@ for (const n of [1, 2, 3, 4]) {
 
 // (M3 wave 3, area B) leg 4, "A Line Over the Glass": tools/gates/kite/glass-line-drive.mjs
 Object.assign(DRIVE, DRIVE4);
+// (M3 wave 4, area G1) leg 5, "The Wrong Tide": tools/gates/wrong-tide/drive.mjs. 'hand-net' has no driver: the fishing hut is not built
+Object.assign(DRIVE, DRIVE5);
 
 /**
  * (M3 wave 3c) 'scar-flight' starts where 'tube-rest' left her, in the tube shelter on the hornito field (11.5 m), and the
@@ -636,7 +659,7 @@ async function runLeg(leg, startRec, startName) {
   try {
     for (let i = 0; i < 60 && (await portOpen(PORT)); i++) await sleep(500);
     if (await portOpen(PORT)) throw new Error(`port ${PORT} already in use`);
-    const slot = await takeMachineSlot({ who: `int e+f hour-two leg ${leg} ${PORT}`, waitS: 1800, log });
+    const slot = await takeMachineSlot({ who: `int e+f hour-two leg ${leg} ${PORT}`, waitS: 10800, log });
     if (!slot.ok) throw new Error(slot.why);
     slotTaken = true;
     L.slotTakenAt = new Date().toISOString();

@@ -48,6 +48,8 @@ test('legs 5 and 6 carry hour two\'s state in the hour2 field (kept by the save 
   assert.equal(r6.areas.hour2.done.length, 16);
   assert.equal(r6.loadout.rung, 'reckoner');
   assert.deepEqual(r6.areas.hour2.nets, { 'hand-net': 1 });
+  assert.deepEqual(r6.areas.hour2.quests['wrong-tide'].quest.order.map((o) => o.id), ['gauge-tide', 'find-b2', 'resurvey-b2', 'clock-returns', 'rung-3']);
+  assert.equal(r6.areas.regions.pans.benchmark, 'b2');
   for (const r of [r5, r6]) { assert.equal(r.weather, 'trade'); assert.equal(map.regionAt(r.position.x, r.position.z), 'pans'); }
 });
 

@@ -57,6 +57,20 @@ test('never before the re-survey, never when the seam refuses, never over the re
   b.w.why = 'wary'; assert.equal(b.list[0].onInteract().ok, false); assert.equal(b.w.walks.length, 0);
 });
 
+test('with Benchmark 2 made true as well (newest, 124 m off) the stud still reaches Benchmark 1, the farthest; B2 when B1 is not', () => {
+  for (const nodes of [['bm-01', 'b2'], ['b2', 'bm-01']]) {
+    const { ctx, list, tick, L } = world({ nodes });
+    ctx.wrongTide = { node: (id) => (id === 'b2' ? { id, name: 'Benchmark 2', x: PLACES.b2.x, z: PLACES.b2.z } : null) };
+    tick();
+    assert.equal(L.node, 'bm-01');
+    assert.equal(list[0].label, 'WALK THE LINE TO BENCHMARK 1');
+  }
+  const b = world({ nodes: ['b2'] });
+  b.ctx.wrongTide = { node: () => ({ id: 'b2', name: 'Benchmark 2', x: PLACES.b2.x, z: PLACES.b2.z }) };
+  b.tick();
+  assert.equal(b.list[0].label, 'WALK THE LINE TO BENCHMARK 2');
+});
+
 test('standing at Ansel the nearer prompt is hers', () => {
   const A = streetPoint(41.5, 1.4), S = PLACES.guildStud;
   assert.ok(Math.hypot(A.x - S.x, A.z - S.z) > 2 * STUD_R - 0.5, 'the stud\'s circle does not reach her');

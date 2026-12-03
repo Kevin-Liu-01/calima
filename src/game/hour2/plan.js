@@ -105,7 +105,7 @@ export const NEEDS = Object.freeze({
   'items:sailcloth-cord': { what: 'cane x8, cord x4 and sailcloth as gatherables (systems, items)', probe: `!!C.items?.byId?.('sailcloth') && !!C.items?.byId?.('cord')` },
   'kind:sonde': { what: 'the Sonde moored at the Ring with a tether to cut (instruments, area C)', probe: `!!M?.canSpawn?.('sonde')` },
   'kind:gauge-attacks': { what: 'the Gauge\'s attack set and its tide walk (area G of the M2 brief)', probe: `!!M?.kindRules?.gauge?.attacks` },
-  'bm:b2': { what: 'Benchmark 2 in the Glass (the bible\'s B2; the code\'s bm-02 is the Jameo\'s)', probe: `false` },
+  'bm:b2': { what: 'Benchmark 2 in the Glass (the bible\'s B2; the code\'s bm-02 is the Jameo\'s)', probe: `!!C.wrongTide?.node?.('b2')` },
   'rung:3': { what: 'rung 3 (Reckoner) made at the guild house (armory, area G)', probe: `!!C.armory?.rungs?.reckoner` },
   'site:fishing-hut': { what: 'the fishing hut and its Hand Net (world, armory)', probe: `!!C.world?.sites?.['fishing-hut']` },
   'kind:kiln': { what: 'the Kiln (instruments, area C)', probe: `!!M?.canSpawn?.('kiln')` },
@@ -128,7 +128,7 @@ export const NEEDS = Object.freeze({
   'brazier:tide-rest': { what: 'R8: the cistern Brazier\'s rest offers the Gauge\'s turn of the tide as a stop, and the Gauge\'s tide clock is carried through it (systems: braziers ctx.braziers.tideFor, as noonFor; instruments: gauge.js reads the rest; writing: the row\'s words, W3)', probe: `typeof C.braziers?.tideFor === 'function'` },
   // (M3 wave 4) the control for WALK THE LINE at the guild-house stud, the bible's home node (./walk-line.js)
   'travel:stud-node': { what: 'WALK THE LINE from the guild-house stud to a re-surveyed benchmark (src/game/hour2/walk-line.js)', probe: `typeof C.hour2?.walkLine?.walk === 'function' && (C.travel?.nodes?.().length ?? 0) > 0` },
-  'travel:b2-node': { what: 'R8: Benchmark 2, once re-surveyed, is a WALK THE LINE node (systems: TrueGround.nodes(); the bible\'s B2 reconciled by area G, as bm:b2)', probe: `false` },
+  'travel:b2-node': { what: 'R8: Benchmark 2, once re-surveyed, is a WALK THE LINE node (systems: TrueGround.nodes(); the bible\'s B2 reconciled by area G, as bm:b2)', probe: `!!C.travel?.nodes?.().includes('b2')` },
 });
 
 /** @typedef {{ id: string, leg: 4|5|6, quest: string|null, event: string, where?: object, budgetS: number, wave1S?: number, needs: string[], danger?: string, place: string, note?: string }} Beat */

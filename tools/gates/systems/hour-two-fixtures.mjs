@@ -15,6 +15,7 @@
  * (M3 wave 4) Fixtures 5 and 6 carry the Survey Kite as leg 4's reward leaves it: the item 'survey-kite' in her satchel
  * (what the kite's pilot reads: src/hero/kiteFlight.js) and "A Line Over the Glass" as its own finished record. At ddffee4
  * fixture 6 said `hour2.kite: true`, which nothing reads, and Space never opened a kite in leg 6's 'scar-flight'.
+ * Fixture 6 carries "The Wrong Tide" as its own finished record and Benchmark 2 as a WALK THE LINE node (area G1 built both).
  * Fixtures 5 and 6 carry what their legs leave as plain fields under `areas.hour2` until the quests' spines exist; the
  * save seam's owners map them when the fields land (wave 1 skeleton: each beat fails by name anyway).
  */
@@ -28,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { makeQuestStrings } from '../../../src/game/strings.js';
 import { questStrings, loadText } from './lib.mjs';
 import { GLASS_LINE_STAGES, GLASS_LINE_REWARD, CANE_N, CORD_N, landingEvent } from '../../../src/game/hour2/glass-line-plan.js';
+import { WRONG_TIDE_STAGES, WRONG_TIDE_REWARD, B2 } from '../../../src/game/wrong-tide/plan.js';
 import { CertRules, actsFromQuests } from '../../../src/game/certs/rules.js';
 
 /** "The Scar" done and "True Ground" walked to its end on its own events (the read at the Malpais edge). */
@@ -63,6 +65,19 @@ export function glassLineDone() {
   step('kite:land', landingEvent({ field: true, vs: 1, damage: 0 }));
   sp.talk('ansel'); step('scene-done', { scene: 'kite-back', exit: true });
   if (!sp.done) throw new Error(`fixture: "A Line Over the Glass" stopped at ${sp.current()?.id}`);
+  return sp.serialize();
+}
+
+/** (M3 wave 4) "The Wrong Tide" walked to its end on its own events (leg 5's play), as its spine serializes it. */
+export function wrongTideDone() {
+  const quest = JSON.parse(readFileSync(new URL('../../../src/game/text/quests/wrong-tide.json', import.meta.url), 'utf8'));
+  const sp = new QuestSpine({ strings: makeQuestStrings(loadText(), quest, {}), hooks: {}, id: WRONG_TIDE_ID, stages: WRONG_TIDE_STAGES, reward: WRONG_TIDE_REWARD, triangles: {}, closingCard: null });
+  sp.start();
+  for (const [ev, e] of [['tide-followed', {}], ['benchmark-found', { id: B2.id }], ['resurvey-done', { benchmark: B2.id, bearings: [133, 53, 167] }], ['gauge-returned', { pan: true }], ['rung-made', { rung: 'reckoner' }]]) {
+    sp.notify(ev, e);
+    sp.update(0.1, { near: () => false, aim: () => false, bearing: () => 0 });
+  }
+  if (!sp.done) throw new Error(`fixture: "The Wrong Tide" stopped at ${sp.current()?.id}`);
   return sp.serialize();
 }
 
@@ -110,7 +125,8 @@ export function fixture(leg, { savedAt = 1_700_000_000_000 } = {}) {
     return makeRecord({
       ...s, hour: 9.0, weather: 'trade', place: 'SALTROW', position: at(PLACES.fishingHut),
       loadout: { ...s.loadout, rung: 'reckoner' }, satchel: withKite(s.satchel),
-      areas: { ...s.areas, hour2: { quests: { [GLASS_LINE_ID]: { done: true, rewarded: true, quest: glassLineDone() }, [WRONG_TIDE_ID]: { done: true, rewarded: true } }, done: doneThrough(6), kite: true, sonde: 'cut', nets: { 'hand-net': 1 }, rungs: ['reckoner'] } },
+      // (M3 wave 4) the Pans made true at Benchmark 2, as the re-survey leaves them: a WALK THE LINE node
+      areas: { ...s.areas, regions: { ...s.areas.regions, pans: { true: true, hour: 8.5, benchmark: B2.id } }, hour2: { quests: { [GLASS_LINE_ID]: { done: true, rewarded: true, quest: glassLineDone() }, [WRONG_TIDE_ID]: { quest: wrongTideDone(), pan: { left: 20 }, pansTrue: true, stats: { scutes: 3 } } }, done: doneThrough(6), kite: true, sonde: 'cut', nets: { 'hand-net': 1 }, rungs: ['reckoner'] } },
     }, { kind: 'checkpoint', reason: `${WRONG_TIDE_ID}:quest:done`, slot: 1, savedAt });
   }
   throw new Error(`no hour-two fixture for leg ${leg} (legs 4-6)`);

@@ -5,7 +5,8 @@
  *
  * The travel itself is the first hour's seam (src/game/hour.js ctx.travel: nodes(), canWalk(id), walkTheLine(id)), which
  * until now nothing in the game called: no key, no prompt, no map row. Here is the prompt: at the guild-house stud, hold E
- * to walk the line to a re-surveyed benchmark (the last one made true). It stands only while the seam would let her go,
+ * to walk the line to a re-surveyed benchmark: the one FARTHEST from the stud (was: the last one made true. Once "The Wrong
+ * Tide" makes Benchmark 2 true, 124 m off across the Glass, the stud would have stopped reaching Benchmark 1, 281 m off). It stands only while the seam would let her go,
  * and it is off while the kite quest's rebuild waits on the same stud, so the two never share a key. The clock moves by
  * the walk's own time: the straight line at a jog, the plan's lower bound.
  *
@@ -24,8 +25,8 @@ const CHECK_S = 0.25;           // s between two reads of the seam
 const NEAR_M = 30;              // m: the seam is read only with her this near
 
 /** The button's words for a node: "Benchmark 1 (Ninewalls)" -> WALK THE LINE TO BENCHMARK 1. */
-export function lineLabel(id, marks = BENCHMARKS) {
-  const b = marks.find((q) => q.id === id);
+export function lineLabel(id, marks = BENCHMARKS, extra = null) {
+  const b = marks.find((q) => q.id === id) ?? extra;
   return `WALK THE LINE TO ${String(b?.name ?? id).replace(/\s*\(.*$/, '').toUpperCase()}`;
 }
 
@@ -42,16 +43,22 @@ export class WalkLine {
     this.stats = { walked: 0, last: null, refused: null };
   }
 
-  /** The node the prompt offers now, or null: the newest re-surveyed benchmark the seam lets her walk to. */
+  /** Where a node stands: the layout's benchmarks, or a quest's own (Benchmark 2 is "The Wrong Tide"'s post). */
+  place(id) { return BENCHMARKS.find((q) => q.id === id) ?? this.ctx.wrongTide?.node?.(id) ?? null; }
+
+  /** The node the prompt offers now, or null: the farthest re-surveyed benchmark the seam lets her walk to. */
   offered() {
     const T = this.ctx.travel;
     if (!T?.nodes || !T.canWalk) return null;
     if (this.ctx.hour2?.glassLine?.spine?.current?.()?.id === 'rebuild') return null;
-    const id = T.nodes().at(-1);
-    if (!id) return null;
-    const why = T.canWalk(id);
-    this.stats.refused = why;
-    return why ? null : id;
+    const far = (id) => { const b = this.place(id); return b ? Math.hypot(b.x - this.stud.x, b.z - this.stud.z) : -1; };
+    const ids = [...T.nodes()].sort((a, b) => far(b) - far(a));
+    for (const id of ids) {
+      const why = T.canWalk(id);
+      this.stats.refused = why;
+      if (!why) return id;
+    }
+    return null;
   }
 
   _register() {
@@ -86,7 +93,7 @@ export class WalkLine {
     if (!this.entry && this.node) this._register();
     if (!this.entry) return;
     this.entry.disabled = !this.node;
-    if (this.node) this.entry.label = lineLabel(this.node);
+    if (this.node) this.entry.label = lineLabel(this.node, BENCHMARKS, this.place(this.node));
   }
 
   report() { return { node: this.node, ...this.stats }; }
