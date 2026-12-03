@@ -31,7 +31,7 @@ export const STEAM_LOOK = Object.freeze({
    */
   hornito: Object.freeze({ opacity: 0.62, solid: 0.35, shade: 0.4, life: 9, grow: 2.6, reach: Object.freeze([0.8, 1.1, 6]) }),
   vent: Object.freeze({ opacity: 0.5, solid: 0.15, shade: 0.25, life: 7, grow: 2.0, reach: Object.freeze([0.5, 1.2, 7]) }),
-  stack: Object.freeze({ opacity: 0.95, solid: 1, shade: 0.5, life: 11, grow: 2.2, reach: Object.freeze([9, 4.5, 30]) }),
+  stack: Object.freeze({ opacity: 0.95, solid: 1, shade: 0.28, life: 11, grow: 2.2, reach: Object.freeze([9, 4.5, 30]) }),
   /** strip segments along a plume */
   segs: 18,
 });
@@ -121,7 +121,7 @@ void main() {
   float z = sqrt(max(0.0, 1.0 - min(u * u, 1.0)));
   float l = u * vL.x + z * vL.y + (n - 0.5) * 1.1;
   float sunK = smoothstep(-0.9, 1.1, l) * (1.0 - 0.45 * vLook.z * dens) + (1.0 - dens) * vL.z * 1.6;
-  float skyK = 0.78 + 0.22 * clamp(u * vUp.x + z * vUp.y + (n - 0.5), -1.0, 1.0);
+  float skyK = 0.84 + 0.18 * clamp(u * vUp.x + z * vUp.y + (n - 0.5), -1.0, 1.0);
   float own = 1.0 - vLook.z * dens * (0.35 + 0.5 * (1.0 - n));
   vec3 c = uSteamCol * (vAmb * skyK * own + vSun * sunK);
   gl_FragColor = vec4(mix(vAir, c, vTr), al);
@@ -207,16 +207,21 @@ export function buildSteam(sources, ground) {
     materials: [mat],
     uniforms: U,
     counts: { sources: sources.length, draws: geos.length, triangles: sources.length * STEAM_LOOK.segs * 2 },
-    /** (MP4) one source's plume alone, built on first ask and kept; a child of the steam's group, hidden until asked */
-    solo(id) {
-      if (solos.has(id)) return solos.get(id);
+    /**
+     * (MP4) one source's plume alone, built on first ask and kept; a child of the steam's group, hidden until asked.
+     * `copies`: the same plume that many times in the one draw, each blended over the last (the cost probe reads it as a
+     * multiple: one plume is under the GPU timer's own noise)
+     */
+    solo(id, copies = 1) {
+      const key = `${id}x${copies}`;
+      if (solos.has(key)) return solos.get(key);
       const s = sources.find((q) => q.id === id);
       if (!s) return null;
-      const { mesh, geo } = meshOf([s], `malpais-steam-solo-${id}`);
+      const { mesh, geo } = meshOf(Array.from({ length: copies }, () => s), `malpais-steam-solo-${key}`);
       mesh.visible = false;
       group.add(mesh);
       geos.push(geo);
-      solos.set(id, mesh);
+      solos.set(key, mesh);
       return mesh;
     },
     /** Each frame: the clock, the sky's light and the wind (eased over about a second of frames). */

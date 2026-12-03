@@ -75,22 +75,29 @@ async function steamVisibility(C, st) {
  * (M3 wave 3, MP4 "costs <= 0.15 ms* GPU in frame", per source) the steam's raster cost one plume at a time, timed on
  * the GPU (EXT_disjoint_timer_query_webgl2) round N back-to-back draws of the scene into the scene target with everything
  * but the steam hidden: each source's plume alone (steam.solo) against no steam, alternated, the median of `reps` pairs.
+ * (Wave 4, second half) one ribbon's cost is under the timer's noise (+-0.02 ms at 59d3c24 and 6aff6f8), so a plume is drawn
+ * `copies` times in its one draw, every copy blended over the last, and its cost is that time over `copies`; `inLens` says
+ * whether the plume's bounds are in the frame at all (a 0 for one that is not says nothing).
  * With nothing else drawn no steam fragment is rejected by depth, so it is an upper bound on the plume's cost in the frame
  * (the paired toggle of the whole frame, attrib.mjs, read +-1 ms of noise at 3 pairs on this machine: 7b06488). Restores
  * everything.
  */
-async function steamCost(C, st, { N = 96, reps = 5 } = {}) {
+async function steamCost(C, st, { N = 32, reps = 5, copies = 32 } = {}) {
   const E = C.engine, R = E.renderer, gl = R.getContext();
   const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   if (!ext || !E.sceneTarget) return { error: 'no timer query or no scene target' };
   const { STEAM } = await import('/src/world/sites/malpais-layout.js');
   const inSteam = new Set(); st.group.traverse((o) => inSteam.add(o));
+  const T = await import('three');
+  const fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(C.camera.projectionMatrix, C.camera.matrixWorldInverse));
+  for (const s of STEAM) st.solo(s.id, copies);
+  st.group.traverse((o) => inSteam.add(o));
   const hidden = [];
   C.scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible && !inSteam.has(o)) { o.visible = false; hidden.push(o); } });
   const was = st.group.children.map((m) => m.visible), gwas = st.group.visible;
   const show = (id) => {
     st.group.visible = true;
-    const solo = id && id !== 'all' ? st.solo(id) : null;
+    const solo = id && id !== 'all' ? st.solo(id, copies) : null;
     for (const m of st.group.children) m.visible = id === 'all' ? !m.name.startsWith('malpais-steam-solo-') : m === solo;
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -108,13 +115,13 @@ async function steamCost(C, st, { N = 96, reps = 5 } = {}) {
     return ns == null ? null : ns / 1e6 / N;
   };
   const med = (a) => { const b = a.filter((v) => v != null).sort((x, y) => x - y); return b.length ? b[(b.length - 1) >> 1] : null; };
-  const out = { method: `GPU time of ${N} back-to-back draws of the scene into the scene target, only the steam drawn: a plume alone minus no steam, median of ${reps} alternated pairs (an upper bound: nothing occludes a plume)`, rows: [] };
+  const out = { method: `GPU time of ${N} back-to-back draws of the scene into the scene target, only the steam drawn: a plume ${copies} times over minus no steam, over ${copies} ('all': the page's own two draws, once), median of ${reps} alternated pairs (an upper bound: nothing occludes a plume)`, rows: [] };
   try {
     for (const id of ['all', ...STEAM.map((s) => s.id)]) {
       const d = [];
       for (let r = 0; r < reps; r++) { const a = await time(id); const b = await time(null); d.push(a != null && b != null ? a - b : null); }
-      const none = await time(null);
-      out.rows.push({ id, ms: med(d) == null ? null : +med(d).toFixed(3), pairs: d.map((v) => (v == null ? null : +v.toFixed(3))), noneMs: none == null ? null : +none.toFixed(3) });
+      const none = await time(null), k = id === 'all' ? 1 : copies, solo = id === 'all' ? null : st.solo(id, copies);
+      out.rows.push({ id, inLens: solo ? fr.intersectsObject(solo) : null, ms: med(d) == null ? null : +(med(d) / k).toFixed(4), pairs: d.map((v) => (v == null ? null : +(v / k).toFixed(4))), noneMs: none == null ? null : +none.toFixed(3) });
     }
   } finally {
     for (const o of hidden) o.visible = true;
