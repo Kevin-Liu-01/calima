@@ -117,6 +117,15 @@ export const FRAMES = Object.freeze([
     ref: { written: "lane frame (area A, wave 4): her skin, wrap and kit keep their own colour and contrast at the Yards, as they do in the Pans; no white over her that the ground beside her does not have" },
   },
   {
+    /* M3 wave 5 (the review at 23f4dba: "a flat, pale-blue dome covers each wellhead in every quench shot; it looks solid,
+     * not like mist"): F57-lit's lens with a Brine Pot's mist landed on wh-4, 1.5 s into its 8 s (the page's own mist mesh,
+     * src/combat/pots.js PotView.field). A lane frame, never judged against a reference */
+    id: 'F57-mist', subject: 'a Brine mist on a Yards wellhead, beside Brea', in: 'M3', hour: 12.9, weather: 'trade',
+    at: { en: [212, -31] }, bearing: 20, camera: { mode: 'orbit', yawRel: 150, dist: 5.5, height: 1.9, target: { fwd: 1.5, side: 0.8, up: 1.2 }, fov: 50 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200 }, { name: 'wh-4 under the mist', kind: 'shapes', min: 1, minPx: 30, inLens: 0.5, shapes: WELLHEADS.filter((w) => w.id === 'wh-4').map((w) => ({ id: w.id, kind: 'cylinder', x: w.x, z: w.z, r: w.r, h: w.h })) }],
+    ref: { written: 'lane frame (area A, wave 5): the mist reads as mist (thick in the middle, thin and torn at its edge and top, the wellhead seen through it), not as a solid pale dome' },
+  },
+  {
     /* M3 wave 4 (the loose boards): tower-b's foot from the caldera flight's landing field, where the review saw them */
     id: 'F57-rubble', subject: "tower-b's fallen rubble from the landing field", in: 'M3', hour: 18.25, weather: 'trade',
     at: { en: [196, 28] }, bearing: 214, camera: { mode: 'eye', eye: 1.7, pitch: -10, fov: 60 }, state: { pose: 'idle', hud: false },
@@ -147,6 +156,24 @@ const malpaisBuilt = {
     api.undo(() => M.release());
   },
 };
+/** F57-mist: the Malpais built, then a Brine mist landed on wh-4 (each hook is self-contained). */
+const mistOnWellhead = {
+  async world(f, api) {
+    const C = api.C, M = C?.terrain?.malpais;
+    if (!M?.ensure) { api.standIn('no Malpais region on the terrain (the blockout drawn at boot)'); return; }
+    const ok = await Promise.race([M.ensure(), api.sleep(20000).then(() => 'timeout')]);
+    if (ok !== true) api.standIn(`the Malpais was not built (${ok === 'timeout' ? '20 s' : M.state})`);
+    api.undo(() => M.release());
+    const { PotView, PotField } = await import('/src/combat/pots.js');
+    const x = 215.2, z = 26.68;
+    const V = new PotView({ scene: C.scene });
+    const F = new PotField('brine', { x, y: C.terrain.getHeight(x, z), z });
+    F.age = 1.5; F.left = 6.5;
+    V.field(F); V.stepField(F);
+    try { C.engine.compileAsDrawn?.(F.mesh, C.camera, C.scene); await C.engine._awaitProgramsReady?.(10000); } catch (e) { api.standIn(`mist program warm: ${e.message}`); }
+    api.undo(() => { V.dropField(F); V.dispose(); });
+  },
+};
 /** F54's posts: the page's own when the road is built; else the same builder, named as a stand-in. */
 const organPosts = {
   async world(f, api) {
@@ -162,7 +189,7 @@ const organPosts = {
     api.undo(() => { L.dispose(); if (C.world) C.world.linePosts = before; });
   },
 };
-export const STAGINGS = Object.freeze({ F56: malpaisBuilt, 'F56-night': malpaisBuilt, F57: malpaisBuilt, F58: malpaisBuilt, 'F57-lit': malpaisBuilt, 'F57-rubble': malpaisBuilt, F54: organPosts });
+export const STAGINGS = Object.freeze({ F56: malpaisBuilt, 'F56-night': malpaisBuilt, F57: malpaisBuilt, F58: malpaisBuilt, 'F57-lit': malpaisBuilt, 'F57-rubble': malpaisBuilt, 'F57-mist': mistOnWellhead, F54: organPosts });
 
 /**
  * The accepted frames the Malpais can be seen in, by their computed masks (tools/world/skyline-masks.mjs --region m3,
