@@ -193,6 +193,48 @@ const PRE = `
     finally { m.material = mat0; m.renderOrder = ro0; for (const [o, v] of vis0) o.visible = v; magenta.dispose(); rt.dispose(); }
     return out;
   };
+  /**
+   * Isolation draws (wave 10, after the render-pick at 1124ce1 found the held bundle drawn by three at the right place
+   * on screen yet changing no pixel): each case toggles one mesh in a 384 x 216 target through the scene's own render
+   * and counts the pixels it changes. D: a belt pot (the control: it is seen in the frames). A: the held mesh with the
+   * belt pot's geometry and material. B: the held mesh at the belt pot's place. C: a new mesh of the belt pot's geometry
+   * and material at the held mesh's place, under her model. G: the held mesh with its own geometry and the belt pot's
+   * material. M: the held mesh's own material on the belt pot.
+   */
+  const iso = (m) => {
+    const E = C.engine, R = C.renderer || E?.renderer, cam = C.camera || E?.camera;
+    const belt = m?.parent?.getObjectByName?.('belt-pot-0');
+    if (!m || !belt) return { none: !m, noBelt: !belt };
+    const RT = E.sceneTarget.constructor, w = 384, h = 216, rt = new RT(w, h), A = new Uint8Array(w * h * 4), B = new Uint8Array(w * h * 4);
+    const shoot = (buf) => { const t0 = R.getRenderTarget(); R.setRenderTarget(rt); R.clear(); R.render(C.scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, buf); R.setRenderTarget(t0); };
+    const diff = () => { let d = 0; for (let i = 0; i < w * h; i++) if (Math.abs(A[i * 4] - B[i * 4]) + Math.abs(A[i * 4 + 1] - B[i * 4 + 1]) + Math.abs(A[i * 4 + 2] - B[i * 4 + 2]) > 12) d++; return d; };
+    const toggled = (o) => { o.visible = true; shoot(A); o.visible = false; shoot(B); return diff(); };
+    const keep = { mg: m.geometry, mm: m.material, mp: m.position.clone(), mq: m.quaternion.clone(), ms: m.scale.clone(), mv: m.visible, bv: belt.visible, bm: belt.material };
+    const out = { beltMat: belt.material.type, beltFade: belt.material.userData?.fadeU?.value ?? null, heldMat: m.material.type, sameSrc: null };
+    try {
+      m.visible = false;
+      out.D_belt = toggled(belt); belt.visible = keep.bv;
+      out.H_held = toggled(m);
+      m.geometry = belt.geometry; m.material = belt.material; out.A_heldWithBeltGeoMat = toggled(m);
+      m.geometry = keep.mg; out.G_heldOwnGeoBeltMat = toggled(m); m.material = keep.mm;
+      m.position.copy(belt.position); m.quaternion.copy(belt.quaternion); m.scale.copy(belt.scale); out.B_heldAtBeltPlace = toggled(m);
+      m.position.copy(keep.mp); m.quaternion.copy(keep.mq); m.scale.copy(keep.ms);
+      const k = new m.constructor(belt.geometry, belt.material); k.position.copy(m.position); k.quaternion.copy(m.quaternion); k.scale.set(1, 1, 1);
+      m.parent.add(k); out.C_newMeshAtHeld = toggled(k); k.removeFromParent();
+      belt.material = keep.mm; out.M_beltWithHeldMat = toggled(belt); belt.material = keep.bm;
+      m.visible = false;
+      // the materials side by side: what three compiled for each
+      const P = R.properties, pm = P.get(keep.mm), pb = P.get(keep.bm);
+      out.progHeld = pm?.currentProgram?.name ?? pm?.currentProgram?.cacheKey?.slice?.(0, 60) ?? null;
+      out.progBelt = pb?.currentProgram?.name ?? pb?.currentProgram?.cacheKey?.slice?.(0, 60) ?? null;
+      out.heldMatKeys = ['transparent', 'opacity', 'alphaTest', 'depthTest', 'depthWrite', 'colorWrite', 'vertexColors', 'visible', 'side', 'blending'].map((q) => q + '=' + keep.mm[q]).join(' ');
+      out.beltMatKeys = ['transparent', 'opacity', 'alphaTest', 'depthTest', 'depthWrite', 'colorWrite', 'vertexColors', 'visible', 'side', 'blending'].map((q) => q + '=' + keep.bm[q]).join(' ');
+      out.heldGeoAttrs = Object.keys(keep.mg.attributes).join(',');
+      out.beltGeoAttrs = Object.keys(belt.geometry.attributes).join(',');
+    } catch (e) { out.err = String(e?.message || e).slice(0, 160); }
+    finally { m.geometry = keep.mg; m.material = keep.mm; m.position.copy(keep.mp); m.quaternion.copy(keep.mq); m.scale.copy(keep.ms); m.visible = keep.mv; belt.visible = keep.bv; belt.material = keep.bm; rt.dispose(); }
+    return out;
+  };
   const sel = (id) => { const b = C.combat.pots?.belt; if (b) b.selected = id; };
 `;
 const AF = Object.getPrototypeOf(async function () {}).constructor;
@@ -210,7 +252,7 @@ const netHeld = (atExpr) => hook(`
   if (!I || I.w < 0.5) api.standIn('the net layer is not driving her arm: ' + JSON.stringify(I));
   api.standIn('render-pick, the held bundle: ' + JSON.stringify(await pick(N.view?.held)));
   // (the same with the time scale at 0, as the freeze holds it: the animator no longer steps, the engine's cull still runs)
-  if (f.id === 'F62-spin') { C.engine.requestTimeScale('studio', 0); await api.sleep(300); api.standIn('render-pick at time scale 0: ' + JSON.stringify(await pick(N.view?.held))); C.engine.requestTimeScale('studio', null); }
+  if (f.id === 'F62-spin') api.standIn('isolation, the held bundle: ' + JSON.stringify(iso(N.view?.held)));
 `);
 
 export const stagings = {
@@ -243,6 +285,7 @@ export const stagings = {
       await waitFor(() => (K.casting?.t ?? 0) >= P.POT_CAST.releaseAt - 0.005, 3000);
       await api.sleep(400);
       api.standIn('render-pick, the held pot: ' + JSON.stringify(await pick(K.view?.held)));
+      api.standIn('isolation, the held pot: ' + JSON.stringify(iso(K.view?.held)));
     `),
   },
   'F41-dustcloud': {
