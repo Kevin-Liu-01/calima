@@ -52,7 +52,9 @@ export const frames = [
   {
     id: 'F59', subjects: SUBJECTS, subject: 'the Kiln Yards fight: a plugged Kiln staggered by Brine on its door, a Spindle between, Brea mid-cast', in: 'M3',
     hour: 16.0, weather: 'trade', at: { en: [+HER.e.toFixed(2), +HER.n.toFixed(2)] }, bearing: 85,
-    camera: { mode: 'orbit', yawRel: 195, dist: 4.2, height: 1.7, target: { fwd: 8, side: -0.6, up: 2.2 }, fov: 55 },
+    // behind her left shoulder (the pot is cast with her left hand), looking up the bench past her at the Spindle and
+    // the Kiln's west face (its door); at yawRel 195 she stood in front of the door (diagnosis film at facc28a)
+    camera: { mode: 'orbit', yawRel: 222, dist: 5.2, height: 1.8, target: { fwd: 8.5, side: 1.6, up: 2.2 }, fov: 55 },
     state: { pose: 'idle', hud: false },
     ref: { written: 'a Kiln plugged in with its hose on a wellhead, the firebox door sprung open, Brine mist on it; one Spindle with its ring up between her and the Kiln; Brea mid-cast; steam' },
     note: `M3 exit fix: the Kiln at wh-4's stand (${KILN.x}, ${KILN.z}), its door at (${KILN.door.x}, ${KILN.door.z}); the Spindle 5 m ahead of her; frozen ${STAGGER_INTO} s into the ${KILN_RULES.staggerS} s stagger.`,
@@ -91,7 +93,8 @@ export const stagings = {
       // the Kiln on its brain at the head's stand, plugged
       const B = new RL.KilnBrain({ x: W.x, z: W.z + 3, id: 'f59-kiln' });
       const s = B._standFor(W);
-      B.x = s.x; B.z = s.z; B.heading = s.heading; B.y = hy(s.x, s.z);
+      // (the brain's y stays 0: the body adds its ground to the coupling's height; set to the ground, the hose ran into the sky)
+      B.x = s.x; B.z = s.z; B.heading = s.heading;
       B.state = 'plugged'; B.well = { id: 'wh-4' }; B._mine = true; B.plugT = 30;
       const k = LK.spawnLive(C, KK.KILN_KIND.id, B.x, B.z, B.heading, { brain: B });
       if (!k) { api.standIn('no Kiln stood up'); return; }

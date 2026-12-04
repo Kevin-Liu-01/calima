@@ -153,17 +153,24 @@ function M1_AND_LANE() {
     F26: [dom('the Sighting card', '.calf-card', 60), kind('gauge', 60)],
     F27: hub('map'), F28: hub('Making'), F29: hub('character'),
     F30: [hero(200)],
-    F31: [hero(80), kind('plumb', 40)],
+    // (M3 exit fix) F31's target puts her IN the cover: "crouched in pale carrizo ... her violet visible through no more
+    // than a third of the stems; the canes taller than her", the Plumb beyond them. Read on drawn pixels at facc28a she is
+    // 25 % seen and the Plumb 30 %: the frame's own target, not a hidden subject. Each must be at least a fifth seen
+    F31: [hero(80, { visible: 0.2 }), kind('plumb', 40, 1, { visible: 0.2 })],
     F32: [place('ninewalls', 60, 6, 10)],
     // lane stagings (tools/frames/stagings/*.mjs)
-    'F45-trade': [hero(100), towers(20)],
+    // (M3 exit fix) seen from the Holds' edge the stubs stand OVER the Malpais' rim (the target: "the Kiln Yards far off"),
+    // which hides their feet: 43 % and 52 % of each clear of the ground at the exit. At least 40 % of each, as F45 reads them
+    'F45-trade': [hero(100), { ...towers(20), visible: 0.4 }],
     // (M3 exit fix) the far form the staging shows (ctx.transitFar: one mesh, not a machine; instruments.mjs farTransit).
     // As 'machines' it found no member: "none of it is drawn" (refused at the exit). 86 m off on its shelf: 30 px
     'F45-transit': [{ name: 'the Transit\'s far form', kind: 'path', path: 'transitFar.root', minPx: 30 }],
     'F23-tiller': [hero(200), kind('tiller', 120)], 'F23-sickle': [hero(200), kind('sickle', 80)], 'F23-screed': [hero(150), kind('screed', 150)],
     F38: [hero(150), kind('tiller', 40, 3), kind('plumb', 30)],
     F39: [kind('screed', 100), kind('sickle', 40, 3), hero(100)],
-    'F39-people': [kind('screed', 20), people(5, 8)],
+    // (M3 exit fix) IN11's cost frame: its target is "5 people, all in the lens" with the fight, not each clear: at 15-20 px
+    // tall the people are 100-200 px each, and half of the cochineal picker is behind a roof edge. In the lens, 40 % seen
+    'F39-people': [kind('screed', 20, 1, { visible: 0.4 }), people(5, 8, { visible: 0.4 })],
     'F42-stowed': [whole(450)], 'F40-stowed': [whole(450)], 'F42-ready': [whole(450)], 'F42-readyfront': [whole(450)],
     F40: [whole(450)], 'F40-front': [whole(450)], F41: [whole(450)], 'F42-light': [whole(450)],
     // (M3 exit fix) the fan the staging stands beside her (kit.mjs: a HeldWindwall of its own, named for the check), not

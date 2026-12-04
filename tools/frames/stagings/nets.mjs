@@ -87,7 +87,9 @@ export const frames = [
     note: 'M3 area D: the Dust Pot cast at a calmed Plumb 6 m ahead.',
   },
   {
-    id: 'F63', subjects: [{ name: 'the Spindle', kind: 'machines', machine: 'spindle', min: 1, minPx: 120 }, { name: 'the dust on it', kind: 'object', object: 'pot-field-dust-puff', minPx: 60 }], subject: 'a Spindle stopped by a Dust-Puff arrow, 1 s into the stop', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
+    // (M3 exit fix) the dust WRAPS the Spindle (its hull stands in it): read on drawn pixels, 59 % of the cloud is seen at
+    // facc28a, the rest behind the hull. 40 %, as F41-dustcloud's and F62-foul's wrapped subjects are read
+    id: 'F63', subjects: [{ name: 'the Spindle', kind: 'machines', machine: 'spindle', min: 1, minPx: 120 }, { name: 'the dust on it', kind: 'object', object: 'pot-field-dust-puff', minPx: 60, visible: 0.4 }], subject: 'a Spindle stopped by a Dust-Puff arrow, 1 s into the stop', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
     camera: { mode: 'orbit', yawRel: 35, dist: 8, height: 1.8, target: { fwd: 5.0, side: 0, up: 1.2 }, fov: 45 },
     state: { pose: 'idle', hud: false },
     ref: { written: 'the ring still, the hub bearing lit dull warm, the dust #C98B4E; its lamp blind' },
