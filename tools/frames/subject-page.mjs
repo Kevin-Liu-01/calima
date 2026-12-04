@@ -12,6 +12,9 @@
  * terrain's height, marched) or by the first drawn mesh in front of the sample (three's Raycaster over every visible,
  * opaque mesh outside the terrain's own chunks, the sky and anything round the lens), less the member's own tolerance.
  * Nothing here changes the frame: it reads the frozen world and the lens.
+ * (M3 exit fix) Each mesh member is also read off the DRAWN frame (`pixelRig`): it must have drawn pixels, and the share
+ * of it seen is read on the pixels, not the rays (subject-math.mjs `withPixels`). At the exit F63's Spindle was in the
+ * scene, visible, with nothing of it drawn, and the ray test passed it.
  */
 import * as THREE from 'three';
 import * as M from './subject-math.mjs';
@@ -25,6 +28,9 @@ function lensOf(cam, W, H) {
   const tanY = Math.tan((cam.fov * Math.PI) / 360);
   return { pos: [e[12], e[13], e[14]], fwd, right, up, tanY, tanX: tanY * cam.aspect, W, H };
 }
+
+/** The kinds whose members are meshes in the scene, read off the drawn frame too (a bone's sphere or a shape is not drawn). */
+const PIXEL_KINDS = new Set(['hero', 'object', 'path', 'machines', 'people']);
 
 const pathGet = (root, p) => p.split('.').reduce((o, k) => (o == null ? o : o[k]), root);
 const isDrawn = (o) => o.visible !== false && (o.isMesh || o.isSkinnedMesh || o.isInstancedMesh);
@@ -102,12 +108,70 @@ function membersOf(C, s, L, ground) {
   return [];
 }
 
-export async function checkSubjects(frameId, subjects, { W = innerWidth, H = innerHeight, budgetMs = 25000 } = {}) {
+/**
+ * THE DRAWN PIXELS (M3 exit fix; the law and the bars are subject-math.mjs `diffMask` / `withPixels`). The frozen frame
+ * is drawn as the game draws it (engine.render with no time step: the cull pass and the clocks stand still), read back,
+ * drawn again with the member's roots hidden, and drawn with every other mesh hidden (the member alone) and with nothing
+ * (empty). Each pair is diffed against a second draw of the first (the noise floor). The shadow map is held across the
+ * draws (its shadow stays as it was, so it is not counted as the member). Everything hidden is shown again, and the
+ * game's own next frame redraws the frame as it was. Returns { drawn, alone, rows, box } in CSS px, or null when the
+ * page cannot draw on demand.
+ */
+function pixelRig(C) {
+  const E = C.engine, r = E?.renderer;
+  if (!r || typeof E.render !== 'function' || E.contextLost) return null;
+  const gl = r.getContext(), cv = r.domElement, w = cv.width, h = cv.height, dpr = w / Math.max(1, innerWidth);
+  const sm = r.shadowMap;
+  const draw = () => {
+    E.render(0);
+    r.setRenderTarget(null);
+    const buf = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    return buf;
+  };
+  const hold = () => {
+    const was = { auto: sm.autoUpdate, need: sm.needsUpdate, held: E._hold };
+    sm.autoUpdate = false;
+    Object.defineProperty(sm, 'needsUpdate', { configurable: true, get: () => false, set: () => {} });
+    E._hold = false;
+    return () => { delete sm.needsUpdate; sm.needsUpdate = was.need; sm.autoUpdate = was.auto; E._hold = was.held; };
+  };
+  /** Every drawable not under `roots` (and not an ancestor of one) hidden; returns the restore. */
+  const isolate = (roots) => {
+    const keep = new Set();
+    for (const rt of roots) { rt.traverse((o) => keep.add(o)); for (let q = rt.parent; q; q = q.parent) keep.add(q); }
+    const hid = [];
+    C.scene.traverse((o) => { if (keep.has(o) || !o.visible) return; if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { o.visible = false; hid.push(o); } });
+    return () => { for (const o of hid) o.visible = true; };
+  };
+  const hide = (roots) => { const was = roots.map((o) => o.visible); roots.forEach((o) => { o.visible = false; }); return () => roots.forEach((o, i) => { o.visible = was[i]; }); };
+  return {
+    w, h, dpr,
+    measure(roots) {
+      const unhold = hold();
+      try {
+        const base = draw(), base2 = draw();
+        let un = hide(roots);
+        const without = draw(); un();
+        const real = M.diffMask(base, without, w, h, { floor: base2, dpr });
+        un = isolate(roots);
+        const alone = draw(), alone2 = draw();
+        const un2 = hide(roots);
+        const empty = draw(); un2(); un();
+        const sil = M.diffMask(alone, empty, w, h, { floor: alone2, dpr });
+        return { drawn: real.px, alone: sil.px, rows: real.rows, box: real.box, aloneBox: sil.box };
+      } finally { unhold(); }
+    },
+  };
+}
+
+export async function checkSubjects(frameId, subjects, { W = innerWidth, H = innerHeight, budgetMs = 25000, pixels = true } = {}) {
   const t0 = performance.now();
   const C = window.__CTX__, cam = C.camera;
   const L = lensOf(cam, W, H);
   const ground = (x, z) => (C.terrain?.getHeight ? C.terrain.getHeight(x, z) : 0);
   const occ = occluderList(C, L.pos);
+  const rig = pixels ? pixelRig(C) : null;
   const rc = new THREE.Raycaster();
   const O = new V(...L.pos), Dir = new V();
   const ownOf = (roots) => (o) => { for (let q = o; q; q = q.parent) if (roots.includes(q)) return true; return false; };
@@ -147,10 +211,15 @@ export async function checkSubjects(frameId, subjects, { W = innerWidth, H = inn
       const mine = ownOf(m.roots);
       const occluded = m.pts.map((p, i) => (M.inSafe(L, scr[i]) ? blocked(p, m.tol, mine) : null));
       const spec = m.sun ? { ...s, inLens: 1, visible: 1 } : s;
-      return { name: m.name, ...M.judgeMember(L, spec, scr, occluded) };
+      const j = { name: m.name, ...M.judgeMember(L, spec, scr, occluded) };
+      // (M3 exit fix) a mesh member is also read off the drawn frame: drawn at all, and the share of it seen
+      if (rig && PIXEL_KINDS.has(s.kind) && m.roots.length) {
+        try { return M.withPixels(j, spec, rig.measure(m.roots)); } catch (e) { return { ...j, pixelError: String(e?.message || e).slice(0, 160) }; }
+      }
+      return j;
     });
     out.push(M.judgeSubject(s, members));
   }
   const refusal = M.refusal(frameId, out);
-  return { id: frameId, pass: !refusal, refusal, subjects: out, occluders: occ.length, lens: { pos: L.pos.map((v) => +v.toFixed(2)), fov: cam.fov }, ms: Math.round(performance.now() - t0) };
+  return { id: frameId, pass: !refusal, refusal, subjects: out, occluders: occ.length, pixels: rig ? { w: rig.w, h: rig.h, dpr: +rig.dpr.toFixed(3) } : null, lens: { pos: L.pos.map((v) => +v.toFixed(2)), fov: cam.fov }, ms: Math.round(performance.now() - t0) };
 }

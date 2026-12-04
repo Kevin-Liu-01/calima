@@ -165,3 +165,58 @@ export function refusal(frameId, subjects) {
   const bad = subjects.filter((s) => !s.pass);
   return bad.length ? `not staged: ${frameId}: ${bad.map((s) => `subject '${s.name}' ${s.why.join('; ')}`).join(' | ')}` : null;
 }
+
+/**
+ * THE DRAWN PIXELS (M3 exit fix, rule 17). The ray test above reads where a member IS: at the M3 exit F63's Spindle
+ * stood in the scene graph, visible, with no pixel of it drawn (a long session), and passed. So each mesh member is also
+ * read off the frame itself (subject-page.mjs `drawnPixels`): the frozen frame drawn as the game draws it, then again
+ * with the member hidden (the pixels that change are what it adds to the frame: its `drawn` pixels), then the member
+ * drawn alone (its `alone` pixels: its whole silhouette, nothing in front of it). The shadow map is held across the
+ * renders, so its shadow is not counted. A pixel counts when its largest channel moves more than `PIXEL_DIFF` of 255.
+ *
+ *   drawn   pixels it changes in the real frame (CSS px)      seen   drawn / alone (the share of it not covered)
+ *   rows    the height (CSS px) of the rows where it drew     box    the drawn pixels' box
+ *
+ * The bars: a member with fewer than `MIN_DRAWN_PX` drawn pixels is "not drawn"; its `visible` bar is read on `seen`
+ * (the pixels), not on the rays (kept as `visibleRays`: a ray hits an alpha-tested blade or cane as if it were solid).
+ */
+export const PIXEL_DIFF = 8;
+export const MIN_DRAWN_PX = 16;
+
+/** Count the changed pixels of two RGBA buffers (w x h, bottom-up as readPixels gives them); `floor` (optional) masks noise. */
+export function diffMask(a, b, w, h, { floor = null, thr = PIXEL_DIFF, dpr = 1 } = {}) {
+  let n = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
+  const rowN = new Uint32Array(h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+      if (d <= thr) continue;
+      if (floor) { const f = Math.max(Math.abs(a[i] - floor[i]), Math.abs(a[i + 1] - floor[i + 1]), Math.abs(a[i + 2] - floor[i + 2])); if (f > thr) continue; }
+      n++; rowN[y]++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+    }
+  }
+  // rows: the span of rows with at least 2 changed pixels (a stray pixel is not a row of it)
+  for (let y = 0; y < h; y++) if (rowN[y] >= 2) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const k = dpr * dpr;
+  return { px: Math.round(n / k), rows: y1 >= y0 ? Math.round((y1 - y0 + 1) / dpr) : 0,
+    // CSS px, top-down
+    box: x1 >= 0 && y1 >= y0 ? [Math.round(x0 / dpr), Math.round((h - 1 - y1) / dpr), Math.round(x1 / dpr), Math.round((h - 1 - y0) / dpr)] : null };
+}
+
+/**
+ * A member's verdict with its pixels: `m` is judgeMember's record, `pix` { drawn, alone, rows, box } or null (not read:
+ * the ray verdict stands). Returns a new record: `visibleRays` keeps the ray share, `visible` becomes the pixels' `seen`.
+ */
+export function withPixels(m, spec, pix) {
+  if (!pix) return m;
+  const b = { ...DEFAULTS, ...spec };
+  const seen = pix.alone > 0 ? Math.min(1, pix.drawn / pix.alone) : 0;
+  const out = { ...m, visibleRays: m.visible, visible: +seen.toFixed(3), drawn: pix.drawn, alone: pix.alone, rows: pix.rows, drawnBox: pix.box };
+  const why = m.why.filter((w) => !/unoccluded/.test(w));
+  if (pix.drawn < MIN_DRAWN_PX) why.push(`not drawn: ${pix.drawn} px of it on the frame (${pix.alone} px when drawn alone)`);
+  else if (m.inLens >= b.inLens && seen < b.visible) why.push(`${(seen * 100).toFixed(0)} % of its pixels seen < ${(b.visible * 100).toFixed(0)} % (${pix.drawn} of ${pix.alone} px)`);
+  out.why = why; out.pass = !why.length;
+  return out;
+}

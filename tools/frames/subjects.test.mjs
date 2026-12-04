@@ -91,3 +91,38 @@ test('the Node pre-check on the fixed Malpais lenses (the recipe\'s ground, terr
     assert.ok(Array.isArray(r.subjects));
   }
 });
+
+test('(M3 exit fix) the drawn pixels: a member with no pixel on the frame is "not drawn", however it stands in the scene', () => {
+  const w = 20, h = 10, buf = () => new Uint8Array(w * h * 4);
+  const base = buf(), without = buf();
+  // a 4 x 6 block of it in the frame (rows 2-7, columns 5-8; bottom-up as readPixels gives them)
+  for (let y = 2; y < 8; y++) for (let x = 5; x < 9; x++) { const i = (y * w + x) * 4; base[i] = 200; base[i + 1] = 90; }
+  const d = M.diffMask(base, without, w, h);
+  assert.deepEqual([d.px, d.rows], [24, 6]);
+  assert.deepEqual(d.box, [5, 2, 8, 7]);
+  // a noisy pixel (it moves between two draws of the same frame) is not counted
+  const base2 = base.slice(); base2[(2 * w + 5) * 4] = 0;
+  assert.equal(M.diffMask(base, without, w, h, { floor: base2 }).px, 23);
+  // at a device pixel ratio of 2 the counts are CSS px
+  assert.equal(M.diffMask(base, without, w, h, { dpr: 2 }).px, 6);
+  // the ray verdict passed it (F63 in the exit's long session: visible in the graph, nothing drawn)
+  const rays = { px: 605, share: 0.18, box: [515, 139, 946, 743], inLens: 1, visible: 1, samples: 40, pass: true, why: [] };
+  const none = M.withPixels(rays, { minPx: 120 }, { drawn: 0, alone: 0, rows: 0, box: null });
+  assert.ok(!none.pass && /not drawn: 0 px/.test(none.why[0]), none.why.join());
+  // half of it behind blades: the rays said hidden (a blade card is solid to a ray), the pixels say 55 % seen
+  const half = M.withPixels({ ...rays, visible: 0.1, pass: false, why: ['10 % of it unoccluded < 70 %'] }, { visible: 0.5 }, { drawn: 550, alone: 1000, rows: 80, box: [0, 0, 10, 80] });
+  assert.ok(half.pass, half.why.join());
+  assert.equal(half.visibleRays, 0.1);
+  assert.equal(half.visible, 0.55);
+  const low = M.withPixels(rays, {}, { drawn: 300, alone: 1000, rows: 80, box: [0, 0, 10, 80] });
+  assert.ok(!low.pass && /30 % of its pixels seen < 70 %/.test(low.why[0]), low.why.join());
+});
+
+test('(M3 exit fix) the page reads every mesh member off the drawn frame before the shutter', () => {
+  const src = readFileSync(new URL('./subject-page.mjs', import.meta.url), 'utf8');
+  assert.match(src, /M\.withPixels\(j, spec, rig\.measure\(m\.roots\)\)/);
+  assert.match(src, /PIXEL_KINDS = new Set\(\['hero', 'object', 'path', 'machines', 'people'\]\)/);
+  // the shadow map is held across the draws, and everything hidden is shown again
+  assert.match(src, /sm\.autoUpdate = false/);
+  assert.match(src, /finally \{ unhold\(\); \}/);
+});
