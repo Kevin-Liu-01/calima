@@ -1441,8 +1441,9 @@ if (IS_MAIN) try {
       await p2.close();
     } catch (x) { b.probe.blankTabError = String(x).slice(0, 120); }
     try {
+      // at 301b51a the shot never came and held the run for the whole protocol timeout (240 s): 10 s is enough to know
       const r0 = (await titleState()).raf;
-      await page.screenshot({ type: 'png' });
+      b.probe.shot = await Promise.race([page.screenshot({ type: 'png' }).then(() => 'taken'), sleep(10000).then(() => 'no frame in 10 s')]).catch((x) => String(x).slice(0, 80));
       await sleep(3000);
       b.probe.rafAfterShot3s = (await titleState()).raf - r0;
     } catch (x) { b.probe.shotError = String(x).slice(0, 120); }
