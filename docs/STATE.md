@@ -3568,3 +3568,82 @@ three kit rows are unsteady, not broken by this fix.
   flap clause's reach margin at the head is 0.001 m in one run.
 - **Slice kit rows** `lance-pry`, `hit-feel` and `hit-feel-lance` each failed once and passed once (at main and head).
 - **W3 on moving and crouched lance draws** still fails (0.093-0.217 m against 0.08), better than main.
+
+# Draft docs text: the first hour at main and at the head (Dec 4 2026)
+
+Public-safe text for docs/STATE.md (a new section after "The cloth flap round 4 and the lance rows: verify run") and
+docs/BACKLOG.md. No personal names. Every number names its commit. All runs used clean detached worktrees
+(`tools/perf/clean-measure.sh`, 0 tracked files changed), port 5270, and one Chrome at a time through the shared queue.
+
+## For docs/STATE.md
+
+## The first hour at main and at the head (Dec 4 2026)
+
+The cloth and lance verify found one first-hour death in three runs at 8a41c04. This check asks whether that death is
+new. It ran the chained first hour twice at main (**8f7ecb6**) and twice at the head of `r5/int` (**2e08fee**). The head
+adds only docs to 8a41c04, so its game code is the same. The run order alternated: main, head, main, head. The check
+made no commit.
+
+Command: `first-hour.mjs --legs 1,2,3 --chain`, with the hitch preload on every leg. The runner's files are the same at
+both commits.
+
+**Verdict: the death is not new, and main may fast-forward.** Main died at `plumb-2` in the same way the head did.
+
+| run | commit | leg 1 | leg 2 | leg 3 | beats | lowest hp | C5, whole |
+|---|---|---|---|---|---|---|---|
+| main 1 | 8f7ecb6 | 14/14 | 8/8 | 6/6 | **28/28** | 45 | PASS: 1 over 33 ms (0.84 per 10 min), 0 over 50 |
+| head 1 | 2e08fee | 14/14 | 8/8 | 6/6 | **28/28** | 54 | PASS: 2 over 33 ms (1.79 per 10 min), 0 over 50 |
+| main 2 | 8f7ecb6 | 14/14 | **2/8: died at `plumb-2`** | not run | **16/28** | 1 | not graded (2 of 3 legs) |
+| head 2 | 2e08fee | 14/14 | 8/8 | 6/6 | **28/28** | 83 | PASS: 3 over 33 ms (2.42 per 10 min), 0 over 50 |
+
+C5 is the runner's own grade. The preload's `--whole` grade agrees in every graded run: main 1 had 3 over 33 ms
+(2.11 per 10 min), head 1 had 2 (1.36), and head 2 had 4 (2.42). None of the runs had a frame over 50 ms.
+
+**Totals with the earlier runs (same game code at each commit):**
+
+| | runs | 28/28 | died at `plumb-2` |
+|---|---|---|---|
+| main (6266bd6, X1, Nov 21: 3 runs; 8f7ecb6 only adds docs) + this check (2 runs) | 5 | 4 | 1 |
+| head (8a41c04, verify: 3 runs) + this check at 2e08fee (2 runs) | 5 | 4 | 1 |
+
+- **The death is the same at both commits.** First, the stand finder found no open spot to shoot the terrace
+  Plumb's vial, because every spot was too close to the Tiller herd or in its path. She waited about 60 s. Then a
+  Tiller turned on her within 16 m. The runner walked her to its "beyond the herd's leash" point, 96 m from the
+  herd's middle and 20 deg off her side. Tillers struck her on the way, with drum shoves at 4.3-4.4 m, and she died.
+  - At main 2 she fired 1 arrow. She took 90 hp from Tillers and 35 from the Plumb.
+  - At 8a41c04 run 1 she fired 0 arrows. She took 86 hp from Tillers and 15 from the Plumb.
+  - In both runs the escape point was the same (96 m, -20 deg), and she died about 2 s into the move.
+- **The long wait for a stand happens at both commits, even in runs that pass.** In the passing runs, the wait before
+  the first open stand was 91 s at main 1, 81 s at head 1 and 45 s in the earlier head chain 2. Head 2 had no wait.
+  The herd's place when she arrives decides whether she waits, and a Tiller turning on her during the wait decides
+  whether she dies. Nothing changed between main and the head touches the herd, the Plumb or the runner. The changes
+  are her body, cloth and weapons, 7 lines of `src/core/engine.js` and 4 of `src/main.js`.
+- **The long frames and the machine's load.** Other lanes' test runs shared the machine the whole time: the 1-minute
+  load average ran from 1.6 to 13.7, and free memory fell to 29 %. Every frame over 33 ms is listed below. Times for
+  leg 1 come from the preload's page clock and may be a few seconds off.
+
+  | run | frame | where | UTC | load (1 / 5 / 15 min) | the game's own work |
+  |---|---|---|---|---|---|
+  | main 1 | 33.2 ms | leg 1, mise to cross | ~15:23:01 | 5.29 / 4.93 / 3.71 | script 36.7 ms, simulation 33.9 |
+  | main 1 | 33.2 ms | leg 2, walk | ~15:40:53 | 5.40 / 4.04 / 3.49 | script 8.5 ms |
+  | main 1 | 40.9 ms | leg 3, survey | 16:06:26 | 9.13 / 5.80 / 4.89 | script 40.2 ms, simulation 35.4 |
+  | head 1 | 41.6 ms | leg 1, cross | ~16:20:57 | 4.09 / 3.76 / 4.30 | script 8.8 ms |
+  | head 1 | 34.0 ms | leg 1, cross | ~16:21:45 | 4.31 / 3.88 / 4.31 | script 33.4 ms, submit 19.0 |
+  | head 2 | 33.6 ms | leg 1, cross | ~17:32:12 | 3.20 / 3.40 / 3.38 | script 6.9 ms |
+  | head 2 | 33.7 ms | leg 1, cross | ~17:32:43 | 2.96 / 3.30 / 3.34 | script 36.7 ms, simulation 33.1 |
+  | head 2 | 37.7 ms | leg 1, cross | ~17:32:48 | 2.89 / 3.28 / 3.34 | script 11.4 ms |
+  | head 2 | 38.2 ms | leg 1, return (preload only) | ~17:33:13 | 6.03 / 4.01 / 3.60 | script 6.1 ms |
+
+  The two frames over 50 ms in the earlier verify (108 and 125 ms at 8a41c04) did not come back. Some long frames came
+  from the game's own work (simulation 33-35 ms), at both commits. Others spent under 12 ms in the game.
+- **A-late-programs** passed in every launch: 0 programs linked in play.
+
+## For docs/BACKLOG.md
+
+- **The runner's terrace topple, `plumb-2` (fails at main and at the head, 1 run in 5 each).** When a Tiller turns
+  on her during a long wait for a stand, the runner's way out to the "beyond the leash" point (96 m, -20 deg) passes
+  through the herd, and she dies on the way. This is a runner fix in `tools/gates/systems/first-hour.mjs`
+  (`driveTopple`'s threat branch): choose an escape path that stays clear of the herd, not only an end point that does.
+  It is not a game regression.
+- **C5's margin is thin.** Head 2 had 2.42 frames over 33 ms per 10 minutes, against a bar of 3. Most were at the
+  slice's cross, and some came from the game's own simulation step (33-35 ms). Watch this as more work lands.
