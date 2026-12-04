@@ -140,7 +140,13 @@ export const stagings = {
       g.name = 'f40-open-windwall';
       m.add(g);
       api.undo(() => { ww.dispose(); });
+      // (M3 exit fix) its program linked before the shot, as the other stagings that add a mesh do (F57-mist, F54): read on
+      // drawn pixels at 722f586 the fan drew 0 px, even alone
+      try { C.engine.compileAsDrawn?.(g, C.camera, C.scene); await C.engine._awaitProgramsReady?.(10000); } catch (e) { api.standIn(`fan program warm: ${e.message}`); }
       await api.sleep(300);
+      // what was stood up (a note on the frame when the fan does not draw)
+      const meshes = []; g.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      window.__f40open = { meshes: meshes.length, open: ww.open, u: ww.u?.value ?? null, scale: +g.scale.x.toFixed(3), mats: meshes.map((o) => ({ vis: o.visible, mvis: o.material?.visible, op: o.material?.opacity, tr: o.material?.transparent, layers: o.layers.mask })) };
     },
   },
   'F40-stowed': {
