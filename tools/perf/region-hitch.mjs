@@ -127,6 +127,23 @@ const recorder = () => {
   } catch (e) { R.obsError = String(e); }
   const snap = () => { const o = {}; for (const k in R.gl) o[k] = [R.gl[k].n, R.gl[k].ms]; return o; };
   let prev = snap();
+  // (M3 exit fix, d: the 33.9 ms Holds-to-Pans frame was "unattributed": no GL work in it) the game's own record of the
+  // frame (engine.lastFrame: js, sim, render submit, tail) and its five slowest systems ride on every long frame
+  R.sys = null; let sysPrev = {};
+  const instrument = () => {
+    const G = window.__GAME__; if (!G?.systems || R.sys) return;
+    R.sys = {};
+    G.systems.forEach((sy, i) => {
+      let name = sy.constructor?.name || 'anon';
+      if (name === 'Object') name = `Object#${i}(${sy.name || sy.id || Object.keys(sy).filter((k) => typeof sy[k] !== 'function').slice(0, 3).join('/')})`;
+      for (const ph of ['update', 'interpolate']) {
+        const f = sy[ph]; if (typeof f !== 'function' || f.__rh) continue;
+        const key = `${name}.${ph}`; R.sys[key] = 0;
+        const w = function (...a) { const t0 = performance.now(); try { return f.apply(this, a); } finally { R.sys[key] += performance.now() - t0; } };
+        w.__rh = true; sy[ph] = w;
+      }
+    });
+  };
   const tick = (t) => {
     const L = document.getElementById('loading'), sheet = !!L && !L.classList.contains('hidden');
     const cur = snap();
@@ -139,9 +156,15 @@ const recorder = () => {
       if (d > 33.4 && R.long.length < 60) {
         const gl = {};
         for (const k in cur) { const dn = cur[k][0] - prev[k][0], dm = cur[k][1] - prev[k][1]; if (dn) gl[k] = [dn, Math.round(dm * 10) / 10]; }
-        R.long.push({ t: Math.round(t), d: Math.round(d * 10) / 10, gl, at: R.where?.() ?? null });
+        const E = window.__CTX__?.engine, lf = E?.lastFrame;
+        const sys = R.sys ? Object.entries(R.sys).map(([k, v]) => [k, +(v - (sysPrev[k] || 0)).toFixed(1)]).filter((x) => x[1] >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 5) : null;
+        R.long.push({ t: Math.round(t), d: Math.round(d * 10) / 10, gl, at: R.where?.() ?? null,
+          lf: lf ? { ms: +lf.ms.toFixed(1), js: +lf.jsMs.toFixed(1), sim: +lf.simMs.toFixed(1), sub: +lf.renderMs.toFixed(1), tail: +lf.tailMs.toFixed(1), calls: lf.calls } : null,
+          gpu: E?.gpuTimerOn && E.lastGpuMs != null ? +Number(E.lastGpuMs).toFixed(1) : null, sys });
       }
     }
+    if (!R.sys) instrument();
+    if (R.sys) sysPrev = { ...R.sys };
     prev = cur; R.last = t; R.sheetWas = sheet;
     requestAnimationFrame(tick);
   };

@@ -91,3 +91,15 @@ test('(fix round 1) a long frame\'s cause: a program linked in it is a compile e
   assert.equal(causeOf({ t: 50000, d: 40, gl: {} }, marks).during, null);
   assert.equal(causeOf({ t: 900, d: 40, gl: { texImage2D: [1, 7] } }, []).cause, 'upload');
 });
+
+test('(M3 exit fix) a long frame with no GL work is named from the game\'s own record of it', async () => {
+  const { causeOf } = await import('./region-hitch-cause.mjs');
+  // its simulation ran past the vsync: named by its slowest system
+  const s = causeOf({ t: 900, d: 40, gl: {}, lf: { js: 24, sim: 19, sub: 4, tail: 1 }, sys: [['People.update', 14.2], ['Fauna.update', 2]] }, []);
+  assert.equal(s.cause, 'script: People.update 14.2 ms');
+  assert.equal(causeOf({ t: 900, d: 40, gl: {}, lf: { js: 18, sim: 3, sub: 14, tail: 1 } }, []).cause, 'render: submit 14 ms');
+  // its own work fitted in one vsync: the browser missed the vsync
+  assert.match(causeOf({ t: 900, d: 33.9, gl: {}, lf: { js: 6.1, sim: 2, sub: 3.6, tail: 0.5 } }, []).cause, /^missed vsync: the frame's work 6.1 ms/);
+  // no record of it: still unattributed
+  assert.equal(causeOf({ t: 900, d: 40, gl: {} }, []).cause, 'unattributed');
+});
