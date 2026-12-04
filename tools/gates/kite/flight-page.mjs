@@ -25,6 +25,7 @@
 //   4. (wave 3c) leg 4's own 'launch' and 'fly' drivers off T1 (glass-line-drive.mjs), for the open's bearing.
 //   The caldera's home (wave 3c): the ride with the face on her right for 16 s, then home to roads.js CALDERA_FIELD.
 //   node tools/gates/kite/flight-page.mjs --port 5282 [--armor pan-3] [--label kite-flight] [--only t1,fold,caldera,scar,t1drive]
+//   (wave 6: --only sweep, KF4's opening sweep, 10 run-offs from T1; not in the default list)
 import puppeteer from 'puppeteer';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -375,6 +376,58 @@ try {
     }
     F.summary = await page.evaluate(SUMMARY);
     log(`fold: hp ${F.summary.hp} bars ${JSON.stringify(F.summary.bars.worst)} bad ${F.summary.bars.bad}`);
+  }
+  // (M3 wave 6, area G1, the smallest change in area B's file) KF4's opening sweep, by input, in whatever she wears (--armor):
+  // 10 run-offs from T1's deck, the first press at 0.10-0.60 s airborne and again every 0.1 s until it opens (as LAUNCH);
+  // every press's answer (refused: why, airborne, clear; or the open's own airborne and clear); then the fold by C 0.3 s
+  // into the glide. Her health is put back to full before each run (a staging: ten falls of 3 m add up). KF4: 0 presses
+  // below 0.35 s or under 3 m clear open; every run's first press above both opens; the open (opening to gliding) 400-600 ms
+  // and the fold (folding to none) <= 400 ms, read off __KF4's state changes; the owner's bars on every frame.
+  if (ONLY.includes('sweep')) {
+    const F = (out.flights.sweep = { runs: [] });
+    const firsts = [0.10, 0.15, 0.20, 0.25, 0.30, 0.34, 0.36, 0.42, 0.50, 0.60];
+    for (let k = 0; k < firsts.length && (Date.now() - t0) / 1000 < BUDGET_S - 60; k++) {
+      await page.evaluate(() => { const p = window.__CTX__.player; p.health = p.maxHealth ?? p.health; });
+      const start = await page.evaluate(START, { x: S.T1.x, z: S.T1.z, top: 3, bearing: S.bearing, back: 1.0, side: 0.8 });
+      const n0 = await page.evaluate(() => (window.__KF4 || []).length);
+      const go = await page.evaluate(async (first) => {
+        const C = window.__CTX__, p = C.player, K = window.__KF, presses = [];
+        K.key('KeyW', true); await K.waitSim(0.3); await K.tap('Space');
+        await K.until(() => !p.grounded, 3000);
+        const air0 = K.sim();
+        await K.waitSim(first);
+        for (let i = 0; i < 16 && p.flight === 'none' && !p.grounded; i++) {
+          if (i) await K.waitSim(0.1);
+          p.kitePilot.last.refused = null;
+          await K.tap('Space'); await K.frames(2);
+          const L = p.kitePilot.last;
+          presses.push(p.flight !== 'none' ? { opened: true, airborneS: L.open?.airborneS, clearM: L.open?.clearM, wall: +(K.sim() - air0).toFixed(3) }
+            : { opened: false, why: L.refused?.why ?? null, airborneS: L.refused?.airborneS ?? null, clearM: L.refused?.clearM ?? null, wall: +(K.sim() - air0).toFixed(3) });
+        }
+        K.key('KeyW', false);
+        return { presses, flight: p.flight };
+      }, firsts[k]);
+      let shotRead = null;
+      if (go.flight !== 'none') {
+        if (k === firsts.length - 1) { await page.evaluate(AT, { state: 'opening', t: 0.27 }); shotRead = await shot('sweep-open-045-front', L.front); }
+        await page.evaluate(AT, { state: 'gliding', t: 0.3, cap: 8000 });
+        await page.evaluate(async () => { const K = window.__KF; await K.tap('KeyC'); await K.frames(2); });
+        await page.evaluate(() => window.__KF.until(() => window.__CTX__.player.grounded && window.__CTX__.player.flight === 'none', 8000));
+        await page.evaluate(() => window.__KF.waitSim(1.0));
+        if (k === firsts.length - 1) await shot('sweep-after-stowed-rear', L.rear);
+      }
+      const tr = await page.evaluate((n) => (window.__KF4 || []).slice(n), n0);
+      const dur = (a, b) => { const i = tr.findIndex((x) => x.to === a), j = tr.findIndex((x, m) => m > i && x.from === a && x.to === b); return i >= 0 && j >= 0 ? +(tr[j].t - tr[i].t).toFixed(3) : null; };
+      const sum = await page.evaluate(SUMMARY);
+      const run = { first: firsts[k], start: { standsOn: start.standsOn }, presses: go.presses, openS: dur('opening', 'gliding'), foldS: dur('folding', 'none'), states: tr, bars: { bad: sum.bars.bad, behind: sum.bars.behind, worst: sum.bars.worst, badAt: sum.bars.badAt.slice(0, 3) }, hp: sum.hp, shot: shotRead ? true : undefined };
+      F.runs.push(run);
+      log(`sweep ${k + 1}: first ${firsts[k]} s, presses ${JSON.stringify(go.presses.map((q) => (q.opened ? `OPEN ${q.airborneS}s ${q.clearM}m` : `no(${q.why}) ${q.airborneS}s ${q.clearM}m`)))} open ${run.openS} fold ${run.foldS} bars bad ${run.bars.bad}`);
+    }
+    const all = F.runs.flatMap((r) => r.presses), below = all.filter((q) => q.airborneS != null && (q.airborneS < 0.35 || q.clearM < 3));
+    const firstAbove = F.runs.map((r) => r.presses.find((q) => q.airborneS != null && q.airborneS >= 0.35 && q.clearM >= 3)).filter(Boolean);
+    F.kf4 = { runs: F.runs.length, pressesBelowEither: below.length, belowThatOpened: below.filter((q) => q.opened).length, firstPressAboveBoth: firstAbove.length, ofThoseOpened: firstAbove.filter((q) => q.opened).length,
+      openS: F.runs.map((r) => r.openS), foldS: F.runs.map((r) => r.foldS), barsBad: F.runs.reduce((a, r) => a + r.bars.bad, 0) };
+    log(`sweep KF4 ${JSON.stringify(F.kf4)}`);
   }
   if (ONLY.includes('caldera') && (Date.now() - t0) / 1000 < BUDGET_S - 150) {
     const F = (out.flights.caldera = {});
