@@ -26,7 +26,7 @@ export const RACK_SECTORS = Object.freeze([
 export const RACK = Object.freeze({ radiusVh: 34, bandVh: 11, openMs: 90, pxPerSector: 70, tickDeg: 6 });
 
 const NS = 'http://www.w3.org/2000/svg';
-const POT_WORD = { brine: 'BRINE', cinder: 'CINDER', dust: 'DUST' };
+const POT_WORD = { brine: 'BRINE', cinder: 'CINDER', dust: 'DUST', net: 'NET' };   // (M3 area D: the Cast Net shares the pots' sector)
 
 const CSS = `
 #cal-kitrack { position: fixed; right: 0; top: 50%; width: ${RACK.radiusVh}vh; height: ${RACK.radiusVh * 2}vh;
@@ -154,7 +154,7 @@ export class KitRack {
   _refresh(force = false) {
     const c = this.ctx.combat, K = c?.pots;
     const bowN = c?.ammo?.[c?.activeWeapon?.activeAmmo ?? 'hunter'] ?? -1;
-    const potKey = K?.owned ? (K.belt.count.brine | 0) + 4 * (K.belt.count.cinder | 0) + 16 * (K.belt.count.dust | 0) + 64 * (K.belt.selected === 'brine' ? 0 : K.belt.selected === 'cinder' ? 1 : 2) : -1;
+    const potKey = K?.owned ? (K.belt.count.brine | 0) + 4 * (K.belt.count.cinder | 0) + 16 * (K.belt.count.dust | 0) + 64 * (K.belt.selected === 'brine' ? 0 : K.belt.selected === 'cinder' ? 1 : K.belt.selected === 'net' ? 3 : 2) + 256 * (c?.net?.count | 0) : -1;
     if (!force && bowN === this._bowN && potKey === this._potKey) return;
     this._bowN = bowN; this._potKey = potKey;
     for (let i = 0; i < RACK_SECTORS.length; i++) {
@@ -162,7 +162,7 @@ export class KitRack {
       let s;
       if (!earned) s = 'EMPTY';
       else if (id === 'bow') s = bowN >= 0 ? String(bowN) : '';
-      else if (id === 'pots') s = `${POT_WORD[K.belt.selected] ?? ''} ${K.belt.count[K.belt.selected] ?? 0}/${K.belt.total}`;
+      else if (id === 'pots') s = K.belt.selected === 'net' ? `${POT_WORD.net} ${c?.net?.count | 0}/1` : `${POT_WORD[K.belt.selected] ?? ''} ${K.belt.count[K.belt.selected] ?? 0}/${K.belt.total}`;
       else s = '';
       if (s !== this._counts[i]) { this._counts[i] = s; this._num[i].textContent = s; }
       this._grp[i].classList.toggle('kr-empty', !earned);
