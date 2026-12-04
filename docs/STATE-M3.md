@@ -965,3 +965,114 @@ and the cloth flap on her hips still shows in both legs.
 7. hp 12 at quench-4 on the page.
 8. A-region-hitch both ways (EF1).
 9. Not measured here: IK10, IK11, the steam cost, the chained run.
+
+## Milestone 3 wave 5 check: rung 3, "The Wrong Tide", sound, animals, kept rows (Dec 4 2026)
+
+Taken at **1a19c6c**, the head of r5/m3, in a clean detached worktree (0 changed files) on port 5288. The worktree was
+removed afterwards. Every number is at 1a19c6c unless another commit is named. Nothing was pushed. Chrome took the
+machine-wide slot three times, for 13.4 minutes in all: frames 116 s, quest 242 s, slice 446 s.
+
+**Verdict: NOT CLEAN.** The quest by input and every Node number the lanes gave held up. Three claims did not:
+
+- The slice stalled again before the title.
+- Rung 3's outline against rung 1 fails one view in this film.
+- The lizard's dot grid is fainter, not gone.
+
+### Gates
+
+- **Tier 0 (Node): 8 of 8.**
+  - 583 tests pass, 0 fail. The one known to-do (an outfit built against an older body) is not counted as a failure.
+  - Build green: 4.72 MB of code. Name lint: 0 hits. 0 broken imports.
+  - Textures: 140 MB of 175. First load: 56.36 MB of 60.
+  - The boot step was not run. The game booted in the frame film and the quest run with 0 console errors.
+- **Kept rows: not re-run here.** The kept-rows lane's files agree with its claim. At 1a19c6c with 0 changed files:
+  - 45 of 45 rows pass. Then 27 pass and 8 picture rows wait for a judge.
+  - A43 passes 3 of 3 at 6f334a0 (8 of 8 frozen in 10.07 s, 0 left in the roster). It fails 3 of 3 at 7145635 and
+    0bcfe5c.
+- **The slice: NOT MEASURED.** Its 12 kit rows and the rest-refusal row passed. Then the page stood on the loading
+  sheet with one animation frame. Neither bringing the tab to the front nor a reload brought it back. 0 console errors.
+  - The machine's power log has the display on from 08:01 to 09:51 UTC and off after that.
+  - Today's two passes (08:42 and 08:48 UTC) ran with the display on.
+  - Today's two stalls (10:07, and this one at 10:51) ran with it off. The kept-rows lane wrote that the 10:07 stall
+    came with the display on; the log says it was off.
+  - The Dec 3 stalls also came with the display off.
+  - The display cannot be the whole cause. The frame film and the quest run in this check reached the title with the
+    display off.
+- **Accepted frames: no change from this wave.** F02, F03, F05 and F08 to F13 were filmed. A pixel counts as changed
+  if any colour channel moved by more than 10 of 255. Against the film at 23f4dba:
+  - F08 0.0 %, F11 0.04 %, F13 0.04 %, F09 1.1 %, F10 4.6 %, F05 6.0 %.
+  - F02 26.3 % and F03 27.3 % from moving grass and cloud. The field-note box in F03 moved 0.25 %.
+  - Against their anchors they differ much more: F08 13.7 %, F11 30.7 %, F12 34.8 %, F13 35.8 %. The scarf, the
+    wrap's tail and the hip panels changed in earlier waves, and the 23f4dba film shows the same.
+  - By eye, every one of the nine is closer to its reference than the 2026-11-14 refilm. Those anchors are
+    provisional and need a word or a re-anchor.
+
+### Area G1: rung 3 and "The Wrong Tide"
+
+- **The quest by input: PASS, 5 of 5 beats.** Game seconds against each budget:
+  - gauge-tide 48.8 of 60 (52.3 s of real time)
+  - find-b2 7.3 of 30
+  - resurvey-b2 17.1 of 60
+  - clock-returns 49.5 of 60
+  - rung-3 24.8 of 40
+- **Following the Gauge: PASS.** She followed it for 67 m of its 103 m walk. The Node test also passes: she cannot
+  find the post ahead of the Gauge.
+- **Frame spikes: PASS.** 17,132 frames, worst 42 ms, 1 over 33 ms, 0 over 50 ms. The lane's own run at 23f4dba had
+  3 frames over 50 ms (worst 133 ms) and did not report them. This run did not repeat that.
+- **Save, Mist-fighter and the Gauge fight: PASS.**
+  - Save: rung 3 kept and worn after CONTINUE.
+  - Mist-fighter: rung 2 slows to 0.7; rung 3 is not slowed.
+  - The Gauge fight: 4 jets; it is spared at its 12 % floor and calm afterwards.
+- **Stilt Stab on the page: PASS, run live with the fixed measure.** Two stabs:
+  - wind-ups 0.60 and 0.61 s
+  - she stood 2.71 and 2.98 m away
+  - each took 13 health
+  - the foot rose 0.73 m
+- **Outline at 20 m, from the frozen page (this film):**
+  - Against rung 2: PASS, 0.129 / 0.094 / 0.113 (bar 0.045).
+  - Against rung 1: **0.075 / 0.041 / 0.074**. The three-quarter view is under the 0.045 the lane applied.
+  - The lane's film of the same rung files read 0.079 / 0.049 / 0.078, so this result depends on the film.
+  - Node: 0.083 / 0.051 / 0.052. From the front, 175 of the 229 added pixels are in the lowest 0.8 m of her body.
+- **Rung 3 in Node: PASS, same as the lane's numbers.**
+  - C1: 0 tabard frames. The Starter's belly on the same frames: 53 frames, 6.07 cm. The strap: 34 frames, 4.82 cm.
+  - C2: 0.0181 m/s. C3: 1.207.
+  - Hands 0 bad steps. Face 9.5 mm. Stow 1.15 cm. Kite roll 21.4 cm.
+  - 0 steps with a hand behind or above her head.
+- **Not re-run here: KF4 on rung 3 and the weapon rows on rung 3.**
+  - The lane's KF4 file matches its claim: 0.592 and 0.589 s from open to glide, fold 0.384 s.
+  - The lane ran only A100, A103, A105 and A-stow-clearance on rung 3, the four that already passed on Dec 3.
+    A101, A102, A104 and A106 were not run with rung 3 on.
+- **F47:** her feet are in frame, and the survey bag reads at her knee.
+
+### Area H: sound and animals
+
+- **Music 8 dB under its bed: PASS.** Pans 8.11. Holds, Malpais, Cloudline, Flank and Caldera 8.10. The hour-two
+  walk reads 8.44. The test also fails anything more than 9 dB under.
+- **Music drops when a lamp is hostile: PASS.** The drop ranges from 6.29 dB (Cloudline) to 6.46 dB (Pans), and is
+  6.69 dB in the hour-two walk. The combat mix was lowered; the bar is unchanged.
+- **Loudness: PASS** (the lane's own tool). Integrated loudness: slice -18.43, hour one -19.14, hour two -19.10 LUFS.
+  Peaks: -1.72, -1.72 and -3.77 dB. 99 of 99 hour-two sounds are audible at their range.
+- **The Gauge's and the Screed's wind-ups: PASS by a second, independent measure.** That measure is octave bands over
+  four time slices plus the volume envelope.
+  - Their distance went from 2.69 at d7ca4b9 to 13.44. The middle pair distance among the 8 wind-ups is 12.01.
+  - The Gauge's nearest is now the Davit. For the Screed, the Gauge is third nearest.
+  - Nobody has listened to them.
+- **Animal rows: PASS, 28 of 28** (Node). Shadow offset 0.020 m.
+- **Animal frames:** these films match the lane's f7071e3 films to within 0.0 to 0.8 % of pixels.
+  - **Lizard: not as claimed.** An even grid of light dots still shows on its head. On the head patch the fine detail
+    reads 6.6, against 12.9 at be3362b: about half as strong.
+  - **Standing gull:** a soft patch beside the feet; no clear bird-shaped shadow.
+  - **Crabs:** brown and mottled, still long in the leg.
+  - **Goat:** the same as the lane's film.
+
+### Open
+
+1. The slice's stall before the title. Today every stall came with the display off and every pass with it on. Next,
+   run the slice with the display kept awake.
+2. Rung 3 against rung 1 in three-quarter view: 0.041 to 0.049 from film to film. Either make the difference larger,
+   or have the owner rule on whether that comparison has a bar.
+3. The lizard's dot grid.
+4. A101, A102, A104 and A106 wearing rung 3. KF4 on rung 3 again at the head.
+5. F08 to F13 are 6 to 36 % from their provisional anchors because of earlier cloth and wrap changes. They need the
+   owner's word or a re-anchor.
+6. The lane's quest run at 23f4dba had 3 frames over 50 ms; that run did not report them.
