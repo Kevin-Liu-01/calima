@@ -112,6 +112,15 @@ const PRE = `
     m.root.updateMatrixWorld?.(true);
     return m;
   };
+
+  const diag = (V) => {
+    const m = V?.held, hb = C.player.animator?.b?.handL?.bone;
+    if (!m) return { view: !!V };
+    const W = m.position.constructor, w = new W(), hw = new W();
+    m.updateWorldMatrix(true, false); m.getWorldPosition(w); hb?.getWorldPosition(hw);
+    let o = m, vis = true, chain = []; while (o) { chain.push(o.name || o.type); if (!o.visible) vis = false; o = o.parent; }
+    return { visible: m.visible, allVisible: vis, chain: chain.slice(0, 4).join('<'), heldW: w.toArray().map((x) => +x.toFixed(2)), handW: hw.toArray().map((x) => +x.toFixed(2)), scale: m.scale.toArray().map((x) => +x.toFixed(3)), mat: m.material?.type, fade: m.material?.userData?.fadeU?.value ?? null };
+  };
   const sel = (id) => { const b = C.combat.pots?.belt; if (b) b.selected = id; };
 `;
 const AF = Object.getPrototypeOf(async function () {}).constructor;
@@ -127,6 +136,7 @@ const netHeld = (atExpr) => hook(`
   await api.sleep(400);
   const I = C.player.animator?.netInfo?.(); window.__netFrame = I;
   if (!I || I.w < 0.5) api.standIn('the net layer is not driving her arm: ' + JSON.stringify(I));
+  api.standIn('diagnosis, the held bundle: ' + JSON.stringify(diag(N.view)));
 `);
 
 export const stagings = {
@@ -158,6 +168,7 @@ export const stagings = {
       if (K.casting?.id !== 'dust') api.standIn('the cast is ' + K.casting?.id + ', not dust');
       await waitFor(() => (K.casting?.t ?? 0) >= P.POT_CAST.releaseAt - 0.005, 3000);
       await api.sleep(400);
+      api.standIn('diagnosis, the held pot: ' + JSON.stringify(diag(K.view)));
     `),
   },
   'F41-dustcloud': {
