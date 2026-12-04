@@ -44,7 +44,9 @@ float fnPx = length( fwidth( vFaunaRest ) );
 {
   float d = 1.0;
   if ( uDetail < 0.5 ) { float n = fnN( vFaunaRest * vec3( 620.0, 520.0, 130.0 ) ) * 0.65 + fnN( vFaunaRest * vec3( 190.0, 160.0, 46.0 ) ) * 0.35; d = mix( 1.0, 0.66 + 0.68 * n, 1.0 - smoothstep( 0.002, 0.009, fnPx ) ); }
-  else if ( uDetail < 1.5 ) { vec3 q = vFaunaRest * vec3( 230.0, 230.0, 270.0 ); q.x += 0.5 * floor( mod( q.z, 2.0 ) ); vec3 c = fract( q ) - 0.5; float e = smoothstep( 0.5, 0.25, length( c ) ); d = mix( 1.0, 0.7 + 0.42 * e, 1.0 - smoothstep( 0.0015, 0.005, fnPx ) ); }
+  else if ( uDetail < 1.5 ) { vec3 q = vFaunaRest * vec3( 230.0, 230.0, 270.0 ); q.x += 0.5 * floor( mod( q.z, 2.0 ) ); vec3 c = fract( q ) - 0.5; float e = smoothstep( 0.5, 0.25, length( c ) ) * ( 0.55 + 0.45 * fnH( floor( q ) ) );
+    // each scale a little different and the seams soft: an even lattice of light dots read as a mesh over the lizard (F64 at be3362b)
+    d = mix( 1.0, 0.86 + 0.2 * e, 1.0 - smoothstep( 0.001, 0.0035, fnPx ) ); }
   else if ( uDetail < 2.5 ) { float n = fnN( vec3( vFaunaRest.x * 70.0, vFaunaRest.y * 70.0, vFaunaRest.z * 420.0 + vFaunaRest.x * 240.0 ) ); d = mix( 1.0, 0.9 + 0.2 * n, 1.0 - smoothstep( 0.002, 0.008, fnPx ) ); }
   else { float n = fnN( vFaunaRest * 520.0 ), q = fnN( vFaunaRest * 170.0 + 3.0 ); d = mix( 0.9, ( 0.5 + 0.62 * smoothstep( 0.2, 0.75, q ) ) * ( 0.8 + 0.4 * n ), 1.0 - smoothstep( 0.0015, 0.006, fnPx ) ); }
   diffuseColor.rgb *= d;
