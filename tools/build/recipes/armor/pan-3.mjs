@@ -58,6 +58,14 @@ export const SCUTES = [
  * `pad`: the rest between her knee and the bag, from the knee's axis (it moved out 12 mm with the bag).
  */
 export const SATCHEL = { c: [0.272, 0.437, -0.113], hw: 0.072, hh: 0.105, d: 0.06, out: [0.945, 0.06, -0.32], pad: 0.128 };
+/** The thrown-back hood's roll: its half thickness out from the neck (`a`) and half height (`b`) at the sides, more of each
+ *  behind (`aBack`, `bBack`), and how far its back rides up (`lift`; below 0 it sags onto the shoulder blades).
+ *  (M3 wave 6) A deep hood fallen back. It grows out and DOWN behind (it was a = 0.041, aBack 0.018, b 0.054, bBack 0.024,
+ *  lift +0.012). At b5ad7cd two films read rung 3 against rung 1 in the three-quarter view at 0.056 and 0.040. In Node that
+ *  view dips to 0.038 between 55 and 65 deg, where the bag hides in front of her leg; a bigger hood shows above her
+ *  outline from every side. Grown UP instead, it went 1.6 cm into the skull's 0.105 m sphere at idle. Grown down, it is
+ *  3.0 cm clear at idle (was 2.4) and clearer in every clip of rung3-row.mjs. */
+export const HOOD = { a: 0.048, aBack: 0.062, b: 0.058, bBack: 0.05, lift: -0.058 };
 /** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it;
  *  `ride` its share of the thigh at the top, `full` where it is all the thigh's. */
 export const TABARD = { halfTop: 0.078, halfHem: 0.15, yTop: 1.04, yPale: 0.76, yHem: 0.585, off: 0.015, rows: 18, cols: 6, ride: 0.6, full: 0.78, most: 0.9 };
@@ -141,8 +149,8 @@ function cowlInto(cowl, roll, surf, J, trim) {
   for (let n = 0; n <= N; n++) {
     const u = n / N, th = -Math.PI / 2 + (u - 0.5) * 2 * 2.05, s = Math.sin(th), k = Math.cos(th);
     const back = Math.max(0, -s), end = sstep(0, 0.16, u) * sstep(1, 0.84, u);
-    const a = mix(0.006, 0.041 + 0.018 * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, 0.054 + 0.024 * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
-    const y = 1.506 - 0.022 * Math.max(0, s) + 0.012 * back;
+    const a = mix(0.006, HOOD.a + HOOD.aBack * back, end) * (1 + 0.16 * Math.sin(th * 4 + 0.9)), b2 = mix(0.008, HOOD.b + HOOD.bBack * back, end) * (1 + 0.12 * Math.sin(th * 3 + 2.1));
+    const y = 1.506 - 0.022 * Math.max(0, s) + HOOD.lift * back;
     const rN = (surf.radial(y, th, 0, cz, 0.02, 0.2, (q) => Math.abs(q.x) < 0.13) || 0.09);
     const rc = Math.min(rN, 0.096 + 0.04 * back) + a * 0.55;
     for (let m = 0; m <= SD; m++) {

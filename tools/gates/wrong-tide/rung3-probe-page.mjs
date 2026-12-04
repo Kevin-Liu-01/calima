@@ -52,6 +52,12 @@ export async function probe(frame) {
   // that moved between the reads), by 0.2 m height band
   const parts = (p, q) => Object.fromEntries(Object.keys(V).map((k) => { let plus = 0, minus = 0, u = 0; const bands = {}; for (let i = 0; i < MW * MH; i++) { const a = M[q][k][i], b3 = M[p][k][i]; u += a | b3; if (b3 && !a) { plus++; const h = (Math.floor(((MH - 6 - Math.floor(i / MW)) / px) * 5) / 5).toFixed(1); bands[h] = (bands[h] ?? 0) + 1; } if (a && !b3) minus++; } return [k, { plus, minus, union: u, plusByHeight: bands }]; }));
   out.against1Parts = parts('pan-3', 'pan-1');
+  // her body's facing against her heading (the lens views are taken from her heading): the hips' line, thigh to thigh
+  { const bone = (n) => { let r = null; P.model.traverse((o) => { if (!r && o.isBone && o.name === n) r = o; }); return r; };
+    const at = (n) => { const q = bone(n); q.updateWorldMatrix(true, false); return new T().setFromMatrixPosition(q.matrixWorld); };
+    const hips = at('thigh_l').sub(at('thigh_r')), hd = P.heading ?? P.model.rotation.y, left = new T(Math.cos(hd), 0, -Math.sin(hd));
+    const yaw = Math.atan2(hips.x * -Math.sin(hd) + hips.z * -Math.cos(hd), hips.dot(left)) * 180 / Math.PI;
+    out.bodyYawFromHeadingDeg = +yaw.toFixed(1); }
   out.hat = hat;
   out.worn = was;
   out.pass = Object.values(out.control).every((v) => v < 0.01) && Object.values(out.against2).every((v) => v >= 0.045);
