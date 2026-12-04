@@ -431,6 +431,26 @@ export function placeInHand(m, p, q, sc, y, z, rx, sxz = 1, sy = 1) {
 }
 const _X = new THREE.Vector3(1, 0, 0);
 
+/**
+ * The world's look for a prop made in code: its materials registered with the environment (the fog and the shadow
+ * cascades, as every material in the scene and every clone on her are), each kind with a program of its own.
+ *
+ * (M3 area D, wave 10. The held net and the held pot drew nothing in any frame from ef1e26c to 1124ce1: three drew them,
+ * 24 of 24 renders, at the right place on screen, but they changed no pixel. The isolation draws at 007be7a found the
+ * material: the held bundle's own geometry with a belt pot's material (her registered fade clone) changed 326 pixels,
+ * and a belt pot with the held mesh's own material changed 0. The plain, unregistered vertex-colour material had been
+ * handed a program another material compiled ("r5-tuff", the red crater's tuff) and drew nothing on her.)
+ */
+export function registerLook(ctx, mats, key) {
+  for (const m of mats) {
+    if (!m) continue;
+    const k = `${key}|${m.type}|${m.vertexColors ? 'vc' : ''}|${m.map ? 'map' : ''}`;
+    m.customProgramCacheKey = () => k;
+    ctx.environment?.registerMaterial?.(m);
+    m.needsUpdate = true;
+  }
+}
+
 export class NetView {
   constructor(ctx, kit) {
     this.ctx = ctx; this.kit = kit;
@@ -450,6 +470,7 @@ export class NetView {
     this.sinkers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.026, 6, 4), new THREE.MeshStandardMaterial({ color: def.sinker, roughness: 0.8 }), N);
     this.sinkers.name = 'cast-net-sinkers'; this.sinkers.visible = false; this.sinkers.castShadow = true; this.sinkers.frustumCulled = false;
     ctx.scene?.add(this.round); ctx.scene?.add(this.sinkers);
+    registerLook(ctx, [this.bundleMat, this.roundMat, this.sinkers.material], 'cal-net');
     this.shape = { x: 0, y: 0, z: 0, r: 1, lift: 0, top: 0, yaw: 0, flare: 0 };
     this.age = 0;
   }

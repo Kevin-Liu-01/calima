@@ -14,7 +14,7 @@
  */
 
 import { DUST_POT, DUST_PUFF, dustHooks } from './dust.js';
-import { placeInHand } from './net.js';
+import { placeInHand, registerLook } from './net.js';
 
 export const G = 9.81;
 
@@ -219,6 +219,8 @@ export class PotView {
     this.held = new THREE.Mesh(this.geo.brine, this.mat); this.held.name = 'held-pot'; this.held.visible = false; this.held.castShadow = true;
     this.fly = new THREE.Mesh(this.geo.brine, this.mat); this.fly.name = 'flying-pot'; this.fly.visible = false; this.fly.castShadow = true;
     ctx.scene?.add(this.fly);
+    // (the held pot drew nothing with this material unregistered: net.js registerLook)
+    registerLook(ctx, [this.mat], 'cal-pot');
     this.fieldMeshes = [];
   }
 
