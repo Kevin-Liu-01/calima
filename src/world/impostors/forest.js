@@ -1,7 +1,7 @@
 /**
  * M3.11 (area F, EF8): A FOREST OF ONE TREE KIND, NEAR AS MESH, FAR AS OCTAHEDRAL IMPOSTORS.
  *
- *   const forest = new ImpostorForest({ geo, bake, textures, trees, near: 90, far: 100 });
+ *   const forest = new ImpostorForest({ geo, bake, textures, trees, near: 120, far: 130 });
  *   scene.add(forest.group); ... forest.update(camera) each frame
  *
  * `geo` is laurel.js's arrays, `bake` bake.js's result (its numbers: grid, centre, radius), `textures` the two atlases
@@ -192,7 +192,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _sphere = new THREE.Sphere();
 
 export class ImpostorForest {
-  constructor({ geo, bake, textures, trees, near = 90, far = 100, shadowMargin = 20 }) {
+  constructor({ geo, bake, textures, trees, near = 120, far = 130, shadowMargin = 20 }) {
     this.near = near; this.far = far; this.shadowMargin = shadowMargin;
     this.trees = trees;
     this.mode = 'lod';               // 'lod' | 'mesh' (every tree as mesh) | 'impostor' (every tree as impostor) | 'off'

@@ -3,7 +3,7 @@
  * 20-degree slope at golden hour, near trees as mesh and far ones as octahedral impostors (src/world/impostors/).
  * The game's Cloudline (M4.1) will use the impostor path; this page proves it against the frame bar first.
  *
- *   slope.html[?lens=view|foot|mid|air][&mode=lod|mesh|impostor|off][&format=bc3|rgba8][&near=90&far=100][&shot=1]
+ *   slope.html[?lens=view|foot|mid|air][&mode=lod|mesh|impostor|off][&format=bc3|rgba8][&near=120&far=130][&shot=1]
  *
  * window.__IMP__ = { ready, error, info, lens(name), dolly(t), frame(), finish(n), paired(a, b, n, pairs), popScan(o) }
  *   finish(n)       n frames back to back, each render followed by a 1-pixel readback (M0.8's method: the GPU never
@@ -23,7 +23,9 @@ import { makeAtlasTextures, ImpostorForest, treeMaterial } from '../../../src/wo
 
 const q = new URLSearchParams(location.search);
 const MODE = q.get('mode') || 'lod';
-const NEAR = Number(q.get('near') || 90), FAR = Number(q.get('far') || 100);
+// the cross-fade band: 120-130 m. At 6113742 the 90-100 band moved the outline by up to 4.5 px (p95, the worst of 114
+// crossings); 120-130 kept every crossing at 2.0 px or less
+const NEAR = Number(q.get('near') || 120), FAR = Number(q.get('far') || 130);
 const I = window.__IMP__ = { ready: false, error: null, info: {}, stats: null };
 if (q.get('shot')) document.body.classList.add('shot');
 const read = document.getElementById('read');

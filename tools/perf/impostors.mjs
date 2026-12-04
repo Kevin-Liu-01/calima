@@ -45,7 +45,7 @@ mkdirSync(OUT, { recursive: true });
 const SLOPE = !has('--no-slope');
 const TIERS = has('--tiers');
 const TIER_FRAMES = flag('--tier-frames', 'F57,F51').split(',').map((s) => s.trim()).filter(Boolean);
-const BANDS = flag('--bands', '90-100').split(',').map((b) => b.split('-').map(Number)).filter((b) => b.length === 2 && b.every(Number.isFinite));
+const BANDS = flag('--bands', '120-130').split(',').map((b) => b.split('-').map(Number)).filter((b) => b.length === 2 && b.every(Number.isFinite));
 const TIER_SPLIT = has('--tier-split');
 const TIER_LIST = flag('--tier-list', 'high,medium,low').split(',').map((s) => s.trim()).filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
