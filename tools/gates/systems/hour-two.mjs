@@ -194,10 +194,15 @@ async function talkOro(page, K, A) {
 }
 
 async function fillAtTank(page, K) {
-  const w = await SH.walkPath(page, K, TANK, 2.2, { maxS: 60 });
+  // (M3 wave 5) on the runner's own line (walkLong: drawn round the Yards' colliders, drawn again where she stalls); the
+  // nav grid's walk (SH.walkPath) failed to reach the tank from wh-2's stand at bfa6306 (quench-3: 'no Brine after the
+  // tank', 64.6 s) with no reason kept. If the line fails, the nav grid's walk once more
+  let w = await walkLong(page, K, TANK, 2.2, 40);
+  const how = { line: { ok: w.ok, s: w.s, metres: w.metres, stalls: w.stalls?.length ?? 0, at: w.at } };
+  if (!w.ok) { const n = await SH.walkPath(page, K, TANK, 2.2, { maxS: 25 }); how.nav = { ok: !!n.ok, why: n.why ?? null }; w = { ok: !!n.ok }; }
   const b0 = (await page.evaluate(yardsNow)).brine;
   await holdUntil(page, K, async () => (await page.evaluate(yardsNow)).brine > b0, 4000);
-  return { walk: w.ok, brine: (await page.evaluate(yardsNow)).brine };
+  return { walk: w.ok, ...how, brine: (await page.evaluate(yardsNow)).brine, prompt: await promptNow(page) };
 }
 
 /**
@@ -246,7 +251,8 @@ function dodgeGuard(page) {
   const keysFor = (s, dx, dz) => {
     const y = s.cam, f = dx * -Math.sin(y) + dz * -Math.cos(y), r = dx * Math.cos(y) + dz * -Math.sin(y), k = [];
     if (Math.abs(f) > 0.38 * Math.hypot(f, r)) k.push(f > 0 ? 'KeyW' : 'KeyS');
-    if (Math.abs(r) > 0.38 * Math.hypot(f, r)) k.push(r > 0 ? 'KeyD' : 'KeyA');
+    // a side key whenever the way off the line has any side in it (W alone is not pressed: the walk may hold it)
+    if (Math.abs(r) > 0.15 * Math.hypot(f, r)) k.push(r > 0 ? 'KeyD' : 'KeyA');
     return k;
   };
   const roll = async (s, dx, dz, why) => {
