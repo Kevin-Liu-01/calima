@@ -616,9 +616,18 @@ for (const n of [1, 2, 3, 4]) {
         return null;
       }, 60000, 250);
       if (!id) return { casts, fills, why: 'no Kiln plugged in within 60 s' };
-      await SH.walkTo(page, K, southOf(id, tries >= 2 ? 4 : 6), 1.0, { maxS: 40, sprint: false });
+      const stand = southOf(id, tries >= 2 ? 4 : 6);
+      await SH.walkTo(page, K, stand, 1.0, { maxS: 40, sprint: false });
       if (n === 1 && !moment) moment = await goodMoment(page, 32000);
       await sleep(250);
+      // (M3 wave 5) a roll (the dodge) or a stopped walk can leave her off the stand: back to it before the throw. In the
+      // chained leg 6 at b5cb5b7 quench-2's first pot was thrown from 21.5 m off the head and fell short (92.5 s of 42)
+      for (let k = 0; k < 2; k++) {
+        const at = (await page.evaluate(yardsNow)).p;
+        if (Math.hypot(at.x - stand.x, at.z - stand.z) <= 2.0) break;
+        await SH.walkTo(page, K, stand, 1.0, { maxS: 20, sprint: false });
+        await sleep(200);
+      }
       const c = await castAt(page, K, id);
       const s2 = await page.evaluate(yardsNow);
       casts.push({ well: id, from: s2.p, ...c, quenched: s2.quenched, miss: s2.stats?.brineMisses?.at(-1) ?? null });
