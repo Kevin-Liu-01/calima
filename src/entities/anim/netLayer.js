@@ -22,7 +22,7 @@ const Y_UP = new THREE.Vector3(0, 1, 0);
 export const NET_BELT = new THREE.Vector3(0.21, -0.12, -0.19);
 const TAKE_OFF = new THREE.Vector3(0.03, 0.06, -0.03);           // the palm over the bundle's throat, a little outside it
 /** The ready at her left hip, and the loop's centre beside it (its radius `LOOP_R`, in her sagittal plane). */
-const READY = new THREE.Vector3(0.235, -0.05, 0.12);
+export const READY = new THREE.Vector3(0.235, -0.05, 0.12);
 const LOOP_C = new THREE.Vector3(0.245, -0.07, 0.02);
 const LOOP_R = 0.13;
 const LOW = new THREE.Vector3(0.20, -0.18, 0.16);

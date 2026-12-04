@@ -132,6 +132,9 @@ function grade(name, L, m) {
   const relIdx = L.findIndex((r) => r.releasedAt >= 0);
   const ready = L.find((r) => r.readyAt >= 0);
   out.NT2 = { readyS: ready ? ready.readyAt : null, releaseS: rel ? +((relIdx + 1) / 60).toFixed(3) : null };
+  // the hand really at the ready then: the wrist's distance from the ready point off her pelvis at the clock's ready
+  const atReady = L.find((r) => r.t >= NET_CAST.readyAt - 1e-6);
+  if (atReady) { const w = new THREE.Vector3().fromArray(atReady.wristL), q = new THREE.Vector3().fromArray(atReady.pelvis).add(READY); out.NT2.wristFromReadyM = +w.distanceTo(q).toFixed(3); }
   if (!(out.NT2.readyS >= 0.35 && out.NT2.readyS <= 0.5)) fail(`NT2 lumbar to ready ${out.NT2.readyS} s (band 0.35-0.50)`);
   out.NT3 = { releaseH: rel?.releaseH ?? null };
   if (!(rel && rel.releaseH <= -0.12)) fail(`NT3 the release ${rel?.releaseH} m off her shoulder (at or below her chest: <= -0.12)`);
@@ -155,7 +158,7 @@ function grade(name, L, m) {
  * lance, Oro's kit with the gaff and the pots' hangers) measured to its axis. Reported per mesh: the nearest vertex's
  * gap (m; < 0 is inside the bundle) and how many vertices are inside. At idle and on three steps of a jog.
  */
-const { NET_BELT } = await import(path.join(ROOT, 'src/entities/anim/netLayer.js'));
+const { NET_BELT, READY } = await import(path.join(ROOT, 'src/entities/anim/netLayer.js'));
 function lumbar(label) {
   model.updateMatrixWorld(true);
   _inv.copy(model.matrixWorld).invert();
