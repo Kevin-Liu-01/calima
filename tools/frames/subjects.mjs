@@ -164,7 +164,9 @@ function M1_AND_LANE() {
     'F45-trade': [hero(100), { ...towers(20), visible: 0.4 }],
     // (M3 exit fix) the far form the staging shows (ctx.transitFar: one mesh, not a machine; instruments.mjs farTransit).
     // As 'machines' it found no member: "none of it is drawn" (refused at the exit). 86 m off on its shelf: 30 px
-    'F45-transit': [{ name: 'the Transit\'s far form', kind: 'path', path: 'transitFar.root', minPx: 30 }],
+    // Its target is the far form "in amber haze": the calima's dust in front of it flattens its pixels (whole over the rise
+    // from the 9 m lens at ef7386bc, 35 % of its pixels moved by more than 8 of 255). At least 30 %
+    'F45-transit': [{ name: 'the Transit\'s far form', kind: 'path', path: 'transitFar.root', minPx: 30, visible: 0.3 }],
     'F23-tiller': [hero(200), kind('tiller', 120)], 'F23-sickle': [hero(200), kind('sickle', 80)], 'F23-screed': [hero(150), kind('screed', 150)],
     F38: [hero(150), kind('tiller', 40, 3), kind('plumb', 30)],
     F39: [kind('screed', 100), kind('sickle', 40, 3), hero(100)],
