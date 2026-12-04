@@ -17,7 +17,8 @@
  *   animator and her rig (undone at unstage): the hang is the static blockout pose, not a flight clip.
  *   F53  (M3 wave 4, area A's staging of area B's kite) the kite opening off T1's top: the pilot's own open (onSpace) at the
  *        point flight-page.mjs opens at by input (5864e91: (-188.68, 13.68, 355.79), 0.466 s airborne, bearing 283), the law
- *        stepped at 1/60 s to 0.5 of the open (0.3 of 0.6 s), held there.
+ *        stepped at 1/60 s to 0.5 of the open (0.3 of 0.6 s), held there. (Wave 5: that moment is F53-take; F53 is the
+ *        open's last stepped frame, 35 of 36, the kite open within the frame.)
  *   F55  the read-out in flight: the same open, flown 3 s by the law with nothing on the bar, held there, the HUD on. The
  *        subject check asks for the read-out's element; while the page has none the frame is refused by name.
  *   The frames' place and bearing are the law's 20 s point (`F51_AT`); tools/gates/kite/flight-law.test.mjs re-steps the
@@ -58,13 +59,38 @@ export const FRAMES = Object.freeze([
     ref: { written: "Kevin's bars (no reference): the bar at sternum-to-chin height, 0.30-0.40 m in front of the chest, elbows below the shoulders; never a hand behind the head; the whole kite in frame" },
   },
   {
-    id: 'F53', subject: "the kite opening off T1's top, 0.5 of the open", in: 'M3', hour: 18.25, weather: 'trade',
+    /* M3 wave 5 (the review at 23f4dba: "the kite is not open in the frame, which the written target asks for"). The open
+     * (src/entities/anim/kite/kiteClips.js OPEN) takes the roll off its mount by 0.36 of its 0.6 s, carries it round her
+     * hip to 0.82 and only then lets the cells fill: at 0.5 of the open the kite is still a roll in her hand, so no one
+     * moment holds all three clauses of the written target. F53 is now the kite OPEN within the frame: the open's last
+     * stepped frame, 35 of 36 (0.583 s, 0.97 of the open; the cells 0.85 filled, swinging up to the hang), with no hand
+     * above her shoulder; the roll leaving the case's lower flap at the waist is F53-take, the old staging kept as a lane
+     * frame. Old text kept: "the kite opening off T1's top, 0.5 of the open"; "sim time, frozen at 0.5 of the open" */
+    id: 'F53', subject: "the kite opening off T1's top, open within the frame (0.97 of the open)", in: 'M3', hour: 18.25, weather: 'trade',
+    at: { en: [T1_AT.e, T1_AT.n] }, bearing: 283,
+    // off her right front, a little under her chest and looking up past her to the whole kite over her hands, T1's drum
+    // behind her (F52's lens, turned to her right front)
+    camera: { mode: 'orbit', yawRel: -70, dist: 5.4, height: 1.0, target: { fwd: 0.2, side: 0, up: 1.9 }, fov: 62, lookAt: 'off' },
+    state: { pose: 'idle', hud: false },
+    subjects: [
+      { name: 'Brea at T1\'s top', kind: 'hero', minPx: 200 },
+      { name: 'the kite, open, within the frame', kind: 'object', object: 'survey-kite', minPx: 150, inLens: 0.9 },
+    ],
+    ref: { written: "the kite open within the frame; no hand above the shoulder (sim time, frozen at 0.97 of the open). The roll leaving the case's lower flap at the waist is F53-take. Old text: \"the furled roll leaves the case's lower flap at the waist; no hand above the shoulder; the kite open within the frame (sim time, frozen at 0.5 of the open)\"" },
+  },
+  {
+    /* M3 wave 5: F53's staging before wave 5, kept as a lane frame for the clause it shows (0.5 of the open) */
+    id: 'F53-take', subject: "the kite's roll leaving the case off T1's top, 0.5 of the open", in: 'M3', hour: 18.25, weather: 'trade',
     at: { en: [T1_AT.e, T1_AT.n] }, bearing: 283,
     // off her right front, level with her hip: her right hand takes the roll off its mount and brings it round that side (at
     // 6aff6f8, from her left front, her own body hid half of it: 51 % unoccluded), T1's drum behind her
     camera: { mode: 'orbit', yawRel: -75, dist: 4.6, height: 0.9, target: { fwd: -0.5, side: 0, up: 0.95 }, fov: 45, lookAt: 'off' },
     state: { pose: 'idle', hud: false },
-    ref: { written: "the furled roll leaves the case's lower flap at the waist; no hand above the shoulder; the kite open within the frame (sim time, frozen at 0.5 of the open)" },
+    subjects: [
+      { name: 'Brea at T1\'s top', kind: 'hero', minPx: 200 },
+      { name: 'the roll in her hand', kind: 'object', object: 'survey-kite', minPx: 80 },
+    ],
+    ref: { written: "lane frame (wave 5): the furled roll leaves the case's lower flap at the waist; no hand above the shoulder (sim time, frozen at 0.5 of the open)" },
   },
   {
     id: 'F55', subject: 'the read-out in flight, off T1 over the Pans', in: 'M3', hour: 18.25, weather: 'trade',
@@ -80,7 +106,9 @@ const openOffT1 = {
   async beforeFreeze(f, api) {
     // (a hook is serialised on its own: everything it needs is inside it)
     const T1_OPEN = { x: -188.68, y: 13.68, z: 355.79, bearing: 283, airborneS: 0.466, speed: 4.58 };
-    const seconds = f.id === 'F53' ? 0.3 : 3, want = f.id === 'F53' ? 'opening' : 'gliding';
+    // F53: the open's last stepped frame (35 of 36 at 1/60 s; the 36th is the glide); F53-take: 0.5 of the open
+    const AT = { F53: [35 / 60, 'opening'], 'F53-take': [0.3, 'opening'], F55: [3, 'gliding'] }[f.id] || [3, 'gliding'];
+    const seconds = AT[0], want = AT[1];
     const C = api.C, p = C.player, E = C.engine, pilot = p.kitePilot;
     if (!pilot) { api.standIn('no kite pilot in this build'); return; }
     const owned0 = pilot.owned, u0 = p.update, air0 = p.airTime;
@@ -202,7 +230,7 @@ const hangUnderKite = {
 };
 
 /** @type {Record<string, { world?: Function, beforeFreeze?: Function }>} in-page hooks per frame id */
-export const STAGINGS = { F51: hangUnderKite, F52: hangUnderKite, F53: openOffT1, F55: openOffT1 };
+export const STAGINGS = { F51: hangUnderKite, F52: hangUnderKite, F53: openOffT1, 'F53-take': openOffT1, F55: openOffT1 };
 
 /** @type {Record<string, 'sim' | 'wall'>} the glide is the law's sim time; the hang settles on the wall clock */
-export const STAGED = { F51: 'wall', F52: 'wall', F53: 'wall', F55: 'wall' };
+export const STAGED = { F51: 'wall', F52: 'wall', F53: 'wall', 'F53-take': 'wall', F55: 'wall' };
