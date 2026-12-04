@@ -135,128 +135,6 @@ const PRE = `
     return m;
   };
 
-  /**
-   * The render-pick (M3 area D, wave 10): for mesh \`m\`, over \`ms\` of frames, how many scene renders it was visible in
-   * (its whole parent chain), how many times three drew it (onAfterRender), whether the engine's small-mesh cull had
-   * it flagged; then one-mesh draws into a small target: the mesh alone in magenta with the depth test off (does it
-   * rasterize at all?) and with it on (is it hidden behind something?), and the pixels it changes in the real scene.
-   */
-  const pick = async (m, ms = 400) => {
-    if (!m) return { none: true };
-    const E = C.engine, R = C.renderer || E?.renderer, cam = C.camera || E?.camera;
-    const out = { renders: 0, visAtRender: 0, drawn: 0, flaggedSmall: 0, visAfter: null };
-    const oar = m.onAfterRender;
-    // (at the draw: the matrices three itself used, the geometry and material it drew, the box's corners on the screen)
-    m.onAfterRender = function (r, sc, c, geo, mat) {
-      out.drawn++;
-      if (out.drawn !== 3) return;
-      const W = m.position.constructor, v = new W();
-      geo.computeBoundingBox(); const bb = geo.boundingBox;
-      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      for (let i = 0; i < 8; i++) {
-        v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(this.modelViewMatrix).applyMatrix4(c.projectionMatrix);
-        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
-      }
-      const P = geo.attributes.position, A = P.array;
-      let lo = 1e9, hi = -1e9; for (let i = 0; i < A.length; i++) { if (A[i] < lo) lo = A[i]; if (A[i] > hi) hi = A[i]; }
-      out.atDraw = { sameGeo: geo === m.geometry, sameMat: mat === m.material, mat: mat.type, fadeK: mat.userData?.fadeU?.value ?? null, count: P.count, itemSize: P.itemSize, arrLen: A.length, lo: +lo.toFixed(3), hi: +hi.toFixed(3), index: geo.index?.count ?? null, drawRange: [geo.drawRange.start, geo.drawRange.count], groups: geo.groups.length, version: P.version,
-        mvScale: [0, 4, 8].map((k) => +Math.hypot(this.modelViewMatrix.elements[k], this.modelViewMatrix.elements[k + 1], this.modelViewMatrix.elements[k + 2]).toFixed(3)),
-        boxPx: [Math.round((x0 + 1) * 800), Math.round((x1 + 1) * 800), Math.round((1 - y1) * 450), Math.round((1 - y0) * 450)],
-        visibleFlag: mat.visible, colorWrite: mat.colorWrite, side: mat.side, wire: !!mat.wireframe, morph: !!geo.morphAttributes?.position, isSkinned: !!this.isSkinnedMesh, isInst: !!this.isInstancedMesh };
-    };
-    const r0 = R.render;
-    R.render = function (scene, c) {
-      if (scene === C.scene && c === cam) {
-        out.renders++;
-        let v = true; for (let o = m; o; o = o.parent) if (!o.visible) v = false;
-        if (v) out.visAtRender++;
-        if (m.userData.__sizeCulled === true) out.flaggedSmall++;
-      }
-      return r0.apply(this, arguments);
-    };
-    await api.sleep(ms);
-    R.render = r0; m.onAfterRender = oar;
-    out.visAfter = m.visible;
-    out.userData = Object.keys(m.userData).filter((k) => k.startsWith('__')).map((k) => k + '=' + m.userData[k]).join(',');
-    m.geometry.computeBoundingSphere();
-    const bs = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld);
-    const W = m.position.constructor, cw = new W(); cam.getWorldPosition(cw);
-    out.dist = +bs.center.distanceTo(cw).toFixed(2); out.r = +bs.radius.toFixed(3);
-    out.ndc = bs.center.clone().project(cam).toArray().map((x) => +x.toFixed(2));
-    out.matNaN = m.matrixWorld.elements.some((x) => !Number.isFinite(x));
-    // one-mesh draws (a 192 x 108 target, the lens's own aspect)
-    const RT = E.sceneTarget.constructor, w = 192, h = 108, rt = new RT(w, h), buf = new Uint8Array(w * h * 4);
-    const count = (fn) => { let n = 0; for (let i = 0; i < w * h; i++) if (fn(buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2])) n++; return n; };
-    const shoot = () => { const t0 = R.getRenderTarget(); R.setRenderTarget(rt); R.clear(); r0.call(R, C.scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, buf); R.setRenderTarget(t0); };
-    const vis0 = [], mat0 = m.material, ro0 = m.renderOrder;
-    for (let o = m; o; o = o.parent) vis0.push([o, o.visible]);
-    const magenta = new mat0.constructor({ color: 0x000000, emissive: 0xff00ff, emissiveIntensity: 1 });
-    if (!('emissive' in magenta)) { magenta.color?.setHex?.(0xff00ff); }
-    const isM = (r, g, b) => r > g + 60 && b > g + 60;
-    try {
-      for (const [o] of vis0) o.visible = true;
-      m.material = magenta; magenta.depthTest = false; m.renderOrder = 999; shoot(); out.aloneNoDepth = count(isM);
-      magenta.depthTest = true; shoot(); out.aloneDepth = count(isM);
-      // controls: her body against the backdrop in the same target; the same mesh in magenta at the scene's root
-      m.material = mat0; m.renderOrder = ro0;
-      shoot(); const bg = [buf[0], buf[1], buf[2]];
-      out.notBackdrop = count((r, g, b) => Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]) > 24);
-      const k = new m.constructor(m.geometry, magenta); magenta.depthTest = false; k.renderOrder = 999; k.frustumCulled = false;
-      m.updateWorldMatrix(true, false); m.matrixWorld.decompose(k.position, k.quaternion, k.scale);
-      C.scene.add(k); m.visible = false; shoot(); out.rootClone = count(isM); k.removeFromParent(); m.visible = true;
-      const belt = m.parent?.getObjectByName?.('belt-pot-0');
-      if (belt) { const bm = belt.material, bv = belt.visible; belt.visible = true; belt.material = magenta; shoot(); out.beltPotMagenta = count(isM); belt.material = bm; belt.visible = bv; }
-      out.parentScale = m.parent?.scale?.toArray?.().map((x) => +x.toFixed(3));
-      out.localScale = m.scale.toArray().map((x) => +x.toFixed(3));
-      shoot(); const a = buf.slice(); m.visible = false; shoot();
-      let d = 0; for (let i = 0; i < w * h; i++) if (Math.abs(a[i * 4] - buf[i * 4]) + Math.abs(a[i * 4 + 1] - buf[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - buf[i * 4 + 2]) > 12) d++;
-      out.changes = d;
-    } catch (e) { out.err = String(e?.message || e).slice(0, 160); }
-    finally { m.material = mat0; m.renderOrder = ro0; for (const [o, v] of vis0) o.visible = v; magenta.dispose(); rt.dispose(); }
-    return out;
-  };
-  /**
-   * Isolation draws (wave 10, after the render-pick at 1124ce1 found the held bundle drawn by three at the right place
-   * on screen yet changing no pixel): each case toggles one mesh in a 384 x 216 target through the scene's own render
-   * and counts the pixels it changes. D: a belt pot (the control: it is seen in the frames). A: the held mesh with the
-   * belt pot's geometry and material. B: the held mesh at the belt pot's place. C: a new mesh of the belt pot's geometry
-   * and material at the held mesh's place, under her model. G: the held mesh with its own geometry and the belt pot's
-   * material. M: the held mesh's own material on the belt pot.
-   */
-  const iso = (m) => {
-    const E = C.engine, R = C.renderer || E?.renderer, cam = C.camera || E?.camera;
-    const belt = m?.parent?.getObjectByName?.('belt-pot-0');
-    if (!m || !belt) return { none: !m, noBelt: !belt };
-    const RT = E.sceneTarget.constructor, w = 384, h = 216, rt = new RT(w, h), A = new Uint8Array(w * h * 4), B = new Uint8Array(w * h * 4);
-    const shoot = (buf) => { const t0 = R.getRenderTarget(); R.setRenderTarget(rt); R.clear(); R.render(C.scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, buf); R.setRenderTarget(t0); };
-    const diff = () => { let d = 0; for (let i = 0; i < w * h; i++) if (Math.abs(A[i * 4] - B[i * 4]) + Math.abs(A[i * 4 + 1] - B[i * 4 + 1]) + Math.abs(A[i * 4 + 2] - B[i * 4 + 2]) > 12) d++; return d; };
-    const toggled = (o) => { o.visible = true; shoot(A); o.visible = false; shoot(B); return diff(); };
-    const keep = { mg: m.geometry, mm: m.material, mp: m.position.clone(), mq: m.quaternion.clone(), ms: m.scale.clone(), mv: m.visible, bv: belt.visible, bm: belt.material };
-    const out = { beltMat: belt.material.type, beltFade: belt.material.userData?.fadeU?.value ?? null, heldMat: m.material.type, sameSrc: null };
-    try {
-      m.visible = false;
-      out.D_belt = toggled(belt); belt.visible = keep.bv;
-      out.H_held = toggled(m);
-      m.geometry = belt.geometry; m.material = belt.material; out.A_heldWithBeltGeoMat = toggled(m);
-      m.geometry = keep.mg; out.G_heldOwnGeoBeltMat = toggled(m); m.material = keep.mm;
-      m.position.copy(belt.position); m.quaternion.copy(belt.quaternion); m.scale.copy(belt.scale); out.B_heldAtBeltPlace = toggled(m);
-      m.position.copy(keep.mp); m.quaternion.copy(keep.mq); m.scale.copy(keep.ms);
-      const k = new m.constructor(belt.geometry, belt.material); k.position.copy(m.position); k.quaternion.copy(m.quaternion); k.scale.set(1, 1, 1);
-      m.parent.add(k); out.C_newMeshAtHeld = toggled(k); k.removeFromParent();
-      belt.material = keep.mm; out.M_beltWithHeldMat = toggled(belt); belt.material = keep.bm;
-      m.visible = false;
-      // the materials side by side: what three compiled for each
-      const P = R.properties, pm = P.get(keep.mm), pb = P.get(keep.bm);
-      out.progHeld = pm?.currentProgram?.name ?? pm?.currentProgram?.cacheKey?.slice?.(0, 60) ?? null;
-      out.progBelt = pb?.currentProgram?.name ?? pb?.currentProgram?.cacheKey?.slice?.(0, 60) ?? null;
-      out.heldMatKeys = ['transparent', 'opacity', 'alphaTest', 'depthTest', 'depthWrite', 'colorWrite', 'vertexColors', 'visible', 'side', 'blending'].map((q) => q + '=' + keep.mm[q]).join(' ');
-      out.beltMatKeys = ['transparent', 'opacity', 'alphaTest', 'depthTest', 'depthWrite', 'colorWrite', 'vertexColors', 'visible', 'side', 'blending'].map((q) => q + '=' + keep.bm[q]).join(' ');
-      out.heldGeoAttrs = Object.keys(keep.mg.attributes).join(',');
-      out.beltGeoAttrs = Object.keys(belt.geometry.attributes).join(',');
-    } catch (e) { out.err = String(e?.message || e).slice(0, 160); }
-    finally { m.geometry = keep.mg; m.material = keep.mm; m.position.copy(keep.mp); m.quaternion.copy(keep.mq); m.scale.copy(keep.ms); m.visible = keep.mv; belt.visible = keep.bv; belt.material = keep.bm; rt.dispose(); }
-    return out;
-  };
   const sel = (id) => { const b = C.combat.pots?.belt; if (b) b.selected = id; };
 `;
 const AF = Object.getPrototypeOf(async function () {}).constructor;
@@ -272,9 +150,7 @@ const netHeld = (atExpr) => hook(`
   await api.sleep(400);
   const I = C.player.animator?.netInfo?.(); window.__netFrame = I;
   if (!I || I.w < 0.5) api.standIn('the net layer is not driving her arm: ' + JSON.stringify(I));
-  api.standIn('render-pick, the held bundle: ' + JSON.stringify(await pick(N.view?.held)));
   // (the same with the time scale at 0, as the freeze holds it: the animator no longer steps, the engine's cull still runs)
-  if (f.id === 'F62-spin') api.standIn('isolation, the held bundle: ' + JSON.stringify(iso(N.view?.held)));
 `);
 
 export const stagings = {
@@ -308,8 +184,6 @@ export const stagings = {
       if (K.casting?.id !== 'dust') api.standIn('the cast is ' + K.casting?.id + ', not dust');
       await waitFor(() => (K.casting?.t ?? 0) >= P.POT_CAST.releaseAt - 0.005, 3000);
       await api.sleep(400);
-      api.standIn('render-pick, the held pot: ' + JSON.stringify(await pick(K.view?.held)));
-      api.standIn('isolation, the held pot: ' + JSON.stringify(iso(K.view?.held)));
     `),
   },
   'F41-dustclose': {
@@ -323,8 +197,6 @@ export const stagings = {
       if (K.casting?.id !== 'dust') api.standIn('the cast is ' + K.casting?.id + ', not dust');
       await waitFor(() => (K.casting?.t ?? 0) >= P.POT_CAST.releaseAt - 0.005, 3000);
       await api.sleep(400);
-      api.standIn('render-pick, the held pot: ' + JSON.stringify(await pick(K.view?.held)));
-      api.standIn('isolation, the held pot: ' + JSON.stringify(iso(K.view?.held)));
     `),
   },
   'F41-dustcloud': {
@@ -340,7 +212,6 @@ export const stagings = {
       const F = K.fields.find((q) => q.id === 'dust');
       if (F) { const st = F.step.bind(F); F.step = (dt) => st(F.age >= 1.0 ? 0 : dt); }
       await api.sleep(200);
-      if (F?.mesh) api.standIn('render-pick, the dust cloud: ' + JSON.stringify({ opacity: +F.mesh.material.opacity.toFixed(3), ...(await pick(F.mesh)) }));
       window.__dust = { lampDarkT: m.lampDarkT ?? null, left: K.status?.left?.(m, 'st.lampblind') ?? null, field: F ? { r: F.r, left: F.left, age: F.age } : null };
     `),
   },
