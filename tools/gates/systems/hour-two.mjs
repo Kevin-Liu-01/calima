@@ -51,7 +51,8 @@ import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '..
 import { takeMachineSlot, releaseMachineSlot } from '../../chrome-slot.mjs';
 import { fixture } from './hour-two-fixtures.mjs';
 import * as SH from './slice-hour.mjs';
-import { DRIVE4 } from '../kite/glass-line-drive.mjs';   // (M3 wave 3, area B: leg 4's drivers, the smallest change)
+import { DRIVE4, BARS_INSTALL, barsNow } from '../kite/glass-line-drive.mjs';   // (M3 wave 3, area B: leg 4's drivers, the smallest change)
+import { scarLaunchOnFoot, FLY_ROAD, SCAR_ROAD } from '../kite/scar-flight-drive.mjs';   // (M3 wave 7: the launch and the posts; the approach is APPROACH)
 import { DRIVE5 } from '../wrong-tide/drive.mjs';   // (M3 wave 4, area G1's: leg 5's five quest beats)
 import { WELLHEADS, apronPoint } from '../../../src/world/sites/kilnyards-layout.js';
 import { walkRoute, fastRoute, footprint } from '../../../src/game/hour2/walk-route.js';
@@ -691,8 +692,38 @@ Object.assign(DRIVE, DRIVE5);
  * allowance (WALK_UP_S, said in its numbers: over the beat's 70 s budget); then area B's driver from there.
  */
 const WALK_UP_S = 170;
+/**
+ * (M3 wave 7) In the page: after the seventh post, the approach to the Scar-foot field (src/game/hour2/approach.js): one
+ * straight leg out past the field with the wind behind her, one turn, a final into the wind with S-turns while she has
+ * height to spare. A and D held on its bearing, as FLY_ROAD holds them on the pilot's (the hand the Node rows fly). Until
+ * wave 6 the road's own hand orbited the field: 34.9 s of circling on the page at a1645fc.
+ */
+const APPROACH = async ({ field, capS = 120 }) => {
+  const C = window.__CTX__, p = C.player, E = C.engine, f = p.kite;
+  const A = await import('/src/game/hour2/approach.js');
+  const P = await import('/src/game/kite/pilot.js');
+  const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
+  const frame = () => new Promise((res) => requestAnimationFrame(res));
+  const S = {}, phases = { out: 0, final: 0 }, t0 = E.simTime;
+  let kL = false, kR = false, last = E.simTime, prevH = f.heading, turned = 0, net = 0, sTurns = 0, side = 0;
+  while (E.simTime - t0 < capS && (p.flight === 'gliding' || p.flight === 'opening')) {
+    const h = A.approachField(f, field, S);
+    phases[h.phase] += E.simTime - last;
+    last = E.simTime;
+    let dh = f.heading - prevH; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
+    turned += Math.abs(dh); net += dh; prevH = f.heading;
+    if (S.side && S.side !== side) { if (side) sTurns++; side = S.side; }
+    const b = P.bankToward(f, h.want);
+    if ((b < 0) !== kL) { kL = b < 0; key('KeyA', kL); }
+    if ((b > 0) !== kR) { kR = b > 0; key('KeyD', kR); }
+    await frame();
+  }
+  key('KeyA', false); key('KeyD', false);
+  return { state: p.flight, s: +(E.simTime - t0).toFixed(2), phases: { out: +phases.out.toFixed(1), final: +phases.final.toFixed(1) }, turnAt: S.turnAt ?? null,
+    turnedDeg: Math.round(turned * 180 / Math.PI), netTurnDeg: Math.round(net * 180 / Math.PI), sTurnSwaps: sTurns,
+    land: p.kitePilot?.last?.land ?? null, at: { x: +p.position.x.toFixed(1), y: +p.position.y.toFixed(1), z: +p.position.z.toFixed(1) } };
+};
 if (DRIVE['scar-flight']) {
-  const flyB = DRIVE['scar-flight'];
   const rr = SCAR_LAUNCH.bearing * Math.PI / 180, back = { x: SCAR_LAUNCH.x - Math.sin(rr) * 5, z: SCAR_LAUNCH.z + Math.cos(rr) * 5 };
   DRIVE['scar-flight'] = async (page, K, b, maxS) => {
     let walkUp = null;
@@ -703,13 +734,25 @@ if (DRIVE['scar-flight']) {
       const sim1 = await page.evaluate(() => window.__CTX__.engine?.simTime ?? null);
       walkUp = { ok: w.ok, to: back, at: w.at, s: w.s, simS: sim0 != null && sim1 != null ? +(sim1 - sim0).toFixed(1) : null, metres: w.metres, plans: w.plans, stalls: w.stalls, allowanceS: WALK_UP_S };
     }
-    const r = await flyB(page, K, b, maxS);
-    // (M3 wave 5) on the Scar-foot field or not, said plainly: the landing record's `field` is the T1 test field's flag only
-    // (src/hero/kiteFlight.js); `near` names the field she came down in (roads.js landedNear). At 23f4dba the review read
-    // field: false as "not on it" while near was 'scar-foot', 2.8 m from its centre (r 12)
-    const land = r.flight?.land;
-    const onField = land ? { near: land.near ?? null, fromCentreM: +Math.hypot(land.x - SCAR_FIELD.x, land.z - SCAR_FIELD.z).toFixed(1), r: SCAR_FIELD.r, on: land.near === SCAR_FIELD.near } : null;
-    return { ...r, walkUp, onField };
+    // area B's pieces (tools/gates/kite/scar-flight-drive.mjs): the arm bars read on every frame, the run off the launch,
+    // the seven posts on the road's hand; then this lane's approach (APPROACH) instead of the road's orbit
+    await page.evaluate(BARS_INSTALL);
+    await page.evaluate(() => { window.__ROAD = null; });
+    const launch = await scarLaunchOnFoot(page, K, Math.max(30, maxS * 0.4));
+    if (!launch.ok) return { launch, walkUp, bars: await barsNow(page) };
+    const road = await page.evaluate(FLY_ROAD, { ...SCAR_ROAD, stopAt: SCAR_ROAD.posts.length, capS: Math.max(150, maxS) });
+    const app = road.i === SCAR_ROAD.posts.length && (await page.evaluate(() => window.__CTX__.player.flight)) === 'gliding'
+      ? await page.evaluate(APPROACH, { field: { ...SCAR_FIELD }, capS: 120 }) : null;
+    for (let i = 0; i < 40; i++) { if (await page.evaluate(() => window.__CTX__.player.flight === 'none')) break; await sleep(100); }
+    await sleep(1200);   // the stow after the landing (the bars read it too)
+    const land = app?.land ?? road.land ?? null;
+    const flight = { i: road.i, state: app?.state ?? road.state, s: road.s + (app?.s ?? 0), passes: road.passes, lastPostS: road.passes.at(-1)?.t ?? null,
+      phases: { ...(app ? app.phases : {}), roadOrbit: road.phases?.orbit ?? 0 }, approach: app, land };
+    // (M3 wave 7) on the Scar-foot field by the game's own landing record: `field` (src/hero/kiteFlight.js: inside any
+    // marked field, roads.js LANDING_FIELDS) and `near` (which one); the distance to the centre is said beside them
+    const onField = land ? { near: land.near ?? null, field: land.field ?? null, fromCentreM: +Math.hypot(land.x - SCAR_FIELD.x, land.z - SCAR_FIELD.z).toFixed(1), r: SCAR_FIELD.r,
+      on: land.near === SCAR_FIELD.near && land.field === true } : null;
+    return { launch, flight, bars: await barsNow(page), walkUp, onField };
   };
 }
 
