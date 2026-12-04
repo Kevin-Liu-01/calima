@@ -24,6 +24,7 @@
 import { VERSION, META_KEY, slotKey, makeRecord, slotInfo, parse, classify } from '../game/save/format.js';
 import { SaveStore, MemoryStorage } from '../game/save/store.js';
 import { RUNGS, rungIndex, RUNG_ARMOUR } from '../game/wrong-tide/ladder.js';
+import { settleRegions } from './regions.js';
 
 export const SAVE_VERSION = VERSION;
 
@@ -289,6 +290,17 @@ export class SaveSystem {
     });
     step('braziers', () => ctx.braziers?.restore?.(data.braziers));
     step('quest', () => ctx.systemsGame?.restoreQuest?.(data.quest, data.triangles));
+    // (M3 wave 5, area E) a load: the regions seam told where she stands now, so a region that builds on approach (the
+    // Malpais) starts its build here, behind the Loading sheet, and the engine's start warm-up waits for it
+    // (src/core/regions.js settleRegions; engine.warmStart). At 23f4dba the build finished in play after a CONTINUE at the
+    // Malpais edge: frames of 297.6, 240.8 and 76.5 ms 2.8-3.1 s in
+    if (opts.world !== false && opts.player !== false) step('regions', () => {
+      const E = ctx.engine, R = E?.regions, p = ctx.player?.position;
+      if (!R || !p) return;
+      E.regionTick?.(p.x, p.z);
+      const M = ctx.terrain?.malpais;
+      R.startWait = settleRegions({ loader: R.loader, builds: [M && M.state === 'building' ? M.ensure() : null] });
+    });
 
     this.loadedFrom = data.reason ?? null;
     if (!opts.quiet) this._emit('save-loaded', { reason: data.reason, applied });

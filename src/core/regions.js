@@ -374,6 +374,10 @@ export class RegionLoader {
     };
     let p;
     try { p = run(); } catch (err) { p = Promise.reject(err); }
+    // (M3 wave 5) kept apart from `st` (status() is plain JSON): settleRegions waits on it
+    const done = p.then(() => true, () => false);
+    (this._pending ||= {})[id] = done;
+    done.then(() => { if (this._pending?.[id] === done) delete this._pending[id]; });
     p.then(({ held, cancelled }) => {
       if (cancelled) { this._release(region, held); step('unload'); return; }
       this.held[id] = held;
@@ -407,5 +411,32 @@ export class RegionLoader {
 
   status() { return JSON.parse(JSON.stringify(this.st)); }
 
+  /** (M3 wave 5) The loads still running, as promises that settle true (built) or false (failed or cancelled). */
+  pending() { return Object.values(this._pending || {}); }
+
   dispose() { for (const off of this._off) off(); this._off = []; }
+}
+
+/**
+ * (M3 wave 5, area E) WHAT A LOADED SAVE STARTS BUILDING, WAITED FOR BEHIND THE SHEET. A CONTINUE into a region that
+ * builds on approach (the Malpais: src/world/sites/malpais-region.js fetches its two texture arrays, builds in 5 ms
+ * slices, compiles and adds) started that build while the Loading sheet was closing and finished it in play: leg 4 of the
+ * hour-two run, CONTINUE at the Malpais edge, had frames of 297.6, 240.8 and 76.5 ms 2.8-3.1 s after CONTINUE at 23f4dba
+ * and one of 1,066.6 ms at 7145635. save.js `apply` (a load) tells the seam where she stands and hands the builds running
+ * there to the engine's start warm-up (engine.warmStart), which waits for them, up to `timeoutMs`, before it compiles
+ * and uploads what is in the scene. `builds` are promises (a region's own build); the loader's rows are added.
+ * Never rejects: { waited, ms, out: 'built' | 'timeout' | 'none' }.
+ */
+export async function settleRegions({ loader = null, builds = [] } = {}, timeoutMs = 10000) {
+  const waits = [...(loader?.pending?.() ?? []), ...builds.filter((b) => b && typeof b.then === 'function')];
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (!waits.length) return { waited: 0, ms: 0, out: 'none' };
+  let timer = null;
+  const out = await Promise.race([
+    Promise.allSettled(waits).then(() => 'built'),
+    new Promise((res) => { timer = setTimeout(() => res('timeout'), timeoutMs); }),
+  ]);
+  if (timer) clearTimeout(timer);
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return { waited: waits.length, ms: Math.round(t1 - t0), out };
 }

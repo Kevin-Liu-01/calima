@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REGIONS, BOOT_REGION, HYSTERESIS_M, APPROACH_M, RegionMap, RegionTracker, RegionLoader } from '../../../src/core/regions.js';
+import { REGIONS, BOOT_REGION, HYSTERESIS_M, APPROACH_M, RegionMap, RegionTracker, RegionLoader, settleRegions } from '../../../src/core/regions.js';
 import { SITES, TRIG, CISTERN, REST } from '../../../src/world/island/sites.js';
 import { SPECS, ANIMS, TEXTURES } from '../../../src/core/assets.specs.js';
 
@@ -127,4 +127,18 @@ test('the loader: approach fetches, a failure retries on its backoff and never t
   const tr2 = new RegionTracker(fakeMap); const ld2 = new RegionLoader(tr2, { load: () => { throw new Error('never'); } });
   tr2.update(10, 0);
   assert.equal(ld2.status().holds.state, 'resident');
+});
+
+// (M3 wave 5, area E) a loaded save's region builds are waited for behind the sheet: settleRegions waits on the builds
+// handed to it and the loader's loads in flight, never rejects, and gives up at its bound
+test('settleRegions: waits for the builds it is handed, never rejects, stops at its bound', async () => {
+  assert.deepEqual(await settleRegions({}, 50), { waited: 0, ms: 0, out: 'none' });
+  let done = false;
+  const build = new Promise((res) => setTimeout(() => { done = true; res(true); }, 30));
+  const r = await settleRegions({ builds: [build, Promise.reject(new Error('a failed build'))] }, 2000);
+  assert.equal(r.out, 'built'); assert.equal(r.waited, 2); assert.ok(done);
+  const slow = await settleRegions({ builds: [new Promise(() => {})] }, 40);
+  assert.equal(slow.out, 'timeout');
+  const L = { pending: () => [new Promise((res) => setTimeout(() => res(true), 10))] };
+  assert.equal((await settleRegions({ loader: L }, 1000)).out, 'built');
 });

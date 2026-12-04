@@ -2545,9 +2545,12 @@ export class Engine {
    */
   async warmStart(timeoutMs = 3000) {
     const t0 = performance.now();
+    // (M3 wave 5, area E: the smallest change here) a loaded save's region builds, waited for first (src/core/save.js
+    // apply's 'regions' step; src/core/regions.js settleRegions, bounded), so the warm-up compiles and uploads them too
+    if (this.regions?.startWait) { const w = this.regions.startWait; this.regions.startWait = null; this.startRegions = await w; }
     this._warmDrawnN = -1;
     const w = await this.warmUp(this.scene, this.camera, timeoutMs);
-    this.startWarm = { ms: Math.round(performance.now() - t0), programs: w.programs, resolved: this.programResolve.n };
+    this.startWarm = { ms: Math.round(performance.now() - t0), programs: w.programs, resolved: this.programResolve.n, regions: this.startRegions ?? null };
     return this.startWarm;
   }
 

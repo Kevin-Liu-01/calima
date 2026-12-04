@@ -71,6 +71,8 @@ const LEG_BUDGET_S = Number(flag('--leg-budget', LEG_CAP_S));
 const CHAIN = args.includes('--chain');
 const HANDOFF = flag('--handoff');
 const RESUME = flag('--resume');
+/** (M3 wave 5) --boot-probe N: only CONTINUE, N times per leg, and the first 10 s after each recorded (no beats) */
+const BOOT_PROBE = Number(flag('--boot-probe', 0)) || 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[hour-two ${new Date().toISOString().slice(11, 19)}]`, ...a);
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
@@ -753,9 +755,9 @@ function installHitch() {
       const d = t - H.last;
       if (H.pause || H.skip) { if (!H.pause) H.skip = false; } else {
         H.n++; if (d > H.max) H.max = d; if (d > 33.4) H.over33++;
-        if (d > 50) {
-          H.over50++;
-          if (H.list.length < 24) {
+        if (d > 50) H.over50++;
+        if (d > 33.4) {
+          if (H.list.length < 60) {
             const p = C.player?.position, gl = {};
             for (const k in cur) { const dn = cur[k][0] - prev[k][0], dm = cur[k][1] - prev[k][1]; if (dn) gl[k] = [dn, Math.round(dm * 10) / 10]; }
             H.list.push({ ms: +d.toFixed(1), t: Math.round(t), d: +d.toFixed(1), gl, sim: +(C.engine?.simTime ?? 0).toFixed(2), x: +(p?.x ?? 0).toFixed(0), z: +(p?.z ?? 0).toFixed(0), travels: C.hour2?.walkLine?.stats?.walked ?? 0, flight: C.player?.flight ?? null,
@@ -765,6 +767,11 @@ function installHitch() {
       }
     }
     if (!H.playAt && playing) H.playAt = Math.round(t);
+    // (M3 wave 5) the Malpais' own build (src/world/sites/malpais-region.js: cold, building, ready) and the sheet, marked
+    // the frame they change, so a long frame says what was landing
+    const M = C?.terrain?.malpais, ms = M ? `${M.state}:${M.stats?.builds ?? 0}` : null;
+    if (ms !== H._ms) { H._ms = ms; if (ms && H.marks.length < 300) H.marks.push({ t: Math.round(t), tag: `malpais:${M.state}`, builds: M.stats?.builds ?? 0, compile: M.stats?.compile ?? null, totalMs: M.stats?.totalMs ?? null }); }
+    if (sheet !== H._sheet) { H._sheet = sheet; if (H.marks.length < 300) H.marks.push({ t: Math.round(t), tag: sheet ? 'sheet-up' : 'sheet-down' }); }
     prev = cur; H.was = playing; H.last = t; requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -859,6 +866,21 @@ async function runLeg(leg, startRec, startName) {
     log(`leg ${leg} start: WALK THE LINE to B1 ${JSON.stringify(L.travel)}`);
     L.rows.continued = { pass: Math.hypot(L.start.x - rec.position.x, L.start.z - rec.position.z) < 0.5 && Math.abs(L.start.hour - rec.hour) < 0.05,
       dxz: +Math.hypot(L.start.x - rec.position.x, L.start.z - rec.position.z).toFixed(3), hour: +L.start.hour.toFixed(3), recordHour: rec.hour };
+    if (BOOT_PROBE > 0) {
+      // (M3 wave 5) the first seconds after CONTINUE only, BOOT_PROBE times in this one Chrome (leg 4's long frames at
+      // 2.8-3.1 s after CONTINUE came in some runs and not others)
+      L.boots = [];
+      for (let n = 0; n < BOOT_PROBE; n++) {
+        if (n > 0) await boot(page, { ...startRec, savedAt: Date.now() });
+        await sleep(10000);
+        const H = await page.evaluate(() => { const H = window.__hitch; return { frames: H.n, maxMs: +H.max.toFixed(1), over33: H.over33, over50: H.over50, list: H.list, playAt: H.playAt ?? null, marks: H.marks.slice(0, 80), res: H.res, loaf: H.loaf, closedAfterMs: document.getElementById('loading')?.dataset?.closedAfterMs ?? null, startWarm: window.__CTX__.engine?.startWarm ?? null }; });
+        H.list = H.list.map((f) => ({ ...f, afterPlayMs: H.playAt != null ? f.t - H.playAt : null, ...causeOf(f, H.marks, H.res, H.loaf), fetchedNear: H.res.filter((r) => r.end >= f.t - f.d - 400 && r.end <= f.t + 2).map((r) => r.url).slice(0, 12) }));
+        delete H.res; delete H.loaf;
+        L.boots.push(H);
+        log(`leg ${leg} boot ${n + 1}: ${H.over33} over 33 ms, ${H.over50} over 50 (max ${H.maxMs}); ${H.list.map((f) => `${f.ms} ms at +${f.afterPlayMs} ms: ${f.cause}`).join('; ')}`);
+      }
+      return L;
+    }
     let k = 0, guard = null;
     // (M3 wave 5) the dodge reader runs while the Yards can strike (plugged to quench-4), and its log goes in the leg's report
     const GUARDED = new Set(['plugged', 'quench-1', 'quench-2', 'quench-3', 'quench-4', 'yards-quiet']);
