@@ -18,6 +18,8 @@ import { PLACES, WRONG_TIDE_ID } from './plan.js';
  */
 const BUILD_M = 260;
 const PROMPT_R = 2.6;
+/** The longest the hut waits off the scene for its shader to link (ms). */
+const READY_WAIT_MS = 8000;
 /** The reeds cut round the hut: lanes along local x at these local z, CLEAR_W wide (m). */
 const CLEAR_X = [-6.6, 2.8], CLEAR_Z = [-1.2, 1.2, 3.6], CLEAR_W = 2.4;
 
@@ -62,8 +64,14 @@ export class FishingHut {
   _build() {
     const ctx = this.ctx, T = ctx.terrain;
     const site = buildFishingHut({ x: this.place.x, z: this.place.z, yaw: this.place.yaw, heightAt: (x, z) => T?.getHeight?.(x, z) ?? 0 });
-    ctx.scene.add(site.group);
     this.site = site;
+    // Its shader is built here, while she is still far off, and the hut joins the scene once that shader is ready.
+    // At cc2c1c6 it was built on first draw: one 49.7 ms frame at the hut (40.9 ms waiting in getProgramInfoLog).
+    // renderer.compile walks visible objects only, so it runs on the group before the group is in the scene.
+    const R = ctx.renderer;
+    this._readyBy = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + READY_WAIT_MS;
+    try { R?.compile?.(site.group, ctx.camera, ctx.scene); this.record.compiled = true; } catch (err) { this.lastError = String(err?.message || err); }
+    if (this._forced || !R) this._show();
     this._clearReeds();
     const C = ctx.collision;
     if (C?.register) {
@@ -73,6 +81,22 @@ export class FishingHut {
     }
     this.record.net = { x: +site.netAt.x.toFixed(2), y: +site.netAt.y.toFixed(2), z: +site.netAt.z.toFixed(2) };
     this.record.built = true;
+  }
+
+  /** Every program the renderer holds has finished linking (the parallel compile's own flag), or the wait is over. */
+  _ready() {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now >= this._readyBy) return true;
+    for (const p of this.ctx.renderer?.info?.programs || []) {
+      try { if (p && typeof p.isReady === 'function' && !p.isReady()) return false; } catch { /* released */ }
+    }
+    return true;
+  }
+
+  _show() {
+    if (!this.site || this.site.group.parent) return;
+    this.ctx.scene.add(this.site.group);
+    this.record.shown = true;
   }
 
   /**
@@ -106,7 +130,7 @@ export class FishingHut {
     this.record.taken = t;
     if (this.site) this.site.net.visible = !t;
     if (t && this.entry) { this.ctx.interactables?.unregister?.(this.entry); this.entry = null; }
-    if (!t && this.site && !this.entry) this._prompt();
+    if (!t && this.site?.group.parent && !this.entry) this._prompt();
   }
 
   update(dt) {
@@ -120,6 +144,7 @@ export class FishingHut {
       if (!this._forced && p && Math.hypot(p.x - this.place.x, p.z - this.place.z) > BUILD_M) return;
       this._build();
     }
+    if (!this.site.group.parent && this._ready()) this._show();
     this._sync();
   }
 
