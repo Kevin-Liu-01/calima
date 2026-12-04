@@ -16,53 +16,56 @@
 export const lane = 'nets';
 
 const STUDIO = { light: 'studio', hour: 13.0, weather: 'trade', at: 'place:openGround', bearing: 180 };
+// (rule 17: every staging names what it is of; tools/frames/subjects.mjs reads a lane frame's own `subjects`)
+const HER = { name: 'Brea, the whole figure', kind: 'hero', minPx: 450, inLens: 0.8 };
+const HAND = { name: 'her left hand (the net or the pot in it)', kind: 'bone', bone: 'handL', r: 0.1, minPx: 30 };
 const BARS = "the owner's bars: underarm, no hand above the shoulder, none behind the head plane; the hand that holds the net reads (a fist on the bundle's throat)";
 
 export const frames = [
   {
-    id: 'F62', subject: 'the Cast Net at the release, side-on from her left, flat light', in: 'M3', ...STUDIO,
+    id: 'F62', subjects: [HER, HAND], subject: 'the Cast Net at the release, side-on from her left, flat light', in: 'M3', ...STUDIO,
     camera: { mode: 'orbit', yawRel: 90, dist: 2.7, height: 1.0, target: 'body', fov: 40 },
     state: { pose: 'idle', hud: false },
     ref: { written: `${BARS}; the release in front of her at or below the chest, the hip turned into it` },
     note: 'M3 area D: anim/netLayer.js, held at the release (src/combat/net.js NET_CAST.releaseAt).',
   },
   {
-    id: 'F62-spin', subject: 'the Cast Net mid-spin beside her hip, side-on from her left, flat light', in: 'M3', ...STUDIO,
+    id: 'F62-spin', subjects: [HER, HAND], subject: 'the Cast Net mid-spin beside her hip, side-on from her left, flat light', in: 'M3', ...STUDIO,
     camera: { mode: 'orbit', yawRel: 90, dist: 2.7, height: 1.0, target: 'body', fov: 40 },
     state: { pose: 'idle', hud: false },
     ref: { written: `${BARS}; the loop at hip height beside the body, the skirt flaring` },
     note: 'M3 area D: held half way through the spin (S).',
   },
   {
-    id: 'F62-front', subject: 'the Cast Net at the release, three-quarter front from her left, flat light', in: 'M3', ...STUDIO,
+    id: 'F62-front', subjects: [HER, HAND], subject: 'the Cast Net at the release, three-quarter front from her left, flat light', in: 'M3', ...STUDIO,
     camera: { mode: 'orbit', yawRel: 35, dist: 2.8, height: 1.0, target: 'body', fov: 40 },
     state: { pose: 'idle', hud: false },
     ref: { written: BARS },
     note: 'M3 area D: held at the release.',
   },
   {
-    id: 'F62-foul', subject: 'a Sickle under the Cast Net that caught it, 1 s after it came down', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
+    id: 'F62-foul', subjects: [{ name: 'the Sickle under the net', kind: 'machines', machine: 'sickle', min: 1, minPx: 80 }, { name: 'the cast net', kind: 'object', object: 'cast-net', minPx: 40 }], subject: 'a Sickle under the Cast Net that caught it, 1 s after it came down', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
     camera: { mode: 'orbit', yawRel: 55, dist: 7.5, height: 1.6, target: { fwd: 4.0, side: 0, up: 0.7 }, fov: 45 },
     state: { pose: 'idle', hud: false },
     ref: { written: 'the round of net draped over the Sickle, its sinkers on the ground round it; Brea beyond, the cast followed through' },
     note: 'M3 area D: the net cast at a calmed Sickle 7 m ahead (its update held), then the net\'s hold kept.',
   },
   {
-    id: 'F41-dust', subject: 'a Dust Pot at the release, side-on from her left, flat light', in: 'M3', ...STUDIO,
+    id: 'F41-dust', subjects: [HER, HAND], subject: 'a Dust Pot at the release, side-on from her left, flat light', in: 'M3', ...STUDIO,
     camera: { mode: 'orbit', yawRel: 90, dist: 2.6, height: 1.0, target: 'body', fov: 40 },
     state: { pose: 'idle', hud: false },
     ref: { written: "Kevin's bars: a pendulum, no hand above the shoulder; the dust-banded pot leaving the hand below her chest" },
     note: 'M3 area D: potLayer.js with Dust on the wheel (src/combat/pots.js POTS.dust).',
   },
   {
-    id: 'F41-dustcloud', subject: 'a Dust Pot\'s cloud on a Plumb, 1 s after it broke', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
+    id: 'F41-dustcloud', subjects: [{ name: 'the Plumb in the cloud', kind: 'machines', machine: 'plumb', min: 1, minPx: 60, visible: 0.3 }, { name: 'the dust cloud', kind: 'object', object: 'pot-field-dust', minPx: 60 }], subject: 'a Dust Pot\'s cloud on a Plumb, 1 s after it broke', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
     camera: { mode: 'orbit', yawRel: 40, dist: 9, height: 1.8, target: { fwd: 5.0, side: 0, up: 0.9 }, fov: 45 },
     state: { pose: 'idle', hud: false },
     ref: { written: 'a cloud of #C98B4E dust 3.5 m round the Plumb, thick low and torn at its edge; its lamp dark' },
     note: 'M3 area D: the Dust Pot cast at a calmed Plumb 6 m ahead.',
   },
   {
-    id: 'F63', subject: 'a Spindle stopped by a Dust-Puff arrow, 1 s into the stop', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
+    id: 'F63', subjects: [{ name: 'the Spindle', kind: 'machines', machine: 'spindle', min: 1, minPx: 120 }], subject: 'a Spindle stopped by a Dust-Puff arrow, 1 s into the stop', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
     camera: { mode: 'orbit', yawRel: 35, dist: 8, height: 1.8, target: { fwd: 5.0, side: 0, up: 1.2 }, fov: 45 },
     state: { pose: 'idle', hud: false },
     ref: { written: 'the ring still, the hub bearing lit dull warm, the dust #C98B4E; its lamp blind' },
