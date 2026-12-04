@@ -233,7 +233,7 @@ export class PotView {
       mesh = new THREE.Mesh(new THREE.CircleGeometry(f.r, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: P.colour, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       mesh.position.set(f.x, f.y + 0.04, f.z);
     } else {
-      mesh = new THREE.Mesh(new THREE.SphereGeometry(f.r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: P.colour, transparent: true, opacity: P.field === 'cloud' ? 0.42 : 0.30, depthWrite: false }));
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(f.r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), mistMaterial(P.colour, P.field === 'cloud' ? 0.42 : 0.30));
       mesh.position.set(f.x, f.y - 0.1, f.z);
       mesh.scale.set(1, P.field === 'cloud' ? 0.8 : 0.55, 1);
     }
@@ -263,6 +263,40 @@ export class PotView {
     for (const g of Object.values(this.geo)) g.dispose();
     this.mat.dispose();
   }
+}
+
+/**
+ * (M3 wave 5, the Kiln Yards' review at 23f4dba: "a flat, pale-blue dome covers each wellhead in every quench shot; it
+ * looks solid, not like mist") A mist or a dust cloud is thick where the eye looks through most of it and thin at its
+ * edge: its opacity falls with the angle between the dome's surface and the eye (none at the rim's outline), is torn in
+ * soft 0.5-1.5 m wisps, and thins to nothing over its top third. Its colour and its fade in and out are unchanged
+ * (`opacity` still drives it).
+ */
+function mistMaterial(colour, opacity) {
+  const m = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMistN; varying vec3 vMistV; varying vec3 vMistL;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMistN = normalize(normalMatrix * normal); vMistV = -mvPosition.xyz; vMistL = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vMistN; varying vec3 vMistV; varying vec3 vMistL;
+float mistH(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 45.16))) * 43758.5453); }
+float mistN(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(mistH(i), mistH(i + vec3(1, 0, 0)), f.x), mix(mistH(i + vec3(0, 1, 0)), mistH(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(mistH(i + vec3(0, 0, 1)), mistH(i + vec3(1, 0, 1)), f.x), mix(mistH(i + vec3(0, 1, 1)), mistH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`)
+      .replace('#include <opaque_fragment>', `{
+  float facing = abs(dot(normalize(vMistN), normalize(vMistV)));
+  float wisp = 0.55 * mistN(vMistL * 1.1) + 0.45 * mistN(vMistL * 2.7 + 3.1);
+  float top = 1.0 - smoothstep(0.35, 1.0, vMistL.y / max(length(vMistL), 1e-3));
+  diffuseColor.a *= smoothstep(0.05, 0.75, facing) * smoothstep(0.25, 0.75, wisp) * 1.6 * (0.35 + 0.65 * top);
+}
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'cal-pot-mist';
+  return m;
 }
 
 const _hp = new THREE.Vector3(), _pp = new THREE.Vector3();
