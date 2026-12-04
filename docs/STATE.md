@@ -3481,3 +3481,90 @@ against docs/GATES.md.
 **Verdict: REFUTED for a fast-forward of main.** A kept row fails at the head and passes at main; the first hour, the
 slice, the kept rows the change touches and the accepted Frame Set frames were not run at the head (Chrome not
 available under the memory guard).
+
+# Draft docs text: the cloth flap round 4 and the lance rows, verify run (Dec 4 2026)
+
+Public-safe text for docs/STATE.md (a new section after "The cloth flap, round 3") and docs/BACKLOG.md. No personal
+names; "the owner" where a person is meant. Every number below names its commit. All were taken in clean detached
+worktrees of that commit (0 tracked files changed), on port 5270, one Chrome at a time through the shared queue.
+
+## For docs/STATE.md
+
+## The cloth flap round 4 and the lance rows: verify run (Dec 4 2026)
+
+The verify run measured `r5/int` at **8a41c04** (its head) against main at **8f7ecb6**. It made no commit.
+
+**Verdict: the cloth fix and the lance fix both hold, but main may not fast-forward yet.** One of the three first-hour
+runs died at `plumb-2`, and another had two frames over 50 ms. Both are exit lines.
+
+| check | main 8f7ecb6 | head 8a41c04 |
+|---|---|---|
+| drawn sheets, page (A-cloth-fitted-set sheet clause, worst of 9 reads) | FAIL: 345,299 px at the bow draw; skin 6.32 m off her bones | **PASS**: 0 px in two runs; 0.036 m |
+| hats drawn, page | 3 | **1** (two runs) |
+| flap clause, page (bars 27 deg, 0.47 m) | FAIL: 44.9 deg, 0.530 m | **PASS**: 22.9 deg / 0.469 m, and 22.5 deg / 0.431 m |
+| A-cloth-fitted-set, Node | FAIL: loose 843, 52.4 deg, 0.693 m | **PASS**: loose 0, 21.6 deg, 0.451 m |
+| A-sweep-wind (kept), first row on a fresh page | FAIL 0 of 1: the left panel bends -6.2 deg along its chain (bar 5) | **PASS 2 of 2** |
+| A100, A101, A104, A105, A106, one page | - | **PASS 5 of 5** |
+| gaff-bench (Node) | - | **PASS 19/19** |
+| lance-rows-bench (Node) | - | **PASS**, 0 failing clauses in 6 runs |
+| the 80 kept rows | - | **PASS**: 72 by number; the 8 picture rows looked at, nothing against the bars |
+| Tier 0, Node checks (`--no-boot`) | - | **PASS 8 of 8**; boot not run on its own (A1-boot-clean passes) |
+| the 16 accepted frames | filmed | **same as main** (F08, F11, F13: 0.00-0.03 % of pixels changed) |
+| the slice, 14 beats (first-hour leg 1) | - | **PASS 14/14** in all three runs |
+| first hour, three chained runs | - | **FAIL: 16/28, 28/28, 28/28** |
+| C5, the whole run | - | **FAIL** in run 2 (2 frames over 50 ms); PASS in run 3; run 1 not graded |
+
+- **The sheets.** The re-skinned copy of her skin now keeps `morphTargetsRelative` (4a24b78). The sheet clause fails at
+  main and passes at the head in the same tool, so the cause is proven on the page.
+- **The flap reach is close to its bar.** One head run read 0.469 m against 0.47. Main read 0.530 m, which meets the
+  ruling-7 condition (0.53 m or more at main) only at the edge; its lean (44.9 deg against 27) fails by far.
+- **A-sweep-wind failed at main this time.** So the round 3 claim "fails at the head, passes at main" no longer stands:
+  the row is unsteady at main too. It passed in both fresh-page runs at the head.
+- **The lance rows and page reloads.** On one page all five rows pass: click to first swing 0.333-0.349 s (window
+  0.25-0.35), light-2 left palm 0.035 m off the haft (bar 0.05), stow forearm 0.149 m from the spine (bar 0.10), light-2
+  left forearm 0.128 m (bar 0.10), machines moved 0.000 m. In a session that reloaded the page before each row
+  (`--fresh extra`), A105 and A100 timed out and A101 and A106 stopped answering. Cause not found (game or tool).
+- **W3 on moving draws still fails** (the handling bench, Node): wrist steps 0.098 m walking, 0.093 m jogging, 0.217 m
+  crouched (bar 0.08). Main is worse: 0.154, 0.175 and 0.229 m. Standing W7 passes the ruling-8 bands: draw 0.583 s,
+  asked stow 0.517 s, calm stow 0.583 s.
+- **The clips** (hLance, hLanceNear, hLanceBack, hSwap, hSwapNear, hJogDraw, hHandLance, simulation time): no hand
+  behind her head; the bow is put away before the lance is taken.
+
+**The first hour** (`first-hour.mjs --legs 1,2,3 --chain`, with the hitch preload):
+
+| leg | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| 1 (the slice) | 14/14, max frame 34.3 ms | 14/14, max 32.5 ms | 14/14, max 33.4 ms |
+| 2 | **2/8: died at `plumb-2`** | 8/8, one frame of 108 ms at `oro` | 8/8, max 18.3 ms |
+| 3 | not run | 6/6, one frame of 125 ms at `rest-noon` | 6/6, max 18.6 ms |
+| all | **16/28** | 28/28, **C5 FAIL** (2 over 50 ms) | 28/28, C5 PASS (1 over 33, 0 over 50) |
+| lowest hp | 13, then the death | 39 | 75 |
+
+- **Run 1's death.** At `plumb-2` the runner found no open spot to shoot the terrace Plumb's vial in ten tries
+  (`no open stand found round it`, 0 scans open), so it fired no arrow. It then moved away from a Tiller in attack and
+  the Tiller killed her. Every game file changed since main is in her body, her cloth and her weapons (plus 7 lines of
+  `src/core/engine.js` and 4 of `src/main.js`), so the link to this fix is not clear. The first hour was not run at main
+  in this verify.
+- **Run 2's long frames.** In both frames the game's own work was about 7-8 ms (script, simulation and submit). The rest
+  of the time was spent outside the game's code while other jobs ran on the machine. C5 still counts them.
+- **A-late-programs** passed in every launch (0 programs linked in play).
+- **Leg 2's pictures**, all three runs, looked at one by one: no drawn sheets, and never more than one hat.
+
+**The slice run on its own** (`slice-hour.mjs`, frames page then play) did not start its play: after the frames page
+the title never came up (the page got one animation frame) and the reload did not help. Its kit rows were 9 of 12; a
+second head run (`--no-run`) was 12 of 12, and main's was 11 of 12 (`hit-feel-lance` failed at main too), so those
+three kit rows are unsteady, not broken by this fix.
+
+## For docs/BACKLOG.md
+
+- **First hour, `plumb-2`:** in 1 of 3 runs at 8a41c04 the runner found no open spot to shoot the terrace Plumb's vial
+  and a Tiller killed her. Run the first hour at main and twice more at the head to see whether this is the fix or the
+  runner.
+- **C5 in a busy machine:** two frames over 50 ms (108 and 125 ms) spent only 7-8 ms in the game. Decide whether C5
+  should be read only on a quiet machine, or whether the gap is the browser's and needs a fix.
+- **Page reloads in a test session:** with `--fresh extra` four lance rows timed out or stopped answering, and the slice
+  run's title never came after its frames page (1 animation frame). Find whether the game or the tool holds the page.
+- **A-sweep-wind** failed at main on a fresh page (left panel bend -6.2 deg). The row is unsteady at both commits; the
+  flap clause's reach margin at the head is 0.001 m in one run.
+- **Slice kit rows** `lance-pry`, `hit-feel` and `hit-feel-lance` each failed once and passed once (at main and head).
+- **W3 on moving and crouched lance draws** still fails (0.093-0.217 m against 0.08), better than main.
