@@ -223,6 +223,21 @@ export function installKiteFlight(player) {
     an.update = (dt, t) => { const r = u0(dt, t); try { pilot._afterAnim(); } catch (e) { /* the kite never stops her frame */ } return r; };
     an._kiteWrapped = true;
   }
+  // (M3 exit fix, engine lane: the smallest change here) the kite's programs linked behind the boot's sheet. Built on its
+  // first need, at the guild house's rebuild in hour two, it linked a program there in play (41.8-50.4 ms, exit runs 1-3).
+  // So it is built now, hidden until she carries it, its fade clone made and registered as her other parts' are, and
+  // drawn once by the warm-up as a warm extra (the same geometry and the material it will be drawn with)
+  ctx.engine?.addWarmPass?.(() => {
+    if (pilot._warmed || !player.model) return;
+    pilot._warmed = true;
+    const K = pilot._kite();
+    if (!pilot.owned) K.group.visible = false;
+    player._collectMaterials?.();
+    for (const e of player._mats || []) ctx.environment?.registerMaterial?.(e.mat);
+    const w = new K.mesh.constructor(K.mesh.geometry, K.mesh.material);
+    w.name = 'warm-survey-kite'; w.castShadow = true; w.frustumCulled = false;
+    ctx.engine.addWarmExtra?.(w);
+  });
   player.flight = 'none';
   player.kite = pilot.f;
   return pilot;

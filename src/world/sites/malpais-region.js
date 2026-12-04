@@ -13,8 +13,8 @@ import { kilnYardsNearJobs, finishKilnYardsNear } from './kilnyards-near.js';
 
 /**
  * THE MALPAIS, BUILT ON APPROACH (Milestone 3 wave 2, area A; M3 briefs MP10, MP11, rule 15; EF1 `A-region-hitch`).
- * Nothing of the Malpais' near form exists at boot: the first load carries 0 Malpais bytes and the boot compiles none of
- * its programs. The island's ground there is drawn by the plain ground program with the blockout's tone (the far
+ * Nothing of the Malpais' near form exists at boot: the first load carries 0 Malpais bytes. (M3 exit fix: its programs
+ * are linked while the title stands, by a dry build that adds nothing to the world: `prewarm`.) The island's ground there is drawn by the plain ground program with the blockout's tone (the far
  * reading; src/world/island/bake.js malpaisTone), and the Yards by their far form (src/world/island/kilnyards.js).
  * When the regions seam fires `region-approach` for 'malpais' (60 m on foot, 150 m in the air; src/core/regions.js) the
  * region is built in this order, each step inside a per-frame budget so no frame pays for more than a slice:
@@ -51,6 +51,8 @@ export const ZONE_MAP = Object.freeze({ x0: 40, z0: -376, x1: 512, z1: 448, cell
 export const MALPAIS_FADE = Object.freeze([200, 250]);
 /** The per-frame budget of a build slice (ms). */
 export const SLICE_MS = 5;
+/** (M3 exit fix) the slice of a dry build (prewarm), run while the title stands (ms). */
+export const DRY_SLICE_MS = 20;
 
 const now = () => performance.now();
 /** The next frame (or 50 ms when no frame comes: a hidden page, a stopped loop). */
@@ -80,9 +82,30 @@ export class MalpaisRegion {
       ev.on('region-approach', a); ev.on('region-depart', d);
       this._listeners.push(['region-approach', a], ['region-depart', d]);
     }
+    // (M3 exit fix) its programs linked before play (prewarm), not on the approach
+    this._unwarm = ctx.engine?.addWarmTask?.(() => this.prewarm()) ?? null;
   }
 
   get ready() { return this.state === 'ready'; }
+
+  /**
+   * (M3 exit fix, engine lane: the smallest change here) THE PROGRAMS BEFORE PLAY. At the M3 exit the approach's compile
+   * linked 11 programs in play and their first uses waited 5.8-10.4 ms (first-hour leg 3; A-late-programs). A dry build
+   * runs the build's own steps 2-4 (no fetch: 0 Malpais bytes still; the textures are not part of a program) with the
+   * same materials, registered and compiled the same way, keeps each program (engine.keepPrograms) and lets everything
+   * else go; nothing is added to the world. The engine starts it while the title stands and waits for it before play
+   * (engine.addWarmTask); the approach's compile then finds every program linked.
+   */
+  prewarm() {
+    if (!this._prewarm) {
+      this._prewarm = this._build(-1, { dry: true }).catch((err) => {
+        this.prewarmStats = { error: String(err?.message || err).slice(0, 200) };
+        console.warn('[CAL] the Malpais prewarm did not run:', err?.message || err);
+        return false;
+      });
+    }
+    return this._prewarm;
+  }
 
   /** Build now if it is not built or building; resolves true once it is in the scene (false if cancelled or failed). */
   ensure() {
@@ -99,25 +122,28 @@ export class MalpaisRegion {
   }
 
   /* ------------------------------------------------------------------ the build */
-  async _build(gen) {
+  async _build(gen, { dry = false } = {}) {
     const C = this.ctx, T = this.terrain, t0 = now();
+    // (M3 exit fix) a DRY build (prewarm) keeps its own numbers: the seam's rows read `stats` as the real build writes it
+    const ST = dry ? { ms: {}, worstSliceMs: 0 } : this.stats;
     const held = { gen, textures: [], geos: [], mats: [], colliderIds: [], tiles: [] };
-    const live = () => gen === this._gen;
-    const step = (k, ms) => { this.stats.ms[k] = Math.round((this.stats.ms[k] || 0) + ms); };
+    const live = dry ? () => !this._disposed : () => gen === this._gen;
+    const step = (k, ms) => { ST.ms[k] = Math.round((ST.ms[k] || 0) + ms); };
     let sliceT = now();
     const slice = async () => {
       const dt = now() - sliceT;
-      if (dt > this.stats.worstSliceMs) this.stats.worstSliceMs = Math.round(dt * 10) / 10;
+      if (dt > ST.worstSliceMs) ST.worstSliceMs = Math.round(dt * 10) / 10;
       await nextFrame();
       sliceT = now();
       if (!live()) throw new CancelBuild();
     };
-    const over = () => now() - sliceT > SLICE_MS;
+    // (a dry build runs while the title stands: nothing is measured there, so its slices may be longer)
+    const over = () => now() - sliceT > (dry ? DRY_SLICE_MS : SLICE_MS);
     try {
       // 1. FETCH (both arrays at once; the transcode is the loader's worker's)
       const tf = now();
       const ktx = C.assets?.ktx2?.load;
-      const texP = ktx ? Promise.all(['a', 'n'].map((k) => ktx(`/${MALPAIS_LAYERS.files[k]}`, { colorSpace: 'none', wrap: 'repeat', anisotropy: 4 }))) : Promise.resolve([null, null]);
+      const texP = dry ? Promise.resolve([null, null]) : ktx ? Promise.all(['a', 'n'].map((k) => ktx(`/${MALPAIS_LAYERS.files[k]}`, { colorSpace: 'none', wrap: 'repeat', anisotropy: 4 }))) : Promise.resolve([null, null]);
       texP.catch(() => {});
 
       // 2. BUILD: the zone map
@@ -167,7 +193,7 @@ export class MalpaisRegion {
       let plan = null;
       do { plan = clinkerPlan(ground, plan, SLICE_MS - 0.5); if (!plan.done) { step('clinker', now() - tb); await slice(); tb = now(); } } while (!plan.done);
       step('clinker', now() - tb);
-      this.stats.clasts = plan.n;
+      ST.clasts = plan.n;
 
       // the materials (rock: aa clinker and spires, the hornitos' spatter as dark scree, the tube's pahoehoe crust)
       const U = T.groundUniforms;
@@ -177,7 +203,7 @@ export class MalpaisRegion {
         uMalTile: { value: new THREE.Vector4(...MALPAIS_LAYERS.ids.map((id) => 1 / MALPAIS_LAYERS.tile[id])) },
         uMalK: { value: new THREE.Vector4(1, MALPAIS_FADE[0], MALPAIS_FADE[1], 0) },
       };
-      this._malU = malU;
+      if (!dry) this._malU = malU;
       const rockMat = (key, layer, scale, gain, tint) => {
         const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
         const uR = { value: new THREE.Vector4(layer, scale, gain, tint) };
@@ -242,7 +268,7 @@ export class MalpaisRegion {
       }
       // pinnacles and the hornitos' spatter
       const pins = pinnaclePlan(ground);
-      this.stats.pinnacles = pins.length;
+      ST.pinnacles = pins.length;
       const pg = pinnacleGeometry(pins), hgeo = hornitoGeometry(ground);
       held.geos.push(pg, hgeo);
       const pm = new THREE.Mesh(pg, matClinker); pm.name = 'malpais-pinnacles'; pm.castShadow = true; pm.receiveShadow = true;
@@ -254,7 +280,7 @@ export class MalpaisRegion {
       // (fix round 1) the pressure ridges and tumuli: the flow's large relief, drawn in the clinker's material
       tb = now();
       const ridges = ridgePlan(ground, pins);
-      this.stats.ridges = ridges.length;
+      ST.ridges = ridges.length;
       const rgeo = ridgeGeometry(ridges, ground);
       held.geos.push(rgeo);
       const rm = new THREE.Mesh(rgeo, matClinker); rm.name = 'malpais-ridges'; rm.castShadow = true; rm.receiveShadow = true;
@@ -287,7 +313,7 @@ export class MalpaisRegion {
       for (const m of steam.materials) held.mats.push(m);
       group.add(steam.group);
       tris += steam.counts.triangles;
-      this.stats.steam = steam.counts;
+      ST.steam = steam.counts;
       step('rock', now() - tb);
       await slice();
       // the tube shelter's markers and the Yards' and the Malpais' blockers
@@ -325,11 +351,11 @@ export class MalpaisRegion {
       tb = now();
       const [tA, tN] = await texP;
       if (!live()) throw new CancelBuild();
-      if (!tA || !tN) throw new Error('the Malpais layers did not load');
+      if (!dry && (!tA || !tN)) throw new Error('the Malpais layers did not load');
       held.textures.push(tA, tN);
       malU.tMalA.value = tA; malU.tMalN.value = tN;
       step('fetch', now() - tf);
-      this.stats.textures = held.textures.length;
+      ST.textures = held.textures.length;
       await slice();
 
       // 3-4. REGISTER, then COMPILE off the frame (a group never added to the scene: a Malpais chunk under each ground
@@ -353,14 +379,23 @@ export class MalpaisRegion {
         if (!E?.compileOffFrame) break;
         const warm = new THREE.Group(), parents = list.map((o) => o.parent);
         for (const o of list) warm.add(o);
-        const r = await E.compileOffFrame(warm, { timeoutMs: 8000 });
+        const r = await E.compileOffFrame(warm, { timeoutMs: 8000, force: dry });
+        // (M3 exit fix) a dry build keeps each program (a keeper: a clone never drawn), so the real build finds it linked
+        if (dry && E.keepPrograms) { try { const k = E.keepPrograms(list); compile.kept = (compile.kept || 0) + k.keepers; } catch (e) { compile.keepError = String(e?.message || e).slice(0, 120); } }
         list.forEach((o, i) => { if (parents[i] && parents[i] !== warm) parents[i].add(o); else warm.remove(o); });
         compile.ms += r.ms; compile.programs += r.programs;
         sliceT = now();
         if (!live()) throw new CancelBuild();
         await slice();
       }
-      this.stats.compile = compile;
+      ST.compile = compile;
+      // (M3 exit fix) a dry build ends here: its programs are kept, everything it made is let go, nothing was added
+      if (dry) {
+        E?.releaseKeeperHooks?.();
+        this._dispose(held, { dry: true });
+        this.prewarmStats = { ms: Math.round(now() - t0), compile, steps: ST.ms, worstSliceMs: ST.worstSliceMs };
+        return true;
+      }
 
       // 5. UPLOAD, one texture a frame
       tb = now();
@@ -379,13 +414,13 @@ export class MalpaisRegion {
         if (Array.isArray(id)) held.colliderIds.push(...id); else if (id >= 0) held.colliderIds.push(id);
       }
       step('add', now() - tb);
-      this.stats.colliders = (block.stats.colliders || 0) + held.colliderIds.length;
-      this.stats.tris = Math.round(tris);
-      this.stats.draws = held.tiles.length + 4 + block.stats.draws + 2 + steam.counts.draws + 2;   // (wave 3) + the Brazier's stone and ash
-      this.stats.totalMs = Math.round(now() - t0);
-      this.stats.builds++;
+      ST.colliders = (block.stats.colliders || 0) + held.colliderIds.length;
+      ST.tris = Math.round(tris);
+      ST.draws = held.tiles.length + 4 + block.stats.draws + 2 + steam.counts.draws + 2;   // (wave 3) + the Brazier's stone and ash
+      ST.totalMs = Math.round(now() - t0);
+      ST.builds++;
       const ds = now() - sliceT;
-      if (ds > this.stats.worstSliceMs) this.stats.worstSliceMs = Math.round(ds * 10) / 10;
+      if (ds > ST.worstSliceMs) ST.worstSliceMs = Math.round(ds * 10) / 10;
       this._held = held;
       this.state = 'ready';
       this.update();
@@ -417,11 +452,11 @@ export class MalpaisRegion {
     this.state = 'cold';
   }
 
-  _dispose(H) {
+  _dispose(H, { dry = false } = {}) {
     const T = this.terrain;
     if (H.group) H.group.parent?.remove(H.group);
     if (H.ground && T._malpaisGround === H.ground) T.setMalpaisGround?.(null);
-    if (T.kilnYards?.group) T.kilnYards.group.visible = true;
+    if (T.kilnYards?.group && !dry) T.kilnYards.group.visible = true;
     if (H.colliderIds?.length && this.ctx.collision?.unregister) this.ctx.collision.unregister(H.colliderIds);
     H.colliderIds = [];
     H.block?.dispose();
@@ -463,6 +498,8 @@ export class MalpaisRegion {
     const ev = this.ctx.events;
     for (const [t, f] of this._listeners) ev?.off?.(t, f);
     this._listeners = [];
+    this._disposed = true;
+    this._unwarm?.();
     this.release();
   }
 }

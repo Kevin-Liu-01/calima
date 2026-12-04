@@ -57,6 +57,8 @@ class FrameClock {
  *   engine.perfReset() / engine.perfSnapshot(n)   honest per-frame stats (perf-tech-02)
  *   engine.warmUp(scene, camera)            shader pre-compile (perf-tech-10)
  *   engine.addWarmPass(fn)                  C5: a system's programs drawn outside the scene, compiled by warmUp
+ *   engine.addWarmTask(fn)                  M3 exit fix: async warm work started after the boot's warm-up (the title
+ *                                           stands), awaited (bounded) by warmStart before play
  *   engine.compileFor(root, target, camera) C5: compile with a given target bound (null = the screen)
  *   engine.resolvePrograms()                C5: each linked program's first use, behind the sheet
  *   engine.compileOffFrame(root)            C5: link a late load's programs on later frames (KHR_parallel_shader_compile)
@@ -322,6 +324,9 @@ function warmSkinnedCaster() {
   m.userData.warmNearCamera = true;
   return m;
 }
+
+/** (M3 exit fix) how long warmStart waits for the warm tasks the title started (ms). */
+const WARM_TASK_WAIT_MS = 8000;
 
 /** Highest wins. Anything not listed sorts just above `legacy`. */
 const TS_PRIORITY = ['studio', 'wheel', 'hitstop', 'concentration', 'legacy'];
@@ -1126,6 +1131,10 @@ export class Engine {
     this._warmExtras.push(warmSkinnedCaster());
     /* C5: systems whose programs are drawn outside the scene (their own scene or target): addWarmPass */
     this._warmPasses = [];
+    /* M3 exit fix: work that must link its programs before play but is too long for the boot's sheet (addWarmTask) */
+    this._warmTasks = [];
+    this._warmTaskRun = null;
+    this.warmTasks = null;
     /* C5: what resolvePrograms did (programs given their first use behind the sheet, and the ms it took) */
     this.programResolve = { runs: 0, n: 0, ms: 0, waitMs: 0 };
 
@@ -2530,6 +2539,8 @@ export class Engine {
     }
     const textures = this.warmUpTextures(scene);
     const geometries = this.warmUpGeometries(scene);
+    // (M3 exit fix) the warm tasks start once the boot's own warm-up is done: they run while the title stands
+    if (scene === this.scene && this._warmTasks.length && !this._warmTaskRun) this.runWarmTasks();
     this.warmUpMs = Math.round(performance.now() - t0);
     this.warmUpPrograms = this.renderer.info.programs?.length ?? 0;
     this.warmUpTexturesUploaded = textures;
@@ -2549,6 +2560,13 @@ export class Engine {
     // (M3 wave 5, area E: the smallest change here) a loaded save's region builds, waited for first (src/core/save.js
     // apply's 'regions' step; src/core/regions.js settleRegions, bounded), so the warm-up compiles and uploads them too
     if (this.regions?.startWait) { const w = this.regions.startWait; this.regions.startWait = null; this.startRegions = await w; }
+    // (M3 exit fix) the warm tasks the title started (the Malpais' programs: malpais-region.js prewarm) end before play,
+    // so nothing of theirs links while she plays; bounded at WARM_TASK_WAIT_MS
+    if (this._warmTasks.length) {
+      const tw = performance.now();
+      await Promise.race([this.runWarmTasks(), new Promise((res) => setTimeout(res, WARM_TASK_WAIT_MS))]);
+      this.warmTaskWaitMs = Math.round(performance.now() - tw);
+    }
     this._warmDrawnN = -1;
     const w = await this.warmUp(this.scene, this.camera, timeoutMs);
     this.startWarm = { ms: Math.round(performance.now() - t0), programs: w.programs, resolved: this.programResolve.n, regions: this.startRegions ?? null };
@@ -2710,7 +2728,7 @@ export class Engine {
    * skeleton), each drawn after a dummy of the other skinning, so its own program is looked up; and the skinned warm
    * caster with normals is one of them. Unculled, 2 m in front of the camera, under the sheet, for one frame.
    */
-  _casterProxies(scene, at) {
+  _casterProxies(scene, at, list = null) {
     const reps = new Map();
     const sideOf = (m) => (m.shadowSide != null ? m.shadowSide : m.side);
     const sig = (o) => {
@@ -2726,14 +2744,16 @@ export class Engine {
     // mesh whose material needs a depth clone (an Instrument's hull casts by its distance: the Plumb's uv1 alpha-mapped
     // hull linked a depth program in the leg 2 fight at 3bb6c9e, 24.8 ms)
     const clone = (m) => !!m && ((m.map && m.alphaTest > 0) || (m.alphaMap && m.alphaTest > 0) || (m.displacementMap && m.displacementScale !== 0) || m.alphaToCoverage === true);
-    scene.traverse((o) => {
+    const visit = (o) => {
       if (!o.isMesh || o.isBatchedMesh || o.userData?.__sightOverlay) return;
       const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
       if (!(o.castShadow || o.userData?.__shadowCulled === true || o.isSkinnedMesh || clone(m0))) return;
       const k = sig(o);
       if (k && !reps.has(k)) reps.set(k, o);
-    });
-    const sk = this._warmExtras.find((m) => m.name === 'warm-skinned-caster');
+    };
+    // (M3 exit fix) `list`: these meshes' kinds only (keepPrograms' casters), not the scene's
+    if (list) { for (const o of list) visit(o); } else scene.traverse(visit);
+    const sk = list ? null : this._warmExtras.find((m) => m.name === 'warm-skinned-caster');
     if (sk) { const k = sig(sk); if (k && !reps.has(k)) reps.set(k, sk); }
     const dummies = this._casterDummies || (this._casterDummies = (() => {
       const plain = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), new THREE.MeshStandardMaterial());
@@ -2760,7 +2780,7 @@ export class Engine {
         out.push(o);
       }
     }
-    this.casterProxyKinds = reps.size;
+    if (!list) this.casterProxyKinds = reps.size;
     return out;
   }
 
@@ -2772,6 +2792,30 @@ export class Engine {
    * own scene as the lights' scene), and keeps whatever material holds a program it releases between uses. At ddc31c1
    * the alidade raised at Benchmark 1 linked 9 programs in one 41.4 ms frame (first-hour leg 3). Returns an unregister.
    */
+  /**
+   * M3 exit fix: an async warm task `fn(engine)` (a promise), for programs whose build is too long for the boot's sheet:
+   * the Malpais' (src/world/sites/malpais-region.js prewarm: its materials built and compiled as its approach compiles
+   * them, their programs kept, nothing added to the world). At the exit its approach linked 11 programs in play (first
+   * uses 5.8-10.4 ms, first-hour leg 3: A-late-programs). Started once after the boot's warm-up (the title stands);
+   * warmStart waits for them, bounded. Returns an unregister.
+   */
+  addWarmTask(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this._warmTasks.push(fn);
+    return () => { const i = this._warmTasks.indexOf(fn); if (i >= 0) this._warmTasks.splice(i, 1); };
+  }
+
+  /** Start the warm tasks (once); resolves when every one has settled. `warmTasks` records how each went. */
+  runWarmTasks() {
+    if (this._warmTaskRun) return this._warmTaskRun;
+    const t0 = performance.now();
+    this._warmTaskRun = Promise.allSettled(this._warmTasks.map((f) => Promise.resolve().then(() => f(this)))).then((rs) => {
+      this.warmTasks = { ms: Math.round(performance.now() - t0), n: rs.length, failed: rs.filter((r) => r.status === 'rejected').map((r) => String(r.reason?.message || r.reason).slice(0, 160)) };
+      return this.warmTasks;
+    });
+    return this._warmTaskRun;
+  }
+
   addWarmPass(fn) {
     if (typeof fn !== 'function') return () => {};
     this._warmPasses.push(fn);
@@ -2915,7 +2959,30 @@ export class Engine {
     }
     // the hooks are let go once every program is linked (`releaseKeeperHooks`, after the readiness wait)
     this._keepersPending = (this._keepersPending || []).concat(made);
-    return { keepers: made.length, programs: (r.info.programs?.length ?? 0) - p0 };
+    // (M3 exit fix) and the SHADOW pass's depth programs of the casters among them: a keeper holds the main pass's program
+    // only. At the M3 exit a rung's set put on in play (src/game/runtime.js wear) drew its Caster (outfit.js, the shared
+    // 'hero-caster' material) in the shadow pass and linked a depth program there: first use 33.1 ms (first-hour leg 1,
+    // Raker's Morning's 'mise'). Each kind of caster here is drawn once, as a proxy in front of the lens (_casterProxies)
+    const seenC = this._keptCasterGeos || (this._keptCasterGeos = new WeakSet());
+    const casters = meshes.filter((o) => o?.isMesh && (o.castShadow || o.isSkinnedMesh) && o.geometry && !seenC.has(o.geometry));
+    for (const o of casters) seenC.add(o.geometry);
+    let depth = 0;
+    if (casters.length && scene && typeof this.render === 'function') {
+      const cam = camera || this.camera;
+      cam.updateMatrixWorld();
+      const ahead = new THREE.Vector3(0, 0, -2).applyMatrix4(cam.matrixWorld);
+      const g = new THREE.Group(); g.name = 'warm-kept-casters';
+      const ps = this._casterProxies(null, ahead, casters);
+      for (const c of ps) g.add(c);
+      depth = ps.length / 2;
+      scene.add(g);
+      const p1 = r.info.programs?.length ?? 0;
+      try { if (cam === this.camera) this.render(0); }
+      catch (err) { console.warn('[CAL] keepPrograms casters skipped:', err?.message || err); }
+      finally { scene.remove(g); for (const c of ps) { g.remove(c); if (c.isInstancedMesh) c.dispose(); } }
+      this.keptCasterPrograms = (this.keptCasterPrograms || 0) + ((r.info.programs?.length ?? 0) - p1);
+    }
+    return { keepers: made.length, programs: (r.info.programs?.length ?? 0) - p0, casterKinds: depth };
   }
 
   /** After the readiness wait: keepers stop holding their hooks' closures (and what those captured). */

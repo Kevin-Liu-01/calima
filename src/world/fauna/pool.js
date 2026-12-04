@@ -43,5 +43,19 @@ export function buildPool(height) {
   rock.receiveShadow = true; rock.castShadow = false;
   return { group: g, y0, dispose() { g.removeFromParent(); geo.dispose(); rock.material.dispose(); water.geometry.dispose(); water.material.dispose(); } };
 }
+/**
+ * (M3 exit fix, engine lane: the smallest change here) the pool's two materials on two tiny meshes of the same vertex
+ * layout, for the boot's warm-up (engine.addWarmExtra): built on her first approach (live.js ensurePool), the rock linked
+ * its program in play at the M3 exit, first use 34.3 ms (first-hour leg 2).
+ */
+export function poolWarmMeshes() {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.1, 0, 0, 0, 0, 0.1], 3)); geo.setIndex([0, 1, 2]); geo.computeVertexNormals();
+  const rock = new THREE.Mesh(geo, basalt());
+  const water = new THREE.Mesh(new THREE.CircleGeometry(0.1, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ name: 'fauna-pool-water', color: 0x05090a, roughness: 0.04, metalness: 0 }));
+  for (const m of [rock, water]) { m.name = `warm-${m.material.name}`; m.userData.__calShadow = 1; m.receiveShadow = true; m.castShadow = false; }
+  return [rock, water];
+}
+
 /** A crab's place on the rock: height in the world, pitch, roll. */
 export const crabPlace = (height, x, z, heading) => { const s = crabStand(x, z, heading); return { ...s, y: poolLevel(height) + s.y }; };

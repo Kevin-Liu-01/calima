@@ -18,7 +18,7 @@ import { spawnsFor, inRing } from './spawns.js';
 import { faunaFile } from './files.js';
 import { Mover } from './mover.js';
 import { SpeciesDraw } from './draw.js';
-import { buildPool, crabPlace } from './pool.js';
+import { buildPool, crabPlace, poolWarmMeshes } from './pool.js';
 import { POOL } from './jameo.js';
 
 const NEAR = { walk: 80, fly: 190, ambient: 60 }, FAR = { walk: 100, fly: 230, ambient: 80 };
@@ -49,6 +49,8 @@ export class Fauna {
     on('melee-hit', (e) => { if (e?.point) this.mover.scare(e.point, 12); });
     on('pot-landed', (e) => { if (e?.at) this.mover.scare(e.at, 16); });
     bindLive(this);
+    // (M3 exit fix, engine lane: the smallest change here) the jameo pool's programs linked behind the boot's sheet (pool.js poolWarmMeshes)
+    for (const m of poolWarmMeshes()) { ctx.environment?.registerMaterial?.(m.material); ctx.engine?.addWarmExtra?.(m); }
   }
 
   enter(id) { if (this.regions.has(id)) return; this.regions.add(id); this.homes.set(id, spawnsFor(id, { map: this.ctx.regions?.map || null })); }
