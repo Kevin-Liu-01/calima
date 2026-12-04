@@ -37,6 +37,7 @@ const HIP_BACK = 0.10, HIP_FWD = -0.16;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _pl = new THREE.Vector3(), _sh = new THREE.Vector3();
 const _w = new THREE.Vector3(), _pole = new THREE.Vector3(), _hand = new THREE.Vector3(), _belt = new THREE.Vector3();
 const _ph = ['', 0];
+const _hp = new THREE.Vector3(), _hq = new THREE.Quaternion();
 
 function bez(a, b, c, t, out) {
   const u = 1 - t;
@@ -149,7 +150,8 @@ export class NetLayer {
     const grip = this.melee?.gripLFore ?? this.melee?.gripLButt ?? null;
     if (grip) this._wrapFingers('l', grip, closed ? 0.8 : 0.2, closed ? 0.5 : 0.15, w);
     else if (this._fingerL) this._curlFingers(this._fingerL, (closed ? 0.9 : 0.2) * w, (closed ? 0.55 : 0.1) * w);
-    K.view?.setHeld(closed && !c.released, b.handL.bone, spin);
+    if (closed && !c.released) { this._charOf(b.handL.bone, _hp); this._liveW(b.handL.bone, _hq); K.view?.setHeld(true, this.model, _hp, _hq, this.model.scale?.x || 1, spin); }
+    else K.view?.setHeld(false);
     if (!c.released && c.t >= NET_CAST.releaseAt - 1e-9) {
       b.handL.bone.updateWorldMatrix(true, false);
       b.handL.bone.getWorldPosition(_hand);

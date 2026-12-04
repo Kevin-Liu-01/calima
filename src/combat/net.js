@@ -416,21 +416,18 @@ function bundleGeometry(def) {
 }
 
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3(), _p3 = new THREE.Vector3(), _e = new THREE.Euler();
-const _bw = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bs = new THREE.Vector3(), _lq = new THREE.Quaternion(), _lp = new THREE.Vector3();
+const _lq = new THREE.Quaternion(), _lp = new THREE.Vector3();
 
 /**
- * Place `m` (a child of the scene) in a hand: the bone's world position and turn, `y`/`z` m along the hand's +Y and +Z
- * (the bone's scale taken out, so metres are metres), turned `rx` about the hand's X, scaled `sxz` across and `sy` along.
- * Exported for the held pot (pots.js), which had the same trouble.
+ * Place `m` (a child of her model) in her hand: `p`, `q` the hand bone's character-space place and turn, `sc` the
+ * model's scale; the prop sits `y`/`z` m along the hand's +Y and +Z, turned `rx` about the hand's X, scaled `sxz`
+ * across and `sy` along. Exported for the held pot (pots.js), which had the same trouble.
  */
-export function placeOnBone(m, bone, y, z, rx, sxz = 1, sy = 1) {
-  bone.updateWorldMatrix(true, false);
-  _bw.copy(bone.matrixWorld).decompose(_bp, _bq, _bs);
-  _lp.set(0, y, z).applyQuaternion(_bq);
-  m.position.copy(_bp).add(_lp);
-  m.quaternion.copy(_bq).multiply(_lq.setFromAxisAngle(_X, rx));
-  m.scale.set(sxz, sy, sxz);
-  m.updateMatrixWorld(true);
+export function placeInHand(m, p, q, sc, y, z, rx, sxz = 1, sy = 1) {
+  _lp.set(0, y, z).applyQuaternion(q);
+  m.position.copy(p).add(_lp).multiplyScalar(1 / sc);
+  m.quaternion.copy(q).multiply(_lq.setFromAxisAngle(_X, rx));
+  m.scale.set(sxz / sc, sy / sc, sxz / sc);
 }
 const _X = new THREE.Vector3(1, 0, 0);
 
@@ -458,16 +455,16 @@ export class NetView {
   }
 
   /**
-   * The bundle in her hand (`hand` a bone) or not. `spin` 0..1 lets the skirt flare out on the turn.
-   * (At ef1e26c the bundle was parented to the hand bone and never drew on the page, nor did the held pot: her animator's
-   * bones are not in the drawn scene graph there. It now lives in the scene and takes the bone's world matrix each step.)
+   * The bundle in her hand or not: `p` and `q` the hand bone's place and turn in her character space (the animator's
+   * `_charOf` / `_liveW`), `parent` her model, `sc` its scale; `spin` 0..1 lets the skirt flare out on the turn.
+   * (At ef1e26c the bundle was parented to the hand bone, at c4365c9 placed in the scene from the bone's world matrix:
+   * neither drew in the studio frames, an empty fist each time. It now hangs under her model as the belt pots do.)
    */
-  setHeld(on, hand = null, spin = 0) {
+  setHeld(on, parent = null, p = null, q = null, sc = 1, spin = 0) {
     const m = this.held;
-    if (!on || !hand) { m.visible = false; return; }
-    const root = this.ctx.scene;
-    if (root && m.parent !== root) root.add(m);
-    placeOnBone(m, hand, (0.075 + (SOCKETS.heldNet.grip?.p?.[1] ?? 0.075)), 0.02, Math.PI, 1 + 0.9 * spin, 1 - 0.25 * spin);
+    if (!on || !parent || !p || !q) { m.visible = false; return; }
+    if (m.parent !== parent) parent.add(m);
+    placeInHand(m, p, q, sc, 0.075 + (SOCKETS.heldNet.grip?.p?.[1] ?? 0.075), 0.02, Math.PI, 1 + 0.9 * spin, 1 - 0.25 * spin);
     m.visible = true;
   }
 

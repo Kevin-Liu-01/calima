@@ -14,7 +14,7 @@
  */
 
 import { DUST_POT } from './dust.js';
-import { placeOnBone } from './net.js';
+import { placeInHand } from './net.js';
 
 export const G = 9.81;
 
@@ -222,16 +222,16 @@ export class PotView {
     this.fieldMeshes = [];
   }
 
-  setHeld(id, hand) {
+  /** The pot in her hand (`p`, `q` the hand bone's character-space place and turn, `parent` her model, `sc` its scale). */
+  setHeld(id, parent = null, p = null, q = null, sc = 1) {
     const m = this.held;
-    if (!id || !hand) { m.visible = false; return; }
+    if (!id || !parent || !p || !q) { m.visible = false; return; }
     if (m.geometry !== this.geo[id]) m.geometry = this.geo[id];
-    // (M3 area D: parented to her hand bone the pot never drew on the page (F41-dust at ef1e26c: an empty fist); it
-    // lives in the scene and takes the bone's world matrix each step, as the net's bundle does, net.js placeOnBone)
-    const root = this.ctx.scene;
-    if (root && m.parent !== root) root.add(m);
+    // (M3 area D: parented to her hand bone the pot never drew in the frames (F41-dust at ef1e26c and c4365c9: an empty
+    // fist); it hangs under her model as the belt pots do, placed from the hand's character-space pose, net.js placeInHand)
+    if (m.parent !== parent) parent.add(m);
     // in the palm: a little out from the palm toward the fingers (the hand's +Y) and in front of it
-    placeOnBone(m, hand, 0.075, 0.03, 0);
+    placeInHand(m, p, q, sc, 0.075, 0.03, 0);
     m.visible = true;
   }
 

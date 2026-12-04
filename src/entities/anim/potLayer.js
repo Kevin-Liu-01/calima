@@ -32,6 +32,7 @@ const HIP_BACK = 0.12, HIP_FWD = -0.14;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _pl = new THREE.Vector3(), _sh = new THREE.Vector3();
 const _w = new THREE.Vector3(), _pole = new THREE.Vector3(), _hand = new THREE.Vector3();
 const _ph = ['', 0];
+const _hp2 = new THREE.Vector3(), _hq2 = new THREE.Quaternion();
 
 function bez(a, b, c, t, out) {
   const u = 1 - t;
@@ -157,7 +158,9 @@ export class PotLayer {
     const grip = this.melee?.gripLFore ?? this.melee?.gripLButt ?? null;
     if (grip) this._wrapFingers('l', grip, closed ? 0.75 : 0.2, closed ? 0.45 : 0.15, w);
     else if (this._fingerL) this._curlFingers(this._fingerL, (closed ? 0.9 : 0.2) * w, (closed ? 0.5 : 0.1) * w);
-    K.view?.setHeld(closed && !c.released ? c.id : null, b.handL.bone);
+    // (M3 area D: the pot from the hand's character-space pose, under her model: parented to the bone it never drew)
+    if (closed && !c.released) { this._charOf(b.handL.bone, _hp2); this._liveW(b.handL.bone, _hq2); K.view?.setHeld(c.id, this.model, _hp2, _hq2, this.model.scale?.x || 1); }
+    else K.view?.setHeld(null);
     // the release: the pot leaves from the hand's own point
     if (!c.released && c.t >= POT_CAST.releaseAt - 1e-9) {
       b.handL.bone.updateWorldMatrix(true, false);
