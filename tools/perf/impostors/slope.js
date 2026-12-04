@@ -130,7 +130,7 @@ const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerH
 function dollyAt(t) {
   const z = 25 - 6 * t, x = 0;
   const y = heightAt(x, z) + 1.7;
-  const lz = z - 40, ly = heightAt(0, lz) + 6;
+  const lz = z - 150, ly = heightAt(0, lz) + 4;
   return { pos: new THREE.Vector3(x, y, z), look: new THREE.Vector3(0, ly, lz) };
 }
 const LENSES = {

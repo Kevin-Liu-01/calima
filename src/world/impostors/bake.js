@@ -4,8 +4,9 @@
  *
  *   albedo  N*F square, RGBA: the tree's colour (its vertex colour, AO included) and its coverage in alpha
  *   normal  N*F/2 square, RGBA: the visible surface's normal in the FRAME's basis (right, up, toward the eye),
- *           x in A and y in G (z = +sqrt(1 - x^2 - y^2) in the shader); R and B are 0, so a BC3 colour block spends
- *           all its bits on one channel
+ *           x in R and y in G (z = +sqrt(1 - x^2 - y^2) in the shader; B is 0); in A the surface's depth toward the
+ *           frame's eye, z / (R PAD) mapped to 0..1. The depth lets the shader move each of the three blended views'
+ *           sample onto the surface the eye's ray meets (one parallax step, twice), so the blend does not ghost
  *
  * Each frame is rasterised at SS x its albedo size (front faces only: every laurel material is FrontSide) with a
  * depth buffer, then box-filtered down. Mips are filtered frame by frame (a frame's 2x2 never reaches a neighbour),
@@ -94,14 +95,18 @@ export function bakeImpostor(geo, { n = 12, frame = 128, ss = 4 } = {}) {
     coverage.push(covered / (F * F));
     const s2 = ss * 2;
     for (let y = 0; y < NF; y++) for (let x = 0; x < NF; x++) {
-      let nx = 0, ny = 0, nz = 0, m = 0;
+      let nx = 0, ny = 0, nz = 0, dz = 0, m = 0;
       for (let yy = 0; yy < s2; yy++) for (let xx = 0; xx < s2; xx++) {
         const k = (y * s2 + yy) * S + x * s2 + xx;
         if (!cov[k]) continue;
-        m++; nx += nrm[k * 3]; ny += nrm[k * 3 + 1]; nz += nrm[k * 3 + 2];
+        m++; nx += nrm[k * 3]; ny += nrm[k * 3 + 1]; nz += nrm[k * 3 + 2]; dz += depth[k];
       }
       const o = ((j * NF + y) * WN + i * NF + x) * 4;
-      M0[o] = nx; M0[o + 1] = ny; M0[o + 2] = nz; M0[o + 3] = m / (s2 * s2);
+      if (m) {
+        const l = Math.hypot(nx, ny, Math.max(0, nz)) || 1;          // a normal facing away from the eye lies in the frame's plane
+        M0[o] = nx / l; M0[o + 1] = ny / l; M0[o + 2] = Math.max(-1, Math.min(1, dz / m / half));
+      }
+      M0[o + 3] = m / (s2 * s2);
     }
   }
   const albedo = chain(A0, W, n, F, 'albedo');
@@ -113,7 +118,7 @@ function N2(w) { return w * w; }
 
 /**
  * The mip chain of one atlas, frame by frame, as float RGBA levels (see the file's head). For 'albedo' the levels
- * hold linear colour and alpha; for 'normal' the frame-space normal (renormalised) in xyz and coverage in w.
+ * hold linear colour and alpha; for 'normal' the frame-space normal's x, y and the depth, and coverage in w.
  */
 function chain(L0, W, n, F, kind) {
   const levels = [{ width: W, height: W, data: L0, raw: L0 }];
@@ -129,13 +134,10 @@ function chain(L0, W, n, F, kind) {
         const o = ((y * 2 + yy) * w + x * 2 + xx) * 4;
         const ca = prev[o + 3];
         a += ca;
-        const k = kind === 'albedo' ? ca : ca;        // colour and normal both weighted by coverage
-        r += prev[o] * k; g += prev[o + 1] * k; b += prev[o + 2] * k;
+        r += prev[o] * ca; g += prev[o + 1] * ca; b += prev[o + 2] * ca;   // colour, normal and depth weighted by coverage
       }
       const o = (y * w2 + x) * 4;
-      if (a > 0) {
-        if (kind === 'normal') { const l = Math.hypot(r, g, b) || 1; raw[o] = r / l; raw[o + 1] = g / l; raw[o + 2] = b / l; } else { raw[o] = r / a; raw[o + 1] = g / a; raw[o + 2] = b / a; }
-      }
+      if (a > 0) { raw[o] = r / a; raw[o + 1] = g / a; raw[o + 2] = b / a; }
       raw[o + 3] = a / 4;
     }
     levels.push({ width: w2, height: w2, raw, data: null });
@@ -194,7 +196,7 @@ export function toSRGB(v) {
 }
 
 /**
- * The float levels as 8-bit RGBA: albedo in sRGB with alpha; normals as (0, y, 0, x) in 0..255.
+ * The float levels as 8-bit RGBA: albedo in sRGB with alpha; normals as (x, y, 0, depth) in 0..255.
  * @param {{ width: number, height: number, data: Float32Array }[]} levels
  * @param {'albedo' | 'normal'} kind
  */
@@ -209,10 +211,8 @@ export function toRGBA8(levels, kind) {
         out[k * 4 + 2] = Math.round(toSRGB(s[k * 4 + 2]) * 255);
         out[k * 4 + 3] = Math.round(Math.max(0, Math.min(1, s[k * 4 + 3])) * 255);
       } else {
-        out[k * 4] = 0;
-        out[k * 4 + 1] = Math.round((Math.max(-1, Math.min(1, s[k * 4 + 1])) * 0.5 + 0.5) * 255);
-        out[k * 4 + 2] = 0;
-        out[k * 4 + 3] = Math.round((Math.max(-1, Math.min(1, s[k * 4])) * 0.5 + 0.5) * 255);
+        const u = (v) => Math.round((Math.max(-1, Math.min(1, v)) * 0.5 + 0.5) * 255);
+        out[k * 4] = u(s[k * 4]); out[k * 4 + 1] = u(s[k * 4 + 1]); out[k * 4 + 2] = 0; out[k * 4 + 3] = u(s[k * 4 + 2]);
       }
     }
     return { width: L.width, height: L.height, data: out };

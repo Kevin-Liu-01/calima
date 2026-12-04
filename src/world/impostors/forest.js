@@ -10,8 +10,9 @@
  * Three instanced draws:
  *   solid      trees nearer than `near`: the mesh, opaque, no discard (Apple GPUs keep hidden-surface removal)
  *   band       trees between `near` and `far`: the mesh, screen-door dithered by its fade
- *   impostor   trees past `near`: one camera-facing quad each, the three nearest views of the atlas blended,
- *              alpha tested at 0.5 and dithered by the complement of the mesh's fade over the band
+ *   impostor   trees past `near`: one camera-facing quad each, the three nearest views of the atlas blended (each
+ *              view's sample first moved along the eye's ray onto the surface by the atlas's depth), alpha tested at
+ *              0.5 and dithered by the complement of the mesh's fade over the band
  * Both representations are MeshStandardMaterial (the impostor patched), so they take the same lights, fog and sky.
  * The mesh casts shadows; the impostors do not (they stand past the shadow range). Neither receives shadows: the
  * tree's own shading is its baked occlusion, the same in both, so the switch does not change it.
@@ -88,8 +89,14 @@ attribute float aFade;
 varying float vImpFade;
 varying vec4 vImpF01; varying vec2 vImpF2; varying vec3 vImpW;
 varying vec4 vImpUV01; varying vec2 vImpUV2;
+varying vec4 vImpPar01; varying vec2 vImpPar2;
 varying vec3 vImpRot0; varying vec3 vImpRot2;
 ${OCTA_GLSL}
+vec2 impParallax(vec2 f, vec3 v) {
+  vec3 d = impDecode((f + 0.5) / impN);
+  vec3 r, u; impBasis(d, r, u);
+  return vec2(dot(v, r), dot(v, u)) / max(dot(v, d), 0.05);
+}
 vec2 impFrameUV(vec2 f, vec3 q, vec3 v) {
   vec3 d = impDecode((f + 0.5) / impN);
   vec3 r, u; impBasis(d, r, u);
@@ -121,6 +128,7 @@ vec3 transformed = impCentre + (position.x * impR + position.y * impU) * (2.0 * 
   vec3 q = transformed - impCentre;
   vImpF01 = vec4(f0, f1); vImpF2 = f2; vImpW = w;
   vImpUV01 = vec4(impFrameUV(f0, q, impV), impFrameUV(f1, q, impV)); vImpUV2 = impFrameUV(f2, q, impV);
+  vImpPar01 = vec4(impParallax(f0, impV), impParallax(f1, impV)); vImpPar2 = impParallax(f2, impV);
   vImpRot0 = normalize(impInst[0].xyz); vImpRot2 = normalize(impInst[2].xyz);
   vImpFade = aFade;
 }`);
@@ -130,13 +138,21 @@ uniform sampler2D impAlbedo; uniform sampler2D impNormal; uniform float impN;
 varying float vImpFade;
 varying vec4 vImpF01; varying vec2 vImpF2; varying vec3 vImpW;
 varying vec4 vImpUV01; varying vec2 vImpUV2;
+varying vec4 vImpPar01; varying vec2 vImpPar2;
 varying vec3 vImpRot0; varying vec3 vImpRot2;
 ${OCTA_GLSL}
 ${IGN}
+// the view's sample moved onto the surface its ray meets in frame f (two steps on the frame's depth)
+vec2 impOnSurface(vec2 f, vec2 uv, vec2 k) {
+  float d1 = texture2D(impNormal, (f + clamp(uv, 0.0, 1.0)) / impN).a * 2.0 - 1.0;
+  vec2 uv1 = uv + d1 * 0.5 * k;
+  float d2 = texture2D(impNormal, (f + clamp(uv1, 0.0, 1.0)) / impN).a * 2.0 - 1.0;
+  return (f + clamp(uv + d2 * 0.5 * k, 0.0, 1.0)) / impN;
+}
 vec3 impFrameNormal(vec2 f, vec4 tn) {
   vec3 d = impDecode((f + 0.5) / impN);
   vec3 r, u; impBasis(d, r, u);
-  vec2 xy = vec2(tn.a, tn.g) * 2.0 - 1.0;
+  vec2 xy = vec2(tn.r, tn.g) * 2.0 - 1.0;
   float z = sqrt(max(0.0, 1.0 - dot(xy, xy)));
   return xy.x * r + xy.y * u + z * d;
 }`)
@@ -144,9 +160,9 @@ vec3 impFrameNormal(vec2 f, vec4 tn) {
 if (impIgn(gl_FragCoord.xy) < 1.0 - vImpFade) discard;
 vec3 impLocalN;
 {
-  vec2 uv0 = (vImpF01.xy + clamp(vImpUV01.xy, 0.0, 1.0)) / impN;
-  vec2 uv1 = (vImpF01.zw + clamp(vImpUV01.zw, 0.0, 1.0)) / impN;
-  vec2 uv2 = (vImpF2 + clamp(vImpUV2, 0.0, 1.0)) / impN;
+  vec2 uv0 = impOnSurface(vImpF01.xy, vImpUV01.xy, vImpPar01.xy);
+  vec2 uv1 = impOnSurface(vImpF01.zw, vImpUV01.zw, vImpPar01.zw);
+  vec2 uv2 = impOnSurface(vImpF2, vImpUV2, vImpPar2);
   vec4 a0 = texture2D(impAlbedo, uv0), a1 = texture2D(impAlbedo, uv1), a2 = texture2D(impAlbedo, uv2);
   vec4 n0 = texture2D(impNormal, uv0), n1 = texture2D(impNormal, uv1), n2 = texture2D(impNormal, uv2);
   vec3 wa = vImpW * vec3(a0.a, a1.a, a2.a);
@@ -168,7 +184,7 @@ vec3 normal = normalize((viewMatrix * vec4(impWorldN, 0.0)).xyz);
 vec3 nonPerturbedNormal = normal;`);
     if (decodeSRGB) s.fragmentShader = '#define IMP_DECODE_SRGB\n' + s.fragmentShader;
   };
-  m.customProgramCacheKey = () => `imp-octa-${decodeSRGB ? 'd' : 's'}`;
+  m.customProgramCacheKey = () => `imp-octa2-${decodeSRGB ? 'd' : 's'}`;
   return m;
 }
 

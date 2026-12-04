@@ -4,7 +4,7 @@
  * world's to make (M4.1), and they reuse the impostor path, not this tree.
  *
  * The form: two to three smooth grey-brown stems from one root, leaning out, each splitting into limbs; a crown of
- * overlapping rounded lobes (displaced icospheres) in a dome from about 4.5 m up; on the lobes' outer faces, small
+ * overlapping rounded lobes (displaced icospheres) in a deep dome from about 3.5 m up; on the lobes' outer faces, small
  * leaf sprays (opaque diamonds, both faces built, so every material is FrontSide and nothing is alpha tested).
  * Foliage normals are bent half way to the crown's ellipsoid, so the crown reads as one soft dome, not as broccoli.
  * Colour carries an ambient-occlusion term (inner and lower crown darker), so the impostor bake (bake.js) captures it.
@@ -89,7 +89,7 @@ export function laurelGeometry({ seed = 7 } = {}) {
   const tri = (a, b, c, na, nb, nc, ca, cb, cc) => { P.push(...a, ...b, ...c); N.push(...na, ...nb, ...nc); C.push(...ca, ...cb, ...cc); };
 
   // the crown: an ellipsoid dome
-  const crownC = [0, 8.6, 0], crownR = [4.7, 3.3, 4.7];
+  const crownC = [0, 7.3, 0], crownR = [4.8, 3.6, 4.8];
   const crownN = (p) => norm([(p[0] - crownC[0]) / (crownR[0] * crownR[0]), (p[1] - crownC[1]) / (crownR[1] * crownR[1]), (p[2] - crownC[2]) / (crownR[2] * crownR[2])]);
   // 0 at the crown's centre, 1 on its shell
   const crownDepth = (p) => Math.hypot((p[0] - crownC[0]) / crownR[0], (p[1] - crownC[1]) / crownR[1], (p[2] - crownC[2]) / crownR[2]);
@@ -130,7 +130,7 @@ export function laurelGeometry({ seed = 7 } = {}) {
   };
   const barkCol = (p, t) => {
     const base = mix(LAUREL_PALETTE.barkLow, LAUREL_PALETTE.bark, Math.min(1, p[1] / 2.5));
-    const k = (0.85 + 0.15 * noise3(p[0] * 2, p[1] * 2, p[2] * 2)) * (p[1] > 4.5 ? ao(p) * 1.1 : 1);
+    const k = (0.85 + 0.15 * noise3(p[0] * 2, p[1] * 2, p[2] * 2)) * (p[1] > 3.5 ? ao(p) * 1.1 : 1);
     return mul(base, Math.min(1, k));
   };
   const stems = 2 + Math.floor(R() * 2);
@@ -138,7 +138,7 @@ export function laurelGeometry({ seed = 7 } = {}) {
   for (let s = 0; s < stems; s++) {
     const az = (s / stems) * Math.PI * 2 + R() * 0.8;
     const lean = 0.12 + R() * 0.16;
-    const len = 5.2 + R() * 1.2;
+    const len = 3.9 + R() * 1.0;
     const base = [Math.cos(az) * 0.18, -0.25, Math.sin(az) * 0.18];
     const dir = norm([Math.cos(az) * lean, 1, Math.sin(az) * lean]);
     const pts = [];
@@ -152,9 +152,9 @@ export function laurelGeometry({ seed = 7 } = {}) {
     const limbs = 2 + Math.floor(R() * 2);
     for (let l = 0; l < limbs; l++) {
       const la = az + (l - (limbs - 1) / 2) * 1.1 + (R() - 0.5) * 0.5;
-      const out = 0.55 + R() * 0.5;
+      const out = 0.7 + R() * 0.6;
       const ld = norm([Math.cos(la) * out, 1, Math.sin(la) * out]);
-      const ll = 2.6 + R() * 1.4;
+      const ll = 2.4 + R() * 1.2;
       const lp = [];
       for (let i = 0; i <= 3; i++) lp.push(add(top, mul(ld, ll * (i / 3))));
       tube(lp, 0.14, 0.05, 6, barkCol);
