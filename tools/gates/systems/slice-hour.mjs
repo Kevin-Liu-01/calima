@@ -1431,6 +1431,22 @@ if (IS_MAIN) try {
     report.boots.push(b);
     if (result === 'press') { if (attempt > 1) log(`title reached on try ${attempt}`); break; }
     Object.assign(b, { load: st.load, procs: await procInfo(), display: displayEvent() });
+    // where the frames stopped, before this browser goes: does a blank tab of the same browser get animation frames
+    // (the browser's frame clock, or only this page's), and does a screenshot (which asks for one frame) start them
+    b.probe = {};
+    try {
+      const p2 = await browser.newPage();
+      await p2.goto('about:blank');
+      b.probe.blankTabRaf3s = await p2.evaluate(() => new Promise((res) => { let n = 0; const t = () => { n++; requestAnimationFrame(t); }; requestAnimationFrame(t); setTimeout(() => res(n), 3000); }));
+      await p2.close();
+    } catch (x) { b.probe.blankTabError = String(x).slice(0, 120); }
+    try {
+      const r0 = (await titleState()).raf;
+      await page.screenshot({ type: 'png' });
+      await sleep(3000);
+      b.probe.rafAfterShot3s = (await titleState()).raf - r0;
+    } catch (x) { b.probe.shotError = String(x).slice(0, 120); }
+    log(`stall probe: ${JSON.stringify(b.probe)}`);
     log(`title not reached (${result}): ${JSON.stringify(b)}`);
     if (attempt >= 3) throw new Error(`the title was not reached in ${attempt} browsers (${result})`);
     page = await launchChrome();
