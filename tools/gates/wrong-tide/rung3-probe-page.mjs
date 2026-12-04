@@ -48,6 +48,10 @@ export async function probe(frame) {
   const iou = (x, y) => { let i = 0, u = 0; for (let k = 0; k < x.length; k++) { i += x[k] & y[k]; u += x[k] | y[k]; } return +(1 - i / u).toFixed(3); };
   const vs = (p, q) => Object.fromEntries(Object.keys(V).map((k) => [k, iou(M[p][k], M[q][k])]));
   const out = { areaPx: Object.fromEntries(Object.keys(M).map((k) => [k, M[k].front.reduce((t, v) => t + v, 0)])), against2: vs('pan-3', 'pan-2'), against1: vs('pan-3', 'pan-1'), control: vs('pan-3', 'again') };
+  // (wave 6) the rung 1 comparison taken apart, as the Node row does: pixels rung 3 adds, pixels it loses (a pose or a cloth
+  // that moved between the reads), by 0.2 m height band
+  const parts = (p, q) => Object.fromEntries(Object.keys(V).map((k) => { let plus = 0, minus = 0, u = 0; const bands = {}; for (let i = 0; i < MW * MH; i++) { const a = M[q][k][i], b3 = M[p][k][i]; u += a | b3; if (b3 && !a) { plus++; const h = (Math.floor(((MH - 6 - Math.floor(i / MW)) / px) * 5) / 5).toFixed(1); bands[h] = (bands[h] ?? 0) + 1; } if (a && !b3) minus++; } return [k, { plus, minus, union: u, plusByHeight: bands }]; }));
+  out.against1Parts = parts('pan-3', 'pan-1');
   out.hat = hat;
   out.worn = was;
   out.pass = Object.values(out.control).every((v) => v < 0.01) && Object.values(out.against2).every((v) => v >= 0.045);
