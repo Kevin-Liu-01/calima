@@ -46,35 +46,70 @@ function paint(geo, fn) {
 const flat = (g) => (g.index ? g.toNonIndexed() : g);
 
 /* ------------------------------------------------------------------ the towers */
-/** A tower stub's parts: `which` 'shell' (the double shell and its ring beam) or 'foot' (the colonnade, the fallen tiles). */
+/**
+ * (M3 wave 5) Where each tower's shell fell in: an angle (rad, the shell's own frame: atan2(z, x)), a half-width (rad)
+ * and a depth (share of the height). Each stub keeps its full height elsewhere (MP5's 22-28 m is its highest rim).
+ * Tower A's deep breach faces south-east, toward the apron; tower B's faces south.
+ */
+function towerBreaches(seed) {
+  const R = rng(0xb7e4 + Math.round(seed * 97));
+  const a0 = seed < 1 ? 1.15 : 1.0;
+  return [
+    { a: a0 + (R() - 0.5) * 0.2, w: 0.34 + R() * 0.08, depth: 0.36 + R() * 0.06 },
+    { a: a0 + 2.3 + R() * 0.8, w: 0.24 + R() * 0.08, depth: 0.16 + R() * 0.06 },
+  ];
+}
+
+/** A tower stub's parts: `which` 'shell' (the double shell and its ring beam), 'foot' (the colonnade) or 'rubble' (the
+ * fallen shell at its foot; wave 5: its own job, so no one job of the region's build runs long). */
 function towerNear(t, seed, which = 'all', groundAt = () => 1.2) {
-  const R = rng(0x70e1 + seed * 31);
+  if (which === 'rubble') return towerRubble(t, seed, groundAt);
   const base = 3.4, thick = 0.38, H = t.h;
   // the shell's profile, foot (at the ring beam) to the broken top: it narrows all the way (a stub is the lower shell)
   const prof = (y) => t.r1 + (t.r0 * 0.94 - t.r1) * Math.pow(1 - (y - base) / (H - base), 1.6);
   const pts = [];
-  const N = 18;
+  // (M3 wave 5) finer than wave 2's 18 rows x 44, so the breaches below have clean, ragged sides
+  const N = 30;
   for (let i = 0; i <= N; i++) { const y = base + (H - base) * (i / N); pts.push(new THREE.Vector2(prof(y), y)); }
   for (let i = N; i >= 0; i--) { const y = base + (H - base) * (i / N); pts.push(new THREE.Vector2(prof(y) - thick, y)); }
-  const shell0 = new THREE.LatheGeometry(pts, 44);
+  const shell0 = new THREE.LatheGeometry(pts, 72);
   // the broken rim: many small teeth within the top 12 %, both walls clipped alike so the wall's thickness shows
+  // (M3 wave 5, the review at 23f4dba: "it reads as a working plant, not a ruin: smooth cones") plus two breaches where
+  // the shell fell in: a deep ragged V (to `t.breach[0].depth` of the height) and a shallower one, each 30-45 deg wide
   const p = shell0.attributes.position;
   const bite = (a) => (Math.sin(a * 5 + seed) * 0.5 + 0.5) * 0.06 + (Math.sin(a * 13.7 + seed * 2.1) * 0.5 + 0.5) * 0.04 + (Math.sin(a * 29.3 + seed * 0.7) * 0.5 + 0.5) * 0.025;
+  const breaches = towerBreaches(seed);
+  const cap = (a) => {
+    let c = H * (1 - bite(a));
+    for (const b of breaches) {
+      let d = Math.abs(a - b.a); d = Math.min(d, Math.PI * 2 - d);
+      if (d >= b.w) continue;
+      // a V with a ragged floor: deepest at its middle, its sides stepped where courses broke off
+      const k = 1 - d / b.w, rag = 0.035 * Math.sin(a * 41 + seed * 3.3) + 0.025 * Math.sin(a * 97 + seed);
+      c = Math.min(c, H * (1 - b.depth * Math.pow(k, 0.7) - rag * k));
+    }
+    return c;
+  };
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i);
-    if (y < H * 0.84) continue;
     const a = Math.atan2(p.getZ(i), p.getX(i));
-    p.setY(i, Math.min(y, H * (1 - bite(a))));
+    p.setY(i, Math.max(base, Math.min(y, cap(a))));
   }
   shell0.computeVertexNormals();
   const shell = flat(shell0);
   paint(shell, (x, y, z, c, k) => {
     const r = Math.hypot(x, z), a = Math.atan2(z, x), outer = r > prof(Math.max(base, Math.min(H, y))) - thick * 0.5;
+    const h01 = (y - base) / (H - base);
     if (outer) {
       const streak = Math.sin(a * 11 + seed) * 0.5 + 0.5;
-      c.copy(TILE).lerp(TILE_DARK, 0.45 * streak * (1 - (y - base) / (H - base)));
+      c.copy(TILE).lerp(TILE_DARK, 0.45 * streak * (1 - h01));
+      // (wave 5) soot run down from the rim and from each breach's edge in streaks, rust under the ring beam
+      const sootRun = Math.pow(Math.max(0, Math.sin(a * 17 + seed * 1.3)), 2) * 0.6 + Math.pow(Math.max(0, Math.sin(a * 6.2 - seed)), 3) * 0.4;
+      const fromTop = Math.max(0, cap(a) - y);
+      c.lerp(SOOT, Math.min(0.85, Math.exp(-fromTop / (2.5 + 5 * sootRun)) * (0.45 + 0.5 * sootRun)));
+      c.lerp(RUST, 0.35 * Math.exp(-(y - base) / 1.6) * (0.5 + 0.5 * streak));
       k[0] = KIT.tile; k[1] = a * r; k[2] = y;
-    } else { c.copy(SOOT).lerp(TILE_DARK, 0.3 * (y - base) / (H - base)); k[0] = KIT.soot; k[1] = a * r; k[2] = y; }
+    } else { c.copy(SOOT).lerp(TILE_DARK, 0.3 * h01); k[0] = KIT.soot; k[1] = a * r; k[2] = y; }
   });
   const parts = which === 'foot' ? [] : [shell];
   if (which === 'foot') shell.dispose();
@@ -99,6 +134,12 @@ function towerNear(t, seed, which = 'all', groundAt = () => 1.2) {
       parts.push(paint(flat(g), (x, y, z, c, k) => { c.copy(CONCRETE).multiplyScalar(0.8); k[0] = KIT.concrete; k[1] = x + z; k[2] = y; }));
     }
   }
+  return parts;
+}
+
+/** A tower's fallen shell at its foot (its own job: wave 5). */
+function towerRubble(t, seed, groundAt) {
+  const R = rng(0x70e1 + seed * 31), parts = [];
   // the shell's fallen rubble at its foot, outside the colonnade, each piece on the ground under it; `groundAt(lx, lz)` is
   // the ground's height under a point, relative to the tower's origin.
   // (M3 wave 4: "the loose brown planks in the Malpais".) Waves 2-3c strewed 70 thin boxes 0.6-2.2 m long and 0.08-0.18 m
@@ -106,8 +147,11 @@ function towerNear(t, seed, which = 'all', groundAt = () => 1.2) {
   // flight's landing, 14 m from tower-b, 5864e91). Now a broken lump of the shell is a lump: blocky, as thick as the wall
   // (0.38 m) and more, sunk a third into the ground, its outer face still in tile courses and its breaks cast concrete; most
   // of it heaped within 2.5 m of the foot, a few small ones further out
-  for (let i = 0; i < 64; i++) {
-    const a = R() * Math.PI * 2, d = t.r0 + 0.3 + Math.pow(R(), 2.4) * 4.2, near = 1 - (d - t.r0) / 5;
+  // (wave 5) and 30 more under the deep breach, where the most of the fallen shell lies
+  const deep = towerBreaches(seed)[0];
+  for (let i = 0; i < 94; i++) {
+    const a = i < 64 ? R() * Math.PI * 2 : deep.a + (R() - 0.5) * 2 * deep.w * 1.3;
+    const d = t.r0 + 0.3 + Math.pow(R(), i < 64 ? 2.4 : 1.6) * (i < 64 ? 4.2 : 5.5), near = Math.max(0, 1 - (d - t.r0) / 5);
     const s = (0.16 + 0.5 * R() * R()) * (0.55 + 0.6 * near);
     const g = new THREE.BoxGeometry(s * (1.5 + R() * 0.7), s * (0.75 + 0.3 * R()), s * (1.2 + R() * 0.5), 2, 1, 2);
     // the broken outline: corners knocked in, the same way at both ends of an edge (welded by position)
@@ -138,53 +182,144 @@ function towerNear(t, seed, which = 'all', groundAt = () => 1.2) {
 }
 
 /* ------------------------------------------------------------------ the stacks */
-function stackNear(s, i) {
+/**
+ * (M3 wave 5, the review at 23f4dba: "smooth cones and stacks with little rubble") How each stack is broken, by its
+ * index in YARDS.stacks: its top torn off between `lo` and `hi` of its height (null: whole), and how many lumps of brick
+ * lie at its foot. stack-4 (index 1) and stack-20 (index 3) carry steam (malpais-layout.js STEAM_STACKS: mouths at 0.99
+ * and 0.93 of their heights), so stack-4 stays whole and stack-20's break stays round its mouth.
+ */
+const STACK_BREAK = Object.freeze([
+  Object.freeze({ lo: 0.84, hi: 0.95, f: 3, rubble: 26, band: null }),
+  null,
+  Object.freeze({ lo: 0.6, hi: 0.76, f: 2, rubble: 46, band: 0.58 }),
+  Object.freeze({ lo: 0.9, hi: 0.98, f: 4, rubble: 18, band: null }),
+]);
+
+/** Broken lumps of masonry on the ground round a point: `groundAt(lx, lz)` the ground under a local point. */
+function lumps(R, n, { r0, spread, size, groundAt, face, faceKit, breakKit, toward = null, tone0 = 0.55 }) {
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    const a = toward ? toward.a + (R() - 0.5) * 2 * toward.w : R() * Math.PI * 2;
+    const d = r0 + 0.2 + Math.pow(R(), 1.8) * spread, near = Math.max(0, 1 - (d - r0) / (spread + 0.5));
+    const s = (0.12 + size * R() * R()) * (0.55 + 0.6 * near);
+    const g = new THREE.BoxGeometry(s * (1.5 + R() * 0.7), s * (0.75 + 0.3 * R()), s * (1.2 + R() * 0.5), 2, 1, 2);
+    const q = g.attributes.position, kk = 1 + R() * 9;
+    for (let v = 0; v < q.count; v++) {
+      const X = q.getX(v), Y = q.getY(v), Z = q.getZ(v);
+      const h = Math.sin(Math.round(X * 97) * 1.7 + Math.round(Y * 89) * 2.3 + Math.round(Z * 83) * 3.1 + kk) * 0.5 + 0.5;
+      q.setXYZ(v, X * (0.62 + 0.38 * h), Y * (0.8 + 0.2 * h), Z * (0.62 + 0.38 * (1 - h)));
+    }
+    const f = flat(g);
+    f.computeVertexNormals();
+    const N = f.attributes.normal, P = f.attributes.position, tone = tone0 + R() * 0.4;
+    const up0 = []; for (let v = 0; v < N.count; v++) up0.push(N.getY(v) > 0.6 ? 1 : 0);
+    const uv = []; for (let v = 0; v < P.count; v++) uv.push(P.getX(v), P.getZ(v));
+    f.rotateZ((R() - 0.5) * 0.9); f.rotateX((R() - 0.5) * 0.9); f.rotateY(R() * Math.PI * 2);
+    const lx = Math.cos(a) * d, lz = Math.sin(a) * d;
+    f.translate(lx, groundAt(lx, lz) + s * 0.12, lz);
+    let v = 0;
+    parts.push(paint(f, (x, y, z, c, k) => {
+      const top = up0[v];
+      c.copy(top ? face : BRICK_SOOT).multiplyScalar(top ? tone : tone * 0.9);
+      k[0] = top ? faceKit : breakKit; k[1] = uv[v * 2] + kk; k[2] = uv[v * 2 + 1] + kk;
+      v++;
+    }));
+  }
+  return parts;
+}
+
+function stackNear(s, i, groundAt = () => 0.6) {
   const parts = [];
   const top = s.r * 0.82;
-  const body = flat(new THREE.CylinderGeometry(top, s.r, s.h, 18, 10, true));
+  const B = STACK_BREAK[i] || null;
+  const R = rng(0x5ac4 + i * 53);
+  // (wave 5) 24 x 30 (was 18 x 10): a torn top and the streaks below need the rows
+  const body = flat(new THREE.CylinderGeometry(top, s.r, s.h, 24, 30, true));
   body.translate(0, s.h / 2, 0);
-  // the shortest stack is broken off: its top ragged
-  if (i === 3) {
+  // the torn top: ragged, lower on one side, with a few bricks still standing proud
+  const tearAt = (a) => (B ? s.h * (B.lo + (B.hi - B.lo) * (0.5 + 0.5 * Math.sin(a * B.f + 1 + i)) + 0.025 * Math.sin(a * 11 + i) * (B.hi - B.lo) * 6) : s.h);
+  if (B) {
     const p = body.attributes.position;
-    for (let k = 0; k < p.count; k++) if (p.getY(k) > s.h * 0.95) { const a = Math.atan2(p.getZ(k), p.getX(k)); p.setY(k, s.h * (0.9 + 0.08 * (Math.sin(a * 4 + 1) * 0.5 + 0.5))); }
+    for (let k = 0; k < p.count; k++) { const a = Math.atan2(p.getZ(k), p.getX(k)); p.setY(k, Math.min(p.getY(k), Math.min(s.h, tearAt(a)))); }
     body.computeVertexNormals();
   }
+  const bands = [0.3, 0.58, 0.86];
   parts.push(paint(body, (x, y, z, c, k) => {
+    const a = Math.atan2(z, x), cap = Math.min(s.h, tearAt(a));
     c.copy(BRICK).lerp(BRICK_SOOT, THREE.MathUtils.smoothstep(y / s.h, 0.72, 1.0));
-    k[0] = KIT.brick; k[1] = Math.atan2(z, x) * s.r; k[2] = y;
+    // soot run down from the (torn) top in streaks; rust run down under each steel band
+    const streak = Math.pow(Math.max(0, Math.sin(a * 5 + i * 1.9)), 2) * 0.6 + Math.pow(Math.max(0, Math.sin(a * 13 - i)), 4) * 0.4;
+    c.lerp(SOOT, Math.min(0.9, Math.exp(-Math.max(0, cap - y) / (1.5 + 6 * streak)) * (0.4 + 0.55 * streak)));
+    for (const f of bands) {
+      const by = s.h * f;
+      if (y > by || by > cap) continue;
+      const rs = Math.pow(Math.max(0, Math.sin(a * 9 + f * 20 + i)), 3);
+      c.lerp(RUST, 0.55 * rs * Math.exp(-(by - y) / 2.2));
+    }
+    k[0] = KIT.brick; k[1] = a * s.r; k[2] = y;
   }));
   // the lip inside the top, so the open top reads as a flue, not a tube end
   const inner = flat(new THREE.CylinderGeometry(top * 0.86, top * 0.9, 2.0, 18, 1, true));
-  inner.translate(0, s.h * (i === 3 ? 0.9 : 1) - 1.0, 0);
+  inner.translate(0, (B ? s.h * B.lo : s.h) - 1.0, 0);
   parts.push(paint(inner, (x, y, z, c, k) => { c.copy(SOOT); k[0] = KIT.soot; k[1] = 0; k[2] = y; }));
   // the cast plinth
   const pl = flat(new THREE.BoxGeometry(s.r * 2.6, 2.4, s.r * 2.6));
   pl.translate(0, 0.6, 0);
   parts.push(paint(pl, (x, y, z, c, k) => { c.copy(CONCRETE); k[0] = KIT.concrete; k[1] = x + z * 0.7; k[2] = y; }));
-  // three steel collar bands
-  for (const f of [0.3, 0.58, 0.86]) {
-    if (i === 3 && f > 0.8) continue;
+  // three steel collar bands; one above a break is gone, and one has slipped and hangs askew
+  for (const f of bands) {
     const r = s.r + (top - s.r) * f + 0.05;
+    if (s.h * f > (B ? s.h * B.lo : s.h) - 0.4) continue;
     const band = flat(new THREE.CylinderGeometry(r, r, 0.22, 18, 1, true));
+    if (B && B.band === f) { band.rotateX(0.2); band.rotateZ(-0.08); band.translate(0, -1.1, 0); }
     band.translate(0, s.h * f, 0);
-    parts.push(paint(band, (x, y, z, c, k) => { c.copy(STEEL).lerp(RUST, 0.5); k[0] = KIT.steel; k[1] = Math.atan2(z, x) * r; k[2] = y; }));
+    parts.push(paint(band, (x, y, z, c, k) => { c.copy(STEEL).lerp(RUST, 0.7); k[0] = KIT.steel; k[1] = Math.atan2(z, x) * r; k[2] = y; }));
+  }
+  // what fell: brick lumps heaped at its foot, most of them on the side the top tore lowest
+  if (B?.rubble) {
+    let aLow = 0, yLow = Infinity;
+    for (let a = -Math.PI; a < Math.PI; a += 0.1) { const y = tearAt(a); if (y < yLow) { yLow = y; aLow = a; } }
+    parts.push(...lumps(R, B.rubble, { r0: s.r * 1.35, spread: 2.2 + s.h * 0.06, size: 0.42, groundAt, face: BRICK, faceKit: KIT.brick, breakKit: KIT.concrete, toward: { a: aLow, w: 1.4 } }));
   }
   return parts;
 }
 
 /* ------------------------------------------------------------------ the racks */
+/** (M3 wave 5) A rack whose top pipe (at `oy` m) has parted at `at` of its length and fallen: `len` m of it lie from the
+ * break down to the ground `side` m off the rack's line. Clear of the wellheads and the Kilns' stands (rack-b runs from
+ * the manifold up to tower-b, north of the bench). */
+const RACK_FALL = Object.freeze({ 'rack-b': Object.freeze({ oy: 4.95, at: 0.42, len: 9, side: 1.6 }) });
+
 function rackNear(r, ground) {
   const A = { x: r.a.x, z: r.a.z }, B = { x: r.b.x, z: r.b.z };
   const ga = ground(A.x, A.z), gb = ground(B.x, B.z);
   const L = Math.hypot(B.x - A.x, B.z - A.z), ang = Math.atan2(B.z - A.z, B.x - A.x), slope = Math.atan2(gb - ga, L), Ls = Math.hypot(L, gb - ga);
   const parts = [];
   const place = (g) => { g.rotateY(-ang); g.translate(A.x, ga, A.z); return g; };
-  // three pipes, flanges every 6 m
+  // three pipes, flanges every 6 m. (M3 wave 5, a ruin) on rack-b the top pipe has parted at a flange: its far run lies
+  // fallen from the rack to the ground beside it (RACK_FALL); the pipes are rust more than steel
+  const fall = RACK_FALL[r.id] || null;
   for (const [oy, oz, rr] of [[4.2, -0.5, 0.35], [4.2, 0.5, 0.35], [4.95, 0, 0.28]]) {
-    const pipe = flat(new THREE.CylinderGeometry(rr, rr, Ls, 12, 1, true));
-    pipe.rotateZ(Math.PI / 2); pipe.translate(Ls / 2, 0, oz); pipe.rotateZ(slope); pipe.translate(0, oy, 0);
-    parts.push(paint(place(pipe), (x, y, z, c, k) => { c.copy(STEEL); k[0] = KIT.steel; k[1] = x * 0.7 + z * 0.7; k[2] = y; }));
-    for (let s = 3; s < Ls - 1; s += 6) {
+    const cut = fall && oy === fall.oy ? fall.at : 1;
+    const Lp = Ls * cut;
+    const pipe = flat(new THREE.CylinderGeometry(rr, rr, Lp, 12, 1, true));
+    pipe.rotateZ(Math.PI / 2); pipe.translate(Lp / 2, 0, oz); pipe.rotateZ(slope); pipe.translate(0, oy, 0);
+    parts.push(paint(place(pipe), (x, y, z, c, k) => { c.copy(STEEL).lerp(RUST, 0.35); k[0] = KIT.steel; k[1] = x * 0.7 + z * 0.7; k[2] = y; }));
+    if (cut < 1) {
+      // the fallen run: from just under its old seat at the break, down to the ground beside the rack
+      const ux = (B.x - A.x) / L, uz = (B.z - A.z) / L, sx = -uz, sz = ux;
+      const t0 = cut + 0.02, t1 = Math.min(0.97, cut + fall.len / L);
+      const p0 = new THREE.Vector3(A.x + ux * L * t0 + sx * oz, ga + (gb - ga) * t0 + oy - 0.45, A.z + uz * L * t0 + sz * oz);
+      const ex = A.x + ux * L * t1 + sx * fall.side, ez = A.z + uz * L * t1 + sz * fall.side;
+      const p1 = new THREE.Vector3(ex, ground(ex, ez) + rr * 0.8, ez);
+      const run = p1.clone().sub(p0), len = run.length();
+      const fp = flat(new THREE.CylinderGeometry(rr, rr, len, 12, 1, true));
+      fp.translate(0, len / 2, 0);
+      fp.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), run.normalize()));
+      fp.translate(p0.x, p0.y, p0.z);
+      parts.push(paint(fp, (x, y, z, c, k) => { c.copy(STEEL).lerp(RUST, 0.6); k[0] = KIT.steel; k[1] = x * 0.7 + z * 0.7; k[2] = y; }));
+    }
+    for (let s = 3; s < Lp - 1; s += 6) {
       const fl = flat(new THREE.CylinderGeometry(rr + 0.12, rr + 0.12, 0.14, 12));
       fl.rotateZ(Math.PI / 2); fl.translate(s, 0, oz); fl.rotateZ(slope); fl.translate(0, oy, 0);
       parts.push(paint(place(fl), (x, y, z, c, k) => { c.copy(STEEL).lerp(RUST, 0.6); k[0] = KIT.steel; k[1] = x + z; k[2] = y; }));
@@ -266,7 +401,8 @@ const KIT_COLOR = /* glsl */ `
     vec2 e = smoothstep(vec2(0.0), aw * 1.5 + 0.03, f) * smoothstep(vec2(0.0), aw * 1.5 + 0.03, 1.0 - f);
     float grout = 1.0 - e.x * e.y;
     float h = kitHash(id), h2 = kitHash(floor(id / vec2(3.0, 4.0)) + 7.0);
-    float lost = step(0.9, h2) * step(0.6, h);
+    // (wave 5, a ruin) lost in more places: one cluster in six (was one in ten)
+    float lost = step(0.83, h2) * step(0.5, h);
     float t = mix(0.82 + 0.34 * h, 0.42, grout);
     t = mix(t, 0.74 + 0.1 * kitHash(id + 3.0), lost * fade);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.96, 0.86), lost * fade * 0.6);
@@ -288,7 +424,8 @@ const KIT_COLOR = /* glsl */ `
     float r1 = kitHash(floor(p * 1.3)), r2 = kitHash(floor(p * 3.1) + 3.0);
     float fade = 1.0 - smoothstep(0.2, 0.6, max(fw.x, fw.y) * 3.1);
     m = mix(1.0, 0.8 + 0.4 * r1 * r2, fade);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.25, 0.85, 0.7), 0.4 * step(0.6, r1) * fade);
+    // (wave 5, a ruin) rust on most of it, a deeper scale in blooms; the far read keeps half of it (no shimmer: a mean)
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 0.82, 0.64), mix(0.3, 0.6 * step(0.45, r1) + 0.15 * r2, fade));
   } else if (kind == 5.0) {
     float fade = 1.0 - smoothstep(0.2, 0.6, max(fw.x, fw.y) * 2.0);
     m = mix(1.0, 0.86 + 0.24 * kitHash(floor(p * 2.0)), fade);
@@ -304,7 +441,7 @@ const KIT_COLOR = /* glsl */ `
 export function kilnYardsNearJobs({ ground = () => 0 } = {}) {
   const jobs = [];
   YARDS.towers.forEach((t, i) => {
-    for (const which of ['shell', 'foot']) {
+    for (const which of ['shell', 'foot', 'rubble']) {
       jobs.push(() => {
         const g0 = ground(t.x, t.z) - 1.2;
         const parts = towerNear(t, i * 1.7 + 0.4, which, (lx, lz) => ground(t.x + lx, t.z + lz) - g0);
@@ -313,7 +450,7 @@ export function kilnYardsNearJobs({ ground = () => 0 } = {}) {
       });
     }
   });
-  YARDS.stacks.forEach((s, i) => jobs.push(() => { const g0 = ground(s.x, s.z) - 0.6; const parts = stackNear(s, i); for (const g of parts) g.translate(s.x, g0, s.z); return { parts, glow: [] }; }));
+  YARDS.stacks.forEach((s, i) => jobs.push(() => { const g0 = ground(s.x, s.z) - 0.6; const parts = stackNear(s, i, (lx, lz) => ground(s.x + lx, s.z + lz) - g0); for (const g of parts) g.translate(s.x, g0, s.z); return { parts, glow: [] }; }));
   for (const r of YARDS.racks) jobs.push(() => ({ parts: rackNear(r, ground), glow: [] }));
   jobs.push(() => { const parts = [], glow = []; for (const w of WELLHEADS) { const o = wellheadNear(w, ground); parts.push(...o.parts); glow.push(...o.glow); } return { parts, glow }; });
   return jobs;
