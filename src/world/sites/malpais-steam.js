@@ -124,6 +124,14 @@ void main() {
   float skyK = 0.84 + 0.18 * clamp(u * vUp.x + z * vUp.y + (n - 0.5), -1.0, 1.0);
   float own = 1.0 - vLook.z * dens * (0.35 + 0.5 * (1.0 - n));
   vec3 c = uSteamCol * (vAmb * skyK * own + vSun * sunK);
+  // (M3 wave 5, the review at 23f4dba: F57's stack plumes read dusky pink-brown against the dusk sky while F58's read
+  // white) thick steam scatters light many times, so it takes the sky's brightness but little of its hue: half the
+  // light's chroma goes, and the column is never darker than 0.8 of the air on its own ray (its shaded heart 0.62), so
+  // against a dusk sky it reads as pale grey-white, not as a dark smudge. Albedo still: nothing here adds light
+  float lc = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(lc), c, 0.5);
+  float floorL = dot(vAir, vec3(0.2126, 0.7152, 0.0722)) * mix(0.8, 0.62, vLook.z * dens * (1.0 - n));
+  c *= max(1.0, floorL / max(lc, 1e-4));
   gl_FragColor = vec4(mix(vAir, c, vTr), al);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
