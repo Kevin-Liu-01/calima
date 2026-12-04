@@ -269,7 +269,7 @@ export class PotView {
  * (M3 wave 5, the Kiln Yards' review at 23f4dba: "a flat, pale-blue dome covers each wellhead in every quench shot; it
  * looks solid, not like mist") A mist or a dust cloud is thick where the eye looks through most of it and thin at its
  * edge: its opacity falls with the angle between the dome's surface and the eye (none at the rim's outline), is torn in
- * soft 0.5-1.5 m wisps, and thins to nothing over its top third. Its colour and its fade in and out are unchanged
+ * soft 0.5-1.5 m wisps, and thins to nothing over its top third and at its foot on the ground. Its colour and its fade in and out are unchanged
  * (`opacity` still drives it).
  */
 function mistMaterial(colour, opacity) {
@@ -290,8 +290,11 @@ float mistN(vec3 p) {
       .replace('#include <opaque_fragment>', `{
   float facing = abs(dot(normalize(vMistN), normalize(vMistV)));
   float wisp = 0.55 * mistN(vMistL * 1.1) + 0.45 * mistN(vMistL * 2.7 + 3.1);
-  float top = 1.0 - smoothstep(0.35, 1.0, vMistL.y / max(length(vMistL), 1e-3));
-  diffuseColor.a *= smoothstep(0.05, 0.75, facing) * smoothstep(0.25, 0.75, wisp) * 1.6 * (0.35 + 0.65 * top);
+  float el = vMistL.y / max(length(vMistL), 1e-3);
+  float top = 1.0 - smoothstep(0.35, 1.0, el);
+  // its outer reach (the dome's foot on the ground) thins out too, so it has no drawn ring on the ground
+  float foot = smoothstep(0.0, 0.3, el);
+  diffuseColor.a *= smoothstep(0.05, 0.75, facing) * smoothstep(0.25, 0.75, wisp) * 1.6 * (0.35 + 0.65 * top) * foot;
 }
 #include <opaque_fragment>`);
   };
