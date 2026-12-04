@@ -207,8 +207,9 @@ export const QUALITY_TIERS = {
     bloom: true, sizeCullPx: 11, look: LOOK_ROWS.low,
     shadowCullDistance: 70, shadowCasterBudget: 60, shadowType: THREE.PCFShadowMap, drs: true, drsFloor: 0.55,
   },
+  /** DPR 1.0 per TECH §15 (M3 area F, EF9: at 1.25 medium was no faster than high in flight) */
   medium: {
-    dprCap: 1.25, msaa: 0, gtao: false, gtaoScale: 0.25, smaa: true, smaaHalfFloat: false, csmMapCaps: [2048, 1024],
+    dprCap: 1.0, msaa: 0, gtao: false, gtaoScale: 0.25, smaa: true, smaaHalfFloat: false, csmMapCaps: [2048, 1024],
     postFold: true, csmFarCadence: 2, maxAnisotropy: 1, maxAnisotropyData: 4,
     bloom: true, sizeCullPx: 9, look: LOOK_ROWS.medium,
     shadowCullDistance: 95, shadowCasterBudget: 95, shadowType: THREE.PCFShadowMap, drs: true, drsFloor: 0.65,
