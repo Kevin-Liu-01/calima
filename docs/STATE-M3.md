@@ -1319,3 +1319,144 @@ other lanes ran in between.
    slot and closed Chrome. Then its watchdog fired and rewrote run.json with errors ['watchdog'] and 896 s of
    Chrome (the run itself took 497 s). The lane's rows run shows the same pattern (776 s, 'watchdog').
 6. The lizard's new scale shader has no GPU number.
+
+## Milestone 3 wave 9 check: distant trees and tiers (area F), the net and Dust (area D) (Dec 4 2026)
+
+Taken at **248d3fb**, the head of r5/m3, in a clean detached worktree (0 changed files) on port 5293. The worktree
+was removed afterwards. Every number is at 248d3fb unless another commit is named. Nothing was pushed. No code was
+edited.
+
+Chrome took the machine-wide slot three times, about 5.9 minutes in all:
+
+- frames (F02, F03, F05 and the seven area D frames): 68 s
+- the impostor slope and the tiers (tools/perf/impostors.mjs --tiers): 1.6 min
+- seven kept rows (tools/gates.mjs --kept-stack): about 3.2 min of rows (A1-boot-clean alone 147 s)
+
+**Verdict: the lanes' numbers held up; their two admitted gaps are real; three new points.**
+
+- Held up: EF8's frame, atlas and outline-pop numbers; EF9's clean boots; NT1, NT3-NT7 in Node; nothing in the
+  game imports the impostors; src/core/engine.js is unchanged.
+- Confirmed (the lane said so): the net bundle and the Dust Pot are not drawn in her hand at the release (an empty
+  fist in F62, F62-front, F62-spin and F41-dust), and no Dust cloud shows in F41-dustcloud.
+- New: impostor trees cast no shadows, so a tree's shadow goes at the 120-130 m switch (the pop scan reads outlines
+  only). Medium is no faster than high in flight. NT7's 97.7 % is against the 120 s budget (the baseline never
+  succeeds).
+
+### Gates
+
+- **Tier 0 (Node): 8 of 8.**
+  - 602 tests pass, 0 fail. The one known to-do (an outfit built against an older body) is not a failure.
+  - Build green: 4.75 MB of code. Name lint: 0 hits. 0 broken imports.
+  - Textures: 140 MB of 175. First load: 56.39 MB of 60.
+  - The boot step was not run here. A1-boot-clean passed on the page (below).
+- **Kept rows the area D files touch (on the page, --kept-stack): 7 of 7 PASS.** A1-boot-clean, A5-arrow-fired-event,
+  A20b-no-system-errors, A44-socket-integrity, A44b-socket-vertex-integrity (worst gap 0.081 m, bar 0.1), A70-hub-tabs,
+  A78-cast-states.
+  - In a clean tree, gates.r5.brand.mjs, gates.r5.gates-perf.mjs and gates.r5.shell-ui.mjs fail to load: they read
+    docs/ROUND5-PLAN.md and docs/ROUND5-BIBLE.md, which are not in r5/m3. None of the seven rows above is in them.
+- **Node benches the area D files touch: all as before.**
+  - pot bench 7/7 (KT3 release 0.533 s, Dust now 7 s). sockets-check: every socket PASS. verbs bench 5/5.
+  - The handling bench: bow and lance 95 failing clauses in 23 of 26 cases, the gaff in the loop 15 in 6 of 6.
+    Every case's record is identical at f863b5e (before area D) and at 248d3fb, so area D changed none of it. D3 is
+    still open, which is why the net stays out of `handling.js`.
+- **Accepted frames: no change.** F02, F03 and F05 were filmed.
+  - Against another film of the same commit (248d3fb, filmed 2 minutes earlier by another check): 10.6 %, 13.1 % and
+    3.4 % of pixels changed (a pixel counts as changed if a colour channel moved by more than 10 of 255). That is the
+    noise of moving grass and cloud.
+  - By eye each is the same as at the wave 7 check (a1645fc), and closer to its reference than the 2026-11-14 refilm.
+  - F03's slope has no strata bands, as in the accepted frame it did. They were already gone at a1645fc (the wave 7
+    sheet); this wave's lanes do not touch terrain.
+
+### Area F: EF8, the impostor slope (lane frame F68, not in the game)
+
+- **Atlas <= 6 MB: PASS.** 3,932,064 B with mips, BC3, sRGB (albedo 1536 px with 8 levels, 3,145,680 B; normal and
+  depth 768 px with 7 levels, 786,384 B). The Node recipe bakes the same bytes; the page bakes in 1.5 s.
+- **2,000 trees inside the frame bar: PASS, on this page.** Render plus a 1-pixel readback, back to back, two rounds
+  (identical):
+
+  | lens | median (ms) | p95 (ms) |
+  |---|---|---|
+  | F68 overview | 2.7 | 3.2 |
+  | foot of the slope | 2.2 | 2.7 |
+  | mid-dolly | 2.5 | 3.0 |
+  | air | 2.9 | 3.5 |
+
+  - The forest over no trees: 1.6 ms (overview), 1.8 ms (air). Every tree as mesh over the forest: 10.5 ms.
+  - The page has no SMAA, GTAO or grade: these are the slope's numbers, not the game's.
+- **No pop over 3 px at the switch, 10 s dolly: PASS by outline displacement, FAIL by Hausdorff.** 153 crossings
+  with the tree whole on screen (170 in all), band 120-130 m.
+  - Outline p95 per crossing: worst 2 px, 153 of 153 within 3 px. Outline p99: worst 4 px, 143 of 153 within 3 px.
+  - Hausdorff: worst 8.5 px, median 4.2 px, 19 of 153 within 3 px. Minimum IoU 0.963.
+  - The floor (the mesh against itself one dolly step earlier): Hausdorff up to 5.8 px, median 2.2 px. The lane is
+    right that the strict measure cannot reach 3 px overall. But per crossing, the switch exceeds that tree's own floor
+    by more than 3 px in 28 of 153 (median excess 1.9 px, worst 6.0 px).
+- **F68 against F68-mesh:** 1.9 % of pixels differ. By eye the crowns match. The impostors cast **no shadow**: the
+  shadows that lie across the road from trees past 130 m in F68-mesh are absent in F68. The pop scan compares
+  outlines only, so a shadow that goes at the switch is not measured.
+
+### Area F: EF9, the tiers
+
+- **Boot clean: PASS.** 0 boot errors, 0 console errors and 0 system errors in each tier, at F57 (the Yards) and F51
+  (in flight).
+- **No slower than high: low PASS; medium on the line.** Render plus readback, two rounds each:
+
+  | tier | F57 median / p95 (ms) | F51 median / p95 (ms) |
+  |---|---|---|
+  | high | 8.5 / 9.1, 8.5 / 9.0 | 10.4 / 11.2, 10.5 / 11.2 |
+  | medium | 8.2 / 8.9, 8.2 / 8.9 | **10.7 / 11.7**, 10.2 / 10.8 |
+  | low | 6.7 / 8.0, 6.6 / 7.2 | 8.5 / 9.3, 8.5 / 9.2 |
+
+  - Medium in flight was 0.3 ms slower than high in round 1 and 0.3 ms faster in round 2: the same speed. The lane
+    saw the same (its first measurement slower, its second faster). Medium draws 123 calls against high's 126 there.
+  - The stills of the three tiers look nearly the same.
+
+### Area D: the Cast Net, the Dust Pot, the Dust-Puff arrow
+
+- **NT1 (Node): PASS.** 8 of 8 cases (idle, jog, crouch, gaff in hand, from the Windwall guard, jog started
+  mid-cast, throws at 6, 8 and 10 m): 0 steps behind the head, 0 on the head plane. The left hand's highest point is
+  0.21 m below her shoulders (from the guard).
+- **NT2: partial, as the lane said.** Lumbar to ready 0.42 s by the cast's clock (bar 0.35-0.50); the wrist is 0.055-
+  0.064 m from the ready point then (0.003 m crouched). W1-W3, W9 and the swap bars were not run for the net.
+- **NT3 (Node): PASS.** Release 0.283-0.292 m below the shoulder. Lands 0.016-0.098 m from the aim at 6-10 m in the
+  bench, and 10 of 10 within 0.7 m in the rows. Open 3 m across (radius 1.5). A Peg or Sickle held 5 s; a Plumb is
+  not caught. A Sonde with fouled fans reaches the ground in 6 s. Taken back by walking over it.
+- **NT4 (Node): PASS.** Cloud 3.5 m for 7 s, #C98B4E; Clouded blinds 6.0 s, breaks the lock, resets the alert; a
+  Dust-Puff arrow does the same to the one Instrument it strikes.
+- **NT5-NT7 (Node, a scenario model, 10 seeded runs each): PASS by their wording.**
+  - NT5: 21.44 s to 14.02 s, 34.6 % less. The net missed in 2 of 10 runs, and those two took 22.3 and 23.4 s, longer
+    than the baseline's mean.
+  - NT6: 40.06 s to 5.02 s, 87.5 % less.
+  - NT7: the baseline (Brine) never exposes the bearing in the model's 120 s budget, in 10 of 10 runs, so the 97.7 %
+    is measured against the budget, not a time. The Dust-Puff against the Dust Pot: 5.08 s to 2.76 s, 45.7 % less.
+- **KT0, the bundle at the lumbar (printed by the net bench, not graded):** 0.009 m into a belt pot (2 vertices) at
+  idle, 0.018 m into the skirt panel (15 vertices) on one jog step; the stow kit and Oro's kit are clear. The commit's
+  subject (f3582f0) says "clear"; it is close, not clear.
+- **The frames (248d3fb):**
+  - F62, F62-front, F62-spin: an empty left fist. The in-page diagnosis reads the held bundle visible, its whole
+    parent chain visible (held-net < player < Scene), layer 1 against the camera's mask, scale 1.28 / 0.92, its world
+    place 0.14 m from the hand bone. The belt pots, under the same parent, draw.
+  - F41-dust: an empty left fist; the held pot reads the same way (visible, 0.06 m from the hand bone).
+  - F62-foul: **the net shows.** A draped diamond mesh over the Sickle, easy to read.
+  - F41-dustcloud: the Plumb in clear air; **no cloud is drawn.** The subject check passed "the dust cloud", so it
+    passes an object that is not drawn.
+  - F63: the Spindle; no dust or other sign of the hit is visible.
+  - The subject checks passed on all ten frames; 0 console errors.
+- **"Hands read" (the owner's bar for this area): not met.** No filmed frame shows the net or the pot in her hand.
+
+### Open
+
+1. The held net bundle and the held Dust Pot do not draw at the release (four frames). The page reads them visible,
+   in the scene under her model, about 0.14 m from the hand bone; the belt pots under the same parent draw.
+2. The Dust cloud does not draw in F41-dustcloud, and the subject check passes it anyway.
+3. Impostor trees cast no shadow: a tree's shadow goes at the 120-130 m switch. Neither the pop scan nor EF8's
+   wording covers it; the Cloudline (M4.1) will see it.
+4. EF8's pop line passes only by outline displacement: by Hausdorff, 28 of 153 crossings exceed the tree's own floor
+   by more than 3 px. The row needs a ruling on which measure it means.
+5. Medium is no faster than high in flight (10.7 / 10.2 against 10.4 / 10.5 ms).
+6. NT7's baseline never succeeds in the 120 s model; the row's percentage is against the budget.
+7. NT2's handling rows for the net (W1-W3, W9, swaps) are not run; the handling bench still fails 95 + 15 clauses
+   (D3 open, unchanged by area D).
+8. The KT0 lumbar bundle overlaps the skirt panel by 0.018 m on one jog step and a belt pot by 0.009 m.
+9. The diagnosis lines in tools/frames/stagings/nets.mjs are still in; remove them once item 1 is fixed.
+10. gates.r5.brand.mjs, gates.r5.gates-perf.mjs and gates.r5.shell-ui.mjs do not load in a clean r5/m3 tree (they read
+    two docs that are not in the branch).
