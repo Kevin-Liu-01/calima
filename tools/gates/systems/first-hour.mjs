@@ -517,7 +517,159 @@ const herdSafeSrc = () => {
     return out;
   };
   window.__standOnly = true;
+  // (M3 fix wave) THE WAY OUT AROUND THE HERD. At 8f7ecb6 (main) and 8a41c04 (head), 1 chained run in 5 each, a Tiller
+  // turned on her at 15-16 m and the threat branch walked her to its 'beyond the leash' point (96 m, -20 deg) along the
+  // nav grid's own shortest line, which ran through the herd: drum shoves at 4.3-4.4 m, 86-90 hp from Tillers, dead at
+  // 'plumb-2' with the end point itself clear. Now the way is planned clear of the herd, not only its end: one Dijkstra
+  // over the game's 2 m nav grid (ctx.nav.cost, read only) from where she stands, every step dearer near a live Tiller
+  // (all but shut within 7 m of a calm one and 10 m of one alert or attacking, except her own first 6 m; dearer out to
+  // 18 / 26 m; a little dearer on a calm hull's bearing strip), a little dearer near a live Plumb. `targets` [{x, z,
+  // clear?}]: the cheapest reachable one (a target not `clear` pays 150 more) and its way as points about 6 m apart, with
+  // the closest the way passes to a Tiller as the herd stands now (`minTiller`, past her first 6 m).
+  window.__herdPlan = (targets, { margin = 40 } = {}) => {
+    const C = window.__CTX__, NV = C.nav, P = C.player.position;
+    if (!NV?.ready || !NV.cost || !targets?.length) return null;
+    const N = NV.N, CELL = NV.cell, O = NV.origin, cost = NV.cost;
+    const live = (C.machines?.list || []).filter((m) => m && m.alive !== false && !m._disposed && m.position);
+    const tl = live.filter((m) => m.kind === 'tiller').map((m) => {
+      const h = m.sc?.heading ?? m.heading ?? 0;
+      return { x: m.position.x, z: m.position.z, hot: m.state === 'alert' || m.state === 'attack', fx: Math.sin(h), fz: Math.cos(h) };
+    });
+    const pl = live.filter((m) => m.kind === 'plumb').map((m) => ({ x: m.position.x, z: m.position.z }));
+    let x0 = P.x, x1 = P.x, z0 = P.z, z1 = P.z;
+    for (const t of targets) { x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); z0 = Math.min(z0, t.z); z1 = Math.max(z1, t.z); }
+    // room to go round: the box also takes in every Tiller near it, 30 m about each (then the margin)
+    for (const t of tl) if (t.x > x0 - 40 && t.x < x1 + 40 && t.z > z0 - 40 && t.z < z1 + 40) { x0 = Math.min(x0, t.x - 30); x1 = Math.max(x1, t.x + 30); z0 = Math.min(z0, t.z - 30); z1 = Math.max(z1, t.z + 30); }
+    const ix0 = Math.max(0, Math.floor((x0 - margin - O) / CELL)), ix1 = Math.min(N - 1, Math.ceil((x1 + margin - O) / CELL));
+    const iz0 = Math.max(0, Math.floor((z0 - margin - O) / CELL)), iz1 = Math.min(N - 1, Math.ceil((z1 + margin - O) / CELL));
+    const W = ix1 - ix0 + 1, H = iz1 - iz0 + 1, n = W * H;
+    if (W < 2 || H < 2) return null;
+    const wx = (k) => O + (ix0 + (k % W)) * CELL, wz = (k) => O + (iz0 + ((k / W) | 0)) * CELL;
+    const open = new Uint8Array(n), step = new Float32Array(n), clearM = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const c = cost[(iz0 + ((k / W) | 0)) * N + ix0 + (k % W)];
+      if (!c) continue;
+      open[k] = 1;
+      const x = wx(k), z = wz(k), mine = Math.hypot(x - P.x, z - P.z) <= 6;
+      let s = 0.6 + c * 0.055, near = Infinity;
+      for (const t of tl) {
+        const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz);
+        if (d < near) near = d;
+        const R = t.hot ? 26 : 18, shut = t.hot ? 10 : 7;
+        if (d < R) s += 30 * (1 - d / R) ** 2;
+        if (d < shut && !mine) s += 400;
+        if (!t.hot) { const along = dx * t.fx + dz * t.fz, side = Math.abs(dx * t.fz - dz * t.fx); if (along > -6 && along < 30 && side < 5) s += 4; }
+      }
+      for (const q of pl) { const d = Math.hypot(x - q.x, z - q.z); if (d < 20) s += 6 * (1 - d / 20) ** 2; }
+      step[k] = s; clearM[k] = mine ? Infinity : near;
+    }
+    const cellOf = (x, z) => {
+      const cx = Math.round((x - O) / CELL) - ix0, cz = Math.round((z - O) / CELL) - iz0;
+      for (let r = 0; r <= 3; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const ax = cx + dx, az = cz + dz;
+        if (ax < 0 || az < 0 || ax >= W || az >= H) continue;
+        if (open[az * W + ax]) return az * W + ax;
+      }
+      return -1;
+    };
+    const start = cellOf(P.x, P.z);
+    if (start < 0) return null;
+    const g = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+    // a binary min-heap of (g, cell)
+    const hs = [], hc = [];
+    const push = (s, c) => { let i = hs.length; hs.push(s); hc.push(c); while (i > 0) { const p = (i - 1) >> 1; if (hs[p] <= s) break; hs[i] = hs[p]; hc[i] = hc[p]; i = p; } hs[i] = s; hc[i] = c; };
+    const pop = () => {
+      const c = hc[0], ls = hs.pop(), lc = hc.pop();
+      if (hs.length) { let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i, ms = ls; if (a < hs.length && hs[a] < ms) { m = a; ms = hs[a]; } if (b < hs.length && hs[b] < ms) { m = b; ms = hs[b]; } if (m === i) break; hs[i] = hs[m]; hc[i] = hc[m]; i = m; } hs[i] = ls; hc[i] = lc; }
+      return c;
+    };
+    const tc = targets.map((t) => cellOf(t.x, t.z));
+    let left = new Set(tc.filter((c) => c >= 0)).size;
+    g[start] = 0; push(0, start);
+    const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1], DC = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
+    while (hs.length && left > 0) {
+      const cur = pop();
+      if (done[cur]) continue;
+      done[cur] = 1;
+      if (tc.includes(cur)) left -= 1;
+      const cx = cur % W, cz = (cur / W) | 0;
+      for (let d = 0; d < 8; d++) {
+        const nx = cx + DX[d], nz = cz + DZ[d];
+        if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
+        const ni = nz * W + nx;
+        if (!open[ni] || done[ni]) continue;
+        if (d >= 4 && (!open[cz * W + nx] || !open[nz * W + cx])) continue;   // no corner cut past a shut cell
+        const ng = g[cur] + DC[d] * CELL * step[ni];
+        if (ng < g[ni]) { g[ni] = ng; from[ni] = cur; push(ng, ni); }
+      }
+    }
+    let bi = -1, bs = Infinity;
+    targets.forEach((t, i) => { const c = tc[i]; if (c < 0 || !Number.isFinite(g[c])) return; const s = g[c] + (t.clear === false ? 150 : 0); if (s < bs) { bs = s; bi = i; } });
+    if (bi < 0) return { i: -1, pts: null, of: targets.length };
+    const cells = [];
+    for (let c = tc[bi]; c !== -1; c = from[c]) cells.push(c);
+    cells.reverse();
+    let minTiller = Infinity, len = 0;
+    const pts = [];
+    for (let j = 1; j < cells.length; j++) {
+      minTiller = Math.min(minTiller, clearM[cells[j]]);
+      len += Math.hypot(wx(cells[j]) - wx(cells[j - 1]), wz(cells[j]) - wz(cells[j - 1]));
+      if (j % 3 === 0 && j < cells.length - 1) pts.push({ x: wx(cells[j]), z: wz(cells[j]) });
+    }
+    const T = targets[bi];
+    pts.push(NV.blockedAt?.(T.x, T.z) ? { x: wx(tc[bi]), z: wz(tc[bi]) } : { x: T.x, z: T.z });
+    return { i: bi, g: +g[tc[bi]].toFixed(1), pts, len: +len.toFixed(1), minTiller: Number.isFinite(minTiller) ? +minTiller.toFixed(1) : null, of: targets.length };
+  };
 };
+
+/**
+ * (M3 fix wave) The walk out to a place the topple waits at, along window.__herdPlan's way round the herd (herdSafeSrc),
+ * planned again every ~0.6 s as the herd moves, sprinting; a drink under 40 hp (8 s apart). Logs how close a Tiller came.
+ */
+async function walkClear(page, K, target, radius, maxS = 40) {
+  const t0 = Date.now();
+  const out = { plans: 0, nearest: Infinity, hpMin: Infinity, drinks: 0, hops: 0, planned: null };
+  let best = Infinity, bestAt = Date.now(), drankAt = 0;
+  await page.keyboard.down('KeyW'); await page.keyboard.down('ShiftLeft');
+  const done = (r) => ({ ...r, ...out, nearest: Number.isFinite(out.nearest) ? +out.nearest.toFixed(1) : null, s: +((Date.now() - t0) / 1000).toFixed(1) });
+  try {
+    for (let k = 0; ; k++) {
+      const s = await page.evaluate((tx, tz, replan) => {
+        const C = window.__CTX__, p = C.player, P = p.position, dc = document.querySelector('.mn-death.show');
+        let plan = null;
+        if (replan || !window.__escWay) {
+          plan = window.__herdPlan?.([{ x: tx, z: tz }]) ?? null;
+          window.__escWay = plan?.pts ? plan.pts.slice() : [{ x: tx, z: tz }];
+        }
+        const way = window.__escWay;
+        while (way.length > 1 && Math.hypot(way[0].x - P.x, way[0].z - P.z) < 2.5) way.shift();
+        const aim = way[0];
+        p.camYaw = Math.atan2(-(aim.x - P.x), -(aim.z - P.z));
+        let near = Infinity;
+        for (const m of C.machines?.list || []) if (m && m.kind === 'tiller' && m.alive !== false && !m._disposed) near = Math.min(near, Math.hypot(m.position.x - P.x, m.position.z - P.z));
+        return { state: C.state, dead: !!dc, hp: Math.round(p.health ?? 0), x: P.x, z: P.z, d: Math.hypot(tx - P.x, tz - P.z), near, plan: plan ? { g: plan.g, len: plan.len, minTiller: plan.minTiller } : null };
+      }, target.x, target.z, k % 4 === 0);
+      if (s.plan) { out.plans++; out.planned ??= s.plan; }
+      out.nearest = Math.min(out.nearest, s.near);
+      out.hpMin = Math.min(out.hpMin, s.hp);
+      if (s.dead || s.state === 'dead' || s.state === 'death-menu') return done({ ok: false, why: 'died' });
+      if (s.state !== 'playing') return done({ ok: false, why: `left play (state ${s.state})` });
+      if (s.d <= radius) return done({ ok: true, d: +s.d.toFixed(1) });
+      if (s.d < best - 0.5) { best = s.d; bestAt = Date.now(); }
+      if (Date.now() - bestAt > 4000) {
+        await page.keyboard.down('Space'); await sleep(90); await page.keyboard.up('Space'); out.hops++; bestAt = Date.now();
+        if (out.hops > 10) return done({ ok: false, why: `stuck ${s.d.toFixed(1)} m short` });
+      }
+      if ((Date.now() - t0) / 1000 > maxS) return done({ ok: false, why: `timed out ${s.d.toFixed(1)} m short` });
+      if (K && s.hp < 40 && Date.now() - drankAt > 8000) { drankAt = Date.now(); if (await SH.drink(page, K, 80, 2500)) out.drinks++; }
+      await sleep(150);
+    }
+  } finally {
+    await page.keyboard.up('ShiftLeft'); await page.keyboard.up('KeyW');
+    await page.evaluate(() => { window.__escWay = undefined; }).catch(() => {});
+  }
+}
 
 async function driveTopple(page, K, { maxS = 420 } = {}) {
   await page.evaluate(() => { window.__probeQuest = 'the-scar'; });
@@ -615,11 +767,14 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
           }
           const base = Math.atan2(P.x - tx, P.z - tz);
           for (const d of [30, 42]) for (const off of [0, 25, -25, 50, -50, 80, -80, 110, -110]) { const a = base + off * Math.PI / 180; cands.push({ x: tx + Math.sin(a) * d, z: tz + Math.cos(a) * d, off, d }); }
-          const open = cands.filter((q) => !blocked(q.x, q.z));
-          const best = open.find((q) => clear(q.x, q.z));
-          return best ? { ...best, clear: true } : open[0] ? { ...open[0], clear: false } : null;
+          const open = cands.filter((q) => !blocked(q.x, q.z)).map((q) => ({ ...q, clear: clear(q.x, q.z) }));
+          // (M3 fix wave) the place whose WAY there is cheapest round the herd (window.__herdPlan), not only the first clear one
+          const plan = window.__herdPlan?.(open) ?? null;
+          if (plan && plan.i >= 0) return { ...open[plan.i], plan: { g: plan.g, len: plan.len, minTiller: plan.minTiller, of: plan.of } };
+          const best = open.find((q) => q.clear);
+          return best || open[0] || null;
         }, th.x, th.z);
-        const w = pt ? await walkPath(page, pt, 3, 35) : { ok: false, why: 'no open ground' };
+        const w = pt ? await walkClear(page, K, pt, 3, 35) : { ok: false, why: 'no open ground' };
         const tw = Date.now();
         let calm = false, hurt = false;
         const hp0 = (await page.evaluate(where)).hp;
@@ -632,7 +787,7 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
           if (hp0 != null && now.hp != null && now.hp <= hp0 - 8) { hurt = true; break; }
           await sleep(1000);
         }
-        out.moves.push({ t: T(), threat: th, to: pt ? { beyond: !!pt.beyond, R: pt.R ?? null, off: pt.off, clear: pt.clear } : null, ok: w.ok, why: w.why ?? null, calm, hurt, waitedS: +((Date.now() - tw) / 1000).toFixed(1), hp: (await page.evaluate(where)).hp });
+        out.moves.push({ t: T(), threat: th, to: pt ? { beyond: !!pt.beyond, R: pt.R ?? null, d: pt.d ?? null, off: pt.off, clear: pt.clear, plan: pt.plan ?? null } : null, ok: w.ok, why: w.why ?? null, walk: { s: w.s ?? null, plans: w.plans ?? null, nearest: w.nearest ?? null, hpMin: Number.isFinite(w.hpMin) ? w.hpMin : null, drinks: w.drinks ?? 0 }, calm, hurt, waitedS: +((Date.now() - tw) / 1000).toFixed(1), hp: (await page.evaluate(where)).hp });
         if ((await page.evaluate(where)).hp < 55) await SH.drink(page, K, 92);
         continue;
       }
@@ -644,7 +799,7 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
       else if (waited > 20 && Date.now() - movedAt > 20000) {
         const e = await elsewhere();
         movedAt = Date.now();
-        if (e) { const w = await walkPath(page, e, 2.5, 40); out.moves.push({ t: T(), elsewhere: { off: e.off, d: e.d }, ok: w.ok, why: w.why ?? null }); }
+        if (e) { const w = await walkClear(page, K, e, 2.5, 40); out.moves.push({ t: T(), elsewhere: { off: e.off, d: e.d }, ok: w.ok, why: w.why ?? null, nearest: w.nearest ?? null, hpMin: Number.isFinite(w.hpMin) ? w.hpMin : null }); }
       } else await sleep(2000);
       if (waited > 60) { out.waits.push({ t: T(), s: +waited.toFixed(1) }); noStandFrom = Date.now(); }
     }

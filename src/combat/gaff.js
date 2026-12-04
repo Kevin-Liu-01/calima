@@ -99,7 +99,7 @@ export class GaffWeapon {
     if (!this.owned) return false;
     this.after = null;
     const melee = this.ctx.combat?.melee;
-    if (melee && melee.stance !== 'holstered') melee.holsterLance?.(true);
+    if (melee && melee.stance !== 'holstered') melee.holsterLance?.('gaff');
     if (!this.want) this.requests++;
     this.want = true;
     return true;

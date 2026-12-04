@@ -11,12 +11,5 @@
   "paths": {
     "about": "Path segments exempt from the FILE-NAME check only (their contents are still linted).",
     "segments": ["src/entities/machines/"]
-  },
-  "deferred": {
-    "about": "Files that keep listed terms by plan until a named step removes or rewrites them. Their hits are counted and printed as DEFERRED, never as PASS, and do not fail Tier 0 until that step lands.",
-    "entries": [
-      { "path": "tools/gates.r5.carried.mjs", "until": "R4b", "why": "the carried gate file is cut to the kept-stack rows at R4b" },
-      { "path": "src/studio/", "until": "R4b", "why": "the photo studio is deleted at R4b, after the kept-stack rows are re-staged on the turntable" }
-    ]
   }
 }

@@ -38,21 +38,34 @@ export { clothMode };
 
 const _rigs = new WeakMap(), _modes = new WeakMap();
 /** The animator's grid cloth: built on the first call under the flag (null with it off, or if the build failed).
- *  Kept in a WeakMap keyed by the animator, so no field is added to it (R48 c). */
+ *  Kept in a WeakMap keyed by the animator, so no field is added to it (R48 c).
+ *  (the fitted set, Nov 21) REBUILT WHEN HER SET IS PUT ON AGAIN: every put-on binds new meshes (src/hero/parts.js
+ *  bindPart; the rung warm-up behind the boot sheet, a save that wears the Scout, the slice's reward), and a rig built on
+ *  the meshes before it re-skins only those. The new set's panels stayed on their `dyn_panel*` chains, which this rig
+ *  drives from each grid's centre column only: a whole panel on one chain of swing-only links, flat and standing off
+ *  her hips in the first hour (A-cloth-fitted-set). A rig whose outfit (or caster) mesh has left her model is disposed
+ *  and built again on the set she wears now; a build that failed (a set with no sash panels) is tried again when that
+ *  set leaves her. Three property reads a frame. (the reward's frame) A set put on again over the same cut (the Scout is
+ *  fitted over the Starter, whose sash it wears) is not a rebuild: `rehang`. */
 export function clothRigOf(an) {
   let r = _rigs.get(an);
+  if (r && r.stale() && !r.rehang()) { r.dispose(); r = undefined; _rigs.delete(an); }
+  else if (r === null && _failedOn.has(an) && !_failedOn.get(an)?.parent) { r = undefined; _rigs.delete(an); _failedOn.delete(an); }
   if (r === undefined) {
     r = null;
     const m = _modes.has(an) ? _modes.get(an) : clothMode();
     if (m === 2) {
       const R = new BreaCloth(an);
-      if (R.ok) r = R; else console.warn('[cloth] the grid solver is off:', R.err);
+      if (R.ok) r = R; else { console.warn('[cloth] the grid solver is off:', R.err); if (R.meshes?.outfit) _failedOn.set(an, R.meshes.outfit); }
       if (!R.ok && globalThis.__CALIMA_CLOTH_DEBUG) throw new Error(R.err);
     }
     _rigs.set(an, r);
   }
   return r;
 }
+const _failedOn = new WeakMap();
+/** (the reward's frame) the bind-pose reads of the skin and the clothes, per set of geometries (_buildColliders) */
+const _measures = new Map();
 /** The rig if it has been built (no build). */
 export function peekClothRig(an) { return _rigs.get(an) || null; }
 
@@ -85,7 +98,7 @@ const TAIL = { stem: 'dyn_wrapSash', name: 'wrapSash', C: 2, R: 8, wrung: 3, spl
 export const TETHER = { on: false, u: 0.75, slack: 0.02, alpha: 0.02 };
 /** Round 4: the front panels' backstop, m in front of the pelvis root's frontal plane (solver.js ClothPiece.backstop), and
  *  each panel's share of her travel met as air where it is not its material's (solver.js ClothPiece.air; -1: the material's) */
-export const BACKSTOP = { front: 0.0 };
+export const BACKSTOP = { front: 0.0, back: -0.045, backHem: 0.04 };
 /** (fix round 1) The most a free column's chord may stand off plumb (deg) for its piece to sleep (solver.js _plumb). */
 export const SLEEP_PLUMB = { panel: 10, tail: 20 };
 export const PANEL_AIR = { panelL: -1, panelR: -1, panelB: -1 };
@@ -108,6 +121,29 @@ export const PANEL_SWING = { panelL: 0, panelR: 1.3, panelB: 0 };
  *  each frame, and in a roll a tail vertex 2 cm clear of ours was 8 mm inside its) */
 /** (fix round 1) The tail's reach in the drawing pass against the torso (m from its inner surface; the quiver keeps VPASS's). */
 export const TAIL_VP_REACH = 0.025;
+/** (the flap, round 2) The stowed lance's radius for the cloth (m). The stow kit's capsule (`an._stowCap`, r 0.11) is the
+ *  spring chains' keep-out (the wrap tail and the braid >= 0.06 m off the shaft, A100), not the lance: its haft is
+ *  0.014 m (p50 of its vertices off the carry's axis; p95 0.017 along the shaft, 0.044 at the butt and head caps, Node,
+ *  8f7ecb6). Its butt hangs at her hip, 0.3 m behind and to the side of the pelvis, so the 0.11 m tube stood in the back
+ *  panel's way: a panel the air or a run swung out past it came back onto its OUTSIDE and hung there, 26-33 deg off
+ *  plumb and 0.44-0.48 m from her hips, in still air too, until a reset seated it on her again (the flap in play). The
+ *  panels keep out of the lance itself, its caps' radius (their stand-off off the kit's capsule, _buildPanel); the tail
+ *  keeps the kit's keep-out, as the spring chains do. */
+export const STOW_LANCE_R = 0.045;
+/** (the flap, round 2; round 4) Her lee for the sash panels (m, aero.js P.lee: full shelter within 0.6 of it of the line
+ *  through her root along the wind, none past it; `leeShelter` of the wind inside it). Round 2 held the panels down with a
+ *  wider lee (0.30) and the front-left's own drag (0.5); that panel then hung dead in the trade wind (A-sweep-wind: 0.037-
+ *  0.044 m off its root, bar 0.05). Round 4 bounds the LIFT instead (PANEL_SOFT), so the lee is the brief's 0.17 again. */
+export const PANEL_LEE = { moving: 0.17, panelL: 0.10, panelR: 0.17, panelB: 0.17 };
+/** (the flap, round 4) THE MOST THE WIND CAN HOLD A PANEL OUT: the air's mean acceleration on a column bends off toward this
+ *  (m/s2, aero.js), so it leans at most about atan(soft / g) off plumb standing at 5.5 m/s: about 20-21 deg.
+ *  The trade wind (5.5 m/s) at face-on drag is 20 m/s2, 64 deg: a panel twisted face-on to it stood 40-55 deg out for as long
+ *  as the wind held. It grows with her own speed (solver.js ASOFT_V), so a run's air presses them as it did. */
+export const PANEL_SOFT = { panelL: 3.8, panelR: 3.5, panelB: 3.5 };
+/** (the flap, round 4) the stuck panel's numbers (BreaCloth._unhang): seconds, m/s, degrees */
+export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 22, degStill: 14, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(18 * Math.PI / 180), cosDoneStill: Math.cos(10 * Math.PI / 180) };
+/** a stuck panel's drop ended: its own colliders back, its clocks at 0 */
+const unhung = (P) => { P.freeT = 0; P.hungT = 0; P.mask = P.maskAll; P.vpMask = P.vpAll; };
 export const VPASS = { on: true, iters: 6, margin: 0.004, maxStep: 0.1, reach: 0.06, quiver: 0.012 };
 /** (fix round 1) the tail's own air: cd 0.4 (the linen's 0.7), `edge` 0.8 of its face-on drag edge-on (a wrung strip
  *  this narrow twists to the flow: at 0 a wind from her side met it edge-on and lifted it 2-6 deg at 5.5 m/s), the air's
@@ -177,7 +213,9 @@ function skinMeshes(model) {
     if (!o.isSkinnedMesh) return;
     const part = o.userData?.heroPart || '';
     if (o.name === 'Caster' || o.material?.name === 'hero-caster') { if (part.indexOf('outfit') >= 0) caster = o; }
-    else if (!outfit && part.indexOf('outfit') >= 0) outfit = o;
+    // (a fitted-over rung's own pieces, outfit.js `outfitOver`, carry no sash: the set under them does)
+    else if (!outfit && part.indexOf('outfit') >= 0 && !o.userData.outfitOver) outfit = o;
+    else if (part.indexOf('outfit') >= 0) { /* a second outfit mesh: not the stow kit, the wrap or the skin */ }
     else if (!kit && part.indexOf('stowkit') >= 0) kit = o;
     else if (!wrap && o.name.indexOf('HairWrap') >= 0) wrap = o;
     else if (!skin && o.geometry.getAttribute('_hidemask')) skin = o;
@@ -277,6 +315,14 @@ export class BreaCloth {
     let bit = 1;
     const add = (name, a, bb, r0, r1, src) => { const C = makeCollider(name, bit, r0, r1, src); bits[name] = bit; bit <<= 1; S.addCollider(C); C.boneA = a; C.boneB = bb; return C; };
     const W = (bone) => boneWorld(bone, new THREE.Vector3());
+    /* (cloth lane, the reward's frame: a put-on rebuilds the rig, and these reads of the skin and the clothes were 40-50 ms
+     * of it in Node. They are taken in the BIND pose (_build) off the meshes' own geometry (a put-on binds the asset's
+     * geometry again, parts.js bindPart), so they are kept per set of geometries and her scale: the Scout given at the
+     * slice's reward reads what the rung warm-up behind the boot sheet measured) */
+    const key = `${M.skin?.geometry?.uuid}|${M.outfit?.geometry?.uuid}|${model.matrixWorld.getMaxScaleOnAxis().toFixed(6)}`;
+    let book = _measures.get(key);
+    if (!book) { book = new Map(); _measures.set(key, book); if (_measures.size > 8) _measures.delete(_measures.keys().next().value); }
+    const memo = (k, f) => { if (!book.has(k)) book.set(k, f()); const r = book.get(k); return Array.isArray(r) ? r.slice() : r; };
     /* the torso up the spine, the hips, the legs: the radii of the clothes' surface where the cloth meets it. A round
      * capsule cannot take the hips' oval, so these are set from the measured spread (radiusProfile: Brea's skin and the
      * Starter's trousers, percentiles 20/50/80/95 printed by tools/gates/hero-sweep/cloth-bench.mjs --radii): the
@@ -286,13 +332,13 @@ export class BreaCloth {
       thighL: [0.105, 0.094], thighR: [0.105, 0.094], shinL: [0.074, 0.064], shinR: [0.074, 0.064] };
     this.radii = {};
     for (let k = 0; k + 1 < spine.length; k++) {
-      this.radii['torso' + k] = radiusProfile(meshes, W(spine[k]), W(spine[k + 1]), /^(pelvis|spine_0[1-5]|neck_01)$/, 0.80, THREE.Vector3);
+      this.radii['torso' + k] = memo('rp:torso' + k, () => radiusProfile(meshes, W(spine[k]), W(spine[k + 1]), /^(pelvis|spine_0[1-5]|neck_01)$/, 0.80, THREE.Vector3));
       const r = RAD['torso' + k] || [0.12, 0.12];
       add('torso' + k, spine[k], spine[k + 1], r[0], r[1]);
     }
     add('hips', b.thighL.bone, b.thighR.bone, RAD.hips[0], RAD.hips[1]);
     // the grader's inner radii (tools/gates/hero-sweep/measure.mjs: the skin's 20th percentile less 5 mm), the HARD pass's
-    for (const [k, r] of innerTorso(M.skin, spine).entries()) { const C = this.sys.colliders.find((c) => c.name === 'torso' + k); if (C) { C.ri0 = C.ri1 = Math.round(r * 1e4) / 1e4; } }
+    for (const [k, r] of memo('it', () => innerTorso(M.skin, spine)).entries()) { const C = this.sys.colliders.find((c) => c.name === 'torso' + k); if (C) { C.ri0 = C.ri1 = Math.round(r * 1e4) / 1e4; } }
     const legs = [
       ['thighL', b.thighL.bone, b.calfL.bone, /^thigh_.*l$|^thigh_l$/],
       ['thighR', b.thighR.bone, b.calfR.bone, /^thigh_.*r$|^thigh_r$/],
@@ -300,16 +346,16 @@ export class BreaCloth {
       ['shinR', b.calfR.bone, b.footR.bone, /^calf_.*r$|^calf_r$/],
     ];
     for (const [name, a, bb, re] of legs) {
-      this.radii[name] = radiusProfile(meshes, W(a), W(bb), re, 0.90, THREE.Vector3);
+      this.radii[name] = memo('rp:' + name, () => radiusProfile(meshes, W(a), W(bb), re, 0.90, THREE.Vector3));
       const C = add(name, a, bb, RAD[name][0], RAD[name][1]);
       C.leg = true;
-      const ri = innerLeg(M.skin, a, bb, re);
+      const ri = memo('il:' + name, () => innerLeg(M.skin, a, bb, re));
       if (ri != null) C.ri0 = C.ri1 = Math.round(ri * 1e4) / 1e4;
     }
     // the head (a capsule from the neck's top to the crown) and the neck
     {
       const hp = W(b.head.bone), up = new THREE.Vector3(0, 1, 0).transformDirection(model.matrixWorld);
-      const [rh] = radiusProfile([M.skin], hp, hp.clone().addScaledVector(up, 0.2), /^head$/, 0.5, THREE.Vector3);
+      const [rh] = memo('rp:head', () => radiusProfile([M.skin], hp, hp.clone().addScaledVector(up, 0.2), /^head$/, 0.5, THREE.Vector3));
       const rq = rh != null ? Math.round(rh * 1e4) / 1e4 : 0.085;
       const C = add('head', b.head.bone, null, rq, rq);
       C.headUp = 0.12;
@@ -475,14 +521,20 @@ export class BreaCloth {
     const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'hips', 'thighL', 'thighR', 'shinL', 'shinR', 'upArmL', 'upArmR', 'foreArmR', 'foreArmL', 'handR', 'quiver', 'stowLance', 'stowBow', 'heldLance', 'heldBow'].reduce((m, k) => m | (bits[k] || 0), 0);
     // stand-off: the chord sag across a cell over the thigh, plus 4 mm, plus the particle's own 6 mm
     const off = 0.010;
-    const P = new ClothPiece({ name, mat, C, R, X, Q0, root, pinned, cons, lraPin, mass, area, mask, off, offPerCollider: this._offFit(X, pinned, mask, off, root) });
-    P.fwd = fwd; P.stem = stem; P.kind = 'panel'; P.lee = 0.17; P.edges = true; P.sQ = sQ;
+    const offC = this._offFit(X, pinned, mask, off, root);
+    // (the flap, round 2: the panels keep out of the stowed lance itself, STOW_LANCE_R, not the stow kit's 0.11 m keep-out
+    //  the tail and the spring chains keep; the collider is the kit's capsule, so the panels' stand-off from it is less)
+    { const k = cols.findIndex((c) => c.name === 'stowLance'), r0 = this.an._stowCap?.r ?? 0; if (k >= 0 && r0 > 0) offC[k] = off + STOW_LANCE_R - r0; }
+    const P = new ClothPiece({ name, mat, C, R, X, Q0, root, pinned, cons, lraPin, mass, area, mask, off, offPerCollider: offC });
+    P.fwd = fwd; P.stem = stem; P.kind = 'panel'; P.lee = PANEL_LEE[name] ?? 0.17; P.edges = true; P.sQ = sQ;
     // (fix round 1: no sleep with a free column more than SLEEP_PLUMB.panel deg off plumb, solver.js _plumb)
     P.plumbCos = Math.cos(SLEEP_PLUMB.panel * Math.PI / 180);
     P.edgesLegs = stem !== 'dyn_panelB';   // (the fronts over the thighs: their leg edges every substep, solver.js)
     // (round 4: the fronts never slip between her legs to the back: solver.js ClothPiece.backstop)
     if (stem !== 'dyn_panelB') P.backstop = BACKSTOP.front;
+    else { P.frontstop = BACKSTOP.back; P.frontstopHem = BACKSTOP.backHem; }
     P.air = PANEL_AIR[name] ?? -1;
+    P.aSoft = PANEL_SOFT[name] ?? 0;
     P.vSwing = PANEL_SWING[name] ?? 0;
     P.pinMask = (bits.thighL || 0) | (bits.thighR || 0);
     // (the hard pass's margin: a cell's chord sag on the inner thigh, 0.12 m along a row over a 0.078 m radius, 0.028 m
@@ -822,7 +874,12 @@ export class BreaCloth {
         ng.drawRange = geo.drawRange; ng.boundingBox = geo.boundingBox; ng.boundingSphere = geo.boundingSphere;
         ng.name = geo.name; ng.userData = geo.userData;
         for (const k in geo.morphAttributes) ng.morphAttributes[k] = geo.morphAttributes[k];
-        this.rebound.push({ mesh, geo0: geo, skel0: g.sk, geo: ng });
+        // (the drawn sheets) a face's targets are OFFSETS (src/world/npc/people/face.js): read as whole positions, as a new
+        // geometry's default has it, each spoken shape pulled her whole skin toward the bind origin by its weight. Her bare
+        // arms, neck and legs opened into rust sheets a metre across whenever she spoke (the "flap" at a bow aim and in
+        // leg 2's pictures), and the CPU's own vertex read went with them
+        ng.morphTargetsRelative = geo.morphTargetsRelative;
+        this.rebound.push({ mesh, geo0: geo, skel0: g.sk, geo: ng, skel });
         mesh.geometry = ng;
         mesh.bind(skel, mesh.bindMatrix);
       }
@@ -1266,6 +1323,7 @@ export class BreaCloth {
     else { this._updateColliders(dt); S.collFresh = true; }
     const k1 = pf ? S.clock() : 0;
     S.wind.x = Number.isFinite(wind?.x) ? wind.x : 0; S.wind.z = Number.isFinite(wind?.z) ? wind.z : 0;
+    this._unhang(dt);
     S.update(dt, t);
     const k2 = pf ? S.clock() : 0;
     // (fix round 1: the kept chains first (they read the particles only): the tail's cl_ bones hang under its chain's
@@ -1280,6 +1338,61 @@ export class BreaCloth {
     if (pf) { const k5 = S.clock(); pf.roots = (pf.roots || 0) + k0 - t0; pf.coll = (pf.coll || 0) + k1 - k0; pf.solve = (pf.solve || 0) + k2 - k1; pf.chains = (pf.chains || 0) + k3 - k2; pf.bones = (pf.bones || 0) + k4 - k3; pf.vpass = (pf.vpass || 0) + k5 - k4; pf.n = (pf.n || 0) + 1; }
   }
 
+  /** (the flap, round 4) A STUCK PANEL COMES DOWN. The bow and the lance cross at her belt and her arms hang beside it: a
+   *  run, a turn or a roll can throw a panel over one of them, or fold it up on her belly, and it then stays there, 30-55 deg
+   *  off plumb for good, in still air too (the flap in play: only a reset cleared it). Once she has stood calm, upright on
+   *  a straight leg, for UNHANG.after s with a column more than the wind can hold off plumb (UNHANG.degStill in still air, UNHANG.deg in the trade wind, more in a squall),
+   *  that panel passes the stowed weapons and her arms and its particles sink at UNHANG.down m/s toward where a hanging panel
+   *  has them, sliding on her body, until every column is back under UNHANG.done (or UNHANG.most s have gone). */
+  _unhang(dt) {
+    const g = this._hangBits ?? (this._hangBits = ['stowLance', 'stowBow', 'upArmL', 'upArmR', 'foreArmL', 'foreArmR', 'handR'].reduce((m, k) => m | (this.bits[k] || 0), 0));
+    const W = this.sys.wind, ws = Math.sqrt(W.x * W.x + W.z * W.z), cosMax = Math.cos((UNHANG.degStill + (UNHANG.deg - UNHANG.degStill) * Math.min(1, ws / 4) + UNHANG.perMs * Math.max(0, ws - 6)) * Math.PI / 180);
+    const v = this.rootP.vFed, calm = v[0] * v[0] + v[2] * v[2] < UNHANG.v * UNHANG.v, legs = calm ? this._upright() : 0;
+    for (const P of this.pieces) {
+      if (P.kind !== 'panel') continue;
+      if (P.maskAll === undefined) { P.maskAll = P.mask; P.vpAll = P.vpMask; P.hungT = 0; P.freeT = 0; }
+      // (a front panel hangs over its own thigh; the back panel over neither)
+      const upright = P.name === 'panelL' ? (legs & 1) > 0 : P.name === 'panelR' ? (legs & 2) > 0 : legs > 0;
+      // (the wind limit, PANEL_SOFT, comes in as she stands and goes as she moves off)
+      P.softK += ((legs ? 1 : 0) - P.softK) * (1 - Math.exp(-dt / UNHANG.soft));
+      P.lee = PANEL_LEE.moving + ((PANEL_LEE[P.name] ?? PANEL_LEE.moving) - PANEL_LEE.moving) * P.softK;
+      if (P.asleep) { if (P.freeT > 0) unhung(P); P.hungT = 0; continue; }
+      let cos = 1;
+      const x = P.x, C = P.C, last = (P.R - 1) * C;
+      for (let c = 0; c < C; c++) {
+        const i = c * 3, k = (c + last) * 3, dx = x[k] - x[i], dy = x[k + 1] - x[i + 1], dz = x[k + 2] - x[i + 2];
+        const q = -dy / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
+        if (q < cos) cos = q;
+      }
+      if (!(P.freeT > 0) && cos > cosMax) { P.hungT = 0; continue; }
+      if (!upright) { if (P.freeT > 0) unhung(P); P.hungT = 0; continue; }
+      if (!(P.freeT > 0)) {
+        P.hungT += dt;
+        if (P.hungT < UNHANG.after) continue;
+        P.freeT = UNHANG.most; P.mask = P.maskAll & ~g; P.vpMask = P.vpAll & ~g;
+      }
+      P.freeT -= dt;
+      if (P.freeT <= 0 || cos > (ws < 2 ? UNHANG.cosDoneStill : UNHANG.cosDone)) { unhung(P); continue; }
+      const step = UNHANG.down * dt;
+      for (let i = C; i < P.n; i++) {
+        if (P.w[i] === 0) continue;
+        const c = i % C, over = x[i * 3 + 1] - (x[c * 3 + 1] - 0.92 * P.lraMax[i] * (P.restScale || 1));
+        if (over > 0) { const d = over < step ? over : step; x[i * 3 + 1] -= d; P.xp[i * 3 + 1] -= d; }
+      }
+    }
+  }
+
+  /** Standing: on the ground, in no clip that lifts a knee or turns her over: the legs that hold her up straight, 1 the left,
+   *  2 the right, 0 neither (a crouch, a sit, a kneel). One is enough: she stands with a foot up on a kerb, too, and a panel
+   *  thrown over the stowed lance there stayed 39 deg out (the page, be73c0c); only the panel over the raised thigh waits. */
+  _upright() {
+    const b = this.an.b, hip = _v1, knee = _v2, p = this.an.ctx?.player;
+    if (p && (p.dodging || p.mantling || p.sliding || p.riding || p.crouching || p.grounded === false)) return 0;
+    let legs = 0;
+    for (const [h, k, bit] of [[b.thighL, b.calfL, 1], [b.thighR, b.calfR, 2]]) { boneWorld(h.bone, hip); boneWorld(k.bone, knee); if (hip.y - knee.y >= 0.8 * hip.distanceTo(knee)) legs |= bit; }
+    return legs;
+  }
+
   /** The deterministic reset (the sim-time slate): roots and colliders read now, the settle, the bones written. */
   reset(t = 0) {
     if (!this.ok) return;
@@ -1290,6 +1403,14 @@ export class BreaCloth {
     this.meshes.kit?.skeleton?.update();
     for (const r of S.roots) { decomp(r.bone, _pp, _pq); r.primed = false; ClothSystem.setRoot(r, _pp[0], _pp[1], _pp[2], _pq, _vs.x, 1 / 60); }
     this._updateColliders(1 / 60);
+    // (C11: what the wind limit and the stuck panel's drop remember of the run before goes too: standing or not is read
+    //  off the pose she is reset in, never carried)
+    const soft = this._upright() ? 1 : 0;
+    for (const P of this.pieces) {
+      if (P.kind !== 'panel') continue;
+      if (P.maskAll !== undefined) unhung(P);
+      P.softK = soft; P.lee = soft ? PANEL_LEE[P.name] ?? PANEL_LEE.moving : PANEL_LEE.moving;
+    }
     S.reset(t);
     this._driveChains();
     this._writeBones();
@@ -1297,9 +1418,55 @@ export class BreaCloth {
 
   digest() { return this.ok ? this.sys.digest() : null; }
 
+  /** (the reward's frame) The set she put on is cut from the same geometry on the same joints (the Scout over the Starter's
+   *  own sash, and back): the new meshes take the re-skinned copies and skeletons the old ones had. No rebuild, no reset, no
+   *  GPU upload: the cloth goes on hanging as it hung (the rebuild was 30-60 ms in the slice's reward frame, half of it the
+   *  settle, and every buffer of her skin and clothes was sent to the GPU again). False: not the same cut, build again. */
+  rehang() {
+    const M = this.meshes, N = skinMeshes(this.model);
+    if (!this.ok || !N.outfit || N.skin !== M.skin || N.wrap !== M.wrap || N.kit !== M.kit || !N.caster !== !M.caster) return false;
+    const moves = [];
+    for (const R of this.rebound) {
+      if (R.mesh.parent) continue;
+      const m = R.mesh === M.outfit ? N.outfit : R.mesh === M.caster ? N.caster : null;
+      if (!m || m.geometry !== R.geo0 || !m.skeleton || !m.bindMatrix.equals(R.mesh.bindMatrix)) return false;
+      const a = m.skeleton, b = R.skel0;
+      if (a.bones.length !== b.bones.length) return false;
+      for (let i = 0; i < a.bones.length; i++) if (a.bones[i] !== b.bones[i] || !a.boneInverses[i].equals(b.boneInverses[i])) return false;
+      moves.push([R, m]);
+    }
+    // (every mesh that left is taken over; a caster or outfit that changed some other way is a rebuild)
+    if (!moves.length || ![M.outfit, M.caster].every((m) => !m || m.parent || moves.some(([R]) => R.mesh === m))) return false;
+    for (const [R, m] of moves) {
+      for (const P of this.pieces) for (const v of P.verts) if (v.mesh === R.mesh) v.mesh = m;
+      R.skel0 = m.skeleton; R.mesh = m;
+      m.geometry = R.geo;
+      m.bind(R.skel, m.bindMatrix);
+    }
+    this.meshes = N;
+    return true;
+  }
+
   /** Undo the re-skin: every mesh back on its own geometry and skeleton, the cl_ bones removed, the chains given back. */
+  /** (the fitted set) true once the outfit or caster mesh this rig re-skinned has left her model (a set put on again). */
+  stale() {
+    const M = this.meshes;
+    return !!M && ((!!M.outfit && !M.outfit.parent) || (!!M.caster && !M.caster.parent));
+  }
+
   dispose() {
-    for (const R of this.rebound || []) { R.mesh.geometry = R.geo0; R.mesh.bind(R.skel0, R.mesh.bindMatrix); R.geo.dispose?.(); }
+    // (a mesh already taken off her, its skeleton released by parts.js releasePart, is left as it is)
+    for (const R of this.rebound || []) {
+      // (a face built on the re-skinned copy after the rig stood: its targets go back to her own geometry)
+      for (const k in R.geo.morphAttributes) if (!R.geo0.morphAttributes[k]) { R.geo0.morphAttributes[k] = R.geo.morphAttributes[k]; R.geo0.morphTargetsRelative = R.geo.morphTargetsRelative; }
+      if (R.mesh.parent) { R.mesh.geometry = R.geo0; R.mesh.bind(R.skel0, R.mesh.bindMatrix); }
+      // (only the copy's own skin buffers are released: a dispose deletes the GPU buffer of every attribute it finds, and
+      //  all the others, and the index, are her own geometry's, still drawn)
+      for (const k of Object.keys(R.geo.attributes)) if (R.geo.attributes[k] === R.geo0.attributes[k]) R.geo.deleteAttribute(k);
+      if (R.geo.index === R.geo0.index) R.geo.setIndex(null);
+      R.geo.morphAttributes = {};
+      R.geo.dispose?.();
+    }
     this.rebound = [];
     for (const b of this.bones) b.removeFromParent();
     this.bones = [];

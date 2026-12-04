@@ -29,6 +29,8 @@ const STOW_HANDBACK = 0.22;
 /** M1a weapons round 3: the aim weight's rise (per s) through a raise that waited on the bow's unstow (`_gateRaise`) */
 const GATE_RAISE = 4.0;
 
+/** how long she runs under her own feet before a melee step's hold on the stride lets go (s; see `holdMove`) */
+const RUN_FREE_T = 0.12;
 /**
  * PlayerAnimator — Round 4: mocap clip base + procedural overlays.
  *
@@ -791,7 +793,12 @@ export class PlayerAnimator {
      * 0.18-0.21 m. Below 0.45 the stance step owns the legs and the clamp is
      * what keeps the walk cycle from stealing them; above it, the stride is
      * the thing doing the work and must be left alone. */
-    const holdMove = this._mStepT > 0 && this._moveW < 0.45;
+    /* (the lance rows, A105: ...AND ONLY WHILE SHE IS NOT RUNNING. The window also arms as the guard's stance loads after a
+     *  stop; run again inside it and the hold latched the standing pose for as long as she went on swinging: her feet
+     *  never planted (A105: stance duty 0.00). Once she has really run, with no step-in driving her, for `RUN_FREE_T`,
+     *  the hold lets go; a step-in's coast is shorter) */
+    this._runFreeT = locoSpeed > 1.6 && !(dv > 0) ? (this._runFreeT || 0) + dt : 0;
+    const holdMove = this._mStepT > 0 && this._moveW < 0.45 && this._runFreeT < RUN_FREE_T;
     this._moveW = damp(this._moveW,
       holdMove ? Math.min(wantMove, this._moveW) : wantMove, 12, dt);
     this._runW = damp(this._runW, smoothstep(locoSpeed, 4.9, 7.9), 9, dt);
@@ -1680,7 +1687,14 @@ export class PlayerAnimator {
     /* (M1a debt, M1.3f blendUnstowLanceRoll: the haft's last fix above moves the hands on the pose the renderer draws,
      *  after the roll's guards, and on the somersault's fastest steps it put the left hand back over the inverted crown
      *  for one step: the crown guard again on the final pose, in a roll or a jump only) */
-    if (guardW > 0.02) for (let it = 0; it < 3 && this._rollCrownGuard(guardW, !!(this.melee?.w > 0.02)); it++) { /* re-tested */ }
+    // (the lance rows, blendUnstowLanceRoll: ...and the plane guard with it. The left hand's late seat on the haft put its
+    //  forearm 0-0.075 m over the shoulder behind the head for one step of the somersault, in 9 of 56 bench rolls)
+    if (guardW > 0.02) {
+      // (a roll only: on a landing's small weight a swing's arms were dragged off the haft)
+      const lanceUp = !!(this.melee?.w > 0.02), rolling = this._dodgeW > 0.02;
+      if (lanceUp && rolling) for (let it = 0; it < 7 && this._rollArmGuard(guardW, true, true); it++) { /* re-tested */ }
+      else for (let it = 0; it < 3 && this._rollCrownGuard(guardW, lanceUp); it++) { /* re-tested */ }
+    }
     /* (M1a cloth fix round 1: the cloth wrap pass (anim/clothWrap.js) is gone with the old cloth path; the grid cloth's
      *  drawing pass (anim/cloth/rig.js _vertexPass) holds the panels and the tail off the body) */
 

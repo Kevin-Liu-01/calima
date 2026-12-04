@@ -52,10 +52,12 @@ In that run the runner takes the studio out of every page before the row starts 
 `ctx.studio`. Rows whose only problem was where they stood carry a staging patch there (`PATCHED`): the row's
 own assert with its staging lines swapped, applied by exact text, so a later edit that moves those lines turns the
 row red instead of running the old staging. The re-staged rows (four on the turntable, A22 on the island) keep their ids and bars and replace the
-registered rows only in this run: the
-full carried suite (`tools/gates.r5.carried.mjs`, studio and all) stays runnable until the engine upgrade (M0.7) and
-the animator split (M1.3a) have both passed against it. After that (R4b) the carried file is cut to exactly these
-rows and the studio is deleted.
+registered rows only in this run. R4b is
+done: the photo mode (`src/studio/**`) is deleted, and `tools/gates.r5.carried.mjs` is cut to what these rows need (42 kept
+rows no lane file replaces, the 3 rows this run takes from it over a lane stub, the 5 re-staged rows that stood on the photo
+mode or the deleted handle rig, and 4 rows that loading lane files are built from). The old text: "the full carried suite
+(`tools/gates.r5.carried.mjs`, studio and all) stays runnable until the engine upgrade (M0.7) and the animator split (M1.3a)
+have both passed against it. After that (R4b) the carried file is cut to exactly these rows and the studio is deleted."
 
 ### A. Carried rows (51)
 
@@ -230,6 +232,14 @@ bar is unchanged, and the dodge's upright readings stay in the detail beside the
 | id | was | now | why |
 |---|---|---|---|
 | `A100-lance-holster` (dodge row) | worst of the 40-frame roll, in her upright char frame: the shaft's midpoint <= 0.30 m from the upper back (spine_03 0.13 m behind along her level forward), 30-60 deg from vertical, the blade 0.20-0.70 m over the right shoulder (char height) and > 0.15 m right of the spine (along her level shoulder line) | worst of the same roll, in the **strap frame**, the trunk frame `src/hero/carry.js` straps the lance in: U her pelvis -> neck line, L her shoulder line square to U, F = L x U. The midpoint <= 0.30 m from the upper back (spine_03 0.13 m behind along F), 30-60 deg off U, the blade 0.20-0.70 m over the right shoulder along U, > 0.15 m right of the spine along L | A somersault turns her back over; a lance strapped to it turns with it, and the upright frame read her tumble, not the strap (34.8-87.6 deg, the blade -0.47 to 0.81 m at ddc31c1). Ruling 4: a stowed lance stays inside its band relative to her upper back through the roll. The carry solve held its bounds in the upright frame and chased them round her back in the roll (24-71 deg in the strap frame, Node probe); it now keeps its strap pose through a roll (carry.js) |
+
+**Restated in the M2 fix wave 5 (ruling 8, approved by the owner on Dec 2).** A lane row, not a kept one: the handling
+bench's W7 (`tools/gates/hero-sweep/handling-row.mjs`), the lance's three times only. W3 (a wrist moves at most 0.08 m a
+step) is not widened, and the click to swing (0.25-0.35 s), the swaps and every bow band but ruling 2's are unchanged.
+
+| id | was | now | why |
+|---|---|---|---|
+| W7, the lance | draw 0.30-0.40 s, asked stow 0.30-0.37 s, calm stow 0.50-0.57 s | draw **0.30-0.62 s**, asked stow **0.30-0.57 s**, calm stow **0.50-0.69 s** | the new left-hand path (the haft drawn butt first round her left side and through the left fist) holds W3 at these times; the owner chose more time over a faster path |
 
 **A measurement re-registered with the Frame Set (M1a round 2; not a bar change).** M1.1g's F02 palette line reads
 five named regions of the frame against the same-named regions of its crop (`tools/look/m11-accept.mjs`). Its frame

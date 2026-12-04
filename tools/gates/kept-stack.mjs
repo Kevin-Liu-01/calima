@@ -10,9 +10,9 @@
  * Instruments by role through tools/gate-roster.mjs) or on the gate turntable
  * (tools/gates/turntable.mjs). None needs the photo studio:
  *
- *   - Four carried rows drove the studio (A22b, A78, A79, A79e). Their turntable versions are
- *     defined below under the SAME ids and replace the carried rows only in a `--kept-stack` run;
- *     the full carried suite still runs the studio versions until R4b (M0.7 and M1.3a run it).
+ *   - Four carried rows drove the photo mode (A22b, A78, A79, A79e). Their turntable versions are defined
+ *     below under the SAME ids. Since R4b (photo mode deleted) they are the registered rows in every run:
+ *     tools/gates.r5.carried.mjs registers them from RESTAGED, with A45c.
  *   - In a `--kept-stack` run the runner takes the studio system out of the frame and traps
  *     `ctx.studio` before each row (NO_STUDIO); a row that touches it fails (STUDIO_TOUCHED).
  *
@@ -1224,10 +1224,7 @@ export const RESTATED = [
   {
     id: 'A78-cast-states',
     why: "the orchestrator's ruling 4 (M1a regressions run): the cast is a kind with an attack state, the Plumb (role sentry); the first staged kind with forceState became the neutral Gauge (dd5ecaf: docile, no attack rows until M2.3c), on which forceState('attack') cannot take",
-    patches: [
-      ["const m = await stageAny({ dx: 30, dz: 30, filter: (x) => typeof x.forceState === 'function' });", A78_CAST],
-      ["const detail = 'calm=' + calm", "const detail = 'kind=' + m.kind + ' calm=' + calm"],
-    ],
+    row: RESTAGED.find((g) => g.id === 'A78-cast-states'),   // (R4b: the re-staged row already casts the Plumb, A78_CAST; the text it patched is gone)
   },
   {
     id: 'A65-save-restore',

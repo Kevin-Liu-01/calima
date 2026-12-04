@@ -3255,3 +3255,395 @@ run 5 still stand:
 - the other 74 kept rows (exit run 5: 80 of 80, A90b 3 of 3);
 - the hero clips;
 - the Node benches.
+
+# Draft docs text: the flap on main, fix attempt 1 and its skeptic check (Nov 21 2026)
+
+Public-safe text for docs/STATE.md (a new section after the cloth sections) and docs/BACKLOG.md. No personal names; "the
+owner" where a person is meant. Every number names its commit; all were taken in clean detached worktrees
+(tools/perf/clean-measure.sh).
+
+## For docs/STATE.md
+
+### The flap on main: fix attempt 1 (Nov 21 2026)
+
+**Defect.** In the first hour, large flat, faceted panels stand out from her hips (rust-brown in warm light, pale pink
+under the Yards' light). Staged studio frames do not show it.
+
+**Two real defects were found and fixed. Neither one is the flap.**
+
+- **a53a84d: the grid cloth is rebuilt when her set is put on again.** Each put-on binds new meshes (`src/hero/parts.js`
+  `bindPart`). This happens during the rung warm-up behind the boot sheet, when a save that wears the Scout is loaded, and
+  at the slice's reward. Before this fix, the rig re-skinned only the meshes it was first built on. So after any put-on,
+  the panels she drew stayed on their old `dyn_panel*` chains and missed the grid.
+  - Fix in `src/entities/anim/cloth/rig.js`: a rig whose outfit or caster mesh has left her model is disposed and built
+    again. A failed build is tried again once that set leaves her.
+  - New lane row `A-cloth-fitted-set` (`tools/gates/hero-sweep/cloth-fitted-set.mjs`, `--node` and `--page`). It counts
+    panel vertices drawn off the grid (loose), vertices more than 0.20 m from the grid's own place (out), and hat copies
+    drawn.
+  - Node: loose 843 at 8f7ecb6 (after the warm-up and with the Scout), 0 at e85d1cd. Page (fixture 2, CONTINUE): loose
+    843 at 8f7ecb6, 0 at e85d1cd.
+  - Which commit: 6a8496c has no grid cloth. 4d11034 (the grid cloth made the default) and 9f8bc85 give 571, and 8f7ecb6
+    gives 843.
+- **901af1d: the two hats on her back.** `engine.keepPrograms` made program-warming copies ("keepers") that never copied
+  the material's `onBeforeCompile`. It is an accessor on `Material.prototype`, and `Object.keys` cannot see it. A keeper
+  linked the Scout's fade-clone program without the vertex stage, and the Scout's own material was then handed that
+  program. As a result, the piece mask, the fade dither and the cascade patch were all missing.
+  - Page, fixture 2: 3 hat copies drawn at 8f7ecb6, 1 at e85d1cd. In the leg 2 beat pictures at e85d1cd there is one
+    hat in every beat: on her head while she walks, on her back in a fight.
+  - This is the engine lane's file. The change is the smallest one: two lines.
+
+**The flap is still there at e85d1cd.** Leg 2 of the first hour was filmed from its fixture, by input, in a clean
+worktree. Large flat panels stand out from her hips in 5 of the 9 beat pictures: continued, plumb-2, barbed, oro and
+stall. At 8f7ecb6 the same beats show them.
+
+The `--grid` read shows why the rebuild did not help: the grid itself flares, and its state is the same at both
+commits.
+
+| back panel, page, fixture 2 | 8f7ecb6 | e85d1cd |
+|---|---|---|
+| standing, off plumb | 24.4 deg | 24.2 deg |
+| standing, a column's hem off its belt point | 0.39 m | 0.39 m |
+| still air, off plumb | 30.0 deg | 29.6 deg |
+| after a cloth reset, off plumb | 13.1 deg | 13.5 deg |
+| drawn panels' reach from her pelvis axis after a 2 s run | 0.55 m | 0.60 m |
+| drawn panels' reach from her pelvis axis stopped | 0.44 m | 0.51 m |
+
+The rebuild makes her draw the grid, and the grid is in a state that only a reset clears. So the panels stand out as
+before, and they now reach a little farther.
+
+`A-cloth-fitted-set` passes at e85d1cd. It is not a flap row: its 0.20 m "out" bar measures against the grid, and the
+grid is what flares. A flap row must read the drawn panels against her body, in play and after a put-on.
+
+**Safety of the two commits.**
+
+| check | result |
+|---|---|
+| Cloth solver rows C2-C11 (Node, `cloth-bench.mjs --mode 2`) | every non-timing line identical at 8f7ecb6 and e85d1cd |
+| C11 digests | identical: 8ec760c0, 4d1f4b13, b21b6aa0 |
+| Flags and bars | no flag turned off, no bar loosened, no panel hidden |
+| Studio frames vs 8f7ecb6 (pixels changed by more than 24) | F08, F11, F13: 0.000 %. F09: 0.8 %. F10: 0.22 %. F12: 0.06 %. F15: 0.16 %. F19: 0.04 % |
+| Leg 2 at e85d1cd | 8/8; 0 frames over 33 ms; max 26.5 ms |
+
+The F09 and F10 differences look identical by eye and were not repeated to find their noise floor. F15 and F19 differ
+from their accepted anchors (fb6d5f0) by 1.3 % and 3.8 %, but by the same amount at 8f7ecb6, so that drift is older
+than this fix.
+
+**Not run in this check:** the kept stack, the first hour's other legs (28/28), the slice (14/14), and the cost of a
+rig rebuild at the slice's reward.
+
+## For docs/BACKLOG.md
+
+- **major | the flap (open).** The grid cloth's back panel stays 24-30 deg off plumb in play, standing and in still air.
+  A column's hem sits 0.39-0.47 m off its belt point. Only a cloth reset brings it back to 13 deg / 0.25 m (page,
+  fixture 2, 8f7ecb6 and e85d1cd alike; Node about 20 deg standing).
+  - Found in play: large flat panels at her hips in leg 2's continued, plumb-2, barbed, oro and stall beats (e85d1cd).
+  - Next: find what puts the grid in that state in play and not in a staged frame. Candidates: the warm-up's put-ons
+    behind the boot sheet, the rebuild seeded from a pose that is not hers, the load/CONTINUE teleport, a wake or sleep
+    state. Then reset or re-seed it at that point.
+  - Add a flap row that grades the drawn panels against her body (plumb and reach) in play, after a put-on, and after a
+    run and stop.
+- **minor | A-cloth-fitted-set's bars.** loose 0 and out <= 0.20 m catch the off-grid re-skin only. They cannot see the
+  flap. Do not cite this row as flap evidence.
+- **minor | the rebuild's cost.** A rig rebuild runs at the slice's reward, in the middle of play. Its frame cost is not
+  measured. The slice runner's hitch lines should show it.
+- **minor | keepers after 901af1d.** A stale shadow-cascade binding that the keeper fix can leave behind was named by
+  the fixer and not checked.
+- **minor | the slice runner's loading-sheet stall (Nov 21, 5 of 5 tries).** Not reproduced or ruled out. No code was
+  changed.
+
+# Draft docs text: the flap, fix attempt 2 and its verify run (Nov 21 2026)
+
+Public-safe text for docs/STATE.md (a new section after "The flap on main: fix attempt 1") and docs/BACKLOG.md. No
+personal names; "the owner" where a person is meant. Every number names its commit. All were taken in clean detached
+worktrees (tools/perf/clean-measure.sh, port 5270). Where the head's row files were copied into an older commit's
+worktree to measure it, the text says so.
+
+## For docs/STATE.md
+
+### The flap: fix attempt 2 and its verify run (Nov 21 2026)
+
+**The fix (4c9783c, 55bde2a).**
+- The panels now keep clear of the stowed lance itself (`STOW_LANCE_R` 0.045 m). Before, they kept clear of the stow kit's
+  0.11 m keep-out capsule, and a back panel could get caught on the outside of that capsule.
+- Her lee is wider and stiller (`PANEL_LEE` 0.30, shelter 0.1 of the force), and the front-left panel has its own drag.
+- `A-cloth-fitted-set` gains a flap clause: in the trade wind held at 5.5 m/s, every free panel column within 27 deg of
+  plumb and the drawn panels within 0.45 m of her pelvis axis, standing and 1.5 s after a run.
+
+**Verdict: REFUTED.** The fix helps the standing hang, but the flap is still there in play. One kept row that passes at
+8f7ecb6 now fails, and the chained first hour has a new 83 ms frame at the slice's reward. Main was not fast-forwarded.
+
+| check | 8f7ecb6 (main) | 55bde2a (r5/int head) |
+|---|---|---|
+| Tier 0 Node checks (`--no-boot`) + `npx vite build` | - | PASS 8 of 8 (307 tests in 63 files; first load 55.91 MB of 60); build exit 0 |
+| `A-cloth-fitted-set --node` (8f7ecb6: the head's row and `load.mjs` copied in) | FAIL: loose 843; flap 52.1 deg, 0.697 m | PASS: loose 0; flap 24.9 deg, 0.432 m |
+| `A-cloth-fitted-set --page --grid` (fixture 2) | FAIL: 3 hats; flap 44.3 deg, 0.542 m | PASS: 1 hat; flap 21.5 deg, 0.413 m |
+| back panel standing in game wind, off plumb (`--grid`) | 29.3 deg, a column's hem 0.45 m off its belt point | 11.0 deg, 0.23 m |
+| the same clause after a bow aim, draw, loose, lance out and swing, then a run (measurement-only probe, two runs) | FAIL 31.1 deg, 0.512 m | **FAIL** 40.5 / 39.8 deg, 0.555 / 0.553 m |
+| `A-sweep-wind` (kept) | PASS | **FAIL, 2 of 2 runs**: the front-left panel moves 0.037-0.044 m off its root (bar 0.05; 0.11-0.29 at main) and streams to 324-329 deg against a downwind of 225 |
+| A90-memory-stability, A90-rig-reclaim, A90b-memory-attribution, A100-lance-holster | - | PASS |
+| visual rows V1, V2, V3, V4, V13, V21, V49, V-traversal | - | filmed (NEEDS-JUDGE); not judged in this run |
+| leg 2 by input from fixture 2 | - | 8/8, lowest hp 60, 1 frame over 33 ms (35.0, at `plumb-2`), 0 over 50 |
+| the slice | - | part A passed (F30, F20, every kit row), then the run page stalled on its loading sheet ("Reading the benchmarks", 2 x 150 s) in the second browser context. With the run page in the default context (a measurement-only patch): 14/14, lowest hp 89, site clock PASS, **1 frame of 83.3 ms** at the reward |
+| the first hour, chained | - | **28/28**, lowest hp 49. C5 **FAIL**: 2 over 33 ms, **1 over 50 ms (83.5 ms)** at the end of leg 1, the slice's reward |
+
+**The panels in play.** Leg 2 from fixture 2 at 55bde2a: panels stand off her hips, or large flat sheets show, in 7 of
+the 9 beat pictures (continued, plumb-2, barbed, oro, stall, seal-1, seal-2). Walk and herd are clean. In the chained run
+(leg 2 from leg 1's own save), rust panels stand out at plumb-2, barbed and stall. Seal-1 and seal-2 are clean there.
+
+**The sheets in a bow draw are not what the rows read.** A short probe from fixture 2 (CONTINUE, then bow out, aim, draw)
+films a rust, faceted sheet more than 1 m across at her shoulder in the aim and the draw. This happens at 8f7ecb6 too.
+Yet the CPU-skinned positions of every visible mesh on her model (`getVertexPosition`, at any height) stay within
+0.68 m of her pelvis axis, apart from the held weapons. So what is drawn is not where the CPU reads it. Either the
+drawn program's skinning or cloth stage does not match the CPU's, or the sheet is a mesh outside her model.
+`A-cloth-fitted-set` reads CPU positions only and cannot see it.
+
+**The reward hitch.** It shows in both slice runs at 55bde2a (83.5 and 83.3 ms; long-animation-frame render 81 ms).
+At 6266bd6 the same runs had 0 frames over 50 ms. The likely causes are the round 1 commits at the reward put-on: the
+rig rebuild (a53a84d), or the Scout's own program linked in play now that the keepers copy `onBeforeCompile` (901af1d).
+Neither has been isolated yet.
+
+**Studio frames, 55bde2a against 8f7ecb6** (pixels changed by more than 24):
+
+| frame | vs 8f7ecb6 | head vs its anchor / 8f7ecb6 vs the anchor | by eye |
+|---|---|---|---|
+| F08, F11, F13 | 0.00 % | the same at both (11.6 / 21.9 / 27.3 %, drift older than this work) | unchanged |
+| F09 | 0.62 % | 4.03 / 4.01 % | the same; back panel a little closer to her |
+| F10 | 0.43 % | 10.33 / 10.34 % | the same |
+| F12 (not accepted) | 4.87 % | 9.50 / 10.31 % | the same (head wrap tail phase) |
+| F15 | 0.96 % | 1.46 / 1.29 % | the same |
+| F19 | 1.07 % | 3.62 / 3.81 % | the left front panel streams less; slightly closer to the anchor |
+
+No accepted frame regressed.
+
+## For docs/BACKLOG.md
+
+- **major | the flap (open, fix attempt 2 refuted).** The flap clause passes when it is read straight after a load. Read
+  again after a bow aim/draw/loose and a lance swing, then a run, it fails: back panel 40 deg off plumb, 0.555 m reach
+  (55bde2a; 31 deg and 0.512 m at 8f7ecb6). Leg 2 from fixture 2 shows panels or sheets in 7 of 9 beat pictures.
+  - Next: put the clause after a fight's verbs in the row (bow out, aim, draw, loose, lance out and swing, then a run).
+  - The clause exempts a whole column if any particle below the pin is within its stand-off of a body collider. At
+    8f7ecb6 in Node, this exempted all 5 back-panel columns, and in the page all 4 side-panel columns. Grade the
+    column's chord anyway, or exempt only the particles that touch.
+- **major | the sheets in a bow draw.** From fixture 2, bow out and aim: a rust sheet more than 1 m across at her
+  shoulder (8f7ecb6 and 55bde2a). The CPU-skinned positions of her visible meshes stay within 0.68 m, so the drawn
+  geometry and the CPU read disagree.
+  - Next: read the drawn positions (a transform-feedback or readback of the cloth/skin stage), or list the meshes outside
+    her model that draw near her.
+  - Rows that read `getVertexPosition` cannot catch this.
+- **major | A-sweep-wind fails at 55bde2a (2 of 2), passes at 8f7ecb6.** The front-left panel's own drag (cd 0.5) and the
+  wider lee leave it moving 0.037-0.044 m off its root in the trade wind (bar 0.05). It streams against the wind at
+  F02. A kept row: r5/int cannot go to main with it failing.
+- **major | an 83 ms frame at the slice's reward (55bde2a, 2 of 2 slice runs).** C2 and the first hour's C5 fail on it (0
+  over 50 ms is the bar). The candidates are a53a84d's rig rebuild and 901af1d's program link at the put-on. Measure each
+  (for example, warm the Scout's own program behind the boot sheet).
+- **minor | the slice's run page stalls in the second browser context** (again on Nov 21, at 55bde2a, after part A).
+  The same run passes in the default context and as the first hour's `--run-only` leg.
+- **minor | C6 (fixer's report)**: under its lower band in 19 cells after 4c9783c (was 7); panels in her lee lift less
+  than 10 deg at 5.5 m/s. This is the same cause as A-sweep-wind.
+
+## The cloth flap, round 3 (verify at 7bb4ec8)
+
+Head of r5/int at the verify: 7bb4ec8 (efaf2ca the piece masks after skinning; 2696a1e the rebuild's bind-pose reads
+kept; 03849eb, f3274b9, 7bb4ec8 the sheet clause of A-cloth-fitted-set). Every number below is from a clean detached
+worktree (tools/perf/clean-measure.sh) at the commit named beside it.
+
+**Tier 0 at 7bb4ec8 (Node checks): 8 of 8 PASS, boot not run** (build, name lint 0, licences, asset budgets, texture
+ledger 137.33 of 175 MB, shipped ledger first load 55.91 of 60 MB, import graph 0 broken, node --test 307 of 307).
+Not a merge result: the headless boot was not run.
+
+**A-cloth-fitted-set --node:** 7bb4ec8 PASS (loose 0, out 0, worst 0.046 m, hats 1, flap 24.9 deg / 0.432 m);
+8f7ecb6 (main's source, the row's tool from 7bb4ec8) FAIL (loose 843, worst 0.194 m, flap 52.1 deg / 0.697 m).
+
+**The drawn sheets (named, not yet proven in the page).** The hat mask (clothShader.js uHidePiece) and the stow kit's
+mask (stowkit.js uKitHide) set a hidden vertex to the origin BEFORE skinning (at begin_vertex). three's skinning then
+takes bindMatrix * origin through each vertex's OWN bone blend, so the hidden vertices do not meet at one point: in any
+pose away from the bind they spread over her bones and the hidden hat copies, the stowed bow or lance draw as flat
+sheets up to a metre across, where no CPU read (getVertexPosition with the piece bit hidden) puts a vertex. efaf2ca
+collapses them after skinning_vertex (all at the mesh origin: zero-area triangles), as the machines' component slots
+already do. The reasoning is sound by reading the shader chunks; the page proof is owed: the sheet clause has not yet
+been seen to FAIL at main and PASS at the head in one run, and leg 2's beat pictures have not been filmed at the head.
+
+**The reward's frame (2696a1e):** the put-on's rig rebuild keeps the bind-pose reads of the skin and the clothes
+(_buildColliders 42-51 ms to 1.1-1.6 ms in Node; cloth-bench --mode 2 identical in every non-timing value). The page's
+frame at the slice's reward is not measured; the Scout's own program link at the reward is not addressed.
+
+**A-sweep-wind (kept): still FAILS at the head.** The front-left panel's drag and the wider lee (4c9783c) hold it under
+the 0.05 m move bar and off downwind; nothing since 55bde2a touches the wind path (the diff 55bde2a..7bb4ec8 in src is
+the two mask hooks and the rebuild's memo). Restoring the old lee and drag passes the sweep but breaks the flap clause:
+the two rows pull against each other and a joint fix is owed.
+
+**Page rows at 7bb4ec8: PENDING.** A90b (kept stack) twice gave up waiting for Chrome after 300 s; the memory guard held
+both slots from about 11:21Z to after 12:15Z with 36-39 % memory free (the bar is 50 %). `A-sweep-wind` is not
+registered in tools/gates.mjs (`--only A-sweep-wind` finds no gate, with or without `--kept-stack`): it lives in
+tools/gates/hero-sweep.mjs and runs through that file or sash-probe.mjs --wind. Its "kept" label should be checked
+against docs/GATES.md.
+
+**Verdict: REFUTED for a fast-forward of main.** A kept row fails at the head and passes at main; the first hour, the
+slice, the kept rows the change touches and the accepted Frame Set frames were not run at the head (Chrome not
+available under the memory guard).
+
+# Draft docs text: the cloth flap round 4 and the lance rows, verify run (Dec 4 2026)
+
+Public-safe text for docs/STATE.md (a new section after "The cloth flap, round 3") and docs/BACKLOG.md. No personal
+names; "the owner" where a person is meant. Every number below names its commit. All were taken in clean detached
+worktrees of that commit (0 tracked files changed), on port 5270, one Chrome at a time through the shared queue.
+
+## For docs/STATE.md
+
+## The cloth flap round 4 and the lance rows: verify run (Dec 4 2026)
+
+The verify run measured `r5/int` at **8a41c04** (its head) against main at **8f7ecb6**. It made no commit.
+
+**Verdict: the cloth fix and the lance fix both hold, but main may not fast-forward yet.** One of the three first-hour
+runs died at `plumb-2`, and another had two frames over 50 ms. Both are exit lines.
+
+| check | main 8f7ecb6 | head 8a41c04 |
+|---|---|---|
+| drawn sheets, page (A-cloth-fitted-set sheet clause, worst of 9 reads) | FAIL: 345,299 px at the bow draw; skin 6.32 m off her bones | **PASS**: 0 px in two runs; 0.036 m |
+| hats drawn, page | 3 | **1** (two runs) |
+| flap clause, page (bars 27 deg, 0.47 m) | FAIL: 44.9 deg, 0.530 m | **PASS**: 22.9 deg / 0.469 m, and 22.5 deg / 0.431 m |
+| A-cloth-fitted-set, Node | FAIL: loose 843, 52.4 deg, 0.693 m | **PASS**: loose 0, 21.6 deg, 0.451 m |
+| A-sweep-wind (kept), first row on a fresh page | FAIL 0 of 1: the left panel bends -6.2 deg along its chain (bar 5) | **PASS 2 of 2** |
+| A100, A101, A104, A105, A106, one page | - | **PASS 5 of 5** |
+| gaff-bench (Node) | - | **PASS 19/19** |
+| lance-rows-bench (Node) | - | **PASS**, 0 failing clauses in 6 runs |
+| the 80 kept rows | - | **PASS**: 72 by number; the 8 picture rows looked at, nothing against the bars |
+| Tier 0, Node checks (`--no-boot`) | - | **PASS 8 of 8**; boot not run on its own (A1-boot-clean passes) |
+| the 16 accepted frames | filmed | **same as main** (F08, F11, F13: 0.00-0.03 % of pixels changed) |
+| the slice, 14 beats (first-hour leg 1) | - | **PASS 14/14** in all three runs |
+| first hour, three chained runs | - | **FAIL: 16/28, 28/28, 28/28** |
+| C5, the whole run | - | **FAIL** in run 2 (2 frames over 50 ms); PASS in run 3; run 1 not graded |
+
+- **The sheets.** The re-skinned copy of her skin now keeps `morphTargetsRelative` (4a24b78). The sheet clause fails at
+  main and passes at the head in the same tool, so the cause is proven on the page.
+- **The flap reach is close to its bar.** One head run read 0.469 m against 0.47. Main read 0.530 m, which meets the
+  ruling-7 condition (0.53 m or more at main) only at the edge; its lean (44.9 deg against 27) fails by far.
+- **A-sweep-wind failed at main this time.** So the round 3 claim "fails at the head, passes at main" no longer stands:
+  the row is unsteady at main too. It passed in both fresh-page runs at the head.
+- **The lance rows and page reloads.** On one page all five rows pass: click to first swing 0.333-0.349 s (window
+  0.25-0.35), light-2 left palm 0.035 m off the haft (bar 0.05), stow forearm 0.149 m from the spine (bar 0.10), light-2
+  left forearm 0.128 m (bar 0.10), machines moved 0.000 m. In a session that reloaded the page before each row
+  (`--fresh extra`), A105 and A100 timed out and A101 and A106 stopped answering. Cause not found (game or tool).
+- **W3 on moving draws still fails** (the handling bench, Node): wrist steps 0.098 m walking, 0.093 m jogging, 0.217 m
+  crouched (bar 0.08). Main is worse: 0.154, 0.175 and 0.229 m. Standing W7 passes the ruling-8 bands: draw 0.583 s,
+  asked stow 0.517 s, calm stow 0.583 s.
+- **The clips** (hLance, hLanceNear, hLanceBack, hSwap, hSwapNear, hJogDraw, hHandLance, simulation time): no hand
+  behind her head; the bow is put away before the lance is taken.
+
+**The first hour** (`first-hour.mjs --legs 1,2,3 --chain`, with the hitch preload):
+
+| leg | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| 1 (the slice) | 14/14, max frame 34.3 ms | 14/14, max 32.5 ms | 14/14, max 33.4 ms |
+| 2 | **2/8: died at `plumb-2`** | 8/8, one frame of 108 ms at `oro` | 8/8, max 18.3 ms |
+| 3 | not run | 6/6, one frame of 125 ms at `rest-noon` | 6/6, max 18.6 ms |
+| all | **16/28** | 28/28, **C5 FAIL** (2 over 50 ms) | 28/28, C5 PASS (1 over 33, 0 over 50) |
+| lowest hp | 13, then the death | 39 | 75 |
+
+- **Run 1's death.** At `plumb-2` the runner found no open spot to shoot the terrace Plumb's vial in ten tries
+  (`no open stand found round it`, 0 scans open), so it fired no arrow. It then moved away from a Tiller in attack and
+  the Tiller killed her. Every game file changed since main is in her body, her cloth and her weapons (plus 7 lines of
+  `src/core/engine.js` and 4 of `src/main.js`), so the link to this fix is not clear. The first hour was not run at main
+  in this verify.
+- **Run 2's long frames.** In both frames the game's own work was about 7-8 ms (script, simulation and submit). The rest
+  of the time was spent outside the game's code while other jobs ran on the machine. C5 still counts them.
+- **A-late-programs** passed in every launch (0 programs linked in play).
+- **Leg 2's pictures**, all three runs, looked at one by one: no drawn sheets, and never more than one hat.
+
+**The slice run on its own** (`slice-hour.mjs`, frames page then play) did not start its play: after the frames page
+the title never came up (the page got one animation frame) and the reload did not help. Its kit rows were 9 of 12; a
+second head run (`--no-run`) was 12 of 12, and main's was 11 of 12 (`hit-feel-lance` failed at main too), so those
+three kit rows are unsteady, not broken by this fix.
+
+## For docs/BACKLOG.md
+
+- **First hour, `plumb-2`:** in 1 of 3 runs at 8a41c04 the runner found no open spot to shoot the terrace Plumb's vial
+  and a Tiller killed her. Run the first hour at main and twice more at the head to see whether this is the fix or the
+  runner.
+- **C5 in a busy machine:** two frames over 50 ms (108 and 125 ms) spent only 7-8 ms in the game. Decide whether C5
+  should be read only on a quiet machine, or whether the gap is the browser's and needs a fix.
+- **Page reloads in a test session:** with `--fresh extra` four lance rows timed out or stopped answering, and the slice
+  run's title never came after its frames page (1 animation frame). Find whether the game or the tool holds the page.
+- **A-sweep-wind** failed at main on a fresh page (left panel bend -6.2 deg). The row is unsteady at both commits; the
+  flap clause's reach margin at the head is 0.001 m in one run.
+- **Slice kit rows** `lance-pry`, `hit-feel` and `hit-feel-lance` each failed once and passed once (at main and head).
+- **W3 on moving and crouched lance draws** still fails (0.093-0.217 m against 0.08), better than main.
+
+# Draft docs text: the first hour at main and at the head (Dec 4 2026)
+
+Public-safe text for docs/STATE.md (a new section after "The cloth flap round 4 and the lance rows: verify run") and
+docs/BACKLOG.md. No personal names. Every number names its commit. All runs used clean detached worktrees
+(`tools/perf/clean-measure.sh`, 0 tracked files changed), port 5270, and one Chrome at a time through the shared queue.
+
+## For docs/STATE.md
+
+## The first hour at main and at the head (Dec 4 2026)
+
+The cloth and lance verify found one first-hour death in three runs at 8a41c04. This check asks whether that death is
+new. It ran the chained first hour twice at main (**8f7ecb6**) and twice at the head of `r5/int` (**2e08fee**). The head
+adds only docs to 8a41c04, so its game code is the same. The run order alternated: main, head, main, head. The check
+made no commit.
+
+Command: `first-hour.mjs --legs 1,2,3 --chain`, with the hitch preload on every leg. The runner's files are the same at
+both commits.
+
+**Verdict: the death is not new, and main may fast-forward.** Main died at `plumb-2` in the same way the head did.
+
+| run | commit | leg 1 | leg 2 | leg 3 | beats | lowest hp | C5, whole |
+|---|---|---|---|---|---|---|---|
+| main 1 | 8f7ecb6 | 14/14 | 8/8 | 6/6 | **28/28** | 45 | PASS: 1 over 33 ms (0.84 per 10 min), 0 over 50 |
+| head 1 | 2e08fee | 14/14 | 8/8 | 6/6 | **28/28** | 54 | PASS: 2 over 33 ms (1.79 per 10 min), 0 over 50 |
+| main 2 | 8f7ecb6 | 14/14 | **2/8: died at `plumb-2`** | not run | **16/28** | 1 | not graded (2 of 3 legs) |
+| head 2 | 2e08fee | 14/14 | 8/8 | 6/6 | **28/28** | 83 | PASS: 3 over 33 ms (2.42 per 10 min), 0 over 50 |
+
+C5 is the runner's own grade. The preload's `--whole` grade agrees in every graded run: main 1 had 3 over 33 ms
+(2.11 per 10 min), head 1 had 2 (1.36), and head 2 had 4 (2.42). None of the runs had a frame over 50 ms.
+
+**Totals with the earlier runs (same game code at each commit):**
+
+| | runs | 28/28 | died at `plumb-2` |
+|---|---|---|---|
+| main (6266bd6, X1, Nov 21: 3 runs; 8f7ecb6 only adds docs) + this check (2 runs) | 5 | 4 | 1 |
+| head (8a41c04, verify: 3 runs) + this check at 2e08fee (2 runs) | 5 | 4 | 1 |
+
+- **The death is the same at both commits.** First, the stand finder found no open spot to shoot the terrace
+  Plumb's vial, because every spot was too close to the Tiller herd or in its path. She waited about 60 s. Then a
+  Tiller turned on her within 16 m. The runner walked her to its "beyond the herd's leash" point, 96 m from the
+  herd's middle and 20 deg off her side. Tillers struck her on the way, with drum shoves at 4.3-4.4 m, and she died.
+  - At main 2 she fired 1 arrow. She took 90 hp from Tillers and 35 from the Plumb.
+  - At 8a41c04 run 1 she fired 0 arrows. She took 86 hp from Tillers and 15 from the Plumb.
+  - In both runs the escape point was the same (96 m, -20 deg), and she died about 2 s into the move.
+- **The long wait for a stand happens at both commits, even in runs that pass.** In the passing runs, the wait before
+  the first open stand was 91 s at main 1, 81 s at head 1 and 45 s in the earlier head chain 2. Head 2 had no wait.
+  The herd's place when she arrives decides whether she waits, and a Tiller turning on her during the wait decides
+  whether she dies. Nothing changed between main and the head touches the herd, the Plumb or the runner. The changes
+  are her body, cloth and weapons, 7 lines of `src/core/engine.js` and 4 of `src/main.js`.
+- **The long frames and the machine's load.** Other lanes' test runs shared the machine the whole time: the 1-minute
+  load average ran from 1.6 to 13.7, and free memory fell to 29 %. Every frame over 33 ms is listed below. Times for
+  leg 1 come from the preload's page clock and may be a few seconds off.
+
+  | run | frame | where | UTC | load (1 / 5 / 15 min) | the game's own work |
+  |---|---|---|---|---|---|
+  | main 1 | 33.2 ms | leg 1, mise to cross | ~15:23:01 | 5.29 / 4.93 / 3.71 | script 36.7 ms, simulation 33.9 |
+  | main 1 | 33.2 ms | leg 2, walk | ~15:40:53 | 5.40 / 4.04 / 3.49 | script 8.5 ms |
+  | main 1 | 40.9 ms | leg 3, survey | 16:06:26 | 9.13 / 5.80 / 4.89 | script 40.2 ms, simulation 35.4 |
+  | head 1 | 41.6 ms | leg 1, cross | ~16:20:57 | 4.09 / 3.76 / 4.30 | script 8.8 ms |
+  | head 1 | 34.0 ms | leg 1, cross | ~16:21:45 | 4.31 / 3.88 / 4.31 | script 33.4 ms, submit 19.0 |
+  | head 2 | 33.6 ms | leg 1, cross | ~17:32:12 | 3.20 / 3.40 / 3.38 | script 6.9 ms |
+  | head 2 | 33.7 ms | leg 1, cross | ~17:32:43 | 2.96 / 3.30 / 3.34 | script 36.7 ms, simulation 33.1 |
+  | head 2 | 37.7 ms | leg 1, cross | ~17:32:48 | 2.89 / 3.28 / 3.34 | script 11.4 ms |
+  | head 2 | 38.2 ms | leg 1, return (preload only) | ~17:33:13 | 6.03 / 4.01 / 3.60 | script 6.1 ms |
+
+  The two frames over 50 ms in the earlier verify (108 and 125 ms at 8a41c04) did not come back. Some long frames came
+  from the game's own work (simulation 33-35 ms), at both commits. Others spent under 12 ms in the game.
+- **A-late-programs** passed in every launch: 0 programs linked in play.
+
+## For docs/BACKLOG.md
+
+- **The runner's terrace topple, `plumb-2` (fails at main and at the head, 1 run in 5 each).** When a Tiller turns
+  on her during a long wait for a stand, the runner's way out to the "beyond the leash" point (96 m, -20 deg) passes
+  through the herd, and she dies on the way. This is a runner fix in `tools/gates/systems/first-hour.mjs`
+  (`driveTopple`'s threat branch): choose an escape path that stays clear of the herd, not only an end point that does.
+  It is not a game regression.
+- **C5's margin is thin.** Head 2 had 2.42 frames over 33 ms per 10 minutes, against a bar of 3. Most were at the
+  slice's cross, and some came from the game's own simulation step (33-35 ms). Watch this as more work lands.

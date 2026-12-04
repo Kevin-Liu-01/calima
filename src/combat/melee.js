@@ -356,9 +356,12 @@ const GRAB_HOLD_MAX = 0.10;
  * out. */
 /** The most a finished draw clock waits for the layer's hand-over (a frame is
  *  what it normally costs — see `_advanceStance`). */
-const DRAW_WAIT_MAX = 0.12;
+const DRAW_WAIT_MAX = 0.16;
 /** M1a weapons round 2: the most the draw's clock waits for the left fist on the haft at its take (s) */
 const TAKE_WAIT_MAX = 0.10;
+/** ...and the stow's clock for the left fist to bring it home (the carry's speed is bounded, W3: with 0.10 s a stow that started
+ *  late in the carry ended with the haft short of its keeper, and it jumped the rest) */
+const SEAT_WAIT_MAX = 0.30;
 const HOLSTER_T = 0.42;
 /* M1a weapons step 2 (hero-anim; the weapons brief's ruling 1 and W7, the smallest change in combat's file): a stow the
  * player asks for (B, a sprint) runs the asked tempo, 0.42 -> 0.34 (W7 300-370 ms); the stow the game starts itself
@@ -367,6 +370,9 @@ const HOLSTER_T_CALM = 0.50;
 /** The stow an AIM asks for (round 6): the bow waits for the lance's
  *  re-parent, so this is how long the left hand is empty after RMB. */
 const HOLSTER_T_AIM = 0.42;
+/** The stow a swap to the gaff asks for (`holsterLance('gaff')`): the right hand, free from the hand-over, is already on its
+ *  way to the gaff (KT3: the swap within 0.65 s). */
+const HOLSTER_T_GAFF = 0.38;
 /** How long the ready stance persists after the last swing. */
 const READY_HOLD = 3.6;
 /**
@@ -839,7 +845,7 @@ export class Melee {
       if (lay?.ok && lay.lanceOwner) { this._holsterQ = { fast, calm }; return; }
     }
     this._keyGuard = false;
-    this._holsterDur = fast ? HOLSTER_T_AIM : calm ? HOLSTER_T_CALM : HOLSTER_T;
+    this._holsterDur = fast === 'gaff' ? HOLSTER_T_GAFF : fast ? HOLSTER_T_AIM : calm ? HOLSTER_T_CALM : HOLSTER_T;
     this._drawT = this.stance === 'draw'
       ? Math.max(0, this._holsterDur * (1 - this._drawT / this._drawDur)) : 0;
     this.stance = 'holster';
@@ -929,7 +935,7 @@ export class Melee {
     } else if (this.stance === 'holster') {
       // (M1a weapons round 2: at the seat the clock waits, bounded, for the left fist with the haft on its line)
       const lay1 = this.layer;
-      const seatWait = !!(lay1?.ok && lay1.needsTake) && (this._takeWait || 0) < TAKE_WAIT_MAX;
+      const seatWait = !!(lay1?.ok && lay1.needsTake) && (this._takeWait || 0) < SEAT_WAIT_MAX;
       if (seatWait) this._takeWait = (this._takeWait || 0) + stanceDt; else if (!lay1?.needsTake) this._takeWait = 0;
       const rollHold1 = !!p?.dodging && !!(lay1?.ok && lay1.lanceOwner && lay1.lanceOwner() === 'handL');
       if (!seatWait && !rollHold1) this._drawT += stanceDt;
@@ -1692,6 +1698,8 @@ export class Melee {
       const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
       if (tl > 0.01 && tl < 1.5) this._tan.set(tx / tl, ty / tl, tz / tl);
     }
+    // (A106: the machines have moved since her arms were posed; a leg that came into a forearm this step is cleared now)
+    this.layer?.lateHulls?.();
     if (this.active) this._advance(dt);
     this._updateTrail(dt);
     if (!this.layer) this._poseLanceFallback();

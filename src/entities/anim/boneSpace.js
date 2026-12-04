@@ -323,7 +323,7 @@ export class BoneSpace {
       this.charQ(bone, _qR);
       _q2.copy(_qR).invert().multiply(q).multiply(_qR);
     }
-    bone.quaternion.multiply(_q2);
+    bone.quaternion.multiply(_q2).normalize();   // (kept unit: aimRig.js `_ikArm`)
   }
 
   /** Rotate about a WORLD-space axis (exact). */
@@ -339,7 +339,7 @@ export class BoneSpace {
     if (!bone) return;
     bone.getWorldQuaternion(_qR);
     _q2.copy(_qR).invert().multiply(q).multiply(_qR);
-    bone.quaternion.multiply(_q2);
+    bone.quaternion.multiply(_q2).normalize();   // (kept unit: aimRig.js `_ikArm`)
   }
 
   /* ----------------------------- absolutes ----------------------------- */
@@ -351,7 +351,7 @@ export class BoneSpace {
     const parent = bone.parent;
     if (!parent) { bone.quaternion.copy(q); return; }
     this.charQ(parent, _qR);
-    bone.quaternion.copy(_qR.invert()).multiply(q);
+    bone.quaternion.copy(_qR.invert()).multiply(q).normalize();
   }
 
   /** Set a bone's ABSOLUTE world orientation. */
