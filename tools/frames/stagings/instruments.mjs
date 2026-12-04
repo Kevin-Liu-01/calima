@@ -191,7 +191,8 @@ const holdF39 = {
     // sickle-rules.js circlePos(i, 3, 1 s) put two of them beside and behind her (0 % of each in the lens: F39 refused).
     // Their angle off her heading (deg) and distance (m): left, right and nearer the Screed on its right
     // (second film, 722f586: on her left two of them stood beyond wall-1, 19 % and 38 % seen) all three on her open right
-    const ARC = [[30, 7], [52, 8.5], [72, 7.5]];
+    // (third film, ef7386bc: a positive angle here is her LEFT, so [30, 52, 72] put all three beyond the wall)
+    const ARC = [[-22, 7.5], [-44, 8.5], [-64, 8]];
     const hp = C.player.heading || 0;
     void S;
     for (let i = 0; i < 3; i++) {

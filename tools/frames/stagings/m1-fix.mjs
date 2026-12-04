@@ -13,7 +13,9 @@ export const frames = [];
 
 export const stagings = {
   F25: {
-    async world(f, api) {
+    // (third film, ef7386bc) in `world` the move was undone: page.mjs puts each Instrument back on its own mark after the
+    // settle, then holds it. Here, after that, each Peg is held where it is put
+    async beforeFreeze(f, api) {
       const C = api.C, P = C.player.position, hp = C.player.heading || 0, hy = (x, z) => C.terrain.getHeight(x, z);
       const pegs = (C.machines?.list || []).filter((m) => m.kind === 'peg' && m.root?.visible && !m._disposed);
       if (pegs.length < 4) { api.standIn(`only ${pegs.length} Pegs to spread`); return; }
@@ -29,7 +31,7 @@ export const stagings = {
         const put = (px, pz, ph) => { const B = m.brain; if (B) { B.x = px; B.z = pz; B.heading = ph; } m.heading = ph; m.root.position.set(px, hy(px, pz), pz); m.root.rotation.y = ph; m.root.updateMatrixWorld?.(true); };
         put(x, z, h);
         api.undo(() => put(x0, z0, h0));
-        try { m.seatFeet?.(); } catch { /* */ }
+        try { m.seatFeet?.(); m.root.updateMatrixWorld?.(true); } catch { /* */ }
         out.push({ from: [+x0.toFixed(2), +z0.toFixed(2)], to: [+x.toFixed(2), +z.toFixed(2)], deg: Math.round(want[i] * 180 / Math.PI) });
       });
       window.__f25 = out;
