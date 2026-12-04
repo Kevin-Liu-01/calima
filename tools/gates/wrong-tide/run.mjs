@@ -248,7 +248,9 @@ async function main() {
       }
       const O = await page.evaluate(() => window.__stab ?? null);
       const stabs = (O?.ev || []).filter((e) => e.kind === 'stilt-stab'), strikes = stabs.filter((e) => e.phase === 'strike');
-      const drop = []; for (let i = 1; i < (O?.ev || []).length; i++) { const a = O.ev[i - 1], b = O.ev[i]; if (a.kind === 'stilt-stab' && a.phase === 'strike' && b.hp < a.hp) drop.push(a.hp - b.hp); }
+      // (the stab's blow lands in its onStrike, before the 'strike' event is written: her health is read from that stab's
+      // windup to its end. At 23f4dba the strike-to-next read saw 0 of 2 hits while she fell 115 -> 102 and 96 -> 83)
+      const drop = []; for (const w of stabs.filter((e) => e.phase === 'windup')) { const e = stabs.find((q) => q.t > w.t && q.phase === 'end'); if (e && e.hp < w.hp) drop.push(w.hp - e.hp); }
       const windups = stabs.filter((e) => e.phase === 'windup').map((e) => { const s = strikes.find((q) => q.t > e.t); return s ? +(s.t - e.t).toFixed(2) : null; }).filter((x) => x != null);
       report.rows.stab = { pass: strikes.length > 0 && drop.length > 0 && windups.every((w) => w >= 0.45), strikes: strikes.length, windups, hits: drop, at: strikes.map((e) => e.d), lift: +(O?.lift ?? 0).toFixed(2), kinds: [...new Set((O?.ev || []).map((e) => e.kind))], start: st, ev: O?.ev };
       log(`stab: ${JSON.stringify({ ...report.rows.stab, ev: undefined })}`);
