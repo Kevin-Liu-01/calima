@@ -838,3 +838,130 @@ fail or were not measured.
 3. AU4, the two AU3 music clauses, C1, the first beat's time, how long she follows the Gauge.
 4. Measure FA5 GPU on a quiet machine, KF4 on rung 3, AU5 on the page.
 5. A43, A102, and the slice's stall before the title.
+
+## Milestone 3 wave 4 review, areas A, C and E (Dec 4 2026)
+
+Taken at **23f4dba**, the head of r5/m3, in a clean detached worktree on port 5280. The worktree was removed
+afterwards. Every number is at 23f4dba unless another commit is named. Nothing was pushed. Every Chrome run took and
+released the machine-wide slot. r5/m3 has moved on since (wave 5); none of that is in this review.
+
+Wave 4 commits reviewed here:
+- area A: 59d3c24, 6aff6f8, 23cc3bf, 293cb95
+- area C: 37f4c08, cec1c62, 6cd32f5, 09c6887, 0f79be4, cc2a02a, 6c6cb02, 68f94a7, 9786c7e, 7145635
+- area E: 3f12f78, 726b17f, 3c79aa7, c39fbb9, c1e03c5, 5705724, 00752ba
+
+The head also holds later G1 and H commits (93f0c5c to 23f4dba), so they were measured too.
+
+**Verdict: NOT CLEAN.** Nothing accepted moved, Tier 0's Node checks pass and all 20 kept rows run pass. Legs 4 and 6
+play every beat by input. But three beats run over budget, leg 4 has three frames over 50 ms just after CONTINUE,
+and the cloth flap on her hips still shows in both legs.
+
+### Gates
+
+- **Tier 0 (Node): 8 of 8.**
+  - 583 tests pass, 0 fail. The one known TODO, A-outfit-hide-fits (`armor-ash-1.glb`), is not counted as a failure.
+  - Build: 4.72 MB of code. Name lint: 0 hits.
+  - Licences: 436 files, 37 rows. 64 GLBs, 0 over a cap.
+  - Textures: 140 MB of 175. First load: 56.36 MB of 60.
+  - 0 broken imports.
+- **Tier 0 boot: PASS.** Ready in 3.3 s, 0 errors, 94.6 MB moved on first load; 0 listed words on the page.
+- **Kept rows: 20 of 20 pass.**
+  - A1, A20b, A3 (6.75 m/s), A28 (peak 1.50 m), A43, A44, A44b (worst gap 0.081 m), A46 (worst 0.033 m), A48,
+    A56, A58b, A61 (2,720 colliders), A65, A70, A70c, A73d, A76, A-climb-1m, A-slide, A-stow-clearance (sprint leg
+    gap 0.125 m).
+  - A43-corpse-lifecycle failed at 7145635. It passes here, after 93f0c5c.
+- **The slice: NOT MEASURED.** It stalled again on the loading sheet before the title (one animation frame), after
+  93f0c5c's one-tab change. Its kit rows ran 11 of 12: plumb-arrows failed (the bob took no tear). At 7145635 that
+  row passed and the two hit-feel rows failed instead, so these rows change from run to run.
+- **A-region-hitch: PASS.** Four crossings, 0 frames over 50 ms:
+  - Holds to Malpais on foot: 1 over 33 ms (41.5), and the probe names its cause: shader compile.
+  - Holds to Malpais by kite (max 17.2), Pans to Holds on foot (18.4) and by kite (16.6): 0 over 33.
+  - Each pair runs one way only. EF1 asks for both ways.
+  - The report says `clean: false` only because the run did not go through `clean-measure.sh`. The worktree had 0
+    changed files.
+
+### Accepted frames: no change
+
+- All 16 accepted frames were filmed, plus F32. They were compared with films at 7145635 and c648b24, outside lane
+  A's masks for the Scar posts. A pixel counts as changed if one colour channel moved by more than 10 of 255.
+- **Small (0.65 % or less) against 7145635:** F08, F11, F13, F14, F15, F16 (1.35 %), F19, F24.
+- **Inside their own repeat:** F09 1.5 % and F10 1.0 %, against two films of this commit that differ by 6.8 % and
+  12.0 %. F18 2.35 % against a repeat of 2.31 %.
+- **Larger, but only from movement:** F02 25.7 %, F03 27.6 %, F23-plumb 28.6 %, F20 5.0 %, F05 6.2 %. Looked at by
+  eye: grass, clouds, the wind pump's rotor and her pose a moment apart. F23-plumb also moved about one pixel. No
+  object was added or lost in any of them.
+- **F18's skirt panel is not a regression.** Lane A saw it lie on her hip at c648b24 and stream behind her at
+  293cb95. Six films (c648b24, two at 7145635, two at 23f4dba) show it in two or three places from film to film at
+  the same commit. Two films of 23f4dba differ by 2.31 %, more than c648b24 against 293cb95.
+- Every accepted frame still matches its anchor, so each stays closer to its reference than the 2026-11-14 refilm.
+
+### Area A: the Malpais and the Yards
+
+- **Subject checks: 11 of 12.** F45, F51 to F58, F57-lit and F57-rubble pass. F45-trade fails (the tower stubs
+  are not found in trade weather), the same as at 7145635.
+- **The white veil is gone (PASS).** F57-lit shows her in full colour at the Yards. F32 (not accepted, camera in the
+  cloud layer) differs from c648b24 by 7.2 %: a slight colour shift on the terraces.
+- **Rubble (PASS).** F57-rubble shows thick broken blocks, no thin planks.
+- **Steam:** F58's hornito steam is white. F57's stack plumes are still dusky pink-brown against the sky, not the
+  "fumarole white" MP4 asks for. Steam cost was not re-measured here (the lane's 0.0078 ms worst plume, at 293cb95).
+- **F57 against the board's Kiln Yards panel:** the count fits (two tower stubs, three stacks, pipe racks, four
+  glowing wellheads). It reads as a working plant, not a ruin: smooth cones and stacks with little rubble.
+- **F56:** pale fog covers the upper half; the hornitos and steam read. Cold, as ruled (R11).
+- **The Yards' floor and walls** show a strong swirling line pattern in every close shot.
+
+### Area B frames (filmed for the kite lens rows)
+
+- **F53:** her hand is below the shoulder and the furled roll is out of the case. The kite is not open in the frame,
+  which the written target asks for.
+- **F55:** the read-out is in form: bottom-centre, two numbers and a streamer glyph, no minimap. It read
+  `WIND 045 · 4 m/s · LIFT −1.5` here and `5 m/s · LIFT −1.5` at 7145635, not the written `5 m/s · LIFT +0.8`. The
+  numbers are live, so the owner should say whether the target is the form or those exact values. The card in the
+  corner reads CALIMA while the staging's weather is trade.
+- **F54:** five posts with streaming cloths (stand-ins: that road is not built on the page).
+
+### Area C: the Kinds (the Yards fight on the page)
+
+- **Never two awake: PASS.** 0 of 6,695 frames; at most 1 awake; 4 of 4 heads quenched; the Yards quiet.
+- **The fight: PASS.** One volley of 3 shells (the audio counted 3), one staff thrust, one hook swing, each as
+  `machine-attack-phase`. Damage: Spindle 12, Kiln shells 22 and 22, Davit 18.
+- **The door's stagger: PASS,** 2.001 s (bar 2.0 ±0.2).
+- **The Davit follows at 20 m: PASS.** 97.7 % of 87 samples in 20 ±3 m (bar 95 %), median 20.06 m.
+- **The Spindle's thrust (7145635):** its point now comes down to her head. At 9786c7e it passed over her hat.
+- **Not re-measured here:** IK10, IK11, the Sonde's hearing on the page.
+
+### Area E: hour two, by input from the fixtures
+
+- **Leg 4: 10 of 10. Leg 6: 11 of 11.** 0 console errors in both.
+- **Over budget (seconds to the beat's event, budget):** weather-clears 66.0 / 30, tube-rest 50.4 / 40, rung-7-held
+  64.3 / 45. The runner prints PASS for these; only reaching the beat is graded.
+- **In budget:** walk-the-line 47.3 / 65, wreck 34.8 / 50, rebuild 36.3 / 50, launch 31.2 / 40, fly 8.8 / 40,
+  kite-given 21.3 / 35; oro-yards 34.3 / 52, climb 66.6 / 75, plugged 23.0 / 50, quench-1 to quench-4 16.8, 23.6,
+  27.1 and 26.0 / 42.
+- **scar-flight: PASS by the ruling.** 98.2 s from the kite's open (110). 7 of 7 posts, the last at 53.4 s; then she
+  circled for 34.9 s. Landed at 1 m/s, 0 damage, near the Scar-foot field but not on it.
+- **Arm bars in flight: PASS.** 0 bad frames of 11,957 (scar flight) and 0 of 1,266 (leg 4's flight).
+- **Frames over 50 ms:**
+  - Leg 4 FAILS: 3 frames (297.6, 240.8, 76.5 ms) at 2.8-3.1 s after CONTINUE, in the Malpais at (134, 96), before
+    any travel. At 7145635 the same place gave one frame of 1,066.6 ms. At ddffee4 leg 4 had none.
+  - Leg 6: 0 over 50, 3 over 33 (worst 33.9).
+- **Health:** she reached quench-4 with 12 hp, below HT4's floor of 25 at each wellhead (a Node bar).
+- **Not run:** the chained run (leg 4's save into legs 5 and 6). Leg 5's last beat needs the fishing hut, which is not
+  built (lane E).
+
+### Look notes
+
+- The large faceted cloth panels at her hips still show in leg 4 (walk-the-line, cane-cord, tether) and leg 6 (climb,
+  quench-1, quench-4). The cloth fix on r5/int owns this.
+- A flat, pale-blue dome covers each wellhead in every quench shot (also at 7145635). It looks solid, not like mist.
+
+### Open
+
+1. Leg 4's frames over 50 ms just after CONTINUE in the Malpais.
+2. The slice's stall before the title (still there at 23f4dba); its kit rows change from run to run.
+3. Budgets: weather-clears, tube-rest, rung-7-held.
+4. F57's plumes are not white. F57 reads as a working plant, not a ruin.
+5. F53: the kite is not open in the frame. F55: the owner to rule on the read-out's numbers.
+6. The pale-blue dome on the wellheads; the swirl pattern on the Yards' floor and walls.
+7. hp 12 at quench-4 on the page.
+8. A-region-hitch both ways (EF1).
+9. Not measured here: IK10, IK11, the steam cost, the chained run.
