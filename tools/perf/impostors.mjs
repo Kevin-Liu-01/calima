@@ -2,7 +2,7 @@
  * M3.11 (area F): THE IMPOSTOR SLOPE AND THE TIERS, one Chrome session (EF8, EF9).
  *
  *   node tools/perf/impostors.mjs --port 5291 --out <dir outside the repo> [--serve] [--no-slope] [--tiers]
- *        [--tier-frames F57,F51] [--tier-list high,medium,low] [--slot-wait 3600]
+ *        [--tier-frames F57,F51] [--tier-list high,medium,low] [--bands 90-100,140-150] [--tier-split] [--slot-wait 3600]
  *
  * EF8, the slope (tools/perf/impostors/slope.html, lane frame F68, not in the game):
  *   - the atlas: format, bytes with mips (bar <= 6 MB)
@@ -44,6 +44,8 @@ mkdirSync(OUT, { recursive: true });
 const SLOPE = !has('--no-slope');
 const TIERS = has('--tiers');
 const TIER_FRAMES = flag('--tier-frames', 'F57,F51').split(',').map((s) => s.trim()).filter(Boolean);
+const BANDS = flag('--bands', '90-100').split(',').map((b) => b.split('-').map(Number)).filter((b) => b.length === 2 && b.every(Number.isFinite));
+const TIER_SPLIT = has('--tier-split');
 const TIER_LIST = flag('--tier-list', 'high,medium,low').split(',').map((s) => s.trim()).filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return null; } };
@@ -120,13 +122,25 @@ try {
     S.paired.treesOffAir = await page.evaluate(() => { window.__IMP__.lens('air'); return window.__IMP__.paired('off', 'lod'); });
     log(`slope paired: forest over none ${S.paired.treesOff.deltaMs} ms (foot), ${S.paired.treesOffAir.deltaMs} ms (air); every tree as mesh over the forest ${S.paired.allMesh.deltaMs} ms`);
     save();
+    // the other bands first (their pop and their frame), the page's own band last (its stills and worst pairs)
+    S.bands = [];
+    for (const [n, f] of BANDS.slice(1)) {
+      current = `slope band ${n}-${f}`;
+      const r = await page.evaluate((n, f) => { const I = window.__IMP__; I.setBand(n, f);
+        const p = I.popScan({ seconds: 10, hz: 60 }); I.lens('foot'); I.finish(20); const fr = I.finish(120); I.lens('mid'); const fm = I.finish(120);
+        return { near: n, far: f, pop: { ...p, list: undefined }, foot: fr, mid: fm }; }, n, f);
+      S.bands.push(r);
+      log(`band ${n}-${f}: pop max Hausdorff ${r.pop.max.hausdorffPx} (floor max ${r.pop.floor?.maxHausdorffPx}), max p95 ${r.pop.max.p95Px} (floor ${r.pop.floor?.maxP95Px}), p95 <= 3 on ${r.pop.p95Within3}; frame foot ${r.foot.medianMs}/${r.foot.p95Ms}, mid ${r.mid.medianMs}/${r.mid.p95Ms} (${JSON.stringify(r.mid.stats)})`);
+      save();
+    }
     current = 'slope pop';
     const tp = Date.now();
-    const pop = await page.evaluate(() => window.__IMP__.popScan({ seconds: 10, hz: 60 }));
+    const pop = await page.evaluate((b) => { window.__IMP__.setBand(b[0], b[1]); return window.__IMP__.popScan({ seconds: 10, hz: 60 }); }, BANDS[0]);
     pop.seconds = Math.round((Date.now() - tp) / 1000);
     const worst = pop.list.filter((e) => e.onScreen).sort((a, b) => b.hausdorffPx - a.hausdorffPx).slice(0, 3);
     S.pop = { ...pop, list: undefined, worst };
     writeFileSync(path.join(OUT, 'pop-events.json'), JSON.stringify(pop.list, null, 1));
+    log(`pop floor (mesh against itself one step earlier): ${JSON.stringify(pop.floor)}; p95 <= 3 px on ${pop.p95Within3} of crossings`);
     log(`pop: ${pop.events} crossings (${pop.onScreen} whole on screen) in ${pop.seconds} s; max Hausdorff ${pop.max.hausdorffPx} px, max p99 ${pop.max.p99Px}, max p95 ${pop.max.p95Px}, median Hausdorff ${pop.median.hausdorffPx}, min IoU ${pop.minIoU}`);
     // the worst crossings, mesh beside impostor, for a look
     for (const [k, e] of worst.entries()) {
@@ -165,17 +179,18 @@ try {
           try {
             const staged = await page.evaluate(stageFrame, f, { settleMs: 2600 });
             await page.screenshot({ path: path.join(OUT, `tier-${tier}-${id}.png`) });
-            const a = await page.evaluate(async () => {
+            const a = await page.evaluate(async (doSplit) => {
               const M = await import('/tools/perf/attrib-page.mjs');
               const E = window.__CTX__.engine;
               await M.finishFrame(E, 20);
               const r1 = await M.finishFrame(E, 60), r2 = await M.finishFrame(E, 60);
-              return { rounds: [r1, r2], info: { calls: E.renderer.info.render.calls, triangles: E.renderer.info.render.triangles } };
-            });
+              const sp = doSplit ? await M.split(E, window.__CTX__.scene, { n: 24, rounds: 2 }) : null;
+              return { rounds: [r1, r2], split: sp ? { fullChainMs: sp.fullChainMs, rows: sp.rows, counts: sp.counts } : null, info: { calls: E.renderer.info.render.calls, triangles: E.renderer.info.render.triangles } };
+            }, TIER_SPLIT);
             const sys = await page.evaluate(() => (window.__CTX__.game?.systemErrors || []).map((e) => `${e.name}: ${e.message}`.slice(0, 200)));
             row.frames[id] = { standIns: staged.standIns, ...a, systemErrors: sys };
             await page.evaluate(unstageFrame);
-            log(`tier ${tier} ${id}: ${a.rounds.map((r) => `median ${r.medianMs} p95 ${r.p95Ms}`).join(' | ')}; ${a.info.calls} draws, ${a.info.triangles} tris; system errors ${sys.length}`);
+            log(`tier ${tier} ${id}: ${a.rounds.map((r) => `median ${r.medianMs} p95 ${r.p95Ms}`).join(' | ')}; ${a.info.calls} draws, ${a.info.triangles} tris; system errors ${sys.length}${a.split ? `; split ${JSON.stringify(a.split.rows)}` : ''}`);
           } catch (e) {
             row.frames[id] = { error: String(e?.message || e).slice(0, 400) };
             log(`tier ${tier} ${id} FAILED: ${row.frames[id].error}`);

@@ -11,7 +11,10 @@
  *   paired(a, b)    the same, alternating forest modes a and b in pairs: the cost of b over a
  *   popScan(o)      the 10 s dolly at 60 steps a second: every tree that crosses the band's near or far edge on a
  *                   step is drawn alone, as mesh and as impostor, from that step's camera; its outlines are compared
- *                   (boundary distances in px: max = Hausdorff, p95, mean; IoU; mean colour change)
+ *                   (boundary distances in px: max = Hausdorff, p95, mean; IoU; mean colour change). The floor: the
+ *                   same mesh from the step before against this step (what the mesh's own unantialiased outline
+ *                   moves in 1/60 s with no switch at all)
+ *   setBand(n, f)   the cross-fade band's edges, m
  * Bar size: 1600 x 900 CSS px at DPR 1.25 (2000 x 1125), the high tier's (TECH §9.1). No MSAA (high has none); the
  * game's SMAA, GTAO and grade are not here, so a frame number from this page is the slope's, not the game's.
  */
@@ -191,6 +194,7 @@ I.paired = (a, b, n = 24, pairs = 6) => {
   return { a, b, aMs: r3(med(ra)), bMs: r3(med(rb)), deltaMs: r3(med(d)), deltas: d.map(r3) };
 };
 I.setMode = (m) => { forest.mode = m; return m; };
+I.setBand = (near, far) => { forest.near = near; forest.far = far; return [near, far]; };
 
 // --- the pop scan
 let probe = null;
@@ -288,7 +292,13 @@ I.popScan = ({ seconds = 10, hz = 60, max = 400 } = {}) => {
           const A = drawAlone('mesh', i, box), B = drawAlone('imp', i, box);
           const c = compare(A, B, box.w, box.h);
           if (c.empty) continue;
-          events.push({ step: s, t: r3(s / hz), tree: i, edge, distM: r3(d), onScreen: box.onScreen, ...c });
+          // the floor: the same mesh drawn from the step before (1/60 s, 0.1 m of dolly) against this step
+          setCam(dollyAt((s - 1) / hz));
+          const A0 = drawAlone('mesh', i, box);
+          setCam(dollyAt(s / hz));
+          const f = compare(A0, A, box.w, box.h);
+          events.push({ step: s, t: r3(s / hz), tree: i, edge, distM: r3(d), onScreen: box.onScreen, ...c,
+            floor: f.empty ? null : { hausdorffPx: f.hausdorffPx, p99Px: f.p99Px, p95Px: f.p95Px, meanPx: f.meanPx, iou: f.iou } });
         }
       }
       prev[i] = d;
@@ -297,7 +307,10 @@ I.popScan = ({ seconds = 10, hz = 60, max = 400 } = {}) => {
   setCam(dollyAt(0));
   const on = events.filter((e) => e.onScreen);
   const worst = (k) => on.reduce((m, e) => Math.max(m, e[k]), 0);
-  return { events: events.length, onScreen: on.length, max: { hausdorffPx: worst('hausdorffPx'), p99Px: worst('p99Px'), p95Px: worst('p95Px'), meanPx: worst('meanPx'), colourDiff: worst('colourDiff') },
+  const fl = on.filter((e) => e.floor);
+  const floor = fl.length ? { maxHausdorffPx: Math.max(...fl.map((e) => e.floor.hausdorffPx)), medianHausdorffPx: med(fl.map((e) => e.floor.hausdorffPx)),
+    maxP95Px: Math.max(...fl.map((e) => e.floor.p95Px)), medianP95Px: med(fl.map((e) => e.floor.p95Px)), maxP99Px: Math.max(...fl.map((e) => e.floor.p99Px)) } : null;
+  return { near: forest.near, far: forest.far, floor, events: events.length, onScreen: on.length, p95Within3: r3(on.filter((e) => e.p95Px <= 3).length / Math.max(1, on.length)), max: { hausdorffPx: worst('hausdorffPx'), p99Px: worst('p99Px'), p95Px: worst('p95Px'), meanPx: worst('meanPx'), colourDiff: worst('colourDiff') },
     minIoU: on.reduce((m, e) => Math.min(m, e.iou), 1), median: { hausdorffPx: on.length ? med(on.map((e) => e.hausdorffPx)) : null, p95Px: on.length ? med(on.map((e) => e.p95Px)) : null, iou: on.length ? med(on.map((e) => e.iou)) : null },
     list: events };
 };
