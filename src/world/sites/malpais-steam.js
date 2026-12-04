@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AERIAL_DOME } from '../island/aerial.js';
 
 /**
  * THE MALPAIS' STEAM (Milestone 3, area A; M3 briefs MP4: ">= 3 steam sources in F56 and >= 3 in F58; each is fumarole
@@ -99,6 +100,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform sampler2D calCloudTex;   // CAL.skyNoise: four tiling fbm fields
 uniform vec3 uSteamCol;
+uniform vec3 uAerialDome;        // the sky's live horizon key (island/aerial.js AERIAL_DOME)
 varying vec4 vS;
 varying vec4 vL;
 varying vec2 vUp;
@@ -133,7 +135,10 @@ void main() {
   // third of the hue is kept)
   float lc = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(lc), c, 0.35);
-  float floorL = dot(vAir, vec3(0.2126, 0.7152, 0.0722)) * mix(1.5, 1.05, vLook.z * dens * (1.0 - n));
+  // (after the film at f81809c: still grey smoke against F57's bright peach sky; the air on the ray is far darker than
+  // the dome at dusk) the reference is the brighter of the air on its ray and the sky's own horizon key
+  float refL = max(dot(vAir, vec3(0.2126, 0.7152, 0.0722)), dot(uAerialDome, vec3(0.2126, 0.7152, 0.0722)));
+  float floorL = refL * mix(1.25, 0.9, vLook.z * dens * (1.0 - n));
   c *= max(1.0, floorL / max(lc, 1e-4));
   gl_FragColor = vec4(mix(vAir, c, vTr), al);
   #include <tonemapping_fragment>
@@ -156,7 +161,7 @@ function strip(segs) {
  * @param {(x: number, z: number) => number} ground               the drawn terrain
  */
 export function buildSteam(sources, ground) {
-  const U = { uSteamT: { value: 0 }, uSteamWind: { value: new THREE.Vector2(0, 0) }, uSteamEnv: { value: 1 }, uSteamCol: { value: new THREE.Color(STEAM_LOOK.color) } };
+  const U = { uSteamT: { value: 0 }, uSteamWind: { value: new THREE.Vector2(0, 0) }, uSteamEnv: { value: 1 }, uSteamCol: { value: new THREE.Color(STEAM_LOOK.color) }, uAerialDome: AERIAL_DOME };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
   mat.forceSinglePass = true;
   mat.name = 'malpais-steam';
