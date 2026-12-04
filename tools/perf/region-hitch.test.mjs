@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { RegionMap, RegionTracker, REGIONS, approachOf, regionById, modeOfFlight, FLIGHT_APPROACH_M, APPROACH_M } from '../../src/core/regions.js';
 import { FLIGHT_STATES } from '../../src/game/kite/flight.js';
-import { CROSSINGS, sweep } from './region-hitch-paths.mjs';
+import { CROSSINGS, ALL_CROSSINGS, sweep } from './region-hitch-paths.mjs';
 
 const map = new RegionMap().build();
 const mal = REGIONS.find((r) => r.id === 'malpais');
@@ -57,7 +57,7 @@ test('EF1: the crossings are every border among the Pans, the Holds and the Malp
   }
 });
 
-for (const c of CROSSINGS) {
+for (const c of ALL_CROSSINGS) {
   test(`${c.id}: starts in the ${c.from} outside the approach, ends in the ${c.to}; one crossing each way`, () => {
     const to = regionById(c.to);
     assert.equal(map.regionAt(c.a.x, c.a.z), c.from);

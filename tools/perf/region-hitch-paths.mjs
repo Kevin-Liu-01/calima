@@ -36,6 +36,28 @@ export const CROSSINGS = Object.freeze([
     a: Object.freeze(along(-55)), b: Object.freeze(along(200)) }),
 ]);
 
+/**
+ * (M3 wave 5, area E: EF1's "both ways", the smallest change here) THE WAY BACK FROM COLD. Each crossing above carries her
+ * back from `b` to `a` too, but on three of the four that way's region was never cold: in the air the Holds and the
+ * Pans stay resident 320 m and 255 m out (their flight approach is 150 m), and the Pans stay resident on the jog from the
+ * Holds. So each border is also crossed the other way from a start deep enough that the region it enters is not
+ * resident: the forward line run backwards from `extraM` past its `b` (outside the approach band by 10 m or more: the
+ * twin checks it), ending at its `a`.
+ */
+const reverse = (c, extraM) => {
+  const L = Math.hypot(c.b.x - c.a.x, c.b.z - c.a.z), k = (L + extraM) / L;
+  const a = START_AT[c.id] ?? Object.freeze({ x: +(c.a.x + (c.b.x - c.a.x) * k).toFixed(2), z: +(c.a.z + (c.b.z - c.a.z) * k).toFixed(2) });
+  return Object.freeze({ ...c, id: `${c.to}-${c.from}-${c.mode === 'walk' ? 'jog' : 'kite'}`, from: c.to, to: c.from, a, b: c.a, reverseOf: c.id });
+};
+const EXTRA_M = Object.freeze({ 'holds-malpais-jog': 40, 'holds-malpais-kite': 120, 'pans-holds-jog': 80, 'pans-holds-kite': 120 });
+/** In the air the Holds are too narrow on the Saltrow-Ninewalls line for a start 160 m from the Pans and 150 m from the
+ * Malpais at once (at 110 m past b: 167 and 138), so the Holds-to-Pans flight starts north of Ninewalls (grid search on the
+ * regions seam: 178 m inside the Pans' band, its whole line 179 m or more from the Malpais), 515 m from Saltrow's edge. */
+const START_AT = Object.freeze({ 'pans-holds-kite': Object.freeze({ x: 130, z: 480 }) });
+export const REVERSE = Object.freeze(CROSSINGS.map((c) => reverse(c, EXTRA_M[c.id])));
+/** Every crossing the page row runs: each border each way at each speed. */
+export const ALL_CROSSINGS = Object.freeze([...CROSSINGS, ...REVERSE]);
+
 /** The seam swept along a line, out and back, in the crossing's mode: each event with the metres from `a`. */
 export function sweep(map, c, step = 0.25) {
   const tr = new RegionTracker(map, { modeOf: () => c.mode });

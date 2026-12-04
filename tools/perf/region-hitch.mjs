@@ -42,7 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '../chrome-profile.mjs';
 import { takeMachineSlot, releaseMachineSlot } from '../chrome-slot.mjs';
 import { RUNS, assertOutsideRepo } from '../frames/paths.mjs';
-import { CROSSINGS } from './region-hitch-paths.mjs';
+import { ALL_CROSSINGS as CROSSINGS } from './region-hitch-paths.mjs';
 import { causeOf } from './region-hitch-cause.mjs';
 import { fixture } from '../gates/systems/hour-two-fixtures.mjs';
 import { makeRecord } from '../../src/game/save/format.js';
@@ -305,12 +305,25 @@ try {
       // to the start (a teleport: not counted), settle 4 s
       await page.evaluate((cc) => { const C = window.__CTX__, p = C.player; p.flight = cc.mode === 'flight' ? 'gliding' : 'none'; p.position.x = cc.a.x; p.position.z = cc.a.z; p._snapToGround?.(p.position.y + 200); }, c);
       await page.evaluate(hold, c.a, c.agl, 4000);
+      // (M3 wave 5, EF1 both ways) a crossing that starts deep in the Malpais or the Holds (region-hitch-paths.mjs REVERSE) waits
+      // there, not counted, until the region it is crossing into has gone cold and the one it stands in is built
+      if (c.reverseOf) {
+        const t0 = Date.now();
+        for (;;) {
+          const st = await page.evaluate((to, from) => { const C = window.__CTX__, R = C.engine.regionStatus(); return { cold: !R.resident.includes(to), built: from !== 'malpais' || C.terrain?.malpais?.state === 'ready', resident: R.resident }; }, c.to, c.from);
+          C.settle = { ...st, s: Math.round((Date.now() - t0) / 1000) };
+          if ((st.cold && st.built) || Date.now() - t0 > 60000) break;
+          await page.evaluate(hold, c.a, c.agl, 1000);
+        }
+      }
       C.castAtStart = await page.evaluate(castNow, HOLDS_ONLY);
       C.before = await page.evaluate(() => ({ status: window.__CTX__.engine.regionStatus(), where: window.__rh.where(), flight: window.__CTX__.player.flight, modeSeen: window.__CTX__.engine.regions.tracker.modeOf() }));
       C.modeBound = C.before.modeSeen === c.mode;
       await page.evaluate(() => { const S = window.__rh; S.on = true; S.frames = 0; S.over33 = 0; S.over50 = 0; S.max = 0; S.long = []; S.marks = []; S.res = []; S.loaf = []; S.last = 0; });
       C.out = await page.evaluate(carry, c, c.a, c.b, c.agl);
       await page.evaluate(hold, c.b, c.agl, 3000);
+      // (M3 wave 5) the way there counted apart from the way back (EF1: each way is a crossing with its own bar)
+      C.outFrames = await page.evaluate(() => { const S = window.__rh; return { frames: S.frames, over33: S.over33, over50: S.over50, maxMs: +S.max.toFixed(1), long: S.long.length }; });
       const shotOut = path.join(OUT, `${c.id}-in.jpg`);
       await page.evaluate(() => { window.__rh.on = false; });
       await page.screenshot({ path: shotOut, type: 'jpeg', quality: 80 }).catch(() => null);
@@ -348,6 +361,11 @@ try {
       // down to the ground again before the next crossing (a teleport: not counted)
       await page.evaluate(() => { const p = window.__CTX__.player; p._snapToGround?.(p.position.y + 2); window.__CTX__.player.flight = 'none'; });
       C.frames = R.frames; C.over33 = R.over33; C.over50 = R.over50; C.maxMs = R.maxMs;
+      const O = C.outFrames ?? { frames: 0, over33: 0, over50: 0, long: 0 };
+      C.ways = { out: { from: c.from, to: c.to, frames: O.frames, over33: O.over33, over50: O.over50, maxMs: O.maxMs },
+        back: { from: c.to, to: c.from, frames: R.frames - O.frames, over33: R.over33 - O.over33, over50: R.over50 - O.over50, maxOver33Ms: +Math.max(0, ...R.long.slice(O.long).map((f) => f.d)).toFixed(1) } };
+      C.ways.out.pass = C.ways.out.over50 <= report.bar.over50 && C.ways.out.over33 <= report.bar.over33;
+      C.ways.back.pass = C.ways.back.over50 <= report.bar.over50 && C.ways.back.over33 <= report.bar.over33;
       C.long = R.long.map((f) => ({ ...f, ...causeOf(f, R.marks, R.res, R.loaf) }));
       C.marks = R.marks; C.fetched = R.res.map((r) => ({ url: r.url, ms: Math.round(r.end - r.start), bytes: r.bytes }));
       C.fetchedBytes = R.res.reduce((s, r) => s + (r.bytes || 0), 0);
@@ -360,8 +378,10 @@ try {
         const tA = at('region-approach'), tR = at('malpais:register'), tC = at('malpais:compile'), tU = at('malpais:upload'), tAdd = at('malpais:add'), tReady = at('malpais:ready');
         C.addedAtMs = tA != null && tReady != null ? tReady - tA : null;
         C.loaderOrderOk = c.to !== 'malpais' || (tA != null && tR != null && tC != null && tAdd != null && tReady != null && tA <= tR && tR <= tC && tC <= tAdd && (tU == null || tU <= tAdd) && seq.includes('malpais:released'));
-        if (c.to === 'malpais') C.pass = !C.after.dead && C.modeBound && C.gameLoader && C.loaderOrderOk && C.after.malpaisState === 'cold' && C.over50 <= report.bar.over50 && C.over33 <= report.bar.over33 && C.long.every((f) => f.cause !== 'unattributed');
+        if (c.reverseOf) C.pass = !C.after.dead && C.modeBound && C.gameLoader && !!C.settle?.cold && !!C.settle?.built && C.ways.out.pass && C.ways.back.pass && C.long.every((f) => f.cause !== 'unattributed');
+        else if (c.to === 'malpais') C.pass = !C.after.dead && C.modeBound && C.gameLoader && C.loaderOrderOk && C.after.malpaisState === 'cold' && C.over50 <= report.bar.over50 && C.over33 <= report.bar.over33 && C.long.every((f) => f.cause !== 'unattributed');
         else C.pass = !C.after.dead && C.modeBound && C.gameLoader && !seq.length && C.over50 <= report.bar.over50 && C.over33 <= report.bar.over33 && C.long.every((f) => f.cause !== 'unattributed');
+        if (!c.reverseOf) C.pass = C.pass && C.ways.out.pass && C.ways.back.pass;
       } else {
         const order = C.marks.filter((m) => ['load-done', 'uploaded-spread', 'registered', 'programs-ready', 'added'].includes(m.tag)).map((m) => m.tag);
         C.loaderOrder = order;
