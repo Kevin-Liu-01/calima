@@ -987,7 +987,10 @@ const screedNow = async () => {
     between: wall?.id ?? null,
     // corridor 1/2 (between the outer wall and the second): its two faces and where its arcs end
     c12: { cx: cs.x, cz: cs.z, rIn: w2.r + w2.t / 2, rOut: w1.r - w1.t / 2, end: Math.min(w1.to, w2.to), end2: Math.max(w1.to, w2.to), from: Math.max(w1.from, w2.from) },
-    stage: q.current()?.id ?? 'done', reached: q.report().reached };
+    stage: q.current()?.id ?? 'done', reached: q.report().reached,
+    // (seal round) how long its stall has left (s; null when not stalled): a line its body may close is only used in a
+    // stall long enough for the draw and the flight
+    stallLeft: m.brain?.phase === 'stall' ? +((await import('/src/instruments/kinds/screed-rules.js')).SCREED_RULES.stallS - (m.brain.phaseT ?? 0)).toFixed(2) : null };
 };
 
 /**
@@ -1082,21 +1085,75 @@ const sealGeom = (mi, stand = null) => {
 };
 
 /**
+ * (seal round) A LINE ITS BODY WILL NOT CLOSE. At 8277f57 chained run 1 she stood 8.4 m from the Screed, 5.8 m to its
+ * side, in the wall-2 stall: two arrows went in, then three were let down. The game's flight to the near seal met the
+ * Screed's OWN hull first (rig_chest, then rig_neck: arrows.predict's hit on that machine; no hull of hers is swept)
+ * once the stall ended and it backed off and turned; the line had been clear when it was chosen. Nothing went in after
+ * that and it cut walls 1-3 (fail-soft). A line is STURDY when the straight line from her nock (now, or carried to
+ * `stand` as sealGeom carries it) meets that seal's own sphere first with the Screed as it is, turned STURDY_ROT either
+ * way, and backed STURDY_BACK m (its back-off: 1.2 m/s), all six (exact hull rays, as sealStand's lineTo).
+ * Returns { n, clear, sturdy, block (the first thing met on a line that failed) }.
+ */
+// 0.25 rad: its walk turns at 0.35 rad/s (SCREED_MOVE.turnRate), about 0.7 s of turn (a draw's last part and a flight)
+const STURDY_ROT = 0.25;
+// 0.8 m: the first 0.7 s of its back-off (FIGHT.backSpeed 1.2 m/s), where screedEdge holds an arrow and solves again
+const STURDY_BACK = 0.8;
+const sealSturdy = (mi, part, stand = null, rot = 0.25, back = 0.8) => {
+  const C = window.__CTX__, m = C.machines.list[mi], P = C.player.position, HH = C.hitHulls;
+  if (!m || !HH?.raycast) return null;
+  const V = C.camera.position.constructor;
+  const w = (m._sealW || []).find((q) => q.name === part);
+  if (!w) return null;
+  const c = w.obj.getWorldPosition(new V());
+  let nk = null;
+  if (stand) { const g = window.__sealGeom(mi, stand); if (g?.[part]?.nock) nk = new V(g[part].nock[0], g[part].nock[1], g[part].nock[2]); }
+  if (!nk) {
+    nk = new V();
+    try { C.combat.bow.getNockWorld(1, nk); } catch { nk.set(P.x, P.y + 1.45, P.z); }
+    if (!(nk.y - P.y > 0.6 && nk.y - P.y < 2.4)) nk.set(P.x, P.y + 1.45, P.z);
+  }
+  const h = m.brain?.heading ?? m.heading, fx = Math.sin(h), fz = Math.cos(h), cx = m.position.x, cz = m.position.z;
+  const ray = { origin: new V(), direction: new V() };
+  const out = { n: 0, clear: 0, sturdy: false, block: null };
+  for (const b of [0, back]) {
+    for (const th of [0, -rot, rot]) {
+      // the Screed turned by -th about its centre and backed b m is, against its body, her nock turned by th and carried
+      // b m along its heading
+      const dx = nk.x - cx, dz = nk.z - cz, cs = Math.cos(th), sn = Math.sin(th);
+      ray.origin.set(cx + dx * cs + dz * sn + fx * b, nk.y, cz - dx * sn + dz * cs + fz * b);
+      ray.direction.subVectors(c, ray.origin);
+      const L = ray.direction.length();
+      ray.direction.multiplyScalar(1 / L);
+      const hit = HH.raycast(ray, { far: L + 0.3, exact: true });
+      out.n++;
+      const name = hit && hit.hit ? (hit.name || 'hull') : null;
+      if (name === `weak:${part}`) out.clear++;
+      else if (!out.block) out.block = { name, th: +th.toFixed(2), b };
+    }
+  }
+  out.sturdy = out.clear === out.n;
+  return out;
+};
+
+/**
  * in-page: A STAND WITH A CLEAR LINE to one of `parts` (the seals still on), as a player steps round for a better
  * angle: points 2.4-7 m to either side of the Screed and 1-8 m ahead of its centre, on her side of every wall (whole
  * or cut: the walk there and the line from there to the Screed cross none), on ground within 1.5 m of hers, clear of
  * its body and its blade box, never where mayShoot holds the bow (in its cone, 0.8 rad, beyond 5.5 m while it walks, or
  * not facing it), each line passing the other seal by SEAL_MARGIN + STAND_SLACK (sealGeom's margins, carried to the stand); the nearest walk wins.
+ * (seal round) With `sturdy`, the line from the stand must also be one its body will not close (sealSturdy: turned
+ * STURDY_ROT either way, backed STURDY_BACK m).
  * Returns { stand, part, margin, d, n (candidates), why } or { stand: null, best (the widest margin seen), n, why }.
  */
-const sealStand = async (mi, parts, margin, slack) => {
+const sealStand = async (mi, parts, margin, slack, sturdy = false) => {
   const W = await import('/src/world/settlements/ninewalls-layout.js');
   const C = window.__CTX__, m = C.machines.list[mi], P = C.player.position, T = C.terrain;
   if (!m) return { stand: null, why: 'no Screed' };
   const h = m.brain?.heading ?? m.heading, fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
   const walking = (m.brain?.phase === 'walk') && !((m.fightRules?.backT ?? 0) > 0);
   const geom = window.__sealGeom, HH = C.hitHulls, V = C.camera.position.constructor;
-  const why = { wall: 0, ground: 0, body: 0, cone: 0, margin: 0, line: 0 };
+  // (seal round) `dy`: her height over the terrain under her (a stand's ground is read against her height)
+  const why = { wall: 0, ground: 0, body: 0, cone: 0, margin: 0, line: 0, sturdy: 0, dy: +(P.y - T.getHeight(P.x, P.z)).toFixed(2) };
   const ray = { origin: new V(), direction: new V() };
   const first = (o, t, exact) => {
     ray.origin.set(o[0], o[1], o[2]); ray.direction.set(t[0] - o[0], t[1] - o[1], t[2] - o[2]);
@@ -1136,7 +1193,10 @@ const sealStand = async (mi, parts, margin, slack) => {
           if (!lineTo(g, p)) { why.line++; continue; }
           const walk = Math.sqrt(L2);
           if (walk > 7) { why.far = (why.far || 0) + 1; continue; }
-          if (!best || walk < best.d) best = { stand: { x, z }, part: p, margin: mg, d: +walk.toFixed(1), a, s };
+          if (best && walk >= best.d) continue;
+          let sd = null;
+          if (sturdy) { sd = window.__sealSturdy(mi, p, { x, z }); if (!sd?.sturdy) { why.sturdy++; continue; } }
+          best = { stand: { x, z }, part: p, margin: mg, d: +walk.toFixed(1), a, s, sturdy: sd ? `${sd.clear}/${sd.n}` : null };
         }
       }
     }
@@ -1154,9 +1214,15 @@ const sealStand = async (mi, parts, margin, slack) => {
  */
 /** the seal arrows loosed in this fight ({ part, at }: Date.now()), for the ones still in flight (volley) */
 const FIRED = [];
-async function volley(page, K, stage, maxS = 8) {
+// (seal round) a line its body may close (not sturdy) is used only in a stall with more than this left (s): the draw
+// and the flight are over before it moves. At 8277f57 chained run 1 the third arrow was drawn about 0.4 s before the
+// stall's end, held over the change (screedEdge) and then let down: its chest stood in the line
+const STALL_SURE = 1.3;
+/** Is this hull name the Screed's own body (not a seal's or the lamp's sphere, the ground, or another machine)? */
+const bodyHull = (first) => !!first && !/^weak:/.test(first) && !/^other:/.test(first) && first !== 'ground';
+async function volley(page, K, stage, maxS = 8, opts = {}) {
   const t0 = Date.now(), shots = [];
-  let blocked = null, drawing = false, td = 0, needStand = false;
+  let blocked = null, drawing = false, td = 0, needStand = false, needWhy = null;
   const draw = async () => { if (drawing) return; await K.up('ShiftLeft'); await sleep(30); await K.down('ShiftLeft'); await sleep(30); await K.mouse('left', true); drawing = true; td = Date.now(); };
   await K.mouse('right', true); await sleep(200);
   try {
@@ -1180,7 +1246,12 @@ async function volley(page, K, stage, maxS = 8) {
       const inFlight = (p) => FIRED.filter((f) => f.part === p && Date.now() - f.at < 800).length;
       const wanted = (S.sealsLeft.length === 2 ? [near, far] : S.sealsLeft.slice()).filter((p) => (S.hits?.[p] ?? 0) + inFlight(p) < 2);
       if (!wanted.length) { await sleep(120); continue; }
-      const order = wanted.filter((p) => (G?.[p]?.margin ?? 0) >= SEAL_MARGIN);
+      // (seal round) sturdy lines first (sealSturdy: its body does not close them as it turns or backs off); one that is
+      // not sturdy only in a stall with more than STALL_SURE s left, or when the drive found no sturdy stand (opts.loose)
+      const SD = await page.evaluate((i, ps) => Object.fromEntries(ps.map((p) => [p, window.__sealSturdy(i, p)])), S.i, wanted);
+      const clearOf = wanted.filter((p) => (G?.[p]?.margin ?? 0) >= SEAL_MARGIN);
+      const shaky = (p) => !SD[p]?.sturdy && !opts.loose && !(S.stallLeft != null && S.stallLeft > STALL_SURE);
+      const order = [...clearOf.filter((p) => SD[p]?.sturdy), ...clearOf.filter((p) => !SD[p]?.sturdy && !shaky(p))];
       // (M3 fix wave) the string drawn while the look is solved: the nock (0.42 s) and the draw run under the solve, not
       // after it (at a9598c1 the stall's 3 s held three arrows and the fourth left at its end)
       if (order.length) await draw();
@@ -1188,7 +1259,12 @@ async function volley(page, K, stage, maxS = 8) {
       for (const p of order) { const q = await page.evaluate(SH.solveShot, S.i, p, 0.12); if (q && q.first === `weak:${p}`) { part = p; sol = q; break; } }
       if (!part) {
         blocked ??= Date.now();
-        if (!order.length || Date.now() - blocked > 700) { shots.push({ t: +((Date.now() - t0) / 1000).toFixed(1), none: true, phase: S.phase, margins: G ? Object.fromEntries(S.sealsLeft.map((p) => [p, G[p]?.margin ?? null])) : null }); needStand = true; break; }
+        if (!order.length || Date.now() - blocked > 700) {
+          needWhy = !order.length && clearOf.length ? 'sturdy' : 'line';
+          shots.push({ t: +((Date.now() - t0) / 1000).toFixed(1), none: true, why: needWhy, phase: S.phase, stallLeft: S.stallLeft, margins: G ? Object.fromEntries(S.sealsLeft.map((p) => [p, G[p]?.margin ?? null])) : null,
+            sturdy: Object.fromEntries(wanted.map((p) => [p, SD[p] ? `${SD[p].clear}/${SD[p].n}${SD[p].block ? ` ${SD[p].block.name}` : ''}` : null])) });
+          needStand = true; break;
+        }
         continue;
       }
       blocked = null;
@@ -1207,9 +1283,15 @@ async function volley(page, K, stage, maxS = 8) {
       if (held) sol = await page.evaluate(SH.solveShot, S.i, part, 0.12);
       const G2 = await page.evaluate((i) => window.__sealGeom(i), S.i);
       const rec = { t: +((Date.now() - t0) / 1000).toFixed(1), part, phase: S.phase, d: +S.d.toFixed(1), side: +S.side.toFixed(1), hitsBefore: S.hits, first: sol?.first ?? null, missM: sol?.missM ?? null, ds: sol?.ds ?? null,
-        mNock: G2?.[part]?.mNock ?? null, mLens: G2?.[part]?.mLens ?? null, heldS: held / 10 };
+        mNock: G2?.[part]?.mNock ?? null, mLens: G2?.[part]?.mLens ?? null, heldS: held / 10, stallLeft: S.stallLeft,
+        sturdy: SD[part] ? `${SD[part].clear}/${SD[part].n}${SD[part].block ? ` ${SD[part].block.name}` : ''}` : null };
       if (sol && sol.first === `weak:${part}` && (G2?.[part]?.margin ?? 0) >= SEAL_MARGIN) { await K.mouse('left', false); rec.fired = true; FIRED.push({ part, at: Date.now() }); await sleep(100); }
-      else { await K.mouse('right', false); await sleep(30); await K.mouse('left', false); await sleep(30); await K.mouse('right', true); await sleep(200); rec.letDown = true; }
+      else {
+        await K.mouse('right', false); await sleep(30); await K.mouse('left', false); await sleep(30); await K.mouse('right', true); await sleep(200); rec.letDown = true;
+        // (seal round) its own body in the line: not drawn again from here (at 8277f57 chained run 1 she let three down in
+        // a row where she stood); the drive steps to a stand with a sturdy line
+        if (bodyHull(sol?.first)) { rec.body = sol.first; drawing = false; shots.push(rec); needStand = true; needWhy = 'body'; break; }
+      }
       drawing = false;
       shots.push(rec);
     }
@@ -1221,7 +1303,7 @@ async function volley(page, K, stage, maxS = 8) {
   }
   await sleep(250);
   const hits = await page.evaluate((n) => window.__screedHits.slice(-n), Math.max(1, shots.filter((q) => q.fired).length));
-  return { shots, hits, needStand, s: +((Date.now() - t0) / 1000).toFixed(1) };
+  return { shots, hits, needStand, needWhy, loose: !!opts.loose, s: +((Date.now() - t0) / 1000).toFixed(1) };
 }
 
 /**
@@ -1241,7 +1323,20 @@ async function driveScreed(page, K, stage, maxS = 120) {
   const t0 = Date.now(), log = [];
   const T = () => +((Date.now() - t0) / 1000).toFixed(1);
   let shots = 0, lastPhase = null, lastMode = null, sidestepS = -1, approach = null;
+  // (seal round) until this time (Date.now()) a volley may use a line that is not sturdy: set when no stand with a sturdy
+  // line was found, so she shoots what she has (the behaviour before) rather than wait
+  let looseUntil = 0;
   const standLog = [];
+  // a stand with a sturdy line, else (looseUntil set) one with a clear line, as before
+  const findStand = async (S2, extra) => {
+    let st = await page.evaluate(sealStand, S2.i, S2.sealsLeft, SEAL_MARGIN, STAND_SLACK, true);
+    let loose = false;
+    if (!st.stand) { looseUntil = Date.now() + 2500; loose = true; st = { ...(await page.evaluate(sealStand, S2.i, S2.sealsLeft, SEAL_MARGIN, STAND_SLACK, false)), sturdyWhy: st.why }; }
+    const rec = { t: T(), stand: st.stand ? { part: st.part, margin: +st.margin.toFixed(3), d: st.d, a: st.a, s: st.s, sturdy: st.sturdy ?? null } : null, loose, best: st.best ?? null, why: st.why, sturdyWhy: st.sturdyWhy ?? null, phase: S2.phase, backT: S2.backT, ...extra };
+    standLog.push(rec);
+    if (st.stand) rec.walk = await walkTo(page, st.stand, 0.5, 3, { sprint: st.d > 3 });
+    return !!st.stand;
+  };
   const note = (S, extra = {}) => log.push({ t: T(), phase: S.phase, mode: S.mode, d: +S.d.toFixed(1), ahead: +S.ahead.toFixed(1), side: +S.side.toFixed(1), rS: +S.rS.toFixed(1), bS: +S.bS.toFixed(1), rP: +S.rP.toFixed(1), bP: +S.bP.toFixed(1), between: S.between, hp: S.hp, cuts: S.cuts, stalls: S.stalls, seals: S.seals, ...extra });
   if (stage !== 'stall') await SH.readyBow(page, K); else { await K.tap('Digit1'); await sleep(200); }
   // every arrow that meets the Screed: where, against each seal's own place (screed.js takeDamage counts a hit within
@@ -1310,7 +1405,7 @@ async function driveScreed(page, K, stage, maxS = 120) {
     const inLine = inLineOf(S);
     if (S.phase === 'charge') {
       // out of its line while it runs: the bow up, the first arrow ready for the stall
-      if (!inLine && !S.between && S.sealsLeft.length && S.d < 24) { const v = await volley(page, K, stage); shots += v.shots.filter((q) => q.fired).length; log.push({ t: T(), volley: v }); }
+      if (!inLine && !S.between && S.sealsLeft.length && S.d < 24) { const v = await volley(page, K, stage, 8, { loose: Date.now() < looseUntil }); shots += v.shots.filter((q) => q.fired).length; log.push({ t: T(), volley: v }); }
       else await sleep(80);
       continue;
     }
@@ -1334,18 +1429,14 @@ async function driveScreed(page, K, stage, maxS = 120) {
     }
     if (!S.sealsLeft.length) { await sleep(200); continue; }
     if (mayShoot(S)) {
-      const v = await volley(page, K, stage);
+      const v = await volley(page, K, stage, 8, { loose: Date.now() < looseUntil });
       shots += v.shots.filter((q) => q.fired).length;
       log.push({ t: T(), volley: v });
       if (v.needStand) {
         // (M3 fix wave) no clear line to a seal still on from here: a stand that has one, if a player can reach it
+        // (seal round) one its body will not close first (findStand), as a player steps round to its front
         const S2 = await page.evaluate(screedNow);
-        if (S2 && S2.sealsLeft.length) {
-          const st = await page.evaluate(sealStand, S2.i, S2.sealsLeft, SEAL_MARGIN, STAND_SLACK);
-          const rec = { t: T(), stand: st.stand ? { part: st.part, margin: +st.margin.toFixed(3), d: st.d, a: st.a, s: st.s } : null, best: st.best ?? null, why: st.why, phase: S2.phase, backT: S2.backT };
-          standLog.push(rec);
-          if (st.stand) { rec.walk = await walkTo(page, st.stand, 0.5, 3, { sprint: st.d > 3 }); continue; }
-        }
+        if (S2 && S2.sealsLeft.length && (await findStand(S2, { needWhy: v.needWhy }))) continue;
         // none: stand still while it is stalled or backing off (its front opens as it backs), else the ambush below
         if (S2 && (S2.phase === 'stall' || S2.backT > 0)) { await sleep(150); continue; }
       } else if (!v.shots.some((q) => q.fired)) await sleep(150);
@@ -1354,12 +1445,7 @@ async function driveScreed(page, K, stage, maxS = 120) {
     // (M3 fix wave) after the seal stall, while it walks: a stand with a clear line (out of its cone, facing it) before the
     // ambush. At f5c955a (probe e-stall-p1) the far seal took one arrow as it backed off; when its line closed she went
     // back to the ambush point, it walked on and cut wall-2 and wall-3
-    if (S.stalls >= 2 && S.phase === 'walk' && !S.between) {
-      const st = await page.evaluate(sealStand, S.i, S.sealsLeft, SEAL_MARGIN, STAND_SLACK);
-      const rec = { t: T(), stand: st.stand ? { part: st.part, margin: +st.margin.toFixed(3), d: st.d, a: st.a, s: st.s } : null, best: st.best ?? null, why: st.why, phase: S.phase, backT: S.backT, walking: true };
-      standLog.push(rec);
-      if (st.stand) { rec.walk = await walkTo(page, st.stand, 0.5, 3, { sprint: st.d > 3 }); continue; }
-    }
+    if (S.stalls >= 2 && S.phase === 'walk' && !S.between && (await findStand(S, { walking: true }))) continue;
     // the ambush point: 10 m in front of it and 5 m to one side, kept on corridor 1/2's floor while it is outside or in it
     const sgn = S.side >= 0 ? 1 : -1, rx = S.fz * sgn, rz = -S.fx * sgn;
     let gx = S.x + S.fx * 10 + rx * 5, gz = S.z + S.fz * 10 + rz * 5;
@@ -1556,6 +1642,7 @@ async function runLeg(leg, startRec = null) {
     await page.evaluateOnNewDocument(installHitch);
     await page.evaluateOnNewDocument(`window.__aimPoint = ${SH.aimPoint.toString()};`);
     await page.evaluateOnNewDocument(`window.__sealGeom = ${sealGeom.toString()};`);
+    await page.evaluateOnNewDocument(`window.__sealSturdy = (mi, part, stand = null) => (${sealSturdy.toString()})(mi, part, stand, ${STURDY_ROT}, ${STURDY_BACK});`);
     const K = SH.keys(page);
     const rec = await boot(page, leg, startRec);
     const tPlay = Date.now();
@@ -1563,7 +1650,24 @@ async function runLeg(leg, startRec = null) {
     const T = () => +((Date.now() - tPlay) / 1000).toFixed(1);
     // the crossings the regions seam fires from here on
     // what hurt her, and when (each 'player-damage' with its source's kind): a beat's numbers carry its share
-    await page.evaluate(() => { const C = window.__CTX__; window.__dmg = []; C.events.on('player-damage', (e) => { const f = e?.from, P = C.player?.position; window.__dmg.push({ t: +(performance.now() / 1000).toFixed(1), kind: f?.kind ?? e?.source ?? e?.type ?? '?', n: Math.round(e?.amount ?? 0), atk: f?._attack?.kind ?? null, st: f?.state ?? null, d: f?.position && P ? +Math.hypot(f.position.x - P.x, f.position.z - P.z).toFixed(1) : null }); }); });
+    // (seal round) each one LANDED (hp she lost: `lost`, after the game's own damageIn and the Windwall's guard), DODGED
+    // (the roll's i-frames: the game's 'player-evaded', fired inside player.takeDamage, which the player's own
+    // 'player-damage' listener runs before this one) or GUARDED (nothing through, no roll). `n` is the blow as sent.
+    await page.evaluate(() => {
+      const C = window.__CTX__;
+      window.__dmg = [];
+      let evaded = false, base = C.player?.health ?? null;
+      C.events.on('player-evaded', () => { evaded = true; });
+      const frame = () => { base = C.player?.health ?? base; requestAnimationFrame(frame); };
+      requestAnimationFrame(frame);
+      C.events.on('player-damage', (e) => {
+        const f = e?.from, P = C.player?.position, hp = C.player?.health ?? null;
+        const lost = base != null && hp != null ? Math.max(0, Math.round(base - hp)) : null;
+        const how = evaded ? 'dodged' : lost > 0 ? 'landed' : 'guarded';
+        window.__dmg.push({ t: +(performance.now() / 1000).toFixed(1), kind: f?.kind ?? e?.source ?? e?.type ?? '?', n: Math.round(e?.amount ?? 0), how, lost: evaded ? 0 : lost, atk: f?._attack?.kind ?? null, st: f?.state ?? null, d: f?.position && P ? +Math.hypot(f.position.x - P.x, f.position.z - P.z).toFixed(1) : null });
+        evaded = false; base = hp;
+      });
+    });
     await page.evaluate(() => { window.__regionEv = []; const C = window.__CTX__; for (const k of ['enter', 'leave', 'approach', 'depart']) C.events.on(`region-${k}`, (e) => window.__regionEv.push({ k, region: e.region, t: +(performance.now() / 1000).toFixed(2), depth: e.depth })); window.__t0 = performance.now() / 1000; });
     L.start = { ...(await page.evaluate(where)), hour: await page.evaluate(() => window.__CTX__.environment.time), regions: await page.evaluate(() => window.__CTX__.engine.regionStatus?.() ?? null), fixtureAt: rec.position, shot: await shot(page, `l${leg}-00-continued`) };
     L.rows.continued = { pass: Math.hypot(L.start.x - rec.position.x, L.start.z - rec.position.z) < 0.5 && Math.abs(L.start.hour - rec.hour) < 0.05,
@@ -1634,7 +1738,19 @@ async function runLeg(leg, startRec = null) {
           try { const W = await import('/src/world/settlements/ninewalls-layout.js'); window.__wallsPainted = (W.WALLS || []).filter((w) => W.wallState?.(w.id)?.painted).length; } catch { window.__wallsPainted = null; }
         });
       }
-      played.hurt = await page.evaluate(() => { const D = window.__dmg.splice(0); const by = {}, atk = {}; for (const d of D) { by[d.kind] = (by[d.kind] || 0) + d.n; const k = `${d.kind}:${d.atk}`; atk[k] = (atk[k] || 0) + d.n; } return { by, atk, n: D.length, all: D.slice(-30) }; });
+      // (seal round) split: `landed` (hp lost, by source and by attack), `dodged` and `guarded` (the blows as sent); `by`
+      // and `atk` stay every blow as sent, as before
+      played.hurt = await page.evaluate(() => {
+        const D = window.__dmg.splice(0), by = {}, atk = {};
+        const part = () => ({ n: 0, hp: 0, by: {}, atk: {} });
+        const split = { landed: part(), dodged: part(), guarded: part() };
+        for (const d of D) {
+          by[d.kind] = (by[d.kind] || 0) + d.n; const k = `${d.kind}:${d.atk}`; atk[k] = (atk[k] || 0) + d.n;
+          const q = split[d.how] ?? split.landed, v = d.how === 'landed' ? (d.lost ?? d.n) : d.n;
+          q.n++; q.hp += v; q.by[d.kind] = (q.by[d.kind] || 0) + v; q.atk[k] = (q.atk[k] || 0) + v;
+        }
+        return { by, atk, n: D.length, ...split, all: D.slice(-30) };
+      });
       const pr = await page.evaluate(beatProbe, st.id, qid, PLACES, TRANSIT_CARD);
       const hpMin = await page.evaluate(() => (window.__hp && Number.isFinite(window.__hp.beatMin) ? Math.round(window.__hp.beatMin) : null));
       const b = { leg, beat: st.id, ok: pr.ok, why: pr.why, hp: pr.hp, hpMin, t: T(), seconds: +(T() - bt0).toFixed(1), hour: pr.hour, at: pr.at, region: pr.region, numbers: { ...pr.numbers, ...played } };
