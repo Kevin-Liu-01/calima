@@ -3,7 +3,9 @@
  * A-slice-hour, FIRST SKELETON (BUILD M1b exit 1; M1.6a): an input-driven run of "Raker's Morning" from the real
  * title (press a key, NEW GAME, the first Tolerance) that reports how far it gets, beat by beat. One Chrome
  * session (the machine-wide slot1, PROCESS 6), which also films the systems' frames (`--frames`, staged by the
- * Frame Set's own tools/frames/page.mjs) and runs the live save rows, so a turn needs one launch.
+ * Frame Set's own tools/frames/page.mjs) and runs the live save rows, so a turn needs one launch. (M3 wave 6) The run
+ * plays in a new browser opened after the frames page closes (never two at once; the slot is held throughout), and a
+ * watchdog starts it again in another new browser if the game's page stops getting animation frames before the title.
  *
  *   node tools/gates/systems/slice-hour.mjs --port 5278 [--frames F30,F20] [--budget 840] [--label systems]
  *
@@ -84,6 +86,10 @@ const DEATH_AT = flag('--death-at');
 const DEATH_AFTER = args.includes('--death-after');
 const KIT_REPEAT = Math.max(1, Number(flag('--kit-repeat', 1)) | 0);
 const SITE_CLOCK = !args.includes('--no-site-clock');
+// (M3 wave 6, the stall) --same-browser: the run plays in the frames page's own tab, as before (to measure the stall);
+// --stall-s <s> (default 30): how long the game's page may go with no animation frame before the try counts as stalled
+const SAME_BROWSER = args.includes('--same-browser');
+const STALL_S = Number(flag('--stall-s', 30));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[slice-hour ${new Date().toISOString().slice(11, 19)}]`, ...a);
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
@@ -1151,6 +1157,24 @@ const IS_MAIN = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLTo
 const shotLog = () => shots;
 export { probe, targetsOf, aimPoint, solveShot, scanStands, waitStill, walkTo, walkPath, playScene, holdE, drink, fight, readyBow, keys, kiteFrom, face, shotLog };
 
+/**
+ * A new headless Chrome on a new, empty profile, and its one tab. Any browser this runner holds is closed first, so
+ * only one Chrome of this run is ever up (the machine-wide slot stays held across a relaunch).
+ */
+async function launchChrome() {
+  if (browser) { try { await browser.close(); } catch { /* */ } }
+  if (profile) disposeProfile(profile);
+  profile = profileDir(PORT);
+  browser = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 240000,
+    // a page the browser thinks is hidden or occluded gets no requestAnimationFrame: the frame loop never runs and the
+    // title never leaves 'idle' (the f90d2b0 save-continue diagnosis: state 'title', stage 'idle', 0 errors, 120 s)
+    args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--window-size=1600,940',
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
+  const t = await browser.newPage();
+  await t.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1.25 });
+  return t;
+}
+
 if (IS_MAIN) try {
   mkdirSync(runDir, { recursive: true });
   if (await portOpen(PORT)) throw new Error(`port ${PORT} already in use`);
@@ -1163,20 +1187,14 @@ if (IS_MAIN) try {
   for (let i = 0; i < 240 && !(await portOpen(PORT)); i++) await sleep(250);
   if (!(await portOpen(PORT))) throw new Error(`vite did not open ${PORT}`);
   installProfileCleanup();
-  profile = profileDir(PORT);
-  browser = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 240000,
-    // a page the browser thinks is hidden or occluded gets no requestAnimationFrame: the frame loop never runs and the
-    // title never leaves 'idle' (the f90d2b0 save-continue diagnosis: state 'title', stage 'idle', 0 errors, 120 s)
-    args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--window-size=1600,940',
-      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
-  report.chrome = await browser.version();
   report.displayAtStart = displayEvent();
+  const tab = await launchChrome();
+  report.chrome = await browser.version();
 
-  // one browser context, one tab, for the whole session: frames, kit and run are documents of the same tab. A second
-  // page (a new tab, or a context of its own) got one animation frame after the frames page had run, so the game
-  // stood on its loading sheet before the title (375c3ff, ddffee4, 7145635: raf 1, visible, no error)
-  const tab = await browser.newPage();
-  await tab.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1.25 });
+  // one browser context, one tab, for the frames page: frames, staged rows and kit are documents of the same tab. A
+  // second page (a new tab, or a context of its own) got one animation frame after the frames page had run, so the
+  // game stood on its loading sheet before the title (375c3ff, ddffee4, 7145635: raf 1, visible, no error). The run
+  // itself now gets a new browser (see B below).
 
   /* ---- A. the systems' frames, staged by the Frame Set's own page.mjs ---- */
   // --run-only (M1b): no frames page at all (no frames, no staged rows, no kit): one game loaded in the session, not
@@ -1324,10 +1342,15 @@ if (IS_MAIN) try {
   if (NO_RUN) throw Object.assign(new Error('--no-run'), { noRun: true });
 
   /* ---- B. the run, from the real title, on an origin that holds nothing ---- */
-  const page = tab;
+  // (M3 wave 6, the stall) the run gets a NEW BROWSER after the frames page. In the old tab the game's page often got
+  // one animation frame and then none, so it stood on the loading sheet (see bootToPress below for the evidence).
+  // --same-browser keeps the old way, to measure it
+  let page = tab;
+  if (!RUN_ONLY && !SAME_BROWSER) { page = await launchChrome(); report.runBrowser = 'new'; log('the run gets a new browser'); }
+  // what each run tab needs before its first document: listeners, the pad, the look helper, the counters
+  const armRunPage = async (page) => {
   page.on('console', (m) => { if (m.type() === 'error') report.console.push({ at: 'run', text: m.text().slice(0, 300) }); });
   page.on('pageerror', (e) => report.console.push({ at: 'run', text: `pageerror: ${String(e).slice(0, 300)}` }));
-  const K = keys(page);
   if (PAD) { await page.evaluateOnNewDocument(installPad); report.input = 'pad'; }
   await page.evaluateOnNewDocument(`window.__aimPoint = ${aimPoint.toString()};`);
   await page.evaluateOnNewDocument(() => { window.__raf = 0; const tick = () => { window.__raf++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
@@ -1371,38 +1394,48 @@ if (IS_MAIN) try {
     };
     requestAnimationFrame(tick);
   });
+  };
+  await armRunPage(page);
+  let K = keys(page);
   // (M2 exit, area E) one segment per page DOCUMENT, taken before each reload that ends one (new-game before save-reload,
   // to-sight before save-t1, run at the run's end): at 52b0f59 the document between the two save reloads (wake to sight,
   // about 120 s of the slice) was never taken, so C2 and leg 1 of C5 were graded on about 40 % of the play
   const hitchSegs = (report.hitch = { note: 'presented-frame intervals in play (state playing), one segment per page document, taken before each reload (new-game, to-sight) and at the run\'s end (run); tool = inside or right after a runner screenshot; at = epoch ms of the long frame', segments: [] });
   const takeHitch = async (tag) => { const h = await page.evaluate(() => { const H = window.__hitch; return H ? { n: H.n, s: +(H.ms / 1000).toFixed(1), maxMs: +H.max.toFixed(1), over33: H.over33.length, over50: H.over50,
       list: H.over33.map((x) => ({ ...x, loaf: (H.loaf || []).filter((l) => l.t <= x.t * 1000 + 5 && l.t + l.d >= x.t * 1000 - x.ms - 5) })), tool: H.tool, toolOver33: H.toolOver33, sheet: H.sheet || 0, sheetMaxMs: +(H.sheetMax || 0).toFixed(1) } : null; }).catch(() => null); if (h) hitchSegs.segments.push({ tag, ...h }); };
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 180000 });
-  report.storageAtRun = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cal.v6')));   // a clean start: no record
-  // M1b: at bab1f0c the run's page sat 240 s short of the title's 'press' with no console error (the frames page had
-  // booted in the same session): what it was doing is recorded, and the page is loaded once more before giving up
-  const atPress = () => page.waitForFunction(() => window.__CTX__?.state === 'title' && window.__CTX__?.menus?.titleStage === 'press', { timeout: 150000, polling: 100 });
   // (M3 wave 4, kept rows) what the stall was: the page's own state, the browser's processes (a GPU process that died or
   // stopped working shows here) and the display's last power event (the Dec 3 stalls all fell while it was off)
   const titleState = () => page.evaluate(() => ({ ctx: !!window.__CTX__, state: window.__CTX__?.state ?? null, stage: window.__CTX__?.menus?.titleStage ?? null,
     load: document.querySelector('#loading, .loading, .mn-load')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 120) ?? null, raf: window.__raf ?? null, vis: document.visibilityState, focus: document.hasFocus() })).catch((x) => ({ evalError: String(x).slice(0, 200) }));
   const procInfo = async () => { try { const c = await browser.target().createCDPSession(); const r = await c.send('SystemInfo.getProcessInfo'); await c.detach(); return r.processInfo.map((p) => `${p.type}:${p.id}:${p.cpuTime.toFixed(1)}s`); } catch (x) { return String(x).slice(0, 120); } };
-  try { await atPress(); } catch (e) {
-    report.titleWait = { ...(await titleState()), procs: await procInfo(), display: displayEvent(), steps: [] };
-    log(`title not reached in 150 s: ${JSON.stringify(report.titleWait)}`);
-    // the cheap remedies first, each recorded: the tab brought to the front, then the page loaded again
-    await page.bringToFront().catch(() => {});
-    await sleep(5000);
-    report.titleWait.steps.push({ step: 'bringToFront', ...(await titleState()) });
-    if ((await page.evaluate(() => window.__CTX__?.menus?.titleStage).catch(() => null)) !== 'press') {
-      log('loading the page again');
-      await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
-      try { await atPress(); } catch (e2) {
-        report.titleWait.steps.push({ step: 'reload', ...(await titleState()), procs: await procInfo() });
-        throw e2;
-      }
-      report.titleWait.steps.push({ step: 'reload', ...(await titleState()) });
+  // (M3 wave 6) THE STALL. The game's page got one animation frame (raf 1, visible, focused, 0 errors) and then none, so
+  // it stood on the loading sheet. Bringing the tab to the front and a reload did not help (1a19c6c). A watchdog reads
+  // the page's animation-frame count every second: if it has not moved for STALL_S while the page is short of the
+  // title's 'press', the try is recorded in report.boots and the run starts again in a new browser (at most 3 tries).
+  // A slow boot is not a stall: its frame count still moves (each try still has 150 s)
+  report.boots = [];
+  for (let attempt = 1; ; attempt++) {
+    const tB = Date.now();
+    await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    if (attempt === 1) report.storageAtRun = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cal.v6')));   // a clean start: no record
+    let lastRaf = null, movedAt = Date.now(), st = null, result = null;
+    for (;;) {
+      st = await titleState();
+      if (st.state === 'title' && st.stage === 'press') { result = 'press'; break; }
+      if (st.raf != null && st.raf !== lastRaf) { lastRaf = st.raf; movedAt = Date.now(); }
+      else if (Date.now() - movedAt > STALL_S * 1000) { result = 'stalled'; break; }
+      if (Date.now() - tB > 150000) { result = 'timeout'; break; }
+      await sleep(1000);
     }
+    const b = { attempt, result, s: +((Date.now() - tB) / 1000).toFixed(1), raf: st.raf, state: st.state, stage: st.stage, vis: st.vis, focus: st.focus, browser: attempt === 1 ? (report.runBrowser ?? 'same') : 'new' };
+    report.boots.push(b);
+    if (result === 'press') { if (attempt > 1) log(`title reached on try ${attempt}`); break; }
+    Object.assign(b, { load: st.load, procs: await procInfo(), display: displayEvent() });
+    log(`title not reached (${result}): ${JSON.stringify(b)}`);
+    if (attempt >= 3) throw new Error(`the title was not reached in ${attempt} browsers (${result})`);
+    page = await launchChrome();
+    await armRunPage(page);
+    K = keys(page);
   }
   await sleep(500);
   if (PAD) await K.tap('Enter'); else await page.keyboard.press('Enter');
