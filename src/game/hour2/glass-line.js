@@ -37,6 +37,8 @@ import { mooringSonde } from '../../instruments/kinds/sonde/mooring.js';
  * The prompts' words are the stages' own notes (W3); the wreck, the post and the field have no meshes here (world's).
  */
 const PROMPT_R = Object.freeze({ wreck: 6, 'guild-stud': 4, sonde: 6 });
+/** The Brazier rest's time-lapse (src/game/brazier/braziers.js `env.rest({ seconds: 2.4 })`): the calima clears inside it. */
+const REST_LAPSE_S = 2.4;
 
 export class GlassLineQuest {
   constructor(hub) {
@@ -182,13 +184,19 @@ export class GlassLineQuest {
       this.stats.lands.push({ field: L.field, safe: L.safe, vs: L.vs, t: +this.spine.t.toFixed(1) });
       this.spine.notify('kite:land', L);
     });
-    // row 0's default: the noon calima's ask clears at her first rest while the quest runs
-    ev.on('brazier-rest', (e) => {
+    // row 0's default: the noon calima's ask clears at her first rest while the quest runs. (M3 wave 5) It clears DURING the
+    // rest, over the rest's own time-lapse (braziers.js: 2.4 s for the hours she sleeps), so she wakes to the trade. Until
+    // now it began a 30 s fade on 'brazier-rest', which fires after she wakes: hours passed asleep and the dust was still
+    // the larger part of the sky for 15 s of play (leg 4's weather-clears, 66.0 s of 30 at 23f4dba). 'brazier-rest' stays
+    // as the fallback for a rest that sends no start.
+    const clear = (e, fade) => {
       const env = this.ctx.environment;
       if (!this.spine.started || this.spine.done || !env || env.weather !== 'calima' || this.stats.weatherCleared) return;
-      this.stats.weatherCleared = { at: e?.id ?? null, hour: +(env.time ?? 0).toFixed(2) };
-      env.setWeather('trade', 30);
-    });
+      this.stats.weatherCleared = { at: e?.id ?? null, hour: +(env.time ?? 0).toFixed(2), during: fade < 30 };
+      env.setWeather('trade', fade);
+    };
+    ev.on('brazier-rest-start', (e) => clear(e, REST_LAPSE_S));
+    ev.on('brazier-rest', (e) => clear(e, 30));
   }
 
   _restore(v) {

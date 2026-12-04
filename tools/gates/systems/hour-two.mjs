@@ -56,8 +56,9 @@ import { DRIVE5 } from '../wrong-tide/drive.mjs';   // (M3 wave 4, area G1's: le
 import { WELLHEADS, apronPoint } from '../../../src/world/sites/kilnyards-layout.js';
 import { walkRoute, fastRoute, footprint } from '../../../src/game/hour2/walk-route.js';
 import { BEATS, NEEDS, PLACES, LEGS as ALL_LEGS, LEG_CAP_S, beatsOfLeg } from '../../../src/game/hour2/plan.js';
-import { SCAR_LAUNCH } from '../../../src/game/kite/roads.js';
+import { SCAR_LAUNCH, SCAR_FIELD } from '../../../src/game/kite/roads.js';
 import { SCAR_FLIGHT_BUDGET } from '../../../src/game/hour2/plan.js';
+import { causeOf } from '../../perf/region-hitch-cause.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -214,6 +215,70 @@ async function castAt(page, K, id) {
   const thrown = await waitUntil(page, async () => { const s = await page.evaluate(yardsNow); return s.casting || s.brine < b.brine; }, 1500, 60);
   const landed = thrown && await waitUntil(page, async () => { const s = await page.evaluate(yardsNow); return s.quenched > b.quenched || misses(s) > misses(b) ? s : null; }, 5000, 60);
   return { aim, pot: b.pot, thrown: !!thrown, landed: !!landed };
+}
+
+/**
+ * (M3 wave 5) THE DODGE, as a player reads the Yards' fight (area C's ./instruments/kinds/kiln/fight.js, unchanged: the
+ * Spindle's staff thrust winds up 0.6 s then dashes 0.35 s along a heading LOCKED at its wind-up and strikes only within
+ * 0.6 m of that line; the Davit's hook winds up before it swings; a Kiln shell warns 1.2 s before it lands within 2.2 m).
+ * At 23f4dba she stood still through every wind-up and two thrusts a head took her 84 -> 60 -> 36 -> 12 hp by quench-4
+ * (HT4's floor is 25). Here a watcher reads what a player sees (the wind-up's phase, where the blow is going) every
+ * 60 ms and answers by INPUT only: the roll key (ControlLeft) with the move keys that point off the thrust's line (to the
+ * side she already stands on), away from the Davit, or out of a shell's ring. Nothing in the fight is changed or slowed:
+ * the same blows at the same damage, read and stepped aside from.
+ */
+const fightNow = () => {
+  const C = window.__CTX__, F = C.hour2?.kilnYards?.live?.fight, p = C.player;
+  if (!F || !p) return null;
+  const T = F.thrust, H = F.hook, L = C.hour2.kilnYards.live, D = L?.davit && L.davit.alive !== false ? L.davit.position : null;
+  const shells = (F.shells || []).map((q) => ({ x: q.shell.x, z: q.shell.z, left: +(q.shell.impactT - (F.t - q.t0)).toFixed(2) })).filter((s) => Number.isFinite(s.x));
+  return { t: F.t, thrust: T?.phase ?? null, h: T?.heading ?? 0, x0: T?.x0 ?? 0, z0: T?.z0 ?? 0, hook: H?.phase ?? null, davit: D ? { x: D.x, z: D.z } : null,
+    shells, p: { x: p.position.x, z: p.position.z }, cam: p.camYaw, dodging: !!p.dodging, hp: Math.round(p.health ?? 0) };
+};
+
+function dodgeGuard(page) {
+  const out = { rolls: [], thrusts: 0, hooks: 0, shells: 0, hpLost: [] };
+  let on = true, lastThrust = null, lastHook = null, shellSeen = new Set(), lastHp = null;
+  /** The move keys whose wish points along the world direction (dx, dz) in her camera's frame (forward (-sin y, -cos y), right (cos y, -sin y)). */
+  const keysFor = (s, dx, dz) => {
+    const y = s.cam, f = dx * -Math.sin(y) + dz * -Math.cos(y), r = dx * Math.cos(y) + dz * -Math.sin(y), k = [];
+    if (Math.abs(f) > 0.38 * Math.hypot(f, r)) k.push(f > 0 ? 'KeyW' : 'KeyS');
+    if (Math.abs(r) > 0.38 * Math.hypot(f, r)) k.push(r > 0 ? 'KeyD' : 'KeyA');
+    return k;
+  };
+  const roll = async (s, dx, dz, why) => {
+    const ks = keysFor(s, dx, dz).filter((k) => k !== 'KeyW');   // W may be the walk's own: a held key is not pressed again
+    for (const k of ks) await page.keyboard.down(k);
+    await sleep(30);
+    await page.keyboard.down('ControlLeft'); await sleep(70); await page.keyboard.up('ControlLeft');
+    await sleep(160);
+    for (const k of ks) await page.keyboard.up(k);
+    out.rolls.push({ why, keys: ks, at: { x: +s.p.x.toFixed(1), z: +s.p.z.toFixed(1) }, t: +s.t.toFixed(1) });
+  };
+  const loop = (async () => {
+    while (on && !page.isClosed()) {
+      const s = await page.evaluate(fightNow).catch(() => null);
+      if (s) {
+        if (lastHp != null && s.hp < lastHp) out.hpLost.push({ from: lastHp, to: s.hp, t: +s.t.toFixed(1), thrust: s.thrust, hook: s.hook });
+        lastHp = s.hp;
+        if (s.thrust === 'windup' && lastThrust !== 'windup') {
+          out.thrusts++;
+          // off the locked line, to the side she stands on: n = (cos h, -sin h) is the line's side
+          const nx = Math.cos(s.h), nz = -Math.sin(s.h), side = Math.sign((s.p.x - s.x0) * nx + (s.p.z - s.z0) * nz) || 1;
+          await roll(s, nx * side, nz * side, 'spindle thrust');
+        } else if (s.hook === 'windup' && lastHook !== 'windup' && s.davit && Math.hypot(s.p.x - s.davit.x, s.p.z - s.davit.z) < 7) {
+          out.hooks++;
+          await roll(s, s.p.x - s.davit.x, s.p.z - s.davit.z, 'davit hook');
+        } else {
+          const near = s.shells.find((q) => q.left > 0.15 && q.left < 1.0 && Math.hypot(s.p.x - q.x, s.p.z - q.z) < 3.0 && !shellSeen.has(`${q.x},${q.z}`));
+          if (near && !s.dodging) { shellSeen.add(`${near.x},${near.z}`); out.shells++; await roll(s, s.p.x - near.x || 1, s.p.z - near.z, 'kiln shell'); }
+        }
+        lastThrust = s.thrust; lastHook = s.hook;
+      }
+      await sleep(60);
+    }
+  })();
+  return { stop: async () => { on = false; await loop; return out; } };
 }
 
 /** (M3 wave 4) The Kiln on its way to plug in: the head it walks to (she can be there first), or null. */
@@ -557,6 +622,32 @@ for (const n of [1, 2, 3, 4]) {
 
 // (M3 wave 3, area B) leg 4, "A Line Over the Glass": tools/gates/kite/glass-line-drive.mjs
 Object.assign(DRIVE, DRIVE4);
+/**
+ * (M3 wave 5) 'weather-clears' on the quickest line: area B's driver walked to the Ninewalls Brazier on the nav grid's path
+ * (SH.walkPath) and then waited out a 30 s fade that began after she woke (66.0 s of 30 at 23f4dba). Here the walk is
+ * walk-route.js's quickest line under the grade law (W and Shift held, as walkLong walks every long leg of leg 6), E held
+ * to the Brazier's dialog, its first row (REST UNTIL DAWN, as before); the sky clears inside the rest's time-lapse
+ * (src/game/hour2/glass-line.js). The beat's time is to its event (the trade and flyable, first seen), not to the end of
+ * the drive.
+ */
+DRIVE['weather-clears'] = async (page, K, b, maxS) => {
+  const env = () => page.evaluate(() => { const E = window.__CTX__.environment; return { weather: E.weather, flyable: !!E.flyable?.(), hour: +E.time.toFixed(3) }; });
+  const s0 = await env();
+  if (s0.weather === 'trade' && s0.flyable) return { already: true };
+  const B = await page.evaluate(() => { const z = window.__CTX__.braziers?.byId?.('ninewalls'); return z?.obj ? { x: z.obj.position.x, z: z.obj.position.z } : null; });
+  if (!B) return { why: 'no Ninewalls Brazier' };
+  const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
+  const walk = await walkLong(page, K, B, 1.6, left());
+  const busy = () => page.evaluate(() => !!window.__CTX__.systemsGame?.present?.busy);
+  const opened = await holdUntil(page, K, busy, 5000);
+  await sleep(200);
+  const dialog = await page.evaluate(() => [...document.querySelectorAll('#cal-sys .sys-row')].map((r) => r.firstChild?.textContent ?? ''));
+  await K.tap('Enter');
+  const clear = await waitUntil(page, async () => { const e = await env(); return e.weather === 'trade' && e.flyable ? e : null; }, Math.max(5, left()) * 1000, 100);
+  await waitUntil(page, () => page.evaluate(() => !window.__CTX__.braziers?.resting && !window.__CTX__.systemsGame?.present?.busy), 10000, 150);
+  return { walk: { ok: walk.ok, s: walk.s, metres: walk.metres, plans: walk.plans?.length ?? 0 }, opened: !!opened, dialog, cleared: !!clear, at: clear,
+    quest: await page.evaluate(() => window.__CTX__.hour2?.glassLine?.stats?.weatherCleared ?? null) };
+};
 // (M3 wave 4, area G1) leg 5, "The Wrong Tide": tools/gates/wrong-tide/drive.mjs. 'hand-net' has no driver: the fishing hut is not built
 Object.assign(DRIVE, DRIVE5);
 // From leg 4's own save she stands 4 m from Ansel, and "The Wrong Tide" starts by itself after 2 s there (src/game/wrong-tide/
@@ -595,7 +686,12 @@ if (DRIVE['scar-flight']) {
       walkUp = { ok: w.ok, to: back, at: w.at, s: w.s, simS: sim0 != null && sim1 != null ? +(sim1 - sim0).toFixed(1) : null, metres: w.metres, plans: w.plans, stalls: w.stalls, allowanceS: WALK_UP_S };
     }
     const r = await flyB(page, K, b, maxS);
-    return { ...r, walkUp };
+    // (M3 wave 5) on the Scar-foot field or not, said plainly: the landing record's `field` is the T1 test field's flag only
+    // (src/hero/kiteFlight.js); `near` names the field she came down in (roads.js landedNear). At 23f4dba the review read
+    // field: false as "not on it" while near was 'scar-foot', 2.8 m from its centre (r 12)
+    const land = r.flight?.land;
+    const onField = land ? { near: land.near ?? null, fromCentreM: +Math.hypot(land.x - SCAR_FIELD.x, land.z - SCAR_FIELD.z).toFixed(1), r: SCAR_FIELD.r, on: land.near === SCAR_FIELD.near } : null;
+    return { ...r, walkUp, onField };
   };
 }
 
@@ -607,6 +703,10 @@ function installReached() {
     try {
       const C = window.__CTX__, t = C?.engine?.simTime;
       if (Number.isFinite(t)) for (const id of Object.keys(C.quests || {})) for (const s of C.quests[id]?.report?.().reached ?? []) if (R[`${id}:${s}`] == null) R[`${id}:${s}`] = t;
+      // (M3 wave 5) the world beats' own events: the weather is the trade and the kite may fly (weather-clears), first seen
+      const E = C?.environment;
+      if (Number.isFinite(t) && R['world:weather-clears'] == null && E?.weather === 'trade' && E.flyable?.() === true && R['world:weather-was-calima']) R['world:weather-clears'] = t;
+      if (E?.weather === 'calima') R['world:weather-was-calima'] = true;
     } catch { /* the read never stops the page */ }
     setTimeout(tick, 50);
   };
@@ -615,15 +715,57 @@ function installReached() {
 
 /** Presented-frame intervals while playing with the loading sheet closed; screenshots apart (first-hour.mjs's). */
 function installHitch() {
-  const H = (window.__hitch = { n: 0, max: 0, over33: 0, over50: 0, pause: 0, skip: false, last: 0, was: false, list: [] });
+  const H = (window.__hitch = { n: 0, max: 0, over33: 0, over50: 0, pause: 0, skip: false, last: 0, was: false, list: [], gl: {}, loaf: [], res: [], marks: [] });
+  // (M3 wave 5) what each long frame was doing, as A-region-hitch reads it (tools/perf/region-hitch-cause.mjs): the GL calls
+  // since the frame before (shader compiles and links, texture and buffer uploads: count and ms), the long-animation-frame
+  // scripts, the responses that landed and the game's own region and load events. At 23f4dba leg 4 had three frames over
+  // 50 ms 2.8-3.1 s after CONTINUE that nothing named
+  try {
+    const P = WebGL2RenderingContext.prototype;
+    for (const k of ['compileShader', 'linkProgram', 'getProgramParameter', 'getProgramInfoLog', 'texImage2D', 'texImage3D', 'texSubImage2D', 'texSubImage3D',
+      'texStorage2D', 'texStorage3D', 'compressedTexImage2D', 'compressedTexSubImage2D', 'compressedTexImage3D', 'compressedTexSubImage3D', 'bufferData', 'bufferSubData', 'generateMipmap']) {
+      const f = P[k]; if (typeof f !== 'function') continue;
+      const c = (H.gl[k] = { n: 0, ms: 0 });
+      P[k] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { c.n++; c.ms += performance.now() - t; } };
+    }
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) {
+      if (H.loaf.length > 400) H.loaf.shift();
+      H.loaf.push({ t: e.startTime, d: Math.round(e.duration), scripts: (e.scripts || []).filter((q) => q.duration >= 3).map((q) => ({ fn: q.sourceFunctionName, url: (q.sourceURL || '').replace(/^.*\//, '').replace(/\?.*$/, ''), d: Math.round(q.duration) })) });
+    } }).observe({ type: 'long-animation-frame', buffered: true });
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) { if (H.res.length > 600) H.res.shift(); H.res.push({ url: e.name.replace(/^.*\/\/[^/]+\//, ''), start: e.startTime, end: e.responseEnd, bytes: e.encodedBodySize }); } }).observe({ type: 'resource', buffered: true });
+  } catch (e) { H.obsError = String(e); }
+  let bound = false;
+  const bind = () => {
+    const ev = window.__CTX__?.events;
+    if (bound || !ev?.on) return;
+    bound = true;
+    for (const k of ['region-enter', 'region-leave', 'region-approach', 'region-depart', 'region-load-step', 'loading-hidden', 'brazier-rest-start', 'brazier-rest', 'weather-changed'])
+      ev.on(k, (e) => { if (H.marks.length < 300) H.marks.push({ t: Math.round(performance.now()), tag: k, region: e?.region ?? null, step: e?.step ?? null }); });
+  };
+  const snap = () => { const o = {}; for (const k in H.gl) o[k] = [H.gl[k].n, H.gl[k].ms]; return o; };
+  let prev = snap();
   const tick = (t) => {
+    bind();
     const C = window.__CTX__, L = document.getElementById('loading'), sheet = !!L && !L.classList.contains('hidden');
     const playing = C?.state === 'playing' && !sheet;
+    const cur = snap();
     if (H.last && playing && H.was) {
       const d = t - H.last;
-      if (H.pause || H.skip) { if (!H.pause) H.skip = false; } else { H.n++; if (d > H.max) H.max = d; if (d > 33.4) H.over33++; if (d > 50) { H.over50++; if (H.list.length < 24) { const p = C.player?.position; H.list.push({ ms: +d.toFixed(1), sim: +(C.engine?.simTime ?? 0).toFixed(2), x: +(p?.x ?? 0).toFixed(0), z: +(p?.z ?? 0).toFixed(0), travels: C.hour2?.walkLine?.stats?.walked ?? 0, flight: C.player?.flight ?? null }); } } }
+      if (H.pause || H.skip) { if (!H.pause) H.skip = false; } else {
+        H.n++; if (d > H.max) H.max = d; if (d > 33.4) H.over33++;
+        if (d > 50) {
+          H.over50++;
+          if (H.list.length < 24) {
+            const p = C.player?.position, gl = {};
+            for (const k in cur) { const dn = cur[k][0] - prev[k][0], dm = cur[k][1] - prev[k][1]; if (dn) gl[k] = [dn, Math.round(dm * 10) / 10]; }
+            H.list.push({ ms: +d.toFixed(1), t: Math.round(t), d: +d.toFixed(1), gl, sim: +(C.engine?.simTime ?? 0).toFixed(2), x: +(p?.x ?? 0).toFixed(0), z: +(p?.z ?? 0).toFixed(0), travels: C.hour2?.walkLine?.stats?.walked ?? 0, flight: C.player?.flight ?? null,
+              programs: C.renderer?.info?.programs?.length ?? C.engine?.renderer?.info?.programs?.length ?? null });
+          }
+        }
+      }
     }
-    H.was = playing; H.last = t; requestAnimationFrame(tick);
+    if (!H.playAt && playing) H.playAt = Math.round(t);
+    prev = cur; H.was = playing; H.last = t; requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }
@@ -717,8 +859,12 @@ async function runLeg(leg, startRec, startName) {
     log(`leg ${leg} start: WALK THE LINE to B1 ${JSON.stringify(L.travel)}`);
     L.rows.continued = { pass: Math.hypot(L.start.x - rec.position.x, L.start.z - rec.position.z) < 0.5 && Math.abs(L.start.hour - rec.hour) < 0.05,
       dxz: +Math.hypot(L.start.x - rec.position.x, L.start.z - rec.position.z).toFixed(3), hour: +L.start.hour.toFixed(3), recordHour: rec.hour };
-    let k = 0;
+    let k = 0, guard = null;
+    // (M3 wave 5) the dodge watcher stands while the Yards can strike (plugged to quench-4), and its log goes in the leg's report
+    const GUARDED = new Set(['plugged', 'quench-1', 'quench-2', 'quench-3', 'quench-4', 'yards-quiet']);
     for (const b of beatsOfLeg(leg)) {
+      if (guard && !GUARDED.has(b.id)) { L.dodge = await guard.stop(); guard = null; }
+      if (!guard && GUARDED.has(b.id) && !args.includes('--no-dodge')) guard = dodgeGuard(page);
       if ((Date.now() - tC) / 1000 > LEG_BUDGET_S) { L.beats.push({ leg, beat: b.id, ok: false, why: `not run: the leg's ${LEG_BUDGET_S} s cap` }); continue; }
       const needs = b.needs.map((id) => [id, NEEDS[id].probe]);
       let driven = null;
@@ -742,8 +888,10 @@ async function runLeg(leg, startRec, startName) {
         if (sim0 != null && sim1 != null) driven.simS = +(sim1 - sim0).toFixed(1);
         // the beat's own time: to its event, and (scar-flight, by ruling) from the kite's open
         await sleep(150);   // the reached clock's own step is 50 ms
-        const reachedAt = b.quest ? await page.evaluate((k) => window.__reached?.[k] ?? null, `${b.quest}:${b.id}`).catch(() => null) : null;
+        const reachedAt = await page.evaluate((k) => window.__reached?.[k] ?? null, `${b.quest ?? 'world'}:${b.id}`).catch(() => null);
         if (reachedAt != null && sim0 != null && reachedAt >= sim0) driven.tookS = +(reachedAt - sim0).toFixed(1);
+        // (M3 wave 5) reached with no clock of its own (a world beat with no event read): its sim seconds stand for it
+        else if (driven.simS != null) { driven.tookS = driven.simS; driven.tookFrom = 'sim seconds of the drive (no event clock)'; }
         if (b.id === SCAR_FLIGHT_BUDGET.beat) { const s = driven.flight?.land?.seconds; driven.fromOpenS = Number.isFinite(s) ? s : null; }
         driven.bar = b.id === SCAR_FLIGHT_BUDGET.beat ? { s: SCAR_FLIGHT_BUDGET.s, from: SCAR_FLIGHT_BUDGET.from, within: driven.fromOpenS != null && driven.fromOpenS <= SCAR_FLIGHT_BUDGET.s }
           : { s: b.budgetS, within: driven.tookS != null ? driven.tookS <= b.budgetS : null };
@@ -752,9 +900,13 @@ async function runLeg(leg, startRec, startName) {
       }
       const pr = await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, needs);
       // wave 1: no beat has a driver. A beat whose needs are all there and that is not reached fails "no driver" (rule 14)
-      const why = pr.ok ? null : pr.missing.length ? `not built: ${NEEDS[pr.missing[0]].what}`
+      // (M3 wave 5) a beat reached OVER its budget fails by that name (until wave 4 only reaching it was graded: weather-clears
+      // 66.0 s of 30, tube-rest 50.4 of 40 and rung-7-held 64.3 of 45 printed PASS at 23f4dba)
+      const over = pr.ok && driven?.bar?.within === false;
+      const why = over ? `over budget: ${b.id === SCAR_FLIGHT_BUDGET.beat ? `${driven.fromOpenS} s from the kite's open` : `${driven.tookS} s to its event`} against ${driven.bar.s} s`
+        : pr.ok ? null : pr.missing.length ? `not built: ${NEEDS[pr.missing[0]].what}`
         : driven ? `driven, not reached: ${JSON.stringify(driven).slice(0, 200)}` : `no driver: every need is there, the beat is not driven yet (rule 14)`;
-      const row = { leg, beat: b.id, ok: pr.ok, why, missing: pr.missing, hp: pr.hp, t: T(), hour: pr.hour, weather: pr.weather, at: pr.at, region: pr.region,
+      const row = { leg, beat: b.id, ok: pr.ok && !over, reached: pr.ok, overBudget: over, why, missing: pr.missing, hp: pr.hp, t: T(), hour: pr.hour, weather: pr.weather, at: pr.at, region: pr.region,
         budgetS: b.budgetS, danger: b.danger ?? null, numbers: { ...pr.numbers, quests: pr.quests, ...(driven ? { driven } : {}), ...(pr.ok && pr.missing.length ? { standIn: true } : {}) } };
       if (driven && !pr.ok && b.quest && b.leg === 5) row.stuck = b.quest;   // (legs 4 and 6 keep driving: their drivers recover)
       if (driven) row.numbers.yards = await page.evaluate(yardsNow).catch(() => null);
@@ -763,9 +915,15 @@ async function runLeg(leg, startRec, startName) {
       L.beats.push(row);
       log(`leg ${leg} ${b.id}: ${row.ok ? 'PASS' : 'FAIL'} hp ${row.hp} ${row.why ? `(${row.why.slice(0, 140)})` : ''}`);
     }
+    if (guard) { L.dodge = await guard.stop(); guard = null; }
     // what a player would see if the leg sat still for 20 s (the world, the weather's own clock): the hitch counter runs
     await sleep(20000);
-    L.hitch = await page.evaluate(() => { const H = window.__hitch; return { frames: H.n, maxMs: +H.max.toFixed(1), over33: H.over33, over50: H.over50, list: H.list }; });
+    L.hitch = await page.evaluate(() => { const H = window.__hitch; return { frames: H.n, maxMs: +H.max.toFixed(1), over33: H.over33, over50: H.over50, list: H.list, playAt: H.playAt ?? null, marks: H.marks.slice(0, 80), res: H.res, loaf: H.loaf }; });
+    // (M3 wave 5) each frame over 50 ms named (compile, upload, fetch/decode, nav or unattributed), with the responses and
+    // the scripts that fell in it; the raw lists are not kept
+    L.hitch.list = L.hitch.list.map((f) => ({ ...f, afterPlayMs: L.hitch.playAt != null ? f.t - L.hitch.playAt : null, ...causeOf(f, L.hitch.marks, L.hitch.res, L.hitch.loaf),
+      fetchedNear: L.hitch.res.filter((r) => r.end >= f.t - f.d - 400 && r.end <= f.t + 2).map((r) => r.url).slice(0, 12) }));
+    delete L.hitch.res; delete L.hitch.loaf;
     L.after20s = { ...(await page.evaluate(where)), hour: await page.evaluate(() => +window.__CTX__.environment.time.toFixed(3)), weather: await page.evaluate(() => window.__CTX__.environment.weather) };
     L.endRecordFull = await page.evaluate(() => { const S = window.__CTX__.progression.saves.store, n = S.continueSlot(); return n ? S.latest(n) : null; }).catch(() => null);
     L.endRecordAt = L.endRecordFull ? { kind: L.endRecordFull.kind, reason: L.endRecordFull.reason, hour: L.endRecordFull.hour, x: L.endRecordFull.position?.x, z: L.endRecordFull.position?.z } : null;
