@@ -141,6 +141,10 @@ export const MALPAIS_TERM = /* glsl */ `
         // (e664972: the bands read as red streams across the flow) dark, a red-brown tinge only
         vec3 cc = pow(a.rgb, vec3(2.2));
         cc = mix(vec3(dot(cc, vec3(0.2126, 0.7152, 0.0722))), cc, 0.55) * 0.75;
+        // (wave 5, F57-lit at b962bcd: the Yards' cinder fill read as loud red flecks over the whole apron) crushed and
+        // rolled: a third of the flecks' colour and half their contrast against the layer's own mean tone
+        cc = mix(cc, mix(vec3(dot(cc, vec3(0.2126, 0.7152, 0.0722))), cc, 0.35), yard);
+        cc = mix(cc, mix(vec3(0.032, 0.03, 0.029), cc, 0.5), yard);
         mc += cc * wCi; mp += vec3(t.x, 0.0, t.y) * wCi; mr += n.z * wCi; mo += n.a * wCi; ws += wCi;
       }
       if (wSc > 0.01) {
