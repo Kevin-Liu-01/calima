@@ -1588,3 +1588,144 @@ between legs.
 3. F57's right plume is only as bright as the cloud beside it (174 against 172).
 4. F58's islet is now dark, but its outline is still a smooth dome.
 5. Not measured: the GPU cost of the new steam, mist and islet shaders.
+
+## Milestone 3 wave 10 check: the held net and pot, Dust on screen (area D); medium tier and impostor shadows (area F) (Dec 4 2026)
+
+Measured at **c573e47**, the head of r5/m3, in a clean detached worktree (0 changed files) on port 5293. The worktree
+was removed afterwards. Every number here is at c573e47 unless another commit is named. Nothing was pushed, and no code
+was edited.
+
+Chrome took the machine-wide slot three times, about 5 minutes in all:
+
+- frames (F02, F03, F05 and the ten area D frames): 81 s, 0 console errors
+- the impostor slope, shadow cards and tiers (tools/perf/impostors.mjs --tiers): 2.8 min, 0 console errors
+- nine kept rows (tools/gates.mjs --kept-stack --only ...): about 1 min (58 s of rows)
+
+**Verdict: both lanes' claims held up. I tried to refute each claim and could not. Three new look points.**
+
+- Held up: the held net and the held Dust Pot draw in her left fist (7 frames). The Dust Pot's cloud and the Dust-Puff's
+  cloud show on screen. Medium renders at DPR 1.0 and is about 2 ms faster than high. Impostor shadow cards match the
+  all-mesh shadows at a cost of 0.0-0.1 ms. The impostor numbers match the lane's to the last digit, and F68 is
+  pixel-identical to the lane's F68 at 728fe1d.
+- New: the held net reads as a smooth tan sack, not as a net. The Dust Pot's cloud does not reach the Plumb's lamp it
+  blinds. The closed Windwall on her left forearm reaches into her shoulder when that arm is out (already there at
+  248d3fb). Medium's gain is partly from the size cull: at DPR 1.0 medium draws low's triangle count at F57.
+
+### Gates
+
+- **Tier 0 (Node, --no-boot): 8 of 8.**
+  - 602 tests pass, 0 fail, in 102 files. The one known to-do (an outfit built against an older body) is not a failure.
+  - Build green at c573e47 (4.75 MB of code). This also covers 952ffbe and c573e47, which the lane did not build. Name
+    lint: 0 hits. 0 broken imports.
+  - Textures: 140 MB of 175. First load: 56.39 MB of 60.
+  - The boot step was not run here. A1-boot-clean passed on the page (below).
+- **Kept rows the wave's files touch (on the page, --kept-stack): 9 of 9 PASS.**
+  - Area D (net.js, pots.js, dust.js): A1-boot-clean, A5-arrow-fired-event, A20b-no-system-errors, A44-socket-integrity,
+    A44b-socket-vertex-integrity (worst gap 0.081 m, bar 0.1), A70-hub-tabs, A78-cast-states.
+  - Area F, the tier table in engine.js: A20b (it switches tiers), A22-msaa (the shipped tier: high, SMAA only),
+    A81-canon-speed-bands (it walks every tier).
+  - gates.r5.brand.mjs, gates.r5.gates-perf.mjs and gates.r5.shell-ui.mjs still fail to load in a clean r5/m3 tree. They
+    read docs/ROUND5-PLAN.md and docs/ROUND5-BIBLE.md, which are not in the branch. None of the nine rows is in them.
+- **Node benches the area D files touch: all as at 248d3fb.**
+  - Net bench 8/8 cases, 0 failing clauses. Pot bench 7/7. tools/gates/combat/m3/rows.test.mjs with
+    src/combat/kit-m2.test.mjs: 18/18 (both NT4 rows pass). Sockets check: 10 PASS, 0 FAIL. Verbs bench: every case
+    PASS. Impostor tests 5/5.
+  - Handling bench: bow and lance 95 failing clauses in 23 of 26 cases, gaff in the loop 15 in 6 of 6. This is the same
+    as at 248d3fb (D3 open, not touched by this wave).
+- **Accepted frames: no change by eye.** F02, F03 and F05 were filmed.
+  - Each looks the same as at the wave 9 check (248d3fb), and closer to its reference than the 2026-11-14 refilm.
+  - A pixel comparison was not possible: the wave 9 check kept only 800 × 450 JPEG copies.
+  - F03's slope still has no strata bands, as at the wave 7 and wave 9 checks.
+
+### Area D: the held net, the held pot, Dust
+
+- **"Hands read": PASS on film.**
+  - The net bundle is in her left fist in F62, F62-front, F62-spin, F62-close and F62-relclose.
+  - The Dust Pot (orange) is in her left fist in F41-dust and F41-dustclose.
+  - Every subject check passed.
+- **Look note (new): the held bundle does not read as a net.** It is a smooth tan cone held by its neck, with no cord or
+  mesh visible even in the close frames. The net reads as a net only once it opens (F62-foul: a clear diamond mesh over
+  the Sickle).
+- **The owner's bars: PASS.**
+  - By eye: the left hand is at her hip (spin) or in front at belt height (release). No hand is above her shoulder, behind
+    her head or on her head plane.
+  - NT1 (Node), 8/8 cases: 0 steps behind the head, 0 steps on the head plane. The left hand's highest point is 0.21 m
+    below her shoulders (from the guard).
+- **NT3: PASS.** Release 0.283-0.292 m below the shoulder. Lands 0.016-0.098 m from the aim at 6-10 m. Opens 1.5 m in
+  radius.
+- **NT4: PASS in Node, and the cloud now shows.**
+  - F41-dustcloud: a thick tan haze covers the Plumb's legs and body.
+  - Look note (new): the cloud's dome (3.5 m across, drawn at 0.8 of its height) does not reach the Plumb's lamp. The lamp
+    stands in clear air above it, though the rules blind it.
+  - F63: a smaller tan haze hangs about the Spindle's legs and lower body. It is visible but faint.
+- **The Dust-Puff cloud is a look only: confirmed in the code.**
+  - Its field is `lookOnly`: it skips `_affect`.
+  - Unlike `_land`, `puffOn` adds no perception dust cloud, so it cuts no sightline.
+- **"The Brine mist's numbers are unchanged": confirmed in the code, not filmed.**
+  - The Brine path still takes the old defaults (k 0.35, fall 1.2, floor 0.45, opacity 0.30).
+  - The new alpha cap (0.8) is above the Brine mist's peak (0.6).
+- **NT5-NT7: unchanged.** 34.6 %, 87.5 %, 97.7 % (45.7 % against the pot). NT7 is still measured against the 120 s budget:
+  the baseline never succeeds.
+- **KT0: unchanged.** 0.009 m into a belt pot (2 vertices) at idle, and 0.018 m into the skirt panel (15 vertices) on one
+  jog step.
+- **Look note, not caused by this wave:** when the left arm is out (F62, F62-front, F41-dust, F41-dustclose), the upper
+  end of the closed Windwall on her left forearm reaches into her shoulder. It is in the wave 9 frames too.
+
+### Area F: EF9, the tiers
+
+- **Medium at DPR 1.0: PASS.**
+  - Medium reads pixel ratio 1.0 and a 1600 × 900 canvas.
+  - High reads 1.25 and 2000 × 1125. Low reads 1.0.
+- **Boot clean: PASS.** 0 system errors in all 6 boots (3 tiers × 2 rounds, interleaved high, medium, low, then low,
+  medium, high). 0 console errors.
+- **No slower than high: PASS for medium and low.** Render plus a 1-pixel readback, back to back. Medians of the rounds:
+
+  | tier | F57 median / p95 (ms) | F51 median / p95 (ms) |
+  |---|---|---|
+  | high | 8.5 / 9.15 | 10.6 / 11.3 |
+  | medium | 6.55 / 7.2 (−1.95) | 8.35 / 9.0 (−2.25) |
+  | low | 6.4 / 7.0 (−2.1) | 8.1 / 8.9 (−2.5) |
+
+  - New: medium draws 768,078 triangles at F57, the same as low. High draws 800,492, and medium drew 800,490 at
+    248d3fb. The size cull (sizeCullPx 9) counts screen pixels, so at DPR 1.0 more small objects drop out.
+  - Stills: medium against high, 6.6 % of pixels changed at F57. Low against medium: 1.0 %. By eye they are nearly the
+    same.
+
+### Area F: impostor shadow cards (the slope page, lane frame F68, not in the game)
+
+- **Cost: PASS.** Cards on against off, 6 pairs:
+  - F68 overview: +0.0 ms (2.7 against 2.7).
+  - mid-dolly: +0.0 ms (2.5 against 2.5).
+  - air: +0.1 ms (3.0 against 2.9).
+- **Shadows match all-mesh: PASS.** Measured on the ground and its shadows only:
+  - F68 overview: 2.3 % of the shadow missed, 0.8 % added, IoU 0.969. Without the cards: IoU 0.596.
+  - air: IoU 0.966. Without the cards: 0.487.
+  - mid-dolly: IoU 1.000. Without the cards: 0.999.
+- **By eye:** in F68 the tree shadows lie across the road past the switch, as in F68-mesh. F68-nocards has none there.
+  F68 is pixel-identical (0.0 % changed) to the lane's F68 at 728fe1d.
+- **Limits:**
+  - One sun direction was tested (the sun behind the lens).
+  - No file in src imports src/world/impostors, so the game does not use the impostors or their cards yet.
+- **Slope numbers unchanged from wave 9:**
+  - Frames: 2.7 / 2.2 / 2.5 / 2.9-3.0 ms.
+  - Atlas: 3,932,064 B.
+  - Pop: outline p95 within 3 px on 153 of 153 crossings (worst 2 px). This is a PASS by the ruling that grades the pop on
+    p95. By Hausdorff the worst is 8.5 px.
+
+### Open
+
+1. The held net bundle reads as a smooth sack. No cord or mesh is visible in hand, even in the close frames.
+2. The Dust Pot's cloud does not reach the lamp it blinds (F41-dustcloud). The Dust-Puff's cloud on the Spindle is faint
+   (F63).
+3. The closed Windwall on her left forearm reaches into her shoulder when the arm is out (net and pot throws; at 248d3fb
+   too).
+4. Medium's speed-up includes more size culling at DPR 1.0 (low's triangle count at F57). Whether medium should keep
+   those small objects is not graded by any row.
+5. Shadow cards were measured at one sun direction on the slope page only. The game does not use the impostors yet.
+6. KT0: the lumbar bundle still overlaps the skirt panel by 0.018 m on one jog step and a belt pot by 0.009 m.
+7. NT2's handling rows for the net (W1-W3, W9, swaps) are still not run. The handling bench still fails 95 + 15 clauses
+   (D3 open).
+8. NT7's baseline still never succeeds in the 120 s model.
+9. gates.r5.brand.mjs, gates.r5.gates-perf.mjs and gates.r5.shell-ui.mjs still do not load in a clean r5/m3 tree.
+10. A frame's subject check counts an object as present without reading its pixels. At wave 9 it passed a Dust cloud that
+    was not drawn. The cloud is drawn now, but the check is unchanged.
