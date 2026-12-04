@@ -233,9 +233,9 @@ export class PotView {
       mesh = new THREE.Mesh(new THREE.CircleGeometry(f.r, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: P.colour, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       mesh.position.set(f.x, f.y + 0.04, f.z);
     } else {
-      mesh = new THREE.Mesh(new THREE.SphereGeometry(f.r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), mistMaterial(P.colour, P.field === 'cloud' ? 0.42 : 0.30));
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(f.r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), mistMaterial(P.colour, P.field === 'cloud' ? 0.42 : 0.30, f.r));
       mesh.position.set(f.x, f.y - 0.1, f.z);
-      mesh.scale.set(1, P.field === 'cloud' ? 0.8 : 0.55, 1);
+      mesh.scale.set(1, P.field === 'cloud' ? 0.8 : 0.9, 1);
     }
     mesh.name = `pot-field-${f.id}`;
     mesh.renderOrder = 2;
@@ -250,7 +250,7 @@ export class PotView {
     // in over 0.25 s, out over the last 1 s; the pool flickers
     const k = Math.min(1, f.age / 0.25) * Math.min(1, f.left / 1.0);
     m.material.opacity = f.op0 * k * (f.def.field === 'pool' ? 0.85 + 0.15 * Math.sin(f.age * 23) : 1);
-    if (f.def.field !== 'pool') { const g = 1 + 0.12 * Math.min(1, f.age / 1.5); m.scale.x = m.scale.z = g; }
+    if (f.def.field !== 'pool') { const g = 1 + 0.12 * Math.min(1, f.age / 1.5); m.scale.x = m.scale.z = g; if (m.material.userData.uMistT) m.material.userData.uMistT.value = f.age; }
   }
 
   dropField(f) {
@@ -268,19 +268,33 @@ export class PotView {
 /**
  * (M3 wave 5, the Kiln Yards' review at 23f4dba: "a flat, pale-blue dome covers each wellhead in every quench shot; it
  * looks solid, not like mist") A mist or a dust cloud is thick where the eye looks through most of it and thin at its
- * edge: its opacity falls with the angle between the dome's surface and the eye (none at the rim's outline), is torn in
- * soft 0.5-1.5 m wisps, and thins to nothing over its top third and at its foot on the ground. Its colour and its fade in and out are unchanged
- * (`opacity` still drives it).
+ * edge, torn in soft wisps. Its colour and its fade in and out are unchanged (`opacity` still drives it).
+ *
+ * (M3 wave 7, the check at a1645fc: "in all four quench shots of leg 6 the mist lies as a pale blue ring on the ground
+ * round the wellhead") Wave 5 faded the dome's SHELL by the angle it was seen at: from the play camera, above and behind
+ * her, the shell's low band (seen face-on) was the thickest part and its top (seen edge-on) thin, so the mist drew a ring
+ * on the ground with a clear middle. Now each pixel takes the length of air the eye's ray crosses inside the dome, down
+ * to the ground: none at the outline, most through the middle, with no band anywhere. The mist is densest low and
+ * thins upward, its wisps drift up with the field's age, and the dome stands taller (0.9 of its radius, was 0.55) so it
+ * reads as a cloud round the head, not a skin on the ground.
  */
-function mistMaterial(colour, opacity) {
+function mistMaterial(colour, opacity, radius) {
   const m = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false });
+  const uT = { value: 0 }, uR = { value: radius };
+  m.userData.uMistT = uT;
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uMistT = uT;
+    sh.uniforms.uMistR = uR;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMistN; varying vec3 vMistV; varying vec3 vMistL;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvMistN = normalize(normalMatrix * normal); vMistV = -mvPosition.xyz; vMistL = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMistL; varying vec3 vMistC; varying vec3 vMistS;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+vMistL = position;
+vMistC = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+vMistS = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vMistN; varying vec3 vMistV; varying vec3 vMistL;
+uniform float uMistT; uniform float uMistR;
+varying vec3 vMistL; varying vec3 vMistC; varying vec3 vMistS;
 float mistH(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 45.16))) * 43758.5453); }
 float mistN(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -288,17 +302,24 @@ float mistN(vec3 p) {
              mix(mix(mistH(i + vec3(0, 0, 1)), mistH(i + vec3(1, 0, 1)), f.x), mix(mistH(i + vec3(0, 1, 1)), mistH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }`)
       .replace('#include <opaque_fragment>', `{
-  float facing = abs(dot(normalize(vMistN), normalize(vMistV)));
-  float wisp = 0.55 * mistN(vMistL * 1.1) + 0.45 * mistN(vMistL * 2.7 + 3.1);
-  float el = vMistL.y / max(length(vMistL), 1e-3);
-  float top = 1.0 - smoothstep(0.35, 1.0, el);
-  // its outer reach (the dome's foot on the ground) thins out too, so it has no drawn ring on the ground
-  float foot = smoothstep(0.0, 0.3, el);
-  diffuseColor.a *= smoothstep(0.05, 0.75, facing) * smoothstep(0.25, 0.75, wisp) * 1.6 * (0.35 + 0.65 * top) * foot;
+  // the eye's ray in the dome's own frame (a sphere of radius uMistR, cut by the ground at y = 0)
+  vec3 o = vMistC, D = vMistL - vMistC;
+  float A = max(dot(D, D), 1e-6), B = dot(o, D), C = dot(o, o) - uMistR * uMistR;
+  float sq = sqrt(max(B * B - A * C, 0.0));
+  float t0 = max((-B - sq) / A, 0.0), t1 = (-B + sq) / A;
+  if (D.y < 0.0) t1 = min(t1, -o.y / D.y);
+  if (o.y < 0.0 && D.y > 0.0) t0 = max(t0, -o.y / D.y);
+  float len = max(t1 - t0, 0.0) * length(D * vMistS);   // metres of mist on this ray
+  vec3 mid = o + D * (0.5 * (t0 + t1));
+  float hgt = clamp(mid.y / uMistR, 0.0, 1.0);
+  vec3 q = mid * (2.2 / uMistR) + vec3(0.0, -uMistT * 0.35, uMistT * 0.07);
+  float wisp = 0.55 * mistN(q) + 0.45 * mistN(q * 2.6 + 3.1);
+  float tau = len * 0.5 * exp(-1.6 * hgt) * (0.3 + 1.4 * smoothstep(0.25, 0.8, wisp));
+  diffuseColor.a *= 2.2 * (1.0 - exp(-tau));
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'cal-pot-mist';
+  m.customProgramCacheKey = () => 'cal-pot-mist-2';
   return m;
 }
 
