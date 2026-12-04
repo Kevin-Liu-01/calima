@@ -148,9 +148,49 @@ function grade(name, L, m) {
   return out;
 }
 
+/**
+ * KT0 (the brief's row 0 for the lumbar): the stowed bundle against what else hangs at her back. The bundle as a
+ * capsule (its axis 0.275 m, throat up, radius 0.062 at its widest) at the layer's NET_BELT off her pelvis; every vertex
+ * of every other mesh on her (skinned where it is skinned: the body, the outfit, the stow kit with the bow and the
+ * lance, Oro's kit with the gaff and the pots' hangers) measured to its axis. Reported per mesh: the nearest vertex's
+ * gap (m; < 0 is inside the bundle) and how many vertices are inside. At idle and on three steps of a jog.
+ */
+const { NET_BELT } = await import(path.join(ROOT, 'src/entities/anim/netLayer.js'));
+function lumbar(label) {
+  model.updateMatrixWorld(true);
+  _inv.copy(model.matrixWorld).invert();
+  const pel = new THREE.Vector3().fromArray(ch(b.pelvis.bone));
+  const c = pel.clone().add(NET_BELT), a = c.clone().add(new THREE.Vector3(0, 0.10, 0)), z = c.clone().add(new THREE.Vector3(0, -0.15, 0));
+  const ab = z.clone().sub(a), v = new THREE.Vector3(), w = new THREE.Vector3();
+  const per = {};
+  model.traverse((o) => {
+    if (!o.isMesh || /net/i.test(o.name) || !o.geometry?.attributes?.position) return;
+    const P = o.geometry.attributes.position, step = Math.max(1, Math.floor(P.count / 6000));
+    let min = 9, inside = 0;
+    for (let i = 0; i < P.count; i += step) {
+      if (o.isSkinnedMesh) o.getVertexPosition(i, v); else v.fromBufferAttribute(P, i);
+      o.localToWorld(v); v.applyMatrix4(_inv);
+      const t = Math.max(0, Math.min(1, w.copy(v).sub(a).dot(ab) / ab.lengthSq()));
+      const d = w.copy(a).addScaledVector(ab, t).distanceTo(v) - 0.062;
+      if (d < min) min = d;
+      if (d < 0) inside++;
+    }
+    const k = o.name || o.userData?.heroPart || 'mesh';
+    if (!per[k] || per[k].gapM > min) per[k] = { gapM: +min.toFixed(3), inside };
+  });
+  return { label, bundle: c.toArray().map((x) => +x.toFixed(3)), per };
+}
+
 const only = flag('--only') ? flag('--only').split(',') : Object.keys(CASES);
+if (!flag('--only') || only.includes('lumbar')) {
+  home();
+  const L = [lumbar('idle')];
+  for (let i = 0; i < 45; i++) { fwd(SPEEDS.jog); step(R); if (i === 20 || i === 32 || i === 44) L.push(lumbar('jog' + i)); }
+  halt();
+  console.log('KT0 lumbar ' + JSON.stringify(L));
+}
 const res = { commit: flag('--commit', '?'), cases: {} };
-for (const name of only) {
+for (const name of only.filter((n) => CASES[n])) {
   const c = CASES[name];
   home();
   if (c.speed) for (let i = 0; i < 40; i++) { fwd(c.speed); step(R); }

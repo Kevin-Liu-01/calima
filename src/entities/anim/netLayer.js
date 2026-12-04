@@ -16,8 +16,10 @@ import { ease } from './handling.js';
 import { NET_CAST, ensureNet } from '../../combat/net.js';
 
 const Y_UP = new THREE.Vector3(0, 1, 0);
-/** Off her pelvis (char, +x her left, +z forward). The bundle hangs under the pots at her left lumbar. */
-export const NET_BELT = new THREE.Vector3(0.115, -0.085, -0.150);
+/** Off her pelvis (char, +x her left, +z forward). The bundle hangs at her left rear hip, below and outside the pots
+ *  (net-bench.mjs KT0: at (0.115, -0.085, -0.150) it sat 0.05 m into the pots, her skirt and her body; here the worst
+ *  is 0.018 m into the skirt panel on one jog step and 0.009 m into a pot at idle). */
+export const NET_BELT = new THREE.Vector3(0.21, -0.12, -0.19);
 const TAKE_OFF = new THREE.Vector3(0.03, 0.06, -0.03);           // the palm over the bundle's throat, a little outside it
 /** The ready at her left hip, and the loop's centre beside it (its radius `LOOP_R`, in her sagittal plane). */
 const READY = new THREE.Vector3(0.235, -0.05, 0.12);
