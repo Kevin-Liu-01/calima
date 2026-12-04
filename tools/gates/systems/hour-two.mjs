@@ -602,7 +602,7 @@ const DRIVE = {
 };
 for (const n of [1, 2, 3, 4]) {
   DRIVE[`quench-${n}`] = async (page, K, b, maxS) => {
-    const t0 = Date.now(), casts = [], fills = [];
+    const t0 = Date.now(), casts = [], fills = [], routed = [];
     let moment = null, ahead = null;
     while ((Date.now() - t0) / 1000 < maxS && !(await reachedIn(page, `quench-${n}`))) {
       let st = await page.evaluate(yardsNow);
@@ -618,7 +618,16 @@ for (const n of [1, 2, 3, 4]) {
       }, 60000, 250);
       if (!id) return { casts, fills, why: 'no Kiln plugged in within 60 s' };
       const stand = southOf(id, tries >= 2 ? 4 : 6);
-      await SH.walkTo(page, K, stand, 1.0, { maxS: 40, sprint: false });
+      // (M3 wave 7) the straight walk first; if it leaves her more than 4 m off the stand (she is below the shelf's edge,
+      // or a wall is in the way), the route round the shelf's faces (walkLong). In leg 6 at f32c092 (run e-w7-b) a roll at
+      // the shelf's south edge left her 14 m below the stand facing the cinder face: three straight walks failed, the pot
+      // was thrown from 22 m and hit the face, and quench-4 was not reached in 109 s
+      const toStand = async (straightS) => {
+        await SH.walkTo(page, K, stand, 1.0, { maxS: straightS, sprint: false });
+        const at = (await page.evaluate(yardsNow)).p;
+        if (Math.hypot(at.x - stand.x, at.z - stand.z) > 4) { routed.push(+((Date.now() - t0) / 1000).toFixed(1)); await walkLong(page, K, stand, 1.0, 40); }
+      };
+      await toStand(25);
       if (n === 1 && !moment) moment = await goodMoment(page, 32000);
       await sleep(250);
       // (M3 wave 5) a roll (the dodge) or a stopped walk can leave her off the stand: back to it before the throw. In the
@@ -626,7 +635,7 @@ for (const n of [1, 2, 3, 4]) {
       for (let k = 0; k < 2; k++) {
         const at = (await page.evaluate(yardsNow)).p;
         if (Math.hypot(at.x - stand.x, at.z - stand.z) <= 2.0) break;
-        await SH.walkTo(page, K, stand, 1.0, { maxS: 20, sprint: false });
+        await toStand(15);
         await sleep(200);
       }
       const c = await castAt(page, K, id);
@@ -634,8 +643,8 @@ for (const n of [1, 2, 3, 4]) {
       casts.push({ well: id, from: s2.p, ...c, quenched: s2.quenched, miss: s2.stats?.brineMisses?.at(-1) ?? null });
       if (casts.length > 8) break;
     }
-    if (moment) return { casts, fills, ahead, moment };
-    return { casts, fills, ahead };
+    if (moment) return { casts, fills, ahead, routed, moment };
+    return { casts, fills, ahead, routed };
   };
 }
 
