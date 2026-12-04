@@ -471,8 +471,8 @@ async function driveResurvey(page) {
     log.push({ mark: m.id, aimErr: a.err, arc: r.arc, taken: r.taken, err: r.err, hp: (await page.evaluate(where)).hp });
     if (r.done) break;
   }
-  // hold the last mark until the arc is full (up to 10 s more)
   // hold the last mark until the arc is full (up to 15 s more: a step back onto the pad takes some of it)
+  const last = marks.at(-1);
   for (let k = 0; k < 60; k++) {
     const r = await page.evaluate(() => window.__CTX__.systemsGame.hour.resurvey.report());
     if (r.done) break;
