@@ -138,7 +138,7 @@ export const ITEMS = {
       + 'brittle enough to shatter.',
   },
   sparker: {
-    name: 'Pumice Dust', category: 'resource', glyph: 'ϟ', color: '#4fa3e3',
+    name: 'Pumice Dust', category: 'resource', glyph: 'ϟ', color: '#C98B4E',
     rarity: 'common', cap: 100, value: 4,
     desc: 'Pumice ground fine. Packed into a Dust-Puff head it clouds an Instrument\'s lamps.',
   },
@@ -153,6 +153,18 @@ export const ITEMS = {
     rarity: 'common', cap: 100, value: 3,
     desc: 'Braided Instrument cable. Strong past reason, and the only thing '
       + 'that holds a tripline under load.',
+  },
+  // (M3 area D) the Cast Net's makings and the Hand Net itself (bible §8.1, §16: cord x6, basalt sinkers x8)
+  'basalt-sinker': {
+    name: 'Basalt Sinker', category: 'resource', glyph: '●', color: '#3a3836',
+    rarity: 'common', cap: 40, value: 2,
+    desc: 'A knapped basalt weight with a hole bored through it. Eight of them close the rim of a net.',
+  },
+  'hand-net': {
+    name: 'Hand Net', category: 'tool', glyph: '⌗', color: '#A8916A',
+    rarity: 'uncommon', cap: 1, value: 12,
+    desc: 'A fisher\'s cast net from the hut on the Glass. Spun out at the hip, it opens three metres across and fouls '
+      + 'the legs of a Peg or a Sickle. Walk over it to take it back.',
   },
   blastpaste: {
     name: 'Calima Dust', category: 'resource', glyph: '✸', color: '#e8762c',
@@ -264,7 +276,7 @@ export const AMMO_INFO = {
   precision:    { name: 'Long Reed Arrow', glyph: '✜', color: '#9fe8ff', rarity: 'rare' },
   pryburst:    { name: 'Pry-Burst Arrow', glyph: '✷', color: '#6fd6e8', rarity: 'rare' },
   harvest:      { name: 'Gathering Arrow',   glyph: '❧', color: '#7fb069', rarity: 'uncommon' },
-  shock:        { name: 'Dust-Puff Arrow',     glyph: 'ϟ', color: '#57c8ff', rarity: 'uncommon' },
+  shock:        { name: 'Dust-Puff Arrow',     glyph: 'ϟ', color: '#C98B4E', rarity: 'uncommon' },
   freeze:       { name: 'Brine-Gourd Arrow',    glyph: '✻', color: '#bfe6ff', rarity: 'uncommon' },
   'blast-bomb': { name: 'Cinder Pot',      glyph: '✸', color: '#ff9a3c', rarity: 'rare' },
   disc:         { name: 'Explosive Disc',  glyph: '◎', color: '#ff5a30', rarity: 'veryRare' },

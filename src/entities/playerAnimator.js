@@ -17,6 +17,7 @@ import { CarryStow } from './anim/carryStow.js';
 import { GaffLayer } from './anim/gaffLayer.js';
 import { WindwallLayer } from './anim/windwallLayer.js';
 import { PotLayer } from './anim/potLayer.js';
+import { NetLayer } from './anim/netLayer.js';
 import { MeleeDriver } from './anim/meleeDriver.js';
 import { SecondaryMotion } from './anim/secondaryMotion.js';
 import { ConstraintAim } from './anim/constraintAim.js';
@@ -1524,6 +1525,8 @@ export class PlayerAnimator {
     if (this.ctx.combat?.windwall?.owned && !dead) { this._wwLayer(dt); pdy += this._wwS?.pdy || 0; pdz += this._wwS?.pdz || 0; }
     /* ============ OVERLAY 4f: the pot cast — a pendulum, the left hand (M2) ============ */
     if (this.ctx.combat?.pots?.owned && !dead) this._potLayer(dt);
+    /* ============ OVERLAY 4g: the net's spin cast, the left hand (M3 area D: anim/netLayer.js) ============ */
+    if (this.ctx.combat && !dead) this._netLayer(dt);
 
     /* ================ OVERLAY 5: hit react / death / weary ================ */
     pdy += this._reactLayer(dt, p, dodgeW, aimW, carryW);
@@ -1708,4 +1711,4 @@ export class PlayerAnimator {
 }
 
 /* M1.3a: the members moved into the modules above, back on the prototype (a name defined twice throws). */
-installMethods(PlayerAnimator, Reactions, LocomotionDriver, AimRig, CarryStow, MeleeDriver, SecondaryMotion, ConstraintAim, HangPose, SliceVerbs, GaffLayer, WindwallLayer, PotLayer);
+installMethods(PlayerAnimator, Reactions, LocomotionDriver, AimRig, CarryStow, MeleeDriver, SecondaryMotion, ConstraintAim, HangPose, SliceVerbs, GaffLayer, WindwallLayer, PotLayer, NetLayer);

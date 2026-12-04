@@ -1,0 +1,557 @@
+/**
+ * CALIMA · the Cast Net (Milestone 3 area D; bible §8.1 "Cast Net (spin cast)", §5.2 carry, §13 rule 5, §16; the M3
+ * brief §7 rows NT1-NT3, NT5).
+ *
+ *   Hand Net    from the fishing hut (hour two); opens to 3 m across; fouls a Peg or a Sickle for 5 s; fouls a Sonde's
+ *               fans so it sinks; it is NOT spent: it lies where it fell and she takes it back by walking over it.
+ *   Basalt Net  the made variant (cord x6, basalt sinkers x8): the same cast; heavier sinkers hold 6.5 s.
+ * Carry cap 1 (bible "Carry caps": net 1). The bundle hangs at her lumbar under the pots.
+ *
+ * THE SPIN CAST (Row 0 of the brief, under the owner's bars). Her left hand takes the gathered bundle from the belt at
+ * her back and brings it to her left hip (T, "ready"); it swings the bundle once round in a loop beside her hip, at
+ * hip height, the skirt and its sinkers flaring out on the turn (S); out of the loop's low point the arm swings
+ * forward and up (F) and the fingers open with the hand in front of her below her chest (R). Underarm: no hand above
+ * the shoulder, none behind the head plane, ever. The net leaves gathered and opens in the air to its full round.
+ *
+ * Rules only up to the live kit (no THREE in the rules): the Node rows (tools/gates/combat/m3/) and the game run this
+ * file. A cast net is a fishing net thrown over a thing; it is never laid on the ground ahead of anything.
+ */
+import { G, castVelocity } from './pots.js';
+
+/** The nets (bible §8.1). `openR` the open round's radius (m); `holdS` how long a fouled kind is held. */
+export const NETS = Object.freeze({
+  hand: Object.freeze({ id: 'hand', item: 'hand-net', word: 'HAND NET', openR: 1.5, holdS: 5.0, sinkers: 12, cord: '#A8916A', sinker: '#3A3836' }),
+  basalt: Object.freeze({ id: 'basalt', item: 'basalt-net', word: 'BASALT NET', openR: 1.5, holdS: 6.5, sinkers: 16, cord: '#9A8462', sinker: '#26272A' }),
+});
+export const NET_CAP = 1;
+
+/** The kinds a net fouls (bible §8.1: Pegs and Sickles on the ground; a Sonde's fans in the air). */
+export const FOULS = Object.freeze({ peg: 'legs', sickle: 'legs', sonde: 'fans' });
+
+/**
+ * The cast's phases (sim seconds):
+ *   T take     the left hand to the bundle at her lumbar, and the bundle to her left hip (the "ready": NT2 350-500 ms)
+ *   S spin     one turn of the bundle in a loop beside her hip (3/4 of a turn here; F finishes it)
+ *   F forward  out of the loop's low point, forward and up; the hip turns into it
+ *   R release  the hand in front of her, below her chest
+ *   O follow   the arm follows through low and comes back to her side
+ */
+export const NET_CAST = Object.freeze({
+  phases: Object.freeze([['T', 0.42], ['S', 0.34], ['F', 0.16], ['R', 0.0], ['O', 0.32]]),
+  readyAt: 0.42,
+  releaseAt: 0.92,
+  total: 1.24,
+  /** the arc's launch angle above level (deg): a flat lob, so the round is open well before it lands */
+  angleDeg: 30,
+  /** the aimed range (m) */
+  minRange: 3, maxRange: 12,
+  /** the round opens from gathered (`gatheredR`) to `openR` over this long in the air (s) */
+  openS: 0.40, gatheredR: 0.14,
+  /** how high above her hand a target in the air can be (a Sonde blown down; m) */
+  maxRise: 8,
+});
+
+/** The phase of the cast at `t` s: [name, k 0..1]. */
+export function netPhase(t, out = ['', 0]) {
+  let a = 0;
+  for (const [n, d] of NET_CAST.phases) {
+    if (t < a + d || d === 0 && t <= a) { out[0] = n; out[1] = d > 0 ? (t - a) / d : 1; return out; }
+    a += d;
+  }
+  out[0] = 'O'; out[1] = 1;
+  return out;
+}
+
+const ease = (k) => k * k * (3 - 2 * k);
+
+/** The net's radius `t` s after the release (gathered, then open by `openS`). */
+export function netRadius(t, net = NETS.hand) {
+  const k = Math.max(0, Math.min(1, t / NET_CAST.openS));
+  return NET_CAST.gatheredR + (net.openR - NET_CAST.gatheredR) * ease(k);
+}
+
+/** The launch velocity from `from` to land on `to` (pots.js's solve at the net's own angle). */
+export function netVelocity(from, to, out) {
+  const d = Math.hypot(to.x - from.x, to.z - from.z), dy = to.y - from.y;
+  // (a target above her hand, a Sonde: the angle rises until the arc passes over it)
+  const ang = dy > 0.5 ? Math.min(72, NET_CAST.angleDeg + Math.atan2(dy, Math.max(1, d)) * 180 / Math.PI * 1.2) : NET_CAST.angleDeg;
+  return castVelocity(from, to, out, ang);
+}
+
+/** The aimed point clamped to the cast's range from `from` (ground). */
+export function clampNetAim(from, to, groundY, out = { x: 0, y: 0, z: 0 }) {
+  const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz) || 1e-6;
+  const k = Math.max(NET_CAST.minRange, Math.min(NET_CAST.maxRange, d)) / d;
+  out.x = from.x + dx * k; out.z = from.z + dz * k; out.y = groundY(out.x, out.z);
+  return out;
+}
+
+/**
+ * Does a net that came down with its centre at `at` and radius `r` foul machine `m` (kind, position, bodyRadius)?
+ * A Peg or a Sickle is fouled when its body's centre is under the round (the rim may fall on its far side): the
+ * horizontal distance <= r + 0.35 of its body radius. Anything else (a Plumb, a Gauge, a large kind) shrugs it off.
+ */
+export function foulsOnLanding(m, at, r) {
+  if (!m || m.alive === false || m._disposed || FOULS[m.kind] !== 'legs') return false;
+  const p = m.position; if (!p) return false;
+  const d = Math.hypot(p.x - at.x, p.z - at.z);
+  return d <= r + 0.35 * (m.bodyRadius ?? 0.5);
+}
+
+/** Does the net in the air at (x, y, z) with radius `r` meet a Sonde's fans at (sx, sy, sz)? (within r, 0.8 m up or down) */
+export function meetsFans(x, y, z, r, sx, sy, sz) {
+  return Math.hypot(sx - x, sz - z) <= r + 0.6 && Math.abs(sy - y) <= 0.8;
+}
+
+/**
+ * One net's flight from `from` at velocity `v` (no drag: it is aimed to land on the point) over `groundY`, stepped at
+ * `dt` until it lands. Returns { x, y, z, t, r } at the landing, or null. `onStep(x, y, z, r, t)` may return true to
+ * stop it in the air (it met a Sonde).
+ */
+export function flyNet(from, v, groundY, net = NETS.hand, dt = 1 / 60, maxS = 4, onStep = null) {
+  let x = from.x, y = from.y, z = from.z, vy = v.y;
+  for (let t = 0; t < maxS; t += dt) {
+    const nx = x + v.x * dt, nz = z + v.z * dt, ny = y + vy * dt - 0.5 * G * dt * dt;
+    vy -= G * dt;
+    const g = groundY(nx, nz);
+    if (ny <= g) {
+      const g0 = groundY(x, z), a = (y - g0) / Math.max(1e-6, (y - g0) - (ny - g));
+      const tl = t + dt * a;
+      return { x: x + (nx - x) * a, y: g, z: z + (nz - z) * a, t: tl, r: netRadius(tl, net) };
+    }
+    x = nx; y = ny; z = nz;
+    if (onStep && onStep(x, y, z, netRadius(t + dt, net), t + dt)) return { x, y, z, t: t + dt, r: netRadius(t + dt, net), air: true };
+  }
+  return null;
+}
+
+/* =====================================================================================================================
+ * THE LIVE KIT. `ctx.combat.net` (ensureNet):
+ *   net.grant('hand')          the Hand Net from the fishing hut (or the made Basalt Net); cap 1
+ *   net.cast(aim)              F with the net selected (the pot wheel's last place): start the cast at the aimed point
+ *   net.release(handWorld)     the animator's net layer at the release step (the hand's world point)
+ *   net.step(dt)               sim time: the cast's clock, the net in the air, the holds, the take-back
+ *   net.pin()                  after the machines' update: a fouled kind stays where the net caught it
+ *   net.casting                { t, aim, released } while a cast runs (the layer reads it)
+ *   net.count, net.lying       carried (0 or 1); the net on the ground, waiting to be taken back
+ * ===================================================================================================================== */
+import * as THREE from 'three';
+import { SOCKETS } from '../hero/sockets.js';
+
+/** Taking it back: she walks within this of the net's centre (m). */
+export const RECOVER_M = 1.1;
+
+const _hp = new THREE.Vector3();
+
+export class NetKit {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.kind = 'hand';
+    this.count = 0;
+    this.owned = false;
+    this.casting = null;
+    this.flying = null;     // { x, y, z, vx, vy, vz, t, aim, from, r }
+    this.lying = null;      // { x, y, z, r, on: machine | null }
+    this.holds = [];        // { m, x, z, left, saved }
+    this.casts = 0; this.landed = []; this.fouled = [];
+    this.view = null;
+    this.onLand = null;
+  }
+
+  get def() { return NETS[this.kind] ?? NETS.hand; }
+
+  /** The Hand Net (or the made Basalt Net) into the pouch; returns how many went in (0 or 1). */
+  grant(kind = 'hand') {
+    if (NETS[kind]) this.kind = kind;
+    this.owned = true;
+    if (this.count >= NET_CAP) return 0;
+    this.count = NET_CAP;
+    return 1;
+  }
+
+  phase(out = ['', 0]) { if (!this.casting) { out[0] = ''; out[1] = 0; return out; } return netPhase(this.casting.t, out); }
+
+  /** F with the net selected: start a cast at the aimed point (world). */
+  cast(aim) {
+    if (this.casting || this.flying || !(this.count > 0)) return false;
+    if (this.ctx.combat?.pots?.casting) return false;
+    this.casting = { t: 0, released: false, aim: { x: aim.x, y: aim.y, z: aim.z } };
+    this.casts++;
+    return true;
+  }
+
+  cancel() { this.casting = null; this.view?.setHeld(null); }
+
+  /** The animator's release: the net leaves the hand at `hand` (world) for the aimed point. */
+  release(hand) {
+    const c = this.casting;
+    if (!c || c.released) return false;
+    c.released = true;
+    if (!(this.count > 0)) return false;
+    const v = netVelocity(hand, c.aim, { x: 0, y: 0, z: 0 });
+    if (!v) return false;
+    this.count--;
+    this.flying = { x: hand.x, y: hand.y, z: hand.z, vx: v.x, vy: v.y, vz: v.z, t: 0, aim: { ...c.aim }, from: { x: hand.x, y: hand.y, z: hand.z }, r: NET_CAST.gatheredR };
+    this.view?.setHeld(null);
+    // the wheel moves off the net it has just thrown
+    const belt = this.ctx.combat?.pots?.belt;
+    if (belt?.selected === 'net' && !(this.count > 0)) belt.cycle(1);
+    this.ctx.events?.emit?.('net-cast', { kind: this.kind, aim: { ...c.aim } });
+    return true;
+  }
+
+  step(dt) {
+    if (!(dt > 0)) return;
+    const ctx = this.ctx;
+    if (!this.view && this.owned && ctx.scene && typeof window !== 'undefined') this.view = new NetView(ctx, this);
+    const c = this.casting;
+    if (c) {
+      c.t += dt;
+      // (no animator released it: the net leaves from in front of her hip, so a cast is never lost)
+      if (!c.released && c.t >= NET_CAST.releaseAt + 2 / 60) {
+        const p = ctx.player?.position;
+        if (p) { const h = ctx.player.heading || 0; _hp.set(p.x + Math.sin(h) * 0.38, p.y + 0.95, p.z + Math.cos(h) * 0.38); this.release(_hp); }
+        else c.released = true;
+      }
+      if (c.t >= NET_CAST.total) this.casting = null;
+    }
+    const f = this.flying;
+    if (f) {
+      const gy = (x, z) => ctx.terrain?.getHeight?.(x, z) ?? 0;
+      const nx = f.x + f.vx * dt, nz = f.z + f.vz * dt, ny = f.y + f.vy * dt - 0.5 * G * dt * dt;
+      f.vy -= G * dt; f.t += dt; f.r = netRadius(f.t, this.def);
+      // a Sonde's fans in the round's path
+      const sonde = this._sondeMet(nx, ny, nz, f.r);
+      const g = gy(nx, nz);
+      if (sonde) { this.flying = null; this._foulFans(sonde, { x: nx, y: ny, z: nz }, f); }
+      else if (ny <= g || f.t > 4) { this.flying = null; this._land({ x: nx, y: g, z: nz }, f); }
+      else { f.x = nx; f.y = ny; f.z = nz; }
+    }
+    for (let i = this.holds.length - 1; i >= 0; i--) {
+      const H = this.holds[i];
+      H.left = Math.max(0, H.left - dt);
+      const m = H.m;
+      if (H.left <= 0 || !m || m.alive === false || m._disposed) this._free(i);
+    }
+    // the Hand Net picked up at the fishing hut (the satchel's 'hand-net'): it goes into the pouch
+    if (!this.owned && ctx.inventory?.count?.('hand-net') > 0) this.grant('hand');
+    // take it back: she walks over it (not while it holds something)
+    const L = this.lying, P = ctx.player?.position;
+    if (L && !L.on && P && Math.hypot(P.x - L.x, P.z - L.z) <= RECOVER_M && this.count < NET_CAP) {
+      this.lying = null; this.count = NET_CAP;
+      ctx.events?.emit?.('net-recovered', { kind: this.kind });
+    }
+    this.view?.step(dt);
+  }
+
+  /** After the machines' update: each fouled kind stays where the net caught it. */
+  pin() {
+    for (const H of this.holds) {
+      const m = H.m;
+      if (!m || m._disposed) continue;
+      if (m.position) { m.position.x = H.x; m.position.z = H.z; }
+      const B = m.brain;
+      if (B && typeof B.x === 'number' && FOULS[m.kind] === 'legs') { B.x = H.x; B.z = H.z; if (B.move) { B.move = null; B.phase = null; } }
+      if (m.sc && typeof m.sc._speed === 'number') m.sc._speed = 0;
+    }
+    if (this.lying?.on && this.lying.on.position) { this.lying.x = this.lying.on.position.x; this.lying.z = this.lying.on.position.z; }
+  }
+
+  _sondeMet(x, y, z, r) {
+    const list = this.ctx.machines?.list;
+    if (!list) return null;
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      if (!m || m.kind !== 'sonde' || m._disposed) continue;
+      const B = m.rules ?? m.brain;
+      if (!B || !B.flying || B.fouled) continue;
+      if (meetsFans(x, y, z, r, B.x, B.y, B.z)) return m;
+    }
+    return null;
+  }
+
+  _foulFans(m, at, f) {
+    const B = m.rules ?? m.brain;
+    const gy = this.ctx.terrain?.getHeight?.(B.x, B.z) ?? 0;
+    try { B.foulFans(gy); } catch { /* the kind's own rule */ }
+    const rec = { kind: 'sonde', fouled: 'fans', at: { x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2) }, flightS: +f.t.toFixed(3) };
+    this.fouled.push(rec);
+    // the net goes down with it: it lies under the Sonde once it is on the ground
+    this.lying = { x: B.x, y: gy, z: B.z, r: this.def.openR, on: null, sonde: m };
+    this.view?.lie(this.lying);
+    this.ctx.events?.emit?.('net-fouled', rec);
+  }
+
+  _land(at, f) {
+    const r = this.def.openR;
+    const miss = Math.hypot(at.x - f.aim.x, at.z - f.aim.z);
+    const caught = [];
+    const list = this.ctx.machines?.list ?? [];
+    for (let i = 0; i < list.length; i++) if (foulsOnLanding(list[i], at, r)) caught.push(list[i]);
+    const rec = { kind: this.kind, at: { x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2) }, aim: f.aim, missM: +miss.toFixed(3),
+      range: +Math.hypot(at.x - f.from.x, at.z - f.from.z).toFixed(2), flightS: +f.t.toFixed(3), r: +f.r.toFixed(3), caught: caught.map((m) => m.kind) };
+    this.landed.push(rec); if (this.landed.length > 16) this.landed.shift();
+    for (const m of caught) this._hold(m);
+    this.lying = { x: at.x, y: at.y, z: at.z, r, on: caught[0] ?? null, all: caught };
+    this.view?.lie(this.lying);
+    try { this.onLand?.(rec); } catch { /* none */ }
+    this.ctx.events?.emit?.('net-landed', rec);
+  }
+
+  /** Foul `m`: it stops where it stands, its attack broken off, for the net's hold. */
+  _hold(m) {
+    const saved = { walk: m.walkSpeed, run: m.runSpeed, range: m.attackRange, think: Object.prototype.hasOwnProperty.call(m, '_think') ? m._think : undefined };
+    if (typeof m.walkSpeed === 'number') m.walkSpeed = 0;
+    if (typeof m.runSpeed === 'number') m.runSpeed = 0;
+    if (typeof m.attackRange === 'number') m.attackRange = 0;
+    try { m._cancelAttack?.(); } catch { /* none */ }
+    // a kind whose own brain moves it (the Sickle's pack) stops thinking while it is held
+    if (typeof m._think === 'function') m._think = function () { if (this.sc && typeof this.sc._speed === 'number') this.sc._speed = 0; };
+    m.netHeldT = this.def.holdS;
+    this.holds.push({ m, x: m.position.x, z: m.position.z, left: this.def.holdS, saved });
+    try { m.onNet?.('fouled', this.def.holdS); } catch { /* the kind's own answer */ }
+    const rec = { kind: m.kind, fouled: 'legs', holdS: this.def.holdS };
+    this.fouled.push(rec);
+    this.ctx.events?.emit?.('net-fouled', rec);
+  }
+
+  /** The hold ends: the kind walks out of it, the net drops at its feet. */
+  _free(i) {
+    const H = this.holds[i], m = H.m, s = H.saved;
+    this.holds.splice(i, 1);
+    if (m && !m._disposed) {
+      if (s.walk != null) m.walkSpeed = s.walk;
+      if (s.run != null) m.runSpeed = s.run;
+      if (s.range != null) m.attackRange = s.range;
+      if (s.think === undefined) delete m._think; else m._think = s.think;
+      m.netHeldT = 0;
+      try { m.onNet?.('free', 0); } catch { /* none */ }
+    }
+    if (this.lying && (this.lying.on === m || this.lying.all?.includes(m))) {
+      if (this.lying.all) this.lying.all = this.lying.all.filter((q) => q !== m);
+      if (!this.lying.all?.length || this.lying.on === m) {
+        this.lying.on = this.lying.all?.[0] ?? null;
+        if (!this.lying.on) { this.lying.y = this.ctx.terrain?.getHeight?.(this.lying.x, this.lying.z) ?? this.lying.y; this.view?.lie(this.lying); }
+      }
+    }
+    this.ctx.events?.emit?.('net-free', { kind: m?.kind ?? null });
+  }
+
+  /** Is `m` held by the net now? */
+  holding(m) { return this.holds.some((H) => H.m === m); }
+
+  dispose() {
+    for (let i = this.holds.length - 1; i >= 0; i--) this._free(i);
+    this.view?.dispose(); this.view = null;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * THE NET'S LOOK (0 bytes shipped: made in code). A gathered bundle of cord with its sinkers in a ring at the foot (on
+ * her belt and in her hand); in the air and on the ground a round of knotted mesh (a diamond mesh in a small texture
+ * made here) with its ring of basalt sinkers, flat and open in the air, draped over what it caught, flat on the ground.
+ * ------------------------------------------------------------------------------------------------------------------- */
+const MESH_TEX = 64;
+function meshTexture() {
+  const N = MESH_TEX, d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    // a diamond mesh: two families of diagonal cords, 2 texels thick, a knot where they cross
+    const a = (x + y) % 16, b = (x - y + 64) % 16;
+    const cord = a < 2 || b < 2;
+    const i = (y * N + x) * 4;
+    d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = cord ? 255 : 0;
+  }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+/** The round of net as a unit disc (radius 1) whose rings can be lifted into a canopy or a drape (`shape`). */
+function roundGeometry() {
+  const g = new THREE.CircleGeometry(1, 40, 0, Math.PI * 2);
+  // more rings than CircleGeometry gives: a ring geometry stack, so the drape can bend
+  const rings = 8, segs = 40, pos = [], uv = [], idx = [];
+  pos.push(0, 0, 0); uv.push(0.5, 0.5);
+  for (let r = 1; r <= rings; r++) {
+    const rho = r / rings;
+    for (let s = 0; s < segs; s++) {
+      const a = (s / segs) * Math.PI * 2;
+      pos.push(Math.cos(a) * rho, 0, Math.sin(a) * rho);
+      uv.push(0.5 + 0.5 * Math.cos(a) * rho, 0.5 + 0.5 * Math.sin(a) * rho);
+    }
+  }
+  for (let s = 0; s < segs; s++) idx.push(0, 1 + ((s + 1) % segs), 1 + s);
+  for (let r = 1; r < rings; r++) {
+    const a0 = 1 + (r - 1) * segs, a1 = 1 + r * segs;
+    for (let s = 0; s < segs; s++) {
+      const s1 = (s + 1) % segs;
+      idx.push(a0 + s, a0 + s1, a1 + s, a0 + s1, a1 + s1, a1 + s);
+    }
+  }
+  g.dispose();
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setIndex(idx);
+  out.computeVertexNormals();
+  out.userData.rho = Float32Array.from({ length: pos.length / 3 }, (_, i) => Math.hypot(pos[i * 3], pos[i * 3 + 2]));
+  return out;
+}
+
+/** The gathered bundle (0.30 m, the throat at the top where the hand holds it, the sinkers' ring at the foot). */
+function bundleGeometry(def) {
+  const prof = [[0.0, -0.17], [0.030, -0.165], [0.058, -0.15], [0.062, -0.13], [0.050, -0.10], [0.040, -0.05], [0.028, 0.0], [0.016, 0.05], [0.010, 0.08], [0.014, 0.10], [0.0, 0.105]];
+  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 10);
+  const cord = new THREE.Color(def.cord), sink = new THREE.Color(def.sinker), dark = cord.clone().multiplyScalar(0.72);
+  const P = g.attributes.position, c = new Float32Array(P.count * 3);
+  for (let i = 0; i < P.count; i++) {
+    const y = P.getY(i), a = Math.atan2(P.getZ(i), P.getX(i));
+    // the sinkers' band at the foot; the gathered cord in loose folds above (a darker fold every few degrees)
+    const k = y < -0.125 ? sink : (Math.sin(a * 7 + y * 40) > 0.55 ? dark : cord);
+    c[i * 3] = k.r; c[i * 3 + 1] = k.g; c[i * 3 + 2] = k.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3(), _p3 = new THREE.Vector3(), _e = new THREE.Euler();
+
+export class NetView {
+  constructor(ctx, kit) {
+    this.ctx = ctx; this.kit = kit;
+    const def = kit.def;
+    this.tex = meshTexture();
+    this.bundleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    this.bundleGeo = bundleGeometry(def);
+    this.held = new THREE.Mesh(this.bundleGeo, this.bundleMat); this.held.name = 'held-net'; this.held.visible = false; this.held.castShadow = true;
+    this.belt = new THREE.Mesh(this.bundleGeo, this.bundleMat); this.belt.name = 'belt-net'; this.belt.visible = false; this.belt.castShadow = true;
+    this.roundGeo = roundGeometry();
+    const tex = this.tex.clone(); tex.needsUpdate = true; tex.repeat.set(7, 7);
+    this.roundTex = tex;
+    this.roundMat = new THREE.MeshStandardMaterial({ color: def.cord, map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95, metalness: 0 });
+    this.round = new THREE.Mesh(this.roundGeo, this.roundMat); this.round.name = 'cast-net'; this.round.visible = false; this.round.castShadow = true;
+    this.base = Float32Array.from(this.roundGeo.attributes.position.array);
+    const N = def.sinkers;
+    this.sinkers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.026, 6, 4), new THREE.MeshStandardMaterial({ color: def.sinker, roughness: 0.8 }), N);
+    this.sinkers.name = 'cast-net-sinkers'; this.sinkers.visible = false; this.sinkers.castShadow = true; this.sinkers.frustumCulled = false;
+    ctx.scene?.add(this.round); ctx.scene?.add(this.sinkers);
+    this.shape = { x: 0, y: 0, z: 0, r: 1, lift: 0, top: 0, yaw: 0, flare: 0 };
+    this.age = 0;
+  }
+
+  /** The bundle in her hand (`hand` a bone) or not. `spin` 0..1 lets the skirt flare out on the turn. */
+  setHeld(on, hand = null, spin = 0) {
+    const m = this.held;
+    if (!on || !hand) { m.visible = false; return; }
+    if (m.parent !== hand) hand.add(m);
+    hand.updateWorldMatrix(true, false);
+    const s = new THREE.Vector3().setFromMatrixScale(hand.matrixWorld).x || 1;
+    // the throat in the fist, the bundle hanging out of the little-finger side (the hand's -Y toward the fingers' root)
+    m.scale.set((1 + 0.9 * spin) / s, (1 - 0.25 * spin) / s, (1 + 0.9 * spin) / s);
+    // the bundle's throat (SOCKETS.heldNet.grip) at the palm, 0.075 m out along the hand's +Y; turned over (pi about
+    // X) so the bundle hangs out of the fist's little-finger side toward the ground when her arm hangs
+    const gy = SOCKETS.heldNet.grip?.p?.[1] ?? 0.075;
+    m.position.set(0, (0.075 + gy) / s, 0.02 / s);
+    m.rotation.set(Math.PI, 0, 0);
+    m.visible = true;
+  }
+
+  /** The bundle on her belt (`parent` her model; `p` the char-space point; `sc` the model's scale). */
+  setBelt(on, parent = null, p = null, sc = 1) {
+    const m = this.belt;
+    if (!on || !parent) { m.visible = false; return; }
+    if (m.parent !== parent) parent.add(m);
+    m.position.copy(p).multiplyScalar(1 / sc);
+    m.scale.setScalar(1 / sc);
+    m.rotation.set(0.12, 0, -0.1);
+    m.visible = true;
+  }
+
+  /** It lies (on the ground, or over what it caught). */
+  lie(L) { this.age = 0; this._lieRec = L; }
+
+  step(dt) {
+    this.age += dt;
+    const K = this.kit, f = K.flying, L = K.lying, S = this.shape;
+    if (f) {
+      // in the air: open and flat, the rim's sinkers a little below the middle (they lead), turning slowly
+      const sp = Math.hypot(f.vx, f.vz) || 1;
+      S.x = f.x; S.y = f.y; S.z = f.z; S.r = f.r; S.lift = 0.18 * f.r; S.top = 0; S.yaw += dt * 2.2;
+      S.tilt = Math.atan2(-f.vy, sp) * 0.35; S.heading = Math.atan2(f.vx, f.vz);
+      this._draw(true);
+    } else if (L) {
+      const m = L.on;
+      S.x = L.x; S.z = L.z; S.r = L.r; S.tilt = 0;
+      if (m && !m._disposed) {
+        // draped over it: the round's middle on its back, the rim on the ground round it
+        const h = m.height ?? m.constructor?.height ?? (m.kind === 'peg' ? 0.9 : 1.6);
+        S.y = L.y; S.top = Math.min(1.9, h * 0.9); S.lift = 0;
+      } else if (L.sonde && !L.sonde._disposed) {
+        const B = L.sonde.rules ?? L.sonde.brain;
+        S.x = B.x; S.z = B.z; S.y = B.y - 1.2; S.top = 0.9; S.lift = 0; L.x = B.x; L.z = B.z;
+        if (!B.flying) { L.sonde = null; L.y = this.ctx.terrain?.getHeight?.(L.x, L.z) ?? B.y; }
+      } else {
+        S.y = L.y; S.top = 0.06; S.lift = 0;
+      }
+      this._draw(false);
+    } else {
+      this.round.visible = false; this.sinkers.visible = false;
+    }
+  }
+
+  _draw(air) {
+    const S = this.shape, g = this.roundGeo, P = g.attributes.position, A = P.array, B = this.base, rho = g.userData.rho;
+    const T = this.ctx.terrain;
+    // vertices: radius S.r; in the air a shallow canopy (middle up by `lift`, rim down); draped: a dome of height `top`
+    // that falls to the ground at the rim (the ground read under each ring, so it lies on a slope)
+    for (let i = 0; i < P.count; i++) {
+      const x = B[i * 3] * S.r, z = B[i * 3 + 2] * S.r, q = rho[i];
+      let y;
+      if (air) y = S.lift * (1 - q * q) - 0.06 * S.r * q * q;
+      else {
+        const gy = T?.getHeight ? T.getHeight(S.x + x, S.z + z) - S.y : 0;
+        const dome = S.top * Math.max(0, 1 - q * q * 1.15);
+        y = Math.max(gy + 0.03, dome + gy * q) + 0.02 * Math.sin(i * 1.7);
+      }
+      A[i * 3] = x; A[i * 3 + 1] = y; A[i * 3 + 2] = z;
+    }
+    P.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const m = this.round;
+    m.position.set(S.x, S.y, S.z);
+    m.rotation.set(air ? S.tilt : 0, (air ? S.heading : 0) + S.yaw * (air ? 1 : 0), 0, 'YXZ');
+    m.visible = true;
+    // the sinkers on the rim
+    const N = this.sinkers.count;
+    m.updateMatrixWorld(true);
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * Math.PI * 2;
+      const lx = Math.cos(a) * S.r, lz = Math.sin(a) * S.r;
+      let ly;
+      if (air) ly = -0.06 * S.r - 0.03;
+      else ly = (T?.getHeight ? T.getHeight(S.x + lx, S.z + lz) - S.y : 0) + 0.03;
+      _p3.set(lx, ly, lz).applyMatrix4(m.matrixWorld);
+      _m4.compose(_p3, _q.identity(), _s3.set(1, 1, 1));
+      this.sinkers.setMatrixAt(k, _m4);
+    }
+    this.sinkers.instanceMatrix.needsUpdate = true;
+    this.sinkers.visible = true;
+  }
+
+  dispose() {
+    for (const o of [this.held, this.belt, this.round, this.sinkers]) o.removeFromParent();
+    this.bundleGeo.dispose(); this.roundGeo.dispose(); this.sinkers.geometry.dispose(); this.sinkers.material.dispose();
+    this.bundleMat.dispose(); this.roundMat.dispose(); this.tex.dispose(); this.roundTex.dispose();
+  }
+}
+
+/** The one net kit of this game, as ctx.combat.net; the pot wheel carries it as its last place. */
+export function ensureNet(ctx) {
+  const host = ctx.combat || ctx;
+  if (!host.net) host.net = new NetKit(ctx);
+  const pots = host.pots;
+  if (pots?.belt && !pots.belt.net) pots.belt.net = host.net;
+  return host.net;
+}

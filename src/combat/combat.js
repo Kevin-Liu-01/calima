@@ -21,6 +21,8 @@ const NO_TRAPS = Object.freeze({
 import { CombatFeedback } from './feedback.js';
 import { HitFeel } from './hitfeel.js';
 import { KitVerbs } from './kitverbs.js';
+import { isDustPuff, dustPuffHit, DUST_PUFF } from './dust.js';
+import { StatusBook } from './status.js';
 
 /**
  * Weapon system v2 (spec "Weapons contract"): 4-weapon roster with distinct
@@ -1817,6 +1819,13 @@ export class Combat {
       } catch { res = null; }
       // M1.6j: the slice's weak-point rules (kit.js weakRule: the Gauge's ballast tanks)
       try { const wr = weakRule(machine, this._weakAt(machine, hit.point)); if (wr) this.ctx.events.emit('weak-rule', { machine, ...wr }); } catch { /* rule only */ }
+      // (M3 area D) the Dust-Puff: Clouded on the one Instrument it struck (dust.js), and a puff of dust on it
+      if (isDustPuff(def.id)) {
+        try {
+          if (!this.status) this.status = new StatusBook();
+          if (dustPuffHit(this.status, machine)) { machine._dustPuff?.(hit.point.x, hit.point.y, hit.point.z, DUST_PUFF.puff); this.ctx.events.emit('dust-puff', { kind: machine.kind }); }
+        } catch { /* rule only */ }
+      }
       damage += Math.round(res?.damage ?? (def.impact ?? 0) * (def.drawScaled ? 0.25 + 0.75 * ds : 1));
       tearTotal += res?.tear ?? 0;
       weak = !!res?.weak;

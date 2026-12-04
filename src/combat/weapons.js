@@ -71,12 +71,14 @@ export const AMMO = {
     color: '#6fd6e8',
   },
   'shock': {
+    // (M3 area D) the Dust-Puff: Clouded on the one Instrument it strikes (src/combat/dust.js, through the statuses'
+    // book; combat.js _handleImpact). The Round-4 element build-up (a 3 s daze) is off; the old ammo id stays for saves
     id: 'shock', name: 'Dust-Puff Arrow', weapon: 'cane-recurve',
-    impact: 10, tear: 4, element: 'shock', elementAmount: 60,
+    impact: 10, tear: 4, element: 'none', elementAmount: 0,
     drawScaled: false, projectile: 'arrow', speed: 52,
     start: 12, cap: 40, batch: 6,
     recipe: [['ridge-wood', 2], ['wire', 1], ['sparker', 1]],   // BIBLE §16 (M1.6d)
-    color: '#57c8ff',
+    color: '#C98B4E',
   },
   'freeze': {
     id: 'freeze', name: 'Brine-Gourd Arrow', weapon: 'cane-recurve',

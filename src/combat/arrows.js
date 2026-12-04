@@ -35,8 +35,9 @@ const flameMat = new THREE.SpriteMaterial({
 });
 // per-element glow sprites (shared materials; sprites swap between them)
 const glowMats = {
+  // (M3 area D: this ammo is the Dust-Puff, dust.js; its glow is the dust's #C98B4E, faint: dust does not shine)
   shock: new THREE.SpriteMaterial({
-    map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, color: 0x7fd4ff,
+    map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xC98B4E, opacity: 0.35,
   }),
   freeze: new THREE.SpriteMaterial({
     map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xcfeaff,
@@ -71,8 +72,8 @@ const headMats = {
     emissive: 0x4fe0d8, emissiveIntensity: 1.9,
   }),
   shock: new THREE.MeshStandardMaterial({
-    color: 0x2a4a5c, metalness: 0.7, roughness: 0.35,
-    emissive: 0x37c9ff, emissiveIntensity: 1.8,
+    color: 0x8a6a48, metalness: 0.0, roughness: 0.95,
+    emissive: 0x3a2412, emissiveIntensity: 0.3,
   }),
   freeze: new THREE.MeshStandardMaterial({
     color: 0x9fc6dc, metalness: 0.6, roughness: 0.3,
@@ -97,7 +98,7 @@ const fletchMats = {
     color: 0x8fe8e0, roughness: 0.85, emissive: 0x2eb8b0, emissiveIntensity: 0.8,
   }),
   shock: new THREE.MeshStandardMaterial({
-    color: 0x8fd8ff, roughness: 0.85, emissive: 0x2ea8e8, emissiveIntensity: 0.8,
+    color: 0xC98B4E, roughness: 0.95, emissive: 0x3a2412, emissiveIntensity: 0.2,
   }),
   freeze: new THREE.MeshStandardMaterial({
     color: 0xe0f2ff, roughness: 0.85, emissive: 0x8ab8e0, emissiveIntensity: 0.7,
@@ -282,7 +283,7 @@ const TRAIL_COLORS = {
   fire: [1.0, 0.45, 0.12],
   precision: [0.55, 0.85, 1.0],
   pryburst: [0.4, 0.88, 0.85],
-  shock: [0.3, 0.75, 1.0],
+  shock: [0.79, 0.55, 0.31],
   freeze: [0.72, 0.88, 1.0],
   'blast-bomb': [1.0, 0.55, 0.18],
   disc: [1.0, 0.35, 0.14],

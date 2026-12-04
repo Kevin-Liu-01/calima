@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { GAFF_LIGHTS, HOOK_RIP } from './gaff.js';
 import { WINDWALL, plantShape } from './windwall.js';
 import { clampAim, POT_CAST } from './pots.js';
+import { clampNetAim } from './net.js';
 import { tearSeized, hookRipTear } from './status.js';
 import { setOccluder, clearOccluder } from '../instruments/lib/sight.js';
 
@@ -78,12 +79,18 @@ export class KitVerbs {
 
   hookRip() { if (this.gaffOut && this.gaff.inHand && !this.ww?.guarding) this.gaff.hookRip(); }
 
-  /** F: the selected pot at the ground the camera looks at. */
+  /** F: the selected pot at the ground the camera looks at; or the Cast Net, when the wheel is on it (M3 area D). */
   castPot() {
     const K = this.pots, p = this.ctx.player;
     if (!K?.owned || !p) return false;
     const aim = this.aimPoint();
     if (!aim) return false;
+    const N = this.combat?.net;
+    if (K.belt.selected === 'net' && N?.count > 0) {
+      const gy = (x, z) => this.ctx.terrain?.getHeight?.(x, z) ?? p.position.y;
+      this.lastAim = clampNetAim(p.position, aim, gy);
+      return N.cast(this.lastAim);
+    }
     this.lastAim = aim;
     return K.cast(aim);
   }
@@ -110,6 +117,8 @@ export class KitVerbs {
     if (ww && !ww.onEvent) ww.onEvent = (ev) => this._wwEvent(ev);
     // (lifted by walking away from it: WindwallState lifts it itself; its cover goes with it)
     if (this._shape && ww?.phase !== 'planted') this._unplant();
+    // (M3 area D) after the machines' update: a kind the Cast Net fouled stays where it was caught
+    this.combat?.net?.pin?.();
     if (!playing) { this._lmbWas = false; return; }
     const input = ctx.input;
     // RMB: the guard while the gaff is out

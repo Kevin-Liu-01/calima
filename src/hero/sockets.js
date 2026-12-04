@@ -67,7 +67,8 @@ export const SOCKETS = Object.freeze({
     rollTake: Object.freeze({ p: [-0.19, 0.049, -0.034], r: 0.06 }),
   }),
   /**
-   * M3 (brief §3.2, "Props in the hands"): THE HAND NET, the `heldNet` slot. Typed and EMPTY on purpose: committed at
+   * M3 (brief §3.2, "Props in the hands"): THE HAND NET, the `heldNet` slot. (Area D filled it in M3 wave 7: the net is
+   * cast by its own layer, anim/netLayer.js, as the pots are; it is not in handling.js's tables.) It was typed and EMPTY: committed at
    * M3 wave 2b by area C as the smallest change in hero-anim's file (the seam's owner was not in the wave), as wave 1's
    * seams were committed (empty but typed). Its sockets are hero-anim's and area D's to fill, in the mesh space of the
    * net's own GLB (tools/build/recipes/weapons/net-hand.mjs, not built), and the net enters `handling.js` only once D3
@@ -79,5 +80,13 @@ export const SOCKETS = Object.freeze({
    *   keeperAxis?: Readonly<number[]>,                               // the lumbar stow (BIBLE §5.2): the bundle leaves along it
    * }>}
    */
-  heldNet: Object.freeze({}),
+  heldNet: Object.freeze({
+    /** M3 area D: filled. Mesh space is the gathered bundle's (src/combat/net.js bundleGeometry: made in code, the
+     *  throat at the top along +Y, the sinkers' ring at the foot, 0.275 m long). The left fist closes on the throat */
+    grip: Object.freeze({ p: [0, 0.075, 0], axis: [0, 1, 0], r: 0.013 }),
+    /** the spin is taken on the same throat, the bundle hanging out of the fist and flaring on the turn (netLayer.js) */
+    spin: Object.freeze({ p: [0, 0.075, 0], axis: [0, 1, 0], r: 0.013 }),
+    /** the lumbar stow: the bundle hangs from the belt under the pots and leaves it lifted up its own axis */
+    keeperAxis: Object.freeze([0, 1, 0]),
+  }),
 });

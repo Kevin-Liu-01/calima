@@ -17,7 +17,8 @@ test('props in the hands: heldNet is a slot beside kiteBar, typed and empty (no 
   assert.ok(SOCKETS.kiteBar?.gripL && SOCKETS.kiteBar?.gripR, 'kiteBar (area B) is there');
   assert.ok('heldNet' in SOCKETS, 'heldNet slot');
   assert.ok(Object.isFrozen(SOCKETS.heldNet));
-  assert.deepEqual(Object.keys(SOCKETS.heldNet), [], 'empty: the net is not built');
+  // (M3 wave 7, area D: the net is built, so the slot is filled; until then this read "empty: the net is not built")
+  assert.deepEqual(Object.keys(SOCKETS.heldNet).sort(), ['grip', 'keeperAxis', 'spin'], 'filled by area D: grip, spin, keeperAxis');
   const src = readFileSync(path.join(REPO, 'src/hero/sockets.js'), 'utf8');
   assert.match(src, /@type \{Readonly<\{[\s\S]*grip\?[\s\S]*keeperAxis\?[\s\S]*\}>\}\s*\*\/\s*heldNet:/, 'heldNet carries its type');
 });

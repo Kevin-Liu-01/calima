@@ -13,15 +13,20 @@
  * the reticle is. Rules only, no THREE: the Node twin (src/combat/kit-m2.test.mjs) and the game run this file.
  */
 
+import { DUST_POT } from './dust.js';
+
 export const G = 9.81;
 
 /** The three pots: the element, its colour (bible §8.3; nothing violet), the field's radius and life. */
 export const POTS = Object.freeze({
   brine: Object.freeze({ id: 'brine', word: 'BRINE POT', element: 'brine', colour: '#BDE6E3', radius: 3.0, lifeS: 8, field: 'mist' }),
   cinder: Object.freeze({ id: 'cinder', word: 'CINDER POT', element: 'cinder', colour: '#FF7A1A', radius: 2.5, lifeS: 6, field: 'pool' }),
-  dust: Object.freeze({ id: 'dust', word: 'DUST POT', element: 'dust', colour: '#C98B4E', radius: 3.5, lifeS: 6, field: 'cloud' }),
+  // (M3 area D: the Dust Pot's numbers are dust.js's, NT4 3.5 m for 7 s; it was 6 s here)
+  dust: Object.freeze({ id: 'dust', word: 'DUST POT', element: 'dust', colour: DUST_POT.colour, radius: DUST_POT.radius, lifeS: DUST_POT.lifeS, field: 'cloud' }),
 });
 export const POT_ORDER = Object.freeze(['brine', 'cinder', 'dust']);
+/** The wheel with the Cast Net in it (M3 area D: pots and the net share one place, bible §12 "cast pot or net F"). */
+export const POT_NET_ORDER = Object.freeze([...POT_ORDER, 'net']);
 export const POT_CAP = 3;
 
 /**
@@ -108,6 +113,7 @@ export class PotBelt {
     this.count = { brine: 0, cinder: 0, dust: 0 };
     this.selected = 'brine';
     this.owned = false;
+    this.net = null;
   }
 
   get total() { return this.count.brine + this.count.cinder + this.count.dust; }
@@ -122,12 +128,14 @@ export class PotBelt {
     return k;
   }
 
-  /** The mouse wheel: the next type she carries (skips the empty ones; stays when none). */
+  /** The mouse wheel: the next type she carries (skips the empty ones; stays when none). M3 area D: the Cast Net, when
+   *  she carries one, is the wheel's last place ('net'; `this.net` is combat's NetKit, net.js ensureNet). */
   cycle(dir = 1) {
-    const i0 = POT_ORDER.indexOf(this.selected);
-    for (let s = 1; s <= POT_ORDER.length; s++) {
-      const id = POT_ORDER[(i0 + dir * s + POT_ORDER.length * 4) % POT_ORDER.length];
-      if (this.count[id] > 0) { this.selected = id; return id; }
+    const order = this.net?.count > 0 ? POT_NET_ORDER : POT_ORDER;
+    const i0 = order.indexOf(this.selected);
+    for (let s = 1; s <= order.length; s++) {
+      const id = order[(i0 + dir * s + order.length * 4) % order.length];
+      if (id === 'net' ? this.net?.count > 0 : this.count[id] > 0) { this.selected = id; return id; }
     }
     return this.selected;
   }
