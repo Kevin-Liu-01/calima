@@ -134,11 +134,17 @@ void main() {
   // in-scatter being darker than the dome's golden-hour sky: the floor is 1.5 of the air, 1.05 in the shaded heart, and a
   // third of the hue is kept)
   float lc = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(lc), c, 0.35);
+  // (M3 wave 7, the check at a1645fc: "against the peach dusk clouds it is lost") a dense column (the Yards' stacks,
+  // solid 1; the hornitos and vents are untouched) keeps almost none of the light's hue, so it is white beside a peach
+  // cloud, and it is lifted past the lit clouds (at a1645fc the plume and the cloud behind it were 191 and 190 luma):
+  // 2.1 of the reference on its sunward flank, 1.45 in its shaded heart, so the column has a lit side and a grey side
+  // and stands apart from the flat cloud behind it
+  float stackK = smoothstep(0.6, 1.0, solid);
+  c = mix(vec3(lc), c, mix(0.35, 0.08, stackK));
   // (after the film at f81809c: still grey smoke against F57's bright peach sky; the air on the ray is far darker than
   // the dome at dusk) the reference is the brighter of the air on its ray and the sky's own horizon key
   float refL = max(dot(vAir, vec3(0.2126, 0.7152, 0.0722)), dot(uAerialDome, vec3(0.2126, 0.7152, 0.0722)));
-  float floorL = refL * mix(1.25, 0.9, vLook.z * dens * (1.0 - n));
+  float floorL = refL * mix(mix(1.25, 0.9, vLook.z * dens * (1.0 - n)), mix(1.45, 2.1, smoothstep(0.15, 0.85, sunK)), stackK);
   c *= max(1.0, floorL / max(lc, 1e-4));
   gl_FragColor = vec4(mix(vAir, c, vTr), al);
   #include <tonemapping_fragment>
