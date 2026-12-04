@@ -1076,3 +1076,119 @@ machine-wide slot three times, for 13.4 minutes in all: frames 116 s, quest 242 
 5. F08 to F13 are 6 to 36 % from their provisional anchors because of earlier cloth and wrap changes. They need the
    owner's word or a re-anchor.
 6. The lane's quest run at 23f4dba had 3 frames over 50 ms; that run did not report them.
+
+## Milestone 3 wave 6 check: the Kiln Yards' look and hour two (Dec 4 2026)
+
+Taken at **a1645fc**, the head of r5/m3, in a clean detached worktree (0 changed files) on port 5298. Port 5288 was in
+use by the wave 7 check at the same time. The worktree was removed afterwards. Every number is at a1645fc. Nothing was
+pushed. Chrome took the machine-wide slot four times, about 39 minutes in all: frames 184 s, legs 4 and 6 915 s,
+A-region-hitch 815 s, kept rows about 7 min.
+
+Wave 5 commits checked:
+- area A: 8e69930, d814a89, 5622f6a, 22dd9b7, 3004241, 84e681a, b962bcd, 2c12c67, 75f28d0, f81809c, fc9623a
+- area E: bfa6306, e8844e9, f252541, 16bbfb2, 1614afc, 9787c69, b5cb5b7, a1645fc
+
+**Verdict: NOT CLEAN.** Tier 0, the five kept rows this wave touches and A-region-hitch both ways all pass. Leg 4's
+long frames after CONTINUE are gone. Three claims did not hold:
+- The Brine mist no longer reads as a solid dome. In every quench shot on the page it still lies as a pale blue ring on
+  the ground.
+- F58's islet still reads as a smooth, hazy half-disc. F56's now reads as a dark hill.
+- The runner says the Scar flight lands on the Scar-foot field. The game's own landing event says `field: false`.
+
+Still failing, as the lanes reported: F57's stack steam fades into the dusk clouds, and three beats run over budget.
+
+### Gates
+
+- **Tier 0 (Node): 8 of 8.**
+  - 589 tests pass, 0 fail. The known to-do (an outfit built against an older body) is not counted.
+  - Build 4.73 MB of code. Name lint: 0 hits. 0 broken imports.
+  - Textures: 140 MB of 175. First load: 56.37 MB of 60.
+  - Tier 0's own boot step was not run; A1-boot-clean ran in the page.
+- **Kept rows touched (save, boot, regions): 5 of 5.** A1-boot-clean, A20b-no-system-errors, A65-save-restore,
+  A90-memory-stability (30 cycles) and A90b-memory-attribution.
+- **A-region-hitch: PASS, both ways.**
+  - 8 crossings, each with its way out and its way back: 16 measured ways.
+  - 0 frames over 50 ms.
+  - 1 frame over 33 ms: 34.6 ms, a shader compile, on the Malpais-to-Holds jog's way out.
+  - The lane's run at b5cb5b7 had 2 frames over 33 ms (43.2 and 40.3).
+  - Malpais-to-Holds by kite starts with the Malpais built, because she starts inside it. Its way back releases the
+    Malpais and builds it again from cold.
+- **Console errors: 0** in the film, both legs and the region run.
+
+### Area E: hour two, by input from the fixtures
+
+- **Leg 4: 9 of 10. Leg 6: 9 of 11.** One play of each.
+- **Over budget, and the runner now FAILS each by name:**
+  - weather-clears 46.2 of 30
+  - tube-rest 50.4 of 40
+  - rung-7-held 64.2 of 45
+  - These match the lane's runs to within 0.2 s.
+- **In budget:**
+  - Leg 4: walk-the-line 49.4 / 65, ansel-kite 0.6 / 20, wreck 35.1 / 50, cane-cord 1.8 / 30, rebuild 36.4 / 50,
+    tether 17.4 / 60, launch 31.2 / 40, fly 8.8 / 40, kite-given 21.2 / 35.
+  - Leg 6: oro-yards 34.5 / 52, climb 66.5 / 75, plugged 22.9 / 50, quench-1 to quench-4 16.5, 27.7, 23.7 and
+    28.1 / 42.
+- **Leg 4 after CONTINUE: PASS.**
+  - The Malpais was ready 150 ms before the Loading sheet came down (build 926 ms; 13 programs compiled in 395 ms).
+  - 0 frames over 33 ms after play began.
+  - Whole leg: 31,086 frames, 1 over 33 ms (41.5, a shader compile at the Pans 184 s in), 0 over 50.
+- **Leg 6 frames:** 68,816 frames, 1 over 33 ms (34.6), 0 over 50.
+- **HT4 on the page: PASS.**
+  - She rolled off 6 Spindle thrusts. One dash thrust still landed, 84 to 72 hp.
+  - 72 hp at quench-4, against the floor of 25. Same as the lane's run at b5cb5b7.
+- **HT4 in Node (`yards-hp.test.mjs`) passes, but does not separate the two cases.** Lowest hp is 84 dodged and 60
+  stood still, both over 25. The row passes without the dodge. The page's number is the one that counts.
+- **scar-flight: PASS by the ruling, landing disputed.**
+  - 7 of 7 posts. Landed 98.3 s after the open (bar 110), at 1 m/s with 0 damage.
+  - She circles for 34.9 s before landing.
+  - The runner's own check puts her on the Scar-foot field: 1.5 m from its centre, radius 12 m.
+  - The game's landing event reports `field: false`.
+- **Arm bars in flight: PASS.** 0 bad frames of 11,927.
+- **Not run:** the chained run, or a second play of each leg. a1645fc's fix (back to her stand before each Brine throw)
+  answers the chained run's quench-2 (92.5 s at b5cb5b7). From the fixture, all four quenches are in budget.
+
+### Area A: the Malpais and the Yards
+
+- **Subject checks: 10 of 10.** F45, F53, F53-take, F55, F56, F57, F57-lit, F57-mist, F57-rubble and F58.
+- **F57's cost:** 811,876 triangles and 97 draw calls, the lane's numbers exactly.
+- **(a) Stack plumes white: FAIL, as the lane said.** The plume reads white where it crosses blue sky. Against the peach
+  dusk clouds it is lost.
+- **(b) A ruin: PASS by eye.** Notched tower rims, torn stacks, rubble, rust.
+- **(c) The dome: half.**
+  - F57-mist: soft and torn; the wellhead shows through.
+  - In all four quench shots of leg 6 the mist lies as a pale blue ring on the ground round the wellhead.
+- **(d) The swirl: PASS inside the Yards.** Plain grey cinder in F57-lit, F57-mist and the quench shots. The Malpais
+  slopes outside the Yards still show the wood-grain swirl, in leg 4's CONTINUE shot.
+- **(e) F53: PASS.** The whole kite is open in the frame, and both hands are on the bar at her chest.
+- **(f) The horizon "sun": half.**
+  - F56: the islet reads as a dark hill.
+  - F58: it is still a smooth peach half-disc, only a little darker than the haze.
+- **F55:** reads `WIND 045 · 4 m/s · LIFT −1.5`. The numbers are live, as ruled.
+
+### Accepted frames
+
+- All 16 were filmed and pass their subject checks.
+- This wave's look changes are confined to the Malpais. The terrain change has a Malpais weight of 0 elsewhere (code
+  read). The mist exists only when a pot is thrown.
+- **Share of pixels that differ from the anchor** (a pixel counts if any channel moved by more than 10 of 255):
+  - F14 1.9 %, F16 2.8 %, F18 3.2 %, F15 4.5 %, F24 5.4 %, F09 6.1 %, F19 6.6 %, F05 10.2 %
+  - F10 12.6 %, F08 13.7 %, F02 24.4 %, F11 30.7 %, F13 35.8 %, F03 40.9 %, F23-plumb 52.4 %, F20 85.0 %
+- **F08, F11, F13:** the same as at 1a19c6c.
+- **F02, F03, F23-plumb:** the same view as their anchors. The difference is grass, cloud and F03's tutorial card text.
+- **F20 no longer stands where its anchor does.** Its place (`rest`) is now in the town street; the Nov 15 anchor is in
+  the grass field. This is older than this wave: at the wave 4 check, F20 was within 5 % of its film at 7145635. It
+  needs a re-anchor.
+- **By eye**, every accepted frame except F20 keeps its anchor's content, so each stays closer to its reference than the
+  2026-11-14 refilm. F20 cannot be compared to its anchor.
+
+### Open
+
+1. F57's stack plumes are lost against the dusk clouds.
+2. The Brine mist's pale blue ring on the ground in the quench shots.
+3. F58's islet reads as a hazy half-disc.
+4. The budgets of weather-clears, tube-rest and rung-7-held need a ruling. The runner now fails them by name.
+5. The Scar-foot landing: the runner's field check and the game's landing event disagree. She still circles 35 s
+   before landing.
+6. HT4's Node row passes without the dodge.
+7. F20's anchor.
+8. Not measured here: the chained run, the slice, the steam's cost, IK10, IK11, F51, F52, F54.
