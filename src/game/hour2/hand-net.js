@@ -119,7 +119,7 @@ export class FishingHut {
     const V = this.ctx.camera?.position?.constructor;
     const p = s.netAt, pos = V ? new V(p.x, p.y, p.z) : { ...p };
     this.entry = I.register({
-      position: pos, radius: PROMPT_R, hold: 0.5, label: 'TAKE THE HAND NET', once: true,
+      position: pos, radius: PROMPT_R, hold: 0.5, label: 'TAKE THE HAND NET', sourceName: 'Fishing hut', once: true,
       loot: [{ id: 'hand-net', n: 1 }],
       onInteract: () => { this.ctx.events?.emit?.('item-taken', { item: 'hand-net', at: 'fishing-hut' }); this._sync(); },
     });
