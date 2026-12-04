@@ -19,7 +19,7 @@ import { YardsFight } from '../../instruments/kinds/kiln/fight.js';
 
 const START_HP = 84;            // leg 6's fixture (tools/gates/systems/hour-two-fixtures.mjs: health 84 of 115)
 const FLOOR = 25;               // HT4
-const DODGE = { m: 3.4, s: 0.42, react: 0.15 };   // src/entities/player.js DODGE_DIST, DODGE_T_IMPULSE; the watcher's 60 ms poll and a key's time
+const DODGE = { m: 3.4, s: 0.42, react: 0.15 };   // src/entities/player.js DODGE_DIST, DODGE_T_IMPULSE; the reader's 60 ms poll and a key's time
 const DT = 0.05;
 
 /** A small seeded random (a play is repeatable). */

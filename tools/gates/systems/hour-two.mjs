@@ -222,7 +222,7 @@ async function castAt(page, K, id) {
  * Spindle's staff thrust winds up 0.6 s then dashes 0.35 s along a heading LOCKED at its wind-up and strikes only within
  * 0.6 m of that line; the Davit's hook winds up before it swings; a Kiln shell warns 1.2 s before it lands within 2.2 m).
  * At 23f4dba she stood still through every wind-up and two thrusts a head took her 84 -> 60 -> 36 -> 12 hp by quench-4
- * (HT4's floor is 25). Here a watcher reads what a player sees (the wind-up's phase, where the blow is going) every
+ * (HT4's floor is 25). Here a reader in the runner looks at what a player sees (the wind-up's phase, where the blow is going) every
  * 60 ms and answers by INPUT only: the roll key (ControlLeft) with the move keys that point off the thrust's line (to the
  * side she already stands on), away from the Davit, or out of a shell's ring. Nothing in the fight is changed or slowed:
  * the same blows at the same damage, read and stepped aside from.
@@ -860,7 +860,7 @@ async function runLeg(leg, startRec, startName) {
     L.rows.continued = { pass: Math.hypot(L.start.x - rec.position.x, L.start.z - rec.position.z) < 0.5 && Math.abs(L.start.hour - rec.hour) < 0.05,
       dxz: +Math.hypot(L.start.x - rec.position.x, L.start.z - rec.position.z).toFixed(3), hour: +L.start.hour.toFixed(3), recordHour: rec.hour };
     let k = 0, guard = null;
-    // (M3 wave 5) the dodge watcher stands while the Yards can strike (plugged to quench-4), and its log goes in the leg's report
+    // (M3 wave 5) the dodge reader runs while the Yards can strike (plugged to quench-4), and its log goes in the leg's report
     const GUARDED = new Set(['plugged', 'quench-1', 'quench-2', 'quench-3', 'quench-4', 'yards-quiet']);
     for (const b of beatsOfLeg(leg)) {
       if (guard && !GUARDED.has(b.id)) { L.dodge = await guard.stop(); guard = null; }
