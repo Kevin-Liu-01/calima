@@ -51,8 +51,13 @@ export const SCUTES = [
  * place comes from a search round both thighs, the hips and the back over every clip of rung3-row.mjs (hands, forearms and
  * the stowed kit): at the hip and beside mid-thigh her left hand passes through any bag in a run, a crouch or a roll, and
  * behind the thigh (the cut before this one) only a 9 x 11 cm bag fits, which no lens saw past the back panel.
+ * (M3 wave 6) A survey satchel's size: 14 x 21 x 6 cm (it was 12 x 15 x 4.4). It grows back and down only: its front edge
+ * and its top stay where they were, because a rolling forearm passes 1 cm in front of it and a climbing one over the pad
+ * behind the knee. At 1a19c6c the page read rung 3 against rung 1 at 0.041 and 0.049 in the three-quarter view (front
+ * left, the bag's side) in two films, bar 0.045; the bag was the only piece of rung 3 that lens saw clear of her legs.
+ * `pad`: the rest between her knee and the bag, from the knee's axis (it moved out 12 mm with the bag).
  */
-export const SATCHEL = { c: [0.26, 0.469, -0.097], hw: 0.059, hh: 0.073, d: 0.044, out: [0.945, 0.06, -0.32] };
+export const SATCHEL = { c: [0.272, 0.437, -0.113], hw: 0.072, hh: 0.105, d: 0.06, out: [0.945, 0.06, -0.32], pad: 0.128 };
 /** The tabard: half width at the belt and the hem, top, the pale panel's line, hem, its stand-off from the panels under it;
  *  `ride` its share of the thigh at the top, `full` where it is all the thigh's. */
 export const TABARD = { halfTop: 0.078, halfHem: 0.15, yTop: 1.04, yPale: 0.76, yHem: 0.585, off: 0.015, rows: 18, cols: 6, ride: 0.6, full: 0.78, most: 0.9 };
@@ -285,7 +290,7 @@ function satchelInto(bag, flap, metal, strap, surf, legF, allF, J, trim) {
   // the pad it rests on, between the side of her knee and the bag's back (a tongue from the leg straps met her hand in a climb)
   {
     const th = 114 * Math.PI / 180, o = [Math.sin(th), 0, Math.cos(th)], x = [o[2], 0, -o[0]];
-    boxInto(strap, [0.111 + o[0] * 0.116, 0.46, -0.05 + o[2] * 0.116], [0.027, 0.028, 0.028], [x, [0, 1, 0], o], leather, jP);
+    boxInto(strap, [0.111 + o[0] * S.pad, 0.46, -0.05 + o[2] * S.pad], [0.027, 0.028, 0.028], [x, [0, 1, 0], o], leather, jP);
   }
   recomputeNormals(strap);
   faceOut(strap, allF);
