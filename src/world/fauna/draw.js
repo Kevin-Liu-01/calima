@@ -37,6 +37,12 @@ varying vec3 vFaunaRest; uniform float uDetail;
 float fnH( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }
 float fnN( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
   return mix( mix( mix( fnH( i ), fnH( i + vec3( 1, 0, 0 ) ), f.x ), mix( fnH( i + vec3( 0, 1, 0 ) ), fnH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( fnH( i + vec3( 0, 0, 1 ) ), fnH( i + vec3( 1, 0, 1 ) ), f.x ), mix( fnH( i + vec3( 0, 1, 1 ) ), fnH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+// scales as cells round randomly placed seeds (the nearest and second-nearest seed): no two the same size or shape, no lattice
+vec3 fnCell( vec3 p ) { vec3 i = floor( p ); float d1 = 9.0, d2 = 9.0, id = 0.0;
+  for ( int z = -1; z <= 1; z++ ) for ( int y = -1; y <= 1; y++ ) for ( int x = -1; x <= 1; x++ ) {
+    vec3 c = i + vec3( x, y, z ), o = vec3( fnH( c ), fnH( c + 17.3 ), fnH( c + 41.9 ) ); float d = length( c + o - p );
+    if ( d < d1 ) { d2 = d1; d1 = d; id = fnH( c + 7.1 ); } else if ( d < d2 ) d2 = d; }
+  return vec3( d1, d2, id ); }
 `;
 // the coat: fur lies back along the body, scales are rows, a barb runs off a feather's shaft; gone before it is a pixel
 const FRAG_COLOR = /* glsl */ `
@@ -44,9 +50,13 @@ float fnPx = length( fwidth( vFaunaRest ) );
 {
   float d = 1.0;
   if ( uDetail < 0.5 ) { float n = fnN( vFaunaRest * vec3( 620.0, 520.0, 130.0 ) ) * 0.65 + fnN( vFaunaRest * vec3( 190.0, 160.0, 46.0 ) ) * 0.35; d = mix( 1.0, 0.66 + 0.68 * n, 1.0 - smoothstep( 0.002, 0.009, fnPx ) ); }
-  else if ( uDetail < 1.5 ) { vec3 q = vFaunaRest * vec3( 230.0, 230.0, 270.0 ); q.x += 0.5 * floor( mod( q.z, 2.0 ) ); vec3 c = fract( q ) - 0.5; float e = smoothstep( 0.5, 0.25, length( c ) ) * ( 0.55 + 0.45 * fnH( floor( q ) ) );
-    // each scale a little different and the seams soft: an even lattice of light dots read as a mesh over the lizard (F64 at be3362b)
-    d = mix( 1.0, 0.86 + 0.2 * e, 1.0 - smoothstep( 0.001, 0.0035, fnPx ) ); }
+  else if ( uDetail < 1.5 ) {
+    // uneven scales: cells round random seeds, the space bent by a slow noise so their size drifts over the body, each its own
+    // tone, the seams dark and thin; no bright centre (a lattice of light dots read as a mesh at be3362b, and at half strength at f7071e3)
+    vec3 r = vFaunaRest * vec3( 200.0, 200.0, 170.0 );
+    r += ( vec3( fnN( vFaunaRest * 31.0 ), fnN( vFaunaRest * 31.0 + 5.2 ), fnN( vFaunaRest * 31.0 + 9.7 ) ) - 0.5 ) * 2.4;
+    vec3 w = fnCell( r ); float seam = smoothstep( 0.05, 0.2, w.y - w.x ), tone = 0.86 + 0.16 * w.z + 0.06 * ( fnN( vFaunaRest * 60.0 ) - 0.5 );
+    d = mix( 1.0, tone * mix( 0.84, 1.0, seam ), 1.0 - smoothstep( 0.001, 0.0035, fnPx ) ); }
   else if ( uDetail < 2.5 ) { float n = fnN( vec3( vFaunaRest.x * 70.0, vFaunaRest.y * 70.0, vFaunaRest.z * 420.0 + vFaunaRest.x * 240.0 ) ); d = mix( 1.0, 0.9 + 0.2 * n, 1.0 - smoothstep( 0.002, 0.008, fnPx ) ); }
   else { float n = fnN( vFaunaRest * 520.0 ), q = fnN( vFaunaRest * 170.0 + 3.0 ); d = mix( 0.9, ( 0.5 + 0.62 * smoothstep( 0.2, 0.75, q ) ) * ( 0.8 + 0.4 * n ), 1.0 - smoothstep( 0.0015, 0.006, fnPx ) ); }
   diffuseColor.rgb *= d;
