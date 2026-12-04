@@ -116,10 +116,16 @@ const PRE = `
   const diag = (V) => {
     const m = V?.held, hb = C.player.animator?.b?.handL?.bone;
     if (!m) return { view: !!V };
-    const W = m.position.constructor, w = new W(), hw = new W();
+    const W = m.position.constructor, w = new W(), hw = new W(), stale = new W().setFromMatrixPosition(m.matrixWorld);
+    const belt = m.parent?.getObjectByName?.('belt-pot-0') || m.parent?.getObjectByName?.('belt-net');
+    const cam = C.camera || C.engine?.camera;
+    const extra = { staleW: stale.toArray().map((x) => +x.toFixed(2)), frustumCulled: m.frustumCulled, layers: m.layers.mask, camLayers: cam?.layers?.mask ?? null,
+      parentAuto: m.parent?.matrixWorldAutoUpdate, parentMatAuto: m.parent?.matrixAutoUpdate, autoMe: m.matrixWorldAutoUpdate,
+      beltLayers: belt?.layers?.mask ?? null, beltVisible: belt?.visible ?? null, beltName: belt?.name ?? null, geoCount: m.geometry?.attributes?.position?.count ?? null, drawRange: m.geometry?.drawRange?.count ?? null,
+      onBR: typeof m.onBeforeRender === 'function' && m.onBeforeRender.toString().length > 20, matVisible: m.material?.visible, opacity: m.material?.opacity, side: m.material?.side };
     m.updateWorldMatrix(true, false); m.getWorldPosition(w); hb?.getWorldPosition(hw);
     let o = m, vis = true, chain = []; while (o) { chain.push(o.name || o.type); if (!o.visible) vis = false; o = o.parent; }
-    return { visible: m.visible, allVisible: vis, chain: chain.slice(0, 4).join('<'), heldW: w.toArray().map((x) => +x.toFixed(2)), handW: hw.toArray().map((x) => +x.toFixed(2)), scale: m.scale.toArray().map((x) => +x.toFixed(3)), mat: m.material?.type, fade: m.material?.userData?.fadeU?.value ?? null };
+    return { visible: m.visible, allVisible: vis, chain: chain.slice(0, 4).join('<'), heldW: w.toArray().map((x) => +x.toFixed(2)), handW: hw.toArray().map((x) => +x.toFixed(2)), scale: m.scale.toArray().map((x) => +x.toFixed(3)), mat: m.material?.type, fade: m.material?.userData?.fadeU?.value ?? null, ...extra };
   };
   const sel = (id) => { const b = C.combat.pots?.belt; if (b) b.selected = id; };
 `;
