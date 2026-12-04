@@ -301,13 +301,18 @@ function dodgeGuard(page) {
     // (M3 exit fix) near the bench's south edge a roll never points off it (benchSafeDir, offBenchKeys)
     const g = benchSafeDir(s.p, dx0, dz0), dx = g.dx, dz = g.dz, off = nearSouthEdge(s.p.x, s.p.z) ? offBenchKeys(s.cam) : new Set();
     const ks = keysFor(s, dx, dz).filter((k) => k !== 'KeyW' && !off.has(k));   // W may be the walk's own: a held key is not pressed again
-    if (g.guarded || off.size) why += ' (kept on the bench)';
+    const raw = keysFor(s, dx0, dz0).filter((k) => k !== 'KeyW');
+    if (g.guarded || raw.some((k) => !ks.includes(k))) why += ' (kept on the bench)';
+    // the pressed keys' world direction, and how much of it points off the bench (negative: toward the south edge)
+    const kd = { KeyW: [-Math.sin(s.cam), -Math.cos(s.cam)], KeyS: [Math.sin(s.cam), Math.cos(s.cam)], KeyD: [Math.cos(s.cam), -Math.sin(s.cam)], KeyA: [-Math.cos(s.cam), Math.sin(s.cam)] };
+    const sx = ks.reduce((a, k) => a + kd[k][0], 0), sz = ks.reduce((a, k) => a + kd[k][1], 0), sl = Math.hypot(sx, sz) || 1;
+    const benchV = nearSouthEdge(s.p.x, s.p.z) ? +((sx * V_ENG.x + sz * V_ENG.z) / sl).toFixed(2) : null;
     for (const k of ks) await page.keyboard.down(k);
     await sleep(30);
     await page.keyboard.down('ControlLeft'); await sleep(70); await page.keyboard.up('ControlLeft');
     await sleep(160);
     for (const k of ks) await page.keyboard.up(k);
-    out.rolls.push({ why, keys: ks, at: { x: +s.p.x.toFixed(1), z: +s.p.z.toFixed(1) }, t: +s.t.toFixed(1) });
+    out.rolls.push({ why, keys: ks, ...(raw.join() !== ks.join() ? { asked: raw } : {}), benchV, at: { x: +s.p.x.toFixed(1), z: +s.p.z.toFixed(1) }, t: +s.t.toFixed(1) });
   };
   const loop = (async () => {
     while (on && !page.isClosed()) {
