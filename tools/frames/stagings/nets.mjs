@@ -44,7 +44,7 @@ export const frames = [
     note: 'M3 area D: held at the release.',
   },
   {
-    id: 'F62-foul', subjects: [{ name: 'the Sickle under the net', kind: 'machines', machine: 'sickle', min: 1, minPx: 80 }, { name: 'the cast net', kind: 'object', object: 'cast-net', minPx: 40 }], subject: 'a Sickle under the Cast Net that caught it, 1 s after it came down', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
+    id: 'F62-foul', subjects: [{ name: 'the Sickle under the net', kind: 'machines', machine: 'sickle', min: 1, minPx: 80, visible: 0.3 }, { name: 'the cast net', kind: 'object', object: 'cast-net', minPx: 40 }], subject: 'a Sickle under the Cast Net that caught it, 1 s after it came down', in: 'M3', hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180,
     camera: { mode: 'orbit', yawRel: 55, dist: 7.5, height: 1.6, target: { fwd: 4.0, side: 0, up: 0.7 }, fov: 45 },
     state: { pose: 'idle', hud: false },
     ref: { written: 'the round of net draped over the Sickle, its sinkers on the ground round it; Brea beyond, the cast followed through' },

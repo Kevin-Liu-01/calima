@@ -14,6 +14,7 @@
  */
 
 import { DUST_POT } from './dust.js';
+import { placeOnBone } from './net.js';
 
 export const G = 9.81;
 
@@ -225,12 +226,12 @@ export class PotView {
     const m = this.held;
     if (!id || !hand) { m.visible = false; return; }
     if (m.geometry !== this.geo[id]) m.geometry = this.geo[id];
-    if (m.parent !== hand) hand.add(m);
-    hand.updateWorldMatrix(true, false);
-    const s = new THREE.Vector3().setFromMatrixScale(hand.matrixWorld).x || 1;
-    m.scale.setScalar(1 / s);
+    // (M3 area D: parented to her hand bone the pot never drew on the page (F41-dust at ef1e26c: an empty fist); it
+    // lives in the scene and takes the bone's world matrix each step, as the net's bundle does, net.js placeOnBone)
+    const root = this.ctx.scene;
+    if (root && m.parent !== root) root.add(m);
     // in the palm: a little out from the palm toward the fingers (the hand's +Y) and in front of it
-    m.position.set(0, 0.075 / s, 0.03 / s);
+    placeOnBone(m, hand, 0.075, 0.03, 0);
     m.visible = true;
   }
 
