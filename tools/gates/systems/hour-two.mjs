@@ -54,7 +54,7 @@ import * as SH from './slice-hour.mjs';
 import { DRIVE4, BARS_INSTALL, barsNow } from '../kite/glass-line-drive.mjs';   // (M3 wave 3, area B: leg 4's drivers, the smallest change)
 import { scarLaunchOnFoot, FLY_ROAD, SCAR_ROAD } from '../kite/scar-flight-drive.mjs';   // (M3 wave 7: the launch and the posts; the approach is APPROACH)
 import { DRIVE5 } from '../wrong-tide/drive.mjs';   // (M3 wave 4, area G1's: leg 5's five quest beats)
-import { WELLHEADS, apronPoint } from '../../../src/world/sites/kilnyards-layout.js';
+import { WELLHEADS, APRON, apronPoint, apronUV } from '../../../src/world/sites/kilnyards-layout.js';
 import { walkRoute, fastRoute, footprint } from '../../../src/game/hour2/walk-route.js';
 import { BEATS, NEEDS, PLACES, LEGS as ALL_LEGS, LEG_CAP_S, beatsOfLeg } from '../../../src/game/hour2/plan.js';
 import { SCAR_LAUNCH, SCAR_FIELD } from '../../../src/game/kite/roads.js';
@@ -152,6 +152,45 @@ const TANK = enp(apronPoint(-22.5, -6.5));
 const WELL_AT = Object.fromEntries(WELLHEADS.map((w) => [w.id, { x: w.x, z: w.z }]));
 /** n m south of a wellhead, across the bench (the apron's -v: engine (+0.0872, +0.9962)) */
 const southOf = (id, n) => ({ x: WELL_AT[id].x + 0.0872 * n, z: WELL_AT[id].z + 0.9962 * n });
+
+/*
+ * (M3 exit fix) THE BENCH'S SOUTH EDGE. A stand 6 m south of a wellhead is at the apron's v = -9, and the bench's fill
+ * face starts 2 m beyond it and drops 2.4-2.6 m per metre (65-70 deg; recipe ground, Node). A roll is 3.4 m
+ * (player.js DODGE_DIST). Every slow quench since d28570e had one cause: a roll with a south part, taken at a stand
+ * (exit run 3 at 5cdfc45: S+D at (216.4, 32.6), 170 s into leg 6; wave 8's chain the same at (216.6, 32.6); wave 8's
+ * leg 6 at (201.0, 33.5); wave 7's run c at (196.7, 34.4)). She went over the face. The straight walk back then pushed
+ * into the face for its full 25 s. The route the runner drew after that used fastRoute, which snaps a start on
+ * the face to the nearest free cell on the bench, so it drew a 2 m line straight up the face, and that line stalled too.
+ * The fix has two parts: a roll near the edge never points off the bench (benchSafeDir), and the walk to a stand
+ * plans its route before it moves (toStandPlanned).
+ */
+const ISL = WELLHEADS[0].x / WELLHEADS[0].e;   // the island's scale (engine x = E * scale, z = -N * scale)
+const V_ENG = (() => { const a = apronPoint(0, 0), b = apronPoint(0, 1); return { x: (b.e - a.e) * ISL, z: -(b.n - a.n) * ISL }; })();   // +v: up the bench
+const U_ENG = (() => { const a = apronPoint(0, 0), b = apronPoint(1, 0); return { x: (b.e - a.e) * ISL, z: -(b.n - a.n) * ISL }; })();   // +u: along it
+const benchUV = (x, z) => apronUV(x / ISL, -z / ISL);
+/** Near the south edge: on the bench's long run, with less than a roll and 1.6 m between her and the edge. */
+const nearSouthEdge = (x, z) => { const q = benchUV(x, z); return Math.abs(q.u) <= APRON.halfLen + 2 && q.v < -APRON.halfWid + 3.4 + 1.6 && q.v > -APRON.halfWid - 1; };
+/**
+ * A roll's world direction with its off-the-bench part taken out, near the south edge. What is left moves her away from
+ * the thrust's line on the same side (the part along the bench has the same sign). If almost nothing is left (the line
+ * runs along the bench), she rolls along the bench toward its middle.
+ */
+function benchSafeDir(p, dx, dz) {
+  if (!nearSouthEdge(p.x, p.z)) return { dx, dz, guarded: false };
+  const off = dx * V_ENG.x + dz * V_ENG.z;
+  if (off >= 0) return { dx, dz, guarded: false };
+  let ex = dx - off * V_ENG.x, ez = dz - off * V_ENG.z;
+  if (Math.hypot(ex, ez) < 0.25 * Math.hypot(dx, dz)) {
+    const s = -Math.sign(benchUV(p.x, p.z).u) || 1;
+    ex = U_ENG.x * s; ez = U_ENG.z * s;
+  }
+  return { dx: ex, dz: ez, guarded: true };
+}
+/** The move keys whose world direction points off the bench (more than 0.3 of it down v), for her camera yaw y. */
+const offBenchKeys = (y) => {
+  const dir = { KeyW: [-Math.sin(y), -Math.cos(y)], KeyS: [Math.sin(y), Math.cos(y)], KeyD: [Math.cos(y), -Math.sin(y)], KeyA: [-Math.cos(y), Math.sin(y)] };
+  return new Set(Object.keys(dir).filter((k) => dir[k][0] * V_ENG.x + dir[k][1] * V_ENG.z < -0.3));
+};
 
 const yardsNow = () => {
   const C = window.__CTX__, Q = C.hour2?.kilnYards, r = Q?.report?.(), K = C.combat?.pots, P = C.player.position;
@@ -256,8 +295,11 @@ function dodgeGuard(page) {
     if (Math.abs(r) > 0.15 * Math.hypot(f, r)) k.push(r > 0 ? 'KeyD' : 'KeyA');
     return k;
   };
-  const roll = async (s, dx, dz, why) => {
-    const ks = keysFor(s, dx, dz).filter((k) => k !== 'KeyW');   // W may be the walk's own: a held key is not pressed again
+  const roll = async (s, dx0, dz0, why) => {
+    // (M3 exit fix) near the bench's south edge a roll never points off it (benchSafeDir, offBenchKeys)
+    const g = benchSafeDir(s.p, dx0, dz0), dx = g.dx, dz = g.dz, off = nearSouthEdge(s.p.x, s.p.z) ? offBenchKeys(s.cam) : new Set();
+    const ks = keysFor(s, dx, dz).filter((k) => k !== 'KeyW' && !off.has(k));   // W may be the walk's own: a held key is not pressed again
+    if (g.guarded || off.size) why += ' (kept on the bench)';
     for (const k of ks) await page.keyboard.down(k);
     await sleep(30);
     await page.keyboard.down('ControlLeft'); await sleep(70); await page.keyboard.up('ControlLeft');
@@ -399,7 +441,7 @@ const fixedSig = (bx) => {
 };
 
 /** walk-route.js's line from where she stands to `target`, over the page's own ground and colliders. */
-async function planLine(page, target, pad = ROUTE.pad) {
+async function planLine(page, target, pad = ROUTE.pad, { strict = false } = {}) {
   const p = (await page.evaluate(yardsNow)).p;
   const bx = [Math.min(p.x, target.x) - pad, Math.min(p.z, target.z) - pad, Math.max(p.x, target.x) + pad, Math.max(p.z, target.z) + pad];
   const G = await page.evaluate(groundAndColliders, bx, ROUTE.cell);
@@ -410,12 +452,14 @@ async function planLine(page, target, pad = ROUTE.pad) {
   const F = footprint(G.cols, ROUTE.colliderPad);
   const tR = Date.now();
   // (M3 wave 4) the quickest line under the player's grade law; the shortest one only where that finds none
-  const quick = fastRoute(hAt, p, target, { cell: ROUTE.cell, box: bx, blocked: F.blocked });
+  // (M3 exit fix) `strict`: the 26 deg line only. fastRoute snaps a start on a face it calls too steep to the nearest
+  // free cell, so from below the bench's fill face it drew a 2 m line straight up the face
+  const quick = strict ? null : fastRoute(hAt, p, target, { cell: ROUTE.cell, box: bx, blocked: F.blocked });
   const pts = quick ?? walkRoute(hAt, p, target, { cell: ROUTE.cell, box: bx, blocked: F.blocked });
   const routeMs = Date.now() - tR;
   // (M3 wave 3c) no line inside the box: once more over a wider one (Node, recipe ground: the tube shelter to T3 on Rust
   // Cone goes round by the Yards' shelf, none at a 60 or 90 m pad, 490 m at 120)
-  if (!pts && pad < ROUTE.widePad) return planLine(page, target, ROUTE.widePad);
+  if (!pts && pad < ROUTE.widePad) return planLine(page, target, ROUTE.widePad, { strict });
   const sig = await page.evaluate(fixedSig, bx);
   return { from: p, pts, quick: !!quick, colliders: F.n, inBox: G.all, bigMesh: G.bigMesh, total: G.total, bx, sig, routeMs, pad };
 }
@@ -479,7 +523,7 @@ async function followLine(page, K, pts, radius, maxS, { near = 1.5, bx = null, s
  * stalled on Ninewalls' west face against its outer wall and the climb between wall-3 and wall-4; at 3f3c32e a straight
  * climb 104 m short on the shelf; at 184e706 the climb was drawn three times on the machines' hulls (95.2 s, budget 75).
  */
-async function walkLong(page, K, target, radius, maxS, { replans = 3, until = null } = {}) {
+async function walkLong(page, K, target, radius, maxS, { replans = 3, until = null, strict = false } = {}) {
   const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000, stalls = [], plans = [];
   const done = async () => {
     const at = (await page.evaluate(yardsNow)).p;
@@ -488,7 +532,7 @@ async function walkLong(page, K, target, radius, maxS, { replans = 3, until = nu
   };
   for (let k = 0; k <= replans && left() > 0; k++) {
     const tP = Date.now();
-    const L = await planLine(page, target);
+    const L = await planLine(page, target, ROUTE.pad, { strict });
     const plan = { from: L.from, quick: L.quick, waypoints: L.pts?.length ?? 0, colliders: L.colliders, bigMesh: L.bigMesh, routeMs: L.routeMs, planMs: Date.now() - tP, pad: L.pad };
     plans.push(plan);
     const pts = L.pts ? L.pts.slice(1) : [target];
@@ -512,6 +556,60 @@ async function walkLong(page, K, target, radius, maxS, { replans = 3, until = nu
     if (!r.redraw) break;
   }
   return done();
+}
+
+/** In-page: where she stands and the ground's height under her. */
+const footNow = () => { const C = window.__CTX__, P = C.player.position; return { x: P.x, z: P.z, g: C.terrain?.getHeight?.(P.x, P.z) ?? null, state: C.state, busy: !!C.systemsGame?.present?.busy }; };
+/** On the bench: the ground under her within 1 m of its level, and not past its south edge. */
+const onBench = (s) => s.g != null && Math.abs(s.g - APRON.h) < 1.0 && benchUV(s.x, s.z).v >= -APRON.halfWid - 0.3;
+
+/**
+ * (M3 exit fix) A straight walk across the level bench, W held (no sprint, as before: she walks at the Yards). It stops
+ * as soon as the walk stops working, instead of pushing on for its whole time: when she is within `radius`, when she has
+ * left the bench, or when she has gained less than 0.4 m in 3 s.
+ */
+async function benchWalk(page, K, target, radius, maxS) {
+  const t0 = Date.now();
+  let best = Infinity, bestAt = Date.now(), s = null;
+  await K.down('KeyW');
+  try {
+    for (;;) {
+      s = await page.evaluate(footNow);
+      const d = Math.hypot(s.x - target.x, s.z - target.z);
+      if (d <= radius) return { end: 'arrived', d };
+      if (s.busy || s.state !== 'playing') return { end: 'interrupted', d };
+      if (!onBench(s)) return { end: 'off the bench', d };
+      if (d < best - 0.4) { best = d; bestAt = Date.now(); }
+      if (Date.now() - bestAt > 3000) return { end: 'no progress', d };
+      if ((Date.now() - t0) / 1000 > maxS) return { end: 'timed out', d };
+      await page.evaluate(SH.face, target.x, target.z);
+      await sleep(100);
+    }
+  } finally { await K.up('KeyW'); }
+}
+
+/**
+ * (M3 exit fix) THE WALK TO A QUENCH STAND, its route chosen before she moves (d28570e's detour fired only after a
+ * 25 s straight walk had failed). Where she stands decides the route:
+ *   - on the bench: the bench is level and open, so the straight line is the route (benchWalk);
+ *   - off the bench (below its fill face, or anywhere else), or a straight walk that stopped working: walk-route.js's
+ *     26 deg line (strict: never fastRoute's line up the face), drawn from where she is.
+ * Each routed walk goes in `log` with its reason and its time.
+ */
+async function toStandPlanned(page, K, stand, log, t0, { straightS = 20, routeS = 40 } = {}) {
+  let s = await page.evaluate(footNow);
+  let d = Math.hypot(s.x - stand.x, s.z - stand.z), why = null;
+  if (d <= 1.0) return;
+  if (onBench(s)) {
+    const w = await benchWalk(page, K, stand, 1.0, straightS);
+    if (w.end === 'arrived' || w.end === 'interrupted') return;
+    s = await page.evaluate(footNow); d = Math.hypot(s.x - stand.x, s.z - stand.z);
+    if (d <= 2.0 && onBench(s)) return;
+    why = `straight walk: ${w.end}, ${d.toFixed(1)} m off`;
+  } else why = `off the bench (ground ${s.g == null ? '?' : s.g.toFixed(1)} m, ${d.toFixed(1)} m from the stand)`;
+  const tR = Date.now();
+  const r = await walkLong(page, K, stand, 1.0, routeS, { strict: true });
+  log.push({ t: +((tR - t0) / 1000).toFixed(1), why, ok: r.ok, s: r.s, metres: r.metres, planS: r.planS, stalls: r.stalls?.length ?? 0 });
 }
 
 const DRIVE = {
@@ -602,7 +700,7 @@ const DRIVE = {
 };
 for (const n of [1, 2, 3, 4]) {
   DRIVE[`quench-${n}`] = async (page, K, b, maxS) => {
-    const t0 = Date.now(), casts = [], fills = [], routed = [];
+    const t0 = Date.now(), casts = [], fills = [], routed = [], routes = [];
     let moment = null, ahead = null;
     while ((Date.now() - t0) / 1000 < maxS && !(await reachedIn(page, `quench-${n}`))) {
       let st = await page.evaluate(yardsNow);
@@ -613,21 +711,21 @@ for (const n of [1, 2, 3, 4]) {
         const s = await page.evaluate(yardsNow), hot = pluggedWell(s);
         if (hot) return hot;
         const g = goingWell(s);
-        if (g && g !== ahead) { ahead = g; await SH.walkTo(page, K, southOf(g, 6), 1.0, { maxS: 20 }); }
+        if (g && g !== ahead) { ahead = g; await toStandPlanned(page, K, southOf(g, 6), routes, t0); }
         return null;
       }, 60000, 250);
       if (!id) return { casts, fills, why: 'no Kiln plugged in within 60 s' };
       const stand = southOf(id, tries >= 2 ? 4 : 6);
-      // (M3 wave 7) the straight walk first; if it leaves her more than 4 m off the stand (she is below the shelf's edge,
-      // or a wall is in the way), the route round the shelf's faces (walkLong). In leg 6 at f32c092 (run e-w7-b) a roll at
-      // the shelf's south edge left her 14 m below the stand facing the cinder face: three straight walks failed, the pot
-      // was thrown from 22 m and hit the face, and quench-4 was not reached in 109 s
+      // (M3 wave 7) In leg 6 at f32c092 (run e-w7-b) a roll at the shelf's south edge left her 14 m below the stand facing
+      // the cinder face: three straight walks failed, the pot was thrown from 22 m and hit the face, and quench-4 was not
+      // reached in 109 s. (M3 exit fix) d28570e routed only after a 25 s straight walk failed (153 s in exit run 3); now
+      // the route is chosen first, from where she stands (toStandPlanned), and the roll keeps her on the bench
       const toStand = async (straightS) => {
-        await SH.walkTo(page, K, stand, 1.0, { maxS: straightS, sprint: false });
-        const at = (await page.evaluate(yardsNow)).p;
-        if (Math.hypot(at.x - stand.x, at.z - stand.z) > 4) { routed.push(+((Date.now() - t0) / 1000).toFixed(1)); await walkLong(page, K, stand, 1.0, 40); }
+        const n0 = routes.length;
+        await toStandPlanned(page, K, stand, routes, t0, { straightS });
+        if (routes.length > n0) routed.push(routes.at(-1).t);
       };
-      await toStand(25);
+      await toStand(20);
       if (n === 1 && !moment) moment = await goodMoment(page, 32000);
       await sleep(250);
       // (M3 wave 5) a roll (the dodge) or a stopped walk can leave her off the stand: back to it before the throw. In the
@@ -643,8 +741,8 @@ for (const n of [1, 2, 3, 4]) {
       casts.push({ well: id, from: s2.p, ...c, quenched: s2.quenched, miss: s2.stats?.brineMisses?.at(-1) ?? null });
       if (casts.length > 8) break;
     }
-    if (moment) return { casts, fills, ahead, routed, moment };
-    return { casts, fills, ahead, routed };
+    if (moment) return { casts, fills, ahead, routed, routes, moment };
+    return { casts, fills, ahead, routed, routes };
   };
 }
 
