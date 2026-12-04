@@ -1460,3 +1460,131 @@ Chrome took the machine-wide slot three times, about 5.9 minutes in all:
 9. The diagnosis lines in tools/frames/stagings/nets.mjs are still in; remove them once item 1 is fixed.
 10. gates.r5.brand.mjs, gates.r5.gates-perf.mjs and gates.r5.shell-ui.mjs do not load in a clean r5/m3 tree (they read
     two docs that are not in the branch).
+
+## Milestone 3 wave 8 check: the Yards' look fixes and hour two (Dec 4 2026)
+
+Taken at **248d3fb**, the head of r5/m3 when the check began, in a clean detached worktree (0 changed files) on port
+5298. The worktree was removed afterwards. Every number is at 248d3fb unless another commit is named. Nothing was
+pushed. No code was edited. The branch moved on to 7e31b86 during the check; that commit is not covered here.
+
+Chrome took the machine-wide slot five times, for 31.2 minutes in all:
+
+- frames: 40 s
+- chained run: leg 4 303 s, leg 5 190 s, leg 6 664 s
+- leg 6 from its fixture: 675 s
+
+That is over the 15-minute guide, because the chained run alone takes about 19 minutes. The slot was released
+between legs.
+
+**Verdict: not clean.**
+
+- **Held up:** all three look fixes (area A), and area E's landing record and its approach with no orbit.
+- **Did not hold up:** the quench walk's detour (d28570e).
+  - In 3 of 3 leg 6 plays at d28570e or later, one quench went over its 42 s budget.
+  - In the chained run, that pushed leg 6 past its 600 s cap, so rung-7-held never ran.
+
+### Gates
+
+- **Tier 0 (Node): 8 of 8.**
+  - 602 tests pass and 0 fail. The one known to-do (an outfit built against an older body) is not a failure.
+  - The build is green, with 4.75 MB of code. Name lint finds 0 hits, and there are 0 broken imports.
+  - Textures: 140 MB of 175. First load: 56.39 MB of 60.
+  - The boot step was not run. The game booted in all five Chrome runs with 0 console errors.
+- **Frame time:** no leg had a frame over 50 ms. Frames over 33 ms:
+
+  | leg | frames over 33 ms |
+  |---|---|
+  | leg 4 | 1 (42.4 ms, a shader compile) |
+  | leg 5 | 0 |
+  | leg 6, chained | 2 (worst 33.6 ms) |
+  | leg 6, from its fixture | 1 (34.7 ms) |
+- **Accepted frames: no change.** A pixel counts as changed if any colour channel moved by more than 10 of 255.
+
+  | frame | changed pixels against its anchor at 248d3fb | at a1645fc |
+  |---|---|---|
+  | F02 | 24.5 % | 24.4 % |
+  | F03 | 40.1 % | 40.9 % |
+  | F05 | 10.2 % | 10.2 % |
+
+  - All three pass their subject checks.
+  - What differs is moving grass, moving cloud and F03's card text.
+  - By eye, each is closer to its reference than the 2026-11-14 refilm.
+
+### Area A: the Yards' look
+
+- **F57's steam against the dusk clouds: PASS, with one caveat.**
+
+  | sample | colour | brightness | colour spread |
+  |---|---|---|---|
+  | left plume | (220, 199, 179) | 202 | 42 |
+  | lit peach cloud | (226, 178, 147) | 186 | 80 |
+  | right plume | (190, 172, 154) | 174 | 37 |
+  | the cloud beside the right plume | | 172 | 73 |
+
+  - The left plume matches the lane's (219, 197, 176).
+  - Caveat: the right plume is only as bright as the cloud beside it. It stands out by colour alone.
+- **The Brine mist's ring: PASS.**
+  - There is no ring and no hard edge in any of the 8 quench shots (four from each leg 6 play), or in F57-mist.
+  - Across the mist's outline in F57-mist, brightness rises from 75 to 138 over about 50 px. No 6 px step is larger
+    than 13.
+  - 8371b24 changed no mist lines in `src/combat/pots.js` after af34c9d.
+- **F58's islet: PASS.**
+  - The islet measures (153, 123, 101) at brightness 128. The haze beside it is at 165, so the islet is 0.78 of the haze.
+    The lane read 0.77.
+  - Close up, it is a dull faceted rock.
+  - Its outline is still a smooth dome.
+
+### Area E: hour two
+
+- **The chained run** (`runs/20261204T173709Z-248d3fb-chk-w8-chain`): **24 of 27**.
+  - Leg 4: 10 of 10. weather-clears took 46.2 s against 51.
+  - Leg 5: 5 of 6. hand-net fails because the fishing hut is not built.
+  - Leg 6: 9 of 11.
+    - quench-4 took 153.4 s against 42. The detour fired 47.9 s into the beat.
+    - rung-7-held was not run, because the leg hit its 600 s cap. The scar-flight beat ended at 631 s.
+    - Lowest health was 103.
+- **Leg 6 from its fixture** (`runs/20261204T180910Z-248d3fb-chk-w8-leg6`): **10 of 11**.
+  - quench-3 took 75.6 s against 42. The detour fired 48.6 s into the beat.
+  - tube-rest took 50.5 s against 55.
+  - rung-7-held took 64.5 s against 71, but it ended 641.3 s into the leg, past the 600 s cap.
+  - Lowest health was 72.
+- **The quench detour (d28570e): FAIL.**
+
+  | run | commit | slow quench | time against 42 s | detour fired |
+  |---|---|---|---|---|
+  | the lane's run C | d28570e | quench-2 | 70.1 s | at 47.6 s |
+  | the chained run | 248d3fb | quench-4 | 153.4 s | at 47.9 s |
+  | leg 6 from its fixture | 248d3fb | quench-3 | 75.6 s | at 48.6 s |
+
+  - In every leg 6 play at d28570e or later, the detour fired once and that quench went over budget.
+  - The lane played leg 6 three times at f32c092, before the detour. Twice, every quench took 16-29 s. Once, she got
+    stuck at quench-4.
+  - d28570e also cut the first straight walk from 40 s to 25 s, and the walks before each throw from 20 s to 15 s.
+    Whether those cuts cause the slow quenches is not measured.
+- **The landing record: PASS.**
+  - Both Scar flights logged `field: true, near: 'scar-foot'`, 4.3 m and 7.7 m from the centre (radius 12).
+  - Both landed at 1 m/s with 0 damage.
+  - Leg 4's test flight logged `field: true, testField: true`.
+- **No orbit: PASS.**
+
+  | | chained run | from its fixture |
+  |---|---|---|
+  | orbit | 0 s | 0 s |
+  | out leg | 20.1 s | 20.8 s |
+  | final | 25.9 s | 24.1 s |
+  | net turn | 175 deg | 181 deg |
+  | landing after the kite opens (bar 110 s) | 98.3 s | 98.3 s |
+
+- **Arm bars in the Scar flight: PASS.** 0 bad frames out of 11,954 and out of 11,947.
+- **Not checked:** area D (the net and the Dust Pot) and area F (the impostors). Their claims were not part of this
+  check, but their files are inside the Tier 0 result above.
+
+### Open
+
+1. The quench detour (d28570e) makes one quench go over budget in every run so far (3 of 3).
+2. Leg 6 does not fit its 600 s cap.
+   - In the chained run, rung-7-held never ran.
+   - From its fixture, rung-7-held ended 641 s into the leg.
+3. F57's right plume is only as bright as the cloud beside it (174 against 172).
+4. F58's islet is now dark, but its outline is still a smooth dome.
+5. Not measured: the GPU cost of the new steam, mist and islet shaders.
