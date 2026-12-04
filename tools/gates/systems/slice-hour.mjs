@@ -1162,8 +1162,14 @@ export { probe, targetsOf, aimPoint, solveShot, scanStands, waitStill, walkTo, w
  * only one Chrome of this run is ever up (the machine-wide slot stays held across a relaunch).
  */
 async function launchChrome() {
-  if (browser) { try { await browser.close(); } catch { /* */ } }
+  // a stalled browser may not answer close(): 10 s, then its process is killed (its helpers go with its profile)
+  if (browser) {
+    const proc = browser.process();
+    await Promise.race([browser.close().catch(() => {}), sleep(10000)]);
+    try { if (proc && proc.exitCode == null) proc.kill('SIGKILL'); } catch { /* */ }
+  }
   if (profile) disposeProfile(profile);
+  if (browser) await sleep(2000);
   profile = profileDir(PORT);
   browser = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 240000,
     // a page the browser thinks is hidden or occluded gets no requestAnimationFrame: the frame loop never runs and the
@@ -1352,6 +1358,10 @@ if (IS_MAIN) try {
   page.on('console', (m) => { if (m.type() === 'error') report.console.push({ at: 'run', text: m.text().slice(0, 300) }); });
   page.on('pageerror', (e) => report.console.push({ at: 'run', text: `pageerror: ${String(e).slice(0, 300)}` }));
   if (PAD) { await page.evaluateOnNewDocument(installPad); report.input = 'pad'; }
+  // (M3 wave 6) every lost WebGL context, kept in sessionStorage so it outlives the reload the game makes when the
+  // context does not come back (src/ui/slots.js): at 301b51a run 3's page went back to the loading sheet after 'make'
+  await page.evaluateOnNewDocument(() => { addEventListener('webglcontextlost', () => { try { const a = JSON.parse(sessionStorage.getItem('__calLost') || '[]');
+    a.push({ at: new Date().toISOString(), state: window.__CTX__?.state ?? null }); sessionStorage.setItem('__calLost', JSON.stringify(a)); } catch { /* */ } }, true); });
   await page.evaluateOnNewDocument(`window.__aimPoint = ${aimPoint.toString()};`);
   await page.evaluateOnNewDocument(() => { window.__raf = 0; const tick = () => { window.__raf++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   // M1.8b (the exit run): TECH 9.1's hitch budget in the slice run. Every presented-frame interval while the game is in
@@ -1542,7 +1552,19 @@ if (IS_MAIN) try {
       last = null; tries = 0;
       continue;
     }
-    if (!s.stage && !s.report?.started) { report.stoppedAt = null; report.why = 'no quest running (the continued game did not restore it)'; break; }
+    if (!s.stage && !s.report?.started) {
+      // (M3 wave 6) the game's own graphics reset: the context was lost, the page reloaded, and the game continues from
+      // the newest record by itself. Wait for that (once per run), record it, and play on; anything else stops the run
+      const lost = await page.evaluate(() => JSON.parse(sessionStorage.getItem('__calLost') || '[]')).catch(() => []);
+      if (lost.length && !report.graphicsReset) {
+        report.graphicsReset = { lost, seenAt: new Date().toISOString() };
+        log(`the game reloaded after a lost graphics context (${JSON.stringify(lost)}); waiting for it to continue`);
+        const back = await page.waitForFunction(() => window.__CTX__?.state === 'playing' && window.__CTX__?.spine?.started, { timeout: 90000, polling: 250 }).then(() => true).catch(() => false);
+        report.graphicsReset.continued = back;
+        if (back) { await sleep(1500); last = null; tries = 0; continue; }
+      }
+      report.stoppedAt = null; report.why = lost.length ? 'the game reloaded after a lost graphics context and did not continue' : 'no quest running (the continued game did not restore it)'; break;
+    }
     if (!s.stage || s.stage === 'reward') { report.stoppedAt = 'reward'; report.why = 'quest done'; break; }
     if (s.busy) { await playScene(page, K); continue; }
     if (s.stage === last) tries++; else tries = 0;
@@ -1585,7 +1607,8 @@ if (IS_MAIN) try {
     if (r.why === 'died' || /\bdied\b/.test(String(r.why ?? '')) || after.state === 'dead' || after.state === 'death-menu' || after.deathCard) { row.died = true; last = null; tries = 0; continue; }
     if (!row.ok && r.ok === false) { report.stoppedAt = s.stage; report.why = r.why; break; }
   }
-  if (!report.stoppedAt) { report.stoppedAt = (await page.evaluate(probe)).stage; report.why = 'Chrome budget'; }
+  // (M3 wave 6) a stop with a reason keeps it (at 301b51a 'no quest running' was written over as 'Chrome budget')
+  if (!report.stoppedAt && !report.why) { report.stoppedAt = (await page.evaluate(probe)).stage; report.why = 'Chrome budget'; }
   // M1.8b: the run's segment ends with the run, before the staged rows after it (site clock, death-after)
   await takeHitch('run');
   { const S = hitchSegs.segments; hitchSegs.total = { s: +S.reduce((a, x) => a + x.s, 0).toFixed(1), frames: S.reduce((a, x) => a + x.n, 0), over33: S.reduce((a, x) => a + x.over33, 0), over50: S.reduce((a, x) => a + x.over50, 0), maxMs: Math.max(0, ...S.map((x) => x.maxMs)), tool: S.reduce((a, x) => a + x.tool, 0),
@@ -1601,7 +1624,7 @@ if (IS_MAIN) try {
   // fix round: the reward, live (M1.6l: the Scout is the reward of Raker's Morning): what she wears when the run ends
   report.reward = await page.evaluate(() => { const C = window.__CTX__, L = C.player?.hero?.loadout;
     return { armor: L?.armorId ?? null, perk: L?.perk ?? null, rung: C.systemsGame?.rung ?? null, flagDuration: C.machines?.perception?.flagDuration ?? null, rewarded: !!C.spine?.rewarded, done: !!C.spine?.done }; }).catch((e) => ({ error: String(e).slice(0, 160) }));
-  report.anchors = await page.evaluate(() => window.__CTX__.systemsGame.A);
+  report.anchors = await page.evaluate(() => window.__CTX__?.systemsGame?.A ?? null).catch(() => null);
   if (DEATH_AT && report.rows['death-staged']) {
     const ds = report.rows['death-staged'], dr = (report.rows['death-rule'] || []).find((r) => r.staged);
     ds.row = dr ? { pass: dr.pass, fromRest: dr.post.fromRest, rest: dr.post.rest, hp: dr.post.hp, stage: dr.post.stage, satchelKept: dr.satchelKept, gourdKept: dr.gourdKept } : null;
