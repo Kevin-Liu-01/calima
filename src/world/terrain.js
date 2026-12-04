@@ -1207,9 +1207,15 @@ export class Terrain {
        * follows the hand-over, so the isle's air is the band's own colour and its rock reads darker than the haze */
       float hand = 1.0 - smoothstep(-0.004, 0.065, dv.y);
       air = mix(air, max(air, uAerialDome * mix(0.86, 1.0, az * az)), uAerialB.x * (1.0 - up) * (1.0 - hand * uIsleHand)); }
+    /* (M3 wave 7, the check at a1645fc: F58's islet "still a smooth peach half-disc, only a little darker than the haze")
+     * at 1.5 km the shared aerial term below reaches its 0.9 cap, so the isle was a tenth rock and read as a lighter
+     * sun on the sea line. In the Malpais (uIsleHand; 0 everywhere else) the isles are dark land: the rock no lighter than
+     * 0.3 of its air, three quarters of it shown, and the far air's cap 0.35 */
+    vis = mix(vis, max(vis, 0.75), uIsleHand);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, air * 0.3), uIsleHand);
     gl_FragColor.rgb = mix(air, gl_FragColor.rgb, vis);
     /* M1a round 3 (aerial.js): past the stacks and the headlands, the isles the palest layer */
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, air, min(uAerial.x * (1.0 - exp(-max(dl - uAerial.y, 0.0) / max(uAerial.z, 1.0))), uAerial.w));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, air, min(uAerial.x * (1.0 - exp(-max(dl - uAerial.y, 0.0) / max(uAerial.z, 1.0))), mix(uAerial.w, 0.35, uIsleHand)));
   }
 #endif`);
     };
