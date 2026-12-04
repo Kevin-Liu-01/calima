@@ -3,7 +3,7 @@
  * 20-degree slope at golden hour, near trees as mesh and far ones as octahedral impostors (src/world/impostors/).
  * The game's Cloudline (M4.1) will use the impostor path; this page proves it against the frame bar first.
  *
- *   slope.html[?lens=foot|air][&mode=lod|mesh|impostor|off][&format=bc3|rgba8][&near=90&far=100][&shot=1]
+ *   slope.html[?lens=view|foot|mid|air][&mode=lod|mesh|impostor|off][&format=bc3|rgba8][&near=90&far=100][&shot=1]
  *
  * window.__IMP__ = { ready, error, info, lens(name), dolly(t), frame(), finish(n), paired(a, b, n, pairs), popScan(o) }
  *   finish(n)       n frames back to back, each render followed by a 1-pixel readback (M0.8's method: the GPU never
@@ -60,8 +60,8 @@ const HAZE = new THREE.Color(0.62, 0.66, 0.70);
 scene.fog = new THREE.FogExp2(HAZE.getHex(), 0.0016);
 scene.background = HAZE.clone();
 
-// golden hour: the sun 21 deg up behind the lens's right shoulder
-const sunDir = new THREE.Vector3().setFromSphericalCoords(1, (90 - 21) * Math.PI / 180, 155 * Math.PI / 180);
+// golden hour: the sun 21 deg up behind the lens's right shoulder (the lenses look up the slope, to -z)
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, (90 - 21) * Math.PI / 180, 35 * Math.PI / 180);
 const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.80, 0.58), 3.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -137,6 +137,8 @@ function dollyAt(t) {
   return { pos: new THREE.Vector3(x, y, z), look: new THREE.Vector3(0, ly, lz) };
 }
 const LENSES = {
+  // F68: from a rise 25 m over the valley, the whole slope: near trees as mesh, the far slope as impostors
+  view: () => ({ pos: new THREE.Vector3(0, heightAt(0, 60) + 25, 60), look: new THREE.Vector3(0, heightAt(0, -150) + 5, -150) }),
   foot: () => dollyAt(0),
   mid: () => dollyAt(5),
   air: () => ({ pos: new THREE.Vector3(-70, heightAt(-70, 30) + 60, 30), look: new THREE.Vector3(10, heightAt(10, -200), -200) }),
@@ -344,7 +346,7 @@ I.pair = (i) => {
     forest.mode = MODE;
     scene.add(forest.group);
     I.forest = forest;
-    I.lens(q.get('lens') || 'foot');
+    I.lens(q.get('lens') || 'view');
     frame();
     I.info = {
       trees: trees.length, trisPerTree: res.geo.tris, lobes: res.geo.lobes, leaves: res.geo.leaves, radiusM: r3(res.bake.radius), heightM: r3(res.geo.height),

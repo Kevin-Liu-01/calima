@@ -6,7 +6,8 @@
  *
  * EF8, the slope (tools/perf/impostors/slope.html, lane frame F68, not in the game):
  *   - the atlas: format, bytes with mips (bar <= 6 MB)
- *   - stills: F68 (the slope's foot, golden hour), F68-mid (5 s up the dolly), F68-air (60 m up), F68-mesh (F68's lens
+ *   - stills: F68 (the slope from a rise 25 m over the valley, golden hour), F68-foot (the dolly's start, eye 1.7 m),
+ *     F68-mid (5 s up the dolly), F68-air (60 m up), F68-mesh (F68's lens
  *     with every tree as mesh, to compare the far trees by eye)
  *   - the frame at the bar's size (2000 x 1125): 120 frames back to back, each followed by a 1-pixel readback (M0.8's
  *     method; vsync and the frame-rate limit are off) at each lens, two rounds; paired: trees off against the forest,
@@ -103,24 +104,24 @@ try {
     const S = run.slope = { bootS: Math.round((Date.now() - t0) / 1000), info: await page.evaluate(() => window.__IMP__.info), frames: {}, perf: {}, paired: {}, pop: null };
     log(`slope ready in ${S.bootS} s: atlas ${S.info.atlas.format} ${S.info.atlas.totalBytes} B, bake ${S.info.bakeMs} ms, ${S.info.trees} trees, ${S.info.trisPerTree} tris a tree, GPU ${S.info.gpu}`);
     await sleep(1500);
-    for (const [id, lens, mode] of [['F68', 'foot', 'lod'], ['F68-mid', 'mid', 'lod'], ['F68-air', 'air', 'lod'], ['F68-mesh', 'foot', 'mesh']]) {
+    for (const [id, lens, mode] of [['F68', 'view', 'lod'], ['F68-foot', 'foot', 'lod'], ['F68-mid', 'mid', 'lod'], ['F68-air', 'air', 'lod'], ['F68-mesh', 'view', 'mesh']]) {
       current = `slope ${id}`;
       S.frames[id] = await page.evaluate((l, m) => { window.__IMP__.setMode(m); window.__IMP__.lens(l); return window.__IMP__.frame(); }, lens, mode);
       await sleep(800);
       await page.screenshot({ path: path.join(OUT, `${id}.png`) });
     }
     await page.evaluate(() => { window.__IMP__.setMode('lod'); window.__IMP__.hold = true; });
-    for (const lens of ['foot', 'mid', 'air']) {
+    for (const lens of ['view', 'foot', 'mid', 'air']) {
       current = `slope perf ${lens}`;
       S.perf[lens] = await page.evaluate((l) => { window.__IMP__.lens(l); window.__IMP__.finish(30); return [window.__IMP__.finish(120), window.__IMP__.finish(120)]; }, lens);
       log(`slope ${lens}: ${S.perf[lens].map((r) => `median ${r.medianMs} p95 ${r.p95Ms} (submit ${r.submitMs}, forest ${r.forestUpdateMs})`).join(' | ')}; ${JSON.stringify(S.perf[lens][0].stats)}, ${S.perf[lens][0].triangles} tris, ${S.perf[lens][0].calls} draws`);
       save();
     }
     current = 'slope paired';
-    S.paired.treesOff = await page.evaluate(() => { window.__IMP__.lens('foot'); return window.__IMP__.paired('off', 'lod'); });
-    S.paired.allMesh = await page.evaluate(() => { window.__IMP__.lens('foot'); return window.__IMP__.paired('lod', 'mesh', 16, 4); });
+    S.paired.treesOff = await page.evaluate(() => { window.__IMP__.lens('view'); return window.__IMP__.paired('off', 'lod'); });
+    S.paired.allMesh = await page.evaluate(() => { window.__IMP__.lens('view'); return window.__IMP__.paired('lod', 'mesh', 16, 4); });
     S.paired.treesOffAir = await page.evaluate(() => { window.__IMP__.lens('air'); return window.__IMP__.paired('off', 'lod'); });
-    log(`slope paired: forest over none ${S.paired.treesOff.deltaMs} ms (foot), ${S.paired.treesOffAir.deltaMs} ms (air); every tree as mesh over the forest ${S.paired.allMesh.deltaMs} ms`);
+    log(`slope paired: forest over none ${S.paired.treesOff.deltaMs} ms (view), ${S.paired.treesOffAir.deltaMs} ms (air); every tree as mesh over the forest ${S.paired.allMesh.deltaMs} ms`);
     save();
     // the other bands first (their pop and their frame), the page's own band last (its stills and worst pairs)
     S.bands = [];
