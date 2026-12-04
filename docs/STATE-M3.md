@@ -1729,3 +1729,107 @@ Chrome took the machine-wide slot three times, about 5 minutes in all:
 9. gates.r5.brand.mjs, gates.r5.gates-perf.mjs and gates.r5.shell-ui.mjs still do not load in a clean r5/m3 tree.
 10. A frame's subject check counts an object as present without reading its pixels. At wave 9 it passed a Dust cloud that
     was not drawn. The cloud is drawn now, but the check is unchanged.
+
+## The Milestone 3 exit run (Dec 4 2026)
+
+Measured at **5cdfc45**, the head of `r5/m3`: waves 1 to 10, plus main a72b3d9 merged. Everything ran from one clean
+detached worktree on port 5270. It had 0 changed files at the start and at the end, and it was removed afterwards. No
+code was edited, nothing was committed and nothing was pushed. Chrome ran one session at a time through the slot
+queue, shared with the other lanes, from 19:28 to 23:00 UTC. In all it used about 137 minutes of Chrome over about 22
+launches.
+
+**Verdict: Milestone 3 does not exit yet.** Two exit lines fail, and one cannot be measured yet:
+- `A-hour-two` reads 26/27, 26/27 and 24/27 in three chained runs. The fishing hut is not built, so `hand-net` fails
+  in every run. In run 3, the quench detour came back, so leg 6 ran past its cap.
+- F59, the Kiln Yards fight frame, is not staged, so the frame bar cannot be read in the fight.
+
+Everything else on the exit list passes: the first hour (28/28), the slice (14/14), sizes, residency per place, the
+flight frame bar, the region crossings, the kept stack (80 of 80) and Tier 0. The accepted frames have no regression.
+
+### The M3 exit table
+
+| # | exit line | result | numbers at 5cdfc45 |
+|---|---|---|---|
+| 1 | `A-hour-two`: 27 beats in order, by input, three chained runs | **FAIL** | 26/27, 26/27, 24/27. `hand-net` fails in all three runs: "not built: the fishing hut and its Hand Net (world, armory)". In run 3, `quench-4` took 153.2 s against 42; the detour fired 47.9 s into the beat. `scar-flight` then ended 630.5 s into leg 6, past the 600 s cap, so `rung-7-held` was not run. Lowest hp 103. |
+| 2 | `A-first-hour` still 28/28 | PASS | 28/28 in one chained run (14 + 8 + 6), with the hitch preload on every leg. Lowest hp 55 (HR8 PASS). C5, measured whole: 2 frames over 33 ms in 11.18 min (1.79 per 10 min), 0 over 50, worst 41.7 ms. |
+| 3 | The slice 14/14 | PASS | 14/14 as the first hour's leg 1. Lowest hp 56, at the cross. The save rows and site-clock pass. |
+| 4 | Resident textures <= 175 MB at four places | PASS (Node ledger) | `tools/perf/region-hitch-resident.mjs`, in MiB: Saltrow 85.33, Ninewalls 137.33, the Kiln Yards 101.33, 60 m over the Pans 85.33. With the M3 plan lines for things not on disk: 112.33 / 164.33 / 128.33 / 112.33. The Malpais is held at its 16 MB stand-in line. The sums are read from region data, not from the page. |
+| 5 | First load <= 60 MB | PASS | Measured on the built game: 52.22 MB in 367 requests. Ledger: 56.36 MB (boot set 51.41 + code 4.95). The deferred files (16.21 MB) include the Malpais, the Kiln and the fauna. Title interactive in 3.34 s cold. New Game to control in 0.144 s. |
+| 6 | `public/` <= 220 MB | PASS | 67.62 MB in 436 files. |
+| 7 | The frame bar in flight (F51) | PASS, headless form | GPU median 10.6 ms (bar 14). 0 frames over 33 ms. Main-thread JS p95 4.4 ms (bar 8). 127 draws, 1.50 M triangles. Frames in 30 s: 1767 against a bar of 1782. An empty WebGL page in the same Chrome also counted 1767, so the count is limited by the harness on this machine today. At the M2 exit it was 1797. |
+| 8 | The frame bar in the Kiln Yards fight (F59) | **cannot be measured** | F59 is not staged. Stand-in F57 (the Yards from the apron): GPU 8.6 ms, 0 over 33 ms, JS p95 4.2 ms. Others in the same session: F02 8.2 ms, F25 11.4 ms, F39 9.7 ms. |
+| 9 | No frame over 50 ms on any walk or flight between regions | PASS | `A-region-hitch`, built game: 8 crossings (Pans and Holds, Holds and Malpais, both ways, at a jog and at 10 m/s in the air). 0 frames over 50 ms in any of them. Worst 42.1 ms, a late shader compile on entering the Malpais. The three hour-two runs had no frame over 50 ms on a crossing. |
+| 10 | Kept stack: 80 rows, 0 failing | PASS | 72 of 72 action rows pass, in three sessions: A1 26/26, A2 25/25, B 21/21. The 8 visual rows were judged by eye: each shows its subject, with no hand or arm behind her head. |
+| 11 | The accepted frames not regressed | PASS | 15 of 16 match their anchors by eye. The changed-pixel shares are within 1 point of the wave 6 check (for example F08 13.7 %, F11 30.7 %, F13 35.8 %). Each is closer to its reference than the 2026-11-14 refilm. F20 cannot be compared to its anchor: its place moved into Saltrow's street before M3. |
+| 12 | The M3 frames accepted | awaiting the owner | 97 of 106 frames were filmed. 9 were refused by their subject checks (see below). |
+| 13 | Tier 0 | PASS, 10 of 10 | Build 4.72 MB of code. Name lint 0 hits. Licences: 436 files against 37 rows. Asset budgets: 0 over a cap. Texture ledger 140 MB of 175. 602 tests pass. 0 broken imports. Boot 3.3 s with 0 errors. |
+
+### The hour-two runs
+
+Each beat is listed with its time against its budget. The flight home is timed from `kite:open` against 110 s.
+
+| leg | beats | run 1 | run 2 | run 3 |
+|---|---|---|---|---|
+| 4 | weather-clears 51, walk-the-line 65, ansel-kite 20, wreck 50, cane-cord 30, rebuild 50, tether 60, launch 40, fly 40, kite-given 35 | 10/10 in 270.5 s. Every beat within budget (weather-clears 48.2 s, the closest) | 10/10 in 268.7 s | 10/10 in 268.8 s |
+| 5 | gauge-tide 60, find-b2 30, resurvey-b2 60, clock-returns 60, rung-3 40, hand-net 40 | 5/6 in 156.9 s. hand-net not built | 5/6 in 157.1 s | 5/6 in 157.7 s |
+| 6 | oro-yards 52, climb 75, plugged 50, quench-1..4 42 each, yards-quiet 20, tube-rest 55, scar-flight 110 from the open, rung-7-held 71; leg cap 600 s | 11/11 in 572.5 s (quench 17.1, 27.4, 28.3, 27.3 s; tube-rest 53.5; scar-flight 98.3; rung-7-held 68.9) | 11/11 in 569.8 s | **9/11**: quench-4 153.2 s; scar-flight ended at 630.5 s; rung-7-held not run |
+
+- **Close to budget:** tube-rest 53.3-53.6 s against 55; rung-7-held 68.9 s against 71; climb 67.5-67.6 s against 75.
+- **The test flight** landed on its marked field at 1 m/s with 0 damage in all three runs.
+- **The Scar flight** landed on the Scar-foot field 98.3 s after the kite opened (bar 110), with 0 damage, in all three runs.
+- **Long frames:** each was a late shader compile.
+  - Leg 4: one frame at the guild house during `rebuild` (x -261, z 214), 41.8 ms in run 1 and **50.4 ms in runs 2 and 3**.
+  - Leg 5: 33.9-38.3 ms near the Glass.
+  - Leg 6: 33.4-43.2 ms in the Yards.
+
+  The 50.4 ms frames are not on a crossing, so exit line 9 holds. They are still frames over 50 ms in play.
+
+### Other rows measured in this run
+
+- **The eight kept-stack candidates (§3.5).** Six pass in Node, and two fail on the page.
+  - Pass in Node: A-kite-arm-path (KF1), A-kite-glide (KF2: 5:1, downwind 6.5:1, upwind 3.5:1), A-kite-grounded
+    (KF5), A-net-cast-arm-path (NT1, net bench 8/8, 0 failing clauses), A-kiln-door (IK2) and A-cold-ground (MP1).
+  - Fail on the page: A-region-hitch and A-hour-two.
+  - `tools/gates/kite/rows.mjs`: 40 PASS, 0 FAIL, 9 UNMEASURED.
+- **A-region-hitch: FAIL, 7 of 8 crossings.**
+  - Holds to Pans at a jog had one 33.9 ms frame. That is within the count allowed (at most 1 over 33 ms), but the
+    probe named its cause "unattributed", and the row needs a named cause.
+  - Two Malpais crossings had a frame of 33.5 or 42.1 ms. Each came from one shader linked late (35-36 ms in
+    getProgramInfoLog).
+- **A-late-programs: FAIL in the first hour.** At the M2 exit it passed in every launch.
+  - Leg 1: the hero's shadow caster was linked in play, and its first use took 33.1 ms.
+  - Legs 2-3: 13 shaders were linked in play, and 7 first uses took over 5 ms. They include the fauna pool's rock
+    (34.3 ms) and a burst of unnamed ShaderMaterials about 127 s into a launch.
+- **The handling bench (D3): still failing.**
+  - Bow and lance: 77 failing clauses in 22 of 26 cases. The wave 10 check had 95 in 23.
+  - The gaff in the loop: 15 in 6 of 6.
+  - The gaff bench passes 19/19.
+- **Subject checks.** 9 of 106 frames were refused: F25, F31, F38, F39, F39-people, F40-open, F45-trade, F45-transit
+  and F64-cost.
+  - Eight were filmed again alone (F45-transit was not), and all eight were refused again. Their stagings are at
+    fault, not the order of the session.
+  - The exit bar stages without the check, so its F25 and F39 numbers stand.
+  - F39's lens holds 1 of its 3 Sickles.
+- **F63 in the long session.** No Spindle was drawn, but its subject check passed. When F63 was filmed alone, the
+  Spindle was drawn. The check reads where an object is, not whether it was drawn.
+
+### What the next wave needs
+
+1. **The fishing hut and its Hand Net** (world, armory). `hand-net` fails in every run without them.
+2. **The quench detour** (systems; d28570e). It took one quench over 42 s in 1 of 3 runs here, and in 3 of 3 leg 6
+   plays at the wave 8 check. When it fires, leg 6 passes 600 s and `rung-7-held` does not run. Either fix the
+   detour, or shorten the route to keep the cap (ruling R8).
+3. **Stage F59, the Kiln Yards fight.** Then read the frame bar in it.
+4. **Late shaders.**
+   - Warm the kite's shader at boot. It compiles at the guild house during the rebuild (41.8-50.4 ms).
+   - Warm the first hour's late programs: the hero's shadow caster, the fauna pool's rock and the burst of
+     ShaderMaterials.
+   - Warm the Malpais shader that links on entry.
+5. **A-region-hitch:** name the 33.9 ms frame on the Holds-to-Pans jog, or remove it.
+6. **The 9 refused stagings.** Then make the subject check read pixels, so that a subject that was not drawn (F63 in
+   a long session) cannot pass.
+7. **D3:** the handling bench still fails 77 + 15 clauses.
+8. **Still open from the wave checks:** the held net reads as a sack, the Dust cloud does not reach the lamp it
+   blinds, and the Windwall reaches into her shoulder.
+9. **The frame count.** The 1782 count cannot be read headless on this machine today: an empty page counts 1767.
+   Q6's headed five minutes on the owner's Mac would close this bar.
