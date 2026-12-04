@@ -19,6 +19,32 @@
  *
  * Needs, from TERRAIN_COLOR: col, pert, gRough, gAO, slope, wn, xz, dCam, hold, macA, nMac, vWPos, gNoiseT.
  */
+import { APRON } from './kilnyards-layout.js';
+import { ISLAND_SCALE } from '../island/extent.js';
+
+/**
+ * (M3 wave 5, the review at 23f4dba: "the Yards' floor and walls show a strong swirling line pattern", read as wood grain)
+ * The Yards stand on graded ground: the bench, its batter and the shelf up to the towers were cut and filled when the
+ * plant was built, so no pahoehoe sheet shows its ropes there. YARD_GROUND is that ground in the apron's own frame
+ * (kilnyards-layout.js apronUV: u along the bench, v across it, + toward the shelf): the bench's length, from 10 m below
+ * its centre line to 48 m above it (the towers' far side), and a soft edge from `edge[0]` to `edge[1]` m outside it.
+ * Inside it the ground is the cinder layer (crushed cinder fill); the zones' law and the walking speed are unchanged
+ * (pahoehoe and cinder are both speed 1, malpais-zones.js ZONE_SPEED).
+ */
+export const YARD_GROUND = Object.freeze({ halfLen: APRON.halfLen, v0: -APRON.halfWid, v1: 48, edge: Object.freeze([APRON.batter, APRON.batter + 6]) });
+const f1 = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(6)));
+const D2R = Math.PI / 180;
+const YARD_GLSL = /* glsl */ `
+float malYard(vec2 xz) {
+  // authored (E, N) from the engine's (x, z), then the apron's (u, v)
+  vec2 en = vec2(xz.x, -xz.y) / ${f1(ISLAND_SCALE)} - vec2(${f1(APRON.e)}, ${f1(APRON.n)});
+  float u = en.x * ${f1(Math.sin(APRON.bearing * D2R))} + en.y * ${f1(Math.cos(APRON.bearing * D2R))};
+  float v = -en.x * ${f1(Math.cos(APRON.bearing * D2R))} + en.y * ${f1(Math.sin(APRON.bearing * D2R))};
+  vec2 d = vec2(max(0.0, abs(u) - ${f1(YARD_GROUND.halfLen)}), max(0.0, max(${f1(YARD_GROUND.v0)} - v, v - ${f1(YARD_GROUND.v1)})));
+  return 1.0 - smoothstep(${f1(YARD_GROUND.edge[0])}, ${f1(YARD_GROUND.edge[1])}, length(d));
+}
+`;
+
 export const MALPAIS_PARS = /* glsl */ `
 uniform highp sampler2DArray tMalA;   // aa, pahoehoe, cinder, scree: albedo (sRGB data) + height
 uniform highp sampler2DArray tMalN;   // the same: normal XY, roughness, AO
@@ -42,7 +68,7 @@ float malRidge(vec2 p, vec2 warp) {
   float r = 1.0 - abs(2.0 * (0.65 * n.r + 0.35 * n.g) - 1.0);
   return r * r * 4.0;
 }
-`;
+${YARD_GLSL}`;
 
 export const MALPAIS_TERM = /* glsl */ `
   /* -- the Malpais (M3 wave 2): aa clinker, pahoehoe sheets, cinder bands, Rust Cone's scree; cold ------------------ */
@@ -60,6 +86,10 @@ export const MALPAIS_TERM = /* glsl */ `
       float pah = smoothstep(0.50, 0.58, Z.g + (nz.g - 0.5) * 0.05);
       float band = vWPos.y / 7.0 + (Z.b - 0.5) * 1.6;
       float cin = smoothstep(0.84, 0.93, fract(band)) * (1.0 - pah);
+      // (wave 5) the Yards' graded ground: cinder fill, no sheet (YARD_GROUND)
+      float yard = malYard(xz);
+      pah *= 1.0 - yard;
+      cin = max(cin * (1.0 - yard), yard);
       float steep = smoothstep(0.45, 0.85, slope);
       float cone = Z.a;
       float wSc = cone * (0.5 + 0.5 * steep);
@@ -158,7 +188,7 @@ export const MALPAIS_TERM = /* glsl */ `
         vec2 gW = abs(det) > 1e-10 ? vec2(dy.y * gR.x - dx.y * gR.y, dx.x * gR.y - dy.x * gR.x) / det : vec2(0.0);
         gW = clamp(gW, vec2(-1.5), vec2(1.5));
         // (wave 3) on the sheets past 110 m the relief goes to a quarter: a sheet is smooth, and its far crests were the rings
-        float rk = (1.0 - cone) * (1.0 - pah * mix(0.6, 0.75, smoothstep(110.0, 190.0, dCam)));
+        float rk = (1.0 - cone) * (1.0 - pah * mix(0.6, 0.75, smoothstep(110.0, 190.0, dCam))) * (1.0 - yard);
         mp += vec3(-gW.x, 0.0, -gW.y) * 0.55 * rk;
         mc *= mix(1.0, 0.62 + 0.12 * rH, rk);
         mo *= mix(1.0, 0.75 + 0.07 * rH, rk);
