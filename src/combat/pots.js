@@ -13,7 +13,7 @@
  * the reticle is. Rules only, no THREE: the Node twin (src/combat/kit-m2.test.mjs) and the game run this file.
  */
 
-import { DUST_POT } from './dust.js';
+import { DUST_POT, DUST_PUFF, dustHooks } from './dust.js';
 import { placeInHand } from './net.js';
 
 export const G = 9.81;
@@ -242,7 +242,11 @@ export class PotView {
       mesh = new THREE.Mesh(new THREE.CircleGeometry(f.r, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: P.colour, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       mesh.position.set(f.x, f.y + 0.04, f.z);
     } else {
-      mesh = new THREE.Mesh(new THREE.SphereGeometry(f.r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), mistMaterial(P.colour, P.field === 'cloud' ? 0.42 : 0.30, f.r));
+      // (M3 area D, wave 10: the Dust Pot's cloud drew, but at the Brine mist's thin density it changed the lens by a tint the
+      // colour of the grass it stood in, so no frame showed it. Dust is thick: about four times the Brine mist's density, it
+      // thins upward half as fast, so it wraps an Instrument's body and lamp, and its wisps tear deeper)
+      const dust = P.field === 'cloud';
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(f.r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), mistMaterial(P.colour, dust ? 0.85 : 0.30, f.r, dust ? { k: 1.4, fall: 0.55, floor: 0.25 } : undefined));
       mesh.position.set(f.x, f.y - 0.1, f.z);
       mesh.scale.set(1, P.field === 'cloud' ? 0.8 : 0.9, 1);
     }
@@ -287,13 +291,14 @@ export class PotView {
  * thins upward, its wisps drift up with the field's age, and the dome stands taller (0.9 of its radius, was 0.55) so it
  * reads as a cloud round the head, not a skin on the ground.
  */
-function mistMaterial(colour, opacity, radius) {
+function mistMaterial(colour, opacity, radius, { k = 0.35, fall = 1.2, floor = 0.45 } = {}) {
   const m = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false });
-  const uT = { value: 0 }, uR = { value: radius };
+  const uT = { value: 0 }, uR = { value: radius }, uK = { value: k }, uF = { value: fall }, uW = { value: floor };
   m.userData.uMistT = uT;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uMistT = uT;
     sh.uniforms.uMistR = uR;
+    sh.uniforms.uMistK = uK; sh.uniforms.uMistF = uF; sh.uniforms.uMistW = uW;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMistL; varying vec3 vMistC; varying vec3 vMistS;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -302,7 +307,7 @@ vMistC = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
 vMistS = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uMistT; uniform float uMistR;
+uniform float uMistT; uniform float uMistR; uniform float uMistK; uniform float uMistF; uniform float uMistW;
 varying vec3 vMistL; varying vec3 vMistC; varying vec3 vMistS;
 float mistH(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 45.16))) * 43758.5453); }
 float mistN(vec3 p) {
@@ -328,12 +333,12 @@ float mistN(vec3 p) {
   float wisp = 0.55 * mistN(q) + 0.45 * mistN(q * 2.6 + 3.1);
   // a ball whose density falls from its middle to nothing at its edge (1 - r^2/R^2): a chord of length L carries
   // L^3 / (6 R^2) of it, so the edge fades with no step
-  float tau = 0.35 * len * len * len / (6.0 * Rw * Rw) * exp(-1.2 * hgt) * (0.45 + 1.1 * smoothstep(0.25, 0.8, wisp));
-  diffuseColor.a *= 2.0 * (1.0 - exp(-tau));
+  float tau = uMistK * len * len * len / (6.0 * Rw * Rw) * exp(-uMistF * hgt) * (uMistW + 1.1 * smoothstep(0.25, 0.8, wisp));
+  diffuseColor.a = min(diffuseColor.a * 2.0 * (1.0 - exp(-tau)), 0.8);   // (the Brine mist peaks at 0.6: unchanged)
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'cal-pot-mist-3';
+  m.customProgramCacheKey = () => 'cal-pot-mist-4';
   return m;
 }
 
@@ -425,8 +430,9 @@ export class PotKit {
     for (let i = this.fields.length - 1; i >= 0; i--) {
       const F = this.fields[i];
       F.step(dt);
+      if (F.on) this._follow(F);
       this.view?.stepField(F);
-      this._affect(F);
+      if (!F.lookOnly) this._affect(F);
       if (!F.alive) { this.view?.dropField(F); this.fields.splice(i, 1); }
     }
   }
@@ -443,6 +449,32 @@ export class PotKit {
     if (id === 'dust') { try { this.ctx.machines?.perception?.addDustCloud?.({ x: at.x, y: at.y + 1.2, z: at.z, r: F.r, seconds: F.left }); } catch { /* none */ } }
     try { this.onLand?.(rec, F); } catch { /* none */ }
     this.ctx.events?.emit?.('pot-landed', rec);
+  }
+
+  /**
+   * A Dust-Puff struck `m`: a small cloud of the Dust Pot's colour hangs on that one Instrument while it is blind (a look
+   * only: it Clouds nothing else and cuts no sightline). One per Instrument; a second hit renews it.
+   */
+  puffOn(m, seconds = DUST_PUFF.seconds) {
+    if (!m || !m.position) return null;
+    const old = this.fields.find((q) => q.on === m);
+    if (old) { old.left = seconds; old.age = Math.min(old.age, 0.25); return old; }
+    const gy = this.ctx.terrain?.getHeight?.(m.position.x, m.position.z) ?? m.position.y;
+    const F = new PotField('dust', { x: m.position.x, y: gy, z: m.position.z });
+    F.r = Math.max(1.2, Math.min(2.0, (m.bodyRadius ?? 1) * 1.6)); F.left = seconds; F.lookOnly = true; F.on = m; F.id = 'dust-puff';
+    F.hits = new Set();
+    this.fields.push(F);
+    if (!this.view && this.ctx.scene) this.view = new PotView(this.ctx);
+    this.view?.field(F);
+    return F;
+  }
+
+  _follow(F) {
+    const m = F.on;
+    if (!m || m._disposed || m.alive === false) { F.left = Math.min(F.left, 1.0); F.on = null; return; }
+    F.x = m.position.x; F.z = m.position.z;
+    F.y = this.ctx.terrain?.getHeight?.(F.x, F.z) ?? F.y;
+    if (F.mesh) F.mesh.position.set(F.x, F.y - 0.1, F.z);
   }
 
   /** What a field does to the machines in it (each machine once per field; Brine seizes the parts inside it). */
@@ -489,5 +521,8 @@ export function ensurePots(ctx) {
   const host = ctx.combat || ctx;
   if (!host.status) host.status = new StatusBook();
   if (!host.pots) { host.pots = new PotKit(ctx); host.pots.status = host.status; }
+  // (a Dust-Puff's look: dust.js calls this when the arrow's hit takes)
+  const kit = host.pots;
+  dustHooks.puff = (m, s) => kit.puffOn(m, s);
   return host.pots;
 }

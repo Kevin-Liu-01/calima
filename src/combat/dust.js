@@ -33,8 +33,16 @@ export const DUST_YIELD = Object.freeze({ calimaGround: Object.freeze({ item: 'p
  */
 export function dustPuffHit(book, m) {
   if (!book || !m || m.alive === false || m._disposed) return false;
-  return book.apply(m, ST.blind, { at: null });
+  const ok = book.apply(m, ST.blind, { at: null });
+  if (ok) { try { dustHooks.puff?.(m, DUST_PUFF.seconds); } catch { /* the look only */ } }
+  return ok;
 }
+
+/**
+ * The look's seam (rules stay THREE-free): pots.js sets `puff(m, seconds)` to hang a small dust cloud on the one
+ * Instrument a Dust-Puff struck, for as long as it is blind. It is only a look: no area, no sightline cut.
+ */
+export const dustHooks = { puff: null };
 
 /** Is this ammo id the Dust-Puff? */
 export const isDustPuff = (ammoId) => ammoId === DUST_PUFF.ammo;
