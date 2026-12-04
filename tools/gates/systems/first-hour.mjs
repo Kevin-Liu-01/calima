@@ -430,6 +430,22 @@ async function driveResurvey(page) {
   const lowDrink = async () => { const h = (await page.evaluate(where)).hp; if (h < 40) { const d = await SH.drink(page, K, 85, 3000); if (d) drinks.push(d); if (!(await page.evaluate(() => !!window.__CTX__.sighting?.on))) { await page.keyboard.press('KeyV'); await sleep(700); } } };
   const on = await page.evaluate(() => !!window.__CTX__.sighting?.on);
   if (!on) { await page.keyboard.press('KeyV'); await sleep(900); }
+  // (seal round) knocked off the pad, she steps back on and raises the Alidade again, as a player would. At 963d893
+  // chained run 1 a Peg's swarm-rush pushed her off the pad 12.4 s into the hold (the arc's one 'offPad' pause); she
+  // stayed off, the arc stopped at 12.66 of 15 s and the re-survey never closed (leg 3: 1 of 6)
+  const backs = [];
+  const backOnPad = async () => {
+    const q = await page.evaluate(() => { const R = window.__CTX__.systemsGame?.hour?.resurvey, P = window.__CTX__.player.position; return R?.at && R?.cfg ? { d: Math.hypot(P.x - R.at.x, P.z - R.at.z), r: R.cfg.padR, up: !!window.__CTX__.sighting?.on } : null; });
+    if (q && q.d > q.r - 0.3) {
+      if (q.up) { await page.keyboard.press('KeyV'); await sleep(300); }
+      const w = await walkTo(page, pad, 0.8, 6, { sprint: false });
+      backs.push({ d: +q.d.toFixed(2), ok: w.ok, hp: (await page.evaluate(where)).hp });
+      await page.keyboard.press('KeyV'); await sleep(700);
+      return true;
+    }
+    if (q && !q.up) { await page.keyboard.press('KeyV'); await sleep(700); return true; }
+    return false;
+  };
   const marks = await page.evaluate(() => (window.__CTX__.systemsGame?.hour?.resurvey?.R?.marks || []).map((m) => ({ id: m.id, x: m.x, y: m.y1 - 0.3, z: m.z })));
   if (!marks.length) return { ok: false, why: 'the re-survey is not armed', onPad };
   const log = [];
@@ -446,6 +462,7 @@ async function driveResurvey(page) {
       await page.evaluate(aimPoint, m.x, m.y, m.z, 0.5);
       const r = await page.evaluate(() => window.__CTX__.systemsGame.hour.resurvey.report());
       if (r.done) break;
+      if (await backOnPad()) continue;
       if (!r.bearings.find((b) => b.id === m.id)) { await page.keyboard.press('KeyT'); }
       await lowDrink();
       await sleep(250);
@@ -455,16 +472,17 @@ async function driveResurvey(page) {
     if (r.done) break;
   }
   // hold the last mark until the arc is full (up to 10 s more)
-  const last = marks.at(-1);
-  for (let k = 0; k < 40; k++) {
+  // hold the last mark until the arc is full (up to 15 s more: a step back onto the pad takes some of it)
+  for (let k = 0; k < 60; k++) {
     const r = await page.evaluate(() => window.__CTX__.systemsGame.hour.resurvey.report());
     if (r.done) break;
+    await backOnPad();
     await lowDrink();
     await page.evaluate(aimPoint, last.x, last.y, last.z, 0.5);
     await sleep(250);
   }
   const rep = await page.evaluate(() => window.__CTX__.systemsGame.hour.resurvey.report());
-  return { ok: !!rep.done, onPad, wallS: +((Date.now() - t0) / 1000).toFixed(1), log, report: rep, drinks, lookers };
+  return { ok: !!rep.done, onPad, wallS: +((Date.now() - t0) / 1000).toFixed(1), log, report: rep, drinks, lookers, backs };
 }
 
 
