@@ -136,6 +136,8 @@ export const stagings = {
       g.position.set(0.78 / sc, 0.03 / sc, 0.25 / sc);
       g.scale.setScalar(1 / sc);
       g.visible = true;
+      // (M3 exit fix) named, so the subject check finds the fan this staging stands up (tools/frames/subjects.mjs)
+      g.name = 'f40-open-windwall';
       m.add(g);
       api.undo(() => { ww.dispose(); });
       await api.sleep(300);

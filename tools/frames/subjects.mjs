@@ -157,14 +157,18 @@ function M1_AND_LANE() {
     F32: [place('ninewalls', 60, 6, 10)],
     // lane stagings (tools/frames/stagings/*.mjs)
     'F45-trade': [hero(100), towers(20)],
-    'F45-transit': [kind('transit', 60)],
+    // (M3 exit fix) the far form the staging shows (ctx.transitFar: one mesh, not a machine; instruments.mjs farTransit).
+    // As 'machines' it found no member: "none of it is drawn" (refused at the exit). 86 m off on its shelf: 30 px
+    'F45-transit': [{ name: 'the Transit\'s far form', kind: 'path', path: 'transitFar.root', minPx: 30 }],
     'F23-tiller': [hero(200), kind('tiller', 120)], 'F23-sickle': [hero(200), kind('sickle', 80)], 'F23-screed': [hero(150), kind('screed', 150)],
     F38: [hero(150), kind('tiller', 40, 3), kind('plumb', 30)],
     F39: [kind('screed', 100), kind('sickle', 40, 3), hero(100)],
     'F39-people': [kind('screed', 20), people(5, 8)],
     'F42-stowed': [whole(450)], 'F40-stowed': [whole(450)], 'F42-ready': [whole(450)], 'F42-readyfront': [whole(450)],
     F40: [whole(450)], 'F40-front': [whole(450)], F41: [whole(450)], 'F42-light': [whole(450)],
-    'F40-open': [{ name: 'the Windwall open', kind: 'path', path: 'combat.windwall.prop.group', minPx: 200 }],
+    // (M3 exit fix) the fan the staging stands beside her (kit.mjs: a HeldWindwall of its own, named for the check), not
+    // combat's: at the exit that path held nothing and the frame was refused ("none of it is drawn")
+    'F40-open': [{ name: 'the Windwall open', kind: 'object', object: 'f40-open-windwall', minPx: 200 }],
     F42: [hero(300), kind('sickle', 100)],
     F43: [hero(100), dom('the Kit Rack\'s sectors', '.kr-sec', 20)],
     // the town spills off the frame's edge at 60 m (Node: 43 % of its 45 m cylinder in the safe area): "Saltrow below" asks

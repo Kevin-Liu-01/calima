@@ -38,6 +38,15 @@ const frames0 = [
     fauna: Array.from({ length: 26 }, (_, i) => { const r = 8 + (i * 1.6), a = (80 + ((i * 37) % 70) - 35) * D2R; return { species: i % 2 && i < 25 ? 'giant-lizard' : 'rabbit', x: +(rx - Math.sin(80 * D2R) * 10 + Math.sin(a) * r).toFixed(2), z: +(rz + Math.cos(80 * D2R) * 10 - Math.cos(a) * r).toFixed(2), heading: i, clip: i % 3 ? 'walk' : 'idle', t: (i * 0.13) % 1, lod: true }; }) }) },
 ];
 void basin;
+// (M3 exit fix) F64-cost's subject is what it is for, the 26 animals in its lens, not the close-up frames' one rabbit at a
+// 40 px floor: at the exit its first rabbit (8 m off, 0.16 m tall, through fov 55) was 21 px and the frame was refused.
+// Each animal is a small cylinder on its spot, at least 4 px tall, whole in the safe area and not behind the ground; at
+// least 18 of the 26 (over two thirds: from the lens's 9 m eye the farthest 5 of them lie beyond a rise, Node 19 of 26)
+{
+  const c = frames0.find((f) => f.id === 'F64-cost');
+  c.subjects = [{ name: 'the cost frame\'s animals (>= 18 of 26 in the lens)', kind: 'shapes', min: 18, minPx: 4, inLens: 1,
+    shapes: c.fauna.map((a, i) => ({ id: `${a.species}-${i + 1}`, kind: 'cylinder', x: a.x, z: a.z, r: a.species === 'rabbit' ? 0.12 : 0.1, h: a.species === 'rabbit' ? 0.25 : 0.2 })) }];
+}
 export const FRAMES = Object.freeze(frames0);
 
 const hook = {

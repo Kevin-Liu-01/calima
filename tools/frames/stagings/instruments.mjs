@@ -57,8 +57,9 @@ export const FRAMES = [
  *        45 m off, calm; Brea crouched 0.7 m off the middle hull's far flank (the lee), facing up the file. No seed-bag
  *        youth (the Holds people are area B's): a stand-in.
  *   F39  the Screed stalled on the outer wall at compass 45 deg from Ninewalls' centre (its blade at wall-1's face),
- *        its brain set to the stall (blade planted at its working height); three Sickles circling her at 9-14 m
- *        (sickle-rules.js circlePos at 1 s); Brea 9 m off its right side, facing it. No people, no dust: stand-ins.
+ *        its brain set to the stall (blade planted at its working height); three Sickles circling her on the front half of
+ *        their circle, 6.5-9 m off (M3 exit fix: was sickle-rules.js circlePos at 1 s, which put two outside the lens);
+ *        Brea 9 m off its right side, facing it. No people, no dust: stand-ins.
  */
 const HERD = (() => {
   const a = { e: -140, n: -205 }, b = { e: -65, n: -145 }, de = b.e - a.e, dn = b.n - a.n, L = Math.hypot(de, dn), ue = de / L, un = dn / L;
@@ -69,7 +70,9 @@ FRAMES.push(
   {
     id: 'F38', subject: 'the lee walk: Brea crouched beside a Tiller hull, the Plumb on the terrace beyond', in: 'M2', hour: 16.5, weather: 'trade',
     at: { en: [+HERD.brea.e.toFixed(2), +HERD.brea.n.toFixed(2)] }, bearing: +HERD.bearing.toFixed(1),
-    camera: { mode: 'orbit', yawRel: 218, dist: 4.6, height: 1.5, target: { fwd: 3.5, side: 2.0, up: 1.3 }, fov: 60 },
+    // (M3 exit fix) the lens below and behind her, looking up the file past her hull at the two above and the Plumb's
+    // terrace (the ground rises about 7 m a hull); was yawRel 218, 4.6 m, target 3.5 m ahead at 1.3 m
+    camera: { mode: 'orbit', yawRel: 205, dist: 5.5, height: 1.4, target: { fwd: 9, side: 1.5, up: 5.5 }, fov: 64 },
     state: { pose: 'crouch', hud: false },
     ref: { written: 'her whole figure inside the hull\'s shadow from the Plumb\'s lamp; >= 3 hulls in file; a seed-bag youth behind; the Plumb\'s lamp bone-gold' },
     note: 'M2 wave 3: three Tillers in file on the herd\'s slope, the Plumb on its terrace 45 m off (calm, bone-gold), Brea crouched in the middle hull\'s lee; the machines are held for the frame. The youth is a stand-in (no Holds people yet).',
@@ -133,7 +136,9 @@ const holdF38 = {
     const mid = { x: -72.5, z: 151 }, hd = Math.atan2(ue, -un);
     const herd = { center: new V(mid.x, 0, mid.z), vector: new V(ue, 0, -un), alarmed: false, rearguard: null, members: [] };
     M.squads?.registerHerd?.(herd);
-    for (let i = -1; i <= 1; i++) {
+    // (M3 exit fix) her hull is the file's lowest and the other two stand up the slope ahead of her, toward the Plumb: at
+    // the exit the file was centred on her hull and the first Tiller stood behind the lens (F38 refused)
+    for (let i = 0; i <= 2; i++) {
       const x = mid.x + ue * 9.5 * i, z = mid.z - un * 9.5 * i;
       const m = M.spawn('tiller', x, z, { herd, heading: hd, route: [new V(x, 0, z)] });
       if (!m) { api.standIn('a Tiller did not stand up'); continue; }
@@ -179,8 +184,14 @@ const holdF39 = {
       sc.setState?.('alert');
     } else api.standIn('the Screed did not stand up as the live kind');
     const P = C.player.position;
+    // (M3 exit fix) the three Sickles on her front half of the circle, where the lens behind her holds them: at the exit
+    // sickle-rules.js circlePos(i, 3, 1 s) put two of them beside and behind her (0 % of each in the lens: F39 refused).
+    // Their angle off her heading (deg) and distance (m): left, right and nearer the Screed on its right
+    const ARC = [[-62, 8.5], [58, 9], [28, 6.5]];
+    const hp = C.player.heading || 0;
+    void S;
     for (let i = 0; i < 3; i++) {
-      const q = S.circlePos(i, 3, 1.0, P.x, P.z);
+      const a = hp + ARC[i][0] * Math.PI / 180, q = { x: P.x + Math.sin(a) * ARC[i][1], z: P.z + Math.cos(a) * ARC[i][1] };
       const h = Math.atan2(P.x - q.x, P.z - q.z);
       const m = M.spawn('sickle', q.x, q.z, { heading: h });
       if (!m) { api.standIn('a Sickle did not stand up'); continue; }
