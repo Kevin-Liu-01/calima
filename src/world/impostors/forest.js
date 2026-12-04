@@ -14,10 +14,13 @@
  *              view's sample first moved along the eye's ray onto the surface by the atlas's depth), alpha tested at
  *              0.5 and dithered by the complement of the mesh's fade over the band
  * Both representations are MeshStandardMaterial (the impostor patched), so they take the same lights, fog and sky.
- * The mesh casts shadows; the impostors do not (they stand past the shadow range). Neither receives shadows: the
- * tree's own shading is its baked occlusion, the same in both, so the switch does not change it.
- * Trees are culled on the CPU against the camera's frustum (mesh trees against a frustum widened by `shadowMargin`
- * metres, so a tree just off screen still casts into view).
+ * Both cast shadows. The mesh casts its own triangles. An impostor casts a card in the shadow map (its
+ * customDepthMaterial, impostorDepthMaterial): the card faces the light and is cut out by the alpha of the three atlas
+ * views nearest the light's direction (no parallax steps, one alpha fetch per view), so a tree keeps its shadow past
+ * the switch (`impostorShadows`, default on). Neither receives shadows: the tree's own shading is its baked occlusion,
+ * the same in both, so the switch does not change it.
+ * Trees are culled on the CPU against the camera's frustum (mesh trees, and impostors while they cast, against a
+ * frustum widened by `shadowMargin` metres, so a tree just off screen still casts into view).
  */
 import * as THREE from 'three';
 import { OCTA_GLSL } from './octa.js';
@@ -188,11 +191,78 @@ vec3 nonPerturbedNormal = normal;`);
   return m;
 }
 
+/**
+ * The impostor's shadow caster: a MeshDepthMaterial whose vertex stage turns the unit quad into a card facing the
+ * light, and whose fragment stage keeps the texels the three atlas views nearest the light's direction cover. For a
+ * directional light (an orthographic shadow camera) the direction is the shadow camera's own axis, the same for every
+ * tree; for a perspective camera it is the ray to the tree, as in the colour pass. The card stands through the tree's
+ * centre: its depth is the centre's, which moves where the shadow begins by less than the crown's radius along the
+ * light, not its outline on the ground.
+ */
+export function impostorDepthMaterial({ textures, n, centre, radius, pad }) {
+  const m = new THREE.MeshDepthMaterial({ alphaTest: 0.5 });
+  const uniforms = {
+    impAlbedo: { value: textures.albedo },
+    impN: { value: n }, impCentre: { value: new THREE.Vector3(...centre) }, impHalf: { value: radius * pad },
+  };
+  m.userData.impUniforms = uniforms;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+uniform float impN; uniform vec3 impCentre; uniform float impHalf;
+varying vec4 vImpUV01; varying vec2 vImpUV2; varying vec3 vImpW; varying vec4 vImpF01; varying vec2 vImpF2;
+${OCTA_GLSL}
+vec2 impFrameUV(vec2 f, vec3 q, vec3 v) {
+  vec3 d = impDecode((f + 0.5) / impN);
+  vec3 r, u; impBasis(d, r, u);
+  float den = max(dot(v, d), 0.05);
+  vec3 qp = q - v * (dot(q, d) / den);
+  return vec2(dot(qp, r), dot(qp, u)) / (2.0 * impHalf) + 0.5;
+}`)
+      .replace('#include <begin_vertex>', `
+mat4 impInst = modelMatrix;
+#ifdef USE_INSTANCING
+impInst = modelMatrix * instanceMatrix;
+#endif
+vec3 impV;
+if (isOrthographic) {
+  vec3 impAxisW = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+  impV = normalize(inverse(mat3(impInst)) * impAxisW);
+} else {
+  impV = normalize((inverse(impInst) * vec4(cameraPosition, 1.0)).xyz - impCentre);
+}
+vec3 impR, impU; impBasis(impV, impR, impU);
+vec3 transformed = impCentre + (position.x * impR + position.y * impU) * (2.0 * impHalf);
+{
+  vec2 g = impEncode(impV) * impN - 0.5;
+  vec2 b = floor(g); vec2 t = g - b;
+  vec2 f0, f1, f2; vec3 w;
+  if (t.x + t.y < 1.0) { f0 = b; f1 = b + vec2(1.0, 0.0); f2 = b + vec2(0.0, 1.0); w = vec3(1.0 - t.x - t.y, t.x, t.y); }
+  else { f0 = b + vec2(1.0); f1 = b + vec2(1.0, 0.0); f2 = b + vec2(0.0, 1.0); w = vec3(t.x + t.y - 1.0, 1.0 - t.y, 1.0 - t.x); }
+  f0 = clamp(f0, 0.0, impN - 1.0); f1 = clamp(f1, 0.0, impN - 1.0); f2 = clamp(f2, 0.0, impN - 1.0);
+  vec3 q = transformed - impCentre;
+  vImpF01 = vec4(f0, f1); vImpF2 = f2; vImpW = w;
+  vImpUV01 = vec4(impFrameUV(f0, q, impV), impFrameUV(f1, q, impV)); vImpUV2 = impFrameUV(f2, q, impV);
+}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D impAlbedo; uniform float impN;
+varying vec4 vImpUV01; varying vec2 vImpUV2; varying vec3 vImpW; varying vec4 vImpF01; varying vec2 vImpF2;`)
+      .replace('#include <map_fragment>', `
+diffuseColor.a = vImpW.x * texture2D(impAlbedo, (vImpF01.xy + clamp(vImpUV01.xy, 0.0, 1.0)) / impN).a
+  + vImpW.y * texture2D(impAlbedo, (vImpF01.zw + clamp(vImpUV01.zw, 0.0, 1.0)) / impN).a
+  + vImpW.z * texture2D(impAlbedo, (vImpF2 + clamp(vImpUV2, 0.0, 1.0)) / impN).a;`);
+  };
+  m.customProgramCacheKey = () => 'imp-octa-depth1';
+  return m;
+}
+
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _sphere = new THREE.Sphere();
 
 export class ImpostorForest {
-  constructor({ geo, bake, textures, trees, near = 120, far = 130, shadowMargin = 20 }) {
+  constructor({ geo, bake, textures, trees, near = 120, far = 130, shadowMargin = 20, impostorShadows = true }) {
     this.near = near; this.far = far; this.shadowMargin = shadowMargin;
     this.trees = trees;
     this.mode = 'lod';               // 'lod' | 'mesh' (every tree as mesh) | 'impostor' (every tree as impostor) | 'off'
@@ -212,6 +282,10 @@ export class ImpostorForest {
     for (const im of [this.solid, this.band, this.impostors]) { im.frustumCulled = false; im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
     this.solid.name = 'forest-solid'; this.band.name = 'forest-band'; this.impostors.name = 'forest-impostors';
     this.solid.castShadow = true; this.band.castShadow = true;
+    // the impostor's card in the shadow map; DoubleSide because three draws a FrontSide material's back faces there
+    this.impostors.customDepthMaterial = impostorDepthMaterial({ textures, n: bake.n, centre: bake.centre, radius: bake.radius, pad: bake.pad });
+    this.impostors.material.shadowSide = THREE.DoubleSide;
+    this.impostorShadows = impostorShadows;
     this.group = new THREE.Group(); this.group.name = 'impostor-forest';
     this.group.add(this.solid, this.band, this.impostors);
     // per tree: its matrix, its sphere's centre in the world, its radius
@@ -229,6 +303,10 @@ export class ImpostorForest {
     this.stats = { solid: 0, band: 0, impostor: 0, culled: 0 };
     this.trisPerTree = geo.tris;
   }
+
+  /** do the impostors cast (a card each in the shadow map)? */
+  get impostorShadows() { return this.impostors.castShadow; }
+  set impostorShadows(on) { this.impostors.castShadow = !!on; }
 
   /** the representation of tree i at distance d: { mesh: fade 0..1, imp: fade 0..1 } */
   fadesAt(d) {
@@ -263,7 +341,7 @@ export class ImpostorForest {
         }
       }
       if (f.imp > 0) {
-        _sphere.radius = this.radii[i];
+        _sphere.radius = this.radii[i] + (this.impostors.castShadow ? this.shadowMargin : 0);
         if (_frustum.intersectsSphere(_sphere)) { im.set(this.matrices.subarray(i * 16, i * 16 + 16), st.impostor * 16); iff[st.impostor] = f.imp; st.impostor++; }
         else st.culled++;
       }
@@ -277,5 +355,6 @@ export class ImpostorForest {
 
   dispose() {
     for (const m of [this.solid, this.band, this.impostors]) { m.geometry.dispose(); m.material.dispose(); m.dispose(); }
+    this.impostors.customDepthMaterial.dispose();
   }
 }

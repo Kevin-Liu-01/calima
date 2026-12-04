@@ -3,7 +3,7 @@
  * 20-degree slope at golden hour, near trees as mesh and far ones as octahedral impostors (src/world/impostors/).
  * The game's Cloudline (M4.1) will use the impostor path; this page proves it against the frame bar first.
  *
- *   slope.html[?lens=view|foot|mid|air][&mode=lod|mesh|impostor|off][&format=bc3|rgba8][&near=120&far=130][&shot=1]
+ *   slope.html[?lens=view|foot|mid|air][&mode=lod|mesh|impostor|off][&format=bc3|rgba8][&near=120&far=130][&impShadows=0][&shot=1]
  *
  * window.__IMP__ = { ready, error, info, lens(name), dolly(t), frame(), finish(n), paired(a, b, n, pairs), popScan(o) }
  *   finish(n)       n frames back to back, each render followed by a 1-pixel readback (M0.8's method: the GPU never
@@ -15,6 +15,8 @@
  *                   same mesh from the step before against this step (what the mesh's own unantialiased outline
  *                   moves in 1/60 s with no switch at all)
  *   setBand(n, f)   the cross-fade band's edges, m
+ *   setImpShadows(on), pairedShadows(n, pairs), shadowMatch(lens)   the impostors' shadow cards: on or off, their cost
+ *                   (off against on in pairs), and the trees' shadows on the ground against every tree as mesh
  * Bar size: 1600 x 900 CSS px at DPR 1.25 (2000 x 1125), the high tier's (TECH §9.1). No MSAA (high has none); the
  * game's SMAA, GTAO and grade are not here, so a frame number from this page is the slope's, not the game's.
  */
@@ -23,6 +25,7 @@ import { makeAtlasTextures, ImpostorForest, treeMaterial } from '../../../src/wo
 
 const q = new URLSearchParams(location.search);
 const MODE = q.get('mode') || 'lod';
+const IMP_SHADOWS = q.get('impShadows') !== '0';
 // the cross-fade band: 120-130 m. At 6113742 the 90-100 band moved the outline by up to 4.5 px (p95, the worst of 114
 // crossings); 120-130 kept every crossing at 2.0 px or less
 const NEAR = Number(q.get('near') || 120), FAR = Number(q.get('far') || 130);
@@ -198,6 +201,40 @@ I.paired = (a, b, n = 24, pairs = 6) => {
   return { a, b, aMs: r3(med(ra)), bMs: r3(med(rb)), deltaMs: r3(med(d)), deltas: d.map(r3) };
 };
 I.setMode = (m) => { forest.mode = m; return m; };
+I.setImpShadows = (on) => { forest.impostorShadows = on; return forest.impostorShadows; };
+// the impostors' shadow cards: their cost, the shadows off against on in pairs (as `paired`)
+I.pairedShadows = (n = 24, pairs = 6) => {
+  const ra = [], rb = [], keep = forest.impostorShadows;
+  for (let p = 0; p < pairs; p++) {
+    for (const [on, arr] of [[false, ra], [true, rb]]) { forest.impostorShadows = on; I.finish(4); arr.push(I.finish(n).medianMs); }
+  }
+  forest.impostorShadows = keep;
+  const d = ra.map((v, i) => rb[i] - v);
+  return { offMs: r3(med(ra)), onMs: r3(med(rb)), deltaMs: r3(med(d)), deltas: d.map(r3) };
+};
+/**
+ * The shadows the trees throw, against every tree as mesh. The trees are drawn into the shadow map only (their colour
+ * pass writes nothing), so the frame is the ground and its shadows. A pixel is in a tree's shadow when it is more than
+ * 15 % darker than with no trees at all. Returns, for the forest with and without the impostors' cards: the pixels in
+ * the mesh's shadow, those the forest misses and those it adds (both as a share of the mesh's), and the IoU.
+ */
+I.shadowMatch = (lens = 'view') => {
+  I.lens(lens);
+  const keep = { mode: forest.mode, sh: forest.impostorShadows };
+  const mats = [forest.solid.material, forest.band.material, forest.impostors.material];
+  for (const m of mats) { m.colorWrite = false; m.depthWrite = false; }
+  const W = renderer.domElement.width, H = renderer.domElement.height;
+  const grab = (mode, sh) => { forest.mode = mode; forest.impostorShadows = sh; frame(); const b = new Uint8Array(W * H * 4); renderer.setRenderTarget(null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+  const lum = (b, i) => 0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2];
+  const none = grab('off', false), mesh = grab('mesh', false), cards = grab('lod', true), bare = grab('lod', false);
+  for (const m of mats) { m.colorWrite = true; m.depthWrite = true; }
+  forest.mode = keep.mode; forest.impostorShadows = keep.sh;
+  const inShadow = (b, i) => { const l0 = lum(none, i); return l0 > 4 && lum(b, i) < 0.85 * l0; };
+  const cmp = (b) => { let m = 0, f = 0, both = 0, miss = 0, add = 0;
+    for (let i = 0; i < W * H * 4; i += 4) { const a = inShadow(mesh, i), c = inShadow(b, i); if (a) m++; if (c) f++; if (a && c) both++; else if (a) miss++; else if (c) add++; }
+    return { meshPx: m, forestPx: f, missedPct: r3(100 * miss / Math.max(m, 1)), addedPct: r3(100 * add / Math.max(m, 1)), iou: r3(both / Math.max(m + f - both, 1)) }; };
+  return { lens, size: [W, H], withCards: cmp(cards), withoutCards: cmp(bare) };
+};
 I.setBand = (near, far) => { forest.near = near; forest.far = far; return [near, far]; };
 
 // --- the pop scan
@@ -344,7 +381,7 @@ I.pair = (i) => {
     worker.terminate();
     if (!res.ok) throw new Error(res.error);
     const textures = makeAtlasTextures({ albedo: res.albedo, normal: res.normal, format: res.format, srgb: SRGB });
-    forest = new ImpostorForest({ geo: res.geo, bake: res.bake, textures, trees, near: NEAR, far: FAR });
+    forest = new ImpostorForest({ geo: res.geo, bake: res.bake, textures, trees, near: NEAR, far: FAR, impostorShadows: IMP_SHADOWS });
     forest.mode = MODE;
     scene.add(forest.group);
     I.forest = forest;
