@@ -147,9 +147,13 @@ export function installKiteFlight(player) {
       // KF8: no weapon verb, no roll, no crouch while the kite is out
       if (!weaponVerbsAllowed(next)) { player.aiming = false; player.sprinting = false; player.dodging = false; player._dodgeQueued = -1; if (player.crouching) player.setCrouch(false); }
       if (prev !== 'landing' && next === 'landing') {
-        const field = Math.hypot(f.x - TEST_FLIGHT.field.x, f.z - TEST_FLIGHT.field.z) <= TEST_FLIGHT.field.r;
-        // near: the landing field she came down in, by name (roads.js LANDING_FIELDS; 'scar-foot' is leg 6's scar-flight)
-        this.last.land = { x: +f.x.toFixed(2), z: +f.z.toFixed(2), vs: +f.landVs.toFixed(2), damage: +f.landDamage.toFixed(1), field, near: landedNear(f.x, f.z), refusedWater: f.refusedWater, from: this.from,
+        const testField = Math.hypot(f.x - TEST_FLIGHT.field.x, f.z - TEST_FLIGHT.field.z) <= TEST_FLIGHT.field.r;
+        // near: the landing field she came down in, by name (roads.js LANDING_FIELDS; 'scar-foot' is leg 6's scar-flight).
+        // (M3 wave 7, area E) `field`: on a marked landing field, any of them; until wave 6 it was the T1 test field's flag
+        // only, and the Scar flight's landing 1.5 m from the Scar-foot field's centre read `field: false`. `testField`
+        // keeps the old meaning (the glass-line quest's 'fly' reads it)
+        const near = landedNear(f.x, f.z);
+        this.last.land = { x: +f.x.toFixed(2), z: +f.z.toFixed(2), vs: +f.landVs.toFixed(2), damage: +f.landDamage.toFixed(1), field: testField || near != null, testField, near, refusedWater: f.refusedWater, from: this.from,
           seconds: +(((ctx.engine?.simTime ?? 0) - this.t0)).toFixed(2), hpBefore: Math.round(player.health) };
         if (f.landDamage > 0) player.takeDamage(f.landDamage, 'fall');
         ctx.events?.emit?.('player-land', { fall: 0, vy: -f.landVs, hard: f.landDamage > 0 });

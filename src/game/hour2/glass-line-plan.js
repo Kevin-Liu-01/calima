@@ -75,7 +75,8 @@ export function flightFlagged(spine, moored = null) {
   return spine?.st?.tether?.state !== 'done';
 }
 
-/** A landing the 'fly' stage takes: on the marked field at the law's safe speed (<= 3 m/s, 0 damage). */
+/** A landing the 'fly' stage takes: on the marked field at the law's safe speed (<= 3 m/s, 0 damage). (M3 wave 7) The
+ * record's `field` now means any marked landing field; the test flight's own is `testField` (read first when it is there). */
 export function landingEvent(land, safeVs = 3) {
-  return { ...land, field: !!land.field, safe: (land.vs ?? Infinity) <= safeVs && !(land.damage > 0) };
+  return { ...land, field: !!(land.testField ?? land.field), safe: (land.vs ?? Infinity) <= safeVs && !(land.damage > 0) };
 }
