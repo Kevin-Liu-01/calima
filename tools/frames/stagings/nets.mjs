@@ -52,14 +52,14 @@ export const frames = [
     note: 'M3 area D: F62-spin\'s staging, a close lens.',
   },
   {
-    id: 'F62-release-close', subjects: [HAND], subject: 'close on her left hand at the release: the net leaving the hand in front of her, below the chest', in: 'M3', ...STUDIO,
+    id: 'F62-relclose', subjects: [HAND], subject: 'close on her left hand at the release: the net leaving the hand in front of her, below the chest', in: 'M3', ...STUDIO,
     camera: { mode: 'orbit', yawRel: 70, dist: 1.5, height: 1.0, target: { fwd: 0.3, side: 0.1, up: 1.0 }, fov: 40 },
     state: { pose: 'idle', hud: false },
     ref: { written: BARS },
     note: 'M3 area D: F62\'s staging, a close lens.',
   },
   {
-    id: 'F41-dust-close', subjects: [HAND], subject: 'close on her left hand at the Dust Pot\'s release', in: 'M3', ...STUDIO,
+    id: 'F41-dustclose', subjects: [HAND], subject: 'close on her left hand at the Dust Pot\'s release', in: 'M3', ...STUDIO,
     camera: { mode: 'orbit', yawRel: 70, dist: 1.5, height: 1.0, target: { fwd: 0.3, side: 0.1, up: 1.0 }, fov: 40 },
     state: { pose: 'idle', hud: false },
     ref: { written: "Kevin's bars: a pendulum, no hand above the shoulder; the dust-banded pot in the fist below her chest" },
@@ -95,7 +95,7 @@ export const frames = [
   },
 ];
 
-export const STAGED = { F62: 'wall', 'F62-spin': 'wall', 'F62-front': 'wall', 'F62-close': 'wall', 'F62-release-close': 'wall', 'F41-dust-close': 'wall', 'F62-foul': 'wall', 'F41-dust': 'wall', 'F41-dustcloud': 'wall', F63: 'wall' };
+export const STAGED = { F62: 'wall', 'F62-spin': 'wall', 'F62-front': 'wall', 'F62-close': 'wall', 'F62-relclose': 'wall', 'F41-dustclose': 'wall', 'F62-foul': 'wall', 'F41-dust': 'wall', 'F41-dustcloud': 'wall', F63: 'wall' };
 
 const PRE = `
   const C = api.C, hero = C.player?.hero;
@@ -282,7 +282,7 @@ export const stagings = {
   'F62-front': { beforeFreeze: netHeld('NM.NET_CAST.releaseAt - 0.004') },
   'F62-spin': { beforeFreeze: netHeld('NM.NET_CAST.phases[0][1] + NM.NET_CAST.phases[1][1] * 0.5') },
   'F62-close': { beforeFreeze: netHeld('NM.NET_CAST.phases[0][1] + NM.NET_CAST.phases[1][1] * 0.5') },
-  'F62-release-close': { beforeFreeze: netHeld('NM.NET_CAST.releaseAt - 0.004') },
+  'F62-relclose': { beforeFreeze: netHeld('NM.NET_CAST.releaseAt - 0.004') },
   'F62-foul': {
     beforeFreeze: hook(`
       const m = await standUp('sickle', 7);
@@ -312,7 +312,7 @@ export const stagings = {
       api.standIn('isolation, the held pot: ' + JSON.stringify(iso(K.view?.held)));
     `),
   },
-  'F41-dust-close': {
+  'F41-dustclose': {
     beforeFreeze: hook(`
       const K = C.combat.pots, P = await import('/src/combat/pots.js');
       if (!K?.owned) { api.standIn('no pots on her'); return; }
