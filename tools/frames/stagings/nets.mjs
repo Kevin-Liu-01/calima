@@ -113,19 +113,57 @@ const PRE = `
     return m;
   };
 
-  const diag = (V) => {
-    const m = V?.held, hb = C.player.animator?.b?.handL?.bone;
-    if (!m) return { view: !!V };
-    const W = m.position.constructor, w = new W(), hw = new W(), stale = new W().setFromMatrixPosition(m.matrixWorld);
-    const belt = m.parent?.getObjectByName?.('belt-pot-0') || m.parent?.getObjectByName?.('belt-net');
-    const cam = C.camera || C.engine?.camera;
-    const extra = { staleW: stale.toArray().map((x) => +x.toFixed(2)), frustumCulled: m.frustumCulled, layers: m.layers.mask, camLayers: cam?.layers?.mask ?? null,
-      parentAuto: m.parent?.matrixWorldAutoUpdate, parentMatAuto: m.parent?.matrixAutoUpdate, autoMe: m.matrixWorldAutoUpdate,
-      beltLayers: belt?.layers?.mask ?? null, beltVisible: belt?.visible ?? null, beltName: belt?.name ?? null, geoCount: m.geometry?.attributes?.position?.count ?? null, drawRange: m.geometry?.drawRange?.count ?? null,
-      onBR: typeof m.onBeforeRender === 'function' && m.onBeforeRender.toString().length > 20, matVisible: m.material?.visible, opacity: m.material?.opacity, side: m.material?.side };
-    m.updateWorldMatrix(true, false); m.getWorldPosition(w); hb?.getWorldPosition(hw);
-    let o = m, vis = true, chain = []; while (o) { chain.push(o.name || o.type); if (!o.visible) vis = false; o = o.parent; }
-    return { visible: m.visible, allVisible: vis, chain: chain.slice(0, 4).join('<'), heldW: w.toArray().map((x) => +x.toFixed(2)), handW: hw.toArray().map((x) => +x.toFixed(2)), scale: m.scale.toArray().map((x) => +x.toFixed(3)), mat: m.material?.type, fade: m.material?.userData?.fadeU?.value ?? null, ...extra };
+  /**
+   * The render-pick (M3 area D, wave 10): for mesh \`m\`, over \`ms\` of frames, how many scene renders it was visible in
+   * (its whole parent chain), how many times three drew it (onAfterRender), whether the engine's small-mesh cull had
+   * it flagged; then one-mesh draws into a small target: the mesh alone in magenta with the depth test off (does it
+   * rasterize at all?) and with it on (is it hidden behind something?), and the pixels it changes in the real scene.
+   */
+  const pick = async (m, ms = 400) => {
+    if (!m) return { none: true };
+    const E = C.engine, R = C.renderer || E?.renderer, cam = C.camera || E?.camera;
+    const out = { renders: 0, visAtRender: 0, drawn: 0, flaggedSmall: 0, visAfter: null };
+    const oar = m.onAfterRender; m.onAfterRender = function () { out.drawn++; };
+    const r0 = R.render;
+    R.render = function (scene, c) {
+      if (scene === C.scene && c === cam) {
+        out.renders++;
+        let v = true; for (let o = m; o; o = o.parent) if (!o.visible) v = false;
+        if (v) out.visAtRender++;
+        if (m.userData.__sizeCulled === true) out.flaggedSmall++;
+      }
+      return r0.apply(this, arguments);
+    };
+    await api.sleep(ms);
+    R.render = r0; m.onAfterRender = oar;
+    out.visAfter = m.visible;
+    out.userData = Object.keys(m.userData).filter((k) => k.startsWith('__')).map((k) => k + '=' + m.userData[k]).join(',');
+    m.geometry.computeBoundingSphere();
+    const bs = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld);
+    const W = m.position.constructor, cw = new W(); cam.getWorldPosition(cw);
+    out.dist = +bs.center.distanceTo(cw).toFixed(2); out.r = +bs.radius.toFixed(3);
+    out.ndc = bs.center.clone().project(cam).toArray().map((x) => +x.toFixed(2));
+    out.matNaN = m.matrixWorld.elements.some((x) => !Number.isFinite(x));
+    // one-mesh draws (a 192 x 108 target, the lens's own aspect)
+    const RT = E.sceneTarget.constructor, w = 192, h = 108, rt = new RT(w, h), buf = new Uint8Array(w * h * 4);
+    const count = (fn) => { let n = 0; for (let i = 0; i < w * h; i++) if (fn(buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2])) n++; return n; };
+    const shoot = () => { const t0 = R.getRenderTarget(); R.setRenderTarget(rt); R.clear(); r0.call(R, C.scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, buf); R.setRenderTarget(t0); };
+    const vis0 = [], mat0 = m.material, ro0 = m.renderOrder;
+    for (let o = m; o; o = o.parent) vis0.push([o, o.visible]);
+    const magenta = new mat0.constructor({ color: 0x000000, emissive: 0xff00ff, emissiveIntensity: 1 });
+    if (!('emissive' in magenta)) { magenta.color?.setHex?.(0xff00ff); }
+    const isM = (r, g, b) => r > g + 60 && b > g + 60;
+    try {
+      for (const [o] of vis0) o.visible = true;
+      m.material = magenta; magenta.depthTest = false; m.renderOrder = 999; shoot(); out.aloneNoDepth = count(isM);
+      magenta.depthTest = true; shoot(); out.aloneDepth = count(isM);
+      m.material = mat0; m.renderOrder = ro0;
+      shoot(); const a = buf.slice(); m.visible = false; shoot();
+      let d = 0; for (let i = 0; i < w * h; i++) if (Math.abs(a[i * 4] - buf[i * 4]) + Math.abs(a[i * 4 + 1] - buf[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - buf[i * 4 + 2]) > 12) d++;
+      out.changes = d;
+    } catch (e) { out.err = String(e?.message || e).slice(0, 160); }
+    finally { m.material = mat0; m.renderOrder = ro0; for (const [o, v] of vis0) o.visible = v; magenta.dispose(); rt.dispose(); }
+    return out;
   };
   const sel = (id) => { const b = C.combat.pots?.belt; if (b) b.selected = id; };
 `;
@@ -142,7 +180,9 @@ const netHeld = (atExpr) => hook(`
   await api.sleep(400);
   const I = C.player.animator?.netInfo?.(); window.__netFrame = I;
   if (!I || I.w < 0.5) api.standIn('the net layer is not driving her arm: ' + JSON.stringify(I));
-  api.standIn('diagnosis, the held bundle: ' + JSON.stringify(diag(N.view)));
+  api.standIn('render-pick, the held bundle: ' + JSON.stringify(await pick(N.view?.held)));
+  // (the same with the time scale at 0, as the freeze holds it: the animator no longer steps, the engine's cull still runs)
+  if (f.id === 'F62-spin') { C.engine.requestTimeScale('studio', 0); await api.sleep(300); api.standIn('render-pick at time scale 0: ' + JSON.stringify(await pick(N.view?.held))); C.engine.requestTimeScale('studio', null); }
 `);
 
 export const stagings = {
@@ -174,7 +214,7 @@ export const stagings = {
       if (K.casting?.id !== 'dust') api.standIn('the cast is ' + K.casting?.id + ', not dust');
       await waitFor(() => (K.casting?.t ?? 0) >= P.POT_CAST.releaseAt - 0.005, 3000);
       await api.sleep(400);
-      api.standIn('diagnosis, the held pot: ' + JSON.stringify(diag(K.view)));
+      api.standIn('render-pick, the held pot: ' + JSON.stringify(await pick(K.view?.held)));
     `),
   },
   'F41-dustcloud': {
@@ -190,6 +230,7 @@ export const stagings = {
       const F = K.fields.find((q) => q.id === 'dust');
       if (F) { const st = F.step.bind(F); F.step = (dt) => st(F.age >= 1.0 ? 0 : dt); }
       await api.sleep(200);
+      if (F?.mesh) api.standIn('render-pick, the dust cloud: ' + JSON.stringify({ opacity: +F.mesh.material.opacity.toFixed(3), ...(await pick(F.mesh)) }));
       window.__dust = { lampDarkT: m.lampDarkT ?? null, left: K.status?.left?.(m, 'st.lampblind') ?? null, field: F ? { r: F.r, left: F.left, age: F.age } : null };
     `),
   },
