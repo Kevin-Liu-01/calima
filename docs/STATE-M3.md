@@ -1192,3 +1192,130 @@ Still failing, as the lanes reported: F57's stack steam fades into the dusk clou
 6. HT4's Node row passes without the dodge.
 7. F20's anchor.
 8. Not measured here: the chained run, the slice, the steam's cost, IK10, IK11, F51, F52, F54.
+
+## Milestone 3 wave 7 check: rung 3, the weapon rows, the lizard, the slice (Dec 4 2026)
+
+Taken at **a1645fc**, the head of r5/m3, in a clean detached worktree (0 changed files) on port 5288. The worktree
+was removed afterwards. Every number is at a1645fc unless another commit is named. Nothing was pushed. No code was
+edited.
+
+Chrome took the machine-wide slot six times, for 31.1 minutes in all:
+
+- frames: 49 s and 35 s
+- weapon rows: 497 s
+- slice: 441 s, 421 s and 424 s
+
+That is over the 15-minute guide, because the slice had to run 3 times. The slot was released between runs, and
+other lanes ran in between.
+
+**Verdict: the lanes' main claims held up; two new problems turned up.**
+
+- Held up: rung 3's outline clears 0.045 against rung 1 in both films. The lizard's dot grid is gone. The slice
+  reached 14 of 14 beats 3 times out of 3, with no stall, twice with the display off.
+- New: A102 failed in both outfits here, where the lane had it passing. In rung 3, A104 also found the lance's haft
+  0.015 m from her ponytail.
+- Not reported by the slice lane: in every one of these 3 slice runs, 1 or 2 of the 12 kit rows failed.
+
+### Gates
+
+- **Tier 0 (Node): 8 of 8.**
+  - 589 tests pass, 0 fail. The one known to-do (an outfit built against an older body) is not a failure.
+  - Build green: 4.73 MB of code. Name lint: 0 hits. 0 broken imports.
+  - Textures: 140 MB of 175. First load: 56.37 MB of 60.
+  - The boot step was not run. The game booted in all five Chrome runs with 0 console errors.
+- **Accepted frames: no change.** F02, F03 and F05 were filmed. A pixel counts as changed if any colour channel
+  moved by more than 10 of 255.
+  - Against the film at f7071e3: F02 7.5 %, F03 6.9 %, F05 4.7 %.
+  - Two films of one commit (23f4dba) differ by 25.8 %, 26.6 % and 6.1 %, from moving grass and cloud. So these are
+    inside the noise.
+  - By eye, each is the same as in the wave 5 check, and closer to its reference than the 2026-11-14 refilm.
+
+### Area G1: rung 3
+
+- **Outline against rung 1 (bar 0.045), two separate films: PASS.**
+
+  | film | front | three-quarter | side |
+  |---|---|---|---|
+  | film 1 | 0.089 | 0.057 | 0.085 |
+  | film 2 | 0.088 | 0.060 | 0.086 |
+  | the lane's films C and D (33fc126) | 0.088 / 0.089 | 0.066 / 0.055 | 0.089 / 0.089 |
+
+  - The control (rung 3 off and back on) reads 0 in both films.
+  - Against rung 2: 0.138 / 0.105 / 0.124 and 0.133 / 0.097 / 0.129. PASS.
+  - Her hips sit 13.1 and 13.5 degrees off her heading, as the lane said.
+  - The two F47 films differ by 5.8 % of pixels; the cloth hangs a little differently each time.
+- **Outline in Node: PASS, as claimed.** 0.093 / 0.079 / 0.065. Swept every 5 degrees from 0 to 90, the lowest
+  reading is 0.052 at 60 degrees. The lane said 0.052.
+- **Rung 3 in Node: PASS, as claimed.** Hands 0 bad steps. Face 9.3 mm. Stow 1.08 cm. Kite roll 21.0 cm. 0 steps
+  with a hand behind or above her head. C1 0 frames. C2 0.0182 m/s. C3 1.208.
+- **F47-run: PASS, as claimed.** The near fist (left) is 0.30 m out from her midline and 0.06 m ahead of her pelvis.
+  Her hips' half width is 0.108 m, so it is beside her body, not in front of her belly. The far fist is 0.24 m out
+  and 0.43 m ahead (swung forward). Both films read the same.
+- **Weapon rows, run once in each outfit at a1645fc.** Every one of the four fails in both outfits, so rung 3 is
+  not the cause. But the reasons differ from the lane's run at b5ad7cd:
+
+  | row | rung 3 | Starter | why it failed here |
+  |---|---|---|---|
+  | A101 | FAIL | FAIL | Rung 3: the click to the first swing took 0.352 and 0.351 s (design up to 0.35). The left palm was 0.038 m off the haft, not the lane's 0.060. Starter: the click took 0.351 and 0.370 s, the blade 0.300 m ahead of the hand, the ready tip at 0.576 m (bar 0.35-0.55). |
+  | A102 | **FAIL** | **FAIL** | The lane had PASS in both. Here light-1 and the heavy swing count as one arc: their contact hands are 0.003 m (rung 3) and 0.092 m (Starter) apart in height, under the row's 0.10 m. In the lane's run they were 0.110 and 0.122 m apart. |
+  | A104 | FAIL | FAIL | Rung 3: the forearm came within 0.096 m of the spine at the holster, **and the haft within 0.015 m of her ponytail** (the lane read 0.044 m before the new hood). Starter: forearm 0.088 m. |
+  | A106 | FAIL | FAIL | A fist inside a Kind's body: rung 3 on 2 of 110 frames (the Peg); Starter on 8 of 110 (the Peg) and 4 of 110 (the Plumb). |
+
+  - The A101 timing and the A102 arcs sit on their bars, so they pass or fail from run to run in both outfits.
+  - The ponytail reading in rung 3 is from one run. The lane's rows ran at b5ad7cd, before the hood (33fc126).
+- **KF4 on rung 3: not re-run here.** The lane's file at 33fc126 agrees with its claim: 0 of 5 presses under 0.35 s
+  opened, 10 of 10 first presses above both limits opened, open 0.583-0.598 s, and fold 0.397-0.403 s with 5 of 10
+  over 0.400 s by 1-3 ms. No press under 3 m clear was made on the page.
+
+### Area H: the lizard
+
+- **The even dot grid on its head: gone. PASS.**
+  - Two films in one session, identical to each other and to the lane's film (0.00 % of pixels changed).
+  - Measured on the head's skin (the eye and nostrils masked out): how strongly the pattern repeats at the old
+    grid's 5-pixel step. 0 means no repeat.
+
+  | film | repeat at the old grid's step | fine detail |
+  |---|---|---|
+  | be3362b | 0.48 | 6.7 |
+  | f7071e3 (the wave 5 check) | 0.37 | 2.7 |
+  | a1645fc, film 1 and film 2 | 0.09 and 0.09 | 3.2 |
+  | the lane's film (9b4a058) | 0.09 | 3.2 |
+
+  - Enlarged 4 times, the head shows uneven cells of different sizes and shades, with thin dark seams and no light
+    dots. At real size it reads as a fine uneven grain.
+- **Animal rows (Node): PASS, 28 of 28.** Files 0.724 MB, memory 2.02 MB, shadow offset 0.020 m, 0 textures.
+- **Not measured:** the new scale shader's GPU cost.
+
+### The slice runner
+
+- **The slice: PASS, 3 of 3 runs at 14 of 14 beats.** Each run played in a new browser (the runner's default).
+
+  | run | display at start | title after | retries | beats | worst frame | lowest health | kit rows failed |
+  |---|---|---|---|---|---|---|---|
+  | 1 | off | 3.8 s | 0 | 14 of 14 | 26.4 ms | 64 | hit-feel, hit-feel-lance |
+  | 2 | off | 3.7 s | 0 | 14 of 14 | 34.5 ms | 47 | hit-feel-lance |
+  | 3 | on | 4.2 s | 0 | 14 of 14 | 49.9 ms | 52 | plumb-arrows, hit-feel |
+
+  - No run stalled, so the watchdog's restart was never needed and was not tested here.
+  - 0 console errors. Save-reload, site-clock and the rest-refusal row passed in all 3.
+  - 0 frames over 50 ms in any run. Runs 2 and 3 each had 1 frame over 33 ms, on the walk to the sight.
+- **The kit rows are not steady.** The 12 kit rows run before the slice's beats. In these 3 runs, 1 or 2 of them
+  failed each time. The lane's 7 runs at 8125216-27a3c8b also had 1 failing in 3 of them (lance-pry, vial-range,
+  hit-feel-lance). The lane reported only the beats.
+  - hit-feel: the struck part never settled inside the row's 400 ms (settleMs null).
+  - hit-feel-lance: the arrow struck the Plumb's bob or shin, not its body, and the kick was 0.009-0.034 m.
+  - plumb-arrows: both arrows struck the bob.
+
+### Open
+
+1. A102 passes or fails from run to run in both outfits: light-1's and the heavy's contact hands are 0.00-0.12 m
+   apart against a 0.10 m line. A101's click timing sits on 0.35 s the same way.
+2. A104 in rung 3: the haft came within 0.015 m of her ponytail at the holster, in one run after the new hood.
+   Run it again in both outfits to see whether the hood moved the ponytail.
+3. A101, A104 and A106 fail in the Starter too. They are not rung 3's, but they are still failing kept rows.
+4. The slice's 12 kit rows: 1 or 2 fail in every run here (hit-feel, hit-feel-lance, plumb-arrows), and in 3 of
+   the lane's 7. Where the arrow lands decides most of it.
+5. The rows session (tools/gates/hero-sweep/session.mjs) kept running about 7 minutes after it had released the
+   slot and closed Chrome. Then its watchdog fired and rewrote run.json with errors ['watchdog'] and 896 s of
+   Chrome (the run itself took 497 s). The lane's rows run shows the same pattern (776 s, 'watchdog').
+6. The lizard's new scale shader has no GPU number.
