@@ -28,7 +28,7 @@ export const HUT = Object.freeze({
 const C = (h) => new THREE.Color(h);
 const LIME = C('#E6E1D6'), LIME_WORN = C('#B9AE98'), DIRT = C('#8F8576'), BASALT = C('#45413D'), BASALT_LT = C('#5A554F');
 const VIOLET = C('#6B3F73'), VIOLET_DK = C('#4E2C57'), WOOD = C('#5E4D3C'), WOOD_DK = C('#3E3229'), WOOD_GREY = C('#7A6C5C');
-const STRAW = C('#B49C6B'), STRAW_DK = C('#8A744C'), CORD = C('#A8916A'), CORD_DK = C('#7C6A4B'), SINKER = C('#3A3836');
+const STRAW = C('#A39883'), STRAW_DK = C('#776C5A'), CORD = C('#A8916A'), CORD_DK = C('#7C6A4B'), SINKER = C('#3A3836');
 const TAR = C('#2B2623'), TAR_LT = C('#3B3430'), OCHRE = C('#B88A3E');
 
 /* a small hash noise (no state): value noise in [0, 1] at a 3D point */
@@ -280,22 +280,41 @@ export function buildFishingHut({ x, z, yaw, heightAt = () => 0 }) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'fishing-hut'; mesh.castShadow = true; mesh.receiveShadow = true;
 
-  // THE HAND NET, hung by its cord from the peg: a bell of netting gathered at the top, the sinkers' ring at its hem
+  // THE HAND NET, hung by its cord from the peg: a bell of open netting gathered at the top (cords you can see through,
+  // not a solid skin: at cc2c1c6 a shaded cone read as a sack in F65-net), an inner fold of the same netting, and the
+  // lead line at its hem with its sinkers
   const NK = new Kit();
   {
-    const top = N.y, bottom = 0.62, rings = 12, sides = 18;
-    const R = (t, a) => (0.035 + 0.27 * Math.pow(t, 0.85)) * (1 + 0.14 * Math.sin(5 * a + t * 2.2) + 0.06 * Math.sin(11 * a));
-    const pt = (j, k) => { const t = j / rings, a = (k / sides) * Math.PI * 2, r = R(t, a); return [N.x + Math.cos(a) * r, top - (top - bottom) * t - 0.04 * Math.sin(3 * a) * t, N.z + Math.sin(a) * r * 0.8]; };
-    // a cord mesh's look in vertex colour: lighter cords on a darker ground (the inside is the shade's)
-    const cc = (j, k) => ((j + k) % 2 === 0 ? CORD : CORD_DK.clone().lerp(CORD, hash(j, k, 3) * 0.6));
-    for (let j = 0; j < rings; j++) for (let k = 0; k < sides; k++) {
-      const a = pt(j, k), b = pt(j, k + 1), c = pt(j + 1, k + 1), d = pt(j + 1, k);
-      NK.quad(a, b, c, d, cc(j, k), cc(j, k + 1), cc(j + 1, k + 1), cc(j + 1, k));   // outside
-      NK.quad(a, d, c, b, CORD_DK.clone().multiplyScalar(0.6));                         // inside
-    }
-    for (let k = 0; k < sides; k++) {
-      const p = pt(rings, k + 0.5);
-      NK.box(p[0] - 0.03, p[0] + 0.03, p[1] - 0.05, p[1] + 0.01, p[2] - 0.03, p[2] + 0.03, SINKER);
+    const top = N.y, bottom = 0.62, rings = 16, sides = 22, w = 0.006;
+    const bell = (scale, phase) => {
+      const R = (t, a) => scale * (0.03 + 0.27 * Math.pow(t, 0.8)) * (1 + 0.16 * Math.sin(5 * a + phase + t * 2.2) + 0.06 * Math.sin(11 * a + phase));
+      const pt = (t, a) => { const r = R(t, a); return [N.x + Math.cos(a) * r, top - 0.02 - (top - bottom - 0.02) * t - 0.05 * Math.sin(3 * a + phase) * t * t, N.z + Math.sin(a) * r * 0.8]; };
+      const cord = (A, B, side, col) => {
+        // a thin two-faced strip from A to B, widened along `side` (a unit vector)
+        NK.quad2([A[0] - side[0] * w, A[1] - side[1] * w, A[2] - side[2] * w], [B[0] - side[0] * w, B[1] - side[1] * w, B[2] - side[2] * w],
+          [B[0] + side[0] * w, B[1] + side[1] * w, B[2] + side[2] * w], [A[0] + side[0] * w, A[1] + side[1] * w, A[2] + side[2] * w], col);
+      };
+      // the meridians, top to hem, each widened round the bell (tangent)
+      for (let k = 0; k < sides; k++) {
+        const a = (k / sides) * Math.PI * 2, tan = [-Math.sin(a), 0, Math.cos(a)];
+        const col = CORD.clone().lerp(CORD_DK, 0.2 + 0.6 * hash(k, scale * 10, 4));
+        for (let j = 0; j < rings; j++) cord(pt(j / rings, a), pt((j + 1) / rings, a), tan, col);
+      }
+      // the rings (the mesh's rows), each widened up and down
+      for (let j = 1; j <= rings; j++) {
+        const t = j / rings, col = CORD.clone().lerp(CORD_DK, 0.15 + 0.5 * hash(j, scale * 10, 6));
+        for (let k = 0; k < sides; k++) cord(pt(t, (k / sides) * Math.PI * 2), pt(t, ((k + 1) / sides) * Math.PI * 2), [0, 1, 0], col);
+      }
+      return pt;
+    };
+    bell(0.55, 1.7);                 // the inner fold
+    const outer = bell(1.0, 0);
+    // the lead line round the hem and its sinkers, small and many
+    const n = 28;
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
+      NK.beam(outer(1, a0), outer(1, a1), 0.011, SINKER);
+      if (k % 2 === 0) { const p = outer(1, a0 + Math.PI / n); NK.box(p[0] - 0.02, p[0] + 0.02, p[1] - 0.045, p[1] + 0.005, p[2] - 0.02, p[2] + 0.02, SINKER); }
     }
     // the hand-line, coiled over the peg
     NK.beam([N.x, top + 0.02, N.z], [N.x, top + 0.07, N.z - 0.02], 0.02, CORD);

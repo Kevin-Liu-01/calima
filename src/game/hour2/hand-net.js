@@ -1,4 +1,4 @@
-import { buildFishingHut, hutFrame } from '../../world/sites/fishing-hut.js';
+import { buildFishingHut, hutFrame, hutToWorld } from '../../world/sites/fishing-hut.js';
 import { PLACES, WRONG_TIDE_ID } from './plan.js';
 
 /**
@@ -18,6 +18,8 @@ import { PLACES, WRONG_TIDE_ID } from './plan.js';
  */
 const BUILD_M = 260;
 const PROMPT_R = 2.6;
+/** The reeds cut round the hut: lanes along local x at these local z, CLEAR_W wide (m). */
+const CLEAR_X = [-6.6, 2.8], CLEAR_Z = [-1.2, 1.2, 3.6], CLEAR_W = 2.4;
 
 /** The hut's frame: FRONT on R8's point, the door toward the B2-stud line from its north side. */
 export function hutPlace() {
@@ -62,6 +64,7 @@ export class FishingHut {
     const site = buildFishingHut({ x: this.place.x, z: this.place.z, yaw: this.place.yaw, heightAt: (x, z) => T?.getHeight?.(x, z) ?? 0 });
     ctx.scene.add(site.group);
     this.site = site;
+    this._clearReeds();
     const C = ctx.collision;
     if (C?.register) {
       for (const c of site.colliders) {
@@ -70,6 +73,20 @@ export class FishingHut {
     }
     this.record.net = { x: +site.netAt.x.toFixed(2), y: +site.netAt.y.toFixed(2), z: +site.netAt.z.toFixed(2) };
     this.record.built = true;
+  }
+
+  /**
+   * The ground round the hut is kept clear of reeds: the shore's carrizo bed stood through its walls and its shade at
+   * cc2c1c6 (F65-net). Cut through the reeds' own contract (terrain.cutCover, the cut a Peg makes; cuts only ever grow),
+   * three 2.4 m lanes along the hut from the drying frame to past the net's post.
+   */
+  _clearReeds() {
+    const cut = this.ctx.terrain?.cutCover;
+    if (typeof cut !== 'function') return;
+    for (const lz of CLEAR_Z) {
+      const a = hutToWorld(this.place, CLEAR_X[0], lz), b = hutToWorld(this.place, CLEAR_X[1], lz);
+      try { cut([a.x, a.z, b.x, b.z], CLEAR_W); } catch (err) { this.lastError = String(err?.message || err); }
+    }
   }
 
   _prompt() {

@@ -39,8 +39,8 @@ for (const [name, a, b, maxM] of [['the stud to the net (leg 5)', PLACES.guildSt
   });
 }
 
-test('two draws, under 12k triangles, nothing glows, the hung net is its own mesh', () => {
-  assert.ok(site.tris < 12000, `${site.tris} tris`);
+test('two draws, under 16k triangles, nothing glows, the hung net is its own mesh', () => {
+  assert.ok(site.tris < 16000, `${site.tris} tris`);
   const meshes = [];
   site.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
   assert.equal(meshes.length, 2);
