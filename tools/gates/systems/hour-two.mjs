@@ -131,7 +131,9 @@ const beatProbe = (b, needs) => {
     n.flyable = typeof E?.flyable === 'function' ? !!E.flyable() : null;
     reached = n.weather === 'trade' && n.flyable === true;
   } else if (b.id === 'hand-net') {
-    n.handNet = C.satchel?.count?.('hand-net') ?? C.items?.count?.('hand-net') ?? null;
+    // (the fishing hut lane) the satchel is ctx.inventory; ctx.satchel and ctx.items.count do not exist, so this read null
+    n.handNet = C.inventory?.count?.('hand-net') ?? C.satchel?.count?.('hand-net') ?? C.items?.count?.('hand-net') ?? null;
+    n.pouch = C.combat?.net?.count ?? null;
     reached = (n.handNet ?? 0) > 0;
   }
   const R = C.engine?.regionStatus?.();
@@ -774,8 +776,27 @@ DRIVE['weather-clears'] = async (page, K, b, maxS) => {
   return { walk: { ok: walk.ok, s: walk.s, metres: walk.metres, plans: walk.plans?.length ?? 0 }, opened: !!opened, dialog, cleared: !!clear, at: clear,
     quest: await page.evaluate(() => window.__CTX__.hour2?.glassLine?.stats?.weatherCleared ?? null) };
 };
-// (M3 wave 4, area G1) leg 5, "The Wrong Tide": tools/gates/wrong-tide/drive.mjs. 'hand-net' has no driver: the fishing hut is not built
+// (M3 wave 4, area G1) leg 5, "The Wrong Tide": tools/gates/wrong-tide/drive.mjs. ('hand-net' had no driver while the hut was not built; it is below)
 Object.assign(DRIVE, DRIVE5);
+/**
+ * (the fishing hut lane) 'hand-net': from the guild house (rung 3), the walk on the runner's line to the hut's FRONT (the
+ * site record's `front`, R8's point: src/game/hour2/hand-net.js), the prompt read, then E held until the satchel has the
+ * net. The hut is built once "The Wrong Tide" is under way and she is within 260 m, so the site record is read again
+ * after the walk for the net's prompt.
+ */
+DRIVE['hand-net'] = async (page, K, b, maxS) => {
+  const has = () => page.evaluate(() => (window.__CTX__.inventory?.count?.('hand-net') ?? 0) > 0);
+  if (await has()) return { already: true };
+  const site = await page.evaluate(() => window.__CTX__.world?.sites?.['fishing-hut'] ?? null);
+  if (!site?.front) return { why: 'no fishing-hut site record' };
+  const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
+  const walk = await walkLong(page, K, site.front, 0.6, left());
+  const label = await waitUntil(page, async () => { const l = await promptNow(page); return l && /HAND NET/i.test(l) ? l : null; }, 3000, 80);
+  const took = label ? await holdUntil(page, K, has, 5000) : null;
+  const hut = await page.evaluate(() => window.__CTX__.hour2?.fishingHut?.report?.() ?? null);
+  return { walk: { ok: walk.ok, s: walk.s, metres: walk.metres, at: walk.at, stalls: walk.stalls?.length ?? 0 }, prompt: label ?? await promptNow(page), took: !!took,
+    hut: hut && { built: hut.built, taken: hut.taken, net: hut.net, tris: hut.tris }, pouch: await page.evaluate(() => window.__CTX__.combat?.net?.count ?? null) };
+};
 // From leg 4's own save she stands 4 m from Ansel, and "The Wrong Tide" starts by itself after 2 s there (src/game/wrong-tide/
 // index.js): the scene is already up when the beat begins. The driver talks and plays it only when the quest has not started
 // (its fixture's case), so at c1e03c5 she stood in the open scene for the whole leg. It is played through here first.
