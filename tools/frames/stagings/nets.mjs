@@ -142,6 +142,16 @@ const PRE = `
         boxPx: [Math.round((x0 + 1) * 800), Math.round((x1 + 1) * 800), Math.round((1 - y1) * 450), Math.round((1 - y0) * 450)],
         visibleFlag: mat.visible, colorWrite: mat.colorWrite, side: mat.side, wire: !!mat.wireframe, morph: !!geo.morphAttributes?.position, isSkinned: !!this.isSkinnedMesh, isInst: !!this.isInstancedMesh };
     };
+    const r0 = R.render;
+    R.render = function (scene, c) {
+      if (scene === C.scene && c === cam) {
+        out.renders++;
+        let v = true; for (let o = m; o; o = o.parent) if (!o.visible) v = false;
+        if (v) out.visAtRender++;
+        if (m.userData.__sizeCulled === true) out.flaggedSmall++;
+      }
+      return r0.apply(this, arguments);
+    };
     await api.sleep(ms);
     R.render = r0; m.onAfterRender = oar;
     out.visAfter = m.visible;

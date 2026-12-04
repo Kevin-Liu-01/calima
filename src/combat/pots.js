@@ -246,7 +246,7 @@ export class PotView {
       // colour of the grass it stood in, so no frame showed it. Dust is thick: about four times the Brine mist's density, it
       // thins upward half as fast, so it wraps an Instrument's body and lamp, and its wisps tear deeper)
       const dust = P.field === 'cloud';
-      mesh = new THREE.Mesh(new THREE.SphereGeometry(f.r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), mistMaterial(P.colour, dust ? 0.85 : 0.30, f.r, dust ? { k: 1.4, fall: 0.55, floor: 0.25 } : undefined));
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(f.r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), mistMaterial(P.colour, dust ? 0.85 : 0.30, f.r, dust ? (f.lookOnly ? { k: 2.2, fall: 0.25, floor: 0.35 } : { k: 1.4, fall: 0.55, floor: 0.25 }) : undefined));
       mesh.position.set(f.x, f.y - 0.1, f.z);
       mesh.scale.set(1, P.field === 'cloud' ? 0.8 : 0.9, 1);
     }
@@ -461,7 +461,8 @@ export class PotKit {
     if (old) { old.left = seconds; old.age = Math.min(old.age, 0.25); return old; }
     const gy = this.ctx.terrain?.getHeight?.(m.position.x, m.position.z) ?? m.position.y;
     const F = new PotField('dust', { x: m.position.x, y: gy, z: m.position.z });
-    F.r = Math.max(1.2, Math.min(2.0, (m.bodyRadius ?? 1) * 1.6)); F.left = seconds; F.lookOnly = true; F.on = m; F.id = 'dust-puff';
+    // (it hangs about the body, its foot 0.5 m up: at F63 at 00d1f93 a cloud on the ground sat in the grass, a faint smudge)
+    F.r = Math.max(1.3, Math.min(2.0, (m.bodyRadius ?? 1) * 1.6)); F.left = seconds; F.lookOnly = true; F.on = m; F.id = 'dust-puff'; F.y += F.lift = 0.5;
     F.hits = new Set();
     this.fields.push(F);
     if (!this.view && this.ctx.scene) this.view = new PotView(this.ctx);
@@ -473,7 +474,7 @@ export class PotKit {
     const m = F.on;
     if (!m || m._disposed || m.alive === false) { F.left = Math.min(F.left, 1.0); F.on = null; return; }
     F.x = m.position.x; F.z = m.position.z;
-    F.y = this.ctx.terrain?.getHeight?.(F.x, F.z) ?? F.y;
+    F.y = (this.ctx.terrain?.getHeight?.(F.x, F.z) ?? F.y - (F.lift ?? 0)) + (F.lift ?? 0);
     if (F.mesh) F.mesh.position.set(F.x, F.y - 0.1, F.z);
   }
 
