@@ -92,6 +92,10 @@ const dirty = git('status', '--porcelain', '--untracked-files=no').length > 0;
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 const runDir = path.join(RUNS, `${stamp}-${commit}-${LABEL}`);
 assertOutsideRepo(runDir, REPO);
+// the display's last power event ('on' or 'off', with its local time), from the power log: a stalled run says whether the
+// screen was asleep (about 2 s to read; null when the log cannot be read)
+const displayEvent = () => { try { const l = execFileSync('/bin/sh', ['-c', 'pmset -g log | grep -E "Display is turned (on|off)" | tail -1'], { encoding: 'utf8', timeout: 15000 }).trim();
+  const m = /^(\S+ \S+ \S+).*Display is turned (on|off)/.exec(l); return m ? { state: m[2], since: m[1] } : null; } catch { return null; } };
 const portOpen = (p) => new Promise((r) => { const s = net.connect(p, '127.0.0.1'); s.on('connect', () => { s.destroy(); r(true); }); s.on('error', () => r(false)); });
 
 const report = { row: 'A-slice-hour (skeleton)', commit, dirty, tree: REPO, port: PORT, startedAt: new Date().toISOString(), frames: [], beats: [], rows: {}, console: [], stoppedAt: null, why: null };
@@ -1166,6 +1170,7 @@ if (IS_MAIN) try {
     args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--window-size=1600,940',
       '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
   report.chrome = await browser.version();
+  report.displayAtStart = displayEvent();
 
   // one browser context, one tab, for the whole session: frames, kit and run are documents of the same tab. A second
   // page (a new tab, or a context of its own) got one animation frame after the frames page had run, so the game
@@ -1377,12 +1382,27 @@ if (IS_MAIN) try {
   // M1b: at bab1f0c the run's page sat 240 s short of the title's 'press' with no console error (the frames page had
   // booted in the same session): what it was doing is recorded, and the page is loaded once more before giving up
   const atPress = () => page.waitForFunction(() => window.__CTX__?.state === 'title' && window.__CTX__?.menus?.titleStage === 'press', { timeout: 150000, polling: 100 });
+  // (M3 wave 4, kept rows) what the stall was: the page's own state, the browser's processes (a GPU process that died or
+  // stopped working shows here) and the display's last power event (the Dec 3 stalls all fell while it was off)
+  const titleState = () => page.evaluate(() => ({ ctx: !!window.__CTX__, state: window.__CTX__?.state ?? null, stage: window.__CTX__?.menus?.titleStage ?? null,
+    load: document.querySelector('#loading, .loading, .mn-load')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 120) ?? null, raf: window.__raf ?? null, vis: document.visibilityState, focus: document.hasFocus() })).catch((x) => ({ evalError: String(x).slice(0, 200) }));
+  const procInfo = async () => { try { const c = await browser.target().createCDPSession(); const r = await c.send('SystemInfo.getProcessInfo'); await c.detach(); return r.processInfo.map((p) => `${p.type}:${p.id}:${p.cpuTime.toFixed(1)}s`); } catch (x) { return String(x).slice(0, 120); } };
   try { await atPress(); } catch (e) {
-    report.titleWait = await page.evaluate(() => ({ ctx: !!window.__CTX__, state: window.__CTX__?.state ?? null, stage: window.__CTX__?.menus?.titleStage ?? null,
-      load: document.querySelector('#loading, .loading, .mn-load')?.textContent?.slice(0, 120) ?? null, raf: window.__raf ?? null, vis: document.visibilityState })).catch((x) => ({ evalError: String(x).slice(0, 200) }));
-    log(`title not reached in 150 s: ${JSON.stringify(report.titleWait)}; loading the page again`);
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
-    await atPress();
+    report.titleWait = { ...(await titleState()), procs: await procInfo(), display: displayEvent(), steps: [] };
+    log(`title not reached in 150 s: ${JSON.stringify(report.titleWait)}`);
+    // the cheap remedies first, each recorded: the tab brought to the front, then the page loaded again
+    await page.bringToFront().catch(() => {});
+    await sleep(5000);
+    report.titleWait.steps.push({ step: 'bringToFront', ...(await titleState()) });
+    if ((await page.evaluate(() => window.__CTX__?.menus?.titleStage).catch(() => null)) !== 'press') {
+      log('loading the page again');
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
+      try { await atPress(); } catch (e2) {
+        report.titleWait.steps.push({ step: 'reload', ...(await titleState()), procs: await procInfo() });
+        throw e2;
+      }
+      report.titleWait.steps.push({ step: 'reload', ...(await titleState()) });
+    }
   }
   await sleep(500);
   if (PAD) await K.tap('Enter'); else await page.keyboard.press('Enter');
