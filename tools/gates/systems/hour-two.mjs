@@ -73,6 +73,7 @@ const HANDOFF = flag('--handoff');
 const RESUME = flag('--resume');
 /** (M3 wave 5) --boot-probe N: only CONTINUE, N times per leg, and the first 10 s after each recorded (no beats) */
 const BOOT_PROBE = Number(flag('--boot-probe', 0)) || 0;
+const NO_SETTLE = args.includes('--no-settle');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[hour-two ${new Date().toISOString().slice(11, 19)}]`, ...a);
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
@@ -100,7 +101,7 @@ const resumes = (() => {
 })();
 
 const report = {
-  row: 'A-hour-two', wave: 4, chain: CHAIN, handoff: HANDOFF, resume: RESUME, commit, dirty, tree: REPO, port: PORT, startedAt: new Date().toISOString(),
+  row: 'A-hour-two', wave: 5, bootProbe: BOOT_PROBE, noSettle: NO_SETTLE, chain: CHAIN, handoff: HANDOFF, resume: RESUME, commit, dirty, tree: REPO, port: PORT, startedAt: new Date().toISOString(),
   legs: [], beats: null, places: PLACES,
 };
 
@@ -799,6 +800,9 @@ async function boot(page, rec) {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__CTX__?.menus?.titleStage === 'menu', { timeout: 60000, polling: 50 });
   await sleep(300);
+  // (M3 wave 5) --no-settle: the same build with the start warm-up's wait for the region builds taken out (a measurement of
+  // what the wait moves: src/core/regions.js settleRegions)
+  if (NO_SETTLE) await page.evaluate(() => { const E = window.__CTX__.engine, w = E.warmStart.bind(E); E.warmStart = (...a) => { if (E.regions) E.regions.startWait = null; return w(...a); }; });
   const cont = await page.evaluate(() => {
     const b = [...document.querySelectorAll('.mn-title-item')].find((x) => /CONTINUE/.test(x.textContent));
     if (!b || b.disabled) return 'no CONTINUE on the title';
