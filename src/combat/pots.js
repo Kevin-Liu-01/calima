@@ -302,24 +302,29 @@ float mistN(vec3 p) {
              mix(mix(mistH(i + vec3(0, 0, 1)), mistH(i + vec3(1, 0, 1)), f.x), mix(mistH(i + vec3(0, 1, 1)), mistH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }`)
       .replace('#include <opaque_fragment>', `{
-  // the eye's ray in the dome's own frame (a sphere of radius uMistR, cut by the ground at y = 0)
+  // the eye's ray in the dome's own frame (the mist is a ball of 0.85 of the drawn radius, so it ends well inside the
+  // faceted shell and no ray at the outline crosses any; cut by the ground at y = 0)
+  float Rm = uMistR * 0.85;
   vec3 o = vMistC, D = vMistL - vMistC;
-  float A = max(dot(D, D), 1e-6), B = dot(o, D), C = dot(o, o) - uMistR * uMistR;
+  float A = max(dot(D, D), 1e-6), B = dot(o, D), C = dot(o, o) - Rm * Rm;
   float sq = sqrt(max(B * B - A * C, 0.0));
   float t0 = max((-B - sq) / A, 0.0), t1 = (-B + sq) / A;
   if (D.y < 0.0) t1 = min(t1, -o.y / D.y);
   if (o.y < 0.0 && D.y > 0.0) t0 = max(t0, -o.y / D.y);
   float len = max(t1 - t0, 0.0) * length(D * vMistS);   // metres of mist on this ray
+  float Rw = Rm * vMistS.x;
   vec3 mid = o + D * (0.5 * (t0 + t1));
-  float hgt = clamp(mid.y / uMistR, 0.0, 1.0);
+  float hgt = clamp(mid.y / Rm, 0.0, 1.0);
   vec3 q = mid * (2.2 / uMistR) + vec3(0.0, -uMistT * 0.35, uMistT * 0.07);
   float wisp = 0.55 * mistN(q) + 0.45 * mistN(q * 2.6 + 3.1);
-  float tau = len * 0.5 * exp(-1.6 * hgt) * (0.3 + 1.4 * smoothstep(0.25, 0.8, wisp));
-  diffuseColor.a *= 2.2 * (1.0 - exp(-tau));
+  // a ball whose density falls from its middle to nothing at its edge (1 - r^2/R^2): a chord of length L carries
+  // L^3 / (6 R^2) of it, so the edge fades with no step
+  float tau = 0.35 * len * len * len / (6.0 * Rw * Rw) * exp(-1.2 * hgt) * (0.45 + 1.1 * smoothstep(0.25, 0.8, wisp));
+  diffuseColor.a *= 2.0 * (1.0 - exp(-tau));
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'cal-pot-mist-2';
+  m.customProgramCacheKey = () => 'cal-pot-mist-3';
   return m;
 }
 
