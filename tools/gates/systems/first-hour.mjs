@@ -671,10 +671,115 @@ async function walkClear(page, K, target, radius, maxS = 40) {
   }
 }
 
+/**
+ * (M3 fix wave) OUT OF THE SIGHTLINE, AS A CAREFUL PLAYER STEPS OUT OF IT. At a72b3d9 chained run 2 the terrace Plumb's
+ * Sightline (plumb.js: 5 hp, 24 m, a 6 deg beam, cooldown 5 s, a 0.7 s windup that tracks her and flashes its eye)
+ * hit her 21 times in 21 tries while she stood 10.7-13.4 m off shooting its vial; hp fell to 20 (HR8 needs 25). It is a
+ * hitscan beam (attacks.js volley -> machine.damagePlayer): a wall does not stop it, but a roll does. So, while the
+ * topple runs, the runner watches every live Plumb within 26 m; when one's Sightline windup has under 0.29 s to go she
+ * rolls (ControlLeft, the game's dodge key). Its i-frames (player.js IFRAME_IN 0.12 .. IFRAME_OUT 0.40 s into the roll)
+ * then cover the strike, and the roll takes her sideways out of the 6 deg beam as well. Aiming or standing, the roll goes
+ * to a side (A or D, the two taken in turn, so she stays near her stand) where the ground is open, level and clear of
+ * the herd; failing both, back (S); walking (W held), it goes the way she walks. Logs each windup: when she rolled,
+ * whether the beam met her (`hit`), whether the i-frames took it (`evaded`), and the hp it cost.
+ */
+function sightlineDodger(page) {
+  const out = { windups: 0, rolls: 0, late: 0, keys: {}, log: [] };
+  let on = true, side = 1;
+  const pressed = new Set();
+  const loop = (async () => {
+    await page.evaluate(() => {
+      const C = window.__CTX__;
+      window.__sl = { n: 0, res: {} };
+      if (window.__slHooked) return;
+      window.__slHooked = true;
+      const rec = (m) => { const a = m?._attack; return a && a.kind === 'sightline' && a.__sid ? window.__sl.res[a.__sid] ||= { hit: false, evaded: false, dmg: 0 } : null; };
+      C.events.on('machine-attack-phase', (e) => { if (e?.kind === 'sightline' && e.phase === 'end') { const r = rec(e.machine); if (r) r.hit = !!e.hit; } });
+      C.events.on('player-evaded', (e) => { const r = rec(e?.from); if (r) r.evaded = true; });
+      C.events.on('player-damage', (e) => { const r = rec(e?.from); if (r) r.dmg = Math.round(e?.amount ?? 0); });
+    });
+    while (on) {
+      const s = await page.evaluate(() => {
+        const C = window.__CTX__, p = C.player, P = p?.position;
+        if (!P || C.state !== 'playing') return null;
+        let best = null;
+        for (const m of C.machines?.list || []) {
+          if (!m || m.kind !== 'plumb' || m.alive === false || m._disposed) continue;
+          const a = m._attack;
+          if (!a || a.kind !== 'sightline' || a.phase !== 'windup') continue;
+          const d = Math.hypot(m.position.x - P.x, m.position.z - P.z);
+          if (d > 26) continue;
+          a.__sid ||= ++window.__sl.n;
+          const left = (a.windup ?? 0.7) - (a.t ?? 0);
+          if (!best || left < best.left) best = { sid: a.__sid, left, d, mx: m.position.x, mz: m.position.z };
+        }
+        if (!best) return { none: true };
+        const ts = Math.max(0.05, C.engine?.timeScale ?? 1);
+        const keys = C.input?.isDown ? { w: C.input.isDown('KeyW') } : { w: false };
+        // where each roll would take her (3.4 m, player.js DODGE_DIST): A and D off the look, S back along it
+        const fx = -Math.sin(p.camYaw), fz = -Math.cos(p.camYaw);
+        const T = C.terrain, h0 = T?.getHeight?.(P.x, P.z) ?? 0;
+        const okAt = (dx, dz) => {
+          const x = P.x + dx * 3.4, z = P.z + dz * 3.4;
+          for (const u of [0.5, 1]) { const qx = P.x + dx * 3.4 * u, qz = P.z + dz * 3.4 * u; if (C.nav?.blockedAt?.(qx, qz)) return false; }
+          const h = T?.getHeight?.(x, z);
+          if (h == null || Math.abs(h - h0) > 1.0 || h < 0.2) return false;
+          if (window.__herdSafe && !window.__herdSafe(x, z, 8, 3)) return false;
+          return Math.hypot(x - best.mx, z - best.mz) >= 6;
+        };
+        const open = { KeyD: okAt(-fz, fx), KeyA: okAt(fz, -fx), KeyS: okAt(-fx, -fz) };
+        return { ...best, ts, walking: keys.w, open, dodging: !!p.dodging, aiming: !!p.aiming };
+      }).catch(() => null);
+      if (!on) break;
+      if (!s || s.none) { await sleep(50); continue; }
+      if (!pressed.has(s.sid)) {
+        if (s.left > 0.29) { await sleep(Math.max(8, Math.min(60, ((s.left - 0.29) / s.ts) * 1000 - 12))); continue; }
+        pressed.add(s.sid);
+        out.windups++;
+        const e = { sid: s.sid, left: +s.left.toFixed(2), d: +s.d.toFixed(1), aiming: s.aiming, key: null, rolled: false };
+        if (s.left < 0.1) { out.late++; e.late = true; }
+        else if (!s.dodging) {
+          let key = null;
+          if (!s.walking) {
+            const pref = side > 0 ? ['KeyD', 'KeyA'] : ['KeyA', 'KeyD'];
+            key = pref.find((k) => s.open[k]) ?? (s.open.KeyS ? 'KeyS' : null);
+            if (key === 'KeyD' || key === 'KeyA') side = -side;
+          }
+          try {
+            if (key) await page.keyboard.down(key);
+            await page.keyboard.down('ControlLeft'); await sleep(45); await page.keyboard.up('ControlLeft');
+            if (key) { await sleep(260); await page.keyboard.up(key); }
+          } catch { /* the page closed */ }
+          e.key = key; e.rolled = true; out.rolls++;
+          out.keys[key ?? 'none'] = (out.keys[key ?? 'none'] || 0) + 1;
+        }
+        out.log.push(e);
+      } else await sleep(30);
+    }
+  })();
+  return {
+    stop: async () => {
+      on = false;
+      await loop.catch(() => {});
+      const res = await page.evaluate(() => (window.__sl ? window.__sl.res : {})).catch(() => ({}));
+      for (const e of out.log) { const r = res[e.sid]; if (r) Object.assign(e, { hit: r.hit, evaded: r.evaded, hp: r.hit && !r.evaded ? r.dmg : 0 }); }
+      const L = out.log;
+      return { windups: out.windups, rolls: out.rolls, late: out.late, keys: out.keys, beamMet: L.filter((e) => e.hit).length, evaded: L.filter((e) => e.evaded).length,
+        landed: L.filter((e) => e.hit && !e.evaded).length, missed: L.filter((e) => e.hit === false).length, log: L.slice(-40) };
+    },
+  };
+}
+
+/** (M3 fix wave) the topple breaks off for a rest under this hp with less than a drink (25) in the gourd (was 35). */
+const BREAK_HP = 45;
+
 async function driveTopple(page, K, { maxS = 420 } = {}) {
   await page.evaluate(() => { window.__probeQuest = 'the-scar'; });
   await page.evaluate(herdSafeSrc);
   const out = { steps: [], waits: [], moves: [] };
+  const dodger = sightlineDodger(page);
+  let dodgeDone = null;
+  const stopDodge = async () => (dodgeDone ??= dodger.stop());
   const t0 = Date.now(), T = () => +((Date.now() - t0) / 1000).toFixed(1);
   const shot0 = SH.shotLog().length;
   // out of the herd's way: the nearest point (rings of 6-26 m round her) clear of every hull and its bearing
@@ -712,7 +817,10 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
   try {
     const a0 = await away();
     if (a0) { const w = await walkTo(page, a0, 2, 12, { sprint: false }); out.steps.push({ away: { r: a0.r, ok: w.ok, why: w.why ?? null } }); }
-    out.drink = await SH.drink(page, K, 98);
+    // (M3 fix wave) water kept for the fight: she drinks at the start only under 65 hp, and only to 85. At a72b3d9 chained
+    // run 2 she came up at 78 hp with 47 in the gourd, drank to 98 (27 left), and the gourd was dry by the time the
+    // Sightline had her at 30; the walk to the cistern then took her to 20
+    if ((await page.evaluate(where)).hp < 65) out.drink = await SH.drink(page, K, 85);
     // THE HERD IN THE WAY (M2 fix wave 2): when no stand is clear of the herd she does not give up while she lives. She
     // waits for it to walk on (it walks its line up and back, tiller-herd.js), leaves its way, and after 20 s without a
     // stand walks to another place on the Plumb's far side from it; each wait is up to 60 s, and she waits again
@@ -726,16 +834,17 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
       // rests (restIfLow: the gourd fills) and comes back, as a player does, up to twice. At 3fe85a9 chained run 5 the
       // terrace Plumb kept 5-15 m from her and its Sightline took 5 hp every 5 s with the gourd dry (21 after the first
       // drink); she fought on at 2 hp and died ('plumb-2', the chain stopped)
-      const gourd = st.hp != null && st.hp < 35 ? (await page.evaluate(SH.probe)).gourd ?? 0 : null;
+      // (M3 fix wave) at 45, not 35: the way to the cistern is 40-45 s, the Plumb may follow, and HR8's floor is 25
+      const gourd = st.hp != null && st.hp < BREAK_HP ? (await page.evaluate(SH.probe)).gourd ?? 0 : null;
       if (gourd != null && gourd < 25 && (out.rests || []).length < 2) {
         const r = await restIfLow(page, K).catch((e) => ({ error: String(e).slice(0, 160) }));
         (out.rests ||= []).push({ t: T(), hp: st.hp, gourd, ...(r || {}) });
         await page.evaluate(herdSafeSrc);
         continue;
       }
-      const f = await SH.fight(page, K, 'plumb', 'vial', () => 'plumb-2', { stand: 14, maxS: Math.max(20, Math.min(150, maxS - T())), tolDeg: 0.08, reach: 220, threat: { kind: 'tiller', r: 16 }, breakOffHp: 35 });
+      const f = await SH.fight(page, K, 'plumb', 'vial', () => 'plumb-2', { stand: 14, maxS: Math.max(20, Math.min(150, maxS - T())), tolDeg: 0.08, reach: 220, threat: { kind: 'tiller', r: 16 }, breakOffHp: BREAK_HP });
       out.steps.push({ t: T(), ok: f.ok, why: f.why ?? null, fired: f.fired, brokeOff: f.brokeOff ?? null, scans: (f.scans || []).length, lastScan: f.ditchScans?.at(-1) ?? f.scans?.at(-1) ?? null });
-      if (f.brokeOff != null) continue;   // under 35 with the gourd low: the rest above
+      if (f.brokeOff != null) continue;   // under BREAK_HP with the gourd low: the rest above
       if (f.ok) { out.ok = true; break; }
       if (f.why === 'died') { out.ok = false; out.why = 'died'; break; }
       if (f.threat) {
@@ -805,6 +914,7 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
     }
     if (noStandFrom) out.waits.push({ t: T(), s: +((Date.now() - noStandFrom) / 1000).toFixed(1), open: true });
     out.why ??= null;
+    out.sightline = await stopDodge();
     out.fired = out.steps.reduce((a, q) => a + (q.fired || 0), 0);
     out.threats = threats;
     // every arrow of this topple as fight() logged it: range, the Plumb's state, the predicted first hit, the vial's count
@@ -813,7 +923,7 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
     out.stands = await page.evaluate(() => window.__standLog || null);
     out.rule = await page.evaluate(() => window.__CTX__.systemsGame?.hour?.terraceRule ?? null);
     return out;
-  } finally { await page.evaluate(() => { window.__probeQuest = null; window.__standPts = undefined; window.__standOnly = false; }); }
+  } finally { await stopDodge(); await page.evaluate(() => { window.__probeQuest = null; window.__standPts = undefined; window.__standOnly = false; }); }
 }
 
 /** BARBED ARROWS: the bow in hand, X until the Barbed arrow is on the string, R held (the quick-make), as a player makes them. */
