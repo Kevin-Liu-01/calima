@@ -131,14 +131,23 @@ export const NEEDS = Object.freeze({
   'travel:b2-node': { what: 'R8: Benchmark 2, once re-surveyed, is a WALK THE LINE node (systems: TrueGround.nodes(); the bible\'s B2 reconciled by area G, as bm:b2)', probe: `!!C.travel?.nodes?.().includes('b2')` },
 });
 
-/** @typedef {{ id: string, leg: 4|5|6, quest: string|null, event: string, where?: object, budgetS: number, wave1S?: number, needs: string[], danger?: string, place: string, note?: string }} Beat */
+/** @typedef {{ id: string, leg: 4|5|6, quest: string|null, event: string, where?: object, budgetS: number, wave1S?: number, budgetWasS?: number, needs: string[], danger?: string, place: string, note?: string }} Beat */
+
+/*
+ * (M3 wave 7, the orchestrator's ruling, provisional: the owner may change it) "the bible allows travel only between
+ * nodes, so weather-clears, tube-rest and rung-7-held get on-foot budgets: the page's measured time plus 10 % (51 s, 55 s,
+ * 71 s). Shorter walks are still welcome." The page's times at a1645fc were 46.2, 50.4 and 64.2 s. Each beat keeps its
+ * old budget as `budgetWasS` (30, 40 and 45 s). With them leg 4's budgets sum to 441 s and leg 6's to 561 s (598 s with
+ * a boot, inside the 600 s cap); legs 5 and 6 at their budgets come to 925 s against EXIT_LAUNCH_S 900 (R8; printed by
+ * hour-two-plan.test.mjs, for a ruling).
+ */
 
 const beat = (o) => Object.freeze({ ...o, needs: Object.freeze(o.needs) });
 
 /** The 27 beats, in order. */
 export const BEATS = Object.freeze([
   // ---- leg 4: from the save leg 3 wrote (after the Transit read, calima asked at noon) - "A Line Over the Glass"
-  beat({ id: 'weather-clears', leg: 4, quest: null, event: 'weather', where: { state: 'trade' }, budgetS: 30, place: 'malpaisEdge',
+  beat({ id: 'weather-clears', leg: 4, quest: null, event: 'weather', where: { state: 'trade' }, budgetS: 51, budgetWasS: 30, place: 'malpaisEdge',
     needs: ['weather:flyable'], note: 'row 0 default: the ask clears at the first rest; Ansel\'s card never offers the flight in calima' }),
   beat({ id: 'walk-the-line', leg: 4, quest: GLASS_LINE_ID, event: 'travel-arrived', where: { node: 'guild-stud' }, budgetS: 65, place: 'b1',
     needs: ['travel:walk-the-line', 'quest:glass-line'], note: 'refused while Flagged or within 60 m of a wary Instrument' }),
@@ -178,11 +187,11 @@ export const BEATS = Object.freeze([
     needs: ['quest:kiln-yards', 'site:wellheads', 'kind:kiln', ...(n === 3 ? ['kind:davit'] : []), ...(n === 4 ? ['kind:spindle'] : [])], danger: `wellhead-${n}`,
     note: n === 4 ? 'the Spindle met on the way' : n === 3 ? 'a Davit from the third wellhead (Q4 default)' : undefined })),
   beat({ id: 'yards-quiet', leg: 6, quest: KILN_YARDS_ID, event: 'yards-quiet', budgetS: 20, place: 'kilnYards', needs: ['quest:kiln-yards', 'site:wellheads'] }),
-  beat({ id: 'tube-rest', leg: 6, quest: KILN_YARDS_ID, event: 'rested', where: { brazier: 'tube-shelter' }, budgetS: 40, place: 'tubeShelter',
+  beat({ id: 'tube-rest', leg: 6, quest: KILN_YARDS_ID, event: 'rested', where: { brazier: 'tube-shelter' }, budgetS: 55, budgetWasS: 40, place: 'tubeShelter',
     needs: ['quest:kiln-yards', 'site:tube-shelter'], danger: 'walk-out' }),
   beat({ id: 'scar-flight', leg: 6, quest: KILN_YARDS_ID, event: 'kite:land', where: { near: 'scar-foot' }, budgetS: 70, place: 'scarTop',
     needs: ['quest:kiln-yards', 'kite:flight-state', 'site:scar-posts', 'weather:wind'], note: 'home down the 7 posts' }),
-  beat({ id: 'rung-7-held', leg: 6, quest: KILN_YARDS_ID, event: 'quest-rewarded', where: { held: 'rung-7' }, budgetS: 45, place: 'oro',
+  beat({ id: 'rung-7-held', leg: 6, quest: KILN_YARDS_ID, event: 'quest-rewarded', where: { held: 'rung-7' }, budgetS: 71, budgetWasS: 45, place: 'oro',
     needs: ['quest:kiln-yards', 'card:rung-7-held'], note: 'the card says rung 7 is held at Oro\'s while rung 6 is not owned' }),
 ]);
 
