@@ -1169,15 +1169,19 @@ export class Terrain {
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
     const uVis = this._isleVis = { value: 0.3 };
+    // (M3 wave 5) how much of the dome's own horizon hand-over the isles' air follows: the Malpais' weight at the camera
+    // (0 everywhere else, so no other place's isles change). See the fog stage below
+    const uHand = this._isleHand = { value: 0 };
     this._isleTick = 29;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uIsleVis = uVis;
+      shader.uniforms.uIsleHand = uHand;
       shader.uniforms.uAerial = AERIAL;
       shader.uniforms.uAerialB = AERIAL_B;
       shader.uniforms.uAerialDome = AERIAL_DOME;
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <fog_pars_fragment>', AERIAL_PARS)
-        .replace('#include <common>', '#include <common>\nuniform float uIsleVis;')
+        .replace('#include <common>', '#include <common>\nuniform float uIsleVis;\nuniform float uIsleHand;')
         .replace('#include <fog_fragment>', `#ifdef USE_FOG
   {
     /* The deep band's air (LOOK W-02): the isle takes the sky dome's own sea-line colour, the
@@ -1196,7 +1200,13 @@ export class Terrain {
     air += calFogSun * (calHG(calFogG.x, ac) * calFogG.y + calHG(calFogG.z, ac) * calFogG.w) * calFogB.x;
     // M1a round 3 fix (aerial.js AERIAL_B): the air on a low ray lifted toward the dome's own horizon band
     { vec2 iz = normalize(dv.xz + vec2(1e-5)), sz = normalize(calSunDir.xz + vec2(1e-5)); float az = max(dot(iz, sz), 0.0);
-      air = mix(air, max(air, uAerialDome * mix(0.86, 1.0, az * az)), uAerialB.x * (1.0 - up)); }
+      /* (M3 wave 5, the Malpais' review at 23f4dba: the SSW islet read as a pale half sun on the sea line in F56 and F58)
+       * at the sea line the dome is the fog's in-scatter (environment.js, the horizon hand-over: all of it at the horizon,
+       * none by 3.7 deg up). Under the Malpais' warm fog tint that band is tan, while this lift toward the sky's untinted
+       * horizon key turned the isle grey-white, lighter than the band it stands in. In the Malpais (uIsleHand) the lift
+       * follows the hand-over, so the isle's air is the band's own colour and its rock reads darker than the haze */
+      float hand = 1.0 - smoothstep(-0.004, 0.065, dv.y);
+      air = mix(air, max(air, uAerialDome * mix(0.86, 1.0, az * az)), uAerialB.x * (1.0 - up) * (1.0 - hand * uIsleHand)); }
     gl_FragColor.rgb = mix(air, gl_FragColor.rgb, vis);
     /* M1a round 3 (aerial.js): past the stacks and the headlands, the isles the palest layer */
     gl_FragColor.rgb = mix(gl_FragColor.rgb, air, min(uAerial.x * (1.0 - exp(-max(dl - uAerial.y, 0.0) / max(uAerial.z, 1.0))), uAerial.w));
@@ -1232,6 +1242,8 @@ export class Terrain {
     // deep band at the W-02 transmittance (0.35-0.55 in clear air), all but gone in calima
     const vis = Math.max(0, Math.min(0.55, (T - 0.12) * 0.9));
     if (Math.abs(this._isleVis.value - vis) > 0.002) this._isleVis.value = vis;
+    const hand = Math.max(0, Math.min(1, this.ctx.environment?.biomeMix?.malpais ?? 0));
+    if (Math.abs(this._isleHand.value - hand) > 0.002) this._isleHand.value = hand;
   }
 
   /* -------------------------------- the current -------------------------------- */
