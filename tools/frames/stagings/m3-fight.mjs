@@ -44,7 +44,7 @@ const SUBJECTS = [
   { name: 'the Kiln, plugged in', kind: 'machines', machine: 'kiln', min: 1, minPx: 150 },
   { name: 'the Spindle between her and the Kiln', kind: 'machines', machine: 'spindle', min: 1, minPx: 100 },
   { name: 'Brea mid-cast', kind: 'hero', minPx: 150, inLens: 0.8 },
-  { name: 'the hose on the wellhead', kind: 'object', object: 'kiln-wellhead-hose', minPx: 6, inLens: 0.6, visible: 0.3 },
+  { name: 'the hose on the wellhead', kind: 'object', object: 'f59-kiln-hose', minPx: 6, inLens: 0.6, visible: 0.3 },
   { name: 'the Brine mist on the door', kind: 'object', object: 'pot-field-brine', minPx: 30, inLens: 0.6, visible: 0.3 },
 ];
 
@@ -54,7 +54,9 @@ export const frames = [
     hour: 16.0, weather: 'trade', at: { en: [+HER.e.toFixed(2), +HER.n.toFixed(2)] }, bearing: 85,
     // behind her left shoulder (the pot is cast with her left hand), looking up the bench past her at the Spindle and
     // the Kiln's west face (its door); at yawRel 195 she stood in front of the door (diagnosis film at facc28a)
-    camera: { mode: 'orbit', yawRel: 222, dist: 5.2, height: 1.8, target: { fwd: 8.5, side: 1.6, up: 2.2 }, fov: 55 },
+    // (second film, 722f586: from 1.8 m the wellhead's drum covered the Kiln's legs, 53 % of it seen) 3.6 m up, looking a
+    // little down past her, so the drum stands lower against the Kiln's 5.5 m
+    camera: { mode: 'orbit', yawRel: 228, dist: 5.6, height: 3.6, target: { fwd: 8.5, side: 1.4, up: 2.4 }, fov: 55 },
     state: { pose: 'idle', hud: false },
     ref: { written: 'a Kiln plugged in with its hose on a wellhead, the firebox door sprung open, Brine mist on it; one Spindle with its ring up between her and the Kiln; Brea mid-cast; steam' },
     note: `M3 exit fix: the Kiln at wh-4's stand (${KILN.x}, ${KILN.z}), its door at (${KILN.door.x}, ${KILN.door.z}); the Spindle 5 m ahead of her; frozen ${STAGGER_INTO} s into the ${KILN_RULES.staggerS} s stagger.`,
@@ -125,9 +127,19 @@ export const stagings = {
       // her next Brine Pot, mid-cast (the forward swing, before the release), held there
       const hero = p.hero;
       if (hero?.grantOroKit) {
-        await hero.grantOroKit({ gaff: false, windwall: false, pots: 3 });
+        // (as the nets lane's pot stagings grant it: at 722f586, granted without the gaff and the Windwall, she did not cast)
+        await hero.grantOroKit({ gaff: true, windwall: true, pots: 3 });
         const K = C.combat?.pots;
-        api.undo(() => { try { K?.cancel?.(); K?.dispose?.(); } catch { /* */ } if (C.combat) C.combat.pots = null; const an = p.animator; if (an?._pots?.belt) for (const m of an._pots.belt) m.removeFromParent(); if (an) an._pots = null; });
+        // everything the hand-over put on her taken off again (as tools/frames/stagings/nets.mjs PRE undoes it)
+        api.undo(() => {
+          const cb = C.combat, an = p.animator;
+          const g = cb?.gaff; if (g) { g.want = false; g.after = null; g.owned = false; g.verbs?.cancel?.(); if (g.prop?.group) { g.prop.group.visible = false; g.prop.group.removeFromParent(); } }
+          const ww = cb?.windwall; if (ww) { ww.owned = false; ww.want = false; ww.phase = 'stowed'; ww.plantedAt = null; if (ww.prop?.group) { ww.prop.group.visible = false; ww.prop.group.removeFromParent(); } }
+          const PK = cb?.pots; if (PK) { PK.cancel?.(); PK.dispose?.(); }
+          if (an) { an._gf = null; an._wwS = null; if (an._pots?.belt) for (const m of an._pots.belt) m.removeFromParent(); an._pots = null; an._oroKit = null; }
+          const KO = hero.oro; hero.oro?.dispose?.(); if (KO) hero.oro = new KO.constructor(p);
+          if (cb) { cb.gaff = null; cb.windwall = null; cb.pots = null; cb.status = null; }
+        });
         if (K?.belt) {
           K.belt.count.cinder = 0; K.belt.count.dust = 0; K.belt.count.brine = Math.max(1, K.belt.count.brine); K.belt.selected = 'brine';
           const at = 0.45;
@@ -138,11 +150,14 @@ export const stagings = {
           const t0 = performance.now();
           while ((K.casting?.t ?? 0) < at - 0.002 && performance.now() - t0 < 3000) await api.sleep(30);
           out.cast = { id: K.casting?.id ?? null, t: K.casting?.t ?? null };
+          if (!(out.cast.t >= at - 0.01)) api.standIn(`the Brine cast did not reach ${at} s: ${JSON.stringify(out.cast)}`);
         } else api.standIn('no pot belt on her');
       } else api.standIn('no hero.grantOroKit in this build');
       await api.sleep(300);
       // then held: nothing in it steps again (the brain is not stepped by its body; the bodies' own updates are held)
       for (const m of [k, sp].filter(Boolean)) { const u0 = m.update; m.update = function () {}; api.undo(() => { m.update = u0; }); }
+      // the hose this staging plugged in, named for the check (the Yards' own may carry the game's name)
+      if (k._hose) k._hose.name = 'f59-kiln-hose'; else api.standIn('no hose drawn on the Kiln');
       Object.assign(out, { kiln: { x: B.x, z: B.z, state: B.state, door: B.door, staggerT: B.staggerT, open: k._open, hose: !!k._hose },
         spindle: sp ? { x: sp.position.x, z: sp.position.z, ring: sp.ringRules?.state ?? null } : null, her: { x: p.position.x, z: p.position.z } });
     },

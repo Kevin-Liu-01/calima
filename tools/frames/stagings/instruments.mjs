@@ -58,7 +58,8 @@ export const FRAMES = [
  *        youth (the Holds people are area B's): a stand-in.
  *   F39  the Screed stalled on the outer wall at compass 45 deg from Ninewalls' centre (its blade at wall-1's face),
  *        its brain set to the stall (blade planted at its working height); three Sickles circling her on the front half of
- *        their circle, 6.5-9 m off (M3 exit fix: was sickle-rules.js circlePos at 1 s, which put two outside the lens);
+ *        their circle on her right (wall-1 is on her left), 7-8.5 m off (M3 exit fix: was sickle-rules.js circlePos at 1 s,
+ *        which put two outside the lens);
  *        Brea 9 m off its right side, facing it. No people, no dust: stand-ins.
  */
 const HERD = (() => {
@@ -98,7 +99,9 @@ FRAMES.push(
 FRAMES.push({
   id: 'F45-transit', subject: 'the Transit\'s far form in calima at noon, from the last beat\'s anchor at the Malpais edge', in: 'M2', hour: 12, weather: 'calima',
   at: { en: [133.2, -83.2] }, bearing: 26,
-  camera: { mode: 'orbit', yawRel: 180, dist: 4.5, height: 1.9, target: { fwd: 86, side: 0, up: 45 }, fov: 60 },
+  // (M3 exit fix) the lens 9 m over her ground, not 1.9: from 1.9 m the rise in front cut the far form's legs (33 % of
+  // its drawn pixels seen on the second film at 722f586)
+  camera: { mode: 'orbit', yawRel: 180, dist: 6, height: 9, target: { fwd: 86, side: 0, up: 45 }, fov: 60 },
   state: { pose: 'idle', hud: false },
   ref: { crops: ['board-calima'], written: 'three pale staff legs and the drum in amber haze, never against a low sun (sun >= 45 deg, 11:30-12:30); the far form is the read, not its detail' },
   note: 'M2 wave 4: the far form (one mesh, no behaviour) as the read-transit beat shows it; F45 (area F) is the dust and the sun, this is the far form in it.',
@@ -187,7 +190,8 @@ const holdF39 = {
     // (M3 exit fix) the three Sickles on her front half of the circle, where the lens behind her holds them: at the exit
     // sickle-rules.js circlePos(i, 3, 1 s) put two of them beside and behind her (0 % of each in the lens: F39 refused).
     // Their angle off her heading (deg) and distance (m): left, right and nearer the Screed on its right
-    const ARC = [[-62, 8.5], [58, 9], [28, 6.5]];
+    // (second film, 722f586: on her left two of them stood beyond wall-1, 19 % and 38 % seen) all three on her open right
+    const ARC = [[30, 7], [52, 8.5], [72, 7.5]];
     const hp = C.player.heading || 0;
     void S;
     for (let i = 0; i < 3; i++) {
