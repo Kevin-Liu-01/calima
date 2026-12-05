@@ -324,6 +324,17 @@ export function gradeCase(kind, L, meta = {}) {
       if (worst > 5) fail(`W5 the bow's first 0.10 m ${worst.toFixed(1)} deg off its keeper axis (bar 5)`);
     }
   }
+  // ---- M4 wave 1 (D3, the check's FIX LIST 8, a probe, not graded yet): how close the held bow's lower limb comes to
+  // a thigh's bone line (hip joint to knee joint). A thigh is about 0.08 m thick from its bone line, so a reading under
+  // that is the limb inside her leg. Reported as `bowThighM` (m) and the step it happens at.
+  {
+    let best = null, at = null;
+    for (const r of L) {
+      if (!r.bowLowLimb || !r.thighL || !r.thighR) continue;
+      for (const p of r.bowLowLimb) for (const th of [r.thighL, r.thighR]) { const d = segDist(p, th[0], th[1]); if (best == null || d < best) { best = d; at = { t: r3(r.t), phase: r.bowPhase || '' }; } }
+    }
+    out.bowThighM = best == null ? null : r3(best); out.bowThighAt = at;
+  }
   // ---- W6 clearance: the head plane and above the shoulder
   {
     let behind = 0, plane = 0, over = -9;

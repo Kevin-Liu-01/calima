@@ -311,6 +311,8 @@ function record(t) {
     const at = (p) => chW(_v.fromArray(p).applyMatrix4(mesh.matrixWorld));
     r.bowTip = at(SOCKETS.bow.tip); r.bowLimb = at(SOCKETS.bow.limb.p); r.bowGrip = at(SOCKETS.bow.grip.p);
     const lo = at([0, -0.6, 0]), hi = at([0, 0.6, 0]); r.bowAxis = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+    // (M4 wave 1, D3 FIX LIST 8: the held bow's lower limb, riser to lower tip, for the thigh probe `bowThighM`)
+    r.bowLowLimb = [0, 0.25, 0.5, 0.75, 1].map((k) => at([0, -0.7421 * k, -0.1239 * k]));
   } else {
     r.bowTip = chW(sp.localToWorld(_v.copy(KIT.top))); const lo = chW(sp.localToWorld(_v.copy(KIT.low)));
     r.bowAxis = [r.bowTip[0] - lo[0], r.bowTip[1] - lo[1], r.bowTip[2] - lo[2]]; r.bowLimb = null; r.bowGrip = null;
@@ -393,6 +395,8 @@ function record(t) {
   an._liveW(b.handL.bone, _q); r.gripAxL = ml.gripDirLL.clone().applyQuaternion(_q).toArray();
   [r.wristFlexL, r.wristDevL] = wristAngles('L');
   r.kneeY = Math.min(ch(b.calfL.bone)[1], ch(b.calfR.bone)[1]);
+  // (the thighs, hip joint to knee joint, for the bow-in-thigh probe)
+  r.thighL = [ch(b.thighL.bone), ch(b.calfL.bone)]; r.thighR = [ch(b.thighR.bone), ch(b.calfR.bone)];
   r.spineYaw = yawOf(sp); r.headYaw = yawOf(b.head.bone);
   // (M1a weapons step 2, W11's step-2 clauses: the pelvis's yaw and the shoulder line's, char deg)
   r.pelvisYaw = yawOf(b.pelvis.bone);
