@@ -595,7 +595,10 @@ export class CarryStow {
     if (want !== B.was) this._bowRequest(want);
     B.was = want;
     this._bowCapStowed();
-    if (B.mode === 0) { B.w = 0; B.inHand = B.owner === 'handL'; B.phase = ''; B.yaw = 0; this._bowRightHand(dt); return 0; }
+    /* (M4 wave 0, D3: between sequences the plans' ride on her trunk is not kept, so the next sequence starts it fresh: a
+     *  stale ride carried the first step's palm plan by spine_02's whole move since the last sequence, 0.083-0.128 m of
+     *  wrist in that step at the bow's stow, W3) */
+    if (B.mode === 0) { B.w = 0; B.inHand = B.owner === 'handL'; B.phase = ''; B.yaw = 0; B.rideOk = false; this._bowRightHand(dt); return 0; }
     if (!B.kit) { this._bowKitInit(); if (!B.kit) { B.mode = 0; B.owner = want ? 'handL' : 'carry'; B.inHand = want; return 0; } }
     /* M1a weapons round 3 (W10, a roll mid-sequence: "the arm goes to the roll over 5 f ... the sequence resumes at its
      * present phase on landing"): while she rolls the sequence's clock holds and its arm weight goes out over ROLL_IN_S,
