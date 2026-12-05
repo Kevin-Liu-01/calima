@@ -2718,7 +2718,58 @@ export class Engine {
    */
   compileAsDrawn(root, camera = this.camera, scene = this.scene) {
     const r = this.renderer, prev = r.getRenderTarget();
-    try { r.setRenderTarget(this.sceneTarget || null); return r.compile(root, camera, scene); } finally { r.setRenderTarget(prev); }
+    try {
+      r.setRenderTarget(this.sceneTarget || null);
+      const out = r.compile(root, camera, scene);
+      this._compileDepthAsDrawn(root, camera, scene);
+      return out;
+    } finally { r.setRenderTarget(prev); }
+  }
+
+  /**
+   * (M4 wave 0, late shaders) THE SHADOW PASS'S SHADERS FOR A MESH WITH A DEPTH MATERIAL OF ITS OWN (`customDepthMaterial`).
+   * renderer.compile builds the main pass's shaders only, so an animal's depth shader ('fauna-depth', src/world/fauna/draw.js)
+   * was built the first time an animal cast a shadow in play: four entries of A-late-programs at e1433ad8 (named after the
+   * caster drawn before it: her Caster, belt-pot-2, the kite). Each is built here as the shadow pass builds it
+   * (three.module.js getDepthMaterial): a copy of the mesh drawn with its depth material, on the side the pass gives it and
+   * with the scene material's maps and clipping, no fog (the pass draws with no scene), a target bound (the caller's).
+   */
+  _compileDepthAsDrawn(root, camera, scene) {
+    const list = [];
+    root.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints) && o.customDepthMaterial && o.material) list.push(o); });
+    if (!list.length) return 0;
+    const r = this.renderer, vsm = r.shadowMap.type === THREE.VSMShadowMap;
+    const flip = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+    const g = new THREE.Group();
+    const fog = scene?.fog ?? null;
+    try {
+      for (const o of list) {
+        const m = Array.isArray(o.material) ? o.material[0] : o.material, d = o.customDepthMaterial;
+        if (!m || !d || o.isBatchedMesh || !o.isMesh) continue;
+        d.side = m.shadowSide != null ? m.shadowSide : (vsm ? m.side : flip[m.side]);
+        d.alphaMap = m.alphaMap; d.alphaTest = m.alphaToCoverage === true ? 0.5 : m.alphaTest; d.map = m.map;
+        d.clipShadows = m.clipShadows; d.clippingPlanes = m.clippingPlanes; d.clipIntersection = m.clipIntersection;
+        d.displacementMap = m.displacementMap; d.displacementScale = m.displacementScale; d.displacementBias = m.displacementBias;
+        // a stand-in of the same kind (its geometry, skeleton, instance colours and morphs: what the shader depends on),
+        // made new rather than cloned (a clone copies userData through JSON, and a machine's hull refers to its machine)
+        let p;
+        if (o.isInstancedMesh) { p = new THREE.InstancedMesh(o.geometry, d, 1); p.instanceColor = o.instanceColor ?? null; p.morphTexture = o.morphTexture ?? null; }
+        else if (o.isSkinnedMesh) { p = new THREE.SkinnedMesh(o.geometry, d); if (o.skeleton) p.bind(o.skeleton, o.bindMatrix); p.bindMode = o.bindMode; }
+        else { p = new THREE.Mesh(o.geometry, d); }
+        if (o.morphTargetInfluences) p.morphTargetInfluences = o.morphTargetInfluences;
+        p.frustumCulled = false;
+        g.add(p);
+      }
+      if (scene) scene.fog = null;
+      r.compile(g, camera, scene);
+    } catch (err) {
+      console.warn('[CAL] depth warm-up skipped:', err?.message || err);
+    } finally {
+      if (scene) scene.fog = fog;
+      g.clear();
+    }
+    this.depthCompiled = (this.depthCompiled | 0) + list.length;
+    return list.length;
   }
 
   /**

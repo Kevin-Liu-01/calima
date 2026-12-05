@@ -70,7 +70,11 @@ export class FishingHut {
     // renderer.compile walks visible objects only, so it runs on the group before the group is in the scene.
     const R = ctx.renderer;
     this._readyBy = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + READY_WAIT_MS;
-    try { R?.compile?.(site.group, ctx.camera, ctx.scene); this.record.compiled = true; } catch (err) { this.lastError = String(err?.message || err); }
+    // (M4 wave 0, late shaders; the engine lane's smallest change here) built as the scene pass draws it (engine.compileAsDrawn:
+    // the scene's target bound). With no target bound three built the screen's variant instead, a shader nothing draws:
+    // two such builds were listed in A-late-programs at e1433ad8 (hour two's legs 5 and 6, at the hut)
+    const E = ctx.engine;
+    try { if (E?.compileAsDrawn) E.compileAsDrawn(site.group, ctx.camera, ctx.scene); else R?.compile?.(site.group, ctx.camera, ctx.scene); this.record.compiled = true; } catch (err) { this.lastError = String(err?.message || err); }
     if (this._forced || !R) this._show();
     this._clearReeds();
     const C = ctx.collision;

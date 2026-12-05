@@ -24,8 +24,8 @@ fi
 COMMIT_IN="$1"; PORT="$2"; shift 2
 
 case "$PORT" in (*[!0-9]*|'') echo "clean-measure: port must be a number" >&2; exit 2;; esac
-if [ "$PORT" = "5173" ] || [ "$PORT" -lt 5250 ] || [ "$PORT" -gt 5299 ]; then
-  echo "clean-measure: port $PORT refused (lane ports are 5250-5299; 5173 is never used)" >&2
+if [ "$PORT" = "5173" ] || [ "$PORT" -lt 5250 ] || [ "$PORT" -gt 5319 ]; then
+  echo "clean-measure: port $PORT refused (lane ports are 5250-5319; 5173 is never used)" >&2
   exit 2
 fi
 

@@ -222,6 +222,15 @@ export class PotView {
     // (the held pot drew nothing with this material unregistered: net.js registerLook)
     registerLook(ctx, [this.mat], 'cal-pot');
     this.fieldMeshes = [];
+    // (M4 wave 0, late shaders; the engine lane's smallest change here) the mist's shader is kept built. Each field made its
+    // own material and disposed it at its end, so the shader was let go and built again at the next wellhead: three builds in
+    // hour two's leg 6 at e1433ad8, first uses 19.8-25.6 ms. One mist mesh is a warm extra: built and drawn under the loading
+    // sheet and never disposed, so every field after it finds the shader built
+    if (!mistKeep && ctx.engine?.addWarmExtra) {
+      mistKeep = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), mistMaterial('#bde6e3', 0.01, 1));
+      mistKeep.name = 'warm-pot-mist'; mistKeep.renderOrder = 2;
+      ctx.engine.addWarmExtra(mistKeep);
+    }
   }
 
   /** The pot in her hand (`p`, `q` the hand bone's character-space place and turn, `parent` her model, `sc` its scale). */
@@ -293,6 +302,9 @@ export class PotView {
  * thins upward, its wisps drift up with the field's age, and the dome stands taller (0.9 of its radius, was 0.55) so it
  * reads as a cloud round the head, not a skin on the ground.
  */
+/** (M4 wave 0) the one mist mesh kept for its shader (PotView's constructor) */
+let mistKeep = null;
+
 function mistMaterial(colour, opacity, radius, { k = 0.35, fall = 1.2, floor = 0.45 } = {}) {
   const m = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false });
   const uT = { value: 0 }, uR = { value: radius }, uK = { value: k }, uF = { value: fall }, uW = { value: floor };

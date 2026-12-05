@@ -579,10 +579,40 @@ export class NetView {
   }
 }
 
+/**
+ * (M4 wave 0, late shaders) THE NET'S SHADERS ARE BUILT BEHIND THE LOADING SHEET. The net's look is made the first step
+ * she owns it (NetKit.step), so taking it at the fishing hut built the belt bundle's shader in play: one 50.7-52.0 ms frame
+ * in hour two's leg 5 at e1433ad8 (`Scene/player/belt-net`, first use 36.1 ms). Here a warm pass (engine.addWarmPass)
+ * makes a look of its own that is never shown in play and never disposed, so its shaders stay built: the bundle with its
+ * registered material (what the belt and the hand draw first) and with her fade clone of it (player._collectMaterials,
+ * as the kite's and the pots' warm-ups do: what they draw from her next scan on), the open round and its sinkers. Each is
+ * a warm extra: built and drawn once with the scene under the sheet, the shadow pass's depth shaders too.
+ */
+export function warmNetLook(ctx) {
+  const E = ctx?.engine;
+  if (!E?.addWarmPass || !E.addWarmExtra || ctx.__netWarm) return false;
+  ctx.__netWarm = { pass: true, extras: 0 };
+  E.addWarmPass(() => {
+    const W = ctx.__netWarm, P = ctx.player;
+    if (W.extras || !P?.model || typeof window === 'undefined') return;
+    const v = new NetView({ ...ctx, scene: null }, { def: NETS.hand });
+    // her fade clone of the bundle's material, made and registered as her next scan would make it
+    const fade = new THREE.Mesh(v.bundleGeo, v.bundleMat);
+    P.model.add(fade);
+    try { P._collectMaterials?.(); } finally { P.model.remove(fade); }
+    const meshes = [v.held, fade, v.round, v.sinkers];
+    fade.name = 'warm-net-fade'; v.held.name = 'warm-net'; v.round.name = 'warm-net-round'; v.sinkers.name = 'warm-net-sinkers';
+    for (const m of meshes) { m.visible = true; m.castShadow = true; m.frustumCulled = false; m.userData.warmNearCamera = true; E.addWarmExtra(m); }
+    W.extras = meshes.length;
+    W.fadeKey = fade.material !== v.bundleMat;
+  });
+  return true;
+}
+
 /** The one net kit of this game, as ctx.combat.net; the pot wheel carries it as its last place. */
 export function ensureNet(ctx) {
   const host = ctx.combat || ctx;
-  if (!host.net) host.net = new NetKit(ctx);
+  if (!host.net) { host.net = new NetKit(ctx); warmNetLook(ctx); }
   const pots = host.pots;
   if (pots?.belt && !pots.belt.net) pots.belt.net = host.net;
   return host.net;

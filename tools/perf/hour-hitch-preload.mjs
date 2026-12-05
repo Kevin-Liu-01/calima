@@ -121,7 +121,27 @@ const recorder = (over) => {
       if (Op.onBeforeRender) { const f = Op.onBeforeRender; Op.onBeforeRender = function (renderer, scene, camera, geometry, material, group) { R.drawObj = this; R.drawMat = material; R.drawDepth = false; return f.call(this, renderer, scene, camera, geometry, material, group); }; }
       if (Op.onBeforeShadow) { const f = Op.onBeforeShadow; Op.onBeforeShadow = function (renderer, object, camera, shadowCamera, geometry, depthMaterial, group) { R.drawObj = object; R.drawMat = object.material; R.drawDepth = true; return f.call(this, renderer, object, camera, shadowCamera, geometry, depthMaterial, group); }; }
     }
-    R.nameDraw = () => (R.drawObj ? name(R.drawObj, Array.isArray(R.drawMat) ? R.drawMat[0] : R.drawMat, R.drawDepth) : null);
+    // (M4 wave 0) every draw, from the renderer itself: a mesh with its own onBeforeShadow (an animal's instanced levels,
+    // src/world/fauna/draw.js) never reached the patched prototype hook, so its depth shader ('fauna-depth') was named after
+    // the caster drawn before it (her Caster, belt-pot-2, the kite: four entries at e1433ad8). The depth material drawn is
+    // named too when it is not the shared one (`depth:` its program key)
+    const RR = C.engine?.renderer;
+    if (RR && typeof RR.renderBufferDirect === 'function' && !RR.__hhDraw) {
+      const f = RR.renderBufferDirect;
+      RR.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
+        const depth = scene === null && !!object?.material && material !== object.material;
+        R.drawObj = object; R.drawMat = depth ? object.material : material; R.drawDepth = depth;
+        R.drawDepthKey = depth && material?.customProgramCacheKey !== Object.getPrototypeOf(material)?.customProgramCacheKey ? (() => { try { return String(material.customProgramCacheKey()).slice(0, 40); } catch { return '?'; } })() : null;
+        return f.call(this, camera, scene, geometry, material, object, group);
+      };
+      RR.__hhDraw = true;
+    }
+    R.nameDraw = () => {
+      if (!R.drawObj) return null;
+      const b = name(R.drawObj, Array.isArray(R.drawMat) ? R.drawMat[0] : R.drawMat, R.drawDepth);
+      if (b && R.drawDepthKey) b.mat = `${b.mat} [depth:${R.drawDepthKey}]`;
+      return b;
+    };
     R.buildHooked = true;
   };
   try {
