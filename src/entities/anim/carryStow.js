@@ -101,6 +101,12 @@ const BOW_UNSTOW_R = {
 const PALM_STEP_E = 0.058;
 /** the keeper slide's time from the grip (s): 0.10 m down the limb before the bow turns at all (W5) */
 const SLIDE_S = 0.055;
+/* M4 D3 (the unstow's keeper slide, W5 "the bow's first 0.10 m along its keeper axis"): the drawn tip came only 0.08 m
+ * up the keeper when the palm had slid its 0.10 m, so the swing round her hip started inside W5's first 0.10 m and the
+ * tip left the keeper 42-74 deg off its axis (bowUnstowJog, bowUnstowCrouch). The unstow slides 0.12 m over 0.062 s:
+ * the tip clears 0.10 m before the swing, and the grip step itself moves less than before (W2 0.0204 -> under 0.02 m at a
+ * jog). The stow keeps KEEPER_SLIDE and SLIDE_S */
+const UNSTOW_SLIDE = 0.12, UNSTOW_SLIDE_S = 0.062;
 /** M1a weapons round 3 (W10): a roll takes the sequence's arm over this long, and gives it back over it after (s) */
 const ROLL_IN_S = 0.2;
 /** the most each regrip hand-off waits on its hand (s of the sequence's clock) */
@@ -768,8 +774,8 @@ export class CarryStow {
         }
         B.s = 0; B.keep = 0;
         const kd = clamp((B.t - tGrip) / (tD - tGrip), 0, 1), kr = clamp((B.t - tD) / (tR - tD), 0, 1);
-        // (the keeper slide, SLIDE_S from the grip; then the swing round her hip, `kp`, to the end of D)
-        const ks = clamp((B.t - tGrip) / SLIDE_S, 0, 1), kp = clamp((B.t - tGrip - SLIDE_S) / Math.max(1e-3, tD - tGrip - SLIDE_S), 0, 1);
+        // (the keeper slide, UNSTOW_SLIDE_S from the grip; then the swing round her hip, `kp`, to the end of D)
+        const ks = clamp((B.t - tGrip) / UNSTOW_SLIDE_S, 0, 1), kp = clamp((B.t - tGrip - UNSTOW_SLIDE_S) / Math.max(1e-3, tD - tGrip - UNSTOW_SLIDE_S), 0, 1);
         // (the swing round her hip waits until the fist HAS slid it out, not only the clock: crouched the palm's plan was
         //  0.02 m short of the keeper's end when the turn began, and the bow's tip left it 74 deg off its axis, W5)
         /* (M4 D3, bowUnstowJog: on the move the palm's plan rides her bobbing trunk and the palm trails it by 0.010-0.015 m,
@@ -777,7 +783,7 @@ export class CarryStow {
          *  its keeper for six steps, then left it sideways, 42.4 deg off its axis. The test widens with the move weight,
          *  0.006 standing to 0.011 m at a full jog) */
         const slideTol = 0.006 + 0.005 * clamp(this._moveW || 0, 0, 1);
-        if (ks >= 1 && !B.slid && ((B.pp.distanceTo(B.palm) < slideTol && (B.palmMiss ?? 9) < 0.01) || B.t >= tGrip + 3 * SLIDE_S)) B.slid = true;
+        if (ks >= 1 && !B.slid && ((B.pp.distanceTo(B.palm) < slideTol && (B.palmMiss ?? 9) < 0.01) || B.t >= tGrip + 3 * UNSTOW_SLIDE_S)) B.slid = true;
         const slid = !!B.slid;
         // the carry's line (combat's carry, its axis) and the bow turned onto it as the left fist will hold it there
         // (off the carry's own forearm, not the moving one: the live forearm turned with the bow and the target ran ahead)
@@ -810,7 +816,7 @@ export class CarryStow {
           B.hqWant.copy(B.q).multiply(_rvQ2.copy(B.relQ).invert());
           this._bowPt(B.qGrab, B.org0, B.kitS, LP[0], LP[1], LP[2], _rvS);
           // (smootherstep: the grip's own step moves it under W2's 0.02 m)
-          _rvS.addScaledVector(_rvC.set(0, -1, 0).applyQuaternion(B.qGrab), KEEPER_SLIDE * ks * ks * ks * (ks * (ks * 6 - 15) + 10));
+          _rvS.addScaledVector(_rvC.set(0, -1, 0).applyQuaternion(B.qGrab), UNSTOW_SLIDE * ks * ks * ks * (ks * (ks * 6 - 15) + 10));
           _rvT.set(LP[0], LP[1], LP[2]).multiplyScalar(B.scale).applyQuaternion(B.q).add(_rvO);   // ...at the carry
           this._bowPointNowPast(_bpA);
           if (!slid) _rvU.copy(_rvS);
