@@ -395,10 +395,18 @@ const restAt = (id, choice) => async (page, K, b, maxS) => {
   return out;
 };
 
-/** In the page: the game's nav path from where she stands to (tx, tz), thinned to a waypoint about every 8 m. */
+/**
+ * In the page: the game's nav path from where she stands toward (tx, tz), with a waypoint at least every 8 m. When the
+ * nav finds no path that far (at ad835198 it found none from Ninewalls to Mistfold, 546 m), it asks for half the way,
+ * then a quarter, ...: the walk goes on from there and asks again.
+ */
 function navWaypoints(tx, tz) {
   const C = window.__CTX__, N = C.nav, P = C.player.position, V = P.constructor;
-  const path = N?.path?.(new V(P.x, 0, P.z), new V(tx, 0, tz));
+  let path = null;
+  for (let k = 0; k < 5 && !(path && path.length); k++) {
+    const f = 0.5 ** k;
+    path = N?.path?.(new V(P.x, 0, P.z), new V(P.x + (tx - P.x) * f, 0, P.z + (tz - P.z) * f));
+  }
   if (!path || !path.length) return null;
   const out = []; let last = { x: P.x, z: P.z };
   for (let i = 0; i < path.length; i++) {
@@ -423,14 +431,18 @@ async function walkRepath(page, K, to, radius, maxS, stop = null) {
   const log = { hops: 0, repaths: 0, stuck: [] };
   while (left() > 0) {
     if (stop && (await stop())) return { ...log, ok: true, stopped: true };
-    const pts = (await page.evaluate(navWaypoints, to.x, to.z)) || [to];
+    const nav = await page.evaluate(navWaypoints, to.x, to.z);
+    // no nav path at all: one 8 m step straight at the place, then ask again
+    const pts = nav || [await page.evaluate((tx, tz) => { const p = window.__CTX__.player.position, d = Math.hypot(tx - p.x, tz - p.z) || 1, k = Math.min(1, 8 / d); return { x: p.x + (tx - p.x) * k, z: p.z + (tz - p.z) * k }; }, to.x, to.z)];
     let stuck = false;
     for (const w of pts) {
-      const last = w === pts[pts.length - 1];
+      // the place itself is reached only when this waypoint is it; otherwise the path ends short and is asked again
+      const last = w === pts[pts.length - 1] && Math.hypot(w.x - to.x, w.z - to.z) <= radius;
       const r = await SH.walkTo(page, K, w, last ? radius : 2.2, { maxS: Math.max(1, Math.min(12, left())), sprint: true });
       log.hops++;
       if (stop && (await stop())) return { ...log, ok: true, stopped: true };
       if (r.ok && last) return { ...log, ok: true, d: r.d };
+      if (r.ok && w === pts[pts.length - 1]) break;
       if (!r.ok) {
         if (r.why === 'died' || /left play/.test(r.why || '')) return { ...log, ok: false, why: r.why };
         const at = await page.evaluate(() => { const p = window.__CTX__.player.position; return { x: +p.x.toFixed(1), z: +p.z.toFixed(1) }; });
@@ -438,18 +450,25 @@ async function walkRepath(page, K, to, radius, maxS, stop = null) {
         stuck = true; break;
       }
     }
-    if (!stuck) break;
     log.repaths++;
-    if (log.repaths > 8) return { ...log, ok: false, why: 'stuck 8 times' };
+    if (!stuck) continue;
+    if (log.stuck.length > 8) return { ...log, ok: false, why: 'stuck 9 times' };
   }
   return { ...log, ok: false, why: 'out of time' };
 }
 
+/** Has every event the beat waits for fired, with a payload that matches (not just its name: at ad835198 the Holds'
+ * own region-enter at Continue stopped walk-north before she took a step)? Only events since `since` (sim time) count. */
+const beatFired = (page, b, since) => async () => {
+  const evs = await page.evaluate((t0) => window.__h3.events.filter((e) => t0 == null || e.t == null || e.t >= t0), since);
+  return b.events.every((w) => evs.some((e) => e.name === w.name && payloadMatches(w.where, e.payload)));
+};
+
 /** The walk beats: to the beat's place along the nav grid (asked again when she sticks), up to 5 s for the game's event. */
 const walkBeat = (radius) => async (page, K, b, maxS) => {
   const to = PLACES[b.place];
-  const names = b.events.map((e) => e.name);
-  const all = () => page.evaluate((n) => n.every((x) => window.__h3.events.some((e) => e.name === x)), names);
+  const since = await page.evaluate(() => window.__CTX__.engine?.simTime ?? null);
+  const all = beatFired(page, b, since);
   const walk = await walkRepath(page, K, to, radius, maxS, all);
   const seen = await waitUntil(all, 5000);
   return { walk, seen: !!seen };
@@ -460,8 +479,8 @@ const walkBeat = (radius) => async (page, K, b, maxS) => {
  * slice-hour's walkPath), and stop as soon as the game has emitted `name`: fog-edge walks on toward Mistfold until the
  * game says she is in the bank, so the next walk beat starts from there.
  */
-const walkUntil = (placeKey, name) => async (page, K, b, maxS) => {
-  const fired = () => page.evaluate((n) => window.__h3.events.some((e) => e.name === n), name);
+const walkUntil = (placeKey) => async (page, K, b, maxS) => {
+  const fired = beatFired(page, b, null);
   if (await fired()) return { already: true, seen: true };
   const walk = await walkRepath(page, K, PLACES[placeKey], 8, maxS, fired);
   return { walk, seen: !!(await waitUntil(fired, 3000)) };
@@ -470,7 +489,7 @@ const walkUntil = (placeKey, name) => async (page, K, b, maxS) => {
 /** @type {Record<string, Function>} */
 export const DRIVE = Object.freeze({
   'walk-north': walkBeat(12),
-  'fog-edge': walkUntil('mistfold', 'fog:entered'),
+  'fog-edge': walkUntil('mistfold'),
   mistfold: walkBeat(8),
   muster: walkBeat(8),
 });
