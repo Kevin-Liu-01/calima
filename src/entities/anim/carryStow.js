@@ -72,6 +72,15 @@ const _hbA = new THREE.Vector3(), _hbB = new THREE.Vector3(), _hbC = new THREE.V
 const BOW_TAKE_WAIT = 0.10, BOW_TAKE_TOL = 0.006;
 /** the hand's turn bound while the sequence holds it (rad a step): with the palm's, the wrist stays under 0.08 m a step */
 const HAND_TURN = 0.45;
+/*
+ * M4 wave 0 (D3, W3 on the move): THE WRIST'S OWN STEP. A palm plan is bound at PALM_STEP a step on her trunk and the
+ * fist's turn at HAND_TURN, and the plans ride spine_02; at a jog or in a crouch the three add up, and the drawn wrist went
+ * 0.08-0.10 m in a step (the bar is 0.08). So a hand's wrist goal is held within WRIST_CAP a step of where this layer left
+ * that wrist last step (`_bowCapCapture`: read before the pelvis's offset moves the whole body, so two steps compare
+ * alike), and its palm plan comes back to the hand it got: the plan waits for the hand.
+ */
+const WRIST_CAP = 0.077;
+const _wcR = new THREE.Vector3();
 const _sm = ease;
 /** M1a weapons round 3 (W3/W8): the bow's hand-over between the fist's carry and combat's placement (the raised aim, a
  *  roll): at most this long either way, and the drawn bow turns at most RAISE_STEP (rad) a step while it runs */
@@ -190,6 +199,39 @@ const _swQ = new THREE.Quaternion(), _swH = new THREE.Quaternion();
 const _swHP = new THREE.Vector3(), _swHF = new THREE.Vector3(), _swP2 = new THREE.Vector3();
 
 export class CarryStow {
+  /** Hold the wrist goal `goal` (char, in place) within WRIST_CAP a step of side `s`'s wrist as this layer left it last
+   *  step. Returns how far it was pulled in (m; 0: inside the cap, or nothing captured yet). */
+  _wristCap(s, goal, dt) {
+    const last = this._wristRef(s, _wcR);
+    if (!last) return 0;
+    const dx = goal.x - last.x, dy = goal.y - last.y, dz = goal.z - last.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const cap = WRIST_CAP * Math.min(2, Math.max(0.25, dt * 60));
+    if (d <= cap) return 0;
+    const k = cap / d;
+    goal.set(last.x + dx * k, last.y + dy * k, last.z + dz * k);
+    return d - cap;
+  }
+
+  /**
+   * Where side `s`'s wrist was DRAWN last step, in this step's layer frame (char, into `out`; null: not known yet). The
+   * layers run before the pelvis's offset (a crouch, the stance's dip, the run's bob) moves the whole body, and the rows
+   * read the drawn pose: so the drawn wrist less last step's offset (the drawn pelvis less the pelvis where the layers
+   * stood) is the point a layer's wrist is compared with. The later passes that move a wrist (the run's arm clamp) are in it.
+   */
+  _wristRef(s, out) {
+    const C = this._bpCap, drawn = s === 'l' ? (this._bpHandOk ? this._bpHand : null) : this._bpHandR, pel = this._trP?.[2];
+    if (!C || !C.ok || !drawn || !pel) return null;
+    return out.copy(drawn).sub(pel).add(C.pel);
+  }
+
+  /** The pelvis where the layers stand (char), every step, for `_wristRef`. */
+  _bowCapCapture() {
+    const b = this.b;
+    if (!b.pelvis) return;
+    const C = this._bpCap || (this._bpCap = { pel: new THREE.Vector3(), ok: false });
+    this._charOf(b.pelvis.bone, C.pel); C.ok = true;
+  }
+
   /** The elbow's offset off the shoulder-wrist line (unit, char) and that line, of arm `s` ('l' | 'r'): 0 straight (or no
    *  arm), 1 bent, 2 bent with the elbow above its shoulder. */
   _swivelOf(s, offOut, axOut) {
@@ -588,6 +630,12 @@ export class CarryStow {
    * it, `update`). `want`: combat's `weaponDrawn`. Returns the arm weight it took this step.
    */
   _bowPathLayer(want, dt) {
+    const w = this._bowPathRun(want, dt);
+    this._bowCapCapture();
+    return w;
+  }
+
+  _bowPathRun(want, dt) {
     const B = this._bowPathState();
     const b = this.b;
     if (!b.handL || !b.upArmL) return 0;
@@ -939,8 +987,13 @@ export class CarryStow {
     if (!B.hqOk) { this._liveW(b.handL.bone, B.hq); B.hqOk = true; }
     this._liveW(b.handL.bone, _bpQ);                // the clip's hand, for the reach's weighting
     _bpQ3.copy(_bpQ);
+    // (M4 wave 0, D3: the stow's first phase, the carry's fist bringing the bow in, within WRIST_CAP; its plan comes back to
+    //  the hand it got, and the bow is posed from that fist)
+    const capOnL = w >= 0.999 && !(B.rollK > 0) && B.mode === 2 && B.pose === 'hand' && B.owner === 'handL';
+    let capL = 0;
     for (let pass = 0; pass < 2; pass++) {
       _bpT.copy(B.palm).sub(_bpE.copy(palmOff).applyQuaternion(B.hq));
+      if (capOnL) capL = this._wristCap('l', _bpT, dt);
       this._ikArm('l', _bpT, B.pole, w * (1 - _sm(B.rollK || 0)), null);
       if (pass === 0) {
         let kq = 0;
@@ -966,6 +1019,7 @@ export class CarryStow {
       }
     }
     _bpQ4.copy(B.hq);
+    if (capL > 0) { B.pp.copy(_bpT).add(_bpE.copy(palmOff).applyQuaternion(B.hq)); B.palm.copy(B.pp); }
     B.tgt.copy(_bpT);
     // (M1a weapons round 3: in the regrip, the left fist's turn off the one that holds the bow on its riser, this step)
     B.lTurnMiss = B.mode && B.pose === 'right' ? B.hq.angleTo(B.hqWant) : 9;
@@ -1102,6 +1156,8 @@ export class CarryStow {
     if (B.rOn === 2 && B.rBack >= 1) { B.rOn = 0; B.rw = 0; B.rHold = false; return; }
     const w = B.rw * (1 - _sm(B.rollK || 0));
     _rhA.copy(B.rp).sub(_rvC.copy(mel.palmOffL).applyQuaternion(B.rq));                        // the wrist's goal
+    // (M4 wave 0, D3: the empty hand's wrist within WRIST_CAP of where it was; its plan comes back to the hand it got)
+    if (w >= 0.999 && B.rOn === 1 && !(B.rollK > 0) && !B.rHeld && !(B.quick && !B.qDone) && B.rc < 0.5 && this._wristCap('r', _rhA, dt) > 0) B.rp.copy(_rhA).add(_rvC.copy(mel.palmOffL).applyQuaternion(B.rq));
     turnToward(B.rpole, _rvC.fromArray(BOW_POLE_R).normalize(), 0.2 * dt * 60);
     this._ikArm('r', _rhA, B.rpole, w, null);
     this._liveW(b.handR.bone, _rhQ2);
