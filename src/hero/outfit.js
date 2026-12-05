@@ -185,6 +185,7 @@ export class HeroOutfit {
     this.player.model.userData.hairTied = !!meta.hood;
     // and a long coat moves the quiver out on its belt, clear of the coat's side (stowkit.js _solveQuiver)
     this.player.model.userData.quiverOut = meta.coat ? (meta.coat.quiverOut ?? 0) : 0;
+    this.player.model.userData.clothPad = meta.coat ? (meta.coat.clothPad ?? 0) : 0;   // (cloth/rig.js: the thighs' capsules)
     // the set's own cover of Brea's body when it carries one for this body (C-06: the Starter bares her arms), else its bit
     const cover = under && !meta.hide ? { meta: uMeta, root: under.root } : { meta, root: entry.root };
     if (this.body && cover.meta.hide) {
@@ -298,7 +299,7 @@ export class HeroOutfit {
     const r = releasePart(this.meshes, this.player);
     this.meshes = [];
     this.body?.apply(0);
-    this.player.model.userData.hairTied = false; this.player.model.userData.quiverOut = 0;
+    this.player.model.userData.hairTied = false; this.player.model.userData.quiverOut = 0; this.player.model.userData.clothPad = 0;
     this.row = null;
     this.underRow = null;
     this.set = null;

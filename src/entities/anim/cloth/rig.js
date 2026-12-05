@@ -349,6 +349,7 @@ export class BreaCloth {
       this.radii[name] = memo('rp:' + name, () => radiusProfile(meshes, W(a), W(bb), re, 0.90, THREE.Vector3));
       const C = add(name, a, bb, RAD[name][0], RAD[name][1]);
       C.leg = true;
+      if (name[0] === 't') (this._thighs = this._thighs || []).push([C, RAD[name][0], RAD[name][1]]);
       const ri = memo('il:' + name, () => innerLeg(M.skin, a, bb, re));
       if (ri != null) C.ri0 = C.ri1 = Math.round(ri * 1e4) / 1e4;
     }
@@ -403,6 +404,11 @@ export class BreaCloth {
   _updateColliders(dt, body = true, bodyOnly = false) {
     const S = this.sys, model = this.model, an = this.an;
     const P = propCaps(an);
+    /* (M4 wave 0, D2: over a long coat the thighs' capsules grow by model.userData.clothPad m, the coat's own thickness
+     *  over the trousers, set by src/hero/outfit.js while the coat is worn: a front sash panel swinging back over her
+     *  hip at a run slid under the coat's side, 1-2 cm into it) */
+    const pad = model.userData.clothPad || 0;
+    if (this._thighs && pad !== this._pad) { this._pad = pad; for (const [C, r0, r1] of this._thighs) { C.r0 = r0 + pad; C.r1 = r1 + pad; } }
     // (until the weapons lane writes stowLance, the stow kit's `_stowCap` stands in for it)
     const SC = an._stowCap;
     for (const C of S.colliders) {

@@ -152,12 +152,13 @@ export class Field {
     best.sort((u, v) => u.d - v.d);
     return best.slice(0, k);
   }
-  /** Blended skin of the k nearest points (inverse-distance), top 4 joints, summing to 1. */
-  skin(x, y, z, k = 4) {
+  /** Blended skin of the k nearest points (inverse-distance, softened by `soft` m^2: larger, a broader blend), top 4
+   *  joints, summing to 1. */
+  skin(x, y, z, k = 4, soft = 1e-4) {
     const near = this.nearest(x, y, z, k);
     const acc = new Map();
     for (const { p, d } of near) {
-      const f = 1 / (d * d + 1e-4);
+      const f = 1 / (d * d + soft);
       for (let m = 0; m < 4; m++) if (p.w[m] > 0) acc.set(p.j[m], (acc.get(p.j[m]) || 0) + p.w[m] * f);
     }
     const top = [...acc.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 4);

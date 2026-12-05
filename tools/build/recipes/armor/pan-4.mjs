@@ -81,15 +81,19 @@ export const GOGGLES = { r: 0.019, depth: 0.011, psi: 23, theta: 50, rim: 0.0035
  * Room over the trousers: `offTop` at the belt (less on the back panels, `backTop`: the stowed bow lies across her back
  * there), `off` at the hem, and only `off.edge` along each front edge, where a front sash panel swings over the coat.
  */
-export const COAT = { yTop: 1.025, yHem: 0.505, fray: 0.032, cz: -0.02, front: { [1]: 58, [-1]: 82 }, cut: [16, 0.3], back: 183, lap: 0.003, offTop: 0.009, backTop: 0.4, rows: 22,
+export const COAT = { yTop: 1.025, yHem: 0.505, fray: 0.032, cz: -0.02, front: { [1]: 62, [-1]: 82 }, cut: [16, 0.3], back: 183, lap: 0.003, offTop: 0.009, backTop: 0.4, sideTop: 0.65, rows: 22,
   // the side vent's bearing on each side (deg) and how far the back panel laps under the side panel there; both vents open below `ventTop`
   vent: { [1]: 116, [-1]: 116 }, ventLap: 3, ventTop: 0.8,
   // each panel's room over the trousers at the hem: along the front edge (a front sash panel lies over it there), at the
   // side (her right side less: the quiver and the stowed bow's lower tip hang there) and at the back
-  off: { edge: 0.006, side: { [1]: 0.014, [-1]: 0.006 }, back: 0.032 }, edgeFlare: { [1]: [66, 96], [-1]: [92, 112] },
+  off: { edge: 0.006, side: { [1]: 0.008, [-1]: 0.006 }, back: 0.032 }, edgeFlare: { [1]: [66, 96], [-1]: [92, 112] },
   // the back panels' skin: the trousers' own above `blend[0]` (but only `seatThigh` of the thigh's share: over the seat the
   // coat hangs from her hips more than it moves with her legs), the hang joints below `blend[1]`
-  blend: [0.97, 0.5], seatThigh: 0.5 };
+  blend: [0.97, 0.5], seatThigh: 0.5,
+  // (and on her right, back of `bowBand[2..3]` degrees, the waist row stays still down to `bowBand[0]` m, the hang growing
+  //  in by `bowBand[1]`: the stowed bow's lower limb lies across her back there, and the seat swinging back at a run came
+  //  within 1 mm of it)
+  bowBand: [0.94, 0.86, 115, 150] };
 /** The hang joints' step joints, by name suffix. Each turns a share of the hang: 1/3, 2/3 (r5Outfit.coat.joints[].steps). */
 export const COAT_STEPS = ['_s1', '_s2'];
 /** The Starter's pieces the coat closes over (the joints that carry them): hidden while it is worn. */
@@ -459,9 +463,9 @@ function coatSkirtInto(skirt, under, over, J, trim, joints) {
   // run pulled the two apart across the seam), and `thighK` of its own thigh's share kept (the rest to the pelvis)
   const jP = J('pelvis');
   const trousersAt = (q, side, thighK = 1) => {
-    // (a blend of the nearest few: the trousers are low-poly and two of their vertices a few cm apart can differ by half
-    //  their weight, which stretched the coat three times over at the seat in a crouch)
-    const ang = q.th * Math.PI / 180, near = TR.skin(Math.sin(ang) * q.inner, q.y, S.cz + Math.cos(ang) * q.inner, 6);
+    // (a broad blend of the nearest ten, softened over 3 cm: the trousers are low-poly and two of their vertices a few cm
+    //  apart can differ by half their weight, which stretched the coat three times over at the seat in a crouch)
+    const ang = q.th * Math.PI / 180, near = TR.skin(Math.sin(ang) * q.inner, q.y, S.cz + Math.cos(ang) * q.inner, 10, 0.0009);
     const w = new Map();
     for (let c = 0; c < 4; c++) {
       let j = near.j[c]; const v = near.w[c];
@@ -479,7 +483,7 @@ function coatSkirtInto(skirt, under, over, J, trim, joints) {
     const js = joints[side], v = S.vent[side];
     const hem = (t) => sstep(0, 1, t);
     // the side panel: front edge to the vent (and a few degrees past it, over the back panel's lap)
-    const sideOff = (a, t) => mix(S.offTop, mix(S.off.edge, S.off.side[side], sstep(S.edgeFlare[side][0], S.edgeFlare[side][1], a)), hem(t));
+    const sideOff = (a, t) => mix(S.offTop * S.sideTop, mix(S.off.edge, S.off.side[side], sstep(S.edgeFlare[side][0], S.edgeFlare[side][1], a)), hem(t));
     // (the front edge cut away over the hip crease: square to the belt, a crouch put her thigh 3 cm through its top corner)
     const f0 = S.front[side], front = (t) => f0 + S.cut[0] * (1 - sstep(0, S.cut[1], t));
     const P1 = coatPanelInto(skirt, side, front, v, Math.round((v - f0) / 4), U, O, sideOff, (q) => top4(trousersAt(q, side)), report);
@@ -494,10 +498,11 @@ function coatSkirtInto(skirt, under, over, J, trim, joints) {
       // (by height, from the waist to the hem: quickly near the hip, where a row is close to the pivot and the arc between
       //  two rows is short, and slowly near the hem, where it is long; a quick band from the pelvis straight to the full
       //  turn stretched the seat 2.6 times in a slide, an even one from the waist to the hem 1.5 times at its foot)
-      const u = (1 - (1 - clamp((S.blend[0] - q.y) / (S.blend[0] - S.blend[1]))) ** 1.5) * NL, i = Math.min(NL - 1, Math.floor(u)), f = u - i;
+      const still = side < 0 ? 1 - (1 - sstep(S.bowBand[0], S.bowBand[1], q.y)) * sstep(S.bowBand[2], S.bowBand[3], q.a) : 1;
+      const u = (1 - (1 - clamp((S.blend[0] - q.y) / (S.blend[0] - S.blend[1]))) ** 1.5) * still * NL, i = Math.min(NL - 1, Math.floor(u)), f = u - i;
       const w = new Map(), add = (j, x) => { if (x > 0) w.set(j, (w.get(j) || 0) + x); };
       const lo = i === 0 ? null : levels[i - 1];
-      if (lo === null) for (const [j, x] of trousersAt(q, side, S.seatThigh * sstep(181, 158, q.a))) add(j, x * (1 - f));
+      if (lo === null) for (const [j, x] of trousersAt(q, side, S.seatThigh * sstep(183, 140, q.a) * still)) add(j, x * (1 - f));
       else add(lo, 1 - f);
       add(levels[i], f);
       return top4(w);
@@ -601,7 +606,7 @@ export async function build({ out = ROOT } = {}) {
       over: 'heroOutfitPan1', sharedAtlas: 'heroOutfitPan1',
       density: +layout.D.toFixed(1), detailRep: +((base.W / layout.D) / 0.026).toFixed(1),
       pieces: ['coat', 'skirts', 'hood', 'veil', 'goggles'], hood: true, covers: COVERS,
-      coat: { quiverOut: 0.012, joints: [1, -1].map((side) => ({ name: `coat_${side > 0 ? 'l' : 'r'}`, steps: COAT_STEPS.map((x, i) => ({ name: `coat_${side > 0 ? 'l' : 'r'}${x}`, k: (i + 1) / (COAT_STEPS.length + 1) })), side, thigh: side > 0 ? 'thigh_l' : 'thigh_r', calf: side > 0 ? 'calf_l' : 'calf_r', foot: side > 0 ? 'foot_l' : 'foot_r' })) }, hasPieces: true, hasSalt: false, hasAo: true, cut: 'starter',
+      coat: { quiverOut: 0.012, clothPad: 0.03, joints: [1, -1].map((side) => ({ name: `coat_${side > 0 ? 'l' : 'r'}`, steps: COAT_STEPS.map((x, i) => ({ name: `coat_${side > 0 ? 'l' : 'r'}${x}`, k: (i + 1) / (COAT_STEPS.length + 1) })), side, thigh: side > 0 ? 'thigh_l' : 'thigh_r', calf: side > 0 ? 'calf_l' : 'calf_r', foot: side > 0 ? 'foot_l' : 'foot_r' })) }, hasPieces: true, hasSalt: false, hasAo: true, cut: 'starter',
     },
   });
   const per = {};

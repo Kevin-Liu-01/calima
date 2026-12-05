@@ -193,6 +193,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
     const sk = setOf(own, P.skirt, 3), side = setOf(starter, sideV, 2);
     let a = -Infinity, c = -Infinity; for (const s of ['l', 'r']) { a = Math.max(a, handDeep(s, sk)); c = Math.max(c, handDeep(s, side)); }
     S.sk.deep = Math.max(S.sk.deep, a); S.side.deep = Math.max(S.side.deep, c); if (a > 0.01) S.sk.bad++; if (c > 0.01) S.side.bad++;
+    if (process.env.R4DBG && a > 0.01) { let best = null; for (const s2 of ['l', 'r']) { const h = wp(B[`hand_${s2}`]), m = wp(B[`middle_01_${s2}`]), e = wp(B[`lowerarm_${s2}`]); P.skirt.forEach((i, k) => { if (k % 3) return; const p = wv(own, i, new V3()); const dd = Math.max(0.035 - segD(p, h, m, _t), 0.038 - segD(p, e, h, _t)); if (!best || dd > best[0]) best = [+dd.toFixed(3), s2, bindP[i].toArray().map((v) => +v.toFixed(3))]; }); } console.log('HANDSK', name, S.steps, JSON.stringify(best)); }
   }
   // the hair's tail inside the hood
   if (hair && step0 % 2 === 0) {
@@ -230,7 +231,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
         const axis = a.clone().addScaledVector(d, Math.max(0, Math.min(1, t))), n = q.clone().sub(axis).normalize();
         const inside = -p.clone().sub(q).dot(n);
         // (only where the panel point is over the skirt's own span: its nearest skirt point is not on the skirt's edge)
-        if (process.env.R4DBG && inside > 0.015 && inside > worst) S.pinAt = [name, S.steps, +inside.toFixed(3), 'skirt', bindP[P.skirt[best]].toArray().map((v) => +v.toFixed(3))];
+        if (process.env.R4DBG && inside > +(process.env.R4PIN || 0.015) && inside > worst) S.pinAt = [name, S.steps, +inside.toFixed(3), 'skirt', bindP[P.skirt[best]].toArray().map((v) => +v.toFixed(3))];
         worst = Math.max(worst, inside);
       }
       if (process.env.R4DBG && S.pinAt && S.pinAt[1] === S.steps) console.log('PANELIN', JSON.stringify(S.pinAt));
