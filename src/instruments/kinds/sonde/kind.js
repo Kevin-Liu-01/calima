@@ -56,6 +56,10 @@ export class SondeLive extends Base {
       new THREE.MeshStandardMaterial({ map: this._bands, roughness: 0.85 }));
     line.name = 'sonde-tether'; line.castShadow = false;
     W.add(post, foot, line);
+    // (M4 wave 0, late shaders; the engine lane's smallest change here) registered with the world now, as its material scan
+    // would some frames later: built unregistered first, the tether built a second shader in play (hour two's leg 4 at
+    // a86f4232, first use 10.4 ms)
+    for (const m of [iron, line.material]) ctx.environment?.registerMaterial?.(m);
     ctx.scene?.add(W);
     this.mooring = W; this.line = line;
     this.rotors = [this.tools.rotorR, this.tools.rotorL].filter(Boolean);

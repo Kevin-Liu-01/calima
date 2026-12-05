@@ -105,7 +105,7 @@ export function ensureKind(ctx, d) {
  * them off the frame at once.
  */
 function warmKind(ctx, entry) {
-  const E = ctx.engine, root = entry?.scene;
+  const E = ctx.engine, root = entry?.root || entry?.scene;   // (an entry's model is `root`: hull.js prepareEntry)
   if (!E?.addWarmExtra || !root || typeof window === 'undefined') return;
   let src = null;
   root.traverse((q) => { if (!src && q.isMesh && !Array.isArray(q.material) && q.material?.userData?.instrumentHull && !/-lod1$/.test(q.name || '')) src = q; });
