@@ -1046,6 +1046,8 @@ const AIM_YAW = 90 * Math.PI / 180;
 /** ...and on ANY swing the blade tip stays this far above the terrain under
  *  it (the S5 slope row: on a 25 deg rise the authored low sweeps buried it). */
 const TIP_GROUND_CLEAR = 0.10;
+/* (M4 wave 0, D3: the floor `_groundFinal` holds the drawn tip above, on the final matrices) */
+const TIP_GROUND_FINAL = 0.05;
 /** R9: the drive forearm's axis kept this far off her pelvis->neck axis on
  *  every swing frame (contact with the belly mesh starts at about 0.19). */
 const FORE_CLEAR = 0.15;
@@ -1196,7 +1198,7 @@ export class MeleeLayer {
       armHullPush: 0, armHullRetract: 0, armHullRoll: 0, armHullT: 0, foreGuard: 0, forearmToSpineL: 9,
       leftArmToBow: null, legAmp: 0, legBeat: null, legW: 0, lhOnNow: null, lhPalmErr: 0, reachSeen: 0,
       skullGap: 0, strideHandCut: 0, strideLeanDeg: null, stridePitchCut: 0, strideW: 0,
-      tipGroundLack: 0, tipGroundLift: 0, tipGroundResid: 0,
+      tipGroundLack: 0, tipGroundLift: 0, tipGroundResid: 0, tipGroundFinal: 0,
       lhReseat: 0, lhGapPre: 0, lhGapPost: 0, lhSlide: 0, armHullFinalL: 0, armHullDefL: 0,
     };
 
@@ -6101,6 +6103,7 @@ export class MeleeLayer {
     const an = this.an, e = an.b.handR;
     if (e && this._held && this._guardOn && this.w >= 0.2) this._handOffSelf(an, e);
     if (e && this._held && this.w >= 0.2) this._armHullFinal(an);
+    if (e && this._held && this.w >= 0.2) this._groundFinal(an);
     /* ...AND THE LEFT HAND FOLLOWS THE HAFT THOSE TWO PASSES MOVED, then keeps its
      * own forearm out of the metal (fix round 1: A101 light-2, A104, A106) */
     if (e && this._held && this.w >= 0.2 && this._lhOnW > 1e-3) {
@@ -6198,6 +6201,51 @@ export class MeleeLayer {
     }
     this._dbg.armHullFinal = steps + rolls * 100 + backs * 1000;
     this._dbg.armHullFinalLeft = worst;
+  }
+
+  /**
+   * THE BLADE OUT OF THE GROUND, ON THE MATRICES THAT GET DRAWN (M4 wave 0, D3: A103's slope rows). `_groundClear` and
+   * `_groundResidual` run inside the pose pass and PREDICT the body's move after this layer (the stance's pelvis offset,
+   * the conform, the head stabiliser); on a 25 deg rise the drawn tip ended 0.01-0.09 m under their 0.10 m aim, and on
+   * one step in a few (the guard's goal pitching down as the heavy's recover hands over to the guard) under the ground:
+   * the page read 0.011 m into the hillside in the guard after an uphill heavy, 1 of 2 runs. Here, on the final
+   * matrices: if the lance's own tip is under `TIP_GROUND_FINAL`, the right wrist and the haft are turned up about her
+   * shoulder by the angle that clears it and the arm solved again (the left hand follows in the reseat after this). Flat
+   * ground and every authored beat are untouched (their tips are 0.35 m up or more); nothing allocates.
+   */
+  _groundFinal(an) {
+    const st = this._dbg.stance;
+    if (st !== 'swing' && st !== 'ready') return;
+    const terr = this.ctx.terrain;
+    if (!terr || typeof terr.getHeight !== 'function' || !this.lance) return;
+    const b = an.b;
+    if (!b.upArmR || !b.handR) return;
+    let tot = 0;
+    for (let i = 0; i < 3; i++) {
+      an.model.updateWorldMatrix(true, false);
+      this.tipWorld(_eT);
+      const lack = terr.getHeight(_eT.x, _eT.z) + TIP_GROUND_FINAL - _eT.y;
+      if (!(lack > 0.002)) break;
+      an._charOfWorld(_eT, _eC);
+      an._charOf(b.upArmR.bone, _eS);
+      _eU.subVectors(_eC, _eS);
+      const lu = _eU.length();
+      if (lu < 0.3) break;
+      const ang = Math.min(0.35, Math.asin(clamp((lack * 1.15) / lu, 0, 1)));
+      _eV.set(_eU.x, 0, _eU.z);
+      if (_eV.lengthSq() < 1e-6) break;
+      _eV.normalize();
+      _eAx.crossVectors(_eV, Y_AXIS).normalize();
+      _eQ.setFromAxisAngle(_eAx, ang);
+      an._charOf(b.handR.bone, _eH);
+      _eH.sub(_eS).applyQuaternion(_eQ).add(_eS);
+      an._liveW(b.handR.bone, _q1);
+      _shaft.copy(this.gripDirL).applyQuaternion(_q1).applyQuaternion(_eQ).normalize();
+      an._ikArm('r', _eH, _pole, 1, null);
+      this._rollOff = true; this._alignHaft(1); this._rollOff = false;
+      tot += ang;
+    }
+    this._dbg.tipGroundFinal = tot * 180 / Math.PI;
   }
 
   /**
