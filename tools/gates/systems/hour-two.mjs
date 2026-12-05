@@ -1030,6 +1030,11 @@ async function runLeg(leg, startRec, startName) {
     L.slotWaitS = Math.round((Date.now() - t0) / 1000);
     const tC = Date.now();   // the leg's cap and its Chrome seconds count from the slot, not from the wait for it
     vite = spawn('nice', ['-n', '10', 'npx', 'vite', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: REPO, stdio: 'ignore', detached: true });
+    // (M4 w0c) a run stopped by a signal exits through the slot's own handler (chrome-slot.mjs: release, then exit 130)
+    // and never reaches the finally below, so its Vite was left serving the port. The exit hook stops it on every path
+    // (each leg has its own Vite: their process groups are kept in one set, and the one hook stops whichever is still up)
+    if (!process.__h2Vites) { process.__h2Vites = new Set(); process.on('exit', () => { for (const pid of process.__h2Vites) { try { process.kill(-pid, 'SIGTERM'); } catch { /* */ } } }); }
+    process.__h2Vites.add(vite.pid);
     for (let i = 0; i < 240 && !(await portOpen(PORT)); i++) await sleep(250);
     if (!(await portOpen(PORT))) throw new Error(`vite did not open ${PORT}`);
     installProfileCleanup();
@@ -1161,7 +1166,7 @@ async function runLeg(leg, startRec, startName) {
     L.chromeSeconds = Math.round((Date.now() - t0) / 1000) - (L.slotWaitS ?? 0);
     try { await browser?.close(); } catch { /* */ }
     if (profile) disposeProfile(profile);
-    if (vite) { try { process.kill(-vite.pid, 'SIGTERM'); } catch { /* */ } }
+    if (vite) { try { process.kill(-vite.pid, 'SIGTERM'); } catch { /* */ } process.__h2Vites?.delete(vite.pid); vite = null; }
     if (slotTaken) releaseMachineSlot(log);
   }
   for (const b of beatsOfLeg(leg)) if (!L.beats.some((x) => x.beat === b.id)) L.beats.push({ leg, beat: b.id, ok: false, why: L.error ? `not run: the leg stopped (${L.error.slice(0, 100)})` : 'not run' });
