@@ -75,7 +75,9 @@ export const FRAMES = Object.freeze([
     // Brea at winch-3 on the barranco's floor (176, -229), facing north-east down the barranco; the lens 58 m in front of
     // her and 24 m up (at 9 m the trees down the barranco hid winch-2 and winch-4: the page at 3a5973d7), looking back at the frame broadside (the span runs across the lens)
     id: 'F73', subject: 'the Fog Harp, whole, Brea at its foot (grey blockout)', in: 'M4', hour: 15.0, weather: 'trade',
-    at: { en: [174.8, 227.4] }, bearing: Math.round(HARP_FRAME.bearing - 90),
+    // she stands 2.6 m west of winch-3 along the span, beside its pad: at 894970ad she stood behind the winch from this
+    // lens and 34 % of her was seen
+    at: { en: [173.9, 230.5] }, bearing: Math.round(HARP_FRAME.bearing - 90),
     camera: { mode: 'orbit', yawRel: 0, dist: 58, height: 24, target: { fwd: 0, side: 0, up: 11 }, fov: 55 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'Brea', kind: 'hero', minPx: 20 },

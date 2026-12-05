@@ -22,11 +22,13 @@ test('forest: seeded, at most the EF8 slope\'s 2,000 trees, all inside the band 
   assert.equal(trunkNear({ x: t.x + 0.1, z: t.z }, 1)?.id, t.id);
 });
 
-test('harp: the 60 m is the span (+-2), five winches 15 m apart on it, five cables; turn() tunes and holds', () => {
+test('harp: the 60 m is the span (+-2), five winches 12 m apart on it, none at a mast, five cables; turn() tunes and holds', () => {
   assert.ok(Math.abs(HARP_FRAME.span - 60) <= 2);
   assert.equal(WINCHES.length, 5);
   assert.equal(HARP_CABLES.length, 5);
-  for (let i = 1; i < 5; i++) assert.ok(Math.abs(Math.hypot(WINCHES[i].x - WINCHES[i - 1].x, WINCHES[i].z - WINCHES[i - 1].z) - 15) < 0.2);
+  for (let i = 1; i < 5; i++) assert.ok(Math.abs(Math.hypot(WINCHES[i].x - WINCHES[i - 1].x, WINCHES[i].z - WINCHES[i - 1].z) - 12) < 0.2);
+  // a cable at a mast hides inside it: every winch stands 5 m or more from both footings
+  for (const w of WINCHES) for (const f of [HARP_FRAME.west, HARP_FRAME.east]) assert.ok(Math.hypot(w.x - f.x, w.z - f.z) >= 5, `${w.id} at a mast`);
   const tg = WINCHES.map((w) => w.target).sort((a, b) => a - b);
   for (let i = 1; i < 5; i++) assert.ok(tg[i] - tg[i - 1] >= 200, 'targets a whole tone apart');
   resetWinches();

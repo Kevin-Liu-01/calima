@@ -9,7 +9,7 @@
  * WAVE 1 BLOCKOUT. The Harp is a fog collector: two masts, a top beam, and five cables hanging from the beam down to
  * five winches. Its ruled 60 m is the SPAN (the plan's default, MF0): the beam crosses the barranco on bearing 126 / 306
  * through the Harp's site, from the west footing to the east one. A 60 m tall frame on the 92 m floor would top out at
- * about 152 m, at the fog's top, so the height is not the 60 m. The winches stand along the frame's foot, 15 m apart.
+ * about 152 m, at the fog's top, so the height is not the 60 m. The winches stand along the frame's foot, 12 m apart.
  * Each stands on its own flat pad (the site is a 34 deg slope; the ground itself is not cut yet, so the blockout draws
  * the pad as a block). Heights are the island recipe's ground; row 0 (src/world/blockout/row0.mjs) measures them.
  */
@@ -62,9 +62,16 @@ const HEADING = R(Math.atan2(DIR.z, -DIR.x), 4);
 const TARGETS = [0, 200, 400, 700, 900];
 const START = [-310, 520, 130, 1010, 600];
 
-/** The five winches, 15 m apart along the frame's foot, west to east. @type {ReadonlyArray<Readonly<Winch>>} */
+/**
+ * The five winches, 12 m apart along the frame's foot, west to east, the first and last 6 m in from the masts. Round 1
+ * spaced them 15 m from mast to mast, so cables 1 and 5 hung inside the masts and only 3 of 5 could be seen (F73 at
+ * 894970ad: cable-1 and cable-5 0 % seen). winch-3 stays at the barranco's floor (176, -229).
+ * @type {ReadonlyArray<Readonly<Winch>>}
+ */
+export const WINCH_STEP_M = 12;
+export const WINCH_INSET_M = 6;
 export const WINCHES = Object.freeze([0, 1, 2, 3, 4].map((i) => {
-  const x = R(W.x + DIR.x * 15 * i, 1), z = R(W.z + DIR.z * 15 * i, 1);
+  const along = WINCH_INSET_M + WINCH_STEP_M * i, x = R(W.x + DIR.x * along, 1), z = R(W.z + DIR.z * along, 1);
   return Object.freeze({ id: `winch-${i + 1}`, x, z, y: R(heightAt(x, z)), heading: HEADING, pitch: START[i], target: TARGETS[i], tuned: false });
 }));
 
