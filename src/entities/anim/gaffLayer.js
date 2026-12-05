@@ -35,6 +35,17 @@ const _ph = [0, 0];
 const _lgU = new THREE.Vector3(), _lgP = new THREE.Vector3(), _lgT = new THREE.Vector3();
 /** the let-go may run on past the stow's end this long (s) to come within a step of the arm it hands back */
 const LETGO_MAX = 0.15;
+/*
+ * M4 wave 0 (D3, W3: the gaff in the loop). THE WRIST'S OWN STEP. The reach, the pull and the stow are paths on the clock;
+ * where a swap hands the arm over from the bow's regrip (the right hand still going back to its swing) or a stow is asked
+ * mid-draw, the path's first steps and the hand-over added up to 0.09-0.36 m of wrist in a step (the bar is 0.08). So the
+ * arm as this layer solves it is held within WRIST_CAP a step of the wrist as drawn last step (character space, where the
+ * rows measure it): the hand chases its path, the gaff in it follows the fist, and the clock waits for the hand at the
+ * three places it must be on time: the close on the grip (the end of B), the ready (the draw's end) and the seat (the end
+ * of the stow's D), each at most CATCH_WAIT.
+ */
+const WRIST_CAP = 0.073, CATCH_TOL = 0.004, CATCH_WAIT = 0.2;
+const _gcW = new THREE.Vector3(), _gcT = new THREE.Vector3(), _gcQ = new THREE.Quaternion();
 const _sw = { butt: new THREE.Vector3(), tip: new THREE.Vector3(), grip: new THREE.Vector3(), hookC: new THREE.Vector3() };
 
 /** The ready: the right fist beside and in front of her right hip, the haft up and forward, the hook forward. */
@@ -270,7 +281,7 @@ export class GaffLayer {
     this._liveW(this.b.handR.bone, G.startQ);
     const toLance = !want && this.ctx.combat?.gaff?.after === 'lance';
     if (want) { G.mode = 1; G.T = this._lanceSeating() ? GAFF_DRAW.swap : GAFF_DRAW.ask; G.takeOk = false; } else { G.mode = 2; G.T = toLance ? GAFF_STOW.swap : GAFF_STOW.ask; }
-    G.t = 0;
+    G.t = 0; G.catchWait = 0;
   }
 
   /**
@@ -295,6 +306,15 @@ export class GaffLayer {
    * Each step after the lance layer. Returns the arm weight it took.
    */
   _gaffLayer(dt) {
+    const w = this._gaffLayerRun(dt);
+    /* (M4 wave 0, D3: the right wrist as this layer leaves it, every step: the next step's WRIST_CAP reads it. Read here,
+     *  before the pelvis's offset moves the whole body (a crouch's is 0.3 m), so the two steps are compared alike) */
+    const G = this._gf;
+    if (G && this.b.handR) { (G.capW || (G.capW = new THREE.Vector3())).copy(this._charOf(this.b.handR.bone, _gcW)); G.capOk = true; }
+    return w;
+  }
+
+  _gaffLayerRun(dt) {
     const gaff = this.ctx.combat?.gaff;
     const G = this._gaffState();
     G.simT += dt;
@@ -345,6 +365,11 @@ export class GaffLayer {
       const tC = phaseEnd(T, 'C') - 1e-4;
       if (G.t > tC) { G.bowWait = (G.bowWait || 0) + (G.t - tC); G.t = tC; G.held = true; }
     } else if (G.held) { G.held = false; G.t = phaseEnd(T, 'C'); }   // (the wait is over: the take lands on its own step, D starts from the next)
+    // (M4 wave 0, D3: the clock waits for a hand still behind its path at the close, the ready and the seat; WRIST_CAP)
+    if ((G.lag || 0) > CATCH_TOL && (G.catchWait || 0) < CATCH_WAIT) {
+      const at = G.mode === 1 ? (G.owner !== 'handR' ? phaseEnd(T, 'B') : T.total) : phaseEnd(T, 'D');
+      if (G.t >= at && G.t - dt < at + 1e-6) { G.catchWait = (G.catchWait || 0) + (G.t - at) + 1e-4; G.t = at - 1e-4; }
+    }
     phaseAt(T, G.t, _ph);
     const i = _ph[0], k = _ph[1], name = T.phases[i][0];
     G.phase = name; G.k = k;
@@ -458,6 +483,19 @@ export class GaffLayer {
       this._ikArm('r', W, pole, w, null);
       this._liveW(b.handR.bone, _q3);
       this.space.setCharQ(b.handR, _q3.slerp(Q, w));
+      // (M4 wave 0, D3: the wrist within WRIST_CAP of where it was drawn last step, the fist's turn kept)
+      G.lag = 0;
+      if (G.capOk && !this.ctx.player?.dodging) {
+        this._charOf(b.handR.bone, _gcW);
+        const d = _gcW.distanceTo(G.capW), cap = WRIST_CAP * Math.min(2, Math.max(0.25, dt * 60));
+        if (d > cap) {
+          this._liveW(b.handR.bone, _gcQ);
+          _gcT.copy(_gcW).sub(G.capW).multiplyScalar(cap / d).add(G.capW);
+          this._ikArm('r', _gcT, pole, 1, null);
+          this.space.setCharQ(b.handR, _gcQ);
+          G.lag = d - cap;
+        }
+      }
       G.curl = curl;
       const grip = this.melee?.gripR;
       if (grip) this._wrapFingers('r', grip, curl, 0.55 * curl, w);
