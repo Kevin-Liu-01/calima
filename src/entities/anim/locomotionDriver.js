@@ -21,6 +21,45 @@ import {
   smoothstep,
 } from './playerCommon.js';
 
+/* (M4 w0d, R-M4-4: the shoulder roll's turn about her trunk's line (rad; + takes her left side down) and its shape on
+ *  the roll's clock: in from k0 to k1, held, out from k2 to k3) */
+const ROLL_TWIST = 1.2;
+const ROLL_TWIST_SHAPE = [0.05, 0.3, 0.6, 0.9];
+const _rtA = new THREE.Vector3(), _rtB = new THREE.Vector3(), _rtQ = new THREE.Quaternion();
+/* (...and how far a stowed piece may sink into the ground in a roll (m; the ruling's bar is 0.05), the pieces' bits in
+ *  the kit's `_piece` attribute (stowkit.js PIECE: 1 lance, 2 bow, 4 quiver), and how many of each piece's farthest
+ *  vertices are read) */
+const ROLL_KIT_SINK = 0.015, ROLL_KIT_BITS = [1, 2, 4], ROLL_KIT_N = 24;
+/* (the lance is read off this step's pose, but it turns about its strap after the animator (src/hero/kitClear.js, the
+ *  carry's leg kick): in the roll that later turn took its butt up to 0.04 m lower, so the lance is kept above the
+ *  ground by that much) */
+const ROLL_KIT_SINK_LANCE = -0.04;
+const _rkV = new THREE.Vector3(), _rkG = new THREE.Vector3(), _rkC = new THREE.Vector3(), _rkP = new THREE.Vector3();
+/** [vertex index, piece bit][]: each stowed piece's ROLL_KIT_N vertices farthest from its middle (bind pose), once */
+function rollKitPoints(m) {
+  const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
+  if (!P || !pos) return [];
+  const out = [];
+  for (const bit of ROLL_KIT_BITS) {
+    const idx = [];
+    _rkC.set(0, 0, 0);
+    for (let i = 0; i < pos.count; i++) if (Math.round(P.getX(i)) & bit) { idx.push(i); _rkC.x += pos.getX(i); _rkC.y += pos.getY(i); _rkC.z += pos.getZ(i); }
+    if (!idx.length) continue;
+    _rkC.multiplyScalar(1 / idx.length);
+    const d = idx.map((i) => [i, _rkP.fromBufferAttribute(pos, i).distanceToSquared(_rkC)]).sort((a, b) => b[1] - a[1]);
+    // (spread over the piece: the farthest, then each next one at least 0.05 of the piece's reach from those taken)
+    const reach = Math.sqrt(d[0][1]), taken = [];
+    for (const [i] of d) {
+      if (taken.length >= ROLL_KIT_N) break;
+      _rkP.fromBufferAttribute(pos, i);
+      if (taken.some((j) => _rkG.fromBufferAttribute(pos, j).distanceTo(_rkP) < 0.05 * reach * 4)) continue;
+      taken.push(i);
+    }
+    for (const i of taken) out.push([i, bit]);
+  }
+  return out;
+}
+
 /** how long after the stride's weight is out the standing step's home still follows the stance (s; see `_stanceStep`) */
 const STOP_REHOME = 0.4;
 
@@ -352,7 +391,67 @@ export class LocomotionDriver {
    * R63 (b): the landing is the same kind of hand-over (the air channel swaps the jump loop's pose for
    * the landing clip's in one step): held and handed over the same way. No allocation.
    */
+  /**
+   * M4 w0d (ruling R-M4-4, Dec 5, provisional): THE SHOULDER ROLL. The roll clip is a forward somersault: at its middle
+   * she lies flat on her back (her back faced the ground at 87.5 deg), so the bow, the lance and the quiver on her back
+   * went 0.36-0.44 m under the ground (Node, roll-kit.mjs; 0.42-0.43 m on the page). The ruling: a shoulder roll that
+   * keeps the kit side up or off the ground; bar 0.05 m. Through the roll her trunk turns about its own line (pelvis to
+   * the base of the neck) by up to ROLL_TWIST, so she goes over her LEFT shoulder and down her left side, her back
+   * (and the kit) facing sideways and up; the quiver on her right hip stays on the high side. The turn rises and falls
+   * on the roll's own clock (`dodgeK`), weighted by the roll, so the start and the landing are the clip's own.
+   */
+  _rollTwist(p) {
+    const b = this.b, pe = b.pelvis, top = b.spine3 || b.spine2;
+    const w = this._dodgeW || 0;
+    if (!pe || !top || w <= 0.02 || !p.dodging) return 0;
+    const k = clamp(p.dodgeK ?? 0, 0, 1);
+    const RT = ROLL_TWIST_SHAPE, u = k < RT[1] ? smoothstep(k, RT[0], RT[1]) : 1 - smoothstep(k, RT[2], RT[3]);
+    const a = ROLL_TWIST * u * w;
+    if (Math.abs(a) < 1e-4) return 0;
+    this._charOf(pe.bone, _rtA); this._charOf(top.bone, _rtB);
+    _rtB.sub(_rtA); if (_rtB.lengthSq() < 1e-6) return 0;
+    _rtQ.setFromAxisAngle(_rtB.normalize(), a);
+    this.space.rotCharQ(pe, _rtQ, false);
+    pe.bone.updateMatrixWorld(true);
+    return a;
+  }
+
+  /**
+   * M4 w0d (R-M4-4): THE KIT'S FLOOR IN A ROLL. The bow and the lance are long staves on her back: whichever way she rolls,
+   * their ends reach past her body, and the clip's pelvis is set for a bare back on the ground. While she rolls with kit
+   * on her back, her whole body is lifted by as much as the lowest stowed piece would go under the ground, less
+   * ROLL_KIT_SINK: she rolls on her kit, as a person would, not through it. The pieces are read at a few of their own
+   * vertices (each piece's farthest from its middle, picked once), skinned on this step's pose; the ground is the
+   * terrain's height under each point (flat at her feet without a terrain). Returns the lift (char m).
+   */
+  _rollKitFloor(p) {
+    const w = this._dodgeW || 0, pe = this.b.pelvis;
+    const kit = p?.hero?.kit, m = kit?.meshes?.[0];
+    if (!pe || !m || !p.dodging || w <= 0.02) return 0;
+    const pts = this._rkPts || (this._rkPts = rollKitPoints(m));
+    if (!pts.length) return 0;
+    const T = this.ctx.terrain, hide = kit.hidden || 0;
+    this.model.updateMatrixWorld(true);
+    let need = 0;
+    for (const [i, bit] of pts) {
+      if (bit & hide) continue;
+      m.getVertexPosition(i, _rkV); m.localToWorld(_rkV);
+      const g = T?.getHeight ? T.getHeight(_rkV.x, _rkV.z) : p.position.y;
+      _rkG.set(_rkV.x, g, _rkV.z);
+      this.model.worldToLocal(_rkV); this.model.worldToLocal(_rkG);
+      const d = _rkG.y - (bit === 1 ? ROLL_KIT_SINK_LANCE : ROLL_KIT_SINK) - _rkV.y;
+      if (d > need) need = d;
+    }
+    if (need <= 1e-5) return 0;
+    _v2.set(0, need, 0).applyMatrix3(this._pelvisM3);
+    pe.bone.position.add(_v2);
+    pe.bone.updateMatrixWorld(true);
+    return need;
+  }
+
   _rollExit(p, dt) {
+    this._rollTwistA = this._rollTwist(p);
+    this._rollKitLift = this._rollKitFloor(p);
     const RX = this.T.rollExit, b = this.b, pe = b.pelvis;
     if (!RX || !pe || !b.thighL || !b.thighR || !b.footL || !b.footR) return;
     const dodging = !!p.dodging;
