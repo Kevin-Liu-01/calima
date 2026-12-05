@@ -233,8 +233,15 @@ try {
   profile = profileDir(PORT);
   const vp = set.viewport || { width: 1600, height: 900, dpr: 1.25 };
   t0 = Date.now();
-  browser = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 240000,
-    args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${vp.width},${vp.height + 40}`] });
+  /* M4 w0c (the fresh-page A-stow-clearance that timed out at 151 s with nothing measured): CAUSE FOUND. Run at ae2a4884
+   * (run 20261205T132236Z-ae2a4884-w0c-stow-partial), the second fresh tab of a session drew NO animation frames: 0 a
+   * second, its sim time stopped, although it said it was visible and focused. The row waits on requestAnimationFrame,
+   * so it could never end. Chrome had decided the tab was hidden behind another window and stopped drawing it. The same
+   * three flags slice-hour.mjs already passes for the same stall (its f90d2b0 diagnosis) now go here too. The protocol
+   * timeout is raised from 240 to 330 s so a row's own timeout (300 s for the stow row) ends it, not a protocol error. */
+  browser = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 330000,
+    args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${vp.width},${vp.height + 40}`,
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
   let page = await browser.newPage();
   await page.setViewport({ width: vp.width, height: vp.height, deviceScaleFactor: vp.dpr || 1 });
   const WS_STUB = () => {
@@ -318,6 +325,8 @@ try {
     await sleep(6000);
     const old = page; page = np;
     try { await old.close(); } catch { /* */ }
+    // (M4 w0c) a fresh page that draws no frames is brought to the front once more; the row then says what it found
+    if (!((await pulse(500)).rafPerS > 0)) { try { await np.bringToFront(); } catch { /* */ } await sleep(1500); }
     return Math.round((Date.now() - b0) / 1000);
   };
   let rowNo = 0;
@@ -334,9 +343,16 @@ try {
       reset = await page.evaluate(RESET_HERO);
       if (!reset.clean) log(`${g.id}: hero not clean after the reset (${JSON.stringify(reset)})`);
     } catch (e) { log(`${g.id}: reset failed: ${String(e?.message || e).slice(0, 200)}`); }
+    rowNo++;
     const pulseAtStart = await pulse(500);
     log(`${g.id}: page pulse ${JSON.stringify(pulseAtStart)}`);
-    rowNo++;
+    /* (M4 w0c) a page that draws no frames cannot run a row that waits on them: the row is not run, and says why, at once
+     * (instead of hanging to its timeout and reporting nothing) */
+    if (pulseAtStart.rafPerS === 0) {
+      out.rows.push({ id: g.id, status: 'NOT-RUN', why: 'the page draws no animation frames', freshPage: !!rebootS, rebootS, pulse: pulseAtStart });
+      log(`${g.id} NOT-RUN: the page draws no animation frames`);
+      continue;
+    }
     const r0 = Date.now();
     if (g.kind === 'visual') {
       /* M1a r3: a visual row is filmed as gates.mjs films it (its setup, its settle, one screenshot), into the run
