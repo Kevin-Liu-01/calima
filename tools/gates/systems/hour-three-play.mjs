@@ -15,11 +15,12 @@
 import { existsSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BEATS, LEGS, NODE_PLAYS, HP_FLOOR, PLACES, LEG_OPEN, beatsOfLeg, legCheck } from './hour-three.mjs';
+import { BEATS, LEGS, NODE_PLAYS, HP_FLOOR, PLACES, LEG_OPEN, beatsOfLeg, legCheck, payloadMatches } from './hour-three.mjs';
 import { regionById, RegionMap, RegionTracker } from '../../../src/core/regions.js';
 import { Nav } from '../../../src/core/nav.js';
 import { heightAt } from '../../../src/world/island/recipe.js';
-import { BANK, inBank, mistfoldReached, LEG7_GREY_BEATS } from '../../../src/game/hour3/plan.js';
+import { BANK, inBank, bankWeatherWanted, mistfoldReached, LEG7_GREY_BEATS } from '../../../src/game/hour3/plan.js';
+import { Environment } from '../../../src/world/environment.js';
 import { REST_HOURS } from '../../../src/game/brazier/rules.js';
 import { fixture } from './hour-three-fixtures.mjs';
 import { FOREST } from '../../../src/world/cloudline/forest.js';
@@ -110,7 +111,12 @@ function readGame() {
     const vals = files.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/sightRange:\s*([\d.]+)/g)].map((m) => Number(m[1])));
     return vals.length ? Math.max(...vals) : num(Mach, /this\.sightRange = opts\.sightRange \?\? ([\d.]+)/, 'the machine default sight');
   };
+  // the weather's cross-fade (Environment.update): a linear ramp over the fade's seconds, eased by smoothstep. Node runs
+  // that law, so it refuses to play if the line has changed
+  if (!/const k = this\._wK \* this\._wK \* \(3 - 2 \* this\._wK\);/.test(E)) throw new Error('cannot read the weather fade (src/world/environment.js update)');
   return {
+    pivotH: num(P, /const PIVOT_H = ([\d.]+)/, 'PIVOT_H (the camera pivot over her feet)'),
+    camDist: num(P, /const CAM_DIST = ([\d.]+)/, 'CAM_DIST (the camera boom)'),
     sprintMS: num(P, /sprint:\s*([\d.]+)/, 'the sprint speed (src/entities/player.js SPEEDS)'),
     slideDeg: num(P, /const SLIDE_DEG = ([\d.]+)/, 'SLIDE_DEG'),
     daySeconds: num(E, /this\.dayLengthSeconds = ([\d.]+)/, 'dayLengthSeconds'),
@@ -137,6 +143,40 @@ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>>
 const slopeDegAt = (x, z, e = 1.5) => (Math.atan(Math.hypot((heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e))) * 180) / Math.PI;
 
 /**
+ * The sky, in Node, run by the game's own code: `Environment.prototype` methods called on a small stand-in object (no
+ * renderer, no scene). setWeather fills the weather table's targets, clockRate is the game clock (the golden clock by
+ * default), and _applyFrame works out Instrument sight (perceptionScale) from the weather weights and the camera height.
+ * Only the per-frame fade step is run here, by the line readGame checks. Night's cap on sight (0.7 at full night) is left
+ * at 0: it can only lower sight to 0.7, so it changes nothing in the bank's 0.47-0.53 band.
+ */
+export function skyModel({ weather = 'trade', clock = 'golden', daySeconds }) {
+  const E = Environment.prototype;
+  const noop = () => {};
+  const st = {
+    w: {}, _wFrom: {}, _wTo: {}, weather: null, _wK: 1, _wRate: 1, timeFrozen: false, ctx: { events: null, camera: { position: { y: 0 } } },
+    _applyTime: noop, _lightDirty: false, clock, dayLengthSeconds: daySeconds,
+    _lull: 1, wind: { gust: 0, strength: 0, x: 0, z: 0 }, wetness: 0, u: { calWeather: { value: { set: noop } } },
+    _percK: 0, _apN: 0, _nightK: 0, _perception: 1, exposureEV: 0, _evTarget: 0,
+  };
+  E.setWeather.call(st, weather, 0);
+  return {
+    get weather() { return st.weather; },
+    get fogbank() { return st.w.fogbank ?? 0; },
+    setWeather(name, fadeS) { E.setWeather.call(st, name, fadeS); },
+    clockRate(h) { return E.clockRate.call(st, h); },
+    step(dt) {
+      if (st._wK < 1) {
+        st._wK = Math.min(1, st._wK + dt * st._wRate);
+        const k = st._wK * st._wK * (3 - 2 * st._wK);
+        for (const key in st._wTo) st.w[key] = st._wFrom[key] + (st._wTo[key] - st._wFrom[key]) * k;
+      }
+    },
+    /** Instrument sight with the camera at `camY` (m). */
+    sight(camY) { st.ctx.camera.position.y = camY; E._applyFrame.call(st, 0, true); return st._perception; },
+  };
+}
+
+/**
  * One seeded play of leg 7's three grey beats, on the game's own walk graph (src/core/nav.js on the island recipe's ground,
  * no colliders), its own region tracker (src/core/regions.js: region-enter as the page fires it), and the grey bank and
  * Mistfold rules (src/game/hour3/plan.js). The seed moves where she wakes (up to 1.5 m) and where each turn of the route
@@ -148,7 +188,7 @@ const slopeDegAt = (x, z, e = 1.5) => (Math.atan(Math.hypot((heightAt(x + e, z) 
  *         hp (no fight is played here) and FAILS by name. The nearest Instrument and the steepest ground on the route
  *         (against the angle she slides at) are kept as numbers: a slide costs time, not hp, and the page shows it.
  */
-export function leg7Grey(seed) {
+export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
   const G = readGame(), { nav, map } = navAndMap(), R = rng(seed);
   const start = fixture(7);
   if (!start.ok) return Object.fromEntries(LEG7_GREY_BEATS.map((id) => [id, { why: `no start: ${start.why}` }]));
@@ -160,36 +200,63 @@ export function leg7Grey(seed) {
   const legA = navPath(nav, wake, PLACES.cloudlineEdge), legB = legA && navPath(nav, legA.at(-1), PLACES.mistfold);
   if (!legA || !legB) return Object.fromEntries(LEG7_GREY_BEATS.map((id) => [id, { why: `no way on the walk graph (${!legA ? 'to the Cloudline' : 'on to Mistfold'})` }]));
   const route = [...jitter(legA), ...jitter(legB).slice(1)];
-  // walk the route in 0.5 m steps
+  // walk the route in 0.5 m steps, with the game clock and the grey bank's weather running as they do on the page
   const tracker = new RegionTracker(map);
-  const hourPerS = 24 / G.daySeconds, hour0 = REST_HOURS.dawn;
+  const sky = skyModel({ weather: rec.weather || 'trade', daySeconds: G.daySeconds });
   const phaseAt = (h) => (h >= G.phases.dawn[0] && h < G.phases.dawn[1] ? 'dawn' : h >= G.phases.dusk[0] && h < G.phases.dusk[1] ? 'dusk' : 'other');
-  let t = 0, L = 0, maxSlope = 0, seen = [], nearest = null;
+  const fogWhere = BEATS.find((b) => b.id === 'fog-edge').events.find((e) => e.name === 'fog:entered').where;
+  let t = 0, L = 0, h = startHour, maxSlope = 0, seen = [], nearest = null, bankOn = false, was = null;
   const at = {};
   tracker.update(wake.x, wake.z);
   for (let i = 1; i < route.length; i++) {
     const a = route[i - 1], b = route[i], d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / 0.5));
     for (let k = 1; k <= n; k++) {
-      const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n;
-      L += d / n; t += d / n / G.sprintMS;
+      const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n, dt = d / n / G.sprintMS;
+      L += d / n; t += dt; h += dt * sky.clockRate(h); sky.step(dt);
       maxSlope = Math.max(maxSlope, slopeDegAt(x, z));
       for (const m of live) { const dm = Math.hypot(m.x - x, m.z - z), sr = G.sight(m.kind); if (!nearest || dm - sr < nearest.margin) nearest = { kind: m.kind, d: +dm.toFixed(1), sight: sr, margin: +(dm - sr).toFixed(1) }; if (dm <= sr && !seen.some((q) => q.site === m.site && q.kind === m.kind)) seen.push({ kind: m.kind, site: m.site, d: +dm.toFixed(1), sight: sr }); }
-      for (const e of tracker.update(x, z)) if (e.type === 'enter' && e.region === 'cloudline' && !at.enter) at.enter = { t, x, z, depth: e.depth };
-      const h = hour0 + t * hourPerS;
-      if (at.enter && !at.bank && inBank({ depth: map.depth(BANK.region, x, z), y: heightAt(x, z), phase: phaseAt(h) })) at.bank = { t, x, z, y: heightAt(x, z), hour: h };
+      for (const e of tracker.update(x, z)) if (e.type === 'enter' && e.region === 'cloudline' && !at.enter) at.enter = { t, x, z, depth: e.depth, hour: h };
+      // the grey bank's weather, as src/game/hour3/grey.js switches it
+      const depth = map.depth(BANK.region, x, z), phase = phaseAt(h), y = heightAt(x, z);
+      const want = bankWeatherWanted({ depth, phase, on: bankOn });
+      if (want && !bankOn) { was = sky.weather; bankOn = true; sky.setWeather('fogbank', BANK.fadeS); if (!at.wanted) at.wanted = { t, depth }; }
+      else if (!want && bankOn) { bankOn = false; sky.setWeather(was || 'trade', BANK.fadeS); }
+      if (at.enter && !at.bank && bankOn && sky.weather === 'fogbank' && inBank({ depth, y, phase, weight: sky.fogbank })) {
+        // her camera sits between the pivot over her feet and the end of the boom above it
+        const lo = y + G.pivotH, hi = lo + G.camDist;
+        at.bank = { t, x, z, y, hour: h, weight: sky.fogbank, cam: [lo, hi], sight: [sky.sight(lo), sky.sight(hi)] };
+      }
       if (!at.mistfold && mistfoldReached(x, z)) at.mistfold = { t, x, z, hour: h };
     }
   }
   const hp = seen.length ? null : hp0;
   const hpWhy = seen.length ? `no Node hp: she passes inside an Instrument's sight (${seen.map((q) => `${q.kind} ${q.d} m, sees ${q.sight} m`).join('; ')}); no fight is played in Node` : null;
-  const slideWhy = null;
-  const r1 = (v) => (v == null ? null : +v.toFixed(1));
-  const numbers = { wholeRouteM: r1(L), sprintMS: G.sprintMS, maxSlopeDeg: r1(maxSlope), slideDeg: G.slideDeg, nearestInstrument: nearest, wake: { x: r1(wake.x), z: r1(wake.z) }, startHour: hour0, timeIs: 'a floor: flat sprint along the route' };
+  const r1 = (v) => (v == null ? null : +v.toFixed(1)), r3 = (v) => +v.toFixed(3);
+  // seconds of game clock left in the dawn when she gets there (the bank lies only at dawn and dusk)
+  const dawnLeftS = (hr) => { let s = 0, q = hr; while (q < G.phases.dawn[1] && s < 3600) { q += 0.1 * sky.clockRate(q); s += 0.1; } return q < G.phases.dawn[1] ? null : +s.toFixed(1); };
+  const numbers = { wholeRouteM: r1(L), sprintMS: G.sprintMS, maxSlopeDeg: r1(maxSlope), slideDeg: G.slideDeg, nearestInstrument: nearest, wake: { x: r1(wake.x), z: r1(wake.z) }, startHour, timeIs: 'a floor: flat sprint along the route' };
+  /*
+   * fog-edge, tested on four things the page needs (each can fail by name):
+   *   1. she reaches the bank inside the dawn (the bank's weather goes off when the dawn ends);
+   *   2. the bank has faded in (weight >= BANK.fullWeight) when she is inside it: the time from region-enter counts the wait;
+   *   3. she is below the bank's top (BANK.topM) at that moment (inBank);
+   *   4. the sight the game would report there (Environment._applyFrame, both ends of her camera's height) matches the
+   *      beat's own payload band (BEATS fog-edge `where`), so the page's fog:entered would pass.
+   */
+  let fog;
+  if (!at.enter) fog = { why: 'the route never entered the Cloudline', hp };
+  else if (!at.bank) fog = { why: `the route never entered the grey bank before the dawn ended (${G.phases.dawn[1]}:00); at the Cloudline the hour was ${at.enter.hour.toFixed(2)}`, hp };
+  else {
+    const sightOk = at.bank.sight.every((v) => payloadMatches(fogWhere, { sight: +v.toFixed(3) }));
+    const bad = sightOk ? null : `sight at the bank's edge ${r3(Math.min(...at.bank.sight))}-${r3(Math.max(...at.bank.sight))}, the beat wants ${fogWhere.sight.min}-${fogWhere.sight.max}: her feet are at ${r1(at.bank.y)} m (the bank's top ${BANK.topM} m) and her camera at ${r1(at.bank.cam[0])}-${r1(at.bank.cam[1])} m`;
+    fog = { tookS: r1(at.bank.t - at.enter.t), hp, why: bad,
+      numbers: { bankAt: { x: r1(at.bank.x), z: r1(at.bank.z), y: r1(at.bank.y) }, hour: +at.bank.hour.toFixed(2), dawnLeftS: dawnLeftS(at.bank.hour),
+        belowTopM: r1(BANK.topM - at.bank.y), weight: r3(at.bank.weight), weatherOnS: r1(at.bank.t - (at.wanted?.t ?? at.bank.t)), camY: at.bank.cam.map(r1), sight: at.bank.sight.map(r3), sightBand: fogWhere.sight } };
+  }
   return {
-    'walk-north': at.enter ? { tookS: r1(at.enter.t), hp, why: hpWhy || slideWhy, numbers: { ...numbers, enterAt: { x: r1(at.enter.x), z: r1(at.enter.z), depth: at.enter.depth } } } : { why: 'the route never entered the Cloudline', hp },
-    'fog-edge': at.bank ? { tookS: r1(at.bank.t - at.enter.t), hp, why: slideWhy, numbers: { bankAt: { x: r1(at.bank.x), z: r1(at.bank.z), y: r1(at.bank.y) }, hour: +at.bank.hour.toFixed(2), sight: 'read on the page only (environment.perceptionScale)' } }
-      : { why: `the route never entered the grey bank before the dawn ended (${G.phases.dawn[1]}:00)`, hp },
-    mistfold: at.mistfold ? { tookS: r1(at.mistfold.t - (at.bank?.t ?? at.enter?.t ?? 0)), hp, why: slideWhy, numbers: { reachedAt: { x: r1(at.mistfold.x), z: r1(at.mistfold.z) }, hour: +at.mistfold.hour.toFixed(2) } }
+    'walk-north': at.enter ? { tookS: r1(at.enter.t), hp, why: hpWhy, numbers: { ...numbers, enterAt: { x: r1(at.enter.x), z: r1(at.enter.z), depth: at.enter.depth }, hour: +at.enter.hour.toFixed(2) } } : { why: 'the route never entered the Cloudline', hp },
+    'fog-edge': fog,
+    mistfold: at.mistfold ? { tookS: r1(at.mistfold.t - (at.bank?.t ?? at.enter?.t ?? 0)), hp, why: null, numbers: { reachedAt: { x: r1(at.mistfold.x), z: r1(at.mistfold.z) }, hour: +at.mistfold.hour.toFixed(2) } }
       : { why: 'the route never reached Mistfold\'s street', hp },
   };
 }

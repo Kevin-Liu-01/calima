@@ -65,6 +65,17 @@ test('Node plays: leg 7\'s three grey beats are played and marked grey; every ot
     assert.equal(P.plays, 10);
     for (const b of P.beats) {
       n++;
+      if (b.beat === 'fog-edge') {
+        // a real test (the check at b526b791: "fog-edge passes at 0 s in Node, so it checks nothing"): it passes only if
+        // the sight the game would report at the bank's edge is inside the beat's own band, and says so by number if not
+        assert.ok(b.grey?.length, 'fog-edge is marked grey');
+        const N = b.numbers;
+        assert.ok(N && N.sight?.length === 2 && Number.isFinite(N.dawnLeftS) && N.weight >= 0.99, JSON.stringify(N));
+        const inBand = N.sight.every((v) => v >= N.sightBand.min && v <= N.sightBand.max);
+        assert.equal(b.ok, inBand && b.slowestS <= b.budgetS, `${b.why}`);
+        if (!inBand) assert.match(b.why, /^sight at the bank's edge [\d.]+-[\d.]+, the beat wants 0.47-0.53/);
+        continue;
+      }
       if (GREY.includes(b.beat)) { assert.ok(b.grey?.length, `${b.beat} is marked grey`); assert.equal(b.passed, '10/10', `${b.beat}: ${b.why}`); assert.ok(b.slowestS <= b.budgetS, b.beat); continue; }
       assert.equal(b.ok, false); assert.equal(b.why, `not built: ${b.beat}`); assert.equal(b.hp.lowest, null);
     }
@@ -75,6 +86,25 @@ test('Node plays: leg 7\'s three grey beats are played and marked grey; every ot
   assert.equal(w.danger, 'walk-north');
   assert.ok(w.hp.plays === 10 && w.hp.lowest >= HP_FLOOR, JSON.stringify(w.hp));
   assert.equal(playLeg(7, 1).find((b) => b.beat === 'netter-whistle').why, 'not built: netter-whistle');
+});
+
+test('fog-edge in Node can fail: no bank at noon, and the sky model is the game\'s own', async () => {
+  const { leg7Grey, skyModel } = await import('./hour-three-play.mjs');
+  // the same walk started at noon: the bank lies only at dawn and dusk, so fog-edge must fail by name
+  const noon = leg7Grey(1, { startHour: 12 });
+  assert.ok(noon['walk-north'].tookS > 0);
+  assert.match(noon['fog-edge'].why, /never entered the grey bank before the dawn ended/);
+  // the sky, run by Environment.prototype: the fade is eased over its seconds, and sight is 0.5 only well under the bank
+  const sky = skyModel({ weather: 'trade', daySeconds: 1800 });
+  assert.equal(sky.sight(100), 1, 'trade: full sight');
+  sky.setWeather('fogbank', 6);
+  sky.step(3);
+  assert.ok(Math.abs(sky.fogbank - 0.5) < 1e-9, `half way through the fade: ${sky.fogbank}`);
+  sky.step(3);
+  assert.equal(sky.fogbank, 1);
+  assert.equal(sky.sight(100), 0.5, 'deep in the bank');
+  assert.equal(sky.sight(200), 1, 'camera above the bank');
+  assert.ok(sky.clockRate(7) > 0);
 });
 
 test('the grey bank and Mistfold rules (src/game/hour3/plan.js)', async () => {
