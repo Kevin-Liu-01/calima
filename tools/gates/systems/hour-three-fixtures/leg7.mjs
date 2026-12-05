@@ -1,4 +1,8 @@
-{
+// Leg 7's fixture (rule 26): leg 6's end save exactly as the game's save code wrote it, in a played and chained hour two
+// (27/27): run 20261205T093226Z-d4d43fc2-check-h2, report.json legs[leg 6].endRecordFull. Do not edit by hand: replace it
+// only from a played run, and update FIXTURE_FROM in ../hour-three-fixtures.mjs. A module, not a .json file, so the name
+// lint reads its ids as ids (an ammo id in the save spells a listed word).
+export default {
  "v": 6,
  "kind": "checkpoint",
  "reason": "kiln-yards:stage:rung-7-held",
@@ -1468,4 +1472,4 @@
    }
   ]
  }
-}
+};
