@@ -791,6 +791,46 @@ function sightlineDodger(page) {
 /** (M3 fix wave) the topple breaks off for a rest under this hp with less than a drink (25) in the gourd (was 35). */
 const BREAK_HP = 45;
 
+/**
+ * (M3 wave 4) BACK TO THE TERRACE AFTER A REST, as a player walks back to the fight she left. At e1433ad8 exit run 2,
+ * run 1, the Tillers took her to 44 hp with a dry gourd; she rested at her cistern's Brazier (about 262 m from the
+ * terrace) and then fight() looked for a Plumb within 220 m of HER for 500 s ("no live plumb within 220 m", 1308
+ * times) and never walked back; the leg hit its 720 s cap. Now, after the rest, she walks to a place 70-90 m from the
+ * terrace Plumb (or the terrace, if none stands) on her own side of it, at least 30 m from every Tiller hull, along
+ * window.__herdPlan's way round the herd (walkClear), the nav grid's walk (walkSure) if that stalls; the topple then
+ * goes on from there (the Plumb well inside fight()'s 220 m).
+ */
+async function backToTerrace(page, K, maxS = 120) {
+  const t0 = Date.now();
+  const tgt = await page.evaluate(() => {
+    const C = window.__CTX__, P = C.player.position, A = C.systemsGame?.hour?.sys?.A?.terrace;
+    if (!A) return null;
+    const pl = (C.machines?.list || []).filter((m) => m && m.kind === 'plumb' && m.alive !== false && !m._disposed && m.position && Math.hypot(m.position.x - A.x, m.position.z - A.z) < 60)[0];
+    const c = pl ? pl.position : A;
+    const base = Math.atan2(P.x - c.x, P.z - c.z);
+    let best = null;
+    for (const d of [70, 80, 90]) for (const off of [0, 15, -15, 30, -30, 45, -45]) {
+      const a = base + off * Math.PI / 180, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d;
+      if (C.nav?.blockedAt?.(x, z)) continue;
+      if (window.__herdSafe && !window.__herdSafe(x, z, 30)) continue;
+      const score = Math.abs(off) + (d - 70) * 0.5;
+      if (!best || score < best.score) best = { x, z, d, off, score };
+    }
+    return { plumb: !!pl, from: +Math.hypot(c.x - P.x, c.z - P.z).toFixed(1), stage: best };
+  });
+  if (!tgt) return { ok: false, why: 'no terrace in the hour' };
+  if (!tgt.stage) return { ok: false, why: 'no open place 70-90 m from the terrace', ...tgt };
+  if (tgt.from <= 110) return { ok: true, why: 'already near', ...tgt, s: 0 };
+  let w = await walkClear(page, K, tgt.stage, 4, maxS);
+  const out = { ...tgt, clear: { ok: w.ok, why: w.why ?? null, s: w.s ?? null, plans: w.plans ?? null, nearest: w.nearest ?? null, hpMin: Number.isFinite(w.hpMin) ? w.hpMin : null } };
+  if (!w.ok && w.why !== 'died' && !/left play/.test(w.why || '')) {
+    w = await walkSure(page, tgt.stage, 4, Math.max(20, maxS - (Date.now() - t0) / 1000), K);
+    out.sure = { ok: w.ok, why: w.why ?? null, tries: w.tries };
+  }
+  const at = await page.evaluate(where);
+  return { ...out, ok: !!w.ok, why: w.ok ? null : w.why ?? null, hp: at.hp, at: { x: +at.x.toFixed(1), z: +at.z.toFixed(1) }, s: +((Date.now() - t0) / 1000).toFixed(1) };
+}
+
 async function driveTopple(page, K, { maxS = 420 } = {}) {
   await page.evaluate(() => { window.__probeQuest = 'the-scar'; });
   await page.evaluate(herdSafeSrc);
@@ -843,6 +883,9 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
     // waits for it to walk on (it walks its line up and back, tiller-herd.js), leaves its way, and after 20 s without a
     // stand walks to another place on the Plumb's far side from it; each wait is up to 60 s, and she waits again
     let noStandFrom = null, movedAt = 0, threats = 0;
+    // (M3 wave 4) hurtStreak: the waits in a row a Tiller hurt her in (the threat branch below); lostAt: when she last
+    // walked back after 'no live plumb' (the guard below)
+    let hurtStreak = 0, lostAt = 0;
     for (;;) {
       if (await page.evaluate(() => !!window.__CTX__.quests['the-scar'].report().reached.includes('plumb-2'))) { out.ok = true; break; }
       const st = await page.evaluate(where);
@@ -856,13 +899,24 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
       const gourd = st.hp != null && st.hp < BREAK_HP ? (await page.evaluate(SH.probe)).gourd ?? 0 : null;
       if (gourd != null && gourd < 25 && (out.rests || []).length < 2) {
         const r = await restIfLow(page, K).catch((e) => ({ error: String(e).slice(0, 160) }));
-        (out.rests ||= []).push({ t: T(), hp: st.hp, gourd, ...(r || {}) });
         await page.evaluate(herdSafeSrc);
+        // (M3 wave 4) and back toward the terrace before the search (backToTerrace)
+        const back = await backToTerrace(page, K).catch((e) => ({ ok: false, error: String(e).slice(0, 160) }));
+        (out.rests ||= []).push({ t: T(), hp: st.hp, gourd, ...(r || {}), back });
+        hurtStreak = 0;
         continue;
       }
       const f = await SH.fight(page, K, 'plumb', 'vial', () => 'plumb-2', { stand: 14, maxS: Math.max(20, Math.min(150, maxS - T())), tolDeg: 0.08, reach: 220, threat: { kind: 'tiller', r: 16 }, breakOffHp: BREAK_HP });
       out.steps.push({ t: T(), ok: f.ok, why: f.why ?? null, fired: f.fired, brokeOff: f.brokeOff ?? null, scans: (f.scans || []).length, lastScan: f.ditchScans?.at(-1) ?? f.scans?.at(-1) ?? null });
       if (f.brokeOff != null) continue;   // under BREAK_HP with the gourd low: the rest above
+      // (M3 wave 4) no Plumb in fight()'s 220 m of her (she is far from the terrace for any reason): back toward the
+      // terrace, at most every 30 s, rather than asking again every 0.4 s where she stands
+      if (/no live plumb within/.test(f.why || '') && Date.now() - lostAt > 30000) {
+        lostAt = Date.now();
+        const back = await backToTerrace(page, K).catch((e) => ({ ok: false, error: String(e).slice(0, 160) }));
+        out.moves.push({ t: T(), lost: true, back });
+        continue;
+      }
       if (f.ok) { out.ok = true; break; }
       if (f.why === 'died') { out.ok = false; out.why = 'died'; break; }
       if (f.threat) {
@@ -876,7 +930,7 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
         // Plumb (35 m, its Sightline's reach): at ae888fc chained run 4 the first 'beyond' point stood 10.3 m from a Tiller
         // that stayed alert and 9-14 m from the terrace Plumb; she walked back to it four times, waited 25 s each, and the
         // Sightline took her 99 -> 0 (5 hp every 5 s) between drinks. The first open point of the old order is kept as the last resort
-        const pt = await page.evaluate((tx, tz) => {
+        const pt = await page.evaluate((tx, tz, streak) => {
           const C = window.__CTX__, P = C.player.position;
           const blocked = (x, z) => !!C.nav?.blockedAt?.(x, z);
           const live = (C.machines?.list || []).filter((m) => m && m.alive !== false && !m._disposed && m.position);
@@ -894,13 +948,17 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
           }
           const base = Math.atan2(P.x - tx, P.z - tz);
           for (const d of [30, 42]) for (const off of [0, 25, -25, 50, -50, 80, -80, 110, -110]) { const a = base + off * Math.PI / 180; cands.push({ x: tx + Math.sin(a) * d, z: tz + Math.cos(a) * d, off, d }); }
-          const open = cands.filter((q) => !blocked(q.x, q.z)).map((q) => ({ ...q, clear: clear(q.x, q.z) }));
+          let open = cands.filter((q) => !blocked(q.x, q.z)).map((q) => ({ ...q, clear: clear(q.x, q.z) }));
+          // (M3 wave 4) hurt in the last wait: only the places past the herd's leash. At e1433ad8 exit run 2, run 1, the
+          // plan took the cheapest place, 30 m from the Tiller that attacked, three times; an attacking Tiller chases to
+          // its leash (hour.js HERD_LEASH_M), so it came on each time (6 blows, 96 hp, then the rest)
+          if (streak > 0 && open.some((q) => q.beyond)) open = open.filter((q) => q.beyond);
           // (M3 fix wave) the place whose WAY there is cheapest round the herd (window.__herdPlan), not only the first clear one
           const plan = window.__herdPlan?.(open) ?? null;
           if (plan && plan.i >= 0) return { ...open[plan.i], plan: { g: plan.g, len: plan.len, minTiller: plan.minTiller, of: plan.of } };
           const best = open.find((q) => q.clear);
           return best || open[0] || null;
-        }, th.x, th.z);
+        }, th.x, th.z, hurtStreak);
         const w = pt ? await walkClear(page, K, pt, 3, 35) : { ok: false, why: 'no open ground' };
         const tw = Date.now();
         let calm = false, hurt = false;
@@ -914,7 +972,8 @@ async function driveTopple(page, K, { maxS = 420 } = {}) {
           if (hp0 != null && now.hp != null && now.hp <= hp0 - 8) { hurt = true; break; }
           await sleep(1000);
         }
-        out.moves.push({ t: T(), threat: th, to: pt ? { beyond: !!pt.beyond, R: pt.R ?? null, d: pt.d ?? null, off: pt.off, clear: pt.clear, plan: pt.plan ?? null } : null, ok: w.ok, why: w.why ?? null, walk: { s: w.s ?? null, plans: w.plans ?? null, nearest: w.nearest ?? null, hpMin: Number.isFinite(w.hpMin) ? w.hpMin : null, drinks: w.drinks ?? 0 }, calm, hurt, waitedS: +((Date.now() - tw) / 1000).toFixed(1), hp: (await page.evaluate(where)).hp });
+        hurtStreak = hurt ? hurtStreak + 1 : calm ? 0 : hurtStreak;
+        out.moves.push({ t: T(), threat: th, streak: hurtStreak, to: pt ? { beyond: !!pt.beyond, R: pt.R ?? null, d: pt.d ?? null, off: pt.off, clear: pt.clear, plan: pt.plan ?? null } : null, ok: w.ok, why: w.why ?? null, walk: { s: w.s ?? null, plans: w.plans ?? null, nearest: w.nearest ?? null, hpMin: Number.isFinite(w.hpMin) ? w.hpMin : null, drinks: w.drinks ?? 0 }, calm, hurt, waitedS: +((Date.now() - tw) / 1000).toFixed(1), hp: (await page.evaluate(where)).hp });
         if ((await page.evaluate(where)).hp < 55) await SH.drink(page, K, 92);
         continue;
       }
