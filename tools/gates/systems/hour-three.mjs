@@ -78,6 +78,9 @@ export const PLACES = Object.freeze({
   // the first point on the line Oro -> Mistfold 11 m inside the Cloudline (the regions seam's enter is 10 m in), from
   // src/core/regions.js on the island recipe at M4 wave 1 (the line crosses the caldera and the Malpais first)
   cloudlineEdge: pt(181.6, -145.8),
+  // (M4, leg 7 on grey) 28 m inside the Cloudline on the blockout's way in (the game's region-enter fires 10 m in): the
+  // walk north aims here, since a walk that stops near cloudlineEdge (11 m in, on a 48 deg face) can end short of 10 m
+  cloudlineIn: pt(188, -160),
   mistfold: at('mistfold'),
   harp: at('fog-harp'),
   b7: en(180, 222),           // BIBLE §3.4: under the Fog Harp's south footing
@@ -163,7 +166,7 @@ const beat = (o) => Object.freeze({ ...o, events: Object.freeze(o.events.map((e)
 /** The 34 beats of §3.6, in order. Budgets are row 0's straight-line jog arithmetic x 1.3 plus the act (rule 29). */
 export const BEATS = Object.freeze([
   // ---- leg 7: from the save leg 6 wrote (at Oro's) - into the Cloudline, Mistfold, "The Harp" given
-  beat({ id: 'walk-north', leg: 7, quest: null, events: [{ name: 'region-enter', where: { region: 'cloudline' } }], budgetS: 110, place: 'cloudlineEdge', owner: 'A',
+  beat({ id: 'walk-north', leg: 7, quest: null, events: [{ name: 'region-enter', where: { region: 'cloudline' } }], budgetS: 110, place: 'cloudlineIn', owner: 'A',
     needs: ['region:cloudline'], danger: 'walk-north', note: '395 m in a straight line from Oro\'s, across the caldera\'s blockout and the Malpais' }),
   beat({ id: 'fog-edge', leg: 7, quest: null, events: [{ name: 'fog:entered', where: { sight: { min: 0.47, max: 0.53 } } }], budgetS: 30, place: 'cloudlineEdge', owner: 'H',
     needs: ['region:cloudline', 'weather:fogbank'], note: 'the bank entered; sight read at x0.5 at the Instrument. The bank lies only at dawn and dusk: leg 7 starts at 23:52' }),
@@ -307,7 +310,8 @@ export function gradeBeat(b, seen) {
   const evs = seen.events || [];
   const fired = b.events.map((e) => ({ name: e.name, hit: evs.find((x) => x.name === e.name && payloadMatches(e.where, x.payload)) ?? null, sameName: evs.filter((x) => x.name === e.name).length }));
   const absent = fired.filter((f) => !f.hit);
-  if (absent.length) return { ...base, ok: false, why: `event not seen (rule 26): ${absent.map((f) => `${f.name}${f.sameName ? ` (fired ${f.sameName}x, payload did not match)` : ''}`).join(', ')}`, missing: [] };
+  if (absent.length) return { ...base, ok: false, why: `event not seen (rule 26): ${absent.map((f) => `${f.name}${f.sameName ? ` (fired ${f.sameName}x, payload did not match)` : ''}`).join(', ')}`, missing: [],
+    unmatched: absent.flatMap((f) => evs.filter((x) => x.name === f.name).slice(-4).map((x) => ({ name: x.name, payload: x.payload, t: x.t }))) };
   if (!seen.reached) return { ...base, ok: false, why: `stage not reached (rule 26): ${b.quest}:${b.id}`, missing: [] };
   if (seen.tookS == null) return { ...base, ok: false, why: `no clock (rule 26): the beat's game time was not read`, missing: [] };
   if (seen.tookS > b.budgetS) return { ...base, ok: false, why: `over budget: ${seen.tookS} s against ${b.budgetS} s`, tookS: seen.tookS, missing: [], events: fired.map((f) => ({ name: f.name, payload: f.hit.payload })) };
@@ -479,16 +483,20 @@ const walkBeat = (radius) => async (page, K, b, maxS) => {
  * slice-hour's walkPath), and stop as soon as the game has emitted `name`: fog-edge walks on toward Mistfold until the
  * game says she is in the bank, so the next walk beat starts from there.
  */
-const walkUntil = (placeKey) => async (page, K, b, maxS) => {
+const walkUntil = (placeKey, shortM = 45) => async (page, K, b, maxS) => {
   const fired = beatFired(page, b, null);
   if (await fired()) return { already: true, seen: true };
-  const walk = await walkRepath(page, K, PLACES[placeKey], 8, maxS, fired);
+  // it stops `shortM` from the place even if the event never comes, so the next walk beat still has its own walk (at
+  // 6fa08e4d fog-edge's event never matched, its walk went all the way into Mistfold, and the mistfold beat had no clock)
+  const to = PLACES[placeKey];
+  const near = async () => (await fired()) || (await page.evaluate((x, z, r) => { const p = window.__CTX__.player.position; return Math.hypot(p.x - x, p.z - z) <= r; }, to.x, to.z, shortM));
+  const walk = await walkRepath(page, K, to, shortM, maxS, near);
   return { walk, seen: !!(await waitUntil(fired, 3000)) };
 };
 
 /** @type {Record<string, Function>} */
 export const DRIVE = Object.freeze({
-  'walk-north': walkBeat(12),
+  'walk-north': walkBeat(4),
   'fog-edge': walkUntil('mistfold'),
   mistfold: walkBeat(8),
   muster: walkBeat(8),

@@ -25,7 +25,7 @@ export function installHour3Grey(ctx) {
       const want = bankWeatherWanted({ depth, phase, on: S.bank.on });
       if (want && !S.bank.on) { S.bank.was = env.weather; S.bank.on = true; env.setWeather('fogbank', BANK.fadeS); }
       else if (!want && S.bank.on) { S.bank.on = false; env.setWeather(S.bank.was || 'trade', BANK.fadeS); }
-      const inside = S.bank.on && env.weather === 'fogbank' && inBank({ depth, y: P.y, phase });
+      const inside = S.bank.on && env.weather === 'fogbank' && inBank({ depth, y: P.y, phase, weight: env.w?.fogbank ?? 1 });
       if (inside !== S.bank.inside) {
         S.bank.inside = inside;
         const e = { sight: +env.perceptionScale.toFixed(3), y: +P.y.toFixed(1), cameraY: +(ctx.camera?.position?.y ?? NaN).toFixed(1), depth: +depth.toFixed(1), hour: +env.time.toFixed(2), phase };

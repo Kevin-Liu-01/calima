@@ -24,13 +24,16 @@ export const BANK = Object.freeze({
   phases: Object.freeze(['dawn', 'dusk']),
   // the bank's weather is put on once she is this close to the Cloudline (signed depth, m), so its fade is over before
   // she reaches it, and taken off once she is this far out
-  onDepthM: -40, offDepthM: -70,
+  onDepthM: -90, offDepthM: -120,
   fadeS: 6,
+  // the bank counts as there once the environment's fogbank weight has faded in this far (env.w.fogbank, 0-1): at
+  // 6fa08e4d she reached the Cloudline inside the 6 s fade and fog:entered carried a sight factor still on its way down
+  fullWeight: 0.99,
 });
 
 /** Is she in the grey bank? depth: her signed depth in the Cloudline (m, > 0 inside); y: her feet (m); phase: the sky's. */
-export function inBank({ depth, y, phase }) {
-  return depth > 0 && y < BANK.topM && BANK.phases.includes(phase);
+export function inBank({ depth, y, phase, weight = 1 }) {
+  return depth > 0 && y < BANK.topM && BANK.phases.includes(phase) && weight >= BANK.fullWeight;
 }
 
 /** Should the bank's weather be on? (near the Cloudline, at dawn or dusk) */

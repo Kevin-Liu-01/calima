@@ -83,9 +83,10 @@ test('the grey bank and Mistfold rules (src/game/hour3/plan.js)', async () => {
   assert.equal(G.inBank({ depth: 5, y: 151, phase: 'dawn' }), false, 'above the bank\'s top');
   assert.equal(G.inBank({ depth: -1, y: 140, phase: 'dawn' }), false, 'outside the Cloudline');
   assert.equal(G.inBank({ depth: 5, y: 140, phase: 'day' }), false, 'only at dawn and dusk');
-  assert.equal(G.bankWeatherWanted({ depth: -39, phase: 'dusk', on: false }), true);
-  assert.equal(G.bankWeatherWanted({ depth: -41, phase: 'dusk', on: false }), false);
-  assert.equal(G.bankWeatherWanted({ depth: -60, phase: 'dusk', on: true }), true, 'kept on until 70 m out');
+  assert.equal(G.inBank({ depth: 5, y: 140, phase: 'dawn', weight: 0.6 }), false, 'not while the bank is still fading in');
+  assert.equal(G.bankWeatherWanted({ depth: -89, phase: 'dusk', on: false }), true);
+  assert.equal(G.bankWeatherWanted({ depth: -91, phase: 'dusk', on: false }), false);
+  assert.equal(G.bankWeatherWanted({ depth: -110, phase: 'dusk', on: true }), true, 'kept on until 120 m out');
   assert.equal(G.mistfoldReached(222, -261), true);
   assert.equal(G.mistfoldReached(222, -240), false);
 });
