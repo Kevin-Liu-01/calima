@@ -988,9 +988,9 @@ export class CarryStow {
     if (!B.hqOk) { this._liveW(b.handL.bone, B.hq); B.hqOk = true; }
     this._liveW(b.handL.bone, _bpQ);                // the clip's hand, for the reach's weighting
     _bpQ3.copy(_bpQ);
-    // (M4 wave 0, D3: the stow's first phase, the carry's fist bringing the bow in, within WRIST_CAP; its plan comes back to
-    //  the hand it got, and the bow is posed from that fist)
-    const capOnL = w >= 0.999 && !(B.rollK > 0) && B.mode === 2 && B.pose === 'hand' && B.owner === 'handL';
+    // (M4 wave 0, D3: the stow's first phase, the carry's fist bringing the bow in, and the open hand going home after the
+    //  release, within WRIST_CAP; its plan comes back to the hand it got, and a bow in it is posed from that fist)
+    const capOnL = w >= 0.999 && !(B.rollK > 0) && B.mode === 2 && ((B.pose === 'hand' && B.owner === 'handL') || B.owner !== 'handL');
     let capL = 0;
     for (let pass = 0; pass < 2; pass++) {
       _bpT.copy(B.palm).sub(_bpE.copy(palmOff).applyQuaternion(B.hq));
