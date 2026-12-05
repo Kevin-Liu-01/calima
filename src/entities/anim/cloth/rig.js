@@ -1224,6 +1224,14 @@ export class BreaCloth {
         this.vpMoved = nn;
         if (!movedAny) break;
         woke = true;
+        /* (M4 w0d, R-M4-4: never down through the ground. In the shoulder roll she is on the ground on her side with her
+         *  thighs folded over the sash panels; the pushes out of a thigh move the cell's corners by more than the vertex
+         *  (the least change, over its weights), and a panel was drawn 0.20-0.27 m under the ground with every particle on
+         *  it (Node, roll-kit.mjs). A particle's drawing offset never takes it under the ground the solver keeps it on) */
+        if (S.groundOn && P.ground) {
+          const gy = S.groundY + (P.off || 0);
+          for (let i = 0; i < N; i++) { const y = x[i * 3 + 1] + ro[i * 3 + 1]; if (y < gy && ro[i * 3 + 1] < 0) ro[i * 3 + 1] = Math.min(0, gy - x[i * 3 + 1]); }
+        }
         this._placeBones(P);
         chg.set(nchg);
         na = scan(false);

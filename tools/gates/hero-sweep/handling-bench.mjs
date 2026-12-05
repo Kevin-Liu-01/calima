@@ -4,7 +4,7 @@
  * step recorded (`handling-row.mjs` documents the record) and graded by `handling-row.mjs gradeCase`.
  *
  *   node tools/gates/hero-sweep/handling-bench.mjs [--only bowUnstow,swap12,...] [--json out.json] [--log out.json]
- *        [--jobs 4] [--w10] [--w10-only lanceDraw,...]
+ *        [--jobs 4] [--w10] [--w10-only lanceDraw,...] [--w10-kinds roll,aim,...]
  *
  * M1a weapons fix 1 (the judge: "each case's reset leaks state into the next; the same commit gives 144-171 deg by
  * order"): EVERY case runs in its own Node process (`--case <name>`, spawned by this file), built fresh, so a case
@@ -93,7 +93,7 @@ if (!CASE) {
       /* (...and the interrupt's own authored motion: the same interrupt from the case's start state with the sequence never
        *  asked for, injected at its step 0; a jump is graded against whichever of the two authored paths the rendered
        *  wrist follows more closely that step, so neither path's own speed counts, and a cut between them does) */
-      for (const kind of W10_KINDS) {
+      for (const kind of (flag('--w10-kinds') ? flag('--w10-kinds').split(',') : W10_KINDS)) {
         const iref = await runChild(['--case', sq, '--w10-iref', kind]);
         const irefF = path.join(tmp, `iref_${sq}_${kind}.json`);
         writeFileSync(irefF, JSON.stringify((iref.log || []).map((r) => ({ t: r.t, wristL: r.wristL, wristR: r.wristR }))));
