@@ -57,7 +57,9 @@ if (!CASE) {
   const only = flag('--only') ? flag('--only').split(',') : (flag('--w10') ? [] : [...CASE_NAMES, ...(args.includes('--no-gaff') ? [] : GAFF_CASE_NAMES)]);
   const out = { commit: flag('--commit', '?'), process: 'one Node process a case', cases: {} };
   const logs = {};
-  const res = await pool(only.map((name) => () => runChild(['--case', name])));
+  // (M4 D3: --pitch p hands every case the page's camera pitch, so an aim case aims where the page's lens looks)
+  const pass = flag('--pitch') !== null ? ['--pitch', flag('--pitch')] : [];
+  const res = await pool(only.map((name) => () => runChild(['--case', name, ...pass])));
   only.forEach((name, i) => {
     const { r, log, err } = res[i];
     if (!r) { console.log(`${name.padEnd(15)} ERROR\n${err}`); out.cases[name] = { error: err }; return; }
@@ -251,7 +253,24 @@ const key2 = () => { R.melee.drawLance(); };                                    
 const key3 = () => { gaff.draw(); };
 const key1g = () => { if (gaff.want || an.gaffInHand?.()) gaff.stow(null); key1(); };
 const fwd = (speed) => { const p = R.player; p.velocity.set(Math.sin(p.heading) * speed, 0, Math.cos(p.heading) * speed); p.moveSpeed = speed; };
-function tick(speed = 0) { if (speed) fwd(speed); step(R); combatStep(1 / 60); }
+/* M4 D3 (A-draw-elbow-level's -1.15 raise): `--pitch p` stands in the page's lens and combat's aim point, as the aim-rig
+ * bench does (aim-rig/bench.mjs step): the pivot 1.45 m over her feet (1.06 crouched), the boom 1.75 m aiming (2.8 not)
+ * behind along camYaw at pitch p, the aim point the lens ray's hit on flat ground or 40 m out. Without it the aim point
+ * stays where the stand-in leaves it (the origin: her feet), as before, so the case numbers do not change. */
+const PITCH = flag('--pitch') !== null ? Number(flag('--pitch')) : null;
+const _cam = new THREE.Vector3(), _piv = new THREE.Vector3(), _cd = new THREE.Vector3();
+function aimStandIn() {
+  if (PITCH === null || !R.combat.aimPoint) return;
+  const p = R.player; p.camPitch = PITCH;
+  _piv.set(p.position.x, p.position.y + (p.crouching ? 1.06 : 1.45), p.position.z);
+  const pb = Math.min(PITCH, 1.4);
+  _cd.set(Math.sin(p.camYaw) * Math.cos(pb), Math.sin(pb), Math.cos(p.camYaw) * Math.cos(pb));
+  _cam.copy(_piv).addScaledVector(_cd, p.aiming ? 1.75 : 2.8);
+  const f = _piv.clone().sub(_cam).normalize();
+  let dist = 40; if (f.y < -1e-3) dist = Math.min(dist, -_cam.y / f.y);
+  R.combat.aimPoint.copy(_cam).addScaledVector(f, dist);
+}
+function tick(speed = 0) { if (speed) fwd(speed); aimStandIn(); step(R); combatStep(1 / 60); }
 
 let KITF = null;
 /* ---- the kit's stowed bow: its top end and its line in spine_02's frame (once, at the first reset's pose) */
@@ -583,7 +602,15 @@ for (let i = 0; i < N; i++) {
 const m = M.end();
 L[L.length - 1].behind = m.behind; L[L.length - 1].plane = m.plane;
 c.post?.();
+/* M4 D3: the page row's arm step (A-draw-elbow-level, 0.06 m a sim step): the right elbow and wrist, each relative to the
+ * right shoulder, step to step over the recorded steps (reported, not graded here) */
+let armStep = { m: 0, at: null };
+for (let i = 1; i < L.length; i++) for (const k of ['elbowR', 'wristR']) {
+  const a = L[i], b = L[i - 1], d = Math.hypot(...[0, 1, 2].map((j) => (a[k][j] - a.shR[j]) - (b[k][j] - b.shR[j])));
+  if (d > armStep.m) armStep = { m: +d.toFixed(4), at: `${a.t.toFixed(3)}s ${k}` };
+}
 const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
+g.armStepRel = armStep;
 g.measure = { behind: m.behind, plane: m.plane, overShoulder: m.overShoulder, behindAt: m.behindAt, planeAt: m.planeAt };
 const res = { newHandling: NEW, g };
 if (flag('--w10-len') !== null || args.includes('--w10-len')) {

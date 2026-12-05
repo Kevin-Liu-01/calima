@@ -252,6 +252,15 @@ export class CarryStow {
   /** The limiter (see SWIVEL_STEP): `on` this step (a weapon being handled, no swing, roll or aim). */
   _elbowSwivelLimit(on, dt) {
     const P = this._swv;
+    /* (M4 D3: ...and on the aim's way in from the carry, while the aim weight is still rising through 0.01-0.99. The
+     *  rig's bow arm and the carry's bow arm bend their elbows toward different sides, so their blend swung the bow
+     *  arm's elbow 122.8 deg in one step at aim weight 0.4 (rmbFromStowed, 0.177 m). Not in a roll, a jump or with the
+     *  lance's layer on; once the aim is full the rig owns the arms as before) */
+    if (!on && P) {
+      const p = this.ctx.player;
+      on = !!p?.aiming && !p.dodging && this._aimW > 0.01 && this._aimW < 0.99 && this._dodgeW <= 0.02
+        && (this._airClipW || 0) <= 0.02 && !(this.melee?.w > 0.02);
+    }
     if (!on || !P) return;
     /* (M2 fix wave 2, A106: nor on a step the lance's arm-hull guard worked on (meleeLayer `_armHullGuard`, which runs
      *  before this): it rolls and draws the elbows out of a machine on purpose, and held to 16 deg a step the elbow went
@@ -275,15 +284,21 @@ export class CarryStow {
       //  the hold as keeps it 0.02 m under)
       //  ...nor behind her head where A107 reads it: within 0.14 m under the shoulder, at most 0.08 m behind the head's
       //  frontal plane)
+      /* (M4 D3, A-draw-elbow-level's raise from her back: where the layers' own elbow already stands in one of these
+       *  zones, the hold may stay in it as far as that elbow is, no further. The aimed quick draw's right hand waits at
+       *  the quiver with its elbow 0.19 m back, inside A107's zone; when the hand left for the bow the elbow swung
+       *  44 deg in one step, 0.14 m, and the hold was refused because the elbow it started from was already there) */
+      const behind = (P) => -_swHF.dot(_swP2.subVectors(P, _swHP));
       const elbAt = (t) => {
         _swQ.setFromAxisAngle(_swA, -back * t);
         _swC.subVectors(_swE, _swS).applyQuaternion(_swQ).add(_swS);
-        if (_swC.y >= _swS.y - 0.02) return false;
-        if (s === 'r' && _swC.y > _swS.y - 0.14 && -_swHF.dot(_swP2.subVectors(_swC, _swHP)) > 0.08) return false;
+        if (_swC.y >= _swS.y - 0.02 && _swC.y > y0 + 1e-4) return false;
+        if (s === 'r' && _swC.y > _swS.y - 0.14 && behind(_swC) > Math.max(0.08, b0 + 1e-4)) return false;
         return true;
       };
       if (b.head) { this._charOf(b.head.bone, _swHP); this._liveW(b.head.bone, _swH); _swHF.set(0, 0, 1).applyQuaternion(_swH); _swHF.y = 0; _swHF.normalize(); }
       else _swHF.set(0, 0, 0);
+      const y0 = _swE.y, b0 = s === 'r' && _swE.y > _swS.y - 0.14 ? behind(_swE) : 0;
       let t = 1;
       if (!elbAt(1)) { let lo = 0, hi = 1; for (let i = 0; i < 8; i++) { const m = 0.5 * (lo + hi); if (elbAt(m)) lo = m; else hi = m; } t = lo; }
       if (t < 0.02) continue;
