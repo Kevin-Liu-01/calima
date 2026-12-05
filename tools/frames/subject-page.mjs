@@ -162,7 +162,52 @@ function pixelRig(C) {
         return { drawn: real.px, alone: sil.px, rows: real.rows, box: real.box, aloneBox: sil.box };
       } finally { unhold(); }
     },
+    /** (M4 canopy) Which pixels the roots change: `at(u, v)` (0..1 of the frame, v down) is true where they drew. */
+    changed(roots) {
+      const unhold = hold();
+      try {
+        const base = draw(), base2 = draw();
+        const un = hide(roots);
+        const without = draw(); un();
+        const d = (a, b, i) => Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+        return (u, v) => {
+          const x = Math.min(w - 1, Math.floor(u * w)), y = Math.min(h - 1, Math.floor((1 - v) * h)), i = (y * w + x) * 4;
+          return d(base, without, i) > M.PIXEL_DIFF && d(base, base2, i) <= M.PIXEL_DIFF;
+        };
+      } finally { unhold(); }
+    },
   };
+}
+
+/**
+ * (M4 canopy; src/world/blockout/canopy.js) The share of the slope's pixels that are forest: a grid of rays through the
+ * lens; a ray is canopy where the drawn forest (`s.path`) changed its pixel, bare slope where it strikes the region's
+ * ground inside `s.band` first, with no other mesh in front.
+ */
+async function canopyCheck(C, s, L, ground, rig, occ, rc, O) {
+  const K = await import('/src/world/blockout/canopy.js');
+  const root = pathGet(C, s.path);
+  if (!root?.isObject3D || !root.visible) return { name: s.name, pass: false, why: [`no forest at ${s.path} in the page`], members: [] };
+  if (!rig) return { name: s.name, pass: false, why: ['the page cannot draw on demand'], members: [] };
+  const map = C.engine?.regions?.map;
+  if (!map) return { name: s.name, pass: false, why: ['no regions map in the page'], members: [] };
+  const drew = rig.changed([root]);
+  const inSlope = K.slopeTest({ min: s.band[0], max: s.band[1] }, (x, z) => map.regionAt(x, z) === s.region);
+  const mine = (o) => { for (let q = o; q; q = q.parent) if (q === root) return true; return false; };
+  const others = occ.filter((o) => !mine(o));
+  const nx = s.nx || 96, ny = s.ny || 54, Dir = new V();
+  let canopy = 0, bare = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const u = (i + 0.5) / nx, v = (j + 0.5) / ny;
+    if (drew(u, v)) { canopy++; continue; }
+    const dir = K.rayThrough(L, u, v), g = K.firstGround(ground, L.pos, dir);
+    if (!g || !inSlope(g)) continue;
+    Dir.set(dir[0], dir[1], dir[2]); rc.set(O, Dir); rc.near = 0.3; rc.far = Math.max(0.3, g.t - 0.5);
+    if (rc.intersectObjects(others, false).length) continue;
+    bare++;
+  }
+  const rays = nx * ny;
+  return K.judgeCanopy(s, { canopy, bare, rays, share: canopy + bare ? +(canopy / (canopy + bare)).toFixed(4) : 0, frame: +(canopy / rays).toFixed(4), slopeFrame: +((canopy + bare) / rays).toFixed(4) });
 }
 
 export async function checkSubjects(frameId, subjects, { W = innerWidth, H = innerHeight, budgetMs = 25000, pixels = true } = {}) {
@@ -197,6 +242,7 @@ export async function checkSubjects(frameId, subjects, { W = innerWidth, H = inn
       out.push({ name: s.name, pass, share: g.share, groundShare: g.groundShare, why: pass ? [] : [`${(g.share * 100).toFixed(1)} % of the frame is ${s.region} ground < ${((s.minShare || 0) * 100).toFixed(0)} %`], members: [] });
       continue;
     }
+    if (s.kind === 'canopy') { out.push(await canopyCheck(C, s, L, ground, rig, occ, rc, O)); continue; }
     if (s.kind === 'dom') {
       const el = document.querySelector(s.selector), r = el?.getBoundingClientRect?.();
       const shown = !!el && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';

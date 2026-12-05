@@ -22,6 +22,9 @@
  *   sun                           the sun's disc (environment.sunDir)
  *   ground   { region }           the share of the frame whose rays first strike that region's ground
  *   dom      { selector }         a page element (a HUD read-out): its box
+ *   canopy   { path, region, band, minShare, minFrame }   (M4) the share of the slope's pixels (that region's ground
+ *                                  inside the band, m) that are forest: the page reads the drawn forest at `path`,
+ *                                  Node models the crowns of src/world/cloudline/forest.js (src/world/blockout/canopy.js)
  * Bars (subject-math.mjs DEFAULTS): minPx (screen-box height, CSS px of the 1600 x 900 frame), minShare, inLens (0.7),
  * visible (0.7), min (members that must pass; default all).
  *
@@ -38,7 +41,7 @@ import { WIND_ROADS, POST_HEIGHT_M } from '../../src/game/kite/roads.js';
 const cyl = (id, x, z, r, h, extra = {}) => ({ id, kind: 'cylinder', x: +x.toFixed(2), z: +z.toFixed(2), r, h, ...extra });
 const site = (id, r, h) => { const s = siteById(id); return cyl(id, s.x, s.z, r, h, { onGround: true }); };
 
-export const KINDS = Object.freeze(['hero', 'object', 'path', 'machines', 'people', 'bone', 'shapes', 'sun', 'ground', 'dom']);
+export const KINDS = Object.freeze(['hero', 'object', 'path', 'machines', 'people', 'bone', 'shapes', 'sun', 'ground', 'dom', 'canopy']);
 
 /** @type {Readonly<Record<string, ReadonlyArray<object>>>} */
 export const SUBJECTS = Object.freeze({
@@ -247,6 +250,12 @@ export async function precheck(frame, { W = 1600, H = 900 } = {}) {
       const g = M.groundShare(L, ground, (x, z) => map.regionAt(x, z) === s.region);
       const pass = g.share >= (s.minShare || 0);
       out.push({ name: s.name, pass, share: g.share, groundShare: g.groundShare, why: pass ? [] : [`${(g.share * 100).toFixed(1)} % of the frame is ${s.region} ground < ${((s.minShare || 0) * 100).toFixed(0)} %`], node: true });
+    } else if (s.kind === 'canopy') {
+      const K = await import('../../src/world/blockout/canopy.js');
+      const { FOREST, isCloudline } = await import('../../src/world/cloudline/forest.js');
+      map ||= new RegionMap().build();
+      const inSlope = K.slopeTest({ min: s.band[0], max: s.band[1] }, s.region === 'cloudline' ? isCloudline : (x, z) => map.regionAt(x, z) === s.region);
+      out.push({ ...K.judgeCanopy(s, K.canopyShareModel(L, ground, FOREST.trees, inSlope, { nx: s.nx || 96, ny: s.ny || 54 })), node: true });
     } else out.push({ name: s.name, kind: s.kind, pageOnly: true });
   }
   return { id: frame.id, lens: { pos: L.pos.map((v) => +v.toFixed(1)) }, subjects: out, refusal: M.refusal(frame.id, out.filter((x) => !x.pageOnly)) };
@@ -276,7 +285,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const r = await precheck(f);
       if (r.skipped) { console.log(`${f.id}: ${r.skipped}`); continue; }
       console.log(`${f.id} (lens ${r.lens.pos.join(', ')}): ${r.refusal || 'every data subject passes (Node: terrain only)'}`);
-      for (const s of r.subjects) console.log(`  ${s.pageOnly ? 'page only' : s.pass ? 'PASS' : 'FAIL'}  ${s.name}${s.share != null ? ` (${(s.share * 100).toFixed(1)} % of the frame; any ground ${(s.groundShare * 100).toFixed(1)} %)` : ''}${s.members ? ` (${s.members.map((m) => `${m.name} ${m.px} px, ${Math.round(m.inLens * 100)} % in, ${Math.round(m.visible * 100)} % seen`).join('; ')})` : ''}`);
+      for (const s of r.subjects) console.log(`  ${s.pageOnly ? 'page only' : s.pass ? 'PASS' : 'FAIL'}  ${s.name}${s.frame != null ? ` (canopy ${(s.share * 100).toFixed(1)} % of the slope's pixels; forest ${(s.frame * 100).toFixed(1)} % of the frame)` : s.share != null ? ` (${(s.share * 100).toFixed(1)} % of the frame; any ground ${(s.groundShare * 100).toFixed(1)} %)` : ''}${s.members?.length ? ` (${s.members.map((m) => `${m.name} ${m.px} px, ${Math.round(m.inLens * 100)} % in, ${Math.round(m.visible * 100)} % seen`).join('; ')})` : ''}`);
     }
   }
   process.exit(bad.length ? 1 : 0);

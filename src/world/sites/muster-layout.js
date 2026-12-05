@@ -57,6 +57,21 @@ export const LINES = Object.freeze([
 export const TRIPODS = Object.freeze([[-310, -148], [-296, -158], [-284, -150], [-296, -134], [-280, -140]].map(([x, z], i) => Object.freeze({ id: `tripod-${i + 1}`, x, z, h: 1.6 })));
 
 /**
+ * The Muster's working ground, kept clear of every trail (wave 1 close: at the wave 2 check the grey trails ran straight
+ * through the pegged lines, because they started on line-2): the lines' box and KEEP_M round it, and KEEP_M round each
+ * tripod. Trails start and end at the GATES instead, on the bench outside it.
+ */
+export const KEEP_M = 3;
+export const LINES_BOX = Object.freeze({ x0: -305, x1: -289, z0: -152, z1: -140 });
+export const GATES = Object.freeze({ east: Object.freeze({ x: -275, z: -146 }), south: Object.freeze({ x: -297, z: -127 }) });
+/** Is (x, z) on the Muster's working ground (the pegged lines and the tripods, with their margin)? */
+export function inMusterGround(x, z, pad = 0) {
+  const k = KEEP_M + pad;
+  if (x >= LINES_BOX.x0 - k && x <= LINES_BOX.x1 + k && z >= LINES_BOX.z0 - k && z <= LINES_BOX.z1 + k) return true;
+  return TRIPODS.some((t) => Math.hypot(x - t.x, z - t.z) <= 1.0 + k);
+}
+
+/**
  * The line a Screed holds to, or null.
  * @param {string | { id: string }} screed   its id, or the Instrument itself
  * @returns {Readonly<PeggedLine> | null}

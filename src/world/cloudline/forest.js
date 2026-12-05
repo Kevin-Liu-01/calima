@@ -13,8 +13,10 @@
  * B7 keeps CLEAR_M + 4 m open and B8 keeps B8_CLEAR_M (F71's lens stands there). The Harp keeps HARP_CLEAR_M either side
  * of its frame. Each trail's deck keeps trunks 0.5 m off its edge.
  * Laurels below HEATHER_FROM_M, tree heather above it (smaller). No fern is placed at blockout (ferns are never cover).
- * The whole set (1,988 trees at this seed and spacing; 70.9 % of the band under a crown, src/world/blockout/row0.mjs) is
+ * The whole set (1,985 trees at this seed and spacing; 74.3 % of the band under a crown, src/world/blockout/row0.mjs) is
  * built once, on the first read of FOREST, from the seed (about 20 ms in Node once the recipe is ready).
+ * Wave 1 close: the cover was 70.9 %, only 0.9 points over CL1's 70 % bar. The count is the budget (about 2,000, the EF8
+ * slope's), so the crowns grew instead: LAUREL.crownR 3.0 -> 3.25 m (74.3 %, 4.3 points of margin).
  */
 import { heightAt, biomesAt, rng } from '../island/recipe.js';
 import { WINCHES, HARP_FRAME } from '../sites/fogharp-layout.js';
@@ -54,8 +56,8 @@ export const HARP_CLEAR_M = 16;
 /** B8 is F71's lens: a benchmark is a place to sight from, so its open ground reaches 24 m (at 12 m the crowns round it hid the slope below: F71 refused at a8b3f622). */
 export const B8_CLEAR_M = 24;
 export const HEATHER_FROM_M = 175;
-/** The laurel at scale 1 (the grey blockout tree): 10 m tall, crown radius 3 m, trunk radius 0.3 m. */
-export const LAUREL = Object.freeze({ height: 10, crownR: 3, trunkR: 0.3 });
+/** The laurel at scale 1 (the grey blockout tree): 10 m tall, crown radius 3.25 m, trunk radius 0.3 m. */
+export const LAUREL = Object.freeze({ height: 10, crownR: 3.25, trunkR: 0.3 });
 /** The Cloudline's search box (the ground 60-215 m in it lies inside x -92..320, z -360..-132). */
 export const BOX = Object.freeze({ x0: -100, x1: 330, z0: -370, z1: -125 });
 
@@ -86,8 +88,8 @@ export const CLEARINGS = Object.freeze((() => {
   discs.push({ id: 'cistern', x: CISTERN.x, z: CISTERN.z, r: CISTERN.r + CLEAR_M });
   for (const w of WINCHES) discs.push({ id: w.id, x: w.x, z: w.z, r: 1.5 + CLEAR_M });
   for (const b of BASKETS) for (const e of [b.a, b.b]) discs.push({ id: `${b.id}-end`, x: e.x, z: e.z, r: 1.5 + CLEAR_M });
-  // a landing field: no trunk inside it and no crown over it (the largest crown is 3.75 m)
-  for (const f of LANDING_FIELDS) discs.push({ id: f.id, x: f.x, z: f.z, r: f.r + 4 });
+  // a landing field: no trunk inside it and no crown over it (the largest crown is 1.25 x LAUREL.crownR, 4.06 m)
+  for (const f of LANDING_FIELDS) discs.push({ id: f.id, x: f.x, z: f.z, r: f.r + 4.5 });
   // a benchmark is a place to stand and sight from: open ground round it (F71 stands at B8)
   for (const [id, b] of Object.entries(BENCHMARKS)) discs.push({ id, x: b.x, z: b.z, r: id === 'B8' ? B8_CLEAR_M : CLEAR_M + 4 });
   segs.push({ id: 'street', a: [STREET.x0, STREET.z], b: [STREET.x1, STREET.z], r: STREET.half + CLEAR_M });

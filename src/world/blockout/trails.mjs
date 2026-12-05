@@ -8,7 +8,8 @@
  * Each trail is a search over the island recipe's ground (1 m cells, 16 step directions) that only takes a step whose
  * climb is TRAIL_GRADE or less and turns at most one direction from the last step (so the two legs of a switchback stand
  * apart and the walk grid sees two decks, not one step between them), never on ground steeper than MAX_CUT (a bench cut deeper than that is not a trail),
- * never into the sea and never up the Pinned Cliff's bands (the wall is not climbable: DF9). A step across steep ground
+ * never into the sea, never up the Pinned Cliff's bands (the wall is not climbable: DF9) and never across the Muster's
+ * pegged lines or tripods (muster-layout.js inMusterGround). A step across steep ground
  * costs more, so trails keep to gentle ground where they can. The found line is then thinned to the fewest corners
  * that stay within 0.4 m of it, and each corner's deck height is the ground there.
  */
@@ -19,6 +20,7 @@ import { heightAt } from '../island/recipe.js';
 import { WINCHES } from '../sites/fogharp-layout.js';
 import { BASKETS } from '../settlements/mistfold-baskets.js';
 import { BENCHMARKS, B10, inWallBand } from './places.js';
+import { GATES, inMusterGround } from '../sites/muster-layout.js';
 import { WalkGrid } from '../../core/nav.js';
 import { makeDeck, withTrails, STAIR_GRADE } from './trails.js';
 
@@ -29,7 +31,9 @@ const TOL = 0.4;
 const R = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
 /** The places row 0 needs a way to (round 1: no way on the bare ground). */
-const MISTFOLD = { x: 222, z: -261 }, HARP_FLOOR = { x: 176, z: -229 }, MUSTER = { x: -297, z: -146 };
+const MISTFOLD = { x: 222, z: -261 }, HARP_FLOOR = { x: 176, z: -229 };
+/* the Flank's trails start at the Muster's gates, outside its pegged lines and tripods (round 1 started them on line-2,
+ * so the decks ran through the lines: the wave 2 check) */
 const w1 = WINCHES[0];
 export const WANTED = [
   { id: 'trail-winch-1', from: MISTFOLD, to: { x: w1.x, z: w1.z }, padEnd: { x: w1.x, z: w1.z, y: w1.y } },
@@ -38,9 +42,9 @@ export const WANTED = [
   { id: 'trail-t4', from: BENCHMARKS.B8, to: { x: 64, z: -320 } },
   { id: 'trail-way-in', from: { x: 181.6, z: -145.8 }, to: BENCHMARKS.B7 },
   ...BASKETS.map((b) => ({ id: `trail-${b.id}-a`, from: HARP_FLOOR, to: { x: b.a.x, z: b.a.z }, padEnd: { x: b.a.x, z: b.a.z, y: heightAt(b.a.x, b.a.z) } })),
-  { id: 'trail-b9', from: MUSTER, to: { x: -190, z: -112 } },
-  { id: 'trail-b10', from: MUSTER, to: { x: B10.x, z: B10.z } },
-  { id: 'trail-t5', from: MUSTER, to: { x: -133, z: -165 }, pad: 140 },
+  { id: 'trail-b9', from: GATES.east, to: { x: -190, z: -112 } },
+  { id: 'trail-b10', from: GATES.south, to: { x: B10.x, z: B10.z } },
+  { id: 'trail-t5', from: GATES.east, to: { x: -133, z: -165 }, pad: 140 },
 ];
 
 /* the 16 step directions, in order of angle, so a turn is a change of index */
@@ -85,7 +89,7 @@ export function findTrail(a, b, { pad = 70, maxTurn = MAX_TURN, steep = GRADE } 
   for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const k = j * nx + i, s = Math.hypot((h[k + 1] - h[k - 1]) / 2, (h[k + nx] - h[k - nx]) / 2);
     sl[k] = s;
-    ok[k] = h[k] > 0.3 && s <= MAX_CUT && !inWallBand(x0 + i, z0 + j, 2) ? 1 : 0;
+    ok[k] = h[k] > 0.3 && s <= MAX_CUT && !inWallBand(x0 + i, z0 + j, 2) && !inMusterGround(x0 + i, z0 + j) ? 1 : 0;
   }
   const idx = (p) => Math.round(p.z - z0) * nx + Math.round(p.x - x0);
   const s0 = idx(a), g0 = idx(b);

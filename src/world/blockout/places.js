@@ -10,6 +10,7 @@
  */
 import { heightAt, CURRENT_DEPTH } from '../island/recipe.js';
 import { HARP_FRAME } from '../sites/fogharp-layout.js';
+import { WALL, WALL_STEP_M } from '../sites/pinned-layout.js';
 
 const R = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 const slopeDeg = (x, z, e = 1.5) => {
@@ -144,34 +145,13 @@ export const B10 = Object.freeze({ ...highest(-415, -398, 64, 90), from: Object.
 
 /* ------------------------------------------------------ the Pinned Cliff ---- */
 /**
- * The west wall as grey cliff bands (round 1's wall was the bare ground: 44-57 deg, read as "a soft low mound" and "a
- * smooth volcano cone" at a8b3f622). Two vertical bands of rock stand on the slope's own contours, 5 m slices from
- * z -152.5 to -72.5 (none where the slope lies back: deeper than 14 m): the lower band from the 15 m contour up to 22 m, the upper band from the 31 m contour up to 41 m.
- * The twelve discs (27.5 m) stay on the sloping ledge between the bands, where pinned-layout.js puts them. Each band's
- * west face is vertical; its top runs back into the slope to its upper contour. Grey only: the strata are area D's wave 2.
+ * The west wall's rock bands, one record per band per wall column (src/world/sites/pinned-layout.js WALL: six strata,
+ * each a vertical face on its lower contour with a ledge back to its upper contour, sampled every 2.5 m along z). Round 1
+ * drew two rows of 5 m boxes (15-22 m and 31-41 m) and the wave 2 check read them as "two rows of slabs"; the wall is
+ * now one stepped cliff and the twelve discs sit on its fourth band's face. Kept here as footprints for the trails and
+ * the walks (`inWallBand`).
  */
-function contourWest(z, y) {
-  let prev = heightAt(-170, z);
-  for (let x = -170.25; x > -320; x -= 0.25) {
-    const h = heightAt(x, z);
-    if (prev >= y && h < y) return x + 0.25 * (y - h) / (prev - h);
-    prev = h;
-  }
-  return null;
-}
-const BANDS = [[15, 22], [31, 41]];
-export const WALL_BANDS = Object.freeze((() => {
-  const out = [];
-  for (let z = -150; z <= -75; z += 5) {
-    for (const [lo, hi] of BANDS) {
-      const xf = contourWest(z, lo), xb = contourWest(z, hi);
-      // where the slope lies back (a band deeper than 14 m, the wall's north end), there is no cliff to stand up
-      if (xf == null || xb == null || xb < xf || xb - xf > 14) continue;
-      out.push(Object.freeze({ id: `band-${lo}-${z}`, z, w: 5.4, xFace: R(xf), xBack: R(xb + 1.5), yLo: lo - 2, yTop: hi }));
-    }
-  }
-  return out;
-})());
+export const WALL_BANDS = Object.freeze(WALL.flatMap((c) => c.bands.map((b, k) => (b ? Object.freeze({ id: `band-${k + 1}-${c.z}`, k, z: c.z, w: WALL_STEP_M, xFace: b.xFace, xBack: b.xBack, yLo: b.lo, yTop: b.hi }) : null)).filter(Boolean)));
 /** Is (x, z) inside a cliff band's footprint (no trail or walk goes up the face)? */
 export function inWallBand(x, z, pad = 0) {
   for (const b of WALL_BANDS) if (Math.abs(z - b.z) <= b.w / 2 + pad && x >= b.xFace - pad && x <= b.xBack + pad) return b.id;

@@ -122,7 +122,59 @@ test('walks: winch-1 and both baskets\' far ends, which had no way on foot, have
 });
 
 test('the Pinned Cliff: grey bands stand below and above the discs, never over one', async () => {
-  const { WALL_BANDS, inWallBand } = await import('./places.js');
+  const { WALL_BANDS } = await import('./places.js');
   assert.ok(WALL_BANDS.length >= 20);
-  for (const a of ANCHORS) assert.equal(inWallBand(a.x, a.z), null, `${a.id} is inside a band`);
+  // a disc hangs over the ledge of the band below it, so it is judged in 3D: its centre is in no band's rock
+  for (const a of ANCHORS) for (const b of WALL_BANDS) {
+    const inside = Math.abs(a.z - b.z) <= b.w / 2 && a.x > b.xFace && a.x < b.xBack && a.y > b.yLo - 1.5 && a.y < b.yTop;
+    assert.ok(!inside, `${a.id} is inside ${b.id}`);
+  }
+});
+
+test('the west wall: one cliff of >= 5 strata, each band unbroken under the discs, the discs on the fourth band\'s face', async () => {
+  const { WALL, STRATA, ANCHOR_BAND, wallColumnAt } = await import('../sites/pinned-layout.js');
+  assert.ok(STRATA.length >= 5);
+  for (let i = 1; i < STRATA.length; i++) assert.equal(STRATA[i][0], STRATA[i - 1][1], 'the bands stack with no gap');
+  // over the discs' length (z -140 to -85), every band stands in every column: one continuous cliff, not slabs
+  const cols = WALL.filter((c) => c.z >= -142.5 && c.z <= -82.5);
+  for (const c of cols) assert.ok(c.bands.every(Boolean), `a band is missing at z ${c.z}`);
+  // each band's face steps back from the one below it (a stepped cliff), and moves smoothly from column to column
+  for (const c of cols) for (let k = 1; k < STRATA.length; k++) assert.ok(c.bands[k].xFace > c.bands[k - 1].xFace, `band ${k + 1} overhangs at z ${c.z}`);
+  for (let i = 1; i < WALL.length; i++) for (let k = 0; k < STRATA.length; k++) {
+    if (WALL[i].z < -150 || WALL[i].z > -80) continue;   // the two ends turn into the slope where it lies back
+    const p = WALL[i - 1].bands[k], q = WALL[i].bands[k];
+    if (p && q) assert.ok(Math.abs(q.xFace - p.xFace) <= 2.5, `band ${k + 1} jumps ${Math.abs(q.xFace - p.xFace)} m at z ${WALL[i].z}`);
+  }
+  const [lo, hi] = STRATA[ANCHOR_BAND];
+  for (const a of ANCHORS) {
+    const b = wallColumnAt(a.z).bands[ANCHOR_BAND];
+    assert.ok(a.y - a.r >= lo && a.y + a.r <= hi, `${a.id}'s disc leaves its band`);
+    assert.ok(a.x < b.xFace && b.xFace - a.x <= 0.2, `${a.id} is ${b.xFace - a.x} m off its band's face`);
+    assert.equal(a.normal.y, 0);
+  }
+});
+
+test('baskets: each car\'s hanger runs from above its cable down to the car\'s roof', async () => {
+  const { BASKETS: Bk, hangerOf, cableAt, CAR_DROP_M, CAR } = await import('../settlements/mistfold-baskets.js');
+  for (const b of Bk) {
+    const h = hangerOf(b), c = cableAt(b, b.along);
+    assert.ok(h.top.y > c.y + 0.1, `${b.id}'s hanger stops at or below its cable`);
+    assert.ok(Math.abs(h.bottom.y - (c.y - CAR_DROP_M + CAR.h)) < 1e-9, `${b.id}'s hanger misses the car's roof`);
+    assert.ok(Math.hypot(h.top.x - c.x, h.top.z - c.z) < 1e-9, `${b.id}'s hanger is not under its cable`);
+  }
+});
+
+test('the Muster: no trail deck crosses its pegged lines or its tripods; the Flank trails start at its gates', async () => {
+  const { TRAILS, TRAIL_HALF_M } = await import('./trails.js');
+  const { inMusterGround, GATES } = await import('../sites/muster-layout.js');
+  for (const t of TRAILS) for (let i = 1; i < t.pts.length; i++) {
+    const a = t.pts[i - 1], b = t.pts[i];
+    for (let k = 0; k <= 20; k++) {
+      const x = a[0] + ((b[0] - a[0]) * k) / 20, z = a[2] + ((b[2] - a[2]) * k) / 20;
+      assert.ok(!inMusterGround(x, z, -TRAIL_HALF_M), `${t.id} crosses the Muster at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+    }
+  }
+  const starts = TRAILS.filter((t) => t.pts[0][0] < -250).map((t) => t.pts[0]);
+  assert.equal(starts.length, 3);
+  for (const p of starts) assert.ok(Object.values(GATES).some((g) => Math.hypot(g.x - p[0], g.z - p[2]) < 1.5), `a Flank trail starts at (${p[0]}, ${p[2]})`);
 });

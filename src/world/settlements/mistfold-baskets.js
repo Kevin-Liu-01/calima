@@ -65,6 +65,21 @@ export function cableAt(b, t) {
   return { x: b.a.x + (b.b.x - b.a.x) * t, z: b.a.z + (b.b.z - b.a.z) * t, y: b.a.y + CABLE_OVER_M + (b.b.y - b.a.y) * t };
 }
 
+/** (*) the car's trolley: the block that rides ON the cable (its wheels at blockout), m. */
+export const TROLLEY = Object.freeze({ l: 0.7, h: 0.4, w: 0.35 });
+
+/**
+ * The car's hanger: from the trolley's top (its middle on the cable, so the hanger reaches up THROUGH the cable) down to
+ * the car's roof. Round 1 stopped the hanger at the cable's centre line, and from across the ravine it read as not
+ * reaching it (the wave 2 check). Engine frame, m.
+ * @param {Readonly<Basket>} b
+ * @returns {{ cable: { x: number, y: number, z: number }, top: { x: number, y: number, z: number }, bottom: { x: number, y: number, z: number } }}
+ */
+export function hangerOf(b) {
+  const c = cableAt(b, b.along);
+  return { cable: c, top: { ...c, y: c.y + TROLLEY.h / 2 }, bottom: { ...c, y: c.y - CAR_DROP_M + CAR.h } };
+}
+
 /**
  * Step into basket `id` at the end she stands at.
  * @param {string} id

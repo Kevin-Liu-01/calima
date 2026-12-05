@@ -16,6 +16,7 @@ import { ANCHORS } from '../../../src/world/sites/pinned-layout.js';
 import { LINES, TRIPODS } from '../../../src/world/sites/muster-layout.js';
 import { BASKETS, cableAt, CAR_DROP_M } from '../../../src/world/settlements/mistfold-baskets.js';
 import { FOREST } from '../../../src/world/cloudline/forest.js';
+import { heightAt } from '../../../src/world/island/recipe.js';
 
 export const lane = 'm4-blockout';
 
@@ -35,15 +36,19 @@ const treeShapes = FOREST.trees.filter((_, i) => i % 10 === 0).map((t) => ({ id:
 /** The lenses. Each fixed; Brea is hidden in an eye lens and stands at the Harp's foot in F73. */
 export const FRAMES = Object.freeze([
   {
-    // from the east shore below the forest (415, -130), 2.7 m, at eye height, looking west up and along the whole slope
-    // the forest climbs. Inside the forest a lens sees only the nearest row of crowns: from Mistfold's pad (244, -261)
-    // 14 of every 10th tree passed at a8b3f622, from 14 m over the slope's east end 5 (1b175e09). Node precheck at this
-    // lens (ground and the near trees as solid crowns): 34 of 199 crowns pass.
+    // from the forest's lower edge on the east slope (326, -134), 58 m of ground (the forest starts at 60 m; the nearest
+    // trunk 13 m away), looking up the slope to the north-west. At the wave 2 check (4a3bc488) the lens on the east shore
+    // (415, -130) saw mostly bare ground under 60 m: the forest was a strip on the skyline (4.5 % of the frame was slope).
+    // Node model at this lens (src/world/blockout/canopy.js, the crowns as the grey tree's ellipsoids, 96 x 54 rays):
+    // canopy 83.6 % of the slope's pixels, the forest 48.9 % of the frame.
     id: 'F69', subject: 'the Cloudline from below: the forest vista (grey blockout)', in: 'M4', hour: 10.0, weather: 'trade',
-    // fov 45 and pitch 20 (at 894970ad fov 60 and pitch 12 put the forest in a thin strip on the skyline over a bare
-    // slope, and the frame cost 14.1 ms at 44b134ca: it saw the whole island)
-    at: { en: [415, 130] }, bearing: 264, camera: { mode: 'eye', eye: 1.7, pitch: 20, fov: 45 }, state: { pose: 'idle', hud: false },
-    subjects: [{ name: 'the forest (>= 20 of every 10th tree in view)', kind: 'shapes', min: 20, minPx: 4, visible: 0.3, shapes: treeShapes }],
+    at: { en: [326, 134] }, bearing: 305, camera: { mode: 'eye', eye: 1.7, pitch: 26, fov: 40 }, state: { pose: 'idle', hud: false },
+    subjects: [
+      // CL1's frame half, the brief's own line: canopy on >= 70 % of the slope's pixels (the slope: the Cloudline's ground
+      // 60-215 m). And the frame is OF the forest: it is >= 30 % of the picture.
+      { name: "the canopy (>= 70 % of the slope's pixels, >= 30 % of the frame)", kind: 'canopy', path: 'blockout.forest.group', region: 'cloudline', band: [60, 215], minShare: 0.7, minFrame: 0.3 },
+      { name: 'single crowns (>= 10 of every 10th tree in view)', kind: 'shapes', min: 10, minPx: 4, visible: 0.3, shapes: treeShapes },
+    ],
     ref: { written: "BOARD's forest thumbnail for density and green only: canopy over 70 % of the slope's pixels; fog top at 110-150 m; no giant tree. Wave 1: grey tree cards over the slope, the barranco's line, no texture" },
     note: 'M4 wave 1 blockout (area A); a timed frame: its cost is measured at blockout (CL10)',
   },
@@ -95,8 +100,13 @@ export const FRAMES = Object.freeze([
     // from the bench 85 m west of the wall (-300, -112), 8 m up, looking east at the wall's whole west face at 18:40
     id: 'F82', subject: 'the west wall at golden hour (grey blockout)', in: 'M4', hour: 18.67, weather: 'trade',
     at: { en: [-300, 112] }, bearing: 90, camera: { mode: 'eye', eye: 8, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false },
-    subjects: [{ name: "the Flank's ground (the wall and the bench)", kind: 'ground', region: 'flank', minShare: 0.4 }],
-    ref: { written: "KEY's dusk vista for light only; strata by the M1.1c count. Wave 1: the grey wall lit from the west, the twelve discs on it" },
+    subjects: [
+      { name: "the Flank's ground (the wall and the bench)", kind: 'ground', region: 'flank', minShare: 0.4 },
+      // the wall is one stepped cliff of six rock bands (src/world/sites/pinned-layout.js STRATA): bands 2 to 6 must each
+      // be drawn and mostly seen (>= 5 strata, the brief's count); band 1, the lowest, may sink behind the bench's rise
+      ...[2, 3, 4, 5, 6].map((k) => ({ name: `rock band ${k} of the wall`, kind: 'object', object: `blockout-strata${k}`, minPx: 8, inLens: 0.5, visible: 0.5 })),
+    ],
+    ref: { written: "KEY's dusk vista for light only; strata by the M1.1c count. Wave 1: the grey wall, one stepped cliff of >= 5 grey bands, lit from the west, the twelve discs on it" },
     note: 'M4 wave 1 blockout (area D)',
   },
   {
@@ -127,6 +137,20 @@ export const FRAMES = Object.freeze([
     ],
     ref: { written: '>= 5 banded tripods, 3 pegged lines, pegs countable. Wave 1: grey tripods, pegs and cords' },
     note: 'M4 wave 1 blockout (area D)',
+  },
+  {
+    // A STAND-IN FOR THE FLIGHT FRAME, for its cost at blockout only (the brief's F99 is 20 s into a glide off T4, sim
+    // time, never judged against a reference; the engine lane films the real one once she can be flown there by input).
+    // Row 0 on the glide line from T4 (64, -320) on bearing 245: at 20 s (about 170 m out) she is already past the
+    // forest's west edge, so a lens there sees no forest at all (Node model: 0 canopy rays). This lens stands where the
+    // chase camera is about 10 s in (80 m out, (-8.5, -286.2)), 205 m up (T4's top is 214 m; the kite sinks 1.5 m/s),
+    // looking along the glide and down at the canopy and on to the Flank and the sea: the costliest view of the glide.
+    // Node model: canopy 87.5 % of the slope's pixels, the forest 23.6 % of the frame.
+    id: 'F99', subject: 'flight over the forest, cost stand-in (grey blockout, a fixed lens on the glide from T4)', in: 'M4', hour: 13.0, weather: 'trade',
+    at: { en: [-8.5, 286.2] }, bearing: 245, camera: { mode: 'eye', eye: +(205 - heightAt(-8.5, -286.2)).toFixed(1), pitch: -25, fov: 60 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: "the canopy under the glide (>= 70 % of the slope's pixels, >= 15 % of the frame)", kind: 'canopy', path: 'blockout.forest.group', region: 'cloudline', band: [60, 215], minShare: 0.7, minFrame: 0.15 }],
+    ref: { written: 'measured only: the frame bar, draws <= 350, triangles <= 6.5 M, no pop over 3 px in the 10 s before the freeze. Blockout: the cost of the view only (no flight, no kite, no Brea)' },
+    note: 'M4 wave 1 blockout (area A/I): F99 cost stand-in; the real F99 is a flight frame (engine lane)',
   },
 ]);
 

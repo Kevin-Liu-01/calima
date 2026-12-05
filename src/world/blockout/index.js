@@ -12,9 +12,9 @@
  *   area B  the Fog Harp (two masts, the beam, five cables, five winches on their pads) and Mistfold (12 round huts with
  *           cone roofs on their platforms, 4 net frames, the goat fold, the cistern, the Brazier's stand, the counter,
  *           the two baskets on their cables)
- *   area D  the Flank: the west wall's two grey cliff bands, the Pinned Cliff's 12 anchor discs and their cables to the
- *           sea, the Boilers' cave mouths (each in a rock outcrop), B10's cairn, the Muster's 5 tripods and 3 pegged lines
- *           (63 pegs, 60 cords)
+ *   area D  the Flank: the west wall as one stepped cliff of six grey rock bands, the Pinned Cliff's 12 anchor discs
+ *           on its fourth band and their cables to the sea, the Boilers' cave mouths (each between rounded rocks), B10's
+ *           cairn, the Muster's 5 tripods and 3 pegged lines (63 pegs, 60 cords)
  *   trails  the decks of the ways up (trails.js), with the area they climb in
  *
  * Every solid kind is one merged mesh (one draw); the cables are thin rods in the 'cable' mesh; the Muster's cords are
@@ -23,10 +23,10 @@
 import * as THREE from 'three';
 import { FOREST } from '../cloudline/forest.js';
 import { WINCHES, HARP_FRAME, HARP_CABLES } from '../sites/fogharp-layout.js';
-import { BASKETS, cableAt, CAR_DROP_M, CAR } from '../settlements/mistfold-baskets.js';
-import { ANCHORS } from '../sites/pinned-layout.js';
+import { BASKETS, cableAt, CAR_DROP_M, CAR, TROLLEY, hangerOf } from '../settlements/mistfold-baskets.js';
+import { ANCHORS, WALL, STRATA, ANCHOR_BAND, wallColumnAt } from '../sites/pinned-layout.js';
 import { LINES, TRIPODS } from '../sites/muster-layout.js';
-import { HUTS, HUT_WALL_M, HUT_ROOF_M, NETS, GOAT_FOLD, CISTERN, BRAZIER, COUNTER, LANDING_FIELDS, FALLS, BOILERS, B10, WALL_BANDS } from './places.js';
+import { HUTS, HUT_WALL_M, HUT_ROOF_M, NETS, GOAT_FOLD, CISTERN, BRAZIER, COUNTER, LANDING_FIELDS, FALLS, BOILERS, B10 } from './places.js';
 import { TRAILS, TRAIL_HALF_M, PAD_R } from './trails.js';
 import { greyTreeGeometry } from './greyTree.js';
 import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
@@ -37,6 +37,8 @@ export const SHADES = Object.freeze({
   stone: 0x8a8a8a, hut: 0xa3a3a3, roof: 0x6b6b6b, harp: 0xb8b8b8, winch: 0x767676, net: 0xc8c8c8, fold: 0x7f7f7f,
   basket: 0x9c9c9c, field: 0xbdbdbd, fall: 0xe6e6e6, anchor: 0x5e5e5e, cave: 0x1c1c1c, tripod: 0xa8a8a8, peg: 0x707070,
   cable: 0x3a3a3a, cord: 0x8c8c8c, cliff: 0x7c7c7c, trail: 0xd2d2d2,
+  // the west wall's six rock bands, bottom to top: neighbours differ by 33-69 of 255 in grey, so each band reads apart
+  strata1: 0x7a7a7a, strata2: 0x9b9b9b, strata3: 0x6a6a6a, strata4: 0x8e8e8e, strata5: 0x5f5f5f, strata6: 0xa4a4a4,
 });
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -86,6 +88,22 @@ class Kit {
     _q.setFromUnitVectors(_up, new THREE.Vector3(n.x, n.y, n.z).normalize()); _p.set(c.x, c.y, c.z); _s.set(r, t, r);
     return this.add(kind, CYL16, _m.compose(_p, _q, _s));
   }
+  /** a rounded rock: a lumpy ball of radii r ({x,y,z}) centred at c, turned by yaw; `seed` picks one of four shapes */
+  lump(kind, c, r, seed = 0, yaw = 0) {
+    _q.setFromAxisAngle(_up, yaw); _p.set(c.x, c.y, c.z); _s.set(r.x, r.y, r.z);
+    return this.add(kind, rockGeometry(seed & 3), _m.compose(_p, _q, _s));
+  }
+  /** a flat quad a-b-c-d ([x, y, z] each), turned so its front faces along `want` ([x, y, z]) */
+  quad(kind, a, b, c, d, want) {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const P = n[0] * want[0] + n[1] * want[1] + n[2] * want[2] >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P.flat()), 3));
+    g.computeVertexNormals();
+    let arr = this.parts.get(kind); if (!arr) this.parts.set(kind, (arr = [])); arr.push(g);
+    return this;
+  }
   line(kind, a, b) {
     let L = this.lines.get(kind); if (!L) this.lines.set(kind, (L = [])); L.push(a.x, a.y, a.z, b.x, b.y, b.z);
     return this;
@@ -96,6 +114,24 @@ const CYL16 = new THREE.CylinderGeometry(1, 1, 1, 16, 1);
 const CYL8 = new THREE.CylinderGeometry(1, 1, 1, 8, 1);
 const CONE = new THREE.ConeGeometry(1, 1, 16, 1);
 const ROD = new THREE.BoxGeometry(1, 1, 1);
+/**
+ * A unit rock: an icosphere (320 faces) pushed in and out by a smooth wobble of its direction, so it reads as a rounded
+ * boulder, not a box or a ball. The wobble is a function of the direction only, so the faces' shared corners move
+ * together and no crack opens. Faceted (flat normals), as grey blockout rock.
+ */
+const _rocks = [];
+function rockGeometry(seed) {
+  if (_rocks[seed]) return _rocks[seed];
+  const g = new THREE.IcosahedronGeometry(1, 2), pos = g.attributes.position, v = new THREE.Vector3();
+  const k = [1.7 + seed * 0.6, 2.3 + seed * 0.4, 3.1 - seed * 0.3], ph = [seed * 1.3, seed * 2.1 + 0.5, seed * 0.7 + 1.1];
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const w = 1 + 0.14 * Math.sin(k[0] * v.x + ph[0]) * Math.cos(k[1] * v.z + ph[1]) + 0.08 * Math.sin(k[2] * v.y + ph[2]) - 0.1 * Math.max(0, -v.y);
+    pos.setXYZ(i, v.x * w, v.y * w, v.z * w);
+  }
+  g.computeVertexNormals();
+  return (_rocks[seed] = g);
+}
 /** A cable's thickness in the grey (m): thick enough to count from 60 m (about 3.7 px in F73), thin beside a mast. */
 const CABLE_T = 0.25;
 
@@ -190,29 +226,52 @@ function areaB(kit, ground) {
       kit.box('basket', e.x, e.y, e.z, 0.4, 2.6 + 0.6, 0.4);
     }
     kit.rod('cable', cableAt(b, 0), cableAt(b, 1), 0.15);
-    const p = cableAt(b, b.along), yaw = Math.atan2(b.b.x - b.a.x, b.b.z - b.a.z);
+    const p = cableAt(b, b.along), yaw = Math.atan2(b.b.x - b.a.x, b.b.z - b.a.z), hg = hangerOf(b);
     kit.box('basket', p.x, p.y - CAR_DROP_M, p.z, CAR.w, CAR.h, CAR.d, yaw + Math.PI / 2);
-    kit.rod('cable', { x: p.x, y: p.y, z: p.z }, { x: p.x, y: p.y - CAR_DROP_M + CAR.h, z: p.z }, 0.08);
+    // the trolley rides on the cable (its middle on the cable's line), and the hanger runs from the trolley's top down to
+    // the car's roof, so it plainly reaches the cable (round 1's hanger stopped at the cable's centre line)
+    kit.box('basket', p.x, p.y - TROLLEY.h / 2, p.z, TROLLEY.w, TROLLEY.h, TROLLEY.l, yaw);
+    kit.rod('basket', hg.top, hg.bottom, 0.12);
   }
 }
 
 /* ------------------------------------------------------------ area D ---- */
 function areaD(kit, ground) {
-  // the west wall's two grey cliff bands (places.js WALL_BANDS): vertical west faces on the 15 m and 31 m contours
-  for (const w of WALL_BANDS) kit.box('cliff', (w.xFace + w.xBack) / 2, w.yLo, w.z, w.xBack - w.xFace, w.yTop - w.yLo, w.w);
-  const lowerBand = (z) => WALL_BANDS.filter((w) => w.yTop < 30 && Math.abs(z - w.z) <= w.w / 2).sort((p, q) => Math.abs(z - p.z) - Math.abs(z - q.z))[0];
+  // the west wall: one stepped cliff of six rock bands (pinned-layout.js WALL). Each band is a vertical west face on its
+  // lower contour (its foot 1.5 m into the ground) and a level ledge back to its upper contour, joined column to column
+  // along z so the face follows the contour as one surface; a band's run is capped at both ends.
+  const FOOT = 1.5;
+  STRATA.forEach(([lo, hi], k) => {
+    const kind = `strata${k + 1}`;
+    let run = [];
+    const flush = () => {
+      for (let i = 1; i < run.length; i++) {
+        const [z0, p] = run[i - 1], [z1, q] = run[i];
+        kit.quad(kind, [p.xFace, lo - FOOT, z0], [q.xFace, lo - FOOT, z1], [q.xFace, hi, z1], [p.xFace, hi, z0], [-1, 0, 0]);
+        kit.quad(kind, [p.xFace, hi, z0], [q.xFace, hi, z1], [q.xBack, hi, z1], [p.xBack, hi, z0], [0, 1, 0]);
+      }
+      if (run.length > 1) for (const [[z, b], dir] of [[run[0], -1], [run[run.length - 1], 1]]) kit.quad(kind, [b.xFace, lo - FOOT, z], [b.xBack, lo - FOOT, z], [b.xBack, hi, z], [b.xFace, hi, z], [0, 0, dir]);
+      run = [];
+    };
+    for (const c of WALL) { const b = c.bands[k]; if (b) run.push([c.z, b]); else flush(); }
+    flush();
+  });
   for (const a of ANCHORS) {
     kit.disc('anchor', a, a.normal, a.r, 0.3);
-    // its cable (a rod): down the ledge, over the lower band's lip, down its face, then low across the bench to
-    // the sea (0.4 m over the ground)
-    const pts = [{ x: a.x, y: a.y, z: a.z }];
-    const band = lowerBand(a.z);
-    let x0 = a.x;
-    if (band) {
-      pts.push({ x: band.xFace + 0.6, y: band.yTop + 0.2, z: a.z }, { x: band.xFace - 0.25, y: band.yTop + 0.1, z: a.z });
-      x0 = band.xFace - 0.25;
-      pts.push({ x: x0, y: Math.max(ground(x0, a.z), -0.2) + 0.4, z: a.z });
+    // its cable (a rod): down the disc's band face, then down each band below it, lying across each ledge to its lip,
+    // then low across the bench to the sea (0.4 m over the ground)
+    const col = wallColumnAt(a.z), pts = [{ x: a.x, y: a.y, z: a.z }];
+    let x0 = a.x - 0.1;
+    for (let k = ANCHOR_BAND; k >= 0; k--) {
+      const b = col?.bands[k];
+      if (!b) continue;
+      const xl = Math.min(x0, b.xFace - 0.25);
+      if (k < ANCHOR_BAND) pts.push({ x: xl, y: b.hi + 0.12, z: a.z });   // the disc's own band: straight down from the disc
+      pts.push({ x: xl, y: b.lo + 0.12, z: a.z });
+      x0 = xl;
     }
+    pts.push({ x: x0 - 0.5, y: Math.max(ground(x0 - 0.5, a.z), -0.2) + 0.4, z: a.z });
+    x0 -= 0.5;
     const steps = 16;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps, x = x0 + (a.seaEnd.x - x0) * t, z = a.z + (a.seaEnd.z - a.z) * t;
@@ -222,15 +281,19 @@ function areaD(kit, ground) {
     for (let i = 1; i < pts.length; i++) kit.rod('cable', pts[i - 1], pts[i], 0.18);
   }
   for (const m of BOILERS.mouths) {
-    // a mouth: a rock outcrop standing out of the rise's west face (its foot at the lowest ground under it, so it never
-    // floats), a second block stepped back on top to break its outline, and the dark opening flush with its face
-    const y = Math.max(ground(m.x, m.z), 0), W = m.w + 5, D = 7, front = m.x - 0.3;
+    // a mouth between rounded rocks (the wave 2 check read round 1's boxes as boxes): a big rock either side of the
+    // opening, a lintel rock over it, a mass behind, and a foot rock under each side reaching the lowest ground under
+    // them (so nothing floats). The dark opening is set 1.2-3.2 m into the rocks, so it reads as a hole, not a panel.
+    const y = Math.max(ground(m.x, m.z), 0), front = m.x - 0.3, hw = m.w / 2, H = m.h, sd = m.wet ? 0 : 2;
     let lo = y;
-    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) lo = Math.min(lo, ground(front + (D * i) / 4, m.z - W / 2 + (W * j) / 4));
-    const top = y + m.h + 2.5;
-    kit.box('stone', front + D / 2, lo - 0.5, m.z, D, top - lo + 0.5, W);
-    kit.box('stone', front + 1.5 + 2.5, top - 0.5, m.z + 0.6, 5, 2.2, W - 3, 0.18);
-    kit.box('cave', front - 0.05 + 0.2, y - 0.2, m.z, 0.4, m.h + 0.2, m.w);
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) lo = Math.min(lo, ground(front + (7 * i) / 4, m.z - (m.w + 6) / 2 + ((m.w + 6) * j) / 4));
+    for (const side of [-1, 1]) {
+      kit.lump('stone', { x: front + 2.6, y: y + H * 0.45, z: m.z + side * (hw + 1.5) }, { x: 3.0, y: H * 0.75 + 0.9, z: 2.1 }, sd + (side > 0 ? 1 : 0), side * 0.3);
+      kit.lump('stone', { x: front + 2.2, y: lo + 0.2, z: m.z + side * (hw + 1.0) }, { x: 2.6, y: Math.max(1.2, y - lo + 1.2), z: 2.0 }, sd + (side > 0 ? 0 : 1), side * 0.6);
+    }
+    kit.lump('stone', { x: front + 3.0, y: y + H + 1.1, z: m.z }, { x: 3.4, y: 1.9, z: hw + 2.9 }, sd + 2, 0.2);
+    kit.lump('stone', { x: front + 7.0, y: y + H * 0.7, z: m.z + 0.5 }, { x: 4.6, y: H + 2.4, z: hw + 4.2 }, sd + 3, -0.15);
+    kit.box('cave', front + 2.2, y - 0.3, m.z, 2.0, H + 0.3, m.w);
   }
   kit.cyl('stone', B10.x, ground(B10.x, B10.z) - 0.2, B10.z, 0.6, 1.4, 'c8');
   for (const t of TRIPODS) {

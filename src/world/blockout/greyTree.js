@@ -1,7 +1,7 @@
 /**
  * THE GREY BLOCKOUT TREE (Milestone 4 wave 1, area A). One flat-grey tree in the arrays shape the impostor bake reads
  * (src/world/impostors/bake.js; the same shape as laurel.js): a six-sided trunk and a low ellipsoid crown. At scale 1 it
- * matches src/world/cloudline/forest.js LAUREL: 10 m tall, crown radius 3 m, trunk radius 0.3 m. Pure: no THREE.
+ * matches src/world/cloudline/forest.js LAUREL: 10 m tall, crown radius 3.25 m, trunk radius 0.3 m. Pure: no THREE.
  */
 import { LAUREL } from '../cloudline/forest.js';
 
