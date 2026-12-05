@@ -516,7 +516,7 @@ const GUARD_MOVE_POLE = new THREE.Vector3(-0.45, -0.89, -0.10).normalize();
 /** ...and on the drawn matrices, this many passes. */
 const UC_SEAT_LATE_N = 4;
 /** (the lance rows) a swing's palm off the haft's line by more than this brings the haft to it, by at most so much a frame (m) */
-const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.132, SWING_HAFT_CLEAR = 0.128, SWING_BELLY_CLEAR = 0.115;
+const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.132, SWING_HAFT_CLEAR = 0.128, SWING_BELLY_CLEAR = 0.125;
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
 const _ucC = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
@@ -5215,11 +5215,14 @@ export class MeleeLayer {
    * haft (late in light-2's windup the left arm is at its reach, so it cannot slide: 0.099-0.100 m in two page runs, bar
    * 0.10): both fists and the haft go straight forward by what is missing, at most 0.03 m.
    */
-  _swingBellyClear(an) {
+  _swingBellyClear(an, late = false) {
     const D = this._dbg;
-    D.swingBellyClear = 0;
+    if (!late) D.swingBellyClear = 0;
     if (D.stance !== 'swing' || D.beat === 'undercut' || D.beat === 'light-3' || !(this._lhOnW >= 0.9)) return;
-    let left = 0.03;
+    /* (M4 w0d, A104@pan-4: on rung 4 the left forearm still read 0.099-0.100 m in light-2 on 1 of 5 fresh pages (bar 0.10).
+     *  The clear now aims at 0.125 m (was 0.115) with up to 0.045 m of push (was 0.03), and runs once more after the left
+     *  hand's last passes (`late`), which can move the forearm back in) */
+    let left = late ? 0.02 : 0.045;
     for (let i = 0; i < 3 && left > 1e-3; i++) {
       const f = this._leftForeGap();
       if (f >= SWING_BELLY_CLEAR) break;
@@ -6131,6 +6134,7 @@ export class MeleeLayer {
       // (A104 light-3: the late seat poses the leaving arm again, without the bow's clearance: 0.077 m off the stowed limb once)
       if (this._dbg.stance === 'swing' && this._dbg.beat === 'light-3' && this._lhOnW < 0.999) this._clearLeftArmOfBow(this._lhArmW);
       this._leftHeadSlide(this._lhOnW, this._lhArmW);   // (M1a regressions, W6: on the drawn matrices too)
+      if (this._leftForeGap() < SWING_BELLY_CLEAR - 0.01) this._swingBellyClear(an, true);
       this._dbg.forearmToSpineL = this._leftForeGap();
     }
     /* THE BRAID GIVES WAY LAST, because the hand moved the haft above it.

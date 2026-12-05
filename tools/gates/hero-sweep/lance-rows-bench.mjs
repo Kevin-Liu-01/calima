@@ -15,7 +15,9 @@ const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const RUNS = Number(flag('--runs', 6)), TRACE = flag('--trace');
 const quiet = console.log; console.log = () => {}; console.warn = () => {};
-const R = await makeBench({ melee: true });
+// (M4 w0d: --outfit armor-pan-4.glb dresses her in a rung's outfit from public/models/armory, as the @pan-N page rows do)
+const OUTFIT = flag('--outfit');
+const R = await makeBench({ melee: true, outfitFile: OUTFIT ? new URL(`../../../public/models/armory/${OUTFIT}`, import.meta.url).pathname : null });
 console.log = quiet;
 const { an, model } = R, M = R.melee;
 const sweep = buildSweep(R, THREE);

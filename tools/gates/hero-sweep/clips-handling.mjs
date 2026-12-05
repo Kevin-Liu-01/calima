@@ -79,6 +79,10 @@ export const CLIPS = {
   /* 15. (M4 wave 0, D3) the draws at a jog, from her side at 2.5 m: key 1 (the bow), key 2 (the swap to the lance), B */
   hJogDraws: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 'side', d: 2.5, h: 1.1, look: 0.95, fov: 42 },
     js: `${RESET} C.input.keys.add('KeyW'); await w(0.8); ${K1} await w(1.2); ${K2} await w(1.4); mel.holsterLance(); await w(1.2);` },
+  /* 16. (M4 w0d, ruling R-M4-4) the dodge roll with all her kit on her back, side-on from her left at 3.4 m: a roll from a
+   *     stand, then one from a jog. The roll goes over her left shoulder; the kit must stay on or over the ground */
+  hRollKit: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 3.4, h: 1.0, look: 0.7, fov: 46 },
+    js: `${RESET} await w(0.4); p.dodge(); await w(1.5); C.input.keys.add('KeyW'); await w(0.8); p.dodge(); await w(1.2); C.input.keys.delete('KeyW'); await w(0.6);` },
   /* 12. (M2 polish) the gaff in the loop, from her front: the hand-over (the gaff only), key 1 (the bow out), key 3 (the
    *     bow back on her back, then the gaff drawn by her right hand), key 1 (the gaff back on its hanger, then the bow),
    *     key 3 again, then the gaff stowed. Last of the clips: the kit stays granted in the page */
