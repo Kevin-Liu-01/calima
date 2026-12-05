@@ -21,7 +21,7 @@
  */
 import path from 'path';
 import { writeFileSync, readFileSync, mkdtempSync, rmSync } from 'fs';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { makeBench, step, reset, SPEEDS } from './bench.mjs';
@@ -590,7 +590,18 @@ c.pre();
 if (NEW && an._bp && typeof an._bowKitInit === 'function' && (an._bp.mode ?? 0) === 0 && an._bp.owner !== 'handL') { an._bowKitInit(); if (an._bp.kit) KITF = { q: an._bp.kitQ.clone(), o: an._bp.kitO.clone(), s: an._bp.kitS }; }
 const spd = c.speed ?? (c.jog ? SPEEDS.jog : 0);
 M.begin(CASE);
-if (!IREF) c.go();
+/* M4 w0d (ruling R-M4-2, Dec 5: "spine yaw is measured as the yaw ADDED on top of the jog's own swing at the same phase"):
+ * `--no-go` runs the case's lead-in and records the same steps with no request: the jog alone. A bow draw at a jog runs it
+ * in its own process first and hands its spine yaw, step by step, to the grader */
+const NOGO = args.includes('--no-go');
+let jogRef = null;
+if (c.kind === 'bowUnstow' && c.jog && !NOGO && !inj && !IREF) {
+  const f = path.join(mkdtempSync(path.join(os.tmpdir(), 'hbref-')), 'ref.json');
+  spawnSync(process.execPath, [SELF, '--case', CASE, '--no-go', '--log-to', f, ...(PITCH !== null ? ['--pitch', String(PITCH)] : [])], { stdio: 'ignore' });
+  try { jogRef = JSON.parse(readFileSync(f, 'utf8')).map((r) => r.spineYaw); } catch { jogRef = null; }
+  rmSync(path.dirname(f), { recursive: true, force: true });
+}
+if (!IREF && !NOGO) c.go();
 const L = [];
 const N = Math.round((c.secs + (inj || args.includes('--w10-ref') ? 0.6 : 0)) * 60);
 for (let i = 0; i < N; i++) {
@@ -611,7 +622,7 @@ for (let i = 1; i < L.length; i++) for (const k of ['elbowR', 'wristR']) {
   const a = L[i], b = L[i - 1], d = Math.hypot(...[0, 1, 2].map((j) => (a[k][j] - a.shR[j]) - (b[k][j] - b.shR[j])));
   if (d > armStep.m) armStep = { m: +d.toFixed(4), at: `${a.t.toFixed(3)}s ${k}` };
 }
-const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
+const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, jogRef, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
 g.armStepRel = armStep;
 g.measure = { behind: m.behind, plane: m.plane, overShoulder: m.overShoulder, behindAt: m.behindAt, planeAt: m.planeAt };
 const res = { newHandling: NEW, g };

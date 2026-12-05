@@ -200,7 +200,7 @@ const _wbG2 = new THREE.Vector3(), _wbE = new THREE.Vector3(), _wbQ = new THREE.
  * Not in a swing (its own fast arm), a roll, an aim (the rig owns the arms), nor where an elbow stands above its
  * shoulder (the head-plane guards' ground: they move elbows on purpose).
  */
-const SWIVEL_STEP = 16 * Math.PI / 180;
+const SWIVEL_STEP = 16 * Math.PI / 180, SWIVEL_TAIL = 6;
 const _swA = new THREE.Vector3(), _swO = new THREE.Vector3(), _swP = new THREE.Vector3(), _swS = new THREE.Vector3();
 const _swE = new THREE.Vector3(), _swW = new THREE.Vector3(), _swC = new THREE.Vector3();
 const _swQ = new THREE.Quaternion(), _swH = new THREE.Quaternion();
@@ -262,6 +262,16 @@ export class CarryStow {
      *  rig's bow arm and the carry's bow arm bend their elbows toward different sides, so their blend swung the bow
      *  arm's elbow 122.8 deg in one step at aim weight 0.4 (rmbFromStowed, 0.177 m). Not in a roll, a jump or with the
      *  lance's layer on; once the aim is full the rig owns the arms as before) */
+    /* (M4 w0d, bowUnstowJog: when a sequence ends, the arm goes back to the carry's or the clip's own layer in one step,
+     *  and its elbow turned 26 deg about a nearly straight arm at that step. The hold stays on for SWIVEL_TAIL steps after
+     *  a handling sequence ends, unless she rolls, jumps, aims or swings) */
+    if (on) this._swTail = SWIVEL_TAIL;
+    else if (P && (this._swTail || 0) > 0) {
+      this._swTail--;
+      const p = this.ctx.player;
+      on = !p?.aiming && !p?.dodging && (this._aimW ?? 0) <= 0.01 && (this._dodgeW ?? 0) <= 0.02 && (this._airClipW || 0) <= 0.02
+        && !(this.melee?.w > 0.02 && this.melee?._dbg?.stance === 'swing');
+    }
     if (!on && P) {
       const p = this.ctx.player;
       on = !!p?.aiming && !p.dodging && this._aimW > 0.01 && this._aimW < 0.99 && this._dodgeW <= 0.02
@@ -298,12 +308,17 @@ export class CarryStow {
       const elbAt = (t) => {
         _swQ.setFromAxisAngle(_swA, -back * t);
         _swC.subVectors(_swE, _swS).applyQuaternion(_swQ).add(_swS);
-        if (_swC.y >= _swS.y - 0.02 && _swC.y > y0 + 1e-4) return false;
+        if (_swC.y >= _swS.y - rise && _swC.y > y0 + 1e-4) return false;
         if (s === 'r' && _swC.y > _swS.y - 0.14 && behind(_swC) > Math.max(0.08, b0 + 1e-4)) return false;
         return true;
       };
       if (b.head) { this._charOf(b.head.bone, _swHP); this._liveW(b.head.bone, _swH); _swHF.set(0, 0, 1).applyQuaternion(_swH); _swHF.y = 0; _swHF.normalize(); }
       else _swHF.set(0, 0, 0);
+      /* (M4 w0d, bowUnstowJog: where the elbow was drawn last step within 0.06 m of its shoulder's height, the hold may
+       *  keep it up to 0.005 m under the shoulder, not 0.02. At a jog her left elbow swings back and up, 0.045 m under the
+       *  shoulder; as the reach's pole crossed the arm's line the layers' elbow flipped 145 deg round it, down and
+       *  forward, and the full hold (0.009 m under the shoulder) was refused: the elbow swung 51.9 deg in one step) */
+      const rise = (pr.dy ?? -9) > -0.06 ? 0.005 : 0.02;
       const y0 = _swE.y, b0 = s === 'r' && _swE.y > _swS.y - 0.14 ? behind(_swE) : 0;
       let t = 1;
       if (!elbAt(1)) { let lo = 0, hi = 1; for (let i = 0; i < 8; i++) { const m = 0.5 * (lo + hi); if (elbAt(m)) lo = m; else hi = m; } t = lo; }
@@ -319,7 +334,7 @@ export class CarryStow {
   /** Each arm's elbow swivel as drawn (the limiter's reference next step). Every step, at the end of the update. */
   _elbowSwivelCapture() {
     const P = this._swv || (this._swv = { l: { ok: false, off: new THREE.Vector3() }, r: { ok: false, off: new THREE.Vector3() } });
-    for (const s of ['l', 'r']) { P[s].ok = this._swivelOf(s, _swO, _swA) > 0; if (P[s].ok) P[s].off.copy(_swO); }
+    for (const s of ['l', 'r']) { P[s].ok = this._swivelOf(s, _swO, _swA) > 0; if (P[s].ok) { P[s].off.copy(_swO); P[s].dy = _swE.y - _swS.y; } }
   }
 
   /** The left wrist inside WRIST_DEV_MAX / WRIST_FLEX_MAX (see above), by weight `w`. Returns the turn applied (rad). */

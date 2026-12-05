@@ -379,7 +379,9 @@ export function gradeCase(kind, L, meta = {}) {
      *  holds W3 (0.076 m a step) at 0.483 s; its time is the right hand's 1.43 m to the regrip on the upper limb (the wave 3
      *  ruling's two-handed regrip) at the wrist's rate bound, and the waits for that hand on its socket (W1). 17 % faster
      *  puts the wrist over 0.08. The band's top rises 0.40 -> 0.50 s, recorded for the owner) */
-    if (kind === 'bowUnstow') band(w7.bowReadyS, 0.30, 0.50, 'bow unstow (ruling 2 band)');
+    /* (ruling R-M4-2, Dec 5, provisional: the bow's draw at a jog only has the band 0.3-0.6 s; standing, walking and crouched
+     *  keep 0.3-0.5 s) */
+    if (kind === 'bowUnstow') { if (meta.jog) band(w7.bowReadyS, 0.30, 0.60, 'bow unstow at a jog (R-M4-2 band)'); else band(w7.bowReadyS, 0.30, 0.50, 'bow unstow (ruling 2 band)'); }
     /* (ruling 8, owner approved Dec 2: W3 before W7 for the lance's new path. Was: draw 0.30-0.40, asked stow 0.30-0.37,
      *  calm stow 0.50-0.57; docs/GATES.md) */
     if (kind === 'lanceDraw') band(w7.lanceReadyS, 0.30, 0.62, 'lance draw (ruling 8 band)');
@@ -457,6 +459,15 @@ export function gradeCase(kind, L, meta = {}) {
       }
     }
     out.W11 = { spineYawPeakDeg: r3(sp), headYawMaxDeg: r3(hd), elbowPoleDegStepMax: r3(pole) };
+    /* (ruling R-M4-2, Dec 5, provisional: at a jog the bow draw's spine yaw is the yaw ADDED on top of the jog's own swing at
+     *  the same phase: `meta.jogRef` is the same steps with no request (handling-bench `--no-go`). The 5-10 deg band
+     *  stays. The whole-record peak is kept as spineYawPeakRawDeg) */
+    if (Array.isArray(meta.jogRef) && meta.jogRef.length >= n) {
+      const d0 = L[0].spineYaw - meta.jogRef[0];
+      let add = 0; for (let i = 0; i < n; i++) add = Math.max(add, Math.abs(L[i].spineYaw - meta.jogRef[i] - d0));
+      out.W11.spineYawPeakRawDeg = r3(sp); out.W11.spineYawAddedDeg = r3(add); out.W11.spineYawRule = 'R-M4-2 added';
+      sp = add; out.W11.spineYawPeakDeg = r3(add);
+    }
     /* M1a weapons step 2 (W11's step-2 clauses, graded on the lance draw): the prop's cant overshoot past the guard's
      * line (the largest angle off the final line after the haft first stops closing on it) and the steps it takes from
      * that peak back inside 0.5 deg; the hips' lead (s): when the pelvis has made half its turn from the request to the
