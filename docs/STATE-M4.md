@@ -2,6 +2,79 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 2 final check (Dec 5 2026)
+
+Measured at **4a3bc488**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start
+and the end; removed afterwards). One more clean worktree at a8b3f622 was used for one Node comparison. No code was
+edited, nothing was committed or pushed. Node checks ran first. Chrome ran one session at a time through slot1, about
+61 minutes in all:
+
+| session | seconds |
+|---|---|
+| Tier 0 boot | about 10 |
+| frames (22) | 149 |
+| Starter weapon rows + `A-draw-elbow-level` | 715 |
+| rung 4 page rows x5 + A100 | 458 |
+| kept-stack rows | about 290 |
+| first hour (stopped at once, restarted with the late-shader preload) | about 30 |
+| first hour, chained | 873 |
+| hour two, chained | 1,122 |
+
+Raw frames are deleted; run reports are kept.
+
+**Verdict (a): wave 0 does not exit.** One of four exit lines passes, and the head breaks a kept row.
+
+| exit line | result | numbers at 4a3bc488 |
+|---|---|---|
+| First hour, chained (2 of 2 at 155f726d, 1 at a8b3f622, + 1 now) | **FAIL this run** | 28/28 beats, HR8 lowest hp 45, but C5 FAIL: 1 frame over 50 ms (141.2 ms at 316.4 s of leg 1, as the quest closes). `A-late-programs` PASS in legs 2-3; leg 1 was not covered (the preload was not passed to the leg 1 child). |
+| Hour two 27/27, 3 chained runs | **PASS** | 3 runs at 4cdbc77a (27/27 each) + 1 at the head: 27/27, `A-late-programs` PASS (0 linked, 0 first uses over 5 ms). Seconds per launch 304 / 212 / 606. New: leg 5 has one 142.9 ms frame at the `rung-3` beat, cause "fetch/decode" with `armor-pan-3.glb` fetched; worst frames legs 4 and 6: 18.4 and 24.8 ms. |
+| Rung 4 rows pass | **FAIL** | Node: 10 of 11 (stow 2.9 mm, bar 4). Page: `A104@pan-4` 4 of 5 (run 4: left forearm 0.099 m from the spine in light-2, bar 0.10); `A-stow-clearance@pan-4` 5 of 5 (worst head cover 12.2-15.4 %). |
+| D3 rows pass, or a ruling asked | **FAIL, rulings asked** | Handling bench 66 clauses in 21 of 26 cases; gaff loop 8 in 4 of 6; `A-draw-elbow-level` FAIL. |
+| Kept stack holds | **FAIL** | `A100-lance-holster` FAIL in 3 of 3 sessions at 4a3bc488 (passed at a8b3f622). |
+
+**Verdict (b): the blockout is ready for the owner's grey page** for the five things the brief names (the Dredge, a
+Leveler, the Harp, a hut, a basket). F69 (the Cloudline from below), F82 (the west wall) and F84 (the caves) pass
+their subject checks but do not read as their subject; they are on the page marked "not yet".
+
+### Gates (all at 4a3bc488)
+
+| row | result | numbers |
+|---|---|---|
+| Tier 0 | PASS, 10 of 10 | Build 4.82 MB of code. Name lint 0 hits. Licences 437 files against 37 rows. Asset budgets 0 over a cap. Texture ledger 140 of 175 MB. First load 55.55 of 60 MB. Imports 0 broken. Tests 686 pass. Boot 3.3 s, 0 errors. |
+| Kept-stack rows touched (`tools/gates.mjs --kept-stack`) | **5 of 6** | PASS: A1, A20b, A16, A17 (looseRear 0.0675), A65 (after one browser relaunch). **FAIL: A100**, the stowed lance's shaft 0.0185 m from the stowed bow's axis at a run (touching at 0.035). |
+| Starter weapon rows, one page | 11 of 13 | PASS: A107, A104, A105, A32, A16, A17 (looseRear 0.0853), A101, A102, A103, A106, A-stow-clearance (worst head cover 12.8 %). **FAIL: A100** (run 0.0282 m from the bow, bar 0.035; sprint 0.0377 m from the quiver, bar 0.045) and `A-draw-elbow-level`. |
+| `A100-lance-holster`, before and after | regression | Nearest lance-to-bow gap at a run: 0.061 m at a8b3f622, 0.0282 m at 4a3bc488. Lance-to-quiver at a sprint: 0.126 m, now 0.0377 m. Three sessions: 0.0282, 0.0112 (sprint), 0.0185 m. |
+| `A-draw-elbow-level` | FAIL | Arm step at the -1.15 raise 0.079 m (bar 0.06; 0.0793 at a8b3f622). New at the head: -1.15 with KeyD, 0.0636 m at 0.033 s. |
+| F02, F03, F05, F10 against anchors | same as the anchor, closer than the Nov 14 refilm | Share of pixels off the accepted anchor (fb6d5f0): F02 24.3 %, F03 39.7 % (the quest card is a later step), F05 12.4 %, F10 7.4 %. Against the Nov 14 refilm: 96-100 % for F02/F03/F05. |
+| Grey frames and rung views (22) | 22 of 22 filmed, all subject checks PASS | 0 console errors. |
+
+### Each lane's fix, re-run
+
+- **Kit lane (4a3bc488): numbers hold, two side effects left out.**
+  - Stow row: 4.1 / 20 / 6.0 / 2.9 mm on rungs 1-4 (bar 4 mm). Kite row: 72.8 / 225.8 / 103.8 / 61.1 mm (bar 45).
+  - Kite clip bench: wrist step 0.079 m (bar 0.08), palm 6 mm, 0 steps with a hand behind the head.
+  - Dodge roll on the page: the quiver 0.422-0.433 m under the ground in all 5 rung 4 runs.
+  - **Left out:** `A100` now fails (above). **Left out:** the handling bench rose 65 -> 66: `bowUnstowJog` gains W11 elbow
+    pole 51.9 deg a step (bar 25). At a8b3f622 the same case has 2 clauses, not 3 (run in a clean worktree there).
+  - **Likely, not proven:** `src/hero/kitClear.js` rebuilds its fields and cloth groups cold whenever the outfit
+    changes. Both new long frames (141.2 and 142.9 ms) fall at outfit changes.
+- **Handling lane (26cd213e, ed5d309b): holds.** `src/entities/anim/` at ed5d309b equals a8b3f622 (empty diff). Head yaw
+  in the lance stow 9.6 / 10.4 deg, as reported.
+- **Runners lane (259c0742, a2289522): holds.** The region run at a2289522: 8/8, clean, worst 25.1 ms, 815 s of
+  Chrome. Both my hour reports say whether they count (both count). `run-counts` and `private-build` tests pass.
+- **World lane (894970ad, 44b134ca, 4a26df29): holds.** Row 0 at the head: 8 walks with no way on the walk grid, each now
+  with a trail (B8 609 m for 153 m straight; T4 627 m; T5 421 m; B10 279 m; B9 186 m; Harp footing 144 m; basket ends 53
+  and 60 m), and winch-1's trail 98 m. Forest 1,988 trees (1,642 laurel, 346 heather), 70.9 % under a crown (bar 70; it
+  was 72.4 % at e8c0eabc). F69's cost (13.8 ms) was not re-measured.
+- **Dredge lane (c8dcd222, 17144704): holds.** Dredge and Leveler tests pass in Tier 0. F23-dredge: 7 drums, 7 of 14
+  legs seen. The Dredge is still not in play; the `combat.js` change still has no owner sign-off.
+
+### Not done
+
+- The first hour's leg 1 had no late-shader check (my mistake), and only one first-hour run was made, so the long frame
+  at its end was not seen twice. The hour-two long frame has the same likely cause.
+- F69's cost run, the region crossing and the hour-three rows were not re-run.
+
 ## Milestone 4 wave 0 final check, after the fix round (Dec 5 2026)
 
 Measured at **155f726d**, the head of `r5/m4`, in one clean detached worktree on port 5300. The worktree had 0 changed
