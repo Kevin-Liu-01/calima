@@ -499,6 +499,10 @@ const UC_SEAT_TOL = 0.025;
 const UC_SEAT_MAX = 0.12;
 /** M1a weapons fix round 1: the guard's seat on the move acts on a smaller miss than the Undercut's (m) */
 const GUARD_SEAT_TOL = 0.003;
+/* M4 wave 0 (D3, W3: the guard reached on the move). The seat above lands in the guard's first steps with the whole miss at
+ * once (up to 2 x UC_SEAT_MAX): the haft and both fists moved in one step, the left wrist 0.089 m at a jog. In the guard
+ * the seat's total move may grow by at most GUARD_SEAT_GROW a step; a seat already on stays as it is. */
+const GUARD_SEAT_GROW = 0.02;
 /** M2 wave 0 (W1 lance fore): `_seatLeft` runs on past its third pass while the palm misses its goal by more than this (m) */
 const LH_SEAT_EPS = 0.0008;
 /** ...where the wrist goal is past this share of the arm's length, the clavicle brings the shoulder toward it, at most LH_CLAV_MAX (m) */
@@ -2159,6 +2163,8 @@ export class MeleeLayer {
      *  stride taking her left shoulder back out of reach of the guard's fore grip): the same seat, the haft brought to the
      *  hand, in the guard too whenever she moves) */
     const seatGuard = stance === 'ready' && !this.active && (an._moveW || 0) > 0.2;
+    let seatAll = 0;
+    const seatRoom = seatGuard ? (this._gsPrev || 0) + GUARD_SEAT_GROW : Infinity;
     if (((stance === 'swing' && beat === UNDERCUT) || seatGuard) && this._lhOnW > 0.5) {
       for (let i = 0; i < 2; i++) {
         an._charOf(b.handL.bone, _ucC);
@@ -2172,12 +2178,15 @@ export class MeleeLayer {
         if (miss > UC_SEAT_MAX) _ucV.multiplyScalar(UC_SEAT_MAX / miss);
         // (the guard's seat never lifts the right fist past 0.06 m under its shoulder: the owner's bar, heldLanceRun)
         if (seatGuard) { an._charOf(b.upArmR.bone, _ucC); _ucV.y = Math.min(_ucV.y, Math.max(0, _ucC.y - 0.06 - _hand.y)); }
+        // (M4 wave 0, D3: in the guard the seat grows by at most GUARD_SEAT_GROW a step)
+        { const m = _ucV.length(), room = seatRoom - seatAll; if (room <= 1e-4) break; if (m > room) _ucV.multiplyScalar(room / m); seatAll += Math.min(m, room); }
         _hand.add(_ucV); _lh.add(_ucV);
         this._solveRight(w, u);
         this._solveLeft(w, u);
         D.ucSeat = i + 1;
       }
     }
+    this._gsPrev = seatGuard ? seatAll : 0;
 
     // fists: the drive hand is closed on the haft, the free hand open (canon:
     // "left arm empty, swept back and out, PALM OPEN")
