@@ -1930,3 +1930,9 @@ Every other exit line passes, including the two that failed or could not be meas
 7. **Long-session order effects:** F24's plumb, F42's Sickle and F63's Spindle are not drawn late in the full film.
 8. **D3:** the handling bench still fails 77 + 15 clauses.
 9. **End to end:** first-hour.mjs keeps `endRecordFull` per leg, so hour two can take leg 3's save (`--handoff`).
+
+## Milestone 3 exits (Dec 5 2026)
+
+- The first-hour runner (09a7213b): after a rest in the terrace topple she walks back toward the Plumb before the search, and a "no live plumb" answer walks her back too. The chained first hour played 28/28 in 3 of 3 runs at 09a7213b (lowest hp 75, 84, 85; at most 1 frame over 33 ms per run, 0 over 50). A forced probe exercised the rest and the walk back (279 m in 52.5 s, the Plumb then toppled).
+- With exit run 2 at e1433ad8 (hour two 27/27 in three chained runs, F51 and F59 frame bars, region crossings 8/8, sizes, residency, 80 kept rows, accepted frames, Tier 0 10/10), every Milestone 3 exit line passes. The M3 frames await the owner.
+- Open: the Hand Net take's 50-52 ms frame (a belt-net program built on first draw); A-late-programs still lists programs linked in play; the fishing hut's look; the gourd after a probe's rest read 2; the Screed fight's fail-soft branch in some runs.
