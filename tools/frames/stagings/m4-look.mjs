@@ -8,7 +8,7 @@
  *
  *   F72-look      F72's lens (Mistfold across the ravine, noon): the finished hut among eleven grey ones
  *   F73-look      F73's lens (the Harp whole, Brea at its foot): the finished Harp
- *   F72-hutdoor, -huteast, -hutsea, -hutwest   a close turntable of the finished hut: four lenses 90 deg apart, 8.5 m from its middle, 2.6 m up
+ *   F72-hutdoor, -huteast, -hutsea, -hutwest   a close turntable of the finished hut: four lenses (door 0, south-east 55, sea 180, north-west 235 deg), 8.5 m from its middle, 2.6 m up
  *                 (the door, east, the sea side, west); Brea stands hidden at the hut's middle
  *   F72-hutbrea   Brea beside the door, for size
  *
@@ -32,9 +32,11 @@ const look = (extra = {}) => ({ hut: HUT_ID, harp: true, ...extra });
 
 const TURN = [
   ['F72-hutdoor', 0, 'from the street: the door, its felt curtain and the bench'],
-  ['F72-huteast', 90, 'from the east: the stack of billets and the fog-net frame beside it'],
+  // (fix round, Dec 5: the east lens stood behind the net frame, which covered half the hut, and the west lens stood
+  // against the grey goat fold's wall; each turned 35 deg toward a clear view)
+  ['F72-huteast', 55, 'from the south-east: the fog-net frame beside it'],
   ['F72-hutsea', 180, 'from the sea side (north): the moss side of the wall'],
-  ['F72-hutwest', 270, 'from the west: the water jar and the terrace'],
+  ['F72-hutwest', 235, 'from the north-west: the billets and the terrace'],
 ];
 
 export const FRAMES = Object.freeze([

@@ -119,86 +119,128 @@ function band(B, kind, { r0, y0, r1, y1, a0 = 0, a1 = Math.PI * 2, seg = 48, ton
 }
 
 /* ------------------------------------------------------------------ the roof */
-const ROOF = { y0: HUT.wall - 0.06, topY: HUT.wall + HUT.roofH - 0.12, collarR: 0.36, sod: 0.17, course: 0.32 };
-/** The sod's outer surface at (slope fraction t from the eave 0 to the collar 1, angle a): radius and height. */
+const ROOF = { y0: HUT.wall - 0.06, topY: HUT.wall + HUT.roofH - 0.12, collarR: 0.36, sod: 0.2 };
+const ROOF_SL = Math.hypot(HUT.eaveR - ROOF.collarR, ROOF.topY - ROOF.y0);
+/**
+ * The sod's outer surface at (slope fraction t from the eave 0 to the collar 1, angle a): radius, height and how
+ * proud of the mean it stands (`lump`, for the colour). A low dome, not a cone: cut turf laid thick over the shoulder,
+ * in big lumps (five to seven round the roof, so the outline against the sky is lumpy), smaller ones on those, and no
+ * regular courses (they read as drawn stripes).
+ */
 function sodAt(t, a, lumps = true) {
   const r = HUT.eaveR + (ROOF.collarR - HUT.eaveR) * t;
-  let y = ROOF.y0 + ROOF.sod + (ROOF.topY - ROOF.y0) * t;
-  // the courses of cut turf: each course's lower edge laps over the one below (a lip), then it thins upward
-  const sl = Math.hypot(HUT.eaveR - ROOF.collarR, ROOF.topY - ROOF.y0);
-  const s = (t * sl) / ROOF.course + 0.28 * Math.sin(a * 3 + t * 3) + 0.12 * Math.sin(a * 11 + 1.7);
-  const f = s - Math.floor(s);
-  let out = 0.026 * Math.pow(1 - f, 2.2) - 0.007;
-  if (lumps) out += 0.075 * (fbm3(Math.sin(a) * 2.2, t * 4.1, Math.cos(a) * 2.2, 3) - 0.5) + 0.02 * (vnoise3(Math.sin(a) * 9, t * 14, Math.cos(a) * 9) - 0.5);
-  // the eave rolls over at the very edge
-  if (t < 0.03) out -= 0.03 * (1 - t / 0.03);
-  const nr = (ROOF.topY - ROOF.y0) / sl, ny = (HUT.eaveR - ROOF.collarR) / sl;   // the slope's outward normal (r, y)
-  return { r: r + out * nr, y: y + out * ny, crease: f };
+  const dome = 1 - Math.pow(1 - t, 1.45);
+  const y = ROOF.y0 + ROOF.sod + (ROOF.topY - ROOF.y0) * dome;
+  let lump = 0;
+  if (lumps) {
+    const ca = Math.cos(a), sa = Math.sin(a);
+    lump = 0.2 * (fbm3(sa * 1.7 + 3.1, t * 2.2, ca * 1.7 - 1.3, 3) - 0.5) + 0.07 * (fbm3(sa * 5.3, t * 7.1 + 2, ca * 5.3, 2) - 0.5)
+      + 0.022 * (vnoise3(sa * 16, t * 22, ca * 16) - 0.5);
+    lump *= 1 - Math.pow(t, 5);                 // the collar sits on a flat ring
+  }
+  // the outward normal of the dome's profile (r, y)
+  const dy = (ROOF.topY - ROOF.y0) * 1.45 * Math.pow(Math.max(1e-3, 1 - t), 0.45), dr = HUT.eaveR - ROOF.collarR;
+  const nl = Math.hypot(dy, dr);
+  return { r: r + lump * (dy / nl), y: y + lump * (dr / nl), lump };
 }
 
-/** The roof's underside (the felt over the rafters) at radius r: the sod's pitch, from the eave inward. */
+/** The roof's underside (the felt over the rafters) at radius r: a straight pitch from the eave in to the wall. */
 const underY = (r) => ROOF.y0 + (HUT.eaveR - r) * (ROOF.topY - ROOF.y0) / (HUT.eaveR - ROOF.collarR);
 
+/**
+ * The turf's edge at the eave, at angle a: the sod rolls over the eave and hangs down as a thick, lumpy lip of turf
+ * (0.24-0.42 m deep, its own depth at every angle), grass on its upper face, cut earth and roots under it, then tucks
+ * back in to meet the felt. Points from the top of the edge (k1) down and in (k6); each {r, y, earth} (0 grass, 1 earth).
+ */
+function lipAt(a) {
+  const E = sodAt(0, a);
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const d = 0.24 + 0.18 * fbm3(sa * 2.4 + 9, 0.5, ca * 2.4, 3) + 0.05 * (vnoise3(sa * 11, 3, ca * 11) - 0.5);
+  const b = 0.07 + 0.07 * fbm3(sa * 3.3, 1.7, ca * 3.3 + 4, 2);
+  const rIn = HUT.eaveR - 0.32;
+  return [
+    { r: E.r + 0.55 * b, y: E.y - 0.17 * d, earth: 0 },
+    { r: E.r + b, y: E.y - 0.47 * d, earth: 0.25 },
+    { r: E.r + 0.8 * b, y: E.y - 0.8 * d, earth: 0.85 },
+    { r: E.r + 0.2 * b - 0.03, y: E.y - d, earth: 1 },
+    { r: HUT.eaveR - 0.16, y: E.y - d + 0.05, earth: 1 },
+    { r: rIn, y: underY(rIn), earth: 1 },
+  ];
+}
+
 function sodRoof(B, R) {
-  const NS = 56, NT = 44;
-  const pos = [], col = [];
-  const grass = (a, t, crease) => {
-    const n1 = fbm3(Math.sin(a) * 3.1 + 11, t * 5.3, Math.cos(a) * 3.1, 3), n2 = vnoise3(Math.sin(a) * 17, t * 31, Math.cos(a) * 17);
-    const dry = Math.max(0, n1 - 0.56) * 2.6;
-    const c = new THREE.Color(PAL.sod[1]).lerp(new THREE.Color(PAL.sod[4]), Math.min(1, dry)).lerp(new THREE.Color(PAL.sod[3]), Math.max(0, 0.5 - n1) * 0.9);
-    let k = 0.82 + 0.3 * n2;
-    if (crease > 0.86) k *= 0.8;           // the shadow under each course's lip
-    if (t > 0.9) k *= 0.9;                  // smoke-darkened at the collar
+  const NS = 72, NT = 30;
+  const C = (h) => new THREE.Color(h);
+  const wet = C(PAL.sod[1]), lush = C(PAL.sod[2]), dry = C(PAL.sod[4]), moss = C(PAL.sod[3]), earth = C(PAL.earth), earthDk = C(PAL.earthDk);
+  /** turf colour: a lighter, drier olive on the lumps (they catch the sun and drain), wetter green in the hollows */
+  const grass = (a, t, lump) => {
+    const sa = Math.sin(a), ca = Math.cos(a);
+    const n1 = fbm3(sa * 3.1 + 11, t * 5.3, ca * 3.1, 3), n2 = vnoise3(sa * 17, t * 31, ca * 17);
+    const c = lush.clone().lerp(dry, Math.min(1, Math.max(0, 0.35 + lump * 4.5 + (n1 - 0.5) * 1.6)));
+    c.lerp(moss, Math.max(0, -lump * 5 - 0.1) * 0.8);
+    c.lerp(wet, Math.max(0, 0.45 - n1) * 0.7);
+    let k = 0.9 + 0.22 * n2;
+    if (t > 0.9) k *= 0.88;                 // smoke-darkened at the collar
     return c.multiplyScalar(k);
   };
-  const P = [];
+  // the sod, one grid from the lip's inner edge under the eave, round the lip, up the dome to the collar
+  const rows = [];
+  const lips = [];
+  for (let i = 0; i <= NS; i++) lips.push(lipAt(i === NS ? 0 : (i / NS) * Math.PI * 2));
+  for (let k = 5; k >= 0; k--) {
+    const row = [];
+    for (let i = 0; i <= NS; i++) {
+      const a = (i / NS) * Math.PI * 2, p = lips[i][k];
+      const g = grass(a, 0, sodAt(0, i === NS ? 0 : a).lump).multiplyScalar(0.82);
+      const e = earthDk.clone().lerp(earth, 0.5 + 0.5 * vnoise3(Math.sin(a) * 30, p.y * 25, Math.cos(a) * 30));
+      row.push({ x: Math.sin(a) * p.r, y: p.y, z: Math.cos(a) * p.r, c: g.lerp(e, p.earth) });
+    }
+    rows.push(row);
+  }
   for (let j = 0; j <= NT; j++) {
     const t = j / NT, row = [];
     for (let i = 0; i <= NS; i++) {
       const a = (i / NS) * Math.PI * 2, s = sodAt(t, i === NS ? 0 : a);
-      row.push({ x: Math.sin(a) * s.r, y: s.y, z: Math.cos(a) * s.r, c: grass(a, t, s.crease) });
+      row.push({ x: Math.sin(a) * s.r, y: s.y, z: Math.cos(a) * s.r, c: grass(a, t, s.lump) });
     }
-    P.push(row);
+    rows.push(row);
   }
-  for (let j = 0; j < NT; j++) for (let i = 0; i < NS; i++) {
-    const A = P[j][i], Bq = P[j][i + 1], C = P[j + 1][i + 1], D = P[j + 1][i];
-    for (const v of [A, Bq, C, A, C, D]) { pos.push(v.x, v.y, v.z); col.push(v.c.r, v.c.g, v.c.b); }
+  const pos = [], col = [];
+  for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < NS; i++) {
+    const A = rows[j][i], Bq = rows[j][i + 1], Cq = rows[j + 1][i + 1], D = rows[j + 1][i];
+    for (const v of [A, Bq, Cq, A, Cq, D]) { pos.push(v.x, v.y, v.z); col.push(v.c.r, v.c.g, v.c.b); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
-  // per-vertex colour: Bucket.add paints one tone x k, so add white and multiply the grass in after
+  // per-vertex colour: Bucket.add paints one tone x k, so add white and write the turf's colours in after
   const n0 = B.pos.length / 3;
-  B.put(KIND.sod, g, { surf: 'rubber', tone: 0xffffff, wear: 0 , colorFn: () => 1 });
+  B.put(KIND.sod, g, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
   for (let i = 0; i < col.length / 3; i++) { B.col[(n0 + i) * 3] = col[i * 3]; B.col[(n0 + i) * 3 + 1] = col[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = col[i * 3 + 2]; }
   g.dispose();
-  // the sod's cut edge at the eave: dark earth with roots, from the sod's top down to the felt
-  const e0 = sodAt(0, 0, false);
-  band(B, KIND.earth, { r0: HUT.eaveR - 0.01, y0: ROOF.y0 - 0.02, r1: e0.r - 0.01, y1: e0.y - 0.01, seg: 56, tone: PAL.earth, surf: 'rubber',
-    colorFn: (p, n, k) => k * (0.75 + 0.5 * vnoise3(p.x * 9, p.y * 30, p.z * 9)) });
-  // the underside of the eave (seen from below): the felt underlay, on the roof's own pitch from the eave in to the wall
-  band(B, KIND.felt, { r0: HUT.rTop - 0.05, y0: underY(HUT.rTop - 0.05) - 0.01, r1: HUT.eaveR, y1: ROOF.y0 - 0.01, seg: 40, tone: PAL.feltDk, surf: 'rubber' });
+  // the underside of the eave (seen from below): the felt underlay, on the roof's own pitch from the lip in to the wall
+  band(B, KIND.felt, { r0: HUT.rTop - 0.05, y0: underY(HUT.rTop - 0.05) - 0.01, r1: HUT.eaveR - 0.3, y1: underY(HUT.eaveR - 0.3) - 0.01, seg: 40, tone: PAL.feltDk, surf: 'rubber' });
   // the wall-head: turf packed on the wall's top up to the roof's underside, so the roof sits on the wall
   band(B, KIND.sod, { r0: HUT.rTop + 0.03, y0: HUT.wall - 0.04, r1: HUT.rTop - 0.03, y1: underY(HUT.rTop - 0.03) + 0.02, seg: 40, tone: 0x3d4a2a, surf: 'rubber',
     colorFn: (p, n, k) => k * (0.7 + 0.5 * vnoise3(p.x * 7, p.y * 7, p.z * 7)) });
-  // the felt's frayed edge hanging below the sod: a band of tabs
-  const tabs = [];
-  const NTAB = 110;
-  for (let i = 0; i < NTAB; i++) {
-    const a0 = (i / NTAB) * Math.PI * 2, a1 = ((i + 1) / NTAB) * Math.PI * 2;
-    const d0 = 0.025 + 0.05 * hash01(i, 3.3), d1 = 0.025 + 0.05 * hash01(i + 1, 3.3);   // a ragged hem, shared at each seam
-    const r = HUT.eaveR + 0.008, y = ROOF.y0 - 0.005;
-    const p0 = [Math.sin(a0) * r, y, Math.cos(a0) * r], p1 = [Math.sin(a1) * r, y, Math.cos(a1) * r];
-    const q0 = [Math.sin(a0) * (r - 0.01), y - d0, Math.cos(a0) * (r - 0.01)], q1 = [Math.sin(a1) * (r - 0.01), y - d1, Math.cos(a1) * (r - 0.01)];
-    tabs.push(...p0, ...q0, ...q1, ...p0, ...q1, ...p1);
+  // the felt's frayed edge, showing in the gap between the lip and the wall-head: a ragged band of tabs
+  {
+    const tabs = [], NTAB = 90, r = HUT.eaveR - 0.3;
+    for (let i = 0; i < NTAB; i++) {
+      const a0 = (i / NTAB) * Math.PI * 2, a1 = ((i + 1) / NTAB) * Math.PI * 2;
+      const d0 = 0.03 + 0.06 * hash01(i, 3.3), d1 = 0.03 + 0.06 * hash01(i + 1, 3.3);
+      const y = underY(r) - 0.01;
+      tabs.push(Math.sin(a0) * r, y, Math.cos(a0) * r, Math.sin(a0) * r, y - d0, Math.cos(a0) * r, Math.sin(a1) * r, y - d1, Math.cos(a1) * r,
+        Math.sin(a0) * r, y, Math.cos(a0) * r, Math.sin(a1) * r, y - d1, Math.cos(a1) * r, Math.sin(a1) * r, y, Math.cos(a1) * r);
+    }
+    const tg = twoSided(tabs);
+    B.put(KIND.felt, tg, { surf: 'rubber', tone: PAL.felt, wear: 0.2, colorFn: (p, n, k) => k * (0.85 + 0.3 * hash01(p.x * 13, p.z * 13)) });
+    tg.dispose();
   }
-  const tg = twoSided(tabs);
-  B.put(KIND.felt, tg, { surf: 'rubber', tone: PAL.feltDk, wear: 0.2, colorFn: (p, n, k) => k * (0.85 + 0.3 * hash01(p.x * 13, p.z * 13)) });
-  tg.dispose();
-  // the rafters under the eave: 20 laurel poles along the felt's underside from the wall out to the eave
+  // the rafters under the eave: 20 laurel poles along the felt's underside from the wall out to the lip's inner edge
   for (let i = 0; i < 20; i++) {
     const a = ((i + 0.5) / 20) * Math.PI * 2 + 0.03 * (R() - 0.5);
-    const r0 = HUT.rTop - 0.1, r1 = HUT.eaveR - 0.08 - 0.06 * R();
+    const r0 = HUT.rTop - 0.1, r1 = HUT.eaveR - 0.3 - 0.06 * R();
     rod(B, KIND.timber, new THREE.Vector3(Math.sin(a) * r0, underY(r0) - 0.055, Math.cos(a) * r0), new THREE.Vector3(Math.sin(a) * r1, underY(r1) - 0.05, Math.cos(a) * r1), 0.048, 0.042,
       { surf: 'bisque', tone: R() < 0.5 ? PAL.laurel : PAL.laurelSilver, wear: 0.6, sides: 6 });
   }
@@ -224,43 +266,44 @@ function sodRoof(B, R) {
     B.put(KIND.dark, d, { matrix: M(0, top.y + 0.06, 0), surf: 'rubber', tone: PAL.dark, wear: 0 });
     d.dispose();
   }
-  // grass: a fringe at the eave and tufts over the slope, two-sided blades
+  // grass: a ragged fringe hanging off the lip, and low tussocks on the lumps' tops (wide and short, the turf's own
+  // colours: the long thin blades on the slope read as pen strokes)
   const blades = [];
-  const blade = (x, y, z, nx, ny, nz, len, w, lean) => {
-    // a blade rising along the surface normal, leaning outward/down by `lean`, w wide at its root
-    const tx = -nz, tz = nx;                     // tangent round the roof
-    const tl = Math.hypot(tx, tz) || 1;
-    const ux = nx * (1 - lean), uy = ny * (1 - lean) + (lean > 0.5 ? -0.3 : 0.4), uz = nz * (1 - lean);
-    const ul = Math.hypot(ux, uy, uz) || 1;
+  const blade = (x, y, z, ux, uy, uz, len, w) => {
+    const tx = -uz || 1e-3, tz = ux;
+    const tl = Math.hypot(tx, tz) || 1, ul = Math.hypot(ux, uy, uz) || 1;
     blades.push(x - (tx / tl) * w, y, z - (tz / tl) * w, x + (tx / tl) * w, y, z + (tz / tl) * w,
-      x + (ux / ul) * len + (R() - 0.5) * 0.04, y + (uy / ul) * len, z + (uz / ul) * len + (R() - 0.5) * 0.04);
+      x + (ux / ul) * len + (R() - 0.5) * 0.03, y + (uy / ul) * len, z + (uz / ul) * len + (R() - 0.5) * 0.03);
   };
-  const sl = Math.hypot(HUT.eaveR - ROOF.collarR, ROOF.topY - ROOF.y0);
-  const nr = (ROOF.topY - ROOF.y0) / sl, ny0 = (HUT.eaveR - ROOF.collarR) / sl;
-  for (let i = 0; i < 270; i++) {
-    const a = (i / 270) * Math.PI * 2 + 0.01 * R(), s = sodAt(0.015, a);
-    const nx = Math.sin(a) * nr, nz = Math.cos(a) * nr;
-    blade(Math.sin(a) * (s.r - 0.02), s.y - 0.02, Math.cos(a) * (s.r - 0.02), nx * 1.6, ny0 * 0.6, nz * 1.6, 0.1 + 0.16 * R(), 0.012, R() < 0.55 ? 0.7 : 0.2);
+  const fringe0 = blades.length;
+  for (let i = 0; i < 300; i++) {
+    const a = (i / 300) * Math.PI * 2 + 0.012 * R(), L = lipAt(a)[1];
+    const sa = Math.sin(a), ca = Math.cos(a);
+    blade(sa * (L.r + 0.005), L.y + 0.04, ca * (L.r + 0.005), sa * 0.35, -1, ca * 0.35, 0.12 + 0.2 * R(), 0.018);
   }
-  for (let i = 0; i < 340; i++) {
-    const a = R() * Math.PI * 2, t = Math.pow(R(), 1.3) * 0.86, s = sodAt(t, a);
-    if (fbm3(Math.sin(a) * 3, t * 6, Math.cos(a) * 3, 2) < 0.42) continue;   // tufts gather in patches
-    const nx = Math.sin(a) * nr, nz = Math.cos(a) * nr;
-    for (let k = 0; k < 3; k++) {
-      const da = (R() - 0.5) * 0.05;
-      blade(Math.sin(a + da) * s.r, s.y - 0.01, Math.cos(a + da) * s.r, nx + (R() - 0.5) * 0.6, ny0 + 0.4, nz + (R() - 0.5) * 0.6, 0.07 + 0.11 * R(), 0.01, 0.1);
+  const fringeN = blades.length - fringe0;
+  for (let tries = 0, made = 0; made < 70 && tries < 400; tries++) {
+    const a = R() * Math.PI * 2, t = 0.08 + R() * 0.75, s = sodAt(t, a);
+    if (s.lump < 0.0) continue;   // tussocks stand on the lumps
+    made++;
+    const nx = Math.sin(a), nz = Math.cos(a);
+    for (let k = 0; k < 4; k++) {
+      const da = (R() - 0.5) * 0.04;
+      blade(Math.sin(a + da) * s.r, s.y - 0.01, Math.cos(a + da) * s.r, nx * 0.5 + (R() - 0.5) * 0.7, 1, nz * 0.5 + (R() - 0.5) * 0.7, 0.05 + 0.06 * R(), 0.024);
     }
   }
   const bg = twoSided(blades);
   const n0b = B.pos.length / 3;
   B.put(KIND.sod, bg, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
+  const nFringeV = fringeN / 9 * 6;   // twoSided doubles each triangle: 6 vertices per blade
   for (let i = n0b; i < B.pos.length / 3; i++) {
     const h = hash01(B.pos[i * 3] * 7, B.pos[i * 3 + 1] * 7, B.pos[i * 3 + 2] * 7);
-    const c = new THREE.Color(h < 0.18 ? PAL.sod[4] : h < 0.6 ? PAL.sod[2] : PAL.sod[0]);
+    const c = i - n0b < nFringeV ? (h < 0.3 ? dry.clone() : h < 0.7 ? lush.clone().multiplyScalar(0.8) : wet.clone().multiplyScalar(0.75))
+      : (h < 0.5 ? dry.clone().multiplyScalar(1.05) : lush.clone());
     B.col[i * 3] = c.r; B.col[i * 3 + 1] = c.g; B.col[i * 3 + 2] = c.b;
   }
   bg.dispose();
-  // eight hemp ropes over the sod from the collar to the eave, each with a hanging stone weight
+  // eight hemp ropes over the sod from the collar to the eave and over the lip, each with a hanging stone weight
   for (let i = 0; i < 8; i++) {
     const a = ((i + 0.25) / 8) * Math.PI * 2;
     if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.28) continue;   // none down over the door
@@ -269,10 +312,11 @@ function sodRoof(B, R) {
       const t = 1 - k / 12, s = sodAt(t, a);
       pts.push(new THREE.Vector3(Math.sin(a) * (s.r + 0.03), s.y + 0.03, Math.cos(a) * (s.r + 0.03)));
     }
-    const e = sodAt(0, a, false);
-    const er = HUT.eaveR + 0.06;
-    pts.push(new THREE.Vector3(Math.sin(a) * er, e.y - 0.06, Math.cos(a) * er));
-    pts.push(new THREE.Vector3(Math.sin(a) * er, e.y - 0.42 - 0.1 * R(), Math.cos(a) * er));
+    const L = lipAt(a);
+    for (const p of [L[0], L[1]]) pts.push(new THREE.Vector3(Math.sin(a) * (p.r + 0.035), p.y, Math.cos(a) * (p.r + 0.035)));
+    const er = L[1].r + 0.05;
+    pts.push(new THREE.Vector3(Math.sin(a) * er, L[3].y - 0.05, Math.cos(a) * er));
+    pts.push(new THREE.Vector3(Math.sin(a) * er, L[3].y - 0.32 - 0.1 * R(), Math.cos(a) * er));
     const g4 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, 0.017, 4, false);
     B.put(KIND.rope, g4, { surf: 'rubber', tone: PAL.rope, wear: 0.3 });
     g4.dispose();
@@ -380,25 +424,50 @@ function netFrame(B, R) {
     B.put(KIND.rope, g, { matrix: m0.clone().multiply(M(x, y, 0.035)), surf: 'rubber', tone: PAL.rope, wear: 0.3 });
     g.dispose();
   }
-  // the net: fine cords on a 0.1 m mesh, bowed downwind (local +z) by the trade wind
+  // the net: a knotted diamond mesh (0.17 m), hand-tied, so no two knots sit square: each knot nudged, the net bellied
+  // downwind (local +z) unevenly by the trade wind, slack and sagging at its foot, torn at one upper corner with the
+  // loose ends hanging. (An even square grid read as wire fencing.)
   const tris = [];
   const y0 = N.y0, y1 = top - 0.05, x0 = -N.w / 2, x1 = N.w / 2;
-  const bow = (x, y) => 0.16 * Math.sin(Math.PI * (x - x0) / (x1 - x0)) * Math.sin(Math.PI * (y - y0) / (y1 - y0));
-  const strand = (ax, ay, bx, by, w, n) => {
-    for (let k = 0; k < n; k++) {
-      const t0 = k / n, t1 = (k + 1) / n;
-      const p0 = [ax + (bx - ax) * t0, ay + (by - ay) * t0], p1 = [ax + (bx - ax) * t1, ay + (by - ay) * t1];
-      const vert = Math.abs(bx - ax) < 1e-6;
-      const ox = vert ? w : 0, oy = vert ? 0 : w;
-      const A = at(p0[0] - ox, p0[1] - oy, bow(p0[0], p0[1])), Bv = at(p0[0] + ox, p0[1] + oy, bow(p0[0], p0[1]));
-      const C = at(p1[0] + ox, p1[1] + oy, bow(p1[0], p1[1])), D = at(p1[0] - ox, p1[1] - oy, bow(p1[0], p1[1]));
-      tris.push(A.x, A.y, A.z, Bv.x, Bv.y, Bv.z, C.x, C.y, C.z, A.x, A.y, A.z, C.x, C.y, C.z, D.x, D.y, D.z);
-    }
+  const bow = (x, y) => {
+    const u = (x - x0) / (x1 - x0), v = (y - y0) / (y1 - y0);
+    return (0.13 + 0.1 * vnoise3(x * 1.1, y * 1.3, 4.2)) * Math.sin(Math.PI * u) * Math.pow(Math.sin(Math.PI * v), 0.8) + 0.035 * (vnoise3(x * 3.1, y * 2.7, 9) - 0.5);
   };
-  for (let x = x0 + 0.05; x < x1; x += 0.1) strand(x, y0, x, y1, 0.005, 4);
-  for (let y = y0 + 0.05; y < y1; y += 0.1) strand(x0, y, x1, y, 0.005, 6);
+  const SP = 0.17, NX = Math.round((x1 - x0) / SP), NY = Math.round((y1 - y0) / (SP / 2));
+  const torn = (x, y) => ((x - (x1 - 0.55)) / 0.5) ** 2 + ((y - (y1 - 0.4)) / 0.42) ** 2 < 1;
+  const knot = (i, j) => {
+    const u = Math.min(NX, Math.max(0, i + (j % 2 ? 0.5 : 0)));
+    let x = x0 + u * SP, y = y0 + j * (SP / 2);
+    const edge = u <= 0 || u >= NX || j <= 0 || j >= NY;
+    if (!edge) { x += (hash01(i, j, 1.7) - 0.5) * 0.05; y += (hash01(i, j, 5.3) - 0.5) * 0.04; }
+    y -= 0.07 * Math.sin(Math.PI * u / NX) * Math.pow(1 - j / NY, 3);   // slack at the foot
+    return [x, y];
+  };
+  const seg = (p, q, w) => {
+    const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1, ox = (-dy / L) * w, oy = (dx / L) * w;
+    const A = at(p[0] - ox, p[1] - oy, bow(p[0], p[1])), Bv = at(p[0] + ox, p[1] + oy, bow(p[0], p[1]));
+    const Cv = at(q[0] + ox, q[1] + oy, bow(q[0], q[1])), D = at(q[0] - ox, q[1] - oy, bow(q[0], q[1]));
+    tris.push(A.x, A.y, A.z, Bv.x, Bv.y, Bv.z, Cv.x, Cv.y, Cv.z, A.x, A.y, A.z, Cv.x, Cv.y, Cv.z, D.x, D.y, D.z);
+  };
+  for (let j = 0; j < NY; j++) for (let i = 0; i <= NX; i++) {
+    const p = knot(i, j);
+    for (const di of j % 2 ? [0, 1] : [-1, 0]) {
+      if (i + di < 0 || i + di > NX) continue;
+      const q = knot(i + di, j + 1);
+      const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      if (torn(m[0], m[1])) {
+        // a torn strand: its lower end hangs loose a little way
+        if (hash01(i, j, di) < 0.5 && !torn(p[0], p[1])) seg(p, [p[0] + 0.02, p[1] - 0.09], 0.005);
+        continue;
+      }
+      seg(p, q, 0.0055);
+    }
+  }
+  // the selvedge cords along both bars
+  for (const y of [y0, y1]) for (let i = 0; i < NX; i++) seg([x0 + i * SP, y], [x0 + (i + 1) * SP, y], 0.008);
   const ng = twoSided(tris);
-  B.put(KIND.rope, ng, { surf: 'rubber', tone: PAL.net, wear: 0, colorFn: (p, n, k) => 0.95 });
+  // weathered unevenly: greyer and darker where it stays wet (the foot), paler where the sun bleaches it
+  B.put(KIND.rope, ng, { surf: 'rubber', tone: PAL.net, wear: 0, colorFn: (p, n, k) => (0.78 + 0.3 * vnoise3(p.x * 1.7, p.y * 2.3, p.z * 1.7)) * (p.y < N.y0 + 0.5 ? 0.82 : 1) });
   ng.dispose();
   // two guy ropes back to pegs, downwind
   for (const sx of [-1, 1]) {
@@ -472,7 +541,7 @@ export function buildHut() {
   const doorHalf = (HUT.door.half + 0.27) / HUT.r;   // the opening and its jambs, in angle
   // the wall: coursed drystone, open at the door below the lintel
   const laidWall = drystoneRing(B, R, {
-    y0: 0, y1: HUT.wall, rAt: rWall, depth: 0.34, len: [0.3, 0.68], courseH: [0.2, 0.3], seed: 11,
+    y0: 0, y1: HUT.wall, rAt: rWall, depth: 0.34, len: [0.3, 0.68], courseH: [0.2, 0.3], seed: 11, tone: 1.2,
     open: (y) => (y < HUT.door.h + 0.2 ? [-doorHalf, doorHalf] : null),
   });
   // the dark core behind the stones (the joints read deep and black), and the dark inside seen through the door
@@ -491,11 +560,33 @@ export function buildHut() {
     c.dispose();
   }
   door(B, R);
-  // the terrace: a drystone ring wall from its foot to the floor, flagged on top between the hut and its edge
+  // the terrace: the hut stands on a levelled platform, not on a plinth. At its edge a low kerb of big stones (two
+  // courses, 0.5 m), and below the kerb a turf bank sloping down and out into the hillside, so on the low side the hut
+  // sits on a green shoulder of ground (a tall round stone base read as a well or a tower)
   const T = HUT.terrace;
-  const laidTerrace = drystoneRing(B, R, { y0: -0.92, y1: -0.02, rAt: () => T.r, depth: 0.36, len: [0.4, 0.82], courseH: [0.22, 0.32], seed: 23, tone: 0.92 })
-    + drystoneRing(B, R, { y0: T.foot, y1: -0.92, rAt: () => T.r - 0.02, depth: 0.4, len: [0.75, 1.15], courseH: [0.36, 0.5], seed: 29, tone: 0.82 });
-  band(B, KIND.dark, { r0: T.r - 0.18, y0: T.foot, r1: T.r - 0.18, y1: -0.04, seg: 40, tone: PAL.core, surf: 'rubber' });
+  const laidTerrace = drystoneRing(B, R, { y0: -0.5, y1: -0.02, rAt: () => T.r, depth: 0.4, len: [0.55, 0.95], courseH: [0.22, 0.28], seed: 23, tone: 0.95 });
+  band(B, KIND.dark, { r0: T.r - 0.18, y0: -0.55, r1: T.r - 0.18, y1: -0.04, seg: 40, tone: PAL.core, surf: 'rubber' });
+  {
+    const NA = 60, NR = 5, P = [];
+    for (let k = 0; k <= NR; k++) {
+      const s = k / NR, row = [];
+      for (let i = 0; i <= NA; i++) {
+        const a = (i / NA) * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a);
+        const n = fbm3(sa * 2.1 + 5, s * 2, ca * 2.1, 2) - 0.5;
+        // the bank's foot tucks under the kerb (k 0), then falls at about 40 deg to 2.6 m below the floor
+        const r = T.r + 0.1 + 2.9 * s + n * 0.35 * s, y = -0.42 - 2.2 * Math.pow(s, 0.9) + n * 0.18 * s;
+        row.push([sa * r, y, ca * r]);
+      }
+      P.push(row);
+    }
+    const tris = [];
+    for (let k = 0; k < NR; k++) for (let i = 0; i < NA; i++) tris.push(...P[k][i], ...P[k + 1][i], ...P[k + 1][i + 1], ...P[k][i], ...P[k + 1][i + 1], ...P[k][i + 1]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3));
+    g.computeVertexNormals();
+    B.put(KIND.sod, g, { surf: 'rubber', tone: PAL.sod[0], wear: 0, colorFn: (p, n, k) => 0.8 + 0.35 * fbm3(p.x * 0.9, p.y * 0.9, p.z * 0.9, 2) });
+    g.dispose();
+  }
   // the terrace's top: an earth ring with flat flags laid on it, moss between
   {
     const g = new THREE.RingGeometry(HUT.r - 0.05, T.r + 0.02, 48, 2);
