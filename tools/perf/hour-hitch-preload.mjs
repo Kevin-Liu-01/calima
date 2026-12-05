@@ -240,6 +240,14 @@ const recorder = (over) => {
     const L = document.getElementById('loading'), sheet = !!L && !L.classList.contains('hidden');
     const playing = C?.state === 'playing' && !sheet;
     if (!R.buildHooked) hookBuild();
+    // (M4 wave 0) the start's warm-up, read the moment play begins: how long it waited for the loads the start began and
+    // for the warm tasks, and how many loads were still out (a load that lands after it builds its shaders in play)
+    if (playing && !R.playing && E) {
+      const st = { t: Math.round(performance.now()), startWarm: E.startWarm ?? null, startLoadWaitMs: E.startLoadWaitMs ?? null, warmTaskWaitMs: E.warmTaskWaitMs ?? null,
+        loadsOut: E._startLoads?.size ?? null, warmHidden: E.warmHidden ?? null, depthCompiled: E.depthCompiled ?? null, programs: E.renderer?.info?.programs?.length ?? null };
+      (R.starts ||= []).push(st);
+      try { window.__hhStart?.(JSON.stringify(st)); } catch { /* */ }
+    }
     R.playing = playing;
     // each late program's full key and what sets it apart from the nearest other program (field: theirs -> its)
     if (R.latePending.length && E?.renderer?.info?.programs) {
@@ -488,6 +496,7 @@ puppeteer.launch = async (opts) => {
     await page.exposeFunction('__hhSend', (json) => { try { L.long.push(...JSON.parse(json)); save(); } catch { /* */ } });
     // C5: late programs as they are named (every document: a reload keeps them), and the textures new on a frame
     await page.exposeFunction('__hhLate', (json) => { try { (L.late ||= []).push(...JSON.parse(json)); verdict(); save(); } catch { /* */ } });
+    await page.exposeFunction('__hhStart', (json) => { try { (L.starts ||= []).push(JSON.parse(json)); save(); } catch { /* */ } });
     await page.exposeFunction('__hhTex', (json) => { try { (L.tex ||= []).push(JSON.parse(json)); save(); } catch { /* */ } });
     await page.evaluateOnNewDocument(`(${recorder.toString()})(${OVER});`);
     if (PROFILE) profilePage(page, L).catch((e) => { L.profileError = String(e?.message || e); save(); });

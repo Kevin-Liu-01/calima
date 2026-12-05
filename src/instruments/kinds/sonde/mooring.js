@@ -18,13 +18,17 @@ export function mooringSonde(ctx, at) {
   if (rec) return rec;
   rec = { ready: false, failed: null, machine: null, at: { x: at.x, z: at.z } };
   ASKED.set(ctx, rec);
-  ensureKind(ctx, SONDE_KIND).then((ok) => {
+  const stood = ensureKind(ctx, SONDE_KIND).then((ok) => {
     if (!ok) { rec.failed = 'sonde model'; return; }
     const m = spawnLive(ctx, SONDE_KIND.id, at.x, at.z, 0);
     if (!m) { rec.failed = 'sonde spawn'; return; }
     m.mooredAt = 'ring';
     rec.machine = m; rec.ready = true;
   });
+  // (M4 wave 0, late shaders; the engine lane's smallest change here) the start's warm-up waits for the Sonde to STAND,
+  // not only for its model: stood up after the warm-up, its weathered hull, its tether and its lamp built their shaders
+  // in hour two's leg 4 at 590d9a6c (first uses 23.9 and 10.7 ms, 6.5 s after the page opened)
+  ctx.engine?.noteLoad?.(stood);
   return rec;
 }
 
