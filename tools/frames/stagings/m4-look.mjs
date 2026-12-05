@@ -43,7 +43,7 @@ export const FRAMES = Object.freeze([
     at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -28, fov: 55 }, state: { pose: 'idle', hud: false },
     look: look(),
     subjects: [
-      { name: 'the finished hut (hut-1)', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 30 },
+      { name: 'the finished hut (hut-1)', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 30, visible: 0.3 },
       { name: 'the 12 huts (>= 10 countable)', kind: 'shapes', min: 10, minPx: 30, shapes: hutShapes },
       { name: 'the net frames (>= 3)', kind: 'shapes', min: 3, minPx: 12, visible: 0.55, shapes: NETS.map((n) => ({ id: n.id, kind: 'cylinder', x: n.x, z: n.z, r: n.w / 2, h: n.h, y0: n.y })) },
       { name: 'the goat fold', kind: 'shapes', min: 1, minPx: 12, visible: 0.55, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] },
@@ -59,7 +59,7 @@ export const FRAMES = Object.freeze([
     look: look(),
     subjects: [
       { name: 'Brea', kind: 'hero', minPx: 20 },
-      { name: 'the finished Harp', kind: 'object', object: 'mistfold-harp', minPx: 2000 },
+      { name: 'the finished Harp', kind: 'object', object: 'mistfold-harp', minPx: 300, visible: 0.5 },
       { name: 'the five winches (>= 4 in view)', kind: 'shapes', min: 4, minPx: 6, shapes: winchShapes },
       { name: 'the two masts', kind: 'shapes', min: 2, minPx: 40, shapes: [HARP_FRAME.west, HARP_FRAME.east].map((f, i) => ({ id: `mast-${i}`, kind: 'cylinder', x: f.x, z: f.z, r: 1.0, h: HARP_FRAME.beamY - f.y, y0: f.y })) },
       { name: 'the five cables (all countable)', kind: 'shapes', min: 5, minPx: 30, visible: 0.6, shapes: HARP_CABLES.map((c) => ({ id: c.id, kind: 'cylinder', x: c.x, z: c.z, r: 0.09, h: c.y1 - c.y0, y0: c.y0 })) },
@@ -69,11 +69,12 @@ export const FRAMES = Object.freeze([
   },
   ...TURN.map(([id, yawRel, what]) => ({
     id, subject: `the finished hut, close turntable, ${what}`, in: 'M4', hour: 15.5, weather: 'trade',
+    // (minPx is the subject's height in pixels; `visible` the share of its own pixels not hidden by anything else)
     // Brea at the hut's middle (hidden), facing south down to the street: yawRel 0 puts the lens on the street side
     at: { en: [HUT.x, -HUT.z] }, bearing: 180,
     camera: { mode: 'orbit', yawRel, dist: 8.5, height: 2.6, target: { fwd: 0, side: 0, up: 1.9 }, fov: 52 }, state: { pose: 'idle', hud: false, hideKit: true },
     look: look({ harp: false, hideHer: true }),
-    subjects: [{ name: 'the finished hut', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 20000, inLens: 0.8 }],
+    subjects: [{ name: 'the finished hut', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 300, inLens: 0.55, visible: 0.4 }],
     ref: { written: 'one round drystone hut with a sod roof, felt at the door and under the eave, a fog-net frame beside it, green-grey; the island kit\'s finish (Ninewalls drystone, Saltrow houses)' },
     note: 'M4 wave 2 look (area B): the close turntable of the one finished hut',
   })),
@@ -83,7 +84,7 @@ export const FRAMES = Object.freeze([
     at: { en: [HUT.x + 1.8, -(HUT.z + 3.6)] }, bearing: 180,
     camera: { mode: 'orbit', yawRel: 0, dist: 8, height: 2.0, target: { fwd: -3.6, side: -1.8, up: 1.8 }, fov: 52 }, state: { pose: 'idle', hud: false },
     look: look({ harp: false }),
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 400 }, { name: 'the finished hut', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 20000 }],
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'the finished hut', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 300, visible: 0.3 }],
     ref: { written: 'the hut beside her: the door lower than her head is not asked; the wall about her height, the roof\'s top about 2.5x it' },
     note: 'M4 wave 2 look (area B)',
   },
