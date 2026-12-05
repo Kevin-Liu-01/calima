@@ -32,12 +32,11 @@ const treeShapes = FOREST.trees.filter((_, i) => i % 10 === 0).map((t) => ({ id:
 /** The lenses. Each fixed; Brea is hidden in an eye lens and stands at the Harp's foot in F73. */
 export const FRAMES = Object.freeze([
   {
-    // the lens 14 m over the Cloudline's lower east end (270, -160), above its own trees, looking west-south-west up and
-    // across the slope to the ridge. Node precheck (the recipe's ground, no trees): the Cloudline's ground is 61 % of the frame
+    // from Mistfold's pad (244, -261), 66 m, at eye height, looking south-west and up the slope the forest climbs (the page
+    // at 1b175e09: from 14 m over the slope's east end the lens stood among the crowns and saw only the nearest five)
     id: 'F69', subject: 'the Cloudline from below: the forest vista (grey blockout)', in: 'M4', hour: 10.0, weather: 'trade',
-    at: { en: [270, 160] }, bearing: 245, camera: { mode: 'eye', eye: 14, pitch: 4, fov: 60 }, state: { pose: 'idle', hud: false },
-    // (the page at 3a5973d7: the trees cover the ground, so the ground's share fell to 4.9 %; the subject is the trees)
-    subjects: [{ name: 'the forest (>= 20 of every 10th tree in view; Node: 24)', kind: 'shapes', min: 20, minPx: 4, visible: 0.3, shapes: treeShapes }],
+    at: { en: [244, 261] }, bearing: 215, camera: { mode: 'eye', eye: 1.7, pitch: 14, fov: 60 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: 'the forest (>= 20 of every 10th tree in view)', kind: 'shapes', min: 20, minPx: 4, visible: 0.3, shapes: treeShapes }],
     ref: { written: "BOARD's forest thumbnail for density and green only: canopy over 70 % of the slope's pixels; fog top at 110-150 m; no giant tree. Wave 1: grey tree cards over the slope, the barranco's line, no texture" },
     note: 'M4 wave 1 blockout (area A); a timed frame: its cost is measured at blockout (CL10)',
   },

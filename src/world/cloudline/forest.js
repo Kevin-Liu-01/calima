@@ -10,14 +10,15 @@
  * JITTER of the spacing) over the ground that is the Cloudline's (the island recipe's dominant biome, as regions.js
  * classifies it) and lies between 60 and 215 m (CL1). A tree keeps CLEAR_M off every hut, path, winch, basket end, the
  * Harp's frame and the landing fields (and its crown stays off a landing field); KEEP_CABLE_M off each basket cable.
+ * Each benchmark (B7, B8) keeps CLEAR_M + 4 m open.
  * Laurels below HEATHER_FROM_M, tree heather above it (smaller). No fern is placed at blockout (ferns are never cover).
- * The whole set (1,953 trees at this seed and spacing; 73 % of the band under a crown, src/world/blockout/row0.mjs) is
+ * The whole set (1,929 trees at this seed and spacing; 72.4 % of the band under a crown, src/world/blockout/row0.mjs) is
  * built once, on the first read of FOREST, from the seed (about 20 ms in Node once the recipe is ready).
  */
 import { heightAt, biomesAt, rng } from '../island/recipe.js';
 import { WINCHES, HARP_FRAME } from '../sites/fogharp-layout.js';
 import { BASKETS } from '../settlements/mistfold-baskets.js';
-import { HUTS, PATHS, LANDING_FIELDS, NETS, GOAT_FOLD, CISTERN, STREET } from '../blockout/places.js';
+import { HUTS, PATHS, LANDING_FIELDS, NETS, GOAT_FOLD, CISTERN, STREET, BENCHMARKS } from '../blockout/places.js';
 
 /**
  * @typedef {'laurel'|'heather'|'fern'} ForestSpecies   the three plants of CL2 (a fern is never cover: CL4)
@@ -81,6 +82,8 @@ export const CLEARINGS = Object.freeze((() => {
   for (const b of BASKETS) for (const e of [b.a, b.b]) discs.push({ id: `${b.id}-end`, x: e.x, z: e.z, r: 1.5 + CLEAR_M });
   // a landing field: no trunk inside it and no crown over it (the largest crown is 3.75 m)
   for (const f of LANDING_FIELDS) discs.push({ id: f.id, x: f.x, z: f.z, r: f.r + 4 });
+  // a benchmark is a place to stand and sight from: open ground round it (F71 stands at B8)
+  for (const [id, b] of Object.entries(BENCHMARKS)) discs.push({ id, x: b.x, z: b.z, r: CLEAR_M + 4 });
   segs.push({ id: 'street', a: [STREET.x0, STREET.z], b: [STREET.x1, STREET.z], r: STREET.half + CLEAR_M });
   segs.push({ id: 'harp-frame', a: [HARP_FRAME.west.x, HARP_FRAME.west.z], b: [HARP_FRAME.east.x, HARP_FRAME.east.z], r: CLEAR_M });
   for (const p of PATHS) for (let i = 1; i < p.pts.length; i++) segs.push({ id: p.id, a: p.pts[i - 1], b: p.pts[i], r: CLEAR_M });
