@@ -88,7 +88,11 @@ test('late-ledger: the ledger defers exactly the files the game loads late (the 
   const { MALPAIS_FILES } = await import('../../../src/world/sites/malpais-files.js');
   const malpais = MALPAIS_FILES.map((f) => `public/${f}`);
   for (const f of malpais) assert.equal(D.when.get(f), 'region', `${f}: the Malpais' files are fetched by region`);
-  const region = [...D.files.keys()].filter((f) => D.when.get(f) === 'region' && !malpais.includes(f)).sort();
+  // (M4 wave 2 look, settlements: the smallest change here) and Mistfold's finished hut and the Fog Harp, fetched with the Cloudline
+  const { MISTFOLD_FILES } = await import('../../../src/world/settlements/mistfold-files.js');
+  const mistfold = MISTFOLD_FILES.map((f) => `public/${f}`);
+  for (const f of mistfold) assert.equal(D.when.get(f), 'region', `${f}: Mistfold's files are fetched by region`);
+  const region = [...D.files.keys()].filter((f) => D.when.get(f) === 'region' && !malpais.includes(f) && !mistfold.includes(f)).sort();
   assert.deepEqual(region, HOLDS_CAST.filter((id) => !ARCHETYPE_IDS.includes(id) && !SLICE_CAST.includes(id)).map((id) => `public/models/npc/${id}.glb`).sort());
   assert.ok(!region.some((f) => /\/(pit-farmer|tiller-follower|cochineal-picker)\.glb$/.test(f)), 'a staged archetype is never deferred');
   // (M3 wave 3c, area C: the smallest change here) and the live Kiln, Davit and Sonde, fetched when a quest stands one
@@ -103,7 +107,7 @@ test('late-ledger: the ledger defers exactly the files the game loads late (the 
   const { ARMOR_FILES } = await import('../../../src/hero/armorRows.js');
   const armour = ARMOR_FILES.map((f) => `public/${f}`);
   for (const f of armour) assert.equal(D.when.get(f), 'control', `${f}: a rung is fetched when she puts it on`);
-  assert.equal(D.files.size, audio.length + region.filter((f) => !fauna.includes(f)).length + malpais.length + live.length + fauna.length + armour.length, 'nothing else is deferred');
+  assert.equal(D.files.size, audio.length + region.filter((f) => !fauna.includes(f)).length + malpais.length + mistfold.length + live.length + fauna.length + armour.length, 'nothing else is deferred');
   const raw = readFileSync(path.join(ROOT, 'tools/tier0/budgets.mjs'), 'utf8');
   assert.ok(!/audio\/(holds|screed|forge|tiller)\//.test(raw), 'the ledger names no audio file itself');
 });
