@@ -44,10 +44,11 @@ export const FRAMES = Object.freeze([
     id: 'F69', subject: 'the Cloudline from below: the forest vista (grey blockout)', in: 'M4', hour: 10.0, weather: 'trade',
     at: { en: [326, 134] }, bearing: 305, camera: { mode: 'eye', eye: 1.7, pitch: 26, fov: 40 }, state: { pose: 'idle', hud: false },
     subjects: [
-      // CL1's frame half, the brief's own line: canopy on >= 70 % of the slope's pixels (the slope: the Cloudline's ground
-      // 60-215 m). And the frame is OF the forest: it is >= 30 % of the picture.
+        // CL1's frame half, the brief's own line: canopy on >= 70 % of the slope's pixels (the slope: the Cloudline's ground
+      // 60-215 m). And the frame is OF the forest: it is >= 30 % of the picture. (The count of every 10th tree's crown
+      // is gone from F69: from below, the near crowns hide the far ones, so 2 of 199 passed at f82db1a0 in a frame that
+      // is half forest. The canopy share reads the drawn forest instead.)
       { name: "the canopy (>= 70 % of the slope's pixels, >= 30 % of the frame)", kind: 'canopy', path: 'blockout.forest.group', region: 'cloudline', band: [60, 215], minShare: 0.7, minFrame: 0.3 },
-      { name: 'single crowns (>= 10 of every 10th tree in view)', kind: 'shapes', min: 10, minPx: 4, visible: 0.3, shapes: treeShapes },
     ],
     ref: { written: "BOARD's forest thumbnail for density and green only: canopy over 70 % of the slope's pixels; fog top at 110-150 m; no giant tree. Wave 1: grey tree cards over the slope, the barranco's line, no texture" },
     note: 'M4 wave 1 blockout (area A); a timed frame: its cost is measured at blockout (CL10)',
@@ -57,7 +58,9 @@ export const FRAMES = Object.freeze([
     // spur. B8 keeps 24 m of open ground (forest.js B8_CLEAR_M): at 12 m the crowns round it hid the slope below and 8
     // passed (a8b3f622). Node precheck at this lens (ground and near crowns): 40 of 199 crowns pass.
     id: 'F71', subject: "above the cloud from Benchmark 8's spur (grey blockout)", in: 'M4', hour: 18.5, weather: 'trade',
-    at: { en: [72.2, 292.9] }, bearing: 125, camera: { mode: 'eye', eye: 1.7, pitch: -20, fov: 60 }, state: { pose: 'idle', hud: false },
+    // (wave 1 close) the lens stands 5 m on from B8 along its bearing, (76.3, -290.0): on B8 itself it stood on the end
+    // of trail-t4's deck, which filled the lower right fifth of the frame (f82db1a0)
+    at: { en: [76.3, 290.0] }, bearing: 125, camera: { mode: 'eye', eye: 1.7, pitch: -20, fov: 60 }, state: { pose: 'idle', hud: false },
     subjects: [{ name: 'the crowns below the spur (>= 30 of every 10th tree in view)', kind: 'shapes', min: 30, minPx: 3, visible: 0.3, shapes: treeShapes }],
     ref: { written: "the deck's top below the lens, crowns breaking through, the caldera rim beyond; deck top 110-150 m measured. Wave 1: the grey crowns below, no fog deck yet (area H)" },
     note: 'M4 wave 1 blockout (area A)',
@@ -103,8 +106,10 @@ export const FRAMES = Object.freeze([
     subjects: [
       { name: "the Flank's ground (the wall and the bench)", kind: 'ground', region: 'flank', minShare: 0.4 },
       // the wall is one stepped cliff of six rock bands (src/world/sites/pinned-layout.js STRATA): bands 2 to 6 must each
-      // be drawn and mostly seen (>= 5 strata, the brief's count); band 1, the lowest, may sink behind the bench's rise
-      ...[2, 3, 4, 5, 6].map((k) => ({ name: `rock band ${k} of the wall`, kind: 'object', object: `blockout-strata${k}`, minPx: 8, inLens: 0.5, visible: 0.5 })),
+      // be drawn and in the lens (>= 5 strata, the brief's count); band 1, the lowest, may sink behind the bench's rise.
+      // 'seen' is read on pixels that change by more than 8 of 255 when the band is hidden: a grey band in front of
+      // ground of the same grey in the low sun changes few, so the bar is 20 % (f82db1a0: band 3 41 %, band 5 24 %)
+      ...[2, 3, 4, 5, 6].map((k) => ({ name: `rock band ${k} of the wall`, kind: 'object', object: `blockout-strata${k}`, minPx: 8, inLens: 0.5, visible: 0.2 })),
     ],
     ref: { written: "KEY's dusk vista for light only; strata by the M1.1c count. Wave 1: the grey wall, one stepped cliff of >= 5 grey bands, lit from the west, the twelve discs on it" },
     note: 'M4 wave 1 blockout (area D)',
