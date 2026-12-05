@@ -797,8 +797,9 @@ export class CarryStow {
         /* (M4 D3, bowUnstowJog: on the move the palm's plan rides her bobbing trunk and the palm trails it by 0.010-0.015 m,
          *  so the 6 mm test never held and the swing waited for the 3 x SLIDE_S fallback: the bow stood still 0.08 m out of
          *  its keeper for six steps, then left it sideways, 42.4 deg off its axis. The test widens with the move weight,
-         *  0.006 standing to 0.011 m at a full jog) */
-        const slideTol = 0.006 + 0.005 * clamp(this._moveW || 0, 0, 1);
+         *  0.006 standing to 0.011 m at a full jog. w0d fix round: the jog palm still trailed its plan by 0.007-0.013 m, so the test missed
+         *  and the 0.6 s fallback fired; it now widens to 0.014 m, and the jog grab is ready at 0.517 s) */
+        const slideTol = 0.006 + 0.008 * clamp(this._moveW || 0, 0, 1);
         if (ks >= 1 && !B.slid && ((B.pp.distanceTo(B.palm) < slideTol && (B.palmMiss ?? 9) < 0.01) || B.t >= tGrip + 3 * UNSTOW_SLIDE_S)) B.slid = true;
         const slid = !!B.slid;
         // the carry's line (combat's carry, its axis) and the bow turned onto it as the left fist will hold it there
