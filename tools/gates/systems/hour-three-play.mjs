@@ -12,11 +12,16 @@
  * not exist, so every beat fails "not built: <beat>" with the Node-readable pieces it is missing listed beside it, and
  * no hp is read (lowest hp: none). The exit code is 1 while anything fails.
  */
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BEATS, LEGS, NODE_PLAYS, HP_FLOOR, beatsOfLeg, legCheck } from './hour-three.mjs';
-import { regionById } from '../../../src/core/regions.js';
+import { BEATS, LEGS, NODE_PLAYS, HP_FLOOR, PLACES, LEG_OPEN, beatsOfLeg, legCheck } from './hour-three.mjs';
+import { regionById, RegionMap, RegionTracker } from '../../../src/core/regions.js';
+import { Nav } from '../../../src/core/nav.js';
+import { heightAt } from '../../../src/world/island/recipe.js';
+import { BANK, inBank, mistfoldReached, LEG7_GREY_BEATS } from '../../../src/game/hour3/plan.js';
+import { REST_HOURS } from '../../../src/game/brazier/rules.js';
+import { fixture } from './hour-three-fixtures.mjs';
 import { FOREST } from '../../../src/world/cloudline/forest.js';
 import { WINCHES } from '../../../src/world/sites/fogharp-layout.js';
 import { LINES } from '../../../src/world/sites/muster-layout.js';
@@ -53,6 +58,16 @@ export const NODE_NEEDS = Object.freeze({
   'combat:persons': () => has('src/combat/persons.js'),
 });
 
+/**
+ * (M4, leg 7 on grey) What stands in for a piece on the grey blockout (?blockout=1). A beat that needs one of these is
+ * played in Node, and its row lists the piece under `grey`.
+ */
+export const NODE_GREY = Object.freeze({
+  'region:cloudline': () => has('src/world/blockout/index.js') && regionById('cloudline') != null,
+  'weather:fogbank': () => has('src/game/hour3/grey.js'),
+  'site:mistfold': () => has('src/world/blockout/places.js') && has('src/game/hour3/grey.js'),
+});
+
 /** The hour-three game modules a play needs before any beat can be played in Node (area F's, M4-BRIEFS §9). */
 export const PLAY_MODULES = Object.freeze(['src/game/hour3/plan.js']);
 
@@ -63,11 +78,120 @@ export const PLAY_MODULES = Object.freeze(['src/game/hour3/plan.js']);
  */
 export function playLeg(leg, seed) {
   const modules = PLAY_MODULES.filter((m) => !has(m));
+  const grey = leg === 7 && !modules.length ? leg7Grey(seed) : null;
   return beatsOfLeg(leg).map((b) => {
-    const missing = b.needs.filter((id) => !(NODE_NEEDS[id]?.() ?? false));
-    const why = modules.length || missing.length ? `not built: ${b.id}` : `no Node driver: ${b.id} (rule 22)`;
-    return { leg, beat: b.id, seed, ok: false, why, missing, missingModules: modules, noNodeReading: missing.filter((id) => !NODE_NEEDS[id]), hp: null, tookS: null, budgetS: b.budgetS, danger: b.danger ?? null };
+    const greyIds = b.needs.filter((id) => !(NODE_NEEDS[id]?.() ?? false) && (NODE_GREY[id]?.() ?? false));
+    const missing = b.needs.filter((id) => !(NODE_NEEDS[id]?.() ?? false) && !greyIds.includes(id));
+    const base = { leg, beat: b.id, seed, missing, missingModules: modules, noNodeReading: missing.filter((id) => !NODE_NEEDS[id]), budgetS: b.budgetS, danger: b.danger ?? null, ...(greyIds.length ? { grey: greyIds } : {}) };
+    if (modules.length || missing.length) return { ...base, ok: false, why: `not built: ${b.id}`, hp: null, tookS: null };
+    const g = grey?.[b.id];
+    if (!g) return { ...base, ok: false, why: `no Node driver: ${b.id} (rule 22)`, hp: null, tookS: null };
+    const over = g.tookS != null && g.tookS > b.budgetS;
+    return { ...base, ok: !g.why && !over, why: g.why ?? (over ? `over budget: ${g.tookS} s against ${b.budgetS} s` : null), hp: g.hp, tookS: g.tookS, numbers: g.numbers };
   });
+}
+
+/* ------------------------------------------------------------------ leg 7 on grey, in Node */
+
+/** Numbers the game keeps inside its own files (read from them at this commit, never copied here). */
+function readGame() {
+  const src = (rel) => readFileSync(path.join(REPO, rel), 'utf8');
+  const num = (text, re, what) => { const m = re.exec(text); if (!m) throw new Error(`cannot read ${what}`); return Number(m[1]); };
+  const P = src('src/entities/player.js'), E = src('src/world/environment.js'), Mach = src('src/entities/machines/machine.js');
+  const dawn = /\(h >= ([\d.]+) && h < ([\d.]+)\) \? 'dawn'/.exec(E), dusk = /\(h >= ([\d.]+) && h < ([\d.]+)\) \? 'dusk'/.exec(E);
+  if (!dawn || !dusk) throw new Error('cannot read the dawn and dusk hours from src/world/environment.js');
+  // each Instrument kind's sight (m): the largest `sightRange:` in its files; the machine default when it sets none
+  const kindsDir = path.join(REPO, 'src/instruments/kinds');
+  const sight = (kind) => {
+    const files = [];
+    const file = path.join(kindsDir, `${kind}.js`), dir = path.join(kindsDir, kind);
+    if (existsSync(file)) files.push(file);
+    if (existsSync(dir)) for (const f of readdirSync(dir)) if (f.endsWith('.js')) files.push(path.join(dir, f));
+    const vals = files.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/sightRange:\s*([\d.]+)/g)].map((m) => Number(m[1])));
+    return vals.length ? Math.max(...vals) : num(Mach, /this\.sightRange = opts\.sightRange \?\? ([\d.]+)/, 'the machine default sight');
+  };
+  return {
+    sprintMS: num(P, /sprint:\s*([\d.]+)/, 'the sprint speed (src/entities/player.js SPEEDS)'),
+    slideDeg: num(P, /const SLIDE_DEG = ([\d.]+)/, 'SLIDE_DEG'),
+    daySeconds: num(E, /this\.dayLengthSeconds = ([\d.]+)/, 'dayLengthSeconds'),
+    phases: { dawn: [Number(dawn[1]), Number(dawn[2])], dusk: [Number(dusk[1]), Number(dusk[2])] },
+    sight,
+  };
+}
+
+let _nav = null, _map = null;
+function navAndMap() {
+  if (!_nav) {
+    _nav = new Nav({ terrain: { getHeight: heightAt } }, { colliders: [], forEachTriangle: () => -1 });
+    _nav.buildNow();
+    _map = new RegionMap().build();
+  }
+  return { nav: _nav, map: _map };
+}
+const V3 = (x, z) => ({ x, y: 0, z, clone() { return V3(this.x, this.z); }, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } });
+function navPath(nav, a, b) {
+  const p = nav.path(V3(a.x, a.z), V3(b.x, b.z), []);
+  return p && p.length ? [{ x: a.x, z: a.z }, ...p.map((q) => ({ x: q.x, z: q.z }))] : null;
+}
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const slopeDegAt = (x, z, e = 1.5) => (Math.atan(Math.hypot((heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e))) * 180) / Math.PI;
+
+/**
+ * One seeded play of leg 7's three grey beats, on the game's own walk graph (src/core/nav.js on the island recipe's ground,
+ * no colliders), its own region tracker (src/core/regions.js: region-enter as the page fires it), and the grey bank and
+ * Mistfold rules (src/game/hour3/plan.js). The seed moves where she wakes (up to 1.5 m) and where each turn of the route
+ * is taken (up to 1.5 m to the side: the runner's walk aims within 2.2 m of each turn), as a player never walks the same
+ * line twice.
+ *   time  a FLOOR: the route's length at her sprint speed on the flat (slopes are slower; the page's time is the row)
+ *   hp    she starts with the save's hp. In Node only an Instrument that sees her can hurt her on a walk: a play that
+ *         passes inside any live Instrument's sight (the start save's roster, each kind's own sightRange) has no Node
+ *         hp (no fight is played here) and FAILS by name. The nearest Instrument and the steepest ground on the route
+ *         (against the angle she slides at) are kept as numbers: a slide costs time, not hp, and the page shows it.
+ */
+export function leg7Grey(seed) {
+  const G = readGame(), { nav, map } = navAndMap(), R = rng(seed);
+  const start = fixture(7);
+  if (!start.ok) return Object.fromEntries(LEG7_GREY_BEATS.map((id) => [id, { why: `no start: ${start.why}` }]));
+  const rec = start.record, hp0 = rec.vitals?.health ?? null;
+  const live = (rec.legacy?.roster || []).filter((m) => (m.hp ?? 1) > 0);
+  const a0 = R() * Math.PI * 2, r0 = R() * 1.5;
+  const wake = { x: PLACES.ninewallsBrazier.x + Math.cos(a0) * r0, z: PLACES.ninewallsBrazier.z + Math.sin(a0) * r0 };
+  const jitter = (pts) => pts.map((q, i) => (i === 0 || i === pts.length - 1 ? q : { x: q.x + (R() * 2 - 1) * 1.5, z: q.z + (R() * 2 - 1) * 1.5 }));
+  const legA = navPath(nav, wake, PLACES.cloudlineEdge), legB = legA && navPath(nav, legA.at(-1), PLACES.mistfold);
+  if (!legA || !legB) return Object.fromEntries(LEG7_GREY_BEATS.map((id) => [id, { why: `no way on the walk graph (${!legA ? 'to the Cloudline' : 'on to Mistfold'})` }]));
+  const route = [...jitter(legA), ...jitter(legB).slice(1)];
+  // walk the route in 0.5 m steps
+  const tracker = new RegionTracker(map);
+  const hourPerS = 24 / G.daySeconds, hour0 = REST_HOURS.dawn;
+  const phaseAt = (h) => (h >= G.phases.dawn[0] && h < G.phases.dawn[1] ? 'dawn' : h >= G.phases.dusk[0] && h < G.phases.dusk[1] ? 'dusk' : 'other');
+  let t = 0, L = 0, maxSlope = 0, seen = [], nearest = null;
+  const at = {};
+  tracker.update(wake.x, wake.z);
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1], b = route[i], d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / 0.5));
+    for (let k = 1; k <= n; k++) {
+      const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n;
+      L += d / n; t += d / n / G.sprintMS;
+      maxSlope = Math.max(maxSlope, slopeDegAt(x, z));
+      for (const m of live) { const dm = Math.hypot(m.x - x, m.z - z), sr = G.sight(m.kind); if (!nearest || dm - sr < nearest.margin) nearest = { kind: m.kind, d: +dm.toFixed(1), sight: sr, margin: +(dm - sr).toFixed(1) }; if (dm <= sr && !seen.some((q) => q.site === m.site && q.kind === m.kind)) seen.push({ kind: m.kind, site: m.site, d: +dm.toFixed(1), sight: sr }); }
+      for (const e of tracker.update(x, z)) if (e.type === 'enter' && e.region === 'cloudline' && !at.enter) at.enter = { t, x, z, depth: e.depth };
+      const h = hour0 + t * hourPerS;
+      if (at.enter && !at.bank && inBank({ depth: map.depth(BANK.region, x, z), y: heightAt(x, z), phase: phaseAt(h) })) at.bank = { t, x, z, y: heightAt(x, z), hour: h };
+      if (!at.mistfold && mistfoldReached(x, z)) at.mistfold = { t, x, z, hour: h };
+    }
+  }
+  const hp = seen.length ? null : hp0;
+  const hpWhy = seen.length ? `no Node hp: she passes inside an Instrument's sight (${seen.map((q) => `${q.kind} ${q.d} m, sees ${q.sight} m`).join('; ')}); no fight is played in Node` : null;
+  const slideWhy = null;
+  const r1 = (v) => (v == null ? null : +v.toFixed(1));
+  const numbers = { wholeRouteM: r1(L), sprintMS: G.sprintMS, maxSlopeDeg: r1(maxSlope), slideDeg: G.slideDeg, nearestInstrument: nearest, wake: { x: r1(wake.x), z: r1(wake.z) }, startHour: hour0, timeIs: 'a floor: flat sprint along the route' };
+  return {
+    'walk-north': at.enter ? { tookS: r1(at.enter.t), hp, why: hpWhy || slideWhy, numbers: { ...numbers, enterAt: { x: r1(at.enter.x), z: r1(at.enter.z), depth: at.enter.depth } } } : { why: 'the route never entered the Cloudline', hp },
+    'fog-edge': at.bank ? { tookS: r1(at.bank.t - at.enter.t), hp, why: slideWhy, numbers: { bankAt: { x: r1(at.bank.x), z: r1(at.bank.z), y: r1(at.bank.y) }, hour: +at.bank.hour.toFixed(2), sight: 'read on the page only (environment.perceptionScale)' } }
+      : { why: `the route never entered the grey bank before the dawn ended (${G.phases.dawn[1]}:00)`, hp },
+    mistfold: at.mistfold ? { tookS: r1(at.mistfold.t - (at.bank?.t ?? at.enter?.t ?? 0)), hp, why: slideWhy, numbers: { reachedAt: { x: r1(at.mistfold.x), z: r1(at.mistfold.z) }, hour: +at.mistfold.hour.toFixed(2) } }
+      : { why: 'the route never reached Mistfold\'s street', hp },
+  };
 }
 
 /**
@@ -79,13 +203,15 @@ export function nodePlays(leg, n = NODE_PLAYS) {
   const beats = beatsOfLeg(leg).map((b, k) => {
     const rs = runs.map((r) => r[k]);
     const hps = rs.map((r) => r.hp).filter((h) => Number.isFinite(h));
+    const grey = rs[0].grey ?? null;
     const times = rs.map((r) => r.tookS).filter((t) => Number.isFinite(t));
     const passed = rs.filter((r) => r.ok).length;
     const lowest = hps.length ? Math.min(...hps) : null;
     const ok = passed === n && (!b.danger || (lowest != null && lowest >= HP_FLOOR));
     return { beat: b.id, danger: b.danger ?? null, ok, why: ok ? null : rs.find((r) => !r.ok)?.why ?? `lowest hp ${lowest} under ${HP_FLOOR}`,
-      missing: rs[0].missing, missingModules: rs[0].missingModules, passed: `${passed}/${n}`,
-      hp: { plays: passed, lowest }, slowestS: times.length ? Math.max(...times) : null, budgetS: b.budgetS };
+      missing: rs[0].missing, missingModules: rs[0].missingModules, passed: `${passed}/${n}`, ...(grey ? { grey } : {}),
+      hp: { plays: passed, lowest }, slowestS: times.length ? Math.max(...times) : null, fastestS: times.length ? Math.min(...times) : null, budgetS: b.budgetS,
+      numbers: rs.find((r) => r.numbers)?.numbers ?? null };
   });
   const lows = beats.map((x) => x.hp.lowest).filter((h) => h != null);
   return { leg, plays: n, beats, legCheck: legCheck(leg),
@@ -104,7 +230,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     console.log(`leg ${L.leg}: ${L.summary.passed} beats in ${n} seeded plays; lowest hp ${L.summary.lowestHp ?? 'none read'}; budgets ${L.legCheck.sumS} s of ${L.legCheck.capS}${L.legCheck.ok ? '' : ` (${L.legCheck.why})`}`);
     for (const b of L.beats) {
       if (!b.ok) fails++;
-      console.log(`  ${b.ok ? 'PASS' : 'FAIL'} ${b.beat}${b.danger ? ' [danger]' : ''}: ${b.why ?? ''}${b.missing.length ? `; missing ${b.missing.join(', ')}` : ''}${b.missingModules.length ? `; no ${b.missingModules.join(', ')}` : ''}`);
+      console.log(`  ${b.ok ? 'PASS' : 'FAIL'}${b.grey ? ' ON GREY' : ''} ${b.beat}${b.danger ? ' [danger]' : ''}: ${b.passed} plays${b.slowestS != null ? `, ${b.fastestS}-${b.slowestS} s (budget ${b.budgetS} s)` : ''}${b.hp.lowest != null ? `, lowest hp ${b.hp.lowest}` : ''}${b.why ? `; ${b.why}` : ''}${b.missing.length ? `; missing ${b.missing.join(', ')}` : ''}${b.missingModules.length ? `; no ${b.missingModules.join(', ')}` : ''}`);
     }
   }
   console.log(`${BEATS.filter((b) => legs.includes(b.leg)).length - fails}/${BEATS.filter((b) => legs.includes(b.leg)).length} beats pass in Node`);

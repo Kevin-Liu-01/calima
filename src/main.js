@@ -175,6 +175,9 @@ class Game {
     // (M4 wave 1, the world lane's blockout: the smallest change here) `?blockout=1` builds the Cloudline's and the Flank's grey
     // shapes (src/world/blockout/index.js), loaded late so none of it is in the first load; players never see it
     if (params.get('blockout') === '1') import('./world/blockout/index.js').then((m) => m.installBlockout(ctx)).catch((e) => console.warn('[CAL] blockout:', e?.message || e));
+    // (M4 runners, systems: the smallest change here) with the blockout, hour three's leg 7 on grey: the bank stand-in and
+    // Mistfold reached (src/game/hour3/grey.js)
+    if (params.get('blockout') === '1') import('./game/hour3/grey.js').then((m) => m.installHour3Grey(ctx)).catch((e) => console.warn('[CAL] hour3 grey:', e?.message || e));
 
     const loadingEl = document.getElementById('loading');
     if (params.has('shot')) loadingEl?.remove();

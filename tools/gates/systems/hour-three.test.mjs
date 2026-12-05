@@ -57,16 +57,37 @@ test('rule 30: each row-0 default is applied, with the old text kept beside it',
   assert.equal(BEATS.length, 34, 'the opening is not a beat');
 });
 
-test('wave 1: every beat fails "not built: <beat>" in the Node plays, with no hp read', () => {
+test('Node plays: leg 7\'s three grey beats are played and marked grey; every other beat fails "not built: <beat>" with no hp', () => {
   let n = 0;
+  const GREY = ['walk-north', 'fog-edge', 'mistfold'];
   for (const leg of LEGS) {
     const P = nodePlays(leg, NODE_PLAYS);
     assert.equal(P.plays, 10);
-    for (const b of P.beats) { n++; assert.equal(b.ok, false); assert.equal(b.why, `not built: ${b.beat}`); assert.equal(b.hp.lowest, null); }
-    assert.equal(P.summary.passed, `0/${beatsOfLeg(leg).length}`);
+    for (const b of P.beats) {
+      n++;
+      if (GREY.includes(b.beat)) { assert.ok(b.grey?.length, `${b.beat} is marked grey`); assert.equal(b.passed, '10/10', `${b.beat}: ${b.why}`); assert.ok(b.slowestS <= b.budgetS, b.beat); continue; }
+      assert.equal(b.ok, false); assert.equal(b.why, `not built: ${b.beat}`); assert.equal(b.hp.lowest, null);
+    }
   }
   assert.equal(n, 34);
-  assert.equal(playLeg(7, 1)[0].why, 'not built: walk-north');
+  // walk-north is a danger beat: its Node hp row (rule 22) reads the start save's hp, 10 of 10
+  const w = nodePlays(7, NODE_PLAYS).beats.find((b) => b.beat === 'walk-north');
+  assert.equal(w.danger, 'walk-north');
+  assert.ok(w.hp.plays === 10 && w.hp.lowest >= HP_FLOOR, JSON.stringify(w.hp));
+  assert.equal(playLeg(7, 1).find((b) => b.beat === 'netter-whistle').why, 'not built: netter-whistle');
+});
+
+test('the grey bank and Mistfold rules (src/game/hour3/plan.js)', async () => {
+  const G = await import('../../../src/game/hour3/plan.js');
+  assert.equal(G.inBank({ depth: 5, y: 140, phase: 'dawn' }), true);
+  assert.equal(G.inBank({ depth: 5, y: 151, phase: 'dawn' }), false, 'above the bank\'s top');
+  assert.equal(G.inBank({ depth: -1, y: 140, phase: 'dawn' }), false, 'outside the Cloudline');
+  assert.equal(G.inBank({ depth: 5, y: 140, phase: 'day' }), false, 'only at dawn and dusk');
+  assert.equal(G.bankWeatherWanted({ depth: -39, phase: 'dusk', on: false }), true);
+  assert.equal(G.bankWeatherWanted({ depth: -41, phase: 'dusk', on: false }), false);
+  assert.equal(G.bankWeatherWanted({ depth: -60, phase: 'dusk', on: true }), true, 'kept on until 70 m out');
+  assert.equal(G.mistfoldReached(222, -261), true);
+  assert.equal(G.mistfoldReached(222, -240), false);
 });
 
 test('the page grade: a missing piece is "not built: <beat>" with the pieces named', () => {
@@ -79,7 +100,7 @@ test('the page grade: a missing piece is "not built: <beat>" with the pieces nam
 });
 
 test('rule 14: everything built and no driver fails "no driver", charged to the area that builds the beat', () => {
-  assert.deepEqual(Object.keys(DRIVE), ['walk-north', 'mistfold', 'muster']);
+  assert.deepEqual(Object.keys(DRIVE), ['walk-north', 'fog-edge', 'mistfold', 'muster']);
   const b = BEATS.find((x) => x.id === 'nesra');
   assert.equal(DRIVE.nesra, undefined);
   const g = gradeBeat(b, { missing: [], reached: true, events: [], tookS: null, driven: false });

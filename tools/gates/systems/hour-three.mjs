@@ -96,16 +96,22 @@ export const PLACES = Object.freeze({
  * expression on (C = window.__CTX__, P = C.player, M = C.machines, E = C.environment), truthy when the piece exists. The
  * ids are the brief's seams (§3.2) and pieces (§4-§11). A probe names where the piece is expected to show up; the area
  * that builds it may change the probe in the same commit.
+ * `grey` (M4, leg 7 on the blockout): what stands in for the piece on the grey blockout (`--blockout`: the page booted with
+ * ?blockout=1, src/game/hour3/grey.js). A piece found only that way counts as there, and the beat's row lists it under
+ * `grey`, so a beat passed on grey is never read as the finished beat.
  */
 export const NEEDS = Object.freeze({
   'quest:the-harp': { what: '"The Harp" wired into the runtime (area F)', probe: `!!C.quests?.['${HARP_ID}']` },
   'quest:the-muster': { what: '"The Muster" wired into the runtime (area F)', probe: `!!C.quests?.['${MUSTER_ID}']` },
-  'region:cloudline': { what: 'the Cloudline built as a region (regions.js built: true; area A\'s ground)', probe: `!!C.engine?.regions?.map?.regions?.find?.((r) => r.id === 'cloudline' && r.built)` },
+  'region:cloudline': { what: 'the Cloudline built as a region (regions.js built: true; area A\'s ground)', probe: `!!C.engine?.regions?.map?.regions?.find?.((r) => r.id === 'cloudline' && r.built)`,
+    grey: `!!C.blockout?.stats?.areas?.includes('A') && !!C.engine?.regions?.map?.regions?.find?.((r) => r.id === 'cloudline')` },
   'region:flank': { what: 'the Flank built as a region (regions.js built: true; area D\'s ground)', probe: `!!C.engine?.regions?.map?.regions?.find?.((r) => r.id === 'flank' && r.built)` },
   'canopy:forest': { what: 'the Cloudline forest as data (src/world/cloudline/forest.js, area A)', probe: `(C.world?.forest?.trees?.length ?? 0) > 0` },
-  'weather:fogbank': { what: 'the fog seam: fogAt and inBank (src/world/environment.js, area H)', probe: `typeof E?.inBank === 'function' && typeof E?.fogAt === 'function'` },
+  'weather:fogbank': { what: 'the fog seam: fogAt and inBank (src/world/environment.js, area H)', probe: `typeof E?.inBank === 'function' && typeof E?.fogAt === 'function'`,
+    grey: `!!C.hour3?.grey` },
   'people:fogcatchers': { what: 'the Fogcatchers and their lookout whistle (area C)', probe: `!!C.people?.cloudline?.lookout` },
-  'site:mistfold': { what: 'Mistfold built (src/world/settlements/mistfold*.js, area B)', probe: `!!C.settlements?.mistfold` },
+  'site:mistfold': { what: 'Mistfold built (src/world/settlements/mistfold*.js, area B)', probe: `!!C.settlements?.mistfold`,
+    grey: `!!C.blockout?.stats?.areas?.includes('B') && !!C.hour3?.grey` },
   'person:tavo': { what: 'Elder Tavo (area C)', probe: `!!C.people?.byId?.('tavo')` },
   'person:nesra': { what: 'Nesra (area C; W4 writes her)', probe: `!!C.people?.byId?.('nesra')` },
   'brazier:mistfold': { what: 'the Mistfold Brazier (systems)', probe: `!!C.braziers?.byId?.('mistfold')` },
@@ -399,9 +405,41 @@ const walkBeat = (radius) => async (page, K, b, maxS) => {
   return { walk, seen: !!seen };
 };
 
+/**
+ * (M4, leg 7 on grey) On toward a place along the game's nav grid, one waypoint at a time (about 8 m apart, as
+ * slice-hour's walkPath), and stop as soon as the game has emitted `name`: fog-edge walks on toward Mistfold until the
+ * game says she is in the bank, so the next walk beat starts from there.
+ */
+const walkUntil = (placeKey, name) => async (page, K, b, maxS) => {
+  const SH = await sh();
+  const fired = () => page.evaluate((n) => window.__h3.events.some((e) => e.name === n), name);
+  if (await fired()) return { already: true, seen: true };
+  const to = PLACES[placeKey];
+  const pts = await page.evaluate((tx, tz) => {
+    const C = window.__CTX__, N = C.nav, P = C.player.position, V = P.constructor;
+    const path = N?.path?.(new V(P.x, 0, P.z), new V(tx, 0, tz));
+    if (!path || !path.length) return null;
+    const out = []; let last = { x: P.x, z: P.z };
+    for (let i = 0; i < path.length; i++) { const q = path[i]; if (Math.hypot(q.x - last.x, q.z - last.z) >= 8 || i === path.length - 1) { out.push({ x: q.x, z: q.z }); last = q; } }
+    return out;
+  }, to.x, to.z);
+  const t0 = Date.now();
+  let hops = 0;
+  for (const w of pts || [to]) {
+    const left = maxS - (Date.now() - t0) / 1000;
+    if (left <= 0) return { seen: false, hops, why: 'out of time' };
+    const r = await SH.walkTo(page, K, w, 2.2, { maxS: Math.min(40, left), sprint: true });
+    hops++;
+    if (await fired()) return { seen: true, hops, nav: !!pts };
+    if (!r.ok) return { seen: false, hops, walk: r };
+  }
+  return { seen: !!(await waitUntil(fired, 3000)), hops, nav: !!pts, arrived: true };
+};
+
 /** @type {Record<string, Function>} */
 export const DRIVE = Object.freeze({
   'walk-north': walkBeat(12),
+  'fog-edge': walkUntil('mistfold', 'fog:entered'),
   mistfold: walkBeat(8),
   muster: walkBeat(8),
 });
@@ -446,16 +484,16 @@ function installEvents(names) {
 /** In the page: what it holds for one beat (serialised; no closure). */
 function beatProbe(b, needs) {
   const C = window.__CTX__, P = C.player, M = C.machines, E = C.environment;
-  const missing = [];
-  for (const [id, src] of needs) {
-    let ok = false;
-    try { ok = !!new Function('C', 'P', 'M', 'E', `return (${src});`)(C, P, M, E); } catch { ok = false; }
-    if (!ok) missing.push(id);
+  const missing = [], grey = [];
+  const test = (src) => { try { return !!new Function('C', 'P', 'M', 'E', `return (${src});`)(C, P, M, E); } catch { return false; } };
+  for (const [id, src, greySrc] of needs) {
+    if (test(src)) continue;
+    if (greySrc && test(greySrc)) grey.push(id); else missing.push(id);
   }
   let reached = !b.quest;
   if (b.quest) { try { reached = !!C.quests?.[b.quest]?.report?.().reached?.includes(b.id); } catch { reached = false; } }
   const p = P.position, R = C.engine?.regionStatus?.();
-  return { missing, reached, hp: Math.round(P.health ?? 0), hour: +(E?.time ?? 0).toFixed(2), weather: E?.weather ?? null,
+  return { missing, grey, reached, hp: Math.round(P.health ?? 0), hour: +(E?.time ?? 0).toFixed(2), weather: E?.weather ?? null,
     at: { x: +p.x.toFixed(1), z: +p.z.toFixed(1) }, region: R?.current ?? null };
 }
 
@@ -487,6 +525,8 @@ async function main() {
   const HANDOFF = flag('--handoff');
   const CHAIN = args.includes('--chain');
   const FIXTURE = args.includes('--fixture');
+  // (M4) --blockout: the page boots with ?blockout=1 (the grey Cloudline and Flank, and hour three's grey stand-ins)
+  const BLOCKOUT = args.includes('--blockout');
   const log = (...a) => console.log(`[hour-three ${new Date().toISOString().slice(11, 19)}]`, ...a);
   const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
   const commit = git('rev-parse', '--short', 'HEAD');
@@ -504,7 +544,7 @@ async function main() {
     return Object.fromEntries((r.legs || []).filter((l) => l.endRecordFull).map((l) => [l.leg, l.endRecordFull]));
   })();
 
-  const report = { row: 'A-hour-three', wave: 1, commit, dirty, tree: REPO, port: PORT, handoff: HANDOFF, chain: CHAIN, fixture: FIXTURE,
+  const report = { row: 'A-hour-three', wave: 1, commit, dirty, tree: REPO, port: PORT, handoff: HANDOFF, chain: CHAIN, fixture: FIXTURE, blockout: BLOCKOUT,
     startedAt: new Date().toISOString(), plan: plan(), legs: [], beats: null };
   const eventNames = [...new Set([...BEATS, ...Object.values(LEG_OPEN)].flatMap((b) => b.events.map((e) => e.name)))];
   const SH = await sh();
@@ -515,7 +555,7 @@ async function main() {
     const wrote = await page.evaluate((r) => { const st = window.__CTX__.progression.saves.store; st.setActive(1); return st.write(r); }, rec);
     if (!wrote?.ok) throw new Error(`start record not written: ${JSON.stringify(wrote)}`);
     await page.goto('about:blank', { waitUntil: 'load', timeout: 30000 });
-    await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(`http://127.0.0.1:${PORT}/${BLOCKOUT ? '?blockout=1' : ''}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => window.__CTX__?.state === 'title' && window.__CTX__?.menus?.titleStage === 'press', { timeout: 180000, polling: 100 });
     await sleep(500);
     await page.keyboard.press('Enter');
@@ -567,7 +607,7 @@ async function main() {
       const K = SH.keys(page);
       /** One step (the opening or a beat): its pieces probed, its driver run if it may be, then graded (rule 26). */
       const step = async (b, drive) => {
-        const needs = b.needs.map((id) => [id, NEEDS[id].probe]);
+        const needs = b.needs.map((id) => [id, NEEDS[id].probe, BLOCKOUT ? NEEDS[id].grey ?? null : null]);
         const pr = await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, needs);
         let driven = false, tookS = null, drove = null;
         if (!pr.missing.length && drive && (!b.danger || (nodeHp[b.id]?.lowest ?? -1) >= HP_FLOOR)) {
@@ -580,12 +620,17 @@ async function main() {
         const events = await page.evaluate(() => window.__h3.events.slice());
         const g = gradeBeat(b, { missing: pr.missing, reached: pr.reached, events, tookS, driven, nodeHp: nodeHp[b.id] ?? null });
         const after = await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, []);
-        const row = { ...g, hp: after.hp, hour: after.hour, weather: after.weather, at: after.at, region: after.region, drove };
-        log(`leg ${leg} ${b.id}: ${row.ok ? 'PASS' : 'FAIL'} hp ${row.hp} hour ${row.hour} (${row.why ?? ''}${row.missing?.length ? `; missing ${row.missing.join(', ')}` : ''})`);
+        const row = { ...g, ...(pr.grey.length ? { grey: pr.grey } : {}), hp: after.hp, hour: after.hour, weather: after.weather, at: after.at, region: after.region, drove };
+        log(`leg ${leg} ${b.id}: ${row.ok ? 'PASS' : 'FAIL'}${row.grey ? ' ON GREY' : ''} hp ${row.hp} hour ${row.hour}${row.tookS != null ? ` ${row.tookS} s of ${b.budgetS}` : ''} (${row.why ?? ''}${row.missing?.length ? `; missing ${row.missing.join(', ')}` : ''})`);
         return row;
       };
       if (LEG_OPEN[leg]) L.open = await step(LEG_OPEN[leg], OPEN_DRIVE[LEG_OPEN[leg].id]);
       for (const b of beatsOfLeg(leg)) L.beats.push(await step(b, DRIVE[b.id]));
+      // (M4) the game time each step that played took, against the leg's budget sum (rule 29: 420 s cap)
+      const played = [L.open, ...L.beats].filter((r) => r && Number.isFinite(r.tookS));
+      L.time = { steps: Object.fromEntries(played.map((r) => [r.beat, r.tookS])), sumS: +played.reduce((a, r) => a + r.tookS, 0).toFixed(1),
+        legBudgetS: legCheck(leg).sumS, playedBudgetS: played.reduce((a, r) => a + r.budgetS, 0) };
+      log(`leg ${leg} time: ${L.time.sumS} s of game time over ${played.length} steps that played (their budgets ${L.time.playedBudgetS} s; the leg's ${L.time.legBudgetS} s)`);
       L.refusals = await page.evaluate(() => window.__h3.refusals.slice(0, 100));
       L.endRecordFull = await page.evaluate(() => { const S = window.__CTX__.progression.saves.store, n = S.continueSlot(); return n ? S.latest(n) : null; }).catch(() => null);
       L.end = await page.evaluate(() => ({ systemErrors: (window.__GAME__?.systemErrors || []).map((e) => `${e.key}: ${e.message}`).slice(0, 8), state: window.__CTX__.state }));
