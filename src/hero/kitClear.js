@@ -1,0 +1,603 @@
+/**
+ * CALIMA · the stowed kit makes room for her clothes (M4 w0c, the kit lane's fix round).
+ *
+ * The kit file fitted the bow, the lance and the quiver to the Starter standing still. In motion her clothes swing into
+ * them: the Starter's back panel and belt as her hips turn under her back, rung 4's coat skirts as her legs kick them
+ * back, rung 3's shoulder scute in a roll. The stow row (tools/gates/rung4/row.mjs) read 0.4-2.3 mm against its 4 mm bar.
+ *
+ * So every frame, after the clothes have moved (HeroRig.update, after the outfit's own swing), this finds the nearest
+ * point of her clothes to each stowed piece and moves the piece away until the gap is TARGET again:
+ *   - the bow turns about its upper strap (its own joint, `stow_bow`, a child of spine_02), so its lower end swings out;
+ *   - the lance turns about its strap point on her upper back (the carry's butt and tip, posed again through the carry);
+ *   - the quiver turns about its belt band (its hanger, `stow_quiver`), so its foot swings out.
+ * Near its pivot a piece cannot be turned off the cloth: there it shifts straight out (a strap has some slack).
+ * A push comes in at once and goes back slowly (RELAX per second), and only as far as keeps the gap. While a hand is on
+ * the bow or the lance (a draw or a stow), its push holds still, so the hand finds the piece where it is. The bow also
+ * holds still while any weapon is out. A push that leaves a smaller gap than before is taken back.
+ *
+ * HOW IT STAYS CHEAP. Each piece is rigid on its joint, so the distance to it is a fixed field in the piece's own space,
+ * built once (a grid of FIELD cells: the distance from each cell to the nearest point of the piece, and which point).
+ * Her clothes near each piece are kept in groups (GROUP cells on their main joint), and the groups in lists by joint. A
+ * frame takes each joint's sphere into the piece's space and drops the whole joint if it is far; then each group's centre
+ * (moved rigidly with its joint) is looked up in the field; only the points of groups that come near are skinned, and
+ * each is one look-up plus a few exact distances. No allocation per frame (typed arrays and module scratch only).
+ */
+import * as THREE from 'three';
+
+/**
+ * TARGET: the gap kept between the kit and her clothes (m; the row's bar is 0.004). HYS: a push goes back only while the
+ * gap is over TARGET + HYS. RANGE: how far a contact is looked for (m). RELAX: how fast a push goes back (per second).
+ * ZONE: the clothes looked at, as far as this from the piece when it is built (m). FIELD: the field's cell (m). GROUP:
+ * the cloth group's cell (m). SLACK: how far a blended cloth point can stray from its group's rigid move (m). MAX_TURN:
+ * the most the bow or the lance turns (rad). LEVER: the shortest lever a turn
+ * is worked out on (m). SHIFT: a contact nearer the pivot than this (m, square to the push) moves the bow or the lance
+ * straight out instead of turning it (a strap has some slack), at most MAX_SHIFT (m).
+ * BOW, BOW_HYS, BOW_SHIFT: the bow's own TARGET, HYS and SHIFT. The bow is pushed only when cloth is about to touch it,
+ * and it slides more than it turns, because its draw is aimed at the bow where it hangs; a bigger push broke the draws
+ * from a walk, a jog and a crouch on the handling bench. NEAR: a gap under this (m) has no reliable direction of its
+ * own. WATCH: cloth up to this much past TARGET (m) is also kept, so a push may not swing the piece into it.
+ */
+export const KIT_CLEAR = {
+  TARGET: 0.015, BOW: 0.006, HYS: 0.004, BOW_HYS: 0.001, BOW_SHIFT: 1.0, RANGE: 0.035, RELAX: 1.5,
+  ZONE: 0.3, FIELD: 0.015, GROUP: 0.05, SLACK: 0.05,
+  MAX_TURN: 0.24, LEVER: 0.15, SHIFT: 0.25, MAX_SHIFT: 0.08, NEAR: 0.002, WATCH: 0.012,
+};
+
+const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
+/** joints the bow rides (spine_02) or nearly rides: cloth fully on them cannot come at it (the lance moves on its carry) */
+const RIDES = { bow: { spine_02: 0.02, spine_03: 0.06, spine_01: 0.08 }, lance: {}, quiver: {} };
+/** cloth that swings on its own (the cloth solver's particles, the spring chains): all of it is looked at, near or far */
+const FREE_RE = /^(cl_|dyn_|coat_)/;   // (cloth that swings far: the sims' particles and rung 4's back-panel joints)
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _r = new THREE.Vector3(), _n = new THREE.Vector3(), _o = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const _sp0 = new THREE.Vector3(), _sp1 = new THREE.Vector3();
+const _Ki = new THREE.Matrix4(), _KiS = new THREE.Matrix4();
+// (the cell and its 26 neighbours)
+const _NB = [], _NBy = [], _NBz = [];
+for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { _NB.push(a); _NBy.push(b); _NBz.push(c); }
+/** the contacts under TARGET this pass, at most NC: [gap, kit point x y z (world), cloth point x y z, cloth point index] */
+const NC = 10, _C = new Float64Array(NC * 8);
+let _nc = 0;
+const _st0 = new THREE.Vector3(), _tr0 = new THREE.Vector3();
+/** the push's unknowns (the turn x y z, the shift x y z over SHIFT) and each contact's row of them */
+const _X6 = new Float64Array(6), _A6 = new Float64Array(NC * 6), _S6 = new Float64Array(NC);
+
+/** out = the turn by the rotation vector (x, y, z) (its length the angle). */
+export function quatOfVec(out, x, y, z) {
+  const a = Math.sqrt(x * x + y * y + z * z);
+  if (a < 1e-9) { out.set(0, 0, 0, 1); return out; }
+  const s = Math.sin(a / 2) / a;
+  out.set(x * s, y * s, z * s, Math.cos(a / 2));
+  return out;
+}
+
+/** Bring `o`'s world matrix up to date from its parent chain (bones only), once per stamp. */
+function fresh(o, stamp) {
+  if (o._r5k === stamp) return;
+  const p = o.parent;
+  if (p && p.isBone) fresh(p, stamp);
+  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (p) o.matrixWorld.multiplyMatrices(p.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix);
+  o._r5k = stamp;
+}
+
+export class KitClear {
+  /** (probes: called with each near contact, `(piece, gap, push)`) */
+  static debug = null;
+
+  /** `kit` the HeroStowKit (attached). */
+  constructor(kit) {
+    this.kit = kit;
+    this.stamp = 1;
+    this.row = undefined;
+    this.ok = false;
+    this.pieces = [];
+    this.slots = [];
+    this.info = { bow: 0, lance: 0, quiver: 0, bowGap: 1, lanceGap: 1, quiverGap: 1 };
+  }
+
+  /** A joint of a skinned mesh as a skinning slot (its K matrix: bind space -> world, once a stamp). */
+  _slot(mesh, bi) {
+    const key = `${mesh.uuid}:${bi}`;
+    let k = this._slotKey.get(key);
+    if (k !== undefined) return k;
+    k = this.slots.length;
+    const bone = mesh.skeleton.bones[bi];
+    bone._r5k = 0;
+    this.slots.push({ mesh, bone, inv: mesh.skeleton.boneInverses[bi], K: new THREE.Matrix4(), at: 0 });
+    this._slotKey.set(key, k);
+    return k;
+  }
+
+  /** The slot's K this stamp: mesh.matrixWorld x bindMatrixInverse x bone.matrixWorld x boneInverse (elements). */
+  _K(k) {
+    const S = this.slots[k];
+    if (S.at !== this.stamp) {
+      fresh(S.bone, this.stamp);
+      const m = S.mesh;
+      if (m._r5MAt !== this.stamp) { m._r5MAt = this.stamp; m._r5M0.multiplyMatrices(m.matrixWorld, m.bindMatrixInverse); }
+      S.K.multiplyMatrices(S.bone.matrixWorld, S.inv).premultiply(m._r5M0);
+      S.at = this.stamp;
+    }
+    return S.K.elements;
+  }
+
+  /**
+   * Build the fields and the cloth groups for the outfit she wears now (cold: at the first frame and when the outfit
+   * changes). The cloth near each piece is chosen in the pose she is in, through each mesh's own skinning.
+   */
+  build() {
+    const kit = this.kit, model = kit.player.model, outfit = kit.player.hero?.outfit;
+    this.row = outfit?.row ?? null;
+    this.pieces = []; this.slots = []; this._slotKey = new Map();
+    this.ok = false;
+    const km = kit.meshes[0];
+    if (!km) return;
+    model.updateMatrixWorld(true);
+    const cloth = [];
+    model.traverse((o) => { if (o.isSkinnedMesh && o.visible && /^outfit:/.test(o.userData?.heroPart || '') && o.name !== 'Caster') cloth.push(o); });
+    for (const m of [km, ...cloth]) { m._r5M0 = new THREE.Matrix4(); m._r5MAt = 0; }
+    const P = km.geometry.getAttribute('_piece'), kpos = km.geometry.getAttribute('position');
+    if (!P) return;
+    const defs = [
+      { name: 'bow', bit: 2, sock: kit.bowSocket, low: 0.6 },
+      { name: 'lance', bit: 1, sock: kit.socket, low: 1 },
+      { name: 'quiver', bit: 4, sock: kit.quiverSocket, low: 1, under: true },
+    ];
+    // every cloth vertex she wears (not what rides her arms): its place now, its bind-space point, its joints
+    const cv = [];
+    for (const m of cloth) {
+      const g = m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ix = g.index;
+      if (!pos || !si || !sw) continue;
+      const used = new Uint8Array(pos.count);
+      if (!ix) used.fill(1); else { const n = Math.min(ix.count, g.drawRange.start + g.drawRange.count); for (let t = g.drawRange.start; t < n; t++) used[ix.getX(t)] = 1; }
+      const bn = m.skeleton.bones;
+      for (let i = 0; i < pos.count; i++) {
+        if (!used[i]) continue;
+        let wa = 0, wb = -1, bb = 0;
+        for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c), b = si.getComponent(i, c); if (ARM_RE.test(bn[b]?.name || '')) wa += w; if (w > wb) { wb = w; bb = b; } }
+        if (wa > 0.5) continue;
+        const p = new THREE.Vector3().fromBufferAttribute(pos, i);
+        const vb = p.clone().applyMatrix4(m.bindMatrix);
+        const nb = g.attributes.normal ? new THREE.Vector3().fromBufferAttribute(g.attributes.normal, i).transformDirection(m.bindMatrix) : new THREE.Vector3();
+        m.applyBoneTransform(i, p); m.localToWorld(p);
+        cv.push({ m, p, vb, nb, main: bb, mainName: bn[bb]?.name || '', mainW: wb, si: [0, 1, 2, 3].map((c) => si.getComponent(i, c)), sw: [0, 1, 2, 3].map((c) => sw.getComponent(i, c)) });
+      }
+    }
+    const Ks = new THREE.Matrix4(), Kinv = new THREE.Matrix4();
+    for (const D of defs) {
+      if (!D.sock) continue;
+      const sockIdx = km.skeleton.bones.indexOf(D.sock);
+      if (sockIdx < 0) continue;
+      const sockSlot = this._slot(km, sockIdx);
+      Ks.copy(new THREE.Matrix4().multiplyMatrices(D.sock.matrixWorld, km.skeleton.boneInverses[sockIdx]).premultiply(new THREE.Matrix4().multiplyMatrices(km.matrixWorld, km.bindMatrixInverse)));
+      Kinv.copy(Ks).invert();
+      const sc = new THREE.Vector3().setFromMatrixColumn(Ks, 0).length() || 1;     // metres per unit of the piece's space
+      // the piece's lower part: bind-space points, and world points now
+      const all = [];
+      for (let i = 0; i < kpos.count; i++) if (Math.round(P.getX(i)) & D.bit) all.push(i);
+      if (all.length < 8) continue;
+      const bp = all.map((i) => new THREE.Vector3().fromBufferAttribute(kpos, i).applyMatrix4(km.bindMatrix));
+      const wp = bp.map((v) => v.clone().applyMatrix4(Ks));
+      let y0 = Infinity, y1 = -Infinity;
+      for (const q of wp) { if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
+      const pick = [];
+      wp.forEach((q, k) => { if (q.y <= y0 + (y1 - y0) * D.low + 1e-6) pick.push(k); });
+      const nk = pick.length, kV = new Float32Array(nk * 3);
+      pick.forEach((k, j) => { kV[j * 3] = bp[k].x; kV[j * 3 + 1] = bp[k].y; kV[j * 3 + 2] = bp[k].z; });
+      // the field, in the piece's space: cells of FIELD m out to RANGE + a cell past the piece
+      const cell = KIT_CLEAR.FIELD / sc, mar = (KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD) / sc;
+      const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+      for (const k of pick) { lo.min(bp[k]); hi.max(bp[k]); }
+      lo.subScalar(mar); hi.addScalar(mar);
+      const nx = Math.ceil((hi.x - lo.x) / cell) + 1, ny = Math.ceil((hi.y - lo.y) / cell) + 1, nz = Math.ceil((hi.z - lo.z) / cell) + 1;
+      const fD = new Float32Array(nx * ny * nz).fill(Infinity), fI = new Int32Array(nx * ny * nz).fill(-1);
+      const reach = Math.ceil(mar / cell);
+      for (let j = 0; j < nk; j++) {
+        const x = kV[j * 3], y = kV[j * 3 + 1], z = kV[j * 3 + 2];
+        const cx = Math.round((x - lo.x) / cell), cy = Math.round((y - lo.y) / cell), cz = Math.round((z - lo.z) / cell);
+        for (let a = Math.max(0, cx - reach); a <= Math.min(nx - 1, cx + reach); a++) {
+          for (let b = Math.max(0, cy - reach); b <= Math.min(ny - 1, cy + reach); b++) {
+            for (let c = Math.max(0, cz - reach); c <= Math.min(nz - 1, cz + reach); c++) {
+              const dx = lo.x + a * cell - x, dy = lo.y + b * cell - y, dz = lo.z + c * cell - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * sc;
+              const id = a + nx * (b + ny * c);
+              if (d < fD[id]) { fD[id] = d; fI[id] = j; }
+            }
+          }
+        }
+      }
+      // the kit points binned by cell (floor), so a lookup of a cell and its 26 neighbours finds every kit point within
+      // one cell (FIELD m) of a cloth point: the exact gap, not the nearest point of a neighbour's centre
+      const ncell = nx * ny * nz, bS = new Int32Array(ncell + 1), bK = new Int32Array(nk), bC = new Int32Array(nk);
+      for (let j = 0; j < nk; j++) {
+        const a = Math.floor((kV[j * 3] - lo.x) / cell), b = Math.floor((kV[j * 3 + 1] - lo.y) / cell), c = Math.floor((kV[j * 3 + 2] - lo.z) / cell);
+        bC[j] = a + nx * (b + ny * c); bS[bC[j] + 1]++;
+      }
+      for (let i = 0; i < ncell; i++) bS[i + 1] += bS[i];
+      { const fill = bS.slice(0, ncell); for (let j = 0; j < nk; j++) bK[fill[bC[j]]++] = j; }
+      // the cloth near it: in ZONE of its lower part now, less what rides its own joint
+      const rides = RIDES[D.name] || {};
+      const near = cv.filter((c) => {
+        let d2 = Infinity;
+        for (const k of pick) { const d = wp[k].distanceToSquared(c.p); if (d < d2) d2 = d; }
+        if (FREE_RE.test(c.mainName)) return true;
+        const d = Math.sqrt(d2), r = rides[c.mainName];
+        if (r !== undefined && c.mainW >= 0.95) return d < r;
+        return d < KIT_CLEAR.ZONE;
+      });
+      // groups by mesh, main joint and GROUP cell; joints' lists
+      const groups = new Map();
+      for (const c of near) {
+        const key = `${c.m.uuid}:${c.main}:${Math.floor(c.p.x / KIT_CLEAR.GROUP)},${Math.floor(c.p.y / KIT_CLEAR.GROUP)},${Math.floor(c.p.z / KIT_CLEAR.GROUP)}`;
+        let g = groups.get(key); if (!g) groups.set(key, (g = [])); g.push(c);
+      }
+      const bySlot = new Map();
+      for (const list of groups.values()) {
+        const slot = this._slot(list[0].m, list[0].main);
+        let L = bySlot.get(slot); if (!L) bySlot.set(slot, (L = [])); L.push(list);
+      }
+      const nm = near.length, ng = groups.size, nj = bySlot.size;
+      const mV = new Float32Array(nm * 3), mN = new Float32Array(nm * 3), mM = new Int32Array(nm), mB = new Int32Array(nm * 4), mW = new Float32Array(nm * 4);
+      const gS = new Int32Array(ng + 1), gC = new Float32Array(ng * 3), gR = new Float32Array(ng);
+      const jSlot = new Int32Array(nj), jS = new Int32Array(nj + 1), jC = new Float32Array(nj * 3), jR = new Float32Array(nj);
+      const ctr = new THREE.Vector3(), K = new THREE.Matrix4(), M0 = new THREE.Matrix4();
+      let mi = 0, gi = 0, ji = 0;
+      for (const [slot, lists] of bySlot) {
+        const S = this.slots[slot];
+        M0.multiplyMatrices(S.mesh.matrixWorld, S.mesh.bindMatrixInverse);
+        K.multiplyMatrices(S.bone.matrixWorld, S.inv).premultiply(M0);
+        const Kinv2 = K.clone().invert();
+        jSlot[ji] = slot; jS[ji] = gi;
+        // the joint's sphere, in its bind space (world now taken back), and its radius in metres
+        const pts = lists.flat();
+        ctr.set(0, 0, 0); for (const c of pts) ctr.add(c.p); ctr.multiplyScalar(1 / pts.length);
+        let jr = 0; for (const c of pts) jr = Math.max(jr, c.p.distanceTo(ctr));
+        const jc = ctr.clone().applyMatrix4(Kinv2);
+        jC[ji * 3] = jc.x; jC[ji * 3 + 1] = jc.y; jC[ji * 3 + 2] = jc.z; jR[ji] = jr;
+        for (const list of lists) {
+          gS[gi] = mi;
+          ctr.set(0, 0, 0); for (const c of list) ctr.add(c.p); ctr.multiplyScalar(1 / list.length);
+          let r = 0; for (const c of list) r = Math.max(r, c.p.distanceTo(ctr));
+          const cb = ctr.clone().applyMatrix4(Kinv2);
+          gC[gi * 3] = cb.x; gC[gi * 3 + 1] = cb.y; gC[gi * 3 + 2] = cb.z; gR[gi] = r;
+          for (const c of list) {
+            mV[mi * 3] = c.vb.x; mV[mi * 3 + 1] = c.vb.y; mV[mi * 3 + 2] = c.vb.z;
+            mN[mi * 3] = c.nb.x; mN[mi * 3 + 1] = c.nb.y; mN[mi * 3 + 2] = c.nb.z; mM[mi] = slot;
+            for (let q = 0; q < 4; q++) { mW[mi * 4 + q] = c.sw[q]; mB[mi * 4 + q] = c.sw[q] > 0 ? this._slot(c.m, c.si[q]) : -1; }
+            mi++;
+          }
+          gi++;
+        }
+        ji++;
+      }
+      gS[ng] = mi; jS[nj] = gi;
+      this.pieces.push({
+        ...D, target: D.name === 'bow' ? KIT_CLEAR.BOW : KIT_CLEAR.TARGET, hys: D.name === 'bow' ? KIT_CLEAR.BOW_HYS : KIT_CLEAR.HYS, shiftW: D.name === 'bow' ? KIT_CLEAR.BOW_SHIFT : KIT_CLEAR.SHIFT, sockSlot, sc, kV, nk, lo: lo.clone(), cell, nx, ny, nz, fD, fI, bS, bK,
+        mV, mN, mM, mB, mW, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj,
+        // the push: the bow's and the lance's turn (rad, in spine_02's frame), the quiver's slide (its parent's units)
+        st: new THREE.Vector3(), tr: new THREE.Vector3(), gap: 1,
+      });
+    }
+    // the bow's upper strap (its turn's pivot), in spine_02's frame: 85 % of the way up the stave
+    const bow = this.pieces.find((x) => x.name === 'bow');
+    if (bow) {
+      let lo = null, hi = null;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < kpos.count; i++) {
+        if (!(Math.round(P.getX(i)) & 2)) continue;
+        v.fromBufferAttribute(kpos, i); km.applyBoneTransform(i, v); km.localToWorld(v);
+        if (!lo || v.y < lo.y) lo = v.clone();
+        if (!hi || v.y > hi.y) hi = v.clone();
+      }
+      bow.pivotL = kit.bowSocket.parent.worldToLocal(lo.lerp(hi, 0.85));
+    }
+    this.ok = this.pieces.length > 0;
+  }
+
+  /** The field at a point (x, y, z) of piece X's space: its distance (m), and the nearest kit point into `this._fi`. */
+  _field(X, x, y, z) {
+    const a = Math.round((x - X.lo.x) / X.cell), b = Math.round((y - X.lo.y) / X.cell), c = Math.round((z - X.lo.z) / X.cell);
+    if (a < 0 || b < 0 || c < 0 || a >= X.nx || b >= X.ny || c >= X.nz) { this._fi = -1; return Infinity; }
+    const id = a + X.nx * (b + X.ny * c);
+    this._fi = X.fI[id];
+    return X.fD[id];
+  }
+
+  /**
+   * The nearest cloth point to piece X this stamp, within `range` (m): the kit point and the cloth point (world) into
+   * `_r` and `_o`. Returns the gap, or -1 if nothing is that near.
+   */
+  _nearest(X, range) {
+    const Ks = this._K(X.sockSlot);
+    _KiS.fromArray(Ks); _Ki.copy(_KiS).invert();
+    const I = _Ki.elements, sc = X.sc, half = X.cell * sc * 0.87;
+    let best = range, found = false, bk = -1;
+    _nc = 0;
+    const jC = X.jC, jR = X.jR, gC = X.gC, gR = X.gR, mV = X.mV, mB = X.mB, mW = X.mW, kV = X.kV, fD = X.fD, bS = X.bS, bK = X.bK;
+    for (let j = 0; j < X.nj; j++) {
+      const K = this._K(X.jSlot[j]);
+      // the joint's sphere into the piece's space: far from the piece's box, the joint's groups are all skipped
+      let x = jC[j * 3], y = jC[j * 3 + 1], z = jC[j * 3 + 2];
+      let wx = K[0] * x + K[4] * y + K[8] * z + K[12], wy = K[1] * x + K[5] * y + K[9] * z + K[13], wz = K[2] * x + K[6] * y + K[10] * z + K[14];
+      let ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12], uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13], uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
+      const tw = X.target + KIT_CLEAR.WATCH, lim = best > tw ? best : tw;
+      const jm = (jR[j] + KIT_CLEAR.SLACK + lim) / sc;
+      const lx = X.lo.x - jm, ly = X.lo.y - jm, lz = X.lo.z - jm, hx = X.lo.x + (X.nx - 1) * X.cell + jm, hy = X.lo.y + (X.ny - 1) * X.cell + jm, hz = X.lo.z + (X.nz - 1) * X.cell + jm;
+      if (ux < lx || uy < ly || uz < lz || ux > hx || uy > hy || uz > hz) continue;
+      for (let g = X.jS[j]; g < X.jS[j + 1]; g++) {
+        x = gC[g * 3]; y = gC[g * 3 + 1]; z = gC[g * 3 + 2];
+        wx = K[0] * x + K[4] * y + K[8] * z + K[12]; wy = K[1] * x + K[5] * y + K[9] * z + K[13]; wz = K[2] * x + K[6] * y + K[10] * z + K[14];
+        ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12]; uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13]; uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
+        const d0 = this._field(X, ux, uy, uz);
+        if (d0 > gR[g] + KIT_CLEAR.SLACK + lim + half) continue;
+        for (let m = X.gS[g]; m < X.gS[g + 1]; m++) {
+          const vx = mV[m * 3], vy = mV[m * 3 + 1], vz = mV[m * 3 + 2];
+          let px = 0, py = 0, pz = 0;
+          for (let q = 0; q < 4; q++) {
+            const s = mB[m * 4 + q];
+            if (s < 0) continue;
+            const w = mW[m * 4 + q], E = this._K(s);
+            px += w * (E[0] * vx + E[4] * vy + E[8] * vz + E[12]);
+            py += w * (E[1] * vx + E[5] * vy + E[9] * vz + E[13]);
+            pz += w * (E[2] * vx + E[6] * vy + E[10] * vz + E[14]);
+          }
+          ux = I[0] * px + I[4] * py + I[8] * pz + I[12]; uy = I[1] * px + I[5] * py + I[9] * pz + I[13]; uz = I[2] * px + I[6] * py + I[10] * pz + I[14];
+          const a0 = Math.round((ux - X.lo.x) / X.cell), b0 = Math.round((uy - X.lo.y) / X.cell), c0 = Math.round((uz - X.lo.z) / X.cell);
+          if (a0 < 0 || b0 < 0 || c0 < 0 || a0 >= X.nx || b0 >= X.ny || c0 >= X.nz) continue;
+          if (fD[a0 + X.nx * (b0 + X.ny * c0)] > (best > tw ? best : tw) + half) continue;
+          // exact: every kit point binned in this cell and its 26 neighbours' (all those within one cell of the cloth)
+          const a1 = Math.floor((ux - X.lo.x) / X.cell), b1 = Math.floor((uy - X.lo.y) / X.cell), c1 = Math.floor((uz - X.lo.z) / X.cell);
+          let dm = Infinity, km = -1;
+          for (let e = 0; e < 27; e++) {
+            const a = a1 + _NB[e], b = b1 + _NBy[e], c = c1 + _NBz[e];
+            if (a < 0 || b < 0 || c < 0 || a >= X.nx || b >= X.ny || c >= X.nz) continue;
+            const id = a + X.nx * (b + X.ny * c);
+            for (let t = bS[id], t1 = bS[id + 1]; t < t1; t++) {
+              const k = bK[t];
+              const dx = kV[k * 3] - ux, dy = kV[k * 3 + 1] - uy, dz = kV[k * 3 + 2] - uz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * sc;
+              if (d < dm) { dm = d; km = k; }
+            }
+          }
+          if (km < 0) continue;
+          if (dm < best) { best = dm; found = true; bk = km; this._bm = m; _o.set(px, py, pz); }
+          // (cloth a little past TARGET goes in too: the push may not bring the piece nearer it than TARGET)
+          if (dm < X.target + KIT_CLEAR.WATCH) this._add(X, Ks, dm, km, m, px, py, pz);
+        }
+      }
+    }
+    X.gap = best;
+    if (!found) return -1;
+    const ax = kV[bk * 3], ay = kV[bk * 3 + 1], az = kV[bk * 3 + 2];
+    _r.set(Ks[0] * ax + Ks[4] * ay + Ks[8] * az + Ks[12], Ks[1] * ax + Ks[5] * ay + Ks[9] * az + Ks[13], Ks[2] * ax + Ks[6] * ay + Ks[10] * az + Ks[14]);
+    return best;
+  }
+
+  /**
+   * Keep a contact (a cloth point under TARGET of the kit): the NC nearest, and only one in each 2 cm of cloth (the next
+   * points of the same patch of cloth say nothing new).
+   */
+  _add(X, Ks, d, k, m, px, py, pz) {
+    let at = -1;
+    for (let i = 0; i < _nc; i++) {
+      const o = i * 8, dx = _C[o + 4] - px, dy = _C[o + 5] - py, dz = _C[o + 6] - pz;
+      if (dx * dx + dy * dy + dz * dz < 0.0004) { if (d >= _C[o]) return; at = i; break; }
+    }
+    if (at < 0) {
+      if (_nc < NC) at = _nc++;
+      else { let w = 0; for (let i = 1; i < NC; i++) if (_C[i * 8] > _C[w * 8]) w = i; if (d >= _C[w * 8]) return; at = w; }
+    }
+    const o = at * 8, kV = X.kV, ax = kV[k * 3], ay = kV[k * 3 + 1], az = kV[k * 3 + 2];
+    _C[o] = d;
+    _C[o + 1] = Ks[0] * ax + Ks[4] * ay + Ks[8] * az + Ks[12];
+    _C[o + 2] = Ks[1] * ax + Ks[5] * ay + Ks[9] * az + Ks[13];
+    _C[o + 3] = Ks[2] * ax + Ks[6] * ay + Ks[10] * az + Ks[14];
+    _C[o + 4] = px; _C[o + 5] = py; _C[o + 6] = pz; _C[o + 7] = m;
+  }
+
+  /**
+   * Per frame, after the clothes moved (HeroRig.update). `an` the animator, `dt` seconds.
+   */
+  update(an, dt) {
+    const kit = this.kit;
+    if (!kit.attached || !kit.meshes[0]) return;
+    const row = kit.player.hero?.outfit?.row ?? null;
+    if (!this.ok || row !== this.row) { this.build(); if (!this.ok) return; }
+    if (!(dt > 0)) dt = 0;
+    this.stamp = (this.stamp + 1) & 0x3fffffff;
+    // her spine's line (world): a contact with no direction of its own pushes away from it
+    const b = an?.b;
+    if (b?.pelvis && b?.neck1) { fresh(b.neck1.bone, this.stamp); fresh(b.pelvis.bone, this.stamp); _sp0.setFromMatrixPosition(b.pelvis.bone.matrixWorld); _sp1.setFromMatrixPosition(b.neck1.bone.matrixWorld); }
+    for (let i = 0; i < this.pieces.length; i++) {
+      const X = this.pieces[i];
+      // a hand on it (a draw or a stow), or out of the kit in her hand: its push holds still. (Not back to nothing: the
+      // bow's draw and stow paths read the stowed bow's joint all the way, and a reset at the grip jumped the bow 1.5 cm)
+      // The bow also holds still while any weapon is out or on its way (the lance, the gaff): a swap ends at the bow, and
+      // its draw reads the stowed bow from the swap's start (the handling bench: it may not move 0.1 mm before the grip)
+      const gf = an?._gf, armed = (kit.hidden & 3) !== 0 || !!an?.melee?._lc?.on || (!!gf && (gf.mode !== 0 || gf.owner === 'handR'));
+      const busy = (kit.hidden & X.bit) !== 0 || (X.bit === 2 ? armed || (an?._bp?.mode ?? 0) !== 0 : X.bit === 1 ? !!an?.melee?._lc?.on : false);
+      this._apply(X);
+      if (busy) { this._report(X, 1); continue; }
+      let g = this._nearest(X, KIT_CLEAR.RANGE);
+      if (g >= 0 && g < X.target) {
+        // up to three pushes (each move can bring other cloth near); a push that leaves a smaller gap than before it
+        // (it swung the piece into cloth it could not see) is taken back, and the pushing stops
+        for (let it = 0; it < 3; it++) {
+          _st0.copy(X.st); _tr0.copy(X.tr);
+          this._push(X);
+          let g2 = this._nearest(X, KIT_CLEAR.RANGE);
+          if (g2 < 0) g2 = KIT_CLEAR.RANGE;
+          if (g2 < g) {
+            // (once: half the step; then back to where it was)
+            X.st.copy(_st0); X.tr.copy(_tr0); this._apply(X);
+            this._push(X, 0.5);
+            g2 = this._nearest(X, KIT_CLEAR.RANGE);
+            if (g2 < 0) g2 = KIT_CLEAR.RANGE;
+            if (g2 < g) { X.st.copy(_st0); X.tr.copy(_tr0); this._apply(X); }
+            else g = g2;
+            break;
+          }
+          g = g2;
+          if (g >= X.target) break;
+        }
+        if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
+      } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
+      this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
+    }
+  }
+
+  _report(X, g) {
+    const I = this.info;
+    if (X.bit === 2) { I.bow = X.st.length(); I.bowGap = g; } else if (X.bit === 1) { I.lance = X.st.length(); I.lanceGap = g; } else { I.quiver = X.st.length(); I.quiverGap = g; }
+  }
+
+  /**
+   * The push at contact i: the cloth's own normal there (its main joint's turn), turned to point away from her spine's
+   * line (the kit is on the outside of her clothes), into `_n`; its kit point into `_r`. Returns how far the push must
+   * move the kit point along it (m): to TARGET off the cloth point, or off the cloth's plane if that asks more (a kit
+   * point through the cloth comes out on the outer side), at most TARGET + 3 cm.
+   */
+  _dirOf(X, i) {
+    const o = i * 8, m = _C[o + 7], E = this._K(X.mM[m]);
+    _r.set(_C[o + 1], _C[o + 2], _C[o + 3]);
+    _o.set(_C[o + 4], _C[o + 5], _C[o + 6]);
+    const nx = X.mN[m * 3], ny = X.mN[m * 3 + 1], nz = X.mN[m * 3 + 2];
+    _n.set(E[0] * nx + E[4] * ny + E[8] * nz, E[1] * nx + E[5] * ny + E[9] * nz, E[2] * nx + E[6] * ny + E[10] * nz);
+    _w.subVectors(_sp1, _sp0);
+    let t = _v.subVectors(_o, _sp0).dot(_w) / Math.max(1e-6, _w.lengthSq());
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    _v.copy(_sp0).addScaledVector(_w, t);
+    _w.subVectors(_o, _v).normalize();
+    if (_n.lengthSq() < 1e-12) _n.copy(_w); else { _n.normalize(); if (_n.dot(_w) < 0) _n.negate(); }
+    let s = X.target - _C[o];
+    _v.subVectors(_r, _o);
+    const dp = _v.dot(_n), g = _C[o];
+    // a cloth point already past TARGET: only kept from coming nearer, straight along the gap (s <= 0)
+    if (s <= 0) { _n.copy(_v).multiplyScalar(1 / g); return s; }
+    // the quiver under a panel that swung over it (on the cloth's inner side, still clear of it): it goes in under the
+    // panel, straight away from the cloth point, not out through it. (Not the bow or the lance: their long staves come
+    // through the skirts' hems, and in under is deeper in)
+    if (X.under && dp < 0 && g > KIT_CLEAR.NEAR) { _n.copy(_v).multiplyScalar(1 / g); return s; }
+    if (X.target - dp > s) s = Math.min(X.target - dp, X.target + 0.03);
+    return s;
+  }
+
+  /**
+   * Move piece X off every contact it has this pass at once. Each contact asks the kit point to move `s` along its
+   * push; the move is a turn about the pivot plus a straight shift (the bow and the lance) or a slide (the quiver), and
+   * the smallest move that gives every contact its `s` is found by turns (each contact in turn takes what it still
+   * lacks, a few rounds). A shift costs as much as a turn with a lever of SHIFT, so far from the pivot it turns.
+   */
+  _push(X, step = 1) {
+    if (!_nc) return;
+    const par = X.bit === 1 ? this.kit.socket?.parent : X.sock.parent;
+    if (!par || (X.bit === 1 && !this.kit.carry)) return;
+    for (let i = 0; i < _nc; i++) {
+      const s = this._dirOf(X, i);
+      const a = _A6, k = i * 6;
+      if (!this._pivotW(X, _v)) return;
+      _v.subVectors(_r, _v).cross(_n);          // r x n: the turn's row
+      a[k] = _v.x; a[k + 1] = _v.y; a[k + 2] = _v.z;
+      a[k + 3] = _n.x * X.shiftW; a[k + 4] = _n.y * X.shiftW; a[k + 5] = _n.z * X.shiftW;
+      _S6[i] = s;
+    }
+    const x = _X6;
+    x[0] = x[1] = x[2] = x[3] = x[4] = x[5] = 0;
+    for (let it = 0; it < 6; it++) {
+      for (let i = 0; i < _nc; i++) {
+        const k = i * 6, a = _A6;
+        const ax = a[k] * x[0] + a[k + 1] * x[1] + a[k + 2] * x[2] + a[k + 3] * x[3] + a[k + 4] * x[4] + a[k + 5] * x[5];
+        const lack = _S6[i] - ax;
+        if (lack <= 0) continue;
+        const n2 = a[k] * a[k] + a[k + 1] * a[k + 1] + a[k + 2] * a[k + 2] + a[k + 3] * a[k + 3] + a[k + 4] * a[k + 4] + a[k + 5] * a[k + 5];
+        if (n2 < 1e-12) continue;
+        const f = lack / n2;
+        for (let c = 0; c < 6; c++) x[c] += f * a[k + c];
+      }
+    }
+    // into the frame the push is kept in (the turn of the piece's parent: spine_02, or the pelvis for the quiver)
+    par.getWorldQuaternion(_q).invert();
+    _v.set(x[0] * step, x[1] * step, x[2] * step).applyQuaternion(_q);
+    X.st.add(_v);
+    const l = X.st.length();
+    if (l > KIT_CLEAR.MAX_TURN) X.st.multiplyScalar(KIT_CLEAR.MAX_TURN / l);
+    _w.set(x[3], x[4], x[5]).multiplyScalar(X.shiftW * step).applyQuaternion(_q);
+    X.tr.add(_w);
+    const lt = X.tr.length();
+    if (lt > KIT_CLEAR.MAX_SHIFT) X.tr.multiplyScalar(KIT_CLEAR.MAX_SHIFT / lt);
+    this._apply(X);
+  }
+
+  /** Let piece X's push go back, as far as the gap `g` allows. */
+  _relax(X, dt, g) {
+    const l = X.st.length(), lt = X.tr.length();
+    if (l < 1e-7 && lt < 1e-6) { if (l > 0 || lt > 0) { X.st.set(0, 0, 0); X.tr.set(0, 0, 0); this._apply(X); } return; }
+    let f = KIT_CLEAR.RELAX * dt;
+    if (f > 1) f = 1;
+    // (never back into the cloth: the room over TARGET + HYS, at the piece's longest lever, bounds the step)
+    const room = g - X.target - X.hys;
+    if (room <= 0) return;
+    const reach = l * 1.2 + lt;
+    if (f * reach > room) f = room / reach;
+    X.st.multiplyScalar(1 - f);
+    X.tr.multiplyScalar(1 - f);
+    this._apply(X);
+  }
+
+  /** Piece X's pivot, world, into `out` (the bow's upper strap; the lance's strap point; the quiver's belt band). */
+  _pivotW(X, out) {
+    if (X.bit === 2) { fresh(X.sock.parent, this.stamp); return out.copy(X.pivotL).applyMatrix4(X.sock.parent.matrixWorld); }
+    if (X.bit === 4) { const h = this.kit._quiverHang; if (!h) return null; fresh(X.sock.parent, this.stamp); return out.copy(h).applyQuaternion(X.sock.quaternion).add(X.sock.position).applyMatrix4(X.sock.parent.matrixWorld); }   // (the band where it sits now: seat and shoves included)
+    const c = this.kit.carry;
+    if (!c) return null;
+    const s = c.strapS > 0 ? c.strapS : 0.6;
+    return out.copy(c.tip).sub(c.butt).multiplyScalar(s).add(c.butt).applyMatrix4(this.kit.player.model.matrixWorld);
+  }
+
+  /** Pose piece X with its push as it stands (the bow's joint; the lance's carry; the quiver's hanger). */
+  _apply(X) {
+    const kit = this.kit, st = X.st;
+    if (X.bit === 2) {
+      const sock = X.sock, P = X.pivotL;
+      quatOfVec(sock.quaternion, st.x, st.y, st.z);
+      if (P) sock.position.copy(P).sub(_w.copy(P).applyQuaternion(sock.quaternion)); else sock.position.set(0, 0, 0);
+      // (the shift: metres in spine_02's turn, into its units)
+      if (X.tr.lengthSq() > 0) { const ps = sock.parent.getWorldScale(_w).x || 1; sock.position.addScaledVector(X.tr, 1 / ps); }
+      sock.updateMatrix();
+    } else if (X.bit === 1) {
+      const c = kit.carry;
+      if (!c || (kit.hidden & 1)) return;
+      // the turn is kept in spine_02's frame; the carry's butt and tip are in her frame (the model's). The carry places
+      // them afresh each time the kit solves it (kit._carryFresh): then the whole turn goes on; else only what changed
+      const prev = X.applied || (X.applied = new THREE.Vector3()), prevT = X.appliedT || (X.appliedT = new THREE.Vector3());
+      _v.copy(st); _n.copy(X.tr);
+      if (!kit._carryFresh) { _v.sub(prev); _n.sub(prevT); }
+      kit._carryFresh = false;
+      prev.copy(st); prevT.copy(X.tr);
+      if (_v.lengthSq() < 1e-14 && _n.lengthSq() < 1e-12) return;
+      const model = kit.player.model, par = kit.socket.parent;
+      par.getWorldQuaternion(_q);
+      model.getWorldQuaternion(_q2).invert();
+      _q.premultiply(_q2);                         // spine_02 in her frame
+      _v.applyQuaternion(_q);
+      const ms = model.getWorldScale(_w).x || 1;
+      _n.applyQuaternion(_q).multiplyScalar(1 / ms);   // the shift, in her frame's units
+      quatOfVec(_q2, _v.x, _v.y, _v.z);
+      const s = c.strapS > 0 ? c.strapS : 0.6;
+      _o.copy(c.tip).sub(c.butt).multiplyScalar(s).add(c.butt);   // the strap point, her frame
+      c.butt.sub(_o).applyQuaternion(_q2).add(_o).add(_n);
+      c.tip.sub(_o).applyQuaternion(_q2).add(_o).add(_n);
+      c._pose();
+    } else {
+      // the quiver: its hanger's turn about the band and its slide (stowkit.js _solveQuiver adds both); posed again now
+      if (!kit._qCloth || !kit._qTurn) return;
+      const ps = X.sock.parent.getWorldScale(_w).x || 1;
+      kit._qTurn.copy(st);
+      kit._qCloth.copy(X.tr).multiplyScalar(1 / ps);
+      kit._solveQuiver(0);
+    }
+    // (its world matrix and its slot's K are stale now: made again at the next read)
+    X.sock._r5k = 0;
+    const S = this.slots[X.sockSlot];
+    if (S) S.at = 0;
+  }
+}

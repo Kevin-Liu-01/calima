@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { bindPart, releasePart, boneIndex } from './parts.js';
 import { LanceCarry } from './carry.js';
+import { KitClear } from './kitClear.js';
 
 /** Piece bits of the kit's `_piece` attribute (armory M1a round 2: 32 the ring charm and its neck cord, its own checklist slot). */
 export const PIECE = { lance: 1, bow: 2, quiver: 4, bracer: 8, alidade: 16, charm: 32 };
@@ -28,6 +29,12 @@ const LANCE_SOCKET_PARENT = 'spine_02';
  * band, so this bone turns it back toward the bind attitude about that band.
  */
 export const QUIVER_SOCKET = 'stow_quiver';
+/**
+ * M4 w0c fix round: the bow's own joint, a child of spine_02 at the identity. The kit file skins the bow to spine_02; at
+ * attach its vertices are moved onto this joint, so the bow can turn out about its upper strap when her clothes swing
+ * into its lower end (kitClear.js). The bow grab reads the stowed bow off this joint (carryStow.js `_bowKitInit`).
+ */
+export const BOW_SOCKET = 'stow_bow';
 const QUIVER_SOCKET_PARENT = 'pelvis';
 const QUIVER_HOLD = 1.0;              // how much of the pelvis's turn the strap takes out at full speed
 const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qId = new THREE.Quaternion();
@@ -40,10 +47,13 @@ const QUIVER_SWING_RATE = 7;           // per second, toward that hold
 const _W1 = new Float64Array(1);
 /** Fix round 1: the gap the quiver keeps from her right arm and leg (m, axis to axis), and its largest shove (m). */
 const QUIVER_CLEAR = 0.115, QUIVER_SHOVE_MAX = 0.07;
+// (M4 w0c fix round 2) the quiver's seat off the recipe's hang, in her frame (m: x to her left, y up, z ahead)
+const QUIVER_SEAT = [0.04, 0, -0.08];
 /** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
 const _mQ = new THREE.Matrix4();
 const _pA = new THREE.Vector3(), _pB = new THREE.Vector3(), _pC = new THREE.Vector3(), _pT = new THREE.Vector3(), _pF = new THREE.Vector3(), _vB = new THREE.Vector3();
+const _vSeat = new THREE.Vector3(), _pH = new THREE.Vector3();
 /** _QS: [gap, push x, push y, lever, tube point x, y, z, push z] of the worst approach this frame. */
 const _QS = new Float64Array(8);
 /**
@@ -200,6 +210,54 @@ export class HeroStowKit {
     this.socket = null;
     this.carry = null;
     this._lKick = new THREE.Vector3();
+    this.bowSocket = null;
+    this._qCloth = new THREE.Vector3(); this._qSeat = new THREE.Vector3(QUIVER_SEAT[0], QUIVER_SEAT[1], QUIVER_SEAT[2]);      // the quiver's slide off her clothes (kitClear.js), its hanger's parent frame
+    this._qTurn = new THREE.Vector3();       // ...and its turn about the band (a rotation vector, the pelvis's frame)
+    this._carryFresh = false;                // the carry placed the lance afresh this frame (kitClear.js)
+    this.clear = null;
+  }
+
+  /** The bow's joint (BOW_SOCKET): created once under spine_02 at the identity, kept across detach / attach. */
+  _ensureBowSocket() {
+    if (this.bowSocket) return this.bowSocket;
+    const bones = boneIndex(this.player.model);
+    let sock = bones.get(BOW_SOCKET) || null;
+    if (!sock) {
+      const par = bones.get('spine_02');
+      if (!par) return null;
+      sock = new THREE.Bone();
+      sock.name = BOW_SOCKET;
+      par.add(sock);
+    }
+    this.bowSocket = sock;
+    return sock;
+  }
+
+  /**
+   * Put the bound kit mesh's bow on the bow's joint: its skeleton gets the joint at the end (its bind inverse is
+   * spine_02's: the joint sits at the identity under it), and the geometry's bow vertices (piece 2) that ride spine_02 are
+   * moved onto it, once per geometry (every later binding of it appends the joint at the same place).
+   */
+  _bindBowSocket(m) {
+    const sock = this.bowSocket, sk = m.skeleton, g = m.geometry;
+    if (!sock || !sk || sk.bones.includes(sock)) return;
+    const sp = sk.bones.findIndex((b) => b.name === 'spine_02');
+    if (sp < 0) return;
+    const n0 = sk.bones.length;
+    if (g.userData.r5BowBone !== undefined && g.userData.r5BowBone !== n0) return;
+    m.bind(new THREE.Skeleton([...sk.bones, sock], [...sk.boneInverses, sk.boneInverses[sp].clone()]), m.bindMatrix);
+    sk.dispose();
+    if (g.userData.r5BowBone === undefined) {
+      const P = g.getAttribute('_piece'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+      if (P && si && sw) {
+        for (let i = 0; i < si.count; i++) {
+          if ((Math.round(P.getX(i)) & PIECE.bow) === 0) continue;
+          for (let c = 0; c < 4; c++) if (si.getComponent(i, c) === sp && sw.getComponent(i, c) > 0) si.setComponent(i, c, n0);
+        }
+        si.needsUpdate = true;
+      }
+      g.userData.r5BowBone = n0;
+    }
   }
 
   /**
@@ -303,19 +361,32 @@ export class HeroStowKit {
     }
     // FIX ROUND 1 (judges: "the quiver into the right sleeve at a sprint, into the shin in the heavy"): her right arm
     // and leg shove the quiver sideways on its belt where they come within QUIVER_CLEAR of it (_pushQuiver)
+    // the seat (M4 w0c fix round 2: x to her left, z ahead, metres) and the coat's quiverOut, into the pelvis's frame;
+    // the arm's and leg's push reads the tube where it sits with them
+    {
+      const out = this.player.model.userData.quiverOut, seat = this._qSeat;
+      const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
+      _vSeat.set(seat.x - (out > 0 ? out : 0), seat.y, seat.z).applyQuaternion(_qD.copy(bind).invert()).multiplyScalar(1 / sc);
+    }
     if (an?.b?.loArmR && this._quiverTop) this._pushQuiver(an, sock, h, dt);
+    // (M4 w0c fix round: her clothes turn the tube about its band, kitClear.js; a rotation vector in the pelvis's frame)
+    const T = this._qTurn, ta = T.x * T.x + T.y * T.y + T.z * T.z;
+    if (ta > 1e-14) {
+      const a = Math.sqrt(ta), s = Math.sin(a / 2) / a;
+      _qS._x = T.x * s; _qS._y = T.y * s; _qS._z = T.z * s; _qS._w = Math.cos(a / 2);
+      sock.quaternion.premultiply(_qS);
+    }
     // about the band: p' = q p + t, with t = h - q h (plus the shove, pelvis frame)
     _vA.copy(h).applyQuaternion(sock.quaternion);
     sock.position.copy(h).sub(_vA);
     if (this._qOff) sock.position.add(this._qOff);
+    sock.position.add(this._qCloth);        // (M4 w0c fix round: off her clothes, kitClear.js)
     // (M4 wave 0, D2) over a long coat the quiver hangs this much further out to her right on its belt (metres; the
     // outfit sets model.userData.quiverOut: the coat's side lies where the Starter's legs-only hang left room)
-    const out = this.player.model.userData.quiverOut;
-    if (out > 0) {
-      const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
-      _vA.set(-1, 0, 0).applyQuaternion(_qD.copy(bind).invert()).multiplyScalar(out / sc);
-      sock.position.add(_vA);
-    }
+    // (M4 wave 0, D2) over a long coat the quiver hangs quiverOut further out to her right on its belt (the outfit sets
+    // model.userData.quiverOut: the coat's side lies where the Starter's legs-only hang left room); (M4 w0c fix round 2)
+    // the seat puts the tube in against her hip and behind her arm, not out in the air beside it
+    sock.position.add(_vSeat);
     sock.updateWorldMatrix(false, false);
   }
 
@@ -340,19 +411,20 @@ export class HeroStowKit {
     _pB.setFromMatrixPosition(b.loArmR.bone.matrixWorld).applyMatrix4(_mQ);
     _pC.setFromMatrixPosition(b.handR.bone.matrixWorld).applyMatrix4(_mQ);
     // the tube's top and foot now (the hold already in sock.quaternion), about the band, before this frame's shove
-    _pT.copy(this._quiverTop).sub(h).applyQuaternion(sock.quaternion).add(h);
-    _pF.copy(this._quiverFoot).sub(h).applyQuaternion(sock.quaternion).add(h);
+    _pT.copy(this._quiverTop).sub(h).applyQuaternion(sock.quaternion).add(h).add(_vSeat);
+    _pF.copy(this._quiverFoot).sub(h).applyQuaternion(sock.quaternion).add(h).add(_vSeat);
+    const hs = _pH.copy(h).add(_vSeat);
     const QS = _QS;
     QS[0] = 9; QS[3] = 0;
-    _segPush(_pA, _pB, h, _pT, QS);
-    _segPush(_pB, _pC, h, _pT, QS);
+    _segPush(_pA, _pB, hs, _pT, QS);
+    _segPush(_pB, _pC, hs, _pT, QS);
     if (b.calfR && b.footR && b.thighR) {
       b.footR.bone.updateWorldMatrix(true, false);
       _pA.setFromMatrixPosition(b.thighR.bone.matrixWorld).applyMatrix4(_mQ);
       _pB.setFromMatrixPosition(b.calfR.bone.matrixWorld).applyMatrix4(_mQ);
       _pC.setFromMatrixPosition(b.footR.bone.matrixWorld).applyMatrix4(_mQ);
-      _segPush(_pA, _pB, h, _pF, QS);
-      _segPush(_pB, _pC, h, _pF, QS);
+      _segPush(_pA, _pB, hs, _pF, QS);
+      _segPush(_pB, _pC, hs, _pF, QS);
     }
     const O = this._qOff, T = _vB;
     T.x = 0; T.y = 0; T.z = 0;
@@ -435,7 +507,9 @@ export class HeroStowKit {
     if (needsQuiverSocket) this._ensureQuiverSocket();
     const needsSocket = (() => { let n = false; this.entry.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton.bones.some((b) => b.name === LANCE_SOCKET)) n = true; }); return n; })();
     if (needsSocket) this._ensureSocket();
+    this._ensureBowSocket();
     this.meshes = bindPart(this.player.model, this.entry.root, 'stowkit', { castShadow: false });
+    if (this.bowSocket) { this.bowSocket.position.set(0, 0, 0); this.bowSocket.quaternion.identity(); for (const m of this.meshes) this._bindBowSocket(m); }
     if (this.meshes[0]) fitPieces(this.meshes[0], this.player.model);
     for (const m of this.meshes) {
       this.u = installPieceMask(m.material);
@@ -504,6 +578,7 @@ export class HeroStowKit {
     if (!this._cam) this._cam = this.player.ctx?.camera || null;
     this.carry.update(an, aimW, aimW > 0.05, dt, this._cam);
     if (an.b?.thighL && an.b?.calfL) this._kickLance(an, dt);
+    this._carryFresh = true;
     // fix round 5: hand the solved shaft to the spring solver (world), so no
     // dyn_ chain — the wrap tail, the knot tail — passes through the lance
     if (SC) {
@@ -530,6 +605,23 @@ export class HeroStowKit {
     this._lKick.set(0, 0, 0);
   }
 
+  /**
+   * M4 w0c fix round: per frame, AFTER her clothes moved this frame (HeroRig.update, after the outfit's swing): the bow,
+   * the lance and the quiver move out of her clothes' way (kitClear.js). Then the lance's capsule for the cloth is the
+   * moved one.
+   */
+  clearCloth(an, dt) {
+    if (!this.attached || !an?.b) return;
+    if (!this.clear) this.clear = new KitClear(this);
+    this.clear.update(an, dt);
+    const SC = an._stowCap;
+    if (SC?.on && this.carry) {
+      const m = this.player.model.matrixWorld;
+      SC.a.copy(this.carry.butt).applyMatrix4(m);
+      SC.b.copy(this.carry.tip).applyMatrix4(m);
+    }
+  }
+
   /** The carry solve's last report (gate A-lance-stow), or null. */
   carryInfo() {
     if (!this.carry) return null;
@@ -543,6 +635,8 @@ export class HeroStowKit {
     const r = this.detach();
     if (this.socket) { this.socket.removeFromParent(); this.socket = null; }
     if (this.quiverSocket) { this.quiverSocket.removeFromParent(); this.quiverSocket = null; }
+    if (this.bowSocket) { this.bowSocket.removeFromParent(); this.bowSocket = null; }
+    this.clear = null;
     this._quiverHang = null; this._pelvisBindQ = null; this._quiverTop = null; this._quiverFoot = null;
     this.carry = null;
     return r;

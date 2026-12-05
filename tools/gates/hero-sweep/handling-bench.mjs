@@ -276,7 +276,8 @@ let KITF = null;
 /* ---- the kit's stowed bow: its top end and its line in spine_02's frame (once, at the first reset's pose) */
 let KIT = null;
 function kitInit() {
-  const kit = R.hero.kit, m = kit.meshes[0], sp = an.b.spine2.bone;
+  // (M4 w0c: the stowed bow rides its own joint, kit.bowSocket, which turns out of her clothes' way)
+  const kit = R.hero.kit, m = kit.meshes[0], sp = kit.bowSocket || an.b.spine2.bone;
   const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
   model.updateMatrixWorld(true);
   const pts = []; const v = new THREE.Vector3();
@@ -333,7 +334,8 @@ function record(t) {
     // (M4 wave 1, D3 FIX LIST 8: the held bow's lower limb, riser to lower tip, for the thigh probe `bowThighM`)
     r.bowLowLimb = [0, 0.25, 0.5, 0.75, 1].map((k) => at([0, -0.7421 * k, -0.1239 * k]));
   } else {
-    r.bowTip = chW(sp.localToWorld(_v.copy(KIT.top))); const lo = chW(sp.localToWorld(_v.copy(KIT.low)));
+    const bs = kit.bowSocket || sp;   // (M4 w0c: the stowed bow's own joint)
+    r.bowTip = chW(bs.localToWorld(_v.copy(KIT.top))); const lo = chW(bs.localToWorld(_v.copy(KIT.low)));
     r.bowAxis = [r.bowTip[0] - lo[0], r.bowTip[1] - lo[1], r.bowTip[2] - lo[2]]; r.bowLimb = null; r.bowGrip = null;
     /* M1a weapons fix round 1 (W2 at the bow's grip and release): the SAME points as the held bow's (SOCKETS.bow.tip and the
      * mesh's [0, +-0.6, 0]), placed on the stowed bow by the sequence's own kit frame (carryStow `_bowKitNow`, `_bowPt`).
@@ -347,9 +349,9 @@ function record(t) {
     if (B?.kit && B.kitQ && B.kitO && !KITF) KITF = { q: B.kitQ.clone(), o: B.kitO.clone(), s: B.kitS };
     if (KITF) {
       // (in spine_02's own units, as the kit is: carryStow `_bowKitInit` keeps kitO there and kitS in metres a mesh unit)
-      sp.updateWorldMatrix(true, false); _ws.setFromMatrixScale(sp.matrixWorld);
+      bs.updateWorldMatrix(true, false); _ws.setFromMatrixScale(bs.matrixWorld);
       const u = _ws.x / (model.getWorldScale(_v).x || 1);
-      const at = (x, y, z) => chW(sp.localToWorld(new THREE.Vector3(x, y, z).multiplyScalar(KITF.s / u).applyQuaternion(KITF.q).add(KITF.o)));
+      const at = (x, y, z) => chW(bs.localToWorld(new THREE.Vector3(x, y, z).multiplyScalar(KITF.s / u).applyQuaternion(KITF.q).add(KITF.o)));
       const T = SOCKETS.bow.tip;
       r.bowTip = at(T[0], T[1], T[2]);
       const hi = at(0, 0.6, 0), lo2 = at(0, -0.6, 0);

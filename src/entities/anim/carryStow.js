@@ -447,7 +447,8 @@ export class CarryStow {
     const B = this._bowPathState();
     if (B.kit !== null) return B.kit;
     B.kit = false;
-    const kit = this.ctx.player?.hero?.kit, m = kit?.meshes?.[0], sp = this.b?.spine2?.bone;
+    // (M4 w0c: the bow rides its own joint, `kit.bowSocket`, which turns out of her clothes' way: kitClear.js)
+    const kit = this.ctx.player?.hero?.kit, m = kit?.meshes?.[0], sp = kit?.bowSocket || this.b?.spine2?.bone;
     if (!m || !sp) return false;
     const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
     if (!P || !pos) return false;
@@ -496,7 +497,7 @@ export class CarryStow {
 
   /** The stowed bow's frame this step, char space: orientation into `q`, the held mesh's origin into `o`. */
   _bowKitNow(q, o) {
-    const B = this._bp, sp = this.b.spine2.bone;
+    const B = this._bp, sp = this.ctx.player?.hero?.kit?.bowSocket || this.b.spine2.bone;
     this._liveW(sp, _bpQ4);
     q.copy(_bpQ4).multiply(B.kitQ);
     this._charOf(sp, o);

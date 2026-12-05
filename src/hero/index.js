@@ -167,6 +167,8 @@ export class HeroRig {
     }
     // the sash tails' hang (outfit.js SashSwing)
     this.outfit?.update(dt);
+    // (M4 w0c fix round) the stowed kit moves out of her clothes' way, now that they have moved (kitClear.js)
+    this.kit.clearCloth(this.player.animator, dt);
   }
 
   /** The held lance: `{ group, model, ... }` as bow.js built it (dev / sheets), or null. */
