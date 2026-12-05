@@ -25,14 +25,15 @@ import { MISTFOLD_LOOK } from './mistfold-files.js';
  *   felt    a fine fuzz;
  *   bronze  weathered: verdigris (green, dull, rough) where rain runs and on the tops, bare bronze elsewhere;
  *   cable   bronze plus the wire rope's lay, three strands drawn from the normal's angle and the height;
- *   enamel  the white of the graduations, streaked a little.
+ *   enamel  the white of the graduations, streaked a little;
+ *   net     the fog net's fine mesh, cut out of its cloth near the lens (a solid, darker cloth far off).
  * Nothing is emissive.
  *
  * DRAWS: the hut is ONE mesh, the Harp TWO (its frame and its cables: MF10 asks the cables in <= 2 draws); one material
  * for all three. Each casts and takes shadows.
  */
 
-const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12 });
+const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13 });
 const H_OFFSET = 4, H_RANGE = 40;
 /** The Harp's GLB is built about the west footing at its ground (the recipe's HARP_ORIGIN). */
 const HARP_ORIGIN = Object.freeze({ x: HARP_FRAME.west.x, y: HARP_FRAME.west.y, z: HARP_FRAME.west.z });
@@ -109,6 +110,18 @@ if (calK == ${KIND.stone}.0) {
   calPat = smoothstep(0.45, 0.85, calN3(vCalW * vec3(1.6, 0.35, 1.6)) * 0.8 + clamp(calNw.y, 0.0, 1.0) * 0.45);
   if (calK == ${KIND.cable}.0) diffuseColor.rgb *= 0.74 + 0.26 * smoothstep(-0.5, 0.5, sin(atan(calNw.z, calNw.x) * 3.0 + vCalW.y * 12.566));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.30, 0.22) * (0.8 + 0.4 * calG2), calPat * 0.75);
+} else if (calK == ${KIND.net}.0) {
+  // the fog net: a fine knitted mesh (3.5 cm) cut out of the cloth. Lines from the world's x, y and z planes, each
+  // weighted off where the cloth lies along that plane; where a mesh cell is under 1.7 px it is not cut (it would
+  // shimmer), and the cloth is darkened by the share of it that would be holes
+  vec3 calQ = vCalW / 0.035;
+  vec3 calF = abs(fract(calQ) - 0.5);
+  vec3 calW3 = 1.0 - abs(calNw);
+  float calLine = max(max(smoothstep(0.36, 0.47, calF.x) * calW3.x, smoothstep(0.36, 0.47, calF.z) * calW3.z), smoothstep(0.38, 0.47, calF.y) * calW3.y);
+  float calPx = length(fwidth(vCalW)) / 0.035;
+  float calFar = smoothstep(0.45, 0.6, calPx);
+  if (calFar < 0.5 && calLine < 0.5) discard;
+  diffuseColor.rgb *= mix(1.0, 0.62, calFar);
 } else if (calK == ${KIND.enamel}.0) {
   diffuseColor.rgb *= (0.93 + 0.07 * calG2) * (1.0 - 0.16 * smoothstep(0.55, 0.85, calN3(vCalW * vec3(8.0, 0.6, 8.0))));
 }`)
@@ -230,8 +243,9 @@ export function hideGreyUnder(blockout, { huts = [], harp = false } = {}) {
     roof: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.8)),
     stone: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 1.2)) || harpPads.some((p) => near(x, z, p.x, p.z, p.r)),
     cable: (x, y, z) => harp && HARP_CABLES.some((c) => near(x, z, c.x, c.z, 0.5) && y > c.y0 - 0.5),
-    // the finished hut brings its own net frame: the grey frames within 7 m of it go
-    net: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, 7.5)),
+    // the finished hut brings its own net frame: the grey frames whose middle is within 7.5 m of it go, whole (a 4 m
+    // panel reaches 9.5 m; folding only its near triangles left a grey triangle standing)
+    net: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, 9.5)),
   };
   blockout.group.traverse((o) => {
     if (!o.isMesh) return;

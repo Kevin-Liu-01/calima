@@ -64,46 +64,53 @@ function bar(B, kind, a, b, w, t, side, opts) {
 }
 
 /**
- * A built footing on the slope: a ROUND drum of coursed drystone, radius `r` at its top, from below the lowest ground
- * round it up to `yTop` (world height), spreading 22 % as it goes down (a batter), so on the low side of a steep slope it
- * reads as a terrace wall built up from the hillside. (A square block seen corner-on had a V-shaped foot where the slope
- * cut it: it read as an upside-down wedge.) Only stones that stand out of the ground are laid; a dark core fills behind
- * them. (cx, cz) is the middle in world x, z. Returns the number of stones laid.
+ * A built footing on the slope, as a builder sets a terrace: a square of coursed drystone, `half` from its middle to
+ * each face, turned so one face looks straight DOWN the slope. That face's foot runs along the hillside's level line,
+ * so it shows as a plain wall with a level top and foot, and the two side faces step down with the ground. (Seen
+ * corner-on, a square's foot made a V: an upside-down wedge. A round drum spreading at its foot read as an egg.)
+ * Courses run from below the lowest ground round it up to `yTop` (world height); each face leans back 8 %. Only stones
+ * that stand out of the ground are laid; a dark core fills behind them. (cx, cz) is the middle in world x, z.
  */
-function footing(B, R, { cx, cz, r, yTop, seed, tone = PAL.basaltDressed, len = [0.55, 0.95], courseH = [0.3, 0.42] }) {
+function footing(B, R, { cx, cz, half, yTop, seed, tone = PAL.basaltDressed, len = [0.55, 0.95], courseH = [0.3, 0.42] }) {
+  const gx = heightAt(cx + 1.5, cz) - heightAt(cx - 1.5, cz), gz = heightAt(cx, cz + 1.5) - heightAt(cx, cz - 1.5);
+  const yaw = Math.atan2(-gx, -gz);   // the face whose outward normal (sin yaw, cos yaw) points downhill
   let lo = Infinity;
-  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; lo = Math.min(lo, heightAt(cx + Math.cos(a) * r * 1.4, cz + Math.sin(a) * r * 1.4)); }
+  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; lo = Math.min(lo, heightAt(cx + Math.cos(a) * half * 1.45, cz + Math.sin(a) * half * 1.45)); }
   const y0 = Math.min(lo - 0.35, yTop - 0.5);
   const local = (x, y, z) => new THREE.Vector3(x - HARP_ORIGIN.x, y - HARP_ORIGIN.y, z - HARP_ORIGIN.z);
-  const rAt = (y) => r + (yTop - y) * 0.22;
   {
-    const pts = [new THREE.Vector2(0, y0 - HARP_ORIGIN.y), new THREE.Vector2(rAt(y0) - 0.3, y0 - HARP_ORIGIN.y), new THREE.Vector2(r - 0.3, yTop - HARP_ORIGIN.y), new THREE.Vector2(0, yTop - HARP_ORIGIN.y)];
-    const core = new THREE.LatheGeometry(pts, 16);
-    const c = local(cx, HARP_ORIGIN.y, cz);
-    B.put(KIND.dark, core, { matrix: M(c.x, 0, c.z), surf: 'bisque', tone: PAL.core, wear: 0 });
+    const core = new THREE.BoxGeometry(half * 2 - 0.3, yTop - y0, half * 2 - 0.3);
+    const c = local(cx, (yTop + y0) / 2, cz);
+    B.put(KIND.dark, core, { matrix: M(c.x, c.y, c.z, yaw), surf: 'bisque', tone: PAL.core, wear: 0 });
     core.dispose();
   }
-  let laid = 0, y = y0, course = 0;
-  while (y < yTop - 0.08) {
-    const h = Math.min(yTop - y, courseH[0] + (courseH[1] - courseH[0]) * R());
-    const rr = rAt(y + h / 2), circ = Math.PI * 2 * rr;
-    let s = (course % 2) * 0.4;
-    while (s < circ + (course % 2) * 0.4 - 0.15) {
-      const l = Math.min(circ + (course % 2) * 0.4 - s, len[0] + (len[1] - len[0]) * R());
-      const a = (s + l / 2) / rr;
-      const ox = Math.sin(a), oz = Math.cos(a);
-      const g0 = heightAt(cx + ox * (rr + 0.15), cz + oz * (rr + 0.15));
-      if (y + h > g0 - 0.12) {
-        const g = stoneGeo(l - 0.03, h - 0.03, 0.42, seed + laid * 1.37, { pillow: 0.03 + 0.03 * R(), chamfer: 0.03 + 0.03 * R(), jag: 0.03 });
-        const p = local(cx + ox * (rr - 0.2), y + h / 2 + (R() - 0.5) * 0.03, cz + oz * (rr - 0.2));
-        B.put(KIND.stone, g, { matrix: M(p.x, p.y, p.z, a, -0.11 + (R() - 0.5) * 0.05, (R() - 0.5) * 0.06), surf: 'bisque', tone, wear: 0.5, colorFn: stoneShade(seed + laid, 0.95 + 0.15 * R()) });
-        g.dispose();
-        laid++;
+  let laid = 0;
+  for (let side = 0; side < 4; side++) {
+    const ang = yaw + side * Math.PI / 2;
+    const ox = Math.sin(ang), oz = Math.cos(ang), tx = Math.cos(ang), tz = -Math.sin(ang);
+    let y = y0, course = 0;
+    while (y < yTop - 0.08) {
+      const h = Math.min(yTop - y, courseH[0] + (courseH[1] - courseH[0]) * R());
+      const fl = half + (yTop - y - h / 2) * 0.08;
+      // the corners lap by turns: on even courses this face runs past the corner, on odd ones it stops short
+      const L0 = 2 * fl + ((course + side) % 2 ? 0.4 : -0.4);
+      let s = -L0 / 2;
+      while (s < L0 / 2 - 0.12) {
+        const l = Math.min(L0 / 2 - s, len[0] + (len[1] - len[0]) * R());
+        const sm = s + l / 2;
+        const g0 = heightAt(cx + ox * (fl + 0.15) + tx * sm, cz + oz * (fl + 0.15) + tz * sm);
+        if (y + h > g0 - 0.12) {
+          const g = stoneGeo(l - 0.03, h - 0.03, 0.42, seed + laid * 1.37, { pillow: 0.03 + 0.03 * R(), chamfer: 0.03 + 0.03 * R(), jag: 0.03 });
+          const p = local(cx + ox * (fl - 0.2) + tx * sm, y + h / 2 + (R() - 0.5) * 0.03, cz + oz * (fl - 0.2) + tz * sm);
+          B.put(KIND.stone, g, { matrix: M(p.x, p.y, p.z, ang, -0.04 + (R() - 0.5) * 0.04, (R() - 0.5) * 0.05), surf: 'bisque', tone, wear: 0.5, colorFn: stoneShade(seed + laid, 0.95 + 0.15 * R()) });
+          g.dispose();
+          laid++;
+        }
+        s += l;
       }
-      s += l;
+      y += h;
+      course++;
     }
-    y += h;
-    course++;
   }
   return laid;
 }
@@ -118,7 +125,7 @@ function mast(B, along, groundY, R) {
   // it stands up to 3 m out of the slope, so it is built, course by course, down to the ground)
   {
     const wc = P(along, 0, 0);
-    footing(B, R, { cx: wc.x + HARP_ORIGIN.x, cz: wc.z + HARP_ORIGIN.z, r: 2.55, yTop: groundY + PLINTH_UP - 0.2, seed: 40 + along, len: [0.7, 1.2], courseH: [0.36, 0.5] });
+    footing(B, R, { cx: wc.x + HARP_ORIGIN.x, cz: wc.z + HARP_ORIGIN.z, half: 2.6, yTop: groundY + PLINTH_UP - 0.2, seed: 40 + along, len: [0.9, 1.4], courseH: [0.4, 0.55] });
     // the cap: one slab
     const cap = stoneGeo(3.6, 3.6, 0.22, 3 + along, { pillow: 0.01, chamfer: 0.04, jag: 0.01 });
     cap.rotateX(-Math.PI / 2);
@@ -231,8 +238,8 @@ function winch(B, w, R) {
   // the pad: a dressed slab on a coursed footing built up from the slope (it stood on one rubble block, which the
   // slope cut into a tilted wedge)
   {
-    footing(B, R, { cx: w.x, cz: w.z, r: 2.0, yTop: w.y - 0.3, seed: 70 + w.x });
-    // two dressed slabs, 2.8 m square in all, inside the round footing's top
+    footing(B, R, { cx: w.x, cz: w.z, half: 2.05, yTop: w.y - 0.3, seed: 70 + w.x, len: [0.75, 1.15], courseH: [0.34, 0.46] });
+    // two dressed slabs, 2.8 m square in all, inside the footing's top at any turn
     for (const [dx, dz, L, D] of [[-0.7, 0, 1.38, 2.8], [0.7, 0, 1.38, 2.8]]) {
       const s = stoneGeo(L, D, 0.3, w.x + dx, { pillow: 0.008, chamfer: 0.03, jag: 0.01 });
       s.rotateX(-Math.PI / 2);

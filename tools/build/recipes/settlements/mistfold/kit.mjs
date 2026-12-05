@@ -16,7 +16,7 @@ import { vnoise3, fbm3 } from '../../../landmarks/recipes/lib/rock.mjs';
 
 /** What each fragment is (the shader's switch). */
 export const KIND = Object.freeze({
-  stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12,
+  stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13,
 });
 
 /** Height over the floor -> TEXCOORD_0.y (and back, in the shader: y = v * 40 - 4). */

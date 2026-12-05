@@ -175,11 +175,13 @@ function sodRoof(B, R) {
   /** turf colour: a lighter, drier olive on the lumps (they catch the sun and drain), wetter green in the hollows */
   const grass = (a, t, lump) => {
     const sa = Math.sin(a), ca = Math.cos(a);
-    const n1 = fbm3(sa * 3.1 + 11, t * 5.3, ca * 3.1, 3), n2 = vnoise3(sa * 17, t * 31, ca * 17);
-    const c = lush.clone().lerp(dry, Math.min(1, Math.max(0, 0.35 + lump * 4.5 + (n1 - 0.5) * 1.6)));
-    c.lerp(moss, Math.max(0, -lump * 5 - 0.1) * 0.8);
-    c.lerp(wet, Math.max(0, 0.45 - n1) * 0.7);
-    let k = 0.9 + 0.22 * n2;
+    // only colour changes the grid can draw smoothly (patches about 0.5 m and up); the fine grain is the shader's (a
+    // finer noise here showed as blocky squares)
+    const n1 = fbm3(sa * 2.2 + 11, t * 3.6, ca * 2.2, 2), n2 = vnoise3(sa * 5, t * 8, ca * 5);
+    const c = lush.clone().lerp(dry, Math.min(1, Math.max(0, 0.4 + lump * 3.2 + (n1 - 0.5) * 1.2)));
+    c.lerp(moss, Math.max(0, -lump * 4 - 0.1) * 0.6);
+    c.lerp(wet, Math.max(0, 0.42 - n1) * 0.6);
+    let k = 0.95 + 0.1 * n2;
     if (t > 0.9) k *= 0.88;                 // smoke-darkened at the collar
     return c.multiplyScalar(k);
   };
@@ -279,7 +281,7 @@ function sodRoof(B, R) {
   for (let i = 0; i < 300; i++) {
     const a = (i / 300) * Math.PI * 2 + 0.012 * R(), L = lipAt(a)[1];
     const sa = Math.sin(a), ca = Math.cos(a);
-    blade(sa * (L.r + 0.005), L.y + 0.04, ca * (L.r + 0.005), sa * 0.35, -1, ca * 0.35, 0.12 + 0.2 * R(), 0.018);
+    blade(sa * (L.r + 0.005), L.y + 0.04, ca * (L.r + 0.005), sa * 0.35, -1, ca * 0.35, 0.08 + 0.12 * R(), 0.022);
   }
   const fringeN = blades.length - fringe0;
   for (let tries = 0, made = 0; made < 70 && tries < 400; tries++) {
@@ -298,7 +300,7 @@ function sodRoof(B, R) {
   const nFringeV = fringeN / 9 * 6;   // twoSided doubles each triangle: 6 vertices per blade
   for (let i = n0b; i < B.pos.length / 3; i++) {
     const h = hash01(B.pos[i * 3] * 7, B.pos[i * 3 + 1] * 7, B.pos[i * 3 + 2] * 7);
-    const c = i - n0b < nFringeV ? (h < 0.3 ? dry.clone() : h < 0.7 ? lush.clone().multiplyScalar(0.8) : wet.clone().multiplyScalar(0.75))
+    const c = i - n0b < nFringeV ? (h < 0.45 ? dry.clone().multiplyScalar(0.95) : lush.clone().multiplyScalar(0.9))
       : (h < 0.5 ? dry.clone().multiplyScalar(1.05) : lush.clone());
     B.col[i * 3] = c.r; B.col[i * 3 + 1] = c.g; B.col[i * 3 + 2] = c.b;
   }
@@ -424,50 +426,68 @@ function netFrame(B, R) {
     B.put(KIND.rope, g, { matrix: m0.clone().multiply(M(x, y, 0.035)), surf: 'rubber', tone: PAL.rope, wear: 0.3 });
     g.dispose();
   }
-  // the net: a knotted diamond mesh (0.17 m), hand-tied, so no two knots sit square: each knot nudged, the net bellied
-  // downwind (local +z) unevenly by the trade wind, slack and sagging at its foot, torn at one upper corner with the
-  // loose ends hanging. (An even square grid read as wire fencing.)
+  // the net: a cloth of fine knitted mesh, bellied unevenly downwind (local +z) by the trade wind, slack at its foot, torn
+  // at one upper corner. The geometry is the cloth; the runtime shader cuts its 3.5 cm mesh (kind `net`). Over it, the
+  // heavier cords a net is hung by: a selvedge along each bar and a tie down the cloth every 0.75 m. (Coarse strands as
+  // geometry read as wire fencing, square or diamond.)
   const tris = [];
   const y0 = N.y0, y1 = top - 0.05, x0 = -N.w / 2, x1 = N.w / 2;
   const bow = (x, y) => {
-    const u = (x - x0) / (x1 - x0), v = (y - y0) / (y1 - y0);
-    return (0.13 + 0.1 * vnoise3(x * 1.1, y * 1.3, 4.2)) * Math.max(0, Math.sin(Math.PI * u)) * Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, v)))), 0.8) + 0.035 * (vnoise3(x * 3.1, y * 2.7, 9) - 0.5);
+    const u = Math.min(1, Math.max(0, (x - x0) / (x1 - x0))), v = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+    return (0.13 + 0.1 * vnoise3(x * 1.1, y * 1.3, 4.2)) * Math.sin(Math.PI * u) * Math.pow(Math.sin(Math.PI * v), 0.8) + 0.035 * (vnoise3(x * 3.1, y * 2.7, 9) - 0.5) * Math.sin(Math.PI * u);
   };
-  const SP = 0.17, NX = Math.round((x1 - x0) / SP), NY = Math.round((y1 - y0) / (SP / 2));
-  const torn = (x, y) => ((x - (x1 - 0.55)) / 0.5) ** 2 + ((y - (y1 - 0.4)) / 0.42) ** 2 < 1;
-  const knot = (i, j) => {
-    const u = Math.min(NX, Math.max(0, i + (j % 2 ? 0.5 : 0)));
-    let x = x0 + u * SP, y = y0 + j * (SP / 2);
-    const edge = u <= 0 || u >= NX || j <= 0 || j >= NY;
-    if (!edge) { x += (hash01(i, j, 1.7) - 0.5) * 0.05; y += (hash01(i, j, 5.3) - 0.5) * 0.04; }
-    y -= 0.07 * Math.sin(Math.PI * u / NX) * Math.pow(1 - j / NY, 3);   // slack at the foot
-    return [x, y];
-  };
-  const seg = (p, q, w) => {
-    const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1, ox = (-dy / L) * w, oy = (dx / L) * w;
-    const A = at(p[0] - ox, p[1] - oy, bow(p[0], p[1])), Bv = at(p[0] + ox, p[1] + oy, bow(p[0], p[1]));
-    const Cv = at(q[0] + ox, q[1] + oy, bow(q[0], q[1])), D = at(q[0] - ox, q[1] - oy, bow(q[0], q[1]));
+  const sag = (x, y) => -0.07 * Math.sin(Math.PI * Math.min(1, Math.max(0, (x - x0) / (x1 - x0)))) * Math.pow(1 - Math.min(1, Math.max(0, (y - y0) / (y1 - y0))), 3);
+  const torn = (x, y) => ((x - (x1 - 0.5)) / 0.48) ** 2 + ((y - (y1 - 0.38)) / 0.4) ** 2 < 1;
+  const CX = 20, CY = 14;
+  const cp = (i, j) => { const x = x0 + (x1 - x0) * i / CX, y = y0 + (y1 - y0) * j / CY; return at(x, y + sag(x, y), bow(x, y)); };
+  for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
+    const xm = x0 + (x1 - x0) * (i + 0.5) / CX, ym = y0 + (y1 - y0) * (j + 0.5) / CY;
+    if (torn(xm, ym)) continue;
+    const A = cp(i, j), Bv = cp(i + 1, j), Cv = cp(i + 1, j + 1), D = cp(i, j + 1);
     tris.push(A.x, A.y, A.z, Bv.x, Bv.y, Bv.z, Cv.x, Cv.y, Cv.z, A.x, A.y, A.z, Cv.x, Cv.y, Cv.z, D.x, D.y, D.z);
-  };
-  for (let j = 0; j < NY; j++) for (let i = 0; i <= NX; i++) {
-    const p = knot(i, j);
-    for (const di of j % 2 ? [0, 1] : [-1, 0]) {
-      if (i + di < 0 || i + di > NX) continue;
-      const q = knot(i + di, j + 1);
-      const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-      if (torn(m[0], m[1])) {
-        // a torn strand: its lower end hangs loose a little way
-        if (hash01(i, j, di) < 0.5 && !torn(p[0], p[1])) seg(p, [p[0] + 0.02, p[1] - 0.09], 0.005);
-        continue;
-      }
-      seg(p, q, 0.0055);
-    }
   }
-  // the selvedge cords along both bars
-  for (const y of [y0, y1]) for (let i = 0; i < NX; i++) seg([x0 + i * SP, y], [x0 + (i + 1) * SP, y], 0.008);
-  const ng = twoSided(tris);
+  const cloth = twoSided(tris);
   // weathered unevenly: greyer and darker where it stays wet (the foot), paler where the sun bleaches it
-  B.put(KIND.rope, ng, { surf: 'rubber', tone: PAL.net, wear: 0, colorFn: (p, n, k) => (0.78 + 0.3 * vnoise3(p.x * 1.7, p.y * 2.3, p.z * 1.7)) * (p.y < N.y0 + 0.5 ? 0.82 : 1) });
+  B.put(KIND.net, cloth, { surf: 'rubber', tone: PAL.net, wear: 0, colorFn: (p, n, k) => (0.8 + 0.3 * vnoise3(p.x * 1.7, p.y * 2.3, p.z * 1.7)) * (p.y < N.y0 + 0.4 ? 0.85 : 1) });
+  cloth.dispose();
+  // the cords: selvedges along both bars, ties down the cloth, and the torn corner's loose flap hanging
+  const cords = [];
+  const cord = (pts, w) => {
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [px, py] = pts[k], [qx, qy] = pts[k + 1];
+      const L = Math.hypot(qx - px, qy - py) || 1, ox = (-(qy - py) / L) * w, oy = ((qx - px) / L) * w;
+      const A = at(px - ox, py - oy + sag(px, py), bow(px, py) + 0.004), Bv = at(px + ox, py + oy + sag(px, py), bow(px, py) + 0.004);
+      const Cv = at(qx + ox, qy + oy + sag(qx, qy), bow(qx, qy) + 0.004), D = at(qx - ox, qy - oy + sag(qx, qy), bow(qx, qy) + 0.004);
+      cords.push(A.x, A.y, A.z, Bv.x, Bv.y, Bv.z, Cv.x, Cv.y, Cv.z, A.x, A.y, A.z, Cv.x, Cv.y, Cv.z, D.x, D.y, D.z);
+    }
+  };
+  for (const y of [y0 + 0.02, y1 - 0.02]) {
+    const pts = [];
+    for (let i = 0; i <= CX; i++) { const x = x0 + (x1 - x0) * i / CX; if (!torn(x, y)) pts.push([x, y]); else if (pts.length > 1) { cord(pts.splice(0), 0.008); } }
+    if (pts.length > 1) cord(pts, 0.008);
+  }
+  for (let x = x0 + 0.375; x < x1; x += 0.75) {
+    const pts = [];
+    for (let j = 0; j <= CY; j++) { const y = y0 + (y1 - y0) * j / CY; if (!torn(x, y)) pts.push([x + 0.012 * Math.sin(j * 1.7 + x * 5), y]); }
+    cord(pts, 0.006);
+  }
+  {
+    // the flap: a loose tongue of the torn cloth hanging from the tear's lower edge
+    const fx = x1 - 0.5, fy = y1 - 0.78, fl = [];
+    for (let k = 0; k <= 4; k++) fl.push([fx - 0.18 + 0.36 * (k / 4), fy]);
+    const flap = [];
+    for (let k = 0; k < 4; k++) {
+      const [ax, ay] = fl[k], [bx] = fl[k + 1];
+      const A = at(ax, ay + sag(ax, ay), bow(ax, ay)), Bv = at(bx, ay + sag(bx, ay), bow(bx, ay));
+      const C = at(bx + 0.02, ay - 0.22 - 0.04 * (k % 2), bow(bx, ay) + 0.06), D = at(ax + 0.02, ay - 0.24 + 0.03 * (k % 2), bow(ax, ay) + 0.06);
+      flap.push(A.x, A.y, A.z, D.x, D.y, D.z, C.x, C.y, C.z, A.x, A.y, A.z, C.x, C.y, C.z, Bv.x, Bv.y, Bv.z);
+    }
+    const fg = twoSided(flap);
+    B.put(KIND.net, fg, { surf: 'rubber', tone: PAL.net, wear: 0, colorFn: () => 0.8 });
+    fg.dispose();
+  }
+  const ng = twoSided(cords);
+  B.put(KIND.rope, ng, { surf: 'rubber', tone: PAL.rope, wear: 0, colorFn: (p, n, k) => 0.8 + 0.25 * vnoise3(p.x * 3, p.y * 3, p.z * 3) });
   ng.dispose();
   // two guy ropes back to pegs, downwind
   for (const sx of [-1, 1]) {
