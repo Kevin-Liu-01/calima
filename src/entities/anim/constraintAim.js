@@ -437,7 +437,12 @@ export class ConstraintAim {
       const lk = smoothstep(this._looseT, 0, 0.6);
       // (along the arrow's level heading, never up the back of a down aim)
       _a.set(_d.x, 0, _d.z).normalize(); _lat.set(_a.z, 0, -_a.x);
-      _T.addScaledVector(_a, -R.kick * lk).addScaledVector(_lat, -R.kick * (R.kickOut ?? 0.8) * lk);
+      /* (M4 D3, A-draw-elbow-level's looseElbowSwingsBack: the BACK part of the kick starts a little after the out part,
+       *  smoothstep(looseT, 0.2, 0.8) against the out part's (0, 0.6). Taken together, the hand's first 0.05 m straight back
+       *  in three steps dragged the elbow 0.013-0.019 m further behind the head than at full draw (Node, pitch 0; the
+       *  page read 0.023-0.024 side-stepping, bar 0.02). Now 0.002-0.009 m; the kick's length is unchanged and A17's rear
+       *  travel 0.089 -> 0.082 m standing (bar 0.05)) */
+      _T.addScaledVector(_a, -R.kick * smoothstep(this._looseT, 0.2, 0.8)).addScaledVector(_lat, -R.kick * (R.kickOut ?? 0.8) * lk);
       // (M1a r3, A17: the kicked hand slides down the back of the skull's plane before the re-nock's beat takes it
       //  on to the quiver, so the beat starts from there and the path goes on down, never back up the neck)
       this._cRigLooseFront(_T, LOOSE_FRONT, KICK_SLIDE * lk);
