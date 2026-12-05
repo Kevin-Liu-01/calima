@@ -1014,6 +1014,8 @@ const DRAW_OVER = (() => {
 const LH_FREE_STEP = 0.07;
 /** M2 fix wave 4: ...and its goal's on the reach to the stowed haft (m a 1/60 s step) */
 const LH_REACH_STEP = 0.068;
+/** M4 wave 1 (D3): ...and on the urgent draw's reach (a click's), which must still be at the haft by the take */
+const LH_URGENT_STEP = 0.13;
 /** the hips lead the shoulders into the guard by this share of the pull (W11 step 2: >= 40 ms) */
 const PULL_HIP_LEAD = 0.45;
 /** M1a weapons step 2: a trapezoid velocity profile on 0..1 (from rest over the first quarter, at rest again over the
@@ -4086,8 +4088,11 @@ export class MeleeLayer {
       _lh.copy(this._lhFreeC).lerp(_eC, h);
       /* (M2 fix wave 4, W3 in the reach: the wrist goal on its way to the stowed haft moves at most `LH_REACH_STEP` a step;
        *  the hold's ramp and the layer's weight ramp together threw it 0.09-0.10 m a step) */
-      const lrOn = stance === 'draw' && !this._lTaken && !this._urgent;
-      if (lrOn && this._lrOk) { const d = _lh.distanceTo(this._lrPrev), mx = LH_REACH_STEP * (this._lastDt || 1 / 60) * 60; if (d > mx) _lh.lerpVectors(this._lrPrev, _lh, mx / d); }
+      /* (M4 wave 1, D3 FIX LIST 1: the urgent draw's reach (a click's: R5's 0.35 s to the swing) is bound too, at
+       *  LH_URGENT_STEP, from where the draw found the hand: it is still there by the take, but no longer in one leap. At
+       *  d4d43fc2 its first step moved the left wrist 0.193 m standing, 0.311 m at a jog and 0.212 m at a sprint) */
+      const lrOn = stance === 'draw' && !this._lTaken;
+      if (lrOn && this._lrOk) { const d = _lh.distanceTo(this._lrPrev), mx = (this._urgent ? LH_URGENT_STEP : LH_REACH_STEP) * (this._lastDt || 1 / 60) * 60; if (d > mx) _lh.lerpVectors(this._lrPrev, _lh, mx / d); }
       if (lrOn && pass === 1) { (this._lrPrev ??= new THREE.Vector3()).copy(_lh); this._lrOk = true; }
       an._ikArm('l', _lh, _pole, wa, null);
       an._clearArmOfHead(b.upArmL, b.loArmL, b.handL, _lh, _pole, wa);
