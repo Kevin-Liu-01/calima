@@ -50,8 +50,8 @@ export const KIT_CLEAR = {
   LANCE_TURN: 0.3,
   // (M4 w0d) an outfit change reads her new clothes this many vertices a frame (about 1-2 ms on the page; see _steps)
   STEP: 4000,
-  // (M4 w0d fix round) the most a new push moves the lance's or the quiver's far end in one frame (m), unless the cloth
-  // would then be nearer than SAFE (m)
+  // (M4 w0d fix round) the most a new push moves the lance's far end in one frame (m), unless the cloth would then be
+  // nearer than SAFE (m)
   STEP_MAX: 0.01, SAFE: 0.0055,
 };
 
@@ -731,7 +731,7 @@ export class KitClear {
           g = g2;
           if (g >= X.target) break;
         }
-        if (X.bit !== 2) g = this._ease(X, g);
+        if (X.bit === 1) g = this._ease(X, g);
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
       } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
@@ -740,10 +740,11 @@ export class KitClear {
   }
 
   /**
-   * (M4 w0d fix round) A push may move the lance's or the quiver's far end at most STEP_MAX m in one frame (it came in at
-   * once: at a walk in rung 4's coat the lance turned 0.12 rad in one frame, its butt jumping 10 cm). The rest of the push
-   * comes on the next frames. Unless the cloth would then be nearer than SAFE m: then the whole push goes on at once (the
-   * stow row's bar is 4 mm). Returns the gap the piece is left with.
+   * (M4 w0d fix round) A push may move the lance's far end at most STEP_MAX m in one frame (it came in at once: at a walk
+   * in rung 4's coat the lance turned 0.12 rad in one frame, its butt jumping 10 cm). The rest of the push comes on the
+   * next frames. Unless the cloth would then be nearer than SAFE m: then the whole push goes on at once (the stow row's bar
+   * is 4 mm). (Not the quiver: eased, its foot met the cloth at 1.7 mm in a roll, and its pushes are short)
+   * Returns the gap the piece is left with.
    */
   _ease(X, g) {
     _eD.subVectors(X.st, _sF); _eT.subVectors(X.tr, _tF);

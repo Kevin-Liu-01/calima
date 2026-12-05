@@ -46,8 +46,10 @@ import * as THREE from 'three';
  *  whether a leg then goes into the coat). FAR: how far from a capsule a vertex is looked at (m). SKIP, DRIFT: once a panel
  *  is clear of the kit by more than FAR, the next frames only add up how far the kit and the panel could have closed in
  *  (the capsules' own moves, the panel's turn times its reach, DRIFT m a frame for the blended seat), and read it again
- *  when that could have used up the room, or after SKIP frames. */
-export const COAT_KIT = { KIT_GAP: 0.007, KIT_SLICE: 0.1, KIT_ITER: 4, Q_COST: 2.5, Q_OVER: 0.3, FLOOR: 0.85, FAR: 0.04, SKIP: 6, DRIFT: 0.01 };
+ *  when that could have used up the room, or after SKIP frames. TURN: the most the hold turns a panel in one frame, each
+ *  angle (rad): in a climb, with the quiver's foot 4 cm into its capsule, one step threw the panel out 0.67 rad and
+ *  stretched the cloth at the seat 1.49 times (the bar is 1.46). Deeper than that is the kit's to clear (kitClear.js). */
+export const COAT_KIT = { KIT_GAP: 0.007, KIT_SLICE: 0.1, KIT_ITER: 4, Q_COST: 2.5, Q_OVER: 0.3, FLOOR: 0.85, FAR: 0.04, SKIP: 6, DRIFT: 0.01, TURN: 0.1 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qJ = new THREE.Quaternion();
@@ -432,6 +434,10 @@ export class CoatSwing {
       // (an angle held at its bound: the other takes what is left)
       if (np !== p + dp && Math.abs(jac[1]) > 1e-5) nq = Math.min(qHi, Math.max(qLo, q + (need - jac[0] * (np - p)) / jac[1]));
       else if (nq !== q + dq && Math.abs(jac[0]) > 1e-5) np = Math.min(C.A_MAX, Math.max(pLo, p + (need - jac[1] * (nq - q)) / jac[0]));
+      // (never more than TURN from where the swing left it this frame)
+      const T = COAT_KIT.TURN;
+      np = Math.min(p0 + T, Math.max(p0 - T, np)); nq = Math.min(q0 + T, Math.max(q0 - T, nq));
+      np = Math.min(C.A_MAX, Math.max(Math.min(pLo, p0), np)); nq = Math.min(qHi, Math.max(Math.min(qLo, q0), nq));
       if (np === p && nq === q) break;
       p = np; q = nq;
       g = this._kitGap(J, p, q, nCap, gap0);
