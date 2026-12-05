@@ -92,11 +92,17 @@ const TAKE_X = ROLL_TAKE.x;
  * mount, back past her right hip, out and round it, then forward across her belly. Every key is inside her right arm's
  * reach (Node: the palm reaches each within 0.01 m) and clear of her trunk, her right thigh and the stowed kit.
  */
+/* M4 WAVE 0 (w0c, "the kite stows and deploys on every rung"): round her hip the roll's short end (the 0.285 m past her
+ * grip) pointed in and down at her right thigh and passed 0.3-2 mm from rung 4's coat skirt and 19 mm from the Starter's
+ * side (the rung 4 row's bar: the roll's axis 45 mm from anything she wears). The road now goes 5-6 cm wider at her hip and
+ * the roll stays upright as it swings round (the 0.5 key steeper, a new key at 0.625), so the short end hangs straight
+ * down outside her leg: 61 mm from the coat, 72 mm from the Starter. Raising the road instead cleared it too, but put her
+ * hand behind her head's plane (Kevin's bar), so the road stays at this height. */
 const ROAD_P = [
   MOUNT.c.clone().addScaledVector(AXIS, TAKE_X),     // on the mount: the take
   new THREE.Vector3(-0.40, 1.12, -0.42),             // off the mount, behind the quiver (her elbow over its mouth; wave 3: was (-0.36, 1.13, -0.34))
-  new THREE.Vector3(-0.50, 1.05, -0.10),             // out past it, beside her right hip, wide (the roll's short end clear of her)
-  new THREE.Vector3(-0.49, 1.03, 0.16),              // swung round her hip, out and forward
+  new THREE.Vector3(-0.56, 1.05, -0.10),             // out past it, beside her right hip, wide (the roll's short end clear of her; M4 w0c: x -0.50)
+  new THREE.Vector3(-0.54, 1.03, 0.16),              // swung round her hip, out and forward (M4 w0c: x -0.49)
   new THREE.Vector3(-0.30, 1.06, 0.38),              // in front of it: the set (the left hand takes the roll's left grip)
 ];
 /** the roll's long part (its +x) along the road, at the road's own parameter (the keys at 0, 0.25 .. 1): up and out off
@@ -105,7 +111,8 @@ const ROAD_P = [
 const ROAD_D = [
   [0, AXIS.clone()],
   [0.25, new THREE.Vector3(0.05, 0.85, -0.5).normalize()],     // (wave 3: was (0.15, 0.6, -0.78): the short end down into the quiver)
-  [0.5, new THREE.Vector3(-0.35, 0.6, -0.72).normalize()],     // (wave 3: was (-0.35, 0.3, -0.89))
+  [0.5, new THREE.Vector3(-0.25, 0.8, -0.55).normalize()],     // (wave 3: was (-0.35, 0.3, -0.89); M4 w0c: was (-0.35, 0.6, -0.72))
+  [0.625, new THREE.Vector3(-0.3, 0.95, 0).normalize()],       // (M4 w0c: new) upright as it passes her hip
   [0.75, new THREE.Vector3(-0.6, 0.45, 0.66).normalize()],     // (wave 3: was (-0.55, 0.15, 0.82): swung round her hip, the short end lifted over the quiver's mouth)
   [1, new THREE.Vector3(1, 0, 0)],
 ];
