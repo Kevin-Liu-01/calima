@@ -105,10 +105,17 @@ export const REGIONS = Object.freeze([
   { id: 'malpais', name: 'The Malpais', biome: 'malpais', built: true, people: 'none',
     sites: ['kiln-yards', 'rust-cone', 'hornito-field'], assets: {}, files: ['models/malpais/', 'textures/malpais/'],
     approach: { walk: 60, flight: 150 }, standIn: { residentMb: 16, shippedMb: 14 } },
+  // (M4 wave 1 day 0, M4-BRIEFS §3.2 "Regions" and §13) The Cloudline and the Flank stay built: false until their
+  // ground streams; nothing of theirs is fetched yet (assets {}). Their approach is the seam's starting value (60 m on
+  // foot, 150 m in the air) and they are held at the plan's lines, so the resident ledger and A-region-hitch count them
+  // at their caps from today. The Cloudline: area A 24 + area B 13 + the Fogcatchers 40 = 77 MB resident; 20 + 10 + 22
+  // = 52 MB shipped. The Flank: area D 18 + the Dredge 5 + the Levelers 4 = 27 MB resident; 14 + 5 + 3 = 22 MB shipped
   { id: 'cloudline', name: 'The Cloudline', biome: 'cloudline', built: false, people: 'cloudline',
-    sites: ['mistfold', 'fog-harp'], assets: {}, files: ['models/cloudline/', 'textures/cloudline/'] },
+    sites: ['mistfold', 'fog-harp'], assets: {}, files: ['models/cloudline/', 'textures/cloudline/'],
+    approach: { walk: 60, flight: 150 }, standIn: { residentMb: 77, shippedMb: 52 } },
   { id: 'flank', name: 'The Flank', biome: 'flank', built: false, people: 'none',
-    sites: ['pinned-cliff', 'leveler-muster', 'the-boilers'], assets: {}, files: ['models/flank/', 'textures/flank/'] },
+    sites: ['pinned-cliff', 'leveler-muster', 'the-boilers'], assets: {}, files: ['models/flank/', 'textures/flank/'],
+    approach: { walk: 60, flight: 150 }, standIn: { residentMb: 27, shippedMb: 22 } },
   { id: 'caldera', name: 'The Caldera', biome: 'caldera', built: false, people: 'none',
     sites: ['roques', 'calibration-yard', 'the-fundamental'], assets: {}, files: ['models/caldera/', 'textures/caldera/'] },
 ].map((r) => Object.freeze({ ...r, sites: Object.freeze(r.sites), assets: Object.freeze(r.assets), files: Object.freeze(r.files),
