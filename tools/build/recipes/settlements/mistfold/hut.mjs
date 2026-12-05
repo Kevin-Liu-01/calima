@@ -207,14 +207,20 @@ function sodRoof(B, R) {
     }
     rows.push(row);
   }
-  const pos = [], col = [];
+  // one shared vertex per grid point, so the normals are averaged and the lumps shade smoothly (a flat normal per
+  // triangle showed every facet); Bucket.add unrolls the index in order, so the colours follow the same corners
+  const pos = [], idx = [], col = [], W = NS + 1;
+  for (const row of rows) for (const v of row) pos.push(v.x, v.y, v.z);
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < NS; i++) {
-    const A = rows[j][i], Bq = rows[j][i + 1], Cq = rows[j + 1][i + 1], D = rows[j + 1][i];
-    for (const v of [A, Bq, Cq, A, Cq, D]) { pos.push(v.x, v.y, v.z); col.push(v.c.r, v.c.g, v.c.b); }
+    const A = j * W + i, Bq = j * W + i + 1, Cq = (j + 1) * W + i + 1, D = (j + 1) * W + i;
+    for (const k of [A, Bq, Cq, A, Cq, D]) { idx.push(k); const v = rows[Math.floor(k / W)][k % W]; col.push(v.c.r, v.c.g, v.c.b); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
   g.computeVertexNormals();
+  // the seam at angle 0 is two columns of the same points: give both the same (averaged) normal
+  { const nA = g.attributes.normal; for (let j = 0; j < rows.length; j++) { const a = j * W, b = j * W + NS; const nx = nA.getX(a) + nA.getX(b), ny = nA.getY(a) + nA.getY(b), nz = nA.getZ(a) + nA.getZ(b), l = Math.hypot(nx, ny, nz) || 1; nA.setXYZ(a, nx / l, ny / l, nz / l); nA.setXYZ(b, nx / l, ny / l, nz / l); } }
   // per-vertex colour: Bucket.add paints one tone x k, so add white and write the turf's colours in after
   const n0 = B.pos.length / 3;
   B.put(KIND.sod, g, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
@@ -268,8 +274,8 @@ function sodRoof(B, R) {
     B.put(KIND.dark, d, { matrix: M(0, top.y + 0.06, 0), surf: 'rubber', tone: PAL.dark, wear: 0 });
     d.dispose();
   }
-  // grass: a ragged fringe hanging off the lip, and low tussocks on the lumps' tops (wide and short, the turf's own
-  // colours: the long thin blades on the slope read as pen strokes)
+  // grass: a ragged fringe hanging off the lip. No blades on the slope: long thin ones read as pen strokes and short
+  // ones as dark spikes; the slope's grass is the shader's grain on the lumps
   const blades = [];
   const blade = (x, y, z, ux, uy, uz, len, w) => {
     const tx = -uz || 1e-3, tz = ux;
@@ -277,31 +283,17 @@ function sodRoof(B, R) {
     blades.push(x - (tx / tl) * w, y, z - (tz / tl) * w, x + (tx / tl) * w, y, z + (tz / tl) * w,
       x + (ux / ul) * len + (R() - 0.5) * 0.03, y + (uy / ul) * len, z + (uz / ul) * len + (R() - 0.5) * 0.03);
   };
-  const fringe0 = blades.length;
   for (let i = 0; i < 300; i++) {
     const a = (i / 300) * Math.PI * 2 + 0.012 * R(), L = lipAt(a)[1];
     const sa = Math.sin(a), ca = Math.cos(a);
     blade(sa * (L.r + 0.005), L.y + 0.04, ca * (L.r + 0.005), sa * 0.35, -1, ca * 0.35, 0.08 + 0.12 * R(), 0.022);
   }
-  const fringeN = blades.length - fringe0;
-  for (let tries = 0, made = 0; made < 70 && tries < 400; tries++) {
-    const a = R() * Math.PI * 2, t = 0.08 + R() * 0.75, s = sodAt(t, a);
-    if (s.lump < 0.0) continue;   // tussocks stand on the lumps
-    made++;
-    const nx = Math.sin(a), nz = Math.cos(a);
-    for (let k = 0; k < 4; k++) {
-      const da = (R() - 0.5) * 0.04;
-      blade(Math.sin(a + da) * s.r, s.y - 0.01, Math.cos(a + da) * s.r, nx * 0.5 + (R() - 0.5) * 0.7, 1, nz * 0.5 + (R() - 0.5) * 0.7, 0.05 + 0.06 * R(), 0.024);
-    }
-  }
   const bg = twoSided(blades);
   const n0b = B.pos.length / 3;
   B.put(KIND.sod, bg, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
-  const nFringeV = fringeN / 9 * 6;   // twoSided doubles each triangle: 6 vertices per blade
   for (let i = n0b; i < B.pos.length / 3; i++) {
     const h = hash01(B.pos[i * 3] * 7, B.pos[i * 3 + 1] * 7, B.pos[i * 3 + 2] * 7);
-    const c = i - n0b < nFringeV ? (h < 0.45 ? dry.clone().multiplyScalar(0.95) : lush.clone().multiplyScalar(0.9))
-      : (h < 0.5 ? dry.clone().multiplyScalar(1.05) : lush.clone());
+    const c = h < 0.45 ? dry.clone().multiplyScalar(0.95) : lush.clone().multiplyScalar(0.9);
     B.col[i * 3] = c.r; B.col[i * 3 + 1] = c.g; B.col[i * 3 + 2] = c.b;
   }
   bg.dispose();
