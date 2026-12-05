@@ -351,22 +351,28 @@ const withTimeout = (p, ms, what) => Promise.race([
  */
 let browser = null;
 let relaunches = 0;
+let pagesServed = 0;   // pages this browser has opened (M4: a row that reloads its page starts on a browser with none)
 async function newPage() {
   if (!browser) {
     browser = await launchBrowser();
+    pagesServed = 0;
   } else if (!browser.connected) {
     try { await browser.close(); } catch { /* already gone */ }
     relaunches++;
     console.log(`[gates] browser was gone — relaunching (${relaunches})`);
     browser = await launchBrowser();
+    pagesServed = 0;
   }
   try {
-    return await withTimeout(browser.newPage(), 45000, 'browser.newPage');
+    const p = await withTimeout(browser.newPage(), 45000, 'browser.newPage');
+    pagesServed++;
+    return p;
   } catch (err) {
     try { await browser.close(); } catch { /* already gone */ }
     relaunches++;
     console.log(`[gates] newPage failed (${err?.message || err}) — relaunching (${relaunches})`);
     browser = await launchBrowser();
+    pagesServed = 1;
     return withTimeout(browser.newPage(), 45000, 'browser.newPage (after relaunch)');
   }
 }
@@ -520,6 +526,18 @@ try {
     let page = null;
     const errors = [];
     try {
+      /* (M4 runners, systems: the smallest change here) A row that reloads its own page (A65-save-restore: setup ends
+       * with location.reload()) starts on a browser that has served no page. Three kept-stack runs in a row (155f726d,
+       * 4a3bc488, ad835198) ran A65 fifth, on the first browser: after the reload the page was visible, focused and
+       * playing, its scripts ran, but it drew 0 frames in 1 s (res.shotStall), so the screenshot hung 45 s; bringing
+       * the tab to the front did not help; on a new browser it passed every time. This is not a relaunch for a lost
+       * GPU and is not counted as one. */
+      if (attempt === 1 && browser && pagesServed > 0 && /location\.reload\(/.test(String(gate.setup || ''))) {
+        await withTimeout(browser.close(), 20000, 'browser.close (fresh browser)').catch(() => { try { browser?.process()?.kill('SIGKILL'); } catch { /* gone */ } });
+        browser = null;
+        res.freshBrowser = 'the row reloads its own page';
+        console.log(`[gates] ${gate.id}: a new browser (the row reloads its page; on a browser that had served pages, the reloaded page drew no frames)`);
+      }
       page = await newPage();
       page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
       page.on('pageerror', (e) => errors.push(String(e)));
