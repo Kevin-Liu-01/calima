@@ -23,6 +23,7 @@ import { HitFeel } from './hitfeel.js';
 import { KitVerbs } from './kitverbs.js';
 import { isDustPuff, dustPuffHit, DUST_PUFF } from './dust.js';
 import { StatusBook } from './status.js';
+import { isPerson, personOnRay, personCount } from './persons.js';
 
 /**
  * Weapon system v2 (spec "Weapons contract"): 4-weapon roster with distinct
@@ -669,7 +670,19 @@ export class Combat {
   }
 
   /** (M2 area D) RMB is the Windwall's guard while the gaff is out: player.js reads this before it sets `aiming`. */
-  get rmbGuard() { return !!this.kitVerbs?.rmbGuard; }
+  get rmbGuard() { return !!this.kitVerbs?.rmbGuard || !!this.reticleOnPerson; }
+
+  /**
+   * (M4 wave 1, the persons seam: src/combat/persons.js) the aim law. While the reticle is on a person's body she does
+   * not aim: player.js reads `rmbGuard` before it sets `aiming`, so the bow stays lowered and no arrow leaves.
+   */
+  _readReticlePerson() {
+    this.reticleOnPerson = false;
+    const cam = this.ctx.camera;
+    if (!personCount() || !cam) return;
+    const e = cam.matrixWorld.elements;
+    this.reticleOnPerson = !!personOnRay(cam.position, { x: -e[8], y: -e[9], z: -e[10] }, 80);
+  }
 
   /** (M2 area D) a hit coming at her, through the Windwall's guard: what gets through (player.takeDamage). */
   guardFilter(amount, from) { return this.kitVerbs ? this.kitVerbs.guardFilter(amount, from) : amount; }
@@ -861,7 +874,8 @@ export class Combat {
 
     const playing = ctx.state === 'playing' || ctx.params.has('shot');
     const player = ctx.player;
-    const aiming = playing && !!player?.aiming;
+    this._readReticlePerson();
+    const aiming = playing && !!player?.aiming && !this.reticleOnPerson;
     const w = this.activeWeapon;
     const isDisc = w?.id === 'disc-launcher';
 
@@ -1803,6 +1817,8 @@ export class Combat {
       o = o.parent;
     }
     if (!machine) machine = hit.machine ?? null;
+    // the persons seam's damage law: a hit whose target is a person is dropped (it lands as on the ground)
+    if (machine && isPerson(machine)) machine = null;
 
     let damage = 0;
     let tearTotal = 0;
@@ -1892,7 +1908,7 @@ export class Combat {
     const out = { damage: 0, tear: 0, weak: false, machine: null, tornPart: null };
     if (!machines) return out;
     for (const m of machines) {
-      if (!m || m.alive === false || !m.root || typeof m.takeDamage !== 'function') continue;
+      if (!m || m.alive === false || !m.root || typeof m.takeDamage !== 'function' || isPerson(m)) continue;
       const bodyR = AIM_RADII[m.kind] ?? 2.5;
       _oc.copy(m.position);
       _oc.y += AIM_CY[m.kind] ?? 1.2;
