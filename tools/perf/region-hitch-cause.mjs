@@ -65,3 +65,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!(c.long || []).length) console.log(`${c.id}: no frame over 33 ms`);
   }
 }
+
+/**
+ * (M4 w0c fix) Why a crossing measured nothing, or null. A crossing is VOID, not failed, when a file it asked for was
+ * missing (`missing`: the 404s and HTML-for-a-file answers filed under it), or when it crosses into or out of the real
+ * Malpais and the Malpais never loaded (0 bytes fetched) or its build says 'failed'. At da4d6e02 3 of 8 crossings were
+ * counted as failures for exactly this: another lane's `vite build` had emptied the dist/ folder the run was serving.
+ */
+export function voidOf({ real, to, from, fetchedBytes, missing = [], states = [] }) {
+  const why = [];
+  if (missing.length) why.push(`${missing.length} file(s) missing (${missing[0].status} ${missing[0].url})`);
+  const malpais = !!real && (to === 'malpais' || from === 'malpais');
+  if (malpais && !fetchedBytes) why.push('the Malpais never loaded: 0 bytes fetched');
+  if (malpais && states.includes('failed')) why.push('the Malpais build says "failed"');
+  return why.length ? why.join('; ') : null;
+}

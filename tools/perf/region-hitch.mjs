@@ -43,7 +43,8 @@ import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '..
 import { takeMachineSlot, releaseMachineSlot } from '../chrome-slot.mjs';
 import { RUNS, assertOutsideRepo } from '../frames/paths.mjs';
 import { ALL_CROSSINGS as CROSSINGS } from './region-hitch-paths.mjs';
-import { causeOf } from './region-hitch-cause.mjs';
+import { causeOf, voidOf } from './region-hitch-cause.mjs';
+import { buildPrivate, previewArgs, distStamp, treeState } from './private-build.mjs';
 import { fixture } from '../gates/systems/hour-two-fixtures.mjs';
 import { makeRecord } from '../../src/game/save/format.js';
 import { heightAt } from '../../src/world/island/recipe.js';
@@ -81,10 +82,15 @@ const MAL = REGIONS.find((r) => r.id === 'malpais');
 const STANDIN_FILES = ['models/npc/guild-matron.glb', 'models/npc/boat-caulker-2.glb', 'models/npc/salt-porter-2.glb', 'models/npc/lantern-keeper-2.glb',
   'models/npc/salt-raker-2.glb', 'models/npc/tube-smith.glb', 'models/npc/atlas-pan.glb', 'models/settlements/saltrow-kit.glb', 'models/landmarks/sea-stacks.glb'];
 
+// (M4 w0c fix) `clean` is read off git (0 tracked files changed), not off how the run was started: at 4cdbc77a a run in
+// a clean worktree said `clean: false` only because clean-measure.sh had not set CLEAN_COMMIT
+const TREE0 = treeState(REPO);
 const report = {
-  row: 'A-region-hitch', wave: 3, loader: 'the Malpais: its own build on the seam (MalpaisRegion: fetch, build in 5 ms slices, register, compile off the frame and wait, upload a texture a frame, add; release on depart); a region with rows: the game\'s RegionLoader (load, upload, register, compile and wait, add; unload on depart)', commit, clean: !!process.env.CLEAN_COMMIT, built: BUILT, port: PORT, startedAt: new Date().toISOString(),
+  row: 'A-region-hitch', wave: 3, loader: 'the Malpais: its own build on the seam (MalpaisRegion: fetch, build in 5 ms slices, register, compile off the frame and wait, upload a texture a frame, add; release on depart); a region with rows: the game\'s RegionLoader (load, upload, register, compile and wait, add; unload on depart)', commit, clean: TREE0.clean, tree: TREE0, built: BUILT, port: PORT, startedAt: new Date().toISOString(),
   bar: { over50: 0, over33: 1 }, standIn: { malpais: MAL.standIn, files: STANDIN_FILES, forced: FORCE_STANDIN }, holdsCast: HOLDS_ONLY,
   standInNote: 'her movement is carried (no kite, no input drive); WAVE 3: the Malpais is its real build (src/world/sites/malpais-region.js) unless --standin, where shipped GLBs fetched again stand in for it', crossings: [], console: [],
+  // (M4 w0c fix) every file the server answered 404 (or worse) for, with the crossing it fell in
+  missing: [],
 };
 const save = () => writeFileSync(path.join(OUT, 'region-hitch.json'), JSON.stringify(report, null, 1));
 
@@ -99,10 +105,15 @@ async function waitHttp(url, ms = 180000) {
 let server = null;
 async function serve() {
   if (!(await portFree(PORT))) throw new Error(`port ${PORT} is taken: this tool runs its own server`);
-  const a = BUILT ? ['vite', 'preview'] : ['vite'];
+  const a = BUILT ? previewArgs(DIST) : ['vite'];
   server = spawn('nice', ['-n', '10', 'npx', ...a, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: REPO, stdio: 'ignore', detached: true });
   if (!(await waitHttp(`http://127.0.0.1:${PORT}/`))) throw new Error(`server did not answer on ${PORT}`);
 }
+/** (M4 w0c fix) the row's own build folder (tools/perf/private-build.mjs): another lane's `vite build` empties the
+ * shared dist/ under a running row (da4d6e02: 404s from the second crossing on) */
+let DIST = null;
+/** the crossing running now ('boot' before the first): a 404 is filed under it */
+let CUR = 'boot';
 const stopServer = () => { if (!server) return; try { process.kill(-server.pid, 'SIGTERM'); } catch { /* */ } server = null; };
 process.on('exit', stopServer);
 
@@ -276,7 +287,7 @@ let browser = null, profile = null, slotTaken = false;
 const tStart = Date.now();
 try {
   // the build is not Chrome time: it runs before the slot is asked for (at cc1e850 it ran inside the slot)
-  if (BUILT && !args.includes('--skip-build')) execFileSync('nice', ['-n', '10', 'npx', 'vite', 'build', '--logLevel', 'error'], { cwd: REPO, stdio: 'inherit' });
+  if (BUILT) { DIST = buildPrivate({ repo: REPO, port: PORT, skip: args.includes('--skip-build'), log }); report.dist = { dir: DIST, stampAtStart: distStamp(DIST) }; }
   const slot = await takeMachineSlot({ who: `int e+f region-hitch ${PORT}`, waitS: 1800, log });
   if (!slot.ok) throw new Error(slot.why);
   slotTaken = true;
@@ -292,6 +303,13 @@ try {
   await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1.25 });
   page.on('console', (m) => { if (m.type() === 'error' && report.console.length < 40) report.console.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => { if (report.console.length < 40) report.console.push(`pageerror: ${String(e).slice(0, 300)}`); });
+  // a missing file: a 404 (what `vite preview` answers an image request) or the page's own HTML in place of a file (what it
+  // answers a script's fetch of a missing file, with status 200)
+  page.on('response', (r) => {
+    if (report.missing.length >= 200) return;
+    const html = r.request().resourceType() !== 'document' && /text\/html/.test(r.headers()['content-type'] || '');
+    if (r.status() >= 400 || html) report.missing.push({ status: html ? `${r.status()} html` : r.status(), url: r.url().replace(/^https?:\/\/[^/]+/, ''), crossing: CUR });
+  });
   await page.evaluateOnNewDocument(recorder);
   // the start: the first hour's end record moved to the first crossing's start, trade weather, the afternoon
   const c0 = crossings[0];
@@ -319,6 +337,7 @@ try {
   await sleep(4000);
   const rows = Object.fromEntries(STANDIN_FILES.map((f) => [`standin-${f.replace(/^.*\//, '').replace(/\.glb$/, '')}`, { url: `/${f}`, targetHeight: 6 }]));
   for (const c of crossings) {
+    CUR = c.id;
     const C = { id: c.id, mode: c.mode, speed: c.speed, agl: c.agl, a: c.a, b: c.b, standIn: c.to === 'malpais' || c.from === 'malpais' ? 'carried; Malpais files stood in' : 'carried; the Holds\' own files (nothing stood in)' };
     try {
       const inside = { x: c.b.x, z: c.b.z };
@@ -415,8 +434,14 @@ try {
       // crossing, and is out of memory at every wellhead
       if (C.wellheads) C.castGoneAtWellheads = C.wellheads.every((w) => w.state === 'out' && w.persons === 0 && (w.banked?.length ?? 1) === 0);
       if (c.to === 'holds') C.castCycle = { atHoldsEnd: C.castAtEnd, backAtStart: C.castAfter };
+      // (M4 w0c fix) A CROSSING THAT DID NOT MEASURE THE GAME IS VOID, NOT A FAIL. At da4d6e02, 3 of 8 crossings "failed"
+      // because the Malpais' files were 404 (another lane's build emptied dist/ mid-run): 0 bytes fetched, the region
+      // 'failed'. Such a crossing is named VOID with its reason, and the run cannot pass or fail on it.
+      const why = voidOf({ real: C.real, to: c.to, from: c.from, fetchedBytes: C.fetchedBytes, missing: report.missing.filter((m) => m.crossing === c.id),
+        states: [C.malpaisStateAtStart, C.mid?.malpais?.state, C.after?.malpaisState] });
+      if (why) C.void = why;
       C.shot = path.basename(shotOut);
-      log(`${c.id}: ${C.frames} frames, ${C.over33} over 33 ms, ${C.over50} over 50 ms (max ${C.maxMs}); ${C.real ? 'real Malpais' : 'stand-in'} ${(C.fetchedBytes / 1e6).toFixed(2)} MB fetched; order ${(C.loaderOrder || []).join('>')}; ${C.pass ? 'PASS' : 'FAIL'}`);
+      log(`${c.id}: ${C.frames} frames, ${C.over33} over 33 ms, ${C.over50} over 50 ms (max ${C.maxMs}); ${C.real ? 'real Malpais' : 'stand-in'} ${(C.fetchedBytes / 1e6).toFixed(2)} MB fetched; order ${(C.loaderOrder || []).join('>')}; ${C.void ? `VOID (${C.void})` : C.pass ? 'PASS' : 'FAIL'}`);
       // back at the start in the Holds the Malpais must have departed (its stand-ins disposed) before the next crossing
     } catch (e) { C.error = String(e?.stack || e).slice(0, 800); log(`${c.id} error: ${C.error.slice(0, 200)}`); }
     report.crossings.push(C);
@@ -431,7 +456,18 @@ try {
   if (profile) disposeProfile(profile);
   stopServer();
   if (slotTaken) releaseMachineSlot(log);
-  report.pass = report.crossings.length === crossings.length && report.crossings.every((c) => c.pass);
+  // (M4 w0c fix) the tree and the build read again at the end: a run whose files changed under it measured nothing
+  const tree1 = treeState(REPO);
+  report.treeAtEnd = tree1;
+  if (report.dist) report.dist.stampAtEnd = distStamp(report.dist.dir);
+  report.void = [
+    ...report.crossings.filter((c) => c.void).map((c) => `${c.id}: ${c.void}`),
+    ...(report.dist && report.dist.stampAtEnd !== report.dist.stampAtStart ? ['the build folder changed during the run'] : []),
+    ...(tree1.clean !== TREE0.clean || tree1.changed !== TREE0.changed ? [`the tree changed during the run (${TREE0.changed} -> ${tree1.changed} tracked files changed)`] : []),
+  ];
+  report.pass = !report.void.length && report.crossings.length === crossings.length && report.crossings.every((c) => c.pass);
+  // VOID: the run did not measure the game and counts neither way; run it again (from a clean worktree)
+  report.verdict = report.void.length ? 'VOID' : report.pass ? 'PASS' : 'FAIL';
   save();
-  log(`report: ${path.join(OUT, 'region-hitch.json')} (${report.chromeSeconds} s of Chrome) ${report.pass ? 'PASS' : 'FAIL'}`);
+  log(`report: ${path.join(OUT, 'region-hitch.json')} (${report.chromeSeconds} s of Chrome) ${report.verdict}${report.void.length ? `: ${report.void.join('; ')}` : ''}${TREE0.clean ? '' : ` (tree NOT clean: ${TREE0.changed} tracked files changed)`}`);
 }

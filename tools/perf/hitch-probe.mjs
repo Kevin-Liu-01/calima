@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '../chrome-profile.mjs';
 import { takeMachineSlot, releaseMachineSlot } from '../chrome-slot.mjs';
+import { buildPrivate, previewArgs } from './private-build.mjs';
 import { stageFrame, unstageFrame } from '../frames/page.mjs';
 import { loadFrameSet } from '../frames/frameset.mjs';
 import { assertOutsideRepo } from '../frames/paths.mjs';
@@ -78,8 +79,8 @@ async function waitHttp(url, ms = 120000) {
 let server = null;
 async function serve() {
   if (!(await portFree(PORT))) throw new Error(`port ${PORT} is taken: this tool runs its own server`);
-  if (BUILT) execFileSync('nice', ['-n', '10', 'npx', 'vite', 'build', '--logLevel', 'error'], { cwd: REPO, stdio: 'inherit' });
-  const a = BUILT ? ['vite', 'preview'] : ['vite'];
+  // (M4 w0c fix) the row's own build folder (private-build.mjs), never the shared dist/: another lane's build empties it
+  const a = BUILT ? previewArgs(buildPrivate({ repo: REPO, port: PORT, log })) : ['vite'];
   server = spawn('nice', ['-n', '10', 'npx', ...a, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: REPO, stdio: 'ignore', detached: true });
   if (!(await waitHttp(`http://127.0.0.1:${PORT}/`))) throw new Error(`server did not answer on ${PORT}`);
 }

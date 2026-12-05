@@ -53,6 +53,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '../chrome-profile.mjs';
 import { takeMachineSlot, releaseMachineSlot } from '../chrome-slot.mjs';
+import { buildPrivate, previewArgs } from './private-build.mjs';
 import { MANIFEST, LATE_BYTES, BOOT_BYTES } from '../../src/audio/manifest.js';
 import { fixture } from '../gates/systems/first-hour-fixtures.mjs';
 import { QuestSpine } from '../../src/game/quest/spine.js';
@@ -370,12 +371,10 @@ async function oneCase(browser, kind, from) {
 }
 
 try {
-  if (!args.includes('--no-build')) {
-    log('vite build');
-    execFileSync('nice', ['-n', '10', 'npx', 'vite', 'build', '--logLevel', 'error'], { cwd: REPO, stdio: 'inherit' });
-  }
+  // (M4 w0c fix) the row's own build folder (private-build.mjs), never the shared dist/: another lane's build empties it
+  const DIST = buildPrivate({ repo: REPO, port: PORT, skip: args.includes('--no-build'), log });
   if (!(await portFree(PORT))) throw new Error(`port ${PORT} is taken: this tool runs its own server`);
-  server = spawn('nice', ['-n', '10', 'npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: REPO, stdio: 'ignore', detached: true });
+  server = spawn('nice', ['-n', '10', 'npx', ...previewArgs(DIST), '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: REPO, stdio: 'ignore', detached: true });
   for (let i = 0; i < 240; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/`); if (r.ok) break; } catch { /* */ } await sleep(250); }
   const slot = await takeMachineSlot({ who: `boot-transfer ${PORT}`, waitS: Number(flag('--slot-wait', 1800)), log });
   if (!slot.ok) throw new Error(slot.why);

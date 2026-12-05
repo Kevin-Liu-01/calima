@@ -35,6 +35,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '../chrome-profile.mjs';
 import { takeMachineSlot, releaseMachineSlot } from '../chrome-slot.mjs';
+import { buildPrivate, previewArgs } from './private-build.mjs';
 import { stageFrame, unstageFrame } from '../frames/page.mjs';
 import { loadFrameSet } from '../frames/frameset.mjs';
 import { loadLanes, mergeFrames, installStagings } from '../frames/stagings/index.mjs';
@@ -73,13 +74,14 @@ async function waitHttp(url, ms = 120000) {
   while (Date.now() - t0 < ms) { try { const r = await fetch(url); if (r.ok) return true; } catch { /* */ } await sleep(500); }
   return false;
 }
-let server = null;
+let server = null, DIST = null;
 async function serve(kind) {
   // the previous phase's server was just sent SIGTERM: give it up to 15 s to let the port go (at 5ee48a7 the dev server
   // of the live phase found the preview server still on the port and the run stopped after the load phase)
   for (let i = 0; i < 30 && !(await portFree(PORT)); i++) await sleep(500);
   if (!(await portFree(PORT))) throw new Error(`port ${PORT} is taken: this tool runs its own server`);
-  const a = kind === 'preview' ? ['vite', 'preview'] : ['vite'];
+  // (M4 w0c fix) the row's own build folder (private-build.mjs), never the shared dist/: another lane's build empties it
+  const a = kind === 'preview' ? previewArgs(DIST) : ['vite'];
   server = spawn('nice', ['-n', '10', 'npx', ...a, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: REPO, stdio: 'ignore', detached: true });
   if (!(await waitHttp(`http://127.0.0.1:${PORT}/`))) throw new Error(`${kind} server did not answer on ${PORT}`);
 }
@@ -147,7 +149,7 @@ try {
   if (!NO_LOAD) {
     const ph = { phase: 'load', load1Before: load1(), at: utc() };
     log('vite build for the load phase');
-    execFileSync('nice', ['-n', '10', 'npx', 'vite', 'build', '--logLevel', 'error'], { cwd: REPO, stdio: 'inherit' });
+    DIST = buildPrivate({ repo: REPO, port: PORT, log });
     await serve('preview');
     const C = await launch([], 'load');
     const at = { v: 'load' };
