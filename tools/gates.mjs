@@ -413,6 +413,22 @@ const HMR_STUB = () => {
   Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
 };
 
+/** (M4 runners) What a page whose screenshot hung was doing; every read on its own short clock. */
+async function shotStallProbe(page, b) {
+  const out = { at: new Date().toISOString() };
+  try {
+    out.page = await withTimeout(page.evaluate(() => new Promise((resolve) => {
+      let n = 0; const t0 = performance.now();
+      const tick = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+      setTimeout(() => resolve({ visibility: document.visibilityState, hidden: document.hidden, focus: document.hasFocus(), framesIn1s: n,
+        state: window.__CTX__?.state ?? null, ready: window.__READY__ === true, url: location.pathname + location.search }), 1200);
+    })), 8000, 'probe');
+  } catch (e) { out.pageError = String(e?.message || e).slice(0, 160); }
+  try { const ps = await withTimeout(b.pages(), 5000, 'pages'); out.tabs = ps.length; out.tabUrls = ps.map((p) => p.url().slice(0, 60)); } catch (e) { out.tabsError = String(e?.message || e).slice(0, 120); }
+  return out;
+}
+
 const results = [];
 // Declared before the gate loop, not after it: `writeReport()` is called from
 // the loop's `finally`, and a `let` below that point is in its temporal dead
@@ -576,7 +592,27 @@ try {
       }
 
       const shotPath = `shots/gates/${gate.id}.png`;
-      await withTimeout(page.screenshot({ path: shotPath }), 45000, `${gate.id} screenshot`);
+      /* (M4 runners, systems lane: the smallest change here) A65 passed its assert and then its screenshot hung 45 s on
+       * the run's first browser, twice in a row (155f726d, 4a3bc488); the retry on a new browser passed. A screenshot
+       * waits for the page to draw a frame. Before the runner throws the browser away, it now records what the page was
+       * doing (`res.shotStall`: visible or hidden, focused, frames drawn in 1 s, the game's state, the tabs open), then
+       * brings the tab to the front and tries once more. */
+      try {
+        await withTimeout(page.screenshot({ path: shotPath }), 45000, `${gate.id} screenshot`);
+      } catch (shotErr) {
+        if (!/^infra:/.test(String(shotErr?.message))) throw shotErr;
+        res.shotStall = await shotStallProbe(page, browser);
+        try {
+          await withTimeout(page.bringToFront(), 10000, `${gate.id} bringToFront`);
+          await withTimeout(page.screenshot({ path: shotPath }), 30000, `${gate.id} screenshot (after bringToFront)`);
+          res.shotStall.frontFixed = true;
+          console.log(`[gates] ${gate.id}: the screenshot hung until the tab was brought to the front: ${JSON.stringify(res.shotStall)}`);
+        } catch (e2) {
+          res.shotStall.frontFixed = false;
+          console.log(`[gates] ${gate.id}: the screenshot hung, and bringing the tab to the front did not help: ${JSON.stringify(res.shotStall)}`);
+          throw shotErr;
+        }
+      }
       res.shot = shotPath;
 
       /**
