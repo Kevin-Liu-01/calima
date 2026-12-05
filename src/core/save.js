@@ -259,7 +259,9 @@ export class SaveSystem {
       const L = ctx.player?.hero?.loadout, want = data.loadout?.wear ?? 'pan-1';
       const held = rungIndex(data.loadout?.rung ?? 'starter');
       const owned = RUNGS.some((r, i) => i <= Math.max(0, held) && RUNG_ARMOUR[r] === want);
-      if (L?.equipArmor && owned && L.armorId !== want) L.equipArmor(want).catch((err) => console.warn('[save] wear:', err?.message || err));
+      // (M3 exit fix, engine lane: the smallest change here) waited for behind the start's sheet (engine.noteLoad), so the
+      // set's Caster draws its shadow program in the start's warm-up: unwaited, it linked in play (first-hour leg 2 at 7689f995)
+      if (L?.equipArmor && owned && L.armorId !== want) ctx.engine?.noteLoad?.(L.equipArmor(want).catch((err) => console.warn('[save] wear:', err?.message || err)));
     });
 
     step('hour+weather', () => {

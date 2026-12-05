@@ -2765,7 +2765,8 @@ export class Engine {
       if (k && !reps.has(k)) reps.set(k, o);
     };
     // (M3 exit fix) `list`: these meshes' kinds only (keepPrograms' casters), not the scene's
-    if (list) { for (const o of list) visit(o); } else scene.traverse(visit);
+    // (and the warm extras: meshes the world draws later, the belt's other pots among them)
+    if (list) { for (const o of list) visit(o); } else { scene.traverse(visit); for (const o of this._warmExtras) visit(o); }
     const sk = list ? null : this._warmExtras.find((m) => m.name === 'warm-skinned-caster');
     if (sk) { const k = sig(sk); if (k && !reps.has(k)) reps.set(k, sk); }
     const dummies = this._casterDummies || (this._casterDummies = (() => {

@@ -92,6 +92,17 @@ export class PotLayer {
     if (!K.view) K.view = new PotView(this.ctx);
     this.ctx.environment?.registerMaterial?.(K.view.mat);
     this._potBelt(K);
+    // (M3 exit fix, engine lane: the smallest change here) the belt shows each pot's own geometry, and only the Brine one
+    // stood at the warm-up: a Cinder or Dust pot on her belt linked its shadow program in play (belt-pot-2, first use
+    // 24.5 ms, first-hour leg 3 at 7689f995). One warm extra per pot geometry, casting (engine._casterProxies covers them)
+    if (!S.warmGeos) {
+      S.warmGeos = true;
+      for (const id of Object.keys(K.view.geo || {})) {
+        const m = new THREE.Mesh(K.view.geo[id], K.view.mat);
+        m.name = `warm-belt-pot-${id}`; m.castShadow = true; m.frustumCulled = false;
+        this.ctx.engine?.addWarmExtra?.(m);
+      }
+    }
   }
 
   /** Each step after the Windwall layer. Returns the arm weight it took. */
