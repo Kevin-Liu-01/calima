@@ -82,13 +82,15 @@ function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, depth = 0.3
         const parts = split ? [[-L / 4, L / 2 - 0.02], [L / 4, L / 2 - 0.02]] : [[0, L]];
         for (const [off, l] of parts) {
           const a = am + off / r;
-          const inset = 0.004 + 0.03 * R();
-          const hh = h - 0.018 - 0.03 * R();
+          // field stone, not brick: each its own height in the course, sat a little high or low, tipped and leaning,
+          // its face pillowed and its edges knocked back by its own amounts
+          const inset = 0.004 + 0.035 * R();
+          const hh = (h - 0.02) * (0.68 + 0.32 * R());
           const rc = r - depth / 2 - inset;
-          const tilt = (R() - 0.5) * 0.07, lean = (R() - 0.5) * 0.05;
-          const geo = stoneGeo(l, hh, depth, laid * 1.7 + seed, { pillow: 0.025 + 0.03 * R(), chamfer: 0.022 + 0.02 * R(), jag: 0.02 });
+          const tilt = (R() - 0.5) * 0.16, lean = (R() - 0.5) * 0.09;
+          const geo = stoneGeo(l, hh, depth, laid * 1.7 + seed, { pillow: 0.035 + 0.045 * R(), chamfer: 0.03 + 0.035 * R(), jag: 0.03 });
           const base = PAL.basalt[Math.floor(R() * PAL.basalt.length)];
-          B.put(KIND.stone, geo, { matrix: M(Math.sin(a) * rc, yc + (R() - 0.5) * 0.02, Math.cos(a) * rc, a, lean, tilt), surf: 'bisque', tone: base, wear: 0.5, colorFn: stoneShade(laid + seed, tone) });
+          B.put(KIND.stone, geo, { matrix: M(Math.sin(a) * rc, yc - (h - 0.02 - hh) * (R() - 0.3) * 0.8, Math.cos(a) * rc, a, lean, tilt), surf: 'bisque', tone: base, wear: 0.5, colorFn: stoneShade(laid + seed, tone) });
           geo.dispose();
           laid++;
         }
@@ -127,12 +129,15 @@ function sodAt(t, a, lumps = true) {
   const s = (t * sl) / ROOF.course + 0.28 * Math.sin(a * 3 + t * 3) + 0.12 * Math.sin(a * 11 + 1.7);
   const f = s - Math.floor(s);
   let out = 0.026 * Math.pow(1 - f, 2.2) - 0.007;
-  if (lumps) out += 0.05 * (fbm3(Math.sin(a) * 2.2, t * 4.1, Math.cos(a) * 2.2, 3) - 0.5) + 0.02 * (vnoise3(Math.sin(a) * 9, t * 14, Math.cos(a) * 9) - 0.5);
+  if (lumps) out += 0.075 * (fbm3(Math.sin(a) * 2.2, t * 4.1, Math.cos(a) * 2.2, 3) - 0.5) + 0.02 * (vnoise3(Math.sin(a) * 9, t * 14, Math.cos(a) * 9) - 0.5);
   // the eave rolls over at the very edge
   if (t < 0.03) out -= 0.03 * (1 - t / 0.03);
   const nr = (ROOF.topY - ROOF.y0) / sl, ny = (HUT.eaveR - ROOF.collarR) / sl;   // the slope's outward normal (r, y)
   return { r: r + out * nr, y: y + out * ny, crease: f };
 }
+
+/** The roof's underside (the felt over the rafters) at radius r: the sod's pitch, from the eave inward. */
+const underY = (r) => ROOF.y0 + (HUT.eaveR - r) * (ROOF.topY - ROOF.y0) / (HUT.eaveR - ROOF.collarR);
 
 function sodRoof(B, R) {
   const NS = 56, NT = 44;
@@ -171,8 +176,11 @@ function sodRoof(B, R) {
   const e0 = sodAt(0, 0, false);
   band(B, KIND.earth, { r0: HUT.eaveR - 0.01, y0: ROOF.y0 - 0.02, r1: e0.r - 0.01, y1: e0.y - 0.01, seg: 56, tone: PAL.earth, surf: 'rubber',
     colorFn: (p, n, k) => k * (0.75 + 0.5 * vnoise3(p.x * 9, p.y * 30, p.z * 9)) });
-  // the underside of the eave (seen from below): the felt underlay over the rafters
-  band(B, KIND.felt, { r0: HUT.eaveR, y0: ROOF.y0 - 0.02, r1: HUT.rTop - 0.05, y1: HUT.wall - 0.25, seg: 48, tone: PAL.feltDk, surf: 'rubber', inward: true });
+  // the underside of the eave (seen from below): the felt underlay, on the roof's own pitch from the eave in to the wall
+  band(B, KIND.felt, { r0: HUT.rTop - 0.05, y0: underY(HUT.rTop - 0.05) - 0.01, r1: HUT.eaveR, y1: ROOF.y0 - 0.01, seg: 40, tone: PAL.feltDk, surf: 'rubber' });
+  // the wall-head: turf packed on the wall's top up to the roof's underside, so the roof sits on the wall
+  band(B, KIND.sod, { r0: HUT.rTop + 0.03, y0: HUT.wall - 0.04, r1: HUT.rTop - 0.03, y1: underY(HUT.rTop - 0.03) + 0.02, seg: 40, tone: 0x3d4a2a, surf: 'rubber',
+    colorFn: (p, n, k) => k * (0.7 + 0.5 * vnoise3(p.x * 7, p.y * 7, p.z * 7)) });
   // the felt's frayed edge hanging below the sod: a band of tabs
   const tabs = [];
   const NTAB = 110;
@@ -187,19 +195,18 @@ function sodRoof(B, R) {
   const tg = twoSided(tabs);
   B.put(KIND.felt, tg, { surf: 'rubber', tone: PAL.feltDk, wear: 0.2, colorFn: (p, n, k) => k * (0.85 + 0.3 * hash01(p.x * 13, p.z * 13)) });
   tg.dispose();
-  // rafter ends under the eave: 20 laurel poles from the wall top out past the eave, down the roof's pitch
+  // the rafters under the eave: 20 laurel poles along the felt's underside from the wall out to the eave
   for (let i = 0; i < 20; i++) {
     const a = ((i + 0.5) / 20) * Math.PI * 2 + 0.03 * (R() - 0.5);
-    const r0 = HUT.rTop - 0.15, r1 = HUT.eaveR - 0.04 - 0.08 * R(), drop = (r1 - r0) * 0.72;
-    const y0 = ROOF.y0 - 0.06 + 0.02 * R();
-    rod(B, KIND.timber, new THREE.Vector3(Math.sin(a) * r0, y0, Math.cos(a) * r0), new THREE.Vector3(Math.sin(a) * r1, y0 - drop, Math.cos(a) * r1), 0.05, 0.045,
+    const r0 = HUT.rTop - 0.1, r1 = HUT.eaveR - 0.08 - 0.06 * R();
+    rod(B, KIND.timber, new THREE.Vector3(Math.sin(a) * r0, underY(r0) - 0.055, Math.cos(a) * r0), new THREE.Vector3(Math.sin(a) * r1, underY(r1) - 0.05, Math.cos(a) * r1), 0.048, 0.042,
       { surf: 'bisque', tone: R() < 0.5 ? PAL.laurel : PAL.laurelSilver, wear: 0.6, sides: 6 });
   }
   // the wall plate: a laurel ring on the wall top under the rafters
   {
     const g3 = new THREE.TorusGeometry(HUT.rTop - 0.2, 0.07, 5, 40);
     g3.rotateX(Math.PI / 2);
-    B.put(KIND.timber, g3, { matrix: M(0, HUT.wall - 0.02, 0), surf: 'bisque', tone: PAL.laurelDk, wear: 0.4 });
+    B.put(KIND.timber, g3, { matrix: M(0, underY(HUT.rTop - 0.2) - 0.08, 0), surf: 'bisque', tone: PAL.laurelDk, wear: 0.4 });
     g3.dispose();
   }
   // the smoke hole's collar: a ring of stones, dark inside
@@ -230,8 +237,8 @@ function sodRoof(B, R) {
   };
   const sl = Math.hypot(HUT.eaveR - ROOF.collarR, ROOF.topY - ROOF.y0);
   const nr = (ROOF.topY - ROOF.y0) / sl, ny0 = (HUT.eaveR - ROOF.collarR) / sl;
-  for (let i = 0; i < 290; i++) {
-    const a = (i / 290) * Math.PI * 2 + 0.01 * R(), s = sodAt(0.015, a);
+  for (let i = 0; i < 270; i++) {
+    const a = (i / 270) * Math.PI * 2 + 0.01 * R(), s = sodAt(0.015, a);
     const nx = Math.sin(a) * nr, nz = Math.cos(a) * nr;
     blade(Math.sin(a) * (s.r - 0.02), s.y - 0.02, Math.cos(a) * (s.r - 0.02), nx * 1.6, ny0 * 0.6, nz * 1.6, 0.1 + 0.16 * R(), 0.012, R() < 0.55 ? 0.7 : 0.2);
   }
