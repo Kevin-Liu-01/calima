@@ -17,7 +17,7 @@ export const lane = 'm4-handling';
 
 const SIDE = { mode: 'orbit', yawRel: 90, dist: 3.4, height: 1.0, target: 'body', fov: 42 };
 const JOG = { hour: 13.0, weather: 'trade', at: { en: [-309.9, -271.9] }, bearing: 315 };
-const STILL = { hour: 13.0, weather: 'trade', at: 'place:openGround', bearing: 180 };
+const STILL = JOG;   // (openGround's low wall hid a third of her crouched: the subject check refused both crouched frames)
 const SCENE = [{ name: 'Brea', kind: 'hero', minPx: 250 }];
 const REF = (what) => ({ written: `the owner's bars: ${what}; never an arm or hand behind the head; the weapon held properly` });
 
