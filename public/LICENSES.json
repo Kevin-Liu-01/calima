@@ -588,6 +588,21 @@
       "attribution": null
     },
     {
+      "id": "settlements-mistfold-kit",
+      "paths": [
+        "public/models/settlements/mistfold/*.glb"
+      ],
+      "title": "Mistfold kit (settlements, Milestone 4 wave 2): one finished Fogcatcher hut and the Fog Harp (frame, cables, winches), procedural, palette only",
+      "author": "CALIMA project",
+      "source_url": "tools/build/recipes/settlements/mistfold/",
+      "licence": "project-original",
+      "licence_text": null,
+      "archive_sha256": null,
+      "retrieved": null,
+      "modified": null,
+      "attribution": null
+    },
+    {
       "id": "slice-audio",
       "paths": [
         "public/audio/**"

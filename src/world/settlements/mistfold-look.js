@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+import { dequantiseRoot } from '../../core/assets.js';
+import { HUTS, STREET } from '../blockout/places.js';
+import { HARP_FRAME, HARP_CABLES, WINCHES } from '../sites/fogharp-layout.js';
+import { MISTFOLD_LOOK } from './mistfold-files.js';
+
+/**
+ * MISTFOLD'S LOOK, the first finished pieces (Milestone 4 wave 2 "look", settlements; M4-BRIEFS §3.4 "one hut before
+ * twelve", §5 MF1, MF2, MF10, MF11). Not part of the game for players yet: the Cloudline stays `built: false`. It is
+ * built only by the wave 2 look frames (tools/frames/stagings/m4-look.mjs), beside the grey blockout, and fetches its
+ * two files then (./mistfold-files.js: nothing of it is in the first load).
+ *
+ *   const L = await buildMistfoldLook(ctx, { hut: 'hut-1', harp: true })   ->  { group, hut, harp, stats, dispose() }
+ *   hideGreyUnder(blockout, { huts: ['hut-1'], harp: true })                the grey shapes the finished ones replace
+ *
+ * THE KIT (tools/build/recipes/settlements/mistfold/{hut,harp}.mjs): the Saltrow kit's one-material language. Albedo is
+ * the vertex colour, roughness and metalness the shared palette texel. Each vertex also carries its KIND (the `_bone`
+ * byte: stone, sod, earth, timber, felt, rope, bronze, enamel, dark, cable, water, ink) and its height over its piece's
+ * floor (uv.y * 40 - 4). This file's shader adds the finish from those, in world space, so twelve huts at twelve turns
+ * all get it the right way round:
+ *   stone   grain at two scales, pale grey-green lichen crusts, moss on the tops and the NORTH faces (engine z is minus
+ *           north, so a north face has a world normal with z < 0), darker damp over the first 0.7 m;
+ *   sod     grass grain at 21 and 55 per metre (the sod is rough, 0.95);
+ *   timber  grain along the member, silvered on its upper faces;
+ *   felt    a fine fuzz;
+ *   bronze  weathered: verdigris (green, dull, rough) where rain runs and on the tops, bare bronze elsewhere;
+ *   cable   bronze plus the wire rope's lay, three strands drawn from the normal's angle and the height;
+ *   enamel  the white of the graduations, streaked a little.
+ * Nothing is emissive.
+ *
+ * DRAWS: the hut is ONE mesh, the Harp TWO (its frame and its cables: MF10 asks the cables in <= 2 draws); one material
+ * for all three. Each casts and takes shadows.
+ */
+
+const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12 });
+const H_OFFSET = 4, H_RANGE = 40;
+/** The Harp's GLB is built about the west footing at its ground (the recipe's HARP_ORIGIN). */
+const HARP_ORIGIN = Object.freeze({ x: HARP_FRAME.west.x, y: HARP_FRAME.west.y, z: HARP_FRAME.west.z });
+
+/** Which way a hut's door faces: the street for the six street huts, the west lane (x 189) for the six up the barranco. */
+export function hutYaw(h) {
+  const onStreet = Math.abs(h.z - STREET.z) < 7 && h.x > STREET.x0 - 4 && h.x < STREET.x1 + 4;
+  const dx = onStreet ? 0 : 189 - h.x, dz = onStreet ? STREET.z - h.z : 0;
+  return Math.atan2(dx, dz);   // rotation.y that turns the kit's door (+z) toward (dx, dz)
+}
+
+function prepare(geo) {
+  const n = geo.attributes.position.count;
+  const kind = new Float32Array(n);
+  const lab = geo.userData.r5Labels || (geo.attributes._bone ? Uint8Array.from({ length: n }, (_, i) => geo.attributes._bone.getX(i)) : null);
+  if (lab) for (let i = 0; i < n; i++) kind[i] = lab[i];
+  geo.setAttribute('aKind', new THREE.BufferAttribute(kind, 1));
+  if (geo.attributes._bone) geo.deleteAttribute('_bone');
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/** The kit's material: the GLB's own (palette roughness/metalness, vertex colour) with the finish above. */
+function kitMaterial(src) {
+  const m = src || new THREE.MeshStandardMaterial();
+  m.vertexColors = true;
+  m.side = THREE.FrontSide;
+  m.name = 'CAL.mistfold-kit';
+  m.customProgramCacheKey = () => 'CAL.mistfold-kit.1';
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vKind = aKind;
+vCalW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vCalN = normalize(mat3(modelMatrix) * objectNormal);
+vCalH = uv.y * ${H_RANGE.toFixed(1)} - ${H_OFFSET.toFixed(1)};`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vKind;
+varying vec3 vCalW;
+varying vec3 vCalN;
+varying float vCalH;
+float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float calN3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(calH3(i), calH3(i + vec3(1, 0, 0)), f.x), mix(calH3(i + vec3(0, 1, 0)), calH3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(calH3(i + vec3(0, 0, 1)), calH3(i + vec3(1, 0, 1)), f.x), mix(calH3(i + vec3(0, 1, 1)), calH3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float calK = floor(vKind + 0.5);
+vec3 calNw = normalize(vCalN);
+float calG1 = calN3(vCalW * 6.0), calG2 = calN3(vCalW * 21.0), calG3 = calN3(vCalW * 1.3 + 5.0);
+float calPat = 0.0;
+if (calK == ${KIND.stone}.0) {
+  diffuseColor.rgb *= 0.80 + 0.32 * calG1 + 0.14 * (calG2 - 0.5);
+  float calLich = smoothstep(0.60, 0.74, calN3(vCalW * 2.7 + 7.0)) * (0.5 + 0.5 * calG2);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.32, 0.24), calLich * 0.55);
+  float calNorth = clamp(-calNw.z, 0.0, 1.0), calUp = clamp(calNw.y, 0.0, 1.0);
+  float calMoss = smoothstep(0.42, 0.85, calNorth * 0.7 + calUp * 0.55 + (calG3 - 0.5) * 0.9 + (1.0 - smoothstep(0.0, 1.2, vCalH)) * 0.25);
+  calMoss *= smoothstep(0.35, 0.6, calN3(vCalW * 4.3 + 3.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.12, 0.035) * (0.7 + 0.6 * calG2), calMoss * 0.9);
+  diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-0.3, 0.7, vCalH));
+} else if (calK == ${KIND.sod}.0) {
+  diffuseColor.rgb *= 0.78 + 0.34 * calG2 + 0.22 * (calN3(vCalW * 55.0) - 0.5);
+} else if (calK == ${KIND.earth}.0) {
+  diffuseColor.rgb *= 0.8 + 0.4 * calG2;
+} else if (calK == ${KIND.timber}.0) {
+  diffuseColor.rgb *= 0.82 + 0.3 * calN3(vCalW * vec3(4.0, 30.0, 4.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.27), clamp(calNw.y, 0.0, 1.0) * 0.35);
+} else if (calK == ${KIND.felt}.0) {
+  diffuseColor.rgb *= 0.9 + 0.2 * calN3(vCalW * 70.0) + 0.1 * (calG2 - 0.5);
+} else if (calK == ${KIND.bronze}.0 || calK == ${KIND.cable}.0) {
+  calPat = smoothstep(0.45, 0.85, calN3(vCalW * vec3(1.6, 0.35, 1.6)) * 0.8 + clamp(calNw.y, 0.0, 1.0) * 0.45);
+  if (calK == ${KIND.cable}.0) diffuseColor.rgb *= 0.74 + 0.26 * smoothstep(-0.5, 0.5, sin(atan(calNw.z, calNw.x) * 3.0 + vCalW.y * 12.566));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.30, 0.22) * (0.8 + 0.4 * calG2), calPat * 0.75);
+} else if (calK == ${KIND.enamel}.0) {
+  diffuseColor.rgb *= (0.93 + 0.07 * calG2) * (1.0 - 0.16 * smoothstep(0.55, 0.85, calN3(vCalW * vec3(8.0, 0.6, 8.0))));
+}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+if (calPat > 0.0) { metalnessFactor = mix(metalnessFactor, 0.1, calPat); roughnessFactor = mix(roughnessFactor, 0.78, calPat); }
+if (calK == ${KIND.sod}.0 || calK == ${KIND.felt}.0) roughnessFactor = max(roughnessFactor, 0.95);`);
+  };
+  m.needsUpdate = true;
+  return m;
+}
+
+async function loadKit(L, rel) {
+  const gltf = await L.loadAsync(`/${rel}`);
+  dequantiseRoot(gltf.scene);
+  gltf.scene.updateMatrixWorld(true);
+  const meshes = [];
+  gltf.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  return { gltf, meshes, extras: gltf.parser?.json?.asset?.extras?.r5Mistfold || {} };
+}
+
+/**
+ * Build the finished hut at one of the twelve spots and the finished Harp.
+ * @param {object} ctx       the game's context (scene, assets.loader, environment)
+ * @param {{ hut?: string | null, harp?: boolean, parent?: THREE.Object3D }} [opts]
+ */
+export async function buildMistfoldLook(ctx, { hut = 'hut-1', harp = true, parent = null } = {}) {
+  const t0 = performance.now();
+  const L = ctx.assets?.loader;
+  if (!L) throw new Error('mistfold-look: ctx.assets.loader missing');
+  const group = new THREE.Group();
+  group.name = 'mistfold-look';
+  const stats = { draws: 0, triangles: 0, loadMs: 0, files: [] };
+  let mat = null;
+  const take = (mesh, name) => {
+    prepare(mesh.geometry);
+    if (!mat) mat = kitMaterial(mesh.material);
+    else if (mesh.material !== mat) mesh.material.dispose?.();
+    mesh.material = mat;
+    mesh.name = name;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    stats.draws++;
+    stats.triangles += (mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count) / 3;
+    return mesh;
+  };
+  const out = { group, hut: null, harp: null, stats };
+
+  if (hut) {
+    const h = HUTS.find((x) => x.id === hut);
+    if (!h) throw new Error(`mistfold-look: no hut '${hut}'`);
+    const K = await loadKit(L, MISTFOLD_LOOK.hut);
+    stats.files.push(MISTFOLD_LOOK.hut);
+    const mesh = take(K.meshes[0], `mistfold-hut-${h.id}`);
+    mesh.removeFromParent();
+    mesh.position.set(h.x, h.floor, h.z);
+    mesh.rotation.set(0, hutYaw(h), 0);
+    mesh.updateMatrixWorld(true);
+    group.add(mesh);
+    out.hut = { id: h.id, x: h.x, y: h.floor, z: h.z, yaw: mesh.rotation.y, r: h.r, mesh };
+  }
+  if (harp) {
+    const K = await loadKit(L, MISTFOLD_LOOK.harp);
+    stats.files.push(MISTFOLD_LOOK.harp);
+    const o = K.extras.origin || HARP_ORIGIN;
+    const g = new THREE.Group();
+    g.name = 'mistfold-harp';
+    g.position.set(o.x, o.y, o.z);
+    for (const m of K.meshes) { m.removeFromParent(); g.add(take(m, `mistfold-${m.name || 'harp'}`)); }
+    g.updateMatrixWorld(true);
+    group.add(g);
+    out.harp = { group: g, origin: o, span: K.extras.span ?? HARP_FRAME.span, beamY: K.extras.beamY ?? HARP_FRAME.beamY };
+  }
+  if (mat) ctx.environment?.registerMaterial?.(mat);
+  (parent || ctx.scene)?.add(group);
+  stats.loadMs = Math.round(performance.now() - t0);
+  out.dispose = () => {
+    group.removeFromParent();
+    group.traverse((x) => { if (x.isMesh) x.geometry.dispose(); });
+    mat?.metalnessMap?.dispose?.();
+    mat?.dispose();
+  };
+  return out;
+}
+
+/**
+ * Take the grey shapes the finished pieces stand in for out of the blockout (src/world/blockout/index.js merges each
+ * kind of grey shape into one mesh, so a hut cannot be hidden on its own): every triangle of the named kinds whose
+ * middle falls inside a finished piece's footprint is folded to a point. Returns how many were folded, by kind, and an
+ * undo.
+ * @param {{ group: THREE.Group }} blockout
+ * @param {{ huts?: string[], harp?: boolean }} what
+ */
+export function hideGreyUnder(blockout, { huts = [], harp = false } = {}) {
+  const folded = {};
+  const undo = [];
+  const near = (x, z, px, pz, r) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
+  const H = HUTS.filter((h) => huts.includes(h.id));
+  const harpPads = harp ? [...WINCHES.map((w) => ({ x: w.x, z: w.z, r: 2.6 })), { x: HARP_FRAME.west.x, z: HARP_FRAME.west.z, r: 2.6 }, { x: HARP_FRAME.east.x, z: HARP_FRAME.east.z, r: 2.6 }] : [];
+  const rules = {
+    hut: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.6)),
+    roof: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.8)),
+    stone: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 1.2)) || harpPads.some((p) => near(x, z, p.x, p.z, p.r)),
+    cable: (x, y, z) => harp && HARP_CABLES.some((c) => near(x, z, c.x, c.z, 0.5) && y > c.y0 - 0.5),
+  };
+  blockout.group.traverse((o) => {
+    if (!o.isMesh) return;
+    const kind = o.name.replace(/^blockout-/, '');
+    if (harp && (kind === 'harp' || kind === 'winch')) { const v = o.visible; o.visible = false; undo.push(() => { o.visible = v; }); folded[kind] = 'all'; return; }
+    const rule = rules[kind];
+    if (!rule) return;
+    const p = o.geometry.attributes.position;
+    if (o.geometry.index) return;   // the grey kit is non-indexed (merge())
+    const before = p.array.slice();
+    let n = 0;
+    for (let t = 0; t < p.count; t += 3) {
+      const x = (p.getX(t) + p.getX(t + 1) + p.getX(t + 2)) / 3, y = (p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3, z = (p.getZ(t) + p.getZ(t + 1) + p.getZ(t + 2)) / 3;
+      if (!rule(x, y, z)) continue;
+      for (let k = 1; k < 3; k++) p.setXYZ(t + k, p.getX(t), p.getY(t), p.getZ(t));
+      n++;
+    }
+    if (n) {
+      p.needsUpdate = true;
+      folded[kind] = n;
+      undo.push(() => { p.array.set(before); p.needsUpdate = true; });
+    }
+  });
+  return { folded, undo: () => { for (const u of undo.reverse()) u(); } };
+}

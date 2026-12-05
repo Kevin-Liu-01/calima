@@ -1,0 +1,118 @@
+/**
+ * MILESTONE 4 WAVE 2 "LOOK": THE FIRST FINISHED HUT AND THE FOG HARP (settlements; M4-BRIEFS §3.4 "one hut before
+ * twelve", §5 MF1, MF2). Contract: ./index.mjs. Filmed only when named (`film.mjs --only F72-look,F73-look,...`).
+ *
+ * Each frame builds the grey blockout (src/world/blockout/index.js) and then the finished pieces
+ * (src/world/settlements/mistfold-look.js): ONE hut (hut-1, on the street's north edge) and the Harp (frame, five
+ * cables, five winches). The grey shapes they replace are folded away (hideGreyUnder); everything else stays grey.
+ *
+ *   F72-look      F72's lens (Mistfold across the ravine, noon): the finished hut among eleven grey ones
+ *   F73-look      F73's lens (the Harp whole, Brea at its foot): the finished Harp
+ *   MF-hut-1..4   a close turntable of the finished hut: four lenses 90 deg apart, 8.5 m from its middle, 2.6 m up
+ *                 (the door, east, the sea side, west); Brea stands hidden at the hut's middle
+ *   MF-hut-brea   Brea beside the door, for size
+ *
+ * Places are engine (x, z) in comments; `at.en` is (east, north) = (x, -z). The lenses of F72-look and F73-look are F72's
+ * and F73's, unchanged (frozen at the blockout, rule 28).
+ */
+import { HUTS, HUT_WALL_M, HUT_ROOF_M, NETS, GOAT_FOLD } from '../../../src/world/blockout/places.js';
+import { WINCHES, HARP_FRAME, HARP_CABLES } from '../../../src/world/sites/fogharp-layout.js';
+import { BASKETS, cableAt, CAR_DROP_M } from '../../../src/world/settlements/mistfold-baskets.js';
+
+export const lane = 'm4-look';
+
+const HUT_ID = 'hut-1';
+const HUT = HUTS.find((h) => h.id === HUT_ID);
+const hutShapes = HUTS.map((h) => ({ id: h.id, kind: 'cylinder', x: h.x, z: h.z, r: h.r, h: HUT_WALL_M + HUT_ROOF_M, y0: h.floor }));
+const finished = { id: HUT_ID, kind: 'cylinder', x: HUT.x, z: HUT.z, r: HUT.r + 0.35, h: HUT_WALL_M + HUT_ROOF_M, y0: HUT.floor };
+const winchShapes = WINCHES.map((w) => ({ id: w.id, kind: 'cylinder', x: w.x, z: w.z, r: 0.7, h: 1.2, y0: w.y }));
+const mid = (b) => cableAt(b, b.along);
+
+const look = (extra = {}) => ({ hut: HUT_ID, harp: true, ...extra });
+
+const TURN = [
+  ['MF-hut-1', 0, 'from the street: the door, its felt curtain and the bench'],
+  ['MF-hut-2', 90, 'from the east: the stack of billets and the fog-net frame beside it'],
+  ['MF-hut-3', 180, 'from the sea side (north): the moss side of the wall'],
+  ['MF-hut-4', 270, 'from the west: the water jar and the terrace'],
+];
+
+export const FRAMES = Object.freeze([
+  {
+    id: 'F72-look', subject: 'Mistfold across the ravine: ONE finished hut among the grey ones (wave 2 look)', in: 'M4', hour: 12.0, weather: 'trade',
+    at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -28, fov: 55 }, state: { pose: 'idle', hud: false },
+    look: look(),
+    subjects: [
+      { name: 'the finished hut (hut-1)', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 30 },
+      { name: 'the 12 huts (>= 10 countable)', kind: 'shapes', min: 10, minPx: 30, shapes: hutShapes },
+      { name: 'the net frames (>= 3)', kind: 'shapes', min: 3, minPx: 12, visible: 0.55, shapes: NETS.map((n) => ({ id: n.id, kind: 'cylinder', x: n.x, z: n.z, r: n.w / 2, h: n.h, y0: n.y })) },
+      { name: 'the goat fold', kind: 'shapes', min: 1, minPx: 12, visible: 0.55, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] },
+      { name: 'a basket on its cable', kind: 'shapes', min: 1, minPx: 6, shapes: BASKETS.map((b) => ({ id: b.id, kind: 'cylinder', x: mid(b).x, z: mid(b).z, r: 0.8, h: 1.0, y0: mid(b).y - CAR_DROP_M })) },
+    ],
+    ref: { written: '12 round sod-roofed huts countable, >= 4 net frames, a goat fold, one basket on its cable. Wave 2: hut-1 finished (round drystone, sod roof, felt, a net frame beside it, green-grey); the rest grey' },
+    note: 'M4 wave 2 look (area B): the one finished hut before the twelve',
+  },
+  {
+    id: 'F73-look', subject: 'the Fog Harp, whole, finished, Brea at its foot (wave 2 look)', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [176, 225] }, bearing: Math.round(HARP_FRAME.bearing - 90),
+    camera: { mode: 'orbit', yawRel: 0, dist: 58, height: 24, target: { fwd: 0, side: 0, up: 11 }, fov: 55 }, state: { pose: 'idle', hud: false },
+    look: look(),
+    subjects: [
+      { name: 'Brea', kind: 'hero', minPx: 20 },
+      { name: 'the finished Harp', kind: 'object', object: 'mistfold-harp', minPx: 2000 },
+      { name: 'the five winches (>= 4 in view)', kind: 'shapes', min: 4, minPx: 6, shapes: winchShapes },
+      { name: 'the two masts', kind: 'shapes', min: 2, minPx: 40, shapes: [HARP_FRAME.west, HARP_FRAME.east].map((f, i) => ({ id: `mast-${i}`, kind: 'cylinder', x: f.x, z: f.z, r: 1.0, h: HARP_FRAME.beamY - f.y, y0: f.y })) },
+      { name: 'the five cables (all countable)', kind: 'shapes', min: 5, minPx: 30, visible: 0.6, shapes: HARP_CABLES.map((c) => ({ id: c.id, kind: 'cylinder', x: c.x, z: c.z, r: 0.09, h: c.y1 - c.y0, y0: c.y0 })) },
+    ],
+    ref: { written: 'the frame at the ruled 60 m +-2, its cables countable, five winches or their footings in view; a built collector, never a stone gate or a tree. Wave 2: bronze lattice masts and beam, white graduated bands, five bronze cables, five winches' },
+    note: 'M4 wave 2 look (area B): the Harp finished; the forest, paths and huts stay grey',
+  },
+  ...TURN.map(([id, yawRel, what]) => ({
+    id, subject: `the finished hut, close turntable, ${what}`, in: 'M4', hour: 15.5, weather: 'trade',
+    // Brea at the hut's middle (hidden), facing south down to the street: yawRel 0 puts the lens on the street side
+    at: { en: [HUT.x, -HUT.z] }, bearing: 180,
+    camera: { mode: 'orbit', yawRel, dist: 8.5, height: 2.6, target: { fwd: 0, side: 0, up: 1.9 }, fov: 52 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ harp: false, hideHer: true }),
+    subjects: [{ name: 'the finished hut', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 20000, inLens: 0.8 }],
+    ref: { written: 'one round drystone hut with a sod roof, felt at the door and under the eave, a fog-net frame beside it, green-grey; the island kit\'s finish (Ninewalls drystone, Saltrow houses)' },
+    note: 'M4 wave 2 look (area B): the close turntable of the one finished hut',
+  })),
+  {
+    // Brea 1.8 m east of the door and 1 m out from the wall, facing the street; the lens 8 m south of her, over the street
+    id: 'MF-hut-brea', subject: 'Brea beside the finished hut, for size', in: 'M4', hour: 15.5, weather: 'trade',
+    at: { en: [HUT.x + 1.8, -(HUT.z + 3.6)] }, bearing: 180,
+    camera: { mode: 'orbit', yawRel: 0, dist: 8, height: 2.0, target: { fwd: -3.6, side: -1.8, up: 1.8 }, fov: 52 }, state: { pose: 'idle', hud: false },
+    look: look({ harp: false }),
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 400 }, { name: 'the finished hut', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 20000 }],
+    ref: { written: 'the hut beside her: the door lower than her head is not asked; the wall about her height, the roof\'s top about 2.5x it' },
+    note: 'M4 wave 2 look (area B)',
+  },
+]);
+
+export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
+
+/** Build the grey blockout, then the finished hut and Harp over it (self-contained: each hook is serialised on its own). */
+const staging = {
+  async world(f, api) {
+    const C = api.C;
+    const want = f.look || { hut: 'hut-1', harp: true };
+    let B;
+    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
+    api.undo(() => B.dispose());
+    try {
+      const M = await import('/src/world/settlements/mistfold-look.js');
+      const L = await M.buildMistfoldLook(C, { hut: want.hut, harp: want.harp });
+      api.undo(() => L.dispose());
+      const g = M.hideGreyUnder(B, { huts: want.hut ? [want.hut] : [], harp: !!want.harp });
+      api.undo(g.undo);
+      window.__mistfoldLook = { stats: L.stats, folded: g.folded, hut: L.hut && { id: L.hut.id, x: L.hut.x, y: L.hut.y, z: L.hut.z, yaw: L.hut.yaw } };
+    } catch (e) { api.standIn(`the finished hut and Harp did not build: ${String(e?.message || e).slice(0, 200)}`); }
+    if (want.hideHer && C.player?.model) {
+      const m = C.player.model, v = m.visible;
+      m.visible = false; api.undo(() => { m.visible = v; });
+    }
+    try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
+    window.__blockoutStats = B.stats;
+  },
+};
+export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, staging])));
