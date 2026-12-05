@@ -13,6 +13,9 @@
 import * as THREE from 'three';
 import { LEVELER } from './leveler.js';
 
+/** The staff hand's height over the feet (m): chest height, 0.75 of the 1.77 m figure, below the 1.42 m shoulder. */
+export const HAND_Y = 1.33;
+
 const GREYS = { cloak: 0x2b2b2b, under: 0x4a4a48, mask: 0xd6d3cc, bandA: 0x8c8c88, bandB: 0xd0d0cc, staff: 0x6a6a66, skin: 0x8a8580 };
 
 export function buildLevelerGrey() {
@@ -57,9 +60,10 @@ export function buildLevelerGrey() {
     add(new THREE.BoxGeometry(0.075, 0.07, 0.03), k % 2 ? 'bandA' : 'bandB', [x, y, 0.2 + 0.02 * Math.sin(u * Math.PI)], [0, 0, 0.9], root, `sash${k + 1}`);
   }
   // the right arm to the staff at chest height (below the shoulder), the left hanging at the side
-  strut([0.21, 1.42, 0], [0.27, 1.17, 0.12], 0.05, 'cloak');
-  strut([0.27, 1.17, 0.12], [0.3, 1.12, 0.3], 0.042, 'cloak');
-  add(new THREE.SphereGeometry(0.045, 10, 8), 'skin', [0.3, 1.12, 0.3]);
+  // (the hand was at 1.12 m, waist height on this 1.77 m figure; chest height is 0.72-0.80 of the height, 1.28-1.42 m)
+  strut([0.21, 1.42, 0], [0.27, 1.20, 0.10], 0.05, 'cloak');
+  strut([0.27, 1.20, 0.10], [0.3, HAND_Y, 0.3], 0.042, 'cloak');
+  add(new THREE.SphereGeometry(0.045, 10, 8), 'skin', [0.3, HAND_Y, 0.3], null, root, 'staff-hand');
   strut([-0.21, 1.42, 0], [-0.24, 0.92, 0.02], 0.05, 'cloak');
   // the banded staff: planted at the right foot's front, 2.0 m, eight bands, one lamp drum at the top
   const staff = new THREE.Group();
@@ -67,7 +71,8 @@ export function buildLevelerGrey() {
   staff.position.set(0.3, 0, 0.3);
   root.add(staff);
   add(new THREE.CylinderGeometry(0.022, 0.025, 2.0, 10), 'staff', [0, 1.0, 0], null, staff);
-  for (let k = 0; k < 8; k++) add(new THREE.CylinderGeometry(0.027, 0.027, 0.09, 10), k % 2 ? 'bandA' : 'bandB', [0, 1.2 + k * 0.09, 0], null, staff);
+  // the bands start above the hand, so the hand closes on the bare staff
+  for (let k = 0; k < 8; k++) add(new THREE.CylinderGeometry(0.027, 0.027, 0.07, 10), k % 2 ? 'bandA' : 'bandB', [0, 1.42 + k * 0.07, 0], null, staff);
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: new THREE.Color(LEVELER.lamp), emissiveIntensity: 1.6, roughness: 0.4 });
   add(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 14), 'under', [0, 2.0, 0], null, staff);
   add(new THREE.CylinderGeometry(0.042, 0.042, 0.1, 14), lampMat, [0, 2.09, 0], null, staff, 'staff-lamp');
