@@ -48,6 +48,8 @@ export const KIT_CLEAR = {
   // (M4 w0d) the lance's own MAX_TURN (rad): its slide off the bow uses up its strap's slack (MAX_SHIFT), so in a slide on
   // her back the Starter's back panel held it 3.9 mm off at 0.24
   LANCE_TURN: 0.3,
+  // (M4 w0d) an outfit change reads her new clothes this many vertices a frame (about 1-2 ms on the page; see _steps)
+  STEP: 4000,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -125,25 +127,27 @@ export class KitClear {
     this.ok = false;
     this.pieces = [];
     this.slots = [];
+    this._slotKey = new Map();
+    this._job = null;
     this.info = { bow: 0, lance: 0, quiver: 0, bowGap: 1, lanceGap: 1, quiverGap: 1 };
   }
 
-  /** A joint of a skinned mesh as a skinning slot (its K matrix: bind space -> world, once a stamp). */
-  _slot(mesh, bi) {
+  /** A joint of a skinned mesh as a skinning slot in the set `B` (its K matrix: bind space -> world, once a stamp). */
+  _slot(mesh, bi, B = this) {
     const key = `${mesh.uuid}:${bi}`;
-    let k = this._slotKey.get(key);
+    let k = B._slotKey.get(key);
     if (k !== undefined) return k;
-    k = this.slots.length;
+    k = B.slots.length;
     const bone = mesh.skeleton.bones[bi];
     bone._r5k = 0;
-    this.slots.push({ mesh, bone, inv: mesh.skeleton.boneInverses[bi], K: new THREE.Matrix4(), at: 0 });
-    this._slotKey.set(key, k);
+    B.slots.push({ mesh, bone, inv: mesh.skeleton.boneInverses[bi], K: new THREE.Matrix4(), at: 0 });
+    B._slotKey.set(key, k);
     return k;
   }
 
   /** The slot's K this stamp: mesh.matrixWorld x bindMatrixInverse x bone.matrixWorld x boneInverse (elements). */
-  _K(k) {
-    const S = this.slots[k];
+  _K(k, slots = this.slots) {
+    const S = slots[k];
     if (S.at !== this.stamp) {
       fresh(S.bone, this.stamp);
       const m = S.mesh;
@@ -155,22 +159,26 @@ export class KitClear {
   }
 
   /**
-   * Build the fields and the cloth groups for the outfit she wears now (cold: at the first frame and when the outfit
-   * changes). The cloth near each piece is chosen in the pose she is in, through each mesh's own skinning.
+   * Build the fields and the cloth groups for the outfit she wears now, all at once (the first frame, and the probes).
+   * An outfit change later runs the same work spread over a few frames instead (see `update`).
    */
   build() {
-    const kit = this.kit, model = kit.player.model, outfit = kit.player.hero?.outfit;
-    this.row = outfit?.row ?? null;
-    this.pieces = []; this.slots = []; this._slotKey = new Map();
-    this.ok = false;
-    const km = kit.meshes[0];
-    if (!km) return;
-    model.updateMatrixWorld(true);
-    const cloth = [];
-    model.traverse((o) => { if (o.isSkinnedMesh && o.visible && /^outfit:/.test(o.userData?.heroPart || '') && o.name !== 'Caster') cloth.push(o); });
-    for (const m of [km, ...cloth]) { m._r5M0 = new THREE.Matrix4(); m._r5MAt = 0; }
-    const P = km.geometry.getAttribute('_piece'), kpos = km.geometry.getAttribute('position');
-    if (!P) return;
+    const job = this._steps();
+    while (!job.next().done);
+  }
+
+  /**
+   * (M4 w0d) The kit's own part of the setup, once per kit (it does not change with her clothes): each piece's points,
+   * its line, its distance field, its points binned by cell, and a coarse copy of its points (5 cm cells) for the quick
+   * "is this cloth near?" test. Building the field took most of an outfit change's 150-270 ms (Node).
+   */
+  _kitPart(km) {
+    const C = this._kitCache;
+    if (C && C.geo === km.geometry) return C;
+    const kit = this.kit, P = km.geometry.getAttribute('_piece'), kpos = km.geometry.getAttribute('position');
+    const out = { geo: km.geometry, pieces: {} };
+    this._kitCache = out;
+    if (!P) return out;
     const defs = [
       // (M4 w0d: the bow goes in under a panel that swung over it too, as the quiver does: it lies under the lance, so out
       //  through the panel is toward the lance; the Starter's back panel held it 2.5-3.8 mm off in a slide)
@@ -178,34 +186,11 @@ export class KitClear {
       { name: 'lance', bit: 1, sock: kit.socket, low: 1 },
       { name: 'quiver', bit: 4, sock: kit.quiverSocket, low: 1, under: true },
     ];
-    // every cloth vertex she wears (not what rides her arms): its place now, its bind-space point, its joints
-    const cv = [];
-    for (const m of cloth) {
-      const g = m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ix = g.index;
-      if (!pos || !si || !sw) continue;
-      const used = new Uint8Array(pos.count);
-      if (!ix) used.fill(1); else { const n = Math.min(ix.count, g.drawRange.start + g.drawRange.count); for (let t = g.drawRange.start; t < n; t++) used[ix.getX(t)] = 1; }
-      const bn = m.skeleton.bones;
-      for (let i = 0; i < pos.count; i++) {
-        if (!used[i]) continue;
-        let wa = 0, wb = -1, bb = 0;
-        for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c), b = si.getComponent(i, c); if (ARM_RE.test(bn[b]?.name || '')) wa += w; if (w > wb) { wb = w; bb = b; } }
-        if (wa > 0.5) continue;
-        const p = new THREE.Vector3().fromBufferAttribute(pos, i);
-        const vb = p.clone().applyMatrix4(m.bindMatrix);
-        const nb = g.attributes.normal ? new THREE.Vector3().fromBufferAttribute(g.attributes.normal, i).transformDirection(m.bindMatrix) : new THREE.Vector3();
-        m.applyBoneTransform(i, p); m.localToWorld(p);
-        cv.push({ m, p, vb, nb, main: bb, mainName: bn[bb]?.name || '', mainW: wb, si: [0, 1, 2, 3].map((c) => si.getComponent(i, c)), sw: [0, 1, 2, 3].map((c) => sw.getComponent(i, c)) });
-      }
-    }
-    const Ks = new THREE.Matrix4(), Kinv = new THREE.Matrix4();
     for (const D of defs) {
       if (!D.sock) continue;
       const sockIdx = km.skeleton.bones.indexOf(D.sock);
       if (sockIdx < 0) continue;
-      const sockSlot = this._slot(km, sockIdx);
-      Ks.copy(new THREE.Matrix4().multiplyMatrices(D.sock.matrixWorld, km.skeleton.boneInverses[sockIdx]).premultiply(new THREE.Matrix4().multiplyMatrices(km.matrixWorld, km.bindMatrixInverse)));
-      Kinv.copy(Ks).invert();
+      const Ks = new THREE.Matrix4().multiplyMatrices(D.sock.matrixWorld, km.skeleton.boneInverses[sockIdx]).premultiply(new THREE.Matrix4().multiplyMatrices(km.matrixWorld, km.bindMatrixInverse));
       const sc = new THREE.Vector3().setFromMatrixColumn(Ks, 0).length() || 1;     // metres per unit of the piece's space
       // the piece's lower part: bind-space points, and world points now
       const all = [];
@@ -253,73 +238,26 @@ export class KitClear {
       }
       for (let i = 0; i < ncell; i++) bS[i + 1] += bS[i];
       { const fill = bS.slice(0, ncell); for (let j = 0; j < nk; j++) bK[fill[bC[j]]++] = j; }
-      // the cloth near it: in ZONE of its lower part now, less what rides its own joint
-      const rides = RIDES[D.name] || {};
-      const near = cv.filter((c) => {
-        let d2 = Infinity;
-        for (const k of pick) { const d = wp[k].distanceToSquared(c.p); if (d < d2) d2 = d; }
-        if (FREE_RE.test(c.mainName)) return true;
-        const d = Math.sqrt(d2), r = rides[c.mainName];
-        if (LEG_RE.test(c.mainName)) return d < LEG_ZONE;
-        if (r !== undefined && c.mainW >= 0.95) return d < r;
-        return d < KIT_CLEAR.ZONE;
-      });
-      // groups by mesh, main joint and GROUP cell; joints' lists
-      const groups = new Map();
-      for (const c of near) {
-        const key = `${c.m.uuid}:${c.main}:${Math.floor(c.p.x / KIT_CLEAR.GROUP)},${Math.floor(c.p.y / KIT_CLEAR.GROUP)},${Math.floor(c.p.z / KIT_CLEAR.GROUP)}`;
-        let g = groups.get(key); if (!g) groups.set(key, (g = [])); g.push(c);
+      // the coarse copy: the piece's points by 5 cm cell, each cell's centre and how far its points reach from it
+      const cc = new Map(), CC = 0.05 / sc;
+      for (let j = 0; j < nk; j++) {
+        const x = kV[j * 3], y = kV[j * 3 + 1], z = kV[j * 3 + 2], key = `${Math.floor(x / CC)},${Math.floor(y / CC)},${Math.floor(z / CC)}`;
+        let e = cc.get(key); if (!e) cc.set(key, (e = [])); e.push(j);
       }
-      const bySlot = new Map();
-      for (const list of groups.values()) {
-        const slot = this._slot(list[0].m, list[0].main);
-        let L = bySlot.get(slot); if (!L) bySlot.set(slot, (L = [])); L.push(list);
+      const nc = cc.size, cP = new Float32Array(nc * 3), cR = new Float32Array(nc);
+      let ci = 0;
+      for (const js of cc.values()) {
+        let x = 0, y = 0, z = 0;
+        for (const j of js) { x += kV[j * 3]; y += kV[j * 3 + 1]; z += kV[j * 3 + 2]; }
+        x /= js.length; y /= js.length; z /= js.length;
+        let r = 0;
+        for (const j of js) r = Math.max(r, Math.hypot(kV[j * 3] - x, kV[j * 3 + 1] - y, kV[j * 3 + 2] - z));
+        cP[ci * 3] = x; cP[ci * 3 + 1] = y; cP[ci * 3 + 2] = z; cR[ci] = r * sc + 1e-4; ci++;
       }
-      const nm = near.length, ng = groups.size, nj = bySlot.size;
-      const mV = new Float32Array(nm * 3), mN = new Float32Array(nm * 3), mM = new Int32Array(nm), mB = new Int32Array(nm * 4), mW = new Float32Array(nm * 4);
-      const gS = new Int32Array(ng + 1), gC = new Float32Array(ng * 3), gR = new Float32Array(ng);
-      const jSlot = new Int32Array(nj), jS = new Int32Array(nj + 1), jC = new Float32Array(nj * 3), jR = new Float32Array(nj);
-      const ctr = new THREE.Vector3(), K = new THREE.Matrix4(), M0 = new THREE.Matrix4();
-      let mi = 0, gi = 0, ji = 0;
-      for (const [slot, lists] of bySlot) {
-        const S = this.slots[slot];
-        M0.multiplyMatrices(S.mesh.matrixWorld, S.mesh.bindMatrixInverse);
-        K.multiplyMatrices(S.bone.matrixWorld, S.inv).premultiply(M0);
-        const Kinv2 = K.clone().invert();
-        jSlot[ji] = slot; jS[ji] = gi;
-        // the joint's sphere, in its bind space (world now taken back), and its radius in metres
-        const pts = lists.flat();
-        ctr.set(0, 0, 0); for (const c of pts) ctr.add(c.p); ctr.multiplyScalar(1 / pts.length);
-        let jr = 0; for (const c of pts) jr = Math.max(jr, c.p.distanceTo(ctr));
-        const jc = ctr.clone().applyMatrix4(Kinv2);
-        jC[ji * 3] = jc.x; jC[ji * 3 + 1] = jc.y; jC[ji * 3 + 2] = jc.z; jR[ji] = jr;
-        for (const list of lists) {
-          gS[gi] = mi;
-          ctr.set(0, 0, 0); for (const c of list) ctr.add(c.p); ctr.multiplyScalar(1 / list.length);
-          let r = 0; for (const c of list) r = Math.max(r, c.p.distanceTo(ctr));
-          const cb = ctr.clone().applyMatrix4(Kinv2);
-          gC[gi * 3] = cb.x; gC[gi * 3 + 1] = cb.y; gC[gi * 3 + 2] = cb.z; gR[gi] = r;
-          for (const c of list) {
-            mV[mi * 3] = c.vb.x; mV[mi * 3 + 1] = c.vb.y; mV[mi * 3 + 2] = c.vb.z;
-            mN[mi * 3] = c.nb.x; mN[mi * 3 + 1] = c.nb.y; mN[mi * 3 + 2] = c.nb.z; mM[mi] = slot;
-            for (let q = 0; q < 4; q++) { mW[mi * 4 + q] = c.sw[q]; mB[mi * 4 + q] = c.sw[q] > 0 ? this._slot(c.m, c.si[q]) : -1; }
-            mi++;
-          }
-          gi++;
-        }
-        ji++;
-      }
-      gS[ng] = mi; jS[nj] = gi;
-      this.pieces.push({
-        ...D, target: D.name === 'bow' ? KIT_CLEAR.BOW : KIT_CLEAR.TARGET, hys: D.name === 'bow' ? KIT_CLEAR.BOW_HYS : KIT_CLEAR.HYS, shiftW: D.name === 'bow' ? KIT_CLEAR.BOW_SHIFT : KIT_CLEAR.SHIFT, sockSlot, sc, kV, nk, lo: lo.clone(), cell, nx, ny, nz, fD, fI, bS, bK,
-        mV, mN, mM, mB, mW, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line,
-        // the push: the bow's and the lance's turn (rad, in spine_02's frame), the quiver's slide (its parent's units)
-        st: new THREE.Vector3(), tr: new THREE.Vector3(), gap: 1,
-      });
+      out.pieces[D.name] = { D, sockIdx, sc, kV, nk, line, lo, cell, nx, ny, nz, fD, fI, bS, bK, cP, cR, nc, maxR: Math.max(...cR) };
     }
     // the bow's upper strap (its turn's pivot), in spine_02's frame: 85 % of the way up the stave
-    const bow = this.pieces.find((x) => x.name === 'bow');
-    if (bow) {
+    if (out.pieces.bow) {
       let lo = null, hi = null;
       const v = new THREE.Vector3();
       for (let i = 0; i < kpos.count; i++) {
@@ -328,11 +266,225 @@ export class KitClear {
         if (!lo || v.y < lo.y) lo = v.clone();
         if (!hi || v.y > hi.y) hi = v.clone();
       }
-      bow.pivotL = kit.bowSocket.parent.worldToLocal(lo.lerp(hi, 0.85));
+      out.pieces.bow.pivotL = kit.bowSocket.parent.worldToLocal(lo.lerp(hi, 0.85));
     }
-    this.ok = this.pieces.length > 0;
+    return out;
+  }
+
+  /**
+   * (M4 w0d) A cloth mesh's vertices as plain arrays, kept per geometry (they do not change): bind points `vb`, bind
+   * normals `nb`, joints `si` and weights `sw` (4 a vertex).
+   */
+  _verts(m) {
+    const g = m.geometry, c = g.userData._r5kv;
+    if (c && c.bind === m.bindMatrix.elements.join()) return c;
+    const pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, nrm = g.attributes.normal;
+    if (!pos || !si || !sw) return null;
+    const n = pos.count, vb = new Float32Array(n * 3), nb = new Float32Array(n * 3), I = new Uint16Array(n * 4), W = new Float32Array(n * 4);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix); vb[i * 3] = v.x; vb[i * 3 + 1] = v.y; vb[i * 3 + 2] = v.z;
+      if (nrm) { v.fromBufferAttribute(nrm, i).transformDirection(m.bindMatrix); nb[i * 3] = v.x; nb[i * 3 + 1] = v.y; nb[i * 3 + 2] = v.z; }
+      I[i * 4] = si.getX(i); I[i * 4 + 1] = si.getY(i); I[i * 4 + 2] = si.getZ(i); I[i * 4 + 3] = si.getW(i);
+      W[i * 4] = sw.getX(i); W[i * 4 + 1] = sw.getY(i); W[i * 4 + 2] = sw.getZ(i); W[i * 4 + 3] = sw.getW(i);
+    }
+    return (g.userData._r5kv = { bind: m.bindMatrix.elements.join(), vb, nb, si: I, sw: W, count: n });
+  }
+
+  /** Which of a mesh's vertices a drawn triangle uses now (a covered piece's are not drawn: coatSwing.js coverUnder). */
+  _used(m) {
+    const g = m.geometry, ix = g.index, n = g.attributes.position.count, used = new Uint8Array(n);
+    if (!ix) used.fill(1); else { const e = Math.min(ix.count, g.drawRange.start + g.drawRange.count), a = ix.array; for (let t = g.drawRange.start; t < e; t++) used[a[t]] = 1; }
+    return used;
+  }
+
+  /**
+   * (M4 w0d) The setup as a job of small steps (a generator: each `next()` does one step). An outfit change used to do it
+   * all in the frame the new clothes went on: 141-143 ms frames on the page (hour two leg 5, the first hour's quest end),
+   * 150-270 ms in Node (tools/gates/rung4/kitclear-cost.mjs). Now the kit's own part is built once and kept; her clothes
+   * are read STEP vertices at a time, each against the pieces where they are that frame; and the new set takes over only
+   * when it is whole. Until then the pieces hold the pushes they had.
+   */
+  *_steps() {
+    const kit = this.kit, model = kit.player.model, outfit = kit.player.hero?.outfit;
+    const row = outfit?.row ?? null;
+    const km = kit.meshes[0];
+    if (!km) return;
+    model.updateMatrixWorld(true);
+    const KP = this._kitPart(km);
+    const B = { slots: [], _slotKey: new Map() };
+    const cloth = [];
+    model.traverse((o) => { if (o.isSkinnedMesh && o.visible && /^outfit:/.test(o.userData?.heroPart || '') && o.name !== 'Caster') cloth.push(o); });
+    for (const m of [km, ...cloth]) { if (!m._r5M0) m._r5M0 = new THREE.Matrix4(); m._r5MAt = 0; }
+    const names = ['bow', 'lance', 'quiver'].filter((n) => KP.pieces[n]);
+    const T = names.map((n) => {
+      const K = KP.pieces[n];
+      return { K, near: [], sockSlot: this._slot(km, K.sockIdx, B), cw: new Float32Array(K.nc * 3), box: new Float32Array(6), wp: null, rides: RIDES[n] || {} };
+    });
+    const STEP = KIT_CLEAR.STEP;
+    // each piece where it is now: its coarse cells in the world, their box, and (only if needed) all its points
+    const placePieces = () => {
+      this.stamp = (this.stamp + 1) & 0x3fffffff;
+      for (const t of T) {
+        const E = this._K(t.sockSlot, B.slots), cP = t.K.cP, cw = t.cw, bx = t.box;
+        bx[0] = bx[1] = bx[2] = Infinity; bx[3] = bx[4] = bx[5] = -Infinity;
+        for (let c = 0; c < t.K.nc; c++) {
+          const x = cP[c * 3], y = cP[c * 3 + 1], z = cP[c * 3 + 2], r = t.K.cR[c];
+          const wx = E[0] * x + E[4] * y + E[8] * z + E[12], wy = E[1] * x + E[5] * y + E[9] * z + E[13], wz = E[2] * x + E[6] * y + E[10] * z + E[14];
+          cw[c * 3] = wx; cw[c * 3 + 1] = wy; cw[c * 3 + 2] = wz;
+          if (wx - r < bx[0]) bx[0] = wx - r; if (wy - r < bx[1]) bx[1] = wy - r; if (wz - r < bx[2]) bx[2] = wz - r;
+          if (wx + r > bx[3]) bx[3] = wx + r; if (wy + r > bx[4]) bx[4] = wy + r; if (wz + r > bx[5]) bx[5] = wz + r;
+        }
+        t.wp = null;
+      }
+    };
+    // is the cloth point (px, py, pz) within r of piece t? (quick: by the coarse cells; exact only where they cannot tell)
+    const within = (t, r, px, py, pz) => {
+      const bx = t.box;
+      if (px < bx[0] - r || py < bx[1] - r || pz < bx[2] - r || px > bx[3] + r || py > bx[4] + r || pz > bx[5] + r) return false;
+      const cw = t.cw, cR = t.K.cR, mR = t.K.maxR;
+      let m2 = Infinity;
+      for (let c = 0; c < t.K.nc; c++) {
+        const dx = cw[c * 3] - px, dy = cw[c * 3 + 1] - py, dz = cw[c * 3 + 2] - pz, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < m2) { m2 = d2; if (d2 < (r - cR[c]) * (r - cR[c]) && r > cR[c]) return true; }
+      }
+      if (Math.sqrt(m2) - mR >= r) return false;
+      if (!t.wp) {
+        const E = this._K(t.sockSlot, B.slots), kV = t.K.kV, n = t.K.nk, w = (t.wp = new Float32Array(n * 3));
+        for (let j = 0; j < n; j++) {
+          const x = kV[j * 3], y = kV[j * 3 + 1], z = kV[j * 3 + 2];
+          w[j * 3] = E[0] * x + E[4] * y + E[8] * z + E[12]; w[j * 3 + 1] = E[1] * x + E[5] * y + E[9] * z + E[13]; w[j * 3 + 2] = E[2] * x + E[6] * y + E[10] * z + E[14];
+        }
+      }
+      const w = t.wp, r2 = r * r;
+      for (let j = 0; j < t.K.nk; j++) { const dx = w[j * 3] - px, dy = w[j * 3 + 1] - py, dz = w[j * 3 + 2] - pz; if (dx * dx + dy * dy + dz * dz < r2) return true; }
+      return false;
+    };
+    // her clothes, STEP vertices a step (not what rides her arms): each vertex kept by every piece it is near. A kept
+    // vertex is noted as [mesh index, vertex, main joint's slot, its place now (x y z), its place in that joint's frame]
+    placePieces();
+    const rec = [];          // flat: 9 numbers a kept vertex
+    const kept = T.map(() => []);
+    const inv = new Map();   // slot -> that joint's frame from the world, this step
+    let n = 0, stampInv = -1;
+    const bslots = [];       // a mesh's joints' slots, by joint index (-1: none yet)
+    for (let mi = 0; mi < cloth.length; mi++) {
+      const m = cloth[mi], V = this._verts(m);
+      if (!V) continue;
+      const { vb, si, sw, count } = V, used = this._used(m);
+      const bn = m.skeleton.bones, isArm = bn.map((x) => ARM_RE.test(x?.name || '')), isFree = bn.map((x) => FREE_RE.test(x?.name || '')), isLeg = bn.map((x) => LEG_RE.test(x?.name || ''));
+      const bslot = bslots[mi] = new Int32Array(bn.length).fill(-1);
+      for (let i = 0; i < count; i++) {
+        if (++n % STEP === 0) { yield; if (m.parent === null) return; placePieces(); }
+        if (!used[i]) continue;
+        let wa = 0, wb = -1, bb = 0;
+        for (let c = 0; c < 4; c++) { const w = sw[i * 4 + c], x = si[i * 4 + c]; if (isArm[x]) wa += w; if (w > wb) { wb = w; bb = x; } }
+        if (wa > 0.5) continue;
+        // its place now: the four joints' K on its bind point
+        const vx = vb[i * 3], vy = vb[i * 3 + 1], vz = vb[i * 3 + 2];
+        let px = 0, py = 0, pz = 0;
+        for (let c = 0; c < 4; c++) {
+          const w = sw[i * 4 + c];
+          if (!(w > 0)) continue;
+          const x = si[i * 4 + c];
+          let k = bslot[x]; if (k < 0) k = bslot[x] = this._slot(m, x, B);
+          const E = this._K(k, B.slots);
+          px += w * (E[0] * vx + E[4] * vy + E[8] * vz + E[12]); py += w * (E[1] * vx + E[5] * vy + E[9] * vz + E[13]); pz += w * (E[2] * vx + E[6] * vy + E[10] * vz + E[14]);
+        }
+        let at = -1;
+        for (let ti = 0; ti < T.length; ti++) {
+          const t = T[ti];
+          let keep;
+          if (isFree[bb]) keep = true;
+          else if (isLeg[bb]) keep = within(t, LEG_ZONE, px, py, pz);
+          else { const r = t.rides[bn[bb]?.name || '']; keep = within(t, r !== undefined && wb >= 0.95 ? r : KIT_CLEAR.ZONE, px, py, pz); }
+          if (!keep) continue;
+          if (at < 0) {
+            // its place in its main joint's own frame now (where its group is kept)
+            let k = bslot[bb]; if (k < 0) k = bslot[bb] = this._slot(m, bb, B);
+            if (stampInv !== this.stamp) { inv.clear(); stampInv = this.stamp; }
+            let I = inv.get(k);
+            if (!I) { _KiS.fromArray(this._K(k, B.slots)).invert(); I = Float64Array.from(_KiS.elements); inv.set(k, I); }
+            at = rec.length;
+            rec.push(mi, i, k, px, py, pz, I[0] * px + I[4] * py + I[8] * pz + I[12], I[1] * px + I[5] * py + I[9] * pz + I[13], I[2] * px + I[6] * py + I[10] * pz + I[14]);
+          }
+          kept[ti].push(at);
+        }
+      }
+    }
+    yield;
+    // each piece's cloth in groups (main joint, GROUP cell) and the groups in lists by joint, a piece a step
+    const pieces = [];
+    for (let ti = 0; ti < T.length; ti++) {
+      const t = T[ti], K = t.K, name = names[ti], near = kept[ti];
+      const groups = new Map(), G = KIT_CLEAR.GROUP;
+      for (const r of near) {
+        const key = ((rec[r + 2] * 2048 + (Math.floor(rec[r + 3] / G) & 2047)) * 2048 + (Math.floor(rec[r + 4] / G) & 2047)) * 2048 + (Math.floor(rec[r + 5] / G) & 2047);
+        let g = groups.get(key); if (!g) groups.set(key, (g = [])); g.push(r);
+      }
+      const bySlot = new Map();
+      for (const list of groups.values()) { const sl = rec[list[0] + 2]; let L = bySlot.get(sl); if (!L) bySlot.set(sl, (L = [])); L.push(list); }
+      const nm = near.length, ng = groups.size, nj = bySlot.size;
+      const mV = new Float32Array(nm * 3), mN = new Float32Array(nm * 3), mM = new Int32Array(nm), mB = new Int32Array(nm * 4), mW = new Float32Array(nm * 4);
+      const gS = new Int32Array(ng + 1), gC = new Float32Array(ng * 3), gR = new Float32Array(ng);
+      const jSlot = new Int32Array(nj), jS = new Int32Array(nj + 1), jC = new Float32Array(nj * 3), jR = new Float32Array(nj);
+      let mi = 0, gi = 0, ji = 0;
+      const sphere = (lists, out, o) => {
+        let x = 0, y = 0, z = 0, cnt = 0;
+        for (const list of lists) for (const r of list) { x += rec[r + 6]; y += rec[r + 7]; z += rec[r + 8]; cnt++; }
+        x /= cnt; y /= cnt; z /= cnt;
+        let d = 0;
+        for (const list of lists) for (const r of list) { const dx = rec[r + 6] - x, dy = rec[r + 7] - y, dz = rec[r + 8] - z, e = dx * dx + dy * dy + dz * dz; if (e > d) d = e; }
+        out[o * 3] = x; out[o * 3 + 1] = y; out[o * 3 + 2] = z;
+        return Math.sqrt(d);
+      };
+      for (const [slot, lists] of bySlot) {
+        // (the joint's own frame is in its bind units: its scale into metres)
+        const ks = _w.setFromMatrixColumn(B.slots[slot].K, 0).length() || 1;
+        jSlot[ji] = slot; jS[ji] = gi;
+        jR[ji] = sphere(lists, jC, ji) * ks;
+        for (const list of lists) {
+          gS[gi] = mi;
+          gR[gi] = sphere([list], gC, gi) * ks;
+          for (const r of list) {
+            const m = cloth[rec[r]], i = rec[r + 1], V = this._verts(m);
+            mV[mi * 3] = V.vb[i * 3]; mV[mi * 3 + 1] = V.vb[i * 3 + 1]; mV[mi * 3 + 2] = V.vb[i * 3 + 2];
+            mN[mi * 3] = V.nb[i * 3]; mN[mi * 3 + 1] = V.nb[i * 3 + 1]; mN[mi * 3 + 2] = V.nb[i * 3 + 2]; mM[mi] = slot;
+            const bs = bslots[rec[r]];
+            for (let k = 0; k < 4; k++) {
+              const w = V.sw[i * 4 + k], x = V.si[i * 4 + k];
+              mW[mi * 4 + k] = w;
+              mB[mi * 4 + k] = w > 0 ? (bs[x] >= 0 ? bs[x] : (bs[x] = this._slot(m, x, B))) : -1;
+            }
+            mi++;
+          }
+          gi++;
+        }
+        ji++;
+      }
+      gS[ng] = mi; jS[nj] = gi;
+      const D = K.D;
+      pieces.push({
+        ...D, target: name === 'bow' ? KIT_CLEAR.BOW : KIT_CLEAR.TARGET, hys: name === 'bow' ? KIT_CLEAR.BOW_HYS : KIT_CLEAR.HYS, shiftW: name === 'bow' ? KIT_CLEAR.BOW_SHIFT : KIT_CLEAR.SHIFT,
+        sockSlot: t.sockSlot, sc: K.sc, kV: K.kV, nk: K.nk, lo: K.lo, cell: K.cell, nx: K.nx, ny: K.ny, nz: K.nz, fD: K.fD, fI: K.fI, bS: K.bS, bK: K.bK,
+        mV, mN, mM, mB, mW, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line: K.line, pivotL: K.pivotL,
+        // the push: the bow's and the lance's turn (rad, in spine_02's frame), the quiver's slide (its parent's units)
+        st: new THREE.Vector3(), tr: new THREE.Vector3(), gap: 1,
+      });
+      yield;
+    }
+    // the new set takes over, holding the pushes the pieces have now
+    for (const X of pieces) {
+      const O = this.pieces.find((o) => o.name === X.name);
+      if (!O) continue;
+      X.st.copy(O.st); X.tr.copy(O.tr); X.gap = O.gap;
+      if (O.applied) { X.applied = O.applied; X.appliedT = O.appliedT; }
+    }
+    this.slots = B.slots; this._slotKey = B._slotKey; this.pieces = pieces;
+    this.row = row;
+    this.ok = pieces.length > 0;
     // (M4 w0d) the pairs of pieces that keep apart: [one, other, gap (m)]
-    const by = (n) => this.pieces.find((x) => x.name === n) || null;
+    const by = (nm) => this.pieces.find((x) => x.name === nm) || null;
     const L = by('lance');
     this.pairs = [];
     if (L && by('bow')) this.pairs.push([L, by('bow'), KIT_CLEAR.LANCE_BOW]);
@@ -526,7 +678,13 @@ export class KitClear {
     const kit = this.kit;
     if (!kit.attached || !kit.meshes[0]) return;
     const row = kit.player.hero?.outfit?.row ?? null;
-    if (!this.ok || row !== this.row) { this.build(); if (!this.ok) return; }
+    // the first time all at once; after an outfit change a step a frame, the old set holding its pushes until then
+    if (!this.ok) { this._job = null; this.build(); if (!this.ok) return; }
+    else if (row !== this.row || this._job) {
+      if (!this._job || this._jobRow !== row) { this._job = this._steps(); this._jobRow = row; }
+      if (this._job.next().done) this._job = null;
+      if (this._job || !this.ok) { this._hold(); return; }
+    }
     if (!(dt > 0)) dt = 0;
     this.stamp = (this.stamp + 1) & 0x3fffffff;
     // her spine's line (world): a contact with no direction of its own pushes away from it
@@ -572,6 +730,11 @@ export class KitClear {
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
     if (this.pairs?.length) this._keepApart(busyL);
+  }
+
+  /** (M4 w0d) While the new set is built: every piece holds the push it has (posed again on her this frame). */
+  _hold() {
+    for (const X of this.pieces) this._apply(X);
   }
 
   _report(X, g) {
