@@ -7,9 +7,13 @@
  * `board(id)` and `alight()` are the only ways on and off. Every refusal carries a reason (rule 26). Pure: no THREE,
  * no DOM, so Node reads it.
  *
- * WAVE 1 DAY 0: typed and empty. No basket is hung yet: `BASKETS` is empty, `board` refuses with 'no basket' and
- * `alight` refuses with 'not riding'.
+ * WAVE 1 BLOCKOUT (filled by the world lane's blockout, the plan's area B). Two baskets cross the barranco below the Harp
+ * on straight cables, from the west-north-west rim to the east-south-east rim on Mistfold's side. basket-2 is the stranded
+ * one (the cache): it hangs mid-span over the barranco's floor. Each end's landing is the recipe's ground at that point;
+ * the cable is CABLE_OVER_M over each landing, so the car (hung CAR_DROP_M below the cable) floors at the landing's
+ * height. Riding is wave 3 (hero-anim): until then `board` refuses an existing basket with 'not built'.
  */
+import { heightAt } from '../island/recipe.js';
 
 /**
  * @typedef {'stranded'|'running'} BasketState   MF5: a stranded basket does not run before the quest
@@ -31,15 +35,35 @@
 
 /** MF5's starting value (*): a basket runs at 2.5 m/s. */
 export const RIDE_SPEED_MS = 2.5;
+/** (*) the cable stands this far over each landing's floor; the car hangs this far below the cable. */
+export const CABLE_OVER_M = 2.6;
+export const CAR_DROP_M = 2.6;
+/** (*) the car's floor, m (MF4: her feet stay inside it). */
+export const CAR = Object.freeze({ w: 1.6, d: 1.2, h: 1.0 });
 
-/** The baskets. Empty until the blockout hangs them (wave 1). @type {ReadonlyArray<Readonly<Basket>>} */
-export const BASKETS = Object.freeze([]);
+const R = (v) => Math.round(v * 100) / 100;
+const end = (x, z) => Object.freeze({ x, z, y: R(heightAt(x, z)) });
+
+/** The baskets (the plan's starting places; `state` before the quest "The Harp"). @type {ReadonlyArray<Readonly<Basket>>} */
+export const BASKETS = Object.freeze([
+  Object.freeze({ id: 'basket-1', a: end(151.6, -271.5), b: end(216.4, -224.5), state: 'stranded', along: 1 }),
+  // the stranded one: mid-span over the floor at (189, -257) (the cache, MF12)
+  Object.freeze({ id: 'basket-2', a: end(156.6, -280.5), b: end(221.4, -233.5), state: 'stranded', along: 0.5 }),
+]);
 
 /**
  * @param {string} id
  * @returns {Readonly<Basket> | null}
  */
 export const basketById = (id) => BASKETS.find((b) => b.id === id) ?? null;
+
+/** The cable's length, m. */
+export const spanOf = (b) => Math.hypot(b.b.x - b.a.x, b.b.z - b.a.z, b.b.y - b.a.y);
+
+/** A point on the basket's cable at `t` (0 end a, 1 end b): a straight cable CABLE_OVER_M over both landings. */
+export function cableAt(b, t) {
+  return { x: b.a.x + (b.b.x - b.a.x) * t, z: b.a.z + (b.b.z - b.a.z) * t, y: b.a.y + CABLE_OVER_M + (b.b.y - b.a.y) * t };
+}
 
 /**
  * Step into basket `id` at the end she stands at.

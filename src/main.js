@@ -172,6 +172,9 @@ class Game {
     // a normal session too.
     window.__GAME__ = this;
     window.__CTX__ = ctx;
+    // (M4 wave 1, the world lane's blockout: the smallest change here) `?blockout=1` builds the Cloudline's and the Flank's grey
+    // shapes (src/world/blockout/index.js), loaded late so none of it is in the first load; players never see it
+    if (params.get('blockout') === '1') import('./world/blockout/index.js').then((m) => m.installBlockout(ctx)).catch((e) => console.warn('[CAL] blockout:', e?.message || e));
 
     const loadingEl = document.getElementById('loading');
     if (params.has('shot')) loadingEl?.remove();

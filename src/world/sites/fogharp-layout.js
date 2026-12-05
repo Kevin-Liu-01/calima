@@ -6,9 +6,14 @@
  * The Fog Harp's five winches as records: id, place, the cable's pitch now, its target, `tuned`. `turn(id, dir, dt)`
  * moves one winch's pitch. Pure: no THREE, no DOM, so Node reads it.
  *
- * WAVE 1 DAY 0: typed and empty. No winch is placed yet: `WINCHES` is empty, `winchById` answers null and `turn`
- * answers null (nothing turned). The Harp's site point stays where src/world/island/sites.js has it.
+ * WAVE 1 BLOCKOUT. The Harp is a fog collector: two masts, a top beam, and five cables hanging from the beam down to
+ * five winches. Its ruled 60 m is the SPAN (the plan's default, MF0): the beam crosses the barranco on bearing 126 / 306
+ * through the Harp's site, from the west footing to the east one. A 60 m tall frame on the 92 m floor would top out at
+ * about 152 m, at the fog's top, so the height is not the 60 m. The winches stand along the frame's foot, 15 m apart.
+ * Each stands on its own flat pad (the site is a 34 deg slope; the ground itself is not cut yet, so the blockout draws
+ * the pad as a block). Heights are the island recipe's ground; row 0 (src/world/blockout/row0.mjs) measures them.
  */
+import { heightAt } from '../island/recipe.js';
 
 /**
  * @typedef {object} Winch
@@ -30,9 +35,41 @@
 /** HR2's starting values (*): a winch is tuned when its pitch holds within 10 cents of its target for 1.0 s. */
 export const TUNE_CENTS = 10;
 export const TUNE_HOLD_S = 1.0;
+/** (*) how fast a turned bar moves the pitch, cents a second. */
+export const TURN_CENTS_S = 120;
 
-/** The five winches. Empty until the blockout places them (wave 1). @type {ReadonlyArray<Readonly<Winch>>} */
-export const WINCHES = Object.freeze([]);
+const R = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
+
+/** The frame. The span runs from the west footing to the east one (60 m); the beam's top is BEAM_Y. */
+const W = { x: 151.7, z: -246.6 }, E = { x: 200.3, z: -211.4 };
+const SPAN = Math.hypot(E.x - W.x, E.z - W.z);
+const DIR = { x: (E.x - W.x) / SPAN, z: (E.z - W.z) / SPAN };
+/** (*) the beam stands 28 m over the barranco's floor (92 m): 19 m over the west footing, 24 m over the east one. */
+const BEAM_Y = 120;
+
+export const HARP_FRAME = Object.freeze({
+  span: R(SPAN), bearing: R((Math.atan2(DIR.x, -DIR.z) * 180) / Math.PI, 1),
+  west: Object.freeze({ x: W.x, z: W.z, y: R(heightAt(W.x, W.z)) }),
+  east: Object.freeze({ x: E.x, z: E.z, y: R(heightAt(E.x, E.z)) }),
+  beamY: BEAM_Y,
+  /** the site point the bible gives the Harp (src/world/island/sites.js), on the barranco's floor under the beam */
+  site: Object.freeze({ x: 176, z: -229 }),
+});
+
+/** She faces across the span, north-east, toward the bar. */
+const HEADING = R(Math.atan2(DIR.z, -DIR.x), 4);
+/** (*) the five targets differ by a whole tone (200 cents) or more; the starting pitches are off target (the Harp is out of tune). */
+const TARGETS = [0, 200, 400, 700, 900];
+const START = [-310, 520, 130, 1010, 600];
+
+/** The five winches, 15 m apart along the frame's foot, west to east. @type {ReadonlyArray<Readonly<Winch>>} */
+export const WINCHES = Object.freeze([0, 1, 2, 3, 4].map((i) => {
+  const x = R(W.x + DIR.x * 15 * i, 1), z = R(W.z + DIR.z * 15 * i, 1);
+  return Object.freeze({ id: `winch-${i + 1}`, x, z, y: R(heightAt(x, z)), heading: HEADING, pitch: START[i], target: TARGETS[i], tuned: false });
+}));
+
+/** Each winch's cable: from the beam straight down to the winch's drum (1 m over its pad). */
+export const HARP_CABLES = Object.freeze(WINCHES.map((w) => Object.freeze({ id: `cable-${w.id.slice(6)}`, winch: w.id, x: w.x, z: w.z, y0: R(w.y + 1), y1: BEAM_Y })));
 
 /**
  * @param {string} id
@@ -40,11 +77,35 @@ export const WINCHES = Object.freeze([]);
  */
 export const winchById = (id) => WINCHES.find((w) => w.id === id) ?? null;
 
+/* the live pitches: the records hold the starting state; turn() moves a copy */
+const live = new Map();
+const liveOf = (w) => { let s = live.get(w.id); if (!s) live.set(w.id, (s = { pitch: w.pitch, held: 0, tuned: false })); return s; };
+
 /**
- * Turn winch `id` one way (`dir` +1 tightens, -1 slackens) for `dt` seconds.
+ * Turn winch `id` one way (`dir` +1 tightens, -1 slackens; 0 holds the bar still) for `dt` seconds. The hold toward
+ * `tuned` counts whenever the pitch is within TUNE_CENTS of the target, turning or held.
  * @param {string} id
- * @param {-1|1} dir
+ * @param {-1|0|1} dir
  * @param {number} dt
  * @returns {TurnResult | null}   null: no such winch (nothing turned)
  */
-export function turn(id, dir, dt) { return null; }
+export function turn(id, dir, dt) {
+  const w = winchById(id);
+  if (!w) return null;
+  const s = liveOf(w);
+  s.pitch += Math.sign(dir) * TURN_CENTS_S * Math.max(0, dt);
+  if (Math.abs(s.pitch - w.target) <= TUNE_CENTS) { s.held += Math.max(0, dt); if (s.held >= TUNE_HOLD_S) s.tuned = true; }
+  else s.held = 0;
+  return { id, pitch: R(s.pitch, 1), tuned: s.tuned };
+}
+
+/** The pitch and tuned state now (the record's starting state until a turn). */
+export function winchNow(id) {
+  const w = winchById(id);
+  if (!w) return null;
+  const s = liveOf(w);
+  return { id, pitch: R(s.pitch, 1), tuned: s.tuned };
+}
+
+/** Back to the starting state (a new game, a test). */
+export function resetWinches() { live.clear(); }

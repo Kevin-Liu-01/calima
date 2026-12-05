@@ -1,0 +1,126 @@
+/**
+ * MILESTONE 4 BLOCKOUT FRAMES (the world lane, wave 1; M4-BRIEFS §3.3 and rule 28). Contract: ./index.mjs. Filmed only
+ * when named (`film.mjs --only F69,F73`).
+ *
+ * Each frame is a fixed lens on the GREY blockout (src/world/blockout/index.js): the hook builds the grey shapes of the
+ * Cloudline (area A: the seeded forest as grey impostors, the falls, the landing fields), the Harp and Mistfold (area B)
+ * and the Flank (area D), waits for their shaders, and takes them down after the shot. The regions stay `built: false`;
+ * nothing here changes the game for a player. Places are engine (x, z) in comments; `at.en` is (east, north) = (x, -z).
+ *
+ * Frozen here at the blockout (rule 28): each frame's subjects, its pose clause and the place it stands on. If a named
+ * place later moves, the frame fails as "moved"; it is never quietly re-shot.
+ */
+import { HUTS, HUT_WALL_M, HUT_ROOF_M, NETS, GOAT_FOLD, BOILERS } from '../../../src/world/blockout/places.js';
+import { WINCHES, HARP_FRAME } from '../../../src/world/sites/fogharp-layout.js';
+import { ANCHORS } from '../../../src/world/sites/pinned-layout.js';
+import { LINES, TRIPODS } from '../../../src/world/sites/muster-layout.js';
+import { BASKETS, cableAt, CAR_DROP_M } from '../../../src/world/settlements/mistfold-baskets.js';
+
+export const lane = 'm4-blockout';
+
+const hutShapes = HUTS.map((h) => ({ id: h.id, kind: 'cylinder', x: h.x, z: h.z, r: h.r, h: HUT_WALL_M + HUT_ROOF_M, y0: h.floor }));
+const winchShapes = WINCHES.map((w) => ({ id: w.id, kind: 'cylinder', x: w.x, z: w.z, r: 0.7, h: 1.2, y0: w.y }));
+const anchorShapes = ANCHORS.map((a) => ({ id: a.id, kind: 'cylinder', x: a.x, z: a.z, r: 1.0, h: 1.6, y0: a.y - 0.8 }));
+const tripodShapes = TRIPODS.map((t) => ({ id: t.id, kind: 'cone', x: t.x, z: t.z, r: 0.55, rTop: 0.1, h: t.h }));
+const mouthShapes = BOILERS.mouths.map((m) => ({ id: m.id, kind: 'cylinder', x: m.x, z: m.z, r: m.w / 2, h: m.h, y0: Math.max(m.y, 0) }));
+const mid = (b) => cableAt(b, b.along);
+
+/** The lenses. Each fixed; Brea is hidden in an eye lens and stands at the Harp's foot in F73. */
+export const FRAMES = Object.freeze([
+  {
+    // the lens 14 m over the Cloudline's lower east end (270, -160), above its own trees, looking west-south-west up and
+    // across the slope to the ridge. Node precheck (the recipe's ground, no trees): the Cloudline's ground is 61 % of the frame
+    id: 'F69', subject: 'the Cloudline from below: the forest vista (grey blockout)', in: 'M4', hour: 10.0, weather: 'trade',
+    at: { en: [270, 160] }, bearing: 245, camera: { mode: 'eye', eye: 14, pitch: 4, fov: 60 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: "the Cloudline's ground (the forest's slope)", kind: 'ground', region: 'cloudline', minShare: 0.5 }],
+    ref: { written: "BOARD's forest thumbnail for density and green only: canopy over 70 % of the slope's pixels; fog top at 110-150 m; no giant tree. Wave 1: grey tree cards over the slope, the barranco's line, no texture" },
+    note: 'M4 wave 1 blockout (area A); a timed frame: its cost is measured at blockout (CL10)',
+  },
+  {
+    // B8 snapped off its 66 deg face to (72.2, -292.9), 207 m; looking south-east down over the slope toward the
+    // caldera's rim (Node precheck: the Cloudline's ground is 35 % of the frame)
+    id: 'F71', subject: "above the cloud from Benchmark 8's spur (grey blockout)", in: 'M4', hour: 18.5, weather: 'trade',
+    at: { en: [72.2, 292.9] }, bearing: 135, camera: { mode: 'eye', eye: 1.7, pitch: -10, fov: 60 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: "the Cloudline's slope below the spur", kind: 'ground', region: 'cloudline', minShare: 0.3 }],
+    ref: { written: "the deck's top below the lens, crowns breaking through, the caldera rim beyond; deck top 110-150 m measured. Wave 1: the grey crowns below, no fog deck yet (area H)" },
+    note: 'M4 wave 1 blockout (area A)',
+  },
+  {
+    // from the barranco's west-north-west rim (150, -268), about 100 m, 9 m up (lower, the ground hides the fold and the nets), looking east across the ravine at Mistfold's street
+    // (204-239, -261), 66-72 m
+    id: 'F72', subject: 'Mistfold across the ravine (grey blockout)', in: 'M4', hour: 12.0, weather: 'trade',
+    at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -20, fov: 55 }, state: { pose: 'idle', hud: false },
+    subjects: [
+      { name: 'the 12 huts (>= 10 countable)', kind: 'shapes', min: 10, minPx: 30, shapes: hutShapes },
+      { name: 'the net frames (>= 3)', kind: 'shapes', min: 3, minPx: 12, shapes: NETS.map((n) => ({ id: n.id, kind: 'cylinder', x: n.x, z: n.z, r: n.w / 2, h: n.h, y0: n.y })) },
+      { name: 'the goat fold', kind: 'shapes', min: 1, minPx: 12, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] },
+      { name: 'a basket on its cable', kind: 'shapes', min: 1, minPx: 6, shapes: BASKETS.map((b) => ({ id: b.id, kind: 'cylinder', x: mid(b).x, z: mid(b).z, r: 0.8, h: 1.0, y0: mid(b).y - CAR_DROP_M })) },
+    ],
+    ref: { written: '12 round sod-roofed huts countable, >= 4 net frames, a goat fold, one basket on its cable. Wave 1: grey cylinders with cone roofs' },
+    note: 'M4 wave 1 blockout (area B)',
+  },
+  {
+    // Brea at winch-3 on the barranco's floor (176, -229), facing north-east down the barranco; the lens 58 m in front of
+    // her and 9 m up, looking back at the frame broadside (the span runs across the lens)
+    id: 'F73', subject: 'the Fog Harp, whole, Brea at its foot (grey blockout)', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [174.8, 227.4] }, bearing: Math.round(HARP_FRAME.bearing - 90),
+    camera: { mode: 'orbit', yawRel: 0, dist: 58, height: 9, target: { fwd: 0, side: 0, up: 13 }, fov: 55 }, state: { pose: 'idle', hud: false },
+    subjects: [
+      { name: 'Brea', kind: 'hero', minPx: 20 },
+      { name: 'the five winches (>= 4 in view)', kind: 'shapes', min: 4, minPx: 6, shapes: winchShapes },
+      { name: 'the two masts', kind: 'shapes', min: 2, minPx: 40, shapes: [HARP_FRAME.west, HARP_FRAME.east].map((f, i) => ({ id: `mast-${i}`, kind: 'cylinder', x: f.x, z: f.z, r: 0.6, h: HARP_FRAME.beamY - f.y, y0: f.y })) },
+    ],
+    ref: { written: 'the frame at the ruled 60 m +-2, its cables countable, five winches or their footings in view; a built collector, never a stone gate or a tree. Wave 1: grey masts, beam, five cables' },
+    note: 'M4 wave 1 blockout (area B)',
+  },
+  {
+    // from the bench 85 m west of the wall (-300, -112), 8 m up, looking east at the wall's whole west face at 18:40
+    id: 'F82', subject: 'the west wall at golden hour (grey blockout)', in: 'M4', hour: 18.67, weather: 'trade',
+    at: { en: [-300, 112] }, bearing: 90, camera: { mode: 'eye', eye: 8, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: "the Flank's ground (the wall and the bench)", kind: 'ground', region: 'flank', minShare: 0.4 }],
+    ref: { written: "KEY's dusk vista for light only; strata by the M1.1c count. Wave 1: the grey wall lit from the west, the twelve discs on it" },
+    note: 'M4 wave 1 blockout (area D)',
+  },
+  {
+    // closer: 50 m west of the discs' line (-262, -112), 6 m up, looking east and up at the twelve discs (z -140 to -85)
+    id: 'F83', subject: 'the Pinned Cliff: twelve anchor discs (grey blockout)', in: 'M4', hour: 18.5, weather: 'trade',
+    at: { en: [-262, 112] }, bearing: 90, camera: { mode: 'eye', eye: 6, pitch: 12, fov: 62 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: 'the 12 anchor heads (all countable)', kind: 'shapes', min: 12, minPx: 6, shapes: anchorShapes }],
+    ref: { written: '12 anchor heads countable, 3 m discs, a cable from each into the sea; >= 5 strata bands. Wave 1: grey discs on the grey wall, their cables as lines' },
+    note: 'M4 wave 1 blockout (area D)',
+  },
+  {
+    // from the sea 40 m west of the cave mouths (-487, 70), 4 m over the water, looking east at the rise's west face
+    id: 'F84', subject: "the Boilers' cave mouths (grey blockout)", in: 'M4', hour: 13.0, weather: 'trade',
+    at: { en: [-487, -70] }, bearing: 90, camera: { mode: 'eye', eye: 5, pitch: 2, fov: 55 }, state: { pose: 'idle', hud: false },
+    subjects: [{ name: 'the cave mouths (>= 2)', kind: 'shapes', min: 2, minPx: 20, shapes: mouthShapes }],
+    ref: { written: '>= 2 cave mouths, white swell in one, the dry cave\'s floor. Wave 1: dark grey recesses at the waterline, no swell yet' },
+    note: 'M4 wave 1 blockout (area D); the cave mouths moved to the waterline (row 0)',
+  },
+  {
+    // from the bench's south edge (-294, -121), 4 m up, looking north across the three lines (z -152 to -140)
+    id: 'F85', subject: 'the Muster: tripods and pegged lines (grey blockout)', in: 'M4', hour: 18.5, weather: 'trade',
+    at: { en: [-294, 121] }, bearing: 2, camera: { mode: 'eye', eye: 4, pitch: -12, fov: 62 }, state: { pose: 'idle', hud: false },
+    subjects: [
+      { name: 'the tripods (>= 5)', kind: 'shapes', min: 5, minPx: 10, shapes: tripodShapes },
+      { name: 'the three pegged lines', kind: 'shapes', min: 3, minPx: 8, shapes: LINES.map((L) => ({ id: L.id, kind: 'cylinder', x: (L.pegs[0].x + L.pegs[L.pegs.length - 1].x) / 2, z: L.pegs[0].z, r: 0.5, h: 0.5 })) },
+    ],
+    ref: { written: '>= 5 banded tripods, 3 pegged lines, pegs countable. Wave 1: grey tripods, pegs and cords' },
+    note: 'M4 wave 1 blockout (area D)',
+  },
+]);
+
+export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
+
+/** Build the grey blockout for the frame (self-contained: each hook is serialised on its own). */
+const blockout = {
+  async world(f, api) {
+    const C = api.C;
+    let B;
+    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
+    api.undo(() => B.dispose());
+    try { C.engine.compileAsDrawn?.(B.group, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`blockout program warm: ${e.message}`); }
+    window.__blockoutStats = B.stats;
+  },
+};
+export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, blockout])));

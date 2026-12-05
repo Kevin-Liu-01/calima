@@ -6,9 +6,18 @@
  * The Cloudline forest as data: seeded tree places, each with its species and height. Drawn through
  * `src/world/impostors/**` (engine), never from here. Pure: no THREE, no DOM, so Node reads it.
  *
- * WAVE 1 DAY 0: typed and empty. No tree is placed yet, so the canopy is open everywhere: `canopyTopAt` answers 0 and
- * `trunkNear` answers null. A caller can wire against it now and gets the open-ground answer it has today.
+ * WAVE 1 BLOCKOUT. Trees are seeded on a jittered grid (SPACING_M, one tree a cell, the cell's point moved by up to
+ * JITTER of the spacing) over the ground that is the Cloudline's (the island recipe's dominant biome, as regions.js
+ * classifies it) and lies between 60 and 215 m (CL1). A tree keeps CLEAR_M off every hut, path, winch, basket end, the
+ * Harp's frame and the landing fields (and its crown stays off a landing field); KEEP_CABLE_M off each basket cable.
+ * Laurels below HEATHER_FROM_M, tree heather above it (smaller). No fern is placed at blockout (ferns are never cover).
+ * The whole set (1,953 trees at this seed and spacing; 73 % of the band under a crown, src/world/blockout/row0.mjs) is
+ * built once, on the first read of FOREST, from the seed (about 20 ms in Node once the recipe is ready).
  */
+import { heightAt, biomesAt, rng } from '../island/recipe.js';
+import { WINCHES, HARP_FRAME } from '../sites/fogharp-layout.js';
+import { BASKETS } from '../settlements/mistfold-baskets.js';
+import { HUTS, PATHS, LANDING_FIELDS, NETS, GOAT_FOLD, CISTERN, STREET } from '../blockout/places.js';
 
 /**
  * @typedef {'laurel'|'heather'|'fern'} ForestSpecies   the three plants of CL2 (a fern is never cover: CL4)
@@ -31,9 +40,111 @@
 
 /** CL1: trees only between 60 and 215 m of ground height. */
 export const FOREST_BAND = Object.freeze({ min: 60, max: 215 });
+/** The seed, the grid and the clearances (*): every number here is a blockout starting value. */
+export const FOREST_SEED = 4417;
+export const SPACING_M = 4.65;
+export const JITTER = 0.42;
+export const CLEAR_M = 8;
+export const KEEP_CABLE_M = 5;
+export const HEATHER_FROM_M = 175;
+/** The laurel at scale 1 (the grey blockout tree): 10 m tall, crown radius 3 m, trunk radius 0.3 m. */
+export const LAUREL = Object.freeze({ height: 10, crownR: 3, trunkR: 0.3 });
+/** The Cloudline's search box (the ground 60-215 m in it lies inside x -92..320, z -360..-132). */
+export const BOX = Object.freeze({ x0: -100, x1: 330, z0: -370, z1: -125 });
 
-/** The forest as data. Empty until the blockout seeds it (wave 1). @type {Readonly<ForestData>} */
-export const FOREST = Object.freeze({ seed: 0, trees: Object.freeze([]), band: FOREST_BAND });
+const CL = 3;   // the cloudline's index in recipe.js BIOMES
+const _w = new Float32Array(6);
+/** Is (x, z) the Cloudline's ground (the recipe's dominant biome, as regions.js's biomeRegion)? */
+export function isCloudline(x, z) {
+  biomesAt(x, z, _w);
+  let k = 0;
+  for (let i = 1; i < 6; i++) if (_w[i] > _w[k]) k = i;
+  return k === CL;
+}
+
+const segD2 = (px, pz, ax, az, bx, bz) => {
+  const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+  let t = L2 > 0 ? ((px - ax) * dx + (pz - az) * dz) / L2 : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const ex = ax + dx * t - px, ez = az + dz * t - pz;
+  return ex * ex + ez * ez;
+};
+
+/** The places a tree keeps clear of: discs { x, z, r } and segments { a, b, r } (r already includes the clearance). */
+export const CLEARINGS = Object.freeze((() => {
+  const discs = [], segs = [];
+  for (const h of HUTS) discs.push({ id: h.id, x: h.x, z: h.z, r: h.r + CLEAR_M });
+  for (const n of NETS) discs.push({ id: n.id, x: n.x, z: n.z, r: n.w / 2 + CLEAR_M });
+  discs.push({ id: 'goat-fold', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r + CLEAR_M });
+  discs.push({ id: 'cistern', x: CISTERN.x, z: CISTERN.z, r: CISTERN.r + CLEAR_M });
+  for (const w of WINCHES) discs.push({ id: w.id, x: w.x, z: w.z, r: 1.5 + CLEAR_M });
+  for (const b of BASKETS) for (const e of [b.a, b.b]) discs.push({ id: `${b.id}-end`, x: e.x, z: e.z, r: 1.5 + CLEAR_M });
+  // a landing field: no trunk inside it and no crown over it (the largest crown is 3.75 m)
+  for (const f of LANDING_FIELDS) discs.push({ id: f.id, x: f.x, z: f.z, r: f.r + 4 });
+  segs.push({ id: 'street', a: [STREET.x0, STREET.z], b: [STREET.x1, STREET.z], r: STREET.half + CLEAR_M });
+  segs.push({ id: 'harp-frame', a: [HARP_FRAME.west.x, HARP_FRAME.west.z], b: [HARP_FRAME.east.x, HARP_FRAME.east.z], r: CLEAR_M });
+  for (const p of PATHS) for (let i = 1; i < p.pts.length; i++) segs.push({ id: p.id, a: p.pts[i - 1], b: p.pts[i], r: CLEAR_M });
+  for (const b of BASKETS) segs.push({ id: `${b.id}-cable`, a: [b.a.x, b.a.z], b: [b.b.x, b.b.z], r: KEEP_CABLE_M });
+  return { discs: Object.freeze(discs.map(Object.freeze)), segs: Object.freeze(segs.map(Object.freeze)) };
+})());
+
+/** Is (x, z) inside a clearing (the reason, or null)? */
+export function clearingAt(x, z) {
+  for (const d of CLEARINGS.discs) if ((x - d.x) ** 2 + (z - d.z) ** 2 < d.r * d.r) return d.id;
+  for (const s of CLEARINGS.segs) if (segD2(x, z, s.a[0], s.a[1], s.b[0], s.b[1]) < s.r * s.r) return s.id;
+  return null;
+}
+
+function seed() {
+  const rnd = rng(FOREST_SEED);
+  const trees = [];
+  const S = SPACING_M;
+  for (let z = BOX.z0; z < BOX.z1; z += S) {
+    for (let x = BOX.x0; x < BOX.x1; x += S) {
+      const jx = (rnd() * 2 - 1) * JITTER * S, jz = (rnd() * 2 - 1) * JITTER * S, s = rnd(), yaw = rnd();
+      const px = x + S / 2 + jx, pz = z + S / 2 + jz;
+      const y = heightAt(px, pz);
+      if (y < FOREST_BAND.min || y > FOREST_BAND.max) continue;
+      if (!isCloudline(px, pz)) continue;
+      if (clearingAt(px, pz)) continue;
+      const heather = y >= HEATHER_FROM_M;
+      const k = heather ? 0.6 + 0.25 * s : 0.85 + 0.4 * s;
+      trees.push(Object.freeze({
+        id: `t${trees.length}`, species: heather ? 'heather' : 'laurel',
+        x: Math.round(px * 100) / 100, z: Math.round(pz * 100) / 100, y: Math.round(y * 100) / 100,
+        height: Math.round(LAUREL.height * k * 100) / 100, crownR: Math.round(LAUREL.crownR * k * 100) / 100,
+        trunkR: Math.round(LAUREL.trunkR * k * 100) / 100, yaw: Math.round(yaw * Math.PI * 2 * 1000) / 1000,
+      }));
+    }
+  }
+  return Object.freeze(trees);
+}
+
+/* the spatial hash: 8 m cells, built with the trees */
+const HC = 8;
+let _trees = null, _hash = null, _maxCrown = 0;
+function ensure() {
+  if (_trees) return;
+  _trees = seed();
+  _hash = new Map();
+  for (const t of _trees) {
+    const k = `${Math.floor(t.x / HC)},${Math.floor(t.z / HC)}`;
+    let a = _hash.get(k); if (!a) _hash.set(k, (a = [])); a.push(t);
+    if (t.crownR > _maxCrown) _maxCrown = t.crownR;
+  }
+}
+function each(x, z, r, fn) {
+  ensure();
+  const i0 = Math.floor((x - r) / HC), i1 = Math.floor((x + r) / HC), j0 = Math.floor((z - r) / HC), j1 = Math.floor((z + r) / HC);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = _hash.get(`${i},${j}`); if (a) for (const t of a) fn(t); }
+}
+
+/** The forest as data, seeded on first read. @type {Readonly<ForestData>} */
+export const FOREST = Object.freeze({
+  seed: FOREST_SEED,
+  get trees() { ensure(); return _trees; },
+  band: FOREST_BAND,
+});
 
 /**
  * The top of the canopy over (x, z), metres above sea level; 0 where it is open (no crown overhead).
@@ -41,7 +152,14 @@ export const FOREST = Object.freeze({ seed: 0, trees: Object.freeze([]), band: F
  * @param {number} z
  * @returns {number}
  */
-export function canopyTopAt(x, z) { return 0; }
+export function canopyTopAt(x, z) {
+  let top = 0;
+  each(x, z, _maxCrown || LAUREL.crownR * 1.25, (t) => {
+    if (t.species === 'fern') return;
+    if ((t.x - x) ** 2 + (t.z - z) ** 2 <= t.crownR * t.crownR && t.y + t.height > top) top = t.y + t.height;
+  });
+  return top;
+}
 
 /**
  * The nearest trunk within `r` metres of `pos`, or null. Ferns have no trunk and are never returned.
@@ -49,4 +167,12 @@ export function canopyTopAt(x, z) { return 0; }
  * @param {number} r
  * @returns {Readonly<Tree> | null}
  */
-export function trunkNear(pos, r) { return null; }
+export function trunkNear(pos, r) {
+  let best = null, bd = r * r;
+  each(pos.x, pos.z, r, (t) => {
+    if (t.species === 'fern' || !(t.trunkR > 0)) return;
+    const d = (t.x - pos.x) ** 2 + (t.z - pos.z) ** 2;
+    if (d <= bd) { bd = d; best = t; }
+  });
+  return best;
+}

@@ -7,8 +7,10 @@
  * `lineFor(screed)` is the only link between a Screed and a Leveler (FP8: a Leveler never commands a Screed).
  * Pure: no THREE, no DOM, so Node reads it.
  *
- * WAVE 1 DAY 0: typed and empty. No line is laid yet: `LINES` is empty and `lineFor` answers null (the Screed has no
- * line, as every Screed in the game has today).
+ * WAVE 1 BLOCKOUT. Three straight lines of 16 m on the Muster's flat bench (under 4 deg, 3.5-4.8 m of ground, x -307 to
+ * -275, z -160 to -136), 6 m apart, each with 21 pegs 0.80 m apart and a cord between each pair of pegs. Five banded
+ * tripods stand round them. line-2 is walked by the grey Leveler (area C registers 'leveler-1' as a person); no Screed
+ * holds a line yet (the instruments lane names it in wave 3), so `lineFor` still answers null for every Screed.
  */
 
 /**
@@ -34,9 +36,25 @@
 
 /** DF6 / FP6: pegs are set 0.80 m apart (a Leveler's stride). */
 export const PEG_STRIDE_M = 0.8;
+/** (*) a line's length: 20 strides. */
+export const LINE_LENGTH_M = 16;
 
-/** The Muster's lines. Empty until the blockout lays them (wave 1). @type {ReadonlyArray<Readonly<PeggedLine>>} */
-export const LINES = Object.freeze([]);
+const line = (id, z, leveler) => {
+  const n = Math.round(LINE_LENGTH_M / PEG_STRIDE_M) + 1;
+  const pegs = Object.freeze(Array.from({ length: n }, (_, i) => Object.freeze({ x: Math.round((-305 + i * PEG_STRIDE_M) * 100) / 100, z })));
+  const cords = Object.freeze(Array.from({ length: n - 1 }, (_, i) => Object.freeze({ from: i, to: i + 1, parted: false })));
+  return Object.freeze({ id, pegs, cords, state: 'whole', leveler, screed: null });
+};
+
+/** The Muster's lines, west to east along x, at z -152, -146 and -140. @type {ReadonlyArray<Readonly<PeggedLine>>} */
+export const LINES = Object.freeze([
+  line('line-1', -152, null),
+  line('line-2', -146, 'leveler-1'),
+  line('line-3', -140, null),
+]);
+
+/** DF6's five banded tripods (1.6 m), round the lines. */
+export const TRIPODS = Object.freeze([[-310, -148], [-296, -158], [-284, -150], [-296, -134], [-280, -140]].map(([x, z], i) => Object.freeze({ id: `tripod-${i + 1}`, x, z, h: 1.6 })));
 
 /**
  * The line a Screed holds to, or null.
@@ -45,5 +63,6 @@ export const LINES = Object.freeze([]);
  */
 export function lineFor(screed) {
   const id = typeof screed === 'string' ? screed : screed?.id;
+  if (id == null) return null;
   return LINES.find((l) => l.screed === id) ?? null;
 }
