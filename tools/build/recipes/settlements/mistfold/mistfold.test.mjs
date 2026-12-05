@@ -82,3 +82,13 @@ test('MF1: the hut is round (its wall\'s outer face within 10 % of a circle) and
   for (const r of rs) assert.ok(Math.abs(r - mean) / mean <= 0.1, `outer radius ${r.toFixed(2)} against ${mean.toFixed(2)}`);
   assert.ok(sod > 1000, `sod vertices over the wall: ${sod}`);
 });
+
+test('every vertex of the hut and the Harp is a real number (one NaN vertex drew a black sheet over the whole frame)', () => {
+  const { bucket: H } = buildHut();
+  const { frame, lines } = buildHarp();
+  for (const B of [H, frame, lines]) {
+    const badPos = B.pos.filter((v) => !Number.isFinite(v)).length, badNor = (B.nor || []).filter((v) => !Number.isFinite(v)).length;
+    assert.equal(badPos, 0, `${B.name}: ${badPos} position values are not numbers`);
+    assert.equal(badNor, 0, `${B.name}: ${badNor} normal values are not numbers`);
+  }
+});

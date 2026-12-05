@@ -431,7 +431,7 @@ function netFrame(B, R) {
   const y0 = N.y0, y1 = top - 0.05, x0 = -N.w / 2, x1 = N.w / 2;
   const bow = (x, y) => {
     const u = (x - x0) / (x1 - x0), v = (y - y0) / (y1 - y0);
-    return (0.13 + 0.1 * vnoise3(x * 1.1, y * 1.3, 4.2)) * Math.sin(Math.PI * u) * Math.pow(Math.sin(Math.PI * v), 0.8) + 0.035 * (vnoise3(x * 3.1, y * 2.7, 9) - 0.5);
+    return (0.13 + 0.1 * vnoise3(x * 1.1, y * 1.3, 4.2)) * Math.max(0, Math.sin(Math.PI * u)) * Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, v)))), 0.8) + 0.035 * (vnoise3(x * 3.1, y * 2.7, 9) - 0.5);
   };
   const SP = 0.17, NX = Math.round((x1 - x0) / SP), NY = Math.round((y1 - y0) / (SP / 2));
   const torn = (x, y) => ((x - (x1 - 0.55)) / 0.5) ** 2 + ((y - (y1 - 0.4)) / 0.42) ** 2 < 1;
