@@ -5,6 +5,8 @@
  * hp, time and its numbers, from the first day; a beat turns green when its quest stage does.
  *
  *   node tools/gates/systems/first-hour.mjs --port 5262 [--legs 1,2,3] [--label systems-fh] [--leg-budget 300]
+ *   THE ROW is `--chain` with every leg, from a clean worktree. Every leg without --chain is refused before it takes
+ *   Chrome (add --unchained to mean it); the report's `counts` says whether a run counts for the row, `countsWhy` why not.
  *
  * THE LEGS (each one Chrome launch with nothing else in it; one Chrome at a time, the machine-wide slot1):
  *   1  New Game -> the slice's 14 beats: tools/gates/systems/slice-hour.mjs --run-only, run as a child with its own
@@ -47,6 +49,7 @@ import { takeMachineSlot, releaseMachineSlot } from '../../chrome-slot.mjs';
 import { fixture } from './first-hour-fixtures.mjs';
 import * as SH from './slice-hour.mjs';
 import { screedEdge } from './first-hour-drivers.mjs';
+import { whyNotCounted, guardUnchained, writeOnStop } from './run-counts.mjs';
 import { SCAR_STAGES, TRUE_GROUND_STAGES, SCAR_ID, TRUE_GROUND_ID, TRANSIT_CARD, NEW_BEATS } from '../../../src/game/quest/scar-plan.js';
 import { siteById, TRIG } from '../../../src/world/island/sites.js';
 import { BENCHMARKS } from '../../../src/world/sites/layout.js';
@@ -1903,7 +1906,14 @@ function runLeg1() {
 
 /* ------------------------------------------------------------------ main */
 
+// (M4 w0c fix) every leg without --chain is refused before it takes Chrome time (run-counts.mjs); the report says
+// whether the run counts for the row, and why not
+if (!guardUnchained({ legs: LEGS, all: [1, 2, 3], chain: CHAIN, args, row: 'A-first-hour', log })) process.exit(2);
+report.countsWhy = whyNotCounted({ legs: LEGS, all: [1, 2, 3], chain: CHAIN, dirty, probes: { '--from': !!FROM, '--start-hp': START_HP != null, '--start-gourd': START_GOURD != null } });
+report.counts = report.countsWhy.length === 0;
+if (!report.counts) log(`this run does NOT count for A-first-hour: ${report.countsWhy.join('; ')}`);
 mkdirSync(runDir, { recursive: true });
+const stopGuard = writeOnStop({ report, file: path.join(runDir, 'report.json'), log });
 try {
   let carry = null;
   for (const leg of LEGS) {
@@ -1942,7 +1952,8 @@ try {
   const lows = report.legs.map((l) => l.hp?.min).filter((v) => v != null);
   report.hr8 = { bar: 'hp never under 25 on any frame in play (HR8)', lowest: lows.length ? Math.min(...lows) : null, pass: lows.length === report.legs.length && lows.every((v) => v >= 25) };
   writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
-  log(`report: ${path.join(runDir, 'report.json')}`);
+  stopGuard.done();
+  log(`report: ${path.join(runDir, 'report.json')} (${report.counts ? 'counts for the row' : `does NOT count: ${report.countsWhy.join('; ')}`})`);
   for (const l of report.legs) log(`leg ${l.leg}: ${l.passed}${l.error ? ` (error: ${l.error.slice(0, 120)})` : ''}; lowest hp ${l.hp?.min ?? '?'} (${l.hp?.under25Frames ?? '?'} frames under 25); late bank ${l.lateAudit ? `${l.lateAudit.state}, ${l.lateAudit.asked} asked, ${(l.lateAudit.missed || []).length} missed` : 'not read'}`);
   for (const l of report.legs) if (l.hitchSum) log(`leg ${l.leg} hitch: ${l.hitchSum.frames} frames in ${l.hitchSum.s} s, ${l.hitchSum.over33} over 33 ms, ${l.hitchSum.over50} over 50 ms, max ${l.hitchSum.maxMs} ms${l.hitchSum.whole === false ? ' (NOT WHOLE: a document of the slice was not taken)' : ''}${l.hitchSum.long.length ? `: ${l.hitchSum.long.map((q) => `${q.ms} ms at ${q.tPlay ?? '?'} s (${q.beat ?? '?'})`).join('; ')}` : ''}`);
   if (report.hitch) log(`hitch, the whole run (C5): ${report.hitch.frames} frames in ${report.hitch.min} min, ${report.hitch.over33} over 33 ms (${report.hitch.over33Per10Min} per 10 min), ${report.hitch.over50} over 50 ms, max ${report.hitch.maxMs} ms: ${!report.hitch.complete ? `not graded (${legsH.length} of ${LEGS.length} legs played)` : report.hitch.pass ? 'PASS' : 'FAIL'}`);

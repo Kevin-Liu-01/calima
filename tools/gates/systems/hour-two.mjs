@@ -60,6 +60,7 @@ import { BEATS, NEEDS, PLACES, LEGS as ALL_LEGS, LEG_CAP_S, beatsOfLeg } from '.
 import { SCAR_LAUNCH, SCAR_FIELD } from '../../../src/game/kite/roads.js';
 import { SCAR_FLIGHT_BUDGET } from '../../../src/game/hour2/plan.js';
 import { causeOf } from '../../perf/region-hitch-cause.mjs';
+import { whyNotCounted, guardUnchained, writeOnStop } from './run-counts.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -1176,7 +1177,14 @@ async function runLeg(leg, startRec, startName) {
 
 /* ------------------------------------------------------------------ main */
 
+// (M4 w0c fix) every leg without --chain is refused before it takes Chrome time; a run stopped by a signal (as
+// 20261205T144418Z was, after its first picture) still writes its report, with `stopped` and `counts: false`
+if (!guardUnchained({ legs: LEGS, all: ALL_LEGS, chain: CHAIN, args, row: 'A-hour-two', log })) process.exit(2);
+report.countsWhy = whyNotCounted({ legs: LEGS, all: ALL_LEGS, chain: CHAIN, dirty, probes: { '--handoff': !!HANDOFF, '--resume': !!RESUME, '--boot-probe': BOOT_PROBE > 0, '--no-settle': NO_SETTLE } });
+report.counts = report.countsWhy.length === 0;
+if (!report.counts) log(`this run does NOT count for A-hour-two: ${report.countsWhy.join('; ')}`);
 mkdirSync(runDir, { recursive: true });
+const stopGuard = writeOnStop({ report, file: path.join(runDir, 'report.json'), log });
 try {
   let carry = null;
   for (const leg of LEGS) {
@@ -1198,7 +1206,8 @@ try {
   report.beats = `${all.filter((b) => b.ok).length}/${want}`;
   report.chromeSeconds = report.legs.reduce((s, l) => s + (l.chromeSeconds || 0), 0);
   writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
-  log(`report: ${path.join(runDir, 'report.json')}`);
+  stopGuard.done();
+  log(`report: ${path.join(runDir, 'report.json')} (${report.counts ? 'counts for the row' : `does NOT count: ${report.countsWhy.join('; ')}`})`);
   for (const l of report.legs) log(`leg ${l.leg}: ${l.passed}${l.error ? ` (error: ${l.error.slice(0, 120)})` : ''}`);
   log(`beats ${report.beats}; ${report.chromeSeconds} s of Chrome`);
 }
