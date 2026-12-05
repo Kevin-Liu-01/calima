@@ -232,18 +232,26 @@ try {
   installProfileCleanup();
   profile = profileDir(PORT);
   const vp = set.viewport || { width: 1600, height: 900, dpr: 1.25 };
+  let page = null;
   t0 = Date.now();
-  /* M4 w0c (the fresh-page A-stow-clearance that timed out at 151 s with nothing measured): CAUSE FOUND. Run at ae2a4884
-   * (run 20261205T132236Z-ae2a4884-w0c-stow-partial), the second fresh tab of a session drew NO animation frames: 0 a
-   * second, its sim time stopped, although it said it was visible and focused. The row waits on requestAnimationFrame,
-   * so it could never end. Chrome had decided the tab was hidden behind another window and stopped drawing it. The same
-   * three flags slice-hour.mjs already passes for the same stall (its f90d2b0 diagnosis) now go here too. The protocol
-   * timeout is raised from 240 to 330 s so a row's own timeout (300 s for the stow row) ends it, not a protocol error. */
-  browser = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 330000,
-    args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${vp.width},${vp.height + 40}`,
-      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
-  let page = await browser.newPage();
-  await page.setViewport({ width: vp.width, height: vp.height, deviceScaleFactor: vp.dpr || 1 });
+  /* M4 w0c (the fresh-page A-stow-clearance that timed out at 151 s with nothing measured): CAUSE FOUND. In one browser,
+   * the SECOND new tab draws no animation frames at all: 0 a second, its sim time stopped, though it says it is visible
+   * and focused. At ae2a4884 (run 20261205T132236Z-ae2a4884-w0c-stow-partial) the stow row on that tab waited on
+   * requestAnimationFrame until the protocol timeout and measured nothing. At e27a9837 (run
+   * 20261205T132906Z-e27a9837-w0c-stow2-partial) the three no-background flags below and a second bringToFront did not
+   * change it: the first new tab drew 58 frames a second, the second and third drew 0. So a fresh page is now a fresh
+   * BROWSER (launch() again, same profile), as slice-hour.mjs restarts its run in a new browser. The flags stay (they
+   * are slice-hour's own against a hidden tab). The protocol timeout is 330 s, so a row's own timeout (300 s for the
+   * stow row) ends it, not a protocol error. */
+  const launch = async () => {
+    const b = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 330000,
+      args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${vp.width},${vp.height + 40}`,
+        '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
+    const pg = await b.newPage();
+    await pg.setViewport({ width: vp.width, height: vp.height, deviceScaleFactor: vp.dpr || 1 });
+    return { b, pg };
+  };
+  ({ b: browser, pg: page } = await launch());
   const WS_STUB = () => {
     const Real = window.WebSocket;
     function Dead() { const t = new EventTarget(); t.readyState = 1; t.send = () => {}; t.close = () => { t.readyState = 3; }; setTimeout(() => t.dispatchEvent(new Event('open')), 0); return t; }
@@ -311,11 +319,12 @@ try {
   const FRESH = flag('--fresh', 'none');
   /* (round 3, after the run at d8fddf1: a page.reload() left the reloaded page with no animation frames, and every
    *  row on it hung to its timeout; a fresh page is a NEW TAB, brought to the front, booted as the first one was, and
-   *  the old tab closed) */
+   *  the old tab closed; M4 w0c: a NEW BROWSER now, see launch() above) */
   const reboot = async () => {
     const b0 = Date.now();
-    const np = await browser.newPage();
-    await np.setViewport({ width: vp.width, height: vp.height, deviceScaleFactor: vp.dpr || 1 });
+    // (M4 w0c) a new BROWSER, not a new tab: the old one is closed first (bounded at 10 s), so only one Chrome is up
+    { const ob = browser; browser = null; try { await withTimeout(ob.close(), 10000, 'browser close'); } catch { try { ob.process()?.kill('SIGKILL'); } catch { /* */ } } }
+    const L = await launch(); browser = L.b; const np = L.pg;
     await np.evaluateOnNewDocument(WS_STUB);
     np.on('console', (m) => { if (m.type() === 'error') out.console.push({ at: current, text: m.text().slice(0, 300) }); });
     np.on('pageerror', (e) => out.console.push({ at: current, text: 'pageerror: ' + String(e).slice(0, 300) }));
@@ -323,10 +332,7 @@ try {
     await np.bringToFront();
     await np.waitForFunction('window.__READY__ === true', { timeout: 240000, polling: 500 });
     await sleep(6000);
-    const old = page; page = np;
-    try { await old.close(); } catch { /* */ }
-    // (M4 w0c) a fresh page that draws no frames is brought to the front once more; the row then says what it found
-    if (!((await pulse(500)).rafPerS > 0)) { try { await np.bringToFront(); } catch { /* */ } await sleep(1500); }
+    page = np;
     return Math.round((Date.now() - b0) / 1000);
   };
   let rowNo = 0;
