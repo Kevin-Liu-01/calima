@@ -789,6 +789,12 @@ const STRIDE_FWD = 0.15;
  *  0.1 m from the joint at her collar, read as behind her neck (unstowLanceJog), and the folded elbow flipped 0.3-0.4 m a
  *  step. Out, down and in front of the shoulder, as the standing guard has it. */
 const RIDE_OFF = [-0.15, -0.30, 0.06], RIDE_RATE = 8;
+/* M4 wave 0 (D3, W3: the lance's draw on the move). After the hand-over the right fist carries the haft from the line in
+ * front of her chest out to the guard, and at a walk or a jog the stride's ride added to the pull: the drawn wrist went
+ * 0.093-0.098 m in a step (the bar is 0.08). On the pull the wrist goal is held within PULL_CAP a step of the wrist as
+ * drawn last step (`an._wristRef`, the pelvis's offset taken out); the haft is in that fist and the left seats on it. */
+const PULL_CAP = 0.074;
+const _pcR = new THREE.Vector3();
 /** ...and the haft lies across her front there, the blade up to her left, so lance.fore is inside the left arm's reach: with READY's haft,
  *  blade low and forward, the seat lifted the right fist to within 0.06 m of its shoulder every step to bring it there */
 const RIDE_SHAFT = [0.6, 0.3, 0.65];
@@ -2104,6 +2110,10 @@ export class MeleeLayer {
      * swap to the lance), the right arm is the bow's; the lance, still on her back, waits for the bow's release */
     const bowR = an.bowRightBusy?.() === true && !this._held;
     if (!bowR) {
+      if (stance === 'draw' && this._held && w >= 0.999 && (an._crouchW || 0) < 0.05 && an._wristRef?.('r', _pcR)) {
+        const d = _hand.distanceTo(_pcR);
+        if (d > PULL_CAP) _hand.sub(_pcR).multiplyScalar(PULL_CAP / d).add(_pcR);
+      }
       this._solveRight(w, u);
       this._rightOnHaft(stance, w);
     }

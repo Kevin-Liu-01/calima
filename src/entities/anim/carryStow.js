@@ -220,15 +220,17 @@ export class CarryStow {
    */
   _wristRef(s, out) {
     const C = this._bpCap, drawn = s === 'l' ? (this._bpHandOk ? this._bpHand : null) : this._bpHandR, pel = this._trP?.[2];
-    if (!C || !C.ok || !drawn || !pel) return null;
-    return out.copy(drawn).sub(pel).add(C.pel);
+    if (!C || !C.okPrev || !drawn || !pel) return null;
+    return out.copy(drawn).sub(pel).add(C.pelPrev);
   }
 
-  /** The pelvis where the layers stand (char), every step, for `_wristRef`. */
+  /** The pelvis where the layers stand (char), every step before the first handling layer, for `_wristRef` (which reads
+   *  last step's: the offset it takes out is last step's). */
   _bowCapCapture() {
     const b = this.b;
     if (!b.pelvis) return;
-    const C = this._bpCap || (this._bpCap = { pel: new THREE.Vector3(), ok: false });
+    const C = this._bpCap || (this._bpCap = { pel: new THREE.Vector3(), pelPrev: new THREE.Vector3(), ok: false, okPrev: false });
+    if (C.ok) { C.pelPrev.copy(C.pel); C.okPrev = true; }
     this._charOf(b.pelvis.bone, C.pel); C.ok = true;
   }
 
@@ -630,9 +632,8 @@ export class CarryStow {
    * it, `update`). `want`: combat's `weaponDrawn`. Returns the arm weight it took this step.
    */
   _bowPathLayer(want, dt) {
-    const w = this._bowPathRun(want, dt);
     this._bowCapCapture();
-    return w;
+    return this._bowPathRun(want, dt);
   }
 
   _bowPathRun(want, dt) {
