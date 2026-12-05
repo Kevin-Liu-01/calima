@@ -191,9 +191,10 @@ function areaD(kit, ground) {
   }
   for (const m of BOILERS.mouths) {
     // a mouth: a dark recess in the rise's west face, its floor at the ground there
+    // sunk 2.5 m into the rise (its back is buried), so only its dark face and its lintel stand out of the slope
     const y = Math.max(ground(m.x, m.z), 0);
-    kit.box('cave', m.x, y - 0.5, m.z, 3.0, m.h + 0.5, m.w);
-    kit.box('stone', m.x + 1.0, y + m.h, m.z, 3.4, 1.2, m.w + 1.2);
+    kit.box('cave', m.x + 2.5, y - 0.5, m.z, 6.0, m.h + 0.5, m.w);
+    kit.box('stone', m.x + 2.5, y + m.h, m.z, 6.4, 1.0, m.w + 1.2);
   }
   kit.cyl('stone', B10.x, ground(B10.x, B10.z) - 0.2, B10.z, 0.6, 1.4, 'c8');
   for (const t of TRIPODS) {

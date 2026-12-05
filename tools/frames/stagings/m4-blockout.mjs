@@ -15,6 +15,7 @@ import { WINCHES, HARP_FRAME } from '../../../src/world/sites/fogharp-layout.js'
 import { ANCHORS } from '../../../src/world/sites/pinned-layout.js';
 import { LINES, TRIPODS } from '../../../src/world/sites/muster-layout.js';
 import { BASKETS, cableAt, CAR_DROP_M } from '../../../src/world/settlements/mistfold-baskets.js';
+import { FOREST } from '../../../src/world/cloudline/forest.js';
 
 export const lane = 'm4-blockout';
 
@@ -24,6 +25,9 @@ const anchorShapes = ANCHORS.map((a) => ({ id: a.id, kind: 'cylinder', x: a.x, z
 const tripodShapes = TRIPODS.map((t) => ({ id: t.id, kind: 'cone', x: t.x, z: t.z, r: 0.55, rTop: 0.1, h: t.h }));
 const mouthShapes = BOILERS.mouths.map((m) => ({ id: m.id, kind: 'cylinder', x: m.x, z: m.z, r: m.w / 2, h: m.h, y0: Math.max(m.y, 0) }));
 const mid = (b) => cableAt(b, b.along);
+/* the forest as counted shapes: every 10th tree's crown (the page's subject check skips instanced meshes, so the trees
+ * are named as data; a crown hidden behind other crowns is still a crown of the forest, hence the low `visible`) */
+const treeShapes = FOREST.trees.filter((_, i) => i % 10 === 0).map((t) => ({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r: t.crownR, h: t.height, y0: t.y }));
 
 /** The lenses. Each fixed; Brea is hidden in an eye lens and stands at the Harp's foot in F73. */
 export const FRAMES = Object.freeze([
@@ -32,7 +36,8 @@ export const FRAMES = Object.freeze([
     // across the slope to the ridge. Node precheck (the recipe's ground, no trees): the Cloudline's ground is 61 % of the frame
     id: 'F69', subject: 'the Cloudline from below: the forest vista (grey blockout)', in: 'M4', hour: 10.0, weather: 'trade',
     at: { en: [270, 160] }, bearing: 245, camera: { mode: 'eye', eye: 14, pitch: 4, fov: 60 }, state: { pose: 'idle', hud: false },
-    subjects: [{ name: "the Cloudline's ground (the forest's slope)", kind: 'ground', region: 'cloudline', minShare: 0.5 }],
+    // (the page at 3a5973d7: the trees cover the ground, so the ground's share fell to 4.9 %; the subject is the trees)
+    subjects: [{ name: 'the forest (>= 20 of every 10th tree in view; Node: 24)', kind: 'shapes', min: 20, minPx: 4, visible: 0.3, shapes: treeShapes }],
     ref: { written: "BOARD's forest thumbnail for density and green only: canopy over 70 % of the slope's pixels; fog top at 110-150 m; no giant tree. Wave 1: grey tree cards over the slope, the barranco's line, no texture" },
     note: 'M4 wave 1 blockout (area A); a timed frame: its cost is measured at blockout (CL10)',
   },
@@ -41,7 +46,7 @@ export const FRAMES = Object.freeze([
     // caldera's rim (Node precheck: the Cloudline's ground is 35 % of the frame)
     id: 'F71', subject: "above the cloud from Benchmark 8's spur (grey blockout)", in: 'M4', hour: 18.5, weather: 'trade',
     at: { en: [72.2, 292.9] }, bearing: 135, camera: { mode: 'eye', eye: 1.7, pitch: -10, fov: 60 }, state: { pose: 'idle', hud: false },
-    subjects: [{ name: "the Cloudline's slope below the spur", kind: 'ground', region: 'cloudline', minShare: 0.3 }],
+    subjects: [{ name: 'the crowns below the spur (>= 30 of every 10th tree in view)', kind: 'shapes', min: 30, minPx: 3, visible: 0.3, shapes: treeShapes }],
     ref: { written: "the deck's top below the lens, crowns breaking through, the caldera rim beyond; deck top 110-150 m measured. Wave 1: the grey crowns below, no fog deck yet (area H)" },
     note: 'M4 wave 1 blockout (area A)',
   },
@@ -52,8 +57,9 @@ export const FRAMES = Object.freeze([
     at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -20, fov: 55 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the 12 huts (>= 10 countable)', kind: 'shapes', min: 10, minPx: 30, shapes: hutShapes },
-      { name: 'the net frames (>= 3)', kind: 'shapes', min: 3, minPx: 12, shapes: NETS.map((n) => ({ id: n.id, kind: 'cylinder', x: n.x, z: n.z, r: n.w / 2, h: n.h, y0: n.y })) },
-      { name: 'the goat fold', kind: 'shapes', min: 1, minPx: 12, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] },
+      // the nets and the fold stand behind the huts' shoulders from across the ravine (the page at 3a5973d7: 62-67 % seen)
+      { name: 'the net frames (>= 3)', kind: 'shapes', min: 3, minPx: 12, visible: 0.55, shapes: NETS.map((n) => ({ id: n.id, kind: 'cylinder', x: n.x, z: n.z, r: n.w / 2, h: n.h, y0: n.y })) },
+      { name: 'the goat fold', kind: 'shapes', min: 1, minPx: 12, visible: 0.55, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] },
       { name: 'a basket on its cable', kind: 'shapes', min: 1, minPx: 6, shapes: BASKETS.map((b) => ({ id: b.id, kind: 'cylinder', x: mid(b).x, z: mid(b).z, r: 0.8, h: 1.0, y0: mid(b).y - CAR_DROP_M })) },
     ],
     ref: { written: '12 round sod-roofed huts countable, >= 4 net frames, a goat fold, one basket on its cable. Wave 1: grey cylinders with cone roofs' },
@@ -61,10 +67,10 @@ export const FRAMES = Object.freeze([
   },
   {
     // Brea at winch-3 on the barranco's floor (176, -229), facing north-east down the barranco; the lens 58 m in front of
-    // her and 9 m up, looking back at the frame broadside (the span runs across the lens)
+    // her and 24 m up (at 9 m the trees down the barranco hid winch-2 and winch-4: the page at 3a5973d7), looking back at the frame broadside (the span runs across the lens)
     id: 'F73', subject: 'the Fog Harp, whole, Brea at its foot (grey blockout)', in: 'M4', hour: 15.0, weather: 'trade',
     at: { en: [174.8, 227.4] }, bearing: Math.round(HARP_FRAME.bearing - 90),
-    camera: { mode: 'orbit', yawRel: 0, dist: 58, height: 9, target: { fwd: 0, side: 0, up: 13 }, fov: 55 }, state: { pose: 'idle', hud: false },
+    camera: { mode: 'orbit', yawRel: 0, dist: 58, height: 24, target: { fwd: 0, side: 0, up: 11 }, fov: 55 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'Brea', kind: 'hero', minPx: 20 },
       { name: 'the five winches (>= 4 in view)', kind: 'shapes', min: 4, minPx: 6, shapes: winchShapes },
@@ -98,9 +104,9 @@ export const FRAMES = Object.freeze([
     note: 'M4 wave 1 blockout (area D); the cave mouths moved to the waterline (row 0)',
   },
   {
-    // from the bench's south edge (-294, -121), 4 m up, looking north across the three lines (z -152 to -140)
+    // from the bench's south edge (-294, -121), 7 m up (at 4 m tripod-4 hid a third of line-1: the page at 3a5973d7), looking north across the three lines (z -152 to -140)
     id: 'F85', subject: 'the Muster: tripods and pegged lines (grey blockout)', in: 'M4', hour: 18.5, weather: 'trade',
-    at: { en: [-294, 121] }, bearing: 2, camera: { mode: 'eye', eye: 4, pitch: -12, fov: 62 }, state: { pose: 'idle', hud: false },
+    at: { en: [-294, 121] }, bearing: 2, camera: { mode: 'eye', eye: 7, pitch: -18, fov: 62 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the tripods (>= 5)', kind: 'shapes', min: 5, minPx: 10, shapes: tripodShapes },
       { name: 'the three pegged lines', kind: 'shapes', min: 3, minPx: 8, shapes: LINES.map((L) => ({ id: L.id, kind: 'cylinder', x: (L.pegs[0].x + L.pegs[L.pegs.length - 1].x) / 2, z: L.pegs[0].z, r: 0.5, h: 0.5 })) },
