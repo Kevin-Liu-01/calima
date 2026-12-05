@@ -14,7 +14,8 @@
  *
  * PERKS act only through published hooks, each with apply + clear (R31, §4.7):
  *   Shrug      machines.perception.flagDuration = 3
- *   Ash-step   stimulus noise filter: jog footsteps on ash, lapilli, sand are dropped
+ *   Ash-step   stimulus noise filter: walk and jog footsteps on ash (the cinder ground), sand and in reed litter are
+ *              dropped; a sprint still makes noise (src/hero/ashStep.js, M4 wave 0: rung 4, the Veil)
  *   Brine-wade stimulus noise filter on footsteps in brine (the build-up half needs
  *              combat-kit's Brine build-up filter, W2; `pendingHooks` names it)
  *   Mist-fighter  her own Brine mist builds no Brine on her and does not slow her (src/combat/brineOnHer.js `mistFighter`)
@@ -22,8 +23,8 @@
 import { ARMOR, DEFAULT_ARMOR } from './variants.js';
 import { ARMOR_ROWS } from './rows.js';
 import { ensureBrine } from '../combat/brineOnHer.js';
+import { ashStepFilter } from './ashStep.js';
 
-const ASH_SURFACES = new Set(['ash', 'lapilli', 'sand', 'cinder', 'blacksand', 'black-sand']);
 const WET_SURFACES = new Set(['brine', 'pan', 'flooded', 'water', 'shallow', 'wet', 'salt-pan']);
 const FLAG_DEFAULT = 8;
 
@@ -49,18 +50,9 @@ export const PERKS = {
     apply(L) { const B = ensureBrine(L.ctx); if (B) B.mistFighter = true; },
     clear(L) { const B = L.ctx.brineOnHer; if (B) B.mistFighter = false; },
   },
-  /** Ash-step: at a jog, footsteps on ash, lapilli and sand emit no noise (sprint still does). */
+  /** Ash-step (rung 4, the Veil): at a walk or a jog, footsteps on ash, sand or reed litter make no noise (a sprint still does). */
   ashStep: {
-    apply(L) {
-      L._noiseOff = L._addNoise((ev) => {
-        if (ev?.kind !== 'footstep') return ev;
-        const p = L.player;
-        const surf = ev.surface ?? p.surfaceAt?.(p.position.x, p.position.z) ?? null;
-        if (!ASH_SURFACES.has(surf)) return ev;
-        if (p.sprinting || p.isSprinting) return ev;
-        return false;
-      });
-    },
+    apply(L) { L._noiseOff = L._addNoise(ashStepFilter(L.player, L.ctx)); },
     clear(L) { L._noiseOff?.(); L._noiseOff = null; },
   },
 };

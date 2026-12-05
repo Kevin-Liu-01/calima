@@ -32,13 +32,9 @@ export const HERO_ROWS = {
 };
 /**
  * Deferred armor rows (loaded on demand through `assets.loadExtra`, unloaded on swap
- * by src/hero/loadout.js): never a boot cost.
+ * by src/hero/loadout.js): never a boot cost. The table is ./armorRows.js (Node-safe, so Tier 0's ledger reads the same list).
  */
-export const ARMOR_ROWS = {
-  armorPan2: { url: '/models/armory/armor-pan-2.glb', targetHeight: 1.72, yaw: 0 },
-  armorPan3: { url: '/models/armory/armor-pan-3.glb', targetHeight: 1.72, yaw: 0 },
-  armorAsh1: { url: '/models/armory/armor-ash-1.glb', targetHeight: 1.72, yaw: 0 },
-};
+export { ARMOR_ROWS } from './armorRows.js';
 /** Which outfit row is the default loadout (bible §3.9). */
 export const DEFAULT_OUTFIT = 'heroOutfitPan1';
 

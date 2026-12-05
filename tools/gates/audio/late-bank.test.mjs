@@ -99,7 +99,11 @@ test('late-ledger: the ledger defers exactly the files the game loads late (the 
   const { FAUNA_FILES } = await import('../../../src/world/fauna/files.js');
   const fauna = FAUNA_FILES.map((f) => `public/${f}`);
   for (const f of fauna) assert.ok(D.files.has(f), `${f}: the animals are fetched after control`);
-  assert.equal(D.files.size, audio.length + region.filter((f) => !fauna.includes(f)).length + malpais.length + live.length + fauna.length, 'nothing else is deferred');
+  // (M4 wave 0, rung 4: the smallest change here) and the armour rungs above the Starter, fetched when she puts one on
+  const { ARMOR_FILES } = await import('../../../src/hero/armorRows.js');
+  const armour = ARMOR_FILES.map((f) => `public/${f}`);
+  for (const f of armour) assert.equal(D.when.get(f), 'control', `${f}: a rung is fetched when she puts it on`);
+  assert.equal(D.files.size, audio.length + region.filter((f) => !fauna.includes(f)).length + malpais.length + live.length + fauna.length + armour.length, 'nothing else is deferred');
   const raw = readFileSync(path.join(ROOT, 'tools/tier0/budgets.mjs'), 'utf8');
   assert.ok(!/audio\/(holds|screed|forge|tiller)\//.test(raw), 'the ledger names no audio file itself');
 });

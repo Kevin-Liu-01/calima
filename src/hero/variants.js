@@ -16,6 +16,8 @@ export const ARMOR = {
   'pan-1': { row: 'heroOutfitPan1', set: 'pan', name: "Pan Whites I — Raker's Whites", perk: 'brineWade', armor: 0.05, resist: { brine: 0.20 } },
   'pan-2': { row: 'armorPan2', set: 'pan', name: 'Pan Whites II — Guild Whites', perk: 'shrug', armor: 0.10, resist: {} },
   'pan-3': { row: 'armorPan3', set: 'pan', name: 'Pan Whites III — Brine-Cured', perk: 'mistFighter', armor: 0.15, resist: { brine: 0.25 } },
+  // (M4 wave 0) rung 4, Veil: hood, face veil, goggles, long black coat; fitted over the Starter as rungs 2 and 3 are
+  'pan-4': { row: 'armorPan4', set: 'pan', name: 'Pan Whites IV — Pit Wraps', perk: 'ashStep', armor: 0.20, resist: {} },
   'ash-1': { row: 'armorAsh1', set: 'ash', name: 'Ash Wraps I — Pit Wraps', perk: 'ashStep', armor: 0.08, resist: { dust: 0.20 } },
 };
 export const DEFAULT_ARMOR = 'pan-1';
