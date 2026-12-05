@@ -19,7 +19,7 @@
 export const lane = 'm4-dredge';
 
 const SUBJECTS = [
-  { name: 'the grey Dredge, whole', kind: 'object', object: 'm4-dredge-grey', minPx: 400, inLens: 0.95 },
+  { name: 'the grey Dredge, whole', kind: 'object', object: 'm4-dredge-grey', minPx: 70, minShare: 0.03, inLens: 0.95 },
   { name: 'the grey Leveler beside her', kind: 'object', object: 'm4-leveler-grey', minPx: 120, inLens: 0.95 },
   { name: 'Brea', kind: 'hero', minPx: 150, inLens: 0.9 },
 ];
