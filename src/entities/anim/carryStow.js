@@ -105,6 +105,8 @@ const SLIDE_S = 0.055;
 const ROLL_IN_S = 0.2;
 /** the most each regrip hand-off waits on its hand (s of the sequence's clock) */
 const REGRIP_WAIT = 0.083, REGRIP_WAIT_L = 0.15;
+/** M4 wave 1 (D3): the share of the bow's turn bound the stow's turn to the standing carry's line uses (see `qReg`) */
+const REG_TURN_K = 0.8;
 /** the bow's axis off the carry's line (rad) under which the left closes the carry's way (W1's wrist from there) */
 const REGRIP_AX = 0.15;
 /*
@@ -486,7 +488,7 @@ export class CarryStow {
 
   /** The carried bow's orientation, char space (combat.js `_placeInHand`'s carry: off her heading, canted 0.22 rad). */
   _bowCarryQ(q) {
-    let run = (this.ctx.player?.moveSpeed ?? 0) / 6; if (!(run > 0)) run = 0; else if (run > 1) run = 1;
+    let run = this._carryStand ? 0 : (this.ctx.player?.moveSpeed ?? 0) / 6; if (!(run > 0)) run = 0; else if (run > 1) run = 1;
     _bpEu.set(0.92, 0.12 + 0.18 * run, 0.2 - 0.1 * run, 'YXZ');
     return q.setFromEuler(_bpEu).multiply(_bpRz);
   }
@@ -865,8 +867,25 @@ export class CarryStow {
         const maxA = RATE.bowDeg * Math.PI / 180 * dt;
         _bpQ4.copy(B.t < tR && !B.revOk ? B.q : kitQ);
         if (B.t >= tR || B.lOpen) _bpQ4.copy(kitQ);
-        const a = B.q.angleTo(_bpQ4);
-        if (a > maxA) B.q.slerp(_bpQ4, maxA / a); else B.q.copy(_bpQ4);
+        /* (M4 wave 1, D3 FIX LIST 2: until the right hand holds it, the carry's fist turns the bow to the STANDING carry's
+         *  line, where the regrip is laid out. At a jog the carry holds it tip forward and low, so its upper limb came round
+         *  out of the right hand's reach and ran from it as it turned: the right took it 0.17 s late, the regrip ran past
+         *  REGRIP_WAIT_L into D and S with the bow in the wrong fist, the left wrist bent 131.7 deg and the bow jumped
+         *  0.458 m onto her back at the release (swapBowToGaffJog). Standing, the bow is already there) */
+        if (!B.revOk && !B.lOpen) {
+          if (!B.qRegOk) {
+            // (the least turn that lays the bow's stave on the standing carry's, kept from the stow's first step)
+            this._carryStand = true; this._bowCarryAxis(_rvS, _caF.fromArray(CARRY_FA).normalize()); this._carryStand = false;
+            _rvC.set(0, 1, 0).applyQuaternion(B.q);
+            (B.qReg || (B.qReg = new THREE.Quaternion())).copy(B.q);
+            if (_rvC.angleTo(_rvS) > 0.1) B.qReg.premultiply(_rvQ2.setFromUnitVectors(_rvC, _rvS));
+            B.qRegOk = true;
+          }
+          _bpQ4.copy(B.qReg);
+        }
+        // (that turn a little under the bow's bound: the fist under it moves with her stride too, W3's 10 deg a step)
+        const a = B.q.angleTo(_bpQ4), mA = !B.revOk && !B.lOpen ? maxA * REG_TURN_K : maxA;
+        if (a > mA) B.q.slerp(_bpQ4, mA / a); else B.q.copy(_bpQ4);
         B.kitMiss = B.q.angleTo(kitQ);
         if (!B.revOk) {
           /* R: the regrip. Before the right has it: the carry's fist brings it in to the regrip's place ('hand'); then the
@@ -979,6 +998,15 @@ export class CarryStow {
     // (the reach's pole while the hand is behind her; the carry's as it brings the bow round and while it lets go)
     const carryPole = (B.mode === 1 && B.owner === 'handL' && B.t >= phaseEnd(T, 'C') + 0.5 * (phaseEnd(T, 'D') - phaseEnd(T, 'C'))) || (B.mode === 2 && B.t < phaseEnd(T, 'R') && !B.revOk);
     _bpA.fromArray(carryPole ? BOW_POLE_CARRY : BOW_POLE).normalize();
+    /* (M4 wave 1, D3: after the stow's release the open hand goes home to the clip's, and the arm is handed back to the
+     *  clip over 3 steps; its elbow turns toward the clip's own elbow on the way, so the hand-back does not flip it. At a
+     *  jog the clip's elbow stands out at her side and the reach's pole held it in across her chest: the elbow jumped
+     *  0.23 m out in one step at the hand-back, 95.6 deg of pole in swapBowToGaffJog) */
+    if (B.mode === 2 && B.owner === 'carry' && b.loArmL) {
+      this._charOf(b.upArmL.bone, _rvA); this._charOf(b.loArmL.bone, _rvC); this._charOf(b.handL.bone, _rvS);
+      _rvS.sub(_rvA); const l = _rvS.length(); _rvC.sub(_rvA);
+      if (l > 1e-4) { _rvS.multiplyScalar(1 / l); _rvC.addScaledVector(_rvS, -_rvC.dot(_rvS)); if (_rvC.lengthSq() > 0.03 * 0.03) _bpA.copy(_rvC.normalize()); }
+    }
     turnToward(B.pole, _bpA, 0.2 * dt * 60);
     /* the hand closed round the planned stave, solved twice (the wrist goal depends on the hand's turn, the turn on the
      * forearm the solve leaves): its grip axis along the stave, turned about it to the straightest wrist. M1a weapons
@@ -1327,7 +1355,7 @@ export class CarryStow {
         // (mid-regrip: the right has it or is taking it; the stow's regrip goes on from there)
         if (B.mode === 1 && B.rHeld && B.pose === 'right') B.lOpen = true;
         else B.rHeld = false;
-        B.mode = 2; B.t = 0; B.stowD0 = false; B.lOpenAt = null;
+        B.mode = 2; B.t = 0; B.stowD0 = false; B.lOpenAt = null; B.qRegOk = false;
       }
     }
     B.frames = 0; B.back = 0; B.takeWait = 0;
