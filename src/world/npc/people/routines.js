@@ -45,7 +45,11 @@ export function places() {
     panA: off(foot, toPans - 8, 15), panB: off(foot, toPans + 6, 19), panC: off(foot, toPans - 2, 24),
     // the right-hand cone: a tipping place on its pan side
     coneTip: off(coneR, toPans - 40, coneR.r + 0.9), coneTip2: off(coneR, toPans - 80, coneR.r + 1.0), coneR, coneL,
-    coneLoad: off(coneL, STREET.bearing + 90, coneL.r + 0.9),   // on the street side (the pan side is Brea's house)
+    // (M4 w0c) the loading place is on the cone's UP-STREET side. It was on its street side, 2.3 m straight behind the
+    // spot where she wakes (sites.js REST) and right on the chase camera's line, so the New Game opened on the porter's
+    // shoulder and basket filling most of the frame. Up-street it stands behind the lens; the pan side is Brea's house.
+    // His fallback ways to and from it go through the street's middle at 10 m (midStreet(10)), not 2 m
+    coneLoad: off(coneL, STREET.bearing, coneL.r + 0.9),
     // up the street: a door step on the right (r2) and one on the left (l2)
     // (l2's door has its balcony's posts in front of it: the second basket goes to r3's door)
     stepR2: streetPoint(24.0, 1.9), stepR3: streetPoint(31.0, 1.6), stepL1: streetPoint(13.0, -1.9),
@@ -99,11 +103,12 @@ function loops(P) {
     ] },
     'salt-porter': { day: [
       { act: 'load', at: P.coneLoad, face: P.coneL, clip: 'PickUp_Table', dur: [5, 7] },
-      { act: 'unload', at: P.stepR2, face: streetPoint(24.0, 3.6), clip: 'PickUp_Table', dur: [5, 7], via: [P.midStreet(2), P.midStreet(24)] },
+      { act: 'unload', at: P.stepR2, face: streetPoint(24.0, 3.6), clip: 'PickUp_Table', dur: [5, 7], via: [P.midStreet(10), P.midStreet(24)] },
       { act: 'talk', at: streetPoint(11.0, 1.2), face: streetPoint(11.0, -1.2), clip: 'Idle_Talking_Loop', dur: [12, 20], via: [P.midStreet(24), P.midStreet(11)] },
-      { act: 'load', at: P.coneLoad, face: P.coneL, clip: 'PickUp_Table', dur: [5, 7], via: [P.midStreet(2)] },
-      { act: 'unload', at: P.stepR3, face: streetPoint(31.0, 3.2), clip: 'PickUp_Table', dur: [5, 7], via: [P.midStreet(2), P.midStreet(31)] },
-      { act: 'rest', at: streetPoint(5.0, 1.6), face: P.panA, clip: 'Idle_Loop', dur: [10, 16], via: [P.midStreet(31), P.midStreet(5)] },
+      { act: 'load', at: P.coneLoad, face: P.coneL, clip: 'PickUp_Table', dur: [5, 7], via: [P.midStreet(10)] },
+      { act: 'unload', at: P.stepR3, face: streetPoint(31.0, 3.2), clip: 'PickUp_Table', dur: [5, 7], via: [P.midStreet(10), P.midStreet(31)] },
+      // (M4 w0c) his rest is up the street, behind the New Game's lens: at streetPoint(5.0, 1.6) he stood 0.9 m from her wake spot
+      { act: 'rest', at: streetPoint(14.0, 1.6), face: P.panA, clip: 'Idle_Loop', dur: [10, 16], via: [P.midStreet(31), P.midStreet(14)] },
     ] },
     'boat-caulker': { day: [
       { act: 'caulk', at: P.boatL, face: P.boat, clip: 'Fixing_Kneeling', dur: [30, 42] },
