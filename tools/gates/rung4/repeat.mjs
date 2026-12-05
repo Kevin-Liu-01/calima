@@ -1,0 +1,14 @@
+/**
+ * M4 w0c: the two rung 4 page rows that passed on one page and failed on another (A104@pan-4, A-stow-clearance@pan-4),
+ * each five times, as five rows with their own ids (session.mjs runs a row id once). With `--fresh extra` every copy
+ * runs on its own fresh page. An --extra-rows file of session.mjs:
+ *
+ *   node tools/gates/hero-sweep/session.mjs --port <p> --rows none --extra-rows tools/gates/rung4/repeat.mjs --fresh extra
+ *   (one row's five copies: --extra-only A104-melee-self-clear@pan-4#1,...,#5)
+ */
+import { GATES as RUNG } from './kept.mjs';
+const IDS = ['A104-melee-self-clear@pan-4', 'A-stow-clearance@pan-4'];
+export const GATES = IDS.flatMap((id) => {
+  const g = RUNG.find((x) => x.id === id);
+  return g ? [1, 2, 3, 4, 5].map((n) => ({ ...g, id: `${id}#${n}` })) : [];
+});
