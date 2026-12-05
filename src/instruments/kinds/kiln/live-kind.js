@@ -85,6 +85,7 @@ export function ensureKind(ctx, d) {
     registerDoctrine(d.id, {});
     d.Cls.sizeClass = d.sizeClass;
     M.registerKind(d.id, d.Cls);
+    warmKind(ctx, entry);
     return !!M.canSpawn?.(d.id);
   })().catch((e) => { console.warn(`[instruments] live kind '${d.id}' did not load:`, e?.message ?? e); per.delete(d.id); return false; });
   per.set(d.id, p);
@@ -92,6 +93,46 @@ export function ensureKind(ctx, d) {
   // sheet (engine.noteLoad), so the kind's programs link there, not on its first frame in play
   ctx.engine?.noteLoad?.(p);
   return p;
+}
+
+/**
+ * (M4 wave 0, late shaders; the engine lane's smallest change here) THE KIND'S SHADERS ARE BUILT WHEN ITS MODEL LANDS,
+ * not when the first one is seen. Each kind's worn hull (weatherHull: its own shader key) and its lamp (an unlit, unfogged
+ * disc) were built the first time one came into view: in hour two at 590d9a6c the Sonde's hull 6.5 s into leg 4 (first use
+ * 23.9 ms), the Kiln's hull and lamp and the Davit's hull in leg 6 (12.9, 22.6 and 26.2 ms). Here one hull and one lamp,
+ * made the way a live one makes them (installHull, then weatherHull, registered with the world) but never shown, become
+ * warm extras: the start's warm-up builds and draws them under the loading sheet, and a load that lands in play builds
+ * them off the frame at once.
+ */
+function warmKind(ctx, entry) {
+  const E = ctx.engine, root = entry?.scene;
+  if (!E?.addWarmExtra || !root || typeof window === 'undefined') return;
+  let src = null;
+  root.traverse((q) => { if (!src && q.isMesh && !Array.isArray(q.material) && q.material?.userData?.instrumentHull && !/-lod1$/.test(q.name || '')) src = q; });
+  const g = new THREE.Group();
+  const out = [];
+  try {
+    if (src) {
+      const keep = src.material.userData;
+      src.material.userData = { instrumentHull: true };
+      const mat = src.material.clone();
+      src.material.userData = keep;
+      const hull = new THREE.Mesh(src.geometry, mat);
+      hull.name = 'warm-kind-hull';
+      g.add(hull);
+      installHull({ root: g, manager: ctx.machines, ctx });
+      weatherHull(hull, g, { dust: DUST.ash });
+      out.push(hull);
+    }
+    const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.13, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false }));
+    lamp.name = 'warm-kind-lamp';
+    g.add(lamp);
+    out.push(lamp);
+  } catch (e) { console.warn('[instruments] kind warm-up skipped:', e?.message ?? e); }
+  for (const m of out) { ctx.environment?.registerMaterial?.(m.material); m.frustumCulled = false; m.castShadow = false; }
+  const playing = ctx.state === 'playing';
+  if (playing) E.compileOffFrame?.(g);
+  for (const m of out) E.addWarmExtra(m);
 }
 
 /**
