@@ -4,6 +4,7 @@
  */
 export const DREDGE_CUES = Object.freeze({
   walk: 'dredge-walk',                 // it sets off from a stop
+  stop: 'dredge-stop',                 // it halts at a stop (fires even when the sand refuses a loop)
   payOut: 'dredge-pay-out',            // a loop laid on the sand
   takeUp: 'dredge-take-up',            // the oldest loop wound back
   haulSing: 'dredge-haul-sing',        // Haul Taut: the loop lifts and sings (fires on the tick the lift starts)

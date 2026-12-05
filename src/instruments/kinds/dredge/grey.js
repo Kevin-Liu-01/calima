@@ -13,7 +13,7 @@ import { segmentParts } from './form.js';
 /** The shared lamp tokens (Kevin's bars): calm bone-gold, wary chartreuse, hostile magenta. */
 export const LAMP_TOKENS = Object.freeze({ calm: '#F2EAD3', wary: '#B5E61D', hostile: '#FF2D8C' });
 
-const TONES = { enamel: 0x9a9a96, brass: 0x7d7b74, joint: 0x5d5d5a, bronze: 0x6e6c66, cable: 0x55534e, lamp: 0x777777 };
+const TONES = { enamel: 0x9a9a96, brass: 0x7d7b74, joint: 0x5d5d5a, leg: 0x3a3a37, bronze: 0x6e6c66, cable: 0x55534e, lamp: 0x777777 };
 
 export function buildDredgeGrey() {
   const root = new THREE.Group();

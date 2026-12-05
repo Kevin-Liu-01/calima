@@ -25,7 +25,7 @@ export const TRAIN = Object.freeze({
   drumR: 0.45, drumL: 1.2, pitch: 1.5,
   legClear: 0.22, axisY: 0.67,
   cutterAhead: 0.85, reelBehind: 0.95,
-  couplingW: 0.30, footX: 0.74, padR: 0.06,
+  couplingW: 0.30, footX: 0.70, padR: 0.11, legR: 0.08,
 });
 
 const box = (name, c, s, f = {}) => ({ name, type: 'box', c, s, ...f });
@@ -48,9 +48,11 @@ export function segmentParts(i) {
   // one pair of short straight legs: hip on the drum's flank, foot out and down to the sand (14 legs over 7 drums)
   for (const [side, sx] of [['R', 1], ['L', -1]]) {
     parts.push(
-      box(`hip${n}${side}`, [sx * 0.40, -0.18, 0], [0.12, 0.14, 0.20], { tone: 'joint' }),
-      strut(`leg${n}${side}`, [sx * 0.40, -0.20, 0], [sx * TRAIN.footX, -AY + 0.05, 0], 0.05, { tone: 'joint', leg: true, side }),
-      cyl(`pad${n}${side}`, [sx * TRAIN.footX, -AY + 0.025, 0], TRAIN.padR, 0.05, 'y', { tone: 'joint' }),
+      // the hip sits on the drum's flank at its middle, so the whole leg stands outside the drum and reads broadside
+      // (F23-dredge at fe998ea9: legs hung from under the drum, 0.05 m thick, and read as thin pins, 7 of 14 seen)
+      box(`hip${n}${side}`, [sx * 0.50, -0.06, 0], [0.12, 0.20, 0.24], { tone: 'leg' }),
+      strut(`leg${n}${side}`, [sx * 0.52, -0.10, 0], [sx * TRAIN.footX, -AY + 0.08, 0], TRAIN.legR, { tone: 'leg', leg: true, side }),
+      cyl(`pad${n}${side}`, [sx * TRAIN.footX, -AY + 0.03, 0], TRAIN.padR, 0.06, 'y', { tone: 'leg' }),
     );
   }
   // the coupling behind this drum (six: none behind the last): a universal joint block 0.30 m across (DR6)

@@ -7,6 +7,7 @@ import { ANCHORS } from '../../../world/sites/pinned-layout.js';
 import { LINES } from '../../../world/sites/muster-layout.js';
 import { LOOPS, HAUL_LIFT_S, clearLoops, loopAt, loopShape, payOut, taut, LOOP_MIN_GROUND_M } from './cable.js';
 import { heightAt } from '../../../world/island/recipe.js';
+import * as CUES from './cues.js';
 
 const D2R = Math.PI / 180;
 const report = (name, o) => console.log(`# ${name}: ${JSON.stringify(o)}`);
@@ -318,4 +319,42 @@ test('slack cable seam: a loop refuses water (below 1.1 m), loopAt finds the loo
   assert.equal(loopAt({ x: 3, z: 0 }), null);
   assert.equal(taut(id2, 5), 0);
   clearLoops();
+});
+
+test('DR9 every state change fires a cue id on the same tick: walk, stop, wind-up, strike, lamp, coupling, reel (a seeded soak with her provoking it)', () => {
+  const { DREDGE_CUES } = CUES;
+  const known = new Set(Object.values(DREDGE_CUES));
+  const R = rng(9), rows = { ticks: 0, changes: 0, silent: [], kinds: {} };
+  for (let trial = 0; trial < 6; trial++) {
+    clearLoops();
+    let tick = [];
+    const B = brainOn({ s: R() * ROUND.path.len, emit: (type, p) => { if (type === 'cue') tick.push(p.id); } });
+    const snap = () => [B.state, B.lamp, B.attack?.id ?? '-', B.reel, B.couplings.filter((c) => c.broken).length].join('|');
+    let her = null;
+    for (let k = 0; k < 60 * 120; k++) {
+      // she comes and goes: far away, then 3 m off a drum's flank, then standing in the newest loop
+      const phase = Math.floor(k / (60 * 15)) % 4;
+      const f = B.pose[Math.floor(R() * 7)];
+      if (k % 60 === 0) her = phase === 0 ? null : phase === 3 && LOOPS.length ? centreOf(LOOPS[LOOPS.length - 1]) : { x: f.x + Math.cos(f.yaw) * 3, z: f.z - Math.sin(f.yaw) * 3 };
+      if (k === 60 * 50 && trial % 2 === 0) { tick = []; const before = snap(); B.hitCoupling(1 + trial % 4, 999); if (snap() !== before) { rows.changes++; rows.kinds.coupling = (rows.kinds.coupling || 0) + 1; if (!tick.length) rows.silent.push({ trial, k, what: 'coupling' }); } }
+      if (k === 60 * 80 && trial % 3 === 0) { tick = []; const before = snap(); B.pryReel(); if (snap() !== before) { rows.changes++; rows.kinds.reel = (rows.kinds.reel || 0) + 1; if (!tick.length) rows.silent.push({ trial, k, what: 'reel' }); } }
+      const before = snap();
+      tick = [];
+      B.step(1 / 60, her);
+      rows.ticks++;
+      for (const id of tick) assert.ok(known.has(id), `unknown cue id ${id}`);
+      const after = snap();
+      if (after !== before) {
+        rows.changes++;
+        const [s0, l0, a0] = before.split('|'), [s1, l1, a1] = after.split('|');
+        const what = s0 !== s1 ? `${s0}>${s1}` : l0 !== l1 ? `lamp ${l0}>${l1}` : `attack ${a0}>${a1}`;
+        rows.kinds[what] = (rows.kinds[what] || 0) + 1;
+        if (!tick.length) rows.silent.push({ trial, k, what });
+      }
+    }
+  }
+  report('DR9-cues', { ticks: rows.ticks, stateChanges: rows.changes, silentChanges: rows.silent.length, firstSilent: rows.silent.slice(0, 5), kinds: rows.kinds, cueIds: known.size });
+  assert.ok(rows.changes > 50, 'the soak changed state too rarely to prove anything');
+  assert.equal(rows.silent.length, 0);
+  assert.ok(known.size >= 6);
 });

@@ -350,7 +350,7 @@ export class DredgeBrain {
     const want = target > this.s ? target : target + len;
     const ds = Math.min(R.speed * dt, want - this.s);
     this.s += ds; this.gait += ds / R.strideM;
-    if (want - this.s < 1e-6) { this.state = 'stop'; this.stopT = 0; this._payOut(); }
+    if (want - this.s < 1e-6) { this.state = 'stop'; this.stopT = 0; this.emit('cue', { id: DREDGE_CUES.stop, t: this.t }); this._payOut(); }
   }
 
   /** At a stop: lay a loop inside the round beside the middle drums; take the oldest up past maxLoops. */
