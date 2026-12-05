@@ -244,7 +244,10 @@ const recorder = (over) => {
     // for the warm tasks, and how many loads were still out (a load that lands after it builds its shaders in play)
     if (playing && !R.playing && E) {
       const st = { t: Math.round(performance.now()), startWarm: E.startWarm ?? null, startLoadWaitMs: E.startLoadWaitMs ?? null, warmTaskWaitMs: E.warmTaskWaitMs ?? null,
-        loadsOut: E._startLoads?.size ?? null, warmHidden: E.warmHidden ?? null, depthCompiled: E.depthCompiled ?? null, programs: E.renderer?.info?.programs?.length ?? null };
+        loadsOut: E._startLoads?.size ?? null, warmHidden: E.warmHidden ?? null, depthCompiled: E.depthCompiled ?? null, programs: E.renderer?.info?.programs?.length ?? null,
+        // each warm extra's name and the key of the shader it was built with (null: never built), so a late shader can be
+        // compared with the extra meant to build it
+        extras: (E._warmExtras || []).map((m) => { let key = null; try { const mm = Array.isArray(m.material) ? m.material[0] : m.material; const pr = E.renderer.properties.get(mm); const ks = pr?.programs ? [...pr.programs.keys()] : []; key = ks.length ? ks.map((k) => (k.length > 400 ? `${k.slice(0, 300)}...${k.slice(-100)}` : k)) : null; } catch { /* */ } return { name: m.name || m.type, key }; }) };
       (R.starts ||= []).push(st);
       try { window.__hhStart?.(JSON.stringify(st)); } catch { /* */ }
     }
