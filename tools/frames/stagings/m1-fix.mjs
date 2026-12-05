@@ -23,7 +23,8 @@ export const stagings = {
       const list = pegs.map(rel).sort((x, y) => x.a - y.a);
       // (second film, 722f586: at -30 and -12 deg two Pegs still stood behind her body and bow, which fill the lens's left
       // half from behind her; seen 55 % and 70 %) all four on her bow side's right, clear of her and the Plumb on her line
-      const want = [5, 16, 27, 38].map((d) => d * Math.PI / 180);
+      // (fourth film, 7689f995: a positive angle off her heading is her LEFT here too: [5..38] put them on the left edge)
+      const want = [-5, -16, -27, -38].map((d) => d * Math.PI / 180);
       const out = [];
       list.slice(0, 4).forEach((e, i) => {
         const a = hp + want[i], x = P.x + Math.sin(a) * e.d, z = P.z + Math.cos(a) * e.d, h = Math.atan2(P.x - x, P.z - z);
