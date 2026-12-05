@@ -120,6 +120,17 @@ if (calK == ${KIND.sod}.0 || calK == ${KIND.felt}.0) roughnessFactor = max(rough
   return m;
 }
 
+/** Bake a loaded mesh's own node transform (the quantised GLB's offset and scale) into its geometry, and free it to be
+ * placed: three keeps that transform on the node, so setting the mesh's position would drop the offset. */
+function bake(mesh) {
+  mesh.updateMatrixWorld(true);
+  mesh.geometry.applyMatrix4(mesh.matrixWorld);
+  mesh.removeFromParent();
+  mesh.position.set(0, 0, 0); mesh.quaternion.identity(); mesh.scale.set(1, 1, 1);
+  mesh.updateMatrix();
+  return mesh;
+}
+
 async function loadKit(L, rel) {
   const gltf = await L.loadAsync(`/${rel}`);
   dequantiseRoot(gltf.scene);
@@ -160,13 +171,21 @@ export async function buildMistfoldLook(ctx, { hut = 'hut-1', harp = true, paren
     if (!h) throw new Error(`mistfold-look: no hut '${hut}'`);
     const K = await loadKit(L, MISTFOLD_LOOK.hut);
     stats.files.push(MISTFOLD_LOOK.hut);
-    const mesh = take(K.meshes[0], `mistfold-hut-${h.id}`);
-    mesh.removeFromParent();
-    mesh.position.set(h.x, h.floor, h.z);
-    mesh.rotation.set(0, hutYaw(h), 0);
+    const mesh = take(bake(K.meshes[0]), `mistfold-hut-${h.id}`);
+    // the floor: the layout's (the middle of the ground under the ring), raised to the ground at the door if that is
+    // higher, so the threshold is never buried (the door faces the street or the lane, which is uphill at most spots);
+    // the low side stands on the kit's terrace (1.9 m deep)
+    const yaw = hutYaw(h);
+    const g = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : null;
+    const doorGround = g ? g(h.x + Math.sin(yaw) * (h.r + 0.6), h.z + Math.cos(yaw) * (h.r + 0.6)) : h.floor;
+    const floor = Math.max(h.floor, doorGround - 0.05);
+    let lowest = floor;
+    if (g) for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; lowest = Math.min(lowest, g(h.x + Math.sin(a) * 3.45, h.z + Math.cos(a) * 3.45)); }
+    mesh.position.set(h.x, floor, h.z);
+    mesh.rotation.set(0, yaw, 0);
     mesh.updateMatrixWorld(true);
     group.add(mesh);
-    out.hut = { id: h.id, x: h.x, y: h.floor, z: h.z, yaw: mesh.rotation.y, r: h.r, mesh };
+    out.hut = { id: h.id, x: h.x, y: floor, z: h.z, yaw, r: h.r, mesh, doorGround, terraceDrop: floor - lowest };
   }
   if (harp) {
     const K = await loadKit(L, MISTFOLD_LOOK.harp);
@@ -175,7 +194,7 @@ export async function buildMistfoldLook(ctx, { hut = 'hut-1', harp = true, paren
     const g = new THREE.Group();
     g.name = 'mistfold-harp';
     g.position.set(o.x, o.y, o.z);
-    for (const m of K.meshes) { m.removeFromParent(); g.add(take(m, `mistfold-${m.name || 'harp'}`)); }
+    for (const m of K.meshes) g.add(take(bake(m), `mistfold-${m.name || 'harp'}`));
     g.updateMatrixWorld(true);
     group.add(g);
     out.harp = { group: g, origin: o, span: K.extras.span ?? HARP_FRAME.span, beamY: K.extras.beamY ?? HARP_FRAME.beamY };
@@ -211,6 +230,8 @@ export function hideGreyUnder(blockout, { huts = [], harp = false } = {}) {
     roof: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.8)),
     stone: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 1.2)) || harpPads.some((p) => near(x, z, p.x, p.z, p.r)),
     cable: (x, y, z) => harp && HARP_CABLES.some((c) => near(x, z, c.x, c.z, 0.5) && y > c.y0 - 0.5),
+    // the finished hut brings its own net frame: the grey frames within 7 m of it go
+    net: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, 7.5)),
   };
   blockout.group.traverse((o) => {
     if (!o.isMesh) return;

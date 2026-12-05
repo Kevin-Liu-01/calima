@@ -93,7 +93,7 @@ export const PAL = Object.freeze({
   basaltDressed: 0x5e5d56,
   core: 0x151513,                    // the dark between the stones
   earth: 0x3a2e24, earthDk: 0x261e18,
-  sod: [0x4f6a2e, 0x5c7433, 0x6b7a3a, 0x48602a, 0x7a7c45],
+  sod: [0x46592e, 0x51633a, 0x5d6a3e, 0x3f522b, 0x76774f],   // wet Cloudline turf: green, a little grey; dry patches straw-grey
   felt: 0x6b7563, feltDk: 0x535c4c, feltLt: 0x7d8676,
   ochre: 0xa8843c,                   // the gold-ochre graduated ticks every islander's cloth carries
   laurel: 0x6a5a48, laurelSilver: 0x7f786c, laurelDk: 0x4d4034,

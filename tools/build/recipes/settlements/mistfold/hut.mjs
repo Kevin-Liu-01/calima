@@ -124,9 +124,9 @@ function sodAt(t, a, lumps = true) {
   let y = ROOF.y0 + ROOF.sod + (ROOF.topY - ROOF.y0) * t;
   // the courses of cut turf: each course's lower edge laps over the one below (a lip), then it thins upward
   const sl = Math.hypot(HUT.eaveR - ROOF.collarR, ROOF.topY - ROOF.y0);
-  const s = (t * sl) / ROOF.course + 0.13 * Math.sin(a * 5 + t * 3);
+  const s = (t * sl) / ROOF.course + 0.28 * Math.sin(a * 3 + t * 3) + 0.12 * Math.sin(a * 11 + 1.7);
   const f = s - Math.floor(s);
-  let out = 0.045 * Math.pow(1 - f, 2.2) - 0.012;
+  let out = 0.026 * Math.pow(1 - f, 2.2) - 0.007;
   if (lumps) out += 0.05 * (fbm3(Math.sin(a) * 2.2, t * 4.1, Math.cos(a) * 2.2, 3) - 0.5) + 0.02 * (vnoise3(Math.sin(a) * 9, t * 14, Math.cos(a) * 9) - 0.5);
   // the eave rolls over at the very edge
   if (t < 0.03) out -= 0.03 * (1 - t / 0.03);
@@ -142,7 +142,7 @@ function sodRoof(B, R) {
     const dry = Math.max(0, n1 - 0.56) * 2.6;
     const c = new THREE.Color(PAL.sod[1]).lerp(new THREE.Color(PAL.sod[4]), Math.min(1, dry)).lerp(new THREE.Color(PAL.sod[3]), Math.max(0, 0.5 - n1) * 0.9);
     let k = 0.82 + 0.3 * n2;
-    if (crease > 0.82) k *= 0.62;          // the shadow under each course's lip
+    if (crease > 0.86) k *= 0.8;           // the shadow under each course's lip
     if (t > 0.9) k *= 0.9;                  // smoke-darkened at the collar
     return c.multiplyScalar(k);
   };
@@ -175,17 +175,17 @@ function sodRoof(B, R) {
   band(B, KIND.felt, { r0: HUT.eaveR, y0: ROOF.y0 - 0.02, r1: HUT.rTop - 0.05, y1: HUT.wall - 0.25, seg: 48, tone: PAL.feltDk, surf: 'rubber', inward: true });
   // the felt's frayed edge hanging below the sod: a band of tabs
   const tabs = [];
-  const NTAB = 96;
+  const NTAB = 110;
   for (let i = 0; i < NTAB; i++) {
-    const a0 = (i / NTAB) * Math.PI * 2, a1 = ((i + 0.92) / NTAB) * Math.PI * 2;
-    const drop = 0.07 + 0.08 * hash01(i, 3.3), r = HUT.eaveR + 0.012, y = ROOF.y0 - 0.01;
+    const a0 = (i / NTAB) * Math.PI * 2, a1 = ((i + 1) / NTAB) * Math.PI * 2;
+    const d0 = 0.025 + 0.05 * hash01(i, 3.3), d1 = 0.025 + 0.05 * hash01(i + 1, 3.3);   // a ragged hem, shared at each seam
+    const r = HUT.eaveR + 0.008, y = ROOF.y0 - 0.005;
     const p0 = [Math.sin(a0) * r, y, Math.cos(a0) * r], p1 = [Math.sin(a1) * r, y, Math.cos(a1) * r];
-    const am = (a0 + a1) / 2, rr = r - 0.03;
-    const p2 = [Math.sin(am) * rr, y - drop, Math.cos(am) * rr];
-    tabs.push(...p0, ...p2, ...p1);
+    const q0 = [Math.sin(a0) * (r - 0.01), y - d0, Math.cos(a0) * (r - 0.01)], q1 = [Math.sin(a1) * (r - 0.01), y - d1, Math.cos(a1) * (r - 0.01)];
+    tabs.push(...p0, ...q0, ...q1, ...p0, ...q1, ...p1);
   }
   const tg = twoSided(tabs);
-  B.put(KIND.felt, tg, { surf: 'rubber', tone: PAL.felt, wear: 0.2, colorFn: (p, n, k) => k * (0.85 + 0.3 * hash01(p.x * 13, p.z * 13)) });
+  B.put(KIND.felt, tg, { surf: 'rubber', tone: PAL.feltDk, wear: 0.2, colorFn: (p, n, k) => k * (0.85 + 0.3 * hash01(p.x * 13, p.z * 13)) });
   tg.dispose();
   // rafter ends under the eave: 20 laurel poles from the wall top out past the eave, down the roof's pitch
   for (let i = 0; i < 20; i++) {
@@ -230,12 +230,12 @@ function sodRoof(B, R) {
   };
   const sl = Math.hypot(HUT.eaveR - ROOF.collarR, ROOF.topY - ROOF.y0);
   const nr = (ROOF.topY - ROOF.y0) / sl, ny0 = (HUT.eaveR - ROOF.collarR) / sl;
-  for (let i = 0; i < 320; i++) {
-    const a = (i / 320) * Math.PI * 2 + 0.01 * R(), s = sodAt(0.015, a);
+  for (let i = 0; i < 290; i++) {
+    const a = (i / 290) * Math.PI * 2 + 0.01 * R(), s = sodAt(0.015, a);
     const nx = Math.sin(a) * nr, nz = Math.cos(a) * nr;
     blade(Math.sin(a) * (s.r - 0.02), s.y - 0.02, Math.cos(a) * (s.r - 0.02), nx * 1.6, ny0 * 0.6, nz * 1.6, 0.1 + 0.16 * R(), 0.012, R() < 0.55 ? 0.7 : 0.2);
   }
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 340; i++) {
     const a = R() * Math.PI * 2, t = Math.pow(R(), 1.3) * 0.86, s = sodAt(t, a);
     if (fbm3(Math.sin(a) * 3, t * 6, Math.cos(a) * 3, 2) < 0.42) continue;   // tufts gather in patches
     const nx = Math.sin(a) * nr, nz = Math.cos(a) * nr;
@@ -477,10 +477,10 @@ export function buildHut() {
     f.rotateX(-Math.PI / 2);
     B.put(KIND.dark, f, { matrix: M(0, 0.01, 0), surf: 'rubber', tone: PAL.earthDk, wear: 0 });
     f.dispose();
-    // the roof's underside seen from inside: dark
-    const c = new THREE.ConeGeometry(HUT.rTop - 0.1, HUT.roofH - 0.2, 24, 1, true);
-    c.rotateX(Math.PI);   // its inside faces down
-    B.put(KIND.dark, c, { matrix: M(0, HUT.wall + (HUT.roofH - 0.2) / 2, 0), surf: 'rubber', tone: PAL.dark, wear: 0 });
+    // the roof's underside seen from inside: a dark ceiling over the room, facing down
+    const c = new THREE.CircleGeometry(HUT.rTop - HUT.thick + 0.08, 24);
+    c.rotateX(Math.PI / 2);
+    B.put(KIND.dark, c, { matrix: M(0, HUT.wall - 0.08, 0), surf: 'rubber', tone: PAL.dark, wear: 0 });
     c.dispose();
   }
   door(B, R);
