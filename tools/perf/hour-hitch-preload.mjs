@@ -483,7 +483,10 @@ process.on('exit', () => {
   if (said || !run.launches.length) return;
   said = true;
   const v = verdict(); save();
-  console.log(`[hour-hitch] A-late-programs: ${v.pass ? 'PASS' : 'FAIL'} (${v.links} linked in play, ${v.firstUses} first uses over 5 ms in play)`);
+  // (M4 runners) a runner that grades every leg itself (tools/gates/systems/late-check.mjs) sets HH_RUNNER_GRADES: this line
+  // then says it covers this process's launches only, so it is not read as the whole run's verdict
+  const scope = process.env.HH_RUNNER_GRADES === '1' ? ` [this process's ${run.launches.length} launch(es) only; the runner's report grades every leg]` : '';
+  console.log(`[hour-hitch] A-late-programs: ${v.pass ? 'PASS' : 'FAIL'} (${v.links} linked in play, ${v.firstUses} first uses over 5 ms in play)${scope}`);
   for (const e of run.late) console.log(`[hour-hitch]   launch ${e.launch} ${e.kind} ${e.ms} ms at ${e.at ? `${e.at.x},${e.at.z}` : '?'} hour ${e.hour}: ${e.who ?? '?'} ${e.mat ?? '?'} [${e.key ?? '?'}]`);
 });
 

@@ -606,6 +606,13 @@ async function main() {
   }
 
   mkdirSync(runDir, { recursive: true });
+  // (M4 runners) A-late-programs in every leg, or no run: the preload is loaded before the first launch (late-check.mjs)
+  const { armLateCheck, gradeLate, lateLine } = await import('./late-check.mjs');
+  const lateArm = await armLateCheck({ dir: path.join(runDir, 'late-programs') });
+  if (!lateArm.ok) { log(`REFUSED: ${lateArm.why}`); process.exitCode = 2; return; }
+  log(`late-shader check: ${lateArm.how}, every leg, into ${lateArm.dir}`);
+  report.lateCheck = { dir: lateArm.dir, how: lateArm.how };
+  const legWindows = [];
   try {
     let carry = null;
     for (const leg of RUN_LEGS) {
@@ -624,7 +631,10 @@ async function main() {
       else if (HANDOFF && handoffs[leg - 1]) { start = handoffs[leg - 1]; name = `the record leg ${leg - 1} left in ${HANDOFF}`; }
       else { report.legs.push({ leg, from: 'handoff', legCheck: lc, nodePlays: np.summary, error: `no handoff save for leg ${leg} (rule 13): pass --handoff <report.json> with leg ${leg - 1}'s end record, or --chain`, beats: beatsOfLeg(leg).map((b) => ({ leg, beat: b.id, owner: b.owner, ok: false, why: 'not run: no handoff save' })), passed: `0/${beatsOfLeg(leg).length}` }); continue; }
       log(`leg ${leg} from ${name}`);
+      const win = { leg, from: new Date().toISOString(), to: null };
+      legWindows.push(win);
       const L = await runLeg(leg, start, name, nodeHp);
+      win.to = new Date().toISOString();
       L.legCheck = lc;
       L.nodePlays = np.summary;
       carry = L.endRecordFull ?? null;
@@ -636,10 +646,13 @@ async function main() {
     report.beats = `${all.filter((b) => b.ok).length}/${BEATS.filter((b) => RUN_LEGS.includes(b.leg)).length}`;
     report.chromeSeconds = report.legs.reduce((s, l) => s + (l.chromeSeconds || 0), 0);
     report.endedAt = new Date().toISOString();
+    for (const w of legWindows) w.to ||= new Date().toISOString();
+    report.latePrograms = legWindows.length ? gradeLate({ dir: lateArm.dir, legs: legWindows }) : null;
     writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
     log(`report: ${path.join(runDir, 'report.json')}`);
     for (const l of report.legs) log(`leg ${l.leg}: ${l.passed}${l.error ? ` (${l.error.slice(0, 140)})` : ''}`);
     log(`beats ${report.beats}; ${report.chromeSeconds} s of Chrome`);
+    if (report.latePrograms) log(lateLine(report.latePrograms));
   }
   // rule 25: a tool still alive 30 s after it let go of its slot has failed, and says so
   setTimeout(() => { console.error('[hour-three] FAIL: still alive 30 s after its Chrome slot was released (rule 25)'); process.exit(3); }, 30000).unref();

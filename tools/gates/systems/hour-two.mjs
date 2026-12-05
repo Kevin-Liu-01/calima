@@ -61,6 +61,7 @@ import { SCAR_LAUNCH, SCAR_FIELD } from '../../../src/game/kite/roads.js';
 import { SCAR_FLIGHT_BUDGET } from '../../../src/game/hour2/plan.js';
 import { causeOf } from '../../perf/region-hitch-cause.mjs';
 import { whyNotCounted, guardUnchained, writeOnStop } from './run-counts.mjs';
+import { armLateCheck, gradeLate, lateLine } from './late-check.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -1184,6 +1185,12 @@ report.countsWhy = whyNotCounted({ legs: LEGS, all: ALL_LEGS, chain: CHAIN, dirt
 report.counts = report.countsWhy.length === 0;
 if (!report.counts) log(`this run does NOT count for A-hour-two: ${report.countsWhy.join('; ')}`);
 mkdirSync(runDir, { recursive: true });
+// (M4 runners) A-late-programs in every leg, or no run: the preload is loaded here, before the first launch (late-check.mjs)
+const lateArm = await armLateCheck({ dir: path.join(runDir, 'late-programs') });
+if (!lateArm.ok) { log(`REFUSED: ${lateArm.why}`); process.exit(2); }
+log(`late-shader check: ${lateArm.how}, every leg, into ${lateArm.dir}`);
+report.lateCheck = { dir: lateArm.dir, how: lateArm.how };
+const legWindows = [];
 const stopGuard = writeOnStop({ report, file: path.join(runDir, 'report.json'), log });
 try {
   let carry = null;
@@ -1195,7 +1202,10 @@ try {
     else if (HANDOFF && leg > 4) { report.legs.push({ leg, from: 'handoff', error: `no end record of leg ${leg - 1} in ${HANDOFF}`, beats: beatsOfLeg(leg).map((b) => ({ leg, beat: b.id, ok: false, why: 'not run: no handoff save' })), passed: `0/${beatsOfLeg(leg).length}` }); continue; }
     else { start = fixture(leg); name = `fixture(${leg})`; }
     log(`leg ${leg} from ${name}`);
+    const win = { leg, from: new Date().toISOString(), to: null };
+    legWindows.push(win);
     const L = await runLeg(leg, start, name);
+    win.to = new Date().toISOString();
     carry = L.endRecordFull ?? null;
     report.legs.push(L);
     writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
@@ -1205,9 +1215,12 @@ try {
   const want = BEATS.filter((b) => LEGS.includes(b.leg)).length;
   report.beats = `${all.filter((b) => b.ok).length}/${want}`;
   report.chromeSeconds = report.legs.reduce((s, l) => s + (l.chromeSeconds || 0), 0);
+  for (const w of legWindows) w.to ||= new Date().toISOString();
+  report.latePrograms = gradeLate({ dir: lateArm.dir, legs: legWindows });
   writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
   stopGuard.done();
   log(`report: ${path.join(runDir, 'report.json')} (${report.counts ? 'counts for the row' : `does NOT count: ${report.countsWhy.join('; ')}`})`);
   for (const l of report.legs) log(`leg ${l.leg}: ${l.passed}${l.error ? ` (error: ${l.error.slice(0, 120)})` : ''}`);
   log(`beats ${report.beats}; ${report.chromeSeconds} s of Chrome`);
+  log(lateLine(report.latePrograms));
 }

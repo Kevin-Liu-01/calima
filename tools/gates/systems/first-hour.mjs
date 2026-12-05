@@ -50,6 +50,7 @@ import { fixture } from './first-hour-fixtures.mjs';
 import * as SH from './slice-hour.mjs';
 import { screedEdge } from './first-hour-drivers.mjs';
 import { whyNotCounted, guardUnchained, writeOnStop } from './run-counts.mjs';
+import { armLateCheck, childExec, gradeLate, lateLine } from './late-check.mjs';
 import { SCAR_STAGES, TRUE_GROUND_STAGES, SCAR_ID, TRUE_GROUND_ID, TRANSIT_CARD, NEW_BEATS } from '../../../src/game/quest/scar-plan.js';
 import { siteById, TRIG } from '../../../src/world/island/sites.js';
 import { BENCHMARKS } from '../../../src/world/sites/layout.js';
@@ -1881,7 +1882,10 @@ function hitchSum(L) {
 function runLeg1() {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const child = spawn(process.execPath, [path.join(REPO, 'tools/gates/systems/slice-hour.mjs'), '--port', String(PORT), '--run-only', '--label', `${LABEL}-leg1`, '--slot-wait', String(SLOT_WAIT_S)], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
+    // (M4 runners) the child gets the late-shader preload on its own command line, writing into this run's folder
+    // (late-check.mjs): until then it had it only when NODE_OPTIONS carried it, and leg 1 went unchecked without a word
+    const cx = childExec([path.join(REPO, 'tools/gates/systems/slice-hour.mjs'), '--port', String(PORT), '--run-only', '--label', `${LABEL}-leg1`, '--slot-wait', String(SLOT_WAIT_S)]);
+    const child = spawn(process.execPath, cx.args, { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'], env: cx.env });
     let out = '';
     child.stdout.on('data', (d) => { out += d; process.stdout.write(d); });
     child.stderr.on('data', (d) => { out += d; process.stderr.write(d); });
@@ -1913,6 +1917,12 @@ report.countsWhy = whyNotCounted({ legs: LEGS, all: [1, 2, 3], chain: CHAIN, dir
 report.counts = report.countsWhy.length === 0;
 if (!report.counts) log(`this run does NOT count for A-first-hour: ${report.countsWhy.join('; ')}`);
 mkdirSync(runDir, { recursive: true });
+// (M4 runners) A-late-programs in every leg, or no run: the preload is loaded here, before the first launch
+const lateArm = await armLateCheck({ dir: path.join(runDir, 'late-programs') });
+if (!lateArm.ok) { log(`REFUSED: ${lateArm.why}`); process.exit(2); }
+log(`late-shader check: ${lateArm.how}, every leg, into ${lateArm.dir}`);
+report.lateCheck = { dir: lateArm.dir, how: lateArm.how };
+const legWindows = [];
 const stopGuard = writeOnStop({ report, file: path.join(runDir, 'report.json'), log });
 try {
   let carry = null;
@@ -1923,9 +1933,12 @@ try {
     // and legs 2 and 3 started from its mid-slice record ("not built" on all 14)
     const before = report.legs.at(-1);
     const why = !carry ? 'the leg before left no record' : before && (() => { const m = /^(\d+)\/(\d+)/.exec(before.passed || ''); return !m || +m[1] < +m[2]; })() ? `the leg before stopped (${before.passed})` : null;
-    if (CHAIN && leg !== LEGS[0] && why) { log(`leg ${leg}: not run (${why})`); report.legs.push({ leg, notRun: why, beats: [], passed: `0/${leg === 2 ? SCAR_STAGES.length : TRUE_GROUND_STAGES.length}` }); carry = null; continue; }
+    if (CHAIN && leg !== LEGS[0] && why) { log(`leg ${leg}: not run (${why})`); legWindows.push({ leg, from: new Date().toISOString(), to: new Date().toISOString(), ran: false }); report.legs.push({ leg, notRun: why, beats: [], passed: `0/${leg === 2 ? SCAR_STAGES.length : TRUE_GROUND_STAGES.length}` }); carry = null; continue; }
     log(`leg ${leg}${CHAIN && carry ? ' (from the record the leg before left)' : ''}`);
+    const win = { leg, from: new Date().toISOString(), to: null };
+    legWindows.push(win);
     const L = leg === 1 ? await runLeg1() : await runLeg(leg, CHAIN ? carry : null);
+    win.to = new Date().toISOString();
     carry = L.endRecord ?? null;
     if (L.endRecord) { L.endRecord = undefined; }
     report.legs.push(L);
@@ -1949,6 +1962,9 @@ try {
     report.hitch.complete = legsH.length === LEGS.length && legsH.every((h) => h.whole !== false);
     report.hitch.pass = report.hitch.complete && over50 === 0 && s > 0 && over33 * 600 / s <= 3;
   }
+  // (M4 runners) the late-shader row, leg by leg, from every file the preload wrote (this process's and leg 1's child's)
+  for (const w of legWindows) w.to ||= new Date().toISOString();
+  report.latePrograms = gradeLate({ dir: lateArm.dir, legs: legWindows });
   const lows = report.legs.map((l) => l.hp?.min).filter((v) => v != null);
   report.hr8 = { bar: 'hp never under 25 on any frame in play (HR8)', lowest: lows.length ? Math.min(...lows) : null, pass: lows.length === report.legs.length && lows.every((v) => v >= 25) };
   writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
@@ -1958,4 +1974,5 @@ try {
   for (const l of report.legs) if (l.hitchSum) log(`leg ${l.leg} hitch: ${l.hitchSum.frames} frames in ${l.hitchSum.s} s, ${l.hitchSum.over33} over 33 ms, ${l.hitchSum.over50} over 50 ms, max ${l.hitchSum.maxMs} ms${l.hitchSum.whole === false ? ' (NOT WHOLE: a document of the slice was not taken)' : ''}${l.hitchSum.long.length ? `: ${l.hitchSum.long.map((q) => `${q.ms} ms at ${q.tPlay ?? '?'} s (${q.beat ?? '?'})`).join('; ')}` : ''}`);
   if (report.hitch) log(`hitch, the whole run (C5): ${report.hitch.frames} frames in ${report.hitch.min} min, ${report.hitch.over33} over 33 ms (${report.hitch.over33Per10Min} per 10 min), ${report.hitch.over50} over 50 ms, max ${report.hitch.maxMs} ms: ${!report.hitch.complete ? `not graded (${legsH.length} of ${LEGS.length} legs played)` : report.hitch.pass ? 'PASS' : 'FAIL'}`);
   log(`beats ${report.beats}; ${report.chromeSeconds} s of Chrome; HR8 lowest hp ${report.hr8.lowest} (${report.hr8.pass ? 'PASS' : 'FAIL'})`);
+  log(lateLine(report.latePrograms));
 }
