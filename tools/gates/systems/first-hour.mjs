@@ -1081,7 +1081,14 @@ const screedEdge = async (i) => {
   // (a7d1cc3 probe e-stall-p4: an arrow held past the stall's end and solved in the first 0.3 s of the back-off met the
   // hull 0.62 m off the seal: solveShot reads its motion over 8 frames, so the first 0.4 s of the back-off is held too;
   // holding through the whole back-off (da66735) let its chest come between her and the near seal)
-  return (b.phase === 'stall' && R.stallS - b.phaseT < 0.45) || backT > FIGHT.backS - 0.4 || (backT > 0 && backT < 0.45);
+  // (M4 wave 0) and the first 0.45 s of its walk after a back-off (or a charge): it goes from backing at 1.2 m/s to walking
+  // at her and turning, and solveShot's 8 frames still carry the old motion. In the 23 first-hour runs from 8a41c04 to
+  // 39298a3c, the seal arrows loosed with no hold 5.9-6.1 s into the volley, about where the back-off ends, missed 4 of 4
+  // (0.29-0.47 m from the seal's centre; a hit counts within 0.266 m) and each of those fights went on about 40 s more;
+  // one ended fail-soft at 39298a3c. The brain's phaseT does not run while it backs off, so it reads 0 as the walk starts.
+  // The volley's shots now carry `mo` (phase, phaseT, backT as the arrow leaves) to check this
+  return (b.phase === 'stall' && R.stallS - b.phaseT < 0.45) || backT > FIGHT.backS - 0.4 || (backT > 0 && backT < 0.45)
+    || (b.phase === 'walk' && backT <= 0 && b.phaseT < 0.45);
 };
 
 /** in-page: a point at compass bearing b, r m from Ninewalls' centre (the walls seam's polar) */
@@ -1359,7 +1366,9 @@ async function volley(page, K, stage, maxS = 8, opts = {}) {
       for (; held < 12 && (await page.evaluate(screedEdge, S.i)); held++) await sleep(100);
       if (held) sol = await page.evaluate(SH.solveShot, S.i, part, 0.12);
       const G2 = await page.evaluate((i) => window.__sealGeom(i), S.i);
-      const rec = { t: +((Date.now() - t0) / 1000).toFixed(1), part, phase: S.phase, d: +S.d.toFixed(1), side: +S.side.toFixed(1), hitsBefore: S.hits, first: sol?.first ?? null, missM: sol?.missM ?? null, ds: sol?.ds ?? null,
+      // (M4 wave 0) its motion as the arrow leaves: the phase, the time in it, and what is left of a back-off
+      const mo = await page.evaluate((i) => { const m = window.__CTX__.machines.list[i], b = m?.brain; return b ? [b.phase, +(b.phaseT ?? 0).toFixed(2), +(m.fightRules?.backT ?? 0).toFixed(2)] : null; }, S.i);
+      const rec = { mo, t: +((Date.now() - t0) / 1000).toFixed(1), part, phase: S.phase, d: +S.d.toFixed(1), side: +S.side.toFixed(1), hitsBefore: S.hits, first: sol?.first ?? null, missM: sol?.missM ?? null, ds: sol?.ds ?? null,
         mNock: G2?.[part]?.mNock ?? null, mLens: G2?.[part]?.mLens ?? null, heldS: held / 10, stallLeft: S.stallLeft,
         sturdy: SD[part] ? `${SD[part].clear}/${SD[part].n}${SD[part].block ? ` ${SD[part].block.name}` : ''}` : null };
       if (sol && sol.first === `weak:${part}` && (G2?.[part]?.margin ?? 0) >= SEAL_MARGIN) { await K.mouse('left', false); rec.fired = true; FIRED.push({ part, at: Date.now() }); await sleep(100); }

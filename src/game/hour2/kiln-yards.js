@@ -13,7 +13,7 @@ import { TRUE_GROUND_ID } from '../quest/scar-plan.js';
 import { KILN_ROSTER } from '../../instruments/kinds/kiln/form.js';
 import { SPINDLE_ROSTER } from '../../instruments/kinds/spindle/form.js';
 import { buildYardsStandins, STANDIN_COLOURS as STANDIN } from '../../world/sites/yards-standins.js';
-import { YardsLive } from '../../instruments/kinds/kiln/yards.js';
+import { YardsLive, warmYardsKinds } from '../../instruments/kinds/kiln/yards.js';
 import { vec3 } from '../../world/settlements/brazier.js';
 
 /**
@@ -276,6 +276,19 @@ export class KilnYardsQuest {
     if (v?.quest?.v === 1) this.spine.restore(v.quest);
     else this.spine.reset();
     this._restored = true;
+    // (M4 wave 0, late shaders) a save that will stand the Yards up in this session loads their kinds now, behind the
+    // loading sheet (warmYardsKinds). Checked once the whole save is applied: "True Ground" (which offers this quest) is
+    // restored after this part
+    Promise.resolve().then(() => { if (this._yardsAhead()) warmYardsKinds(this.ctx).catch(() => {}); });
+  }
+
+  /** Will this quest stand the Yards up later in this session (not started but offered, or at a stage up to the Yards)? */
+  _yardsAhead() {
+    const S = this.spine;
+    if (S.done || !this.ctx.machines || !this.ctx.scene) return false;
+    if (!S.started) return offered(this.ctx.quests?.[TRUE_GROUND_ID]);
+    const cur = S.current()?.id;
+    return cur === 'oro-yards' || STANDS_ON_YARDS.includes(cur);
   }
 
   newGame() { this._dropYards(); this.spine.reset(); this.ever = new Set(); seam.resetWellheads(); }

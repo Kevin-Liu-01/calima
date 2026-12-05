@@ -47,6 +47,17 @@ const MID = streetPoint(STREET.length / 2, 0);
 const DWELLINGS = [{ id: 'ninewalls', x: CENTRE.x, z: CENTRE.z, r: OUTER_R + 3 }, { id: 'saltrow', x: MID.x, z: MID.z, r: STREET.length / 2 + 22 }];
 const BRINE_R = 3.0;          // src/combat/pots.js POTS.brine.radius (its mist: a squat dome, top r x 1.1)
 
+/**
+ * (M4 wave 0, late shaders; the systems lane's smallest change here) Load the Yards' three kinds now. Each ensureKind
+ * is a load the start's warm-up waits for (engine.noteLoad), and each kind builds its warm hull and lamp when its model
+ * lands (live-kind.js warmKind). A save continued before the Yards stand up calls this, so those shaders are built
+ * behind the loading sheet, not in play when the Yards stand up: in hour two's leg 6 at 39298a3c the Kiln's hull and
+ * lamp linked 34 s into play, at Oro (A-late-programs).
+ */
+export function warmYardsKinds(ctx) {
+  return Promise.all([ensureKind(ctx, KILN_KIND), ensureKind(ctx, SPINDLE_KIND), ensureKind(ctx, DAVIT_KIND)]);
+}
+
 export class YardsLive {
   constructor(ctx, Y, { seam } = {}) {
     this.ctx = ctx; this.Y = Y; this.seam = seam;

@@ -437,7 +437,26 @@ const keys = (page) => (PAD ? padKeys(page) : {
 
 // M1.6m round 2 (engine lane, the smallest change): with --pad, every 'talk' walk is steered by the RIGHT STICK
 // (stickFace sets axis 2 each step, as a player holds it); every other walk still sets the look directly
-async function walkTo(page, K, target, radius, { up = 0, maxS = 150, sprint = true, stick = false } = {}) {
+/** in-page: the nearest machine of kind `k` that is alert or attacking within `r` m of her ({ d, x, z, state }), or null */
+const threatNear = (k, r) => {
+  const C = window.__CTX__, P = C.player.position;
+  let best = null;
+  for (const m of C.machines?.list || []) {
+    if (!m || m.kind !== k || m.alive === false || m._disposed || (m.state !== 'alert' && m.state !== 'attack')) continue;
+    const d = Math.hypot(m.position.x - P.x, m.position.z - P.z);
+    if (d < r && (!best || d < best.d)) best = { d: +d.toFixed(1), x: m.position.x, z: m.position.z, state: m.state };
+  }
+  return best;
+};
+
+/**
+ * Walk to `target`. (M4 wave 0) `threat` ({ kind, r }): the walk stops when one of that kind turns on her within r m and
+ * returns { ok: false, why: 'threat', threat }. At 39298a3c the first hour's chained run died at plumb-2 this way: from her
+ * wait 96 m out past the herd's leash, fight() sent her to a vial stand 191 m off along the nav grid, straight back
+ * through the herd, and the Tillers shoved her 6 times in 14 s on the way (100 hp). fight()'s own threat check runs only
+ * between its steps, never inside a walk.
+ */
+async function walkTo(page, K, target, radius, { up = 0, maxS = 150, sprint = true, stick = false, threat = null } = {}) {
   const t0 = Date.now();
   let best = Infinity, bestAt = Date.now(), hop = 0;
   await K.down('KeyW'); if (sprint) await K.down('ShiftLeft');
@@ -445,6 +464,7 @@ async function walkTo(page, K, target, radius, { up = 0, maxS = 150, sprint = tr
     for (;;) {
       const s = await page.evaluate(probe);
       if (s.state === 'dead' || s.state === 'death-menu' || s.deathCard) return { ok: false, why: 'died' };
+      if (threat) { const th = await page.evaluate(threatNear, threat.kind, threat.r); if (th) return { ok: false, why: 'threat', threat: th }; }
       if (s.busy) return { ok: true, interrupted: true };
       if (s.state !== 'playing') return { ok: false, why: `the game left play (state ${s.state})` };
       const dx = s.p.x - target.x, dz = s.p.z - target.z, d = Math.hypot(dx, dz);
@@ -661,16 +681,7 @@ async function fight(page, K, kind, part, stageDone, { stand = 22, maxS = 100, a
       // Tiller shoved and burst her from 4.2-4.8 m eight times in 23 s while she stood drawing on the Plumb (100 hp, dead).
       // The slice gives none
       if (threat) {
-        const th = await page.evaluate((k, r) => {
-          const C = window.__CTX__, P = C.player.position;
-          let best = null;
-          for (const m of C.machines?.list || []) {
-            if (!m || m.kind !== k || m.alive === false || m._disposed || (m.state !== 'alert' && m.state !== 'attack')) continue;
-            const d = Math.hypot(m.position.x - P.x, m.position.z - P.z);
-            if (d < r && (!best || d < best.d)) best = { d: +d.toFixed(1), x: m.position.x, z: m.position.z, state: m.state };
-          }
-          return best;
-        }, threat.kind, threat.r);
+        const th = await page.evaluate(threatNear, threat.kind, threat.r);
         if (th) { await release(); return { ok: false, why: `threat: ${threat.kind} ${th.state} at ${th.d} m`, threat: th, fired, ...(scans.length ? { scans } : {}) }; }
       }
       // (fix round 1: at ae86348 the topple stage closed on the topple before the loop read the Plumb down, so b-13 was
@@ -747,8 +758,10 @@ async function fight(page, K, kind, part, stageDone, { stand = 22, maxS = 100, a
         if (!best) return { ok: false, why: `${kind} ${part}: no open stand found round it (${JSON.stringify(sc?.masked ?? ditchScans?.at(-1)?.masked ?? {})})`, fired, scans, ditchScans };
         stand0 = best;
         if (!sc.known) tried.push({ x: best.x, z: best.z });
-        const w = best.walk > 30 ? await walkPath(page, K, best, 1.5, { maxS: 60, sprint: true }) : await walkTo(page, K, best, 1.5, { maxS: 30, sprint: best.walk > 8 });
+        // (M4 wave 0) the caller's threat stops the walk to the stand too (walkTo's `threat`), and is handed back as above
+        const w = best.walk > 30 ? await walkPath(page, K, best, 1.5, { maxS: 60, sprint: true, threat }) : await walkTo(page, K, best, 1.5, { maxS: 30, sprint: best.walk > 8, threat });
         if (w.why === 'died') return { ok: false, why: 'died', fired, scans };
+        if (w.why === 'threat') return { ok: false, why: `threat: ${threat.kind} ${w.threat.state} at ${w.threat.d} m (on the way to a stand)`, threat: w.threat, fired, scans };
         continue;
       }
       // M1b round 3: the vial is shot from VIAL_MAX_D at most. At a8c0b83 fifteen vial shots from 33-57 m (flights of
