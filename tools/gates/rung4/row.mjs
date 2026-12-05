@@ -85,6 +85,16 @@ for (let t = 0; t < idx.count; t += 3) for (const [a, c] of [[0, 1], [1, 2], [2,
   const L = new V3().fromBufferAttribute(pos, i).distanceTo(new V3().fromBufferAttribute(pos, j));
   if (L > 0.012) edges.push([i, j, L]);
 }
+// the skirts' rims: vertices on (or one step from) an edge used by one triangle only, welded by place. A panel point whose
+// nearest skirt point is on the rim is beside the skirt's edge, not under it (C1panels reads only points under its span)
+const rim = new Set();
+{ const key = (i) => { const q = bindP[i]; return `${Math.round(q.x * 2000)},${Math.round(q.y * 2000)},${Math.round(q.z * 2000)}`; }, use = new Map(), byKey = new Map();
+  for (let t = 0; t < idx.count; t += 3) for (const [a, c] of [[0, 1], [1, 2], [2, 0]]) { const i = idx.getX(t + a), j = idx.getX(t + c); if (!inSk.has(i) || !inSk.has(j)) continue; const ka = key(i), kb = key(j); if (ka === kb) continue; const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`; use.set(k, (use.get(k) || 0) + 1); }
+  for (const i of P.skirt) { const k = key(i); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); }
+  const edgeKeys = new Set(); for (const [k, n] of use) if (n === 1) for (const q of k.split('|')) edgeKeys.add(q);
+  // (a skirt is two-sided: its back face and rims share places with its front; 'used once' counts the welded sheet's own rims)
+  const near = new Set(edgeKeys); for (const [k] of use) { const [a, b2] = k.split('|'); if (edgeKeys.has(a)) near.add(b2); if (edgeKeys.has(b2)) near.add(a); }
+  for (const k of near) for (const i of byKey.get(k) || []) rim.add(i); }
 const wv = (mesh, i, out) => { mesh.getVertexPosition(i, out); return mesh.localToWorld(out); };
 const setOf = (mesh, list, stride = 1) => { const o = []; for (let k = 0; k < list.length; k += stride) o.push(wv(mesh, list[k], new V3())); return o; };
 const wp = (bone, out = new V3()) => out.setFromMatrixPosition(bone.matrixWorld);
@@ -110,7 +120,7 @@ for (let i = 0; i < kSi.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if 
 const faceV = [];
 { const kp = skin.geometry.attributes.position, kb = skin.skeleton.boneInverses[kbn.indexOf('Head')].clone().invert(), kP = skin.skeleton.boneInverses[kbn.indexOf('pelvis')].clone().invert();
   const hY = new V3().setFromMatrixPosition(kb).y, pY = new V3().setFromMatrixPosition(kP).y, k = (1.55 - 0.932) / (hY - pY), o = 0.932 - pY * k;
-  for (let i = 0; i < kSi.count; i++) { let w = 0; for (let q = 0; q < 4; q++) if (kbn[kSi.getComponent(i, q)] === 'Head') w += kSw.getComponent(i, q); const y = kp.getY(i) * k + o, z = kp.getZ(i) * k; if (w > 0.8 && y > 1.5 && z > 0.02) faceV.push(i); } }
+  for (let i = 0; i < kSi.count; i++) { let w = 0; for (let q = 0; q < 4; q++) if (kbn[kSi.getComponent(i, q)] === 'Head') w += kSw.getComponent(i, q); const y = kp.getY(i) * k + o, z = kp.getZ(i) * k; if (w > 0.3 && y > 1.5 && z > 0.02) faceV.push(i); } }
 const legInner = {};
 for (const s of ['l', 'r']) { legInner[`thigh_${s}`] = { a: bone(`thigh_${s}`), c: bone(`calf_${s}`) }; legInner[`calf_${s}`] = { a: bone(`calf_${s}`), c: bone(`foot_${s}`) }; }
 model.updateMatrixWorld(true);
@@ -144,7 +154,7 @@ function hoodNow() {
 }
 
 if (process.env.R4DBG) { const at = P.skirt.find((i) => bindP[i].distanceTo(new V3(0.201, 0.777, -0.021)) < 0.004); if (at != null) console.log('VTX', at, [0, 1, 2, 3].map((k) => [bn[si.getComponent(at, k)], +sw.getComponent(at, k).toFixed(3)])); }
-console.log('verts', Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.length])), 'hair tail', hairTail.length, 'panels', panelV.length, 'sides', sideV.length);
+console.log('verts', Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.length])), 'skirt rim', rim.size, 'hair tail', hairTail.length, 'panels', panelV.length, 'sides', sideV.length);
 const out = { verts: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.length])), skirtEdges: edges.length, legInner: Object.fromEntries(Object.entries(legInner).map(([k, v]) => [k, +v.r.toFixed(3)])), clips: {} };
 const kite = buildSurveyKite({ furl: 0 });
 (an.space?.root || model).add(kite.group);
@@ -165,7 +175,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
   //  goes more than 1 cm into a head piece AND more than 8 mm deeper into it than into her face skin)
   let fd = -Infinity; if (hd > 0.01) { const fv = setOf(skin, faceV, 2); for (const s of ['l', 'r']) fd = Math.max(fd, handDeep(s, fv)); }
   S.head.face = Math.max(S.head.face ?? -Infinity, fd);
-  if (hd > 0.01 && hd - fd > 0.008) S.head.bad++;
+  if (hd > 0.01 && hd - fd > 0.008) { S.head.bad++; if (process.env.R4DBG) { let best = null; for (const s2 of ['l', 'r']) { const h = wp(B[`hand_${s2}`]), m = wp(B[`middle_01_${s2}`]), e = wp(B[`lowerarm_${s2}`]); P.head.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); const dd = Math.max(0.035 - segD(p, h, m, _t), 0.038 - segD(p, e, h, _t)); if (!best || dd > best[0]) best = [+dd.toFixed(4), s2, bindP[i].toArray().map((v) => +v.toFixed(3))]; }); } console.log('HEADBAD', name, S.steps, JSON.stringify(best), 'face', +fd.toFixed(4)); } }
   if (drawn) {
     const d = -Math.max(handDeep('r', head)); if (d < S.draw.min) { S.draw.min = d; S.draw.at = `step ${S.steps}`; }
     S.face.min = Math.min(S.face.min, -handDeep('r', setOf(skin, faceV, 2)));
@@ -203,7 +213,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
     { let worst = -Infinity; const pv = setOf(starter, panelV.filter((_, k) => k % 3 === 0));
       for (const p of pv) {
         let best = null, bd = Infinity; for (let k = 0; k < sk.length; k++) { const d = p.distanceToSquared(sk[k]); if (d < bd) { bd = d; best = k; } }
-        if (Math.sqrt(bd) > 0.04) continue;
+        if (Math.sqrt(bd) > 0.04 || rim.has(P.skirt[best])) continue;
         // outward at that skirt point: away from her thigh's axis
         const q = sk[best], side = q.x > model.position.x ? 'l' : 'r', L = legInner[`thigh_${side}`], a = wp(L.a), c = wp(L.c), d = new V3().subVectors(c, a), t = q.clone().sub(a).dot(d) / d.lengthSq();
         const axis = a.clone().addScaledVector(d, Math.max(0, Math.min(1, t))), n = q.clone().sub(axis).normalize();
@@ -219,7 +229,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
       let dl = { d: 0, at: null }; for (const L of Object.entries(legInner)) { const [n, Lg] = L; const a = wp(Lg.a), c2 = wp(Lg.c), d = new V3().subVectors(c2, a), l2 = d.lengthSq(); P.skirt.forEach((i, k) => { const p = sk[k], t = p.clone().sub(a).dot(d) / l2; if (t <= 0.04 || t >= 0.96) return; const q = p.clone().sub(a).addScaledVector(d, -t).length(); if (Lg.r - q > dl.d) dl = { d: Lg.r - q, at: [n, +t.toFixed(2), bindP[i].toArray().map((v) => +v.toFixed(3))] }; }); }
       if (dl.d > 0.02) console.log('LEGHIT', name, S.steps, +dl.d.toFixed(3), JSON.stringify(dl.at));
       const qv = setOf(kit, kitL.quiver, 3); let dq = { d: 1, at: null }; for (const [nm, list] of [['head', P.head], ['coat', P.coat], ['skirt', P.skirt]]) list.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); for (const q of qv) { const d = p.distanceTo(q); if (d < dq.d) dq = { d, at: [nm, bindP[i].toArray().map((v) => +v.toFixed(3))] }; } });
-      if (dq.d < 0.006) console.log('QUIVER', name, S.steps, +dq.d.toFixed(4), JSON.stringify(dq.at));
+      if (dq.d < 0.006) { let dt = 1; const tv = []; for (let i = 0; i < sPos.count; i += 2) { const q = new V3().fromBufferAttribute(sPos, i).multiplyScalar(sQ).add(sO); if (q.x < -0.12 && q.y > 0.5 && q.y < 1.0) tv.push(i); } for (const p of setOf(starter, tv)) for (const q of qv) dt = Math.min(dt, p.distanceTo(q)); console.log('QUIVER', name, S.steps, +dq.d.toFixed(4), JSON.stringify(dq.at), 'starter right side', +dt.toFixed(4)); }
       const bw = setOf(kit, kitL.bow, 3); let db = { d: 1, at: null }; P.skirt.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); for (const q of bw) { const d = p.distanceTo(q); if (d < db.d) db = { d, at: bindP[i].toArray().map((v) => +v.toFixed(3)) }; } });
       if (db.d < 0.006) console.log('BOW', name, S.steps, +db.d.toFixed(4), JSON.stringify(db.at));
     }

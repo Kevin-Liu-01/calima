@@ -59,7 +59,9 @@ export const HOOD = { c: [0, 1.655, -0.035], rows: 30, cols: 44, thetaMax: 150, 
 export const HOOD_OPEN = [[0, 0], [52, 0], [66, 60], [100, 70], [118, 120], [150, 138]];
 /** The face veil: its top (under the eyes), its half width by height, its stand-off from the face, how fast it may fall back
  *  toward the chin from the nose (m back per m down: a cloth hanging, not a mask moulded to the lips). */
-export const VEIL = { yTop: 1.638, width: [[1.638, 0.055], [1.6, 0.052], [1.565, 0.038], [1.53, 0.018], [1.505, 0.004]], off: 0.006, fall: 0.42, rows: 14, cols: 12 };
+// (its lower tip, first cut to 1.505 m hanging free 7 cm in front of her throat, met the draw arm sweeping up past her
+//  chin in a draw: it ends at the chin now and tucks back under it, `fallChin` below `yChin`)
+export const VEIL = { yTop: 1.638, width: [[1.638, 0.055], [1.6, 0.052], [1.565, 0.038], [1.545, 0.026], [1.53, 0.01]], off: 0.006, fall: 0.42, yChin: 1.552, fallChin: 1.4, rows: 14, cols: 12 };
 /** The goggles: lens radius, cup depth, their place on the hood (half-angle from the front, theta from the crown). */
 export const GOGGLES = { r: 0.019, depth: 0.011, psi: 23, theta: 50, rim: 0.0035 };
 /**
@@ -72,7 +74,14 @@ export const SKIRT = { yTop: 1.025, yHem: 0.52, fray: 0.034, offTop: 0.012, legS
 /** Each skirt's span and flare. Her left: its back edge stops short of the sash's two tails (they swing out from her left
  *  hip); her right: its back edge and its flare stop short of the quiver at her right hip. Both front edges stop short of
  *  the front sash panels. */
-export const SKIRT_SIDE = { [1]: { psiBack: -34, psiFront: 30, offHem: 0.03 }, [-1]: { psiBack: -24, psiFront: 30, offHem: 0.02 } };
+export const SKIRT_SIDE = {
+  [1]: { psiBack: -34, psiFront: 30, offHem: 0.03, tight: 0.006, back: [-60, -50], front: [60, 50] },
+  [-1]: { psiBack: -24, psiFront: 18, offHem: 0.022, tight: 0.006, back: [-4, 22], front: [60, 50] },
+};
+// `tight`: where a skirt lies only 6 mm over the trousers (from `back[0]` to `back[1]` it eases out to its flare; likewise
+// `front`). Laid tight at both edges, the legs came through the skirts in 544 frames (87 loose): only her right side,
+// at the quiver, is tight. Her right: at a stride's back swing and in a climb the quiver comes within 4-12 mm of the Starter's
+// own trousers; that skirt lies 6 mm over them from her side back, and flares only toward the front
 
 const sub = (r, v0, v1) => [r[0], r[1] + r[3] * v0, r[2], r[3] * (v1 - v0)];
 const tri = (s) => Math.abs((((s % 2) + 2) % 2) - 1);
@@ -189,6 +198,13 @@ function hoodInto(hood, points, tail, J, trim) {
     if (i === 0) { hood.idx.push(a, d, e); continue; }    // the crown: one point
     hood.idx.push(a, d, b, b, d, e);
   }
+  // wound outward (away from the centre)
+  for (let t = 0; t < hood.idx.length; t += 3) {
+    const P = [0, 1, 2].map((q) => { const k = hood.idx[t + q] * 3; return [hood.pos[k], hood.pos[k + 1], hood.pos[k + 2]]; });
+    const n = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])), g = V.mul(V.add(V.add(P[0], P[1]), P[2]), 1 / 3);
+    if (V.len(n) > 1e-12 && V.dot(n, V.sub(g, c)) < 0) { const q = hood.idx[t + 1]; hood.idx[t + 1] = hood.idx[t + 2]; hood.idx[t + 2] = q; }
+  }
+  // (normals AFTER the winding: computed before it, the hood's back shaded inside out, pale grey from behind in F48-back)
   // the front seam over the crown (the first and last columns meet at the front, above the brow): one normal there
   recomputeNormals(hood);
   const key = (k) => `${Math.round(hood.pos[k * 3] * 1e4)},${Math.round(hood.pos[k * 3 + 1] * 1e4)},${Math.round(hood.pos[k * 3 + 2] * 1e4)}`;
@@ -198,12 +214,6 @@ function hoodInto(hood, points, tail, J, trim) {
     if (ks.length < 2) continue;
     const n = V.norm(ks.reduce((s, k) => V.add(s, hood.nrm.slice(k * 3, k * 3 + 3)), [0, 0, 0]));
     for (const k of ks) { hood.nrm[k * 3] = n[0]; hood.nrm[k * 3 + 1] = n[1]; hood.nrm[k * 3 + 2] = n[2]; }
-  }
-  // wound outward (away from the centre)
-  for (let t = 0; t < hood.idx.length; t += 3) {
-    const P = [0, 1, 2].map((q) => { const k = hood.idx[t + q] * 3; return [hood.pos[k], hood.pos[k + 1], hood.pos[k + 2]]; });
-    const n = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])), g = V.mul(V.add(V.add(P[0], P[1]), P[2]), 1 / 3);
-    if (V.len(n) > 1e-12 && V.dot(n, V.sub(g, c)) < 0) { const q = hood.idx[t + 1]; hood.idx[t + 1] = hood.idx[t + 2]; hood.idx[t + 2] = q; }
   }
   return { grid, R };
 }
@@ -236,7 +246,7 @@ function veilInto(veil, ties, face, under, J, trim) {
   // falls from the nose: a column never recedes faster than `fall` m per m down
   for (let r = 1; r <= rows; r++) for (let k = 0; k <= cols; k++) {
     const up = Z[r - 1][k], dy = up.y - Z[r][k].y;
-    Z[r][k].z = Math.max(Z[r][k].z, up.z - fall * dy);
+    Z[r][k].z = Math.max(Z[r][k].z, up.z - (Z[r][k].y < VEIL.yChin ? VEIL.fallChin : fall) * dy);
   }
   // and never into what lies under its lower edge (the scarf, the collar)
   for (let r = 0; r <= rows; r++) for (let k = 0; k <= cols; k++) {
@@ -368,6 +378,7 @@ function skirtsInto(skirt, under, over, J, trim) {
         const outer = radialMinMax(over, ax, az, side, y, psi, 0.016, 9, 'min');
         // the flare: close under the belt, out over the hips, then the hem stands off
         let rr = inner + mix(S.offTop, Sd.offHem, sstep(0, 1, t));
+        rr = inner + mix(Sd.tight, rr - inner, sstep(Sd.back[0], Sd.back[1], psi) * sstep(Sd.front[0], Sd.front[1], psi));
         report.cells++;
         if (Number.isFinite(outer) && rr > outer - 0.005) {
           if (outer - 0.005 >= inner + 0.004) rr = outer - 0.005;
@@ -397,8 +408,9 @@ function skirtsInto(skirt, under, over, J, trim) {
       skirt.pos.push(...p); skirt.nrm.push(side * Math.cos(a), 0, Math.sin(a));
       skirt.uv.push(black[0] + black[2] * tri(u * 3.2), black[1] + black[3] * tri(t * 4.5));
       // the skin: the pelvis under the belt, then its own thigh, quickly: by the top of the thigh it is the thigh's. (A slow
-      // blend, half and half at mid-thigh, sank 5 cm into the thigh in the kite's hang and a jump; the trousers' own skin,
-      // thigh and calf blended over the knee, stretched the hem three times over in a crouch)
+      // blend, half and half at mid-thigh, sank 5 cm into the thigh in the kite's hang and a jump; the trousers' own skin all
+      // the way down, thigh and calf blended over the knee, stretched the hem three times over in a crouch; the trousers'
+      // skin over the hip only stretched the hip band 2.1 times in a crouch)
       const kT = S.thighMax * sstep(S.legSkin[0], S.legSkin[1], y);
       skirt.jnt.push(jP, jT, 0, 0); skirt.wgt.push(1 - kT, kT, 0, 0);
     }
