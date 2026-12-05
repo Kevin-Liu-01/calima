@@ -73,10 +73,12 @@ function bodyOf(p) {
 /**
  * The aim law's reading: the nearest registered person whose body (an upright cylinder: feet to head, radius r) the ray
  * origin + t * dir passes through for 0 <= t <= far, or null. `dir` need not be unit length.
- * @param {{x:number,y:number,z:number}} o @param {{x:number,y:number,z:number}} d @param {number} [far]
+ * `pad` widens every body by that much (m): the aim law passes 0.25 while the bow is already lowered, so a reticle on the
+ * body's edge does not raise and lower the bow on alternate frames.
+ * @param {{x:number,y:number,z:number}} o @param {{x:number,y:number,z:number}} d @param {number} [far] @param {number} [pad]
  * @returns {{ person: object, t: number } | null}
  */
-export function personOnRay(o, d, far = 60) {
+export function personOnRay(o, d, far = 60, pad = 0) {
   if (!PEOPLE.size || !o || !d) return null;
   const L = Math.hypot(d.x, d.y, d.z) || 1, dx = d.x / L, dy = d.y / L, dz = d.z / L, hh = dx * dx + dz * dz;
   let best = null;
@@ -87,7 +89,8 @@ export function personOnRay(o, d, far = 60) {
     const t = hh > 1e-9 ? ((b.x - o.x) * dx + (b.z - o.z) * dz) / hh : 0;
     if (t < 0 || t > far) continue;
     const px = o.x + dx * t - b.x, pz = o.z + dz * t - b.z, y = o.y + dy * t;
-    if (px * px + pz * pz > b.r * b.r || y < b.y || y > b.y + b.h) continue;
+    const r = b.r + pad;
+    if (px * px + pz * pz > r * r || y < b.y - pad || y > b.y + b.h + pad) continue;
     if (!best || t < best.t) best = { person: p, t };
   }
   return best;

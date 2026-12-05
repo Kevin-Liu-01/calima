@@ -53,7 +53,11 @@ test('FP5 the aim law: a reticle on a Leveler\'s body lowers the bow, 10 of 10 f
     const sx = -Math.sin(a), sz = Math.cos(a), miss = { x: aim.x + sx, y: aim.y, z: aim.z + sz };
     if (!personOnRay(eye, { x: miss.x - eye.x, y: miss.y - eye.y, z: miss.z - eye.z })) off++;
   }
-  report('FP5-aim', { lowered: on, clearBeside: off });
+  // the hold: aimed 0.2 m past the body's edge, the bow stays lowered only once it is already lowered (pad 0.25)
+  const eye = { x: 0, y: 4.6, z: -4 }, edge = { x: 10, y: 4.0, z: -4 + LEVELER.radius + 0.2 }, dir = { x: edge.x - eye.x, y: edge.y - eye.y, z: edge.z - eye.z };
+  const holds = !!personOnRay(eye, dir, 60, 0.25), fresh = !!personOnRay(eye, dir, 60, 0);
+  report('FP5-aim', { lowered: on, clearBeside: off, edgeHoldsLowered: holds, edgeRaisesFresh: !fresh });
+  assert.ok(holds && !fresh);
   assert.equal(on, 10);
   assert.equal(off, 10);
   removeLeveler(L);

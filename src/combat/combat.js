@@ -677,11 +677,12 @@ export class Combat {
    * not aim: player.js reads `rmbGuard` before it sets `aiming`, so the bow stays lowered and no arrow leaves.
    */
   _readReticlePerson() {
+    const was = !!this.reticleOnPerson, cam = this.ctx.camera;
     this.reticleOnPerson = false;
-    const cam = this.ctx.camera;
     if (!personCount() || !cam) return;
     const e = cam.matrixWorld.elements;
-    this.reticleOnPerson = !!personOnRay(cam.position, { x: -e[8], y: -e[9], z: -e[10] }, 80);
+    // once lowered, the body reads 0.25 m wider until the reticle is clear of it (no raise-lower flicker at its edge)
+    this.reticleOnPerson = !!personOnRay(cam.position, { x: -e[8], y: -e[9], z: -e[10] }, 80, was ? 0.25 : 0);
   }
 
   /** (M2 area D) a hit coming at her, through the Windwall's guard: what gets through (player.takeDamage). */
