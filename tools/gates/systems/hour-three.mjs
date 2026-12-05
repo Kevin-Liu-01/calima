@@ -310,7 +310,7 @@ export function gradeBeat(b, seen) {
   if (absent.length) return { ...base, ok: false, why: `event not seen (rule 26): ${absent.map((f) => `${f.name}${f.sameName ? ` (fired ${f.sameName}x, payload did not match)` : ''}`).join(', ')}`, missing: [] };
   if (!seen.reached) return { ...base, ok: false, why: `stage not reached (rule 26): ${b.quest}:${b.id}`, missing: [] };
   if (seen.tookS == null) return { ...base, ok: false, why: `no clock (rule 26): the beat's game time was not read`, missing: [] };
-  if (seen.tookS > b.budgetS) return { ...base, ok: false, why: `over budget: ${seen.tookS} s against ${b.budgetS} s`, tookS: seen.tookS, missing: [] };
+  if (seen.tookS > b.budgetS) return { ...base, ok: false, why: `over budget: ${seen.tookS} s against ${b.budgetS} s`, tookS: seen.tookS, missing: [], events: fired.map((f) => ({ name: f.name, payload: f.hit.payload })) };
   return { ...base, ok: true, why: null, tookS: seen.tookS, missing: [], events: fired.map((f) => ({ name: f.name, payload: f.hit.payload })) };
 }
 
@@ -395,13 +395,63 @@ const restAt = (id, choice) => async (page, K, b, maxS) => {
   return out;
 };
 
-/** The walk beats: to the beat's place on the nav grid, then up to 5 s for the game's event. */
-const walkBeat = (radius) => async (page, K, b, maxS) => {
+/** In the page: the game's nav path from where she stands to (tx, tz), thinned to a waypoint about every 8 m. */
+function navWaypoints(tx, tz) {
+  const C = window.__CTX__, N = C.nav, P = C.player.position, V = P.constructor;
+  const path = N?.path?.(new V(P.x, 0, P.z), new V(tx, 0, tz));
+  if (!path || !path.length) return null;
+  const out = []; let last = { x: P.x, z: P.z };
+  for (let i = 0; i < path.length; i++) {
+    const q = path[i], d = Math.hypot(q.x - last.x, q.z - last.z);
+    // long straight legs are cut into 8 m steps, so a straight line between two far points never clips a rock
+    for (let k = 1; k * 8 < d; k++) out.push({ x: last.x + ((q.x - last.x) * k * 8) / d, z: last.z + ((q.z - last.z) * k * 8) / d });
+    out.push({ x: q.x, z: q.z }); last = q;
+  }
+  return out;
+}
+
+/**
+ * (M4, leg 7 on grey) A walk along the game's nav path that does not give up when she sticks: each waypoint gets up to
+ * 12 s; if she sticks or the waypoint runs out of time, the path is asked again from where she stands (the DRIVE
+ * contract: walk somewhere new inside the budget). At c74b2afb walk-north stuck 3.4 m short of a waypoint in the Malpais
+ * for its whole 40 s (slice-hour's walkPath walks straight at waypoints up to ~150 m apart) and failed. `stop()`, when
+ * given, ends the walk as soon as it is true.
+ */
+async function walkRepath(page, K, to, radius, maxS, stop = null) {
   const SH = await sh();
+  const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
+  const log = { hops: 0, repaths: 0, stuck: [] };
+  while (left() > 0) {
+    if (stop && (await stop())) return { ...log, ok: true, stopped: true };
+    const pts = (await page.evaluate(navWaypoints, to.x, to.z)) || [to];
+    let stuck = false;
+    for (const w of pts) {
+      const last = w === pts[pts.length - 1];
+      const r = await SH.walkTo(page, K, w, last ? radius : 2.2, { maxS: Math.max(1, Math.min(12, left())), sprint: true });
+      log.hops++;
+      if (stop && (await stop())) return { ...log, ok: true, stopped: true };
+      if (r.ok && last) return { ...log, ok: true, d: r.d };
+      if (!r.ok) {
+        if (r.why === 'died' || /left play/.test(r.why || '')) return { ...log, ok: false, why: r.why };
+        const at = await page.evaluate(() => { const p = window.__CTX__.player.position; return { x: +p.x.toFixed(1), z: +p.z.toFixed(1) }; });
+        log.stuck.push({ ...at, why: r.why });
+        stuck = true; break;
+      }
+    }
+    if (!stuck) break;
+    log.repaths++;
+    if (log.repaths > 8) return { ...log, ok: false, why: 'stuck 8 times' };
+  }
+  return { ...log, ok: false, why: 'out of time' };
+}
+
+/** The walk beats: to the beat's place along the nav grid (asked again when she sticks), up to 5 s for the game's event. */
+const walkBeat = (radius) => async (page, K, b, maxS) => {
   const to = PLACES[b.place];
-  const walk = await SH.walkPath(page, K, to, radius, { maxS, sprint: true });
   const names = b.events.map((e) => e.name);
-  const seen = await waitUntil(() => page.evaluate((n) => n.every((x) => window.__h3.events.some((e) => e.name === x)), names), 5000);
+  const all = () => page.evaluate((n) => n.every((x) => window.__h3.events.some((e) => e.name === x)), names);
+  const walk = await walkRepath(page, K, to, radius, maxS, all);
+  const seen = await waitUntil(all, 5000);
   return { walk, seen: !!seen };
 };
 
@@ -411,29 +461,10 @@ const walkBeat = (radius) => async (page, K, b, maxS) => {
  * game says she is in the bank, so the next walk beat starts from there.
  */
 const walkUntil = (placeKey, name) => async (page, K, b, maxS) => {
-  const SH = await sh();
   const fired = () => page.evaluate((n) => window.__h3.events.some((e) => e.name === n), name);
   if (await fired()) return { already: true, seen: true };
-  const to = PLACES[placeKey];
-  const pts = await page.evaluate((tx, tz) => {
-    const C = window.__CTX__, N = C.nav, P = C.player.position, V = P.constructor;
-    const path = N?.path?.(new V(P.x, 0, P.z), new V(tx, 0, tz));
-    if (!path || !path.length) return null;
-    const out = []; let last = { x: P.x, z: P.z };
-    for (let i = 0; i < path.length; i++) { const q = path[i]; if (Math.hypot(q.x - last.x, q.z - last.z) >= 8 || i === path.length - 1) { out.push({ x: q.x, z: q.z }); last = q; } }
-    return out;
-  }, to.x, to.z);
-  const t0 = Date.now();
-  let hops = 0;
-  for (const w of pts || [to]) {
-    const left = maxS - (Date.now() - t0) / 1000;
-    if (left <= 0) return { seen: false, hops, why: 'out of time' };
-    const r = await SH.walkTo(page, K, w, 2.2, { maxS: Math.min(40, left), sprint: true });
-    hops++;
-    if (await fired()) return { seen: true, hops, nav: !!pts };
-    if (!r.ok) return { seen: false, hops, walk: r };
-  }
-  return { seen: !!(await waitUntil(fired, 3000)), hops, nav: !!pts, arrived: true };
+  const walk = await walkRepath(page, K, PLACES[placeKey], 8, maxS, fired);
+  return { walk, seen: !!(await waitUntil(fired, 3000)) };
 };
 
 /** @type {Record<string, Function>} */
