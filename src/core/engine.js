@@ -2518,6 +2518,11 @@ export class Engine {
       // C5: the warm passes first: a pass may also put materials on scene objects (her fade clones: player.js)
       if (this._warmPasses.length && scene === this.scene) this._runWarmPasses(camera);
       this.compileAsDrawn(scene, camera, scene);
+      // (M3 exit fix) and what is in the scene but HIDDEN now (three compiles what is visible): a lamp that is off, a line
+      // not yet strung. At def294d2 the moored Sonde's lamp and tether linked in play, hidden at the warm-up. Each hidden
+      // object with no light under it is shown for the compile only (a light shown would compile every program for one
+      // more light), then hidden again
+      if (scene === this.scene) this._compileHidden(scene, camera);
       if (this._warmExtras.length && scene === this.scene) {
         const g = new THREE.Group();
         for (const m of this._warmExtras) g.add(m);
@@ -2689,6 +2694,20 @@ export class Engine {
       };
       tick();
     });
+  }
+
+  /** (M3 exit fix) compile the scene's hidden meshes as drawn: see warmUp. Returns how many objects were shown for it. */
+  _compileHidden(scene, camera) {
+    const hidden = [];
+    const hasLight = (o) => { let l = false; o.traverse((q) => { if (q.isLight) l = true; }); return l; };
+    scene.traverse((o) => { if (o !== scene && o.visible === false && !o.isLight && !o.userData?.__sightOverlay && !hasLight(o)) hidden.push(o); });
+    if (!hidden.length) return 0;
+    for (const o of hidden) o.visible = true;
+    try { this.compileAsDrawn(scene, camera, scene); }
+    catch (err) { console.warn('[CAL] hidden warm-up skipped:', err?.message || err); }
+    finally { for (const o of hidden) o.visible = false; }
+    this.warmHidden = hidden.length;
+    return hidden.length;
   }
 
   /**
