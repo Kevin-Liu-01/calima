@@ -50,6 +50,9 @@ export const KIT_CLEAR = {
   LANCE_TURN: 0.3,
   // (M4 w0d) an outfit change reads her new clothes this many vertices a frame (about 1-2 ms on the page; see _steps)
   STEP: 4000,
+  // (M4 w0d fix round) the most a new push moves the lance's or the quiver's far end in one frame (m), unless the cloth
+  // would then be nearer than SAFE (m)
+  STEP_MAX: 0.01, SAFE: 0.0055,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -77,6 +80,7 @@ const _st0 = new THREE.Vector3(), _tr0 = new THREE.Vector3();
 const _X6 = new Float64Array(6), _A6 = new Float64Array((NC + NK) * 6), _S6 = new Float64Array(NC + NK);
 // (M4 w0d: the kit's own lines, world: two ends of each, and the nearest points between two of them)
 const _la = new THREE.Vector3(), _lb = new THREE.Vector3(), _ma = new THREE.Vector3(), _mb = new THREE.Vector3();
+const _sF = new THREE.Vector3(), _tF = new THREE.Vector3(), _eD = new THREE.Vector3(), _eT = new THREE.Vector3(), _eS = new THREE.Vector3(), _eQ = new THREE.Vector3(), _eP = new THREE.Vector3(), _eA = new THREE.Vector3(), _eB = new THREE.Vector3();
 const _trS = new THREE.Vector3(), _pp = new THREE.Vector3(), _pq = new THREE.Vector3(), _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _d3 = new THREE.Vector3();
 
 /**
@@ -705,6 +709,8 @@ export class KitClear {
       if (busy) { this._report(X, 1); continue; }
       let g = this._nearest(X, KIT_CLEAR.RANGE);
       if (g >= 0 && g < X.target) {
+        // (the push as it stood at the start of this frame: a new push may move the piece only so far in one frame)
+        _sF.copy(X.st); _tF.copy(X.tr);
         // up to three pushes (each move can bring other cloth near); a push that leaves a smaller gap than before it
         // (it swung the piece into cloth it could not see) is taken back, and the pushing stops
         for (let it = 0; it < 3; it++) {
@@ -725,11 +731,38 @@ export class KitClear {
           g = g2;
           if (g >= X.target) break;
         }
+        if (X.bit !== 2) g = this._ease(X, g);
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
       } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
     if (this.pairs?.length) this._keepApart(busyL);
+  }
+
+  /**
+   * (M4 w0d fix round) A push may move the lance's or the quiver's far end at most STEP_MAX m in one frame (it came in at
+   * once: at a walk in rung 4's coat the lance turned 0.12 rad in one frame, its butt jumping 10 cm). The rest of the push
+   * comes on the next frames. Unless the cloth would then be nearer than SAFE m: then the whole push goes on at once (the
+   * stow row's bar is 4 mm). Returns the gap the piece is left with.
+   */
+  _ease(X, g) {
+    _eD.subVectors(X.st, _sF); _eT.subVectors(X.tr, _tF);
+    const turn = _eD.length(), shift = _eT.length();
+    if (turn < 1e-7 && shift < 1e-6) return g;
+    if (!this._pivotW(X, _eP)) return g;
+    this._lineW(X, _eA, _eB);
+    const lever = Math.max(_eA.distanceTo(_eP), _eB.distanceTo(_eP)), move = turn * lever + shift;
+    if (move <= KIT_CLEAR.STEP_MAX) return g;
+    _eS.copy(X.st); _eQ.copy(X.tr);
+    const k = KIT_CLEAR.STEP_MAX / move;
+    X.st.copy(_sF).addScaledVector(_eD, k); X.tr.copy(_tF).addScaledVector(_eT, k);
+    this._apply(X);
+    let g2 = this._nearest(X, KIT_CLEAR.RANGE);
+    if (g2 < 0) g2 = KIT_CLEAR.RANGE;
+    if (g2 >= KIT_CLEAR.SAFE) return g2;
+    X.st.copy(_eS); X.tr.copy(_eQ);
+    this._apply(X);
+    return g;
   }
 
   /** (M4 w0d) While the new set is built: every piece holds the push it has (posed again on her this frame). */

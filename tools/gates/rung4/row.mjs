@@ -9,7 +9,7 @@
  * M4 w0c: --rung reads the stow and kite rows on every rung (rung 1 the Starter alone, read against its own pieces; 2-4
  * the rung's own pieces over it). Only what is drawn this step is read (rung 2's hat sits on her head or on her back), and
  * nothing that rides her arms (a hand holds the roll; an arm through the kit is the clips' rows). The other rows are rung
- * 4's and are graded only there. `stow.byPiece` gives each piece's nearest approach. R4STOWDBG=1 prints each contact.
+ * 4's and are graded only there: on rungs 1-3 each carries `graded: false` and the last line names them "not graded". `stow.byPiece` gives each piece's nearest approach. R4STOWDBG=1 prints each contact.
  *
  * ROWS (each a plain question)
  *   head      do her hands and forearms ever go into the hood, the veil or the goggles? (any vertex nearer a hand's
@@ -56,6 +56,9 @@ const V3 = THREE.Vector3;
 const RUNG = +(flag('--rung') ?? 4);
 // (R4FIT='{"bow":{"lo":[0,0,-0.01],"hi":[0,0,0]}}': a probe of where the stowed pieces sit, src/hero/stowkit.js STOW_FIT)
 if (process.env.R4FIT) { const { STOW_FIT } = await import('../../../src/hero/stowkit.js'); Object.assign(STOW_FIT, JSON.parse(process.env.R4FIT)); }
+// (R4NOKITHOLD=1: a probe, the coat's back panels without their hold off the stowed kit, src/hero/coatSwing.js COAT_KIT)
+if (process.env.R4NOKITHOLD) { const { COAT_KIT } = await import('../../../src/hero/coatSwing.js'); COAT_KIT.KIT_ITER = 0; }
+if (process.env.R4COATDBG) { const { CoatSwing } = await import('../../../src/hero/coatSwing.js'); CoatSwing.debug = (...a) => console.log('COATKIT', ...a); }
 const R = await makeBench({ melee: true });
 if (RUNG > 1) {
   const A4 = await loadDressed({ outfitFile: flag('--file') ?? path.join(ROOT, `public/models/armory/armor-pan-${RUNG}.glb`) });
@@ -282,7 +285,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
         const g2 = new Map(); for (let i = 0; i < sPos.count; i++) { if (!sDrawn[i]) continue; const p = wv(starter, i, new V3()), kk = key(Math.floor(p.x / G), Math.floor(p.y / G), Math.floor(p.z / G)); let c = g2.get(kk); if (!c) g2.set(kk, (c = [])); c.push(p); }
         let m2 = G * G; for (const i of list) { wv(kit, i, q); if (!Number.isFinite(q.x)) continue; const gx = Math.floor(q.x / G), gy = Math.floor(q.y / G), gz = Math.floor(q.z / G); for (let a = -1; a <= 1; a++) for (let c2 = -1; c2 <= 1; c2++) for (let e = -1; e <= 1; e++) { const cell = g2.get(key(gx + a, gy + c2, gz + e)); if (cell) for (const p of cell) { const dd = (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2; if (dd < m2) m2 = dd; } } }
         S.stowS = Math.min(S.stowS ?? 1, Math.sqrt(m2)); }
-      if ((process.env.R4DBG || process.env.R4STOWDBG) && d < 0.004) { const kp = kit.geometry.attributes.position; console.log('STOW', name, S.steps, k, +d.toFixed(4), P.head.includes(mi) ? 'head' : P.coat.includes(mi) ? 'coat' : 'skirt', JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'bone', (() => { let k0 = 0; for (let q = 1; q < 4; q++) if (sw.getComponent(mi, q) > sw.getComponent(mi, k0)) k0 = q; return bn[si.getComponent(mi, k0)]; })(), 'kitv', ki, JSON.stringify([kp.getX(ki), kp.getY(ki), kp.getZ(ki)].map((v) => +v.toFixed(3))), 'up', +((kp.getY(ki) - kitY[k][0]) / (kitY[k][1] - kitY[k][0])).toFixed(2), 'world', JSON.stringify(model.worldToLocal(wv(kit, ki, new V3())).toArray().map((v) => +v.toFixed(3))), 'herv', JSON.stringify(model.worldToLocal(wv(own, mi, new V3())).toArray().map((v) => +v.toFixed(3)))); }
+      if ((process.env.R4DBG || process.env.R4STOWDBG) && d < 0.004) { const kp = kit.geometry.attributes.position; console.log('STOW', name, S.steps, k, +d.toFixed(4), P.head.includes(mi) ? 'head' : P.coat.includes(mi) ? 'coat' : 'skirt', JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'bone', (() => { let k0 = 0; for (let q = 1; q < 4; q++) if (sw.getComponent(mi, q) > sw.getComponent(mi, k0)) k0 = q; return bn[si.getComponent(mi, k0)]; })(), 'kitv', ki, JSON.stringify([kp.getX(ki), kp.getY(ki), kp.getZ(ki)].map((v) => +v.toFixed(3))), 'up', +((kp.getY(ki) - kitY[k][0]) / (kitY[k][1] - kitY[k][0])).toFixed(2), 'world', JSON.stringify(model.worldToLocal(wv(kit, ki, new V3())).toArray().map((v) => +v.toFixed(3))), 'herv', JSON.stringify(model.worldToLocal(wv(own, mi, new V3())).toArray().map((v) => +v.toFixed(3))), 'coat', JSON.stringify(R.hero.outfit.coat?.info?.() ?? null)); }
     } }
   if (step0 % 4 === 0) {
     const sk = setOf(own, P.skirt), deep = inLegs(sk), dp = inLegs(setOf(starter, panelV.filter((_, k) => k % 2 === 0)));
@@ -384,5 +387,12 @@ out.rows = {
   C1panels: { pass: sum('panelIn') === 0, frames: sum('panelIn'), deepest: max('panelInDeep') },
   C2: { pass: out.C2.meanMS <= 0.05, ...out.C2 }, C3: { pass: sum('stretchOver') === 0, max: max('stretch'), over: sum('stretchOver') },
 };
+// (rungs 1-3 grade only the stow and kite rows. The rest are rung 4's (its coat, hood and veil) and are printed there for
+//  reading only: on rung 1 the "skirt" is the Starter's own sash and peplum, read against the Starter's own side pieces,
+//  so skirtHands there compares the Starter with itself)
+for (const [k, row] of Object.entries(out.rows)) row.graded = RUNG === 4 || k === 'stow' || k === 'kite';
+out.pass = Object.values(out.rows).every((x) => !x.graded || x.pass);
+out.notGraded = Object.entries(out.rows).filter(([, x]) => !x.graded).map(([k]) => k);
 console.log(JSON.stringify(out.rows, null, 1));
+console.log(`rung ${RUNG}: ${out.pass ? 'PASS' : 'FAIL'} on its graded rows (${Object.entries(out.rows).filter(([, x]) => x.graded).map(([k, x]) => `${k} ${x.pass ? 'pass' : 'FAIL'}`).join(', ')})${out.notGraded.length ? `; not graded on this rung: ${out.notGraded.join(', ')}` : ''}`);
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(out, null, 1));

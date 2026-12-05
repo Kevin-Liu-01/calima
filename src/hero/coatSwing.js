@@ -16,6 +16,13 @@
  * It never swings in toward her past its plain hang (0) or out past A_MAX. A panel turns as one plate, so it never
  * stretches; the vents (one at each side, one at the back centre) let the four panels part.
  *
+ * THE KIT (M4 w0d, ruling R-M4-3). The stowed kit hangs just behind the back panels: the lance's butt at her left hip, the
+ * bow's lower limb and the quiver's foot at her right. Each is a short chain of capsules (built once from the kit's own
+ * vertices, KIT_SLICE m long, as thick as the piece is there), carried by the piece's joint. After the swing, a back
+ * panel that comes nearer a capsule than KIT_GAP is turned back out of it by the smallest change of its two angles
+ * (a few Newton steps on the nearest point; never under the thigh's floor). The panel then rests on the kit, as cloth
+ * does, and its speed into the kit is dropped. A piece that is out of the kit (in her hand) has no capsules.
+ *
  * `coverUnder` hides the Starter's pieces the coat closes over (its back sash panel and the sash's tails): their
  * triangles go to the end of the shared index and the draw range stops before them, as the body's hide mask does
  * (parts.js HideMask); `restore()` puts the authored order back when the coat comes off.
@@ -29,11 +36,66 @@ import * as THREE from 'three';
  *  the share of the pelvis's acceleration that throws it (per g), low-passed over LP s. GRAV: the share of plumb it
  *  hangs at when she leans, at most G_MAX (rad; lying back in a slide it would hang through the ground under her).
  *  A_MAX: back, Q_MAX: out, the most it ever stands out (rad). */
+/** KIT_GAP: the room a back panel keeps from the stowed kit's capsules (m; the stow row's bar is 0.004 to the kit's own
+ *  vertices, which lie inside the capsules). KIT_SLICE: a capsule's length along its piece (m). KIT_ITER: Newton steps.
+ *  Q_COST: how much dearer a turn out is than a turn back. Q_OVER: how much further out than Q_MAX the kit may turn a
+ *  panel (rad): with her right thigh swung back as she draws the lance, the thigh holds the panel back and Q_MAX held it
+ *  in, onto the stowed bow's lower tip (2.9 mm). FLOOR: the share of the thigh's floors the kit hold keeps. The floors are
+ *  set past the thigh's own swing (PUSH 1.1, PUSH_FOOT 1.25 times it), so the kit may take back some of that margin: as she
+ *  draws the lance her right thigh swings back and its floor held the panel on the bow's tip (the stow row's C1 reads
+ *  whether a leg then goes into the coat). FAR: how far from a capsule a vertex is looked at (m). SKIP, DRIFT: once a panel
+ *  is clear of the kit by more than FAR, the next frames only add up how far the kit and the panel could have closed in
+ *  (the capsules' own moves, the panel's turn times its reach, DRIFT m a frame for the blended seat), and read it again
+ *  when that could have used up the room, or after SKIP frames. */
+export const COAT_KIT = { KIT_GAP: 0.007, KIT_SLICE: 0.1, KIT_ITER: 4, Q_COST: 2.5, Q_OVER: 0.3, FLOOR: 0.85, FAR: 0.04, SKIP: 6, DRIFT: 0.01 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qJ = new THREE.Quaternion();
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _F = new Float64Array(6);
+const _mH = new THREE.Matrix4(), _mHi = new THREE.Matrix4(), _mT = new THREE.Matrix4(), _mL = new THREE.Matrix4(), _vS = new THREE.Vector3(1, 1, 1);
+/** the kit's capsules in the panel's frame this frame: [ax, ay, az, bx, by, bz, r] each, at most KIT_MAX */
+const KIT_MAX = 64, _CAP = new Float64Array(KIT_MAX * 7), _capOn = new Uint8Array(KIT_MAX);
+/** the three turns (the hang joint and its two steps' shares): 3x3 each, row-major */
+const _R = new Float64Array(27);
+/** the nearest contact of the last gap read: [gap, sample x y z, normal x y z] */
+const _G = new Float64Array(7);
+
+const _J2 = new Float64Array(2);
+/**
+ * A grid of the points `list` (indices into the xyz array `u`): about 12 cells along the longest side. Cells hold their
+ * points in one array (`start[c]` to `start[c + 1]` of `item`).
+ */
+function gridOf(u, list) {
+  if (!list.length) return null;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (const i of list) { const x = u[i * 3], y = u[i * 3 + 1], z = u[i * 3 + 2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const cs = Math.max(x1 - x0, y1 - y0, z1 - z0, 1e-6) / 12, nx = Math.floor((x1 - x0) / cs) + 1, ny = Math.floor((y1 - y0) / cs) + 1, nz = Math.floor((z1 - z0) / cs) + 1;
+  const cell = (i) => Math.floor((u[i * 3] - x0) / cs) + nx * (Math.floor((u[i * 3 + 1] - y0) / cs) + ny * Math.floor((u[i * 3 + 2] - z0) / cs));
+  const start = new Int32Array(nx * ny * nz + 1), item = new Int32Array(list.length);
+  for (const i of list) start[cell(i) + 1]++;
+  for (let c = 0; c < nx * ny * nz; c++) start[c + 1] += start[c];
+  const fill = start.slice(0, -1);
+  for (const i of list) item[fill[cell(i)]++] = i;
+  return { x0, y0, z0, cs, nx, ny, nz, start, item };
+}
+/** Bring bone `b`'s world matrix up to date from `top` down (`top`'s own is fresh); any other bone the whole way up. */
+function freshBelow(b, top) {
+  if (!b || b === top) return;
+  let p = b.parent, under = false;
+  for (; p; p = p.parent) if (p === top) { under = true; break; }
+  if (!under) { b.updateWorldMatrix(true, false); return; }
+  if (b.parent !== top) freshBelow(b.parent, top);
+  b.updateWorldMatrix(false, false);
+}
+
+/** The distance from the frame's origin (the pivot) to capsule o's segment in `A`. */
+function segPt0(A, o) {
+  const ax = A[o], ay = A[o + 1], az = A[o + 2], dx = A[o + 3] - ax, dy = A[o + 4] - ay, dz = A[o + 5] - az, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
+  let t = -(ax * dx + ay * dy + az * dz) / l2;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.sqrt((ax + dx * t) ** 2 + (ay + dy * t) ** 2 + (az + dz * t) ** 2);
+}
 
 function asinC(x) { return Math.asin(x < -1 ? -1 : x > 1 ? 1 : x); }
 
@@ -51,6 +113,8 @@ function swing(s, target, floor, max, h, n, C) {
 }
 
 export class CoatSwing {
+  /** (probes: called at each step of the kit hold) */
+  static debug = null;
   /** `entry` the coat's asset (its skeleton holds the joints at bind), `spec` its `r5Outfit.coat`. */
   constructor(player, entry, spec) {
     this.player = player;
@@ -83,6 +147,137 @@ export class CoatSwing {
     }
     this.primed = false;
     this.ok = this.joints.length > 0;
+    this._kitInit();
+  }
+
+  /**
+   * The back panels' own vertices, for the kit's capsules: every vertex the coat draws that one of a panel's hang joints
+   * carries at all, held as its place in that joint's frame at no swing (`u`), its share on the joint and on each step,
+   * and the rest of its skin (pelvis, thigh, spine) as bone index + weight, read again each frame.
+   */
+  _kitInit() {
+    this.kitOk = false;
+    let own = null;
+    const j0 = this.joints[0]?.bone;
+    if (!j0) return;
+    this.player.model.traverse((o) => { if (!own && o.isSkinnedMesh && o.name !== 'Caster' && o.skeleton?.bones.includes(j0)) own = o; });
+    if (!own?.geometry?.index) return;
+    this.own = own;
+    const g = own.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, bones = own.skeleton.bones;
+    const used = new Uint8Array(pos.count), ix = g.index;
+    for (let t = 0; t < ix.count; t++) used[ix.getX(t)] = 1;
+    const v = new THREE.Vector3();
+    for (const J of this.joints) {
+      const shareOf = new Map([[J.bone, 0]]);
+      J.steps.forEach((S) => { shareOf.set(S.bone, Math.abs(S.k - 1 / 3) < 0.05 ? 1 : Math.abs(S.k - 2 / 3) < 0.05 ? 2 : -1); });
+      J.kShares = [1, 1 / 3, 2 / 3];
+      const jb = bones.indexOf(J.bone);
+      if (jb < 0) continue;
+      const inv = own.skeleton.boneInverses[jb];
+      const U = [], W = [], OB = [], OW = [], BV = [];
+      const others = new Map();
+      for (let i = 0; i < pos.count; i++) {
+        if (!used[i]) continue;
+        let wh = 0;
+        const w3 = [0, 0, 0], ob = [], ow = [];
+        for (let k = 0; k < 4; k++) {
+          const w = sw.getComponent(i, k);
+          if (!(w > 0)) continue;
+          const b = bones[si.getComponent(i, k)], sh = shareOf.get(b);
+          if (sh != null && sh >= 0) { w3[sh] += w; wh += w; } else { if (!others.has(b)) others.set(b, others.size); ob.push(others.get(b)); ow.push(w); }
+        }
+        if (wh < 0.02) continue;
+        v.fromBufferAttribute(pos, i).applyMatrix4(own.bindMatrix);
+        BV.push(v.x, v.y, v.z);
+        v.applyMatrix4(inv);
+        U.push(v.x, v.y, v.z); W.push(...w3);
+        for (let k = 0; k < 3; k++) { OB.push(k < ob.length ? ob[k] : -1); OW.push(k < ow.length ? ow[k] : 0); }
+      }
+      const n = U.length / 3;
+      J.kit = {
+        n, u: new Float64Array(U), w: new Float64Array(W), ob: new Int16Array(OB), ow: new Float64Array(OW), bv: new Float64Array(BV),
+        bones: [...others.keys()], boneIx: [...others.keys()].map((b) => bones.indexOf(b)), M: [...others.keys()].map(() => new THREE.Matrix4()),
+        o: new Float64Array(n * 3), L0: new THREE.Matrix4(),
+        gap: 1, moved: 0, skips: 0, reads: 0,
+      };
+      // (a vertex that one hang joint carries alone turns rigidly with it: it is found through a grid in that joint's frame
+      //  (one grid per share: the joint and its two steps). Only the blended ones are posed every frame)
+      const K = J.kit, blend = [], lv = [[], [], []];
+      let rmax = 0;
+      for (let i = 0; i < n; i++) {
+        let k1 = -1;
+        for (let k = 0; k < 3; k++) if (K.w[i * 3 + k] > 0.999) k1 = k;
+        if (k1 >= 0) { lv[k1].push(i); rmax = Math.max(rmax, Math.hypot(K.u[i * 3], K.u[i * 3 + 1], K.u[i * 3 + 2])); } else blend.push(i);
+      }
+      K.blend = Int32Array.from(blend); K.rmax = rmax; K.bp = new Float64Array(blend.length * 3);
+      K.grids = lv.map((L) => gridOf(K.u, L));
+    }
+    this.kitOk = this.joints.every((J) => J.kit);
+  }
+
+  /**
+   * The kit's capsules, built once from the kit's own mesh (each piece rigid on its socket joint): each piece cut along
+   * its line (its lowest to its highest vertex in the file) into KIT_SLICE m lengths, each a segment through the middle
+   * of that length's vertices, as thick as the farthest of them. Held in the socket joint's frame.
+   */
+  _kitCaps(kit) {
+    const m = kit?.meshes?.[0];
+    if (!m || this._capMesh === m) return this._caps;
+    this._capMesh = m; this._caps = null;
+    const g = m.geometry, PI = g.getAttribute('_piece'), pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    if (!PI || !si) return null;
+    const caps = [], v = new THREE.Vector3(), a = new THREE.Vector3(), d = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Vector3();
+    for (const bit of [1, 2, 4]) {
+      let lo = -1, hi = -1, jb = -1;
+      for (let i = 0; i < pos.count; i++) {
+        if ((Math.round(PI.getX(i)) & bit) === 0) continue;
+        if (lo < 0 || pos.getY(i) < pos.getY(lo)) lo = i;
+        if (hi < 0 || pos.getY(i) > pos.getY(hi)) hi = i;
+        if (jb < 0) { let k0 = 0; for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, k0)) k0 = k; jb = si.getComponent(i, k0); }
+      }
+      if (lo < 0 || jb < 0) continue;
+      const bone = m.skeleton.bones[jb], inv = m.skeleton.boneInverses[jb];
+      // (a vertex in its joint's frame; the kit's metres per unit of that frame, from the mesh's bind)
+      const loc = (i, out) => out.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix).applyMatrix4(inv);
+      loc(lo, a); loc(hi, d); d.sub(a);
+      const L = d.length();
+      if (!(L > 1e-6)) continue;
+      d.multiplyScalar(1 / L);
+      // (a slice's length in the joint's frame: KIT_SLICE m over that frame's scale in the world now)
+      m.updateMatrixWorld(true);
+      _mT.copy(m.matrixWorld).multiply(m.bindMatrixInverse).multiply(bone.matrixWorld);
+      const sl = COAT_KIT.KIT_SLICE / Math.max(1e-6, _mT.getMaxScaleOnAxis()), ns = Math.max(1, Math.ceil(L / sl));
+      const acc = Array.from({ length: ns }, () => ({ n: 0, c: new THREE.Vector3(), idx: [] }));
+      for (let i = 0; i < pos.count; i++) {
+        if ((Math.round(PI.getX(i)) & bit) === 0) continue;
+        loc(i, v);
+        const t = v.clone().sub(a).dot(d), k = Math.min(ns - 1, Math.max(0, Math.floor(t / (L / ns))));
+        // (the middle of the length's vertices, off the line)
+        acc[k].c.add(q.copy(v).sub(a).addScaledVector(d, -t)); acc[k].n++; acc[k].idx.push(i);
+      }
+      // (the piece's own extent along its line: a capsule's round end may not reach past the piece's end, or the coat is
+      //  held off kit that is not there: the quiver's foot read 2.6 cm into its capsule's end and 2.7 mm off the tube)
+      let t0 = Infinity, t1 = -Infinity;
+      for (let i = 0; i < pos.count; i++) { if ((Math.round(PI.getX(i)) & bit) === 0) continue; const t = loc(i, v).sub(a).dot(d); if (t < t0) t0 = t; if (t > t1) t1 = t; }
+      for (let k = 0; k < ns; k++) {
+        const A = acc[k];
+        if (!A.n) continue;
+        A.c.multiplyScalar(1 / A.n);
+        let ta = (L / ns) * k, tb = (L / ns) * (k + 1);
+        const p0 = a.clone().addScaledVector(d, ta).add(A.c), p1 = a.clone().addScaledVector(d, tb).add(A.c);
+        let r = 0;
+        const s = p1.clone().sub(p0), s2 = s.lengthSq();
+        // (the radius: square to the line, the farthest vertex of this length)
+        for (const i of A.idx) { loc(i, v); let t = v.clone().sub(p0).dot(s) / s2; t = t < 0 ? 0 : t > 1 ? 1 : t; r = Math.max(r, c.copy(p0).addScaledVector(s, t).distanceTo(v)); }
+        // (then the ends pulled in so the round ends stay inside the piece's own length)
+        const lo = t0 + r, hi = t1 - r;
+        ta = Math.max(ta, Math.min(lo, (ta + tb) / 2)); tb = Math.min(tb, Math.max(hi, (ta + tb) / 2));
+        if (tb < ta) tb = ta;
+        caps.push({ bit, bone, a: a.clone().addScaledVector(d, ta).add(A.c), b: a.clone().addScaledVector(d, tb).add(A.c), r });
+      }
+    }
+    this._caps = caps.slice(0, KIT_MAX);
+    return this._caps;
   }
 
   update(dt) {
@@ -99,6 +294,7 @@ export class CoatSwing {
     const tele = vx * vx + vy * vy + vz * vz > 400 || ax * ax + ay * ay + az * az > 900;
     if (tele) { ax = 0; ay = 0; az = 0; }
     const n = dt > 1 / 120 ? 2 : 1, h = dt / n, lp = dt / (dt + C.LP);
+    const nCap = COAT_KIT.KIT_ITER > 0 ? this._kitFrame() : 0;
     for (const J of this.joints) {
       // the joint's frame now (the pelvis's turn on its bind frame); world vectors into it
       J.pelvis.getWorldQuaternion(_q1);
@@ -129,10 +325,234 @@ export class CoatSwing {
       J.fQ += (-J.side * _v3.x / 9.81 * C.GAIN - J.fQ) * lp;
       swing(J.P, gP + drag + J.fP, pushP, C.A_MAX, h, n, C);
       swing(J.Q, gQ + J.fQ, pushQ, C.Q_MAX, h, n, C);
+      // (M4 w0d, R-M4-3) off the stowed kit
+      if (nCap) this._kitHold(J, nCap, C);
       // write the joint (its bind place, its bind turn, then the hang) and its steps (their share of the hang)
       this._write(J, J.bone, 1);
       for (const S of J.steps) this._write(J, S.bone, S.k);
     }
+  }
+
+  /**
+   * This frame's kit capsules (world: each one's two ends and its radius, held in `this._capW`); the pieces out of the kit
+   * (in her hand: the kit's hidden bits) have none. Returns how many.
+   */
+  _kitFrame() {
+    if (!this.kitOk) return 0;
+    const kit = this.player.hero?.kit;
+    if (!kit?.attached) return 0;
+    const caps = this._kitCaps(kit);
+    if (!caps?.length) return 0;
+    const m = this._capMesh, hid = kit.hidden | 0, pel = this.joints[0].pelvis;
+    if (!this._capW) this._capW = new Float64Array(KIT_MAX * 7);
+    const W = this._capW;
+    m.updateWorldMatrix(true, false);
+    _mL.copy(m.matrixWorld).multiply(m.bindMatrixInverse);
+    let n = 0, last = null;
+    for (const c of caps) {
+      if (hid & c.bit) continue;
+      if (c.bone !== last) { freshBelow(c.bone, pel); _mT.multiplyMatrices(_mL, c.bone.matrixWorld); last = c.bone; }
+      _v1.copy(c.a).applyMatrix4(_mT); _v2.copy(c.b).applyMatrix4(_mT);
+      const o = n * 7;
+      W[o] = _v1.x; W[o + 1] = _v1.y; W[o + 2] = _v1.z; W[o + 3] = _v2.x; W[o + 4] = _v2.y; W[o + 5] = _v2.z; W[o + 6] = c.r * _mT.getMaxScaleOnAxis();
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * Turn back panel J out of the kit's capsules: if any of its vertices is nearer one than KIT_GAP, a few Newton steps on
+   * the nearest (both angles, the out angle costing Q_COST times more), never under the thigh's floors or past the most.
+   */
+  _kitHold(J, nCap, C) {
+    const K = J.kit, own = this.own;
+    // the panel's frame at no swing (world): H = (mesh) * pelvis * (the joint's bind place and turn)
+    K.L0.compose(J.bindPos, J.bindQ, J.bone.scale);
+    _mL.copy(own.matrixWorld).multiply(own.bindMatrixInverse);
+    _mH.multiplyMatrices(_mL, J.pelvis.matrixWorld).multiply(K.L0);
+    _mHi.copy(_mH).invert();
+    const sH = _mH.getMaxScaleOnAxis(), gap0 = COAT_KIT.KIT_GAP / sH;
+    // the capsules into that frame
+    const W = this._capW, E = _mHi.elements;
+    for (let c = 0; c < nCap; c++) {
+      const o = c * 7;
+      for (let e = 0; e < 6; e += 3) {
+        const x = W[o + e], y = W[o + e + 1], z = W[o + e + 2];
+        _CAP[o + e] = E[0] * x + E[4] * y + E[8] * z + E[12]; _CAP[o + e + 1] = E[1] * x + E[5] * y + E[9] * z + E[13]; _CAP[o + e + 2] = E[2] * x + E[6] * y + E[10] * z + E[14];
+      }
+      _CAP[o + 6] = W[o + 6] / sH;
+    }
+    // (still far from the kit since the last full read: skip it, at most SKIP frames, while the room left can't be used up)
+    if (K.ref && K.refN === nCap && K.skip < COAT_KIT.SKIP) {
+      let mv = 0;
+      const RF = K.ref;
+      for (let e = 0; e < nCap * 7; e++) { const d = Math.abs(_CAP[e] - RF[e]); if (d > mv) mv = d; }
+      const close = mv * 1.75 + (Math.abs(J.P[0] - K.refP) + Math.abs(J.Q[0] - K.refQ)) * (K.rmax + 0.1 / sH) + (K.skip + 1) * COAT_KIT.DRIFT / sH;
+      if (K.refGap - close > 2 * gap0) { K.skip++; K.skips++; K.moved = 0; return; }
+    }
+    K.reads++;
+    // the rest of each blended vertex's skin (pelvis, thigh, spine), in that frame; and how far from the pivot the panel
+    // reaches (the pelvis is fresh: update() brought it up to date; its children need only their own step)
+    for (let b = 0; b < K.bones.length; b++) { if (K.bones[b] !== J.pelvis) K.bones[b].updateWorldMatrix(K.bones[b].parent !== J.pelvis, false); K.M[b].multiplyMatrices(_mHi, _mL).multiply(K.bones[b].matrixWorld).multiply(own.skeleton.boneInverses[K.boneIx[b]]); }
+    const u = K.u, w = K.w, ob = K.ob, ow = K.ow, bv = K.bv, O = K.o, BL = K.blend;
+    let reach = K.rmax;
+    for (let j = 0; j < BL.length; j++) {
+      const i = BL[j];
+      let x = 0, y = 0, z = 0;
+      for (let k = 0; k < 3; k++) {
+        const b = ob[i * 3 + k];
+        if (b < 0) continue;
+        const M = K.M[b].elements, wt = ow[i * 3 + k], X = bv[i * 3], Y = bv[i * 3 + 1], Z = bv[i * 3 + 2];
+        x += wt * (M[0] * X + M[4] * Y + M[8] * Z + M[12]); y += wt * (M[1] * X + M[5] * Y + M[9] * Z + M[13]); z += wt * (M[2] * X + M[6] * Y + M[10] * Z + M[14]);
+      }
+      O[i * 3] = x; O[i * 3 + 1] = y; O[i * 3 + 2] = z;
+      const wh = w[i * 3] + w[i * 3 + 1] + w[i * 3 + 2], r = wh * Math.sqrt(u[i * 3] ** 2 + u[i * 3 + 1] ** 2 + u[i * 3 + 2] ** 2) + Math.sqrt(x * x + y * y + z * z);
+      if (r > reach) reach = r;
+    }
+    // (no capsule within the panel's reach of the pivot: nothing to do)
+    let any = 0;
+    for (let c = 0; c < nCap; c++) { const o = c * 7; _capOn[c] = segPt0(_CAP, o) - _CAP[o + 6] < reach + gap0 + 0.05 / sH ? 1 : 0; any |= _capOn[c]; }
+    if (!any) { K.gap = 1; K.moved = 0; this._kitRef(K, nCap, COAT_KIT.FAR / sH, J); return; }
+    let p = J.P[0], q = J.Q[0];
+    let g = this._kitGap(J, p, q, nCap, gap0);
+    const p0 = p, q0 = q;
+    let bestG = g, bp = p, bq = q;
+    const pLo = Math.min(p, Math.max(0, J.pushP * COAT_KIT.FLOOR)), qLo = Math.min(q, Math.max(0, J.pushQ * COAT_KIT.FLOOR)), QC2 = COAT_KIT.Q_COST * COAT_KIT.Q_COST, qHi = C.Q_MAX + COAT_KIT.Q_OVER;
+    for (let it = 0; it < COAT_KIT.KIT_ITER && g < gap0; it++) {
+      // the nearest contact's rate of change with each angle: n . (d pos / d angle), from its vertex's own shares
+      const jac = this._kitJac(J, p, q);
+      const need = gap0 * 1.15 - g, den = jac[0] * jac[0] + jac[1] * jac[1] / QC2;
+      if (CoatSwing.debug) CoatSwing.debug(J.bone.name, it, +(g * sH).toFixed(4), +jac[0].toFixed(4), +jac[1].toFixed(4), +p.toFixed(3), +q.toFixed(3), +pLo.toFixed(3), +qLo.toFixed(3));
+      if (!(den > 1e-10)) break;
+      let dp = need * jac[0] / den, dq = need * jac[1] / QC2 / den;
+      // (a step at most 0.25 rad: the nearest point changes as it turns)
+      const st = Math.max(Math.abs(dp), Math.abs(dq));
+      if (st > 0.25) { dp *= 0.25 / st; dq *= 0.25 / st; }
+      let np = Math.min(C.A_MAX, Math.max(pLo, p + dp)), nq = Math.min(qHi, Math.max(qLo, q + dq));
+      // (an angle held at its bound: the other takes what is left)
+      if (np !== p + dp && Math.abs(jac[1]) > 1e-5) nq = Math.min(qHi, Math.max(qLo, q + (need - jac[0] * (np - p)) / jac[1]));
+      else if (nq !== q + dq && Math.abs(jac[0]) > 1e-5) np = Math.min(C.A_MAX, Math.max(pLo, p + (need - jac[1] * (nq - q)) / jac[0]));
+      if (np === p && nq === q) break;
+      p = np; q = nq;
+      g = this._kitGap(J, p, q, nCap, gap0);
+      if (g > bestG) { bestG = g; bp = p; bq = q; }
+    }
+    K.gap = bestG * sH;
+    K.moved = Math.abs(bp - p0) + Math.abs(bq - q0);
+    // (a full read: what the next frames measure their skip against. Nothing nearer than FAR reads as FAR)
+    this._kitRef(K, nCap, Math.min(bestG, COAT_KIT.FAR / sH), J, bp, bq);
+    if (bp !== p0) { J.P[0] = bp; if ((bp < p0 && J.P[1] > 0) || (bp > p0 && J.P[1] < 0)) J.P[1] = 0; }
+    if (bq !== q0) { J.Q[0] = bq; if ((bq < q0 && J.Q[1] > 0) || (bq > q0 && J.Q[1] < 0)) J.Q[1] = 0; }
+  }
+
+  /** Keep this frame's capsules, the panel's angles and the room it has, for the next frames' skip. */
+  _kitRef(K, nCap, gap, J, p = J.P[0], q = J.Q[0]) {
+    if (!K.ref) K.ref = new Float64Array(KIT_MAX * 7);
+    K.ref.set(_CAP.subarray(0, nCap * 7)); K.refN = nCap; K.refGap = gap; K.refP = p; K.refQ = q; K.skip = 0;
+  }
+
+  /** The three turns (the joint's whole hang, and its steps' thirds) for angles p, q, into _R. */
+  _kitRot(J, p, q) {
+    const sd = J.side;
+    for (let k = 0; k < 3; k++) {
+      const f = k === 0 ? 1 : k === 1 ? 1 / 3 : 2 / 3, a = p * f, b = q * f, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b) * sd;
+      // Rq (about z by sd*b) times Rp (about x by a)
+      const o = k * 9;
+      _R[o] = cb; _R[o + 1] = -sb * ca; _R[o + 2] = sb * sa;
+      _R[o + 3] = sb; _R[o + 4] = cb * ca; _R[o + 5] = -cb * sa;
+      _R[o + 6] = 0; _R[o + 7] = sa; _R[o + 8] = ca;
+    }
+  }
+
+  /** The panel's nearest approach to the capsules at angles p, q (panel frame units); the contact into _G. */
+  _kitGap(J, p, q, nCap, gap0) {
+    const K = J.kit, u = K.u, w = K.w, O = K.o, BL = K.blend, far = gap0 * COAT_KIT.FAR / COAT_KIT.KIT_GAP;
+    this._kitRot(J, p, q);
+    let best = Infinity;
+    _G[0] = Infinity;
+    // the blended vertices, posed once (into K.bp), and their box
+    const BP = K.bp, nb = BL.length;
+    let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
+    for (let j = 0; j < nb; j++) {
+      const i = BL[j], X = u[i * 3], Y = u[i * 3 + 1], Z = u[i * 3 + 2];
+      let x = O[i * 3], y = O[i * 3 + 1], z = O[i * 3 + 2];
+      for (let k = 0; k < 3; k++) {
+        const wt = w[i * 3 + k];
+        if (!wt) continue;
+        const m = k * 9;
+        x += wt * (_R[m] * X + _R[m + 1] * Y + _R[m + 2] * Z); y += wt * (_R[m + 3] * X + _R[m + 4] * Y + _R[m + 5] * Z); z += wt * (_R[m + 6] * X + _R[m + 7] * Y + _R[m + 8] * Z);
+      }
+      BP[j * 3] = x; BP[j * 3 + 1] = y; BP[j * 3 + 2] = z;
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; if (z < bz0) bz0 = z; if (z > bz1) bz1 = z;
+    }
+    for (let c = 0; c < nCap; c++) {
+      if (!_capOn[c]) continue;
+      const o = c * 7, r = _CAP[o + 6], R2 = r + far;
+      // the blended vertices
+      {
+        const ax = _CAP[o], ay = _CAP[o + 1], az = _CAP[o + 2], dx = _CAP[o + 3] - ax, dy = _CAP[o + 4] - ay, dz = _CAP[o + 5] - az, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
+        const cx0 = Math.min(ax, ax + dx) - R2, cx1 = Math.max(ax, ax + dx) + R2, cy0 = Math.min(ay, ay + dy) - R2, cy1 = Math.max(ay, ay + dy) + R2, cz0 = Math.min(az, az + dz) - R2, cz1 = Math.max(az, az + dz) + R2;
+        if (!(cx1 < bx0 || cx0 > bx1 || cy1 < by0 || cy0 > by1 || cz1 < bz0 || cz0 > bz1)) for (let j = 0; j < nb; j++) {
+          const i = BL[j], x = BP[j * 3], y = BP[j * 3 + 1], z = BP[j * 3 + 2];
+          if (x < cx0 || x > cx1 || y < cy0 || y > cy1 || z < cz0 || z > cz1) continue;
+          let t = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const ex = x - ax - dx * t, ey = y - ay - dy * t, ez = z - az - dz * t, d = Math.sqrt(ex * ex + ey * ey + ez * ez), gg = d - r;
+          if (gg < best) { best = gg; _G[0] = gg; _G[1] = i; _G[2] = d > 1e-9 ? ex / d : 0; _G[3] = d > 1e-9 ? ey / d : 0; _G[4] = d > 1e-9 ? ez / d : 1; }
+        }
+      }
+      // the rigid ones: the capsule taken back through each share's turn into the grid's frame (a turn keeps distances)
+      for (let k = 0; k < 3; k++) {
+        const G = K.grids[k];
+        if (!G) continue;
+        const m = k * 9;
+        // R^T a, R^T b
+        const A0 = _CAP[o], A1 = _CAP[o + 1], A2 = _CAP[o + 2], B0 = _CAP[o + 3], B1 = _CAP[o + 4], B2 = _CAP[o + 5];
+        const ax = _R[m] * A0 + _R[m + 3] * A1 + _R[m + 6] * A2, ay = _R[m + 1] * A0 + _R[m + 4] * A1 + _R[m + 7] * A2, az = _R[m + 2] * A0 + _R[m + 5] * A1 + _R[m + 8] * A2;
+        const bx = _R[m] * B0 + _R[m + 3] * B1 + _R[m + 6] * B2, by = _R[m + 1] * B0 + _R[m + 4] * B1 + _R[m + 7] * B2, bz = _R[m + 2] * B0 + _R[m + 5] * B1 + _R[m + 8] * B2;
+        const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R2 - G.x0) / G.cs)), i1 = Math.min(G.nx - 1, Math.floor((Math.max(ax, bx) + R2 - G.x0) / G.cs));
+        const j0 = Math.max(0, Math.floor((Math.min(ay, by) - R2 - G.y0) / G.cs)), j1 = Math.min(G.ny - 1, Math.floor((Math.max(ay, by) + R2 - G.y0) / G.cs));
+        const k0 = Math.max(0, Math.floor((Math.min(az, bz) - R2 - G.z0) / G.cs)), k1 = Math.min(G.nz - 1, Math.floor((Math.max(az, bz) + R2 - G.z0) / G.cs));
+        if (i0 > i1 || j0 > j1 || k0 > k1) continue;
+        const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
+        for (let kk = k0; kk <= k1; kk++) for (let jj = j0; jj <= j1; jj++) {
+          const row = G.nx * (jj + G.ny * kk);
+          for (let t0 = G.start[row + i0], t1 = G.start[row + i1 + 1], e = t0; e < t1; e++) {
+            const i = G.item[e], x = u[i * 3], y = u[i * 3 + 1], z = u[i * 3 + 2];
+            let t = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l2;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const ex = x - ax - dx * t, ey = y - ay - dy * t, ez = z - az - dz * t, d = Math.sqrt(ex * ex + ey * ey + ez * ez), gg = d - r;
+            if (gg < best) {
+              best = gg; _G[0] = gg; _G[1] = i;
+              // (the normal back out into the panel's frame: R n)
+              const nx = d > 1e-9 ? ex / d : 0, ny = d > 1e-9 ? ey / d : 0, nz = d > 1e-9 ? ez / d : 1;
+              _G[2] = _R[m] * nx + _R[m + 1] * ny + _R[m + 2] * nz; _G[3] = _R[m + 3] * nx + _R[m + 4] * ny + _R[m + 5] * nz; _G[4] = _R[m + 6] * nx + _R[m + 7] * ny + _R[m + 8] * nz;
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /** At the contact in _G: how its gap changes with p and with q (n . d pos / d angle), from the turns in _R. */
+  _kitJac(J, p, q) {
+    const K = J.kit, i = _G[1], u = K.u, w = K.w, nx = _G[2], ny = _G[3], nz = _G[4], sd = J.side;
+    const X = u[i * 3], Y = u[i * 3 + 1], Z = u[i * 3 + 2];
+    let jp = 0, jq = 0;
+    for (let k = 0; k < 3; k++) {
+      const wt = w[i * 3 + k];
+      if (!wt) continue;
+      const f = k === 0 ? 1 : k === 1 ? 1 / 3 : 2 / 3, o = k * 9;
+      const rx = _R[o] * X + _R[o + 1] * Y + _R[o + 2] * Z, ry = _R[o + 3] * X + _R[o + 4] * Y + _R[o + 5] * Z, rz = _R[o + 6] * X + _R[o + 7] * Y + _R[o + 8] * Z;
+      // d/dp: about Rq's x axis (its first column); d/dq: about z by sd
+      const ax = _R[o], ay = _R[o + 3], az = _R[o + 6];
+      const tx = ay * rz - az * ry, ty = az * rx - ax * rz, tz = ax * ry - ay * rx;
+      jp += wt * f * (nx * tx + ny * ty + nz * tz);
+      jq += wt * f * sd * (nx * -ry + ny * rx);
+    }
+    _J2[0] = jp; _J2[1] = jq;
+    return _J2;
   }
 
   _write(J, b, k) {
@@ -146,7 +566,7 @@ export class CoatSwing {
   }
 
   /** Each panel's hang now (rad: back, out) and the thigh's floors under it, for rows and probes. */
-  info() { return this.joints.map((J) => ({ name: J.bone.name, p: +J.P[0].toFixed(4), q: +J.Q[0].toFixed(4), pushP: +J.pushP.toFixed(4), pushQ: +J.pushQ.toFixed(4) })); }
+  info() { return this.joints.map((J) => ({ name: J.bone.name, p: +J.P[0].toFixed(4), q: +J.Q[0].toFixed(4), pushP: +J.pushP.toFixed(4), pushQ: +J.pushQ.toFixed(4), kitGap: J.kit ? +J.kit.gap.toFixed(4) : null, kitMoved: J.kit ? +J.kit.moved.toFixed(4) : null, kitReads: J.kit?.reads ?? 0, kitSkips: J.kit?.skips ?? 0 })); }
 }
 
 /**
