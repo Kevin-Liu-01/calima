@@ -1,6 +1,6 @@
 /**
  * MILESTONE 4 WAVE 2 "LOOK": THE FIRST FINISHED HUT AND THE FOG HARP (settlements; M4-BRIEFS §3.4 "one hut before
- * twelve", §5 MF1, MF2). Contract: ./index.mjs. Filmed only when named (`film.mjs --only F72-look,F73-look,...`).
+ * twelve", §5 MF1, MF2). Contract: ./index.mjs. Filmed only when named (`film.mjs --only F72-look,F73-look,...`; frame ids must be Fnn-word).
  *
  * Each frame builds the grey blockout (src/world/blockout/index.js) and then the finished pieces
  * (src/world/settlements/mistfold-look.js): ONE hut (hut-1, on the street's north edge) and the Harp (frame, five
@@ -8,9 +8,9 @@
  *
  *   F72-look      F72's lens (Mistfold across the ravine, noon): the finished hut among eleven grey ones
  *   F73-look      F73's lens (the Harp whole, Brea at its foot): the finished Harp
- *   MF-hut-1..4   a close turntable of the finished hut: four lenses 90 deg apart, 8.5 m from its middle, 2.6 m up
+ *   F72-hutdoor, -huteast, -hutsea, -hutwest   a close turntable of the finished hut: four lenses 90 deg apart, 8.5 m from its middle, 2.6 m up
  *                 (the door, east, the sea side, west); Brea stands hidden at the hut's middle
- *   MF-hut-brea   Brea beside the door, for size
+ *   F72-hutbrea   Brea beside the door, for size
  *
  * Places are engine (x, z) in comments; `at.en` is (east, north) = (x, -z). The lenses of F72-look and F73-look are F72's
  * and F73's, unchanged (frozen at the blockout, rule 28).
@@ -31,10 +31,10 @@ const mid = (b) => cableAt(b, b.along);
 const look = (extra = {}) => ({ hut: HUT_ID, harp: true, ...extra });
 
 const TURN = [
-  ['MF-hut-1', 0, 'from the street: the door, its felt curtain and the bench'],
-  ['MF-hut-2', 90, 'from the east: the stack of billets and the fog-net frame beside it'],
-  ['MF-hut-3', 180, 'from the sea side (north): the moss side of the wall'],
-  ['MF-hut-4', 270, 'from the west: the water jar and the terrace'],
+  ['F72-hutdoor', 0, 'from the street: the door, its felt curtain and the bench'],
+  ['F72-huteast', 90, 'from the east: the stack of billets and the fog-net frame beside it'],
+  ['F72-hutsea', 180, 'from the sea side (north): the moss side of the wall'],
+  ['F72-hutwest', 270, 'from the west: the water jar and the terrace'],
 ];
 
 export const FRAMES = Object.freeze([
@@ -79,7 +79,7 @@ export const FRAMES = Object.freeze([
   })),
   {
     // Brea 1.8 m east of the door and 1 m out from the wall, facing the street; the lens 8 m south of her, over the street
-    id: 'MF-hut-brea', subject: 'Brea beside the finished hut, for size', in: 'M4', hour: 15.5, weather: 'trade',
+    id: 'F72-hutbrea', subject: 'Brea beside the finished hut, for size', in: 'M4', hour: 15.5, weather: 'trade',
     at: { en: [HUT.x + 1.8, -(HUT.z + 3.6)] }, bearing: 180,
     camera: { mode: 'orbit', yawRel: 0, dist: 8, height: 2.0, target: { fwd: -3.6, side: -1.8, up: 1.8 }, fov: 52 }, state: { pose: 'idle', hud: false },
     look: look({ harp: false }),
