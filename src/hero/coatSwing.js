@@ -151,7 +151,7 @@ export class CoatSwing {
 
 /**
  * Hide the triangles of `meshes` (the set the coat is worn over) with any corner carried mostly (> 0.5) by joints
- * whose names start with one of `names`. Returns `{ restore(), hidden }` (`hidden`: triangles hidden).
+ * whose names start with one of `names`. Returns `{ restore(), hidden }` (`hidden`: triangles hidden, the shadow proxy's too).
  */
 export function coverUnder(meshes, names) {
   const re = new RegExp(`^(${names.join('|')})`);
@@ -159,7 +159,10 @@ export function coverUnder(meshes, names) {
   let hidden = 0;
   for (const m of meshes) {
     const g = m.geometry, idx = g?.index;
-    if (!idx || m.name === 'Caster' || !m.skeleton || !g.attributes.skinIndex) continue;
+    if (!idx || !m.skeleton || !g.attributes.skinIndex) continue;
+    // (the shadow proxy, `Caster`, draws its whole index in the shadow pass (outfit.js _bindCaster resets its draw range
+    //  every frame): there a covered triangle is folded to a point instead, so a hidden panel casts no shadow either)
+    const caster = m.name === 'Caster';
     const bones = m.skeleton.bones, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, hit = new Uint8Array(si.count);
     const isCov = bones.map((b) => re.test(b?.name || ''));
     for (let i = 0; i < si.count; i++) {
@@ -173,9 +176,10 @@ export function coverUnder(meshes, names) {
       const i0 = full[t], i1 = full[t + 1], i2 = full[t + 2];
       // (any corner: a triangle with one corner on a covered joint stretched from the belt to that corner, up to 0.7 m
       //  out from her in a crouch, once the rest of its piece was hidden)
-      if (hit[i0] || hit[i1] || hit[i2]) tail.push(i0, i1, i2);
+      if (hit[i0] || hit[i1] || hit[i2]) { if (caster) { arr[a++] = i0; arr[a++] = i0; arr[a++] = i0; hidden++; } else tail.push(i0, i1, i2); }
       else { arr[a++] = i0; arr[a++] = i1; arr[a++] = i2; }
     }
+    if (caster) { if (a === full.length && !full.every((v, k) => v === arr[k])) { idx.needsUpdate = true; done.push({ g, full, start: g.drawRange.start, count: g.drawRange.count, caster: true }); } continue; }
     if (!tail.length) continue;
     const kept = a;
     for (let k = 0; k < tail.length; k++) arr[a++] = tail[k];
@@ -187,7 +191,7 @@ export function coverUnder(meshes, names) {
   return {
     hidden,
     restore() {
-      for (const d of done) { d.g.index.array.set(d.full); d.g.index.needsUpdate = true; d.g.drawRange.start = d.start; d.g.drawRange.count = d.count; }
+      for (const d of done) { d.g.index.array.set(d.full); d.g.index.needsUpdate = true; if (!d.caster) { d.g.drawRange.start = d.start; d.g.drawRange.count = d.count; } }
       done.length = 0;
     },
   };
