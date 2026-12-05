@@ -33,9 +33,19 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* M4 w0c (rule 25: "a session ends with its slot"): every timeout below is a timer that is CLEARED when the race ends.
+ * Before, each row's `Promise.race([assert, sleep(timeout)])` left its sleep running after the row was done, so Node
+ * stayed alive after the slot was released until the longest one ran out (A-draw-elbow-level's 600 s, A106's 158 s
+ * row with a 300 s timer...) or the watchdog fired: 4 min 28 s, 6 min 5 s and 6 min 20 s past release at 155f726d,
+ * and the watchdog then wrote 'watchdog' over a run that had finished (896 s logged for a 531 s run). */
+const raceTimeout = (pr, ms, onTimeout) => {
+  let tm = null;
+  const t = new Promise((r, j) => { tm = setTimeout(() => { try { r(onTimeout()); } catch (e) { j(e); } }, ms); });
+  return Promise.race([pr, t]).finally(() => clearTimeout(tm));
+};
 /* M1a r3 fix: a page call that has not answered in `ms` is given up as an error (V-traversal's setup ran to the
  * 240 s protocol timeout at d8fddf1) */
-const withTimeout = (pr, ms, what) => Promise.race([pr, sleep(ms).then(() => { throw new Error(`${what} timed out after ${Math.round(ms / 1000)} s`); })]);
+const withTimeout = (pr, ms, what) => raceTimeout(pr, ms, () => { throw new Error(`${what} timed out after ${Math.round(ms / 1000)} s`); });
 const utc = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 const log = (...a) => console.log(`[hero-session ${new Date().toISOString().slice(11, 19)}]`, ...a);
 
@@ -162,8 +172,17 @@ function memory() {
   return { free, level, ok: free >= 50 && level === '1' };
 }
 const SLOT = path.join(SLOTS, 'slot1');
-let slotHeld = false;
-const releaseSlot = () => { if (slotHeld) { try { rmSync(SLOT, { recursive: true, force: true }); } catch { /* */ } slotHeld = false; log('slot released'); } };
+let slotHeld = false, releasedAt = 0;
+/* M4 w0c (rule 25): the moment the slot is released, a 10 s exit guard starts. The normal path exits well inside it (the
+ * process.exit at the end of this file); if anything still holds Node open 10 s after the release, the guard says so and
+ * ends the process (exit code 6). The guard is unref'd, so it never keeps Node alive by itself. */
+const EXIT_AFTER_RELEASE_MS = 10000;
+const releaseSlot = () => {
+  if (!slotHeld) return;
+  try { rmSync(SLOT, { recursive: true, force: true }); } catch { /* */ }
+  slotHeld = false; releasedAt = Date.now(); log('slot released');
+  setTimeout(() => { log(`FAILED rule 25: still alive ${EXIT_AFTER_RELEASE_MS / 1000} s after the slot was released; exiting now`); process.exit(6); }, EXIT_AFTER_RELEASE_MS).unref();
+};
 async function takeSlot(waitS = 1800) {
   const until = Date.now() + waitS * 1000;
   for (let said = 0; Date.now() < until; said++) {
@@ -183,7 +202,11 @@ const portOn = (p, host) => new Promise((r) => { const s = net.connect(p, host);
 const portOpen = async (p) => (await portOn(p, '127.0.0.1')) || (await portOn(p, '::1'));
 let vite = null, browser = null, profile = null;
 async function teardown() {
-  try { await browser?.close(); } catch { try { browser?.process()?.kill('SIGKILL'); } catch { /* */ } }
+  // (M4 w0c: a browser that does not close in 10 s is killed, so the slot is never held by a hung close)
+  if (browser) {
+    const b = browser;
+    try { await withTimeout(b.close(), 10000, 'browser close'); } catch { try { b.process()?.kill('SIGKILL'); } catch { /* */ } }
+  }
   browser = null;
   if (vite) { try { process.kill(-vite.pid, 'SIGTERM'); } catch { /* */ } vite = null; }
   if (profile) { try { disposeProfile(profile); } catch { /* */ } profile = null; }
@@ -200,7 +223,7 @@ const out = { commit, tree: REPO, port: PORT, startedAt: utc(), rows: [], frames
 
 if (await portOpen(PORT)) { console.error(`port ${PORT} is in use`); process.exit(3); }
 if (!(await takeSlot())) { console.error('SLOT-NOT-AVAILABLE'); process.exit(4); }
-let t0 = 0;
+let t0 = 0, watchdog = null;
 try {
   mkdirSync(runDir, { recursive: true });
   vite = spawn('nice', ['-n', '10', 'npx', 'vite', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: REPO, stdio: 'ignore', detached: true });
@@ -230,8 +253,26 @@ try {
   out.bootSeconds = Math.round((Date.now() - t0) / 1000);
   log(`booted in ${out.bootSeconds} s: ${rows.length} rows, ${frames.length} frames, ${clipIds.length} clips`);
   const over = () => (Date.now() - t0) / 1000 > BUDGET_S;
+  /* M4 w0c (the fresh-page A-stow-clearance that timed out at 151 s with nothing measured): is this page drawing? Over
+   * `ms` of wall time: animation frames that ran, the renderer's frame count and the game's sim time moved, whether the
+   * tab is visible and focused, the game state. Read at each row's start and again when a row times out, so a timeout
+   * says whether the page had stopped drawing (no frames: a row that waits on requestAnimationFrame can never end) or
+   * was drawing slowly. Bounded at ms + 5 s. */
+  const PULSE = async (ms) => {
+    const C = window.__CTX__, E = C?.engine, R = C?.renderer ?? E?.renderer;
+    const f0 = R?.info?.render?.frame ?? null, s0 = E?.simTime ?? null, w0 = performance.now();
+    let raf = 0, go = true;
+    const tick = () => { if (!go) return; raf++; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    await new Promise((r) => setTimeout(r, ms));
+    go = false;
+    const s = (performance.now() - w0) / 1000;
+    return { s: +s.toFixed(2), rafPerS: +(raf / s).toFixed(1), framesPerS: f0 == null ? null : +(((R.info.render.frame ?? 0) - f0) / s).toFixed(1),
+      simPerS: s0 == null ? null : +(((E.simTime ?? 0) - s0) / s).toFixed(2), visibility: document.visibilityState, focus: document.hasFocus(), state: C?.state ?? null };
+  };
+  const pulse = async (ms = 1000) => { try { return await withTimeout(page.evaluate(PULSE, ms), ms + 5000, 'pulse'); } catch (e) { return { error: String(e?.message || e).slice(0, 160) }; } };
   // (the hard stop: whatever hangs, Chrome is torn down at the budget plus 45 s and the run is written as it stands)
-  const watchdog = setTimeout(async () => { log('WATCHDOG: budget + 45 s, tearing down'); out.errors.push('watchdog'); await teardown(); try { writeFileSync(path.join(runDir, 'run.json'), JSON.stringify({ ...out, chromeSeconds: Math.round((Date.now() - t0) / 1000) }, null, 1)); } catch { /* */ } process.exit(5); }, (BUDGET_S + 45) * 1000);
+  watchdog = setTimeout(async () => { log('WATCHDOG: budget + 45 s, tearing down'); out.errors.push('watchdog'); await teardown(); try { writeFileSync(path.join(runDir, 'run.json'), JSON.stringify({ ...out, chromeSeconds: Math.round((Date.now() - t0) / 1000) }, null, 1)); } catch { /* */ } process.exit(5); }, (BUDGET_S + 45) * 1000);
   watchdog.unref();
 
   /* ---- frames, first: on the freshly booted page (rows before them left the bow in her hand on the holster
@@ -293,6 +334,8 @@ try {
       reset = await page.evaluate(RESET_HERO);
       if (!reset.clean) log(`${g.id}: hero not clean after the reset (${JSON.stringify(reset)})`);
     } catch (e) { log(`${g.id}: reset failed: ${String(e?.message || e).slice(0, 200)}`); }
+    const pulseAtStart = await pulse(500);
+    log(`${g.id}: page pulse ${JSON.stringify(pulseAtStart)}`);
     rowNo++;
     const r0 = Date.now();
     if (g.kind === 'visual') {
@@ -313,10 +356,15 @@ try {
     try {
       if (g.setup) await withTimeout(page.evaluate(g.setup), g.timeout ?? 90000, 'setup');
       await sleep(g.settle ?? 400);
-      let res = await Promise.race([page.evaluate(g.assert), sleep(g.timeout ?? 90000).then(() => ({ pass: false, detail: 'timeout' }))]);
-      /* (M1a regfix 3: a row cut by its timeout reports where it was, when it marks its progress in window.__rowProg) */
-      if (res?.detail === 'timeout') { try { res = { pass: false, detail: { timeout: true, at: await withTimeout(page.evaluate(() => window.__rowProg ?? null), 5000, 'progress') } }; } catch { /* */ } }
-      out.rows.push({ id: g.id, status: res?.pass === true ? 'PASS' : res?.pass === null ? 'PENDING' : 'FAIL', seconds: Math.round((Date.now() - r0) / 1000), freshPage: !!rebootS, rebootS, reset, detail: res?.detail });
+      let res = await raceTimeout(page.evaluate(g.assert), g.timeout ?? 90000, () => ({ pass: false, detail: 'timeout' }));
+      /* (M1a regfix 3: a row cut by its timeout reports where it was, when it marks its progress in window.__rowProg;
+       *  M4 w0c: and whether the page was still drawing then) */
+      if (res?.detail === 'timeout') {
+        let at = null; try { at = await withTimeout(page.evaluate(() => window.__rowProg ?? null), 5000, 'progress'); } catch { /* */ }
+        res = { pass: false, detail: { timeout: true, at, pulse: await pulse(1000) } };
+        log(`${g.id}: TIMEOUT at ${JSON.stringify(at)}; page pulse then ${JSON.stringify(res.detail.pulse)}`);
+      }
+      out.rows.push({ id: g.id, status: res?.pass === true ? 'PASS' : res?.pass === null ? 'PENDING' : 'FAIL', seconds: Math.round((Date.now() - r0) / 1000), freshPage: !!rebootS, rebootS, reset, pulse: pulseAtStart, detail: res?.detail });
     } catch (e) { out.rows.push({ id: g.id, status: 'ERROR', error: String(e?.message || e).slice(0, 400) }); }
     const last = out.rows[out.rows.length - 1];
     /* (M1a regfix 3: written after every row, so a session the watchdog ends keeps every row it finished; at c0dab09 a
@@ -448,9 +496,14 @@ try {
 } catch (e) {
   out.errors.push(String(e?.stack || e).slice(0, 800));
 } finally {
+  if (watchdog) clearTimeout(watchdog);
   await teardown();
   out.endedAt = utc();
   try { mkdirSync(runDir, { recursive: true }); writeFileSync(path.join(runDir, 'run.json'), JSON.stringify(out, null, 1)); } catch { /* */ }
 }
 log(`run ${runDir}: ${out.rows.filter((r) => r.status === 'PASS').length}/${out.rows.length} rows pass, ${out.frames.filter((f) => f.ok).length}/${frames.length} frames, ${out.clips.filter((c) => c.ok).length}/${clipIds.length} clips, ${out.chromeSeconds ?? '?'} s of Chrome, ${out.console.length} console errors`);
 if (out.chromeSeconds > 900) log('WARNING: over the 15-minute cap');
+/* M4 w0c (rule 25): the session ends with its slot. Whatever a page call or a library still holds open, Node exits here,
+ * and says how long after the release it did */
+log(`exiting ${releasedAt ? ((Date.now() - releasedAt) / 1000).toFixed(1) + ' s after the slot was released' : '(the slot was not held)'}`);
+process.exit(0);
