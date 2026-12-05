@@ -327,6 +327,8 @@ function warmSkinnedCaster() {
 
 /** (M3 exit fix) how long warmStart waits for the warm tasks the title started (ms). */
 const WARM_TASK_WAIT_MS = 8000;
+/** (M3 exit fix) how long warmStart waits for the loads the start began (ms). */
+const START_LOAD_WAIT_MS = 5000;
 
 /** Highest wins. Anything not listed sorts just above `legacy`. */
 const TS_PRIORITY = ['studio', 'wheel', 'hitstop', 'concentration', 'legacy'];
@@ -1135,6 +1137,8 @@ export class Engine {
     this._warmTasks = [];
     this._warmTaskRun = null;
     this.warmTasks = null;
+    /* M3 exit fix: loads started as the game starts (a live kind's model the quest asks for), awaited by warmStart */
+    this._startLoads = new Set();
     /* C5: what resolvePrograms did (programs given their first use behind the sheet, and the ms it took) */
     this.programResolve = { runs: 0, n: 0, ms: 0, waitMs: 0 };
 
@@ -2560,6 +2564,15 @@ export class Engine {
     // (M3 wave 5, area E: the smallest change here) a loaded save's region builds, waited for first (src/core/save.js
     // apply's 'regions' step; src/core/regions.js settleRegions, bounded), so the warm-up compiles and uploads them too
     if (this.regions?.startWait) { const w = this.regions.startWait; this.regions.startWait = null; this.startRegions = await w; }
+    // (M3 exit fix) the loads the start began (a live kind's model: the moored Sonde, which linked 5 programs 2.7 s into
+    // hour two's leg 4 at 7689f995, first uses up to 36.2 ms) land behind the sheet, and what they stand up is drawn by
+    // this warm-up; bounded at START_LOAD_WAIT_MS
+    if (this._startLoads.size) {
+      const tl = performance.now();
+      await Promise.race([Promise.allSettled([...this._startLoads]), new Promise((res) => setTimeout(res, START_LOAD_WAIT_MS))]);
+      for (let i = 0; i < 3; i++) await new Promise((res) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => res()) : setTimeout(res, 16)));
+      this.startLoadWaitMs = Math.round(performance.now() - tl);
+    }
     // (M3 exit fix) the warm tasks the title started (the Malpais' programs: malpais-region.js prewarm) end before play,
     // so nothing of theirs links while she plays; bounded at WARM_TASK_WAIT_MS
     if (this._warmTasks.length) {
@@ -2803,6 +2816,18 @@ export class Engine {
     if (typeof fn !== 'function') return () => {};
     this._warmTasks.push(fn);
     return () => { const i = this._warmTasks.indexOf(fn); if (i >= 0) this._warmTasks.splice(i, 1); };
+  }
+
+  /**
+   * M3 exit fix: a load that may start as the game starts (`p` a promise): warmStart waits for it behind the sheet, and
+   * the warm-up after it links what it stood up. A load that starts in play is not waited for (it settles on its own).
+   */
+  noteLoad(p) {
+    if (!p || typeof p.then !== 'function') return p;
+    this._startLoads.add(p);
+    const done = () => { this._startLoads.delete(p); };
+    p.then(done, done);
+    return p;
   }
 
   /** Start the warm tasks (once); resolves when every one has settled. `warmTasks` records how each went. */

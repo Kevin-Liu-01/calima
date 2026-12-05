@@ -88,6 +88,9 @@ export function ensureKind(ctx, d) {
     return !!M.canSpawn?.(d.id);
   })().catch((e) => { console.warn(`[instruments] live kind '${d.id}' did not load:`, e?.message ?? e); per.delete(d.id); return false; });
   per.set(d.id, p);
+  // (M3 exit fix, engine lane: the smallest change here) a load asked for as the game starts is waited for behind the
+  // sheet (engine.noteLoad), so the kind's programs link there, not on its first frame in play
+  ctx.engine?.noteLoad?.(p);
   return p;
 }
 
