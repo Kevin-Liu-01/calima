@@ -1833,3 +1833,100 @@ Each beat is listed with its time against its budget. The flight home is timed f
    blinds, and the Windwall reaches into her shoulder.
 9. **The frame count.** The 1782 count cannot be read headless on this machine today: an empty page counts 1767.
    Q6's headed five minutes on the owner's Mac would close this bar.
+
+## The Milestone 3 exit run, second try (Dec 5 2026)
+
+Measured at **e1433ad8**, the head of `r5/m3`: the first exit run's head plus the fishing hut (23f404f-96f294a), the quench
+walk fix (779f884, a744124), the late shaders, F59's staging, the pixel subject check and the restagings (879a779-e1433ad8).
+Everything ran from one clean detached worktree on port 5270. It had 0 changed files at the start and at the end, and it
+was removed afterwards. No code was edited, nothing was committed and nothing was pushed. Node checks ran first, with no
+Chrome open. Chrome ran one session at a time through the slot queue, from 01:10 to 03:36 UTC: about 144 minutes over
+about 21 launches. Owner page: `review/m3-exit/20261205T011057Z/index.html`.
+
+**Verdict: Milestone 3 does not exit yet. It is one line short.**
+- `A-first-hour` read 16/28 in run 1 and 28/28 in run 2. In run 1, leg 2's `plumb-2` failed: Tillers hit her six times
+  during the terrace fight (hp 35). The runner rested her at the cistern Brazier (about 260 m from the terrace), then
+  searched only within 220 m of her for 500 s ("no live plumb within 220 m", 1308 times) and never walked back. The leg
+  hit its 720 s cap, so leg 3 was not run. The likely fault is the runner's, not the game's. Still, the line failed once
+  in two runs.
+
+Every other exit line passes, including the two that failed or could not be measured on the first try: `A-hour-two` reads
+27/27 three times in a row, and F59 meets the frame bar.
+
+### The M3 exit table
+
+| # | exit line | result | numbers at e1433ad8 |
+|---|---|---|---|
+| 1 | `A-hour-two`: 27 beats in order, by input, three chained runs | PASS | 27/27, 27/27, 27/27. Leg 6 ended at 572.6, 571.5 and 570.4 s (cap 600). Lowest hp 91. 0 routed walks. 0 console errors in nine legs. |
+| 2 | `A-first-hour` still 28/28 | **FAIL, 1 of 2** | Run 1: 16/28 (leg 1 14/14, leg 2 2/8 at `plumb-2`, leg 3 not run). Run 2: 28/28 (14 + 8 + 6), lowest hp 84, HR8 PASS. C5 measured whole in run 2: 2 frames over 33 ms in 14.1 min (1.42 per 10 min), 0 over 50. Run 1: 0 over 33 in 23.7 min. |
+| 3 | The slice 14/14 | PASS | 14/14 in both runs. Run 1: one death at the cross ("KILLED BY PEG"). The death rule passed: she stood up 0 m from the cistern, with the satchel and gourd kept, on the same stage. |
+| 4 | Resident textures <= 175 MB at four places | PASS (Node ledger) | In MiB: Saltrow 85.33, Ninewalls 137.33, the Kiln Yards 101.33, 60 m over the Pans 85.33. With the plan lines: 112.33 / 164.33 / 128.33 / 112.33. |
+| 5 | First load <= 60 MB | PASS | 52.23 MB on the built game, in 367 requests. Ledger 56.38 MB. Title interactive in 3.42 s cold, 3.13-3.22 s warm. New Game to control in 0.107-0.121 s. |
+| 6 | `public/` <= 220 MB | PASS | 67.62 MB in 436 files. |
+| 7 | The frame bar in flight (F51) | PASS | GPU median 10.4 ms (bar 14). 1799 frames in 30 s (bar 1782; the empty control page also counted 1799 today, against 1767 on the first try). 0 over 33 ms. JS p95 4.3 ms (bar 8). 127 draws, 1.50 M triangles. |
+| 8 | The frame bar in the Kiln Yards fight (F59) | PASS | GPU median 9.0 ms. 1799 frames in 30 s. 0 over 33 ms. JS p95 4.3 ms. 113 draws, 1.11 M triangles. Same session: F02 8.0, F25 11.2, F39 9.7, F57 8.5 ms. |
+| 9 | No frame over 50 ms on any walk or flight between regions | PASS | `A-region-hitch`, built game, 8 crossings: 0 over 50 ms and 0 over 33 ms in each one. Worst 33.1 ms (Holds to Pans, jog). The first try's 42.1 ms Malpais entry is gone. |
+| 9b | `A-region-hitch` as a row | PASS 8/8 | No frame over 33 ms left to name. The first try failed on one unnamed 33.9 ms frame. |
+| 10 | Kept stack: 80 rows, 0 failing | PASS | 72 of 72 action rows: A1 26/26, A2 25/25, B 21/21. The 8 visual rows were judged by eye: each shows its subject, and no hand or arm is behind her head. |
+| 11 | The accepted frames not regressed | PASS | 16 of 16 look the same as on the first try. Changed-pixel share against the anchor (first try in brackets): F02 24.4 (22.8), F03 38.8 (41.5), F05 6.7 (5.0), F08 13.7 (13.7), F11 30.7 (30.7), F13 35.8 (35.8), F23-plumb 51.1 (44.2: grass and sky only), F24 5.7 (5.5). F24 was refused once in the long session (plumb 64 % seen) and passed when filmed alone. |
+| 12 | The M3 frames accepted | awaiting the owner | 101 of 109 filmed in one session. 8 refused. Filmed again alone, 3 passed and 5 were refused again (see below). |
+| 13 | Tier 0 | PASS, 10 of 10 | Build 4.74 MB of code. Name lint 0 hits. Licences: 436 files against 37 rows. Asset budgets: 0 over a cap. Texture ledger 140 MB of 175. 610 tests pass. 0 broken imports. Boot 3.4 s with 0 errors. |
+
+### The hour-two runs
+
+| leg | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| 4 | 10/10 in 268.8 s; worst frame 25.5 ms | 10/10 in 269.3 s; 18.6 ms | 10/10 in 268.7 s; 18.5 ms |
+| 5 | 6/6 in 178.9 s; `hand-net` 21.4 s (bar 40); worst 41.6 ms | 6/6 in 178.6 s; `hand-net` 21.4 s; **52.0 ms** | 6/6 in 178.6 s; `hand-net` 21.4 s; **50.7 ms** |
+| 6 | 11/11 in 572.6 s; quench 17.1, 28.5, 25.5, 28.5 s; worst 33.5 ms | 11/11 in 571.5 s; quench 17.4, 26.6, 29.5, 25.2 s; 33.6 ms | 11/11 in 570.4 s; quench 17.3, 27.9, 26.3, 26.0 s; 50.0 ms (not over 50) |
+
+- **Close to budget:** tube-rest 53.0-53.5 s against 55. rung-7-held 68.7-68.9 s against 71. weather-clears 48.2-48.4 s
+  against 51. climb 67.7 s against 75.
+- **Flights:** the test flight and the Scar flight landed on their fields with 0 damage in every run. The Scar flight took
+  98.25-98.35 s from `kite:open` (bar 110).
+- **The Hand Net:** the take popup reads "TAKE THE HAND NET / FISHING HUT / HAND NET x1 / TAKEN", seen on run 1's still.
+- **Long frames:** leg 5's 50.7-52.0 ms frame is at the hut (x -342, z 190), when the belt net (`Scene/player/belt-net`)
+  is first drawn: its program links in play, and its first use took 36.1 ms in run 1. The guild-house kite frame of the
+  first try (41.8-50.4 ms) is gone.
+
+### Other rows measured in this run
+
+- **A-late-programs: FAIL, but smaller.**
+  - First hour, run 1: 5 entries. The Peg hull (`r5-peg-hull`) linked in leg 1 near the cross, first uses 11.7 and 12.0 ms,
+    and the hero's shadow Caster linked in leg 2. Run 2: 3 entries. The Caster again, and belt-pot-2's shadow program
+    (25.9 ms on first use). The first try had 14.
+  - Hour two (run 1 only, under the preload): 14 links and 7 slow first uses. The slow ones: the Sonde's tether 22.4 ms,
+    the belt net 36.1 ms, the Kiln hull 13.2 ms, the Kiln lamp 23.8 ms, `pot-field-brine` 19.8 / 25.6 / 25.2 ms at three
+    wellheads. Links only: the Sonde's lamp, belt-pot-2's shadow, the kite's shadow (twice), two `//Mesh` ShaderMaterials
+    at the guild house.
+- **Node rows:** 54 of 54 candidate tests pass (instruments M3 rows, Malpais look, flight law, the Hand Net). Kite rows
+  40 PASS, 0 FAIL, 9 UNMEASURED. Net bench 8/8, 0 failing clauses. Gaff bench 19/19.
+- **The handling bench (D3): still failing, unchanged.** Bow and lance: 77 failing clauses in 22 of 26 cases. The gaff in
+  the loop: 15 in 6 of 6.
+- **Subject checks (the pixel check of 879a779).**
+  - Refused in the long session: F24, F40-open, F42, F51, F52, F47-post, F41-dustcloud and F63.
+  - Filmed again alone with `--shoot-unstaged`: F24, F42 and F63 pass (order effects: the plumb, the Sickle and the
+    Spindle are not drawn late in the long session). F40-open, F47-post, F41-dustcloud, F51 and F52 are refused again.
+  - **F51 and F52 are false refusals.** The kite is drawn in both frames, and in the exit bar's F51, but the check reports
+    "0 px when drawn alone". A likely cause: the hidden boot copy of the kite (facc28a7) is the object the check measures.
+  - F40-open draws no Windwall (real). F47-post shows 36 % of the post (real). F41-dustcloud reads 60 % against 70 %.
+  - The 9 stagings refused on the first try now pass, except F40-open: F25, F31, F38, F39, F39-people, F45-trade,
+    F45-transit and F64-cost.
+- **HR8 misses deaths.** In first-hour run 1 she died at the cross, yet leg 1 reported "lowest hp 83 (0 frames under 25)".
+- **Legs 1-6 end to end (§3.6) not run.** The first-hour report keeps only `endRecordAt` (where the save was), not the save,
+  so `hour-two.mjs --handoff` cannot start leg 4 from it. Hour two started from `fixture(4)`, as on the first try.
+
+### What the next wave needs
+
+1. **The first-hour runner's `plumb-2` after a rest** (systems): walk back to the terrace before searching. It searched
+   within 220 m of the cistern Brazier for 500 s. Look too at why the Tiller herd engaged her during the fight in run 1.
+2. **HR8:** count the frame she dies on.
+3. **The belt net's program** (engine, armory): warm it before play. The 50.7-52.0 ms frame at the hut is the only frame over
+   50 ms in hour two.
+4. **A-late-programs:** the Sonde's tether and lamp, the Kiln hull and lamp, `pot-field-brine`, belt-pot-2's shadow, the kite's
+   shadow, the Caster, and the Peg hull.
+5. **The pixel subject check:** fix its false refusal of the kite in F51 and F52.
+6. **Stagings:** F40-open (no Windwall drawn), F47-post (the post 64 % hidden), F41-dustcloud (60 % against 70 %).
+7. **Long-session order effects:** F24's plumb, F42's Sickle and F63's Spindle are not drawn late in the full film.
+8. **D3:** the handling bench still fails 77 + 15 clauses.
+9. **End to end:** first-hour.mjs keeps `endRecordFull` per leg, so hour two can take leg 3's save (`--handoff`).
