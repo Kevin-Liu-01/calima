@@ -38,9 +38,11 @@ export const FRAMES = Object.freeze([
     // from the east shore below the forest (415, -130), 2.7 m, at eye height, looking west up and along the whole slope
     // the forest climbs. Inside the forest a lens sees only the nearest row of crowns: from Mistfold's pad (244, -261)
     // 14 of every 10th tree passed at a8b3f622, from 14 m over the slope's east end 5 (1b175e09). Node precheck at this
-    // lens (ground and the near trees as solid crowns): 40 of 199 crowns pass.
+    // lens (ground and the near trees as solid crowns): 34 of 199 crowns pass.
     id: 'F69', subject: 'the Cloudline from below: the forest vista (grey blockout)', in: 'M4', hour: 10.0, weather: 'trade',
-    at: { en: [415, 130] }, bearing: 267, camera: { mode: 'eye', eye: 1.7, pitch: 12, fov: 60 }, state: { pose: 'idle', hud: false },
+    // fov 45 and pitch 20 (at 894970ad fov 60 and pitch 12 put the forest in a thin strip on the skyline over a bare
+    // slope, and the frame cost 14.1 ms at 44b134ca: it saw the whole island)
+    at: { en: [415, 130] }, bearing: 264, camera: { mode: 'eye', eye: 1.7, pitch: 20, fov: 45 }, state: { pose: 'idle', hud: false },
     subjects: [{ name: 'the forest (>= 20 of every 10th tree in view)', kind: 'shapes', min: 20, minPx: 4, visible: 0.3, shapes: treeShapes }],
     ref: { written: "BOARD's forest thumbnail for density and green only: canopy over 70 % of the slope's pixels; fog top at 110-150 m; no giant tree. Wave 1: grey tree cards over the slope, the barranco's line, no texture" },
     note: 'M4 wave 1 blockout (area A); a timed frame: its cost is measured at blockout (CL10)',
@@ -75,9 +77,9 @@ export const FRAMES = Object.freeze([
     // Brea at winch-3 on the barranco's floor (176, -229), facing north-east down the barranco; the lens 58 m in front of
     // her and 24 m up (at 9 m the trees down the barranco hid winch-2 and winch-4: the page at 3a5973d7), looking back at the frame broadside (the span runs across the lens)
     id: 'F73', subject: 'the Fog Harp, whole, Brea at its foot (grey blockout)', in: 'M4', hour: 15.0, weather: 'trade',
-    // she stands 2.6 m west of winch-3 along the span, beside its pad: at 894970ad she stood behind the winch from this
-    // lens and 34 % of her was seen
-    at: { en: [173.9, 230.5] }, bearing: Math.round(HARP_FRAME.bearing - 90),
+    // she stands 4 m north-east of winch-3, on the lens's side of it and 2.5 m clear of every trail deck: behind the
+    // winch 34 % of her was seen (894970ad), and on the trails' junction 55 % (44b134ca)
+    at: { en: [176, 225] }, bearing: Math.round(HARP_FRAME.bearing - 90),
     camera: { mode: 'orbit', yawRel: 0, dist: 58, height: 24, target: { fwd: 0, side: 0, up: 11 }, fov: 55 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'Brea', kind: 'hero', minPx: 20 },
@@ -116,7 +118,9 @@ export const FRAMES = Object.freeze([
   {
     // from the bench's south edge (-294, -121), 7 m up (at 4 m tripod-4 hid a third of line-1: the page at 3a5973d7), looking north across the three lines (z -152 to -140)
     id: 'F85', subject: 'the Muster: tripods and pegged lines (grey blockout)', in: 'M4', hour: 18.5, weather: 'trade',
-    at: { en: [-294, 121] }, bearing: 2, camera: { mode: 'eye', eye: 7, pitch: -18, fov: 62 }, state: { pose: 'idle', hud: false },
+    // from the bench north of the lines (-294, -170), looking south: the Pinned Cliff's cables run west across the bench
+    // just south of line-3, so from the south (round 1's lens) four of them crossed the whole foreground (894970ad)
+    at: { en: [-294, 170] }, bearing: 182, camera: { mode: 'eye', eye: 7, pitch: -18, fov: 62 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the tripods (>= 5)', kind: 'shapes', min: 5, minPx: 10, shapes: tripodShapes },
       { name: 'the three pegged lines', kind: 'shapes', min: 3, minPx: 8, shapes: LINES.map((L) => ({ id: L.id, kind: 'cylinder', x: (L.pegs[0].x + L.pegs[L.pegs.length - 1].x) / 2, z: L.pegs[0].z, r: 0.5, h: 0.5 })) },

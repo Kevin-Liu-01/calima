@@ -203,7 +203,7 @@ function areaD(kit, ground) {
   const lowerBand = (z) => WALL_BANDS.filter((w) => w.yTop < 30 && Math.abs(z - w.z) <= w.w / 2).sort((p, q) => Math.abs(z - p.z) - Math.abs(z - q.z))[0];
   for (const a of ANCHORS) {
     kit.disc('anchor', a, a.normal, a.r, 0.3);
-    // its cable (a 0.25 m rod): down the ledge, over the lower band's lip, down its face, then low across the bench to
+    // its cable (a rod): down the ledge, over the lower band's lip, down its face, then low across the bench to
     // the sea (0.4 m over the ground)
     const pts = [{ x: a.x, y: a.y, z: a.z }];
     const band = lowerBand(a.z);
@@ -218,7 +218,8 @@ function areaD(kit, ground) {
       const t = i / steps, x = x0 + (a.seaEnd.x - x0) * t, z = a.z + (a.seaEnd.z - a.z) * t;
       pts.push({ x, y: Math.max(ground(x, z), -0.2) + 0.4, z });
     }
-    for (let i = 1; i < pts.length; i++) kit.rod('cable', pts[i - 1], pts[i], CABLE_T);
+    // 0.18 m: countable on the wall from F83, not rails across the bench
+    for (let i = 1; i < pts.length; i++) kit.rod('cable', pts[i - 1], pts[i], 0.18);
   }
   for (const m of BOILERS.mouths) {
     // a mouth: a rock outcrop standing out of the rise's west face (its foot at the lowest ground under it, so it never
