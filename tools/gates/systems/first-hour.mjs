@@ -46,6 +46,7 @@ import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '..
 import { takeMachineSlot, releaseMachineSlot } from '../../chrome-slot.mjs';
 import { fixture } from './first-hour-fixtures.mjs';
 import * as SH from './slice-hour.mjs';
+import { screedEdge } from './first-hour-drivers.mjs';
 import { SCAR_STAGES, TRUE_GROUND_STAGES, SCAR_ID, TRUE_GROUND_ID, TRANSIT_CARD, NEW_BEATS } from '../../../src/game/quest/scar-plan.js';
 import { siteById, TRIG } from '../../../src/world/island/sites.js';
 import { BENCHMARKS } from '../../../src/world/sites/layout.js';
@@ -1070,26 +1071,7 @@ const screedNow = async () => {
     stallLeft: m.brain?.phase === 'stall' ? +((await import('/src/instruments/kinds/screed-rules.js')).SCREED_RULES.stallS - (m.brain.phaseT ?? 0)).toFixed(2) : null };
 };
 
-/**
- * in-page (M3 fix wave): is the Screed within 0.45 s of changing its motion (an arrow's release and flight at 8 m), or
- * in the first 0.4 s of one? The end of a stall (it backs off at once) and the start and end of the back-off.
- */
-const screedEdge = async (i) => {
-  const SR = await import('/src/instruments/kinds/screed-rules.js'), R = SR.SCREED_RULES, FIGHT = SR.FIGHT;
-  const m = window.__CTX__.machines.list[i], b = m?.brain, backT = m?.fightRules?.backT ?? 0;
-  if (!b) return false;
-  // (a7d1cc3 probe e-stall-p4: an arrow held past the stall's end and solved in the first 0.3 s of the back-off met the
-  // hull 0.62 m off the seal: solveShot reads its motion over 8 frames, so the first 0.4 s of the back-off is held too;
-  // holding through the whole back-off (da66735) let its chest come between her and the near seal)
-  // (M4 wave 0) and the first 0.45 s of its walk after a back-off (or a charge): it goes from backing at 1.2 m/s to walking
-  // at her and turning, and solveShot's 8 frames still carry the old motion. In the 23 first-hour runs from 8a41c04 to
-  // 39298a3c, the seal arrows loosed with no hold 5.9-6.1 s into the volley, about where the back-off ends, missed 4 of 4
-  // (0.29-0.47 m from the seal's centre; a hit counts within 0.266 m) and each of those fights went on about 40 s more;
-  // one ended fail-soft at 39298a3c. The brain's phaseT does not run while it backs off, so it reads 0 as the walk starts.
-  // The volley's shots now carry `mo` (phase, phaseT, backT as the arrow leaves) to check this
-  return (b.phase === 'stall' && R.stallS - b.phaseT < 0.45) || backT > FIGHT.backS - 0.4 || (backT > 0 && backT < 0.45)
-    || (b.phase === 'walk' && backT <= 0 && b.phaseT < 0.45);
-};
+// (M4 w0c) screedEdge lives in ./first-hour-drivers.mjs, so a Node test can force its cases (first-hour-drivers.test.mjs)
 
 /** in-page: a point at compass bearing b, r m from Ninewalls' centre (the walls seam's polar) */
 const polarNW = async (b, r) => { const W = await import('/src/world/settlements/ninewalls-layout.js'); const p = W.polar(b, r); return { x: p.x, z: p.z }; };
