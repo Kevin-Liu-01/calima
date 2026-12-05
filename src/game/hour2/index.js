@@ -74,7 +74,7 @@ export class HourTwo {
     if (!sys || typeof sys.newGame !== 'function' || sys.__hour2NewGame) return;
     sys.__hour2NewGame = true;
     const ng = sys.newGame.bind(sys);
-    sys.newGame = (...a) => { this.carry = {}; this._held = new Set(); this.kilnYards.newGame(); return ng(...a); };
+    sys.newGame = (...a) => { this.carry = {}; this._held = new Set(); this.kilnYards.newGame(); this.glassLine?.warmAhead?.('new game'); return ng(...a); };
     // Oro speaks for hour two once the first hour has nothing for him (FirstHour.talk answers only "The Scar")
     const talk = sys.talk.bind(sys);
     sys.talk = (npc) => { if (npc === 'oro' && this.kilnYards.talk('oro')) return; return talk(npc); };

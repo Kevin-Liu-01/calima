@@ -770,7 +770,12 @@ DRIVE['weather-clears'] = async (page, K, b, maxS) => {
   const B = await page.evaluate(() => { const z = window.__CTX__.braziers?.byId?.('ninewalls'); return z?.obj ? { x: z.obj.position.x, z: z.obj.position.z } : null; });
   if (!B) return { why: 'no Ninewalls Brazier' };
   const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
-  const walk = await walkLong(page, K, B, 1.6, left());
+  // (M4 fix round) the walk ends when the Brazier's own prompt is up (its reach is 2.6 m): at 54f17589 and d4d43fc2 every
+  // run's walk ended ok:false (253 m in 44 s) because the Brazier's stones stop her short of the 1.6 m aimed at, and the
+  // beat passed anyway. Now the walk is graded too: a walk that never brought the prompt up fails the beat
+  const atBrazier = () => page.evaluate(() => window.__CTX__.interactables?.current?.site === 'brazier');
+  const walk = await walkLong(page, K, B, 1.6, left(), { until: atBrazier });
+  const reach = await atBrazier().catch(() => false);
   const busy = () => page.evaluate(() => !!window.__CTX__.systemsGame?.present?.busy);
   const opened = await holdUntil(page, K, busy, 5000);
   await sleep(200);
@@ -778,7 +783,8 @@ DRIVE['weather-clears'] = async (page, K, b, maxS) => {
   await K.tap('Enter');
   const clear = await waitUntil(page, async () => { const e = await env(); return e.weather === 'trade' && e.flyable ? e : null; }, Math.max(5, left()) * 1000, 100);
   await waitUntil(page, () => page.evaluate(() => !window.__CTX__.braziers?.resting && !window.__CTX__.systemsGame?.present?.busy), 10000, 150);
-  return { walk: { ok: walk.ok, s: walk.s, metres: walk.metres, plans: walk.plans?.length ?? 0 }, opened: !!opened, dialog, cleared: !!clear, at: clear,
+  return { walk: { ok: walk.ok, until: !!walk.until, s: walk.s, metres: walk.metres, plans: walk.plans?.length ?? 0, at: walk.at ?? null, reach }, opened: !!opened, dialog, cleared: !!clear, at: clear,
+    failWhy: !(walk.ok && reach) ? `the walk to the Ninewalls Brazier ended short (${walk.metres ?? '?'} m in ${walk.s ?? '?'} s, prompt ${reach ? 'up' : 'not up'})` : !opened ? 'the Brazier did not open its rest rows' : null,
     quest: await page.evaluate(() => window.__CTX__.hour2?.glassLine?.stats?.weatherCleared ?? null) };
 };
 // (M3 wave 4, area G1) leg 5, "The Wrong Tide": tools/gates/wrong-tide/drive.mjs. ('hand-net' had no driver while the hut was not built; it is below)
@@ -1120,10 +1126,13 @@ async function runLeg(leg, startRec, startName) {
       // (M3 wave 5) a beat reached OVER its budget fails by that name (until wave 4 only reaching it was graded: weather-clears
       // 66.0 s of 30, tube-rest 50.4 of 40 and rung-7-held 64.3 of 45 printed PASS at 23f4dba)
       const over = pr.ok && driven?.bar?.within === false;
-      const why = over ? `over budget: ${b.id === SCAR_FLIGHT_BUDGET.beat ? `${driven.fromOpenS} s from the kite's open` : `${driven.tookS} s to its event`} against ${driven.bar.s} s`
+      // (M4 fix round) a driver may grade its own drive (weather-clears: the walk to the Brazier must arrive): reached
+      // that way still fails, by the driver's reason
+      const driveFail = pr.ok && !over && typeof driven?.failWhy === 'string' ? driven.failWhy : null;
+      const why = driveFail ? `driven, reached, but ${driveFail}` : over ? `over budget: ${b.id === SCAR_FLIGHT_BUDGET.beat ? `${driven.fromOpenS} s from the kite's open` : `${driven.tookS} s to its event`} against ${driven.bar.s} s`
         : pr.ok ? null : pr.missing.length ? `not built: ${NEEDS[pr.missing[0]].what}`
         : driven ? `driven, not reached: ${JSON.stringify(driven).slice(0, 200)}` : `no driver: every need is there, the beat is not driven yet (rule 14)`;
-      const row = { leg, beat: b.id, ok: pr.ok && !over, reached: pr.ok, overBudget: over, why, missing: pr.missing, hp: pr.hp, t: T(), hour: pr.hour, weather: pr.weather, at: pr.at, region: pr.region,
+      const row = { leg, beat: b.id, ok: pr.ok && !over && !driveFail, reached: pr.ok, overBudget: over, why, missing: pr.missing, hp: pr.hp, t: T(), hour: pr.hour, weather: pr.weather, at: pr.at, region: pr.region,
         budgetS: b.budgetS, danger: b.danger ?? null, numbers: { ...pr.numbers, quests: pr.quests, ...(driven ? { driven } : {}), ...(pr.ok && pr.missing.length ? { standIn: true } : {}) } };
       if (driven && !pr.ok && b.quest && b.leg === 5) row.stuck = b.quest;   // (legs 4 and 6 keep driving: their drivers recover)
       if (driven) row.numbers.yards = await page.evaluate(yardsNow).catch(() => null);

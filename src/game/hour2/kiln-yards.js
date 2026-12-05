@@ -279,19 +279,35 @@ export class KilnYardsQuest {
     // (M4 wave 0, late shaders) a save that will stand the Yards up in this session loads their kinds now, behind the
     // loading sheet (warmYardsKinds). Checked once the whole save is applied: "True Ground" (which offers this quest) is
     // restored after this part
-    Promise.resolve().then(() => { if (this._yardsAhead()) warmYardsKinds(this.ctx).catch(() => {}); });
+    Promise.resolve().then(() => this._warmAhead('continue'));
   }
 
-  /** Will this quest stand the Yards up later in this session (not started but offered, or at a stage up to the Yards)? */
+  /**
+   * Will this quest stand the Yards up later in this session? Yes if it has not started (it is offered when "True Ground"
+   * is done, which may still be ahead in the first hour: a player who continues in the first hour and plays on into hour
+   * two never sees another loading sheet), or if it is at a stage up to the Yards.
+   */
   _yardsAhead() {
     const S = this.spine;
     if (S.done || !this.ctx.machines || !this.ctx.scene) return false;
-    if (!S.started) return offered(this.ctx.quests?.[TRUE_GROUND_ID]);
+    if (!S.started) return true;
     const cur = S.current()?.id;
     return cur === 'oro-yards' || STANDS_ON_YARDS.includes(cur);
   }
 
-  newGame() { this._dropYards(); this.spine.reset(); this.ever = new Set(); seam.resetWellheads(); }
+  /**
+   * (M4 fix round) Load the Yards' three kinds behind the loading sheet when the Yards are still ahead: at a Continue and
+   * at a New Game (a player who starts a New Game and plays straight into the Yards met the Kiln's late shaders, since the
+   * kinds were asked for only in play). A load that fails is logged with its reason; the Yards then load them again when
+   * they stand up (YardsLive).
+   */
+  _warmAhead(why) {
+    if (!this._yardsAhead()) return;
+    warmYardsKinds(this.ctx).then((ok) => { if (!ok.every(Boolean)) console.warn(`[kiln-yards] the Yards' kinds did not all load at the ${why} (kiln, spindle, davit: ${ok.join(', ')})`); },
+      (e) => console.warn(`[kiln-yards] the Yards' kinds did not load at the ${why}:`, e?.message ?? e));
+  }
+
+  newGame() { this._dropYards(); this.spine.reset(); this.ever = new Set(); seam.resetWellheads(); this._warmAhead('new game'); }
 
   /* ------------------------------------------------------------ the frame */
 

@@ -10,6 +10,8 @@ import {
 } from './glass-line-plan.js';
 import { MooredSonde } from '../../entities/anim/kite/mooredSonde.js';
 import { mooringSonde } from '../../instruments/kinds/sonde/mooring.js';
+import { ensureKind } from '../../instruments/kinds/kiln/live-kind.js';
+import { SONDE_KIND } from '../../instruments/kinds/sonde/kind.js';
 
 /**
  * "A LINE OVER THE GLASS", LIVE (Milestone 3 wave 3, area B; BUILD M3.1, HT2). The plan and its rules are
@@ -200,9 +202,23 @@ export class GlassLineQuest {
   }
 
   _restore(v) {
-    if (!v?.quest) { this.spine.reset(); return; }
-    this.spine.restore(v.quest);
-    this.stats.flagged = v.stats?.flagged ?? 0;
+    if (!v?.quest) this.spine.reset();
+    else { this.spine.restore(v.quest); this.stats.flagged = v.stats?.flagged ?? 0; }
+    this.warmAhead('continue');
+  }
+
+  /**
+   * (M4 fix round, late shaders) Load the Sonde's model behind the loading sheet when it is still ahead in this session
+   * (the tether not cut yet), at a Continue and at a New Game (ctx.hour2's New Game hook). It is only loaded here, not
+   * stood up: it moors at the Ring when this quest asks (mooringSonde). At d4d43fc2 a Continue in the first hour's leg 3
+   * fetched it only when "True Ground" ended, in play, and its hull and lamp built their shaders there (first use 28.9 ms).
+   */
+  warmAhead(why) {
+    const ctx = this.ctx;
+    const cut = this.spine.done || this.spine.st?.tether?.state === 'done';
+    if (cut || !ctx.scene || !ctx.machines) return;
+    ensureKind(ctx, SONDE_KIND).then((ok) => { if (!ok) console.warn(`[glass-line] the Sonde's model did not load at the ${why}`); },
+      (e) => console.warn(`[glass-line] the Sonde's model did not load at the ${why}:`, e?.message ?? e));
   }
 
   /* ------------------------------------------------------------ the frame */

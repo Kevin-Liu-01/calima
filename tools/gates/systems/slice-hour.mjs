@@ -1425,7 +1425,13 @@ if (IS_MAIN) try {
   // about 120 s of the slice) was never taken, so C2 and leg 1 of C5 were graded on about 40 % of the play
   const hitchSegs = (report.hitch = { note: 'presented-frame intervals in play (state playing), one segment per page document, taken before each reload (new-game, to-sight) and at the run\'s end (run); tool = inside or right after a runner screenshot; at = epoch ms of the long frame', segments: [] });
   const takeHitch = async (tag) => { const h = await page.evaluate(() => { const H = window.__hitch; return H ? { n: H.n, s: +(H.ms / 1000).toFixed(1), maxMs: +H.max.toFixed(1), over33: H.over33.length, over50: H.over50,
-      list: H.over33.map((x) => ({ ...x, loaf: (H.loaf || []).filter((l) => l.t <= x.t * 1000 + 5 && l.t + l.d >= x.t * 1000 - x.ms - 5) })), tool: H.tool, toolOver33: H.toolOver33, sheet: H.sheet || 0, sheetMaxMs: +(H.sheetMax || 0).toFixed(1) } : null; }).catch(() => null); if (h) hitchSegs.segments.push({ tag, ...h }); };
+      list: H.over33.map((x) => ({ ...x, loaf: (H.loaf || []).filter((l) => l.t <= x.t * 1000 + 5 && l.t + l.d >= x.t * 1000 - x.ms - 5) })), tool: H.tool, toolOver33: H.toolOver33, sheet: H.sheet || 0, sheetMaxMs: +(H.sheetMax || 0).toFixed(1) } : null; }).catch(() => null); if (h) hitchSegs.segments.push({ tag, ...h });
+    // (M4 fix round, HR8) her hp in the same page document, read before the reload ends it: until d4d43fc2 only the last
+    // document's sampler was read at the run's end, so leg 1's lowest hp missed the cross (the check read 80 and 58 at
+    // 'cross' in the beat records while the report said 88 and 95: 10-12 thousand of 25-29 thousand frames counted)
+    const hp = await page.evaluate(() => { const P = window.__hp; return P ? { frames: P.n, min: Number.isFinite(P.min) ? Math.round(P.min) : null, minT: P.minT, under25Frames: P.under25, stagedDeathMin: Number.isFinite(P.stagedMin) ? Math.round(P.stagedMin) : null } : null; }).catch(() => null);
+    if (hp) hpDocs.push({ tag, ...hp }); };
+  const hpDocs = [];
   // (M3 wave 4, kept rows) what the stall was: the page's own state, the browser's processes (a GPU process that died or
   // stopped working shows here) and the display's last power event (the Dec 3 stalls all fell while it was off)
   const titleState = () => page.evaluate(() => ({ ctx: !!window.__CTX__, state: window.__CTX__?.state ?? null, stage: window.__CTX__?.menus?.titleStage ?? null,
@@ -1710,7 +1716,17 @@ if (IS_MAIN) try {
   // (M2 wave 4) the record the run leaves, whole: the first-hour run's leg 2 starts from it with --chain
   report.finalRecord = await page.evaluate(() => { const S = window.__CTX__.progression.saves.store, n = S.continueSlot(); return n ? S.latest(n) : null; }).catch(() => null);
   // (M3 fix wave) HR8 between the beats, and the late audio bank's log from real play (GameAudio.lateAudit), at the run's end
-  report.hp = await page.evaluate(() => { const P = window.__hp; return P ? { frames: P.n, min: Number.isFinite(P.min) ? Math.round(P.min) : null, minT: P.minT, under25Frames: P.under25, stagedDeathMin: Number.isFinite(P.stagedMin) ? Math.round(P.stagedMin) : null } : null; }).catch(() => null);
+  { // (M4 fix round, HR8) every page document of the run: the ones ended by a reload (read in takeHitch) and this one, read
+    // now (it holds the 'run' segment's frames and the staged rows after it, whose own blows are counted apart)
+    const last = await page.evaluate(() => { const P = window.__hp; return P ? { frames: P.n, min: Number.isFinite(P.min) ? Math.round(P.min) : null, minT: P.minT, under25Frames: P.under25, stagedDeathMin: Number.isFinite(P.stagedMin) ? Math.round(P.stagedMin) : null } : null; }).catch(() => null);
+    // the 'run' document is this one unless a staged row reloaded the page (its sampler then counts from 0 again)
+    const run = hpDocs.find((d) => d.tag === 'run'), same = !!(run && last && last.frames >= run.frames);
+    const docs = [...hpDocs.filter((d) => !(same && d === run)), ...(last ? [{ tag: same ? 'run+end' : 'end', ...last }] : [])];
+    const mins = docs.map((d) => d.min).filter((v) => v != null);
+    const low = docs.filter((d) => d.min != null).sort((a, b) => a.min - b.min)[0] ?? null;
+    report.hp = docs.length ? { frames: docs.reduce((a, d) => a + (d.frames || 0), 0), min: mins.length ? Math.min(...mins) : null, minT: low?.minT ?? null, minDoc: low?.tag ?? null,
+      under25Frames: docs.reduce((a, d) => a + (d.under25Frames || 0), 0), stagedDeathMin: last?.stagedDeathMin ?? null, docs } : null;
+  }
   report.lateAudit = await page.evaluate(() => window.__CTX__.audio?.lateAudit?.() ?? null).catch((e) => ({ error: String(e).slice(0, 200) }));
   log(`lowest hp in play ${report.hp?.min ?? '?'} (${report.hp?.under25Frames ?? '?'} frames under 25); late bank ${report.lateAudit ? `${report.lateAudit.state}, ${report.lateAudit.asked} asked, ${(report.lateAudit.missed || []).length} missed` : 'not read'}`);
   report.rows['save-continue'] = await reloadContinue(page, 'c');

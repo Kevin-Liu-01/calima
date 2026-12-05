@@ -85,7 +85,10 @@ export function ensureKind(ctx, d) {
     registerDoctrine(d.id, {});
     d.Cls.sizeClass = d.sizeClass;
     M.registerKind(d.id, d.Cls);
-    warmKind(ctx, entry);
+    // (M4 fix round, the systems lane's smallest change here) a kind that lands IN PLAY is not handed out until its warm
+    // hull and lamp have linked off the frame: at d4d43fc2 the Sonde stood up 66 ms after its model landed and its lamp's
+    // first use took 28.9 ms (first hour, leg 3)
+    await warmKind(ctx, entry);
     return !!M.canSpawn?.(d.id);
   })().catch((e) => { console.warn(`[instruments] live kind '${d.id}' did not load:`, e?.message ?? e); per.delete(d.id); return false; });
   per.set(d.id, p);
@@ -131,8 +134,8 @@ function warmKind(ctx, entry) {
   } catch (e) { console.warn('[instruments] kind warm-up skipped:', e?.message ?? e); }
   for (const m of out) { ctx.environment?.registerMaterial?.(m.material); m.frustumCulled = false; m.castShadow = false; }
   const playing = ctx.state === 'playing';
-  if (playing) E.compileOffFrame?.(g);
   for (const m of out) E.addWarmExtra(m);
+  if (playing) return E.compileOffFrame?.(g);
 }
 
 /**
@@ -143,6 +146,11 @@ export function spawnLive(ctx, id, x, z, heading = 0, extra = {}) {
   const M = ctx.machines;
   const m = M?.spawn?.(id, x, z, { route: [{ x, z }], heading, ...extra });
   if (!m) return null;
+  // (M4 fix round, the systems lane's smallest change here) its materials get the world's fog and shadow cascades NOW,
+  // as the warm hull's did, not at the scene's next scan: at d4d43fc2 the Davit walked in and was drawn once before the
+  // scan, so its hull built a program without the cascades in play (hour two, leg 6, first use 24.7 ms)
+  const reg = ctx.environment?.registerMaterial?.bind(ctx.environment);
+  if (reg) m.root?.traverse?.((o) => { if (o.material) for (const q of [].concat(o.material)) reg(q); });
   const S = M.sites;
   if (S?.sites && m._site) { const i = S.sites.indexOf(m._site); if (i >= 0) S.sites.splice(i, 1); }
   m._site = null;
