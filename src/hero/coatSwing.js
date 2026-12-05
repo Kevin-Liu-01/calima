@@ -150,7 +150,7 @@ export class CoatSwing {
 }
 
 /**
- * Hide the triangles of `meshes` (the set the coat is worn over) whose three vertices are carried mostly (> 0.5) by joints
+ * Hide the triangles of `meshes` (the set the coat is worn over) with any corner carried mostly (> 0.5) by joints
  * whose names start with one of `names`. Returns `{ restore(), hidden }` (`hidden`: triangles hidden).
  */
 export function coverUnder(meshes, names) {
@@ -171,7 +171,9 @@ export function coverUnder(meshes, names) {
     let a = 0;
     for (let t = 0; t + 2 < full.length; t += 3) {
       const i0 = full[t], i1 = full[t + 1], i2 = full[t + 2];
-      if (hit[i0] && hit[i1] && hit[i2]) tail.push(i0, i1, i2);
+      // (any corner: a triangle with one corner on a covered joint stretched from the belt to that corner, up to 0.7 m
+      //  out from her in a crouch, once the rest of its piece was hidden)
+      if (hit[i0] || hit[i1] || hit[i2]) tail.push(i0, i1, i2);
       else { arr[a++] = i0; arr[a++] = i1; arr[a++] = i2; }
     }
     if (!tail.length) continue;

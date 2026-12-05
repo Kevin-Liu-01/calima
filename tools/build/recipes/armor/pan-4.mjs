@@ -15,7 +15,8 @@
  *   hood     a deep hood over the head wrap, fitted to brea.glb's own wrap, topknot and hair (every point inside it, a
  *            clearance over them, more room behind for the hair's tail as it swings). It is open round the face and
  *            open low at the sides: below the ears it covers only the back of the neck, so the draw hand at the jaw
- *            corner (the owner's bar) stays well outside it. The wrap's tail leaves through a bound slit at the back
+ *            corner (the owner's bar) stays well outside it. On her right (the draw side) it is cut wider behind the ear,
+ *            and drawn in a little where her forearm passes in a full draw (`HOOD_OPEN_R`, `ARM_CLEAR`). The wrap's tail leaves through a bound slit at the back
  *            left, where the wrap's knot is
  *   veil     a rust face veil over the nose, mouth and chin, from under the eyes to just under the chin, falling straight
  *            from the nose (it does not follow the lips), tied back under the hood's edge. Narrow: its sides stay in front
@@ -30,6 +31,7 @@
  * one draw).
  */
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { panBase, panLayout, PAN_FIT } from '../outfit-pan-1.mjs';
 import { vestInto } from './pan-2.mjs';
 import { addSocketJoint, outfitDoc, writeOutfit } from './lib/output.mjs';
@@ -57,10 +59,15 @@ export const HOOD = { c: [0, 1.655, -0.035], rows: 28, cols: 44, thetaMax: 134, 
 //  through the hood's back and back-sides, at ear height and below. Shortening the hood's back to above the nape and a
 //  split up its back, 24 deg each side, were both tried and did not change that; it needs a limit on the chain)
 export const HOOD_OPEN = [[0, 0], [52, 0], [66, 60], [100, 70], [118, 120], [134, 132]];
+/** The opening on her RIGHT (the draw side), below the ear: wider at the back than on her left. In a full draw her right
+ *  forearm passes behind her right ear, low on the hood's back, where the symmetric cut went 3.2 cm into it. */
+export const HOOD_OPEN_R = [[0, 0], [52, 0], [66, 60], [100, 70], [112, 116], [118, 128], [124, 146], [134, 150]];
 /** The face veil: its top (under the eyes), its half width by height, its stand-off from the face, how fast it may fall back
  *  toward the chin from the nose (m back per m down: a cloth hanging, not a mask moulded to the lips). */
 // (its lower tip, first cut to 1.505 m hanging free 7 cm in front of her throat, met the draw arm sweeping up past her
 //  chin in a draw: it ends at the chin now and tucks back under it, `fallChin` below `yChin`)
+/** The hand's room the veil keeps (m round the hand's and the forearm's axes; the head rows read 0.035 and 0.038). */
+export const VEIL_HAND = { hand: 0.037, arm: 0.04, off: 0.0035 };
 export const VEIL = { yTop: 1.638, width: [[1.638, 0.055], [1.6, 0.052], [1.565, 0.038], [1.545, 0.026], [1.53, 0.01]], off: 0.006, fall: 0.42, yChin: 1.552, fallChin: 1.4, rows: 14, cols: 12 };
 /** The goggles: lens radius, cup depth, their place on the hood (half-angle from the front, theta from the crown). */
 export const GOGGLES = { r: 0.019, depth: 0.011, psi: 23, theta: 50, rim: 0.0035 };
@@ -76,12 +83,12 @@ export const GOGGLES = { r: 0.019, depth: 0.011, psi: 23, theta: 50, rim: 0.0035
  *     when she starts and stops, and it hangs toward the ground when she leans.
  *     From the waist down to the hem its skin moves from the trousers' to that joint, through two step joints
  *     (`COAT_STEPS`) that turn a third and two thirds as far, so the cloth bends over the seat and does not stretch.
- * The coat closes over the Starter's back sash panel and the sash's tails (`COVERS`: hidden while the coat is worn). Its
- * front stands open over the front sash panels.
+ * The coat closes over the Starter's sash panels and the sash's tails (`COVERS`: hidden while the coat is worn). Its
+ * front stands open on her trousers.
  * Room over the trousers: `offTop` at the belt (less on the back panels, `backTop`: the stowed bow lies across her back
  * there), `off` at the hem, and only `off.edge` along each front edge, where a front sash panel swings over the coat.
  */
-export const COAT = { yTop: 1.025, yHem: 0.505, fray: 0.032, cz: -0.02, front: { [1]: 62, [-1]: 82 }, cut: [16, 0.3], back: 183, lap: 0.003, offTop: 0.009, backTop: 0.4, sideTop: 0.65, rows: 22,
+export const COAT = { yTop: 1.025, yHem: 0.505, fray: 0.032, cz: -0.02, front: { [1]: 62, [-1]: 82 }, cut: [22, 0.34], back: 183, lap: 0.003, offTop: 0.009, backTop: 0.4, sideTop: 0.65, rows: 22,
   // the side vent's bearing on each side (deg) and how far the back panel laps under the side panel there; both vents open below `ventTop`
   vent: { [1]: 116, [-1]: 116 }, ventLap: 3, ventTop: 0.8,
   // each panel's room over the trousers at the hem: along the front edge (a front sash panel lies over it there), at the
@@ -89,15 +96,17 @@ export const COAT = { yTop: 1.025, yHem: 0.505, fray: 0.032, cz: -0.02, front: {
   off: { edge: 0.006, side: { [1]: 0.008, [-1]: 0.006 }, back: 0.032 }, edgeFlare: { [1]: [66, 96], [-1]: [92, 112] },
   // the back panels' skin: the trousers' own above `blend[0]` (but only `seatThigh` of the thigh's share: over the seat the
   // coat hangs from her hips more than it moves with her legs), the hang joints below `blend[1]`
-  blend: [0.97, 0.5], seatThigh: 0.5,
+  blend: [0.97, 0.5], seatThigh: 0.5, topThigh: 0.75,
   // (and on her right, back of `bowBand[2..3]` degrees, the waist row stays still down to `bowBand[0]` m, the hang growing
   //  in by `bowBand[1]`: the stowed bow's lower limb lies across her back there, and the seat swinging back at a run came
   //  within 1 mm of it)
   bowBand: [0.94, 0.86, 115, 150] };
 /** The hang joints' step joints, by name suffix. Each turns a share of the hang: 1/3, 2/3 (r5Outfit.coat.joints[].steps). */
 export const COAT_STEPS = ['_s1', '_s2'];
-/** The Starter's pieces the coat closes over (the joints that carry them): hidden while it is worn. */
-export const COVERS = ['dyn_panelB', 'dyn_sashEnd', 'sash_swing'];
+/** The Starter's pieces the coat closes over (the joints that carry them): hidden while it is worn. All three sash panels
+ *  (M4 wave 0b fix round: the two front ones too. Hung over the coat they read as violet flaps with the coat as dark flaps
+ *  behind them from the front, and in a roll or a climb their cloth slid inside the coat's side, 1.3-2.8 cm) */
+export const COVERS = ['dyn_panel', 'dyn_sashEnd', 'sash_swing'];
 
 const sub = (r, v0, v1) => [r[0], r[1] + r[3] * v0, r[2], r[3] * (v1 - v0)];
 const tri = (s) => Math.abs((((s % 2) + 2) % 2) - 1);
@@ -151,6 +160,60 @@ export async function headWrapPoints() {
 
 /* ------------------------------------------------------------------ the hood */
 
+/**
+ * Her arms against the hood (M4 wave 0b fix round). The bow drawn at five pitches standing and two crouched, and the
+ * Alidade at her eye, dumped from the game's animator with the aim point the page sets (tools/gates/rung4/arm-poses.mjs ->
+ * armor/arm-poses.json). In a full draw the forearm passes behind her right ear, where the hood's low back corner lay: it
+ * went 3.2 cm into the arm. Every hood point is kept `arm` (forearm) or `hand` clear of the arms' axes in every one of
+ * those poses: the hood is drawn in toward her head there (as the arm would press the cloth in), never under `floor` of
+ * its own radius; the dent is spread over its neighbours so it reads as a fold, not a hole.
+ */
+export const ARM_CLEAR = { arm: 0.05, hand: 0.047, step: 0.0015, floor: 0.62, spread: 3 };
+function armFitOf(base) {
+  const A = JSON.parse(readFileSync(new URL('./arm-poses.json', import.meta.url), 'utf8'));
+  const skin = base.doc.getRoot().listSkins()[0];
+  const jn = skin.listJoints().map((j) => j.getName()), ibm = skin.getInverseBindMatrices().getArray();
+  const ni = new Map(A.names.map((n, i) => [n, i]));
+  const skinM = (rows, n) => { // rows (12, column major, model space) * the joint's inverse bind (16): 12 numbers
+    const a = rows[ni.get(n)], off = jn.indexOf(n) * 16, o = new Float64Array(12);
+    for (let c = 0; c < 4; c++) {
+      const b0 = ibm[off + c * 4], b1 = ibm[off + c * 4 + 1], b2 = ibm[off + c * 4 + 2], b3 = ibm[off + c * 4 + 3];
+      o[c * 3] = a[0] * b0 + a[3] * b1 + a[6] * b2 + a[9] * b3;
+      o[c * 3 + 1] = a[1] * b0 + a[4] * b1 + a[7] * b2 + a[10] * b3;
+      o[c * 3 + 2] = a[2] * b0 + a[5] * b1 + a[8] * b2 + a[11] * b3;
+    }
+    return o;
+  };
+  const at = (rows, n) => { const r = rows[ni.get(n)]; return [r[9], r[10], r[11]]; };
+  const poses = A.poses.map((P) => ({
+    tag: P.tag, H: skinM(P.rows, 'Head'), N: skinM(P.rows, 'neck_01'), S: skinM(P.rows, 'spine_03'),
+    seg: ['l', 'r'].flatMap((s) => [[at(P.rows, `lowerarm_${s}`), at(P.rows, `hand_${s}`), 'arm'], [at(P.rows, `hand_${s}`), at(P.rows, `middle_01_${s}`), 'hand']]),
+  }));
+  const ap = (M, p) => [M[0] * p[0] + M[3] * p[1] + M[6] * p[2] + M[9], M[1] * p[0] + M[4] * p[1] + M[7] * p[2] + M[10], M[2] * p[0] + M[5] * p[1] + M[8] * p[2] + M[11]];
+  const segD = (p, a, b) => { const d = V.sub(b, a), l2 = V.dot(d, d) || 1e-12, t = clamp(V.dot(V.sub(p, a), d) / l2); return V.len(V.sub(p, V.add(a, V.mul(d, t)))); };
+  /** The least room (m) from the bind point `p`, skinned (Head, neck, chest) by `w`, to any arm in any pose (< 0: inside). */
+  const fit = (p, w, rad = ARM_CLEAR) => {
+    let m = Infinity;
+    for (const P of poses) {
+      const h = ap(P.H, p), n = ap(P.N, p), s = ap(P.S, p);
+      const q = [h[0] * w[0] + n[0] * w[1] + s[0] * w[2], h[1] * w[0] + n[1] * w[1] + s[1] * w[2], h[2] * w[0] + n[2] * w[1] + s[2] * w[2]];
+      for (const [a, b, r] of P.seg) { const d = segD(q, a, b) - rad[r]; if (d < m) m = d; }
+    }
+    return m;
+  };
+  /** (a probe: the pose and arm piece nearest the point) */
+  fit.worst = (p, w) => {
+    let m = Infinity, at = null;
+    for (const P of poses) {
+      const h = ap(P.H, p), n = ap(P.N, p), s = ap(P.S, p);
+      const q = [h[0] * w[0] + n[0] * w[1] + s[0] * w[2], h[1] * w[0] + n[1] * w[1] + s[1] * w[2], h[2] * w[0] + n[2] * w[1] + s[2] * w[2]];
+      P.seg.forEach(([a, b, r], k) => { const d = segD(q, a, b) - ARM_CLEAR[r]; if (d < m) { m = d; at = `${P.tag} ${['fore_l', 'hand_l', 'fore_r', 'hand_r'][k]}`; } });
+    }
+    return at;
+  };
+  return fit;
+}
+
 const dirOf = (thDeg, psDeg) => { const t = thDeg * Math.PI / 180, s = psDeg * Math.PI / 180; return [Math.sin(t) * Math.sin(s), Math.cos(t), Math.sin(t) * Math.cos(s)]; };
 
 /**
@@ -180,18 +243,42 @@ function hoodRadii(points, grid) {
   return R;
 }
 
-function hoodInto(hood, points, tail, J, trim) {
+function hoodInto(hood, points, tail, J, trim, armFit = null) {
   const { c, rows, cols, thetaMax } = HOOD;
   const grid = [];
   for (let i = 0; i <= rows; i++) {
-    const th = (i / rows) * thetaMax, o = lerpTable(HOOD_OPEN, th);
+    const th = (i / rows) * thetaMax, o = lerpTable(HOOD_OPEN, th), oR = lerpTable(HOOD_OPEN_R, th);
     // columns from the opening's edge on her right (+psi is her left), round the back, to its edge on her left
     const row = [];
-    for (let j = 0; j <= cols; j++) row.push({ th, ps: -(o + (360 - 2 * o) * (j / cols)) });
+    for (let j = 0; j <= cols; j++) row.push({ th, ps: -(oR + (360 - o - oR) * (j / cols)) });
     grid.push(row);
   }
   const R = hoodRadii(points, grid);
   const jH = J('Head'), jN = J('neck_01'), jS = J('spine_03');
+  // the head carries it; low at the back the neck takes a share, at the nape the chest a little
+  const wOf = (y) => { const wn = 0.6 * sstep(1.6, 1.5, y), ws = 0.15 * sstep(1.52, 1.47, y); return [1 - wn - ws, wn, ws]; };
+  // her arms: draw each point in until it clears them in every dumped pose (ARM_CLEAR)
+  const dent = { points: 0, deepest: 0, short: 0 };
+  if (armFit) {
+    const need = R.map((row) => row.map(() => 0));
+    for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
+      const { th, ps } = grid[i][j], d = dirOf(th, ps), r0 = R[i][j];
+      let r = r0, room = armFit(V.add(c, V.mul(d, r)), wOf(c[1] + d[1] * r));
+      while (room < 0 && r > r0 * ARM_CLEAR.floor) { r -= ARM_CLEAR.step; room = armFit(V.add(c, V.mul(d, r)), wOf(c[1] + d[1] * r)); }
+      if (room < 0) dent.short++;
+      need[i][j] = r0 - r;
+      if (process.env.PAN4_DENT && r0 - r > 0.005) console.log('DENT', i, j, 'th', +th.toFixed(0), 'ps', +ps.toFixed(0), 'r0', +r0.toFixed(3), 'need', +(r0 - r).toFixed(3), 'room', +room.toFixed(3), armFit.worst?.(V.add(c, V.mul(d, r0)), wOf(c[1] + d[1] * r0)));
+    }
+    // spread each dent over its neighbours (a fold, not a pit): every point takes the most of what its neighbours
+    // within `spread` cells need, eased by distance
+    const S = ARM_CLEAR.spread;
+    for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
+      let k = 0;
+      for (let a = -S; a <= S; a++) for (let b = -S; b <= S; b++) { const ii = i + a, jj = j + b; if (ii < 0 || ii > rows || jj < 0 || jj > cols) continue; const f = Math.max(0, 1 - Math.hypot(a, b) / (S + 1)); k = Math.max(k, need[ii][jj] * f); }
+      if (k > 0) { dent.points++; dent.deepest = Math.max(dent.deepest, k); R[i][j] -= k; }
+    }
+  }
+  hood.dent = dent;
   const black = sub(trim.rect('strapB'), 0.3, 0.7);
   const base = hood.pos.length / 3;
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
@@ -201,9 +288,7 @@ function hoodInto(hood, points, tail, J, trim) {
     const p = V.add(c, V.mul(d, R[i][j] + fold));
     hood.pos.push(...p); hood.nrm.push(...d);
     hood.uv.push(black[0] + black[2] * tri(j / cols * 6), black[1] + black[3] * tri(i / rows * 3));
-    // the head carries it; low at the back the neck takes a share, at the nape the chest a little
-    const wn = 0.6 * sstep(1.6, 1.5, p[1]), ws = 0.15 * sstep(1.52, 1.47, p[1]);
-    hood.jnt.push(jH, jN, jS, 0); hood.wgt.push(1 - wn - ws, wn, ws, 0);
+    hood.jnt.push(jH, jN, jS, 0); hood.wgt.push(...wOf(p[1]), 0);
   }
   const cc = cols + 1;
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
@@ -243,7 +328,7 @@ function faceZ(face, x, y) {
   return Number.isFinite(z) ? z : null;
 }
 
-function veilInto(veil, ties, face, under, J, trim) {
+function veilInto(veil, ties, face, under, J, trim, armFit = null) {
   const { rows, cols, off, fall } = VEIL, jH = J('Head');
   const yBot = VEIL.width[VEIL.width.length - 1][0];
   const rust = trim.rect('carmine');
@@ -268,6 +353,17 @@ function veilInto(veil, ties, face, under, J, trim) {
   for (let r = 0; r <= rows; r++) for (let k = 0; k <= cols; k++) {
     const q = Z[r][k], near = under.nearest(q.x, q.y, q.z, 1)[0];
     if (near && near.d < 0.008 && q.z < near.p.z + 0.008) q.z = near.p.z + 0.008;
+  }
+  // where her hand crosses her face (the Alidade raised to her right eye, the draw hand at her cheek) the veil lies on
+  // the face, not out from it: a point the hand's axis passes nearer than VEIL_HAND is drawn back toward the face (never
+  // nearer it than VEIL_HAND.off, 3.5 mm), so the hand that brushes her cheek brushes the veil, not a sheet held out in front of it
+  veil.handPulled = 0;
+  if (armFit) for (let r = 0; r <= rows; r++) for (let k = 0; k <= cols; k++) {
+    const q = Z[r][k], z0 = faceZ(face, q.x, q.y);
+    if (z0 == null) continue;
+    const lo = z0 + VEIL_HAND.off, z1 = q.z;
+    while (q.z - 0.001 >= lo && armFit([q.x, q.y, q.z], [1, 0, 0], VEIL_HAND) < 0) q.z -= 0.001;
+    if (q.z < z1) veil.handPulled++;
   }
   // one gentle fold down from each cheek
   const base = veil.pos.length / 3;
@@ -454,7 +550,8 @@ function coatPanelInto(skirt, side, a0, a1, cols, U, O, offAt, skinAt, report) {
  */
 function coatSkirtInto(skirt, under, over, J, trim, joints) {
   const S = COAT;
-  const U = polar(under), O = polar(over, (th, y, slot) => !(/^(panel|backs|hems|sash)$/.test(slot) && Math.abs(th) > 120));
+  // (the sash's panels and tails are under the coat now, hidden while it is worn: nothing of theirs lies over it)
+  const U = polar(under), O = polar(over, (th, y, slot) => !/^(panel|backs|hems|sash)$/.test(slot));
   const TR = new Field(under.filter((p) => p.slot === 'trousers'), 0.03);
   const report = { conflicts: 0, cells: 0, worst: 0, black: sub(trim.rect('strapB'), 0.3, 0.7), edges: {}, halves: {} };
   const names = new Map(); for (const n of ['calf_l', 'calf_r', 'thigh_l', 'thigh_r', 'foot_l', 'foot_r']) names.set(J(n), n);
@@ -486,7 +583,9 @@ function coatSkirtInto(skirt, under, over, J, trim, joints) {
     const sideOff = (a, t) => mix(S.offTop * S.sideTop, mix(S.off.edge, S.off.side[side], sstep(S.edgeFlare[side][0], S.edgeFlare[side][1], a)), hem(t));
     // (the front edge cut away over the hip crease: square to the belt, a crouch put her thigh 3 cm through its top corner)
     const f0 = S.front[side], front = (t) => f0 + S.cut[0] * (1 - sstep(0, S.cut[1], t));
-    const P1 = coatPanelInto(skirt, side, front, v, Math.round((v - f0) / 4), U, O, sideOff, (q) => top4(trousersAt(q, side)), report);
+    // (its top two rows, under the belt, keep a little less of the thigh's share: at the vent there the trousers' thigh share
+    //  falls by half in 2 cm, which stretched the coat 1.48 times its length in a climb)
+    const P1 = coatPanelInto(skirt, side, front, v, Math.round((v - f0) / 4), U, O, sideOff, (q) => top4(trousersAt(q, side, mix(S.topThigh, 1, sstep(S.yTop - 0.025, S.yTop - 0.09, q.y)))), report);
     // the back panel: from under the side panel's back edge to just past the back centre (the left half's 3 mm proud: it
     // laps over the right at the back vent)
     const backOff = (a, t) => mix(S.offTop * mix(1, S.backTop, sstep(v + 10, v + 30, a)), mix(S.off.side[side], S.off.back, sstep(v, v + 30, a)), sstep(0.12, 1, t)) - 0.003 * (1 - sstep(v - S.ventLap, v + 4, a)) + (side > 0 && a > 177 ? S.lap : 0);
@@ -575,14 +674,17 @@ export async function veilParts() {
   const neckWear = [];
   for (const p of [...slot('scarf'), ...slot('smock'), ...slot('binds'), ...slot('harness'), ...slot('lining')]) for (let i = 0; i < p.pos.length; i += 3) if (p.pos[i + 1] > 1.46 && Math.abs(p.pos[i]) < 0.13) neckWear.push([p.pos[i], p.pos[i + 1], p.pos[i + 2]]);
   const hood = mk('hood');
-  const hoodGrid = hoodInto(hood, [...solid, ...face, ...neckWear], tailRoot, J, trim);
+  const armFit = armFitOf(base);
+  const hoodGrid = hoodInto(hood, [...solid, ...face, ...neckWear], tailRoot, J, trim, armFit);
+  console.log('[pan-4] hood drawn in clear of her arms:', JSON.stringify(hood.dent));
   const hoodBack = mk('hoodback');
   backFaces(hoodBack, hood, { inset: 0.0022 });
   const hoodRim = mk('hoodrim');
   rimTubes(hoodRim, hood, { r: 0.0042, sides: 5, rect: trim.rect('bind'), tile: 0.1 });
   // the veil and its ties
   const veil = mk('veil'), ties = mk('ties');
-  veilInto(veil, ties, face, new Field([...slot('scarf'), ...slot('smock'), ...slot('binds')], 0.03), J, trim);
+  veilInto(veil, ties, face, new Field([...slot('scarf'), ...slot('smock'), ...slot('binds')], 0.03), J, trim, armFit);
+  console.log('[pan-4] veil points drawn back to the face where her hand crosses it:', veil.handPulled);
   const veilBack = mk('veilback');
   backFaces(veilBack, veil, { inset: 0.0012 });
   // the goggles, pushed up on the hood's brow

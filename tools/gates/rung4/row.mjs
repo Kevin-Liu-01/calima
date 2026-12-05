@@ -18,6 +18,7 @@
  *   hair      does the hair's tail (dyn_hairKnotTail) ever poke out through the hood? (a tail vertex outside the hood's
  *             shell by more than 5 mm where the hood covers that direction). 0 steps
  *   stow      the stowed kit (lance, bow, quiver) against the hood, the coat and the skirts: nearest two vertices >= 4 mm
+ *             (every vertex of both on every step)
  *   kite      the furled kite roll (0.05 m round) against the hood, the coat and the skirts in the open and the fold:
  *             the roll's axis no nearer a vertex than 0.045 m; beside it, how near the roll comes to the Starter's own pieces
  *   bars      the owner's: 0 steps with a wrist behind the head plane above the shoulders or over the head
@@ -49,8 +50,22 @@ const R = await makeBench({ melee: true });
 R.ctx.assets.models.armorPan4 = A4.parts.heroOutfitPan1;
 R.hero.outfit.equip('armorPan4');
 R.hero.loadout.armorId = 'pan-4';
+if (process.env.R4PAD) R.model.userData.clothPad = +process.env.R4PAD;   // (a probe: the cloth's thigh pad, m)
 R.M = buildSweep(R, THREE);
 const { an, model } = R, b = an.b;
+// the aim point, as the page's combat sets it every frame and the aim test (tools/gates/aim-rig/bench.mjs step) sets it:
+// the lens ray from behind her (pivot 1.45 m, 1.06 crouched; boom 1.75 m aiming, 2.8 m not) to flat ground or 40 m out.
+// (without it the stand-in's aim point sits at her feet and the draw arm aims down there)
+{ const upd = an.update.bind(an), piv = new V3(), dir = new V3(), fw = new V3();
+  an.update = (dt, t) => {
+    const p = R.player, cam = R.camera, c = R.combat; if (!c.aimPoint) c.aimPoint = new V3();
+    piv.set(p.position.x, p.position.y + (p.crouching ? 1.06 : 1.45), p.position.z);
+    const pb = Math.min(p.camPitch, 1.4); dir.set(Math.sin(p.camYaw) * Math.cos(pb), Math.sin(pb), Math.cos(p.camYaw) * Math.cos(pb));
+    cam.position.copy(piv).addScaledVector(dir, p.aiming ? 1.75 : 2.8); cam.lookAt(piv); cam.updateMatrixWorld(true);
+    cam.getWorldDirection(fw); let d = 40; if (fw.y < -1e-3) d = Math.min(d, -cam.position.y / fw.y);
+    c.aimPoint.copy(cam.position).addScaledVector(fw, d);
+    return upd(dt, t);
+  }; }
 
 /* ---- the rung's own mesh, its vertices by piece */
 let own = null, kit = null, skin = null, starter = null, hair = null;
@@ -117,11 +132,11 @@ const panelV = [], sideV = [];
 const sDrawn = new Uint8Array(sPos.count);
 { const ix = starter.geometry.index, dr = starter.geometry.drawRange, end = Math.min(ix.count, dr.start + (Number.isFinite(dr.count) ? dr.count : ix.count)); for (let t = dr.start; t < end; t++) sDrawn[ix.getX(t)] = 1; }
 for (let i = 0; i < sPos.count; i++) {
-  if (!sDrawn[i]) continue;
   let wP = 0, wS = 0; for (let k = 0; k < 4; k++) { const n = sbn[sSi.getComponent(i, k)] || ''; if (/^(dyn_panel|cl_panel)/.test(n)) wP += sSw.getComponent(i, k); if (/^(dyn_sashEnd|sash_swing)/.test(n)) wS += sSw.getComponent(i, k); }
   const q = new V3().fromBufferAttribute(sPos, i).multiplyScalar(sQ).add(sO);
-  if ((wP > 0.5 || wS > 0.5) && q.y > 0.45 && q.y < 1.05) panelV.push(i);
-  // her sides: what hangs beside her hips and thighs (panels, tails, pouches), the hands' comparison
+  if (sDrawn[i] && (wP > 0.5 || wS > 0.5) && q.y > 0.45 && q.y < 1.05) panelV.push(i);
+  // her sides: what hangs beside her hips and thighs (panels, tails, pouches), the hands' comparison: the Starter as she
+  // wears it alone, every piece (the coat hides her sash panels, which still move with her under it)
   if (q.y > 0.5 && q.y < 1.05 && Math.abs(q.x) > 0.16 && (wP > 0.5 || wS > 0.5 || (q.y < 1.0 && Math.abs(q.x) > 0.2))) sideV.push(i);
 }
 const kbn = skin.skeleton.bones.map((x) => x.name), kSi = skin.geometry.attributes.skinIndex, kSw = skin.geometry.attributes.skinWeight, legV = [];
@@ -180,12 +195,14 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
   // (graded against her own face: the hand proxy is fat (3.5 cm round the hand's axis), so a hand at her eye with the
   //  Alidade, or the draw arm crossing in front of her face, reads "in" her bare face skin too. A bad step is a hand that
   //  goes more than 1 cm into a head piece AND more than 8 mm deeper into it than into her face skin)
-  let fd = -Infinity; if (hd > 0.01) { const fv = setOf(skin, faceV, 2); for (const s of ['l', 'r']) fd = Math.max(fd, handDeep(s, fv)); }
+  // (her face skin read at every vertex: at every second one, a hand brushing the side of her nose read 9 mm deeper into the
+  //  veil, which lies 6 mm off that skin, than into the skin itself)
+  let fd = -Infinity; if (hd > 0.01) { const fv = setOf(skin, faceV, 1); for (const s of ['l', 'r']) fd = Math.max(fd, handDeep(s, fv)); }
   S.head.face = Math.max(S.head.face ?? -Infinity, fd);
   if (hd > 0.01 && hd - fd > 0.008) { S.head.bad++; if (process.env.R4DBG) { let best = null; for (const s2 of ['l', 'r']) { const h = wp(B[`hand_${s2}`]), m = wp(B[`middle_01_${s2}`]), e = wp(B[`lowerarm_${s2}`]); P.head.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); const dd = Math.max(0.035 - segD(p, h, m, _t), 0.038 - segD(p, e, h, _t)); if (!best || dd > best[0]) best = [+dd.toFixed(4), s2, bindP[i].toArray().map((v) => +v.toFixed(3))]; }); } console.log('HEADBAD', name, S.steps, JSON.stringify(best), 'face', +fd.toFixed(4)); } }
   if (drawn) {
     const d = -Math.max(handDeep('r', head)); if (d < S.draw.min) { S.draw.min = d; S.draw.at = `step ${S.steps}`; }
-    S.face.min = Math.min(S.face.min, -handDeep('r', setOf(skin, faceV, 2)));
+    S.face.min = Math.min(S.face.min, -handDeep('r', setOf(skin, faceV, 1)));
     if (process.env.R4DBG && d < 0) { const h = wp(B.hand_r), m = wp(B.middle_01_r), e = wp(B.lowerarm_r); const hits = []; P.head.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); const dd = Math.max(0.035 - segD(p, h, m, _t), 0.038 - segD(p, e, h, _t)); if (dd > 0) hits.push([+dd.toFixed(3), bindP[i].toArray().map((v) => +v.toFixed(3)), 0.035 - segD(p, h, m, _t) > 0 ? 'hand' : 'arm']); }); hits.sort((x, y) => y[0] - x[0]); console.log('DRAWHIT', S.steps, hits.length, JSON.stringify(hits.slice(0, 6))); }
   }
   // hands in the skirts, beside hands in the Starter's own side pieces
@@ -211,19 +228,29 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
     if (process.env.R4DBG && S.hairAt && S.hairAt[1] === S.steps) console.log('HAIROUT', JSON.stringify(S.hairAt));
     S.hair.out = Math.max(S.hair.out, worst); if (worst > 0.005) S.hair.bad++;
   }
-  if (step0 % 4 === 0) {
-    const mine = [...head, ...setOf(own, P.coat, 3), ...setOf(own, P.skirt, 3)];
+  // the stowed kit against the hood, the coat and the skirts: EVERY vertex of both, on EVERY step (a 2 cm grid of hers;
+  // a kit point with nothing of hers within its cell's neighbours is at least 2 cm clear and is read as 2 cm)
+  { const G = 0.02, grid = new Map(), key = (x, y, z) => `${x},${y},${z}`;
+    for (const list of [P.head, P.coat, P.skirt]) for (const i of list) { const p = wv(own, i, new V3()), k = key(Math.floor(p.x / G), Math.floor(p.y / G), Math.floor(p.z / G)); let c = grid.get(k); if (!c) grid.set(k, (c = [])); p.i = i; c.push(p); }
     for (const [k, list] of Object.entries(kitL)) {
       if ((k === 'lance' && held === 'lance') || (k === 'bow' && held === 'bow')) continue;
-      const d = nearest(setOf(kit, list, 3).filter((q) => Number.isFinite(q.x)), mine);
-      if (d < S.stow.min) { S.stow.min = d; S.stow.at = `${k} step ${S.steps}`; }
-    }
+      let m = G * G, mi = -1, ki = -1; const q = new V3();
+      for (const i of list) { wv(kit, i, q); if (!Number.isFinite(q.x)) continue; const gx = Math.floor(q.x / G), gy = Math.floor(q.y / G), gz = Math.floor(q.z / G);
+        for (let a = -1; a <= 1; a++) for (let c2 = -1; c2 <= 1; c2++) for (let e = -1; e <= 1; e++) { const cell = grid.get(key(gx + a, gy + c2, gz + e)); if (cell) for (const p of cell) { const d = (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2; if (d < m) { m = d; mi = p.i; ki = i; } } } }
+      const d = Math.sqrt(m); if (d < S.stow.min) { S.stow.min = d; S.stow.at = `${k} step ${S.steps}`; }
+      if (process.env.R4STARTER) { // the same read against the Starter's own drawn pieces (a comparison, not graded)
+        const g2 = new Map(); for (let i = 0; i < sPos.count; i++) { if (!sDrawn[i]) continue; const p = wv(starter, i, new V3()), kk = key(Math.floor(p.x / G), Math.floor(p.y / G), Math.floor(p.z / G)); let c = g2.get(kk); if (!c) g2.set(kk, (c = [])); c.push(p); }
+        let m2 = G * G; for (const i of list) { wv(kit, i, q); if (!Number.isFinite(q.x)) continue; const gx = Math.floor(q.x / G), gy = Math.floor(q.y / G), gz = Math.floor(q.z / G); for (let a = -1; a <= 1; a++) for (let c2 = -1; c2 <= 1; c2++) for (let e = -1; e <= 1; e++) { const cell = g2.get(key(gx + a, gy + c2, gz + e)); if (cell) for (const p of cell) { const dd = (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2; if (dd < m2) m2 = dd; } } }
+        S.stowS = Math.min(S.stowS ?? 1, Math.sqrt(m2)); }
+      if (process.env.R4DBG && d < 0.004) { const kp = kit.geometry.attributes.position; console.log('STOW', name, S.steps, k, +d.toFixed(4), P.head.includes(mi) ? 'head' : P.coat.includes(mi) ? 'coat' : 'skirt', JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'kitv', ki, JSON.stringify([kp.getX(ki), kp.getY(ki), kp.getZ(ki)].map((v) => +v.toFixed(3)))); }
+    } }
+  if (step0 % 4 === 0) {
     const sk = setOf(own, P.skirt), deep = inLegs(sk), dp = inLegs(setOf(starter, panelV.filter((_, k) => k % 2 === 0)));
     if (deep > 0.003) S.legs.frames++; S.legs.deep = Math.max(S.legs.deep, deep);
     if (dp > 0.003) S.panels.frames++; S.panels.deep = Math.max(S.panels.deep, dp);
     // the Starter's panels and tails inside a skirt: a panel point near the skirt (within 4 cm) on the inner side of it
-    { let worst = -Infinity; const pv = setOf(starter, panelV.filter((_, k) => k % 3 === 0));
-      for (const p of pv) {
+    { let worst = -Infinity; const pvI = panelV.filter((_, k) => k % 3 === 0), pv = setOf(starter, pvI);
+      for (const [pk, p] of pv.entries()) {
         let best = null, bd = Infinity; for (let k = 0; k < sk.length; k++) { const d = p.distanceToSquared(sk[k]); if (d < bd) { bd = d; best = k; } }
         if (Math.sqrt(bd) > 0.04 || rim.has(P.skirt[best])) continue;
         // outward at that skirt point: away from her thigh's axis
@@ -231,7 +258,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
         const axis = a.clone().addScaledVector(d, Math.max(0, Math.min(1, t))), n = q.clone().sub(axis).normalize();
         const inside = -p.clone().sub(q).dot(n);
         // (only where the panel point is over the skirt's own span: its nearest skirt point is not on the skirt's edge)
-        if (process.env.R4DBG && inside > +(process.env.R4PIN || 0.015) && inside > worst) S.pinAt = [name, S.steps, +inside.toFixed(3), 'skirt', bindP[P.skirt[best]].toArray().map((v) => +v.toFixed(3))];
+        if (process.env.R4DBG && inside > +(process.env.R4PIN || 0.015) && inside > worst) S.pinAt = [name, S.steps, +inside.toFixed(3), 'skirt', bindP[P.skirt[best]].toArray().map((v) => +v.toFixed(3)), 'panel', (() => { const i = pvI[pk]; let k0 = 0; for (let k = 1; k < 4; k++) if (sSw.getComponent(i, k) > sSw.getComponent(i, k0)) k0 = k; return sbn[sSi.getComponent(i, k0)]; })()];
         worst = Math.max(worst, inside);
       }
       if (process.env.R4DBG && S.pinAt && S.pinAt[1] === S.steps) console.log('PANELIN', JSON.stringify(S.pinAt));
@@ -258,6 +285,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
     const a = root.localToWorld(cc.clone().sub(ax)), e = root.localToWorld(cc.clone().add(ax));
     for (const [nm, list] of [['head', P.head], ['coat', P.coat], ['skirt', P.skirt]]) list.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); const d = segD(p, a, e, _t); if (d < S.roll.min) { S.roll.min = d; S.roll.at = `step ${S.steps} ${nm} ${bindP[i].toArray().map((v) => v.toFixed(3)).join(',')}`; } });
     for (let i = 0; i < sPos.count; i += 3) { if (!sDrawn[i]) continue; const p = wv(starter, i, new V3()); const d = segD(p, a, e, _t); if (d < S.rollS.min) S.rollS.min = d; }
+    if (process.env.R4DBG) { let m = 1; for (const list of [P.head, P.coat, P.skirt]) list.forEach((i, k) => { if (k % 2) return; m = Math.min(m, segD(wv(own, i, new V3()), a, e, _t)); }); if (m < 0.045) console.log('KITEROLL', S.steps, 'furl', +info.kite.furl.toFixed(3), 'clip', info.kite.clip, +info.kite.phase.toFixed(2), 'pos', info.kite.pos.map((v) => +v.toFixed(3)), 'coat', +m.toFixed(4)); }
   }
 }
 reset(R);
@@ -288,7 +316,7 @@ for (const name of ONLY) {
     CLIPS[name].run(R, () => sample(S, name, { held }));
   }
   const r = (v) => (Number.isFinite(v) ? +v.toFixed(4) : null);
-  out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.stow.min), stowAt: S.stow.at, legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min) };
+  out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.stow.min), stowAt: S.stow.at, stowStarter: r(S.stowS ?? null), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min) };
   console.log(name.padEnd(12), JSON.stringify(out.clips[name]));
 }
 // C2: standing still, the hem's speed after 2 s (against the thighs it rides)
