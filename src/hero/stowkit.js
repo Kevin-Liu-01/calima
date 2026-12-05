@@ -48,7 +48,8 @@ const _W1 = new Float64Array(1);
 /** Fix round 1: the gap the quiver keeps from her right arm and leg (m, axis to axis), and its largest shove (m). */
 const QUIVER_CLEAR = 0.115, QUIVER_SHOVE_MAX = 0.07;
 // (M4 w0c fix round 2) the quiver's seat off the recipe's hang, in her frame (m: x to her left, y up, z ahead)
-const QUIVER_SEAT = [0.04, 0, -0.08];
+// (M4 w0d) 2 cm in, not 4: at 4 cm its top met the stowed lance's butt at a sprint (row A100: 0.038 m, bar 0.045)
+const QUIVER_SEAT = [0.02, 0, -0.08];
 /** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
 const _mQ = new THREE.Matrix4();

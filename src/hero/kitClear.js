@@ -41,6 +41,13 @@ export const KIT_CLEAR = {
   TARGET: 0.015, BOW: 0.006, HYS: 0.004, BOW_HYS: 0.001, BOW_SHIFT: 1.0, RANGE: 0.035, RELAX: 1.5,
   ZONE: 0.3, FIELD: 0.015, GROUP: 0.05, SLACK: 0.05,
   MAX_TURN: 0.24, LEVER: 0.15, SHIFT: 0.25, MAX_SHIFT: 0.08, NEAR: 0.002, WATCH: 0.012,
+  // (M4 w0d) the kit keeps off itself: the lance's line no nearer the bow's line than LANCE_BOW, nor the quiver's than
+  // LANCE_QUIVER (m). Row A100's bars are 0.035 and 0.045; these keep 4-5 mm in hand. A push that would break one is
+  // scaled back (see _keepApart), and a push that is worked out also has to keep these gaps (see _kitRows).
+  LANCE_BOW: 0.039, LANCE_QUIVER: 0.05,
+  // (M4 w0d) the lance's own MAX_TURN (rad): its slide off the bow uses up its strap's slack (MAX_SHIFT), so in a slide on
+  // her back the Starter's back panel held it 3.9 mm off at 0.24
+  LANCE_TURN: 0.3,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -48,6 +55,11 @@ const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/
 const RIDES = { bow: { spine_02: 0.02, spine_03: 0.06, spine_01: 0.08 }, lance: {}, quiver: {} };
 /** cloth that swings on its own (the cloth solver's particles, the spring chains): all of it is looked at, near or far */
 const FREE_RE = /^(cl_|dyn_|coat_)/;   // (cloth that swings far: the sims' particles and rung 4's back-panel joints)
+/**
+ * (M4 w0d) cloth on her legs swings far too: standing, rung 3's skirt on her left thigh hangs 0.33 m from the lance (past
+ * ZONE), and in a jog it swings back to 2 mm of the lance's butt. Cloth on a leg is looked at out to LEG_ZONE (m).
+ */
+const LEG_RE = /^(thigh_|calf_)/, LEG_ZONE = 0.6;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _r = new THREE.Vector3(), _n = new THREE.Vector3(), _o = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _sp0 = new THREE.Vector3(), _sp1 = new THREE.Vector3();
@@ -56,11 +68,31 @@ const _Ki = new THREE.Matrix4(), _KiS = new THREE.Matrix4();
 const _NB = [], _NBy = [], _NBz = [];
 for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { _NB.push(a); _NBy.push(b); _NBz.push(c); }
 /** the contacts under TARGET this pass, at most NC: [gap, kit point x y z (world), cloth point x y z, cloth point index] */
-const NC = 10, _C = new Float64Array(NC * 8);
+const NC = 10, NK = 2, _C = new Float64Array(NC * 8);
 let _nc = 0;
 const _st0 = new THREE.Vector3(), _tr0 = new THREE.Vector3();
 /** the push's unknowns (the turn x y z, the shift x y z over SHIFT) and each contact's row of them */
-const _X6 = new Float64Array(6), _A6 = new Float64Array(NC * 6), _S6 = new Float64Array(NC);
+const _X6 = new Float64Array(6), _A6 = new Float64Array((NC + NK) * 6), _S6 = new Float64Array(NC + NK);
+// (M4 w0d: the kit's own lines, world: two ends of each, and the nearest points between two of them)
+const _la = new THREE.Vector3(), _lb = new THREE.Vector3(), _ma = new THREE.Vector3(), _mb = new THREE.Vector3();
+const _trS = new THREE.Vector3(), _pp = new THREE.Vector3(), _pq = new THREE.Vector3(), _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _d3 = new THREE.Vector3();
+
+/**
+ * The nearest points of segments AB and CD: into `p` (on AB) and `q` (on CD). Returns the distance between them.
+ * (The usual clamp-and-project form; a and b are never both zero-length here.)
+ */
+export function segSegPts(A, B, C, D, p, q) {
+  const d1 = _d1.subVectors(B, A), d2 = _d2.subVectors(D, C), r = _d3.subVectors(A, C);
+  const a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r), c = d1.dot(r), b = d1.dot(d2), den = a * e - b * b;
+  let s = den > 1e-12 ? (b * f - c * e) / den : 0;
+  s = s < 0 ? 0 : s > 1 ? 1 : s;
+  let t = e > 1e-12 ? (b * s + f) / e : 0;
+  if (t < 0) { t = 0; s = a > 1e-12 ? -c / a : 0; } else if (t > 1) { t = 1; s = a > 1e-12 ? (b - c) / a : 0; }
+  s = s < 0 ? 0 : s > 1 ? 1 : s;
+  p.copy(A).addScaledVector(d1, s);
+  q.copy(C).addScaledVector(d2, t);
+  return p.distanceTo(q);
+}
 
 /** out = the turn by the rotation vector (x, y, z) (its length the angle). */
 export function quatOfVec(out, x, y, z) {
@@ -140,7 +172,9 @@ export class KitClear {
     const P = km.geometry.getAttribute('_piece'), kpos = km.geometry.getAttribute('position');
     if (!P) return;
     const defs = [
-      { name: 'bow', bit: 2, sock: kit.bowSocket, low: 0.6 },
+      // (M4 w0d: the bow goes in under a panel that swung over it too, as the quiver does: it lies under the lance, so out
+      //  through the panel is toward the lance; the Starter's back panel held it 2.5-3.8 mm off in a slide)
+      { name: 'bow', bit: 2, sock: kit.bowSocket, low: 0.6, under: true },
       { name: 'lance', bit: 1, sock: kit.socket, low: 1 },
       { name: 'quiver', bit: 4, sock: kit.quiverSocket, low: 1, under: true },
     ];
@@ -178,6 +212,10 @@ export class KitClear {
       for (let i = 0; i < kpos.count; i++) if (Math.round(P.getX(i)) & D.bit) all.push(i);
       if (all.length < 8) continue;
       const bp = all.map((i) => new THREE.Vector3().fromBufferAttribute(kpos, i).applyMatrix4(km.bindMatrix));
+      // (M4 w0d) the piece's line, as row A100 reads it: its lowest and its highest vertex in the kit file
+      let iLo = all[0], iHi = all[0];
+      for (const i of all) { if (kpos.getY(i) < kpos.getY(iLo)) iLo = i; if (kpos.getY(i) > kpos.getY(iHi)) iHi = i; }
+      const line = [new THREE.Vector3().fromBufferAttribute(kpos, iLo).applyMatrix4(km.bindMatrix), new THREE.Vector3().fromBufferAttribute(kpos, iHi).applyMatrix4(km.bindMatrix)];
       const wp = bp.map((v) => v.clone().applyMatrix4(Ks));
       let y0 = Infinity, y1 = -Infinity;
       for (const q of wp) { if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
@@ -222,6 +260,7 @@ export class KitClear {
         for (const k of pick) { const d = wp[k].distanceToSquared(c.p); if (d < d2) d2 = d; }
         if (FREE_RE.test(c.mainName)) return true;
         const d = Math.sqrt(d2), r = rides[c.mainName];
+        if (LEG_RE.test(c.mainName)) return d < LEG_ZONE;
         if (r !== undefined && c.mainW >= 0.95) return d < r;
         return d < KIT_CLEAR.ZONE;
       });
@@ -273,7 +312,7 @@ export class KitClear {
       gS[ng] = mi; jS[nj] = gi;
       this.pieces.push({
         ...D, target: D.name === 'bow' ? KIT_CLEAR.BOW : KIT_CLEAR.TARGET, hys: D.name === 'bow' ? KIT_CLEAR.BOW_HYS : KIT_CLEAR.HYS, shiftW: D.name === 'bow' ? KIT_CLEAR.BOW_SHIFT : KIT_CLEAR.SHIFT, sockSlot, sc, kV, nk, lo: lo.clone(), cell, nx, ny, nz, fD, fI, bS, bK,
-        mV, mN, mM, mB, mW, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj,
+        mV, mN, mM, mB, mW, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line,
         // the push: the bow's and the lance's turn (rad, in spine_02's frame), the quiver's slide (its parent's units)
         st: new THREE.Vector3(), tr: new THREE.Vector3(), gap: 1,
       });
@@ -292,6 +331,84 @@ export class KitClear {
       bow.pivotL = kit.bowSocket.parent.worldToLocal(lo.lerp(hi, 0.85));
     }
     this.ok = this.pieces.length > 0;
+    // (M4 w0d) the pairs of pieces that keep apart: [one, other, gap (m)]
+    const by = (n) => this.pieces.find((x) => x.name === n) || null;
+    const L = by('lance');
+    this.pairs = [];
+    if (L && by('bow')) this.pairs.push([L, by('bow'), KIT_CLEAR.LANCE_BOW]);
+    if (L && by('quiver')) this.pairs.push([L, by('quiver'), KIT_CLEAR.LANCE_QUIVER]);
+  }
+
+  /** Piece X's line now (world, metres): its two ends into `a` and `b`. */
+  _lineW(X, a, b) {
+    const K = this._K(X.sockSlot), A = X.line[0], B = X.line[1];
+    a.set(K[0] * A.x + K[4] * A.y + K[8] * A.z + K[12], K[1] * A.x + K[5] * A.y + K[9] * A.z + K[13], K[2] * A.x + K[6] * A.y + K[10] * A.z + K[14]);
+    b.set(K[0] * B.x + K[4] * B.y + K[8] * B.z + K[12], K[1] * B.x + K[5] * B.y + K[9] * B.z + K[13], K[2] * B.x + K[6] * B.y + K[10] * B.z + K[14]);
+  }
+
+  /** The gap between two pieces' lines now (metres, in her own frame's units: row A100 reads it there). */
+  _pairGap(X, Y) {
+    this._lineW(X, _la, _lb); this._lineW(Y, _ma, _mb);
+    return segSegPts(_la, _lb, _ma, _mb, _pp, _pq) / this._ms;
+  }
+
+  /**
+   * (M4 w0d) The kit keeps off itself. kitClear's pushes moved the bow and the lance into each other at a walk, a jog and
+   * a sprint (row A100: the lance's line 0.011-0.028 m from the bow's, bar 0.035). After this frame's pushes, if a pair is
+   * nearer than its gap, the pushes of all three pieces are scaled back together (a piece in her hand keeps its own), by
+   * halves, to the largest share that keeps every pair at its gap (or, where even no push leaves a pair nearer, no nearer
+   * than it is with no push). All three together, because the lance's push can hold it off the bow while it moves it
+   * toward the quiver. With no push at all the pieces hang apart (0.054 m and more at a walk, a jog and a sprint).
+   */
+  _keepApart(busy) {
+    const P = this.pairs, gp = this._gp || (this._gp = new Float64Array(P.length)), g0 = this._g0 || (this._g0 = new Float64Array(P.length));
+    let bad = false;
+    for (let i = 0; i < P.length; i++) { gp[i] = this._pairGap(P[i][0], P[i][1]); if (gp[i] < P[i][2]) bad = true; }
+    if (!bad) return;
+    // first the lance steps out: on her back it lies OUTSIDE the bow and the quiver (further from her), so when her clothes
+    // push the bow or the quiver out toward it, it makes the room by sliding straight out from the nearer one by what is
+    // missing (a strap has some slack, up to MAX_SHIFT), unless that brings it nearer her clothes than they allow
+    const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L);
+    if (L && !busy[li] && this.kit.socket?.parent && this.kit.carry) {
+      let worst = -1, wd = Infinity;
+      for (let i = 0; i < P.length; i++) if ((P[i][0] === L || P[i][1] === L) && gp[i] - P[i][2] < wd) { wd = gp[i] - P[i][2]; worst = i; }
+      if (worst >= 0 && wd < 0) {
+        const [A, B, gap] = P[worst], Y = A === L ? B : A;
+        this._lineW(L, _la, _lb); this._lineW(Y, _ma, _mb);
+        const d = segSegPts(_la, _lb, _ma, _mb, _pp, _pq);
+        if (d > 1e-6) {
+          _trS.copy(L.tr); const lg0 = L.gap;
+          this.kit.socket.parent.getWorldQuaternion(_q).invert();
+          _w.subVectors(_pp, _pq).multiplyScalar((gap * this._ms - d + 0.001) / d).applyQuaternion(_q);
+          L.tr.add(_w);
+          const lt = L.tr.length();
+          if (lt > KIT_CLEAR.MAX_SHIFT) L.tr.multiplyScalar(KIT_CLEAR.MAX_SHIFT / lt);
+          this._apply(L);
+          let lg = this._nearest(L, KIT_CLEAR.RANGE);
+          if (lg < 0) lg = KIT_CLEAR.RANGE;
+          if (lg < L.target && lg < lg0) { L.tr.copy(_trS); this._apply(L); L.gap = lg0; }
+          bad = false;
+          for (let i = 0; i < P.length; i++) { gp[i] = this._pairGap(P[i][0], P[i][1]); if (gp[i] < P[i][2]) bad = true; }
+          if (!bad) return;
+        }
+      }
+    }
+    const N = this.pieces.length, S0 = this._ks0 || (this._ks0 = this.pieces.map(() => [new THREE.Vector3(), new THREE.Vector3()]));
+    for (let k = 0; k < N; k++) { S0[k][0].copy(this.pieces[k].st); S0[k][1].copy(this.pieces[k].tr); }
+    const at = (f) => {
+      for (let k = 0; k < N; k++) {
+        if (busy[k] || k === li) continue;          // (the lance's own push already keeps the gaps: _push's rows)
+        const X = this.pieces[k];
+        X.st.copy(S0[k][0]).multiplyScalar(f); X.tr.copy(S0[k][1]).multiplyScalar(f); this._apply(X);
+      }
+    };
+    at(0);
+    for (let i = 0; i < P.length; i++) g0[i] = Math.min(P[i][2], this._pairGap(P[i][0], P[i][1]));
+    const ok = (f) => { at(f); for (let i = 0; i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i]) return false; return true; };
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+    at(lo);
+    if (KitClear.debug) KitClear.debug('apart', +Math.min(...gp).toFixed(4), lo);
   }
 
   /** The field at a point (x, y, z) of piece X's space: its distance (m), and the nearest kit point into `this._fi`. */
@@ -328,7 +445,15 @@ export class KitClear {
         x = gC[g * 3]; y = gC[g * 3 + 1]; z = gC[g * 3 + 2];
         wx = K[0] * x + K[4] * y + K[8] * z + K[12]; wy = K[1] * x + K[5] * y + K[9] * z + K[13]; wz = K[2] * x + K[6] * y + K[10] * z + K[14];
         ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12]; uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13]; uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
-        const d0 = this._field(X, ux, uy, uz);
+        let d0 = this._field(X, ux, uy, uz);
+        // (M4 w0d) a group whose centre lies outside the field may still have points near the piece (the field reaches
+        // RANGE + 2 cells past the piece; a group reaches gR + SLACK past its centre): it was skipped. Now its centre's
+        // distance outside the field's box, plus that reach, bounds it from below. (Rung 3's skirt on her left thigh came
+        // within 2 mm of the lance's butt unseen.)
+        if (d0 === Infinity) {
+          const ox = Math.max(X.lo.x - ux, ux - (X.lo.x + (X.nx - 1) * X.cell), 0), oy = Math.max(X.lo.y - uy, uy - (X.lo.y + (X.ny - 1) * X.cell), 0), oz = Math.max(X.lo.z - uz, uz - (X.lo.z + (X.nz - 1) * X.cell), 0);
+          d0 = (Math.max(ox, oy, oz) + X.cell * 0.5) * sc + KIT_CLEAR.RANGE + KIT_CLEAR.FIELD;
+        }
         if (d0 > gR[g] + KIT_CLEAR.SLACK + lim + half) continue;
         for (let m = X.gS[g]; m < X.gS[g + 1]; m++) {
           const vx = mV[m * 3], vy = mV[m * 3 + 1], vz = mV[m * 3 + 2];
@@ -407,6 +532,8 @@ export class KitClear {
     // her spine's line (world): a contact with no direction of its own pushes away from it
     const b = an?.b;
     if (b?.pelvis && b?.neck1) { fresh(b.neck1.bone, this.stamp); fresh(b.pelvis.bone, this.stamp); _sp0.setFromMatrixPosition(b.pelvis.bone.matrixWorld); _sp1.setFromMatrixPosition(b.neck1.bone.matrixWorld); }
+    this._ms = kit.player.model.getWorldScale(_w).x || 1;
+    const busyL = this._busy || (this._busy = []);
     for (let i = 0; i < this.pieces.length; i++) {
       const X = this.pieces[i];
       // a hand on it (a draw or a stow), or out of the kit in her hand: its push holds still. (Not back to nothing: the
@@ -415,6 +542,7 @@ export class KitClear {
       // its draw reads the stowed bow from the swap's start (the handling bench: it may not move 0.1 mm before the grip)
       const gf = an?._gf, armed = (kit.hidden & 3) !== 0 || !!an?.melee?._lc?.on || (!!gf && (gf.mode !== 0 || gf.owner === 'handR'));
       const busy = (kit.hidden & X.bit) !== 0 || (X.bit === 2 ? armed || (an?._bp?.mode ?? 0) !== 0 : X.bit === 1 ? !!an?.melee?._lc?.on : false);
+      busyL[i] = busy;
       this._apply(X);
       if (busy) { this._report(X, 1); continue; }
       let g = this._nearest(X, KIT_CLEAR.RANGE);
@@ -443,6 +571,7 @@ export class KitClear {
       } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
+    if (this.pairs?.length) this._keepApart(busyL);
   }
 
   _report(X, g) {
@@ -473,9 +602,8 @@ export class KitClear {
     const dp = _v.dot(_n), g = _C[o];
     // a cloth point already past TARGET: only kept from coming nearer, straight along the gap (s <= 0)
     if (s <= 0) { _n.copy(_v).multiplyScalar(1 / g); return s; }
-    // the quiver under a panel that swung over it (on the cloth's inner side, still clear of it): it goes in under the
-    // panel, straight away from the cloth point, not out through it. (Not the bow or the lance: their long staves come
-    // through the skirts' hems, and in under is deeper in)
+    // the quiver or the bow under a panel that swung over it (on the cloth's inner side, still clear of it): it goes in
+    // under the panel, straight away from the cloth point, not out through it. (Not the lance: it is the outer piece)
     if (X.under && dp < 0 && g > KIT_CLEAR.NEAR) { _n.copy(_v).multiplyScalar(1 / g); return s; }
     if (X.target - dp > s) s = Math.min(X.target - dp, X.target + 0.03);
     return s;
@@ -500,10 +628,30 @@ export class KitClear {
       a[k + 3] = _n.x * X.shiftW; a[k + 4] = _n.y * X.shiftW; a[k + 5] = _n.z * X.shiftW;
       _S6[i] = s;
     }
+    // (M4 w0d) the lance, the outer piece on her back: its push may not bring its line nearer the bow's or the quiver's
+    // than their gap. (Not the bow or the quiver: they lie under the lance, so their push out goes toward it; the lance
+    // then steps out of their way, _keepApart)
+    let nr = _nc;
+    if (this.pairs && X.bit === 1) {
+      for (const [A, B, gap] of this.pairs) {
+        if (nr >= NC + NK || (A !== X && B !== X)) continue;
+        const Y = A === X ? B : A;
+        this._lineW(X, _la, _lb); this._lineW(Y, _ma, _mb);
+        const d = segSegPts(_la, _lb, _ma, _mb, _pp, _pq), gw = gap * this._ms;
+        if (d > gw + KIT_CLEAR.WATCH || d < 1e-6) continue;
+        _n.subVectors(_pp, _pq).multiplyScalar(1 / d);
+        if (!this._pivotW(X, _v)) break;
+        _v.subVectors(_pp, _v).cross(_n);
+        const a = _A6, k = nr * 6;
+        a[k] = _v.x; a[k + 1] = _v.y; a[k + 2] = _v.z;
+        a[k + 3] = _n.x * X.shiftW; a[k + 4] = _n.y * X.shiftW; a[k + 5] = _n.z * X.shiftW;
+        _S6[nr++] = gw - d;
+      }
+    }
     const x = _X6;
     x[0] = x[1] = x[2] = x[3] = x[4] = x[5] = 0;
     for (let it = 0; it < 6; it++) {
-      for (let i = 0; i < _nc; i++) {
+      for (let i = 0; i < nr; i++) {
         const k = i * 6, a = _A6;
         const ax = a[k] * x[0] + a[k + 1] * x[1] + a[k + 2] * x[2] + a[k + 3] * x[3] + a[k + 4] * x[4] + a[k + 5] * x[5];
         const lack = _S6[i] - ax;
@@ -519,11 +667,12 @@ export class KitClear {
     _v.set(x[0] * step, x[1] * step, x[2] * step).applyQuaternion(_q);
     X.st.add(_v);
     const l = X.st.length();
-    if (l > KIT_CLEAR.MAX_TURN) X.st.multiplyScalar(KIT_CLEAR.MAX_TURN / l);
+    const mT = X.bit === 1 ? KIT_CLEAR.LANCE_TURN : KIT_CLEAR.MAX_TURN, mS = KIT_CLEAR.MAX_SHIFT;
+    if (l > mT) X.st.multiplyScalar(mT / l);
     _w.set(x[3], x[4], x[5]).multiplyScalar(X.shiftW * step).applyQuaternion(_q);
     X.tr.add(_w);
     const lt = X.tr.length();
-    if (lt > KIT_CLEAR.MAX_SHIFT) X.tr.multiplyScalar(KIT_CLEAR.MAX_SHIFT / lt);
+    if (lt > mS) X.tr.multiplyScalar(mS / lt);
     this._apply(X);
   }
 
