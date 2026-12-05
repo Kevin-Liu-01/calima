@@ -70,7 +70,10 @@ const bindOf = (n) => new V3().setFromMatrixPosition(own.skeleton.boneInverses[b
 const qP = bindOf('pelvis'), qH = bindOf('Head'), QS = (1.55 - 0.932) / (qH.y - qP.y), QO = new V3(0, 0.932, -0.046).addScaledVector(qP, -QS);
 const bindP = Array.from({ length: pos.count }, (_, i) => new V3().fromBufferAttribute(pos, i).multiplyScalar(QS).add(QO));
 const P = { head: [], skirt: [], coat: [] };
+// (only vertices a triangle uses: a cut-away piece of a sheet, the hood's split or its slit, leaves its vertices in the file)
+const used = new Uint8Array(pos.count); { const ix = own.geometry.index; for (let t = 0; t < ix.count; t++) used[ix.getX(t)] = 1; }
 for (let i = 0; i < pos.count; i++) {
+  if (!used[i]) continue;
   const y = bindP[i].y, wT = weightOf(i, /^thigh_/), wH = weightOf(i, /^Head$/);
   if (wH > 0.2 && y > 1.45) P.head.push(i);
   else if (wT > 0.05 && y < 1.04) P.skirt.push(i);
@@ -87,14 +90,17 @@ for (let t = 0; t < idx.count; t += 3) for (const [a, c] of [[0, 1], [1, 2], [2,
 }
 // the skirts' rims: vertices on (or one step from) an edge used by one triangle only, welded by place. A panel point whose
 // nearest skirt point is on the rim is beside the skirt's edge, not under it (C1panels reads only points under its span)
-const rim = new Set();
-{ const key = (i) => { const q = bindP[i]; return `${Math.round(q.x * 2000)},${Math.round(q.y * 2000)},${Math.round(q.z * 2000)}`; }, use = new Map(), byKey = new Map();
-  for (let t = 0; t < idx.count; t += 3) for (const [a, c] of [[0, 1], [1, 2], [2, 0]]) { const i = idx.getX(t + a), j = idx.getX(t + c); if (!inSk.has(i) || !inSk.has(j)) continue; const ka = key(i), kb = key(j); if (ka === kb) continue; const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`; use.set(k, (use.get(k) || 0) + 1); }
-  for (const i of P.skirt) { const k = key(i); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); }
+function rimOf(list) {
+  const inL = new Set(list), out = new Set();
+  const key = (i) => { const q = bindP[i]; return `${Math.round(q.x * 2000)},${Math.round(q.y * 2000)},${Math.round(q.z * 2000)}`; }, use = new Map(), byKey = new Map();
+  for (let t = 0; t < idx.count; t += 3) for (const [a, c] of [[0, 1], [1, 2], [2, 0]]) { const i = idx.getX(t + a), j = idx.getX(t + c); if (!inL.has(i) || !inL.has(j)) continue; const ka = key(i), kb = key(j); if (ka === kb) continue; const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`; use.set(k, (use.get(k) || 0) + 1); }
+  for (const i of list) { const k = key(i); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); }
   const edgeKeys = new Set(); for (const [k, n] of use) if (n === 1) for (const q of k.split('|')) edgeKeys.add(q);
-  // (a skirt is two-sided: its back face and rims share places with its front; 'used once' counts the welded sheet's own rims)
   const near = new Set(edgeKeys); for (const [k] of use) { const [a, b2] = k.split('|'); if (edgeKeys.has(a)) near.add(b2); if (edgeKeys.has(b2)) near.add(a); }
-  for (const k of near) for (const i of byKey.get(k) || []) rim.add(i); }
+  for (const k of near) for (const i of byKey.get(k) || []) out.add(i);
+  return out;
+}
+const rim = rimOf(P.skirt);
 const wv = (mesh, i, out) => { mesh.getVertexPosition(i, out); return mesh.localToWorld(out); };
 const setOf = (mesh, list, stride = 1) => { const o = []; for (let k = 0; k < list.length; k += stride) o.push(wv(mesh, list[k], new V3())); return o; };
 const wp = (bone, out = new V3()) => out.setFromMatrixPosition(bone.matrixWorld);
@@ -139,20 +145,17 @@ const handDeep = (s, pts) => { const h = wp(B[`hand_${s}`]), m = wp(B[`middle_01
 /* ---- the hood's centre in the world now (it rides the head): its bind place carried by the Head bone */
 /* ---- the hood's centre in the world now (it rides the head) */
 // (a simpler, exact read: the hood centre is a fixed blend of its Head-rigid vertices; measured at bind and carried)
+const headRim = rimOf(P.head), headInner = P.head.filter((i) => !headRim.has(i));
 const hoodRigid = P.head.filter((i) => weightOf(i, /^Head$/) > 0.999).slice(0, 200);
 const hairTail = [];
 if (hair) { const hb = hair.skeleton.bones.map((x) => x.name), hSi = hair.geometry.attributes.skinIndex, hSw = hair.geometry.attributes.skinWeight; for (let i = 0; i < hSi.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^dyn_hairKnotTail/.test(hb[hSi.getComponent(i, k)] || '')) w += hSw.getComponent(i, k); if (w > 0.5) hairTail.push(i); } }
-/** The hood's centre now: the bind centre moved as the hood's rigid vertices moved (a best-fit by three of them). */
+/** The hood's centre now: its bind place (the recipe's HOOD.c) skinned to the Head bone exactly as a hood vertex is. */
+const headIx = bn.indexOf('Head'), cMesh = new V3(...HOOD.c).sub(QO).multiplyScalar(1 / QS), _m = new THREE.Matrix4();
 function hoodNow() {
-  const ids = [hoodRigid[0], hoodRigid[Math.floor(hoodRigid.length / 2)], hoodRigid[hoodRigid.length - 1]];
-  const now = ids.map((i) => wv(own, i, new V3())), then = ids.map((i) => bindP[i]);
-  const ex = (a) => { const x = new V3().subVectors(a[1], a[0]).normalize(), y0 = new V3().subVectors(a[2], a[0]); const z = new V3().crossVectors(x, y0).normalize(), y = new V3().crossVectors(z, x); return new THREE.Matrix4().makeBasis(x, y, z).setPosition(a[0]); };
-  const k = now[0].distanceTo(now[1]) / then[0].distanceTo(then[1]);
-  const Mn = ex(now), Mt = ex(then).invert();
-  const c = new V3(...HOOD.c).applyMatrix4(Mt).multiplyScalar(k).applyMatrix4(Mn);
-  return c;
+  const v = cMesh.clone().applyMatrix4(own.bindMatrix);
+  v.applyMatrix4(_m.multiplyMatrices(own.skeleton.bones[headIx].matrixWorld, own.skeleton.boneInverses[headIx]));
+  return v.applyMatrix4(own.bindMatrixInverse).applyMatrix4(own.matrixWorld);
 }
-
 if (process.env.R4DBG) { const at = P.skirt.find((i) => bindP[i].distanceTo(new V3(0.201, 0.777, -0.021)) < 0.004); if (at != null) console.log('VTX', at, [0, 1, 2, 3].map((k) => [bn[si.getComponent(at, k)], +sw.getComponent(at, k).toFixed(3)])); }
 console.log('verts', Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.length])), 'skirt rim', rim.size, 'hair tail', hairTail.length, 'panels', panelV.length, 'sides', sideV.length);
 const out = { verts: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.length])), skirtEdges: edges.length, legInner: Object.fromEntries(Object.entries(legInner).map(([k, v]) => [k, +v.r.toFixed(3)])), clips: {} };
@@ -189,14 +192,18 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
   }
   // the hair's tail inside the hood
   if (hair && step0 % 2 === 0) {
-    const O = hoodNow(), hv = head.map((p) => ({ p, d: p.clone().sub(O) })).map((q) => ({ ...q, l: q.d.length(), u: q.d.clone().normalize() }));
+    // (the hood's own surface, less its rims: a hair point beside the hood's edge or the slit is not through it)
+    const O = hoodNow(), hv = setOf(own, headInner, 2).map((p) => ({ p, d: p.clone().sub(O) })).map((q) => ({ ...q, l: q.d.length(), u: q.d.clone().normalize() }));
     let worst = -Infinity;
     for (const i of hairTail) {
       const p = wv(hair, i, new V3()), d = p.clone().sub(O), l = d.length(), u = d.clone().normalize();
       let best = null, bd = -2; for (const q of hv) { const k = q.u.dot(u); if (k > bd) { bd = k; best = q; } }
-      if (bd < Math.cos(10 * Math.PI / 180)) continue;   // that direction is open (the face, the slit, below the hood)
+      if (bd < Math.cos(6 * Math.PI / 180)) continue;   // that direction is open (the face, the slit, below the hood)
+      if (process.env.R4DBG && l - best.l > 0.03 && l - best.l > worst) { const hb = hair.skeleton.bones.map((x) => x.name), hSi = hair.geometry.attributes.skinIndex, hSw = hair.geometry.attributes.skinWeight; let k0 = 0; for (let k = 1; k < 4; k++) if (hSw.getComponent(i, k) > hSw.getComponent(i, k0)) k0 = k; S.hairAt = [name, S.steps, +(l - best.l).toFixed(3), hb[hSi.getComponent(i, k0)], 'l', +l.toFixed(3), 'hood l', +best.l.toFixed(3), 'up', +u.dot(new V3(0, 1, 0).applyQuaternion(B.Head.getWorldQuaternion(new THREE.Quaternion()))).toFixed(2), 'psi', (() => { const hq = B.Head.getWorldQuaternion(new THREE.Quaternion()).invert(), lu = u.clone().applyQuaternion(hq); return Math.round(Math.atan2(lu.x, lu.z) * 180 / Math.PI); })(), 'psiRest', (() => { const iq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().multiplyMatrices(B.Head.matrixWorld, own.skeleton.boneInverses[headIx]).multiply(own.bindMatrix)).invert(); const lu = u.clone().applyQuaternion(iq); return [Math.round(Math.atan2(lu.x, lu.z) * 180 / Math.PI), Math.round(Math.acos(Math.max(-1, Math.min(1, lu.y))) * 180 / Math.PI)]; })()]; }
       worst = Math.max(worst, l - best.l);
     }
+    if (process.env.R4DBG && S.steps < 3) { const p0 = wv(hair, hairTail[0], new V3()); console.log('HAIRDBG', name, 'O', O.toArray().map((v) => +v.toFixed(3)), 'tail0', p0.toArray().map((v) => +v.toFixed(3)), 'head0', head[0].toArray().map((v) => +v.toFixed(3)), 'worst', worst); }
+    if (process.env.R4DBG && S.hairAt && S.hairAt[1] === S.steps) console.log('HAIROUT', JSON.stringify(S.hairAt));
     S.hair.out = Math.max(S.hair.out, worst); if (worst > 0.005) S.hair.bad++;
   }
   if (step0 % 4 === 0) {

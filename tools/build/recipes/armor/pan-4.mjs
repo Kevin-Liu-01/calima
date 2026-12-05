@@ -55,8 +55,11 @@ const RECIPE = 'tools/build/recipes/armor/pan-4.mjs';
  * The face opening: `open(theta)` its half-angle from the front, in degrees: 0 over the crown, then down the temples, past
  * the ears (still covered), and wide open below them, so below the ears only the back of the neck is in the hood.
  */
-export const HOOD = { c: [0, 1.655, -0.035], rows: 30, cols: 44, thetaMax: 150, clear: 0.013, back: 0.024, min: 0.1, coneDeg: 11, slit: 0.036 };
-export const HOOD_OPEN = [[0, 0], [52, 0], [66, 60], [100, 70], [118, 120], [150, 138]];
+export const HOOD = { c: [0, 1.655, -0.035], rows: 28, cols: 44, thetaMax: 134, clear: 0.013, back: 0.024, min: 0.1, coneDeg: 11, slit: 0.036 };
+// (the end of her hair is a swinging chain with no collider: in a roll, a sprint, a jump or a climb it flies 9-14 cm out
+//  through the hood's back and back-sides, at ear height and below. Shortening the hood's back to above the nape and a
+//  split up its back, 24 deg each side, were both tried and did not change that; it needs a limit on the chain)
+export const HOOD_OPEN = [[0, 0], [52, 0], [66, 60], [100, 70], [118, 120], [134, 132]];
 /** The face veil: its top (under the eyes), its half width by height, its stand-off from the face, how fast it may fall back
  *  toward the chin from the nose (m back per m down: a cloth hanging, not a mask moulded to the lips). */
 // (its lower tip, first cut to 1.505 m hanging free 7 cm in front of her throat, met the draw arm sweeping up past her
