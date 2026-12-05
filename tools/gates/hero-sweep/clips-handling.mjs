@@ -72,6 +72,13 @@ export const CLIPS = {
     js: `${RESET} ${K1} await w(1.0); ${K2} await w(1.6); ${K1} await w(1.8);` },
   hJogDraw: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 'side', d: 2.3, h: 1.1, look: 0.95, fov: 42 },
     js: `${RESET} C.input.keys.add('KeyW'); await w(0.8); ${K2} await w(1.4); mel.holsterLance(); await w(1.4);` },
+  /* 14. (M4 wave 0, D3) the draws crouched, from her left side at 2.3 m: key 1 (the bow off her back), the timer's stow,
+   *     key 2 (the lance), B (the lance back) */
+  hCrouchDraws: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 2.3, h: 0.9, look: 0.75, fov: 44 },
+    js: `${RESET} p.setCrouch(true); await w(0.6); ${K1} await w(1.1); C.combat._holsterT = 0.001; await w(1.1); ${K2} await w(1.3); mel.holsterLance(); await w(1.2); p.setCrouch(false); await w(0.3);` },
+  /* 15. (M4 wave 0, D3) the draws at a jog, from her side at 2.5 m: key 1 (the bow), key 2 (the swap to the lance), B */
+  hJogDraws: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 'side', d: 2.5, h: 1.1, look: 0.95, fov: 42 },
+    js: `${RESET} C.input.keys.add('KeyW'); await w(0.8); ${K1} await w(1.2); ${K2} await w(1.4); mel.holsterLance(); await w(1.2);` },
   /* 12. (M2 polish) the gaff in the loop, from her front: the hand-over (the gaff only), key 1 (the bow out), key 3 (the
    *     bow back on her back, then the gaff drawn by her right hand), key 1 (the gaff back on its hanger, then the bow),
    *     key 3 again, then the gaff stowed. Last of the clips: the kit stays granted in the page */
