@@ -19,29 +19,44 @@ const slopeDeg = (x, z, e = 1.5) => {
 
 /* ------------------------------------------------------------- Mistfold ---- */
 /**
- * Row 0: the only flat ground is a strip about 8 m wide along z -261 from x 203 to 240 (11 deg, 66-72 m); 5 m either
- * side of it the slope is 45-68 deg. The plan's huts at z -253 and -269 stood on 46-68 deg (default: both rows pulled in
- * to z -256 and -266, 7 m apart along x 204-239, each hut's floor at the street's height, so the south row is cut into
- * the slope and the north row stands on a stone platform). Old text: the plan's area B, x 200-245 at z -253 / -269.
+ * Row 0: the only flat ground is a strip about 10 m wide along z -261 from x 200 to 243 (66-72 m); north and south of it
+ * the slope is 40-68 deg. West of the street, the barranco's side (x 181-196, z -272 to -238) is 19-27 deg.
+ * Round 1 put 12 huts of 3 m radius in two rows 7 m apart on the strip's edges: 1 m between walls, read as silos (the
+ * check at a8b3f622). Now: huts of 2.6 m radius, at least 9 m apart centre to centre (3.8 m or more between walls).
+ * Six stand along the street, staggered on its two edges, so the street between them is 4.3 m or wider; six stand up the
+ * west lane (x 189) on the barranco's side. Each hut's floor is the middle of the ground under its ring; the low half
+ * stands on a stone platform and the high half is cut into the slope (the most a ring's ground rises is 3.5 m, so a back
+ * wall is buried 1.8 m at most). Old text: the plan's area B, x 200-245 at z -253 / -269.
  */
 export const STREET = Object.freeze({ z: -261, x0: 200, x1: 242, half: 2 });
-export const HUT_R = 3;
+export const HUT_R = 2.6;
 export const HUT_WALL_M = 2.4;
 export const HUT_ROOF_M = 2.2;
-const HUT_X = [204, 211, 218, 225, 232, 239];
-export const HUTS = Object.freeze([-256, -266].flatMap((z, row) => HUT_X.map((x, i) => {
-  const floor = R(heightAt(x, STREET.z));
-  return Object.freeze({ id: `hut-${row * 6 + i + 1}`, x, z, r: HUT_R, floor });
-})));
+const HUT_AT = [
+  // the street: north edge, south edge
+  [204, -266], [216, -266], [228, -266], [210, -256.5], [222, -256.5], [234, -256.5],
+  // the west lane, south to north up the barranco's side
+  [184, -270], [184, -261], [183.5, -252], [194, -249], [184, -243], [194, -240],
+];
+function ringFloor(x, z, r) {
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, h = heightAt(x + r * Math.cos(a), z + r * Math.sin(a)); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  return { lo, hi, floor: (lo + hi) / 2 };
+}
+export const HUTS = Object.freeze(HUT_AT.map(([x, z], i) => {
+  const g = ringFloor(x, z, HUT_R);
+  return Object.freeze({ id: `hut-${i + 1}`, x, z, r: HUT_R, floor: R(g.floor), groundLo: R(g.lo), groundHi: R(g.hi) });
+}));
 /** The cistern and the Brazier on Mistfold's pad, the counter on the street (the plan's places; flat: kept). */
 export const CISTERN = Object.freeze({ x: 240, z: -261, r: 1.6, y: R(heightAt(240, -261)) });
 export const BRAZIER = Object.freeze({ x: 236.5, z: -261.5, y: R(heightAt(236.5, -261.5)) });
 export const COUNTER = Object.freeze({ x: 228, z: -261, y: R(heightAt(228, -261)) });
 /**
  * Four net frames on the seaward (north) edge, facing the wind. Row 0: the plan's z -275 to -280 is 50-58 deg and
- * 20-30 m under the street; default: the frames stand on the street's north edge between the north huts (z -270).
+ * 20-30 m under the street; default: the frames stand just past the street's north edge (z -269.5), in the gaps between
+ * the north huts.
  */
-export const NETS = Object.freeze([207.5, 214.5, 221.5, 228.5].map((x, i) => Object.freeze({ id: `net-${i + 1}`, x, z: -270, w: 4, h: 3, y: R(heightAt(x, -270)) })));
+export const NETS = Object.freeze([198, 210, 222, 234].map((x, i) => Object.freeze({ id: `net-${i + 1}`, x, z: -269.5, w: 4, h: 3, y: R(heightAt(x, -269.5)) })));
 /**
  * The goat fold. Row 0: the plan's (250, -250) is on 52 deg (56-72 m within 6 m); default: the street's west end, past
  * the last huts, where the ground is 18-21 deg. Old text: the plan's area B (250, -250).
@@ -75,8 +90,8 @@ export const FALLS = Object.freeze([
 /** The ways trees keep clear of (8 m either side): the way in from the Cloudline's edge to the Harp and on to Mistfold. */
 export const PATHS = Object.freeze([
   Object.freeze({ id: 'way-in', pts: Object.freeze([[181.6, -145.8], [192, -180], [HARP_FRAME.east.x, HARP_FRAME.east.z], [204, -245], [200, -261]]) }),
-  // the barranco's floor from the Harp down to step 40 of the plan's table (kept walkable)
-  Object.freeze({ id: 'barranco', pts: Object.freeze([[176, -229], [180, -238], [184, -248], [189, -257], [204, -258]]) }),
+  // the barranco's floor from the Harp down Mistfold's west lane (x 189, between the lane's huts) to the street
+  Object.freeze({ id: 'barranco', pts: Object.freeze([[176, -229], [183, -234], [189, -238], [189, -256], [200, -261]]) }),
 ]);
 
 /* ----------------------------------------------------------- benchmarks ---- */
@@ -126,3 +141,39 @@ function highest(x0, x1, z0, z1) {
   return best;
 }
 export const B10 = Object.freeze({ ...highest(-415, -398, 64, 90), from: Object.freeze({ x: -358, z: 52 }) });
+
+/* ------------------------------------------------------ the Pinned Cliff ---- */
+/**
+ * The west wall as grey cliff bands (round 1's wall was the bare ground: 44-57 deg, read as "a soft low mound" and "a
+ * smooth volcano cone" at a8b3f622). Two vertical bands of rock stand on the slope's own contours, 5 m slices from
+ * z -152.5 to -72.5 (none where the slope lies back: deeper than 14 m): the lower band from the 15 m contour up to 22 m, the upper band from the 31 m contour up to 41 m.
+ * The twelve discs (27.5 m) stay on the sloping ledge between the bands, where pinned-layout.js puts them. Each band's
+ * west face is vertical; its top runs back into the slope to its upper contour. Grey only: the strata are area D's wave 2.
+ */
+function contourWest(z, y) {
+  let prev = heightAt(-170, z);
+  for (let x = -170.25; x > -320; x -= 0.25) {
+    const h = heightAt(x, z);
+    if (prev >= y && h < y) return x + 0.25 * (y - h) / (prev - h);
+    prev = h;
+  }
+  return null;
+}
+const BANDS = [[15, 22], [31, 41]];
+export const WALL_BANDS = Object.freeze((() => {
+  const out = [];
+  for (let z = -150; z <= -75; z += 5) {
+    for (const [lo, hi] of BANDS) {
+      const xf = contourWest(z, lo), xb = contourWest(z, hi);
+      // where the slope lies back (a band deeper than 14 m, the wall's north end), there is no cliff to stand up
+      if (xf == null || xb == null || xb < xf || xb - xf > 14) continue;
+      out.push(Object.freeze({ id: `band-${lo}-${z}`, z, w: 5.4, xFace: R(xf), xBack: R(xb + 1.5), yLo: lo - 2, yTop: hi }));
+    }
+  }
+  return out;
+})());
+/** Is (x, z) inside a cliff band's footprint (no trail or walk goes up the face)? */
+export function inWallBand(x, z, pad = 0) {
+  for (const b of WALL_BANDS) if (Math.abs(z - b.z) <= b.w / 2 + pad && x >= b.xFace - pad && x <= b.xBack + pad) return b.id;
+  return null;
+}

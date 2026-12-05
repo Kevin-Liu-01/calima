@@ -11,7 +11,7 @@
  * place later moves, the frame fails as "moved"; it is never quietly re-shot.
  */
 import { HUTS, HUT_WALL_M, HUT_ROOF_M, NETS, GOAT_FOLD, BOILERS } from '../../../src/world/blockout/places.js';
-import { WINCHES, HARP_FRAME } from '../../../src/world/sites/fogharp-layout.js';
+import { WINCHES, HARP_FRAME, HARP_CABLES } from '../../../src/world/sites/fogharp-layout.js';
 import { ANCHORS } from '../../../src/world/sites/pinned-layout.js';
 import { LINES, TRIPODS } from '../../../src/world/sites/muster-layout.js';
 import { BASKETS, cableAt, CAR_DROP_M } from '../../../src/world/settlements/mistfold-baskets.js';
@@ -25,26 +25,32 @@ const anchorShapes = ANCHORS.map((a) => ({ id: a.id, kind: 'cylinder', x: a.x, z
 const tripodShapes = TRIPODS.map((t) => ({ id: t.id, kind: 'cone', x: t.x, z: t.z, r: 0.55, rTop: 0.1, h: t.h }));
 const mouthShapes = BOILERS.mouths.map((m) => ({ id: m.id, kind: 'cylinder', x: m.x, z: m.z, r: m.w / 2, h: m.h, y0: Math.max(m.y, 0) }));
 const mid = (b) => cableAt(b, b.along);
-/* the forest as counted shapes: every 10th tree's crown (the page's subject check skips instanced meshes, so the trees
- * are named as data; a crown hidden behind other crowns is still a crown of the forest, hence the low `visible`) */
-const treeShapes = FOREST.trees.filter((_, i) => i % 10 === 0).map((t) => ({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r: t.crownR, h: t.height, y0: t.y }));
+/* the forest as counted shapes: every 10th tree's CROWN (the grey tree's crown is the top 0.46 of its height; the tree
+ * stands 0.2 m into the ground). Round 1 counted the whole tree from the ground up, so a crown in plain view failed on
+ * its trunk, hidden behind the crowns in front (F69 14 and F71 8 passed at a8b3f622). The trees are named as data
+ * because the page's subject check skips instanced meshes; a crown half hidden behind others is still a crown of the
+ * forest, hence the low `visible`. */
+const treeShapes = FOREST.trees.filter((_, i) => i % 10 === 0).map((t) => ({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r: t.crownR, h: 0.46 * t.height, y0: t.y - 0.2 + 0.54 * t.height }));
 
 /** The lenses. Each fixed; Brea is hidden in an eye lens and stands at the Harp's foot in F73. */
 export const FRAMES = Object.freeze([
   {
-    // from Mistfold's pad (244, -261), 66 m, at eye height, looking south-west and up the slope the forest climbs (the page
-    // at 1b175e09: from 14 m over the slope's east end the lens stood among the crowns and saw only the nearest five)
+    // from the east shore below the forest (415, -130), 2.7 m, at eye height, looking west up and along the whole slope
+    // the forest climbs. Inside the forest a lens sees only the nearest row of crowns: from Mistfold's pad (244, -261)
+    // 14 of every 10th tree passed at a8b3f622, from 14 m over the slope's east end 5 (1b175e09). Node precheck at this
+    // lens (ground and the near trees as solid crowns): 40 of 199 crowns pass.
     id: 'F69', subject: 'the Cloudline from below: the forest vista (grey blockout)', in: 'M4', hour: 10.0, weather: 'trade',
-    at: { en: [244, 261] }, bearing: 215, camera: { mode: 'eye', eye: 1.7, pitch: 14, fov: 60 }, state: { pose: 'idle', hud: false },
+    at: { en: [415, 130] }, bearing: 267, camera: { mode: 'eye', eye: 1.7, pitch: 12, fov: 60 }, state: { pose: 'idle', hud: false },
     subjects: [{ name: 'the forest (>= 20 of every 10th tree in view)', kind: 'shapes', min: 20, minPx: 4, visible: 0.3, shapes: treeShapes }],
     ref: { written: "BOARD's forest thumbnail for density and green only: canopy over 70 % of the slope's pixels; fog top at 110-150 m; no giant tree. Wave 1: grey tree cards over the slope, the barranco's line, no texture" },
     note: 'M4 wave 1 blockout (area A); a timed frame: its cost is measured at blockout (CL10)',
   },
   {
-    // B8 snapped off its 66 deg face to (72.2, -292.9), 207 m; looking south-east down over the slope toward the
-    // caldera's rim (Node precheck: the Cloudline's ground is 35 % of the frame)
+    // B8 snapped off its 66 deg face to (72.2, -292.9), 207 m; looking south-east and down over the crowns below the
+    // spur. B8 keeps 24 m of open ground (forest.js B8_CLEAR_M): at 12 m the crowns round it hid the slope below and 8
+    // passed (a8b3f622). Node precheck at this lens (ground and near crowns): 40 of 199 crowns pass.
     id: 'F71', subject: "above the cloud from Benchmark 8's spur (grey blockout)", in: 'M4', hour: 18.5, weather: 'trade',
-    at: { en: [72.2, 292.9] }, bearing: 135, camera: { mode: 'eye', eye: 1.7, pitch: -10, fov: 60 }, state: { pose: 'idle', hud: false },
+    at: { en: [72.2, 292.9] }, bearing: 125, camera: { mode: 'eye', eye: 1.7, pitch: -20, fov: 60 }, state: { pose: 'idle', hud: false },
     subjects: [{ name: 'the crowns below the spur (>= 30 of every 10th tree in view)', kind: 'shapes', min: 30, minPx: 3, visible: 0.3, shapes: treeShapes }],
     ref: { written: "the deck's top below the lens, crowns breaking through, the caldera rim beyond; deck top 110-150 m measured. Wave 1: the grey crowns below, no fog deck yet (area H)" },
     note: 'M4 wave 1 blockout (area A)',
@@ -53,7 +59,8 @@ export const FRAMES = Object.freeze([
     // from the barranco's west-north-west rim (150, -268), about 100 m, 9 m up (lower, the ground hides the fold and the nets), looking east across the ravine at Mistfold's street
     // (204-239, -261), 66-72 m
     id: 'F72', subject: 'Mistfold across the ravine (grey blockout)', in: 'M4', hour: 12.0, weather: 'trade',
-    at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -20, fov: 55 }, state: { pose: 'idle', hud: false },
+    // pitch -28 (was -20): six huts now stand up the west lane, 30-40 m below the lens; at -20 three of them fell under the frame
+    at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -28, fov: 55 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the 12 huts (>= 10 countable)', kind: 'shapes', min: 10, minPx: 30, shapes: hutShapes },
       // the nets and the fold stand behind the huts' shoulders from across the ravine (the page at 3a5973d7: 62-67 % seen)
@@ -74,6 +81,8 @@ export const FRAMES = Object.freeze([
       { name: 'Brea', kind: 'hero', minPx: 20 },
       { name: 'the five winches (>= 4 in view)', kind: 'shapes', min: 4, minPx: 6, shapes: winchShapes },
       { name: 'the two masts', kind: 'shapes', min: 2, minPx: 40, shapes: [HARP_FRAME.west, HARP_FRAME.east].map((f, i) => ({ id: `mast-${i}`, kind: 'cylinder', x: f.x, z: f.z, r: 0.6, h: HARP_FRAME.beamY - f.y, y0: f.y })) },
+      // MF2 asks for the cables countable: all five, each mostly clear of anything in front of it
+      { name: 'the five cables (all countable)', kind: 'shapes', min: 5, minPx: 40, visible: 0.7, shapes: HARP_CABLES.map((c) => ({ id: c.id, kind: 'cylinder', x: c.x, z: c.z, r: 0.125, h: c.y1 - c.y0, y0: c.y0 })) },
     ],
     ref: { written: 'the frame at the ruled 60 m +-2, its cables countable, five winches or their footings in view; a built collector, never a stone gate or a tree. Wave 1: grey masts, beam, five cables' },
     note: 'M4 wave 1 blockout (area B)',

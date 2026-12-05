@@ -10,15 +10,17 @@
  * JITTER of the spacing) over the ground that is the Cloudline's (the island recipe's dominant biome, as regions.js
  * classifies it) and lies between 60 and 215 m (CL1). A tree keeps CLEAR_M off every hut, path, winch, basket end, the
  * Harp's frame and the landing fields (and its crown stays off a landing field); KEEP_CABLE_M off each basket cable.
- * Each benchmark (B7, B8) keeps CLEAR_M + 4 m open.
+ * B7 keeps CLEAR_M + 4 m open and B8 keeps B8_CLEAR_M (F71's lens stands there). The Harp keeps HARP_CLEAR_M either side
+ * of its frame. Each trail's deck keeps trunks 0.5 m off its edge.
  * Laurels below HEATHER_FROM_M, tree heather above it (smaller). No fern is placed at blockout (ferns are never cover).
- * The whole set (1,929 trees at this seed and spacing; 72.4 % of the band under a crown, src/world/blockout/row0.mjs) is
+ * The whole set (1,988 trees at this seed and spacing; 70.9 % of the band under a crown, src/world/blockout/row0.mjs) is
  * built once, on the first read of FOREST, from the seed (about 20 ms in Node once the recipe is ready).
  */
 import { heightAt, biomesAt, rng } from '../island/recipe.js';
 import { WINCHES, HARP_FRAME } from '../sites/fogharp-layout.js';
 import { BASKETS } from '../settlements/mistfold-baskets.js';
 import { HUTS, PATHS, LANDING_FIELDS, NETS, GOAT_FOLD, CISTERN, STREET, BENCHMARKS } from '../blockout/places.js';
+import { TRAILS, TRAIL_HALF_M } from '../blockout/trails.js';
 
 /**
  * @typedef {'laurel'|'heather'|'fern'} ForestSpecies   the three plants of CL2 (a fern is never cover: CL4)
@@ -43,10 +45,14 @@ import { HUTS, PATHS, LANDING_FIELDS, NETS, GOAT_FOLD, CISTERN, STREET, BENCHMAR
 export const FOREST_BAND = Object.freeze({ min: 60, max: 215 });
 /** The seed, the grid and the clearances (*): every number here is a blockout starting value. */
 export const FOREST_SEED = 4417;
-export const SPACING_M = 4.65;
+export const SPACING_M = 4.42;
 export const JITTER = 0.42;
 export const CLEAR_M = 8;
 export const KEEP_CABLE_M = 5;
+/** Open ground either side of the Harp's frame (round 1 used CLEAR_M, 8 m: crowns stood inside the span, in front of its cables). */
+export const HARP_CLEAR_M = 16;
+/** B8 is F71's lens: a benchmark is a place to sight from, so its open ground reaches 24 m (at 12 m the crowns round it hid the slope below: F71 refused at a8b3f622). */
+export const B8_CLEAR_M = 24;
 export const HEATHER_FROM_M = 175;
 /** The laurel at scale 1 (the grey blockout tree): 10 m tall, crown radius 3 m, trunk radius 0.3 m. */
 export const LAUREL = Object.freeze({ height: 10, crownR: 3, trunkR: 0.3 });
@@ -83,11 +89,14 @@ export const CLEARINGS = Object.freeze((() => {
   // a landing field: no trunk inside it and no crown over it (the largest crown is 3.75 m)
   for (const f of LANDING_FIELDS) discs.push({ id: f.id, x: f.x, z: f.z, r: f.r + 4 });
   // a benchmark is a place to stand and sight from: open ground round it (F71 stands at B8)
-  for (const [id, b] of Object.entries(BENCHMARKS)) discs.push({ id, x: b.x, z: b.z, r: CLEAR_M + 4 });
+  for (const [id, b] of Object.entries(BENCHMARKS)) discs.push({ id, x: b.x, z: b.z, r: id === 'B8' ? B8_CLEAR_M : CLEAR_M + 4 });
   segs.push({ id: 'street', a: [STREET.x0, STREET.z], b: [STREET.x1, STREET.z], r: STREET.half + CLEAR_M });
-  segs.push({ id: 'harp-frame', a: [HARP_FRAME.west.x, HARP_FRAME.west.z], b: [HARP_FRAME.east.x, HARP_FRAME.east.z], r: CLEAR_M });
+  // the Harp's span is open ground HARP_CLEAR_M either side of the frame, so no crown stands inside it or in front of a cable
+  segs.push({ id: 'harp-frame', a: [HARP_FRAME.west.x, HARP_FRAME.west.z], b: [HARP_FRAME.east.x, HARP_FRAME.east.z], r: HARP_CLEAR_M });
   for (const p of PATHS) for (let i = 1; i < p.pts.length; i++) segs.push({ id: p.id, a: p.pts[i - 1], b: p.pts[i], r: CLEAR_M });
   for (const b of BASKETS) segs.push({ id: `${b.id}-cable`, a: [b.a.x, b.a.z], b: [b.b.x, b.b.z], r: KEEP_CABLE_M });
+  // a trail's deck (src/world/blockout/trails.js) keeps every trunk 0.5 m off its edge; crowns may hang over it
+  for (const t of TRAILS) for (let i = 1; i < t.pts.length; i++) segs.push({ id: t.id, a: [t.pts[i - 1][0], t.pts[i - 1][2]], b: [t.pts[i][0], t.pts[i][2]], r: TRAIL_HALF_M + 0.5 });
   return { discs: Object.freeze(discs.map(Object.freeze)), segs: Object.freeze(segs.map(Object.freeze)) };
 })());
 

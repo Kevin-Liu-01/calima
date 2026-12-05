@@ -21,6 +21,7 @@ import { BASKETS, spanOf, RIDE_SPEED_MS, cableAt, CAR_DROP_M } from '../settleme
 import { ANCHORS } from '../sites/pinned-layout.js';
 import { LINES, TRIPODS } from '../sites/muster-layout.js';
 import * as P from './places.js';
+import { TRAILS, withTrails } from './trails.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const JOG = 5.0;
@@ -77,15 +78,16 @@ export function forestRow() {
 }
 
 /** A walk on the game's walk grid between two points: length, time at the jog, or why not. */
-export function walk(id, a, b, { cell = 1, pad = 40 } = {}) {
+export function walk(id, a, b, { cell = 1, pad = 40, trails = false } = {}) {
   const box = { id, x0: Math.min(a.x, b.x) - pad, z0: Math.min(a.z, b.z) - pad, x1: Math.max(a.x, b.x) + pad, z1: Math.max(a.z, b.z) + pad };
-  const g = new WalkGrid(box, { height: heightAt, depth: null, colliders: () => [] }, { cell });
+  const height = trails ? withTrails(heightAt) : heightAt;
+  const g = new WalkGrid(box, { height, depth: null, colliders: () => [] }, { cell });
   g.build();
   const sa = g.blockedAt(a.x, a.z), sb = g.blockedAt(b.x, b.z);
   const p = g.path(a, b, { maxExpansions: 2e6 });
   if (!p) return { id, ok: false, why: `no way on the walk grid (start ${sa ? 'shut' : 'open'}, end ${sb ? 'shut' : 'open'}; ${g.stats.shut.slope} cells shut by slope)`, straightM: R(Math.hypot(b.x - a.x, b.z - a.z)) };
   let L = 0;
-  for (let i = 1; i < p.length; i++) L += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z, heightAt(p[i].x, p[i].z) - heightAt(p[i - 1].x, p[i - 1].z));
+  for (let i = 1; i < p.length; i++) L += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z, height(p[i].x, p[i].z) - height(p[i - 1].x, p[i - 1].z));
   const end = p[p.length - 1];
   return { id, ok: true, m: R(L), s: R(L / JOG), straightM: R(Math.hypot(b.x - a.x, b.z - a.z)), endsOffM: R(Math.hypot(end.x - b.x, end.z - b.z), 2), legs: p.length - 1 };
 }
@@ -111,6 +113,36 @@ export function walks() {
   return out;
 }
 
+/**
+ * The same walks that had no way on the bare ground, again with the trails' decks in place (./trails.js), on the walk
+ * grid's own 0.5 m cells. The search box is each trail's own box plus 10 m, so the walk can follow the trail's switchbacks.
+ */
+export function trailWalks() {
+  const M = { x: 222, z: -261 }, Hf = { x: 176, z: -229 }, Mu = { x: -297, z: -146 };
+  const via = (ids, a, b) => {
+    const xs = [a.x, b.x], zs = [a.z, b.z];
+    for (const t of TRAILS.filter((t) => ids.includes(t.id))) for (const p of t.pts) { xs.push(p[0]); zs.push(p[2]); }
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  };
+  const go = (id, ids, a, b) => {
+    const bx = via(ids, a, b);
+    // walk() pads round the two ends; here the box must hold the trail, so pad by the trail's reach past them
+    const pad = 10 + Math.max(Math.min(a.x, b.x) - bx.x0, bx.x1 - Math.max(a.x, b.x), Math.min(a.z, b.z) - bx.z0, bx.z1 - Math.max(a.z, b.z), 0);
+    return walk(`${id} (with ${ids.join(', ')})`, a, b, { cell: 0.5, pad, trails: true });
+  };
+  const W1 = WINCHES[0];
+  return [
+    go('Mistfold street -> winch-1', ['trail-winch-1'], M, W1),
+    go('Mistfold street -> B8', ['trail-b8'], M, P.BENCHMARKS.B8),
+    go('Mistfold street -> T4 top', ['trail-b8', 'trail-t4'], M, { x: 64, z: -320 }),
+    go('Cloudline edge -> Harp east footing', ['trail-way-in'], { x: 181.6, z: -145.8 }, P.BENCHMARKS.B7),
+    ...BASKETS.map((b) => go(`Harp floor -> ${b.id} end a`, [`trail-${b.id}-a`], Hf, b.a)),
+    go('Muster -> B9 (cliff top)', ['trail-b9'], Mu, { x: -190, z: -112 }),
+    go('Muster -> B10', ['trail-b10'], Mu, P.B10),
+    go('Muster -> T5', ['trail-t5'], Mu, { x: -133, z: -165 }),
+  ];
+}
+
 export function baskets() {
   return BASKETS.map((b) => {
     let clear = Infinity;
@@ -122,7 +154,7 @@ export function baskets() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const t0 = Date.now();
-  const out = { places: places(), forest: forestRow(), baskets: baskets(), walks: walks(), harp: HARP_FRAME };
+  const out = { places: places(), forest: forestRow(), baskets: baskets(), walks: walks(), trailWalks: trailWalks(), harp: HARP_FRAME };
   console.log('PLACES (ground m, slope deg)');
   for (const p of out.places) console.log(`  ${p.group} ${p.id}: ${p.ground ?? p.y} m${p.slope != null ? `, ${p.slope} deg` : ''}${p.faces != null ? `, faces ${p.faces}, ${p.steep} deg steep, cable ${p.cableM} m to the 1.1 m line` : ''}${p.floor != null ? `, floor ${p.floor}` : ''}${p.from ? ` (moved from ${p.from.x}, ${p.from.z})` : ''}`);
   console.log(`HARP: span ${HARP_FRAME.span} m on bearing ${HARP_FRAME.bearing}, beam at ${HARP_FRAME.beamY} m (footings ${HARP_FRAME.west.y} / ${HARP_FRAME.east.y} m)`);
@@ -130,6 +162,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   console.log(`FOREST: ${f.trees} trees (${f.laurel} laurel, ${f.heather} heather); ${f.coverPct} % of ${f.bandM2} m2 of band ground under a crown; ${f.outsideBand} outside the band, ${f.inClearing} in a clearing, ${f.crownOverField} crowns over a landing field`);
   for (const b of out.baskets) console.log(`BASKET ${b.id}: ${b.spanM} m, ${b.rideS} s at ${RIDE_SPEED_MS} m/s; car clears the ground by ${b.carClearMinM} m at least; at rest ${b.carOverGroundAtRestM} m up (${b.state}, along ${b.along})`);
   for (const w of out.walks) console.log(`WALK ${w.id}: ${w.ok ? `${w.m} m, ${w.s} s at the jog (straight line ${w.straightM} m)` : `FAIL ${w.why} (straight line ${w.straightM} m)`}`);
+  for (const w of out.trailWalks) console.log(`TRAIL WALK ${w.id}: ${w.ok ? `${w.m} m, ${w.s} s at the jog, ends ${w.endsOffM} m from the place (straight line ${w.straightM} m)` : `FAIL ${w.why} (straight line ${w.straightM} m)`}`);
   console.log(`(${Date.now() - t0} ms)`);
   const i = process.argv.indexOf('--json');
   if (i > 0) {

@@ -79,3 +79,48 @@ test('places: 12 huts, 2 wet cave mouths and a dry cave; the grey tree is the ba
   assert.equal(g.position.length / 9, g.tris);
   assert.ok(g.radius > 4 && g.radius < 6);
 });
+
+test('huts: room between them (9 m or more centre to centre), none on the street, each wall buried 1.8 m at most', async () => {
+  const { STREET } = await import('./places.js');
+  for (let i = 0; i < HUTS.length; i++) for (let j = i + 1; j < HUTS.length; j++) {
+    const a = HUTS[i], b = HUTS[j];
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 9 - 1e-9, `${a.id} and ${b.id} too close`);
+  }
+  for (const h of HUTS) {
+    if (h.x > STREET.x0 && h.x < STREET.x1) assert.ok(Math.abs(h.z - STREET.z) - h.r >= 1.9, `${h.id} stands on the street`);
+    assert.ok(h.groundHi - h.floor <= 1.8, `${h.id}'s back wall buried ${h.groundHi - h.floor} m`);
+  }
+});
+
+test('trails: one for each walk row 0 found without a way; each deck climbs at most the stair grade; trunks keep off', async () => {
+  const { TRAILS, TRAIL_GRADE, STAIR_GRADE, TRAIL_HALF_M, trailDeckAt } = await import('./trails.js');
+  const ids = TRAILS.map((t) => t.id).sort();
+  assert.deepEqual(ids, ['trail-b10', 'trail-b8', 'trail-b9', 'trail-basket-1-a', 'trail-basket-2-a', 'trail-t4', 'trail-t5', 'trail-way-in', 'trail-winch-1']);
+  for (const t of TRAILS) {
+    let stair = 0;
+    for (let i = 1; i < t.pts.length; i++) {
+      const [ax, ay, az] = t.pts[i - 1], [bx, by, bz] = t.pts[i], l = Math.hypot(bx - ax, bz - az);
+      const g = l > 0 ? Math.abs(by - ay) / l : 0;
+      assert.ok(g <= STAIR_GRADE + 0.01, `${t.id} leg ${i}: grade ${g}`);
+      if (g > TRAIL_GRADE + 0.01) stair += l;
+    }
+    assert.ok(stair <= 20, `${t.id}: ${stair} m of steps`);
+    const [x, y, z] = t.pts[Math.floor(t.pts.length / 2)];
+    assert.ok(Math.abs(trailDeckAt(x, z) - y) < 1e-6);
+    assert.equal(trunkNear({ x, z }, TRAIL_HALF_M + 0.4), null, `a trunk on ${t.id}`);
+  }
+});
+
+test('walks: winch-1 and both baskets\' far ends, which had no way on foot, have one on the trails (the game\'s walk grid)', async () => {
+  const { walk } = await import('./row0.mjs');
+  const { BASKETS: Bk } = await import('../settlements/mistfold-baskets.js');
+  const w = walk('street -> winch-1', { x: 222, z: -261 }, WINCHES[0], { cell: 0.5, pad: 50, trails: true });
+  assert.ok(w.ok, w.why);
+  for (const b of Bk) { const r = walk(`harp floor -> ${b.id} a`, { x: 176, z: -229 }, b.a, { cell: 0.5, pad: 30, trails: true }); assert.ok(r.ok, r.why); }
+});
+
+test('the Pinned Cliff: grey bands stand below and above the discs, never over one', async () => {
+  const { WALL_BANDS, inWallBand } = await import('./places.js');
+  assert.ok(WALL_BANDS.length >= 20);
+  for (const a of ANCHORS) assert.equal(inWallBand(a.x, a.z), null, `${a.id} is inside a band`);
+});
