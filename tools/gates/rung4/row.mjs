@@ -4,7 +4,12 @@
  * sweep's clips (idle, run, sprint, crouch, roll, mantle, climb, slide, jump, sit, the lance and the bow drawn and stowed,
  * a full bow draw held) and the Survey Kite's open, glide and fold on the flight law.
  *
- *   node tools/gates/rung4/row.mjs [--only idle,run,...] [--json out.json]
+ *   node tools/gates/rung4/row.mjs [--rung 1..4] [--only idle,run,...] [--json out.json]
+ *
+ * M4 w0c: --rung reads the stow and kite rows on every rung (rung 1 the Starter alone, read against its own pieces; 2-4
+ * the rung's own pieces over it). Only what is drawn this step is read (rung 2's hat sits on her head or on her back), and
+ * nothing that rides her arms (a hand holds the roll; an arm through the kit is the clips' rows). The other rows are rung
+ * 4's and are graded only there. `stow.byPiece` gives each piece's nearest approach. R4STOWDBG=1 prints each contact.
  *
  * ROWS (each a plain question)
  *   head      do her hands and forearms ever go into the hood, the veil or the goggles? (any vertex nearer a hand's
@@ -45,11 +50,19 @@ const { fileURLToPath } = await import('node:url');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const V3 = THREE.Vector3;
 
-const A4 = await loadDressed({ outfitFile: flag('--file') ?? path.join(ROOT, 'public/models/armory/armor-pan-4.glb') });
+// (--rung 1..4: the stow and kite rows on every rung. Rung 1 is the Starter worn alone, read against its own drawn pieces;
+//  rungs 2-4 are armor-pan-<n>.glb fitted over it, read against the rung's own pieces as rung 4 always was. The other rows
+//  are rung 4's: on rungs 1-3 they are printed but not graded)
+const RUNG = +(flag('--rung') ?? 4);
+// (R4FIT='{"bow":{"lo":[0,0,-0.01],"hi":[0,0,0]}}': a probe of where the stowed pieces sit, src/hero/stowkit.js STOW_FIT)
+if (process.env.R4FIT) { const { STOW_FIT } = await import('../../../src/hero/stowkit.js'); Object.assign(STOW_FIT, JSON.parse(process.env.R4FIT)); }
 const R = await makeBench({ melee: true });
-R.ctx.assets.models.armorPan4 = A4.parts.heroOutfitPan1;
-R.hero.outfit.equip('armorPan4');
-R.hero.loadout.armorId = 'pan-4';
+if (RUNG > 1) {
+  const A4 = await loadDressed({ outfitFile: flag('--file') ?? path.join(ROOT, `public/models/armory/armor-pan-${RUNG}.glb`) });
+  R.ctx.assets.models.armorPan4 = A4.parts.heroOutfitPan1;
+  R.hero.outfit.equip('armorPan4');
+  R.hero.loadout.armorId = `pan-${RUNG}`;
+}
 if (process.env.R4PAD) R.model.userData.clothPad = +process.env.R4PAD;   // (a probe: the cloth's thigh pad, m)
 R.M = buildSweep(R, THREE);
 const { an, model } = R, b = an.b;
@@ -77,6 +90,7 @@ model.traverse((o) => {
   if (o.geometry.getAttribute('_hidemask')) skin = o;
   if (!hair && o.skeleton?.bones.some((x) => /^dyn_hairKnotTail/.test(x.name)) && /hair|wrap/i.test(o.name + hp)) hair = o;
 });
+if (RUNG === 1) own = starter;
 if (!own || !kit || !skin || !starter) throw new Error(`rung4-row: own ${!!own} kit ${!!kit} skin ${!!skin} starter ${!!starter}`);
 const bn = own.skeleton.bones.map((x) => x.name), pos = own.geometry.attributes.position, si = own.geometry.attributes.skinIndex, sw = own.geometry.attributes.skinWeight;
 const weightOf = (i, re) => { let w = 0; for (let k = 0; k < 4; k++) if (re.test(bn[si.getComponent(i, k)] || '')) w += sw.getComponent(i, k); return w; };
@@ -90,6 +104,9 @@ const used = new Uint8Array(pos.count); { const ix = own.geometry.index; for (le
 for (let i = 0; i < pos.count; i++) {
   if (!used[i]) continue;
   const y = bindP[i].y, wT = weightOf(i, /^(thigh_|coat_)/), wH = weightOf(i, /^Head$/);
+  // (what rides her arms (bands, wraps, gloves, bracers: the Starter's, on rung 1) is not read: a hand holds the kite's roll
+  //  and takes the lance and the bow, and where an arm swings through the stowed kit is the hands' and clips' rows)
+  if (weightOf(i, /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/) > 0.5) continue;
   if (wH > 0.2 && y > 1.45) P.head.push(i);
   else if (wT > 0.05 && y < 1.04) P.skirt.push(i);
   else P.coat.push(i);
@@ -116,6 +133,14 @@ function rimOf(list) {
   return out;
 }
 const rim = rimOf(P.skirt);
+// (a rung with pieces that come and go (rung 2's hat: on her head, or one of two places on her back): only what is drawn
+//  this step is read, as the page draws it: src/hero/loadout.js update sets the hidden bits, clothShader.js collapses them)
+const ownPiece = own.geometry.getAttribute('_piece');
+const shownNow = () => {
+  const b = ownPiece && R.hero.outfit?.hasPieces ? R.hero.loadout?._pieceBits : 0, bits = b > 0 ? b : 0;
+  if (!bits) return null;
+  return (i) => (Math.round(ownPiece.getX(i)) & bits) === 0;
+};
 const wv = (mesh, i, out) => { mesh.getVertexPosition(i, out); return mesh.localToWorld(out); };
 const setOf = (mesh, list, stride = 1) => { const o = []; for (let k = 0; k < list.length; k += stride) o.push(wv(mesh, list[k], new V3())); return o; };
 const wp = (bone, out = new V3()) => out.setFromMatrixPosition(bone.matrixWorld);
@@ -123,6 +148,8 @@ const bone = (n) => { let r = null; model.traverse((o) => { if (!r && o.isBone &
 const B = Object.fromEntries(['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r', 'middle_01_l', 'middle_01_r', 'Head'].map((n) => [n, bone(n)]));
 const PC = kit.geometry.getAttribute('_piece'), kitL = { lance: [], bow: [], quiver: [] };
 for (let i = 0; i < kit.geometry.attributes.position.count; i++) { const c = Math.round(PC.getX(i)); if (c === 1) kitL.lance.push(i); else if (c === 2) kitL.bow.push(i); else if (c === 4) kitL.quiver.push(i); }
+// (each piece's height span in the file, for the debug read of where along a piece a contact is: 0 its foot, 1 its top)
+const kitY = Object.fromEntries(Object.entries(kitL).map(([k, l]) => { let a = Infinity, c = -Infinity; for (const i of l) { const y = kit.geometry.attributes.position.getY(i); a = Math.min(a, y); c = Math.max(c, y); } return [k, [a, c]]; }));
 // the Starter's pieces at her sides (sash panels, the sash's tails, pouches): the skirt rows' comparison; her leg skin
 const sbn = starter.skeleton.bones.map((x) => x.name), sSi = starter.geometry.attributes.skinIndex, sSw = starter.geometry.attributes.skinWeight, sPos = starter.geometry.attributes.position;
 const sBindOf = (n) => new V3().setFromMatrixPosition(starter.skeleton.boneInverses[sbn.indexOf(n)].clone().invert());
@@ -165,7 +192,19 @@ const handDeep = (s, pts) => { const h = wp(B[`hand_${s}`]), m = wp(B[`middle_01
 /* ---- the hood's centre in the world now (it rides the head) */
 // (a simpler, exact read: the hood centre is a fixed blend of its Head-rigid vertices; measured at bind and carried)
 const headRim = rimOf(P.head), headInner = P.head.filter((i) => !headRim.has(i));
-const hoodRigid = P.head.filter((i) => weightOf(i, /^Head$/) > 0.999).slice(0, 200);
+// (two vertices held by one bone alone: the mesh's scale is read off them. The hood's when there is one; on a rung with no
+//  hood, any bone's pair at least 5 cm apart)
+let hoodRigid = P.head.filter((i) => weightOf(i, /^Head$/) > 0.999).slice(0, 200);
+if (hoodRigid.length < 2) {
+  const byBone = new Map();
+  for (let i = 0; i < pos.count && hoodRigid.length < 2; i++) {
+    if (!used[i]) continue;
+    let k0 = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0.999) k0 = si.getComponent(i, k);
+    if (k0 < 0) continue;
+    const first = byBone.get(k0);
+    if (first == null) byBone.set(k0, i); else if (bindP[first].distanceTo(bindP[i]) > 0.05) hoodRigid = [first, i];
+  }
+}
 const hairTail = [];
 if (hair) { const hb = hair.skeleton.bones.map((x) => x.name), hSi = hair.geometry.attributes.skinIndex, hSw = hair.geometry.attributes.skinWeight; for (let i = 0; i < hSi.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^dyn_hairKnotTail/.test(hb[hSi.getComponent(i, k)] || '')) w += hSw.getComponent(i, k); if (w > 0.5) hairTail.push(i); } }
 /** The hood's centre now: its bind place (the recipe's HOOD.c) skinned to the Head bone exactly as a hood vertex is. */
@@ -181,7 +220,7 @@ const out = { verts: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.
 const kite = buildSurveyKite({ furl: 0 });
 (an.space?.root || model).add(kite.group);
 
-function begin() { return { steps: 0, head: { min: -Infinity, bad: 0, at: null }, draw: { min: Infinity, at: null }, face: { min: Infinity }, sk: { bad: 0, deep: -Infinity }, side: { bad: 0, deep: -Infinity }, hair: { bad: 0, out: -Infinity }, stow: { min: Infinity, at: null }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, pin: { frames: 0, deep: -Infinity }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null }, rollS: { min: Infinity } }; }
+function begin() { return { steps: 0, head: { min: -Infinity, bad: 0, at: null }, draw: { min: Infinity, at: null }, face: { min: Infinity }, sk: { bad: 0, deep: -Infinity }, side: { bad: 0, deep: -Infinity }, hair: { bad: 0, out: -Infinity }, stow: { min: Infinity, at: null, by: {} }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, pin: { frames: 0, deep: -Infinity }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null }, rollS: { min: Infinity } }; }
 const scale0 = {};
 let step0 = 0;
 function sample(S, name, { held = null, info = null, drawn = false } = {}) {
@@ -230,19 +269,20 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
   }
   // the stowed kit against the hood, the coat and the skirts: EVERY vertex of both, on EVERY step (a 2 cm grid of hers;
   // a kit point with nothing of hers within its cell's neighbours is at least 2 cm clear and is read as 2 cm)
-  { const G = 0.02, grid = new Map(), key = (x, y, z) => `${x},${y},${z}`;
-    for (const list of [P.head, P.coat, P.skirt]) for (const i of list) { const p = wv(own, i, new V3()), k = key(Math.floor(p.x / G), Math.floor(p.y / G), Math.floor(p.z / G)); let c = grid.get(k); if (!c) grid.set(k, (c = [])); p.i = i; c.push(p); }
+  { const G = 0.02, grid = new Map(), key = (x, y, z) => `${x},${y},${z}`, shown = shownNow();
+    for (const list of [P.head, P.coat, P.skirt]) for (const i of list) { if (shown && !shown(i)) continue; const p = wv(own, i, new V3()), k = key(Math.floor(p.x / G), Math.floor(p.y / G), Math.floor(p.z / G)); let c = grid.get(k); if (!c) grid.set(k, (c = [])); p.i = i; c.push(p); }
     for (const [k, list] of Object.entries(kitL)) {
       if ((k === 'lance' && held === 'lance') || (k === 'bow' && held === 'bow')) continue;
       let m = G * G, mi = -1, ki = -1; const q = new V3();
       for (const i of list) { wv(kit, i, q); if (!Number.isFinite(q.x)) continue; const gx = Math.floor(q.x / G), gy = Math.floor(q.y / G), gz = Math.floor(q.z / G);
         for (let a = -1; a <= 1; a++) for (let c2 = -1; c2 <= 1; c2++) for (let e = -1; e <= 1; e++) { const cell = grid.get(key(gx + a, gy + c2, gz + e)); if (cell) for (const p of cell) { const d = (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2; if (d < m) { m = d; mi = p.i; ki = i; } } } }
       const d = Math.sqrt(m); if (d < S.stow.min) { S.stow.min = d; S.stow.at = `${k} step ${S.steps}`; }
+      if (!(d >= (S.stow.by[k] ?? Infinity))) S.stow.by[k] = d;
       if (process.env.R4STARTER) { // the same read against the Starter's own drawn pieces (a comparison, not graded)
         const g2 = new Map(); for (let i = 0; i < sPos.count; i++) { if (!sDrawn[i]) continue; const p = wv(starter, i, new V3()), kk = key(Math.floor(p.x / G), Math.floor(p.y / G), Math.floor(p.z / G)); let c = g2.get(kk); if (!c) g2.set(kk, (c = [])); c.push(p); }
         let m2 = G * G; for (const i of list) { wv(kit, i, q); if (!Number.isFinite(q.x)) continue; const gx = Math.floor(q.x / G), gy = Math.floor(q.y / G), gz = Math.floor(q.z / G); for (let a = -1; a <= 1; a++) for (let c2 = -1; c2 <= 1; c2++) for (let e = -1; e <= 1; e++) { const cell = g2.get(key(gx + a, gy + c2, gz + e)); if (cell) for (const p of cell) { const dd = (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2; if (dd < m2) m2 = dd; } } }
         S.stowS = Math.min(S.stowS ?? 1, Math.sqrt(m2)); }
-      if (process.env.R4DBG && d < 0.004) { const kp = kit.geometry.attributes.position; console.log('STOW', name, S.steps, k, +d.toFixed(4), P.head.includes(mi) ? 'head' : P.coat.includes(mi) ? 'coat' : 'skirt', JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'kitv', ki, JSON.stringify([kp.getX(ki), kp.getY(ki), kp.getZ(ki)].map((v) => +v.toFixed(3)))); }
+      if ((process.env.R4DBG || process.env.R4STOWDBG) && d < 0.004) { const kp = kit.geometry.attributes.position; console.log('STOW', name, S.steps, k, +d.toFixed(4), P.head.includes(mi) ? 'head' : P.coat.includes(mi) ? 'coat' : 'skirt', JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'bone', (() => { let k0 = 0; for (let q = 1; q < 4; q++) if (sw.getComponent(mi, q) > sw.getComponent(mi, k0)) k0 = q; return bn[si.getComponent(mi, k0)]; })(), 'kitv', ki, JSON.stringify([kp.getX(ki), kp.getY(ki), kp.getZ(ki)].map((v) => +v.toFixed(3))), 'up', +((kp.getY(ki) - kitY[k][0]) / (kitY[k][1] - kitY[k][0])).toFixed(2), 'world', JSON.stringify(model.worldToLocal(wv(kit, ki, new V3())).toArray().map((v) => +v.toFixed(3))), 'herv', JSON.stringify(model.worldToLocal(wv(own, mi, new V3())).toArray().map((v) => +v.toFixed(3)))); }
     } }
   if (step0 % 4 === 0) {
     const sk = setOf(own, P.skirt), deep = inLegs(sk), dp = inLegs(setOf(starter, panelV.filter((_, k) => k % 2 === 0)));
@@ -283,9 +323,10 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
   if (info && info.kite.furl < 0.05) {
     const root = an.space?.root || model, q = new THREE.Quaternion().fromArray(info.kite.quat), cc = new V3().fromArray(info.kite.pos), ax = new V3(1, 0, 0).applyQuaternion(q).multiplyScalar(0.475);
     const a = root.localToWorld(cc.clone().sub(ax)), e = root.localToWorld(cc.clone().add(ax));
-    for (const [nm, list] of [['head', P.head], ['coat', P.coat], ['skirt', P.skirt]]) list.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); const d = segD(p, a, e, _t); if (d < S.roll.min) { S.roll.min = d; S.roll.at = `step ${S.steps} ${nm} ${bindP[i].toArray().map((v) => v.toFixed(3)).join(',')}`; } });
+    const shown = shownNow();
+    for (const [nm, list] of [['head', P.head], ['coat', P.coat], ['skirt', P.skirt]]) list.forEach((i, k) => { if (k % 2 || (shown && !shown(i))) return; const p = wv(own, i, new V3()); const d = segD(p, a, e, _t); if (d < S.roll.min) { S.roll.min = d; S.roll.at = `step ${S.steps} ${nm} ${bindP[i].toArray().map((v) => v.toFixed(3)).join(',')}`; } });
     for (let i = 0; i < sPos.count; i += 3) { if (!sDrawn[i]) continue; const p = wv(starter, i, new V3()); const d = segD(p, a, e, _t); if (d < S.rollS.min) S.rollS.min = d; }
-    if (process.env.R4DBG) { let m = 1; for (const list of [P.head, P.coat, P.skirt]) list.forEach((i, k) => { if (k % 2) return; m = Math.min(m, segD(wv(own, i, new V3()), a, e, _t)); }); if (m < 0.045) console.log('KITEROLL', S.steps, 'furl', +info.kite.furl.toFixed(3), 'clip', info.kite.clip, +info.kite.phase.toFixed(2), 'pos', info.kite.pos.map((v) => +v.toFixed(3)), 'coat', +m.toFixed(4)); }
+    if (process.env.R4DBG || process.env.R4STOWDBG) { let m = 1, at = 0, hv = null; for (const list of [P.head, P.coat, P.skirt]) list.forEach((i, k) => { if (k % 2 || (shown && !shown(i))) return; const p = wv(own, i, new V3()), d = segD(p, a, e, _t); if (d < m) { m = d; hv = p; at = p.clone().sub(a).dot(_t) / _t.lengthSq(); } }); if (m < 0.045) console.log('KITEROLL', S.steps, 'furl', +info.kite.furl.toFixed(3), 'clip', info.kite.clip, +info.kite.phase.toFixed(2), 'pos', info.kite.pos.map((v) => +v.toFixed(3)), 'coat', +m.toFixed(4), 'along', +(at * 0.95 - 0.475).toFixed(3), 'her', JSON.stringify(model.worldToLocal(hv.clone()).toArray().map((v) => +v.toFixed(3)))); }
   }
 }
 reset(R);
@@ -316,7 +357,7 @@ for (const name of ONLY) {
     CLIPS[name].run(R, () => sample(S, name, { held }));
   }
   const r = (v) => (Number.isFinite(v) ? +v.toFixed(4) : null);
-  out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.stow.min), stowAt: S.stow.at, stowStarter: r(S.stowS ?? null), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min) };
+  out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.stow.min), stowAt: S.stow.at, stowBy: Object.fromEntries(Object.entries(S.stow.by).map(([k, v]) => [k, r(v)])), stowStarter: r(S.stowS ?? null), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min) };
   console.log(name.padEnd(12), JSON.stringify(out.clips[name]));
 }
 // C2: standing still, the hem's speed after 2 s (against the thighs it rides)
@@ -336,7 +377,7 @@ out.rows = {
   draw: { pass: !out.clips.draw || out.clips.draw.draw >= Math.min(0, out.clips.draw.drawFaceSkin - 0.006), clearM: out.clips.draw?.draw ?? null, faceSkinClearM: out.clips.draw?.drawFaceSkin ?? null, bar: 'the veil and hood no nearer the draw arm than her own face skin is, less the veil\'s 6 mm' },
   skirtHands: { pass: sum('skirtHand') <= sum('sideHand'), skirtSteps: sum('skirtHand'), skirtDeepest: max('skirtHandDeep'), starterSideSteps: sum('sideHand'), starterSideDeepest: max('sideHandDeep') },
   hair: { pass: !!hair && sum('hairOut') === 0, steps: sum('hairOut'), worstM: max('hairOutM'), read: !!hair },
-  stow: { pass: min('stow') >= 0.004, min: min('stow') },
+  stow: { pass: min('stow') >= 0.004, min: min('stow'), byPiece: Object.fromEntries(['lance', 'bow', 'quiver'].map((k) => [k, Math.min(...c.map((x) => x.stowBy?.[k] ?? Infinity))])) },
   kite: { pass: !out.clips.kite || out.clips.kite.roll >= 0.045, min: out.clips.kite?.roll ?? null, starterMin: out.clips.kite?.rollStarter ?? null },
   bars: { pass: sum('behind') === 0, steps: sum('behind') },
   C1: { pass: sum('legs') <= sum('panels'), skirtFrames: sum('legs'), skirtDeepest: max('legsDeep'), starterPanelFrames: sum('panels'), starterPanelDeepest: max('panelsDeep') },

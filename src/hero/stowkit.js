@@ -40,6 +40,8 @@ const QUIVER_SWING_RATE = 7;           // per second, toward that hold
 const _W1 = new Float64Array(1);
 /** Fix round 1: the gap the quiver keeps from her right arm and leg (m, axis to axis), and its largest shove (m). */
 const QUIVER_CLEAR = 0.115, QUIVER_SHOVE_MAX = 0.07;
+/** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
+const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
 const _mQ = new THREE.Matrix4();
 const _pA = new THREE.Vector3(), _pB = new THREE.Vector3(), _pC = new THREE.Vector3(), _pT = new THREE.Vector3(), _pF = new THREE.Vector3(), _vB = new THREE.Vector3();
 /** _QS: [gap, push x, push y, lever, tube point x, y, z, push z] of the worst approach this frame. */
@@ -96,6 +98,71 @@ function _axisAngle(out, axis, angle) {
   out._x = axis.x * s; out._y = axis.y * s; out._z = axis.z * s; out._w = Math.cos(angle / 2);
 }
 
+/**
+ * M4 wave 0 (w0c): WHERE EACH STOWED PIECE SITS, moved from where the kit file put it. The file fitted the bow, the lance
+ * and the quiver to the Starter standing still, with no room for cloth that swings (rung 4's coat, rung 3's satchel, the
+ * Starter's own sash and peplum), so in a run they met: 0.4 mm. Each entry moves one piece, in metres, in her frame as she
+ * stands at bind (+x her left, +y up, +z forward): `lo` at the piece's lowest point and `hi` at its highest, blended by
+ * height between them (so a piece can lean out at one end). The grip points and the carry are read off the moved
+ * vertices (carryStow.js `_bowKitInit`, `_initCarry`, `_initQuiver`); the bow grab's planned path is not (see `bow`).
+ * All zero today: tools/gates/rung4/row.mjs tries a move with R4FIT before anything ships.
+ */
+export const STOW_FIT = {
+  // (measured, not shipped: the bow's lower limb leaned 5 cm out and its upper 1 cm cleared rung 4's coat in a run, 0.4 ->
+  //  8.1 mm, but the bow grab's planned path (carryStow.js) is written for the bow where the file put it, and the grab
+  //  bench went from 65 to 90 failing clauses; 1.5-3 cm moves cost 11-13 clauses and cleared nothing. So the bow stays
+  //  put until the grab reads its path off the moved bow)
+  bow: { lo: [0, 0, 0], hi: [0, 0, 0] },
+  lance: { lo: [0, 0, 0], hi: [0, 0, 0] },
+  quiver: { lo: [0, 0, 0], hi: [0, 0, 0] },
+};
+
+/**
+ * Move the kit's pieces by STOW_FIT, once per geometry (it is shared by every mesh bound from the kit's row). Run at the
+ * first attach, while her skeleton is still in its bind pose (the Player constructor): each vertex's move in the file's
+ * units is solved from its own skinning, so the move is metres in her frame whatever the file's scale or quantising.
+ */
+function fitPieces(mesh, model) {
+  const g = mesh.geometry;
+  if (g.userData.r5StowFit) return;
+  g.userData.r5StowFit = true;
+  const P = g.getAttribute('_piece'), pos = g.getAttribute('position');
+  if (!P || !pos) return;
+  if (!Object.values(STOW_FIT).some((f) => f && [...f.lo, ...f.hi].some((v) => v !== 0))) return;
+  model.updateMatrixWorld(true);
+  const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  const ms = model.getWorldScale(new THREE.Vector3()).x || 1;
+  const p = new THREE.Vector3(), q = new THREE.Vector3(), w0 = new THREE.Vector3(), J = new THREE.Matrix3(), Ji = new THREE.Matrix3();
+  const at = (i, v, out) => { out.copy(v); mesh.applyBoneTransform(i, out); return mesh.localToWorld(out).applyMatrix4(toModel).multiplyScalar(ms); };
+  for (const [name, fit] of Object.entries(STOW_FIT)) {
+    const bit = PIECE[name];
+    if (!fit || ![...fit.lo, ...fit.hi].some((v) => v !== 0)) continue;
+    let y0 = Infinity, y1 = -Infinity;
+    const idx = [];
+    for (let i = 0; i < pos.count; i++) {
+      if ((Math.round(P.getX(i)) & bit) === 0) continue;
+      idx.push(i);
+      at(i, p.fromBufferAttribute(pos, i), q);
+      if (q.y < y0) y0 = q.y;
+      if (q.y > y1) y1 = q.y;
+    }
+    for (const i of idx) {
+      p.fromBufferAttribute(pos, i);
+      at(i, p, w0);
+      // the local-to-her-frame turn at this vertex (its own skinning), and its inverse
+      const e = [];
+      for (let a = 0; a < 3; a++) { q.copy(p); q.setComponent(a, q.getComponent(a) + 1e-3); at(i, q, q); e.push(q.clone().sub(w0).multiplyScalar(1e3)); }
+      J.set(e[0].x, e[1].x, e[2].x, e[0].y, e[1].y, e[2].y, e[0].z, e[1].z, e[2].z);
+      Ji.copy(J).invert();
+      const k = y1 > y0 ? (w0.y - y0) / (y1 - y0) : 0;
+      q.set(fit.lo[0] + (fit.hi[0] - fit.lo[0]) * k, fit.lo[1] + (fit.hi[1] - fit.lo[1]) * k, fit.lo[2] + (fit.hi[2] - fit.lo[2]) * k).applyMatrix3(Ji);
+      pos.setXYZ(i, p.x + q.x, p.y + q.y, p.z + q.z);
+    }
+  }
+  pos.needsUpdate = true;
+  g.boundingBox = null; g.boundingSphere = null;
+}
+
 /** Install the piece mask on a (source) material, once. Returns the shared uniform. */
 export function installPieceMask(material) {
   if (material.userData.kitHide) return material.userData.kitHide;
@@ -132,6 +199,7 @@ export class HeroStowKit {
     this.attached = false;
     this.socket = null;
     this.carry = null;
+    this._lKick = new THREE.Vector3();
   }
 
   /**
@@ -301,6 +369,66 @@ export class HeroStowKit {
     O.x += (T.x - O.x) * k; O.y += (T.y - O.y) * k; O.z += (T.z - O.z) * k;
   }
 
+  /**
+   * M4 wave 0 (w0c): HER LEGS KICK THE LANCE'S BUTT BACK. The lance hangs on its strap with its butt low at her left hip,
+   * where her thighs swing (and a long coat's skirts ride them): in a sprint, a jump, a crouch and a draw they came within
+   * 0.4-0.8 mm of it. Where a leg's line comes within LANCE_LEG_CLEAR of the lance's lower part (plus the coat's own pad,
+   * `model.userData.clothPad`), the butt is pushed away from that leg by the shortfall (never in toward her middle, never
+   * up or down), and the lance turns about its strap point on her upper back, so the strap stays put and the blade moves
+   * the other way by much less. Eased in fast and out slowly, capped at LANCE_KICK_MAX. Runs after the carry's own solve
+   * and re-poses the socket through it (`carry._pose`), so the gates' butt and tip are the kicked ones. No allocation.
+   */
+  _kickLance(an, dt) {
+    const c = this.carry, model = this.player.model;
+    const me = model.matrixWorld.elements, sc = (me[0] * me[0] + me[1] * me[1] + me[2] * me[2]) ** 0.5 || 1;
+    _mQ.copy(model.matrixWorld).invert();           // world -> her frame (the carry's butt and tip are in it)
+    const b = an.b, bt = c.butt, tp = c.tip;
+    // the lance's lower part: the butt to 45 % of the way up
+    _pT.copy(bt); _pF.copy(tp).sub(bt).multiplyScalar(0.45).add(bt);
+    const QS = _QS;
+    QS[0] = 9;
+    b.footL.bone.updateWorldMatrix(true, false); b.footR.bone.updateWorldMatrix(true, false);
+    for (let side = 0; side < 2; side++) {
+      const th = side ? b.thighR : b.thighL, ca = side ? b.calfR : b.calfL, ft = side ? b.footR : b.footL;
+      _pA.setFromMatrixPosition(th.bone.matrixWorld).applyMatrix4(_mQ);
+      _pB.setFromMatrixPosition(ca.bone.matrixWorld).applyMatrix4(_mQ);
+      _pC.setFromMatrixPosition(ft.bone.matrixWorld).applyMatrix4(_mQ);
+      _segPush(_pA, _pB, _pT, _pF, QS);
+      _segPush(_pB, _pC, _pT, _pF, QS);
+    }
+    let pad = model.userData.clothPad;
+    if (!(pad > 0)) pad = 0;
+    const clear = (LANCE_LEG_CLEAR + pad) / sc;
+    const O = this._lKick, T = _vB;
+    T.x = 0; T.y = 0; T.z = 0;
+    if (QS[0] < clear) {
+      // the push, level (never up or down), and never in toward her middle (the butt is out at her left hip)
+      let px = QS[1], pz = QS[7];
+      if (px * bt.x < 0) px = 0;
+      const pl = (px * px + pz * pz) ** 0.5;
+      if (pl > 1e-3) {
+        let m = (clear - QS[0]) / pl;
+        const cap = LANCE_KICK_MAX / sc;
+        if (m > cap) m = cap;
+        T.x = px * m; T.z = pz * m;
+      }
+    }
+    const grow = T.x * T.x + T.z * T.z > O.x * O.x + O.z * O.z;
+    let k = dt * (grow ? 24 : 5);
+    if (!(k > 0)) k = 0; else if (k > 1) k = 1;
+    O.x += (T.x - O.x) * k; O.z += (T.z - O.z) * k;
+    if (O.x * O.x + O.z * O.z < 1e-10) return;
+    // turn about the strap point: the butt moves by O, the lance keeps its length and still passes the strap
+    const s = c.strapS > 0 ? c.strapS : 0.6, len = c.len;
+    _pA.copy(tp).sub(bt).multiplyScalar(s).add(bt);    // the strap point
+    bt.x += O.x; bt.z += O.z;
+    _pB.copy(_pA).sub(bt);
+    const l = (_pB.x * _pB.x + _pB.y * _pB.y + _pB.z * _pB.z) ** 0.5 || 1;
+    _pB.multiplyScalar(len / l);
+    tp.copy(bt).add(_pB);
+    c._pose();
+  }
+
   attach() {
     if (this.attached || !this.entry) return this;
     const needsQuiverSocket = (() => { let n = false; this.entry.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton.bones.some((b) => b.name === QUIVER_SOCKET)) n = true; }); return n; })();
@@ -308,6 +436,7 @@ export class HeroStowKit {
     const needsSocket = (() => { let n = false; this.entry.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton.bones.some((b) => b.name === LANCE_SOCKET)) n = true; }); return n; })();
     if (needsSocket) this._ensureSocket();
     this.meshes = bindPart(this.player.model, this.entry.root, 'stowkit', { castShadow: false });
+    if (this.meshes[0]) fitPieces(this.meshes[0], this.player.model);
     for (const m of this.meshes) {
       this.u = installPieceMask(m.material);
       m.userData.orbitGear = true;        // the camera's body-clearance proxy samples it (player.js)
@@ -369,11 +498,12 @@ export class HeroStowKit {
     /* (M2 wave 0, D2 W2: not while the lance layer's carried line reads the carry (a draw's reach, a stow's seat:
      *  meleeLayer `_liveSocket`): the reset dropped the eased pose the kit's lance had been drawn at, and the fresh search
      *  stood the haft 0.10-0.21 m off it at a jog (the draw's first step, and the take, lanceDrawJog at 1d2de89)) */
-    if (this.hidden & PIECE.lance) { if (this.carry.out.active && !an.melee?._lc?.on) this.carry.reset(); return; }
+    if (this.hidden & PIECE.lance) { if (this.carry.out.active && !an.melee?._lc?.on) this.carry.reset(); this._lKick.set(0, 0, 0); return; }
     const aimW = an.aimWeight ?? 0;
     // (the camera off the root ctx once: see carry.js on loads through it)
     if (!this._cam) this._cam = this.player.ctx?.camera || null;
     this.carry.update(an, aimW, aimW > 0.05, dt, this._cam);
+    if (an.b?.thighL && an.b?.calfL) this._kickLance(an, dt);
     // fix round 5: hand the solved shaft to the spring solver (world), so no
     // dyn_ chain — the wrap tail, the knot tail — passes through the lance
     if (SC) {
@@ -397,6 +527,7 @@ export class HeroStowKit {
       this._solveQuiver(0);
     }
     this.carry?.warm(an, this.player.ctx?.camera || null);
+    this._lKick.set(0, 0, 0);
   }
 
   /** The carry solve's last report (gate A-lance-stow), or null. */
