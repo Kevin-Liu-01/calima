@@ -773,7 +773,7 @@ DRIVE['weather-clears'] = async (page, K, b, maxS) => {
   // (M4 fix round) the walk ends when the Brazier's own prompt is up (its reach is 2.6 m): at 54f17589 and d4d43fc2 every
   // run's walk ended ok:false (253 m in 44 s) because the Brazier's stones stop her short of the 1.6 m aimed at, and the
   // beat passed anyway. Now the walk is graded too: a walk that never brought the prompt up fails the beat
-  const atBrazier = () => page.evaluate(() => window.__CTX__.interactables?.current?.site === 'brazier');
+  const atBrazier = () => page.evaluate(() => window.__CTX__.interactables?.current?.entry?.site === 'brazier');   // current: { entry, label, holdProgress }
   const walk = await walkLong(page, K, B, 1.6, left(), { until: atBrazier });
   const reach = await atBrazier().catch(() => false);
   const busy = () => page.evaluate(() => !!window.__CTX__.systemsGame?.present?.busy);
