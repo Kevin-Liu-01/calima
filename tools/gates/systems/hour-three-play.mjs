@@ -4,7 +4,7 @@
  * 10 seeded plays, for hp (lowest >= 25 at every danger beat) and time (every beat inside its budget). A danger beat is
  * not driven on the page until its row here passes (hour-three.mjs reads `nodePlays` before each launch).
  *
- *   node tools/gates/systems/hour-three-play.mjs [--legs 7,8,9,10] [--plays 10] [--json <out, outside the repo>]
+ *   node tools/gates/systems/hour-three-play.mjs [--legs 7,8,9,10,11] [--plays 10] [--json <out, outside the repo>]
  *
  * Rule 21: a play imports the game's own modules (the seams of §3.2 and area F's quest plans), never a copy of their law.
  *

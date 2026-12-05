@@ -2,36 +2,59 @@
 // (13, 14, 22, 26, 29) graded as the brief says. Node only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BEATS, LEGS, NEEDS, PLACES, DRIVE, BUDGETS, LEG_CAP_S, HP_FLOOR, NODE_PLAYS, beatsOfLeg, legCheck, gradeBeat,
-  combineStarts, payloadMatches, fixtureStart } from './hour-three.mjs';
+import { BEATS, LEGS, NEEDS, PLACES, DRIVE, OPEN_DRIVE, LEG_OPEN, ROW0_DEFAULTS, BUDGETS, LEG_CAP_S, HP_FLOOR, NODE_PLAYS, beatsOfLeg,
+  legCheck, gradeBeat, combineStarts, payloadMatches, fixtureStart } from './hour-three.mjs';
 import { nodePlays, playLeg } from './hour-three-play.mjs';
 
 const ORDER = {
   7: ['walk-north', 'fog-edge', 'netter-whistle', 'mistfold', 'tavo-harp', 'nesra', 'brazier-mistfold'],
   8: ['winch-1', 'sonde-fog', 'winch-2', 'winch-3', 'winch-4', 'winch-5', 'water-returns', 'mistfold-grows'],
   9: ['basket-cross', 'basket-cache', 'resurvey-b7', 'pillar-t4', 'resurvey-b8', 'kite-west', 'muster', 'isk'],
-  10: ['line-broken', 'dredge-seen', 'haul-taut', 'couplings', 'reel', 'resurvey-b9', 'resurvey-b10', 'boilers-cache', 'pillar-t5', 'wire-net', 'walk-the-line'],
+  // rule 30, row 0: the brief's leg 10 (11 beats, 515 s) split in two at resurvey-b9
+  10: ['line-broken', 'dredge-seen', 'haul-taut', 'couplings', 'reel', 'resurvey-b9'],
+  11: ['resurvey-b10', 'boilers-cache', 'pillar-t5', 'wire-net', 'walk-the-line'],
 };
 
-test('legs 7-10 carry the 34 beats of §3.6 in order; every need and place is defined', () => {
-  assert.deepEqual([...LEGS], [7, 8, 9, 10]);
+test('legs 7-11 carry the 34 beats of §3.6 in order; every need and place is defined', () => {
+  assert.deepEqual([...LEGS], [7, 8, 9, 10, 11]);
   assert.equal(BEATS.length, 34);
   for (const leg of LEGS) assert.deepEqual(beatsOfLeg(leg).map((b) => b.id), ORDER[leg], `leg ${leg}`);
   assert.equal(new Set(BEATS.map((b) => b.id)).size, 34);
-  for (const b of BEATS) {
+  for (const b of [...BEATS, ...Object.values(LEG_OPEN)]) {
     assert.ok(PLACES[b.place], `${b.id}: place ${b.place}`);
     for (const n of b.needs) assert.ok(NEEDS[n], `${b.id}: need ${n}`);
     assert.ok(b.events.length > 0 && b.budgetS > 0 && /^[A-I]$/.test(b.owner), b.id);
   }
 });
 
-test('rule 29: budgets are provisional; legs 7-9 fit 420 s; leg 10 is over and fails by name (split it at row 0)', () => {
+test('rule 29: budgets are provisional; every leg fits 420 s, leg 7 with its opening rest', () => {
   assert.equal(BUDGETS.frozen, false);
-  for (const leg of [7, 8, 9]) assert.equal(legCheck(leg).ok, true, `leg ${leg}`);
-  const l10 = legCheck(10);
-  assert.equal(l10.ok, false);
-  assert.ok(l10.sumS > LEG_CAP_S);
-  assert.match(l10.why, /split it at row 0/);
+  const sums = Object.fromEntries(LEGS.map((l) => [l, legCheck(l).sumS]));
+  assert.deepEqual(sums, { 7: 390, 8: 360, 9: 385, 10: 250, 11: 265 });
+  for (const leg of LEGS) assert.equal(legCheck(leg).ok, true, `leg ${leg}`);
+  assert.equal(legCheck(7).openS, 40);
+  // a leg over the cap still fails by name (the brief's leg 10 as it was: 11 beats, 515 s)
+  const was10 = legCheck(10, BEATS.filter((b) => b.leg === 10 || b.leg === 11));
+  assert.equal(was10.sumS, 515);
+  assert.equal(was10.ok, false);
+  assert.ok(was10.sumS > LEG_CAP_S);
+  assert.match(was10.why, /split it at row 0/);
+});
+
+test('rule 30: each row-0 default is applied, with the old text kept beside it', () => {
+  assert.deepEqual(ROW0_DEFAULTS.map((d) => d.id), ['split-leg-10', 'leg-7-dawn']);
+  for (const d of ROW0_DEFAULTS) { assert.equal(d.rule, 30); assert.ok(d.was && d.now && d.why, d.id); }
+  assert.match(ROW0_DEFAULTS[0].was, /515 s/);
+  // leg 7 opens with a rest to dawn at Ninewalls: graded on the game's own brazier-rest event and payload
+  const o = LEG_OPEN[7];
+  assert.equal(o.id, 'rest-to-dawn');
+  assert.deepEqual(o.events, [{ name: 'brazier-rest', where: { id: 'ninewalls', choice: 'dawn' } }]);
+  assert.ok(Math.hypot(PLACES.ninewallsBrazier.x - PLACES.oro.x, PLACES.ninewallsBrazier.z - PLACES.oro.z) < 30);
+  assert.equal(typeof OPEN_DRIVE['rest-to-dawn'], 'function');
+  const seen = { missing: [], reached: true, driven: true, tookS: 25 };
+  assert.equal(gradeBeat(o, { ...seen, events: [{ name: 'brazier-rest', payload: { id: 'ninewalls', hour: 7, choice: 'dawn' } }] }).ok, true);
+  assert.match(gradeBeat(o, { ...seen, events: [{ name: 'brazier-rest', payload: { id: 'ninewalls', hour: 18.67, choice: 'golden' } }] }).why, /payload did not match/);
+  assert.equal(BEATS.length, 34, 'the opening is not a beat');
 });
 
 test('wave 1: every beat fails "not built: <beat>" in the Node plays, with no hp read', () => {
@@ -56,11 +79,12 @@ test('the page grade: a missing piece is "not built: <beat>" with the pieces nam
 });
 
 test('rule 14: everything built and no driver fails "no driver", charged to the area that builds the beat', () => {
-  assert.equal(Object.keys(DRIVE).length, 0);
-  const b = BEATS.find((x) => x.id === 'mistfold');
+  assert.deepEqual(Object.keys(DRIVE), ['walk-north', 'mistfold', 'muster']);
+  const b = BEATS.find((x) => x.id === 'nesra');
+  assert.equal(DRIVE.nesra, undefined);
   const g = gradeBeat(b, { missing: [], reached: true, events: [], tookS: null, driven: false });
   assert.equal(g.ok, false);
-  assert.match(g.why, /^no driver \(rule 14\): mistfold, charged to area B$/);
+  assert.match(g.why, /^no driver \(rule 14\): nesra, charged to area C$/);
 });
 
 test('rule 22: a danger beat is not graded on the page until 10 Node plays read lowest hp >= 25', () => {
@@ -88,8 +112,9 @@ test('rule 26: the game\'s own event with a matching payload, the stage and the 
   assert.equal(payloadMatches({ sight: { min: 0.47, max: 0.53 } }, { sight: 0.8 }), false);
   assert.equal(payloadMatches({ outcome: ['unseen', 'cut'] }, { outcome: 'cut' }), true);
   assert.equal(payloadMatches({ count: { min: 2 } }, { count: 1 }), false);
-  // a fixture start is refused by name until the game's save code writes one
-  assert.match(fixtureStart(7).why, /no fixture for leg 7 \(rule 26\)/);
+  // a fixture start is refused by name until the game's save code writes one from a played state (leg 7 has one)
+  assert.equal(fixtureStart(7).ok, true);
+  assert.match(fixtureStart(8).why, /no fixture for leg 8 \(rule 26\)/);
 });
 
 test('rule 13: a beat that passes only from its fixture fails; both starts must pass', () => {

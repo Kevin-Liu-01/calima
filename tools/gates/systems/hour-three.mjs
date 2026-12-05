@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * A-hour-three, THE SKELETON (Milestone 4 §3.6, area F's HR0 and HR1): hour three as four legs (7, 8, 9, 10: hour two's
- * numbering continues), each one Chrome launch from the real title, driven by input, beat by beat. Wave 1 builds it
+ * A-hour-three, THE SKELETON (Milestone 4 §3.6, area F's HR0 and HR1): hour three as five legs (7, 8, 9, 10, 11: hour two's
+ * numbering continues), each one Chrome launch from the real title, driven by input, beat by beat. The brief has four legs;
+ * leg 10's budgets came to 515 s against 420 s, so it is split at row 0 into legs 10 and 11 (rule 30; ROW0_DEFAULTS keeps
+ * the old text). Wave 1 builds it
  * before the content, so every one of the 34 beats FAILS BY NAME: "not built: <beat>", with the pieces it is missing
  * listed beside it. It is on the pattern of hour-two.mjs.
  *
- *   node tools/gates/systems/hour-three.mjs --port 5304 [--legs 7,8,9,10] [--label hour-three]
+ *   node tools/gates/systems/hour-three.mjs --port 5304 [--legs 7,8,9,10,11] [--label hour-three]
  *        [--handoff <a run's report.json>] [--chain] [--fixture]
  *   node tools/gates/systems/hour-three.mjs --plan      the table, the leg sums and the rule checks; no Chrome
  *
@@ -21,8 +23,8 @@
  *       row".
  *   26  A beat is graded on three things together: the game's own event (and its payload, matched against `where`),
  *       its budget, and the quest stage when it has one. The runner never works out for itself what the game reports.
- *       A fixture must be written by the game's save code from a played state: there is none yet, so a fixture start
- *       is refused by name. Every refusal the game emits (any event named "...refused") is logged with its reason.
+ *       A fixture must be written by the game's save code from a played state (hour-three-fixtures.mjs): leg 7 has one
+ *       (leg 6's end save from a chained hour two); legs 8-11 have none yet, so their fixture starts are refused by name. Every refusal the game emits (any event named "...refused") is logged with its reason.
  *   29  Every budget here is PROVISIONAL (`BUDGETS.frozen` false) until the blockout measures each walk on the game's
  *       own nav grid; then budget = measured time + 10 %, frozen at the end of wave 1. A leg whose budgets add up to
  *       more than 420 s is split at row 0, never squeezed: `legCheck` fails it by name.
@@ -40,6 +42,9 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { siteById, TRIG } from '../../../src/world/island/sites.js';
+import { PLACES as NW_PLACES } from '../../../src/world/settlements/ninewalls-layout.js';
+import { REST_HOURS } from '../../../src/game/brazier/rules.js';
+import { fixture, FIXTURE_LEGS } from './hour-three-fixtures.mjs';
 
 /* ------------------------------------------------------------------ the plan (pure: Node reads it with no Chrome) */
 
@@ -47,7 +52,7 @@ export const HARP_ID = 'the-harp';      // "The Harp" (Elder Tavo; the Fog Harp'
 export const MUSTER_ID = 'the-muster';  // "The Muster" (Q3's default working title; Chainman Isk; the Dredge)
 export const HOUR3_QUESTS = Object.freeze([HARP_ID, MUSTER_ID]);
 
-export const LEGS = Object.freeze([7, 8, 9, 10]);
+export const LEGS = Object.freeze([7, 8, 9, 10, 11]);
 /** §3.6: no leg's beat budgets add up to more than 420 s of game time, so a launch with its boot stays under 10 min. */
 export const LEG_CAP_S = 420;
 /** Rule 22 (HR4): 10 seeded plays per danger beat, lowest hp >= 25. */
@@ -68,6 +73,8 @@ const en = (e, n) => pt(e, -n);   // the bible's (E, N) -> engine (x, z)
 export const PLACES = Object.freeze({
   // hour two ends at Oro's, rung 7 held (leg 6's end record at 39298a3c: (5.5, 205.2), hour 23.87)
   oro: pt(3.0, 206.5),
+  // the Ninewalls Brazier (ninewalls-layout.js PLACES.brazier), 26 m from Oro's and lit in leg 6's save: leg 7's opening rest
+  ninewallsBrazier: pt(+NW_PLACES.brazier.x.toFixed(2), +NW_PLACES.brazier.z.toFixed(2)),
   // the first point on the line Oro -> Mistfold 11 m inside the Cloudline (the regions seam's enter is 10 m in), from
   // src/core/regions.js on the island recipe at M4 wave 1 (the line crosses the caldera and the Malpais first)
   cloudlineEdge: pt(181.6, -145.8),
@@ -102,6 +109,7 @@ export const NEEDS = Object.freeze({
   'person:tavo': { what: 'Elder Tavo (area C)', probe: `!!C.people?.byId?.('tavo')` },
   'person:nesra': { what: 'Nesra (area C; W4 writes her)', probe: `!!C.people?.byId?.('nesra')` },
   'brazier:mistfold': { what: 'the Mistfold Brazier (systems)', probe: `!!C.braziers?.byId?.('mistfold')` },
+  'brazier:ninewalls': { what: 'the Ninewalls Brazier, lit (M2; leg 7\'s opening rest)', probe: `!!C.braziers?.byId?.('ninewalls') && !!C.braziers?.lit?.has?.('ninewalls')` },
   'site:winches': { what: 'the five winches (src/world/sites/fogharp-layout.js, area B)', probe: `(C.world?.winches?.length ?? 0) === 5` },
   'hands:world': { what: 'her hands on a prop: player.ride and worldHands (src/entities/anim/worldHands.js, hero-anim)', probe: `typeof P?.ride === 'string'` },
   'kind:sonde': { what: 'the Sonde (instruments)', probe: `!!M?.canSpawn?.('sonde')` },
@@ -134,7 +142,7 @@ export const NEEDS = Object.freeze({
  * @typedef {{ name: string, where?: Record<string, unknown> }} BeatEvent   the game's own event and the payload it must carry
  * @typedef {object} Beat
  * @property {string} id
- * @property {7|8|9|10} leg
+ * @property {7|8|9|10|11} leg
  * @property {string|null} quest     the quest whose stage it is (its report().reached must hold the id), or null
  * @property {BeatEvent[]} events    every one must fire, in this leg, with a payload that matches (rule 26)
  * @property {number} budgetS        game seconds, PROVISIONAL until BUDGETS.frozen (rule 29)
@@ -197,7 +205,7 @@ export const BEATS = Object.freeze([
     needs: ['region:flank', 'site:muster'] }),
   beat({ id: 'isk', leg: 9, quest: MUSTER_ID, events: [{ name: 'scene-done', where: { scene: 'isk' } }], budgetS: 45, place: 'muster', owner: 'F',
     needs: ['quest:the-muster', 'person:isk'], note: 'Isk speaks first' }),
-  // ---- leg 10: from leg 9's save - "The Muster", the Dredge, B9, B10, the Boilers, T5, the Wire Net, home
+  // ---- leg 10: from leg 9's save - "The Muster", the Dredge, B9 (row 0 split: the brief's leg 10 ran to walk-the-line)
   beat({ id: 'line-broken', leg: 10, quest: MUSTER_ID, events: [{ name: 'staff-lamp:dark' }, { name: 'line:broken' }], budgetS: 60, place: 'muster', owner: 'F',
     needs: ['quest:the-muster', 'site:muster', 'people:levelers', 'combat:persons', 'kind:screed'], danger: 'line-broken',
     note: 'the staff lamp darkened, the Screed off its line, the cord cut at two pegs; no Leveler ever struck' }),
@@ -211,26 +219,53 @@ export const BEATS = Object.freeze([
     needs: ['quest:the-muster', 'kind:dredge'], danger: 'reel', note: 'Pried: bronze cable' }),
   beat({ id: 'resurvey-b9', leg: 10, quest: null, events: [{ name: 'resurvey-done', where: { benchmark: 'b9' } }], budgetS: 30, place: 'b9', owner: 'F',
     needs: ['bm:b9', 'site:anchors'] }),
-  beat({ id: 'resurvey-b10', leg: 10, quest: null, events: [{ name: 'resurvey-done', where: { benchmark: 'b10' } }], budgetS: 75, place: 'b10', owner: 'F',
+  // ---- leg 11 (row 0 split of the brief's leg 10): from leg 10's save - B10, the Boilers, T5 (the Flank figure), the Wire
+  // Net, home
+  beat({ id: 'resurvey-b10', leg: 11, quest: null, events: [{ name: 'resurvey-done', where: { benchmark: 'b10' } }], budgetS: 75, place: 'b10', owner: 'F',
     needs: ['bm:b10'], note: '235 m from B9 in a straight line' }),
-  beat({ id: 'boilers-cache', leg: 10, quest: null, events: [{ name: 'cache-opened', where: { id: 'cache-8' } }], budgetS: 20, place: 'boilers', owner: 'D',
+  beat({ id: 'boilers-cache', leg: 11, quest: null, events: [{ name: 'cache-opened', where: { id: 'cache-8' } }], budgetS: 20, place: 'boilers', owner: 'D',
     needs: ['cache:boilers'] }),
-  beat({ id: 'pillar-t5', leg: 10, quest: null, events: [{ name: 'pillar-sighted', where: { pillar: 'T5' } }, { name: 'figure-closed', where: { figure: 'flank' } }], budgetS: 100, place: 't5', owner: 'F',
+  beat({ id: 'pillar-t5', leg: 11, quest: null, events: [{ name: 'pillar-sighted', where: { pillar: 'T5' } }, { name: 'figure-closed', where: { figure: 'flank' } }], budgetS: 100, place: 't5', owner: 'F',
     needs: ['pillar:t5', 'bm:b9', 'bm:b10'], note: 'the Flank figure closes; 325 m from the Boilers in a straight line' }),
-  beat({ id: 'wire-net', leg: 10, quest: null, events: [{ name: 'item-made', where: { item: 'wire-net' } }], budgetS: 40, place: 'muster', owner: 'G',
+  beat({ id: 'wire-net', leg: 11, quest: null, events: [{ name: 'item-made', where: { item: 'wire-net' } }], budgetS: 40, place: 'muster', owner: 'G',
     needs: ['item:wire-net'], note: 'made from the reel\'s bronze cable; where she makes it is row 0\'s' }),
-  beat({ id: 'walk-the-line', leg: 10, quest: null, events: [{ name: 'travel-arrived', where: { node: 'home' } }], budgetS: 30, place: 'muster', owner: 'F',
+  beat({ id: 'walk-the-line', leg: 11, quest: null, events: [{ name: 'travel-arrived', where: { node: 'home' } }], budgetS: 30, place: 'muster', owner: 'F',
     needs: ['travel:walk-the-line'], note: 'home: which node is "home" is row 0\'s' }),
 ]);
 
 export const beatsOfLeg = (leg) => BEATS.filter((b) => b.leg === leg);
 
-/** Rule 29: a leg's provisional budgets against the 420 s cap. A leg over it is split at row 0 (§3.6), not squeezed. */
-export function legCheck(leg) {
-  const beats = beatsOfLeg(leg);
-  const sumS = beats.reduce((s, b) => s + b.budgetS, 0);
+/**
+ * Rule 30: the contradictions this runner found at row 0, each with the default applied in the same turn and the brief's
+ * old text kept beside it. The orchestrator confirms or reverses them inside the wave.
+ */
+export const ROW0_DEFAULTS = Object.freeze([
+  Object.freeze({ id: 'split-leg-10', rule: 30,
+    was: '§3.6: leg 10 carries 11 beats, line-broken to walk-the-line (515 s of provisional budgets against the 420 s cap)',
+    now: 'leg 10: line-broken to resurvey-b9 (6 beats, 250 s); leg 11, from leg 10\'s save: resurvey-b10 to walk-the-line (5 beats, 265 s). The chain is five launches',
+    why: '§3.6: "if its blockout budgets pass 420 s it is split into two legs at row 0, not squeezed"' }),
+  Object.freeze({ id: 'leg-7-dawn', rule: 30,
+    was: '§3.6: leg 7 starts from the save leg 6 wrote, at Oro\'s; that save is at 23:52 (night)',
+    now: `leg 7 opens with a rest at the Ninewalls Brazier (26 m from Oro's, lit in that save) until DAWN (${REST_HOURS.dawn}:00, the game's own rest row); it is an opening step, not a beat, so hour three keeps its 34 beats`,
+    why: 'the fog bank lies only at dawn and dusk, so fog-edge cannot happen at midnight' }),
+]);
+
+/**
+ * What a leg does before its first beat (a rule-30 default, ROW0_DEFAULTS). Graded like a beat (its event, payload and
+ * budget), reported apart from the 34, and counted in the leg's budget sum.
+ * @type {Record<number, Beat>}
+ */
+export const LEG_OPEN = Object.freeze({
+  7: beat({ id: 'rest-to-dawn', leg: 7, quest: null, events: [{ name: 'brazier-rest', where: { id: 'ninewalls', choice: 'dawn' } }], budgetS: 40,
+    place: 'ninewallsBrazier', owner: 'F', needs: ['brazier:ninewalls'], note: 'walk 26 m to the Ninewalls Brazier, sit, REST UNTIL DAWN' }),
+});
+
+/** Rule 29: a leg's provisional budgets (its opening step too) against the 420 s cap. A leg over it is split at row 0. */
+export function legCheck(leg, beats = beatsOfLeg(leg)) {
+  const openS = LEG_OPEN[leg]?.budgetS ?? 0;
+  const sumS = beats.reduce((s, b) => s + b.budgetS, 0) + openS;
   const ok = sumS <= LEG_CAP_S;
-  return { leg, beats: beats.length, sumS, capS: LEG_CAP_S, ok, frozen: BUDGETS.frozen,
+  return { leg, beats: beats.length, openS, sumS, capS: LEG_CAP_S, ok, frozen: BUDGETS.frozen,
     why: ok ? null : `leg ${leg}: ${sumS} s of budgets against ${LEG_CAP_S} s: split it at row 0 (§3.6), do not squeeze it` };
 }
 
@@ -284,27 +319,102 @@ export function combineStarts(fromFixture, fromHandoff) {
 
 /**
  * Rule 26: a fixture is written by the game's save code from a played state, and loaded through CONTINUE in a Node test
- * before any page run. There is no hour-three fixture file yet (tools/gates/systems/hour-three-fixtures.mjs, area F), so
- * every fixture start is refused by name.
+ * before any page run (tools/gates/systems/hour-three-fixtures.mjs and its test). Leg 7 has one; the others are refused
+ * by name until a run plays the leg before to its end.
  */
-export const FIXTURES = Object.freeze({ module: 'tools/gates/systems/hour-three-fixtures.mjs', written: false });
+export const FIXTURES = Object.freeze({ module: 'tools/gates/systems/hour-three-fixtures.mjs', legs: FIXTURE_LEGS });
 export function fixtureStart(leg) {
-  return FIXTURES.written ? { ok: true } : { ok: false, why: `no fixture for leg ${leg} (rule 26): it must be written by the game's save code from a played state (${FIXTURES.module})` };
+  return fixture(leg);
 }
 
 /**
- * THE DRIVE CONTRACT (rules 13 and 14). DRIVE[beatId] = async (page, keys, beat, maxS) -> { driven: true, ... }. Input
- * only: keys held and released, the look turned as a mouse turns it; never a written position, stage or count. Inside
- * `maxS` (the beat's budget x 2) it never gives up on a count: it waits for the world to change or walks to a new place.
- * Wave 1 has no driver for any beat.
- * @type {Record<string, Function>}
+ * THE DRIVE CONTRACT (rules 13 and 14). DRIVE[beatId] = async (page, K, beat, maxS) -> { ... } (K: slice-hour.mjs keys).
+ * Input only: keys held and released, the look turned as a mouse turns it; never a written position, stage or count.
+ * Inside `maxS` (the beat's budget x 2) it never gives up on a count: it waits for the world to change or walks to a new
+ * place. A driver that throws is "not driven". The page helpers (slice-hour.mjs) are imported only when a driver runs, so
+ * Node reads this module without Chrome.
+ *
+ * Wave 1 fix round: the opening rest (LEG_OPEN 7) has a driver and is run on the page. The three walk beats (walk-north,
+ * mistfold, muster) have the shared walk driver, but none has run: each still lacks pieces (its region or site), so the
+ * runner stops it at "not built" before any driver is called. Every other beat has no driver (rule 14: charged to the
+ * area that builds it).
  */
-export const DRIVE = Object.freeze({});
+const sh = () => import('./slice-hour.mjs');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitUntil(test, ms, every = 250) {
+  const t0 = Date.now();
+  for (;;) { const v = await test(); if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(every); }
+}
+/** E held until what it does is seen (`done`), up to `ms`: a prompt's hold runs in game time. */
+async function holdE(K, done, ms = 6000) {
+  await K.down('KeyE');
+  try { return await waitUntil(done, ms, 80); } finally { await K.up('KeyE'); await sleep(150); }
+}
+/** In the page: a Brazier, where it stands, and the rest dialog's state. */
+function brazierNow(id) {
+  const C = window.__CTX__, B = C.braziers, r = B?.byId?.(id), p = C.player.position;
+  if (!r) return null;
+  const at = r.obj?.position ?? r.at ?? null;
+  if (!at) return null;
+  return { x: +at.x.toFixed(2), z: +at.z.toFixed(2), obj: !!r.obj, lit: !!B.lit?.has?.(id), d: +Math.hypot(at.x - p.x, at.z - p.z).toFixed(2),
+    hour: +C.environment.time.toFixed(3), resting: !!B.resting, busy: !!C.systemsGame?.present?.busy, hp: Math.round(C.player.health ?? 0),
+    rows: (() => { try { return (B.dialog?.(id)?.rows || []).map((x) => x.id); } catch { return []; } })() };
+}
+
+/**
+ * A rest at a Brazier, as a player takes it: walk to it on the nav grid, E held to kindle it if it is cold, E to sit, the
+ * dialog's row for `choice` pressed by its number, then wait for her to wake.
+ */
+const restAt = (id, choice) => async (page, K, b, maxS) => {
+  const SH = await sh();
+  const t0 = Date.now(), left = () => Math.max(3, maxS - (Date.now() - t0) / 1000);
+  const now = () => page.evaluate(brazierNow, id);
+  const A = await now();
+  if (!A) throw new Error(`no '${id}' Brazier in ctx.braziers`);
+  const out = { brazier: id, at: { x: A.x, z: A.z }, before: { d: A.d, hour: A.hour, lit: A.lit } };
+  out.walk = await SH.walkPath(page, K, A, 1.6, { maxS: left(), sprint: false });
+  out.adopted = !!(await waitUntil(async () => (await now())?.obj, 10000));
+  if (!(await now()).lit) out.kindled = !!(await holdE(K, async () => (await now()).lit, 8000));
+  out.seated = !!(await holdE(K, async () => (await now()).busy, 5000));
+  await sleep(250);
+  const s = await now();
+  const row = s.rows.indexOf(choice);
+  out.rows = s.rows;
+  if (row < 0) { out.why = `no '${choice}' row in the dialog (rows: ${s.rows.join(', ') || 'none'})`; await K.tap('Escape'); return out; }
+  out.pick = `Digit${row + 1}`;
+  await K.tap(out.pick);
+  out.woke = !!(await waitUntil(async () => { const x = await now(); return !x.resting && !x.busy; }, Math.min(15000, left() * 1000), 300));
+  const e = await now();
+  out.after = { hour: e.hour, hp: e.hp };
+  return out;
+};
+
+/** The walk beats: to the beat's place on the nav grid, then up to 5 s for the game's event. */
+const walkBeat = (radius) => async (page, K, b, maxS) => {
+  const SH = await sh();
+  const to = PLACES[b.place];
+  const walk = await SH.walkPath(page, K, to, radius, { maxS, sprint: true });
+  const names = b.events.map((e) => e.name);
+  const seen = await waitUntil(() => page.evaluate((n) => n.every((x) => window.__h3.events.some((e) => e.name === x)), names), 5000);
+  return { walk, seen: !!seen };
+};
+
+/** @type {Record<string, Function>} */
+export const DRIVE = Object.freeze({
+  'walk-north': walkBeat(12),
+  mistfold: walkBeat(8),
+  muster: walkBeat(8),
+});
+/** The opening steps' drivers (LEG_OPEN). @type {Record<string, Function>} */
+export const OPEN_DRIVE = Object.freeze({
+  'rest-to-dawn': restAt('ninewalls', 'dawn'),
+});
 
 /** The skeleton's own row 0 (rule 29): each leg's provisional sum and the straight-line walks they stand on. */
 export function plan() {
-  const legs = LEGS.map(legCheck);
-  return { beats: BEATS.length, legs, budgets: BUDGETS, fixtures: FIXTURES, drivers: Object.keys(DRIVE).length, places: PLACES };
+  const legs = LEGS.map((l) => legCheck(l));
+  return { beats: BEATS.length, legs, budgets: BUDGETS, fixtures: FIXTURES, drivers: Object.keys(DRIVE), openSteps: Object.values(LEG_OPEN).map((o) => o.id),
+    row0Defaults: ROW0_DEFAULTS.map((d) => d.id), places: PLACES };
 }
 
 /* ------------------------------------------------------------------ the page (only when run as a script) */
@@ -377,7 +487,6 @@ async function main() {
   const HANDOFF = flag('--handoff');
   const CHAIN = args.includes('--chain');
   const FIXTURE = args.includes('--fixture');
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const log = (...a) => console.log(`[hour-three ${new Date().toISOString().slice(11, 19)}]`, ...a);
   const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
   const commit = git('rev-parse', '--short', 'HEAD');
@@ -397,7 +506,8 @@ async function main() {
 
   const report = { row: 'A-hour-three', wave: 1, commit, dirty, tree: REPO, port: PORT, handoff: HANDOFF, chain: CHAIN, fixture: FIXTURE,
     startedAt: new Date().toISOString(), plan: plan(), legs: [], beats: null };
-  const eventNames = [...new Set(BEATS.flatMap((b) => b.events.map((e) => e.name)))];
+  const eventNames = [...new Set([...BEATS, ...Object.values(LEG_OPEN)].flatMap((b) => b.events.map((e) => e.name)))];
+  const SH = await sh();
 
   async function boot(page, rec) {
     await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 180000 });
@@ -454,23 +564,28 @@ async function main() {
       await boot(page, { ...startRec, savedAt: Date.now() });
       L.start = await page.evaluate(() => { const C = window.__CTX__, p = C.player.position; return { x: +p.x.toFixed(1), z: +p.z.toFixed(1), hp: Math.round(C.player.health ?? 0), hour: +C.environment.time.toFixed(3), weather: C.environment.weather, region: C.engine.regionStatus?.()?.current ?? null }; });
       log(`leg ${leg} continued at (${L.start.x}, ${L.start.z}), hour ${L.start.hour}, ${L.start.weather}, region ${L.start.region}`);
-      for (const b of beatsOfLeg(leg)) {
+      const K = SH.keys(page);
+      /** One step (the opening or a beat): its pieces probed, its driver run if it may be, then graded (rule 26). */
+      const step = async (b, drive) => {
         const needs = b.needs.map((id) => [id, NEEDS[id].probe]);
         const pr = await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, needs);
-        let driven = false, tookS = null;
-        if (!pr.missing.length && DRIVE[b.id] && (!b.danger || (nodeHp[b.id]?.lowest ?? -1) >= HP_FLOOR)) {
+        let driven = false, tookS = null, drove = null;
+        if (!pr.missing.length && drive && (!b.danger || (nodeHp[b.id]?.lowest ?? -1) >= HP_FLOOR)) {
           const s0 = await page.evaluate(() => window.__CTX__.engine?.simTime ?? null);
-          const d = await DRIVE[b.id](page, null, b, b.budgetS * 2).catch((e) => ({ error: String(e).slice(0, 200) }));
-          driven = !d?.error;
+          drove = await drive(page, K, b, b.budgetS * 2).catch((e) => ({ error: String(e).slice(0, 200) }));
+          driven = !drove?.error;
           const last = await page.evaluate((names) => { const E = window.__h3.events.filter((e) => names.includes(e.name)); return E.length ? E[E.length - 1].t : null; }, b.events.map((e) => e.name));
-          if (s0 != null && last != null) tookS = +(last - s0).toFixed(1);
+          if (s0 != null && last != null && last >= s0) tookS = +(last - s0).toFixed(1);
         }
         const events = await page.evaluate(() => window.__h3.events.slice());
         const g = gradeBeat(b, { missing: pr.missing, reached: pr.reached, events, tookS, driven, nodeHp: nodeHp[b.id] ?? null });
-        const row = { ...g, hp: pr.hp, hour: pr.hour, weather: pr.weather, at: pr.at, region: pr.region };
-        L.beats.push(row);
-        log(`leg ${leg} ${b.id}: ${row.ok ? 'PASS' : 'FAIL'} hp ${row.hp} (${row.why ?? ''}${row.missing?.length ? `; missing ${row.missing.join(', ')}` : ''})`);
-      }
+        const after = await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, []);
+        const row = { ...g, hp: after.hp, hour: after.hour, weather: after.weather, at: after.at, region: after.region, drove };
+        log(`leg ${leg} ${b.id}: ${row.ok ? 'PASS' : 'FAIL'} hp ${row.hp} hour ${row.hour} (${row.why ?? ''}${row.missing?.length ? `; missing ${row.missing.join(', ')}` : ''})`);
+        return row;
+      };
+      if (LEG_OPEN[leg]) L.open = await step(LEG_OPEN[leg], OPEN_DRIVE[LEG_OPEN[leg].id]);
+      for (const b of beatsOfLeg(leg)) L.beats.push(await step(b, DRIVE[b.id]));
       L.refusals = await page.evaluate(() => window.__h3.refusals.slice(0, 100));
       L.endRecordFull = await page.evaluate(() => { const S = window.__CTX__.progression.saves.store, n = S.continueSlot(); return n ? S.latest(n) : null; }).catch(() => null);
       L.end = await page.evaluate(() => ({ systemErrors: (window.__GAME__?.systemErrors || []).map((e) => `${e.key}: ${e.message}`).slice(0, 8), state: window.__CTX__.state }));
@@ -502,8 +617,10 @@ async function main() {
       if (FIXTURE) {
         const f = fixtureStart(leg);
         if (!f.ok) { report.legs.push({ leg, from: 'fixture', legCheck: lc, nodePlays: np.summary, error: f.why, beats: beatsOfLeg(leg).map((b) => ({ leg, beat: b.id, owner: b.owner, ok: false, why: `not run: ${f.why}` })), passed: `0/${beatsOfLeg(leg).length}` }); continue; }
+        start = f.record; name = `leg ${leg}'s fixture (${f.from.run}, leg ${f.from.leg}'s end save)`;
       }
-      if (CHAIN && carry) { start = carry; name = `the record leg ${leg - 1} left in this run`; }
+      if (start) { /* the fixture */ }
+      else if (CHAIN && carry) { start = carry; name = `the record leg ${leg - 1} left in this run`; }
       else if (HANDOFF && handoffs[leg - 1]) { start = handoffs[leg - 1]; name = `the record leg ${leg - 1} left in ${HANDOFF}`; }
       else { report.legs.push({ leg, from: 'handoff', legCheck: lc, nodePlays: np.summary, error: `no handoff save for leg ${leg} (rule 13): pass --handoff <report.json> with leg ${leg - 1}'s end record, or --chain`, beats: beatsOfLeg(leg).map((b) => ({ leg, beat: b.id, owner: b.owner, ok: false, why: 'not run: no handoff save' })), passed: `0/${beatsOfLeg(leg).length}` }); continue; }
       log(`leg ${leg} from ${name}`);
