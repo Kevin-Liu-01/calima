@@ -134,7 +134,7 @@ function sodAt(t, a, lumps = true) {
   let lump = 0;
   if (lumps) {
     const ca = Math.cos(a), sa = Math.sin(a);
-    lump = 0.2 * (fbm3(sa * 1.7 + 3.1, t * 2.2, ca * 1.7 - 1.3, 3) - 0.5) + 0.07 * (fbm3(sa * 5.3, t * 7.1 + 2, ca * 5.3, 2) - 0.5)
+    lump = 0.34 * (fbm3(sa * 1.7 + 3.1, t * 2.2, ca * 1.7 - 1.3, 3) - 0.5) + 0.09 * (fbm3(sa * 5.3, t * 7.1 + 2, ca * 5.3, 2) - 0.5)
       + 0.022 * (vnoise3(sa * 16, t * 22, ca * 16) - 0.5);
     lump *= 1 - Math.pow(t, 5);                 // the collar sits on a flat ring
   }
