@@ -125,6 +125,19 @@ const RESET_HERO = async () => {
   try { p.velocity?.set?.(0, 0, 0); } catch { /* */ }
   if (cmb) { cmb._holsterT = 0; cmb._drawing = false; }
   try { cmb?.arrows?.recycleAll?.(); } catch { /* */ }
+  /* M4 wave 1 (D3, the check's FIX LIST 4: "A16 fails late in a long page; find what the page keeps from one row to the
+   * next"): the ARROWS. She starts with 40 standard arrows and every row that draws and lets go spends them; A16 alone
+   * looses one at each of its 20 pitches. Late in a long page the quiver ran dry, so the next draw had nothing to nock:
+   * the check's A16@pan-1, run after A16 and A107 on a 10-minute page, failed only on its LAST pitch (crouchClampUp,
+   * drawS 0, launch and notOnSteady with it). Each row now starts with every kind at least at its starting count; the
+   * count found is reported in the reset (`ammoBefore`) */
+  let ammoBefore = null;
+  try {
+    if (cmb?.ammo && cmb.ammoDefs) {
+      ammoBefore = {};
+      for (const id in cmb.ammoDefs) { const n0 = cmb.ammo[id] ?? 0, st = cmb.ammoDefs[id]?.start ?? 0; ammoBefore[id] = n0; if (n0 < st) cmb.ammo[id] = st; }
+    }
+  } catch { /* */ }
   E.requestTimeScale?.('studio', null);
   const w0 = performance.now();
   const out = () => ({ bow: !!cmb?.weaponDrawn, lance: !!cmb?.melee?.lanceInHand, aiming: !!p.aiming, crouching: !!p.crouching });
@@ -138,7 +151,7 @@ const RESET_HERO = async () => {
   }
   const o = out();
   const st = cmb?.melee?.stance ?? null;
-  return { ...o, stance: st, clean: !o.bow && !o.lance && !o.aiming && !o.crouching && (st == null || st === 'holstered'), ms: Math.round(performance.now() - w0) };
+  return { ...o, stance: st, clean: !o.bow && !o.lance && !o.aiming && !o.crouching && (st == null || st === 'holstered'), ms: Math.round(performance.now() - w0), ammoBefore };
 };
 
 /* ---- 1. guard and slot */
