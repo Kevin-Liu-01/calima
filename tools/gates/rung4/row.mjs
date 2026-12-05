@@ -74,7 +74,7 @@ const P = { head: [], skirt: [], coat: [] };
 const used = new Uint8Array(pos.count); { const ix = own.geometry.index; for (let t = 0; t < ix.count; t++) used[ix.getX(t)] = 1; }
 for (let i = 0; i < pos.count; i++) {
   if (!used[i]) continue;
-  const y = bindP[i].y, wT = weightOf(i, /^thigh_/), wH = weightOf(i, /^Head$/);
+  const y = bindP[i].y, wT = weightOf(i, /^(thigh_|coat_)/), wH = weightOf(i, /^Head$/);
   if (wH > 0.2 && y > 1.45) P.head.push(i);
   else if (wT > 0.05 && y < 1.04) P.skirt.push(i);
   else P.coat.push(i);
@@ -113,7 +113,11 @@ const sbn = starter.skeleton.bones.map((x) => x.name), sSi = starter.geometry.at
 const sBindOf = (n) => new V3().setFromMatrixPosition(starter.skeleton.boneInverses[sbn.indexOf(n)].clone().invert());
 const sP0 = sBindOf('pelvis'), sQ = (1.55 - 0.932) / (sBindOf('Head').y - sP0.y), sO = new V3(0, 0.932, -0.046).addScaledVector(sP0, -sQ);
 const panelV = [], sideV = [];
+// (only what is drawn: the coat closes over the Starter's back panel and the sash's tails, which are then hidden, src/hero/coatSwing.js)
+const sDrawn = new Uint8Array(sPos.count);
+{ const ix = starter.geometry.index, dr = starter.geometry.drawRange, end = Math.min(ix.count, dr.start + (Number.isFinite(dr.count) ? dr.count : ix.count)); for (let t = dr.start; t < end; t++) sDrawn[ix.getX(t)] = 1; }
 for (let i = 0; i < sPos.count; i++) {
+  if (!sDrawn[i]) continue;
   let wP = 0, wS = 0; for (let k = 0; k < 4; k++) { const n = sbn[sSi.getComponent(i, k)] || ''; if (/^(dyn_panel|cl_panel)/.test(n)) wP += sSw.getComponent(i, k); if (/^(dyn_sashEnd|sash_swing)/.test(n)) wS += sSw.getComponent(i, k); }
   const q = new V3().fromBufferAttribute(sPos, i).multiplyScalar(sQ).add(sO);
   if ((wP > 0.5 || wS > 0.5) && q.y > 0.45 && q.y < 1.05) panelV.push(i);
@@ -234,14 +238,16 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
     if (process.env.R4DBG) {
       // where: the deepest skirt vertex in a leg, the nearest own piece to the quiver, the panel chain inside a skirt
       let dl = { d: 0, at: null }; for (const L of Object.entries(legInner)) { const [n, Lg] = L; const a = wp(Lg.a), c2 = wp(Lg.c), d = new V3().subVectors(c2, a), l2 = d.lengthSq(); P.skirt.forEach((i, k) => { const p = sk[k], t = p.clone().sub(a).dot(d) / l2; if (t <= 0.04 || t >= 0.96) return; const q = p.clone().sub(a).addScaledVector(d, -t).length(); if (Lg.r - q > dl.d) dl = { d: Lg.r - q, at: [n, +t.toFixed(2), bindP[i].toArray().map((v) => +v.toFixed(3))] }; }); }
-      if (dl.d > 0.02) console.log('LEGHIT', name, S.steps, +dl.d.toFixed(3), JSON.stringify(dl.at));
+      if (dl.d > +(process.env.R4LEG || 0.02)) console.log('LEGHIT', name, S.steps, +dl.d.toFixed(3), JSON.stringify(dl.at));
       const qv = setOf(kit, kitL.quiver, 3); let dq = { d: 1, at: null }; for (const [nm, list] of [['head', P.head], ['coat', P.coat], ['skirt', P.skirt]]) list.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); for (const q of qv) { const d = p.distanceTo(q); if (d < dq.d) dq = { d, at: [nm, bindP[i].toArray().map((v) => +v.toFixed(3))] }; } });
       if (dq.d < 0.006) { let dt = 1; const tv = []; for (let i = 0; i < sPos.count; i += 2) { const q = new V3().fromBufferAttribute(sPos, i).multiplyScalar(sQ).add(sO); if (q.x < -0.12 && q.y > 0.5 && q.y < 1.0) tv.push(i); } for (const p of setOf(starter, tv)) for (const q of qv) dt = Math.min(dt, p.distanceTo(q)); console.log('QUIVER', name, S.steps, +dq.d.toFixed(4), JSON.stringify(dq.at), 'starter right side', +dt.toFixed(4)); }
       const bw = setOf(kit, kitL.bow, 3); let db = { d: 1, at: null }; P.skirt.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); for (const q of bw) { const d = p.distanceTo(q); if (d < db.d) db = { d, at: bindP[i].toArray().map((v) => +v.toFixed(3)) }; } });
       if (db.d < 0.006) console.log('BOW', name, S.steps, +db.d.toFixed(4), JSON.stringify(db.at));
+      if (held !== 'lance') { const lw = setOf(kit, kitL.lance, 3).filter((q) => Number.isFinite(q.x)); let dl2 = { d: 1, at: null }; for (const [nm, list] of [['head', P.head], ['coat', P.coat], ['skirt', P.skirt]]) list.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); for (const q of lw) { const d = p.distanceTo(q); if (d < dl2.d) dl2 = { d, at: [nm, bindP[i].toArray().map((v) => +v.toFixed(3))] }; } }); if (dl2.d < 0.006) console.log('LANCE', name, S.steps, +dl2.d.toFixed(4), JSON.stringify(dl2.at)); }
     }
     const at = new Map(P.skirt.map((i, k) => [i, sk[k]])), sc = scale0.k;
-    for (const [i, j, L] of edges) { const r = at.get(i).distanceTo(at.get(j)) / (L * sc); if (r > S.stretch.max) S.stretch.max = r; if (r > 1.46) S.stretch.over++; }
+    for (const [i, j, L] of edges) { const r = at.get(i).distanceTo(at.get(j)) / (L * sc); if (r > S.stretch.max) { S.stretch.max = r; if (process.env.R4DBG) S.stretchAt = [name, S.steps, +r.toFixed(2), bindP[i].toArray().map((v) => +v.toFixed(3)), bindP[j].toArray().map((v) => +v.toFixed(3)), [0, 1, 2, 3].map((k) => bn[si.getComponent(i, k)] + ':' + sw.getComponent(i, k).toFixed(2)).join(' '), [0, 1, 2, 3].map((k) => bn[si.getComponent(j, k)] + ':' + sw.getComponent(j, k).toFixed(2)).join(' ')]; } if (r > 1.46) S.stretch.over++; }
+    if (process.env.R4DBG && S.stretchAt && S.stretchAt[1] === S.steps) console.log('STRETCH', JSON.stringify(S.stretchAt));
   }
   const hg = R.M.hangCheck();
   // (the draw arm while it holds the string, the rig's weight >= 0.5, is the anchor rows' to grade: A16, A107, measure.mjs)
@@ -250,7 +256,7 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
     const root = an.space?.root || model, q = new THREE.Quaternion().fromArray(info.kite.quat), cc = new V3().fromArray(info.kite.pos), ax = new V3(1, 0, 0).applyQuaternion(q).multiplyScalar(0.475);
     const a = root.localToWorld(cc.clone().sub(ax)), e = root.localToWorld(cc.clone().add(ax));
     for (const [nm, list] of [['head', P.head], ['coat', P.coat], ['skirt', P.skirt]]) list.forEach((i, k) => { if (k % 2) return; const p = wv(own, i, new V3()); const d = segD(p, a, e, _t); if (d < S.roll.min) { S.roll.min = d; S.roll.at = `step ${S.steps} ${nm} ${bindP[i].toArray().map((v) => v.toFixed(3)).join(',')}`; } });
-    for (let i = 0; i < sPos.count; i += 3) { const p = wv(starter, i, new V3()); const d = segD(p, a, e, _t); if (d < S.rollS.min) S.rollS.min = d; }
+    for (let i = 0; i < sPos.count; i += 3) { if (!sDrawn[i]) continue; const p = wv(starter, i, new V3()); const d = segD(p, a, e, _t); if (d < S.rollS.min) S.rollS.min = d; }
   }
 }
 reset(R);

@@ -658,6 +658,15 @@ export class SecondaryMotion {
       }
       const aB = c.acc;
 
+      /* (M4 wave 0, D2: under a hood, armour rung 4, her hair is tied up: the knot tail rides her head as the clip poses it
+       *  and does not swing. Swinging, its end left the hood's back by up to 13 cm in a roll, a climb, a slide and a jump.
+       *  The flag is set by src/hero/outfit.js while a set with `r5Outfit.hood` is worn; the hood hides the tail) */
+      if (c.knot && this.model.userData.hairTied) {
+        pos.set(anim); vel.set(aVel);
+        c.ax = 0; c.az = 0; c.vx = 0; c.vz = 0;
+        continue;
+      }
+
       /* ---- 4. foot-strike impulse (one frame, deeper links get more) ---- */
       if (cls.strike > 0) {     // (with no strike this adds zero: no branch that first runs at her first step)
         for (let j = 1; j < n; j++) {

@@ -10,11 +10,8 @@
  *
  *   coat     the long coat's body: the Scout's vest cut (pan-2.mjs vestInto) in the sheet's near-black leather-wool, its
  *            front edges bound in violet; under the harness, the belts and the back carry, as rung 3's jerkin is
- *   skirts   the coat's long skirts, one each side, from under the belt to just below the knee, round the OUTSIDE of each
- *            leg only: the coat stands open at the front and has a deep vent at the back, so the Starter's violet sash
- *            panels hang free through both openings (they are on the cloth solver and nothing here is). Each skirt rides
- *            the pelvis at the belt and more and more its own thigh down to the hem, so a stride or a crouch carries it.
- *            The hem is frayed: ragged tongues of uneven length, no binding
+ *   skirt    the coat's long skirt to the knee, open at the front, closed at the back (see COAT). Side panels move with
+ *            her thighs; the back panels swing on two hip joints (src/hero/coatSwing.js). The hem is frayed
  *   hood     a deep hood over the head wrap, fitted to brea.glb's own wrap, topknot and hair (every point inside it, a
  *            clearance over them, more room behind for the hair's tail as it swings). It is open round the face and
  *            open low at the sides: below the ears it covers only the back of the neck, so the draw hand at the jaw
@@ -35,7 +32,7 @@
 import path from 'node:path';
 import { panBase, panLayout, PAN_FIT } from '../outfit-pan-1.mjs';
 import { vestInto } from './pan-2.mjs';
-import { outfitDoc, writeOutfit } from './lib/output.mjs';
+import { addSocketJoint, outfitDoc, writeOutfit } from './lib/output.mjs';
 import { TAU } from './lib/garment.mjs';
 import { Field, emptyPart, mix, sstep, clamp, V, recomputeNormals } from './lib/part.mjs';
 import { romFit } from './lib/romfit.mjs';
@@ -68,23 +65,35 @@ export const VEIL = { yTop: 1.638, width: [[1.638, 0.055], [1.6, 0.052], [1.565,
 /** The goggles: lens radius, cup depth, their place on the hood (half-angle from the front, theta from the crown). */
 export const GOGGLES = { r: 0.019, depth: 0.011, psi: 23, theta: 50, rim: 0.0035 };
 /**
- * The skirts: from under the belt (`yTop`) to the hem (`yHem`, frayed `fray` further down in ragged tongues), round each
- * leg's outside from `psiBack` (behind) to `psiFront` (in front), in degrees from straight out to her side; `off` their
- * room over what is under them at the belt and at the hem (the flare); `thigh` the share of the thigh's skin at the top
- * and at the hem. `axis` each skirt's vertical axis (x out from her middle, z).
+ * The coat's skirt (M4 wave 0 fix: the first cut's two side skirts read as dark flaps at her sides). Now one long skirt in
+ * two halves, from under the belt (`yTop`) to the knee (`yHem`, with a frayed hem `fray` lower). Each half runs from its
+ * front edge (`front`, degrees from straight ahead, round her middle at `cz`), round her side, to just past the back
+ * centre (`back`). From behind it is one closed panel to the knee; the left half lies 3 mm over the right there (`lap`).
+ * Each half is two panels, split by a side vent (`vent`):
+ *   - the SIDE panel, front edge to the vent: it moves with her thigh the way her trousers do (their skin).
+ *   - the BACK panel, the vent to the back centre: it hangs from one joint at her hip (coat_l / coat_r), which
+ *     src/hero/coatSwing.js swings every frame like cloth. Her thigh pushes it out (it never goes into a leg), it lags
+ *     when she starts and stops, and it hangs toward the ground when she leans.
+ *     From the waist down to the hem its skin moves from the trousers' to that joint, through two step joints
+ *     (`COAT_STEPS`) that turn a third and two thirds as far, so the cloth bends over the seat and does not stretch.
+ * The coat closes over the Starter's back sash panel and the sash's tails (`COVERS`: hidden while the coat is worn). Its
+ * front stands open over the front sash panels.
+ * Room over the trousers: `offTop` at the belt (less on the back panels, `backTop`: the stowed bow lies across her back
+ * there), `off` at the hem, and only `off.edge` along each front edge, where a front sash panel swings over the coat.
  */
-export const SKIRT = { yTop: 1.025, yHem: 0.52, fray: 0.034, offTop: 0.012, legSkin: [1.03, 0.84], thighMax: 0.95, axis: [0.1, -0.035], rows: 22, cols: 18 };
-/** Each skirt's span and flare. Her left: its back edge stops short of the sash's two tails (they swing out from her left
- *  hip); her right: its back edge and its flare stop short of the quiver at her right hip. Both front edges stop short of
- *  the front sash panels. */
-export const SKIRT_SIDE = {
-  [1]: { psiBack: -34, psiFront: 30, offHem: 0.03, tight: 0.006, back: [-60, -50], front: [60, 50] },
-  [-1]: { psiBack: -24, psiFront: 18, offHem: 0.022, tight: 0.006, back: [-4, 22], front: [60, 50] },
-};
-// `tight`: where a skirt lies only 6 mm over the trousers (from `back[0]` to `back[1]` it eases out to its flare; likewise
-// `front`). Laid tight at both edges, the legs came through the skirts in 544 frames (87 loose): only her right side,
-// at the quiver, is tight. Her right: at a stride's back swing and in a climb the quiver comes within 4-12 mm of the Starter's
-// own trousers; that skirt lies 6 mm over them from her side back, and flares only toward the front
+export const COAT = { yTop: 1.025, yHem: 0.505, fray: 0.032, cz: -0.02, front: { [1]: 58, [-1]: 82 }, cut: [16, 0.3], back: 183, lap: 0.003, offTop: 0.009, backTop: 0.4, rows: 22,
+  // the side vent's bearing on each side (deg) and how far the back panel laps under the side panel there; both vents open below `ventTop`
+  vent: { [1]: 116, [-1]: 116 }, ventLap: 3, ventTop: 0.8,
+  // each panel's room over the trousers at the hem: along the front edge (a front sash panel lies over it there), at the
+  // side (her right side less: the quiver and the stowed bow's lower tip hang there) and at the back
+  off: { edge: 0.006, side: { [1]: 0.014, [-1]: 0.006 }, back: 0.032 }, edgeFlare: { [1]: [66, 96], [-1]: [92, 112] },
+  // the back panels' skin: the trousers' own above `blend[0]` (but only `seatThigh` of the thigh's share: over the seat the
+  // coat hangs from her hips more than it moves with her legs), the hang joints below `blend[1]`
+  blend: [0.97, 0.5], seatThigh: 0.5 };
+/** The hang joints' step joints, by name suffix. Each turns a share of the hang: 1/3, 2/3 (r5Outfit.coat.joints[].steps). */
+export const COAT_STEPS = ['_s1', '_s2'];
+/** The Starter's pieces the coat closes over (the joints that carry them): hidden while it is worn. */
+export const COVERS = ['dyn_panelB', 'dyn_sashEnd', 'sash_swing'];
 
 const sub = (r, v0, v1) => [r[0], r[1] + r[3] * v0, r[2], r[3] * (v1 - v0)];
 const tri = (s) => Math.abs((((s % 2) + 2) % 2) - 1);
@@ -344,94 +353,169 @@ function gogglesInto(cups, lenses, strap, hoodGrid, J, trim) {
   recomputeNormals(lenses);
 }
 
-/* ------------------------------------------------------------------ the skirts */
+/* ------------------------------------------------------------------ the coat's skirt */
 
-/**
- * The radius each skirt needs at (y, psi): out over everything under it (`under`: trousers, the top's skirt, knee pads,
- * straps), in under what lies over it (`over`: belts, pouches, the sash and its tails, the sash panels), by bearing round
- * the skirt's own axis. Returns { r, conflict } per cell.
- */
-function radialMinMax(parts, ax, az, side, y, psi, dy, dpsi, mode) {
+const bearingOf = (x, z) => Math.atan2(x, z - COAT.cz) * 180 / Math.PI;
+const angDiff = (a, b) => ((((a - b) % 360) + 540) % 360) - 180;
+
+/** The farthest (`max`) or nearest (`min`) radius round her middle of the points of `pts` near height y and bearing th. */
+function radial(pts, y, th, dy, dth, mode) {
   let r = mode === 'max' ? 0 : Infinity;
-  for (const p of parts) for (let i = 0; i < p.pos.length; i += 3) {
-    const x = p.pos[i], yy = p.pos[i + 1], z = p.pos[i + 2];
-    if (Math.abs(yy - y) > dy) continue;
-    const rx = (x - ax) * side, rz = z - az;
-    const a = Math.atan2(rz, rx) * 180 / Math.PI;
-    if (Math.abs(a - psi) > dpsi) continue;
-    if (side * x < 0.005) continue;
-    const rr = Math.hypot(rx, rz);
-    r = mode === 'max' ? Math.max(r, rr) : Math.min(r, rr);
+  for (const q of pts) {
+    if (Math.abs(q[1] - y) > dy || Math.abs(angDiff(q[3], th)) > dth) continue;
+    r = mode === 'max' ? Math.max(r, q[4]) : Math.min(r, q[4]);
   }
   return r;
 }
-
-function skirtsInto(skirt, under, over, J, trim) {
-  const S = SKIRT, jP = J('pelvis');
-  const black = sub(trim.rect('strapB'), 0.3, 0.7);
-  const report = { conflicts: 0, cells: 0, worst: 0 };
-  for (const side of [1, -1]) {
-    const ax = side * S.axis[0], az = S.axis[1], Sd = SKIRT_SIDE[side], jT = J(side > 0 ? 'thigh_l' : 'thigh_r');
-    const RR = [];
-    for (let r = 0; r <= S.rows; r++) {
-      const t = r / S.rows, y = mix(S.yTop, S.yHem, t), row = [];
-      for (let k = 0; k <= S.cols; k++) {
-        const psi = mix(Sd.psiBack, Sd.psiFront, k / S.cols);
-        const inner = Math.max(0.07, radialMinMax(under, ax, az, side, y, psi, 0.016, 9, 'max'));
-        const outer = radialMinMax(over, ax, az, side, y, psi, 0.016, 9, 'min');
-        // the flare: close under the belt, out over the hips, then the hem stands off
-        let rr = inner + mix(S.offTop, Sd.offHem, sstep(0, 1, t));
-        rr = inner + mix(Sd.tight, rr - inner, sstep(Sd.back[0], Sd.back[1], psi) * sstep(Sd.front[0], Sd.front[1], psi));
-        report.cells++;
-        if (Number.isFinite(outer) && rr > outer - 0.005) {
-          if (outer - 0.005 >= inner + 0.004) rr = outer - 0.005;
-          else { report.conflicts++; report.worst = Math.max(report.worst, inner + 0.004 - (outer - 0.005)); rr = inner + 0.004; (report.at ||= []).push([side, +y.toFixed(3), Math.round(psi), +inner.toFixed(3), +outer.toFixed(3)]); }
-        }
-        row.push({ y, psi, rr, inner });
-      }
-      RR.push(row);
-    }
-    // a skirt hangs: each column's radius never falls back faster than the cloth could (no tucks under the hips), then
-    // smoothed (never under what it lies on)
-    for (let pass = 0; pass < 3; pass++) {
-      for (let r = 1; r <= S.rows; r++) for (let k = 0; k <= S.cols; k++) RR[r][k].rr = Math.max(RR[r][k].rr, RR[r - 1][k].rr - 0.35 * (RR[r - 1][k].y - RR[r][k].y));
-      const o = RR.map((row) => row.map((q) => q.rr));
-      for (let r = 1; r < S.rows; r++) for (let k = 1; k < S.cols; k++) RR[r][k].rr = Math.max(RR[r][k].inner + 0.004, 0.4 * o[r][k] + 0.15 * (o[r - 1][k] + o[r + 1][k] + o[r][k - 1] + o[r][k + 1]));
-    }
-    const base = skirt.pos.length / 3;
-    for (let r = 0; r <= S.rows; r++) for (let k = 0; k <= S.cols; k++) {
-      const q = RR[r][k], t = r / S.rows, u = k / S.cols;
-      // broad hanging folds, outward only, deeper toward the hem; the frayed hem: ragged tongues of uneven length
-      const fold = 0.009 * Math.max(0, Math.sin(u * Math.PI * 4.2 + 0.7 + side)) * sstep(0.15, 0.9, t);
-      let y = q.y;
-      if (r === S.rows) y -= S.fray * (0.25 + 0.75 * hash(k * 3.1 + side * 17)) * (k % 2 ? 1 : 0.55);
-      else if (r === S.rows - 1) y -= S.fray * 0.12 * hash(k * 5.3 + side);
-      const a = q.psi * Math.PI / 180, rr = q.rr + fold;
-      const p = [ax + side * Math.cos(a) * rr, y, az + Math.sin(a) * rr];
-      skirt.pos.push(...p); skirt.nrm.push(side * Math.cos(a), 0, Math.sin(a));
-      skirt.uv.push(black[0] + black[2] * tri(u * 3.2), black[1] + black[3] * tri(t * 4.5));
-      // the skin: the pelvis under the belt, then its own thigh, quickly: by the top of the thigh it is the thigh's. (A slow
-      // blend, half and half at mid-thigh, sank 5 cm into the thigh in the kite's hang and a jump; the trousers' own skin all
-      // the way down, thigh and calf blended over the knee, stretched the hem three times over in a crouch; the trousers'
-      // skin over the hip only stretched the hip band 2.1 times in a crouch)
-      const kT = S.thighMax * sstep(S.legSkin[0], S.legSkin[1], y);
-      skirt.jnt.push(jP, jT, 0, 0); skirt.wgt.push(1 - kT, kT, 0, 0);
-    }
-    const cc = S.cols + 1;
-    for (let r = 0; r < S.rows; r++) for (let k = 0; k < S.cols; k++) {
-      const a = base + r * cc + k, b = a + 1, d = a + cc, e = d + 1;
-      skirt.idx.push(a, b, d, b, e, d);
+/** Points on the surface of `parts` (each triangle sampled on a 5-step barycentric grid: the trousers are low-poly, and
+ *  their vertices alone leave gaps of 10 deg and more round her thigh), as [x, y, z, bearing, radius] near the skirt. */
+const polar = (parts, keep = () => true) => {
+  const o = [], N = 5;
+  for (const p of parts) for (let t = 0; t < p.idx.length; t += 3) {
+    const A = p.idx[t] * 3, B = p.idx[t + 1] * 3, C = p.idx[t + 2] * 3;
+    const ys = [p.pos[A + 1], p.pos[B + 1], p.pos[C + 1]];
+    if (Math.max(...ys) < COAT.yHem - 0.08 || Math.min(...ys) > COAT.yTop + 0.05) continue;
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N - i; j++) {
+      const a = i / N, b = j / N, c = 1 - a - b;
+      const x = a * p.pos[A] + b * p.pos[B] + c * p.pos[C], y = a * p.pos[A + 1] + b * p.pos[B + 1] + c * p.pos[C + 1], z = a * p.pos[A + 2] + b * p.pos[B + 2] + c * p.pos[C + 2];
+      const th = bearingOf(x, z);
+      if (!keep(th, y, p.slot)) continue;
+      o.push([x, y, z, th, Math.hypot(x, z - COAT.cz)]);
     }
   }
+  return o;
+};
+
+/**
+ * One panel of the skirt (side +1 her left, -1 her right) from bearing `a0` to `a1` (degrees from straight ahead, always
+ * positive here), `cols` columns, with its room `offAt(a, t)` over what is under it and its skin `skinAt(q)` ->
+ * [[joint, weight], ...]. Pushes its vertices into `skirt`; returns the panel's own vertex range and its front edge.
+ */
+function coatPanelInto(skirt, side, a0, a1, cols, U, O, offAt, skinAt, report) {
+  const S = COAT, RR = [];
+  for (let r = 0; r <= S.rows; r++) {
+    const t = r / S.rows, y = mix(S.yTop, S.yHem, t), row = [];
+    for (let k = 0; k <= cols; k++) {
+      const a = mix(typeof a0 === 'function' ? a0(t) : a0, a1, k / cols), th = side * a;
+      const inner = Math.max(0.1, radial(U, y, th, 0.016, 7, 'max'));
+      const outer = radial(O, y, th, 0.016, 7, 'min');
+      let rr = inner + offAt(a, t);
+      report.cells++;
+      if (Number.isFinite(outer) && rr > outer - 0.005) {
+        if (outer - 0.005 >= inner + 0.004) rr = outer - 0.005;
+        else { report.conflicts++; report.worst = Math.max(report.worst, inner + 0.004 - (outer - 0.005)); rr = inner + 0.004; }
+      }
+      row.push({ y, th, a, rr, inner });
+    }
+    RR.push(row);
+  }
+  // a skirt hangs: a column never falls back toward her faster than cloth could (no tucks under the seat), then smoothed
+  // (never under what it lies on)
+  for (let pass = 0; pass < 3; pass++) {
+    for (let r = 1; r <= S.rows; r++) for (let k = 0; k <= cols; k++) RR[r][k].rr = Math.max(RR[r][k].rr, RR[r - 1][k].rr - 0.3 * (RR[r - 1][k].y - RR[r][k].y));
+    const o = RR.map((row) => row.map((q) => q.rr));
+    for (let r = 1; r < S.rows; r++) for (let k = 1; k < cols; k++) RR[r][k].rr = Math.max(RR[r][k].inner + 0.004, 0.4 * o[r][k] + 0.15 * (o[r - 1][k] + o[r + 1][k] + o[r][k - 1] + o[r][k + 1]));
+  }
+  const black = report.black, base = skirt.pos.length / 3;
+  for (let r = 0; r <= S.rows; r++) for (let k = 0; k <= cols; k++) {
+    const q = RR[r][k], t = r / S.rows, u = k / cols;
+    // broad hanging folds, outward only, deeper toward the hem; the frayed hem: ragged tongues of uneven length
+    const fold = 0.011 * Math.max(0, Math.sin(q.a * 0.13 + 0.7 + side)) * sstep(0.2, 0.95, t) * (side < 0 ? sstep(128, 140, q.a) : 1);
+    let y = q.y;
+    if (r === S.rows) y -= S.fray * (0.25 + 0.75 * hash(q.a * 0.37 + side * 17)) * (k % 2 ? 1 : 0.55);
+    else if (r === S.rows - 1) y -= S.fray * 0.12 * hash(q.a * 0.61 + side);
+    const ang = q.th * Math.PI / 180, rr = q.rr + fold;
+    skirt.pos.push(Math.sin(ang) * rr, y, S.cz + Math.cos(ang) * rr);
+    skirt.nrm.push(Math.sin(ang), 0, Math.cos(ang));
+    skirt.uv.push(black[0] + black[2] * tri(q.a / 23), black[1] + black[3] * tri(t * 4.5));
+    const w = skinAt(q), tw = w.reduce((m, e) => m + e[1], 0) || 1;
+    for (let c = 0; c < 4; c++) { skirt.jnt.push(w[c] ? w[c][0] : 0); skirt.wgt.push(w[c] ? w[c][1] / tw : 0); }
+  }
+  const cc = cols + 1;
+  for (let r = 0; r < S.rows; r++) for (let k = 0; k < cols; k++) {
+    const a = base + r * cc + k, b = a + 1, d = a + cc, e = d + 1;
+    skirt.idx.push(a, b, d, b, e, d);
+  }
+  const edge = [];
+  for (let r = 0; r < S.rows; r++) edge.push(skirt.pos.slice((base + r * cc) * 3, (base + r * cc) * 3 + 3));
+  return { n0: base, n1: skirt.pos.length / 3, edge };
+}
+
+/**
+ * The coat's skirt: each half in two panels, the SIDE panel (front edge to the side vent) and the BACK panel (the side vent
+ * to just past the back centre), which part below `ventTop`. The side panel moves with her thigh as her trousers do (their
+ * own skin, copied from the nearest trouser vertex; the calf's share given to the thigh: the coat ends at the knee); the
+ * back panel hangs on the hang joints below the seat (src/hero/coatSwing.js swings them). `joints[side]`: the back panel's
+ * joint index on that side. Returns a report: cells where what lies over it left no room, and each half's front edge.
+ */
+function coatSkirtInto(skirt, under, over, J, trim, joints) {
+  const S = COAT;
+  const U = polar(under), O = polar(over, (th, y, slot) => !(/^(panel|backs|hems|sash)$/.test(slot) && Math.abs(th) > 120));
+  const TR = new Field(under.filter((p) => p.slot === 'trousers'), 0.03);
+  const report = { conflicts: 0, cells: 0, worst: 0, black: sub(trim.rect('strapB'), 0.3, 0.7), edges: {}, halves: {} };
+  const names = new Map(); for (const n of ['calf_l', 'calf_r', 'thigh_l', 'thigh_r', 'foot_l', 'foot_r']) names.set(J(n), n);
+  // the trousers' skin at a cell, for the half on `side`: below the knee given to the thigh, the other leg's share given to
+  // the pelvis (each half rides its own leg only: near the back centre the nearest trouser points are both legs', and a
+  // run pulled the two apart across the seam), and `thighK` of its own thigh's share kept (the rest to the pelvis)
+  const jP = J('pelvis');
+  const trousersAt = (q, side, thighK = 1) => {
+    // (a blend of the nearest few: the trousers are low-poly and two of their vertices a few cm apart can differ by half
+    //  their weight, which stretched the coat three times over at the seat in a crouch)
+    const ang = q.th * Math.PI / 180, near = TR.skin(Math.sin(ang) * q.inner, q.y, S.cz + Math.cos(ang) * q.inner, 6);
+    const w = new Map();
+    for (let c = 0; c < 4; c++) {
+      let j = near.j[c]; const v = near.w[c];
+      if (!(v > 0)) continue;
+      const nm = names.get(j), own = side > 0 ? 'l' : 'r';
+      let k = 1;
+      if (nm && nm.slice(-1) !== own) { j = jP; }
+      else if (nm) { j = J(`thigh_${own}`); k = thighK; if (k < 1) w.set(jP, (w.get(jP) || 0) + v * (1 - k)); }
+      w.set(j, (w.get(j) || 0) + v * k);
+    }
+    return w;
+  };
+  const top4 = (w) => [...w].sort((x, z) => z[1] - x[1]).slice(0, 4);
+  for (const side of [1, -1]) {
+    const js = joints[side], v = S.vent[side];
+    const hem = (t) => sstep(0, 1, t);
+    // the side panel: front edge to the vent (and a few degrees past it, over the back panel's lap)
+    const sideOff = (a, t) => mix(S.offTop, mix(S.off.edge, S.off.side[side], sstep(S.edgeFlare[side][0], S.edgeFlare[side][1], a)), hem(t));
+    // (the front edge cut away over the hip crease: square to the belt, a crouch put her thigh 3 cm through its top corner)
+    const f0 = S.front[side], front = (t) => f0 + S.cut[0] * (1 - sstep(0, S.cut[1], t));
+    const P1 = coatPanelInto(skirt, side, front, v, Math.round((v - f0) / 4), U, O, sideOff, (q) => top4(trousersAt(q, side)), report);
+    // the back panel: from under the side panel's back edge to just past the back centre (the left half's 3 mm proud: it
+    // laps over the right at the back vent)
+    const backOff = (a, t) => mix(S.offTop * mix(1, S.backTop, sstep(v + 10, v + 30, a)), mix(S.off.side[side], S.off.back, sstep(v, v + 30, a)), sstep(0.12, 1, t)) - 0.003 * (1 - sstep(v - S.ventLap, v + 4, a)) + (side > 0 && a > 177 ? S.lap : 0);
+    // the back panel's skin: at the waist her trousers' (its own thigh's share cut to seatThigh, and to nothing at the back
+    // centre: the trousers' thigh share there changes by half within a centimetre), at the hem the hang joint; between,
+    // through the step joints, by height
+    const levels = [...js.steps, js.full], NL = levels.length;
+    const backSkin = (q) => {
+      // (by height, from the waist to the hem: quickly near the hip, where a row is close to the pivot and the arc between
+      //  two rows is short, and slowly near the hem, where it is long; a quick band from the pelvis straight to the full
+      //  turn stretched the seat 2.6 times in a slide, an even one from the waist to the hem 1.5 times at its foot)
+      const u = (1 - (1 - clamp((S.blend[0] - q.y) / (S.blend[0] - S.blend[1]))) ** 1.5) * NL, i = Math.min(NL - 1, Math.floor(u)), f = u - i;
+      const w = new Map(), add = (j, x) => { if (x > 0) w.set(j, (w.get(j) || 0) + x); };
+      const lo = i === 0 ? null : levels[i - 1];
+      if (lo === null) for (const [j, x] of trousersAt(q, side, S.seatThigh * sstep(181, 158, q.a))) add(j, x * (1 - f));
+      else add(lo, 1 - f);
+      add(levels[i], f);
+      return top4(w);
+    };
+    const P2 = coatPanelInto(skirt, side, v - S.ventLap, S.back, Math.round((S.back - v + S.ventLap) / 4), U, O, backOff, backSkin, report);
+    report.edges[side] = P1.edge;
+    const half = (P) => ({ pos: skirt.pos.slice(P.n0 * 3, P.n1 * 3), nrm: skirt.nrm.slice(P.n0 * 3, P.n1 * 3), jnt: skirt.jnt.slice(P.n0 * 4, P.n1 * 4), wgt: skirt.wgt.slice(P.n0 * 4, P.n1 * 4) });
+    report.halves[side] = half(P1);
+  }
   recomputeNormals(skirt);
-  // wound outward, away from each skirt's own axis
+  // wound outward, away from her middle
   for (let t = 0; t < skirt.idx.length; t += 3) {
     const P = [0, 1, 2].map((q) => { const k = skirt.idx[t + q] * 3; return [skirt.pos[k], skirt.pos[k + 1], skirt.pos[k + 2]]; });
     const n = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])), g = V.mul(V.add(V.add(P[0], P[1]), P[2]), 1 / 3);
-    const ax = Math.sign(g[0]) * S.axis[0];
-    if (n[0] * (g[0] - ax) + n[2] * (g[2] - S.axis[1]) < 0) { const q = skirt.idx[t + 1]; skirt.idx[t + 1] = skirt.idx[t + 2]; skirt.idx[t + 2] = q; }
+    if (n[0] * g[0] + n[2] * (g[2] - S.cz) < 0) { const q = skirt.idx[t + 1]; skirt.idx[t + 1] = skirt.idx[t + 2]; skirt.idx[t + 2] = q; }
   }
   recomputeNormals(skirt);
+  delete report.black;
   return report;
 }
 
@@ -450,14 +534,33 @@ export async function veilParts() {
   { const r = trim.rect('strapB'); for (let i = 1; i < coat.uv.length; i += 2) coat.uv[i] = r[1] + r[3] * (0.3 + 0.4 * clamp((coat.uv[i] - r[1]) / r[3])); }
   const coatRim = mk('coatrim');
   rimTubes(coatRim, coat, { r: 0.0019, sides: 3, rect: trim.rect('bind'), tile: 0.1 });
-  // the skirts
+  // the coat's skirt, on its hang joints (each at the hip joint on its side: turned there, it swings about the hip)
+  const hip = (n) => base.doc.getRoot().listSkins()[0].listJoints().find((j) => j.getName() === n).getWorldTranslation();
+  const joints = {};
+  // (each with its STEP joints at the same pivot, turned 1/3 and 2/3 as far: the seat band blends through them, so no two
+  //  rows of the band are ever more than a third of the swing apart; one blend from the pelvis to the full turn stretched
+  //  the seat 2.6 times in a slide)
+  for (const side of [1, -1]) {
+    const n = `coat_${side > 0 ? 'l' : 'r'}`, at = hip(side > 0 ? 'thigh_l' : 'thigh_r');
+    const full = addSocketJoint(base.doc, n, 'pelvis', at);
+    joints[side] = { full, steps: COAT_STEPS.map((k) => addSocketJoint(base.doc, `${n}${k}`, 'pelvis', at)) };
+  }
   const skirt = mk('skirt');
-  const skirtReport = skirtsInto(skirt, [...slot('trousers'), ...slot('knee'), ...slot('patches'), ...slot('straps')],
-    [...slot('peplum'), ...slot('pouch'), ...slot('pouch2'), ...slot('belt2'), ...slot('sash'), ...slot('panel'), ...slot('hems'), ...slot('backs'), ...slot('girdle'), ...slot('sashband'), ...slot('tongue')], J, trim);
+  const skirtReport = coatSkirtInto(skirt, [...slot('trousers'), ...slot('knee'), ...slot('patches'), ...slot('straps')],
+    [...slot('peplum'), ...slot('pouch'), ...slot('pouch2'), ...slot('belt2'), ...slot('sash'), ...slot('panel'), ...slot('hems'), ...slot('backs'), ...slot('girdle'), ...slot('sashband'), ...slot('tongue')], J, trim, joints);
   const skirtBack = mk('skirtback');
   backFaces(skirtBack, skirt, { inset: 0.0025 });
   const skirtRim = mk('skirtrim');
-  rimTubes(skirtRim, skirt, { r: 0.0024, sides: 4, rect: trim.rect('bind'), tile: 0.1, skip: (p) => p[1] < SKIRT.yHem + 0.03 || p[1] > SKIRT.yTop - 0.01 });
+  // (its front edges bound in violet from the belt to the hem, as the coat's body is: the long front lines read at a glance;
+  //  each edge skinned from its own half only)
+  for (const side of [1, -1]) {
+    const e = skirtReport.edges[side], h = skirtReport.halves[side];
+    // (the binding lies on the edge, just outside it)
+    const pts = e.map((p) => { const th = Math.atan2(p[0], p[2] - COAT.cz); return [p[0] + Math.sin(th) * 0.0015, p[1], p[2] + Math.cos(th) * 0.0015]; });
+    tubeInto(skirtRim, pts, 0.0026, { sides: 4, rect: trim.rect('bind'), skin: new Field([h], 0.03), tile: 0.1 });
+  }
+  recomputeNormals(skirtRim);
+  delete skirtReport.edges; delete skirtReport.halves;
   // the hood, over the wrap, the hair and her head (not the wrap's tail: it leaves by the slit)
   const wrap = await headWrapPoints();
   const tailRoot = wrap.filter((w) => /^dyn_wrapSash_0[1-3]$/.test(w.joint)).map((w) => w.p);
@@ -481,11 +584,11 @@ export async function veilParts() {
   const cups = mk('goggles'), lenses = mk('lenses'), gstrap = mk('gogglestrap');
   gogglesInto(cups, lenses, gstrap, hoodGrid, J, trim);
   const added = [coat, coatRim, skirt, skirtBack, skirtRim, hood, hoodBack, hoodRim, veil, veilBack, ties, cups, lenses, gstrap];
-  return { base, under, added, layout, skirtReport };
+  return { base, under, added, layout, skirtReport, joints };
 }
 
 export async function build({ out = ROOT } = {}) {
-  const { base, under, added, layout, skirtReport } = await veilParts();
+  const { base, under, added, layout, skirtReport, joints } = await veilParts();
   const nAdded = added.reduce((n, p) => n + p.pos.length / 3, 0);
   const ao = bakeVertexAO([...added, ...under], { body: base.bodyPart }).slice(0, nAdded);
   // (pieces: the same material program as rungs 2 and 3, so wearing it compiles nothing new; no piece of it is ever hidden)
@@ -497,7 +600,8 @@ export async function build({ out = ROOT } = {}) {
       set: 'pan', variant: 'pan-4', name: 'Pan Whites IV — Pit Wraps', rung: 4, tier: 'veil',
       over: 'heroOutfitPan1', sharedAtlas: 'heroOutfitPan1',
       density: +layout.D.toFixed(1), detailRep: +((base.W / layout.D) / 0.026).toFixed(1),
-      pieces: ['coat', 'skirts', 'hood', 'veil', 'goggles'], hasPieces: true, hasSalt: false, hasAo: true, cut: 'starter',
+      pieces: ['coat', 'skirts', 'hood', 'veil', 'goggles'], hood: true, covers: COVERS,
+      coat: { quiverOut: 0.012, joints: [1, -1].map((side) => ({ name: `coat_${side > 0 ? 'l' : 'r'}`, steps: COAT_STEPS.map((x, i) => ({ name: `coat_${side > 0 ? 'l' : 'r'}${x}`, k: (i + 1) / (COAT_STEPS.length + 1) })), side, thigh: side > 0 ? 'thigh_l' : 'thigh_r', calf: side > 0 ? 'calf_l' : 'calf_r', foot: side > 0 ? 'foot_l' : 'foot_r' })) }, hasPieces: true, hasSalt: false, hasAo: true, cut: 'starter',
     },
   });
   const per = {};

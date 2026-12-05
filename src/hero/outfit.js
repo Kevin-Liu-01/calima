@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { bindPart, releasePart, HideMask, boneIndex } from './parts.js';
 import { installCloth } from './clothShader.js';
+import { CoatSwing, coverUnder } from './coatSwing.js';
 
 /*
  * THE SASH TAILS' HANG (armory W1 fix round 1; judges: "the tails get no secondary motion"). The knot is tied behind
@@ -173,10 +174,17 @@ export class HeroOutfit {
     this.underRow = under ? meta.over : null;
     this._bindCaster();
     this._initSwing(under || entry, uMeta || meta);
+    // (M4 wave 0, D2) a long coat: its skirt's hang joints, and the pieces of the set under it that it closes over (coatSwing.js)
+    this.coat = meta.coat ? new CoatSwing(this.player, entry, meta.coat) : null;
+    this._cover = under && meta.covers ? coverUnder(below, meta.covers) : null;
     this.set = meta.set || row;
     this.variant = meta.variant || row;
     this.row = row;
     this.hasPieces = !!meta.hasPieces;
+    // (M4 wave 0, D2) a set with a hood ties her hair up under it (secondaryMotion.js: the knot tail does not swing)
+    this.player.model.userData.hairTied = !!meta.hood;
+    // and a long coat moves the quiver out on its belt, clear of the coat's side (stowkit.js _solveQuiver)
+    this.player.model.userData.quiverOut = meta.coat ? (meta.coat.quiverOut ?? 0) : 0;
     // the set's own cover of Brea's body when it carries one for this body (C-06: the Starter bares her arms), else its bit
     const cover = under && !meta.hide ? { meta: uMeta, root: under.root } : { meta, root: entry.root };
     if (this.body && cover.meta.hide) {
@@ -229,6 +237,7 @@ export class HeroOutfit {
 
   /** Per frame (HeroRig.update): the tails' hang (warmed once on its first frame, as carry.js `warm`). */
   update(dt) {
+    this.coat?.update(dt);
     const S = this.swing;
     if (!S) return;
     if (!S.warmed) { S.warmed = true; for (let i = 0; i < 1600; i++) S.update(1 / 60); S.th = 0; S.thV = 0; S.ph = 0; S.phV = 0; S.fT = 0; S.fP = 0; S.primed = false; }
@@ -275,6 +284,9 @@ export class HeroOutfit {
 
   unequip() {
     this.swing = null;
+    this.coat = null;
+    this._cover?.restore();
+    this._cover = null;
     if (!this.row) return { skeletons: 0 };
     if (this._caster) {
       // (the shared skeleton is the set mesh's: released once, with it)
@@ -286,6 +298,7 @@ export class HeroOutfit {
     const r = releasePart(this.meshes, this.player);
     this.meshes = [];
     this.body?.apply(0);
+    this.player.model.userData.hairTied = false; this.player.model.userData.quiverOut = 0;
     this.row = null;
     this.underRow = null;
     this.set = null;

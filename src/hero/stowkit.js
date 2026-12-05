@@ -240,6 +240,14 @@ export class HeroStowKit {
     _vA.copy(h).applyQuaternion(sock.quaternion);
     sock.position.copy(h).sub(_vA);
     if (this._qOff) sock.position.add(this._qOff);
+    // (M4 wave 0, D2) over a long coat the quiver hangs this much further out to her right on its belt (metres; the
+    // outfit sets model.userData.quiverOut: the coat's side lies where the Starter's legs-only hang left room)
+    const out = this.player.model.userData.quiverOut;
+    if (out > 0) {
+      const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
+      _vA.set(-1, 0, 0).applyQuaternion(_qD.copy(bind).invert()).multiplyScalar(out / sc);
+      sock.position.add(_vA);
+    }
     sock.updateWorldMatrix(false, false);
   }
 
