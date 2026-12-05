@@ -2,6 +2,153 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 0 final check, after the fix round (Dec 5 2026)
+
+Measured at **155f726d**, the head of `r5/m4`, in one clean detached worktree on port 5300. The worktree had 0 changed
+files at the start and at the end, and it was removed afterwards. I edited no code, committed nothing and pushed
+nothing. Node checks ran first, with no Chrome open. Chrome ran one session at a time through the slot queue, from
+11:30 to 13:06 UTC: about 83 minutes over 10 launches:
+
+| session | seconds |
+|---|---|
+| Tier 0 boot | 22 |
+| frames | 88 |
+| rung 4 rows | 515 |
+| Starter rows | 531 |
+| first hour, run 1 | 811 |
+| hour two | 1,122 (3 launches) |
+| first hour, run 2 | 764 |
+| elbow rows and clips | 344 |
+| kept-stack runner | 224 |
+| fresh-page retry | 243 |
+
+My raw frames are deleted. The run reports are kept.
+
+**Verdict: wave 0 does not exit.** Two of the four exit lines pass and two fail:
+
+| exit line | result | numbers at 155f726d |
+|---|---|---|
+| First hour 28/28, 2 of 2 chained runs | **PASS** | 28/28 and 28/28 |
+| Hour two 27/27 with 0 late shaders | **PASS** | 27/27; `A-late-programs` PASS in all 3 legs |
+| Rung 4 rows pass | **FAIL** | 9 of 11 Node rows: stow 0.4 mm (bar 4 mm), kite 2.0 mm (bar 45 mm). On the page, A104@pan-4 and A-stow-clearance@pan-4 each pass 1 of 2. |
+| D3 rows pass | **FAIL** | handling bench: 70 clauses in 21 of 26 cases; gaff loop: 8 clauses in 4 of 6; `A-draw-elbow-level` FAIL |
+
+No lane's numbers were refuted. One failure that a lane's own run showed was left out of its result: see
+`A-draw-elbow-level` below.
+
+### Gates
+
+| row | result | numbers at 155f726d |
+|---|---|---|
+| Tier 0 | PASS, 10 of 10 | Build: 4.75 MB of code. Name lint: 0 hits. Licences: 437 files against 37 rows. Asset budgets: 0 over a cap. Texture ledger: 140 MB of 175. First load: 55.49 MB of 60. Imports: 0 broken. Tests: 637 pass. Boot: 3.4 s, 0 errors. |
+| `A-first-hour`, chained, run 1 | **PASS** | 28/28. HR8 lowest hp 54, at `topple` in leg 1 (the beat record agrees). C5: 83,657 frames in 11.83 min; 1 over 33 ms (34.6 ms at `cross`); 0 over 50 ms. `A-late-programs`: PASS in the leg 1 launch and in the legs 2-3 launch. 811 s of Chrome. |
+| `A-first-hour`, chained, run 2 | **PASS** | 28/28. HR8 lowest hp 70, at `cross` (the beat record agrees). C5: 78,280 frames in 11.06 min; 0 over 33 ms; max 31.4 ms. `A-late-programs`: PASS in both launches. 764 s of Chrome. |
+| `A-hour-two`, chained, once | **PASS** | 27/27 (leg 4 10/10, leg 5 6/6, leg 6 11/11). Worst frame per leg: 18.5 / 25.3 / 24.8 ms; 0 over 33 ms. Lowest beat hp: 103, in leg 6. Seconds per launch: 304 / 212 / 606, each under 900. `A-late-programs` PASS: 0 linked in play, 0 first uses over 5 ms. |
+| Kept-stack rows the wave touches (`tools/gates.mjs --kept-stack`) | PASS, 5 of 5 | A1-boot-clean, A20b-no-system-errors, A16-draw-anchor, A17-draw-beats (looseRear 0.090 m), A65-save-restore. |
+| Weapon rows, Starter outfit (`session.mjs`, one page) | PASS, 12 of 12 | A100, A101, A102, A103, A104, A105, A106, A107, A32, A16, A17 (looseRear 0.069 m), A-stow-clearance. **A103:** on the 29.1 deg slope uphill, the lowest guard reading is 0.042 m and the lowest over all frames is 0.056 m (it was 0.011 m into the ground at 39298a3c). On a fresh page, a second A-stow-clearance timed out at 151 s before it measured anything; that is not counted. |
+| Weapon rows, rung 4 (`@pan-4`) | 8 of 10 on one long page; the 2 failures pass on fresh pages | PASS: A107, A16, A100, A101, A102, A103, A105, A106. **A104@pan-4 FAIL** on the long page: in the holster, the haft came within 0.019 m of her hair. It passed on a fresh page. **A-stow-clearance@pan-4 FAIL** on the long page, run last after A106: the stowed gear covered 100 % of the head box at every standing yaw. Run first on the retry page, it passed (standing worst 13.1 %, running 0 %). So each is 1 of 2. |
+| `A16@pan-1`, `A107@pan-1` | PASS | A16@pan-1 ran after `A-draw-elbow-level`'s 177 s and passed. At d4d43fc2 it failed late in a page; the full-quiver reset (bf99c534) holds. |
+| `A-draw-elbow-level` (not a kept row) | **FAIL** | Failing clauses: arm step at the pitch -1.15 raise (0.168 m; 0.079 m at 39298a3c), and `looseElbowSwingsBack` when she side-steps with KeyD and with KeyA. The hero-anim lane's own page run at bf99c534 has the same failure (0.183 m), but its result did not list it. |
+
+### Hours lane (systems): fix round checked
+
+- **Late shaders: holds.** `A-late-programs` passes in all 9 legs I ran (2 first-hour runs and 1 hour-two run). Leg 3
+  of the first hour and leg 5 of hour two, which failed at d4d43fc2, are clean.
+- **HR8 sampler: holds.** In both runs, leg 1's sampler sees 27,480 and 26,553 frames. Its minimum equals the lowest
+  beat record (54 and 70).
+- **Hour two:** the lane's own chained run at cf41e927 was 26/27. My chained run at the head is 27/27. Only 1 chained
+  run at the head exists, against the 3 the original exit asks for.
+
+### Rung 4 lane (armory): fix round checked
+
+- **Node rows:** re-derived at 155f726d and equal to the lane's at 228f462a:
+
+  | row | result | numbers |
+  |---|---|---|
+  | head | PASS | 3.36 cm, against 3.45 cm into her own face skin |
+  | draw | PASS | 2.9 mm clear; face skin 4.3 mm inside the arm's reach |
+  | C1 | PASS | 0 frames |
+  | C1panels | PASS | 0 frames |
+  | C2 | PASS | 0.039 m/s |
+  | C3 | PASS | 1.45 |
+  | hair | PASS | 0 steps |
+  | skirtHands | PASS | 205 steps (Starter: 219) |
+  | bars | PASS | 0 steps |
+  | stow | **FAIL** | 0.4 mm |
+  | kite | **FAIL** | 2.0 mm (Starter: 2.3 mm) |
+
+- **Outline vs rung 3: PASS.** Front 0.160, three-quarter 0.199, side 0.170 (bar 0.045). These are higher than the
+  0.121 / 0.121 / 0.137 measured at d4d43fc2, because the coat now closes at the back.
+- **Frames F48 (front, side, back, three-quarter, run, draw):** filmed, and all pass their subject checks.
+  - The coat reads as a long coat, closed at the back to the knee.
+  - The hood, goggles and veil read at a glance, and the hair stays under the hood.
+  - In the run, the arms swing fore and aft beside her body.
+  - In the draw, the hand is at her cheek, outside the veil. The elbow is about level and the bow arm is clear of her
+    chest.
+
+### Hero-anim lane (D3): fix round checked
+
+- **Handling bench: re-derived exactly.** 70 clauses in 21 of 26 cases; the gaff loop has 8 clauses in 4 of 6.
+- **W3 wrist steps:**
+  - PASS: lanceDrawWalk and lanceDrawJog.
+  - FAIL (bar 0.08 m): click 0.141, clickJog 0.199, clickSprint 0.172, lanceDrawCrouch 0.217, swap12Jog 0.090,
+    swap21Jog 0.084, heldBowSprint 0.082.
+- **Other Node benches:**
+  - gaff bench: 19/19
+  - net bench: 8/8
+  - lance rows: 0 failing in 6 runs
+  - A103 slope bench: 0 of 18 failing at 25 deg
+  - aim-rig bench: 150/150
+  - A107 bench: 18 cycles, 0 failing
+- **bowUnstowJog still fails 5 clauses:**
+  - 0.6 s, against a band of 0.3-0.5 s
+  - the bow jumps 0.020 m at the grip
+  - its first 0.10 m is 42.4 deg off the keeper axis (bar 5 deg)
+  - spine yaw 11.4 deg (band 5-10)
+  - elbow pole 26.0 deg in a step (bar 25)
+- **The clip `hJogDraws`** (Starter outfit): the bow comes off her back and is carried level at her hip. Her arms
+  keep swinging beside her body, and no hand goes behind her head.
+
+### Seams lane (hour three): fix round checked
+
+- **Budgets: hold.** Hour three's Node play gives budgets of 390 / 360 / 385 / 250 / 265 s for legs 7 to 11, all
+  under 420.
+- **Beats:** all 34 fail by name, 0/34, as designed.
+- **Not re-run:** the `A-region-hitch` page row. Its last pass was at 53ec768e, before cf41e927 changed when a live
+  kind's materials get the world's settings. The engine lane has not yet confirmed the seams lane's one-line change to
+  `tools/perf/region-hitch.test.mjs`.
+
+### Accepted frames
+
+| frame | changed share vs its anchor today | at the wave 0 check | by eye |
+|---|---|---|---|
+| F02 | 23.9 % | 24.2 % | same |
+| F03 | 39.3 % | 40.2 % | same |
+| F05 | 12.4 % | 9.9 % | same |
+
+**Repeat floor:** today's films differ from films of def294d2 by 11.6 / 12.4 / 4.6 %. Films of 5cdfc45 and def294d2
+differ from each other by 14.1 / 16.1 / 9.7 %. Nothing has changed (rule 32).
+
+All three frames match their anchors, which were judged closer than the 2026-11-14 refilm. So all three are still
+closer than that refilm. The references were not reopened for this check. F48 has no accepted anchor yet.
+
+### Open
+
+1. **Rung 4:** stow (0.4 mm) and kite (2.0 mm) fail in Node, and they fail in the Starter outfit too. The cause is
+   where the kit sits on her back (`src/hero/stowkit.js`) and the kite's open, not the coat.
+2. **Rung 4 on the page:** A104@pan-4 and A-stow-clearance@pan-4 each failed once, late in a long page, and passed on
+   fresh pages. Run each 5 times on fresh pages to tell a real failure from leftover page state.
+3. **D3:**
+   - handling bench 70 + 8 clauses
+   - the clicks' wrist steps cannot reach 0.08 m inside A101's 0.35 s (the lane's own arithmetic)
+   - `A-draw-elbow-level` arm step at the steep-down raise: 0.079 m at 39298a3c, 0.183 m at bf99c534, 0.168 m at
+     155f726d
+4. **`session.mjs` outlives its slot:** after it released the slot, it stayed alive for 6 min 20 s and 6 min 5 s
+   (its watchdog ended both) and for 4 min 28 s (it exited without a watchdog line). That breaks rule 25. The slot
+   was free, so no other lane waited.
+5. **Hour two:** one chained run at the head. The original exit asks for three.
+6. **`A-region-hitch`:** not re-run since 53ec768e.
+
 ## Milestone 4 wave 0 check: late shaders, weapon handling, rung 4 (Dec 5 2026)
 
 Measured at **39298a3c**, the head of `r5/m4`, from one clean detached worktree on port 5300. It had 0 changed files at
