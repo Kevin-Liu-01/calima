@@ -2,14 +2,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DREDGE_ROSTER, TRAIN, DREDGE_PARTS, partExtent, SEG_BELOW } from './form.js';
-import { DREDGE_RULES, DREDGE_PLACE, DredgeBrain, makePath, stadium, trainPose, clearanceOf, legLifts } from './rules.js';
+import { DREDGE_RULES, DREDGE_PLACE, DredgeBrain, makePath, stadium, trainPose, clearanceOf, legLifts, workRound } from './rules.js';
+import { ANCHORS } from '../../../world/sites/pinned-layout.js';
+import { LINES } from '../../../world/sites/muster-layout.js';
 import { LOOPS, HAUL_LIFT_S, clearLoops, loopAt, loopShape, payOut, taut, LOOP_MIN_GROUND_M } from './cable.js';
 import { heightAt } from '../../../world/island/recipe.js';
 
 const D2R = Math.PI / 180;
 const report = (name, o) => console.log(`# ${name}: ${JSON.stringify(o)}`);
 const flat = () => 0;
-const workPath = () => makePath(stadium(DREDGE_PLACE.centre, DREDGE_PLACE.half, DREDGE_PLACE.r));
+/** The Dredge's real work round (the twelve anchors in order, area D's blockout) and a brain on it. */
+const ROUND = workRound();
+const brainOn = (o = {}) => new DredgeBrain({ path: ROUND.path, stops: ROUND.stops, groundAt: heightAt, ...o });
 /** A seeded random (mulberry32). */
 const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -94,7 +98,7 @@ test('DR3 legs step by rule: each pair keeps its fixed phase i/2; feet never und
 
 test('DR2 above the ground: 10 minutes at its place on the Flank, lowest hull point >= 0 m, every drum centre >= 0.5 m, always drawn', () => {
   clearLoops();
-  const B = new DredgeBrain({ path: workPath(), groundAt: heightAt });
+  const B = brainOn();
   let lowest = Infinity, lowestCentre = Infinity, hidden = 0, frames = 0, lowestGround = Infinity;
   const dt = 1 / 30;
   for (let k = 0; k < 600 * 30; k++) {
@@ -115,35 +119,47 @@ test('DR2 above the ground: 10 minutes at its place on the Flank, lowest hull po
   assert.ok(lowestGround > 0, 'a drum stood in the sea');
 });
 
-test('DR8 its work: calm 10 minutes with her away, stops in order >= 20 s, loops only on sand >= 1.1 m and >= 60 m from the Muster', () => {
+test('DR8 its work: calm 10 minutes with her away, the twelve anchors in order, >= 20 s at each, no joint over 30 deg, loops only on sand >= 1.1 m and off the Muster\'s lines', () => {
   clearLoops();
   const cues = [], dmg = [];
-  const B = new DredgeBrain({ path: workPath(), groundAt: heightAt, emit: (t, p) => (t === 'cue' ? cues.push(p) : dmg.push(p)) });
+  const B = brainOn({ emit: (t, p) => (t === 'cue' ? cues.push(p) : dmg.push(p)) });
   const stops = [];
-  let was = B.state, since = 0, loopsSeen = new Map();
+  let was = B.state, since = 0, loopsSeen = new Map(), nearestPegToTrain = Infinity, worstJoint = 0;
+  const pegs = LINES.flatMap((l) => l.pegs);
   for (let k = 0; k < 600 * 30; k++) {
     B.step(1 / 30, { x: -300, z: -40 });      // she is 90+ m away on the bench
-    if (B.state === 'stop' && was !== 'stop') { since = B.t; stops.push({ idx: B.stopIdx, t: B.t }); }
+    if (B.state === 'stop' && was !== 'stop') { since = B.t; stops.push({ idx: B.stopIdx, t: B.t, mid: { x: B.pose[3].x, z: B.pose[3].z } }); }
     if (B.state !== 'stop' && was === 'stop') stops[stops.length - 1].dwell = B.t - since;
     was = B.state;
     for (const l of LOOPS) loopsSeen.set(l.id, l);
+    if (k % 15 === 0) for (const q of B.pose) for (const p of pegs) nearestPegToTrain = Math.min(nearestPegToTrain, Math.hypot(q.x - p.x, q.z - p.z));
+    for (let i = 1; i < 7; i++) worstJoint = Math.max(worstJoint, Math.abs(B.pose[i].joint));
   }
   const dwells = stops.filter((s) => s.dwell !== undefined).map((s) => s.dwell);
   const order = stops.map((s) => s.idx);
-  let lowestLoopGround = Infinity, nearestMuster = Infinity;
+  // how far the middle drum stood from its anchor's cable line (the line from the disc to the sea) at each stop
+  const offCable = stops.map((s) => {
+    const a = ANCHORS[s.idx], dx = a.x - a.seaEnd.x, dz = a.z - a.seaEnd.z, L = Math.hypot(dx, dz);
+    return Math.abs(((s.mid.x - a.seaEnd.x) * dz - (s.mid.z - a.seaEnd.z) * dx) / L);
+  });
+  let lowestLoopGround = Infinity, nearestPegToLoop = Infinity;
   for (const l of loopsSeen.values()) for (const p of l.points) {
     lowestLoopGround = Math.min(lowestLoopGround, heightAt(p.x, p.z));
-    nearestMuster = Math.min(nearestMuster, Math.hypot(p.x - DREDGE_PLACE.muster.x, p.z - DREDGE_PLACE.muster.z));
+    for (const g of pegs) nearestPegToLoop = Math.min(nearestPegToLoop, Math.hypot(p.x - g.x, p.z - g.z));
   }
-  report('DR8', { attacks: B.decisions.length, damageEvents: dmg.length, stops: stops.length, minDwellS: +Math.min(...dwells).toFixed(2), order: order.join(''), loopsLaid: loopsSeen.size, lowestLoopGroundM: +lowestLoopGround.toFixed(2), nearestMusterM: +nearestMuster.toFixed(1), lamp: B.lamp });
+  report('DR8', { round: ROUND.kind, roundM: +ROUND.path.len.toFixed(1), attacks: B.decisions.length, damageEvents: dmg.length, stops: stops.length, minDwellS: +Math.min(...dwells).toFixed(2), order: order.join(','), worstOffCableM: +Math.max(...offCable).toFixed(2), loopsLaid: loopsSeen.size, lowestLoopGroundM: +lowestLoopGround.toFixed(2), nearestMusterPegToALoopM: +nearestPegToLoop.toFixed(1), nearestMusterPegToTheTrainM: +nearestPegToTrain.toFixed(1), worstJointDeg: +(worstJoint * 180 / Math.PI).toFixed(1), lamp: B.lamp });
+  assert.equal(ROUND.kind, 'anchors');
   assert.equal(B.decisions.length, 0);
   assert.equal(dmg.length, 0);
-  assert.ok(stops.length >= 8);
+  assert.ok(stops.length >= 12);
   assert.ok(Math.min(...dwells) >= DREDGE_RULES.stopS - 1e-6);
-  for (let i = 1; i < order.length; i++) assert.equal(order[i], (order[i - 1] + 1) % DREDGE_PLACE.stopsAt.length);
-  assert.ok(loopsSeen.size >= 8);
+  assert.equal(order[0], 0);
+  for (let i = 1; i < order.length; i++) assert.equal(order[i], (order[i - 1] + 1) % ROUND.stops.length);
+  assert.ok(Math.max(...offCable) <= 1.0, 'the middle drum stops on its anchor\'s cable');
+  assert.ok(worstJoint <= 30 * Math.PI / 180, 'the round bends a joint past 30 deg');
+  assert.ok(loopsSeen.size >= 12);
   assert.ok(lowestLoopGround >= LOOP_MIN_GROUND_M);
-  assert.ok(nearestMuster >= 60);
+  assert.ok(nearestPegToLoop >= 5, 'a loop on a Leveler\'s path');
   assert.equal(B.lamp, 'calm');
   assert.ok(cues.some((c) => c.id === 'dredge-pay-out'));
 });
@@ -151,9 +167,11 @@ test('DR8 its work: calm 10 minutes with her away, stops in order >= 20 s, loops
 /** A brain stopped at its first stop with one loop on the sand. */
 function atFirstLoop(seed = 1) {
   clearLoops();
-  const path = workPath(), s0 = DREDGE_PLACE.stopsAt[0] * path.len - 0.5 - seed * 0.01;
+  // start 0.5 m short of a stop (a different stop for each seed), so a loop is laid within a tick or two
+  const k = seed % ROUND.stops.length, s0 = ROUND.stops[k] - 0.5 - (seed % 3) * 0.01;
   const ev = [];
-  const B = new DredgeBrain({ path, groundAt: heightAt, s: s0, emit: (type, p) => ev.push({ type, ...p }) });
+  const B = brainOn({ s: s0, emit: (type, p) => ev.push({ type, ...p }) });
+  B.stopIdx = k;
   for (let k = 0; k < 120 && !LOOPS.length; k++) B.step(1 / 60, null);
   assert.equal(LOOPS.length, 1);
   return { B, ev, loop: LOOPS[0] };
@@ -223,7 +241,7 @@ test('DR5 the other three: wind-up >= 0.5 s with the lamp hostile through it, an
   // Coil Sweep, provoked: she stands 3 m off the front drum's flank
   clearLoops();
   const ev = [];
-  const B = new DredgeBrain({ path: workPath(), groundAt: heightAt, emit: (type, p) => ev.push({ type, ...p }) });
+  const B = brainOn({ emit: (type, p) => ev.push({ type, ...p }) });
   B.step(1 / 60, null);
   const f = B.pose[0], her = { x: f.x + Math.cos(f.yaw) * 3, z: f.z - Math.sin(f.yaw) * 3 };
   const lamps = [];
@@ -238,7 +256,7 @@ test('DR6 couplings: two broken, every drum behind the first break is inert with
   const R = rng(3), rows = [];
   for (let trial = 0; trial < 10; trial++) {
     clearLoops();
-    const B = new DredgeBrain({ path: workPath(), groundAt: heightAt, s: R() * 60 });
+    const B = brainOn({ s: R() * 60 });
     for (let k = 0; k < 60; k++) B.step(1 / 60, null);
     const a = Math.floor(R() * 6); let b = Math.floor(R() * 6); if (b === a) b = (a + 3) % 6;
     const tA = B.t;

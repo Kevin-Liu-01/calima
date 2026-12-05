@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELER, makeLeveler, removeLeveler, pegLine, LevelerWalk } from './leveler.js';
 import { isPerson, bowLowersOn, personOnRay, deliverDamage, dropsDamage, droppedCount } from '../../../combat/persons.js';
-import { DredgeBrain, DREDGE_PLACE, makePath, stadium } from '../../../instruments/kinds/dredge/rules.js';
+import { DredgeBrain, workRound } from '../../../instruments/kinds/dredge/rules.js';
 import { clearLoops, LOOPS } from '../../../instruments/kinds/dredge/cable.js';
 import { heightAt } from '../../island/recipe.js';
 
@@ -68,10 +68,12 @@ test('FP5 the aim law: a reticle on a Leveler\'s body lowers the bow, 10 of 10 f
 test('FP5 soak: 0 damage events with a person as target in a seeded 10-minute soak (arrows, Cinder, a Screed, the Dredge\'s cable)', () => {
   clearLoops();
   const R = rng(1234), dt = 1 / 30;
-  const path = makePath(stadium(DREDGE_PLACE.centre, DREDGE_PLACE.half, DREDGE_PLACE.r));
-  // the Leveler's line runs north to south through the round's infield, where the loops lie, and back
-  const c = DREDGE_PLACE.centre;
-  const pegs = pegLine({ x: c.x - 0.5, z: c.z - 11 }, 180, 28, heightAt);
+  // the Dredge on its real round (the twelve anchors); the Leveler's line runs along the strip inside the round, where
+  // the loops lie, from anchor 4's stop to anchor 9's and back (a worst case: the real lines are 50 m away at the Muster)
+  const W0 = workRound(), path = W0.path;
+  const a = W0.stopPts[3], b = W0.stopPts[8], c = { x: (a.x + b.x) / 2 + 4, z: (a.z + b.z) / 2 };
+  const brg = (Math.atan2(b.x - a.x, -(b.z - a.z)) * 180) / Math.PI;
+  const pegs = pegLine({ x: a.x + 4, z: a.z }, brg, Math.floor(Math.hypot(b.x - a.x, b.z - a.z) / 0.8), heightAt);
   const L = makeLeveler('leveler-soak', pegs[0]);
   let W = new LevelerWalk(L, pegs), back = false;
   const her = { x: c.x + 2, z: c.z };
@@ -82,7 +84,7 @@ test('FP5 soak: 0 damage events with a person as target in a seeded 10-minute so
     bySource[src]++;
     deliverDamage(ev, (e) => { applied.push(e); if (isPerson(e.target)) toPerson.push(e); });
   };
-  const B = new DredgeBrain({ path, groundAt: heightAt, emit: (type, p) => { if (type === 'damage') route({ ...p, target: p.target === 'brea' ? her : p.target }, 'dredge'); }, people: () => [L] });
+  const B = new DredgeBrain({ path, stops: W0.stops, groundAt: heightAt, emit: (type, p) => { if (type === 'damage') route({ ...p, target: p.target === 'brea' ? her : p.target }, 'dredge'); }, people: () => [L] });
   // the brain reads the people's x, z: hand it the record, whose x, z live on position
   Object.defineProperty(L, 'x', { get: () => L.position.x, enumerable: false });
   Object.defineProperty(L, 'z', { get: () => L.position.z, enumerable: false });
@@ -90,7 +92,7 @@ test('FP5 soak: 0 damage events with a person as target in a seeded 10-minute so
   for (let k = 0; k < 600 / dt; k++) {
     // she wanders the round's infield and edge, in and out of loops
     her.x += (R() - 0.5) * 0.4; her.z += (R() - 0.5) * 0.4;
-    her.x = Math.max(c.x - 6, Math.min(c.x + 6, her.x)); her.z = Math.max(c.z - 14, Math.min(c.z + 14, her.z));
+    her.x = Math.max(c.x - 6, Math.min(c.x + 6, her.x)); her.z = Math.max(c.z - 12, Math.min(c.z + 12, her.z));
     W.update(dt);
     if (W.done) { W = new LevelerWalk(L, back ? pegs : [...pegs].reverse()); back = !back; }
     B.step(dt, her);

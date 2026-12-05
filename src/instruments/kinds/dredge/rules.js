@@ -25,6 +25,7 @@
 import { TRAIN, SEG_BELOW, SEG_REACH } from './form.js';
 import { HAUL_LIFT_S, loopShape, payOut, takeUp, loopAt, startHaul, stepLoops, LOOPS } from './cable.js';
 import { DREDGE_CUES } from './cues.js';
+import { ANCHORS } from '../../../world/sites/pinned-layout.js';
 
 export const DREDGE_RULES = Object.freeze({
   speed: 0.9,               // m/s while it walks*
@@ -61,7 +62,90 @@ export function makePath(pts, closed = true) {
     const a = P[lo], b = P[hi], L = cum[hi] - cum[lo] || 1, u = (s - cum[lo]) / L;
     return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, tx: (b.x - a.x) / L, tz: (b.z - a.z) / L };
   }
-  return Object.freeze({ pts: P, cum, len, closed, at });
+  /** Is (x, z) inside the closed line? (an open path has no inside) */
+  function inside(x, z) {
+    if (!closed) return false;
+    let c = false;
+    for (let i = 0, j = P.length - 2; i < P.length - 1; j = i++) {
+      const a = P[i], b = P[j];
+      if ((a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) c = !c;
+    }
+    return c;
+  }
+  /** The arc distance of the path's point nearest (x, z). */
+  function nearestS(x, z) {
+    let best = Infinity, bs = 0;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L2)), d = Math.hypot(a.x + dx * u - x, a.z + dz * u - z);
+      if (d < best) { best = d; bs = cum[i - 1] + u * Math.sqrt(L2); }
+    }
+    return bs;
+  }
+  return Object.freeze({ pts: P, cum, len, closed, at, inside, nearestS });
+}
+
+/** Chaikin's corner cutting on a closed line, `n` times: rounds every corner, keeps the straights. */
+function chaikin(pts, n) {
+  let P = pts;
+  for (let k = 0; k < n; k++) {
+    const Q = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      Q.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 });
+    }
+    P = Q;
+  }
+  return P;
+}
+
+/** Resample a closed line every `step` m. */
+function resample(pts, step) {
+  const path = makePath(pts), out = [];
+  for (let s = 0; s < path.len - 1e-6; s += step) { const q = path.at(s); out.push({ x: q.x, z: q.z }); }
+  return out;
+}
+
+/**
+ * THE ANCHOR ROUND (DR8): the Dredge walks the twelve anchors in order. Each anchor's cable runs from its disc on the
+ * wall straight down the beach to the sea. The Dredge's stop for an anchor is ON that cable, at least `inset` m up the
+ * beach from where it meets the sea's 1.1 m line. The 1.1 m line is ragged (it jumps 12 m across between two cables 5 m
+ * apart), so the stops are slid up their cables to a smooth line (a running mean of the landward envelope), so no
+ * joint has to bend sharply. The round goes out along the stops, turns on a half circle, comes back `width` m from the
+ * way out on the wall's side, and turns again: the train never turns on the spot. Its loops lie in the strip between the two legs.
+ * @param {ReadonlyArray<{id:string,x:number,z:number,seaEnd:{x:number,z:number}}>} anchors  in walking order
+ */
+export function anchorRound(anchors, { inset = 5, width = 12 } = {}) {
+  const n = anchors.length;
+  const u = anchors.map((a) => { const dx = a.x - a.seaEnd.x, dz = a.z - a.seaEnd.z, L = Math.hypot(dx, dz) || 1; return { x: dx / L, z: dz / L }; });
+  // how far up its cable each stop stands: at least `inset`, then the landward envelope over two cables each side,
+  // then a running mean over five (re-held at the envelope so no stop comes nearer the sea than `inset`)
+  const base = anchors.map((a, i) => ({ x: a.seaEnd.x + u[i].x * inset, z: a.seaEnd.z + u[i].z * inset }));
+  const along = (i, p) => (p.x - anchors[i].seaEnd.x) * u[i].x + (p.z - anchors[i].seaEnd.z) * u[i].z;
+  const env = base.map((_, i) => { let t = inset; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) t = Math.max(t, inset + (base[j].x - base[i].x) * u[i].x); return t; });
+  const tt = env.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { s += env[j]; c++; } return Math.max(inset, s / c); });
+  const stops = anchors.map((a, i) => ({ id: a.id, x: a.seaEnd.x + u[i].x * tt[i], z: a.seaEnd.z + u[i].z * tt[i], up: along(i, base[i]) }));
+  const out = stops.map((p) => ({ x: p.x, z: p.z }));
+  // the way back runs `width` m from the way out, square to it, on the wall's side (the out leg runs slantwise across the
+  // cables where the sea's edge does, so "up the cable" would put the two legs nearly on top of each other)
+  const back = stops.map((p, i) => {
+    const a = stops[Math.max(0, i - 1)], b = stops[Math.min(n - 1, i + 1)], tx = b.x - a.x, tz = b.z - a.z, L = Math.hypot(tx, tz) || 1;
+    let nx = -tz / L, nz = tx / L;
+    if (nx * u[i].x + nz * u[i].z < 0) { nx = -nx; nz = -nz; }
+    return { x: p.x + nx * width, z: p.z + nz * width };
+  });
+  // the two turns: half circles on the line between a stop and its back point, bulging away from the round
+  const cap = (p, q, away) => {
+    const cx = (p.x + q.x) / 2, cz = (p.z + q.z) / 2, r = Math.hypot(q.x - p.x, q.z - p.z) / 2, a0 = Math.atan2(p.z - cz, p.x - cx), pts = [];
+    // turn through the side the `away` vector points to
+    const sgn = Math.sign(Math.cos(a0 + Math.PI / 2) * away.x + Math.sin(a0 + Math.PI / 2) * away.z) || 1;
+    for (let k = 1; k < 24; k++) { const a = a0 + sgn * (k / 24) * Math.PI; pts.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r }); }
+    return pts;
+  };
+  const dirEnd = { x: out[n - 1].x - out[n - 2].x, z: out[n - 1].z - out[n - 2].z }, dirStart = { x: out[0].x - out[1].x, z: out[0].z - out[1].z };
+  const loop = [...out, ...cap(out[n - 1], back[n - 1], dirEnd), ...back.slice().reverse(), ...cap(back[0], out[0], dirStart)];
+  const pts = resample(chaikin(resample(loop, 0.5), 3), 0.25);
+  return { pts, stops };
 }
 
 /**
@@ -82,19 +166,33 @@ export function stadium(c, half, r, step = 0.25) {
 /* ----------------------------------------------------------- where it works (row 0) ----------------------------------- */
 
 /**
- * DR0, row 0 (recorded; rule 30's own default applied). The brief puts the 12 m train "on the built waterline below the
- * Pinned Cliff". At blockout there is no built waterline there: the cliff's foot (x about -228, engine) stands 14 m up
- * and 190 m from the sea on the Pinned Cliff's own line (z -103), and the twelve anchors are not placed yet. DEFAULT:
- * the Dredge works a stadium on the black-sand strip west of the cliff, between the 1.1 m and 2.4 m contours
- * (x -400 to -385 for z -90 to -125: 14 m wide), until area D lays the anchors and the waterline; then its stops become
- * the twelve anchors in order. The old text stands beside it in the brief.
+ * DR0, row 0 (recorded). The brief puts the 12 m train "on the built waterline below the Pinned Cliff". At first there was
+ * no waterline there, and no anchor; the default was a stadium on the black-sand strip west of the cliff (kept below as
+ * the fallback, for a build with no anchors). Area D's blockout (3a5973d7) laid the twelve anchors with their cables to
+ * the 1.1 m line, so the Dredge now walks THE ANCHOR ROUND (`anchorRound`): out along the twelve cables 5 m up the beach
+ * from the 1.1 m line, back 10 m further up, stopping at each anchor's cable in order.
  */
 export const DREDGE_PLACE = Object.freeze({
   region: 'flank', centre: Object.freeze({ x: -392, z: -104 }), half: 12, r: 5,
-  // four work stops on the round, as distances along it (in place of the twelve anchors until they exist)
+  // the fallback's four work stops, as fractions of its length
   stopsAt: Object.freeze([0.25, 0.5, 0.75, 1.0]),
-  muster: Object.freeze({ x: -283, z: -160 }),       // the Muster (site leveler-muster): its lines must lie >= 60 m away
+  muster: Object.freeze({ x: -283, z: -160 }),       // the Muster (site leveler-muster)
 });
+
+/**
+ * The Dredge's work round and its stops (arc distances for the FRONT drum, set so its middle drum stands on the stop):
+ * the anchor round when the twelve anchors exist, else the fallback stadium.
+ * @returns {{ path: ReturnType<typeof makePath>, stops: number[], kind: 'anchors'|'stadium', stopPts: Array<{x:number,z:number,id?:string}> }}
+ */
+export function workRound(anchors = ANCHORS) {
+  if (anchors && anchors.length >= 2) {
+    const R = anchorRound(anchors), path = makePath(R.pts);
+    return { path, kind: 'anchors', stopPts: R.stops, stops: R.stops.map((p) => (path.nearestS(p.x, p.z) + 3 * TRAIN.pitch) % path.len) };
+  }
+  const path = makePath(stadium(DREDGE_PLACE.centre, DREDGE_PLACE.half, DREDGE_PLACE.r));
+  const stops = DREDGE_PLACE.stopsAt.map((f) => f * path.len);
+  return { path, kind: 'stadium', stops, stopPts: stops.map((s) => path.at(s - 3 * TRAIN.pitch)) };
+}
 
 /* -------------------------------------------------------------- the pose ---------------------------------------------- */
 
@@ -172,8 +270,9 @@ export class DredgeBrain {
    * @param {() => ReadonlyArray<{x:number,z:number}>} [o.people]  persons near (a Leveler); they are never targets
    * @param {number} [o.s] start distance along the path
    */
-  constructor({ path, groundAt, emit = () => {}, people = () => [], s = 0 }) {
+  constructor({ path, groundAt, emit = () => {}, people = () => [], s = 0, stops = null }) {
     this.path = path; this.groundAt = groundAt; this.emit = emit; this.people = people;
+    this._stops = stops ? [...stops] : DREDGE_PLACE.stopsAt.map((f) => f * path.len);
     this.t = 0; this.s = s; this.gait = 0;
     this.state = 'walk';            // 'walk' | 'stop' | 'windup' | 'attack'  (never hidden; alive until it dies)
     this.lamp = 'calm';             // 'calm' | 'wary' | 'hostile' | 'dark'
@@ -193,7 +292,7 @@ export class DredgeBrain {
   }
 
   /** The stops as distances along the path. */
-  get stops() { return DREDGE_PLACE.stopsAt.map((f) => f * this.path.len); }
+  get stops() { return this._stops; }
 
   /** She struck it (an arrow, a lance): it wakes. */
   struckBy() { this.struck = true; }
@@ -254,12 +353,13 @@ export class DredgeBrain {
     if (want - this.s < 1e-6) { this.state = 'stop'; this.stopT = 0; this._payOut(); }
   }
 
-  /** At a stop: lay a loop in the round's infield beside the middle drums; take the oldest up past maxLoops. */
+  /** At a stop: lay a loop inside the round beside the middle drums; take the oldest up past maxLoops. */
   _payOut() {
-    const mid = this.pose[3], c = DREDGE_PLACE.centre;
-    // toward the round's centre from the middle drum, 1 m in from its flank + the loop's radius
-    const dx = c.x - mid.x, dz = c.z - mid.z, L = Math.hypot(dx, dz) || 1, off = 0.8 + 0.4 + DREDGE_RULES.loopR;
-    const x = mid.x + (dx / L) * Math.min(off, L), z = mid.z + (dz / L) * Math.min(off, L);
+    const mid = this.pose[3];
+    // to the round's inside from the middle drum (the side whose point 1 m out lies inside the closed round): 0.4 m clear
+    // of its legs, plus the loop's radius
+    const rx = Math.cos(mid.yaw), rz = -Math.sin(mid.yaw), sgn = this.path.inside(mid.x + rx, mid.z + rz) ? 1 : -1;
+    const off = 0.8 + 0.4 + DREDGE_RULES.loopR, x = mid.x + rx * sgn * off, z = mid.z + rz * sgn * off;
     const id = payOut(loopShape(x, z, mid.yaw, DREDGE_RULES.loopR, DREDGE_RULES.loopR), this.groundAt);
     if (!id) return;
     this.loopIds.push(id);
