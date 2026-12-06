@@ -40,8 +40,9 @@ export const LAUREL_BUDGET = Object.freeze({ triangles: 12000, lowTriangles: 160
  * The leaf sprays: how many cards a tree carries, their size (m, the atlas cell's side) and fold (rad). Four triangles
  * a card.
  */
-// count 880 (1,100 at a726973c: the patch cost 4.55 ms in F96, over its 3.6 ms; the cards' overdraw is most of it)
-export const LEAF_CARDS = Object.freeze({ count: 880, size: [0.55, 0.75], fold: 0.42 });
+// count 760 and size 0.52-0.72 m (880 and 0.55-0.75 at c65edf04, where the patch cost 3.65 ms in F96 over 6 pairs, on
+// its 3.6 ms bar; 1,100 at a726973c: 4.55 ms). The cards' overdraw is most of the cost: this is about 21 % less leaf area
+export const LEAF_CARDS = Object.freeze({ count: 760, size: [0.52, 0.72], fold: 0.42 });
 /** The clumps of foliage: how many (they hold the cards; drawn only in the shadow map, as rough balls). */
 const CLUMPS = 22;
 /** The lowest a clump reaches (m, at scale 1): under it the stems stand clear. */
