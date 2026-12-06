@@ -806,12 +806,13 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   /* -- the blockout tint: red crater, and biomes 2-6 ------------------------- */
   /* (M2 wave 2) the Holds' blockout tint gives way to their ground; the crater's bedding is never drawn on them */
   float tk0 = vTint.a * (1.0 - hold);
+  float tkR = 0.0;
   if (tk0 > 0.004) {
     float g = clamp(dot(col, vec3(0.33)) / 0.02, 0.55, 1.5);
     /* (M4 w2 look, settlements, the smallest change: under the tint the black sand's ripples, its normals and its
      * shade, showed through as wavy stripes over the Cloudline's grass, Mistfold's F72-fold, -hutbrea, -cistern and F77;
-     * the tint now keeps little of either, and the rock's relief where rock is) */
-    float tkR = tk0 * (1.0 - 0.6 * wRock);
+     * the tint now keeps little of either, and the rock's relief where rock is; its occlusion below too) */
+    tkR = tk0 * (1.0 - 0.6 * wRock);
     g = mix(g, 1.0, 0.8 * tkR);
     col = mix(col, vTint.rgb * g * (0.82 + 0.36 * macA), tkR);
     pert *= 1.0 - 0.85 * tkR;
@@ -894,6 +895,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   // fine black sand has a sheen at a low angle: the sky in it, and the ripples through it
   gLiquid = max(gLiquid, 0.025 * smoothstep(0.1, 0.7, w[0]));
   gRough = mix(clamp(rSum, 0.25, 1.0), mix(0.3, 0.07, smoothstep(0.3, 0.9, brine)), gLiquid);
+  // (M4 w2 look, settlements, the smallest change) under the blockout tint the sand's ripple occlusion is smoothed out
+  aoSum = mix(aoSum, 0.85, 0.85 * tkR);
   gAO = mix(1.0, clamp(aoSum, 0.0, 1.0), 0.78);
   col *= mix(1.0, clamp(aoSum * 1.08, 0.0, 1.0), 0.4);
   /* M1.1b fix round 1: the ground under the blades sees little of the (violet) sky and has no sheen: the sky in the

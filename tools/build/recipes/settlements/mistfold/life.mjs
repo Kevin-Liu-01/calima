@@ -47,7 +47,9 @@ export function grid(B, kind, rows, surf = 'rubber') {
   return idx.length / 3;
 }
 
-const MUD = C(0x2e2419), MUD_WET = C(0x221b14), DUST = C(0x5b4b39), GRASS = C(0x4f6534), GRASS_DK = C(0x3f5229);
+const MUD = C(0x2e2419), MUD_WET = C(0x221b14), DUST = C(0x4e4232), GRASS = C(0x4f6534), GRASS_DK = C(0x3f5229);
+// the Cloudline ground's own blockout greens (src/world/island/bake.js): an apron's rim fades into them
+const TINT = C(0x3e5b3a), TINT_2 = C(0x56603f);
 
 /**
  * The trodden ground in front of a door: a fan from the wall's foot (radius r0) out to r1, ±spread about the door
@@ -55,7 +57,7 @@ const MUD = C(0x2e2419), MUD_WET = C(0x221b14), DUST = C(0x5b4b39), GRASS = C(0x
  * straight out of the door, wetter by the wall), dusty where it dries, and grass coming back at the rim (the rim is
  * tucked a few cm into the ground so the drawn ground takes over there).
  */
-export function doorApron(B, g, { r0, r1 = r0 + 1.9, spread = 1.05, seed = 0 }) {
+export function doorApron(B, g, { r0, r1 = r0 + 1.3, spread = 0.85, seed = 0 }) {
   const NA = 8, NR = 4, rows = [];
   for (let j = 0; j <= NR; j++) {
     const v = j / NR, row = [];
@@ -67,8 +69,10 @@ export function doorApron(B, g, { r0, r1 = r0 + 1.9, spread = 1.05, seed = 0 }) 
       const n1 = vnoise3(x * 2.1 + seed, 1.7, z * 2.1), n2 = vnoise3(x * 6.3 - seed, 4.4, z * 6.3);
       // worn: the lane out of the door (u near 0) and near the wall; the rim and the far corners grass
       const worn = (1 - smoothstep(0.35, 0.95, Math.abs(u) + 0.25 * (n1 - 0.5))) * (1 - smoothstep(0.55, 1.0, v + 0.2 * (n2 - 0.5)));
-      const c = GRASS.clone().lerp(GRASS_DK, n2 * 0.6).lerp(DUST, smoothstep(0.1, 0.5, worn) * 0.8).lerp(MUD, smoothstep(0.45, 0.85, worn)).lerp(MUD_WET, (1 - v) * worn * 0.5);
-      c.multiplyScalar(0.88 + 0.24 * n2);
+      // (first film at 407e0280: a big flat brown fan with a hard edge) the worn part is patchy, and the rim is the
+      // ground's own green, so the mud fades into the turf
+      const c = TINT.clone().lerp(TINT_2, n2).lerp(DUST, smoothstep(0.15, 0.55, worn + 0.3 * (n1 - 0.5)) * 0.75).lerp(MUD, smoothstep(0.5, 0.9, worn + 0.35 * (n2 - 0.5))).lerp(MUD_WET, (1 - v) * worn * 0.5);
+      c.multiplyScalar(0.8 + 0.35 * n2);
       const lift = j === NR || i === 0 || i === NA ? -0.035 : 0.025 - 0.01 * worn;
       row.push({ x, y: g(x, z) + lift, z, c });
     }
@@ -178,8 +182,8 @@ export function cistern(B, R, g, ring, { r = 1.05, rise = 0.66 } = {}) {
   return { laid, top, lo };
 }
 
-/** A ring of fire-stones and a bed of ash round the Brazier's feet, about the bowl's middle at the ground. ~260 triangles. */
-export function hearth(B, R, g, { r = 0.86 } = {}) {
+/** A kerb of fire-stones and a bed of ash round the Brazier's feet, about the bowl's middle at the ground. ~410 triangles. */
+export function hearth(B, R, g, { r = 0.66 } = {}) {
   const NA = 14, NR = 3, rows = [];
   const ash = C(0x6a6660), ashDk = C(0x3b3835), soot = C(0x1d1b19);
   for (let j = 0; j <= NR; j++) {
@@ -194,18 +198,17 @@ export function hearth(B, R, g, { r = 0.86 } = {}) {
     rows.push(row);
   }
   grid(B, KIND.earth, rows);
-  const n = 10;
+  // (first film at 407e0280: ten small faceted stones 0.86 m out read as scattered shards) a close kerb of 12 rounded
+  // fire-stones, each a flat slab set on its edge and leaning out, touching its neighbours, blackened on the inside
+  const n = 12;
   for (let i = 0; i < n; i++) {
-    const a = ((i + 0.4 * (R() - 0.5)) / n) * Math.PI * 2;
-    const sg = new THREE.IcosahedronGeometry(1, 0);
-    const pp = sg.attributes.position;
-    const L = 0.2 + 0.08 * R(), H = 0.12 + 0.05 * R(), W = 0.16 + 0.05 * R();
-    for (let q = 0; q < pp.count; q++) { const k = 0.85 + 0.3 * hash01(pp.getX(q) * 9 + i, pp.getY(q) * 7, pp.getZ(q) * 5); pp.setXYZ(q, pp.getX(q) * k * L / 2, Math.max(pp.getY(q), -0.5) * k * H / 2, pp.getZ(q) * k * W / 2); }
-    const sn = sg.toNonIndexed(); sg.dispose(); sn.computeVertexNormals();
+    const a = ((i + 0.25 * (R() - 0.5)) / n) * Math.PI * 2;
+    const L = 0.34 + 0.08 * R(), H = 0.2 + 0.06 * R();
+    const fg = flagGeo(L, H, 0.09, 6100 + i * 2.3, { sides: 9 });
     const x = Math.sin(a) * r, z = Math.cos(a) * r;
-    // fire-blackened on the inside face
-    B.put(KIND.flag, sn, { matrix: M(x, g(x, z) + H * 0.12, z, a + Math.PI / 2), surf: 'bisque', tone: PAL.basalt[i % PAL.basalt.length], wear: 0.3, colorFn: (p, nn, k) => k * (nn.x * -Math.sin(a) + nn.z * -Math.cos(a) > 0.3 ? 0.45 : 0.9) });
-    sn.dispose();
+    // the slab stands up (its face toward the bowl), leaning out 0.35 rad, its lower third in the ground
+    B.put(KIND.flag, fg, { matrix: M(x, g(x, z) + H * 0.2, z, a, Math.PI / 2 - 0.35), surf: 'bisque', tone: PAL.basalt[i % PAL.basalt.length], wear: 0.3, colorFn: (p, nn, k) => k * (nn.x * -Math.sin(a) + nn.z * -Math.cos(a) > 0.2 ? 0.4 : 0.95) });
+    fg.dispose();
   }
 }
 

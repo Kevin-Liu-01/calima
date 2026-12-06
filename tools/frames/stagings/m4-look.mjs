@@ -152,12 +152,13 @@ export const FRAMES = Object.freeze([
     // her, so he faces the lens across the counter. (Second film at c8447823: an orbit lens behind him put hut 3's cut
     // wall across the whole foreground)
     // (eye round, Dec 6: "Tavo stands still, half hidden behind a counter of clean grey boxes that fill the bottom
-    // third") the lens now stands off the counter's east end, 4.65 m from him, so the counter is seen along its length
+    // third") the lens now stands off the counter's east end, so the counter is seen along its length
     // with the work on it (a basket of wool, a jar, a bundle of withies), and Tavo faces his work, not the lens
     id: 'F72-work', subject: 'a person at work: Elder Tavo at the stone counter, seen from its east end', in: 'M4', hour: 15.5, weather: 'trade',
-    at: { en: [231.2, 257.4] }, bearing: 309,
-    camera: { mode: 'eye', eye: 1.6, pitch: -10, fov: 50 },
-    state: { pose: 'idle', hud: false, hideKit: true, actors: [{ type: 'person', id: 'tavo', dist: 4.65, side: 0, clip: 'Interact', faceAt: [227.6, 259.4] }] },
+    // (second film: 2.8 m from the counter's end it filled the frame; now 7.6 m from him)
+    at: { en: [233.5, 255.5] }, bearing: 309.4,
+    camera: { mode: 'eye', eye: 1.6, pitch: -8, fov: 45 },
+    state: { pose: 'idle', hud: false, hideKit: true, actors: [{ type: 'person', id: 'tavo', dist: 7.64, side: 0, clip: 'Interact', faceAt: [227.6, 259.4] }] },
     look: look({ harp: false, hideHer: true }),
     subjects: [{ name: 'Elder Tavo', kind: 'object', object: 'person-tavo#1', minPx: 150, visible: 0.4 }],
     ref: { written: 'MF1: a street with people at work; only Elder Tavo is built (wave 2), so one person at the counter' },

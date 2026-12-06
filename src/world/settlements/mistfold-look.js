@@ -167,8 +167,10 @@ if (calK == ${KIND.stone}.0) {
     if (calLine < 0.5) discard;
     diffuseColor.rgb *= 1.0 - 0.35 * calKnot;
   } else {
+    // a third of it kept a few paces off; further off, where a whole cell is well under a pixel, more of it (from
+    // across the ravine a net reads as a grey panel, as it should)
     float calIgn = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-    if (calIgn > 0.34) discard;
+    if (calIgn > mix(0.34, 0.85, smoothstep(1.0, 3.0, calPx))) discard;
     diffuseColor.rgb *= 0.55;
   }
 } else if (calK == ${KIND.enamel}.0) {

@@ -153,7 +153,7 @@ function hutGround(T, h, idx) {
   // (eye round, Dec 6: "nothing shows people live there") the mud trodden bare in front of the door, and the things
   // people leave by a door: baskets, a chopping block with its axe and chips, a spade against the wall, cut turves
   // stacked for the roof. Each hut its own few, never in the door's way
-  doorApron(D, (x, z) => gDoor(z, x), { r0: (HUT.r + 0.05) * s, r1: (HUT.r + 2.0) * s, seed: idx * 3.7 });
+  doorApron(D, (x, z) => gDoor(z, x), { r0: (HUT.r + 0.05) * s, r1: (HUT.r + 1.45) * s, seed: idx * 3.7 });
   const foot = (a, r) => { const [lx, lz] = at(a, r); return { lx, lz, y: gDoor(lz, lx) }; };
   const rw = (HUT.r + 0.38) * s;
   { const f = foot(-0.95 - 0.15 * R(), rw); basket(D, R, M(f.lx, f.y - 0.01, f.lz, R() * 3), 0.9 + 0.25 * R()); }
@@ -172,7 +172,7 @@ function hutGround(T, h, idx) {
 const rWallAt = (y) => HUT.r - (HUT.r - HUT.rTop) * Math.min(1, Math.max(0, y / HUT.wall));
 
 /** The door and path flags' tones: the Cloudline basalt dusted brown, close to the trodden ground's colour. */
-const FLAG_TONE = Object.freeze([0x5a5248, 0x544d44, 0x625a4e, 0x4e483f]);
+const FLAG_TONE = Object.freeze([0x4f463c, 0x4a4239, 0x564c40, 0x463f36]);
 
 /**
  * The Brazier's place on the street: a ring of fire-stones and an ash bed round its feet, and beside it the cistern
@@ -301,8 +301,9 @@ function counter(T) {
     for (let lx = -1.05 + (c ? 0.2 : 0); lx < 1.1; lx += 0.5 + 0.12 * R()) {
       const L = 0.42 + 0.12 * R();
       // (eye round, Dec 6: "clean grey boxes") rough field stones: broken faces, each tipped and set in or out
-      const sg = stoneGeo(L, h * (0.8 + 0.25 * R()), 0.62, 4242 + c * 13 + lx * 7, { pillow: 0.06, chamfer: 0.07, jag: 0.06 });
-      B.put(KIND.stone, sg, { matrix: M(lx + L / 2 - 0.25, Math.min(g(lx), g(lx + L)) + y0 + h / 2, (R() - 0.5) * 0.12, (R() - 0.5) * 0.14, (R() - 0.5) * 0.08, (R() - 0.5) * 0.1), surf: 'bisque', tone: PAL.basalt[(c * 3 + Math.round(lx * 10)) & 3], wear: 0.4, colorFn: stoneShade(4242 + c * 5 + Math.round(lx * 10), 0.95) });
+      // (first film at 407e0280: tipped this much the counter read as a heap of tumbled boxes) a little tipped
+      const sg = stoneGeo(L, h * (0.94 + 0.08 * R()), 0.62, 4242 + c * 13 + lx * 7, { pillow: 0.05, chamfer: 0.06, jag: 0.04 });
+      B.put(KIND.stone, sg, { matrix: M(lx + L / 2 - 0.25, Math.min(g(lx), g(lx + L)) + y0 + h / 2, (R() - 0.5) * 0.06, (R() - 0.5) * 0.06, (R() - 0.5) * 0.03, (R() - 0.5) * 0.04), surf: 'bisque', tone: PAL.basalt[(c * 3 + Math.round(lx * 10)) & 3], wear: 0.4, colorFn: stoneShade(4242 + c * 5 + Math.round(lx * 10), 0.95) });
       sg.dispose();
     }
   }
