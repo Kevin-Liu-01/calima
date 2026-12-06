@@ -63,9 +63,14 @@ export function paintPeopleAtlas() {
   // (at 66bbf8df each clump was a solid bar with a flat end, and the beard's lower edge read as white icicles: now fewer
   //  strands, a clump narrowing from its root, ends staggered over 45% of the length, roots ragged; at 47a50e51, with 18
   //  strands narrowing to a point like a V, the tips read as icicles: a fuller lock, a softer end)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, cells: PEOPLE_ATLAS.beardCells, strands: 22, tip: [0.02, 0.3], gather: 0.75, gatherPow: 1.2, stagger: 0.45, rootRag: 0.3, wave: [2.0, 110], width: [1.0, 1.5], flyaways: 36, rough: 0.6, spread: 0.2, rootBand: 0, rootShade: 0.8 });
+  // (M4 w8: at 990ef5e7 the beard's lower edge still read as glassy white icicles: each clump gathered to one point, and its
+  //  thin outer strands fell under the alpha cut in the smaller mip levels, so only the pointed core was left. Now a clump is a
+  //  broad lock whose strands run nearly side by side and stop at many different lengths, so its end is a soft, uneven brush
+  //  of single hairs; and matte, not glossy)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, cells: PEOPLE_ATLAS.beardCells, strands: 34, tip: [0.02, 0.2], gather: 0.18, gatherPow: 1.4, stagger: 0.8, rootRag: 0.25, wave: [1.6, 110], width: [1.2, 1.8], flyaways: 30, rough: 0.84, spread: 0.18, rootBand: 0, rootShade: 0.8 });
   // brows: short coarse hairs, sparse (the skin shows between them), each its own way
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 6, tip: [0.0, 0.45], gather: 0.4, wave: [1.6, 60], width: [1.2, 1.7], flyaways: 8, rough: 0.55, spread: 0.3, rootBand: 0, rootShade: 0.75 });
+  // (M4 w8: at 990ef5e7 they read as salmon-pink scratches: too few hairs, so the skin showed through and took them pink)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 11, tip: [0.0, 0.35], gather: 0.3, wave: [1.6, 60], width: [1.4, 1.9], flyaways: 8, rough: 0.82, spread: 0.3, rootBand: 0, rootShade: 0.75 });
   // wool at a sheepskin's cut edge: crimped locks with hooked tips
   paintStrandFringe(buf, { rect: PEOPLE_ATLAS.wool, W: Wp, seed: 37, clumps: 14, strands: 22, tip: [0.15, 0.55], gather: 0.85, wave: [1.2, 50], crimp: [1.1, 7], width: [1.4, 2.2], flyaways: 10, curl: 1, rough: 0.92, spread: 0.12, rootBand: 0.14 });
   paintFleeceTile(buf, { rect: PEOPLE_ATLAS.fleece.rect, period: PEOPLE_ATLAS.fleece.period, W: Wp, seed: 31 });

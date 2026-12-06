@@ -51,6 +51,27 @@ function patch(mat, fadeU, pre = null, key = null) {
   return mat;
 }
 
+/**
+ * (M4 w8) A people's own strand atlas (the Fogcatchers' beards, brows and sheepskin edge: fine single hairs cut by alpha). Two
+ * changes before the alpha cut, so the hair ends look soft instead of like hard white points:
+ *   - far away, the smaller mip levels average a thin hair's alpha below the cut and it vanishes, leaving only the thick middle
+ *     of each lock (a row of points). The alpha is raised by the mip level the pixel reads, so thin hairs stay.
+ *   - the cut itself is dithered over a narrow band, so a hair's end thins out over a few pixels instead of stopping hard.
+ */
+function strandAlpha(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `#if defined( USE_MAP ) && defined( USE_ALPHATEST )
+  {
+    vec2 npcTs = vec2( textureSize( map, 0 ) );
+    vec2 npcDx = dFdx( vMapUv * npcTs ), npcDy = dFdy( vMapUv * npcTs );
+    float npcLod = max( 0.0, 0.5 * log2( max( dot( npcDx, npcDx ), dot( npcDy, npcDy ) ) ) );
+    diffuseColor.a *= 1.0 + 0.3 * npcLod;
+    float npcN = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + vec2( 7.0, 3.0 ), vec2( 0.06711056, 0.00583715 ) ) ) );
+    diffuseColor.a += ( npcN - 0.5 ) * 0.3;
+  }
+#endif
+#include <alphatest_fragment>`);
+}
+
 export class NpcBank {
   constructor(ctx) {
     this.ctx = ctx;
@@ -199,7 +220,12 @@ export class NpcBank {
       gltf.scene.traverse((o) => { if (o.isMesh && !mat) mat = o.material; });
       mat.name = `npc-atlas-${key}`;
       mat.vertexColors = true;
-      a.material = this._own(mat);
+      // (M4 w8) a people's own strand atlas: soft hair ends, and two-sided, so a hair card seen from behind as the head turns
+      // does not vanish (the shared 'hair' atlas is unchanged)
+      if (key !== 'hair') {
+        a.material = this._own(mat, strandAlpha, 'npc-people-1-strands');
+        mat.side = THREE.DoubleSide;
+      } else a.material = this._own(mat);
       return a;
     });
     this.atlases.set(key, a);

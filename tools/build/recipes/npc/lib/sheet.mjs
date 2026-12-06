@@ -296,11 +296,13 @@ export async function paintSheet(pieces, { painters, density = {}, maps = 512, W
   const tex = await paintAtlas(parts, layout, { painters: wrapped, srcNormal, salt, curv, q });
   // (`maps`: the normal and ORM at another size than paintAtlas's 512², re-encoded from its full-size raw maps: the Holds cast's
   // at 256², a quarter of the resident bytes, where the base colour carries the look; Oro's at 512²)
-  if (maps !== 512) {
+  // (M4 w8) `maps` may also be { normal, orm }: Elder Tavo's normal map at 1024² (his felt's folds and weave), his ORM at 512²
+  const mN = maps.normal ?? maps, mO = maps.orm ?? maps;
+  if (mN !== 512 || mO !== 512) {
     const { default: sharp } = await import('sharp');
-    const enc = (raw, quality) => sharp(raw, { raw: { width: W, height: H, channels: 3 } }).resize(maps, maps, { kernel: 'lanczos3' }).webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
-    tex.normal = await enc(tex.raw.normal, q.normal ?? 88);
-    tex.orm = await enc(tex.raw.orm, q.orm ?? 84);
+    const enc = (raw, quality, m) => sharp(raw, { raw: { width: W, height: H, channels: 3 } }).resize(m, m, { kernel: 'lanczos3' }).webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
+    if (mN !== 512) tex.normal = await enc(tex.raw.normal, q.normal ?? 88, mN);
+    if (mO !== 512) tex.orm = await enc(tex.raw.orm, q.orm ?? 84, mO);
   }
   for (const part of parts) {
     if (part.isCutPart) continue;
