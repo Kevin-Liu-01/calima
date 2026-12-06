@@ -38,9 +38,10 @@ export const SHADES = Object.freeze({
   basket: 0x9c9c9c, field: 0xbdbdbd, fall: 0xe6e6e6, anchor: 0x5e5e5e, cave: 0x1c1c1c, tripod: 0xa8a8a8, peg: 0x707070,
   cable: 0x3a3a3a, cord: 0x8c8c8c, cliff: 0x7c7c7c, trail: 0xd2d2d2,
   // the west wall's six rock bands, bottom to top (M4 wave 2 look, a first pass in the strata's colours, BIBLE: the Flank's
-  // basalt, tuff, scoria and ash): basalt, ash, scoria, tuff, basalt, ash. Neighbours differ by 15 or more in lightness
-  // (CIE L*), so each band reads apart in any light; the grey wave 1 shades were 0x7a, 0x9b, 0x6a, 0x8e, 0x5f, 0xa4
-  strata1: 0x3f4247, strata2: 0xb9ad94, strata3: 0x7c4434, strata4: 0xa0804f, strata5: 0x4a4b4f, strata6: 0xc4b79a,
+  // basalt, tuff, scoria and ash): basalt, ash, scoria, tuff, basalt, ash, muted (the low sun warms them a lot: the first
+  // try at full colour read as painted stripes). Neighbours differ by 19 or more in lightness (CIE L*), so each band reads
+  // apart in any light; the grey wave 1 shades were 0x7a, 0x9b, 0x6a, 0x8e, 0x5f, 0xa4
+  strata1: 0x3d3f42, strata2: 0x9e988a, strata3: 0x5e4842, strata4: 0x8a7a5f, strata5: 0x48494c, strata6: 0xaca595,
 });
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -263,15 +264,18 @@ function areaD(kit, ground) {
   // leaning face, standing out or worn back by its RELIEF, with a thin lip where two bands meet; the top is one flat cap
   // back into the slope. Every strip is one sheet along the wall's whole length with normals shared column to column, so
   // the face shades as one surface (the wave 3 check read the old ledged bands as steps and their 2.5 m joints as blocks).
-  const top = (c) => { let k = 0; for (let j = 0; j < STRATA.length; j++) if (STRATA[j][0] < c.yTop - 1e-6) k = j; return k; };
-  STRATA.forEach(([lo, hi], k) => {
-    const yl = (c) => (k === 0 ? c.yBottom : Math.min(lo, c.yTop)), yh = (c) => Math.min(hi, c.yTop);
+  const top = (c) => { let k = 0; for (let j = 0; j < STRATA.length; j++) if (c.cuts[j] < c.yTop - 1e-6) k = j; return k; };
+  // band k at a column runs from its lower edge (waved; band 1 from the buried foot) to the next band's, both held under
+  // the top
+  const edge = (c, k) => (k + 1 < STRATA.length ? Math.min(c.cuts[k + 1], c.yTop) : c.yTop);
+  STRATA.forEach((_, k) => {
+    const yl = (c) => (k === 0 ? c.yBottom : Math.min(c.cuts[k], c.yTop)), yh = (c) => edge(c, k);
     kit.sheet(`strata${k + 1}`, WALL.map((c) => [[faceX(c.x0, yl(c), k), yl(c), c.z], [faceX(c.x0, yh(c), k), yh(c), c.z]]));
     if (k === STRATA.length - 1) return;
     // the lip between this band and the next: a ledge (the upper band worn back) or an overhang (it stands out), drawn in
     // the colour of the band that stands out
     const proud = RELIEF[k + 1] > RELIEF[k] ? k + 1 : k;
-    kit.sheet(`strata${proud + 1}`, WALL.map((c) => { const y = Math.min(hi, c.yTop); return [[faceX(c.x0, y, k), y, c.z], [faceX(c.x0, y, k + 1), y, c.z]]; }));
+    kit.sheet(`strata${proud + 1}`, WALL.map((c) => { const y = edge(c, k); return [[faceX(c.x0, y, k), y, c.z], [faceX(c.x0, y, k + 1), y, c.z]]; }));
   });
   // the top: flat, from the face's top edge back into the slope
   kit.sheet(`strata${STRATA.length}`, WALL.map((c) => [[faceX(c.x0, c.yTop, top(c)), c.yTop, c.z], [c.xBack, c.yTop, c.z]]));

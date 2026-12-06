@@ -151,15 +151,16 @@ test('the west wall: ONE cliff face of >= 5 strata (no steps), unbroken under th
   }
   // over the discs' length (z -140 to -85), every band stands in every column, at full height: one unbroken cliff
   const cols = WALL.filter((c) => c.z >= -142.5 && c.z <= -82.5);
-  for (const c of cols) { assert.ok(c.bands.every(Boolean), `a band is missing at z ${c.z}`); assert.equal(c.yTop, STRATA[STRATA.length - 1][1]); }
+  for (const c of cols) { assert.ok(c.bands.every(Boolean), `a band is missing at z ${c.z}`); assert.ok(Math.abs(c.yTop - STRATA[STRATA.length - 1][1]) <= 1.5, `the top is ${c.yTop} m at z ${c.z}`); }
+  // each band at least 2 m tall wherever the wall stands at full height (the waves never pinch one out)
+  for (const c of cols) for (const b of c.bands) assert.ok(b.hi - b.lo >= 2, `a band is ${b.hi - b.lo} m tall at z ${c.z}`);
   // the face bends gently along its length (its foot line moves at most 2.5 m per 2.5 m column)
   for (let i = 1; i < WALL.length; i++) assert.ok(Math.abs(WALL[i].x0 - WALL[i - 1].x0) <= 2.5, `the face jumps ${Math.abs(WALL[i].x0 - WALL[i - 1].x0)} m at z ${WALL[i].z}`);
   // the face stands on the ground: its buried foot is at least 1 m under the foot height
   for (const c of WALL) assert.ok(c.yBottom <= FOOT_Y - 1, `the face's foot floats at z ${c.z}`);
-  const [lo, hi] = STRATA[ANCHOR_BAND];
   for (const a of ANCHORS) {
-    const c = wallColumnAt(a.z);
-    assert.ok(a.y - a.r >= lo && a.y + a.r <= hi, `${a.id}'s disc leaves its band`);
+    const c = wallColumnAt(a.z), { lo, hi } = c.bands[ANCHOR_BAND];
+    assert.ok(a.y - a.r >= lo && a.y + a.r <= hi, `${a.id}'s disc leaves its band (${lo}-${hi} m)`);
     const off = faceX(c.x0, a.y, ANCHOR_BAND) - a.x;
     assert.ok(off > 0 && off <= 0.2, `${a.id} is ${off} m off its band's face`);
     assert.ok(Math.abs(a.normal.y - BATTER / Math.hypot(1, BATTER, a.normal.z / -a.normal.x)) < 0.002, `${a.id} does not face square out of the leaning face`);

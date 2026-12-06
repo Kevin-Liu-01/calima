@@ -85,6 +85,16 @@ const FOOT_OFF_M = [9, 21];
 /** The face's foot goes this far into the ground (m). */
 export const FOOT_M = 1.5;
 
+/**
+ * Real strata are not ruled lines: each band's top rises and falls along the wall by up to WAVE_M, and the cliff's top edge
+ * is broken by up to TOP_WAVE_M. (WAVE_M stays under 0.5 m so the discs' band, 25.5-31 m, always holds a 3 m disc at
+ * 26-29 m.) Smooth sums of sines along z, so neighbours agree and no band ever crosses another.
+ */
+export const WAVE_M = 0.45;
+export const TOP_WAVE_M = 1.4;
+const wave = (z, j) => WAVE_M * (0.6 * Math.sin(z * 0.11 + j * 1.7) + 0.4 * Math.sin(z * 0.29 + j * 0.9));
+const topWave = (z) => TOP_WAVE_M * (0.5 * Math.sin(z * 0.17) + 0.3 * Math.sin(z * 0.41 + 1.3) + 0.2 * Math.sin(z * 0.83 + 0.4));
+
 const smooth01 = (t) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 
 /**
@@ -94,8 +104,9 @@ const smooth01 = (t) => { const u = Math.max(0, Math.min(1, t)); return u * u * 
  * flat top running back into the slope. The six bands are six strips of that one face, each standing out or worn back
  * by its RELIEF. At each end the face's top comes down to its foot over END_M, so the cliff runs out into the slope.
  *
- * Each column: its z; x0 the face's line at FOOT_Y (no relief); yBottom (the face's buried foot); yTop (its top: TOP_Y
- * except at the ends); xBack (the top's back edge); and per band { lo, hi, xFace, xBack }: xFace is the band's face at
+ * Each column: its z; x0 the face's line at FOOT_Y (no relief); yBottom (the face's buried foot); yTop (its top: about
+ * TOP_Y, broken by TOP_WAVE_M, lower at the ends); cuts (the bands' lower edges here, waved by WAVE_M); xBack (the top's
+ * back edge); and per band { lo, hi, xFace, xBack }: xFace is the band's face at
  * its lowest point (its most western x), xBack the wall's back (the rock is solid to there).
  * @type {ReadonlyArray<Readonly<{ z: number, x0: number, yBottom: number, yTop: number, xBack: number, bands: ReadonlyArray<null | Readonly<{ lo: number, hi: number, xFace: number, xBack: number }>> }>>}
  */
@@ -119,16 +130,20 @@ export const WALL = Object.freeze((() => {
   return zs.map((z, i) => {
     const x0 = x0s[i];
     const fromEnd = Math.min(z - WALL_Z0, WALL_Z1 - z);
-    const yTop = FOOT_Y + (TOP_Y - FOOT_Y) * smooth01(fromEnd / END_M);
+    const k01 = smooth01(fromEnd / END_M);
+    const yTop = FOOT_Y + (TOP_Y - FOOT_Y + topWave(z)) * k01;
+    // the band boundaries at this column: FOOT_Y, the five waved boundaries, the top
+    const cuts = STRATA.map(([lo], k) => (k === 0 ? lo : lo + wave(z, k)));
     const g = heightAt(x0, z);
     const yBottom = Math.min(FOOT_Y, g) - FOOT_M;
     const xb = contourWest(z, yTop);
     const xBack = R(Math.max(xb ?? x0, x0 + (yTop - FOOT_Y) * BATTER) + BACK_M);
-    const bands = STRATA.map(([lo, hi], k) => {
+    const bands = STRATA.map((_, k) => {
+      const lo = cuts[k], hi = k + 1 < cuts.length ? cuts[k + 1] : yTop;
       if (yTop <= lo + 1e-6) return null;
-      return Object.freeze({ lo, hi: Math.min(hi, yTop), xFace: R(faceX(x0, lo, k)), xBack });
+      return Object.freeze({ lo: R(lo), hi: R(Math.min(hi, yTop)), xFace: R(faceX(x0, lo, k)), xBack });
     });
-    return Object.freeze({ z: R(z, 1), x0: R(x0), yBottom: R(yBottom), yTop: R(yTop), xBack, bands: Object.freeze(bands) });
+    return Object.freeze({ z: R(z, 1), x0: R(x0), yBottom: R(yBottom), yTop: R(yTop), cuts: Object.freeze(cuts.map((c) => R(c))), xBack, bands: Object.freeze(bands) });
   }).filter((c) => c.x0 != null && len > 0);
 })());
 
