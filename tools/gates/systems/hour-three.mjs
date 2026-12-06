@@ -439,54 +439,26 @@ async function walkRepath(page, K, to, radius, maxS, stop = null) {
     // no nav path at all: one 8 m step straight at the place, then ask again
     const pts = nav || [await page.evaluate((tx, tz) => { const p = window.__CTX__.player.position, d = Math.hypot(tx - p.x, tz - p.z) || 1, k = Math.min(1, 8 / d); return { x: p.x + (tx - p.x) * k, z: p.z + (tz - p.z) * k }; }, to.x, to.z)];
     let stuck = false;
-    // the place itself is reached only when the path's last point is it; otherwise the path ends short and is asked again
-    const last = Math.hypot(pts[pts.length - 1].x - to.x, pts[pts.length - 1].z - to.z) <= radius;
-    const r = await walkThrough(page, K, SH, pts, last ? radius : 2.2, Math.max(1, left()), stop);
-    log.hops += r.passed ?? 0;
-    if (r.stopped) return { ...log, ok: true, stopped: true };
-    if (r.ok && last) return { ...log, ok: true, d: r.d };
-    if (!r.ok) {
-      if (r.why === 'died' || /left play/.test(r.why || '')) return { ...log, ok: false, why: r.why };
-      const at = await page.evaluate(() => { const p = window.__CTX__.player.position; return { x: +p.x.toFixed(1), z: +p.z.toFixed(1) }; });
-      log.stuck.push({ ...at, why: r.why });
-      stuck = true;
+    for (const w of pts) {
+      // the place itself is reached only when this waypoint is it; otherwise the path ends short and is asked again
+      const last = w === pts[pts.length - 1] && Math.hypot(w.x - to.x, w.z - to.z) <= radius;
+      const r = await SH.walkTo(page, K, w, last ? radius : 2.2, { maxS: Math.max(1, Math.min(12, left())), sprint: true });
+      log.hops++;
+      if (stop && (await stop())) return { ...log, ok: true, stopped: true };
+      if (r.ok && last) return { ...log, ok: true, d: r.d };
+      if (r.ok && w === pts[pts.length - 1]) break;
+      if (!r.ok) {
+        if (r.why === 'died' || /left play/.test(r.why || '')) return { ...log, ok: false, why: r.why };
+        const at = await page.evaluate(() => { const p = window.__CTX__.player.position; return { x: +p.x.toFixed(1), z: +p.z.toFixed(1) }; });
+        log.stuck.push({ ...at, why: r.why });
+        stuck = true; break;
+      }
     }
     log.repaths++;
     if (!stuck) continue;
     if (log.stuck.length > 8) return { ...log, ok: false, why: 'stuck 9 times' };
   }
   return { ...log, ok: false, why: 'out of time' };
-}
-
-/**
- * (M4 wave 2) One continuous walk along a path's points: W and Shift are held the whole way and she is turned to each
- * point in turn, as a player steers. Before, each 8 m point was its own walk that let go of the keys at the end, so she
- * stopped and started again every 8 m: at 6fb5f15d walk-north took 141.7 s of game time on the page against 64 s in the
- * Node play over the same nav path. A point counts as passed within 2.2 m, or when the next point is nearer. When she
- * stops gaining on a point for 4 s she jumps (Space), up to 6 times; then the walk fails as stuck. `stop()` is read every
- * fifth step (about 0.6 s).
- */
-async function walkThrough(page, K, SH, pts, radius, maxS, stop = null) {
-  const t0 = Date.now();
-  let i = 0, best = Infinity, bestAt = Date.now(), jumps = 0, n = 0;
-  await K.down('KeyW'); await K.down('ShiftLeft');
-  try {
-    for (;;) {
-      const s = await page.evaluate(SH.probe);
-      if (s.state === 'dead' || s.state === 'death-menu' || s.deathCard) return { ok: false, why: 'died', passed: i };
-      if (s.state !== 'playing') return { ok: false, why: `the game left play (state ${s.state})`, passed: i };
-      const dist = (k) => Math.hypot(s.p.x - pts[k].x, s.p.z - pts[k].z);
-      while (i < pts.length - 1 && (dist(i) <= 2.2 || dist(i + 1) < dist(i))) { i++; best = Infinity; bestAt = Date.now(); }
-      const d = dist(i);
-      if (i === pts.length - 1 && d <= radius) return { ok: true, d, passed: i + 1 };
-      if (stop && ++n % 5 === 0 && (await stop())) return { ok: true, stopped: true, passed: i };
-      if (d < best - 0.5) { best = d; bestAt = Date.now(); }
-      if (Date.now() - bestAt > 4000) { await K.tap('Space', 90); jumps++; bestAt = Date.now(); if (jumps > 6) return { ok: false, why: `stuck ${d.toFixed(1)} m short of point ${i + 1} of ${pts.length}`, d, passed: i }; }
-      if ((Date.now() - t0) / 1000 > maxS) return { ok: false, why: `timed out ${d.toFixed(1)} m short`, d, passed: i };
-      await page.evaluate(SH.face, pts[i].x, pts[i].z);
-      await sleep(100);
-    }
-  } finally { await K.up('ShiftLeft'); await K.up('KeyW'); }
 }
 
 /** Has every event the beat waits for fired, with a payload that matches (not just its name: at ad835198 the Holds'
