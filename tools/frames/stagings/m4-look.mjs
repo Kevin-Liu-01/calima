@@ -14,6 +14,8 @@
  *                 (the door, east, the sea side, west); Brea stands hidden at the hut's middle
  *   F72-hutbrea   Brea beside the door, for size
  *   F72-hutcut   hut 3 from the sea side: the hut lowered into its cut terrace (the finish round)
+ *   F72-nets, F72-fold, F72-cistern, F72-work   close looks at a fog-net frame, the goat fold, the Brazier and cistern,
+ *                 and Elder Tavo at work at the counter (the parts no frame had checked)
  *   F72-laurel    the forest's one finished patch, close: standing at Mistfold's upper edge, looking south up into the
  *                 laurels (their north faces, with the moss)
  *
@@ -113,6 +115,48 @@ export const FRAMES = Object.freeze([
     subjects: [{ name: 'hut 3', kind: 'object', object: 'mistfold-hut-hut-3', minPx: 250, inLens: 0.5, visible: 0.4 }],
     ref: { written: 'a round drystone hut on the cliff edge, sitting down in the slope: lowered 1 m into a cut with a retaining wall, and on the sea side standing on two ledges of turf held by low stone walls (1.25 m each), the cliff\'s own rock under them; never one tall stone drum' },
     note: 'M4 wave 2 look, finish round (area B)',
+  },
+  // (M4 w2 look, wave 6 follow-up) the parts of Mistfold no frame had looked at close: a fog-net frame, the goat fold,
+  // the Brazier and its cistern, and a person at work (Elder Tavo writing at the counter: the one Fogcatcher built).
+  // Brea stands hidden at the lens's foot in each.
+  {
+    id: 'F72-nets', subject: 'a fog-net frame close, from the street (net 2, between huts 1 and 2)', in: 'M4', hour: 15.5, weather: 'trade',
+    at: { en: [210, 262.5] }, bearing: 0,
+    camera: { mode: 'eye', eye: 1.7, pitch: -6, fov: 60 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ harp: false, hideHer: true }),
+    subjects: [{ name: 'net frame 2', kind: 'shapes', min: 1, minPx: 120, visible: 0.4, shapes: NETS.filter((n) => n.id === 'net-2').map((n) => ({ id: n.id, kind: 'cylinder', x: n.x, z: n.z, r: n.w / 2, h: n.h, y0: n.y })) }],
+    ref: { written: 'a fog-net frame: two laurel poles, a fine grey net bellied by the wind, a gutter under it to a clay jar' },
+    note: 'M4 wave 2 look (area B): Mistfold close, never checked before',
+  },
+  {
+    id: 'F72-fold', subject: 'the goat fold close, from the street to its east', in: 'M4', hour: 15.5, weather: 'trade',
+    at: { en: [205, 261] }, bearing: 270,
+    camera: { mode: 'eye', eye: 2.0, pitch: -14, fov: 55 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ harp: false, hideHer: true }),
+    subjects: [{ name: 'the goat fold', kind: 'shapes', min: 1, minPx: 120, visible: 0.4, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] }],
+    ref: { written: 'a round drystone goat fold stepping down with the ground, a gate with a wattle hurdle, a stone trough inside' },
+    note: 'M4 wave 2 look (area B): Mistfold close, never checked before',
+  },
+  {
+    id: 'F72-cistern', subject: 'the Brazier and its cistern close, at the street\'s east end', in: 'M4', hour: 15.5, weather: 'trade',
+    at: { en: [232.5, 264.5] }, bearing: 125,
+    camera: { mode: 'eye', eye: 1.8, pitch: -12, fov: 55 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ harp: false, hideHer: true }),
+    subjects: [{ name: 'the Brazier and the cistern', kind: 'shapes', min: 1, minPx: 80, visible: 0.4, shapes: [{ id: 'brazier', kind: 'cylinder', x: 236.5, z: -261.5, r: 0.6, h: 1.4 }, { id: 'cistern', kind: 'cylinder', x: 238.75, z: -260.2, r: 1.2, h: 1.0 }] }],
+    ref: { written: 'Mistfold\'s Brazier (unlit) and the stone cistern beside it on the street' },
+    note: 'M4 wave 2 look (area B): Mistfold close, never checked before',
+  },
+  {
+    // Brea (hidden) on the street south of the counter, facing it; Tavo 2.35 m in front of her stands at his counter
+    // place (src/world/npc/people/fogcatchers.js tavoPlaces().counter) and turns to face her, so he faces the counter
+    id: 'F72-work', subject: 'a person at work: Elder Tavo writing at the stone counter', in: 'M4', hour: 15.5, weather: 'trade',
+    at: { en: [227.6, 258.0] }, bearing: 0,
+    camera: { mode: 'orbit', yawRel: 160, dist: 4.5, height: 1.9, target: { fwd: 1.6, side: 0, up: 1.0 }, fov: 50 },
+    state: { pose: 'idle', hud: false, hideKit: true, actors: [{ type: 'person', id: 'tavo', dist: 2.35, side: 0, clip: 'Interact' }] },
+    look: look({ harp: false, hideHer: true }),
+    subjects: [{ name: 'Elder Tavo', kind: 'object', object: 'person-tavo#1', minPx: 150, visible: 0.5 }],
+    ref: { written: 'MF1: a street with people at work; only Elder Tavo is built (wave 2), so one person at the counter' },
+    note: 'M4 wave 2 look (area B): Mistfold close, never checked before',
   },
   {
     // at Mistfold's upper edge, east of hut 6, in the open ground round it; looking south up into the patch

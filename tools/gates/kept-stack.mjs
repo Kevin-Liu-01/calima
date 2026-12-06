@@ -786,6 +786,31 @@ const V4_OPEN = `(async () => {
 })()`;
 
 /**
+ * V4's second lens (M4 w2 tools): time held still, the lens 1.0 m out from her head on the draw hand's side (the side
+ * the hand is on, measured from the head), 0.35 m forward of her, at head height, aimed between the hand and the head.
+ * Returns the hand's distance from the head and the lens's place, so the shot can be checked against the numbers.
+ */
+const V4_LENS2 = `(async () => {${TURNTABLE}
+  const C = __CTX__, p = C.player, an = p.animator;
+  TT.enter({ input: true });
+  TT.freeze();
+  await new Promise((r) => setTimeout(r, 200));
+  const V = C.camera.position.constructor;
+  const head = an.b.head.bone.getWorldPosition(new V()), hand = an.b.handR.bone.getWorldPosition(new V());
+  const fwd = new V(Math.sin(p.heading), 0, Math.cos(p.heading));
+  const out = new V(hand.x - head.x, 0, hand.z - head.z);
+  out.addScaledVector(fwd, -out.dot(fwd));
+  if (out.length() < 0.02) out.set(-fwd.z, 0, fwd.x);
+  out.normalize();
+  const aim = head.clone().lerp(hand, 0.5);
+  const pos = head.clone().addScaledVector(out, 1.0).addScaledVector(fwd, 0.35);
+  pos.y = head.y + 0.05;
+  TT.lens({ pos, look: aim, fov: 40 });
+  await new Promise((r) => setTimeout(r, 300));
+  return { handHead: +hand.distanceTo(head).toFixed(3), side: [+out.x.toFixed(3), +out.z.toFixed(3)], lens: [+pos.x.toFixed(2), +pos.y.toFixed(2), +pos.z.toFixed(2)] };
+})()`;
+
+/**
  * The turntable versions of the four rows that drove the studio. Same ids, same bars; what the
  * studio's own shell did (its F10 key, its panel buttons, its gaze/expression overlay) is not
  * graded, because the turntable replaces that shell (REMOVE.md R4: A79b, A79f, A79d dropped).
@@ -804,6 +829,10 @@ export const RESTAGED = [
     setup: placedSetup(['openGround'], V4_OPEN),
     settle: 2600,
     criteria: 'Draw hand at cheek/jaw, elbow high and level, arrow nocked ON the string line, torso twisted toward target. FAIL if arrow floats detached or draw hand is off the face.',
+    // (M4 w2 tools) the second lens: from the draw hand's side, so the hand at the cheek is seen OUTSIDE the hair and the
+    // wrap (from the first lens her head hides the hand). Shot as V4-aim-anchor-lens2.png.
+    lens2: V4_LENS2,
+    criteria2: 'Second lens (draw-hand side): the draw hand sits at the cheek or jaw OUTSIDE the hair and the head wrap (hair and wrap behind the hand, never over it); the elbow level or higher; no hand behind the head.',
   },
   {
     id: 'A45c-foot-continuity', kind: 'action', lane: 'kept-stack', stage: 'island',

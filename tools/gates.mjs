@@ -632,6 +632,17 @@ try {
         }
       }
       res.shot = shotPath;
+      // (M4 w2 tools, settlements lane: the smallest change here) a visual row may ask for a second lens: `lens2` is a
+      // page script run after the first shot (it moves the camera, nothing else), shot as <id>-lens2.png
+      if (gate.lens2) {
+        const shot2 = `shots/gates/${gate.id}-lens2.png`;
+        try {
+          res.lens2 = await withTimeout(page.evaluate(gate.lens2), 30000, `${gate.id} lens2`);
+          await new Promise((r) => setTimeout(r, 400));
+          await withTimeout(page.screenshot({ path: shot2 }), 45000, `${gate.id} lens2 screenshot`);
+          res.shot2 = shot2;
+        } catch (e) { res.lens2 = { error: String(e?.message || e).slice(0, 300) }; }
+      }
 
       /**
        * Round 4: the guarded frame loop quarantines a throwing system and logs

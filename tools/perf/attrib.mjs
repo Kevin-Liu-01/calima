@@ -19,7 +19,9 @@
  *
  * The tool takes the machine guard and Chrome slot 1 itself (tools/chrome-slot.mjs; CALIMA_SLOT_HELD=1 if the caller
  * holds it). With --serve it runs its own Vite dev server on --port (127.0.0.1, nice -n 10) and stops it at the end;
- * without, the caller serves the tree on the port. Timing method: the GPU is timed
+ * without, the caller serves the tree on the port, and the tool stops at once (exit 3, nothing written) if nothing
+ * answers there. Exit codes: 0 every frame measured; 3 no server; 4 no Chrome slot; 5 no frame measured (no attrib.json,
+ * only attrib-failed.json); 6 some frames failed (attrib.json holds the rest). Timing method: the GPU is timed
  * with EXT_disjoint_timer_query_webgl2 around composer.render (engine.enableGpuTimer), which does not include the
  * wait for vsync; Chrome is launched with --disable-gpu-vsync --disable-frame-rate-limit (unless --vsync on) so the
  * GPU runs frame after frame and is not down-clocked by idle gaps. The GPU renderer string and the Chrome version
@@ -56,6 +58,14 @@ assertOutsideRepo(OUT, REPO);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return null; } };
 const load1 = () => Math.round(os.loadavg()[0] * 100) / 100;
+// (M4 w6: a run started with no server on the port booted nothing, retried, and still wrote an attrib.json with no
+// frame in it, exit 0.) Without --serve, the caller's server must answer on the port before anything is written or a
+// Chrome slot is taken; if it does not, the tool says so and stops with exit 3.
+if (!SERVE) {
+  let up = false;
+  for (let i = 0; i < 6 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:${PORT}/`)).ok; } catch { /* */ } if (!up) await sleep(500); }
+  if (!up) { console.error(`attrib: FAILED: nothing answers on http://127.0.0.1:${PORT}/ (start Vite on that port, or pass --serve). No attrib.json written.`); process.exit(3); }
+}
 mkdirSync(OUT, { recursive: true });
 const LANES = await loadLanes();
 if (LANES.errors.length) { for (const e of LANES.errors) console.error('stagings:', e); process.exit(1); }
@@ -193,6 +203,16 @@ try {
   stopServer();
   run.load1.end = load1();
   run.endedAt = new Date().toISOString();
-  writeFileSync(path.join(OUT, 'attrib.json'), JSON.stringify(run, null, 1));
-  console.log(`[attrib] wrote ${path.join(OUT, 'attrib.json')} (${run.console.length} console errors)`);
+  // A run that measured no frame writes no attrib.json (a reader would take an empty one for a result): it writes
+  // attrib-failed.json and exits 5. A run where some frames failed writes attrib.json and exits 6, naming them.
+  const failed = run.frames.filter((f) => f.error), measured = run.frames.length - failed.length;
+  if (!measured) {
+    writeFileSync(path.join(OUT, 'attrib-failed.json'), JSON.stringify(run, null, 1));
+    console.error(`[attrib] FAILED: no frame was measured (${failed.map((f) => `${f.id}: ${String(f.error).split('\n')[0].slice(0, 120)}`).join('; ') || 'Chrome never booted'}). Wrote ${path.join(OUT, 'attrib-failed.json')}, no attrib.json.`);
+    process.exitCode = 5;
+  } else {
+    writeFileSync(path.join(OUT, 'attrib.json'), JSON.stringify(run, null, 1));
+    console.log(`[attrib] wrote ${path.join(OUT, 'attrib.json')} (${measured} frame(s) measured, ${run.console.length} console errors)`);
+    if (failed.length) { console.error(`[attrib] FAILED on ${failed.length} frame(s): ${failed.map((f) => f.id).join(', ')}`); process.exitCode = 6; }
+  }
 }
