@@ -68,6 +68,9 @@ export const KIT_CLEAR = {
   // 0.05 m round, or a heel capsule, ankle to ball 0.04 m). While she rolls, a piece nearer than LEG m is moved off her
   // legs by the short slides and turns a caught piece makes (WEDGE_*, times LEG_STEP: small, so it does not jump), up to
   // LEG_TRIES rounds, never nearer her clothes than it was (or than its own gap to them, if that is more)
+  // (M4 w0e fix round) the bow's own short slides and turns when its pushes leave it nearer her clothes than BOW_WEDGE m
+  // (see `update`), BOW_WEDGE_K of the quiver's steps
+  BOW_WEDGE: 0.0055, BOW_WEDGE_K: 0.1,
   LEG: 0.06, LEG_LOW: 0.06, LEG_CALF: 0.05, LEG_HEEL: 0.04, LEG_TRIES: 8, LEG_STEP: 0.25,
 };
 
@@ -770,6 +773,9 @@ export class KitClear {
         }
         if (X.bit === 1) g = this._ease(X, g);
         if (X.bit !== 2 && g < KIT_CLEAR.WEDGE) g = this._unwedge(X, g);
+        // (M4 w0e) the bow too, when its pushes leave it nearer than BOW_WEDGE (a run in the Starter: 4.2 mm), in steps of
+        // BOW_WEDGE_K of the quiver's (under 1 mm at its tip), so it does not jump
+        else if (X.bit === 2 && g < KIT_CLEAR.BOW_WEDGE) g = this._unwedge(X, g, KIT_CLEAR.BOW_WEDGE_K);
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
       } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
       if (rolling && X.foot?.length) { const g3 = this._offLegs(X, b, g < 0 ? KIT_CLEAR.RANGE : g); if (g3 != null) g = g3; }
@@ -811,10 +817,9 @@ export class KitClear {
    * WEDGE_TRIES rounds (a round that finds nothing halves the step). The slide and the turn stay inside MAX_SHIFT and MAX_TURN. Returns the gap it is left with. Only in
    * such frames (a roll's tuck): at most 12 x WEDGE_TRIES looks.
    */
-  _unwedge(X, g) {
+  _unwedge(X, g, k = 1) {
     // (the slide is kept in metres along the hanger's parent's own axes, the turn as a rotation vector in that frame: _apply)
     _uT.copy(X.tr); _uS.copy(X.st);
-    let k = 1;
     for (let round = 0; round < KIT_CLEAR.WEDGE_TRIES && g < X.target; round++) {
       let best = g, bi = -1;
       for (let d = 0; d < 12; d++) {
