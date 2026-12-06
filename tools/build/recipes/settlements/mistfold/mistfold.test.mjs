@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectGlb, readGlbChunks } from '../../../../tier0/lib/glb.mjs';
-import { buildHutBody, buildRoof, ROOFS, HUT, HUT_BUDGET } from './hut.mjs';
+import { buildHutBody, buildRoof, ROOFS, HUT, HUT_BUDGET, sodOffset } from './hut.mjs';
 import { buildHarp, HARP_ORIGIN, HARP_BUDGET } from './harp.mjs';
 import { buildTown, TOWN_BUDGET } from './town.mjs';
 import { KIND } from './kit.mjs';
@@ -18,6 +18,8 @@ import { MISTFOLD_FILES } from '../../../../../src/world/settlements/mistfold-fi
 import { HUT_LOOKS, TOWN_ORIGIN } from '../../../../../src/world/settlements/mistfold-huts.js';
 import { HARP_FRAME, WINCHES } from '../../../../../src/world/sites/fogharp-layout.js';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
+import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
+import { MISTFOLD_PATHS } from '../../../../../src/world/settlements/mistfold-paths.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const DIR = 'public/models/settlements/mistfold';
@@ -242,4 +244,58 @@ test('every vertex of the hut, the town and the Harp is a real number (one NaN v
     assert.equal(badPos, 0, `${B.name}: ${badPos} position values are not numbers`);
     assert.equal(badNor, 0, `${B.name}: ${badNor} normal values are not numbers`);
   }
+});
+
+/**
+ * NO TORTOISE SHELLS (Dec 6 check: "from above the turf rings read like tortoise shells"). The turf's bumps up the
+ * slope, high-passed, at angles 60 deg apart: if the sods lie in rings the two profiles rise and fall together
+ * (the old ringed roofs: 0.58 to 0.65); sods laid one by one do not (near 0).
+ */
+function ringScore(off) {
+  const T = Array.from({ length: 120 }, (_, i) => 0.02 + (i / 119) * 0.86);
+  const prof = (a) => { const p = T.map((t) => off(t, a)); return p.map((v, i) => v - (p[Math.max(0, i - 6)] + p[Math.min(p.length - 1, i + 6)]) / 2); };
+  const corr = (x, y) => { const mx = x.reduce((s, v) => s + v, 0) / x.length, my = y.reduce((s, v) => s + v, 0) / y.length; let sxy = 0, sx = 0, sy = 0; for (let i = 0; i < x.length; i++) { sxy += (x[i] - mx) * (y[i] - my); sx += (x[i] - mx) ** 2; sy += (y[i] - my) ** 2; } return sxy / Math.sqrt(sx * sy); };
+  let s = 0;
+  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; s += corr(prof(a), prof(a + Math.PI / 3)); }
+  return s / 24;
+}
+
+test('the turf is laid in single sods, not rings (ring score under 0.2), and the stones on the roof are darker than the turf', () => {
+  const res = [];
+  for (const name of ROOFS) {
+    const r = ringScore((t, a) => sodOffset(name, t, a));
+    const R = buildRoof(name).bucket;
+    const topY = Math.max(...R.pos.filter((_, i) => i % 3 === 1));
+    const lum = (i) => 0.2126 * R.col[i * 3] + 0.7152 * R.col[i * 3 + 1] + 0.0722 * R.col[i * 3 + 2];
+    let st = 0, ns = 0, sd = 0, nd = 0;
+    for (let i = 0; i < R.labels.length; i++) {
+      if (R.labels[i] === KIND.stone && R.pos[i * 3 + 1] < topY - 0.4 && R.nor[i * 3 + 1] > 0.3) { st += lum(i); ns++; }
+      if (R.labels[i] === KIND.sod) { sd += lum(i); nd++; }
+    }
+    const ratio = st / ns / (sd / nd);
+    res.push(`${name} rings ${r.toFixed(3)} stone/turf ${ratio.toFixed(2)}`);
+    assert.ok(r < 0.2, `roof ${name}: ring score ${r.toFixed(3)}`);
+    assert.ok(ratio <= 0.7, `roof ${name}: its stones are ${ratio.toFixed(2)} x as bright as its turf (they show as pale patches)`);
+  }
+  console.log(`# roofs: ${res.join('; ')}`);
+});
+
+test('the sunk hut stands in a level cut: its floor is the cut\'s, the ground round it is lowered, and its retaining wall and steps are built', () => {
+  const { works } = buildTown();
+  for (const k of SUNK) {
+    const h = HUT_LOOKS.find((x) => x.id === k.id);
+    assert.ok(Math.abs(h.floor - (k.y - 0.05)) < 0.02, `${k.id}: floor ${h.floor.toFixed(2)} against the cut's ${(k.y - 0.05).toFixed(2)}`);
+    const b = works.banks[k.id];
+    assert.ok(b && b.stones > 20 && b.steps > 0, `${k.id}: cut wall ${b?.stones} stones, ${b?.steps} steps`);
+    assert.ok(b.wall <= 2, `${k.id}: its cut wall is ${b.wall} m tall`);
+    console.log(`# ${k.id}: floor ${h.floor.toFixed(2)}, cut wall up to ${b.wall} m, ${b.stones} stones, ${b.steps} steps`);
+  }
+});
+
+test('the ways round Mistfold are built paths and the basket ways have real cables and cars', () => {
+  const { works } = buildTown();
+  assert.ok(MISTFOLD_PATHS.length >= 10, `${MISTFOLD_PATHS.length} path pieces`);
+  assert.ok(works.pathStones >= 100, `${works.pathStones} stones in the paths`);
+  assert.ok(works.landings.length >= 2, `${works.landings.length} basket landings`);
+  console.log(`# paths: ${MISTFOLD_PATHS.length} pieces, ${works.pathStones} stones; basket landings ${works.landings.length}`);
 });

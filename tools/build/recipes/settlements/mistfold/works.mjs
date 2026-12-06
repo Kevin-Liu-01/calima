@@ -1,0 +1,273 @@
+/**
+ * CALIMA — MISTFOLD'S GROUND WORKS (settlements, Milestone 4 wave 2 look, the finish round). Original work. Built into
+ * the town piece (./town.mjs), so they cost no draw of their own:
+ *
+ *   CUT TERRACES  a hut on the cliff edge is lowered into a level cut in the hill (src/world/settlements/
+ *             mistfold-ground.js SUNK; the island recipe's ground takes the cut): hut 3, 1 m. Round the cut, a drystone
+ *             retaining wall holds the hill back; in front of the door, stone steps go up to the street. So it stands
+ *             on 1 m less stone footing from the sea side (Dec 6 final check: "a 2 m stone base like a short tower").
+ *             Huts 1 and 2 are not lowered: their doors open onto the street's deck (see mistfold-ground.js).
+ *   PATHS     the grey decks round the town (src/world/settlements/mistfold-paths.js) as real paths: trodden earth,
+ *             worn lighter in the middle, grass at the edges, flat stones in it, an edge of earth and stones down to
+ *             the slope where the path stands over it.
+ *   BASKETS   each basket's cable as wire rope (a 3.5 cm track cable and the 2 cm hauling rope under it), a timber
+ *             A-frame with a bronze wheel at each end on a stone landing, the trolley on the cable, its hanger, and the
+ *             car: wicker and cane, open at the top.
+ *
+ * Engine frame (x east, z = minus north), metres. Everything here is in world coordinates; town.mjs moves it to the
+ * town's origin.
+ */
+import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rng, rod, vnoise3, fbm3 } from './kit.mjs';
+import { heightAt } from '../../../../../src/world/island/recipe.js';
+import { CUT, cutRadius } from '../../../../../src/world/settlements/mistfold-ground.js';
+import { MISTFOLD_PATHS, PATH_HALF_M } from '../../../../../src/world/settlements/mistfold-paths.js';
+import { BASKETS, cableAt, CAR, CAR_DROP_M, TROLLEY, hangerOf } from '../../../../../src/world/settlements/mistfold-baskets.js';
+
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const C = (h) => new THREE.Color(h);
+
+/* ------------------------------------------------------------------ the cut terraces */
+/**
+ * The retaining wall round a sunk hut's cut (src/world/settlements/mistfold-ground.js): coursed drystone round the cut's
+ * outline wherever the hill outside stands over the cut's floor, from a foot under the floor up to the hill's edge,
+ * its face turned in to the hut and leaning back 10 %, each course offset half a stone from the one under it; open in
+ * front of the door, where the steps go up. Returns the wall's tallest height and the stones laid.
+ */
+export function cutWall(B, k) {
+  const R = rng(7700 + Math.round(k.x * 7 - k.z));
+  const outside = (a) => { const r = cutRadius(k, a) + 0.2; return heightAt(k.x + Math.sin(a) * r, k.z + Math.cos(a) * r); };
+  const gapHalf = CUT.doorHalf / ((CUT.wallR + CUT.apron) * k.s + CUT.door);
+  let tallest = 0, laid = 0;
+  const top = Math.max(...Array.from({ length: 72 }, (_, i) => outside((i / 72) * Math.PI * 2)));
+  for (let y = k.y - 0.18, row = 0; y < top; row++) {
+    const ch = 0.22 + 0.1 * R();
+    for (let a = (row % 2) * 0.09 + R() * 0.03; a < Math.PI * 2; ) {
+      const rc = cutRadius(k, a), len = 0.45 + 0.35 * R(), da = len / rc, am = a + da / 2;
+      a += da;
+      const off = Math.atan2(Math.sin(am - k.yaw), Math.cos(am - k.yaw));
+      if (Math.abs(off) < gapHalf) continue;                                // the steps' opening
+      const hTop = outside(am);
+      if (hTop - k.y < 0.1 || y > hTop - 0.03) continue;
+      const hgt = Math.min(ch, hTop + 0.03 - y) - 0.02;
+      if (hgt < 0.06) continue;
+      const lean = (hTop - (y + hgt / 2)) * 0.1, rr = cutRadius(k, am) + 0.16 + lean;
+      const sg = stoneGeo(len - 0.03, hgt, 0.36, laid * 1.37 + k.x, { pillow: 0.03, chamfer: 0.03, jag: 0.025 });
+      B.put(KIND.stone, sg, { matrix: M(k.x + Math.sin(am) * rr, y + hgt / 2, k.z + Math.cos(am) * rr, am + Math.PI, 0.1), surf: 'bisque', tone: PAL.basalt[laid % PAL.basalt.length], wear: 0.5, colorFn: stoneShade(laid + 2000, 0.85) });
+      sg.dispose();
+      laid++;
+      tallest = Math.max(tallest, hTop - k.y);
+    }
+    y += ch;
+  }
+  return { wall: tallest, stones: laid };
+}
+
+/**
+ * The steps from a sunk hut's door up to the street: big dressed stones, each 0.24-0.3 m on from the last, from the
+ * cut's floor up to the hill's edge in front of the door. Returns the number of steps.
+ */
+export function cutSteps(B, k) {
+  const R = rng(8100 + Math.round(k.x));
+  const r0 = (CUT.wallR + 0.42) * k.s, r1 = cutRadius(k, k.yaw) + 0.15;
+  const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
+  const hill = heightAt(k.x + sy * (r1 + 0.1), k.z + cy * (r1 + 0.1));
+  const rise = hill - k.y;
+  if (rise < 0.12) return 0;
+  const n = Math.max(1, Math.round(rise / 0.18)), run = (r1 - r0) / n;
+  for (let i = 1; i <= n; i++) {
+    const topY = k.y + (rise * i) / n, rc = r0 + run * (i - 0.5);
+    const bot = k.y - 0.15;
+    const sg = stoneGeo(1.1 + 0.1 * R(), topY - bot, run + 0.06, k.x * 3 + i * 3.3, { pillow: 0.012, chamfer: 0.02, jag: 0.012 });
+    B.put(KIND.stone, sg, { matrix: M(k.x + sy * rc, (topY + bot) / 2, k.z + cy * rc, k.yaw + (R() - 0.5) * 0.05), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.35, colorFn: stoneShade(i + 2400, 1.05) });
+    sg.dispose();
+  }
+  return n;
+}
+
+/** A grid of rows (each a list of { x, y, z, c }) as one smooth-shaded piece of `kind`, its own colours kept. */
+function putGrid(B, kind, rows, surf = 'rubber') {
+  const W = rows[0].length;
+  const pos = [], idx = [], col = [];
+  for (const row of rows) for (const v of row) pos.push(v.x, v.y, v.z);
+  for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < W - 1; i++) {
+    const a = j * W + i, b = j * W + i + 1, c = (j + 1) * W + i + 1, d = (j + 1) * W + i;
+    for (const k of [a, b, c, a, c, d]) { idx.push(k); const v = rows[Math.floor(k / W)][k % W]; col.push(v.c.r, v.c.g, v.c.b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const n0 = B.pos.length / 3;
+  B.put(kind, g, { surf, tone: 0xffffff, wear: 0, colorFn: () => 1 });
+  for (let i = 0; i < col.length / 3; i++) { B.col[(n0 + i) * 3] = col[i * 3]; B.col[(n0 + i) * 3 + 1] = col[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = col[i * 3 + 2]; }
+  g.dispose();
+}
+
+/* ------------------------------------------------------------------ the paths */
+/**
+ * The built paths: on each deck piece, a strip at the deck's height (flat across, as the deck), trodden earth worn
+ * lighter in its middle with grass at its edges, flat stones bedded in it, and on each side an edge of earth and
+ * stones going down to the slope wherever the path stands over it. Returns the number of stones laid.
+ */
+export function paths(B) {
+  const R = rng(4471);
+  const earthLt = C(0x6e5c47), earth = C(PAL.earth), grass = C(PAL.sod[2]), grassDk = C(PAL.sod[0]);
+  const ACROSS = [-1, -0.82, -0.45, 0, 0.45, 0.82, 1];
+  let stones = 0;
+  const top = (s, t, o) => {
+    const ax = s.a[0], az = s.a[2], bx = s.b[0], bz = s.b[2], L = Math.hypot(bx - ax, bz - az) || 1;
+    const nx = -(bz - az) / L, nz = (bx - ax) / L;
+    const x = ax + (bx - ax) * t + nx * o * PATH_HALF_M, z = az + (bz - az) * t + nz * o * PATH_HALF_M;
+    return { x, z, y: s.a[1] + (s.b[1] - s.a[1]) * t + 0.08, nx, nz };
+  };
+  const colourAt = (x, z, o) => {
+    const n = vnoise3(x * 1.3, 0.7, z * 1.3), n2 = vnoise3(x * 4.1, 5.5, z * 4.1);
+    const worn = 1 - smoothstep(0.35, 0.9, Math.abs(o) + 0.25 * (n - 0.5));
+    const c = grass.clone().lerp(grassDk, n2 * 0.5).lerp(earth, smoothstep(0.55, 0.85, 1 - Math.abs(o)) * 0.9).lerp(earthLt, worn * 0.75);
+    return c.multiplyScalar(0.9 + 0.2 * n2);
+  };
+  for (const s of MISTFOLD_PATHS) {
+    const L = Math.hypot(s.b[0] - s.a[0], s.b[2] - s.a[2]);
+    const n = Math.max(1, Math.ceil(L / 0.9));
+    // the strip, a little past each end so the pieces overlap at their corners
+    const rows = [];
+    for (let k = 0; k <= n; k++) {
+      const t = -0.15 / L + (k / n) * (1 + 0.3 / L);
+      const row = [];
+      for (const o of ACROSS) {
+        const p = top(s, t, o);
+        // a soft camber: the middle a few cm lower (worn), the edges grown over
+        const y = p.y - 0.035 * (1 - o * o) + 0.02 * (vnoise3(p.x * 2, 1, p.z * 2) - 0.5);
+        row.push({ x: p.x, y, z: p.z, c: colourAt(p.x, p.z, o) });
+      }
+      rows.push(row);
+    }
+    putGrid(B, KIND.earth, rows);
+    // the edges down to the slope: earth with stones in it, where the strip stands over the ground
+    for (const side of [-1, 1]) {
+      const erow = [], brow = [];
+      for (let k = 0; k <= n; k++) {
+        const t = -0.15 / L + (k / n) * (1 + 0.3 / L);
+        const p = top(s, t, side);
+        const ex = p.x + p.nx * side * 0.25, ez = p.z + p.nz * side * 0.25;
+        const g = heightAt(ex, ez);
+        const c = earth.clone().multiplyScalar(0.75 + 0.3 * vnoise3(p.x * 3, p.y * 3, p.z * 3));
+        erow.push({ x: p.x, y: p.y - 0.01, z: p.z, c: colourAt(p.x, p.z, side) });
+        brow.push({ x: ex, y: Math.min(p.y - 0.12, g - 0.15), z: ez, c });
+      }
+      putGrid(B, KIND.earth, side > 0 ? [erow, brow] : [brow, erow]);
+    }
+    // flat stones bedded in the path, one every 1.2-2 m, here and there two
+    for (let d = R() * 1.2; d < L; d += 1.2 + R() * 0.8) {
+      const t = d / L, o = (R() - 0.5) * 1.2;
+      const p = top(s, t, o);
+      const sz = 0.32 + 0.3 * R();
+      const sg = stoneGeo(sz, sz * (0.6 + 0.3 * R()), 0.08, stones * 3.1 + 17, { pillow: 0.008, chamfer: 0.025, jag: 0.03 });
+      sg.rotateX(-Math.PI / 2);
+      B.put(KIND.stone, sg, { matrix: M(p.x, p.y - 0.055, p.z, R() * Math.PI), surf: 'rubber', tone: PAL.basalt[stones % PAL.basalt.length], wear: 0.3, colorFn: stoneShade(stones + 900, 0.85) });
+      sg.dispose();
+      stones++;
+    }
+  }
+  return stones;
+}
+
+/* ------------------------------------------------------------------ the baskets */
+/** A wire rope from a to b (Vector3s), radius r: the kit's cable (bronze with the rope's lay drawn by the shader). */
+function wire(B, a, b, r, tone = PAL.bronzeDk) {
+  rod(B, KIND.cable, a, b, r, r, { surf: 'bronze', tone, wear: 0.2, sides: 6 });
+}
+
+/**
+ * Each basket: its two cables, an A-frame with a wheel and a hand winch at each end on a stone landing, the trolley,
+ * its hanger, and the wicker car. Returns the landings' places (so the grey stand-ins there can be hidden).
+ */
+export function baskets(B) {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const R = rng(6131);
+  for (const bk of BASKETS) {
+    const A = cableAt(bk, 0), Bp = cableAt(bk, 1);
+    const dx = Bp.x - A.x, dz = Bp.z - A.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, px = -uz, pz = ux;
+    // the track cable, and the hauling rope 0.35 m under it (the endless loop's return run)
+    wire(B, V(A.x, A.y, A.z), V(Bp.x, Bp.y, Bp.z), 0.0175);
+    wire(B, V(A.x, A.y - 0.35, A.z), V(Bp.x, Bp.y - 0.35, Bp.z), 0.01, PAL.rope);
+    for (const [e, c, out] of [[bk.a, A, -1], [bk.b, Bp, 1]]) {
+      // the landing: big flat stones on the ground
+      for (let k = 0; k < 5; k++) {
+        const ox = (R() - 0.5) * 2.2, oz = (R() - 0.5) * 2.2;
+        const x = e.x + ux * ox + px * oz, z = e.z + uz * ox + pz * oz;
+        const fg = stoneGeo(0.9 + 0.4 * R(), 0.7 + 0.3 * R(), 0.12, k * 4.3 + e.x, { pillow: 0.01, chamfer: 0.03, jag: 0.03 });
+        fg.rotateX(-Math.PI / 2);
+        B.put(KIND.stone, fg, { matrix: M(x, heightAt(x, z) + 0.02, z, R() * Math.PI), surf: 'rubber', tone: PAL.basalt[k % PAL.basalt.length], wear: 0.3, colorFn: stoneShade(k + 1300, 0.9) });
+        fg.dispose();
+      }
+      // the A-frame astride the cable, 0.5 m back from the landing's middle: two laurel legs each side, a cross beam
+      const bx = e.x + ux * out * 0.5, bz = e.z + uz * out * 0.5, topY = c.y + 0.45;
+      for (const sd of [-1, 1]) {
+        const foot = V(bx + px * sd * 0.9, heightAt(bx + px * sd * 0.9, bz + pz * sd * 0.9) - 0.3, bz + pz * sd * 0.9);
+        rod(B, KIND.timber, foot, V(bx + px * sd * 0.25, topY, bz + pz * sd * 0.25), 0.09, 0.07, { surf: 'bisque', tone: PAL.laurelSilver, wear: 0.5, sides: 7 });
+      }
+      rod(B, KIND.timber, V(bx - px * 0.45, topY - 0.05, bz - pz * 0.45), V(bx + px * 0.45, topY - 0.05, bz + pz * 0.45), 0.07, 0.07, { surf: 'bisque', tone: PAL.laurel, wear: 0.5, sides: 6 });
+      // the wheel the cable runs over: a bronze disc on the beam's underside
+      const wg = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 14);
+      wg.rotateZ(Math.PI / 2);
+      B.put(KIND.bronze, wg, { matrix: M(bx, c.y + 0.2, bz, Math.atan2(px, pz)), surf: 'bronze', tone: PAL.bronze, wear: 0.4 });
+      wg.dispose();
+      // the hand winch on the landing's far side: a drum between two posts, a crank
+      const wx = e.x - ux * out * 1.1, wz = e.z - uz * out * 1.1, wy = heightAt(wx, wz);
+      for (const sd of [-1, 1]) rod(B, KIND.timber, V(wx + px * sd * 0.45, wy - 0.3, wz + pz * sd * 0.45), V(wx + px * sd * 0.45, wy + 0.95, wz + pz * sd * 0.45), 0.07, 0.06, { surf: 'bisque', tone: PAL.laurelSilver, wear: 0.5, sides: 6 });
+      const dg = new THREE.CylinderGeometry(0.2, 0.2, 0.8, 12);
+      dg.rotateZ(Math.PI / 2);
+      B.put(KIND.timber, dg, { matrix: M(wx, wy + 0.8, wz, Math.atan2(px, pz) - Math.PI / 2), surf: 'bisque', tone: PAL.laurel, wear: 0.5 });
+      dg.dispose();
+      rod(B, KIND.rope, V(wx, wy + 1.0, wz), V(c.x, c.y - 0.35, c.z), 0.012, 0.012, { surf: 'rubber', tone: PAL.rope, wear: 0.2, sides: 4 });
+      rod(B, KIND.bronze, V(wx + px * 0.5, wy + 0.8, wz + pz * 0.5), V(wx + px * 0.62, wy + 0.55, wz + pz * 0.62), 0.025, 0.025, { surf: 'bronze', tone: PAL.bronzeDk, wear: 0.3, sides: 5 });
+    }
+    // the trolley on the cable: a bronze body round two wheels, its middle on the cable's line
+    const hg = hangerOf(bk), c = hg.cable, yaw = Math.atan2(ux, uz);
+    const tg = new THREE.BoxGeometry(TROLLEY.w, TROLLEY.h, TROLLEY.l);
+    B.put(KIND.bronze, tg, { matrix: M(c.x, c.y + 0.05, c.z, yaw), surf: 'bronze', tone: PAL.bronzeDk, wear: 0.4 });
+    tg.dispose();
+    for (const k of [-1, 1]) {
+      const wg = new THREE.CylinderGeometry(0.12, 0.12, TROLLEY.w + 0.04, 12);
+      wg.rotateZ(Math.PI / 2);
+      B.put(KIND.bronze, wg, { matrix: M(c.x + ux * k * 0.22, c.y + 0.12, c.z + uz * k * 0.22, yaw), surf: 'bronze', tone: PAL.bronze, wear: 0.4 });
+      wg.dispose();
+    }
+    // the hanger: an iron-shod laurel pole from the trolley down to a yoke over the car, then four cane stays
+    rod(B, KIND.timber, V(hg.top.x, hg.top.y - 0.1, hg.top.z), V(hg.bottom.x, hg.bottom.y + 0.35, hg.bottom.z), 0.05, 0.05, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
+    const yokeY = hg.bottom.y + 0.35, floorY = c.y - CAR_DROP_M;
+    rod(B, KIND.timber, V(c.x - ux * CAR.w * 0.5, yokeY, c.z - uz * CAR.w * 0.5), V(c.x + ux * CAR.w * 0.5, yokeY, c.z + uz * CAR.w * 0.5), 0.045, 0.045, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
+    for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const cx = c.x + ux * sx * CAR.w * 0.47 + px * sz * CAR.d * 0.47, cz = c.z + uz * sx * CAR.w * 0.47 + pz * sz * CAR.d * 0.47;
+      rod(B, KIND.rope, V(c.x + ux * sx * CAR.w * 0.5, yokeY, c.z + uz * sx * CAR.w * 0.5), V(cx, floorY + CAR.h, cz), 0.012, 0.012, { surf: 'rubber', tone: PAL.rope, wear: 0.2, sides: 4 });
+    }
+    // the car: a wicker box, open at the top, its sides woven (bands of light and dark withies), a cane rim
+    const car = new KitBucket('car');
+    const weave = (p) => 0.8 + 0.32 * (Math.floor((p.y - floorY) / 0.09) % 2 ? 1 : 0) * (0.6 + 0.4 * vnoise3(p.x * 9, p.y * 2, p.z * 9));
+    for (const [w, d, inward] of [[CAR.w, CAR.d, false], [CAR.w - 0.08, CAR.d - 0.08, true]]) {
+      for (const [ax, sx2] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
+        const len = ax ? d : w, off = (ax ? w : d) / 2;
+        const pg = new THREE.PlaneGeometry(len, CAR.h, 6, 8);
+        // the side faces out (or in, for the inner face): a plane facing +z, turned
+        const turn = (ax ? Math.PI / 2 : 0) + (sx2 < 0 ? Math.PI : 0) + (inward ? Math.PI : 0);
+        const lx = ax ? sx2 * off : 0, lz = ax ? 0 : sx2 * off;
+        car.put(KIND.timber, pg, { matrix: M(c.x + ux * lx + px * lz, floorY + CAR.h / 2, c.z + uz * lx + pz * lz, yaw + turn + Math.PI / 2), surf: 'bisque', tone: 0x8a7350, wear: 0.3, colorFn: (p) => weave(p) * (inward ? 0.6 : 1) });
+        pg.dispose();
+      }
+    }
+    const fl = new THREE.PlaneGeometry(CAR.w, CAR.d);
+    fl.rotateX(-Math.PI / 2);
+    car.put(KIND.timber, fl, { matrix: M(c.x, floorY + 0.04, c.z, yaw + Math.PI / 2), surf: 'bisque', tone: 0x5e4c38, wear: 0.3 });
+    fl.dispose();
+    const fu = new THREE.PlaneGeometry(CAR.w, CAR.d);
+    fu.rotateX(Math.PI / 2);
+    car.put(KIND.timber, fu, { matrix: M(c.x, floorY, c.z, yaw + Math.PI / 2), surf: 'bisque', tone: 0x5e4c38, wear: 0.3 });
+    fu.dispose();
+    // the rim: four canes round the top
+    const corner = (sx, sz) => V(c.x + ux * sx * CAR.w / 2 + px * sz * CAR.d / 2, floorY + CAR.h, c.z + uz * sx * CAR.w / 2 + pz * sz * CAR.d / 2);
+    for (const [p, q] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) rod(car, KIND.timber, corner(...p), corner(...q), 0.03, 0.03, { surf: 'bisque', tone: PAL.laurel, wear: 0.4, sides: 6 });
+    for (let i = 0; i < car.pos.length / 3; i++) { B.pos.push(car.pos[i * 3], car.pos[i * 3 + 1], car.pos[i * 3 + 2]); B.nor.push(car.nor[i * 3], car.nor[i * 3 + 1], car.nor[i * 3 + 2]); B.col.push(car.col[i * 3], car.col[i * 3 + 1], car.col[i * 3 + 2]); B.uv.push(car.uv[i * 2], car.uv[i * 2 + 1]); B.labels.push(car.labels[i]); }
+  }
+  return BASKETS.flatMap((b) => [b.a, b.b].map((e) => ({ id: b.id, x: e.x, z: e.z })));
+}

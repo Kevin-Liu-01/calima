@@ -4,6 +4,8 @@ import { HUTS, NETS, GOAT_FOLD } from '../blockout/places.js';
 import { HARP_FRAME, HARP_CABLES, WINCHES } from '../sites/fogharp-layout.js';
 import { MISTFOLD_LOOK } from './mistfold-files.js';
 import { HUT_LOOKS, TOWN_ORIGIN, hutYaw } from './mistfold-huts.js';
+import { MISTFOLD_PATHS, PATH_HALF_M } from './mistfold-paths.js';
+import { BASKETS, cableAt } from './mistfold-baskets.js';
 
 export { hutYaw };
 
@@ -291,19 +293,35 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
  * middle falls inside a finished piece's footprint is folded to a point. Returns how many were folded, by kind, and an
  * undo.
  * @param {{ group: THREE.Group }} blockout
- * @param {{ huts?: string[], harp?: boolean, nets?: boolean, fold?: boolean }} what
+ * The finish round adds two: `paths` (the grey decks round the town that the town piece builds as paths,
+ * ./mistfold-paths.js) and `baskets` (the grey basket cars, trolleys, end posts, landing blocks and cables: the town
+ * piece builds them all).
+ * @param {{ huts?: string[], harp?: boolean, nets?: boolean, fold?: boolean, paths?: boolean, baskets?: boolean }} what
  */
-export function hideGreyUnder(blockout, { huts = [], harp = false, nets = false, fold = false } = {}) {
+export function hideGreyUnder(blockout, { huts = [], harp = false, nets = false, fold = false, paths = false, baskets = false } = {}) {
   const folded = {};
   const undo = [];
   const near = (x, z, px, pz, r) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
   const H = HUTS.filter((h) => huts.includes(h.id));
   const harpPads = harp ? [...WINCHES.map((w) => ({ x: w.x, z: w.z, r: 2.6 })), { x: HARP_FRAME.west.x, z: HARP_FRAME.west.z, r: 2.6 }, { x: HARP_FRAME.east.x, z: HARP_FRAME.east.z, r: 2.6 }] : [];
+  // a deck piece's triangles lie over its own segment (within its half width, between its ends, in plan)
+  const onPiece = (x, z) => MISTFOLD_PATHS.some((p) => {
+    const ax = p.a[0], az = p.a[2], dx = p.b[0] - ax, dz = p.b[2] - az, L2 = dx * dx + dz * dz;
+    const t = ((x - ax) * dx + (z - az) * dz) / L2;
+    return t >= -0.02 && t <= 1.02 && (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 <= (PATH_HALF_M + 0.4) ** 2;
+  });
+  const nearCable = (x, y, z) => BASKETS.some((b) => {
+    const A = cableAt(b, 0), Bq = cableAt(b, 1), dx = Bq.x - A.x, dz = Bq.z - A.z, L2 = dx * dx + dz * dz;
+    const t = Math.min(1, Math.max(0, ((x - A.x) * dx + (z - A.z) * dz) / L2)), c = cableAt(b, t);
+    return (c.x - x) ** 2 + (c.z - z) ** 2 < 0.5 * 0.5 && Math.abs(c.y - y) < 1;
+  });
+  const basketEnds = baskets ? BASKETS.flatMap((b) => [b.a, b.b]) : [];
   const rules = {
     hut: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.6)),
     roof: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.8)),
-    stone: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 1.2)) || harpPads.some((p) => near(x, z, p.x, p.z, p.r)),
-    cable: (x, y, z) => harp && HARP_CABLES.some((c) => near(x, z, c.x, c.z, 0.5) && y > c.y0 - 0.5),
+    stone: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 1.2)) || harpPads.some((p) => near(x, z, p.x, p.z, p.r)) || basketEnds.some((e) => near(x, z, e.x, e.z, 2.2)),
+    cable: (x, y, z) => (harp && HARP_CABLES.some((c) => near(x, z, c.x, c.z, 0.5) && y > c.y0 - 0.5)) || (baskets && nearCable(x, y, z)),
+    trail: (x, y, z) => paths && onPiece(x, z),
     // the grey net frames: all of them when the town's four finished frames stand in their places
     net: (x, y, z) => nets && NETS.some((n) => near(x, z, n.x, n.z, n.w / 2 + 0.5)),
     fold: (x, y, z) => fold && near(x, z, GOAT_FOLD.x, GOAT_FOLD.z, GOAT_FOLD.r + 1.5),
@@ -315,7 +333,7 @@ export function hideGreyUnder(blockout, { huts = [], harp = false, nets = false,
     // fell across the huts as dark bands that read as stripes painted on the roofs (Dec 6 check, huts 2, 5, 6, 7, 9).
     // A real 3 cm cable 15-20 m up casts no dark shadow (the sun's disc is 0.17 m wide at 20 m), so they cast none here.
     if (kind === 'cable' && o.castShadow) { o.castShadow = false; undo.push(() => { o.castShadow = true; }); folded.cableShadow = 'off'; }
-    if (harp && (kind === 'harp' || kind === 'winch')) { const v = o.visible; o.visible = false; undo.push(() => { o.visible = v; }); folded[kind] = 'all'; return; }
+    if ((harp && (kind === 'harp' || kind === 'winch')) || (baskets && kind === 'basket')) { const v = o.visible; o.visible = false; undo.push(() => { o.visible = v; }); folded[kind] = 'all'; return; }
     const rule = rules[kind];
     if (!rule) return;
     const p = o.geometry.attributes.position;

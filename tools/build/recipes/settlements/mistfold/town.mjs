@@ -25,6 +25,8 @@ import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rng, rod } from '
 import { HUT, drystoneRing, band, netFrame, jar, bench, billets } from './hut.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN } from '../../../../../src/world/settlements/mistfold-huts.js';
+import { cutWall, cutSteps, paths, baskets } from './works.mjs';
+import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 export const RECIPE = 'tools/build/recipes/settlements/mistfold/town.mjs';
@@ -90,7 +92,7 @@ function hutGround(T, h, idx) {
   T.foundations[h.id] = [v0, T.pos.length / 3];
   // the door: steps from the ground up to the threshold, or flags on the ground in front of it
   const D = new KitBucket('door');
-  const rise = h.floor - h.door;
+  const rise = h.floor - heightAt(h.x + Math.sin(h.yaw) * (HUT.r * s + 0.55), h.z + Math.cos(h.yaw) * (HUT.r * s + 0.55));
   const z0 = (HUT.r + 0.25) * s;       // the threshold's outer edge, from the hut's middle (metres, not scaled)
   const gDoor = (lz, lx = 0) => { const wx = h.x + lx * cy + lz * sy, wz = h.z - lx * sy + lz * cy; return heightAt(wx, wz) - h.floor; };
   if (rise > 0.12) {
@@ -105,7 +107,7 @@ function hutGround(T, h, idx) {
       sg.dispose();
       if (top <= g + 0.05) break;     // this step already sits on the ground
     }
-  } else {
+  } else if (!SUNK.some((k) => k.id === h.id)) {   // (a sunk hut's steps go up to the street: ./works.mjs cutSteps)
     for (let k = 0; k < 2; k++) {
       const zc = z0 + 0.3 + k * 0.62, x = (R() - 0.5) * 0.25;
       const fg = stoneGeo(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), 0.08, idx * 5 + k * 2.7 + 300, { pillow: 0.006, chamfer: 0.02, jag: 0.02 });
@@ -217,11 +219,19 @@ export function buildTown() {
   const T = new KitBucket('town');
   const found = {};
   HUT_LOOKS.forEach((h, i) => { found[h.id] = hutGround(T, h, i); });
+  // the ground works (./works.mjs), built in world coordinates
+  const W = new KitBucket('works');
+  const banks = {};   // the cut terraces of the sunk huts: their retaining walls and steps
+  for (const k of SUNK) { const w = cutWall(W, k); banks[k.id] = { wall: Math.round(w.wall * 100) / 100, stones: w.stones, steps: cutSteps(W, k) }; }
+  const pathStones = paths(W);
+  const landings = baskets(W);
+  mergeInto(T, W, new THREE.Matrix4());
   for (const n of NET_LOOKS) net(T, n);
   fold(T);
+  T.works = { banks, pathStones, landings };
   if (T.labels.length !== T.pos.length / 3) throw new Error(`town: ${T.labels.length} kind bytes for ${T.pos.length / 3} vertices`);
   for (let i = 0; i < T.pos.length; i++) if (!Number.isFinite(T.pos[i])) throw new Error(`town: position ${i} is not a number`);
-  return { bucket: T, found, foundations: T.foundations };
+  return { bucket: T, found, foundations: T.foundations, works: T.works };
 }
 
 export async function build({ out = ROOT } = {}) {
