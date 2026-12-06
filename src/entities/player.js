@@ -1370,6 +1370,16 @@ export class Player {
       this.animator?._warmPots?.();   // her belt of pots, hidden until she carries one (src/entities/anim/potLayer.js)
       this._collectMaterials();
       for (const e of this._mats) ctx.environment?.registerMaterial?.(e.mat);
+      /* (M4 w0f, R-M4-8: the hour lane's smallest change here) her roll keeps her clothes and boots out of the ground by
+       * a few points on each mesh she wears, picked from every vertex once per mesh and kept on it. That pick ran inside
+       * her first roll's frame: 33.4 ms at cc1ff9b6 (hour two leg 6, 31 ms of it in the roll's ground pass,
+       * src/entities/anim/locomotionDriver.js _rgOutPts). Picked here instead, under the loading sheet; each roll still
+       * gathers its list again at its start, now from the kept points */
+      const an = this.animator;
+      if (an && !this.dodging) {
+        try { an._rgOutPts?.(this); an._srBootPts?.(this); } catch (err) { console.warn('[CAL] roll points warm skipped:', err?.message || err); }
+        an._rgOP = null; an._srBoot = null;
+      }
     });
     this.animator = new PlayerAnimator(ctx, this.model);
     /** (M3 wave 3, area B) the Survey Kite flown by input: src/hero/kiteFlight.js */
