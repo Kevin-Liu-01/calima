@@ -79,6 +79,10 @@ export const CLIPS = {
   /* 15. (M4 wave 0, D3) the draws at a jog, from her side at 2.5 m: key 1 (the bow), key 2 (the swap to the lance), B */
   hJogDraws: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 'side', d: 2.5, h: 1.1, look: 0.95, fov: 42 },
     js: `${RESET} C.input.keys.add('KeyW'); await w(0.8); ${K1} await w(1.2); ${K2} await w(1.4); mel.holsterLance(); await w(1.2);` },
+  /* (M4 w0e, ruling R-M4-7) the quick draw from her back at the steep down-aim (lens pitch -1.15): RMB from stowed, the
+   *  draw, the loose; seen from behind her right shoulder, where an arm behind her head would show */
+  hSteepAim: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 200, d: 2.4, h: 1.55, look: 1.15, fov: 44 },
+    js: `${RESET} p.camPitch = -1.15; await w(0.2); C.input.mouse.buttons |= 4; await w(0.9); C.input.mouse.buttons |= 1; await w(1.1); C.input.mouse.buttons &= ~1; await w(0.4); C.input.mouse.buttons &= ~4; p.camPitch = 0; await w(0.3);` },
   /* 16. (M4 w0d, ruling R-M4-4) the dodge roll with all her kit on her back, side-on from her left at 3.4 m: a roll from a
    *     stand, then one from a jog. The roll goes over her left shoulder; the kit must stay on or over the ground */
   hRollKit: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 3.4, h: 1.0, look: 0.7, fov: 46 },
