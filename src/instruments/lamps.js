@@ -222,8 +222,13 @@ export const BARREL_DEPTH = 0.85;
  * A dark colour gives off less light than a pale one at the same setting (the hostile magenta has 0.3x the calm
  * bone-gold's luminance), so each state's glow is raised by sqrt(calm luminance / its luminance), at most `maxBoost`:
  * the hostile lamp glows about 1.8x, the wary about 1.1x. The rhythm (pulse, flicker) still rides on top.
+ * THE HALO. The glow is one soft disc facing the camera, `haloR` drum radii across, brightest at the lens and falling
+ * as (1 - d / haloR)^2. Over the drum's face it is added to the fogged face; past the drum's edge it is a camera-facing
+ * quad in the same draw, added onto whatever is behind it (premultiplied blending: the lamp's solid parts write alpha 1
+ * and replace, the halo writes alpha 0 and adds). Where the glow is under 1/1024 the halo is not drawn at all, so in
+ * clear air it is never there.
  */
-export const FOG_GLOW = Object.freeze({ glass: 1.0, halo: 3.2, maxBoost: 3 });
+export const FOG_GLOW = Object.freeze({ glass: 1.0, halo: 3.0, haloR: 3.0, maxBoost: 3 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
@@ -433,6 +438,8 @@ const IRIS_VERT = /* glsl */`
   attribute vec4 aLamp;   // rgb: ring HDR (already x rhythm gain), a: aperture radius 0..1 of the face
   attribute vec4 aIris;   // rgb: blade HDR (the closed-iris token), a: 1 = cracked (dark), else minus the fog-glow boost
   attribute vec4 aCore;   // rgb: core HDR (x rhythm gain), a: core radius / aperture radius
+  attribute float aPart;  // 0 the face, 1 the barrel wall, 2 the fog halo (a camera-facing quad)
+  varying float vHalo;
   varying vec2 vP;
   varying float vCoreFrac;
   varying float vWall;
@@ -445,7 +452,8 @@ const IRIS_VERT = /* glsl */`
   #include <fog_pars_vertex>
   void main() {
     vP = position.xy;
-    vWall = 1.0 - step(0.5, normal.z);   // the face has normal +Z; the barrel wall is radial
+    vWall = step(0.5, aPart) * (1.0 - step(1.5, aPart));
+    vHalo = step(1.5, aPart);
     vLamp = aLamp;
     vIris = aIris;
     vCore = aCore.rgb;
@@ -458,6 +466,16 @@ const IRIS_VERT = /* glsl */`
     vec3 vl = vec3(dot(vV, normalize(lm[0])), dot(vV, normalize(lm[1])), dot(vV, normalize(lm[2])));
     vPar = vec3(vl.xy / max(vl.z, 0.3 * length(vl)), vl.z / max(length(vl), 1e-4));
     vec4 mvPosition = viewMatrix * wp;
+    if (vHalo > 0.5) {
+      // the halo: a quad facing the camera round the lens centre, haloR drum radii across, a tenth of a radius behind
+      // the face (so the face, drawn first in this draw, hides the part of it that lies over the drum)
+      float fr = length(lm[0]);
+      vec4 c = viewMatrix * (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0));
+      c.xyz += normalize(c.xyz) * fr * 0.1;
+      c.xy += position.xy * fr * ${FOG_GLOW.haloR.toFixed(2)};
+      mvPosition = c;
+      vP = position.xy * ${FOG_GLOW.haloR.toFixed(2)};
+    }
     #include <fog_vertex>
     gl_Position = projectionMatrix * mvPosition;
   }
@@ -476,6 +494,7 @@ const IRIS_FRAG = /* glsl */`
   varying vec3 vCore;
   varying float vCoreFrac;
   varying vec3 vPar;
+  varying float vHalo;
   #include <fog_pars_fragment>
   void main() {
     float aCoreFrac = vCoreFrac;
@@ -494,6 +513,15 @@ const IRIS_FRAG = /* glsl */`
       fogT = clamp(gl_FragColor.rgb - fogIn, 0.0, 1.0);
     #endif
     float haze = 1.0 - (fogT.r + fogT.g + fogT.b) / 3.0;
+    // the glow at d drum radii from the lens centre (0 for a dark lamp: its boost is 0)
+    float boost = max(-vIris.a, 0.0) * step(0.001, vLamp.a);
+    float hk = max(1.0 - length(vP) / ${FOG_GLOW.haloR.toFixed(2)}, 0.0);
+    vec3 halo = vLamp.rgb * ${FOG_GLOW.halo.toFixed(2)} * haze * boost * hk * hk;
+    if (vHalo > 0.5) {
+      if (max(halo.r, max(halo.g, halo.b)) < 1.0 / 1024.0) discard;
+      gl_FragColor = vec4(halo, 0.0);
+      return;
+    }
     if (vWall > 0.5) {
       // the barrel: graphite lit by sun + sky, a faint grazing sheen so it reads as metal
       vec3 n = normalize(vN);
@@ -516,7 +544,7 @@ const IRIS_FRAG = /* glsl */`
       c = mix(vCore, vLamp.rgb, smoothstep(rc * 0.85, rc * 1.15, rp));
       c += vLamp.rgb * 0.35 * pow(1.0 - clamp(vPar.z, 0.0, 1.0), 2.0) * smoothstep(a * 0.72, a, r);
       // in fog the glass is seen through the lamp's own glow: the same light, a little more of it (hue kept)
-      c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze * max(-vIris.a, 0.0);
+      c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze * boost;
       gl_FragColor = vec4(c, 1.0);
       return;
     } else if (r > ${BEZEL_IN.toFixed(3)}) {
@@ -536,11 +564,8 @@ const IRIS_FRAG = /* glsl */`
         c *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.025, min(k1, k2))) * step(length(q), 1.08);
       }
     }
-    // the housing takes the fog; the fog round the glass glows in the lamp's colour, falling to nothing at the drum's
-    // rim (so the drum's edge never shows as a ring): the halo
-    float fall = 1.0 - clamp((r - a) / max(1.0 - a, 1e-3), 0.0, 1.0);
-    vec3 glow = vLamp.rgb * ${FOG_GLOW.halo.toFixed(2)} * haze * fall * fall * step(0.001, a) * max(-vIris.a, 0.0);
-    gl_FragColor = vec4(c * fogT + fogIn + glow, 1.0);
+    // the housing takes the fog, and the halo lies over it (the same glow the quad carries past the drum's edge)
+    gl_FragColor = vec4(c * fogT + fogIn + halo, 1.0);
   }
 `;
 
@@ -674,8 +699,12 @@ export class LampSystem {
     const wall = new THREE.CylinderGeometry(1, 1, BARREL_DEPTH, 40, 1, true);
     wall.rotateX(Math.PI / 2);
     wall.translate(0, 0, -BARREL_DEPTH / 2);
-    const disc = mergeGeometries([face, wall], false);
-    face.dispose(); wall.dispose();
+    // (M4 F96) the fog halo: a quad the vertex shader turns to face the camera (FOG_GLOW)
+    const haloQ = new THREE.PlaneGeometry(2, 2);
+    const part = (g, v) => g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(v), 1));
+    part(face, 0); part(wall, 1); part(haloQ, 2);
+    const disc = mergeGeometries([face, wall, haloQ], false);
+    face.dispose(); wall.dispose(); haloQ.dispose();
     this._aLamp = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this._aIris = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this._aCore = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -693,6 +722,9 @@ export class LampSystem {
     this._lampMat = new THREE.ShaderMaterial({
       vertexShader: IRIS_VERT, fragmentShader: IRIS_FRAG, uniforms: this._uLight,
       depthWrite: true, depthTest: true, fog: true, toneMapped: false,
+      // premultiplied: the drum and glass write alpha 1 (they replace what is behind), the fog halo alpha 0 (it adds)
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     this._lampMat.name = 'instrument-lamps';
@@ -700,6 +732,8 @@ export class LampSystem {
     this.lampMesh.name = 'instrument-lamps';
     this.lampMesh.count = 0;
     this.lampMesh.frustumCulled = false;
+    // after the other solid things (renderOrder 0), so the fog halo adds onto what is behind it
+    this.lampMesh.renderOrder = 4;
     this.lampMesh.castShadow = false;
     this.lampMesh.receiveShadow = false;
     this.lampMesh.userData.noSizeCull = true;
