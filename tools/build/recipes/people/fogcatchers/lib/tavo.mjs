@@ -322,7 +322,7 @@ function beardClumps(ctx) {
       const side = [Math.cos(azj), 0, -Math.sin(azj)];
       const p0 = V.add(s.p, V.mul(n, -0.0008));
       const pts = [p0];
-      for (const [f, o] of [[0.5, 0.0062], [1, 0.0035]]) pts.push(V.add(V.add(s.p, V.mul(n, o + 0.0012 * R())), V.mul(fall, Lc * f)));
+      for (const [f, o] of [[0.5, 0.0048], [1, 0.003]]) pts.push(V.add(V.add(s.p, V.mul(n, o + 0.0012 * R())), V.mul(fall, Lc * f)));
       // keep every point outside the face (the jaw curves in under the chin; a lock may not)
       for (let i = 1; i < pts.length; i++) {
         const q = pts[i], azq = Math.atan2(q[0], q[2] - cz), rq = Math.hypot(q[0], q[2] - cz), sq = surf(azq, q[1]);
@@ -418,7 +418,8 @@ function sashCord(ctx, { y = 1.035, xKnot = -0.055 }) {
     const rr = (u) => {
       const knotB = 0.0068 * Math.exp(-(((u - kAt) / 0.035) ** 2));
       const fray = 0;
-      return Math.max(0.0026 * (1 - 0.15 * u), knotB) + fray;
+      // (at 9e9e6423 the ends read as open tubes: each now tapers shut)
+      return Math.max(0.0026 * (1 - 0.15 * u) * (1 - 0.7 * smooth(0.9, 1, u)), knotB) + fray;
     };
     ends.push(P.tube(ep, { r: rr, ring: 5, along: 14, skin: (q, u) => P.chainSkin(jc, u * len), uv: twine, cap: true }));
   }
@@ -824,9 +825,9 @@ function fleece(t, o) {
   const dome = 1 - clamp(c.d / 0.012), crev = smooth(0.0, 0.35, dome);
   const ang = Math.atan2(t.Y - c.cy, t.X - c.cx);
   const curl = 0.5 + 0.5 * Math.sin(ang * 2 + c.d / 0.0016);
-  const k = (0.62 + 0.4 * crev) * (0.9 + 0.1 * curl) * (0.92 + 0.12 * c.id) * (0.95 + 0.08 * (1 - clamp(c2.d / 0.005)));
+  const k = (0.8 + 0.24 * crev) * (0.92 + 0.08 * curl) * (0.92 + 0.12 * c.id) * (0.95 + 0.08 * (1 - clamp(c2.d / 0.005)));
   put(o, [C.fleece[0] * k, C.fleece[1] * k, C.fleece[2] * k]);
-  o.h += 0.0016 * crev + 0.0003 * curl; o.ao *= 0.6 + 0.4 * crev;
+  o.h += 0.0016 * crev + 0.0003 * curl; o.ao *= 0.78 + 0.22 * crev;
   o.rough = 1; o.metal = 0; o.det = 0.66;
   // grubby where it lies on the chest and low on him
   over(o, [128, 116, 96], 0.18 * sstep(0.2, -0.4, t.ny) * (0.5 + 0.6 * fbm(t.X * 9, t.Y * 9, t.Z * 9, 2)));
