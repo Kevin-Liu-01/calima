@@ -59,6 +59,10 @@ export const KIT_CLEAR = {
   // rad) along its hanger's three axes, up to WEDGE_TRIES rounds (half the step after a round that found nothing), and
   // keeps the one that leaves the widest gap
   QUIVER_ZONE: 0.45, WEDGE: 0.009, WEDGE_STEP: 0.008, WEDGE_TURN: 0.05, WEDGE_TRIES: 6,
+  // (M4 w0e) the lance tries the same when it is caught (rung 3's skirt on her left thigh and the Starter's back panel
+  // closed on its butt from both sides in the new roll: 3.7 mm), with turns of WEDGE_TURN_LANCE rad (about 1 cm at its
+  // far end, as STEP_MAX)
+  WEDGE_TURN_LANCE: 0.0125,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -743,7 +747,7 @@ export class KitClear {
           if (g >= X.target) break;
         }
         if (X.bit === 1) g = this._ease(X, g);
-        else if (X.bit === 4 && g < KIT_CLEAR.WEDGE) g = this._unwedge(X, g);
+        if (X.bit !== 2 && g < KIT_CLEAR.WEDGE) g = this._unwedge(X, g);
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
       } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
@@ -779,7 +783,7 @@ export class KitClear {
   }
 
   /**
-   * (M4 w0e) The quiver caught between two parts of her (see WEDGE): short slides (WEDGE_STEP m) and short turns about the
+   * (M4 w0e) The quiver (or the lance) caught between two parts of her (see WEDGE): short slides (WEDGE_STEP m) and short turns about the
    * band (WEDGE_TURN rad) along its hanger's parent's three axes, each way; the best is kept while it widens the gap, up to
    * WEDGE_TRIES rounds (a round that finds nothing halves the step). The slide and the turn stay inside MAX_SHIFT and MAX_TURN. Returns the gap it is left with. Only in
    * such frames (a roll's tuck): at most 12 x WEDGE_TRIES looks.
@@ -793,7 +797,7 @@ export class KitClear {
       for (let d = 0; d < 12; d++) {
         const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
         X.tr.copy(_uT); X.st.copy(_uS);
-        if (turn) { X.st.setComponent(ax, X.st.getComponent(ax) + sg * k * KIT_CLEAR.WEDGE_TURN); if (X.st.length() > KIT_CLEAR.MAX_TURN) continue; }
+        if (turn) { X.st.setComponent(ax, X.st.getComponent(ax) + sg * k * (X.bit === 1 ? KIT_CLEAR.WEDGE_TURN_LANCE : KIT_CLEAR.WEDGE_TURN)); if (X.st.length() > (X.bit === 1 ? KIT_CLEAR.LANCE_TURN : KIT_CLEAR.MAX_TURN)) continue; }
         else { X.tr.setComponent(ax, X.tr.getComponent(ax) + sg * k * KIT_CLEAR.WEDGE_STEP); if (X.tr.length() > KIT_CLEAR.MAX_SHIFT) continue; }
         this._apply(X);
         let g2 = this._nearest(X, KIT_CLEAR.RANGE);
