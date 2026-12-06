@@ -103,6 +103,19 @@ export const CLIPS = {
   // (R-M4-19) the same click at a jog, from her right side (the drawing arm toward the lens)
   hClickJogSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: -90, d: 2.8, h: 1.15, look: 1.0, fov: 42 },
     js: `${RESET} C.input.keys.add('KeyW'); await w(0.8); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(1.2); C.input.keys.delete('KeyW');` },
+  /* (R-M4-19 eye round: the judge could not see the drawing hand from her left, and asked for the draw from behind, from her
+   *  right at a stand, and at a sprint) a click from holstered: at a stand from her right; at a stand and at a jog from behind
+   *  her right shoulder (three-quarter back); at a sprint from her right and from straight behind */
+  hClickRight: { sim: true, frame: 'F16', pose: 'idle', lens: { a: -90, d: 2.8, h: 1.15, look: 1.0, fov: 42 },
+    js: `${RESET} await w(0.3); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(1.0);` },
+  hClickBack: { sim: true, frame: 'F16', pose: 'idle', lens: { a: -150, d: 2.6, h: 1.4, look: 1.05, fov: 44 },
+    js: `${RESET} await w(0.3); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(1.0);` },
+  hClickJogBack: { sim: true, frame: 'F16', pose: 'idle', lens: { a: -150, d: 2.8, h: 1.4, look: 1.05, fov: 44 },
+    js: `${RESET} C.input.keys.add('KeyW'); await w(0.8); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(0.9); C.input.keys.delete('KeyW');` },
+  hClickSprintSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: -90, d: 3.0, h: 1.15, look: 1.0, fov: 44 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(1.0); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(0.9); C.input.keys.delete('ShiftLeft'); C.input.keys.delete('KeyW');` },
+  hClickSprintBack: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 180, d: 3.0, h: 1.5, look: 1.05, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(1.0); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(0.9); C.input.keys.delete('ShiftLeft'); C.input.keys.delete('KeyW');` },
   hLightsSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 3.0, h: 1.15, look: 1.0, fov: 44 },
     js: `${RESET} mel.drawLance(30); await w(1.0); for (let i = 0; i < 3; i++) { C.input.mouse.buttons |= 1; await w(0.08); C.input.mouse.buttons &= ~1; await w(0.85); } C.input.mouse.buttons |= 1; await w(0.9); C.input.mouse.buttons &= ~1; await w(1.4);` },
 };
