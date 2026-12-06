@@ -70,10 +70,11 @@ test('Node plays: leg 7\'s three grey beats are played and marked grey; every ot
         // the sight the game would report at the bank's edge is inside the beat's own band, and says so by number if not
         assert.ok(b.grey?.length, 'fog-edge is marked grey');
         const N = b.numbers;
-        assert.ok(N && N.sight?.length === 2 && Number.isFinite(N.dawnLeftS) && N.weight >= 0.99, JSON.stringify(N));
-        const inBand = N.sight.every((v) => v >= N.sightBand.min && v <= N.sightBand.max);
+        // (M4 area H) the bank is the environment's fog seam: the density there reaches the edge, read inside the dawn
+        assert.ok(N && Number.isFinite(N.sight) && Number.isFinite(N.dawnLeftS) && N.fog >= 0.5, JSON.stringify(N));
+        const inBand = N.sight >= N.sightBand.min && N.sight <= N.sightBand.max;
         assert.equal(b.ok, inBand && b.slowestS <= b.budgetS, `${b.why}`);
-        if (!inBand) assert.match(b.why, /^sight at the bank's edge [\d.]+-[\d.]+, the beat wants 0.47-0.53/);
+        if (!inBand) assert.match(b.why, /^sight at the bank's edge [\d.]+, the beat wants 0.47-0.53/);
         continue;
       }
       if (b.beat === 'walk-north') {
@@ -103,7 +104,7 @@ test('fog-edge in Node can fail: no bank at noon, and the sky model is the game\
   // the same walk started at noon: the bank lies only at dawn and dusk, so fog-edge must fail by name
   const noon = leg7Grey(1, { startHour: 12 });
   assert.ok(noon['walk-north'].tookS > 0);
-  assert.match(noon['fog-edge'].why, /never entered the grey bank before the dawn ended/);
+  assert.match(noon['fog-edge'].why, /never went into the fog bank/);
   // the sky, run by Environment.prototype: the fade is eased over its seconds, and sight is 0.5 only well under the bank
   const sky = skyModel({ weather: 'trade', daySeconds: 1800 });
   assert.equal(sky.sight(100), 1, 'trade: full sight');
@@ -117,16 +118,14 @@ test('fog-edge in Node can fail: no bank at noon, and the sky model is the game\
   assert.ok(sky.clockRate(7) > 0);
 });
 
-test('the grey bank and Mistfold rules (src/game/hour3/plan.js)', async () => {
+test('the bank edge and Mistfold rules (src/game/hour3/plan.js, on the environment\'s fog seam)', async () => {
   const G = await import('../../../src/game/hour3/plan.js');
-  assert.equal(G.inBank({ depth: 5, y: 140, phase: 'dawn' }), true);
-  assert.equal(G.inBank({ depth: 5, y: 151, phase: 'dawn' }), false, 'above the bank\'s top');
-  assert.equal(G.inBank({ depth: -1, y: 140, phase: 'dawn' }), false, 'outside the Cloudline');
-  assert.equal(G.inBank({ depth: 5, y: 140, phase: 'day' }), false, 'only at dawn and dusk');
-  assert.equal(G.inBank({ depth: 5, y: 140, phase: 'dawn', weight: 0.6 }), false, 'not while the bank is still fading in');
-  assert.equal(G.bankWeatherWanted({ depth: -89, phase: 'dusk', on: false }), true);
-  assert.equal(G.bankWeatherWanted({ depth: -91, phase: 'dusk', on: false }), false);
-  assert.equal(G.bankWeatherWanted({ depth: -110, phase: 'dusk', on: true }), true, 'kept on until 120 m out');
+  assert.equal(G.inBankEdge(0.5, false), true);
+  assert.equal(G.inBankEdge(0.49, false), false, 'under the edge');
+  assert.equal(G.inBankEdge(0.47, true), true, 'once in, she stays in until the fog thins past the edge');
+  assert.equal(G.inBankEdge(0.44, true), false);
+  assert.equal(G.BANK.region, 'cloudline');
+  assert.equal(G.BANK.sight, 0.5);
   assert.equal(G.mistfoldReached(222, -261), true);
   assert.equal(G.mistfoldReached(222, -240), false);
 });

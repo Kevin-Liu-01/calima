@@ -19,7 +19,7 @@ import { BEATS, LEGS, NODE_PLAYS, HP_FLOOR, PLACES, LEG_OPEN, beatsOfLeg, legChe
 import { regionById, RegionMap, RegionTracker } from '../../../src/core/regions.js';
 import { Nav } from '../../../src/core/nav.js';
 import { heightAt } from '../../../src/world/island/recipe.js';
-import { BANK, inBank, bankWeatherWanted, mistfoldReached, LEG7_GREY_BEATS } from '../../../src/game/hour3/plan.js';
+import { BANK, inBankEdge, mistfoldReached, LEG7_GREY_BEATS } from '../../../src/game/hour3/plan.js';
 import { Environment } from '../../../src/world/environment.js';
 import { REST_HOURS } from '../../../src/game/brazier/rules.js';
 import { fixture } from './hour-three-fixtures.mjs';
@@ -229,7 +229,11 @@ export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
   const sky = skyModel({ weather: rec.weather || 'trade', daySeconds: G.daySeconds });
   const phaseAt = (h) => (h >= G.phases.dawn[0] && h < G.phases.dawn[1] ? 'dawn' : h >= G.phases.dusk[0] && h < G.phases.dusk[1] ? 'dusk' : 'other');
   const fogWhere = BEATS.find((b) => b.id === 'fog-edge').events.find((e) => e.name === 'fog:entered').where;
-  let t = 0, tFloor = 0, L = 0, h = startHour, maxSlope = 0, seen = [], nearest = null, bankOn = false, was = null;
+  let t = 0, tFloor = 0, L = 0, h = startHour, maxSlope = 0, seen = [], nearest = null, inside = false;
+  // the environment's fog seam on a stand-in `this` (the Environment needs a renderer): the save's weather, the game's
+  // region map, night's cap left at 0 (it can only lower sight to 0.7: it changes nothing in the bank's 0.47-0.53 band)
+  const E = Environment.prototype, WX = Object.getOwnPropertyDescriptor(E, 'states').get.call({});
+  const fogEnv = { w: { ...(WX[rec.weather] || WX.trade) }, _time: h, _nightK: 0, ctx: { engine: { regions: { map } } }, fogAt: E.fogAt, inBank: E.inBank };
   const at = {};
   tracker.update(wake.x, wake.z);
   for (let i = 1; i < route.length; i++) {
@@ -240,15 +244,16 @@ export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
       maxSlope = Math.max(maxSlope, slopeDegAt(x, z));
       for (const m of live) { const dm = Math.hypot(m.x - x, m.z - z), sr = G.sight(m.kind); if (!nearest || dm - sr < nearest.margin) nearest = { kind: m.kind, d: +dm.toFixed(1), sight: sr, margin: +(dm - sr).toFixed(1) }; if (dm <= sr && !seen.some((q) => q.site === m.site && q.kind === m.kind)) seen.push({ kind: m.kind, site: m.site, d: +dm.toFixed(1), sight: sr }); }
       for (const e of tracker.update(x, z)) if (e.type === 'enter' && e.region === 'cloudline' && !at.enter) at.enter = { t, floorS: tFloor, x, z, depth: e.depth, hour: h };
-      // the grey bank's weather, as src/game/hour3/grey.js switches it
-      const depth = map.depth(BANK.region, x, z), phase = phaseAt(h), y = heightAt(x, z);
-      const want = bankWeatherWanted({ depth, phase, on: bankOn });
-      if (want && !bankOn) { was = sky.weather; bankOn = true; sky.setWeather('fogbank', BANK.fadeS); if (!at.wanted) at.wanted = { t, depth }; }
-      else if (!want && bankOn) { bankOn = false; sky.setWeather(was || 'trade', BANK.fadeS); }
-      if (at.enter && !at.bank && bankOn && sky.weather === 'fogbank' && inBank({ depth, y, phase, weight: sky.fogbank })) {
-        // her camera sits between the pivot over her feet and the end of the boom above it
-        const lo = y + G.pivotH, hi = lo + G.camDist;
-        at.bank = { t, x, z, y, hour: h, weight: sky.fogbank, cam: [lo, hi], sight: [sky.sight(lo), sky.sight(hi)] };
+      // the fog bank, as the game reads it (src/game/hour3/grey.js): the environment's own seam (fogAt, perceptionAt),
+      // a metre over her feet, at this hour, in the save's weather
+      const y = heightAt(x, z), q = { x, y: y + BANK.readUpM, z };
+      fogEnv._time = h;
+      const fog = E.fogAt.call(fogEnv, q.x, q.y, q.z);
+      const was = inside;
+      inside = inBankEdge(fog, inside);
+      if (at.enter && !at.bank && inside && !was) {
+        const depth = map.depth(BANK.region, x, z);
+        at.bank = { t, x, z, y, hour: h, fog, depth, sight: E.perceptionAt.call(fogEnv, q) };
       }
       if (!at.mistfold && mistfoldReached(x, z)) at.mistfold = { t, x, z, hour: h };
     }
@@ -260,22 +265,21 @@ export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
   const dawnLeftS = (hr) => { let s = 0, q = hr; while (q < G.phases.dawn[1] && s < 3600) { q += 0.1 * sky.clockRate(q); s += 0.1; } return q < G.phases.dawn[1] ? null : +s.toFixed(1); };
   const numbers = { wholeRouteM: r1(L), sprintMS: G.sprintMS, maxSlopeDeg: r1(maxSlope), slideDeg: G.slideDeg, nearestInstrument: nearest, wake: { x: r1(wake.x), z: r1(wake.z) }, startHour, timeIs: 'her sprint along the route, slowed on slopes by the game\'s own law (Player._gradeScale)' };
   /*
-   * fog-edge, tested on four things the page needs (each can fail by name):
-   *   1. she reaches the bank inside the dawn (the bank's weather goes off when the dawn ends);
-   *   2. the bank has faded in (weight >= BANK.fullWeight) when she is inside it: the time from region-enter counts the wait;
-   *   3. she is below the bank's top (BANK.topM) at that moment (inBank);
-   *   4. the sight the game would report there (Environment._applyFrame, both ends of her camera's height) matches the
-   *      beat's own payload band (BEATS fog-edge `where`), so the page's fog:entered would pass.
+   * fog-edge, tested on three things the page needs (each can fail by name):
+   *   1. she reaches the bank inside the dawn (the bank lies at dawn and dusk only: the seam's own hours);
+   *   2. the fog's density there reaches the bank's edge (BANK.inside) a metre over her feet;
+   *   3. the sight the game reports there (environment.perceptionAt, the seam) matches the beat's own payload band
+   *      (BEATS fog-edge `where`), so the page's fog:entered would pass.
    */
   let fog;
   if (!at.enter) fog = { why: 'the route never entered the Cloudline', hp };
-  else if (!at.bank) fog = { why: `the route never entered the grey bank before the dawn ended (${G.phases.dawn[1]}:00); at the Cloudline the hour was ${at.enter.hour.toFixed(2)}`, hp };
+  else if (!at.bank) fog = { why: `the route never went into the fog bank (the seam's fogAt never reached ${BANK.inside} a metre over her feet); at the Cloudline the hour was ${at.enter.hour.toFixed(2)}`, hp };
   else {
-    const sightOk = at.bank.sight.every((v) => payloadMatches(fogWhere, { sight: +v.toFixed(3) }));
-    const bad = sightOk ? null : `sight at the bank's edge ${r3(Math.min(...at.bank.sight))}-${r3(Math.max(...at.bank.sight))}, the beat wants ${fogWhere.sight.min}-${fogWhere.sight.max}: her feet are at ${r1(at.bank.y)} m (the bank's top ${BANK.topM} m) and her camera at ${r1(at.bank.cam[0])}-${r1(at.bank.cam[1])} m`;
+    const sightOk = payloadMatches(fogWhere, { sight: +at.bank.sight.toFixed(3) });
+    const bad = sightOk ? null : `sight at the bank's edge ${r3(at.bank.sight)}, the beat wants ${fogWhere.sight.min}-${fogWhere.sight.max}`;
     fog = { tookS: r1(at.bank.t - at.enter.t), hp, why: bad,
-      numbers: { bankAt: { x: r1(at.bank.x), z: r1(at.bank.z), y: r1(at.bank.y) }, hour: +at.bank.hour.toFixed(2), dawnLeftS: dawnLeftS(at.bank.hour),
-        belowTopM: r1(BANK.topM - at.bank.y), weight: r3(at.bank.weight), weatherOnS: r1(at.bank.t - (at.wanted?.t ?? at.bank.t)), camY: at.bank.cam.map(r1), sight: at.bank.sight.map(r3), sightBand: fogWhere.sight } };
+      numbers: { bankAt: { x: r1(at.bank.x), z: r1(at.bank.z), y: r1(at.bank.y), depth: r1(at.bank.depth) }, hour: +at.bank.hour.toFixed(2), dawnLeftS: dawnLeftS(at.bank.hour),
+        fog: r3(at.bank.fog), sight: r3(at.bank.sight), sightBand: fogWhere.sight, seam: 'environment.fogAt / perceptionAt' } };
   }
   return {
     'walk-north': at.enter ? { tookS: r1(at.enter.t), hp, why: hpWhy, numbers: { ...numbers, floorS: r1(at.enter.floorS), enterAt: { x: r1(at.enter.x), z: r1(at.enter.z), depth: at.enter.depth }, hour: +at.enter.hour.toFixed(2) } } : { why: 'the route never entered the Cloudline', hp },

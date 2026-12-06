@@ -31,6 +31,11 @@ import { AERIAL_B, AERIAL_B_LIFT } from './island/aerial.js';
  *   environment.weatherParams        the resolved, cross-faded weather record
  *   environment.perceptionScale      Instrument sight multiplier: 1.0 / 0.5 / 0.5 / 0.8,
  *                                    0.7 at night (min of the two; fogbank only inside the bank)
+ *   environment.fogAt(x, y, z, t?)   (M4) fog density 0-1: the bank (BANK) in the Cloudline at dawn and dusk below
+ *                                    its 110-150 m top, or the sky's 'fogbank' state below 140-170 m
+ *   environment.inBank(pos)          (M4) fogAt >= 0.5
+ *   environment.perceptionAt(pos)    (M4) Instrument sight at a point: weather, x0.5 in the bank, 0.7 at night (min)
+ *   environment.wetAt(x, z)          (M4) wet ground 0-1: under rain (a squall's windward side) and 120 s after
  *   environment.windAt(x, z, out?)   wind speed in m/s at a point (trade 5.5 with gusts,
  *                                    lulls at dawn and dusk); `out.x/.z` get the velocity
  *   environment.wind                 { x, z, strength, gust } (Round-4 foliage contract, kept)
@@ -243,6 +248,13 @@ const WEATHER = {
   overcast: { ...W_TRADE, sunMul: 0.26, hemiMul: 1.85, cloud: 0.94, cloudDark: 0.62, densMul: 1.85, wet: 0.10, wind: 1.20, gust: 0.55, windMS: 7.0, shaft: 0.18, desat: 0.55, cloudShadow: 0.10, shadowK: 0.80, ev: 0.10, bloomK: 0.70 },
 };
 const BIBLE_STATES = Object.freeze(['trade', 'calima', 'fogbank', 'squall']);
+/**
+ * (M4 area H) How the place bank looks from inside it: the 'fogbank' state's light and mist, but its density stays the
+ * Cloudline's own x3 below 130-170 m (the biome grade), so in the bank the air is x3 the Pans' trade air (CL6), not x9.
+ * Only these keys are blended (by the bank's density at the camera); sight, wind and rain are not the look's.
+ */
+const BANK_LOOK = Object.freeze({ sunMul: 0.55, hemiMul: 1.40, cloud: 0.70, cloudDark: 0.35, densMul: 1.00, mist: 8.0,
+  shaft: 0.50, desat: 0.30, cloudShadow: 0.10, shadowK: 0.70, seaCloud: 1.6, ev: 0.10 });
 const ALIAS = Object.freeze({ clear: 'trade', rain: 'squall', storm: 'squall' });
 
 /**
@@ -267,6 +279,55 @@ export function flyableIn(state, w = null) {
   if (w && ((w.calima ?? 0) > GROUNDED_WEIGHT.calima || (w.rain ?? 0) > GROUNDED_WEIGHT.rain)) return false;
   return true;
 }
+
+/**
+ * (Milestone 4, area H: the fog and wet seam, M4-BRIEFS §3.2 and §11) THE FOGBANK AS A PLACE.
+ * The bank lies only in the Cloudline, only at dawn and at dusk, and only below its top (the deck's top wanders between
+ * 110 and 150 m). It thins out over the first EDGE_M metres inside the Cloudline (the bank's edge on the walk north),
+ * over the last FEATHER_M metres below its top, and over RAMP_H hours as it forms and lifts. Calima and squall air
+ * clear it. Pure (Node reads it: src/world/environment.fog.test.mjs); the Environment's `fogAt`, `inBank` and
+ * `perceptionAt` read the game's own region map, hour and weather through it.
+ */
+export const BANK = Object.freeze({
+  region: 'cloudline',
+  // the sky's own phase hours (`phase`: dawn 4.6-8.2, dusk 18.4-21.2)
+  dawn: Object.freeze([4.6, 8.2]), dusk: Object.freeze([18.4, 21.2]),
+  rampH: 0.3,
+  topMin: 110, topMax: 150,
+  edgeM: 24, featherM: 12,
+  // in the bank: density at least this much (inBank), and the Instruments' sight there (x0.5, WN1)
+  inside: 0.5, sight: 0.5,
+});
+const smoothK = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** How much of the bank the hour holds (0-1): 1 inside dawn and dusk, ramping over BANK.rampH at each end. */
+export function bankHourWeight(h) {
+  const q = ((h % 24) + 24) % 24;
+  const win = (a, b) => Math.min(smoothK(a, a + BANK.rampH, q), 1 - smoothK(b - BANK.rampH, b, q));
+  return Math.max(win(BANK.dawn[0], BANK.dawn[1]), win(BANK.dusk[0], BANK.dusk[1]));
+}
+/** The deck's top over (x, z) at hour h (m): 130 m, +-14 m in long slow swells, +-6 m over the hours; always 110-150. */
+export function bankTop(x, z, h = 7) {
+  const s = Math.sin(x * 0.011 + 1.3) * 0.6 + Math.sin(z * 0.017 - 0.7) * 0.4;
+  const top = 130 + 14 * s + 6 * Math.sin(((h % 24) / 24) * Math.PI * 4 + 0.5);
+  return Math.min(BANK.topMax, Math.max(BANK.topMin, top));
+}
+/**
+ * The bank's density (0-1) at a point, from its signed depth in the Cloudline (m, > 0 inside: RegionMap.depth), its height
+ * y (m), the hour, and the sky's calima and rain weights (each clears it).
+ */
+export function bankDensity({ depth, x, y, z, hour, calima = 0, rain = 0 }) {
+  if (!(depth > 0)) return 0;
+  const hw = bankHourWeight(hour);
+  if (hw <= 0) return 0;
+  const top = bankTop(x, z, hour);
+  const v = 1 - smoothK(top - BANK.featherM, top, y);
+  if (v <= 0) return 0;
+  const e = smoothK(0, BANK.edgeM, depth);
+  const clear = (1 - Math.min(1, calima)) * (1 - Math.min(1, rain / 0.8));
+  return e * v * hw * clear;
+}
+/** Wet ground lasts this long after the rain stops (s, WN4). */
+export const WET_HOLD_S = 120;
 
 /**
  * Lighting by biome (bible §9.3), driven by the biome weights at the camera. Fog
@@ -685,6 +746,12 @@ export class Environment {
     this._gustPhase = 0;
     this._lightning = { t: 0, k: 0, next: 4 };
     this._perception = 1.5 - 0.5;
+    /** (M4 area H) the place bank: its density at the camera, eased (the look), Brea's sight in it, and the rain's last
+     *  second (wetAt holds the ground wet WET_HOLD_S after it) */
+    this._bankK = 0;
+    this._bankSight = 1;
+    this._bk = { first: true, h: -1, cx: 0, cy: 0, cz: 0, px: 0, py: 0, pz: 0, camTarget: 0 };
+    this._rainT = -1e9; this._rainWet = 0; this._rainSquall = false;
     this._iblW = 0;              // weather "position" the IBL was last baked at
     this._apH = -1;              // the hour the full light state was last applied at
     this._lightDirty = true;
@@ -1096,6 +1163,87 @@ export class Environment {
    */
   flyable() { return flyableIn(this.weather, this.w); }
 
+  /**
+   * (Milestone 4, area H: the fog and wet seam, M4-BRIEFS §3.2) The fog's density at a point, 0-1. The bank (BANK) lies
+   * in the Cloudline at dawn and dusk below its top; the sky's own 'fogbank' state (frames and gates set it) is the bank
+   * everywhere below 140-170 m, as it always was. `t` is the game hour (now by default).
+   */
+  fogAt(x, y, z, t = this._time) {
+    const w = this.w;
+    const map = this.ctx.engine?.regions?.map;
+    const depth = map?.depth ? map.depth(BANK.region, x, z) : -Infinity;
+    const place = bankDensity({ depth, x, y, z, hour: t, calima: w.calima ?? 0, rain: w.rain ?? 0 });
+    const sky = (w.fogbank ?? 0) > 0 ? w.fogbank * (1 - smooth(140, 170, y)) : 0;
+    return place > sky ? place : sky;
+  }
+
+  /** Is this point inside the fog bank? (`fogAt` >= BANK.inside) */
+  inBank(pos) { return !!pos && this.fogAt(pos.x, pos.y ?? 0, pos.z) >= BANK.inside; }
+
+  /**
+   * Instrument sight at a point (the multiplier on a kind's sight range): the weather's (calima 0.5, squall 0.8), x0.5
+   * inside the bank, 0.7 at full night; the smallest of them, so they never stack below x0.5 (WN1). The Instruments
+   * read `perceptionScale` today, which is this at Brea's own position.
+   */
+  perceptionAt(pos) {
+    const w = this.w, y = pos?.y ?? 0;
+    const weather = 1 - (1 - w.perception) * (1 - (w.fogbank > 0 ? w.fogbank * smooth(140, 170, y) : 0));
+    const bank = pos && this.inBank(pos) ? BANK.sight : 1;
+    const night = 1 + (0.7 - 1) * this._nightK;
+    return Math.min(weather, bank, night);
+  }
+
+  /**
+   * How wet the ground is at (x, z), 0-1 (WN4): while it rains (a squall rains on the windward side only) and for
+   * WET_HOLD_S seconds after it stops. 0 where it has not rained.
+   */
+  wetAt(x, z) {
+    const since = this._t - this._rainT;
+    const hold = since >= 0 && since < WET_HOLD_S ? Math.max(0.05, 1 - since / WET_HOLD_S) * this._rainWet : 0;
+    const base = Math.max(this.wetness, hold);
+    if (!(base > 1e-3)) return 0;
+    const ww = smooth(SEA_CLOUD.near, SEA_CLOUD.far, x * WIND_FROM.x + z * WIND_FROM.z);
+    const side = this._rainSquall ? 0.15 + 0.85 * ww : 1;
+    return Math.min(1, base * side);
+  }
+
+  /** Per frame: the bank at the camera (its look, eased) and at Brea (her sight), each worked out again only on a move. */
+  _updateBank(cam, dt) {
+    const P = this.ctx.player?.position;
+    const B = this._bk;
+    const h = this._time;
+    const moved = Math.abs(cam.x - B.cx) + Math.abs(cam.y - B.cy) + Math.abs(cam.z - B.cz) > 0.5
+      || (P && Math.abs(P.x - B.px) + Math.abs(P.y - B.py) + Math.abs(P.z - B.pz) > 0.25)
+      || Math.abs(h - B.h) > 0.003 || this._wK < 1 || B.first;
+    if (moved) {
+      B.first = false; B.h = h;
+      B.cx = cam.x; B.cy = cam.y; B.cz = cam.z;
+      // the look: the place bank only (the sky's 'fogbank' state already looks like the bank)
+      const map = this.ctx.engine?.regions?.map;
+      const w = this.w;
+      const dc = map?.depth ? map.depth(BANK.region, cam.x, cam.z) : -Infinity;
+      B.camTarget = bankDensity({ depth: dc, x: cam.x, y: cam.y, z: cam.z, hour: h, calima: w.calima ?? 0, rain: w.rain ?? 0 });
+      if (P) { B.px = P.x; B.py = P.y; B.pz = P.z; }
+      const sight = P ? (this.fogAt(P.x, P.y + 1.0, P.z) >= BANK.inside ? BANK.sight : 1) : 1;
+      if (sight !== this._bankSight) { this._bankSight = sight; this._percK = -3; }
+    }
+    const a = this.timeFrozen || !(dt > 0) ? 1 : Math.min(1, dt / 1.5);
+    const k = this._bankK + (B.camTarget - this._bankK) * a;
+    const nk = Math.abs(k - B.camTarget) < 1e-3 ? B.camTarget : k;
+    if (Math.abs(nk - this._bankK) > 1e-4 || (nk !== this._bankK && nk === B.camTarget)) { this._bankK = nk; this._lightDirty = true; }
+  }
+
+  /** The weather record the light and fog are drawn with: the sky's, with the place bank's look over it at the camera. */
+  _lookW() {
+    const w = this.w;
+    const k = this._bankK * (1 - Math.min(1, w.fogbank ?? 0));
+    if (!(k > 1e-3)) return w;
+    const L = this._lookRec || (this._lookRec = {});
+    for (const key in w) L[key] = w[key];
+    for (const key in BANK_LOOK) L[key] = w[key] + (BANK_LOOK[key] - w[key]) * k;
+    return L;
+  }
+
   get weatherStates() { return BIBLE_STATES.slice(); }
   get states() { return WEATHER; }
   get weatherParams() { return this.w; }
@@ -1323,11 +1471,15 @@ export class Environment {
       this.wetness = Math.abs(nw - this.w.wet) < 1e-4 ? this.w.wet : nw;
     }
 
+    // (M4 area H) the last second it rained, for wetAt
+    if (this.w.rain > 0.004) { this._rainT = t; this._rainWet = Math.max(this.wetness, this.w.wet); this._rainSquall = this.weather === 'squall'; }
+
     this._updateLightning(dt);
 
     /* ---- biome at the camera ---- */
     const cam = ctx.camera;
     this._updateBiome(cam.position, dt);
+    this._updateBank(cam.position, dt);
 
     this._applyTime(dt, false);
 
@@ -1520,7 +1672,7 @@ export class Environment {
   _applyFull(dt, snap) {
     const h = this._time;
     const k = this._keyAt(h);
-    const w = this.w;
+    const w = this._lookW();
     const flash = this._lightning.k;
     const cal = w.calima;
 
@@ -1712,7 +1864,8 @@ export class Environment {
       this._percK = this._apN;
       const camY = this.ctx.camera?.position?.y ?? 0;
       const wp = 1 - (1 - w.perception) * (1 - (w.fogbank > 0 ? w.fogbank * smooth(140, 170, camY) : 0));
-      const pr = Math.min(wp, 1 + (0.7 - 1) * this._nightK);
+      // (M4 area H) and x0.5 while Brea is in the place bank (_updateBank); the smallest factor wins, none stack below x0.5
+      const pr = Math.min(wp, this._bankSight ?? 1, 1 + (0.7 - 1) * this._nightK);
       if (this._perception !== pr) this._perception = pr;
     }
     // exposure, rate-limited (A-biome-grade: ≤ 0.05 EV per frame)
