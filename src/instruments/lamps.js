@@ -506,12 +506,18 @@ const IRIS_FRAG = /* glsl */`
     // ring. The lit glass does not fade: it is a light. And the fog lit by the lamp glows round the glass in the lamp's
     // own colour (haze: how much of the view the air takes away), so a lamp is brighter than the fog it sits in.
     vec3 fogIn = vec3(0.0), fogT = vec3(1.0);
+    // (each read in its own block: three's stock fog chunk declares fogFactor at the top level, and a program built
+    // before the environment patches the chunks would declare it twice and fail to compile: no lamps at all)
     #ifdef USE_FOG
       gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-      #include <fog_fragment>
+      {
+        #include <fog_fragment>
+      }
       fogIn = gl_FragColor.rgb;
       gl_FragColor = vec4(1.0);
-      #include <fog_fragment>
+      {
+        #include <fog_fragment>
+      }
       fogT = clamp(gl_FragColor.rgb - fogIn, 0.0, 1.0);
     #endif
     float haze = 1.0 - (fogT.r + fogT.g + fogT.b) / 3.0;
