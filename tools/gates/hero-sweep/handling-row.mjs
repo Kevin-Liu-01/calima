@@ -507,6 +507,14 @@ export function gradeCase(kind, L, meta = {}) {
       /* (R-M4-19: the click's hip lead is the DRAW's, from the click to the first swing frame; over the whole record the
        *  swing's own turn and the record's cut-off decide it. The whole-record number is kept as hipLeadWholeS) */
       if (kind === 'click') { const sw = first(L, (r) => r.swing); out.W11.hipLeadWholeS = out.W11.hipLeadS; out.W11.hipLeadS = sw > 1 ? lead(sw + 1) : null; out.W11.hipLeadRule = 'R-M4-19 the draw'; }
+      // (reported, not graded: the same lead with the run's own pelvis and shoulder swing at each step taken out, `jogRefHS`)
+      if (kind === 'click' && meta.jogRefHS && meta.jogRefHS.length >= L.length) {
+        const sw = first(L, (r) => r.swing), R0 = meta.jogRefHS;
+        const A = L.map((r, i) => ({ t: r.t, pelvisYaw: r.pelvisYaw - R0[i][0] + R0[0][0], shoulderYaw: r.shoulderYaw - R0[i][1] + R0[0][1] }));
+        const half2 = (k, m1) => { const v0 = A[0][k], v1 = A[m1 - 1][k], m = (v0 + v1) / 2; if (Math.abs(v1 - v0) < 2) return null; for (let i = 0; i < m1; i++) if ((v1 > v0 ? A[i][k] >= m : A[i][k] <= m)) return A[i].t; return null; };
+        const hp = sw > 1 ? half2('pelvisYaw', sw + 1) : null, hs = sw > 1 ? half2('shoulderYaw', sw + 1) : null;
+        out.W11.hipLeadAddedS = hp != null && hs != null ? r3(hs - hp) : null;
+      }
       if (out.W11.hipLeadS == null || out.W11.hipLeadS < 0.040) fail(`W11 hip lead ${out.W11.hipLeadS} s (bar >= 0.040)`);
     }
     // (the lance's guard turns her trunk by design (meleeLayer STANCE): the band is the draw's own reach additive, graded on

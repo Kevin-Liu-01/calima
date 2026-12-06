@@ -604,6 +604,15 @@ if (c.kind === 'bowUnstow' && c.jog && !NOGO && !inj && !IREF) {
   try { jogRef = JSON.parse(readFileSync(f, 'utf8')).map((r) => r.spineYaw); } catch { jogRef = null; }
   rmSync(path.dirname(f), { recursive: true, force: true });
 }
+/* (R-M4-19 eye round, REPORTED ONLY: the click at a run's hip lead read on top of the run's own swing, R-M4-2's way. At a
+ *  jog the shoulder line swings 24 deg with her arms each stride, so the graded lead reads the gait, not the draw) */
+let jogRefHS = null;
+if (c.kind === 'click' && c.jog && !NOGO && !inj && !IREF) {
+  const f = path.join(mkdtempSync(path.join(os.tmpdir(), 'hbref-')), 'ref.json');
+  spawnSync(process.execPath, [SELF, '--case', CASE, '--no-go', '--log-to', f], { stdio: 'ignore' });
+  try { jogRefHS = JSON.parse(readFileSync(f, 'utf8')).map((r) => [r.pelvisYaw, r.shoulderYaw]); } catch { jogRefHS = null; }
+  rmSync(path.dirname(f), { recursive: true, force: true });
+}
 if (!IREF && !NOGO) c.go();
 const L = [];
 const N = Math.round((c.secs + (inj || args.includes('--w10-ref') ? 0.6 : 0)) * 60);
@@ -631,7 +640,7 @@ for (let i = 1; i < L.length; i++) for (const k of ['elbowR', 'wristR']) {
   const d = Math.hypot(...[0, 1, 2].map((j) => L[i][k][j] - L[i - 1][k][j]));
   if (d > armStepC.m) armStepC = { m: +d.toFixed(4), at: `${L[i].t.toFixed(3)}s ${k}` };
 }
-const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, jogRef, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
+const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, jogRef, jogRefHS, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
 g.armStepRel = armStep; g.armStepChar = armStepC;
 g.measure = { behind: m.behind, plane: m.plane, overShoulder: m.overShoulder, behindAt: m.behindAt, planeAt: m.planeAt };
 const res = { newHandling: NEW, g };

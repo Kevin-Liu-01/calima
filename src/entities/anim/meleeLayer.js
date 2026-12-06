@@ -1081,20 +1081,31 @@ function trapEaseA(x, a) {
  * and ride spine_02 (`LC_SP_REF`), so a run or a lean carries them. Asked draws (key 2) keep the left-led carry.
  */
 const RD_S = 0.52;                          // where the right fist takes the haft (m from the butt): the elbow stays 0.19 m under her shoulder
-const RD_TAKE = 0.48;                       // drawK at the take (the reach is the draw's first part, the pull the rest)
-const RD_VIA = [-0.24, 1.00, -0.12];        // the wrist's way round her right side, low, over the quiver's mouth (char, idle)
+const RD_TAKE = 0.52;                       // drawK at the take (the reach is the draw's first part, the pull the rest)
+const RD_VIA = [-0.24, 0.96, -0.12];        // the wrist's way round her right side, low, over the quiver's mouth (char, idle)
 const RD_OUT = [-0.34, 0.82, -0.18];        // ...and the pull's way out past her right flank, low (a Bezier control)
+/** (R-M4-19 eye round) the haft's way on the pull: from its line on her back the blade swings OUT to her right, about level
+ *  with her shoulder, then forward and down into the guard. Turned straight from her back to the guard it passed over her
+ *  head and down in front of her face (0.108 m from her hair at a jog), and the haft guard shoved the fist 0.04-0.09 m in a
+ *  step to clear it. A direction in char space (her idle), riding spine_02 */
+const RD_SWEEP = [-0.86, 0.26, 0.44];
 const RD_POLE = [-0.75, -0.40, -0.50];      // the elbow on the reach and the pull out: out to her right, back and down
 const RD_POLE_DOWN = 0.60;                  // ...tipped down at least this much (the y of the unit pole)
 const RD_RAMP = 0.2;
 const RD_SWIVEL = 0.31;     // rad (18 deg): the most the draw's elbow turns round the shoulder-wrist line in a step, on the drawn pose
 const RD_POLE_STEP = 0.30;   // rad: the most the draw's elbow pole turns in a step (W11's bar is 25 deg)                        // each leg's speed ramps (share of the leg): even speed between
-const RD_LEFT = [0.30, 0.80];               // the left arm leaves her run for the guard over this part of the draw (drawK)
+/** (eye round) the left arm is the draw's from its first step: its weight comes in over RD_LEFT_IN of the draw, and its
+ *  wrist goes from where the run had it (riding her chest) to its seat on the guard's haft at an even speed, arriving at
+ *  RD_LEFT_END. Left to the run until 0.30, a sprint's arm swing and the run-arm clamp kicked it 0.13-0.15 m in a step */
+const RD_LEFT_IN = 0.18, RD_LEFT_END = 0.86;
+const RD_RUN_HIP = 0.4, RD_RUN_HIP_OUT = 6;    // the hips' share of the draw's turn at a run, and how fast it eases out after (1/s)
+const RD_LH_SLIDE = 0.03;                    // m a step: the left fist's place along the haft, while it closes on it
 const RD_SEAT = [0.70, 1.00];               // ...and its fist closes on the haft over this part, once the haft is in front
 const _rdQ = new THREE.Quaternion(), _rdQi = new THREE.Quaternion(), _rdQ2 = new THREE.Quaternion();
 const _rdO = new THREE.Vector3(), _rdP = new THREE.Vector3(), _rdB = new THREE.Vector3(), _rdD = new THREE.Vector3(), _rdW = new THREE.Vector3();
 const _rdC0 = new THREE.Vector3(), _rdC1 = new THREE.Vector3(), _rdC2 = new THREE.Vector3();
 const _rdA3 = [0, 0, 0], _rdB3 = [0, 0, 0], _rdArc = new Float64Array(17);
+const _rdSa = new THREE.Vector3(), _rdSb = new THREE.Vector3(), _rdSc = new THREE.Vector3();
 
 /* ------------- THE STRIKE AIMS AT THE HULL (round 6, ruling R7) ----------- */
 /**
@@ -2177,7 +2188,8 @@ export class MeleeLayer {
     //  hand stays on its keys)
     if (stance === 'swing') this._rideSw = 1; else this._rideSw = damp(this._rideSw || 0, 0, 10, dt);
     const rideW = smoothstep(this._rideV, 0.15, 0.9) * (1 - (an._crouchW || 0)) * (1 + ((this._strideW || 0) - 1) * this._rideSw);
-    if (rideW > 0.01 && this._rideK > 1e-3 && (stance === 'ready' || stance === 'swing' || (stance === 'draw' && this._held))) {
+    this._rideWLast = rideW;   // (R-M4-19: the right hand's pull lays its path to where this ride puts the guard, `_rdPose`)
+    if (rideW > 0.01 && this._rideK > 1e-3 && (stance === 'ready' || stance === 'swing' || (stance === 'draw' && this._held && !this._rd))) {
       an._charOf(b.upArmR.bone, _eS);
       const k = this._rideK * rideW;
       _hand.x += (_eS.x + RIDE_OFF[0] - _hand.x) * k; _hand.y += (_eS.y + RIDE_OFF[1] - _hand.y) * k;
@@ -2478,7 +2490,13 @@ export class MeleeLayer {
       const crY = (an._crouchW || 0) * (beat === UNDERCUT ? UC_CROUCH_YAW : 1);
       const hy = w * this._stanceW * (1 - crY) * (1 - (an._dodgeW || 0));
       this._hipW = hy;   // (the trunk takes out the turn at the weight the pelvis turned at: M1a r3 fix)
-      this._pelvisYawNow = (u.py || 0) * hy;
+      /* (R-M4-19 eye round: on the right hand's draw at a run her hips turn into it too, RD_RUN_HIP of the standing turn,
+       *  ahead of her shoulders (the draw's `py` clock leads its `yaw`); the stride keeps her legs. The spine takes the turn
+       *  back out (`lagYaw`), so the shoulders keep their own clock. After the draw it eases out at RD_RUN_HIP_OUT a second.
+       *  With no hip turn at a run the hips could not lead: W11 read no lead at a jog, -0.05 s at a sprint) */
+      if (this._rd && stance === 'draw') this._rdHipYaw = (u.py || 0) * w * (1 - this._stanceW) * RD_RUN_HIP * (1 - (an._dodgeW || 0));
+      else this._rdHipYaw = damp(this._rdHipYaw || 0, 0, RD_RUN_HIP_OUT, dt);
+      this._pelvisYawNow = (u.py || 0) * hy + this._rdHipYaw;
       this.pelvisDz = (u.dz || 0) * hw;
       if (this._pelvisYawNow !== 0 && b.pelvis) an._rot(b.pelvis, Y_AXIS, this._pelvisYawNow);
     }
@@ -4012,6 +4030,8 @@ export class MeleeLayer {
     this._rdFrame(_rdQ, _rdO); _rdQi.copy(_rdQ).invert();
     R.F.fromArray(f.hand).sub(_rdO).applyQuaternion(_rdQi);
     R.FD.fromArray(f.shaft).applyQuaternion(_rdQi);
+    // (the left wrist where the run has it, in spine_02's frame: the left arm's path starts there)
+    this.an._charOf(this.an.b.handL.bone, (R.LF ??= new THREE.Vector3())); R.LF.sub(_rdO).applyQuaternion(_rdQi);
     // (the elbow's side of the shoulder -> wrist line as the arm was: the reach's elbow starts there, `_rdPoleNow`)
     {
       const an = this.an, b = an.b;
@@ -4025,6 +4045,7 @@ export class MeleeLayer {
     _rdQ2.fromArray(LC_SP_REF.q).normalize().invert();
     R.V.fromArray(RD_VIA).sub(_rdP.fromArray(LC_SP_REF.p)).applyQuaternion(_rdQ2);
     R.O.fromArray(RD_OUT).sub(_rdP).applyQuaternion(_rdQ2);
+    (R.SW ??= new THREE.Vector3()).fromArray(RD_SWEEP).normalize().applyQuaternion(_rdQ2);
     R.took = false; R.k0 = RD_TAKE;
     this._rdLW = 0; this._rdFrac = RD_S / this.length; this._rdOnK = 0; this._rdE = 0; this._pullT01 = 0;
   }
@@ -4074,30 +4095,35 @@ export class MeleeLayer {
       ride(R.TW, _rdC0); ride(R.O, _rdC1);
       _rdD.copy(R.TD).applyQuaternion(_rdQ);
       P.shaft[0] = _rdD.x; P.shaft[1] = _rdD.y; P.shaft[2] = _rdD.z;
-      const G = this._drawOverFrom(P);
-      // (the guard is turned to where the hit goes BEFORE the path is laid, so that turn is spread evenly along it: turned
-      //  after, by the pull's own ease, it added 0.05-0.10 m to single steps at a jog, W3)
-      _rdC2.fromArray(G.hand).applyAxisAngle(Y_AXIS, this._aimYaw);
-      _rdP.fromArray(G.shaft).applyAxisAngle(Y_AXIS, this._aimYaw);
-      _rdP.toArray(_rdB3);
+      this._rdEnd(_rdD);
+      _rdC2.copy(this._rdEH); _rdP.copy(this._rdES);
+      _rdC1.addScaledVector(this._rdER, 0.5);
       this._rdBez(_rdC0, _rdC1, _rdC2, e, _rdW);
       P.hand[0] = _rdW.x; P.hand[1] = _rdW.y; P.hand[2] = _rdW.z;
-      this._slerpDir(_rdD.toArray(_rdA3), _rdB3, e, _rdW);
+      // (the haft: from its line on her back out to her right, RD_SWEEP, then into the guard, at an even turn)
+      _rdB.copy(R.SW).applyQuaternion(_rdQ);
+      this._rdSphBez(_rdD, _rdB, _rdP, e, _rdW);
       P.shaft[0] = _rdW.x; P.shaft[1] = _rdW.y; P.shaft[2] = _rdW.z;
       const f0 = RD_S / this.length;
       this._rdFrac = v >= 1 ? this.gripFrac : f0 + (this.gripFrac - f0) * e;
       this._pullT01 = e;
       this._rdOnK = 0;
     }
-    // the left arm leaves her run for the guard while the right draws, and closes on the haft once it is in front
-    this._rdLW = trapEaseA(clamp((dk - RD_LEFT[0]) / (RD_LEFT[1] - RD_LEFT[0]), 0, 1), 0.3);
+    /* THE LEFT ARM is the draw's from its first step (`RD_LEFT_IN`): its wrist goes from where the run had it, riding her
+     * chest, to its seat on the guard's haft (the pull's end, `_rdEnd`), at an even speed, arriving at RD_LEFT_END; the fist
+     * closes on the haft over RD_SEAT, once the haft is in front */
+    this._rdLW = trapEaseA(clamp(dk / RD_LEFT_IN, 0, 1), 0.5);
     P.lhW = R.took ? smoothstep(dk, RD_SEAT[0], RD_SEAT[1]) : 0;
     this._rdE = e;
-    // the left fist's free goal: where its seat on the guard's haft will be
     {
-      const G = this._dOver || DRAW_OVER, k = READY.lhOn * (this._lhK || 1);
-      P.lh[0] = G.hand[0] + G.shaft[0] * k; P.lh[1] = G.hand[1] + G.shaft[1] * k; P.lh[2] = G.hand[2] + G.shaft[2] * k;
-      if (R.took) { _rdP.fromArray(P.lh).applyAxisAngle(Y_AXIS, this._aimYaw * e); P.lh[0] = _rdP.x; P.lh[1] = _rdP.y; P.lh[2] = _rdP.z; }
+      if (!R.took) { this._liveSocket(_rdB, _rdD); this._rdEnd(_rdD); }
+      const k = READY.lhOn * (this._lhK || 1);
+      _rdC2.copy(this._rdEH).addScaledVector(this._rdES, k);
+      ride(R.LF, _rdC0);
+      // (the way between: in front of her belly, a little low, so the fist comes round under the haft's sweep)
+      _rdC1.addVectors(_rdC0, _rdC2).multiplyScalar(0.5); _rdC1.y -= 0.05; _rdC1.z += 0.06;
+      this._rdBez(_rdC0, _rdC1, _rdC2, trapEaseA(clamp(dk / RD_LEFT_END, 0, 1), RD_RAMP), _rdW);
+      P.lh[0] = _rdW.x; P.lh[1] = _rdW.y; P.lh[2] = _rdW.z;
     }
     P.lhOn = READY.lhOn;
     // hips first, then the trunk (W11: the hips lead the shoulders into the guard)
@@ -4123,6 +4149,45 @@ export class MeleeLayer {
     let i = 1; while (i < N && L[i] < want) i++;
     const seg = L[i] - L[i - 1], t = (i - 1 + (seg > 1e-9 ? (want - L[i - 1]) / seg : 0)) / N, s = 1 - t;
     return out.set(a.x * s * s + 2 * b.x * s * t + c.x * t * t, a.y * s * s + 2 * b.y * s * t + c.y * t * t, a.z * s * s + 2 * b.z * s * t + c.z * t * t);
+  }
+
+  /**
+   * Where the pull ends (char space) for a haft that comes in along `dir`: the guard's hand into `_rdEH`, its haft into
+   * `_rdES` (`_drawOverFrom`, turned to where the hit goes BEFORE the path is laid, so that turn is spread evenly along
+   * it: turned after, by the pull's own ease, it added 0.05-0.10 m to single steps at a jog, W3), and what the ride moved
+   * the hand into `_rdER`.
+   * (eye round: on the move the guard rides her shoulder, RIDE_OFF / RIDE_SHAFT, the update's ride. The pull's path now
+   * ENDS where the ride puts the guard, so the ride is part of the even path; laid on top by the pull's clock it moved the
+   * wrist goal up to 0.04 m more in a step than the path did. The update leaves the ride off on this pull.)
+   */
+  _rdEnd(dir) {
+    const an = this.an, F = this._rdEF ??= { shaft: [0, 0, 1] };
+    F.shaft[0] = dir.x; F.shaft[1] = dir.y; F.shaft[2] = dir.z;
+    const G = this._drawOverFrom(F);
+    const H = this._rdEH ??= new THREE.Vector3(), S = this._rdES ??= new THREE.Vector3(), Rr = this._rdER ??= new THREE.Vector3();
+    H.fromArray(G.hand).applyAxisAngle(Y_AXIS, this._aimYaw);
+    S.fromArray(G.shaft).applyAxisAngle(Y_AXIS, this._aimYaw);
+    Rr.set(0, 0, 0);
+    const rw = this._rideWLast || 0;
+    if (rw > 1e-3) {
+      an._charOf(an.b.upArmR.bone, Rr);
+      Rr.x += RIDE_OFF[0]; Rr.y += RIDE_OFF[1]; Rr.z += RIDE_OFF[2];
+      Rr.sub(H).multiplyScalar(rw);
+      H.add(Rr);
+      _rdSc.fromArray(RIDE_SHAFT); S.lerp(_rdSc, rw).normalize();
+    }
+  }
+
+  /** A curve over the unit sphere a -> (b) -> c (de Casteljau with slerps) at `f` of its ANGLE, into `out`. No allocation. */
+  _rdSphBez(a, b, c, f, out) {
+    const N = 16, L = _rdArc, p = _rdSa, q = _rdSb;
+    const at = (t, o) => { this._slerpDirV(a, b, t, p); this._slerpDirV(b, c, t, q); return this._slerpDirV(p, q, t, o); };
+    let tot = 0; at(0, _rdSc); L[0] = 0;
+    for (let i = 1; i <= N; i++) { at(i / N, out); tot += Math.acos(clamp(out.dot(_rdSc), -1, 1)); L[i] = tot; _rdSc.copy(out); }
+    const want = clamp(f, 0, 1) * tot;
+    let i = 1; while (i < N && L[i] < want) i++;
+    const seg = L[i] - L[i - 1];
+    return at((i - 1 + (seg > 1e-9 ? (want - L[i - 1]) / seg : 0)) / N, out);
   }
 
   /** The right draw's elbow pole this step (`_solveRight`): from the path's down to `RD_POLE` on the reach, back on the pull. */
@@ -4775,6 +4840,7 @@ export class MeleeLayer {
   _solveRight(w, u) {
     const an = this.an, b = an.b;
     _hTab.copy(_hand);
+    // (R-M4-19: the right hand's reach, placed from her trunk as it is now posed: its path rides spine_02, `_rdPose`)
     // elbow pole: down-and-back, opened outward as the hand rises, so the
     // elbow stays BESIDE the ribs (canon) instead of lifting over the shoulder
     const lift = clamp((_hand.y - 1.02) * 2.2, -0.4, 1);
@@ -5498,6 +5564,14 @@ export class MeleeLayer {
     this._lhReachLack = disc >= 0 ? 0 : Math.sqrt(-disc);
     this._lhSFar = sFar;   // M1.3d: how far along the haft the left arm could reach this frame (the rows read the margin)
     if (sOn > sFar) sOn = sFar;
+    /* (R-M4-19 eye round: on the right hand's draw the fist's place on the haft moves at most RD_LH_SLIDE a step. As the
+     *  haft swings in, the farthest place the left arm can reach jumped 0.13 m along it in one step, and the wrist with it) */
+    if (this._rd && D.stance === 'draw') {
+      if (this._rdSOnRun !== this._sockRun) { this._rdSOnBase = this._rdSOnRun === this._sockRun - 1 ? this._rdSOnCur : null; this._rdSOnRun = this._sockRun; }
+      const pv = this._rdSOnBase;
+      if (pv != null) sOn = clamp(sOn, pv - RD_LH_SLIDE, pv + RD_LH_SLIDE);
+      this._rdSOnCur = sOn;
+    } else this._rdSOnRun = -9;
     if (sOn < LH_ON_MIN) sOn = LH_ON_MIN;
     D.lhOnNow = sOn;
     this._lhSOn = sOn;

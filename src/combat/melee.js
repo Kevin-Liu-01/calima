@@ -297,7 +297,9 @@ const DRAW_T_ASK = 0.46;
  * (meleeLayer `RD_S`): a reach to the small of her back and a pull out past her right flank into the guard, each wrist
  * at most 0.08 m a step. Its clock: click to the first swing frame <= 0.45 s. A strike's draw that reverses a stow keeps
  * `DRAW_T`. */
-const DRAW_T_CLICK = 0.36;
+/* (R-M4-19 eye round: 0.36 -> 0.42. The reach and the pull at a jog and a sprint need the time to keep each wrist step near
+ *  0.07 m; the click reaches the first swing frame at 0.433 s, under the 0.45 s bar) */
+const DRAW_T_CLICK = 0.42;
 /* M1a weapons fix round 1 (W7): 0.40 -> 0.36. At 0.40 the draw read 0.417 s to the guard (the hand-over's step past the
  * clock: band 0.30-0.40) and swap 1 to 2 0.683 (the bow's stow releases at 0.283, its turn held to W3's 10 deg a step;
  * band 0.45-0.65) */
