@@ -322,7 +322,7 @@ test('the turf is laid in single sods, not rings (ring score under 0.2), and the
     const lum = (i) => 0.2126 * R.col[i * 3] + 0.7152 * R.col[i * 3 + 1] + 0.0722 * R.col[i * 3 + 2];
     let st = 0, ns = 0, sd = 0, nd = 0;
     for (let i = 0; i < R.labels.length; i++) {
-      if (R.labels[i] === KIND.stone && R.pos[i * 3 + 1] < topY - 0.4 && R.nor[i * 3 + 1] > 0.3) { st += lum(i); ns++; }
+      if ((R.labels[i] === KIND.stone || R.labels[i] === KIND.flag) && R.pos[i * 3 + 1] < topY - 0.4 && R.nor[i * 3 + 1] > 0.3) { st += lum(i); ns++; }
       if (R.labels[i] === KIND.sod) { sd += lum(i); nd++; }
     }
     const ratio = st / ns / (sd / nd);
@@ -359,10 +359,11 @@ test('the roofs are laid turf: staggered courses, a weight line at the eave, lon
     assert.ok(worstGap >= 0.15, `roof ${name}: two joints in courses one above the other are ${worstGap.toFixed(2)} m apart`);
     assert.ok(minMove >= 0.08, `roof ${name}: a course edge moves only ${minMove.toFixed(2)} m up and down the roof`);
     const R = buildRoof(name).bucket;
-    // weight stones: stone vertices within 0.4 m (in radius) inside the eave and over the wall head, counted as stones of 20 triangles (60 vertices)
+    // weight stones: the roof's cobbles (kind flag: no moss) within 0.6 m inside the eave and over the wall head, each a
+    // dented ball of 80 triangles (240 vertices)
     let stoneV = 0;
-    for (let i = 0; i < R.labels.length; i++) { if (R.labels[i] !== KIND.stone) continue; const r = Math.hypot(R.pos[i * 3], R.pos[i * 3 + 2]); if (r > HUT.eaveR - 0.6 && R.pos[i * 3 + 1] > HUT.wall) stoneV++; }
-    const stones = Math.round(stoneV / 60);
+    for (let i = 0; i < R.labels.length; i++) { if (R.labels[i] !== KIND.flag) continue; const r = Math.hypot(R.pos[i * 3], R.pos[i * 3 + 2]); if (r > HUT.eaveR - 0.6 && R.pos[i * 3 + 1] > HUT.wall) stoneV++; }
+    const stones = Math.round(stoneV / 240);
     assert.ok(stones >= 14, `roof ${name}: ${stones} weight stones at the eave`);
     // long grass: a blade's tip is a sod vertex well off the turf; read each blade (3 vertices, the third its tip)
     let high = 0, low = 0;

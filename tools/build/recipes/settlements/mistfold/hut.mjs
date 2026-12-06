@@ -323,7 +323,7 @@ function lipAt(a, V) {
 function sodRoof(B, R, V) {
   const C = (h) => new THREE.Color(h);
   const lush = C(PAL.sod[0]), mid = C(PAL.sod[2]), wet = C(PAL.sod[1]), dry = C(PAL.sod[4]), moss = C(PAL.sod[3]);
-  const earth = C(PAL.earth), earthDk = C(PAL.earthDk), jointC = C(0x2a2d1b), matC = C(0x6a5a3c), darkC = C(PAL.dark);
+  const earth = C(PAL.earth), earthDk = C(PAL.earthDk), jointC = C(0x2a2d1b), matC = C(0x4a3d2a), darkC = C(PAL.dark);
   const straw = C(0x8d7f4d), strawPale = C(0xa39866);
   const o = V.o;
   /**
@@ -440,8 +440,8 @@ function sodRoof(B, R, V) {
     d.dispose();
   }
   // THE WEIGHT LINE: a row of weight stones on the first course, just above the eave's edge, one every 0.75-0.95 m
-  // all round except over the door. Each is a flat field stone lying along the ring, half sunk in the turf, dark wet
-  // basalt (never a pale patch).
+  // all round except over the door. Each is a rounded field cobble lying along the ring, part sunk in the turf, grey
+  // wet basalt, darker than the turf (never a pale patch) but never black.
   let placed = 0;
   {
     const ts = 0.045;
@@ -454,11 +454,19 @@ function sodRoof(B, R, V) {
       const s = sodAt(ts + 0.02 * R(), aa, V);
       const Ls = 0.44 + 0.14 * R(), Wd = 0.27 + 0.07 * R(), T = 0.16 + 0.04 * R();
       const slope = Math.atan2(s.nr, s.ny);
-      const sg = stoneGeo(Ls, Wd, T, placed * 7.9 + 600 + o, { pillow: 0.03, chamfer: 0.04, jag: 0.025 });
-      sg.rotateX(-Math.PI / 2);                     // its face up
+      // a rounded field cobble (a squashed, dented ball), not a cut slab: flat dark slabs read as holes in the roof
+      // (second film at c8447823); grey wet basalt with no moss on it, half sunk in the turf
+      const sg = new THREE.IcosahedronGeometry(1, 1);
+      const pp = sg.attributes.position;
+      for (let q = 0; q < pp.count; q++) {
+        const x = pp.getX(q), y = pp.getY(q), z = pp.getZ(q);
+        const k = 0.86 + 0.24 * hash01(Math.round(x * 50) + placed * 3.3, Math.round(y * 50) + o, Math.round(z * 50));
+        pp.setXYZ(q, x * k * Ls / 2, Math.max(y, -0.4) * k * T / 2, z * k * Wd / 2);
+      }
+      sg.computeVertexNormals();
       sg.rotateY(Math.PI / 2 + (R() - 0.5) * 0.3);  // long round the ring
-      const sink = -T * 0.25;
-      B.put(KIND.stone, sg, { matrix: M(Math.sin(aa) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(aa) * (s.r + s.nr * sink), aa, slope), surf: 'rubber', tone: PAL.basalt[placed % 2 ? 5 : 1], wear: 0.2, colorFn: stoneShade(placed + 650 + o, 0.45) });
+      const sink = -T * 0.2;
+      B.put(KIND.flag, sg, { matrix: M(Math.sin(aa) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(aa) * (s.r + s.nr * sink), aa, slope), surf: 'rubber', tone: PAL.basalt[placed % 2 ? 5 : 1], wear: 0.2, colorFn: stoneShade(placed + 650 + o, 0.4) });
       sg.dispose();
       placed++;
     }

@@ -90,7 +90,8 @@ export function stoneGeo(L, H, D, seed, { pillow = 0.035, chamfer = 0.03, jag = 
 export function flagGeo(L, W, T, seed, { sides = 8 } = {}) {
   const ring = [];
   for (let i = 0; i < sides; i++) {
-    const a = (i / sides) * Math.PI * 2, k = 0.8 + 0.28 * hash01(i * 1.37 + seed, seed * 0.13);
+    // each corner pushed in or out and along by its own amount, so no flag reads as a cut octagon
+    const a = ((i + 0.5 * (hash01(i * 2.9 + seed, seed * 0.7) - 0.5)) / sides) * Math.PI * 2, k = 0.66 + 0.42 * hash01(i * 1.37 + seed, seed * 0.13);
     ring.push([Math.cos(a) * k * L / 2, Math.sin(a) * k * W / 2]);
   }
   const pos = [], top = T / 2, bot = -T / 2, dome = Math.min(0.006, T * 0.15);
