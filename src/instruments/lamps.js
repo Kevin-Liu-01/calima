@@ -254,6 +254,9 @@ export const FOG_GLOW = Object.freeze({ glass: 0.8, halo: 2.0, haloR: 1.4, maxBo
 export const FOG_WARN = Object.freeze({
   hostile: Object.freeze({ lift: 0.80, gain: 1.0, over: 1.0, haze: 0.3 }),
   calm: Object.freeze({ lift: 0.0, gain: 0.9, over: 1.0, haze: 0.3 }),
+  // wary the same way, darker still (about 0.72 of white): at fd8f29c6 the chartreuse added to the new grey-white fog
+  // read 14 deg off its token (2 deg at 71328f6c in the old violet fog)
+  wary: Object.freeze({ lift: 0.25, gain: 0.85, over: 1.0, haze: 0.3 }),
 });
 /**
  * THE FACE SITS ON THE HULL. The drum's face lies within a fraction of a millimetre of the hull round it, so whether
