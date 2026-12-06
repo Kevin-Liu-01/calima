@@ -39,7 +39,11 @@ const row = (name, jog) => ({
       const kitM = p.hero?.kit?.meshes?.[0] || null, bodyM = [];
       p.model.traverse((o) => { if (o.isSkinnedMesh && !(p.hero?.kit?.meshes || []).includes(o)) bodyM.push(o); });
       const v = new V3();
-      const lowest = (m, st) => { let lo = 9; if (!m || !m.visible) return lo; const P = m.geometry.getAttribute('position'); for (let i = 0; i < P.count; i += st) { m.getVertexPosition(i, v); m.localToWorld(v); const h = v.y - gAt(v); if (h < lo) lo = h; } return lo; };
+      /* (the lowest vertex over the ground under it; \`lowAt\` says whose it is: the mesh, the bone it follows most, and
+       *  the ground's slope there, so a page reading can be set beside the Node row's, which stands on flat ground) */
+      let lowAt = null;
+      const lowest = (m, st) => { let lo = 9; if (!m || !m.visible) return lo; const P = m.geometry.getAttribute('position'); for (let i = 0; i < P.count; i += st) { m.getVertexPosition(i, v); m.localToWorld(v); const h = v.y - gAt(v); if (h < lo) { lo = h; lowAt = [m, i, v.x, v.z]; } } return lo; };
+      const whoOf = (L) => { if (!L) return null; const [m, i, x, z] = L, si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'); let bi = 0, bw = -1; if (si && sw) for (let c = 0; c < 4; c++) { const ww = sw.getComponent(i, c); if (ww > bw) { bw = ww; bi = si.getComponent(i, c); } } const e = 0.25, sx = (gAt({ x: x + e, z }) - gAt({ x: x - e, z })) / (2 * e), sz = (gAt({ x, z: z + e }) - gAt({ x, z: z - e })) / (2 * e); return { mesh: m.name, bone: m.skeleton?.bones?.[bi]?.name ?? null, slopeDeg: +(Math.atan(Math.hypot(sx, sz)) * 180 / Math.PI).toFixed(1) }; };
       const M = buildSweep({ an, model: p.model }, THREE);
       const S = { on: false, n: 0, off: 0, hu: -9, huAt: null, kit: 0, kitAt: null, body: 0, bodyAt: null, inv: [], start: null, end: null };
       M.begin('roll-${name}');
@@ -56,7 +60,7 @@ const row = (name, jog) => ({
           const fo = [footLow(0) - REST[0], footLow(1) - REST[1]];
           if (fo[0] > ${FEET_OFF} && fo[1] > ${FEET_OFF}) { S.off++; const hu = W(b.pelvis).y - W(b.head).y; if (hu > S.hu) { S.hu = hu; S.huAt = +k.toFixed(3); } }
           const kl = -lowest(kitM, 3); if (kl > S.kit) { S.kit = kl; S.kitAt = +k.toFixed(3); }
-          if (k >= 0.1) { let lo = 9; for (const m of bodyM) lo = Math.min(lo, lowest(m, 7)); if (-lo > S.body) { S.body = -lo; S.bodyAt = +k.toFixed(3); } }
+          if (k >= 0.1) { let lo = 9, at = null; for (const m of bodyM) { const l = lowest(m, 7); if (l < lo) { lo = l; at = lowAt; } } if (-lo > S.body) { S.body = -lo; S.bodyAt = +k.toFixed(3); S.bodyWho = whoOf(at); } }
         }
         return r;
       };
@@ -75,7 +79,7 @@ const row = (name, jog) => ({
       if (r.behind) fails.push(r.behind + ' steps with an arm behind the head');
       if (r.plane) fails.push(r.plane + ' steps with an arm above its shoulder behind the head plane');
       return { pass: fails.length === 0, detail: { fails, steps: S.n, feetOffSteps: S.off, headUnderHipsM: +S.hu.toFixed(3), headAtK: S.huAt,
-        kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt, bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, behind: r.behind, plane: r.plane,
+        kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt, bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, bodyWho: S.bodyWho ?? null, behind: r.behind, plane: r.plane,
         distM: dist == null ? null : +dist.toFixed(3), invulnerableS: S.inv.length ? [S.inv[0], S.inv[S.inv.length - 1]] : null } };
     })()`),
 });
