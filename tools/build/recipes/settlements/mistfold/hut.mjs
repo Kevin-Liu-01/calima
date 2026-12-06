@@ -268,7 +268,7 @@ function sodRoof(B, R, V) {
     if (s.id >= 0.94) base.lerp(dry, 0.45);        // a few drier turves, not a patchwork
     const c = base.lerp(dry, Math.min(1, Math.max(0, 0.06 + (n1 - 0.5) * 0.25 + 0.4 * s.nose)) * 0.5);
     c.lerp(moss, smoothstep(0.7, 1, s.u) * 0.35);
-    c.lerp(shade, s.joint * 0.28);
+    c.lerp(shade, s.joint * 0.12);           // the joints soft: the courses' steps are the lines that read
     if (s.id > 0.975) c.lerp(earth, 0.4);   // a worn turf
     let k = 0.9 + 0.14 * n2;
     if (s.t > 0.9) k *= 0.85;                // smoke-darkened at the collar
@@ -354,7 +354,7 @@ function sodRoof(B, R, V) {
     sg.rotateX(-Math.PI / 2);     // its face up
     sg.rotateY(Math.PI / 2 + spin);   // long round the ring
     const sink = -T * 0.3;           // bedded: most of it under the turf's face, only its top shows
-    B.put(KIND.stone, sg, { matrix: M(Math.sin(a) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(a) * (s.r + s.nr * sink), a, slope), surf: 'bisque', tone: PAL.basalt[(i + 1) % PAL.basalt.length], wear: 0.5, colorFn: stoneShade(i + 650 + o, 0.82) });
+    B.put(KIND.stone, sg, { matrix: M(Math.sin(a) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(a) * (s.r + s.nr * sink), a, slope), surf: 'bisque', tone: PAL.basalt[(i + 1) % PAL.basalt.length], wear: 0.5, colorFn: stoneShade(i + 650 + o, 0.6) });   // dark, weathered: pale ones read as chips from above
     sg.dispose();
     placed++;
   }

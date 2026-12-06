@@ -311,6 +311,10 @@ export function hideGreyUnder(blockout, { huts = [], harp = false, nets = false,
   blockout.group.traverse((o) => {
     if (!o.isMesh) return;
     const kind = o.name.replace(/^blockout-/, '');
+    // the grey cables (the baskets' and the Harp's) are stand-ins 0.3 m thick, ten times a real cable's: their shadows
+    // fell across the huts as dark bands that read as stripes painted on the roofs (Dec 6 check, huts 2, 5, 6, 7, 9).
+    // A real 3 cm cable 15-20 m up casts no dark shadow (the sun's disc is 0.17 m wide at 20 m), so they cast none here.
+    if (kind === 'cable' && o.castShadow) { o.castShadow = false; undo.push(() => { o.castShadow = true; }); folded.cableShadow = 'off'; }
     if (harp && (kind === 'harp' || kind === 'winch')) { const v = o.visible; o.visible = false; undo.push(() => { o.visible = v; }); folded[kind] = 'all'; return; }
     const rule = rules[kind];
     if (!rule) return;
