@@ -10,7 +10,9 @@
 import { GATES as RUNG } from './kept.mjs';
 /* (M4 w0f, R-M4-9: A101@pan-4 and A102@pan-4 are graded 5 of 5 fresh pages too) */
 const IDS = ['A104-melee-self-clear@pan-4', 'A-stow-clearance@pan-4', 'A-stow-clearance@pan-1', 'A107-draw-arm-path@pan-4', 'A107-draw-arm-path@pan-1',
-  'A101-lance-grip@pan-4', 'A102-melee-body-motion@pan-4'];
+  'A101-lance-grip@pan-4', 'A102-melee-body-motion@pan-4',
+  /* (M4 w0g, R-M4-6b: A101 in the Starter on five fresh pages too) */
+  'A101-lance-grip@pan-1'];
 export const GATES = IDS.flatMap((id) => {
   const g = RUNG.find((x) => x.id === id);
   return g ? [1, 2, 3, 4, 5].map((n) => ({ ...g, id: `${id}#${n}` })) : [];

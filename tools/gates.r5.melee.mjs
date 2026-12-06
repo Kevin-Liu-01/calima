@@ -80,6 +80,13 @@ const SWING = `
         elbow: d.elbowOverHead, yaw: d.torsoYawDeg,
         err: d.shaftErrDeg, palm: d.palmToAxis, gripAxis: d.gripAxisDeg,
         knuckle: d.knuckleToAxis, lh: d.leftHandToShaft, lhSeg: d.leftHandToHaft, lp: d.leftPalmToHaft, lgf: d.leftGripFrac, parent: d.parent,
+        /* (M4 w0g: when the left palm is more than 0.04 m off the haft, what the layer's left-hand passes did that step,
+         *  so a page that fails A101 says which pass left it there) */
+        lpd: (d.leftPalmToHaft ?? 0) > 0.04 ? { on: +(an.melee?._lhOnW ?? -1).toFixed(3), want: +(an.melee?._lhOnWant ?? -1).toFixed(3),
+          sOn: +(an.melee?._lhSOn ?? -1).toFixed(3), lack: +(an.melee?._lhReachLack ?? -1).toFixed(3), far: +(an.melee?._lhSFar ?? -1).toFixed(3),
+          seat: d.swingSeatLate, belly: d.swingBellyClear, bellyBack: d.swingBellyBack, rel: d.lhHeadRelease, slides: d.lhHeadSlides,
+          reseat: d.lhReseat, gapPre: d.lhGapPre, gapPost: d.lhGapPost, hull: d.armHullFinal, pf: d.postFixN, fl: d.forearmToSpineL,
+          rf: __CTX__.renderer?.info?.render?.frame ?? null } : null,
         handAxis: d.handAxis,
 
         pelvisC: d.pelvisChar, kneeL: d.kneeLChar, kneeR: d.kneeRChar,
@@ -611,6 +618,10 @@ export const GATES = [
         const lpMax = twoF.length ? Math.max(...twoF.map((x) => x.lp ?? 9)) : null;
         rows[rows.length - 1].leftPalmToHaftMax = lpMax == null ? null : +lpMax.toFixed(4);
         if (lpMax != null && !(lpMax <= 0.05)) bad.push(label + ': a two-handed frame had the left palm ' + lpMax.toFixed(3) + ' m off the haft');
+        /* (M4 w0g: every two-handed frame over 0.04 m, with what the left-hand passes did on it, and the beat's palm path) */
+        rows[rows.length - 1].leftPalmOver = twoF.filter((x) => (x.lp ?? 0) > 0.04).slice(0, 8)
+          .map((x) => ({ t: x.t, st: x.stance, ph: x.phase, k: +(+x.k).toFixed(2), lp: x.lp, ...(x.lpd || {}) }));
+        rows[rows.length - 1].palmPath = held.map((x) => (x.phase || x.stance || '?')[0] + (+(+x.k).toFixed(2)) + ':' + (x.lp == null ? '?' : (+x.lp).toFixed(3))).join(' ');
         if (!(ahead >= 0.35)) bad.push(label + ': the blade is only ' + ahead.toFixed(3) + ' m ahead of the hand');
 
         if (!(stubLo >= 0.21 && stubHi <= 0.45)) {
