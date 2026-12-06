@@ -11,13 +11,11 @@
  * imagined them going into the sea right under the wall, but the sea is 150-220 m west of it. Old text kept:
  * M4-BRIEFS §3.2 Anchors, DF3).
  *
- * THE WALL (wave 1 close). The wall is one stepped cliff of STRATA: six rock bands, each a vertical west face standing on
- * its lower contour, with a ledge on top that runs back into the slope to its upper contour. The faces follow the
- * contours smoothly along z every WALL_STEP_M, so the cliff reads as one face, not a row of slabs (at the wave 2 check
- * the grey wall was two rows of 5 m boxes). A band stops where the slope lies back (deeper than WALL_MAX_DEPTH_M). The
- * discs sit on the fourth band's face (25.5-31 m), facing out along the face; before this they lay on the bare slope
- * between two bands, facing the ground's normal. Only x and the facing moved: each disc keeps its z, its height and its
- * cable's sea end (the Dredge's round reads those).
+ * THE WALL (M4 wave 2 look). One continuous cliff face of six rock bands (STRATA), standing on the 16 m contour and leaning
+ * back a little (BATTER), with a flat top. Wave 1 built it as six stepped bands with ledges, and from the bench it read as
+ * steps (the wave 3 check's F82). The discs sit on the fourth band (25.5-31 m), on the face: each keeps its z (to 0.1 m),
+ * its height and its cable's sea end (the Dredge's round reads those); its x
+ * moved west onto the one face (7-13 m), as at wave 1's close.
  */
 import { heightAt, CURRENT_DEPTH } from '../island/recipe.js';
 
@@ -67,27 +65,75 @@ export const ANCHOR_BAND = 3;
 export const WALL_STEP_M = 2.5;
 export const WALL_Z0 = -157.5;
 export const WALL_Z1 = -72.5;
-/** A band stands only where its ledge is this deep or less (deeper, the slope lies back and there is no cliff). */
-export const WALL_MAX_DEPTH_M = 12;
-/** A band's back runs this far into the slope past its upper contour (no gap at the ledge's back). */
+/** The wall's foot and top heights (m): its face stands on the FOOT_Y contour and rises to TOP_Y. */
+export const FOOT_Y = STRATA[0][0];
+export const TOP_Y = STRATA[STRATA.length - 1][1];
+/** The face leans back this much per metre up (about 8.5 deg off upright): a cliff, not a slope. */
+export const BATTER = 0.15;
+/**
+ * How far each band stands out of the face (m; + = out, toward the sea). Hard rock (basalt) stands out and soft rock
+ * (ash) is worn back, so each band boundary is a thin lip that catches the light or a thin line of shadow. The lips are
+ * 0.25-0.75 m on a 25 m face: strata, not steps.
+ */
+export const RELIEF = Object.freeze([0.3, -0.3, 0.2, 0, 0.45, -0.25]);
+/** The face runs out into the slope over this length at each end (m): its top comes down to its foot. */
+export const END_M = 10;
+/** The wall's top (a flat cap) runs this far into the slope past the TOP contour (no gap at its back). */
 const BACK_M = 0.6;
+/** The foot line stands this far west of the 27.5 m contour, at least and at most (m). */
+const FOOT_OFF_M = [9, 21];
+/** The face's foot goes this far into the ground (m). */
+export const FOOT_M = 1.5;
+
+const smooth01 = (t) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 
 /**
- * The wall as columns along z: each column has, per band, its face x (on the band's lower contour), its back x and its
- * heights, or null where that band does not stand. @type {ReadonlyArray<Readonly<{ z: number, bands: ReadonlyArray<null | Readonly<{ lo: number, hi: number, xFace: number, xBack: number }>> }>>}
+ * THE WALL (M4 wave 2 look, F82). One continuous cliff face. Before this, each of the six bands was its own vertical face
+ * with a ledge 3-8 m deep on top, so from the bench the wall read as six steps, not one cliff (the wave 3 check's F82).
+ * Now: one face that stands on the 16 m contour (smoothed along z), leans back BATTER per metre and rises to 41 m, with a
+ * flat top running back into the slope. The six bands are six strips of that one face, each standing out or worn back
+ * by its RELIEF. At each end the face's top comes down to its foot over END_M, so the cliff runs out into the slope.
+ *
+ * Each column: its z; x0 the face's line at FOOT_Y (no relief); yBottom (the face's buried foot); yTop (its top: TOP_Y
+ * except at the ends); xBack (the top's back edge); and per band { lo, hi, xFace, xBack }: xFace is the band's face at
+ * its lowest point (its most western x), xBack the wall's back (the rock is solid to there).
+ * @type {ReadonlyArray<Readonly<{ z: number, x0: number, yBottom: number, yTop: number, xBack: number, bands: ReadonlyArray<null | Readonly<{ lo: number, hi: number, xFace: number, xBack: number }>> }>>}
  */
 export const WALL = Object.freeze((() => {
-  const cols = [];
-  for (let z = WALL_Z0; z <= WALL_Z1 + 1e-6; z += WALL_STEP_M) {
-    const bands = STRATA.map(([lo, hi]) => {
-      const xf = contourWest(z, lo), xb = contourWest(z, hi);
-      if (xf == null || xb == null || xb < xf || xb - xf > WALL_MAX_DEPTH_M) return null;
-      return Object.freeze({ lo, hi, xFace: R(xf), xBack: R(xb + BACK_M) });
+  const zs = [];
+  for (let z = WALL_Z0; z <= WALL_Z1 + 1e-6; z += WALL_STEP_M) zs.push(z);
+  // the foot line: the 16 m contour, held 9-21 m west of the discs' (27.5 m) contour, which runs smoothly the whole
+  // length (the 16 m contour swings 20 m out west at the north end, where the slope lies back), then smoothed over five
+  // columns (12.5 m) so the face bends gently
+  const raw = zs.map((z) => {
+    const a = contourWest(z, FOOT_Y), m = contourWest(z, ANCHOR_Y, -180);
+    if (m == null) return a;
+    return m + Math.max(-FOOT_OFF_M[1], Math.min(-FOOT_OFF_M[0], (a ?? m - FOOT_OFF_M[1]) - m));
+  });
+  const x0s = zs.map((_, i) => {
+    let s = 0, n = 0;
+    for (let j = Math.max(0, i - 2); j <= Math.min(zs.length - 1, i + 2); j++) if (raw[j] != null) { s += raw[j]; n++; }
+    return n ? s / n : null;
+  });
+  const len = WALL_Z1 - WALL_Z0;
+  return zs.map((z, i) => {
+    const x0 = x0s[i];
+    const fromEnd = Math.min(z - WALL_Z0, WALL_Z1 - z);
+    const yTop = FOOT_Y + (TOP_Y - FOOT_Y) * smooth01(fromEnd / END_M);
+    const g = heightAt(x0, z);
+    const yBottom = Math.min(FOOT_Y, g) - FOOT_M;
+    const xb = contourWest(z, yTop);
+    const xBack = R(Math.max(xb ?? x0, x0 + (yTop - FOOT_Y) * BATTER) + BACK_M);
+    const bands = STRATA.map(([lo, hi], k) => {
+      if (yTop <= lo + 1e-6) return null;
+      return Object.freeze({ lo, hi: Math.min(hi, yTop), xFace: R(faceX(x0, lo, k)), xBack });
     });
-    cols.push(Object.freeze({ z: R(z, 1), bands: Object.freeze(bands) }));
-  }
-  return cols;
+    return Object.freeze({ z: R(z, 1), x0: R(x0), yBottom: R(yBottom), yTop: R(yTop), xBack, bands: Object.freeze(bands) });
+  }).filter((c) => c.x0 != null && len > 0);
 })());
+
+/** The face's x at height y on band k of a column whose foot line is x0. */
+export function faceX(x0, y, k) { return x0 + (y - FOOT_Y) * BATTER - RELIEF[k]; }
 
 /** The wall's column at z (the nearest sample), or null off the wall's length. */
 export function wallColumnAt(z) {
@@ -95,24 +141,26 @@ export function wallColumnAt(z) {
   return i >= 0 && i < WALL.length ? WALL[i] : null;
 }
 
-/** The anchor band's face line in plan at z: { x, nx, nz } (its outward normal, level), from the columns either side. */
-function faceAt(z) {
-  const c = wallColumnAt(z), b = c?.bands[ANCHOR_BAND];
-  if (!b) throw new Error(`the wall's anchor band does not stand at z ${z}`);
-  const p = wallColumnAt(z - WALL_STEP_M)?.bands[ANCHOR_BAND], q = wallColumnAt(z + WALL_STEP_M)?.bands[ANCHOR_BAND];
-  const slope = p && q ? (q.xFace - p.xFace) / (2 * WALL_STEP_M) : 0;   // dx/dz along the face
-  const L = Math.hypot(1, slope);
-  return { x: b.xFace, nx: -1 / L, nz: slope / L };
+/** The anchor band's face at (z, y): { x, nx, ny, nz } (its outward normal, tilted up by the batter). */
+function faceAt(z, y) {
+  const c = wallColumnAt(z);
+  if (!c?.bands[ANCHOR_BAND]) throw new Error(`the wall's anchor band does not stand at z ${z}`);
+  const p = wallColumnAt(z - WALL_STEP_M), q = wallColumnAt(z + WALL_STEP_M);
+  const slope = p && q ? (q.x0 - p.x0) / (2 * WALL_STEP_M) : 0;   // dx/dz along the face
+  // along the face t = (slope, 0, 1), up the face u = (BATTER, 1, 0): the outward normal is t x u = (-1, BATTER, slope)
+  const L = Math.hypot(1, BATTER, slope);
+  return { x: faceX(c.x0, y, ANCHOR_BAND), nx: -1 / L, ny: BATTER / L, nz: slope / L };
 }
 
 /** The twelve anchors. @type {ReadonlyArray<Readonly<Anchor>>} */
 export const ANCHORS = Object.freeze(ZS.map((z, i) => {
-  const f = faceAt(z);
-  // the disc's centre stands 0.15 m out of the band's face along its normal (its back is bolted into the rock)
+  // the disc's centre stands 0.15 m out of the band's face along its normal (its back is bolted into the rock), at
+  // ANCHOR_Y: its back's centre is on the face a little lower (the normal tilts up with the batter)
+  const f = faceAt(z, ANCHOR_Y - (BATTER / Math.hypot(1, BATTER)) * 0.15);
   const c = { x: f.x + f.nx * 0.15, y: ANCHOR_Y, z: z + f.nz * 0.15 };
   return Object.freeze({
     id: `anchor-${String(i + 1).padStart(2, '0')}`, x: R(c.x), y: R(c.y), z: R(c.z),
-    normal: Object.freeze({ x: R(f.nx, 3), y: 0, z: R(f.nz, 3) }), r: ANCHOR_DISC_R,
+    normal: Object.freeze({ x: R(f.nx, 3), y: R(f.ny, 3), z: R(f.nz, 3) }), r: ANCHOR_DISC_R,
     // the sea end as before the disc moved onto the band's face (searched from the 27.5 m contour, as the Dredge's round
     // was built on): the same 12 points to the decimetre
     seaEnd: Object.freeze(seaWest(contourWest(z, ANCHOR_Y, -180) - 1, z)),

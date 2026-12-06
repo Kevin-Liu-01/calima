@@ -12,8 +12,8 @@
  *   area B  the Fog Harp (two masts, the beam, five cables, five winches on their pads) and Mistfold (12 round huts with
  *           cone roofs on their platforms, 4 net frames, the goat fold, the cistern, the Brazier's stand, the counter,
  *           the two baskets on their cables)
- *   area D  the Flank: the west wall as one stepped cliff of six grey rock bands, the Pinned Cliff's 12 anchor discs
- *           on its fourth band and their cables to the sea, the Boilers' cave mouths (each between rounded rocks), B10's
+ *   area D  the Flank: the west wall as one cliff face of six rock bands (a first look pass in the strata's colours),
+ *           the Pinned Cliff's 12 anchor discs on its fourth band and their cables to the sea, the Boilers' cave mouths (each between rounded rocks), B10's
  *           cairn, the Muster's 5 tripods and 3 pegged lines (63 pegs, 60 cords)
  *   trails  the decks of the ways up (trails.js), with the area they climb in
  *
@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { FOREST } from '../cloudline/forest.js';
 import { WINCHES, HARP_FRAME, HARP_CABLES } from '../sites/fogharp-layout.js';
 import { BASKETS, cableAt, CAR_DROP_M, CAR, TROLLEY, hangerOf } from '../settlements/mistfold-baskets.js';
-import { ANCHORS, WALL, STRATA, ANCHOR_BAND, wallColumnAt } from '../sites/pinned-layout.js';
+import { ANCHORS, WALL, STRATA, RELIEF, BATTER, FOOT_Y, faceX, wallColumnAt } from '../sites/pinned-layout.js';
 import { LINES, TRIPODS } from '../sites/muster-layout.js';
 import { HUTS, HUT_WALL_M, HUT_ROOF_M, NETS, GOAT_FOLD, CISTERN, BRAZIER, COUNTER, LANDING_FIELDS, FALLS, BOILERS, B10 } from './places.js';
 import { TRAILS, TRAIL_HALF_M, PAD_R } from './trails.js';
@@ -37,8 +37,10 @@ export const SHADES = Object.freeze({
   stone: 0x8a8a8a, hut: 0xa3a3a3, roof: 0x6b6b6b, harp: 0xb8b8b8, winch: 0x767676, net: 0xc8c8c8, fold: 0x7f7f7f,
   basket: 0x9c9c9c, field: 0xbdbdbd, fall: 0xe6e6e6, anchor: 0x5e5e5e, cave: 0x1c1c1c, tripod: 0xa8a8a8, peg: 0x707070,
   cable: 0x3a3a3a, cord: 0x8c8c8c, cliff: 0x7c7c7c, trail: 0xd2d2d2,
-  // the west wall's six rock bands, bottom to top: neighbours differ by 33-69 of 255 in grey, so each band reads apart
-  strata1: 0x7a7a7a, strata2: 0x9b9b9b, strata3: 0x6a6a6a, strata4: 0x8e8e8e, strata5: 0x5f5f5f, strata6: 0xa4a4a4,
+  // the west wall's six rock bands, bottom to top (M4 wave 2 look, a first pass in the strata's colours, BIBLE: the Flank's
+  // basalt, tuff, scoria and ash): basalt, ash, scoria, tuff, basalt, ash. Neighbours differ by 15 or more in lightness
+  // (CIE L*), so each band reads apart in any light; the grey wave 1 shades were 0x7a, 0x9b, 0x6a, 0x8e, 0x5f, 0xa4
+  strata1: 0x3f4247, strata2: 0xb9ad94, strata3: 0x7c4434, strata4: 0xa0804f, strata5: 0x4a4b4f, strata6: 0xc4b79a,
 });
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -102,6 +104,26 @@ class Kit {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P.flat()), 3));
     g.computeVertexNormals();
     let arr = this.parts.get(kind); if (!arr) this.parts.set(kind, (arr = [])); arr.push(g);
+    return this;
+  }
+  /**
+   * A sheet: columns of points ([[x, y, z], ...] each, the same count in every column), joined column to column and row to
+   * row as one indexed surface with shared (smooth) normals. Its front is the side the cross product (next column - this)
+   * x (next row - this) points to: columns along +z with rows going up face -x (west).
+   */
+  sheet(kind, cols) {
+    const R = cols[0].length, pos = new Float32Array(cols.length * R * 3), idx = [];
+    cols.forEach((c, i) => c.forEach((p, j) => pos.set(p, (i * R + j) * 3)));
+    for (let i = 0; i + 1 < cols.length; i++) for (let j = 0; j + 1 < R; j++) {
+      const a = i * R + j, b = (i + 1) * R + j, c = (i + 1) * R + j + 1, d = i * R + j + 1;
+      idx.push(a, b, c, a, c, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const flat = g.toNonIndexed(); g.dispose();
+    let arr = this.parts.get(kind); if (!arr) this.parts.set(kind, (arr = [])); arr.push(flat);
     return this;
   }
   line(kind, a, b) {
@@ -237,39 +259,31 @@ function areaB(kit, ground) {
 
 /* ------------------------------------------------------------ area D ---- */
 function areaD(kit, ground) {
-  // the west wall: one stepped cliff of six rock bands (pinned-layout.js WALL). Each band is a vertical west face on its
-  // lower contour (its foot 1.5 m into the ground) and a level ledge back to its upper contour, joined column to column
-  // along z so the face follows the contour as one surface; a band's run is capped at both ends.
-  const FOOT = 1.5;
+  // the west wall: ONE continuous cliff face of six rock bands (pinned-layout.js WALL). Each band is a strip of the same
+  // leaning face, standing out or worn back by its RELIEF, with a thin lip where two bands meet; the top is one flat cap
+  // back into the slope. Every strip is one sheet along the wall's whole length with normals shared column to column, so
+  // the face shades as one surface (the wave 3 check read the old ledged bands as steps and their 2.5 m joints as blocks).
+  const top = (c) => { let k = 0; for (let j = 0; j < STRATA.length; j++) if (STRATA[j][0] < c.yTop - 1e-6) k = j; return k; };
   STRATA.forEach(([lo, hi], k) => {
-    const kind = `strata${k + 1}`;
-    let run = [];
-    const flush = () => {
-      for (let i = 1; i < run.length; i++) {
-        const [z0, p] = run[i - 1], [z1, q] = run[i];
-        kit.quad(kind, [p.xFace, lo - FOOT, z0], [q.xFace, lo - FOOT, z1], [q.xFace, hi, z1], [p.xFace, hi, z0], [-1, 0, 0]);
-        kit.quad(kind, [p.xFace, hi, z0], [q.xFace, hi, z1], [q.xBack, hi, z1], [p.xBack, hi, z0], [0, 1, 0]);
-      }
-      if (run.length > 1) for (const [[z, b], dir] of [[run[0], -1], [run[run.length - 1], 1]]) kit.quad(kind, [b.xFace, lo - FOOT, z], [b.xBack, lo - FOOT, z], [b.xBack, hi, z], [b.xFace, hi, z], [0, 0, dir]);
-      run = [];
-    };
-    for (const c of WALL) { const b = c.bands[k]; if (b) run.push([c.z, b]); else flush(); }
-    flush();
+    const yl = (c) => (k === 0 ? c.yBottom : Math.min(lo, c.yTop)), yh = (c) => Math.min(hi, c.yTop);
+    kit.sheet(`strata${k + 1}`, WALL.map((c) => [[faceX(c.x0, yl(c), k), yl(c), c.z], [faceX(c.x0, yh(c), k), yh(c), c.z]]));
+    if (k === STRATA.length - 1) return;
+    // the lip between this band and the next: a ledge (the upper band worn back) or an overhang (it stands out), drawn in
+    // the colour of the band that stands out
+    const proud = RELIEF[k + 1] > RELIEF[k] ? k + 1 : k;
+    kit.sheet(`strata${proud + 1}`, WALL.map((c) => { const y = Math.min(hi, c.yTop); return [[faceX(c.x0, y, k), y, c.z], [faceX(c.x0, y, k + 1), y, c.z]]; }));
   });
+  // the top: flat, from the face's top edge back into the slope
+  kit.sheet(`strata${STRATA.length}`, WALL.map((c) => [[faceX(c.x0, c.yTop, top(c)), c.yTop, c.z], [c.xBack, c.yTop, c.z]]));
   for (const a of ANCHORS) {
     kit.disc('anchor', a, a.normal, a.r, 0.3);
-    // its cable (a rod): down the disc's band face, then down each band below it, lying across each ledge to its lip,
-    // then low across the bench to the sea (0.4 m over the ground)
-    const col = wallColumnAt(a.z), pts = [{ x: a.x, y: a.y, z: a.z }];
-    let x0 = a.x - 0.1;
-    for (let k = ANCHOR_BAND; k >= 0; k--) {
-      const b = col?.bands[k];
-      if (!b) continue;
-      const xl = Math.min(x0, b.xFace - 0.25);
-      if (k < ANCHOR_BAND) pts.push({ x: xl, y: b.hi + 0.12, z: a.z });   // the disc's own band: straight down from the disc
-      pts.push({ x: xl, y: b.lo + 0.12, z: a.z });
-      x0 = xl;
-    }
+    // its cable (a rod): straight down the face from under the disc, clear of the band that stands out most, to the
+    // foot, then low across the bench to the sea (0.4 m over the ground)
+    const col = wallColumnAt(a.z), out = Math.max(...RELIEF) + 0.25;
+    const cx = (y) => col.x0 + (y - FOOT_Y) * BATTER - out;
+    const yUnder = a.y - a.r - 0.1, yFoot = Math.max(ground(cx(FOOT_Y), a.z), col.yBottom) + 0.12;
+    const pts = [{ x: a.x, y: a.y, z: a.z }, { x: cx(yUnder), y: yUnder, z: a.z }, { x: cx(yFoot), y: yFoot, z: a.z }];
+    let x0 = cx(yFoot);
     pts.push({ x: x0 - 0.5, y: Math.max(ground(x0 - 0.5, a.z), -0.2) + 0.4, z: a.z });
     x0 -= 0.5;
     const steps = 16;

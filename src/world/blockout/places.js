@@ -145,11 +145,10 @@ export const B10 = Object.freeze({ ...highest(-415, -398, 64, 90), from: Object.
 
 /* ------------------------------------------------------ the Pinned Cliff ---- */
 /**
- * The west wall's rock bands, one record per band per wall column (src/world/sites/pinned-layout.js WALL: six strata,
- * each a vertical face on its lower contour with a ledge back to its upper contour, sampled every 2.5 m along z). Round 1
- * drew two rows of 5 m boxes (15-22 m and 31-41 m) and the wave 2 check read them as "two rows of slabs"; the wall is
- * now one stepped cliff and the twelve discs sit on its fourth band's face. Kept here as footprints for the trails and
- * the walks (`inWallBand`).
+ * The west wall's rock bands, one record per band per wall column (src/world/sites/pinned-layout.js WALL: one cliff face of
+ * six strata, sampled every 2.5 m along z). Each record's footprint runs from the band's face at its lowest point back to
+ * the back edge of the wall's flat top (the rock is solid to there). Kept here as footprints for the trails and the
+ * walks (`inWallBand`).
  */
 export const WALL_BANDS = Object.freeze(WALL.flatMap((c) => c.bands.map((b, k) => (b ? Object.freeze({ id: `band-${k + 1}-${c.z}`, k, z: c.z, w: WALL_STEP_M, xFace: b.xFace, xBack: b.xBack, yLo: b.lo, yTop: b.hi }) : null)).filter(Boolean)));
 /** Is (x, z) inside a cliff band's footprint (no trail or walk goes up the face)? */

@@ -121,36 +121,48 @@ test('walks: winch-1 and both baskets\' far ends, which had no way on foot, have
   for (const b of Bk) { const r = walk(`harp floor -> ${b.id} a`, { x: 176, z: -229 }, b.a, { cell: 0.5, pad: 30, trails: true }); assert.ok(r.ok, r.why); }
 });
 
-test('the Pinned Cliff: grey bands stand below and above the discs, never over one', async () => {
+test('the Pinned Cliff: no disc is inside the wall\'s rock', async () => {
   const { WALL_BANDS } = await import('./places.js');
+  const { WALL, faceX, wallColumnAt } = await import('../sites/pinned-layout.js');
   assert.ok(WALL_BANDS.length >= 20);
-  // a disc hangs over the ledge of the band below it, so it is judged in 3D: its centre is in no band's rock
-  for (const a of ANCHORS) for (const b of WALL_BANDS) {
-    const inside = Math.abs(a.z - b.z) <= b.w / 2 && a.x > b.xFace && a.x < b.xBack && a.y > b.yLo - 1.5 && a.y < b.yTop;
-    assert.ok(!inside, `${a.id} is inside ${b.id}`);
+  // the face leans back, so a disc is judged in 3D: its centre is west of the face of the band at its height
+  for (const a of ANCHORS) {
+    const c = wallColumnAt(a.z);
+    for (const b of WALL_BANDS) {
+      if (Math.abs(a.z - b.z) > b.w / 2 || a.y <= b.yLo || a.y >= b.yTop) continue;
+      assert.ok(a.x < faceX(c.x0, a.y, b.k), `${a.id} is inside ${b.id}`);
+    }
   }
+  assert.ok(WALL.length > 20);
 });
 
-test('the west wall: one cliff of >= 5 strata, each band unbroken under the discs, the discs on the fourth band\'s face', async () => {
-  const { WALL, STRATA, ANCHOR_BAND, wallColumnAt } = await import('../sites/pinned-layout.js');
+test('the west wall: ONE cliff face of >= 5 strata (no steps), unbroken under the discs, the discs on the fourth band', async () => {
+  const { WALL, STRATA, ANCHOR_BAND, RELIEF, BATTER, FOOT_Y, faceX, wallColumnAt } = await import('../sites/pinned-layout.js');
   assert.ok(STRATA.length >= 5);
   for (let i = 1; i < STRATA.length; i++) assert.equal(STRATA[i][0], STRATA[i - 1][1], 'the bands stack with no gap');
-  // over the discs' length (z -140 to -85), every band stands in every column: one continuous cliff, not slabs
-  const cols = WALL.filter((c) => c.z >= -142.5 && c.z <= -82.5);
-  for (const c of cols) assert.ok(c.bands.every(Boolean), `a band is missing at z ${c.z}`);
-  // each band's face steps back from the one below it (a stepped cliff), and moves smoothly from column to column
-  for (const c of cols) for (let k = 1; k < STRATA.length; k++) assert.ok(c.bands[k].xFace > c.bands[k - 1].xFace, `band ${k + 1} overhangs at z ${c.z}`);
-  for (let i = 1; i < WALL.length; i++) for (let k = 0; k < STRATA.length; k++) {
-    if (WALL[i].z < -150 || WALL[i].z > -80) continue;   // the two ends turn into the slope where it lies back
-    const p = WALL[i - 1].bands[k], q = WALL[i].bands[k];
-    if (p && q) assert.ok(Math.abs(q.xFace - p.xFace) <= 2.5, `band ${k + 1} jumps ${Math.abs(q.xFace - p.xFace)} m at z ${WALL[i].z}`);
+  // a cliff, not a slope: the face leans back at most 0.2 m per metre up (78.7 deg or steeper)
+  assert.ok(BATTER <= 0.2, `the face leans ${BATTER} m per m`);
+  // no steps: where two bands meet, the upper band's face is at most 0.75 m in or out from the lower one's (the wave 1
+  // wall had a ledge of 3-8 m on every band)
+  for (let k = 1; k < STRATA.length; k++) assert.ok(Math.abs(RELIEF[k] - RELIEF[k - 1]) <= 0.75, `a ${Math.abs(RELIEF[k] - RELIEF[k - 1])} m step between bands ${k} and ${k + 1}`);
+  for (const c of WALL) for (let k = 0; k < STRATA.length; k++) {
+    const b = c.bands[k];
+    if (b) assert.ok(Math.abs(b.xFace - faceX(c.x0, b.lo, k)) < 0.01, `band ${k + 1} is off the face at z ${c.z}`);
   }
+  // over the discs' length (z -140 to -85), every band stands in every column, at full height: one unbroken cliff
+  const cols = WALL.filter((c) => c.z >= -142.5 && c.z <= -82.5);
+  for (const c of cols) { assert.ok(c.bands.every(Boolean), `a band is missing at z ${c.z}`); assert.equal(c.yTop, STRATA[STRATA.length - 1][1]); }
+  // the face bends gently along its length (its foot line moves at most 2.5 m per 2.5 m column)
+  for (let i = 1; i < WALL.length; i++) assert.ok(Math.abs(WALL[i].x0 - WALL[i - 1].x0) <= 2.5, `the face jumps ${Math.abs(WALL[i].x0 - WALL[i - 1].x0)} m at z ${WALL[i].z}`);
+  // the face stands on the ground: its buried foot is at least 1 m under the foot height
+  for (const c of WALL) assert.ok(c.yBottom <= FOOT_Y - 1, `the face's foot floats at z ${c.z}`);
   const [lo, hi] = STRATA[ANCHOR_BAND];
   for (const a of ANCHORS) {
-    const b = wallColumnAt(a.z).bands[ANCHOR_BAND];
+    const c = wallColumnAt(a.z);
     assert.ok(a.y - a.r >= lo && a.y + a.r <= hi, `${a.id}'s disc leaves its band`);
-    assert.ok(a.x < b.xFace && b.xFace - a.x <= 0.2, `${a.id} is ${b.xFace - a.x} m off its band's face`);
-    assert.equal(a.normal.y, 0);
+    const off = faceX(c.x0, a.y, ANCHOR_BAND) - a.x;
+    assert.ok(off > 0 && off <= 0.2, `${a.id} is ${off} m off its band's face`);
+    assert.ok(Math.abs(a.normal.y - BATTER / Math.hypot(1, BATTER, a.normal.z / -a.normal.x)) < 0.002, `${a.id} does not face square out of the leaning face`);
   }
 });
 
