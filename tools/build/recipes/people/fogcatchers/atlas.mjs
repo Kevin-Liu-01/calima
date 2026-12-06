@@ -1,0 +1,100 @@
+/**
+ * CALIMA — the Fogcatchers' shared people atlas (M4 wave 7, R-M4-23: six people like Tavo must fit the 40 MB line, so what
+ * people share lives on one sheet, and each person's own textures stay at most 6.5 MB). One 1024² sheet, used by the hair
+ * draw of every Fogcatcher (their wraps, lashes, beards, brows and the near sheepskin):
+ *
+ *   top-left 512²     the people's hair + wrap atlas (npc/lib/atlas.mjs buildHairAtlas, the same painters on the same px
+ *                     rects; the kit halves a wrap's UVs when a person uses this sheet)
+ *   BEARD             long straight strands for cards, clumped, flyaways (beards, moustaches, long hair)
+ *   BROW              short wiry strands, sparse (brows)
+ *   WOOL              crimped locks hanging from a root band, hooked tips (a sheepskin's ragged cut edge)
+ *   FLEECE            curled wool, repeating (period 384 px in a 512 rect), 0.5 mm a texel: a sheepskin fleece out
+ *   spare             reserved for the cast (a straight-hair scalp tile)
+ *
+ * Every texel is a light neutral: a vertex colour takes it to a person's own hair, dye or fleece. Ships with its three
+ * maps as KTX2 (UASTC), as the build's texture step encodes every GLB texture: 1.4 MB each resident.
+ *
+ *   node tools/build/recipes/people/fogcatchers/atlas.mjs [--out <root>]
+ */
+import path from 'node:path';
+import { Document } from '@gltf-transform/core';
+import { writeSkinned } from '../../lib/human/face.mjs';
+import { webp } from '../../lib/human/skin.mjs';
+import { paintClothPanel, paintFrayEnd, WRAP_ATLAS } from '../../lib/human/wrap.mjs';
+import { paintCoilTile, paintCoilFringe, paintLockTile, paintLashes } from '../../lib/human/hair.mjs';
+import { paintStrandFringe, paintFleeceTile, STRAND_NEUTRAL } from '../../lib/human/strands.mjs';
+
+export const PEOPLE_ATLAS = Object.freeze({
+  W: 1024,
+  key: 'hair-fogcatchers',
+  file: 'public/models/people/fogcatchers/atlas-hair-fogcatchers.glb',
+  /** the wrap atlas's UVs (WRAP_ATLAS, 512²) times this land in the top-left quadrant */
+  wrapScale: 0.5,
+  beard: [512, 0, 512, 256],
+  brow: [512, 256, 256, 128],
+  wool: [768, 256, 256, 128],
+  spareA: [512, 384, 512, 128],
+  fleece: { rect: [0, 512, 512, 512], period: 384, mPerPx: 0.0005 },
+  spareB: [512, 512, 512, 512],
+});
+
+/** Paint the sheet: base RGBA, normal RGB, ORM RGB, W x W. */
+export function paintPeopleAtlas() {
+  const A = WRAP_ATLAS, Wp = PEOPLE_ATLAS.W;
+  const buf = { base: Buffer.alloc(Wp * Wp * 4), normal: Buffer.alloc(Wp * Wp * 3), orm: Buffer.alloc(Wp * Wp * 3) };
+  for (let i = 0; i < Wp * Wp; i++) { buf.base[i * 4] = 160; buf.base[i * 4 + 1] = 158; buf.base[i * 4 + 2] = 155; buf.base[i * 4 + 3] = 2; buf.normal[i * 3] = 128; buf.normal[i * 3 + 1] = 128; buf.normal[i * 3 + 2] = 255; buf.orm[i * 3] = 255; buf.orm[i * 3 + 1] = 230; }
+  // the hair + wrap atlas, as npc/lib/atlas.mjs buildHairAtlas paints it (its px rects, here in the top-left quadrant)
+  const deep = '#E2DFD8', mid = '#D8D5CE', dark = '#CFCCC5';
+  paintClothPanel(buf, { ...A.clothA, W: Wp, dye: deep, dye2: mid, dye3: dark, seed: 2, creases: 7, fringe: 2 });
+  paintClothPanel(buf, { ...A.clothB, W: Wp, dye: deep, dye2: dark, dye3: mid, seed: 5, creases: 9, sigma: [0.022, 0.06], amp: [0.00022, 0.00055], fringe: 2, creaseWander: 0.28, drag: 0.35 });
+  paintClothPanel(buf, { ...A.tailA, W: Wp, dye: deep, dye2: mid, dye3: dark, seed: 9, creases: 5, mmU: 0.9, mmV: 1.56, sigma: [0.05, 0.16], amp: [0.0006, 0.0014], fringe: 2 });
+  paintClothPanel(buf, { ...A.lining, W: Wp, dye: deep, dye2: mid, dye3: dark, seed: 13, creases: 3, mmU: 1.2, mmV: 1.56, fringe: 0, weave: 0.25 });
+  paintClothPanel(buf, { ...A.knotFold, W: Wp, dye: deep, dye2: dark, dye3: dark, seed: 17, creases: 9, sigma: [0.03, 0.07], amp: [0.0005, 0.0011], mmU: 1.2, mmV: 0.7, fringe: 3 });
+  paintFrayEnd(buf, { ...A.frayEnd, W: Wp, dye: deep });
+  const hairMid = '#8C8A86';
+  paintCoilTile(buf, { ...A.coilTile, W: Wp, seed: 21, hair: hairMid });
+  paintCoilFringe(buf, { ...A.coilFringe, W: Wp, hair: hairMid });
+  paintLockTile(buf, { ...A.lockTile, W: Wp, hair: hairMid });
+  paintLashes(buf, { ...A.lashes, W: Wp });
+  // beards: long strands, many fine clumps that gather to ragged tips, a slow wave, flyaways
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, clumps: 46, strands: 16, tip: [0.02, 0.42], gather: 0.72, wave: [2.2, 110], width: [1.1, 1.7], flyaways: 60, rough: 0.6, spread: 0.24 });
+  // brows: short coarse hairs, sparse (the skin shows between them), each its own way
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, clumps: 22, strands: 5, tip: [0.0, 0.5], gather: 0.35, wave: [1.6, 60], width: [1.4, 2.0], flyaways: 14, rough: 0.55, spread: 0.3, rootBand: 0.06 });
+  // wool at a sheepskin's cut edge: crimped locks with hooked tips
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.wool, W: Wp, seed: 37, clumps: 14, strands: 22, tip: [0.15, 0.55], gather: 0.85, wave: [1.2, 50], crimp: [1.1, 7], width: [1.4, 2.2], flyaways: 10, curl: 1, rough: 0.92, spread: 0.12, rootBand: 0.14 });
+  paintFleeceTile(buf, { rect: PEOPLE_ATLAS.fleece.rect, period: PEOPLE_ATLAS.fleece.period, W: Wp, seed: 31 });
+  return buf;
+}
+
+export async function buildPeopleAtlas(file, { provenance }) {
+  const Wp = PEOPLE_ATLAS.W;
+  const buf = paintPeopleAtlas();
+  const doc = new Document();
+  doc.createBuffer();
+  const tex = async (name, bytes) => doc.createTexture(name).setImage(bytes).setMimeType('image/webp').setURI(`${name}.webp`);
+  const base = await tex('people-fog-hair-base', await webp(buf.base, Wp, { channels: 4, quality: 90, alphaQuality: 100 }));
+  const normal = await tex('people-fog-hair-normal', await webp(buf.normal, Wp, { quality: 90 }));
+  const orm = await tex('people-fog-hair-orm', await webp(buf.orm, Wp, { quality: 84 }));
+  const mat = doc.createMaterial('MI_People_Fog_Hair').setBaseColorTexture(base).setNormalTexture(normal).setMetallicRoughnessTexture(orm)
+    .setRoughnessFactor(1).setMetallicFactor(1).setDoubleSided(true).setAlphaMode('MASK').setAlphaCutoff(0.5)
+    .setEmissiveTexture(base).setEmissiveFactor([0.09, 0.09, 0.09]);
+  const b = doc.getRoot().listBuffers()[0];
+  const acc = (type, arr) => doc.createAccessor().setType(type).setArray(arr).setBuffer(b);
+  const prim = doc.createPrimitive()
+    .setAttribute('POSITION', acc('VEC3', new Float32Array([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0])))
+    .setAttribute('NORMAL', acc('VEC3', new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1])))
+    .setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array([0, 0, 1, 0, 0, 1])))
+    .setIndices(acc('SCALAR', new Uint32Array([0, 1, 2])))
+    .setMaterial(mat);
+  const node = doc.createNode(PEOPLE_ATLAS.key).setMesh(doc.createMesh(PEOPLE_ATLAS.key).addPrimitive(prim));
+  doc.getRoot().setDefaultScene(doc.createScene('atlas').addChild(node));
+  return writeSkinned(doc, file, { provenance, extras: { r5NpcAtlas: { faction: PEOPLE_ATLAS.key, neutral: 222, hairNeutral: 150, strandNeutral: STRAND_NEUTRAL, layout: PEOPLE_ATLAS } } });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { ROOT } = await import('../../lib/human/face.mjs');
+  const i = process.argv.indexOf('--out');
+  const out = i > 0 ? path.resolve(process.argv[i + 1]) : ROOT;
+  const r = await buildPeopleAtlas(path.join(out, PEOPLE_ATLAS.file), { provenance: { recipe: 'tools/build/recipes/people/fogcatchers/atlas.mjs', sources: ['npc-generated'], licence: 'CC0-1.0' } });
+  console.log(JSON.stringify(r));
+}

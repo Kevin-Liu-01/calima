@@ -30,7 +30,9 @@ function legs() {
 
 test('his GLB loads from his people\'s folder, never at boot', () => {
   assert.equal(PEOPLE_DIRS.tavo, 'people/fogcatchers');
-  assert.deepEqual([...FOGCATCHER_FILES], ['models/people/fogcatchers/tavo.glb']);
+  // (M4 w7) with the Fogcatchers' shared people atlas, from the same folder
+  assert.equal(PEOPLE_DIRS['atlas-hair-fogcatchers'], 'people/fogcatchers');
+  assert.deepEqual([...FOGCATCHER_FILES], ['models/people/fogcatchers/tavo.glb', 'models/people/fogcatchers/atlas-hair-fogcatchers.glb']);
 });
 
 test('his places: on the street\'s flat strip; every walk keeps 1.5 m off every hut wall (the archive\'s door step 0.9 m), the goat fold, 0.5 m off the counter, 1 m off every net frame', () => {

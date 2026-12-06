@@ -742,9 +742,13 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     trunkCache = new TriGrid(new Float32Array(triSoup(bodyPrim, (a, b, c) => arm[a] < 0.3 && arm[b] < 0.3 && arm[c] < 0.3)), 0.02);
     return trunkCache;
   };
+  const hairNear = [];
   const ctx = {
     spec, J, grid: gridOf, trunkGrid: trunkGridOf, skinNear, chain, prop, L, eyes, brows,
-    add(g, o = {}) { const list = Array.isArray(g) ? g : [g]; list.forEach((q, k) => pieces.push({ geo: q, dye: o.dye, hide: !!o.hide, noHide: !!o.noHide, shade: o.shade ?? 1, prop: o.prop || null, stain: o.stain || null, slot: Array.isArray(o.slot) ? o.slot[Math.min(k, o.slot.length - 1)] : o.slot || null, twin: o.twin ? q.pos.length / 6 : 0 })); invalidate(); },
+    add(g, o = {}) { const list = Array.isArray(g) ? g : [g]; list.forEach((q, k) => pieces.push({ geo: q, dye: o.dye, hide: !!o.hide, noHide: !!o.noHide, shade: o.shade ?? 1, prop: o.prop || null, stain: o.stain || null, slot: Array.isArray(o.slot) ? o.slot[Math.min(k, o.slot.length - 1)] : o.slot || null, twin: o.twin ? q.pos.length / 6 : 0, lodOnly: !!o.lodOnly })); invalidate(); },
+    // (M4 w7) a piece for the near hair draw (a person's own hair atlas, spec.hairAtlas: its UVs and vertex colours as given);
+    // `o.lodOnly` above: a piece painted on the outfit sheet for the far tiers only (its near look is a hair piece)
+    addHair(g) { hairNear.push(g); },
     uvOf,
     rectUV: (name) => { const r = uvRect(name); return (u, v) => [r[0] + u * r[2], r[1] + v * r[3]]; },
     palm: (side) => { const c = side === 'r' ? base.getRoot().listSkins()[0].listJoints()[J.hand_r] : base.getRoot().listSkins()[0].listJoints()[J.hand_l]; const w = c.getWorldMatrix(); return [w[12] + (side === 'r' ? -0.072 : 0.072), w[13] - dy - 0.024, w[14] + 0.02]; },
@@ -1023,7 +1027,13 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
       for (let k = 0; k < 3; k++) hairBase.col[i * 4 + k] *= c[k];
     }
   }
-  const hairGeo = join([hairBase, lashGeo]);
+  let hairGeo = join([hairBase, lashGeo]);
+  // (M4 w7) a person on a hair atlas of their own people (the Fogcatchers' 1024² sheet: the wrap atlas in its top-left quadrant,
+  // their strands and fleece beside it): the wrap's UVs move into that quadrant, and the near hair pieces join
+  if (spec.hairAtlas) {
+    for (let i = 0; i < hairGeo.uv.length; i++) hairGeo.uv[i] *= spec.hairAtlas.wrapScale;
+    if (hairNear.length) hairGeo = join([hairGeo, ...hairNear]);
+  }
   hairGeo.jnt = hairGeo.jnt.map((v) => v);
   fixMale(hairGeo, dy);
 
@@ -1087,8 +1097,11 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
       if (p.shade && p.shade !== 1) for (let i = 0; i < g.col.length; i++) if (i % 4 !== 3) g.col[i] = Math.min(1, g.col[i] * p.shade);
     }
   }
-  const outfitGeo = join(pieces.map((p) => p.geo));
+  const outfitGeo = join(pieces.filter((p) => !p.lodOnly).map((p) => p.geo));
   fixMale(outfitGeo, dy);
+  // the far tiers' outfit: every piece (a lodOnly piece stands in for a near hair piece)
+  const outfitLodGeo = pieces.some((p) => p.lodOnly) ? join(pieces.map((p) => p.geo)) : outfitGeo;
+  if (outfitLodGeo !== outfitGeo) fixMale(outfitLodGeo, dy);
 
   // ---- the skin: body + eyes
   shiftPrim(bodyPrim, dy); shiftPrim(eyesPrim, dy);
@@ -1203,8 +1216,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     return { parts: best, err: bestE };
   };
   const shellL1 = shellOf(30, 48), shellL2 = shellOf(14, 24);
-  const l1 = await tierAt([{ g: skinEyes, lock: onHand }, { g: join([outfitGeo, ...shellL1]), lock: onSil }], 7990, 0.0015, 0.08);
-  const l2 = await tierAt([{ g: skinEyes }, { g: join([outfitGeo, ...shellL2]) }], 3990, 0.004, 0.2);
+  const l1 = await tierAt([{ g: skinEyes, lock: onHand }, { g: join([outfitLodGeo, ...shellL1]), lock: onSil }], 7990, 0.0015, 0.08);
+  const l2 = await tierAt([{ g: skinEyes }, { g: join([outfitLodGeo, ...shellL2]) }], 3990, 0.004, 0.2);
   const L1 = { skin: l1.parts[0], outfit: l1.parts[1], err: l1.err };
   const L2 = { skin: l2.parts[0], outfit: l2.parts[1], err: l2.err };
   log(`  LOD1 error ${(l1.err * 1000).toFixed(1)} mm (${tris(L1.skin)} + ${tris(L1.outfit)}), LOD2 ${(l2.err * 1000).toFixed(1)} mm (${tris(L2.skin)} + ${tris(L2.outfit)})`);
@@ -1260,6 +1273,7 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
         procedural: pieces.filter((p) => !p.part).length,
         outfitAtlas: ownTex ? { own: true, W: 1024, D: +ownTex.D.toFixed(1), detailRep: ownTex.detailRep, trimV: +ownTex.trimV.toFixed(5), slots: ownTex.slots, base: `npc-${spec.id}-outfit-base`, kit: !!sheet, ...(sheet ? { sheet: sheet.stats } : {}) } : null,
         head: H.kind, hairParts: wrapped ? wrapped.parts : null, cards: cardCount, culled, eyesCulled,
+        ...(spec.hairAtlas ? { hairAtlas: spec.hairAtlas.key, hairNear: hairNear.reduce((a, g) => a + g.idx.length / 3, 0) } : {}),
       },
       r5Face: faceRec,
       r5Paint: { ...skinImg.stats, layout: { shrink: +layout.shrink.toFixed(3), density: +(densityK + 0.04).toFixed(2), eyePatch: eyeR } },

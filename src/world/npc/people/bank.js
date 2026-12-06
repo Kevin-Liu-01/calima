@@ -12,7 +12,8 @@ import { PEOPLE_DIRS } from './ids.js';
  *   the clip pack             public/models/npc/npc-clips.glb (kept while the system lives)
  *   an archetype              public/models/npc/<id>.glb  (geometry for every tier + its own skin maps)
  *   a faction atlas           public/models/npc/atlas-<faction>.glb (<= 4 resident)
- *   the hair + wrap atlas     public/models/npc/atlas-hair.glb
+ *   the hair + wrap atlas     public/models/npc/atlas-hair.glb, or a people's own (M4 w7: the Fogcatchers' shared people
+ *                             atlas, models/people/fogcatchers/atlas-hair-fogcatchers.glb, named by the person's `hairAtlas`)
  *
  * Every shared material here is one program: the tier cross-fade's dither and the hero fill's vertex
  * tint are compiled in once, so a tier change never compiles anything. A fade is a material swap from
@@ -215,7 +216,7 @@ export class NpcBank {
   }
 
   /** The faction atlases resident now (the hair atlas is its own row). */
-  residentAtlases() { return [...this.atlases.keys()].filter((k) => k !== 'hair'); }
+  residentAtlases() { return [...this.atlases.keys()].filter((k) => !/^hair/.test(k)); }
 
   /* ----------------------------------------------------------------- archetypes */
 
@@ -263,7 +264,8 @@ export class NpcBank {
         e.ownOutfit = true;
       } else e.outfitMat = null;
       // the atlases are held for as long as the archetype is
-      await Promise.all([...(e.ownOutfit ? [] : [this.acquireAtlas(e.faction)]), this.acquireAtlas('hair')]);
+      e.hairKey = e.npc?.hairAtlas || 'hair';
+      await Promise.all([...(e.ownOutfit ? [] : [this.acquireAtlas(e.faction)]), this.acquireAtlas(e.hairKey)]);
       return e;
     })();
     this.entries.set(id, e);
@@ -279,7 +281,7 @@ export class NpcBank {
     if (e.outfitMat) this._disposeMat(e.outfitMat);
     if (e.scene) disposeObjectTree(e.scene);
     if (e.faction && !e.ownOutfit) this.releaseAtlas(e.faction);
-    this.releaseAtlas('hair');
+    this.releaseAtlas(e.hairKey || 'hair');
   }
 
   dispose() {

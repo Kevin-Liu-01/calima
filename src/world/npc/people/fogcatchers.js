@@ -30,7 +30,8 @@ import { HUT_LOOKS, HUT_KIT } from '../../settlements/mistfold-huts.js';
 /** The Fogcatchers' ids (wave 2: Tavo alone). */
 export const FOGCATCHERS = Object.freeze(['tavo']);
 /** Their GLBs, relative to public/ (the shipped ledger's deferred set: fetched near Mistfold, never at boot). */
-export const FOGCATCHER_FILES = Object.freeze(FOGCATCHERS.map((id) => `models/people/fogcatchers/${id}.glb`));
+// (M4 w7) with their shared people atlas (the hair draw of every Fogcatcher)
+export const FOGCATCHER_FILES = Object.freeze([...FOGCATCHERS.map((id) => `models/people/fogcatchers/${id}.glb`), 'models/people/fogcatchers/atlas-hair-fogcatchers.glb']);
 /** The middle of Mistfold's street (engine x, z). */
 export const MISTFOLD_CENTRE = Object.freeze({ x: (STREET.x0 + STREET.x1) / 2, z: STREET.z });
 /** Spawned within SPAWN_R of the street's middle (m), gone past DESPAWN_R. */

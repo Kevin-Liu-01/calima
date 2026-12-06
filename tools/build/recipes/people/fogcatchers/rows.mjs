@@ -9,6 +9,7 @@
  *         threshold (half of Ansel to Brea)
  *   violet  the violet-dyed area of his outfit (his sheet's dye ledger, m², both faces of a two-sided piece)
  *   size  his GLB's bytes; his textures' resident bytes (RGBA8 + mips for WebP, 8 bpp + mips for KTX2, as the Tier 0 ledger)
+ *   R-M4-23  his own textures at most 6.5 MB; the shared people atlas's once; six people like him and the atlas within 40 MB
  */
 import path from 'node:path';
 import { readdirSync, statSync } from 'node:fs';
@@ -16,6 +17,7 @@ import { io, ROOT } from '../../lib/human/face.mjs';
 import { measure } from '../../npc/density.mjs';
 import { faceOf, distance } from '../../npc/faces.mjs';
 import { FOG } from './lib/tavo.mjs';
+import { PEOPLE_ATLAS } from './atlas.mjs';
 
 /** The garments at his torso, inside out (a garment counts once, whatever slots it takes). */
 const TORSO_LAYERS = { shirt: ['shirt'], robe: ['robeYoke', 'robe'], panel: ['panel'], sheepskin: ['fleece'], sash: ['sash'] };
@@ -53,17 +55,25 @@ export async function tavoRows({ root = ROOT } = {}) {
   const dA = N.outfitAtlas?.sheet?.dyeArea || {};
   const violetM2 = [FOG.violet, FOG.violetDeep].reduce((a, h) => a + (dA[h] || dA[h.toUpperCase()] || 0), 0);
   // size
-  let resident = 0;
-  const texRows = [];
-  for (const t of doc.getRoot().listTextures()) {
-    const [w, h] = t.getSize() || [0, 0];
-    const bpp = t.getMimeType() === 'image/ktx2' ? 1 : 4;
-    const b = w * h * bpp * 4 / 3;
-    resident += b;
-    texRows.push({ name: t.getName(), size: `${w}x${h}`, mime: t.getMimeType(), residentMb: +(b / 1e6).toFixed(2) });
-  }
+  const texOf = (d) => {
+    let resident = 0;
+    const rows = [];
+    for (const t of d.getRoot().listTextures()) {
+      const [w, h] = t.getSize() || [0, 0];
+      const bpp = t.getMimeType() === 'image/ktx2' ? 1 : 4;
+      const b = w * h * bpp * 4 / 3;
+      resident += b;
+      rows.push({ name: t.getName(), size: `${w}x${h}`, mime: t.getMimeType(), residentMb: +(b / 1e6).toFixed(2) });
+    }
+    return { resident, rows };
+  };
+  const own = texOf(doc);
+  const atlasFile = path.join(root, PEOPLE_ATLAS.file);
+  const shared = A.r5Npc?.hairAtlas ? texOf(await (await io()).read(atlasFile)) : { resident: 0, rows: [] };
+  const ownMb = +(own.resident / 1e6).toFixed(2), sharedMb = +(shared.resident / 1e6).toFixed(2), sixMb = +((6 * own.resident + shared.resident) / 1e6).toFixed(2);
+  const rM423 = { ownMb, ownBar: 6.5, sharedMb, sharedFile: A.r5Npc?.hairAtlas ? PEOPLE_ATLAS.file : null, sixPeopleMb: sixMb, line: 40, pass: ownMb <= 6.5 && sixMb <= 40 };
   return {
-    fp1, fp2, violet: { sheetM2: +violetM2.toFixed(4) }, size: { bytes: statSync(file).size, residentTexMb: +(resident / 1e6).toFixed(2), textures: texRows },
+    fp1, fp2, violet: { sheetM2: +violetM2.toFixed(4) }, size: { bytes: statSync(file).size, residentTexMb: ownMb, textures: own.rows, sharedAtlas: { bytes: shared.rows.length ? statSync(atlasFile).size : 0, residentTexMb: sharedMb, textures: shared.rows } }, rM423,
     tiers: N.tiers, layers: N.layers, chains: N.chains.map((c) => c.key),
   };
 }
