@@ -1093,8 +1093,14 @@ export class BreaCloth {
       // (the offsets the bones still carry from the last frame's pass: a round's rewrite moves those bones too)
       const stale = P.vstale || (P.vstale = new Uint8Array(N));
       const ro = P.ro;
-      for (let i = 0; i < N; i++) stale[i] = ro[i * 3] !== 0 || ro[i * 3 + 1] !== 0 || ro[i * 3 + 2] !== 0 ? 1 : 0;
+      let nStale = 0;
+      for (let i = 0; i < N; i++) nStale += stale[i] = ro[i * 3] !== 0 || ro[i * 3 + 1] !== 0 || ro[i * 3 + 2] !== 0 ? 1 : 0;
       ro.fill(0);
+      /* (M4 w0g: ...and those bones go back onto their particles now. Left to the rounds below, they stayed off when no
+       *  round ran (nothing near a body this frame, or nothing pushed): a bone kept last frame's push on top of this
+       *  frame's particle, and in the roll a front panel was drawn 0.09-0.19 m under the ground with every particle on
+       *  it. Only for a piece that carried offsets) */
+      if (nStale) this._placeBones(P);
       // (M2 wave 0, cost: the same answer for less. A round re-tests only what the last round moved: a vertex is skinned
       //  from its corners' bones, whose turn reads the particles (which this pass never moves) and whose place reads the
       //  particle plus its drawing offset, so a vertex none of whose corners moved stands where it stood and pushes as it
