@@ -723,16 +723,17 @@ export class CarryStow {
    * other way round), its fingers turned about the stave to lie as near the forearm's line as they can (the straightest
    * wrist that holds it). Into `out` (char).
    */
-  _handOnStave(axis, sigma, out, side = 'l') {
+  _handOnStave(axis, sigma, out, side = 'l', fore = null) {
     const b = this.b, R = side === 'r', g = R ? this.melee?.gripDirL : this.melee?.gripDirLL;
     const hE = R ? b.handR : b.handL, lE = R ? b.loArmR : b.loArmL;
     const key = R ? '_bpFingerR' : '_bpFingerL';
     const fL = this[key] || (this[key] = (() => { const mid = hE.bone.children.find((c) => c.isBone && /^middle_01/.test(c.name)); return mid ? mid.position.clone().normalize() : new THREE.Vector3(0, 1, 0); })());
     _gaE.copy(axis).multiplyScalar(sigma).normalize();
     _gaQ.setFromUnitVectors(_gaD.copy(g || Z_AXIS).normalize(), _gaE);
-    // the forearm's line, elbow to wrist
-    this._charOf(lE.bone, _gaF); this._charOf(hE.bone, _gaW);
-    _gaW.sub(_gaF).normalize();
+    // the forearm's line, elbow to wrist (or the line the caller plans it on: `fore`, char; R-M4-19's draw plans its take
+    //  with the forearm it will have there, so the roll found on the way does not move the planned wrist)
+    if (fore) _gaW.copy(fore).normalize();
+    else { this._charOf(lE.bone, _gaF); this._charOf(hE.bone, _gaW); _gaW.sub(_gaF).normalize(); }
     _gaF.copy(fL).applyQuaternion(_gaQ);
     _gaF.addScaledVector(_gaE, -_gaF.dot(_gaE)); _gaW.addScaledVector(_gaE, -_gaW.dot(_gaE));
     if (_gaF.lengthSq() > 1e-8 && _gaW.lengthSq() > 1e-8) {
