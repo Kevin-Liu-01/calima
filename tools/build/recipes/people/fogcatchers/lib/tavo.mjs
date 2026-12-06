@@ -28,7 +28,7 @@
 import * as P from '../../../npc/lib/pieces.mjs';
 import { sashEnd, apron, strapBuckled, waistTie, frontZ } from '../../../npc/lib/outfits.mjs';
 import { noise3, smooth, bun } from '../../../lib/human/face.mjs';
-import { emptyGeo } from '../../../npc/lib/geo.mjs';
+import { emptyGeo, recomputeGeoNormals } from '../../../npc/lib/geo.mjs';
 import { colourZones } from '../../../lib/human/skin.mjs';
 import { fixWinding } from '../../../lib/human/wrap.mjs';
 import { fbm } from '../../../armor/lib/atlas.mjs';
@@ -57,14 +57,40 @@ export const FOG = {
  */
 export function netMakerHands() {
   const knuckleX = [0.822, 0.856, 0.884];
+  // (M4 w6) the hand's own lines, from the skeleton once the body hook has kept it: on the back of each hand a tendon from the
+  // wrist to each big knuckle, two veins that wander from the wrist between them, and a nail on each finger's end
+  let H = null;
+  const handLines = () => {
+    const { joints, dy } = BIND;
+    const at = (n) => { const j = joints.find((q) => q.getName() === n); const w = j.getWorldMatrix(); return [w[12], w[13] - dy, w[14]]; };
+    const out = {};
+    for (const s of ['l', 'r']) {
+      const W = at(`hand_${s}`), side = Math.sign(W[0]);
+      const fingers = ['index', 'middle', 'ring', 'pinky'].map((f) => ({ k: at(`${f}_01_${s}`), m: at(`${f}_02_${s}`), e: at(`${f}_03_${s}`) }));
+      const tendons = fingers.map((f) => ({ a: [mix(W[0], f.k[0], 0.18), mix(W[2], f.k[2], 0.18) * 0.6 + W[2] * 0.4], b: [f.k[0] - side * 0.004, f.k[2]] }));
+      const veins = [];
+      for (const [i, j, q] of [[0, 1, 0.3], [2, 3, 0.7]]) {
+        const mid = [(fingers[i].k[0] + fingers[j].k[0]) / 2 - side * 0.012, (fingers[i].k[2] + fingers[j].k[2]) / 2];
+        const w0 = [W[0] + side * 0.004, W[2] + (q - 0.5) * 0.02];
+        const p1 = [mix(w0[0], mid[0], 0.35), mix(w0[1], mid[1], 0.35) + 0.006 * (q - 0.5)], p2 = [mix(w0[0], mid[0], 0.7), mix(w0[1], mid[1], 0.7) - 0.004 * (q - 0.5)];
+        veins.push([w0, p1], [p1, p2], [p2, mid]);
+      }
+      const thumb = { m: at(`thumb_02_${s}`), e: at(`thumb_03_${s}`) };
+      const nails = [...fingers.map((f) => ({ e: f.e, d: V.sub(f.e, f.m) })), { e: thumb.e, d: V.sub(thumb.e, thumb.m) }];
+      out[side] = { tendons, veins, nails };
+    }
+    return out;
+  };
+  const segD = (p, a, b) => { const ax = b[0] - a[0], ay = b[1] - a[1]; const t = clamp(((p[0] - a[0]) * ax + (p[1] - a[1]) * ay) / (ax * ax + ay * ay)); return Math.hypot(p[0] - a[0] - ax * t, p[1] - a[1] - ay * t); };
   return (T) => {
     const ax = Math.abs(T.X);
     if (ax < 0.68 || T.Y < 1.36 || T.Y > 1.52) return;
+    if (!H && BIND.joints) H = handLines();
     const hand = smooth(0.685, 0.715, ax);
     const back = smooth(0.1, 0.5, T.ny), palm = smooth(0.1, 0.5, -T.ny);
     const n = noise3(T.X * 260, T.Y * 260, T.Z * 260), n2 = noise3(T.X * 900, T.Y * 900, T.Z * 900);
-    // dry, a little paler and rougher all over the hand
-    { const k = 0.05 * hand; T.r += (200 - T.r) * k; T.g += (182 - T.g) * k; T.b += (164 - T.b) * k; T.rough = mix(T.rough, 0.72, 0.6 * hand); }
+    // dry, a little paler and rougher all over the hand (M4 w6: the same warm brown as his face, not yellow)
+    { const k = 0.04 * hand; T.r += (196 - T.r) * k; T.g += (170 - T.g) * k; T.b += (156 - T.b) * k; T.rough = mix(T.rough, 0.72, 0.6 * hand); }
     // knotted knuckles: on the back, each joint a raised, redder knob with its creases
     for (let i = 0; i < knuckleX.length; i++) {
       const d = Math.abs(ax - knuckleX[i]);
@@ -72,20 +98,21 @@ export function netMakerHands() {
       const k = (1 - smooth(w * 0.35, w, d)) * hand;
       if (k <= 0) continue;
       T.h += (i === 0 ? 0.0011 : 0.0008) * k * back;
-      T.r *= 1 + 0.06 * k * back; T.g *= 1 - 0.03 * k * back; T.b *= 1 - 0.03 * k * back;
+      T.r *= 1 + 0.07 * k * back; T.g *= 1 - 0.04 * k * back; T.b *= 1 - 0.03 * k * back;
       // the creases over the joint: two or three fine dark lines across the finger
       const cr = Math.abs(Math.sin((ax - knuckleX[i]) / 0.0016 * Math.PI));
       const line = (1 - smooth(0.0, 0.25, cr)) * (1 - smooth(w * 0.3, w * 0.9, d)) * (0.6 + 0.4 * n);
-      T.r *= 1 - 0.22 * line * hand; T.g *= 1 - 0.24 * line * hand; T.b *= 1 - 0.22 * line * hand; T.h -= 0.0002 * line;
+      T.r *= 1 - 0.24 * line * hand; T.g *= 1 - 0.26 * line * hand; T.b *= 1 - 0.24 * line * hand; T.h -= 0.0002 * line;
     }
     // calluses: the thumb and the first two fingers' pads (palm side, toward the front, z > -0.06) and the palm's outer edge
+    // (M4 w6: paler and greyer, not yellow: at e1699a59 the hand read as a yellowish stock hand)
     const fingerFront = smooth(-0.075, -0.035, T.Z);
     const pads = palm * fingerFront * smooth(0.83, 0.86, ax) * (0.55 + 0.45 * n);
     const thumb = (1 - smooth(0.012, 0.026, Math.hypot(ax - 0.765, T.Z + 0.012, T.Y - 1.41))) * (0.6 + 0.4 * n);
     const heel = palm * (1 - smooth(0.012, 0.03, Math.abs(T.Z + 0.105))) * smooth(0.72, 0.75, ax) * (1 - smooth(0.8, 0.83, ax));
     const cal = clamp(Math.max(pads, thumb, heel * 0.8)) * hand;
     if (cal > 0.02) {
-      T.r += (214 - T.r) * 0.42 * cal; T.g += (188 - T.g) * 0.42 * cal; T.b += (140 - T.b) * 0.42 * cal;
+      T.r += (198 - T.r) * 0.32 * cal; T.g += (172 - T.g) * 0.32 * cal; T.b += (148 - T.b) * 0.32 * cal;
       T.h += 0.0005 * cal * (0.7 + 0.6 * n2); T.rough = mix(T.rough, 0.85, cal);
     }
     // twine grooves: fine pale-edged dark lines across the finger pads, every few mm, broken
@@ -94,13 +121,52 @@ export function netMakerHands() {
       const k = (1 - smooth(0, 0.18, g)) * palm * smooth(0.45, 0.7, noise3(T.X * 120, T.Y * 120, T.Z * 120 + 3)) * hand;
       T.r *= 1 - 0.28 * k; T.g *= 1 - 0.3 * k; T.b *= 1 - 0.3 * k; T.h -= 0.00025 * k;
     }
-    // age spots on the backs of the hands and the wrists
+    // age spots on the backs of the hands and the wrists: small, few, a soft brown
     if (back > 0.3) {
-      const c = cells3(T.X, T.Y, T.Z, 0.011, 77);
-      if (c.id < 0.4) {
-        const r = 0.0018 + 0.0028 * c.id / 0.4;
-        const k = (1 - smooth(r * 0.5, r, c.d)) * back * 0.32;
-        T.r *= 1 - 0.55 * k; T.g *= 1 - 0.7 * k; T.b *= 1 - 0.85 * k;
+      const c = cells3(T.X, T.Y, T.Z, 0.013, 77);
+      if (c.id < 0.25) {
+        const r = 0.0012 + 0.0018 * c.id / 0.25;
+        const k = (1 - smooth(r * 0.4, r, c.d)) * back * 0.26;
+        T.r *= 1 - 0.4 * k; T.g *= 1 - 0.52 * k; T.b *= 1 - 0.62 * k;
+      }
+    }
+    if (!H) return;
+    const L = H[Math.sign(T.X)];
+    if (!L) return;
+    const q = [T.X, T.Z];
+    // tendons: raised ridges, a little paler, fanning from the wrist to the knuckles; the old hand's skin thin over them
+    if (back > 0.2) {
+      let td = 1;
+      for (const s of L.tendons) td = Math.min(td, segD(q, s.a, s.b));
+      const ridge = (1 - smooth(0.0011, 0.0034, td)) * back * hand;
+      if (ridge > 0) { T.h += 0.0007 * ridge; T.r *= 1 + 0.035 * ridge; T.g *= 1 + 0.03 * ridge; T.b *= 1 + 0.03 * ridge; }
+      // the hollows between them
+      const hol = smooth(0.0035, 0.007, td) * (1 - smooth(0.007, 0.011, td)) * back * hand;
+      T.h -= 0.0003 * hol; T.ao *= 1 - 0.12 * hol;
+      // veins: raised, blue-grey under the skin, wandering from the wrist
+      let vd = 1;
+      for (const [a, b] of L.veins) vd = Math.min(vd, segD(q, a, b));
+      const vein = (1 - smooth(0.0009, 0.0026, vd)) * back * hand * (0.7 + 0.3 * n);
+      if (vein > 0) { T.h += 0.0006 * vein; T.r *= 1 - 0.13 * vein; T.g *= 1 - 0.08 * vein; T.b *= 1 + 0.03 * vein; }
+    }
+    // nails: on the back of each finger's end, pale and ridged lengthwise, the free edge yellowed
+    if (back > 0.15) {
+      for (const nl of L.nails) {
+        const len = Math.hypot(nl.d[0], nl.d[2]) || 0.02, dir = [nl.d[0] / len, nl.d[2] / len];
+        const rel = [T.X - nl.e[0], T.Z - nl.e[2]];
+        const a = rel[0] * dir[0] + rel[1] * dir[1], b = rel[0] * -dir[1] + rel[1] * dir[0];
+        const L0 = len * 0.25, L1 = len * 0.95, hw = 0.0052;
+        if (a < L0 - 0.002 || a > L1 + 0.002 || Math.abs(b) > hw + 0.002) continue;
+        const k = (1 - smooth(hw * 0.75, hw, Math.abs(b))) * smooth(L0 - 0.001, L0 + 0.0015, a) * (1 - smooth(L1 - 0.0015, L1, a)) * back;
+        if (k <= 0) continue;
+        const ridges = 0.5 + 0.5 * Math.sin(b / 0.0009 * Math.PI);
+        const free = smooth(L1 - 0.004, L1 - 0.0015, a);
+        const col = [mix(206, 214, free) * (0.94 + 0.06 * ridges), mix(182, 196, free) * (0.94 + 0.06 * ridges), mix(170, 160, free) * (0.94 + 0.06 * ridges)];
+        T.r = mix(T.r, col[0], 0.75 * k); T.g = mix(T.g, col[1], 0.75 * k); T.b = mix(T.b, col[2], 0.75 * k);
+        // the nail's edge: a fine dark line where the skin folds over it
+        const rim = (1 - smooth(0, 0.0007, Math.abs(Math.abs(b) - hw * 0.85))) * k;
+        T.r *= 1 - 0.25 * rim; T.g *= 1 - 0.27 * rim; T.b *= 1 - 0.27 * rim;
+        T.h += 0.00025 * k; T.rough = mix(T.rough, 0.45, k);
       }
     }
   };
@@ -277,24 +343,35 @@ const joinG = (list) => {
 };
 
 /**
- * His beard, modelled: clumps of white hair rooted on the jaw, the chin, the lower cheeks and over the lip, each a flat
- * tapered lock that stands off the skin and falls; the chin's longest, the cheeks' short; rows overlap like shingles so
- * the beard has depth. Rigid on the head. The painted beard (lib/human.mjs 'straight') stays under it as the skin's colour.
+ * His beard, modelled as one mass of hair (M4 w6: at e1699a59 the beard was 107 separate locks in rows, and up close they
+ * read as the teeth of a comb). A sheet that lies on the jaw, the chin and the lower cheeks, thin at its top edge (where it
+ * meets the painted beard on the skin) and thick at the chin (12 mm); below the jaw it hangs (longest at the chin, 3-4 cm)
+ * and turns back under to the throat, so it has a body from the side. Its lower edge is ragged on a slow and a quick wave,
+ * not cut in equal teeth. Fine wisps hang a little past it. The moustache is a mass of its own: two wings from under the
+ * nose that droop over the corners of the mouth. Rigid on the head; the strands are in the paint (painter `beard`).
  */
-function beardClumps(ctx) {
+function beardMass(ctx) {
   const { L, eyes, J } = ctx, grid = ctx.grid();
   const ez = (eyes[0][2] + eyes[1][2]) / 2, cz = ez - 0.07;
   const tip = L.noseTip, chin = L.chin, mouthY = L.upperLip[1] - 0.012;
   const sk = P.rigid(J.Head);
+  const DEG = Math.PI / 180;
   // the face's surface at height y on bearing az (0 = straight ahead), cast in toward the head's upright axis
   const surf = (az, y) => {
     const d = [Math.sin(az), 0, Math.cos(az)], far = 0.22;
     const t = grid.cast(d[0] * far, y, cz + d[2] * far, -d[0], 0, -d[2], far, 0.0001);
     return t >= 0 ? { r: far - t, p: [d[0] * (far - t), y, cz + d[2] * (far - t)], d } : null;
   };
-  const R = rand(4127);
-  const clumps = [];
-  const stats = { roots: 0, moustache: 0 };
+  const nrmAt = (az, y, s) => {
+    const up = surf(az, y + 0.004), dn = surf(az, y - 0.004), h = [s.d[0], 0, s.d[2]];
+    return up && dn ? V.norm(V.add(h, [0, -(up.r - dn.r) / 0.008, 0])) : h;
+  };
+  // keep a point at least `gap` outside the face (the jaw curves in under the chin; the hair may not)
+  const outside = (q, gap) => {
+    const azq = Math.atan2(q[0], q[2] - cz), rq = Math.hypot(q[0], q[2] - cz), sq = surf(azq, q[1]);
+    if (sq && rq < sq.r + gap) { const k = (sq.r + gap) / Math.max(1e-4, rq); return [q[0] * k, q[1], cz + (q[2] - cz) * k]; }
+    return q;
+  };
   // where the beard grows (the painted beard's own outline, lib/human.mjs beardLayer)
   const grows = (x, y, z) => {
     const ax = Math.abs(x);
@@ -305,85 +382,167 @@ function beardClumps(ctx) {
     if (Math.hypot(x / 0.031, (y - mouthY) / 0.0145) < 1.2) return false;
     return true;
   };
-  const DEG = Math.PI / 180;
-  for (let az = -96 * DEG; az <= 96.01 * DEG; az += 7.4 * DEG) {
-    for (let y = chin[1] - 0.012; y <= tip[1]; y += 0.0095) {
-      const azj = az + (R() - 0.5) * 3 * DEG, yj = y + (R() - 0.5) * 0.004;
-      const s = surf(azj, yj);
-      if (!s || !grows(s.p[0], yj, s.p[2])) continue;
-      // the skin's normal from the slope above and below
-      const up = surf(azj, yj + 0.004), dn = surf(azj, yj - 0.004);
-      const h = [s.d[0], 0, s.d[2]];
-      const n = up && dn ? V.norm(V.add(h, [0, -(up.r - dn.r) / 0.008, 0])) : h;
+  // each bearing's span: the first run of beard going down from the nose's tip
+  const spanAt = (az) => {
+    let yTop = null, yLow = null;
+    for (let y = tip[1]; y >= chin[1] - 0.03; y -= 0.001) {
+      const s = surf(az, y);
+      const g = s && grows(s.p[0], y, s.p[2]);
+      if (g && yTop === null) yTop = y;
+      if (g) yLow = y; else if (yTop !== null) break;
+    }
+    return yTop !== null && yTop - yLow >= 0.004 ? { yTop, yLow } : null;
+  };
+  let a0 = 0, a1 = 0;
+  for (let a = 0; a <= 110; a += 1) { if (spanAt(a * DEG)) a1 = a; else if (a > 30) break; }
+  for (let a = 0; a >= -110; a -= 1) { if (spanAt(a * DEG)) a0 = a; else if (a < -30) break; }
+  const NC = 40, NF = 7, NR = NF + 4;
+  const cols = [];
+  for (let c = 0; c <= NC; c++) {
+    const cu = c / NC, az = mix(a0, a1, cu) * DEG;
+    const sp = spanAt(az) || cols[c - 1]?.sp;
+    const edge = 0.25 + 0.75 * smooth(0, 0.14, cu) * smooth(1, 0.86, cu);
+    const pts = [];
+    let last = null, lastN = null, lastS = null;
+    for (let i = 0; i < NF; i++) {
+      const v = i / (NF - 1), y = mix(sp.yTop, sp.yLow, v);
+      const s = surf(az, y) || lastS;
+      const n = nrmAt(az, y, s);
       const ax = Math.abs(s.p[0]);
-      // the chin's locks longest, the cheeks' short; each its own length
-      const Lc = (0.02 + 0.017 * (1 - smooth(0.0, 0.06, ax)) + 0.008 * (1 - smooth(chin[1], mouthY, yj))) * (0.8 + 0.4 * R());
-      const fall = V.norm([s.d[0] * 0.18 + (R() - 0.5) * 0.12, -1, s.d[2] * 0.25]);
-      const side = [Math.cos(azj), 0, -Math.sin(azj)];
-      const p0 = V.add(s.p, V.mul(n, -0.0008));
-      const pts = [p0];
-      for (const [f, o] of [[0.5, 0.0048], [1, 0.003]]) pts.push(V.add(V.add(s.p, V.mul(n, o + 0.0012 * R())), V.mul(fall, Lc * f)));
-      // keep every point outside the face (the jaw curves in under the chin; a lock may not)
-      for (let i = 1; i < pts.length; i++) {
-        const q = pts[i], azq = Math.atan2(q[0], q[2] - cz), rq = Math.hypot(q[0], q[2] - cz), sq = surf(azq, q[1]);
-        if (sq && rq < sq.r + 0.003) { const k = (sq.r + 0.003) / Math.max(1e-4, rq); pts[i] = [q[0] * k, q[1], cz + (q[2] - cz) * k]; }
-      }
-      // (at 53bf18f7 narrow locks tapering to points read as white icicles: wide, thick locks with blunt tips)
-      clumps.push(lockMesh(pts, { w0: 0.0062 + 0.0018 * R(), t0: 0.0028, side, skin: sk, taper: 0.55 }));
-      stats.roots++;
+      const thick = edge * mix(0.0012, 0.005 + 0.007 * (1 - smooth(0.0, 0.07, ax)), smooth(0, 0.7, v));
+      const q = outside(V.add(V.add(s.p, V.mul(n, thick)), [0, -0.003 * v, 0]), 0.001 + 0.6 * thick);
+      pts.push(q); last = q; lastN = n; lastS = s;
     }
+    // the hang: longest at the chin; the lower edge on a slow wave and a quick one
+    const ax = Math.abs(lastS.p[0]);
+    const rag = 0.78 + 0.32 * noise3(az * 2.6, 1.7, 0.3) + 0.3 * (noise3(az * 9.5, 4.2, 1.1) - 0.5);
+    const Lh = edge * (0.008 + 0.03 * (1 - smooth(0.0, 0.07, ax))) * rag;
+    const fall = V.norm([lastS.d[0] * 0.12, -1, lastS.d[2] * 0.3]);
+    const tipP = outside(V.add(V.add(last, V.mul(fall, Lh)), V.mul(lastN, -0.0015)), 0.0015);
+    pts.push(outside(V.add(V.add(last, V.mul(fall, Lh * 0.55)), V.mul(lastN, 0.0008)), 0.002), tipP);
+    // under: back to the throat, so the hang has a body from the side
+    const rs = surf(az * 0.85, sp.yLow - 0.02);
+    const root = rs ? V.add(rs.p, V.mul(rs.d, 0.0008)) : V.add(last, V.add([0, -0.01, 0], V.mul(lastN, -0.012)));
+    pts.push(outside(V.add(V.mul(V.add(tipP, root), 0.5), [0, -0.003, 0]), 0.0015), root);
+    cols.push({ az, sp, pts, fall, n: lastN });
   }
-  // the moustache: locks from under the nose, combed down and out over the corners of the mouth
-  for (let i = 0; i < 12; i++) {
-    const sx = i < 6 ? 1 : -1, k = (i % 6) / 5;
-    const az = sx * (2 + 24 * k) * DEG, y = mouthY + 0.019 - 0.004 * k;
-    const s = surf(az, y);
-    if (!s) continue;
-    const n = [s.d[0], 0.15, s.d[2]];
-    const Lm = 0.017 + 0.006 * k + 0.003 * R();
-    const fall = V.norm([sx * (0.35 + 0.4 * k), -1, 0.12]);
-    const pts = [V.add(s.p, V.mul(n, -0.0006))];
-    for (const [f, o] of [[0.35, 0.0038], [0.7, 0.0046], [1, 0.0034]]) pts.push(V.add(V.add(s.p, V.mul(n, o)), V.mul(fall, Lm * f)));
-    for (let j = 1; j < pts.length; j++) {
-      const q = pts[j], azq = Math.atan2(q[0], q[2] - cz), rq = Math.hypot(q[0], q[2] - cz), sq = surf(azq, q[1]);
-      if (sq && rq < sq.r + 0.0028) { const kk = (sq.r + 0.0028) / Math.max(1e-4, rq); pts[j] = [q[0] * kk, q[1], cz + (q[2] - cz) * kk]; }
+  const mass = P.surface({
+    rows: NR - 1, cols: NC,
+    at: (u, v) => cols[Math.round(u * NC)].pts[Math.round(v * (NR - 1))],
+    out: (p) => V.norm([p[0], 0, p[2] - cz]), uv: (u, v) => [u * 0.2, v * 0.09], skin: sk,
+  });
+  // wisps: fine hairs that hang a little past the edge (they break its line)
+  const R = rand(4127);
+  const wisps = [];
+  for (let k = 0; k < 26; k++) {
+    const c = 2 + Math.floor(R() * (NC - 3)), col = cols[c];
+    const i = NF - 2 + Math.floor(R() * 2);
+    const root = V.add(col.pts[i], V.mul(col.n, -0.0015));
+    const len = V.sub(col.pts[NF + 1], col.pts[i]);
+    const Lw = Math.hypot(...len) * (1.05 + 0.35 * R()) + 0.004;
+    const dir = V.norm(V.add(len, [(R() - 0.5) * 0.008, 0, 0]));
+    const mid = outside(V.add(V.add(root, V.mul(dir, Lw * 0.5)), V.mul(col.n, 0.0018)), 0.002);
+    const end = outside(V.add(root, V.mul(dir, Lw)), 0.0015);
+    wisps.push(lockMesh([root, mid, end], { w0: 0.0024 + 0.001 * R(), t0: 0.001, side: [Math.cos(col.az), 0, -Math.sin(col.az)], skin: sk, taper: 0.92 }));
+  }
+  // the moustache: two wings from under the nose, drooping over the mouth's corners, a parting in the middle
+  const MC = 16, MR = 4, mcols = [];
+  for (let c = 0; c <= MC; c++) {
+    const k = c / MC * 2 - 1, ak = Math.abs(k), az = k * 34 * DEG;
+    const yRoot = mouthY + 0.019 - 0.004 * ak, yEnd = mouthY - 0.002 - 0.013 * smooth(0.35, 1, ak) - 0.003 * noise3(k * 6, 2.2, 0.7);
+    const pts = [];
+    for (let r = 0; r <= MR; r++) {
+      const v = r / MR, y = mix(yRoot, yEnd, v);
+      const s = surf(az * (1 + 0.3 * v), y);
+      if (!s) { pts.push(pts[pts.length - 1]); continue; }
+      const n = nrmAt(az * (1 + 0.3 * v), y, s);
+      const th = (0.0018 + 0.0042 * Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.1))) * (0.65 + 0.35 * smooth(0, 0.2, ak)) * (0.5 + 0.5 * smooth(1, 0.8, ak));
+      pts.push(outside(V.add(s.p, V.mul(n, th)), 0.0012 + 0.7 * th));
     }
-    clumps.push(lockMesh(pts, { w0: 0.0048, t0: 0.0022, side: [Math.cos(az), 0, -Math.sin(az)], skin: sk, taper: 0.6 }));
-    stats.moustache++;
+    mcols.push(pts);
   }
-  beardClumps.stats = stats;
+  const moustache = P.surface({
+    rows: MR, cols: MC,
+    at: (u, v) => mcols[Math.round(u * MC)][Math.round(v * MR)],
+    out: (p) => V.norm([p[0], 0, p[2] - cz]), uv: (u, v) => [u * 0.07, v * 0.03], skin: sk,
+  });
+  const out = joinG([mass, moustache, ...wisps]);
+  beardMass.stats = { cols: NC, az: [a0, a1], wisps: wisps.length, tris: out.idx.length / 3 };
   if (process.env.R5_NPC_LOG) { const c = surf(0, chin[1]); console.error(`  tavo face: chin y ${chin[1].toFixed(3)} (surface r ${c ? (c.r * 1000).toFixed(0) : '-'} mm), mouth y ${mouthY.toFixed(3)}, nose tip ${tip.map((v) => v.toFixed(3))}, eyes z ${ez.toFixed(3)}`); }
-  if (process.env.R5_NPC_LOG) console.error(`  tavo beard: ${stats.roots} locks + ${stats.moustache} in the moustache, ${clumps.reduce((a, g) => a + g.idx.length / 3, 0)} tris`);
-  return joinG(clumps);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo beard: one mass over ${a0}..${a1} deg (${NC} columns), a moustache, ${wisps.length} wisps, ${out.idx.length / 3} tris`);
+  return out;
 }
 
 /**
- * The sheepskin's wool: curled locks standing out of the hide (each a short hooked lock), thick over the shoulders and
- * along the cut edge, where they hang over it, so the outline of the skin is woolly, not smooth. On the hide's own weights.
+ * His brows, modelled (M4 w6: at e1699a59 the painted brows read as one white bar): long wiry white hairs that grow up and
+ * out along the brow and stand off it, a few curling forward over the lid, as an old man's do. Rigid on the head.
  */
-function fleeceLocks(ctx, hide, { rows, seg, count = 110, seed = 77 }) {
+function browTufts(ctx) {
+  const { brows, eyes, J } = ctx, grid = ctx.grid();
+  if (!brows) return emptyGeo();
+  const sk = P.rigid(J.Head);
+  const R = rand(9311);
+  const out = [];
+  for (const side of [1, -1]) {
+    const b = brows[side], xi = side > 0 ? b.x0 : b.x1, xo = side > 0 ? b.x1 : b.x0;
+    for (let k = 0; k < 11; k++) {
+      const f = (k + 0.3 + 0.4 * R()) / 11, x = mix(xi, xo, f);
+      const { y, half } = b.line(x);
+      const yy = y + (R() - 0.35) * half * 1.2;
+      const t = grid.cast(x, yy, 0.25, 0, 0, -1, 0.2, 0.0001);
+      if (t < 0) continue;
+      const p = [x, yy, 0.25 - t];
+      // up and out at the inner end, along the brow at the outer; a few curl forward and down at the tip
+      const ang = mix(1.0, 0.25, f) + (R() - 0.5) * 0.5;
+      const len = (0.006 + 0.006 * R()) * mix(0.8, 1.15, f);
+      const dir = [side * Math.cos(ang), Math.sin(ang), 0.35 + 0.3 * R()];
+      const curl = R() < 0.4 ? -0.5 : 0.15;
+      const mid = V.add(p, V.mul(V.norm(dir), len * 0.55));
+      const end = V.add(V.add(p, V.mul(V.norm(dir), len)), [0, curl * len * 0.5, 0.002]);
+      out.push(lockMesh([V.add(p, [0, 0, -0.0008]), mid, end], { w0: 0.0011 + 0.0006 * R(), t0: 0.0005, side: [0, 0, 1], skin: sk, taper: 0.9 }));
+    }
+  }
+  void eyes;
+  return joinG(out);
+}
+
+/**
+ * The sheepskin's body in lumps (M4 w6: at e1699a59 its 100 round locks stood on a smooth hide and read as popcorn up close).
+ * The hide itself is moved out along its normal in uneven lumps of wool, 3-4 cm across and up to 6 mm high, so the fleece has
+ * a lumpy outline and shading; the neck's row stays where it is.
+ */
+function lumpy(g, { rows, seg, amp = 0.006, seed = 3 }) {
+  const cn = seg + 1;
+  for (let r = 1; r <= rows; r++) for (let c = 0; c < cn; c++) {
+    const i = r * cn + c, x = g.pos[i * 3], y = g.pos[i * 3 + 1], z = g.pos[i * 3 + 2];
+    const a = noise3(x * 30 + seed, y * 24, z * 30), b = noise3(x * 75, y * 60 + seed, z * 75);
+    const k = amp * smooth(0, 0.3, r / rows) * (0.6 * smooth(0.3, 0.75, a) + 0.4 * b);
+    for (let q = 0; q < 3; q++) g.pos[i * 3 + q] += g.nrm[i * 3 + q] * k;
+  }
+  return recomputeGeoNormals(g);
+}
+
+/**
+ * The sheepskin's edge: one wide curled lock of wool per column of the hide along its cut edge, each lying down over the edge
+ * and curling under it, overlapping its neighbours so the edge is one woolly roll, not a row of lumps. On the hide's weights.
+ */
+function fleeceFringe(ctx, hide, { rows, seg, seed = 77 }) {
   const R = rand(seed), cn = seg + 1;
   const vAt = (r, s) => { const i = r * cn + s; return { p: [hide.pos[i * 3], hide.pos[i * 3 + 1], hide.pos[i * 3 + 2]], n: [hide.nrm[i * 3], hide.nrm[i * 3 + 1], hide.nrm[i * 3 + 2]] }; };
+  const lerp = (A, B, t) => V.add(A, V.mul(V.sub(B, A), t));
   const locks = [];
-  const one = (r, s, fr, fs, edge) => {
+  for (let s = 0; s < seg; s++) {
+    const fs = R(), fr = 0.55 + 0.3 * R(), r = rows - 1;
     const a = vAt(r, s), b = vAt(r, s + 1), c = vAt(r + 1, s), d = vAt(r + 1, s + 1);
-    const lerp = (A, B, t) => V.add(A, V.mul(V.sub(B, A), t));
     const p = lerp(lerp(a.p, b.p, fs), lerp(c.p, d.p, fs), fr);
     const n = V.norm(lerp(lerp(a.n, b.n, fs), lerp(c.n, d.n, fs), fr));
     const down = V.norm(V.sub(lerp(c.p, d.p, fs), lerp(a.p, b.p, fs)));
     const side = V.norm(V.cross(n, down));
-    const len = (edge ? 0.017 : 0.013) * (0.75 + 0.5 * R());
-    const curl = (R() < 0.5 ? 1 : -1) * (0.3 + 0.4 * R());
-    // up out of the hide, over, and down along it: a hooked lock, its tip curled to one side
-    // (at 53bf18f7 thin pointed locks read as white teeth on a dark hide: a lock is a round, curled lump of wool)
-    const pts = [V.add(p, V.mul(n, -0.003)), V.add(p, V.add(V.mul(n, 0.0055), V.mul(down, len * 0.3))), V.add(p, V.add(V.add(V.mul(n, 0.0075), V.mul(down, len * 0.7)), V.mul(side, curl * 0.003))), V.add(p, V.add(V.add(V.mul(n, edge ? 0.003 : 0.004), V.mul(down, len)), V.mul(side, curl * 0.005)))];
+    const len = 0.02 * (0.8 + 0.45 * R()), curl = (R() < 0.5 ? 1 : -1) * (0.002 + 0.003 * R());
+    const pts = [V.add(p, V.mul(n, -0.003)), V.add(p, V.add(V.mul(n, 0.004), V.mul(down, len * 0.4))), V.add(p, V.add(V.add(V.mul(n, 0.003), V.mul(down, len * 0.8)), V.mul(side, curl))), V.add(p, V.add(V.add(V.mul(n, -0.002), V.mul(down, len)), V.mul(side, curl * 1.5)))];
     const skn = ctx.skinNear(p);
-    locks.push(lockMesh(pts, { w0: 0.0085 + 0.003 * R(), t0: 0.0055, side, skin: () => skn, taper: 0.45 }));
-  };
-  // along the cut edge, every column, overhanging it
-  for (let s = 0; s < seg; s++) one(rows - 1, s, 0.75 + 0.2 * R(), R(), true);
-  // over the hide (the neck's row left bare: the yoke and the wrap meet there)
-  for (let k = 0; k < count - seg; k++) one(1 + Math.floor(R() * (rows - 2)), Math.floor(R() * seg), R(), R(), false);
+    locks.push(lockMesh(pts, { w0: 0.012 + 0.003 * R(), t0: 0.005, side, skin: () => skn, taper: 0.5 }));
+  }
   return joinG(locks);
 }
 
@@ -509,6 +668,9 @@ export const TAVO = {
   head: { kind: 'wrap', dye: FOG.wrap, lining: FOG.wrapLining, seed: 212, tail: 'right', beard: 'straight' },
   // heavy lids: the skin over each eye hangs 4.2 mm (the kit's age rule gives 3.0 at 74)
   lidDrop: 4.2,
+  // (M4 w6) his brows painted as long white hairs over a faint mass (at e1699a59 the kit's soft mass, made for dark brows, lifted
+  // a white hair colour to a solid white bar); the long hairs that stand off them are modelled (browTufts)
+  brow: { mass: 0.12, strokes: 380, width: 0.00034, length: [0.0038, 0.007] },
   marks: { layers: [netMakerHands()], faceLayers: oldFace() },
   shapeBody: knottedKnuckles(),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
@@ -593,10 +755,12 @@ export const TAVO_OUTFIT = {
     // 4. the sheepskin over the shoulders, fleece out
     //    (M4 w5 look: at 4a24acd0 it read as grey gravel.) The hide under, its cut edge rolled thick in suede, and curled locks
     //    of wool standing out of it, thickest along the edge, where they hang over it
-    const hideG = P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 56, phiFB: -14, phiSide: 22, lift: 0.016, amp: 0.006, seed: 9 });
+    //    (M4 w6: at e1699a59 its round locks read as popcorn.) A finer hide moved out in lumps of wool, and one woolly roll of
+    //    wide locks along the cut edge
+    const hideG = lumpy(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 12, seg: 48, phi0: 56, phiFB: -14, phiSide: 22, lift: 0.016, amp: 0.006, seed: 9 }), { rows: 12, seg: 48, amp: 0.006 });
     ctx.add(hideG, { dye: FOG.fleece, hide: true, slot: 'fleece' });
-    ctx.add(P.hemRoll(hideG, { rowOf: P.bottomRow(6, 30, true), r: 0.0048, uv: (a, b) => [a, b] }), { dye: FOG.hide, noHide: true, slot: 'hideEdge' });
-    ctx.add(fleeceLocks(ctx, hideG, { rows: 6, seg: 30, count: 100 }), { dye: FOG.fleece, noHide: true, slot: 'locks' });
+    ctx.add(P.hemRoll(hideG, { rowOf: P.bottomRow(12, 48, true), r: 0.0048, uv: (a, b) => [a, b] }), { dye: FOG.hide, noHide: true, slot: 'hideEdge' });
+    ctx.add(fleeceFringe(ctx, hideG, { rows: 12, seg: 48 }), { dye: FOG.fleece, noHide: true, slot: 'locks' });
     // 5. the sash at the waist (over the panel: it holds it), its knot and end his one violet
     waistTie(as('sash'), { y: 1.035, dye: FOG.laurel, h: 0.058 });
     // (M4 w5 look) a twisted cord wound twice over the sash and knotted at his right front, its two ends hanging knotted
@@ -627,7 +791,9 @@ export const TAVO_OUTFIT = {
       ctx.add(P.lathe({ c: [0.215, 0.95, -0.1], axis: [0.95, 0.1, 0.3], prof: [[0.012, -0.018], [0.03, -0.022], [0.042, -0.01], [0.044, 0.01], [0.03, 0.022], [0.012, 0.018]], seg: 12, skin: sk, uv: (u, v) => ctx.uvOf('rope')([u, v]) }), { dye: FOG.twine, noHide: true, slot: 'twine' });
     }
     // (M4 w5 look: at 4a24acd0 the beard was paint on the skin) the beard in locks, rigid on the head
-    ctx.add(beardClumps(ctx), { dye: FOG.beard, noHide: true, slot: 'beard' });
+    ctx.add(beardMass(ctx), { dye: FOG.beard, noHide: true, slot: 'beard' });
+    // (M4 w6) long white hairs on the brows
+    ctx.add(browTufts(ctx), { dye: FOG.beard, noHide: true, slot: 'beard' });
     // (M4 w5 look) twine wound round his right hand
     ctx.add(handTwine(ctx), { dye: FOG.twine, noHide: true, slot: 'twine' });
   },
@@ -803,34 +969,63 @@ function panel(t, o) {
     if (across < 0.0015) thread(1 - across / 0.0015 * 0.4);
   }
   // the net mesh field, from 3 cm in (bind X/Y on the front; the panel is upright): diamonds 3.2 cm across, cords 4.4 mm
-  // wide and a knot 9 mm across at each crossing, so the net reads from 3 m (at 3 m one pixel of F77-front is about 2.6 mm)
+  // wide and a knot 9 mm across at each crossing, so the net reads from 3 m (at 3 m one pixel of F77-front is about 2.6 mm).
+  // (M4 w6: at e1699a59 it read up close as a flat printed grid.) Tied by hand: the cords wander a little; each is a round,
+  // twisted cord (lit on top, dark at its edges, a twist every 6 mm) that casts a thin shadow on the felt below it; each knot
+  // is a raised lump; here and there a cord is worn through
   if (d > 0.029 && t.Y > 0.6 && t.Y < 1.3) {
-    const p = 0.045, u = (t.X + t.Y) / p, v = (t.X - t.Y) / p;
-    const du = Math.abs(u - Math.round(u)) * p, dv = Math.abs(v - Math.round(v)) * p;
-    const line = Math.max(1 - clamp((du - 0.0012) / 0.0012), 1 - clamp((dv - 0.0012) / 0.0012));
-    const knot = 1 - clamp((Math.hypot(du, dv) - 0.003) / 0.0015);
+    const p = 0.045;
+    const wx = 0.0024 * (noise3(t.X * 18, t.Y * 18, 3.3) - 0.5), wy = 0.0024 * (noise3(t.X * 18 + 5, t.Y * 18, 7.7) - 0.5);
+    const half = 0.0021;
     const rub = 1 - 0.6 * (1 - smooth(0.02, 0.05, Math.abs(t.Y - 1.035)));
-    thread(Math.max(line * 0.9, knot) * rub);
+    // the cords at a point: how far across each cord (1 on its middle line), the knot, and which cords are worn through
+    const cordsAt = (X, Y) => {
+      const u = (X + Y) / p, v = (X - Y) / p, iu = Math.round(u), iv = Math.round(v);
+      const du = (u - iu) * p, dv = (v - iv) * p;
+      const goneU = noise3(iu * 1.7, Math.floor(v) * 1.3, 5.5) > 0.74, goneV = noise3(iv * 1.7 + 9, Math.floor(u) * 1.3, 5.5) > 0.74;
+      return { u, v, du, dv, cu: goneU ? 0 : clamp(1 - Math.abs(du) / half), cv: goneV ? 0 : clamp(1 - Math.abs(dv) / half), knot: clamp(1 - Math.hypot(du, dv) / 0.0047) };
+    };
+    const k0 = cordsAt(t.X + wx, t.Y + wy);
+    const cordU = k0.cu, cordV = k0.cv, knot = k0.knot, du = k0.du, dv = k0.dv, u = k0.u, v = k0.v;
+    const cover = cordU > 0 || cordV > 0 || knot > 0;
+    // the light is above: each cord's shadow falls 3.5 mm below it on the felt
+    const k1 = cordsAt(t.X + wx, t.Y + wy + 0.0035), sh = Math.max(k1.cu, k1.cv, k1.knot) > 0 ? 1 : 0;
+    if (sh > 0 && !cover) { scale(o, 1 - 0.28 * sh * rub); o.ao *= 1 - 0.3 * sh; }
+    if (cover) {
+      // the round of the cord across it, its twist along it
+      const across = Math.max(cordU, cordV, knot);
+      const along = cordU >= cordV ? v : u;
+      const twist = 0.5 + 0.5 * Math.sin((along * p) / 0.006 * Math.PI * 2 + (cordU >= cordV ? du : dv) / half * 2.2);
+      const lit = Math.sqrt(clamp(across)) * (0.78 + 0.28 * twist) * (knot > 0 ? 0.95 + 0.25 * knot : 1);
+      const w = (0.7 + 0.3 * worn) * rub;
+      over(o, [C.gold[0] * lit, C.gold[1] * lit, C.gold[2] * lit], Math.min(1, 1.6 * Math.sqrt(across)) * w);
+      o.h += (0.0007 * Math.sqrt(across) + 0.0012 * knot) * rub; o.rough = mix(o.rough, 0.7, w); o.det = mix(o.det, 0.2, w);
+      o.ao *= 0.75 + 0.25 * Math.sqrt(across);
+    }
   }
 }
 
 function panelHem(t, o) { felt(t, o, C.feltDeep, 43); damp(t, o, { hem: 0.47, reach: 0.1, k: 0.6, seed: 9 }); fray(t, o, t.edge(), { reach: 0.006, k: 1.3 }); }
 
 /**
- * The wool between the locks (M4 w5 look): cream wool in curled locks about 1.5 cm across, each a lit dome with a
- * shaded crevice round it and a fine crimp, so the skin reads as fleece; the hide shows only at the cut edge.
+ * The fleece (M4 w6: at e1699a59 round domes with dark rings read as popcorn). Wool grows in staples: tufts about 1.2 cm
+ * across and twice as long, hanging down, each crimped across in fine waves, its tip paler; the crevices between them only a
+ * little darker and warmer (lanolin), never black. The lumps are in the mesh, so the paint stays quiet. The hide shows only
+ * at the cut edge.
  */
 function fleece(t, o) {
-  const c = cells3(t.X, t.Y, t.Z, 0.015, 61), c2 = cells3(t.X, t.Y, t.Z, 0.006, 64);
-  const dome = 1 - clamp(c.d / 0.012), crev = smooth(0.0, 0.35, dome);
-  const ang = Math.atan2(t.Y - c.cy, t.X - c.cx);
-  const curl = 0.5 + 0.5 * Math.sin(ang * 2 + c.d / 0.0016);
-  const k = (0.8 + 0.24 * crev) * (0.92 + 0.08 * curl) * (0.92 + 0.12 * c.id) * (0.95 + 0.08 * (1 - clamp(c2.d / 0.005)));
+  const c = cells3(t.X, t.Y * 0.5, t.Z, 0.0062, 61);
+  const tuft = smooth(0.0058, 0.0018, c.d);
+  const tipK = smooth(0, -0.006, t.Y * 0.5 - c.cy);
+  const crimp = 0.5 + 0.5 * Math.sin(t.Y / 0.0017 + c.id * 9 + 2 * noise3(t.X * 200, t.Z * 200, 1.1));
+  const fib = noise3(t.X * 700, t.Y * 70, t.Z * 700);
+  const k = (0.86 + 0.12 * tuft + 0.05 * tipK) * (0.95 + 0.06 * crimp) * (0.94 + 0.07 * c.id) * (0.96 + 0.06 * fib);
   put(o, [C.fleece[0] * k, C.fleece[1] * k, C.fleece[2] * k]);
-  o.h += 0.0016 * crev + 0.0003 * curl; o.ao *= 0.78 + 0.22 * crev;
+  over(o, [178, 158, 118], 0.28 * (1 - tuft));
+  o.h += 0.0012 * tuft + 0.00025 * crimp + 0.0002 * fib; o.ao *= 0.86 + 0.14 * tuft;
   o.rough = 1; o.metal = 0; o.det = 0.66;
   // grubby where it lies on the chest and low on him
-  over(o, [128, 116, 96], 0.18 * sstep(0.2, -0.4, t.ny) * (0.5 + 0.6 * fbm(t.X * 9, t.Y * 9, t.Z * 9, 2)));
+  over(o, [128, 116, 96], 0.16 * sstep(0.2, -0.4, t.ny) * (0.5 + 0.6 * fbm(t.X * 9, t.Y * 9, t.Z * 9, 2)));
   const e = t.edge();
   if (e && e.d < 0.006) { const q = 1 - e.d / 0.006; over(o, C.suede, 0.6 * q); }
 }
@@ -852,15 +1047,26 @@ function hideEdge(t, o) {
   o.rough = 0.92; o.metal = 0;
   scale(o, 0.9 + 0.15 * noise3(t.X * 80, t.Y * 80, t.Z * 80));
 }
-/** His beard: white hair in fine strands along each lock (they fall down the face), grey in the shade under a lock. */
+/**
+ * His beard: white hair in fine strands that run down the face (M4 w6: the mass is one sheet now, so the strands, the
+ * clumps and the partings between them are all in the paint and its relief). Clumps about 7 mm across with a shaded
+ * parting between them that wanders; greyer at the root, ivory-yellow round the mouth; the underside in shade.
+ */
 function beard(t, o) {
-  const strand = noise3(t.X * 1400, t.Y * 90, t.Z * 1400), s2 = noise3(t.X * 600, t.Y * 40, t.Z * 600 + 3);
-  const clump = cells3(t.X, t.Y, t.Z, 0.012, 71).id;
-  const v = 0.74 + 0.22 * smooth(0.25, 0.8, strand) + 0.08 * s2 + 0.07 * clump;
+  const arc = Math.atan2(t.X, t.Z) * 0.09;
+  const s = arc + 0.0035 * Math.sin(t.Y / 0.012 + arc * 50);
+  const strand = noise3(s * 1500, t.Y * 70, 1.3), s2 = noise3(s * 420, t.Y * 26, 4.1);
+  const cl = s / 0.007 + 0.7 * noise3(s * 60, t.Y * 35, 2.2);
+  const fr = cl - Math.floor(cl), part = 1 - smooth(0.0, 0.16, Math.min(fr, 1 - fr));
+  const v = 0.8 + 0.18 * smooth(0.3, 0.8, strand) + 0.07 * (s2 - 0.5) - 0.24 * part;
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
-  // a lock's underside and its root side are in shade
-  scale(o, 0.72 + 0.28 * smooth(-0.5, 0.6, t.ny + 0.3 * t.nz));
-  o.h += 0.0003 * strand; o.rough = 0.78; o.metal = 0; o.det = 0;
+  // ivory round the mouth (pipe and broth), greyer up at the roots by the skin
+  const dm = Math.hypot(t.X, (t.Y - 1.575) * 1.4, Math.max(0, 0.1 - t.Z));
+  over(o, [190, 170, 122], 0.28 * (1 - smooth(0.012, 0.034, dm)));
+  over(o, [150, 144, 134], 0.22 * smooth(1.578, 1.6, t.Y));
+  // a lock's underside and the hair that turns back under the jaw are in shade
+  scale(o, 0.68 + 0.32 * smooth(-0.6, 0.5, t.ny + 0.35 * t.nz));
+  o.h += 0.0004 * strand - 0.0009 * part; o.ao *= 1 - 0.35 * part; o.rough = 0.8; o.metal = 0; o.det = 0;
 }
 function cordP(t, o) { twine(t, o); scale(o, 0.9); }
 

@@ -743,7 +743,7 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     return trunkCache;
   };
   const ctx = {
-    spec, J, grid: gridOf, trunkGrid: trunkGridOf, skinNear, chain, prop, L, eyes,
+    spec, J, grid: gridOf, trunkGrid: trunkGridOf, skinNear, chain, prop, L, eyes, brows,
     add(g, o = {}) { const list = Array.isArray(g) ? g : [g]; list.forEach((q, k) => pieces.push({ geo: q, dye: o.dye, hide: !!o.hide, noHide: !!o.noHide, shade: o.shade ?? 1, prop: o.prop || null, stain: o.stain || null, slot: Array.isArray(o.slot) ? o.slot[Math.min(k, o.slot.length - 1)] : o.slot || null, twin: o.twin ? q.pos.length / 6 : 0 })); invalidate(); },
     uvOf,
     rectUV: (name) => { const r = uvRect(name); return (u, v) => [r[0] + u * r[2], r[1] + v * r[3]]; },
@@ -925,6 +925,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     // (the paint's coil colour lifts the crowns by up to 1.8x plus a warm sheen, made for near-black hair: a grey head paints from
     // a darker value so it reads salt-and-pepper, not white)
     marks, tone: spec.tone, iris: spec.iris, amber: spec.amber, hairColor: spec.hairPaint || spec.hair,
+    // (M4 w6, a person's own brow strokes: Elder Tavo's long white brows; unset for everyone else)
+    brow: spec.brow,
   });
   leanInwardNormals(bodyPrim, eyesPrim, { L, eyes });
   // M1.5b round 2 (TECH §6: "every shader written for Brea applies to NPCs unchanged"): the skin light's two baked inputs, as Brea's
