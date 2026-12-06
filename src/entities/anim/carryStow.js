@@ -96,6 +96,10 @@ const _tbl = (phases, ev) => { let t = 0; const ends = phases.map(([, x]) => (t 
 const BOW_UNSTOW_R = {
   ask: _tbl([['A', 0.017], ['B', 0.100], ['C', 0.033], ['D', 0.133], ['R', 0.067], ['E', 0.033], ['F', 0.001]], { grip: 'C' }),
   timer: _tbl([['A', 0.033], ['B', 0.133], ['C', 0.050], ['D', 0.133], ['R', 0.133], ['E', 0.050], ['F', 0.017]], { grip: 'C' }),
+  /* M4 R-M4-7: the quick draw (RMB from her back) in two parts: the bow comes round her hip to the ready, then the aim
+   * raises it. D runs longer, so the bow comes round at the pace of the right hand, which carries the arrow from the
+   * quiver to the bow's upper limb at QUICK_STEP (the regrip used to stop the bow for it) */
+  quick: _tbl([['A', 0.017], ['B', 0.100], ['C', 0.033], ['D', 0.233], ['R', 0.083], ['E', 0.033], ['F', 0.001]], { grip: 'C' }),
 };
 /** the palm's bound as the regripped bow goes out to the carry (m a step: with the fist's turn the wrist stays under 0.08) */
 const PALM_STEP_E = 0.058;
@@ -111,6 +115,8 @@ const UNSTOW_SLIDE = 0.12, UNSTOW_SLIDE_S = 0.062;
 const ROLL_IN_S = 0.2;
 /** the most each regrip hand-off waits on its hand (s of the sequence's clock) */
 const REGRIP_WAIT = 0.083, REGRIP_WAIT_L = 0.15;
+/** M4 R-M4-7: the quick draw's right hand goes slower (QUICK_STEP), so the regrip waits on it longer (s) */
+const REGRIP_WAIT_Q = 0.15;
 /** M4 wave 1 (D3): the share of the bow's turn bound the stow's turn to the standing carry's line uses (see `qReg`) */
 const REG_TURN_K = 0.8;
 /** the bow's axis off the carry's line (rad) under which the left closes the carry's way (W1's wrist from there) */
@@ -136,9 +142,17 @@ const REGRIP_SHIFT = [-0.15, 0.08, 0.06];
 const REGRIP_OFF = [0.133, -0.135, 0.165];
 /** M2 wave 0, the quick draw (RMB from stowed): the right fingers' pinch on the arrow at the quiver, and how many steps the
  *  palm stays on the quiver's point before it goes on to the bow */
-const QUICK_PINCH = 0.55, QUICK_PULL = 2;
+const QUICK_PINCH = 0.55, QUICK_PULL = 1;
 /** ...and its palm's bound on the way (m a step: W3's 0.08 on the wrist, the hand's turn added: 0.075 read 0.0801, 0.073 0.0781; at 0.071 the right came to the bow a step late and the left's palm left its plan 0.039 m while R waited on it) */
-const QUICK_STEP = 0.073;
+/* (M4 R-M4-7: 0.073 -> 0.05. At 0.073 the page's A-draw-elbow-level read the draw arm 0.0787 m a step against its
+ *  shoulder on the draw from her back (bar 0.06); at 0.05, with the bounds below, Node reads 0.052 m) */
+const QUICK_STEP = 0.05;
+/** M4 R-M4-7: the most the quick draw's right elbow swivels about its shoulder-wrist line in a step (m, see `_elbowSwivelLimit`) */
+const QUICK_ELB = 0.03;
+/** ...its fist's turn bound (rad a step) and its palm's bound on the way back to her side after the regrip (m a step) */
+const HAND_TURN_Q = 0.25, QUICK_STEP_E = 0.044;
+/** ...and its elbow pole's turn toward the reach's (rad a step; 0.2 otherwise) */
+const QUICK_POLE = 0.08;
 const _qpP = new THREE.Vector3();
 /** the right hand's take on the upper limb (mesh units up the stave from the riser's centre) */
 const BOW_UPPER_Y = 0.12;
@@ -295,9 +309,18 @@ export class CarryStow {
       if (_swP.lengthSq() < 0.09) continue;   // (the line itself turned past ~73 deg: nothing to hold to)
       _swP.normalize();
       let a = Math.acos(Math.max(-1, Math.min(1, _swP.dot(_swO))));
-      if (a <= max) continue;
+      /* (M4 R-M4-7, the quick draw from her back: A-draw-elbow-level holds the draw arm's elbow to 0.06 m a step against
+       *  its shoulder. On the folded arm at the quiver the elbow stands 0.2-0.25 m off the shoulder-wrist line, so 16 deg
+       *  of swivel alone moved it 0.07 m. While the quick draw has the right arm, its swivel moves the elbow at most
+       *  QUICK_ELB a step) */
+      let mx = max;
+      if (s === 'r' && this._bp?.quick && this._bp.rOn >= 1) {
+        const d = _swE.distanceTo(_swS) * Math.sqrt(Math.max(0, 1 - (_swC.subVectors(_swE, _swS).normalize().dot(_swA)) ** 2));
+        if (d > 1e-3) mx = Math.min(mx, 2 * Math.asin(Math.min(1, QUICK_ELB * Math.min(2, Math.max(0.25, dt * 60)) / (2 * d))));
+      }
+      if (a <= mx) continue;
       if (_swC.crossVectors(_swP, _swO).dot(_swA) < 0) a = -a;
-      const back = a > 0 ? a - max : a + max;
+      const back = a > 0 ? a - mx : a + mx;
       const b = this.b, up = s === 'l' ? b.upArmL : b.upArmR, ha = s === 'l' ? b.handL : b.handR;
       // (never into the owner's ground: the held elbow may not rise to its shoulder, nor the forearm over it: as much of
       //  the hold as keeps it 0.02 m under)
@@ -719,7 +742,7 @@ export class CarryStow {
      *  each waits at most REGRIP_WAIT) */
     if (B.mode === 1 && B.owner === 'handL' && B.T && B.T.phases.some((x) => x[0] === 'R')) {
       const tD = phaseEnd(B.T, 'D'), tR = phaseEnd(B.T, 'R');
-      if (B.t >= tD && B.t < tD + dt && !B.rHeld && (B.rWait || 0) < REGRIP_WAIT && B.gripKind === 'rev') { B.rWait = (B.rWait || 0) + dt; B.t = tD - 1e-4; }
+      if (B.t >= tD && B.t < tD + dt && !B.rHeld && (B.rWait || 0) < (B.quick ? REGRIP_WAIT_Q : REGRIP_WAIT) && B.gripKind === 'rev') { B.rWait = (B.rWait || 0) + dt; B.t = tD - 1e-4; }
       // (...and the carry's fist closes once the bow is within REGRIP_AX of the carry's line: the wrist bar holds from there)
       if (B.t >= tR && B.pose === 'right' && ((B.palmMiss ?? 9) > 0.008 || (B.lTurnMiss ?? 9) > 0.052 || (B.axMiss ?? 9) > REGRIP_AX) && (B.lWait || 0) < REGRIP_WAIT_L) { B.lWait = (B.lWait || 0) + dt; B.t = tR - 1e-4; }
     }
@@ -1221,8 +1244,17 @@ export class CarryStow {
     }
     // (the way back to her swing at a little under the palm's bound: the fist turns back as it goes, W3's wrist)
     // (M2 wave 0: the quick draw's right hand goes a little faster, QUICK_STEP, to the quiver and on to the bow)
-    stepToward(B.rp, want, (B.rOn === 2 ? PALM_STEP_E : B.quick && !B.rHeld ? QUICK_STEP : PALM_STEP) * dt * 60);
-    const a = B.rq.angleTo(_rhQ), mx = HAND_TURN * dt * 60;
+    /* (M4 R-M4-7: in the quick draw the right hand keeps A-draw-elbow-level's 0.06 m a step against her shoulder all the
+     *  way: every leg at QUICK_STEP or under, the fist's turn at HAND_TURN_Q, and slower still as the hand comes in close
+     *  to her shoulder, where the arm folds and a small step of the hand swings the elbow round a lot) */
+    let rStep = B.rOn === 2 ? PALM_STEP_E : B.quick && !B.rHeld ? QUICK_STEP : PALM_STEP;
+    if (B.quick) {
+      rStep = Math.min(rStep, B.rOn === 2 ? QUICK_STEP_E : QUICK_STEP);
+      this._charOf(b.upArmR.bone, _rvS);
+      rStep *= clamp((B.rp.distanceTo(_rvS) - 0.06) / 0.20, 0.55, 1);
+    }
+    stepToward(B.rp, want, rStep * dt * 60);
+    const a = B.rq.angleTo(_rhQ), mx = (B.quick ? HAND_TURN_Q : HAND_TURN) * dt * 60;
     if (a > mx) B.rq.slerp(_rhQ, mx / a); else B.rq.copy(_rhQ);
     const cr = CURL.rate * dt;
     B.rc += clamp(B.rcT - B.rc, -cr, cr);
@@ -1233,7 +1265,7 @@ export class CarryStow {
     _rhA.copy(B.rp).sub(_rvC.copy(mel.palmOffL).applyQuaternion(B.rq));                        // the wrist's goal
     // (M4 wave 0, D3: the empty hand's wrist within WRIST_CAP of where it was; its plan comes back to the hand it got)
     if (w >= 0.999 && B.rOn === 1 && !(B.rollK > 0) && !B.rHeld && !(B.quick && !B.qDone) && B.rc < 0.5 && this._wristCap('r', _rhA, dt) > 0) B.rp.copy(_rhA).add(_rvC.copy(mel.palmOffL).applyQuaternion(B.rq));
-    turnToward(B.rpole, _rvC.fromArray(BOW_POLE_R).normalize(), 0.2 * dt * 60);
+    turnToward(B.rpole, _rvC.fromArray(BOW_POLE_R).normalize(), (B.quick ? QUICK_POLE : 0.2) * dt * 60);
     this._ikArm('r', _rhA, B.rpole, w, null);
     this._liveW(b.handR.bone, _rhQ2);
     this.space.setCharQ(b.handR, _rhQ2.slerp(B.rq, w));
@@ -1378,7 +1410,7 @@ export class CarryStow {
       B.qDone = inHand; B.qN = 0; B.qAt = -1;
       // (the quick draw's reach for the arrow IS the raise's quiver beat: its clock starts with it, so the beat's frames
       //  run and are counted (A17: the string hand at the quiver, >= 8 sim frames of the beat, no draw during it))
-      if (B.quick) { this._quiverT = 0; this._reNock = false; this._rnL = false; this._rnHold = false; }
+      if (B.quick) { this._quiverT = 0; this._reNock = false; this._rnL = false; this._rnHold = false; if (!inHand) B.T = BOW_UNSTOW_R.quick; }
     } else {
       B.quick = false;
       // the lance asked for (key 2) is the player's request; the 8 s timer is the game's
