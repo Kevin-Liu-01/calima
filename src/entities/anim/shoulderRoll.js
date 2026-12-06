@@ -106,6 +106,10 @@ const ss = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t
 const _R = new THREE.Quaternion(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _e = new THREE.Euler(), _a = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _t = new THREE.Vector3();
 const _pole = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _X = new THREE.Vector3(1, 0, 0), _Z = new THREE.Vector3(0, 0, 1);
+const _kH = new THREE.Vector3(), _kK = new THREE.Vector3(), _kA = new THREE.Vector3(), _kN = new THREE.Vector3(), _kU = new THREE.Vector3();
+const _kF = new THREE.Vector3(), _kT = new THREE.Vector3(), _kV = new THREE.Vector3(), _kP = new THREE.Vector3(), _kR = new THREE.Vector3();
+const _kDl = new THREE.Vector3(), _kZl = new THREE.Vector3();
+const _kQ0 = new THREE.Quaternion(), _kQ1 = new THREE.Quaternion(), _kQ2 = new THREE.Quaternion(), _kQ3 = new THREE.Quaternion(), _kQf = new THREE.Quaternion();
 const _ax = new THREE.Vector3(), _qx = new THREE.Quaternion(), _qt = new THREE.Quaternion();
 /** (the ankle joint's height over the sole, m) */
 const ANKLE = 0.077;
@@ -117,6 +121,11 @@ const TOE = 0.03;
 const BOOT_CLEAR = 0.0;
 /** (the most a knee bends while its foot carries her, deg) */
 const KNEE_MAX = 118;
+/** (the knee's solve, _srKnee: KNEE_FREE the thigh's turn on itself that costs nothing (rad); KNEE_MOVE what moving the
+ *  knee round its circle costs per radian, beside a radian of that turn; KNEE_LEGS how much of it each leg takes, left
+ *  and right. The right leg takes none: solved too, its thigh's turn stretched the coat's seat on her right 1.54 times
+ *  (rung 4 row C3, bar 1.46); half of it read 1.459, no room. Measured on rung 4 row C1/C3, M4 w0f.) */
+const KNEE_FREE = 0.6, KNEE_MOVE = 0.35, KNEE_LEGS = [1, 0];
 const SPINE = ['spine1', 'spine2', 'spine3', 'spine4', 'spine5'], SPINE_SHARE = [0.16, 0.22, 0.24, 0.22, 0.16];
 
 export class ShoulderRoll {
@@ -245,6 +254,8 @@ export class ShoulderRoll {
       // (...and never into the ground)
       this._srFootGround(s, p);
     }
+    // (each knee bends as a knee does: see _srKnee)
+    for (let s = 0; s < 2; s++) this._srKnee(s, w, p);
     // the arms (not while a lance is in her hands: the melee layer holds them on the haft)
     const armW = w * ss(k, S.armIn[0], S.armIn[1]) * (1 - ss(k, S.armOut[0], S.armOut[1]));
     if (armW > 1e-3 && !(this.melee?.w > 0.02) && this._ikArm) {
@@ -364,8 +375,76 @@ export class ShoulderRoll {
       }
       // (...and every foot out of the ground again: the ground pass reads the feet at their joints, not the boot's heel)
       this._srFootGround(s, p);
+      this._srKnee(s, this._srW, p);
     }
     b.pelvis.bone.updateMatrixWorld(true);
+  }
+
+  /**
+   * (a knee bends as a knee does. The legs are aimed by the least turn, so the thigh's turn about its own length was
+   *  whatever that left: on rung 1 her left thigh was turned about 150 deg on itself in the lunge (the hip wrung like a
+   *  cloth), and on rung 4 the shin folded 33-45 deg to the side of the thigh and toward its front, and the coat's side
+   *  panel, which moves with the thigh, went 0.017 m into her calf (rung 4 row C1). Here the hip and the ankle stay
+   *  where they are, and the knee is put on the circle it can lie on between them where the thigh needs the least turn
+   *  on itself from how the pelvis carries it (and not near the ground); then the thigh is turned so the shin folds
+   *  straight back from it, the shin follows as a hinge, and the foot keeps its turn. A nearly straight leg is left be.)
+   */
+  _srKnee(s, w, p) {
+    const b = this.b, th = s ? b.thighR : b.thighL, ca = s ? b.calfR : b.calfL, ft = s ? b.footR : b.footL, pe = b.pelvis;
+    w *= KNEE_LEGS[s];
+    if (!th || !ca || !ft || !pe?.W || !th.W || !ca.W || !(w > 1e-3)) return;
+    this._charOf(th.bone, _kH); this._charOf(ca.bone, _kK); this._charOf(ft.bone, _kA);
+    _kU.subVectors(_kK, _kH).normalize(); _kF.subVectors(_kA, _kK).normalize();
+    const fold = _kT.crossVectors(_kU, _kF).length();             // (sine of the knee's bend)
+    const wk = w * ss(fold, 0.15, 0.35);
+    if (wk < 1e-3) return;
+    _kN.subVectors(_kA, _kH);
+    if (_kN.lengthSq() < 1e-8) return;
+    _kN.normalize();
+    // (the thigh's own length and back, in its own frame: toward the knee, and +z square to it)
+    _kDl.copy(ca.bone.position).normalize();
+    _kZl.set(0, 0, 1).addScaledVector(_kDl, -_kDl.z).normalize();
+    // (how the pelvis carries the thigh: its bind turn, on the pelvis's live turn)
+    this._liveW(pe.bone, _kQ0); _kQ0.multiply(_kQ1.copy(pe.W).invert()).multiply(th.W);
+    _kR.subVectors(_kK, _kH);
+    let best = Infinity, bPhi = 0, bTau = 0;
+    for (let i = -36; i < 36; i++) {
+      const phi = i * Math.PI / 36;
+      _kQ1.setFromAxisAngle(_kN, phi);
+      _kP.copy(_kR).applyQuaternion(_kQ1).add(_kH);                // (the knee there)
+      _kU.subVectors(_kP, _kH).normalize();
+      _kF.subVectors(_kA, _kP).normalize();
+      _kF.addScaledVector(_kU, -_kF.dot(_kU));
+      if (_kF.lengthSq() < 1e-8) continue;
+      _kF.normalize();
+      _kT.copy(_kDl).applyQuaternion(_kQ0);
+      _kQ2.setFromUnitVectors(_kT, _kU).multiply(_kQ0);             // (the thigh as the pelvis carries it, aimed there)
+      _kT.copy(_kZl).applyQuaternion(_kQ2);
+      _kT.addScaledVector(_kU, -_kT.dot(_kU)).normalize();
+      const tau = Math.atan2(_kV.crossVectors(_kT, _kF).dot(_kU), _kT.dot(_kF));
+      let cost = Math.max(0, Math.abs(tau) - KNEE_FREE) + KNEE_MOVE * Math.abs(phi);
+      const gy = this._rollGroundY(_kP, p) + 0.06;
+      if (_kP.y < gy) cost += (gy - _kP.y) * 40;
+      if (cost < best) { best = cost; bPhi = phi; bTau = tau; }
+    }
+    if (best === Infinity) return;
+    // (the thigh: aimed at the chosen knee, turned so the shin folds straight back from it)
+    _kQ1.setFromAxisAngle(_kN, bPhi);
+    _kP.copy(_kR).applyQuaternion(_kQ1).add(_kH);
+    _kU.subVectors(_kP, _kH).normalize();
+    _kT.copy(_kDl).applyQuaternion(_kQ0);
+    _kQ2.setFromUnitVectors(_kT, _kU).multiply(_kQ0);
+    _kQ2.premultiply(_kQ1.setFromAxisAngle(_kU, bTau));
+    // (the shin: the thigh's turn carried down, then folded about the knee to the ankle)
+    _kQ3.copy(_kQ2).multiply(_kQ1.copy(th.W).invert()).multiply(ca.W);
+    _kT.copy(ft.bone.position).normalize().applyQuaternion(_kQ3);
+    _kF.subVectors(_kA, _kP).normalize();
+    _kQ3.premultiply(_kQ1.setFromUnitVectors(_kT, _kF));
+    this._liveW(ft.bone, _kQf);
+    this._srSetQ(th, _kQ2, wk);
+    this._srSetQ(ca, _kQ3, wk);
+    if (wk < 0.999) this._legTo(s, _kA, 0);
+    this._srSetQ(ft, _kQf, 1);
   }
 
   /** (a trunk bone set to the roll's turn x Rx(curl) x Ry(look) x its bind orientation, slerped from its live one by w) */

@@ -25,8 +25,10 @@ import {
  *  `ground`: the contact on the roll's clock (k: in from g0 to g1, held, out from g2 to g3): her lowest point (her feet
  *  included, so in the crouch it is her feet) is held on the ground, so she never flies flat through the air and never
  *  sinks into it. `clear`: how far over the ground it is held (m). `maxStep`: the most the body moves down a step (m).
- *  `tip`, `toe`: the finger and the toe tips' radius (m). `outfit`: how far her outfit may go into the ground (m)) */
-export const ROLL_SHAPE = { ground: [0, 0.04, 0.84, 0.96], upK: 0.4, clear: 0.0, maxStep: 0.12, tip: 0.06, toe: 0.02, outfit: 0.03 };
+ *  `tip`, `toe`: the finger and the toe tips' radius (m). `outfit`: how far her outfit may go
+ *  into the ground (m). M4 w0f: 0, was 0.03. Her outfit is read only at a few corner points; once her left knee bends the
+ *  right way in the roll (shoulderRoll.js `_srKnee`), rung 3's thigh plate went 0.058 m under between them. At 0: 0.029) */
+export const ROLL_SHAPE = { ground: [0, 0.04, 0.84, 0.96], upK: 0.4, clear: 0.0, maxStep: 0.12, tip: 0.06, toe: 0.02, outfit: 0 };
 /* (her body as a few balls on her joints for the roll's contact: [bone key, radius m]; the head is the skull's own
  *  centre and radius. Fitted in Node against her skinned body and the Starter's cloth: the balls' lowest point sits within
  *  0.03 m of the skinned lowest point through the roll) */
