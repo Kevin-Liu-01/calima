@@ -6,7 +6,7 @@
  *               on Mistfold's street (bible E 214, N 261), she faces south, the lens 4 m in front of her looking north
  *               up the street's sea side (huts 1 and 2, the net frames), Tavo 3 m to her left facing the lens. The
  *               finished Mistfold (m4-look's build) stands round them
- *   F77-front, F77-3q, F77-side, F77-back   a close turntable of Tavo alone (she is hidden), 3.2 m off, at 15:30
+ *   F77-front, F77-quarter, F77-side, F77-back   a close turntable of Tavo alone (she is hidden), 3.2 m off, at 15:30
  *   F77-face    his face, 0.95 m off, a little to his left
  *   F77-hands   his right hand at his side, 0.9 m off: the net-maker's hands
  *
@@ -38,7 +38,7 @@ export const FRAMES = Object.freeze([
     note: 'M4 wave 2 (area C): staged as F20 and F37, on Mistfold\'s street with the finished huts round them',
   },
   turn('F77-front', 0, 'from the front', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
-  turn('F77-3q', 40, 'three-quarter, his left', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
+  turn('F77-quarter', 40, 'three-quarter, his left', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
   turn('F77-side', 90, 'from his left side', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
   turn('F77-back', 180, 'from behind', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
   turn('F77-face', 20, 'his face', { dist: 0.95, height: 1.6, target: { fwd: 0, side: 0, up: 1.55 }, fov: 32 }),
