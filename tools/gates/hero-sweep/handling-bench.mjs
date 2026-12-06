@@ -378,7 +378,8 @@ function record(t) {
   r.bowHome = NEW ? (H.bow.mode === 0 && !held) : (!!an._bp && an._bp.mode === 0 && !held);
   // the lance
   const lp = ml?.lance;
-  const lanceHeldVis = !!lp && (lp.parent !== ml.socketBone || !!ml._lc?.on);
+  // (R-M4-19: through the right hand's draw's reach the drawn lance is the layer's prop on its keeper, not the kit's: read it)
+  const lanceHeldVis = !!lp && (lp.parent !== ml.socketBone || !!ml._lc?.on || (!!ml._rd && lp.visible));
   if (lanceHeldVis) {
     lp.updateWorldMatrix(true, false);
     r.lanceButt = chW(_v.set(0, 0, 0).applyMatrix4(lp.matrixWorld)); r.lanceTip = chW(_v.set(0, 0, ml._localLen).applyMatrix4(lp.matrixWorld));
@@ -412,6 +413,8 @@ function record(t) {
   r.palmL = pal('L'); r.palmR = pal('R');
   // (the bow's palm is combat's: 0.7 of the way from the wrist to the middle knuckle, where the carried bow's group sits)
   r.palmBowL = emu.palmL ? ch(b.handL.bone, emu.palmL) : r.palmL;
+  // (R-M4-19: her chest, spine_03's joint, char: the click's jogging W3 is measured against it)
+  r.chestP = ch((b.spine3 || b.spine2).bone);
   r.wristL = ch(b.handL.bone); r.wristR = ch(b.handR.bone); r.elbowL = ch(b.loArmL.bone); r.elbowR = ch(b.loArmR.bone); r.shL = ch(b.upArmL.bone); r.shR = ch(b.upArmR.bone);
   an._liveW(b.handL.bone, _q); r.gripAxL = ml.gripDirLL.clone().applyQuaternion(_q).toArray();
   [r.wristFlexL, r.wristDevL] = wristAngles('L');

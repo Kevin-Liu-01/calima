@@ -590,7 +590,7 @@ export class PlayerAnimator {
      * readers treat the same (`|| 0`, `?? 0`, `|| 0.985`, `== null || !finite`). */
     this._dtA = 1 / 60;               // set at the top of every update
     this._slideW = 0.5; this._slideW = 0;
-    this._trunkErr = 0; this._trunkPitch0 = 0;
+    this._trunkErr = 0; this._trunkPitch0 = 0; this._meleeTrK = 0;
     this._latK = 0; this._latMove = 0; this._fyHold = [0.5, 0.5]; this._fyHold[0] = 0; this._fyHold[1] = 0;
     this._mStepRekey = 0;
     this._ikMaxK = 0.985;             // `_ikArm` reads `this._ikMaxK || 0.985`
@@ -1281,7 +1281,15 @@ export class PlayerAnimator {
     if (this.T.trunk) {
       const TR = this.T.trunk;
       const nat = this._nat?.ok ? Math.max(this._nat.by.climb?.w ?? 0, this._nat.by.sit?.w ?? 0, this._slideW || 0) : 0;
-      const meleeOn = this.melee?.ok && this.ctx.combat?.melee?.stance && this.ctx.combat.melee.stance !== 'holstered' ? 1 : 0;
+      // (R-M4-19: through the right hand's draw (a click from holstered) it lets go over 0.15 s, not in one step: at a jog
+      //  that draw straightened her lean at once, the left hand jumped 0.14 m and the stowed lance 0.15 m in its first two
+      //  steps. Every other stance change is as it was: eased, the left hand's draws read 0.021-0.026 m jumps at the take)
+      const meleeIn = this.melee?.ok && this.ctx.combat?.melee?.stance && this.ctx.combat.melee.stance !== 'holstered';
+      // (this runs before the melee layer's update, so on the draw's first step the layer is asked whether it will be one)
+      const ml = this.melee, mS = this.ctx.combat?.melee;
+      const rd = !!ml?._rd || (meleeIn && this._meleeTrK === 0 && mS.stance === 'draw' && !!ml?._rdWanted?.({ urgent: mS._drawDur < 0.46 }));
+      this._meleeTrK = rd ? Math.min(1, Math.max(0, this._meleeTrK + (meleeIn ? 1 : -1) * dt / 0.15)) : meleeIn ? 1 : 0;
+      const meleeOn = this._meleeTrK;
       const tw = Math.max(moveW, crouchW) * (1 - aimW) * (1 - dodgeW) * (1 - this._deadW) * (1 - carryW) * (1 - nat) * (1 - meleeOn);
       this._trunkErr = 0;
       if (tw > 0.01) {

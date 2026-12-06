@@ -100,6 +100,9 @@ export const CLIPS = {
    *     three lights and the heavy with the lance already in hand (the left palm should stay on the haft every frame) */
   hClickSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 2.8, h: 1.15, look: 1.0, fov: 42 },
     js: `${RESET} await w(0.3); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(1.4);` },
+  // (R-M4-19) the same click at a jog, from her right side (the drawing arm toward the lens)
+  hClickJogSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: -90, d: 2.8, h: 1.15, look: 1.0, fov: 42 },
+    js: `${RESET} C.input.keys.add('KeyW'); await w(0.8); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(1.2); C.input.keys.delete('KeyW');` },
   hLightsSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 3.0, h: 1.15, look: 1.0, fov: 44 },
     js: `${RESET} mel.drawLance(30); await w(1.0); for (let i = 0; i < 3; i++) { C.input.mouse.buttons |= 1; await w(0.08); C.input.mouse.buttons &= ~1; await w(0.85); } C.input.mouse.buttons |= 1; await w(0.9); C.input.mouse.buttons &= ~1; await w(1.4);` },
 };

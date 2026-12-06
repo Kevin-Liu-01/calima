@@ -183,10 +183,13 @@ export function gradeCase(kind, L, meta = {}) {
     hold('butt (left, the take)', 'L', 'lanceSockButt', (r) => r.lanceOwner === 'handL');
     hold('grip (right)', 'R', 'lanceSockGrip', (r) => r.lanceOwner === 'handR' || r.lanceOwner === 'both');
     hold('fore (left, the guard)', 'L', 'lanceSockFore', (r) => r.stance === 'ready');
-    if (lanceTake > 0 && L[lanceTake].curlGeoL != null) {
-      let k = lanceTake; while (k > 0 && L[k - 1].curlGeoL != null && L[k - 1].curlGeoL < L[k].curlGeoL - 0.05) k--;
-      W.closeStepsLeft = lanceTake - k;
-      if (W.closeStepsLeft < 2) fail(`W1 lance: the left fingers closed over ${W.closeStepsLeft} steps into the take (bar >= 2)`);
+    // (R-M4-19: the hand that takes it: the left on the asked draw, the RIGHT on a click's draw from holstered)
+    const tk = lanceTake > 0 && L[lanceTake].lanceOwner === 'handR' ? 'R' : 'L', tkName = tk === 'R' ? 'right' : 'left';
+    if (lanceTake > 0 && L[lanceTake]['curlGeo' + tk] != null) {
+      const c = 'curlGeo' + tk;
+      let k = lanceTake; while (k > 0 && L[k - 1][c] != null && L[k - 1][c] < L[k][c] - 0.05) k--;
+      W['closeSteps' + (tk === 'R' ? 'Right' : 'Left')] = lanceTake - k;
+      if (lanceTake - k < 2) fail(`W1 lance: the ${tkName} fingers closed over ${lanceTake - k} steps into the take (bar >= 2)`);
     }
     if (Object.keys(W).length) out.W1lance = W;
   }
@@ -254,14 +257,23 @@ export function gradeCase(kind, L, meta = {}) {
   }
   // ---- W3 rate
   {
-    let bow = 0, lance = 0, wr = 0, wrAt = null;
+    let bow = 0, lance = 0, wr = 0, wrAt = null, wrRaw = 0;
+    /* (R-M4-19: the click's draw at a jog or a sprint is measured against her chest (spine_03's point, `chestP`): the run
+     *  itself carries both wrists 0.05-0.10 m a step in character space. The character-space number is kept as
+     *  wristMStepMaxRaw) */
+    const rel = kind === 'click' && !!meta.jog && L.every((r) => Array.isArray(r.chestP));
     for (let i = 1; i < n; i++) {
       const a = L[i - 1], b = L[i];
       if (a.bowVis === 'held' && b.bowVis === 'held') bow = Math.max(bow, ang(a.bowAxis, b.bowAxis));
       if (a.lanceVis === 'held' && b.lanceVis === 'held') lance = Math.max(lance, ang(sub(a.lanceTip, a.lanceButt), sub(b.lanceTip, b.lanceButt)));
-      if (!b.swing && !a.swing) for (const k of ['wristL', 'wristR']) { const d = dist(a[k], b[k]); if (d > wr) { wr = d; wrAt = { t: r3(b.t), k }; } }
+      if (!b.swing && !a.swing) for (const k of ['wristL', 'wristR']) {
+        const raw = dist(a[k], b[k]); if (raw > wrRaw) wrRaw = raw;
+        const d = rel ? dist(sub(a[k], a.chestP), sub(b[k], b.chestP)) : raw;
+        if (d > wr) { wr = d; wrAt = { t: r3(b.t), k }; }
+      }
     }
     out.W3 = { bowDegStepMax: r3(bow), lanceDegStepMax: r3(lance), wristMStepMax: r4(wr), wristAt: wrAt };
+    if (rel) { out.W3.wristMStepMaxRaw = r4(wrRaw); out.W3.wristRule = 'R-M4-19 chest-relative'; }
     if (bow > 10) fail(`W3 bow ${bow.toFixed(1)} deg a step (bar 10)`);
     const lb = meta.tempo === 'timer' ? 12 : 24;
     if (lance > lb) fail(`W3 lance ${lance.toFixed(1)} deg a step (bar ${lb})`);
@@ -385,7 +397,9 @@ export function gradeCase(kind, L, meta = {}) {
     /* (ruling 8, owner approved Dec 2: W3 before W7 for the lance's new path. Was: draw 0.30-0.40, asked stow 0.30-0.37,
      *  calm stow 0.50-0.57; docs/GATES.md) */
     if (kind === 'lanceDraw') band(w7.lanceReadyS, 0.30, 0.62, 'lance draw (ruling 8 band)');
-    if (kind === 'click') band(w7.clickToSwingS, 0.25, 0.35, 'click to swing');
+    /* (R-M4-19: the click from holstered draws with the right hand first; its bar is now <= 0.45 s to the first swing frame.
+     *  Was the 0.25-0.35 band) */
+    if (kind === 'click') band(w7.clickToSwingS, 0, 0.45, 'click to swing');
     if (kind === 'bowStow') band(w7.bowStowS, meta.tempo === 'timer' ? 0.43 : 0.30, meta.tempo === 'timer' ? 0.50 : 0.37, `bow stow (${meta.tempo})`);
     if (kind === 'lanceStow') band(w7.lanceStowS, meta.tempo === 'timer' ? 0.50 : 0.30, meta.tempo === 'timer' ? 0.69 : 0.57, `lance stow (${meta.tempo}, ruling 8 band)`);
     if (kind === 'swap12') band(w7.lanceReadyS, 0.45, 0.65, 'swap 1 to 2');
@@ -487,9 +501,12 @@ export function gradeCase(kind, L, meta = {}) {
         if (!(-mn >= 1 && -mn <= 4)) fail(`W11 cant overshoot ${(-mn).toFixed(2)} deg (band 1-4)`);
         if (back == null || back > 6) fail(`W11 settle ${back} steps back inside 0.5 deg (bar 6)`);
       }
-      const half = (k) => { const v0 = L[0][k], v1 = L[n - 1][k], m = (v0 + v1) / 2; if (Math.abs(v1 - v0) < 2) return null; for (let i = 0; i < n; i++) if ((v1 > v0 ? L[i][k] >= m : L[i][k] <= m)) return L[i].t; return null; };
-      const hp = half('pelvisYaw'), hs = half('shoulderYaw');
-      out.W11.hipLeadS = hp != null && hs != null ? r3(hs - hp) : null;
+      const halfOf = (k, m1) => { const v0 = L[0][k], v1 = L[m1 - 1][k], m = (v0 + v1) / 2; if (Math.abs(v1 - v0) < 2) return null; for (let i = 0; i < m1; i++) if ((v1 > v0 ? L[i][k] >= m : L[i][k] <= m)) return L[i].t; return null; };
+      const lead = (m1) => { const hp = halfOf('pelvisYaw', m1), hs = halfOf('shoulderYaw', m1); return hp != null && hs != null ? r3(hs - hp) : null; };
+      out.W11.hipLeadS = lead(n);
+      /* (R-M4-19: the click's hip lead is the DRAW's, from the click to the first swing frame; over the whole record the
+       *  swing's own turn and the record's cut-off decide it. The whole-record number is kept as hipLeadWholeS) */
+      if (kind === 'click') { const sw = first(L, (r) => r.swing); out.W11.hipLeadWholeS = out.W11.hipLeadS; out.W11.hipLeadS = sw > 1 ? lead(sw + 1) : null; out.W11.hipLeadRule = 'R-M4-19 the draw'; }
       if (out.W11.hipLeadS == null || out.W11.hipLeadS < 0.040) fail(`W11 hip lead ${out.W11.hipLeadS} s (bar >= 0.040)`);
     }
     // (the lance's guard turns her trunk by design (meleeLayer STANCE): the band is the draw's own reach additive, graded on

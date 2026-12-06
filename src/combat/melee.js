@@ -293,6 +293,11 @@ const DRAW_T = 0.30;
  * of W7's 0.30-0.40 s; a draw that a strike asked for (a click from holstered: R5, click to the first swing frame
  * 0.25-0.35 s) keeps `DRAW_T`. Chosen as the draw starts (`drawLance`); a strike asked mid-draw does not change it. */
 const DRAW_T_ASK = 0.46;
+/* R-M4-19 (hero-anim; the smallest change in combat's file): a click from holstered is drawn by the RIGHT hand
+ * (meleeLayer `RD_S`): a reach to the small of her back and a pull out past her right flank into the guard, each wrist
+ * at most 0.08 m a step. Its clock: click to the first swing frame <= 0.45 s. A strike's draw that reverses a stow keeps
+ * `DRAW_T`. */
+const DRAW_T_CLICK = 0.36;
 /* M1a weapons fix round 1 (W7): 0.40 -> 0.36. At 0.40 the draw read 0.417 s to the guard (the hand-over's step past the
  * clock: band 0.30-0.40) and swap 1 to 2 0.683 (the bow's stow releases at 0.283, its turn held to W3's 10 deg a step;
  * band 0.45-0.65) */
@@ -811,7 +816,7 @@ export class Melee {
     if (this.stance === 'draw') return this._drawDur - this._drawT;
     // reverse a holster in progress rather than restarting the draw
     // (the tempo: a strike asked with it (a click's press, `_charging`) is urgent; the rest is the asked draw)
-    const dur = this._charging || this._queued ? DRAW_T : DRAW_T_ASK;
+    const dur = this._charging || this._queued ? (this.stance === 'holstered' ? DRAW_T_CLICK : DRAW_T) : DRAW_T_ASK;
     if (this.stance === 'holster') {
       /* (M1a weapons round 2, hero-anim, W10: at the draw's own point that holds the lance where the stow has it, the
        *  layer's `drawKForStow`; the clock's mirror where the layer cannot say) */
@@ -1732,10 +1737,10 @@ export class Melee {
     /* M1.3d: the Undercut is its own beat (a low two-handed thrust) on light-3's clock */
     if (undercut) { this._ucNext = true; this.combo = 2; heavy = false; } else this._ucNext = false;
     if (!this.ready) {
-      const fresh = this.stance !== 'draw';
+      const fresh = this.stance !== 'draw', cold = this.stance === 'holstered';
       this.drawLance();
       this._queued = { heavy };
-      if (fresh) this._drawDur = DRAW_T;   // (M1a weapons round 2: a strike's draw is the urgent one)
+      if (fresh) this._drawDur = cold ? DRAW_T_CLICK : DRAW_T;   // (M1a weapons round 2: a strike's draw is the urgent one; R-M4-19 from holstered)
       return true;
     }
     return this._fire(heavy);

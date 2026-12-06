@@ -654,7 +654,8 @@ export class HeroStowKit {
     /* (M2 wave 0, D2 W2: not while the lance layer's carried line reads the carry (a draw's reach, a stow's seat:
      *  meleeLayer `_liveSocket`): the reset dropped the eased pose the kit's lance had been drawn at, and the fresh search
      *  stood the haft 0.10-0.21 m off it at a jog (the draw's first step, and the take, lanceDrawJog at 1d2de89)) */
-    if (this.hidden & PIECE.lance) { if (this.carry.out.active && !an.melee?._lc?.on) this.carry.reset(); this._lKick.set(0, 0, 0); return; }
+    // (R-M4-19: ...nor while the right hand's draw reaches for it, meleeLayer `_rd`)
+    if (this.hidden & PIECE.lance) { if (this.carry.out.active && !an.melee?._lc?.on && !an.melee?._rd) this.carry.reset(); this._lKick.set(0, 0, 0); return; }
     const aimW = an.aimWeight ?? 0;
     // (the camera off the root ctx once: see carry.js on loads through it)
     if (!this._cam) this._cam = this.player.ctx?.camera || null;
