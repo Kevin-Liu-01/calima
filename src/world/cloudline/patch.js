@@ -342,8 +342,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
     for (const u of under) forest.group.add(u.mesh);
   }
   // the forest floor under the crowns near the lens (./floor.js): fallen leaves, dark soil and moss, not the bare slope
+  // (its own child of the scene, so the frame-cost tools report it apart from the trees)
   const floor = understory ? buildForestFloor(ctx) : null;
-  if (floor) forest.group.add(floor.mesh);
 
   const update = () => {
     if (!ctx.camera) return;
@@ -375,6 +375,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   if (floor) materials.push(floor.material);
   for (const m of materials) ctx.environment?.registerMaterial?.(m);
   (parent || ctx.scene)?.add(forest.group);
+  if (floor) (parent || ctx.scene)?.add(floor.mesh);
   const stats = {
     trees: trees.length, heathers: hList.length, triangles: geo.tris, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
     atlasBytes: textures.bytes.albedo + textures.bytes.normal + (hTextures ? hTextures.bytes.albedo + hTextures.bytes.normal : 0),
