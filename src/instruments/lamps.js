@@ -230,7 +230,7 @@ export const BARREL_DEPTH = 0.85;
  * THE DRUM IN FOG. A lit lamp's own glow hides its dark drum (face and barrel): it fades to the fog's own colour as the
  * haze rises, all the way at haze `faceVeil` (a dark lamp keeps its drum, fogged like any surface).
  */
-export const FOG_GLOW = Object.freeze({ glass: 0.6, halo: 2.0, haloR: 1.4, maxBoost: 3, faceVeil: 0.5 });
+export const FOG_GLOW = Object.freeze({ glass: 0.8, halo: 2.0, haloR: 1.4, maxBoost: 3, faceVeil: 0.5 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
@@ -550,7 +550,8 @@ const IRIS_FRAG = /* glsl */`
       c = mix(vCore, vLamp.rgb, smoothstep(rc * 0.85, rc * 1.15, rp));
       c += vLamp.rgb * 0.35 * pow(1.0 - clamp(vPar.z, 0.0, 1.0), 2.0) * smoothstep(a * 0.72, a, r);
       // in fog the glass is seen through the lamp's own glow: the same light, a little more of it (hue kept)
-      c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze * boost;
+      // (only a colour darker than the calm one: the calm glass is bright enough, and more of it only widens its bloom)
+      c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze * max(boost - 1.0, 0.0);
       gl_FragColor = vec4(c, 1.0);
       return;
     } else if (r > ${BEZEL_IN.toFixed(3)}) {
