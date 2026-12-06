@@ -46,7 +46,7 @@ export const HUT = Object.freeze({
  * Budgets. One hut as drawn (the body and one roof): 2 draws, at most 28,000 triangles. The file (the body and all
  * three roofs) at most 1.4 MB. The frame's budget is the brief's: draws <= 350, triangles <= 6.5 M.
  */
-export const HUT_BUDGET = Object.freeze({ triangles: 28000, drawsPerHut: 2, meshes: 4, shippedBytes: 1400000 });
+export const HUT_BUDGET = Object.freeze({ triangles: 28000, drawsPerHut: 2, meshes: 8, farTriangles: 3500, shippedBytes: 1400000 });
 export const ROOFS = Object.freeze(['a', 'b', 'c']);
 /** Each roof's seed and noise offset. */
 // (p: each roof's own profile, 1 a straight cone, 2 a round dome: a little steeper or fuller, so no two read alike)
@@ -368,7 +368,11 @@ function sodRoof(B, R, V) {
     B.put(kind, geo, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
     for (let i = 0; i < cols.length / 3; i++) { B.col[(n0 + i) * 3] = cols[i * 3]; B.col[(n0 + i) * 3 + 1] = cols[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = cols[i * 3 + 2]; }
   };
-  const angle = (i) => (i === NS ? 0 : (i / NS) * TAU);
+  // (the far hut, V.far: the same roof drawn coarse for 40 m and more: 40 lip columns, course columns 0.32 m apart,
+  // no joint grooves, no collar stones, no grass blades, plain weight stones; the course noses darker so the courses
+  // still read from across the ravine)
+  const NL = V.far ? 40 : NS;
+  const angle = (i) => (i === NL ? 0 : (i / NL) * TAU);
   /** A grid of rows (each row the same count of {x, y, z, c}, the last column the first again) as one turf mesh. */
   const putGrid = (rows) => {
     const W = rows[0].length, pos = [], idx = [], col = [];
@@ -390,12 +394,13 @@ function sodRoof(B, R, V) {
   // THE LIP at the eave: from the eave's own point down round the lip and in to the wall head (NS columns)
   {
     const lips = [];
-    for (let i = 0; i <= NS; i++) lips.push(lipAt(angle(i), V));
+    for (let i = 0; i <= NL; i++) lips.push(lipAt(angle(i), V));
     const rows = [];
     for (let k = lips[0].length - 1; k >= -1; k--) {
+      if (V.far && k > 0 && k < lips[0].length - 1 && k % 2) continue;
       const row = [];
-      for (let i = 0; i <= NS; i++) {
-        const a = (i / NS) * TAU, E = sodAt(0, angle(i), V);
+      for (let i = 0; i <= NL; i++) {
+        const a = (i / NL) * TAU, E = sodAt(0, angle(i), V);
         const p = k < 0 ? { r: E.r, y: E.y, c: 'grass' } : lips[i][k];
         row.push({ x: Math.sin(a) * p.r, y: p.y, z: Math.cos(a) * p.r, c: lipColour(p.c, a, p, grass(angle(i), E)) });
       }
@@ -410,11 +415,12 @@ function sodRoof(B, R, V) {
     const Cc = courses(V);
     for (let k = 0; k < Cc.K; k++) {
       const c = Cc.list[k];
-      const us = k === 0 ? [0, 0.35, 0.65, 0.92, 1.0, 1.1] : k === Cc.K - 1 ? [0, NOSE_U, ROUND_U, 0.35, 0.65, 0.85, 1.0] : [0, NOSE_U, ROUND_U, 0.35, 0.65, 0.92, 1.0, 1.1];
+      const us = V.far ? (k === 0 ? [0, 0.5, 1.0, 1.1] : k === Cc.K - 1 ? [0, NOSE_U, 0.5, 1.0] : [0, NOSE_U, 0.5, 1.0, 1.1])
+        : k === 0 ? [0, 0.35, 0.65, 0.92, 1.0, 1.1] : k === Cc.K - 1 ? [0, NOSE_U, ROUND_U, 0.35, 0.65, 0.85, 1.0] : [0, NOSE_U, ROUND_U, 0.35, 0.65, 0.92, 1.0, 1.1];
       const rMid = domeAt((k + 0.5) * Cc.dt, V.p).r;
-      const nU = Math.max(24, Math.ceil((TAU * rMid) / 0.09));
+      const nU = Math.max(V.far ? 12 : 24, Math.ceil((TAU * rMid) / (V.far ? 0.32 : 0.09)));
       const dl = 0.012 / rMid;
-      const jc = c.joints.flatMap((J) => [wrapA(J - dl), wrapA(J + dl)]);
+      const jc = V.far ? [] : c.joints.flatMap((J) => [wrapA(J - dl), wrapA(J + dl)]);
       const angs = [...jc];
       for (let i = 0; i < nU; i++) { const a = (i / nU) * TAU; if (!jc.some((q) => Math.abs(turn(q, a)) < dl * 1.5)) angs.push(a); }
       angs.sort((x, y) => x - y);
@@ -422,7 +428,7 @@ function sodRoof(B, R, V) {
       const rows = us.map((u) => angs.map((a) => {
         const q = courseAt(Cc, k, u, a, V);
         let col = grass(a, q);
-        if (k > 0 && u <= NOSE_U) col = lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(jointC, 0.3);
+        if (k > 0 && u <= NOSE_U) col = lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(jointC, V.far ? 0.55 : 0.3);
         if (u > 1) col = col.clone().lerp(jointC, 0.8);
         return { x: Math.sin(a) * q.r, y: q.y, z: Math.cos(a) * q.r, c: col };
       }));
@@ -436,6 +442,8 @@ function sodRoof(B, R, V) {
     const n = 11;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU, rc = ROOF.collarR + 0.03;
+      // (the far roof draws no collar stones, but takes the same random draws, so its weight stones lie where the near one's do)
+      if (V.far) { R(); R(); continue; }
       const sg = stoneGeo(0.24, 0.17 + 0.05 * R(), 0.16, i * 5.7 + 91 + o, { pillow: 0.02, chamfer: 0.02, jag: 0.015 });
       B.put(KIND.stone, sg, { matrix: M(Math.sin(a) * rc, top.y + 0.04, Math.cos(a) * rc, a, 0.15, (R() - 0.5) * 0.2), surf: 'bisque', tone: PAL.basalt[i % PAL.basalt.length], wear: 0.6, colorFn: stoneShade(i + 300, 0.78) });
       sg.dispose();
@@ -463,7 +471,7 @@ function sodRoof(B, R, V) {
       const slope = Math.atan2(s.nr, s.ny);
       // a rounded field cobble (a squashed, dented ball), not a cut slab: flat dark slabs read as holes in the roof
       // (second film at c8447823); grey wet basalt with no moss on it, half sunk in the turf
-      const sg = new THREE.IcosahedronGeometry(1, 1);
+      const sg = new THREE.IcosahedronGeometry(1, V.far ? 0 : 1);
       const pp = sg.attributes.position;
       for (let q = 0; q < pp.count; q++) {
         const x = pp.getX(q), y = pp.getY(q), z = pp.getZ(q);
@@ -493,7 +501,7 @@ function sodRoof(B, R, V) {
   {
     const tris = [], nors = [], cols = [];
     const wind = new THREE.Vector3(0.35, 0, 0.2);
-    const TUFTS = 280, FOOT = 3;
+    const TUFTS = V.far ? 0 : 280, FOOT = V.far ? 0 : 3;
     let made = 0;
     // first the short grass round each weight stone's foot (FOOT tufts a stone, 4-9 cm), then the long grass up top
     const feet = stoneFeet.flatMap((f, j) => Array.from({ length: FOOT }, (_, q) => ({ a: f.a + ((q - 1) * 0.55 * f.Ls / 2 + (R() - 0.5) * 0.06) / f.r, t: 0.03 + 0.05 * R(), short: true })));
@@ -841,12 +849,64 @@ export function buildHutBody() {
   return { bucket: B, stones: laid };
 }
 
+/**
+ * THE FAR HUT's body (for 40 m and more: the judge's count at 597d8152 found twelve full huts of 25-27 k triangles
+ * each drawn at any distance, about 313 k triangles in F72-look). A smooth wall of the hut's shape whose vertex colours
+ * carry the drystone's grey-green tones in courses, its dark joints and its damp foot; a dark doorway with a lintel; the
+ * wall head's turf. About 700 triangles.
+ */
+export function buildHutFarBody() {
+  const B = new KitBucket('hut-far-body');
+  const doorHalf = (HUT.door.half + 0.05) / HUT.r;
+  const NA = 32, rows = [];
+  const ys = [];
+  for (let y = 0; y <= HUT.wall + 1e-6; y += HUT.wall / 10) ys.push(Math.min(HUT.wall, y));
+  const pos = [], col = [], idx = [];
+  const W = NA + 1;
+  for (let j = 0; j < ys.length; j++) for (let i = 0; i <= NA; i++) {
+    const a = (i / NA) * Math.PI * 2, y = ys[j], r = rWall(y) - 0.02;
+    pos.push(Math.sin(a) * r, y, Math.cos(a) * r);
+    const n = vnoise3(Math.sin(a) * 4, y * 3.5, Math.cos(a) * 4), joint = j % 2 ? 0.62 : 1;
+    const c = new THREE.Color(PAL.basalt[(i + j * 3) % PAL.basalt.length]).multiplyScalar((0.85 + 0.4 * n) * joint * 1.15);
+    col.push(c.r, c.g, c.b);
+  }
+  for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < NA; i++) {
+    const a0 = j * W + i, a1 = a0 + 1, b0 = a0 + W, b1 = b0 + 1;
+    idx.push(a0, a1, b1, a0, b1, b0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const gn = g.toNonIndexed(); g.dispose();
+  // the colours follow the triangles: rebuild them per corner
+  const cc = [];
+  for (const k of idx) cc.push(col[k * 3], col[k * 3 + 1], col[k * 3 + 2]);
+  gn.computeVertexNormals();
+  const n0 = B.pos.length / 3;
+  B.put(KIND.stone, gn, { surf: 'bisque', tone: 0xffffff, wear: 0.5, colorFn: () => 1 });
+  for (let i = 0; i < cc.length / 3; i++) { B.col[(n0 + i) * 3] = cc[i * 3]; B.col[(n0 + i) * 3 + 1] = cc[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = cc[i * 3 + 2]; }
+  gn.dispose();
+  // the doorway: dark, set just proud of the wall, a timber lintel over it
+  const d = new THREE.PlaneGeometry(HUT.door.half * 2, HUT.door.h);
+  B.put(KIND.dark, d, { matrix: M(0, HUT.door.h / 2, HUT.r + 0.005), surf: 'rubber', tone: PAL.dark, wear: 0 });
+  d.dispose();
+  const l = new THREE.BoxGeometry(HUT.door.half * 2 + 0.5, 0.18, 0.3);
+  B.put(KIND.timber, l, { matrix: M(0, HUT.door.h + 0.09, HUT.r - 0.1), surf: 'bisque', tone: PAL.laurelSilver, wear: 0.5 });
+  l.dispose();
+  // the wall head's turf, and the felt under the eave
+  band(B, KIND.sod, { r0: HUT.rTop + 0.03, y0: HUT.wall - 0.04, r1: HUT.rTop - 0.03, y1: underY(HUT.rTop - 0.03) + 0.02, seg: 24, tone: 0x3d4a2a, surf: 'rubber' });
+  band(B, KIND.felt, { r0: HUT.rTop - 0.08, y0: underY(HUT.rTop - 0.08) - 0.01, r1: HUT.eaveR - 0.16, y1: underY(HUT.eaveR - 0.16) - 0.01, seg: 24, tone: PAL.feltDk, surf: 'rubber' });
+  B.rebaseHeights(-1.0);
+  return { bucket: B };
+}
+
 /** One of the three roofs ('a', 'b', 'c'). */
-export function buildRoof(name) {
-  const V = ROOF_VARIANTS[name];
-  if (!V) throw new Error(`hut: no roof '${name}'`);
+export function buildRoof(name, { far = false } = {}) {
+  const V0 = ROOF_VARIANTS[name];
+  if (!V0) throw new Error(`hut: no roof '${name}'`);
+  const V = far ? { ...V0, far: true } : V0;
   const R = rng(V.seed);
-  const B = new KitBucket(`hut-roof-${name}`);
+  const B = new KitBucket(far ? `hut-far-roof-${name}` : `hut-roof-${name}`);
   const stones = sodRoof(B, R, V);
   if (B.labels.length !== B.pos.length / 3) throw new Error(`hut-roof-${name}: ${B.labels.length} kind bytes for ${B.pos.length / 3} vertices`);
   return { bucket: B, stones };
@@ -856,20 +916,22 @@ export function buildRoof(name) {
 export async function build({ out = ROOT } = {}) {
   const body = buildHutBody();
   const roofs = ROOFS.map((n) => buildRoof(n));
+  // the far hut (for 40 m and more): its body and its three roofs drawn coarse
+  const far = [buildHutFarBody(), ...ROOFS.map((n) => buildRoof(n, { far: true }))];
   const file = path.join(out, OUTPUTS[0]);
-  const res = await writeGLB([body, ...roofs].map((p) => ({ bucket: p.bucket, material: { name: 'CAL.mistfold-kit' } })), {
+  const res = await writeGLB([body, ...roofs, ...far].map((p) => ({ bucket: p.bucket, material: { name: 'CAL.mistfold-kit' } })), {
     file,
     provenance: { recipe: RECIPE, sources: [], licence: 'project-original' },
     extras: { r5Mistfold: { piece: 'hut', stones: body.stones, roofs: ROOFS, kinds: KIND, hOffset: 4, hRange: 40, budget: HUT_BUDGET } },
   });
-  const per = { body: body.bucket.triangles, roofs: roofs.map((r) => r.bucket.triangles) };
+  const per = { body: body.bucket.triangles, roofs: roofs.map((r) => r.bucket.triangles), far: far.map((r) => r.bucket.triangles) };
   return { file, stones: body.stones, per, ...res };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const i = process.argv.indexOf('--out');
   const r = await build({ out: i > 0 ? path.resolve(process.argv[i + 1]) : ROOT });
-  console.log(`hut: ${r.tris} triangles in the file (body ${r.per.body}, roofs ${r.per.roofs.join(' / ')}), ${r.verts} vertices, ${r.stones} wall stones, ${r.meshes} meshes, ${r.materials} material(s), ${(r.bytes / 1e6).toFixed(3)} MB -> ${path.relative(ROOT, r.file)}`);
+  console.log(`hut: ${r.tris} triangles in the file (body ${r.per.body}, roofs ${r.per.roofs.join(' / ')}; far body and roofs ${r.per.far.join(' / ')}), ${r.verts} vertices, ${r.stones} wall stones, ${r.meshes} meshes, ${r.materials} material(s), ${(r.bytes / 1e6).toFixed(3)} MB -> ${path.relative(ROOT, r.file)}`);
 }
 
 /** The roof's turf surface over the mean dome at (t, a) for roof `name` (m): what the Node rows read (no ring bands). */

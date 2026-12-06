@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectGlb, readGlbChunks } from '../../../../tier0/lib/glb.mjs';
-import { buildHutBody, buildRoof, ROOFS, HUT, HUT_BUDGET, sodOffset, roofCourses } from './hut.mjs';
+import { buildHutBody, buildHutFarBody, buildRoof, ROOFS, HUT, HUT_BUDGET, sodOffset, roofCourses } from './hut.mjs';
 import { buildHarp, HARP_ORIGIN, HARP_BUDGET } from './harp.mjs';
 import { buildTown, TOWN_BUDGET } from './town.mjs';
 import { KIND } from './kit.mjs';
@@ -25,9 +25,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const DIR = 'public/models/settlements/mistfold';
 const glb = (name) => readFileSync(path.join(ROOT, DIR, name));
 
-test('MF10/MF11: the hut file is a body and three roofs; one hut as drawn (body + roof) is inside its budget; nothing glows', () => {
+test('MF10/MF11: the hut file is a body and three roofs, near and far; one hut as drawn (body + roof) is inside its budget, near and far; nothing glows', () => {
   const b = glb('hut.glb'), g = inspectGlb(b), { json } = readGlbChunks(b);
-  assert.deepEqual(json.meshes.map((m) => m.name).sort(), ['hut-body', 'hut-roof-a', 'hut-roof-b', 'hut-roof-c']);
+  assert.deepEqual(json.meshes.map((m) => m.name).sort(), ['hut-body', 'hut-far-body', 'hut-far-roof-a', 'hut-far-roof-b', 'hut-far-roof-c', 'hut-roof-a', 'hut-roof-b', 'hut-roof-c']);
+  const farBody = buildHutFarBody().bucket.triangles, farRoof = Math.max(...ROOFS.map((r) => buildRoof(r, { far: true }).bucket.triangles));
+  console.log(`# far hut: body ${farBody} + roof ${farRoof} = ${farBody + farRoof} triangles`);
+  assert.ok(farBody + farRoof <= HUT_BUDGET.farTriangles, `one far hut ${farBody + farRoof} triangles > ${HUT_BUDGET.farTriangles}`);
   const body = buildHutBody().bucket.triangles, roof = Math.max(...ROOFS.map((r) => buildRoof(r).bucket.triangles));
   assert.ok(body + roof <= HUT_BUDGET.triangles, `one hut ${body + roof} triangles > ${HUT_BUDGET.triangles}`);
   assert.ok(b.length <= HUT_BUDGET.shippedBytes, `hut.glb ${b.length} bytes > ${HUT_BUDGET.shippedBytes}`);

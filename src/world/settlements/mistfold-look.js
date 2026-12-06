@@ -210,6 +210,9 @@ function kitDepthMaterial() {
   return m;
 }
 
+/** Beyond this distance (m) a hut is drawn as the far hut (hut.glb's hut-far-* meshes). */
+export const FAR_HUT_M = 40;
+
 /** The smoke hole's height over a hut's floor at size 1 (the hut kit's wall 2.4 m and roof 2.2 m, less the collar's 0.12). */
 const SMOKE_Y = 4.48;
 /** The trade wind blows toward the south-west (engine (-0.71, 0.71), as the ground's drifts). */
@@ -348,20 +351,40 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
     for (const m of K.meshes) { bake(m); prepare(m.geometry); byName[m.name] = m; }
     const body = byName['hut-body'];
     if (!body) throw new Error('mistfold-look: hut.glb has no hut-body');
+    const farBody = byName['hut-far-body'];
+    stats.farTriangles = 0;
     for (const id of want) {
       const h = HUT_LOOKS.find((x) => x.id === id);
       if (!h) throw new Error(`mistfold-look: no hut '${id}'`);
       const roof = byName[`hut-roof-${h.roof}`] || byName['hut-roof-a'];
-      const g = new THREE.Group();
+      const farRoof = byName[`hut-far-roof-${h.roof}`];
+      // (eye round, Dec 6: twelve full huts of 25-27 k triangles were drawn at any distance) each hut is a LOD: the
+      // full hut nearer than FAR_HUT_M, the far hut (the same shape, about 3 k triangles) beyond
+      const g = farBody && farRoof ? new THREE.LOD() : new THREE.Group();
       g.name = `mistfold-hut-${h.id}`;
+      const near = new THREE.Group(), far = new THREE.Group();
+      near.name = `mistfold-hut-${h.id}-near`; far.name = `mistfold-hut-${h.id}-far`;
       for (const [src, part] of [[body, 'body'], [roof, 'roof']]) {
         const m = new THREE.Mesh(src.geometry, useMat(src.material));
         m.name = `mistfold-hut-${h.id}-${part}`;
         m.castShadow = true; m.receiveShadow = true;
         m.customDepthMaterial = depth;
         count(m);
-        g.add(m);
+        near.add(m);
       }
+      if (g.isLOD) {
+        for (const [src, part] of [[farBody, 'far-body'], [farRoof, 'far-roof']]) {
+          const m = new THREE.Mesh(src.geometry, useMat(src.material));
+          m.name = `mistfold-hut-${h.id}-${part}`;
+          m.castShadow = true; m.receiveShadow = true;
+          m.customDepthMaterial = depth;
+          if (!geos.has(m.geometry)) { geos.add(m.geometry); stats.residentBytes += geoBytes(m.geometry); }
+          stats.farTriangles += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+          far.add(m);
+        }
+        g.addLevel(near, 0);
+        g.addLevel(far, FAR_HUT_M);
+      } else g.add(near);
       g.position.set(h.x, h.floor, h.z);
       g.rotation.set(0, h.yaw, 0);
       g.scale.setScalar(h.s);
