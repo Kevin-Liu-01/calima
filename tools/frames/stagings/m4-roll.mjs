@@ -10,9 +10,11 @@
  * She rolls from standing on open ground; the letter is the moment on the roll's clock (player.dodgeK, 0..1 over
  * 0.82 s): a 0.10, b 0.20, c 0.28, d 0.36, e 0.44, f 0.52, g 0.62, h 0.75.
  *
- * Read in order, one view at a time, the frames are a strip: drop onto the left hand and forearm, roll over the left
- * shoulder, come up. What they show: her left shoulder (or forearm) reaches the ground before her head, and her head
- * never touches first; her head never under her hips while her feet are off the ground; the kit and her body not into
+ * Read in order, one view at a time, the frames are a strip: turn the left side to the ground, roll over the left
+ * shoulder, come up (M4 w0g, R-M4-17: no hand or forearm put down first). What they show: by b her left side faces
+ * the ground and her right shoulder is clearly higher; her head is tucked to her right and stays up; her back leg
+ * follows low; her LEFT SHOULDER meets the ground first (not her forearm, not her knees), and her head never touches
+ * first; at e she is still on the ground, not sliding in the air; her head never under her hips while her feet are off the ground; the kit and her body not into
  * the ground; never an arm or hand behind her head; it reads as a shoulder roll, not a dive.
  *
  * FILM RUNG 4 ON ITS OWN PAGE: `film.mjs --wear pan-4 --only F49-rollfoursidea,...`. The outfit then goes on at boot, on a fresh
