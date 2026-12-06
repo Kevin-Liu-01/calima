@@ -327,7 +327,8 @@ export function buildTown() {
   // the triangles each part of the town costs (R-M4-15: the town's 60,000 are shared out here)
   const parts = {};
   let mark = 0;
-  const tally = (name) => { const n = T.pos.length / 9; parts[name] = (parts[name] || 0) + n - mark; mark = n; };
+  const ranges = [];
+  const tally = (name) => { const n = T.pos.length / 9; parts[name] = (parts[name] || 0) + n - mark; ranges.push({ name, tri0: mark, tri1: n }); mark = n; };
   HUT_LOOKS.forEach((h, i) => { found[h.id] = hutGround(T, h, i); });
   tally('huts-ground');
   // the ground works (./works.mjs), built in world coordinates
@@ -348,6 +349,7 @@ export function buildTown() {
   tally('brazier-cistern');
   T.works = { banks, pathStones, landings, brazier };
   T.parts = parts;
+  T.partRanges = ranges;
   if (T.labels.length !== T.pos.length / 3) throw new Error(`town: ${T.labels.length} kind bytes for ${T.pos.length / 3} vertices`);
   for (let i = 0; i < T.pos.length; i++) if (!Number.isFinite(T.pos[i])) throw new Error(`town: position ${i} is not a number`);
   return { bucket: T, found, foundations: T.foundations, terraces: T.terraces, works: T.works, parts };
