@@ -5,6 +5,7 @@ import { Person } from './person.js';
 import { FaceDirector } from './faces.js';
 import { Routines } from './routines.js';
 import { HoldsPeople } from './holds.js';
+import { MistfoldPeople } from './fogcatchers.js';
 import { TEXT } from '../../../game/text.js';
 import * as IDS from './ids.js';
 
@@ -29,7 +30,8 @@ import * as IDS from './ids.js';
  *   routines                  M1.5d: the Saltrow crew's and the lamp keeper's daily loops (./routines.js)
  *   holds                     M2 wave 3: the Holds people at Ninewalls (./holds.js): Oro and the cast, their routines, the
  *                             shelter under a Screed, the youths behind the herd, the Holds' lookout; streamed with her distance
- *   person(id)                a cast member standing now by id ('oro', 'pit-farmer-2', ...), or null
+ *   fogcatchers               M4 wave 2: the Fogcatchers at Mistfold (./fogcatchers.js): Elder Tavo, his loop, the persons seam
+ *   person(id) / byId(id)     a cast member standing now by id ('oro', 'pit-farmer-2', 'tavo', ...), or null
  *   dispose()
  *
  * TIERS (R56). The nearest 6 within 18 m are near tier; then LOD1 to 35 m; LOD2 beyond; hidden past 90 m;
@@ -82,6 +84,8 @@ export class PeopleSystem {
     // is the gesture and the event, no subtitle)
     this.holds = new HoldsPeople(this);
     this.holds.routines.lookout.lines = TEXT.barks?.sets?.find((x) => x.id === 'lookout-holds')?.lines || null;
+    // M4 wave 2: the Fogcatchers at Mistfold (./fogcatchers.js): Elder Tavo, streamed with her distance
+    this.fogcatchers = new MistfoldPeople(this);
     this._breaFaceT = 0;
     this.list = [];
     this.archetypes = ARCHETYPE_IDS;
@@ -342,7 +346,9 @@ export class PeopleSystem {
   }
 
   /** A cast member standing now, by id (M2 wave 3: the Holds' cast, Oro among them), or null. */
-  person(id) { return this.holds?.person(id) || null; }
+  person(id) { return this.holds?.person(id) || this.fogcatchers?.person(id) || null; }
+  /** The same lookup by the name the hour-three runner probes (tools/gates/systems/hour-three.mjs 'person:tavo'). */
+  byId(id) { return this.person(id); }
 
   /** Force a tier for a gate (null: back to distance). */
   tierAt(p, tier) { if (tier === null) this._forced.delete(p); else this._forced.set(p, tier); }
@@ -369,6 +375,7 @@ export class PeopleSystem {
     if (!this.faces.brea && !this.faces.breaError && (this._breaFaceT -= dt) <= 0) { this._breaFaceT = 0.5; this.faces.installBrea(); }
     this.routines.update(dt);
     this.holds.update(dt);
+    this.fogcatchers.update(dt);
     const list = this.order;
     const n = list.length;
     if (!n) return;
@@ -428,6 +435,7 @@ export class PeopleSystem {
 
   dispose() {
     this.holds.dispose();
+    this.fogcatchers.dispose();
     for (const p of this.list.slice()) this.despawn(p);
     this.faces.dispose();
     this.bank.dispose();

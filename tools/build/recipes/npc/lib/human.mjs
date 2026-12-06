@@ -626,7 +626,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   const skinNear = nearestSkin(nearV, skinJ, skinW);
 
   // ---- the outfit: MCO parts, then the faction pieces on top
-  const OUT = OUTFITS[spec.outfit.key];
+  // (M4 wave 2, Fogcatchers) a person may carry its own outfit (`spec.outfit.def`): its recipe lives with its people
+  const OUT = spec.outfit.def || OUTFITS[spec.outfit.key];
   const pieces = [];   // { geo, dye, hide, noHide, shade, prop }
   let armPose = null;
   // M1.5b: a dress built on Brea's garment library (OUT.armory: matron.mjs), on a sheet of its own. Its joints are the UBC
@@ -868,6 +869,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     marks.push(saltPaste({ y: (X) => yS + 0.004 * ((X - (pm.dx || 0)) ** 2) / 0.004, half: (X) => (0.0024 / S) * (1 - 0.1 * smooth(0.02, 0.058, Math.abs(X))), xMax: pm.xMax ?? 0.03 }));
   }
   if (spec.marks?.carmine) marks.push(carmineLayer());
+  // (M4 wave 2) paint layers a person's own recipe brings (Elder Tavo's net-maker's hands)
+  if (spec.marks?.layers) marks.push(...spec.marks.layers);
   if (spec.marks?.burn) marks.push(burnLayer([{ at: [-0.46, 1.42, 0.02], r: [0.05, 0.035, 0.04] }, { at: [0.52, 1.40, 0.0], r: [0.035, 0.03, 0.04] }, { at: [-0.05, 1.615, 0.058], r: [0.016, 0.013, 0.02] }]));
   // the source's forehead reads olive once the cheek is on tone; the forehead comes back to the same skin
   marks.push(colourZones([{ at: [0, 1.71, 0.075], s: [0.06, 0.032, 0.06], gain: [1.05, 0.93, 0.9] }, { at: [0, L.brow[1], L.brow[2]], s: [0.05, 0.016, 0.03], gain: [1.02, 0.96, 0.94] }]));

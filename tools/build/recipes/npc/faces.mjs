@@ -24,9 +24,10 @@ export const KEYS = ['noseBridge', 'noseTip', 'cheekL', 'cheekR', 'jawL', 'jawR'
 const apply = (M, p) => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
 
 /** One person's nine landmarks, game mm about the eyes' midpoint. `id` 'brea' or an NPC id. */
-export async function faceOf(id) {
+export async function faceOf(id, at = null) {
   const hero = id === 'brea';
-  const file = hero ? path.join(ROOT, 'public/models/hero/brea.glb') : path.join(NPC_ROOT, `public/models/npc/${id}.glb`);
+  // (M4 wave 2) `at`: a person whose GLB lives with its own people (public/models/people/**)
+  const file = at || (hero ? path.join(ROOT, 'public/models/hero/brea.glb') : path.join(NPC_ROOT, `public/models/npc/${id}.glb`));
   const doc = await (await io()).read(file);
   const A = doc.getRoot().getAsset().extras || {};
   const scale = hero ? A.r5Hero.scale : A.r5Npc.scale;

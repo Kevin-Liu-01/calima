@@ -111,7 +111,8 @@ export const REGIONS = Object.freeze([
   // at their caps from today. The Cloudline: area A 24 + area B 13 + the Fogcatchers 40 = 77 MB resident; 20 + 10 + 22
   // = 52 MB shipped. The Flank: area D 18 + the Dredge 5 + the Levelers 4 = 27 MB resident; 14 + 5 + 3 = 22 MB shipped
   { id: 'cloudline', name: 'The Cloudline', biome: 'cloudline', built: false, people: 'cloudline',
-    sites: ['mistfold', 'fog-harp'], assets: {}, files: ['models/cloudline/', 'textures/cloudline/'],
+    // (M4 wave 2, area C: the smallest change here) the Fogcatchers' own GLBs are the Cloudline's (src/world/npc/people/fogcatchers.js)
+    sites: ['mistfold', 'fog-harp'], assets: {}, files: ['models/cloudline/', 'textures/cloudline/', 'models/people/fogcatchers/'],
     approach: { walk: 60, flight: 150 }, standIn: { residentMb: 77, shippedMb: 52 } },
   { id: 'flank', name: 'The Flank', biome: 'flank', built: false, people: 'none',
     sites: ['pinned-cliff', 'leveler-muster', 'the-boilers'], assets: {}, files: ['models/flank/', 'textures/flank/'],

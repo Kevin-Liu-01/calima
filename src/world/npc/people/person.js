@@ -292,7 +292,7 @@ export class Person {
     }
     if (!shown) return false;
     this._overlay();
-    if (tier <= 1) this._carry();
+    if (tier <= 1) { this._posture(); this._carry(); }
     if (tier === 0) this._look();
     return true;
   }
@@ -331,6 +331,29 @@ export class Person {
       _q3.copy(_mq).invert();
       { const h = this.lookYaw * share * 0.5, sn = Math.sin(h); _q._x = 0; _q._y = sn; _q._z = 0; _q._w = Math.cos(h); }
       // q_local' = parent^-1 * R * parent * q_local
+      _q2.copy(_q3).multiply(_q).multiply(_mq).multiply(b.quaternion);
+      b.quaternion.copy(_q2);
+    }
+  }
+
+  /**
+   * (M4 wave 2, Elder Tavo) A person's standing posture (`spec.clips.posture` { stoop, lift }, rad): the upper back bent forward
+   * over spine_02 and spine_03, the neck and head tipped back up so the eyes still look ahead. Over every clip, about the
+   * person's own lateral axis in each bone's parent frame (as `_carry`), no allocation.
+   */
+  _posture() {
+    const P = this.spec.clips?.posture;
+    if (!P) return;
+    _v.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    const B = this._postureBones || (this._postureBones = [this.bones.spine_02, this.bones.spine_03, this.neck, this.head]);
+    for (let i = 0; i < 4; i++) {
+      const b = B[i];
+      if (!b || !b.parent) continue;
+      const a = i < 2 ? -(P.stoop || 0) * 0.5 : (P.lift || 0) * 0.5;
+      if (!a) continue;
+      rotOf(b.parent.matrixWorld.elements, _mq);
+      _q3.copy(_mq).invert();
+      { const h = a * 0.5, sn = Math.sin(h); _q._x = _v.x * sn; _q._y = 0; _q._z = _v.z * sn; _q._w = Math.cos(h); }
       _q2.copy(_q3).multiply(_q).multiply(_mq).multiply(b.quaternion);
       b.quaternion.copy(_q2);
     }

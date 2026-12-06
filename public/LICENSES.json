@@ -558,6 +558,26 @@
       "attribution": null
     },
     {
+      "id": "people-fogcatchers",
+      "paths": [
+        "public/models/people/fogcatchers/tavo.glb"
+      ],
+      "title": "Universal Base Characters + Modular Character Outfits [Standard] -> the Fogcatchers (M4: Elder Tavo)",
+      "author": "Quaternius",
+      "source_url": "https://quaternius.itch.io/universal-base-characters",
+      "licence": "CC0-1.0",
+      "licence_text": "public/models/hero/licences/quaternius-ubc-License_Standard.txt",
+      "archive_sha256": "fdbf1804c90dfc1ea03e992bff7da2dfd1a79318e13270a660180f9308455f40",
+      "archive_bytes": 128968391,
+      "derived_from": [
+        "ubc-standard",
+        "mco-fantasy-standard"
+      ],
+      "retrieved": "2026-10-22",
+      "modified": "tools/build/recipes/people/fogcatchers/** on the people kit (tools/build/recipes/npc/lib/human.mjs): his own face displacement field, age, beard and net-maker hand paint, a wound felt headwrap, MCO parts and procedural felt, sheepskin, sash and satchel pieces on an outfit sheet of his own (painted per texel), tiers, dyn_ chains, WebP + KTX2 + meshopt",
+      "attribution": null
+    },
+    {
       "id": "pipeline-probe",
       "paths": [
         "public/models/pipeline/probe.glb"

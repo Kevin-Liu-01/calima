@@ -3,6 +3,7 @@ import { disposeObjectTree } from '../../../core/assets.js';
 import { installCloth } from '../../../hero/clothShader.js';
 import { applySkinLook } from '../../../hero/skinLook.js';
 import { installFaceGeometry } from './face.js';
+import { PEOPLE_DIRS } from './ids.js';
 
 /**
  * CALIMA · the NPC bank (settlements; R56; plan §4.1, §4.4, gates A-npc-atlas-resident, A-npc-dispose).
@@ -19,7 +20,8 @@ import { installFaceGeometry } from './face.js';
  * MeshStandardMaterial cannot take a per-draw uniform.
  */
 export const FADE_LEVELS = 8;
-const NPC_URL = (f) => `/models/npc/${f}.glb`;
+// (M4 wave 2) a person whose GLB lives with its own people (./ids.js PEOPLE_DIRS: the Fogcatchers) loads from there
+const NPC_URL = (f) => `/models/${PEOPLE_DIRS[f] || 'npc'}/${f}.glb`;
 /** Noon's ambient (hemisphere intensity x colour luminance): the fill is full from here up (R59 c; same number as src/hero). */
 const FILL_AMBIENT_REF = 0.155;
 

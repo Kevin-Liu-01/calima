@@ -160,6 +160,9 @@ function holdsHat(ctx) {
   ctx.add(top, { dye, noHide: true }); ctx.add(under, { dye, noHide: true, shade: 0.8 });
 }
 
+/** (M4 wave 2) the shared helpers, for an outfit whose recipe lives with its own people (tools/build/recipes/people/**). */
+export { sashEnd, belt, apron, strapBuckled, waistTie, pouch, frontZ, onSurface, cuffs };
+
 /* ================================================================= outfits */
 
 export const OUTFITS = {

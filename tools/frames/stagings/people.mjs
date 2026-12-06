@@ -1,0 +1,82 @@
+/**
+ * Area C's frames (people; M4-BRIEFS §3.3, §6): Elder Tavo, the first Fogcatcher, shown alone before any other.
+ * Merged by ./index.mjs; filmed only when named (`film.mjs --only F77,F77-front,...`).
+ *
+ *   F77         Tavo beside Brea at 3 m (the brief's frame; staged as F20 stages Ansel and F37 stages Oro): golden 17:30,
+ *               on Mistfold's street (bible E 214, N 261), she faces south, the lens 4 m in front of her looking north
+ *               up the street's sea side (huts 1 and 2, the net frames), Tavo 3 m to her left facing the lens. The
+ *               finished Mistfold (m4-look's build) stands round them
+ *   F77-front, F77-3q, F77-side, F77-back   a close turntable of Tavo alone (she is hidden), 3.2 m off, at 15:30
+ *   F77-face    his face, 0.95 m off, a little to his left
+ *   F77-hands   his right hand at his side, 0.9 m off: the net-maker's hands
+ *
+ * The world hook builds the grey blockout and the finished Mistfold over it (the m4-look lane's own calls), then for the
+ * turntable stands Tavo where she stands, turned the way she faces. Each hook is serialised on its own.
+ */
+export const lane = 'people';
+
+const AT = { en: [214, 261] };
+const BEARING = 180;
+const look = { huts: 'all', town: true, harp: false };
+const turn = (id, yawRel, what, cam) => ({
+  id, subject: `Elder Tavo, close turntable: ${what}`, in: 'M4', hour: 15.5, weather: 'trade', at: AT, bearing: BEARING,
+  camera: { mode: 'orbit', yawRel, ...cam }, state: { pose: 'idle', hud: false, hideKit: true },
+  look: { ...look, hideHer: true, tavo: true },
+  subjects: [{ name: 'Elder Tavo', kind: 'object', object: 'person-tavo-turn', minPx: 200, inLens: 0.5, visible: 0.6 }],
+  ref: { written: 'Elder Tavo (written target): a man past seventy, a little bent, a long narrow face, a high hooked nose, a short white beard and white brows under a green-grey felt wrap; a long green-grey felt robe-vest with an embroidered front panel (gold-ochre ticks, upright rain dashes, a field of net mesh), a sheepskin over the shoulders, a laurel-green sash with one small violet end, a field-book satchel, a netting needle in the sash; knotted, callused hands. Against PEOPLE\'s Elder (masked): the construction, not the colours.' },
+  note: 'M4 wave 2 (area C): Tavo first, alone',
+});
+
+export const FRAMES = Object.freeze([
+  {
+    id: 'F77', subject: 'Elder Tavo beside Brea at 3 m', in: 'M4', hour: 17.5, weather: 'trade', at: AT, bearing: BEARING,
+    camera: { mode: 'orbit', yawRel: 0, dist: 4.0, height: 1.7, target: { fwd: 0, side: 1.5, up: 1.05 }, fov: 42 },
+    state: { pose: 'idle', hud: false, actors: [{ type: 'person', id: 'tavo', dist: 3, side: 90, face: 'camera', clip: 'Idle_Loop' }] },
+    look,
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200 }, { name: 'Elder Tavo', kind: 'object', object: 'person-tavo#1', minPx: 200, visible: 0.6 }],
+    ref: { crops: ['people-lineup'], written: 'Elder Tavo beside Brea at 3 m: two faces, no two alike by the landmark measure; his clothes green-grey felt with violet only as a small accent (Brea\'s violet area 5x his or more); his age in his face and how he stands' },
+    note: 'M4 wave 2 (area C): staged as F20 and F37, on Mistfold\'s street with the finished huts round them',
+  },
+  turn('F77-front', 0, 'from the front', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
+  turn('F77-3q', 40, 'three-quarter, his left', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
+  turn('F77-side', 90, 'from his left side', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
+  turn('F77-back', 180, 'from behind', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
+  turn('F77-face', 20, 'his face', { dist: 0.95, height: 1.6, target: { fwd: 0, side: 0, up: 1.55 }, fov: 32 }),
+  turn('F77-hands', -35, 'his right hand at his side', { dist: 0.9, height: 1.05, target: { fwd: 0.02, side: -0.24, up: 0.82 }, fov: 38 }),
+]);
+
+export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
+
+const staging = {
+  async world(f, api) {
+    const C = api.C;
+    const want = f.look || {};
+    let B;
+    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
+    api.undo(() => B.dispose());
+    try {
+      const M = await import('/src/world/settlements/mistfold-look.js');
+      const L = await M.buildMistfoldLook(C, { huts: want.huts ?? [], town: want.town !== false, harp: !!want.harp });
+      api.undo(() => L.dispose());
+      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: !!want.harp, nets: !!L.town, fold: !!L.town });
+      api.undo(g.undo);
+    } catch (e) { api.standIn(`the finished Mistfold did not build: ${String(e?.message || e).slice(0, 200)}`); }
+    if (want.hideHer && C.player?.model) {
+      const m = C.player.model, v = m.visible;
+      m.visible = false; api.undo(() => { m.visible = v; });
+    }
+    if (want.tavo) {
+      try {
+        const b = (api.bearing * Math.PI) / 180, yaw = Math.atan2(Math.sin(b), -Math.cos(b));
+        const q = await C.people.spawn('tavo', { x: api.rec.x, z: api.rec.z, yaw, seed: 7, id: 'tavo-turn' });
+        q.setPosition?.(api.rec.x, api.rec.z);
+        q.yaw = yaw; q.group.rotation.y = yaw; q.look = false;
+        q.play('Idle_Loop', { fade: 0, offset: 0.25 });
+        api.undo(() => { try { C.people.despawn(q); } catch (e) { /* gone */ } });
+        window.__tavoTurn = { x: q.group.position.x, y: q.group.position.y, z: q.group.position.z, yaw };
+      } catch (e) { api.standIn(`Tavo did not stand: ${String(e?.message || e).slice(0, 160)}`); }
+    }
+    try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
+  },
+};
+export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, staging])));
