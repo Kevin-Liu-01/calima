@@ -512,6 +512,10 @@ const GUARD_SEAT_TOL = 0.003;
  * once (up to 2 x UC_SEAT_MAX): the haft and both fists moved in one step, the left wrist 0.089 m at a jog. In the guard
  * the seat's total move may grow by at most GUARD_SEAT_GROW a step; a seat already on stays as it is. */
 const GUARD_SEAT_GROW = 0.02;
+/** M4 wave 6 (lance fix list 2): ...and on a swing's return leg into the guard while she moves (m a step) */
+const GUARD_SEAT_RET = 0.04;
+/** ...where its drive elbow stays at least this far under its shoulder joint (m) */
+const RET_ELBOW_DROP = 0.02;
 /** M2 wave 0 (W1 lance fore): `_seatLeft` runs on past its third pass while the palm misses its goal by more than this (m) */
 const LH_SEAT_EPS = 0.0008;
 /** ...where the wrist goal is past this share of the arm's length, the clavicle brings the shoulder toward it, at most LH_CLAV_MAX (m) */
@@ -522,6 +526,7 @@ const GUARD_ELBOW_OUT = 0.04;
 /** ...and the drive arm's pole there: down beside her ribs and out, little of the guard's "back" (char; with -0.62 back the
  *  folded arm's elbow flipped up 0.13 m over the shoulder on a jog's step, the seat's passes not converging) */
 const GUARD_MOVE_POLE = new THREE.Vector3(-0.45, -0.89, -0.10).normalize();
+const _gpS = new THREE.Vector3(), _gpE = new THREE.Vector3(), _gpW = new THREE.Vector3();
 /** ...and on the drawn matrices, this many passes. */
 const UC_SEAT_LATE_N = 4;
 /** (the lance rows) a swing's palm off the haft's line by more than this brings the haft to it, by at most so much a frame (m) */
@@ -2207,9 +2212,13 @@ export class MeleeLayer {
     /* (M1a weapons round 3, the guard on the move (W1 lance fore: the left palm 0.15-0.21 m off its socket at a jog, the
      *  stride taking her left shoulder back out of reach of the guard's fore grip): the same seat, the haft brought to the
      *  hand, in the guard too whenever she moves) */
-    const seatGuard = stance === 'ready' && !this.active && (an._moveW || 0) > 0.2;
+    /* (M4 wave 6, lance fix list 2: ...and on a swing's way back into that guard (the recover's return leg) while she
+     *  moves, so the fist is on lance.fore when the guard comes up: from a jog the first guard step had the palm 0.21 m
+     *  along the haft short of it, the arm at its reach, and the seat then threw the right fist 0.15 m in one step) */
+    const seatRet = stance === 'swing' && ((st?.phase === 'recover' && (st.k ?? 0) > RECOVER_FOLLOW) || st?.phase === 'idle') && beat !== UNDERCUT && !beat.release && (an._moveW || 0) > 0.2;
+    const seatGuard = (stance === 'ready' && !this.active && (an._moveW || 0) > 0.2) || seatRet;
     let seatAll = 0;
-    const seatRoom = seatGuard ? (this._gsPrev || 0) + GUARD_SEAT_GROW : Infinity;
+    const seatRoom = seatGuard ? (this._gsPrev || 0) + (seatRet ? GUARD_SEAT_RET : GUARD_SEAT_GROW) : Infinity;
     if (((stance === 'swing' && beat === UNDERCUT) || seatGuard) && this._lhOnW > 0.5) {
       for (let i = 0; i < 2; i++) {
         an._charOf(b.handL.bone, _ucC);
@@ -2227,11 +2236,26 @@ export class MeleeLayer {
         { const m = _ucV.length(), room = seatRoom - seatAll; if (room <= 1e-4) break; if (m > room) _ucV.multiplyScalar(room / m); seatAll += Math.min(m, room); }
         _hand.add(_ucV); _lh.add(_ucV);
         this._solveRight(w, u);
+        /* (M4 wave 6: on the swing's return leg the seat may not fold the drive arm so its elbow comes up near its shoulder,
+         *  `RET_ELBOW_DROP`: from a sprint it took the elbow 0.001-0.009 m over the shoulder joint (W6). That pass is cut back) */
+        if (seatRet && this._retElbowUp(an)) {
+          // (the largest share of this pass that keeps it there, by halving)
+          let lo = 0, hi = 1;
+          for (let j = 0; j < 4; j++) {
+            const m = 0.5 * (lo + hi);
+            _hand.addScaledVector(_ucV, m - 1); this._solveRight(w, u);
+            if (this._retElbowUp(an)) hi = m; else lo = m;
+            _hand.addScaledVector(_ucV, 1 - m);
+          }
+          _hand.addScaledVector(_ucV, lo - 1); _lh.addScaledVector(_ucV, lo - 1); seatAll -= (1 - lo) * _ucV.length();
+          this._solveRight(w, u); this._solveLeft(w, u); D.ucSeat = i + 1;
+          break;
+        }
         this._solveLeft(w, u);
         D.ucSeat = i + 1;
       }
     }
-    this._gsPrev = seatGuard ? seatAll : 0;
+    this._gsPrev = seatGuard ? Math.max(0, seatAll) : 0;
 
     // fists: the drive hand is closed on the haft, the free hand open (canon:
     // "left arm empty, swept back and out, PALM OPEN")
@@ -3470,6 +3494,13 @@ export class MeleeLayer {
     out.dz = (A.dz || 0) + ((B.dz || 0) - (A.dz || 0)) * t;
     out.lhOn = (A.lhOn || 0) + ((B.lhOn || 0) - (A.lhOn || 0)) * t;
     out.lhW = (A.lhW || 0) + ((B.lhW || 0) - (A.lhW || 0)) * t;
+    /* M4 wave 6 (lance fix list 2): on the swing's way back to the guard the left fist slides up the haft to its guard
+     * place by the swing's END, not 72 % of the way (`RETURN_IN_SWING`): the rest came in the guard's settle, so the first
+     * guard steps after a jog or sprint click had the palm 0.04-0.21 m along the haft short of lance.fore (bar 0.010) */
+    if (stance === 'swing' && A === beat.follow && B === READY) {
+      out.lhOn = A.lhOn + (B.lhOn - A.lhOn) * Math.min(1, t / RETURN_IN_SWING);
+      if (this._swingOut) this._swingOut.lhOn = out.lhOn;   // (the settle starts from the seat drawn)
+    }
     /* M2 fix wave 4: on the draw's pull and the stow's guard leg the left fist stays on the haft (the guard's seat at full
      * weight), at the place the haft has slid through it to (`_pullLeft`) */
     this._fracSolve = this.gripFrac; this._rollK = 1;
@@ -5424,7 +5455,7 @@ export class MeleeLayer {
       // (the guard's: the elbow kept down and back, the guard's own pole, not the raised strike's)
       const up = guardMove ? 0 : Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
       _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
-      if (guardMove) _ucP.copy(GUARD_MOVE_POLE);
+      if (guardMove) this._guardPole(an, _ucP);
       an._ikArm('r', _ahG, _ucP, 1, null);
       this._alignHaft(1);
       D.ucSeatLate = i + 1;
@@ -5448,11 +5479,35 @@ export class MeleeLayer {
       an._charOf(b.handR.bone, _ahG);
       _ucV.subVectors(_ahG, _ucC).normalize();
       _ahG.addScaledVector(_ucV, Math.min(GUARD_ELBOW_OUT, 1.5 * over));
-      _ucP.copy(GUARD_MOVE_POLE);
+      this._guardPole(an, _ucP);
       an._ikArm('r', _ahG, _ucP, 1, null);
       this._alignHaft(1);
       D.guardFistOut = (D.guardFistOut || 0) + 1;
     }
+  }
+
+  /**
+   * M4 wave 6 (lance fix list 3): the moving guard's elbow pole (`GUARD_MOVE_POLE`) into `out`, faded in from the drive
+   * arm's own pole over the guard's settle out of a swing (`SETTLE_T`). Set at once, it turned the right elbow 58-94 deg in
+   * the first guard step after a jog or sprint click. No allocation.
+   */
+  _guardPole(an, out) {
+    out.copy(GUARD_MOVE_POLE);
+    if (!(this._settleT < SETTLE_T)) return out;
+    const b = an.b;
+    an._charOf(b.upArmR.bone, _gpS); an._charOf(b.loArmR.bone, _gpE); an._charOf(b.handR.bone, _gpW);
+    _gpW.sub(_gpS).normalize(); _gpE.sub(_gpS);
+    _gpE.addScaledVector(_gpW, -_gpE.dot(_gpW));
+    if (_gpE.lengthSq() < 0.03 * 0.03) return out;
+    _gpE.normalize();
+    return out.copy(_gpE).lerp(GUARD_MOVE_POLE, CARRY_EASE(clamp(this._settleT / SETTLE_T, 0, 1))).normalize();
+  }
+
+  /** M4 wave 6: is the drive elbow within `RET_ELBOW_DROP` of its shoulder joint's height (char, live bones)? */
+  _retElbowUp(an) {
+    const b = an.b;
+    an._charOf(b.upArmR.bone, _gpS); an._charOf(b.loArmR.bone, _gpE);
+    return _gpE.y > _gpS.y - RET_ELBOW_DROP;
   }
 
   /** The left forearm's distance to her pelvis->neck axis, on the live bones (char). */
