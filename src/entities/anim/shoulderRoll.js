@@ -10,12 +10,16 @@
  * (R-M4-10: her left shoulder reaches the ground before her head; her head never touches first):
  *   1. drop (k 0-0.33): her left foot steps ahead (set down by k 0.095) while her right foot is still on the ground, so
  *      she never hops (M4 w0f fix round: both feet were 0.04 m up at k 0.08). Then her right foot steps through and is
- *      set down (k 0.19-0.23) to push. She leans forward (at most 85 deg) and over to her left, puts her left hand, then
+ *      set down (k 0.19-0.23) to push, 0.45 m behind and 0.25 m to the right of where her hips will be at k 0.3 (set
+ *      closer, under her hips, the cloth panel on her right hip was caught under her foot and went 0.11 m into the
+ *      ground in a roll from a crouch). She leans forward (at most 85 deg) and over to her left, puts her left hand, then
  *      her left forearm (k 0.22) and then her left shoulder (k 0.29) on the ground. Her left leg trails behind her as it
  *      leaves the ground (k 0.2-0.26), so its knee does not prop her up (on rung 3 the thigh plate held her 0.16 m up).
  *      The left arm stays on the ground, bent like a hoop with the elbow out (`reachPole`), until the shoulder is down.
  *      Her chin is tucked, her head turned and tipped to her right, away from the ground (`tuck`, `look`, `lean`).
- *      Her head goes under her hips only here, while her right foot is still on the ground.
+ *      Her head goes under her hips only here, while her right foot is still on the ground. Her hips stay 0.06-0.08 m
+ *      higher through the drop than before (`height`), so her knees and hips do not press the cloth panels at her sides
+ *      into the ground.
  *      Why at most 85 deg: the bow's top end sits 0.32 m left of her left shoulder and 0.41 m above it. Leaned further
  *      forward (98 deg before), that end reached the ground first and held her shoulder 0.04 m up.
  *   2. roll (k 0.3-0.46): her right foot leaves the ground last (k 0.33-0.39), once her trunk has swung back up, so her
@@ -60,9 +64,9 @@ export const ROLL2 = {
    *  over the ground while her feet carry her (m), weighted by `carry`) */
   plantL: [[0, 1], [0.02, 1], [0.035, 0], [0.075, 0], [0.095, 1], [0.2, 1], [0.26, 0], [0.42, 0], [0.52, 1], [1, 1]],
   plantR: [[0, 1], [0.085, 1], [0.11, 0], [0.19, 0], [0.23, 1], [0.33, 1], [0.39, 0], [0.42, 0], [0.52, 1], [1, 1]],
-  stepL: [0.1, 0.0], stepK: 0.04, stepAt: 0.18, stepR: [-0.2, -0.25], stepRK: 0.12, stepRAt: 0.3, landL: [0.14, 0.12], landR: [-0.12, -0.08],
+  stepL: [0.1, 0.0], stepK: 0.04, stepAt: 0.18, stepR: [-0.25, -0.45], stepRK: 0.12, stepRAt: 0.3, landL: [0.14, 0.12], landR: [-0.12, -0.08],
   carry: [[0, 1], [0.24, 1], [0.3, 0], [0.44, 0], [0.54, 1], [1, 1]],
-  height: [[0, 0.87], [0.07, 0.74], [0.14, 0.62], [0.2, 0.56], [0.26, 0.48], [0.32, 0.46], [0.38, 0.43], [0.44, 0.42], [0.5, 0.47], [0.55, 0.5], [0.61, 0.62], [0.67, 0.75], [0.76, 0.85], [0.86, 0.87]],
+  height: [[0, 0.87], [0.07, 0.74], [0.14, 0.62], [0.2, 0.62], [0.26, 0.56], [0.32, 0.49], [0.38, 0.43], [0.44, 0.42], [0.5, 0.47], [0.55, 0.5], [0.61, 0.62], [0.67, 0.75], [0.76, 0.85], [0.86, 0.87]],
   /* (...and a turn about her own trunk line (deg): minus turns her left shoulder down as she puts it on the ground; plus
    *  keeps her back, and the bow, lance and quiver on it, off the ground as she rolls onto her left hip) */
   twist: [[0, 0], [0.12, -15], [0.22, -20], [0.3, -15], [0.36, 15], [0.42, 25], [0.46, 30], [0.54, 15], [0.62, 0]],
@@ -70,9 +74,9 @@ export const ROLL2 = {
   tuck: [[0, 0], [0.15, 30], [0.3, 35], [0.45, 20], [0.6, 10], [0.7, 0]],
   look: [[0, 0], [0.15, -10], [0.3, -15], [0.5, -15], [0.6, 0]],
   lean: [[0, 0], [0.15, 20], [0.28, 50], [0.45, 30], [0.58, 0]],
-  hipL: [[0, 0], [0.12, 60], [0.2, 70], [0.26, 20], [0.32, 20], [0.38, 100], [0.42, 112], [0.5, 105], [0.58, 100], [0.66, 60], [0.76, 15], [0.88, 0]],
+  hipL: [[0, 0], [0.12, 60], [0.2, 70], [0.22, 70], [0.28, 20], [0.32, 20], [0.38, 40], [0.44, 100], [0.5, 105], [0.58, 100], [0.66, 60], [0.76, 15], [0.88, 0]],
   hipR: [[0, 0], [0.05, 15], [0.1, 60], [0.16, 100], [0.22, 105], [0.32, 110], [0.42, 110], [0.5, 105], [0.58, 95], [0.66, 30], [0.76, 8], [0.88, 0]],
-  kneeL: [[0, 0], [0.12, 80], [0.2, 100], [0.26, 80], [0.32, 80], [0.42, 118], [0.5, 110], [0.58, 105], [0.66, 65], [0.76, 20], [0.88, 0]],
+  kneeL: [[0, 0], [0.12, 80], [0.2, 100], [0.22, 100], [0.28, 80], [0.32, 80], [0.38, 100], [0.44, 118], [0.5, 110], [0.58, 105], [0.66, 65], [0.76, 20], [0.88, 0]],
   kneeR: [[0, 0], [0.05, 40], [0.1, 100], [0.16, 115], [0.22, 115], [0.42, 115], [0.5, 110], [0.58, 100], [0.66, 50], [0.76, 15], [0.88, 0]],
   point: [[0, 0], [0.2, 0], [0.3, 25], [0.48, 25], [0.56, 0]],
   spread: [[0, 0], [0.2, 8], [0.4, 12], [0.6, 6], [0.8, 0]],
