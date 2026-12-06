@@ -164,13 +164,14 @@ function sodAt(t, a, V, lumps = true) {
     const ca = Math.cos(a), sa = Math.sin(a), o = V.o;
     // big lumps (five to seven round the roof, so the outline against the sky is lumpy), smaller ones on those
     lump = 0.38 * (fbm3(sa * 1.7 + 3.1 + o, t * 2.2, ca * 1.7 - 1.3, 3) - 0.5) + 0.11 * (fbm3(sa * 5.3 + o, t * 7.1 + 2, ca * 5.3, 2) - 0.5);
-    // the cut turves: about 0.7 m across, each pillowed up, with a soft crease where two meet
-    const c = cells((sa * r) / 0.7 + o, y / 0.7, (ca * r) / 0.7);
+    // the cut turves: about 1 m across, each a little pillowed, with a soft crease where two meet (round 4's 0.7 m
+    // turves with 5 cm pillows read as a cauliflower: Dec 6 film)
+    const c = cells((sa * r) / 1.0 + o, y / 1.0, (ca * r) / 1.0);
     const e = c.d2 - c.d1;
     crease = 1 - smoothstep(0, 0.3, e);
-    lump += 0.05 * smoothstep(0.1, 0.7, e) - 0.075 * crease;
-    // grass tussocks
-    lump += 0.05 * (vnoise3(sa * 13 + o, t * 17, ca * 13) - 0.5);
+    lump += 0.02 * smoothstep(0.1, 0.7, e) - 0.045 * crease;
+    // grass tussocks, small and many
+    lump += 0.03 * (vnoise3(sa * 19 + o, t * 25, ca * 19) - 0.5);
     lump *= 1 - Math.pow(t, 5);                 // the collar sits on a flat ring
     crease *= 1 - Math.pow(t, 5);
     pad = c.id;
@@ -194,7 +195,8 @@ function lipAt(a, V) {
   const d = 0.3 + 0.22 * fbm3(sa * 2.4 + 9 + o, 0.5, ca * 2.4, 3) + 0.08 * (vnoise3(sa * 11 + o, 3, ca * 11) - 0.5) + slump * 0.5;
   const out = 0.24 * (fbm3(sa * 6.5 + o, 1.1, ca * 6.5, 2) - 0.5) + 0.1 * (vnoise3(sa * 23 + o, 5, ca * 23) - 0.5);
   const b = Math.max(0.02, 0.08 + 0.08 * fbm3(sa * 3.3 + o, 1.7, ca * 3.3 + 4, 2) + out + slump * 0.12);
-  const rag = 0.1 * (vnoise3(sa * 31 + o, 9.1, ca * 31) - 0.5) + 0.06 * (hash01(Math.round(a * 400), 3.7 + o) - 0.5);
+  // its torn foot: uneven, but smooth from one vertex to the next (a random step per vertex drew a row of teeth)
+  const rag = 0.09 * (vnoise3(sa * 17 + o, 9.1, ca * 17) - 0.5) + 0.04 * (vnoise3(sa * 41 + o, 2.3, ca * 41) - 0.5);
   const rIn = HUT.rTop;
   return [
     { r: E.r + 0.55 * b, y: E.y - 0.15 * d, earth: 0 },
@@ -284,20 +286,20 @@ function sodRoof(B, R, V) {
     B.put(KIND.dark, d, { matrix: M(0, top.y + 0.06, 0), surf: 'rubber', tone: PAL.dark, wear: 0 });
     d.dispose();
   }
-  // flat field stones bedded in the turf on the lower slope, holding it down in the wind (each sunk about half its
-  // thickness, lying on the slope); none over the door
-  const nst = 9 + Math.floor(R() * 4);
+  // flat field stones bedded in the turf on the lower slope, holding it down in the wind (each sunk into the turf,
+  // lying on the slope); none over the door
+  const nst = 6 + Math.floor(R() * 3);
   let placed = 0;
   for (let i = 0; i < nst; i++) {
     const a = ((i + 0.5) / nst) * Math.PI * 2 + (R() - 0.5) * 0.35;
-    const t = 0.05 + 0.3 * R(), L = 0.34 + 0.18 * R(), Wd = 0.26 + 0.12 * R(), T = 0.15 + 0.07 * R(), spin = (R() - 0.5) * 0.8;
+    const t = 0.05 + 0.3 * R(), L = 0.4 + 0.2 * R(), Wd = 0.3 + 0.12 * R(), T = 0.11 + 0.05 * R(), spin = (R() - 0.5) * 0.8;
     if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.35) continue;
     const s = sodAt(t, a, V);
     const slope = Math.atan2(s.nr, s.ny);
     const sg = stoneGeo(L, Wd, T, i * 7.9 + 600 + o, { pillow: 0.03, chamfer: 0.035, jag: 0.025 });
     sg.rotateX(-Math.PI / 2);     // its face up
     sg.rotateY(spin);
-    const sink = T * 0.1;
+    const sink = -T * 0.15;     // bedded: its middle under the turf's face, only its top shows (on top they read as boxes)
     B.put(KIND.stone, sg, { matrix: M(Math.sin(a) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(a) * (s.r + s.nr * sink), a, slope), surf: 'bisque', tone: PAL.basalt[(i + 1) % PAL.basalt.length], wear: 0.5, colorFn: stoneShade(i + 650 + o, 0.95) });
     sg.dispose();
     placed++;

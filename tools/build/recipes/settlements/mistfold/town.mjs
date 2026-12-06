@@ -77,7 +77,9 @@ function hutGround(T, h, idx) {
       return yt > g - 0.12 / s;
     };
     const n0 = F.pos.length;
-    drystoneRing(F, R, { y0, y1: 0.02, rAt, depth: 0.38, len: [0.36, 0.78], courseH: [0.2, 0.32], seed: 31 + idx * 13, tone: 1.12, keep });
+    // bigger, rougher stones than the wall over it, and darker (damp and moss), so the low side reads as the hut's
+    // footing built up out of the slope, not as one tall drum of the same small stones (Dec 6 film, F72-hutsea)
+    drystoneRing(F, R, { y0, y1: 0.02, rAt, depth: 0.46, len: [0.55, 1.05], courseH: [0.28, 0.42], seed: 31 + idx * 13, tone: 0.92, keep });
     laid = Math.round((F.pos.length - n0) / 180);   // about: a stone is 20 triangles, 60 corners
     // the dark core behind the foundation stones
     band(F, KIND.dark, { r0: rAt(y0) - 0.17, y0, r1: HUT.r - 0.15, y1: 0, seg: 40, tone: PAL.core, surf: 'rubber' });
