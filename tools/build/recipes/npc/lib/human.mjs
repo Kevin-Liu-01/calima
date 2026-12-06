@@ -302,11 +302,12 @@ function beardLayer({ L, eyes, hair, paint = null, kind }) {
       const c = cov(T);
       if (c <= 0.01) return;
       const strand = noise3(T.X * 760, T.Y * 70, T.Z * 760), clump = noise3(T.X * 190, T.Y * 24, T.Z * 190 + 5);
-      const under = smooth(0.05, 0.45, c), dark = mix(1, 0.78, under);
+      const under = smooth(0.05, 0.45, c), dark = mix(1, 0.85, under);
       T.r *= dark; T.g *= dark * 0.98; T.b *= dark * 0.97;
-      const edge = smooth(0.22, 0.62, c + (clump - 0.5) * 0.45 + (strand - 0.5) * 0.25);
+      // a full beard covers the skin: the strands and clumps shade the hair, they leave no gaps but at the beard's edge
+      const edge = smooth(0.1, 0.42, c + (clump - 0.5) * 0.3 + (strand - 0.5) * 0.12);
       if (edge <= 0) return;
-      const v = 0.6 + 0.32 * smooth(0.25, 0.75, strand) + 0.16 * clump;
+      const v = 0.7 + 0.2 * smooth(0.2, 0.8, strand) + 0.12 * clump;
       T.r = mix(T.r, W[0] * v, edge); T.g = mix(T.g, W[1] * v, edge); T.b = mix(T.b, W[2] * v, edge);
       T.h += edge * (0.00012 + 0.0002 * strand);
       T.rough = mix(T.rough, 0.8 + 0.12 * (1 - strand), edge);

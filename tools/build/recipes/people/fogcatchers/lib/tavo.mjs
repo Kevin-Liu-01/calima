@@ -109,7 +109,7 @@ export const TAVO = {
   // a long narrow face: a high hooked nose that stands well out, a heavy brow, cheeks fallen in under the bone, a narrow
   // jaw, a long chin, the lips rolled in (landmark offsets, game mm; see lib/archetypes.mjs). The hook: a hump on the
   // middle of the bridge and the tip pulled down (at d361beb1 the bridge and tip came forward together, a long straight nose)
-  face: { noseBridge: [0, 2.0, 5.0], hump: [0, 1.0, 5.5], humpAt: 0.5, noseTip: [0, -5.5, 7.0], cheek: [3.5, 4.0, -3.5], jaw: [-4.5, -6.5, -3.5], chin: [0, -13.0, 1.5], brow: [0, 2.5, 8.0], upperLip: [0, -4.0, -3.0] },
+  face: { noseBridge: [0, 2.0, 5.0], hump: [0, 1.5, 7.0], humpAt: 0.45, noseTip: [0, -6.5, 6.5], cheek: [3.5, 4.0, -3.5], jaw: [-4.5, -6.5, -3.5], chin: [0, -13.0, 1.5], brow: [0, 2.5, 8.0], upperLip: [0, -4.0, -3.0] },
   head: { kind: 'wrap', dye: FOG.wrap, lining: FOG.wrapLining, seed: 212, tail: 'right', beard: 'straight' },
   marks: { layers: [netMakerHands()] },
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
@@ -128,6 +128,18 @@ export const TAVO = {
 };
 
 /* ================================================================== the outfit */
+
+/** A skirt with its front cut away: every triangle whose middle is in front (z > 0) within `half` m of the middle line goes. */
+function openFront(g, half) {
+  const idx = [], p = g.pos;
+  for (let t = 0; t < g.idx.length; t += 3) {
+    const a = g.idx[t] * 3, b = g.idx[t + 1] * 3, c = g.idx[t + 2] * 3;
+    const x = (p[a] + p[b] + p[c]) / 3, z = (p[a + 2] + p[b + 2] + p[c + 2]) / 3;
+    if (z > 0 && Math.abs(x) < half) continue;
+    idx.push(g.idx[t], g.idx[t + 1], g.idx[t + 2]);
+  }
+  return { ...g, idx };
+}
 
 export const TAVO_OUTFIT = {
   sheet: {
@@ -151,7 +163,9 @@ export const TAVO_OUTFIT = {
     //    at 91b4bf2e), its body to the waist, its long skirt to mid-calf
     ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 50, phiFB: 12, phiSide: 16, lift: 0.008 }), { dye: FOG.felt, hide: true, slot: 'robeYoke' });
     ctx.add(P.skirt({ grid: ctx.trunkGrid(), J, y0: 1.39, y1: 0.97, rHem: 0.2, rFloor: 0.15, rMax: 0.27, uv: ctx.rectUV('wool'), rows: 8, seg: 34, amp: 0.006, depth: 0.005, pleats: 9, lift: 0.012, follow: 0.2, cz: -0.012, skin: P.smockSkin(J, { waist: 1.02, follow: 0.2, y1: 0.97 }), hem: 0 }), { dye: FOG.felt, hide: true, slot: 'robe' });
-    ctx.add(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.3, uv: ctx.rectUV('wool'), rows: 11, seg: 44, rFloor: 0.18, amp: 0.012, pleats: 8, depth: 0.028, hem: 0.0045 }), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
+    // (the long skirt is open at the front, where the panel hangs: closed, its A-line stood 6-8 cm in front of the panel's
+    //  chains over the forward knee, and half the panel's lower end was hidden under it in F77-front at d361beb1 and 9172156f)
+    ctx.add(openFront(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.3, uv: ctx.rectUV('wool'), rows: 11, seg: 44, rFloor: 0.18, amp: 0.012, pleats: 8, depth: 0.028, hem: 0.0045 }), 0.11), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
     // 3. the embroidered front panel, from the chest to the shin, on two chains below the waist. Keyed 'apron' so the cloth
     //    solver hangs it as one leather-weight sheet round his legs (cloth/strands.js); keyed 'panel' it fell to the light
     //    spring chain, whose air term held it out 0.18 m in the trade wind (F77-front at 91b4bf2e: a flap standing off his hip)

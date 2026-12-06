@@ -9,6 +9,7 @@
  *   F77-front, F77-quarter, F77-side, F77-back   a close turntable of Tavo alone (she is hidden), 3.2 m off, at 15:30
  *   F77-face    his face, 1 m off, a little to his left; he is moved so his head (not his feet) is on the lens's mark,
  *               so the face sits in the middle of the frame however far his stoop carries it forward
+ *   F77-profile his face in profile from his left, 1 m off, his head on the mark as in F77-face
  *   F77-hands   his right hand at his side, 0.75 m off: the net-maker's hands
  *
  * The world hook builds the grey blockout and the finished Mistfold over it (the m4-look lane's own calls), then for the
@@ -48,6 +49,9 @@ export const FRAMES = Object.freeze([
   //  in front of his feet, and the lens aimed above his feet. Now the head is put on the mark; the lens 1.0 m off, a little
   //  wider, aimed at the middle of the face)
   { ...turn('F77-face', 20, 'his face', { dist: 1.0, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }), look: { ...look, hideHer: true, tavo: true, centreHead: true } },
+  // his profile, 1 m off from his left: the hooked nose and the beard's line (the turntable's side view is 3.2 m off, where his
+  // nose is a few pixels)
+  { ...turn('F77-profile', 90, 'his face in profile', { dist: 1.0, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }), look: { ...look, hideHer: true, tavo: true, centreHead: true } },
   // (F77-hands at be197ee0: mostly robe, the satchel over the right hand. The satchel now hangs behind the hip; the lens is
   //  closer and aimed at the hand)
   turn('F77-hands', -35, 'his right hand at his side', { dist: 0.75, height: 1.0, target: { fwd: 0.03, side: -0.27, up: 0.86 }, fov: 32 }, { minPx: 400, inLens: 0.015, visible: 0.5 }),
