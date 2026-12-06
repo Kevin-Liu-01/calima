@@ -148,7 +148,7 @@ float calM;
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   // the scan's relief, full near and faded out by 30 m (far off it only sparkles)
-  vec2 calT = (calBn.rg * 2.0 - 1.0) * ${f(BARK_LOOK.relief)} * (1.0 - 0.6 * calM) * smoothstep(30.0, 8.0, length(vViewPosition));
+  vec2 calT = (calBn.rg * 2.0 - 1.0) * ${f(BARK_LOOK.relief)} * (1.0 - 0.3 * calM) * smoothstep(30.0, 8.0, length(vViewPosition));
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
@@ -208,18 +208,29 @@ normal = normalize(normal - 2.0 * min(dot(normal, calV), 0.0) * calV);`)
 }
 
 /** The wood's and the leaves' look numbers: the bark's brightness and relief; the leaf's back and relief. */
-// (forest fix round, Dec 6) gain 0.30 (1.15) and relief 1.25 (1.0): the bark scan is now Japanese camphor bark, about 4x
+// (forest fix round, Dec 6) gain 0.30 (1.15) and relief 1.6 (1.0; moss on the bark flattens it by at most 30 %, was 60 %): the bark scan is now Japanese camphor bark, about 4x
 // brighter than the old one on average (linear 0.269 against 0.068), so the same on-screen brightness needs about 0.29x
 // the gain; its cracks give the relief the old smooth scan lacked
-export const BARK_LOOK = Object.freeze({ gain: 0.30, relief: 1.25, grey: 0.72, tint: [1.0, 0.98, 0.93] });
+export const BARK_LOOK = Object.freeze({ gain: 0.30, relief: 1.6, grey: 0.72, tint: [1.0, 0.98, 0.93] });
 export const LEAF_LOOK = Object.freeze({ back: 1.3, relief: 0.8 });
 
 /** The far trees (impostors): the same gloss with the glint held down. */
-function addImpostorGloss(m, key, prior = null) {
+/** The world's height fog, as the far trees take it: inside the fog bank (calFogA.w > 0) the fog's height fall-off never
+ * thins it below the lens's own density. (Forest fix round, Dec 6: at 508d62b6 the far laurels up the slope in F96,
+ * 30-40 m higher than the lens, took so little fog that they showed as a banded salmon smear lit by the dawn sun, in
+ * front of a sky the bank had turned grey. The probe in tools/frames/stagings/m4-look-forest-probe.mjs named them:
+ * hiding `laurel-far` took all the warm colour out of the corner.) */
+const FAR_TAU = 'clamp( calHeightAvg( calFogA.y, calFogA.z, calDy ), 0.0, 12.0 )';
+function farFog() {
+  const c = THREE.ShaderChunk.fog_fragment;
+  return c.includes(FAR_TAU) ? c.replace(FAR_TAU, `max( ${FAR_TAU}, calFogA.w > 0.0 ? 1.0 : 0.0 )`) : c;
+}
+function addImpostorGloss(m, key, prior = null, bankFog = false) {
   m.onBeforeCompile = function (s, r) {
     prior?.call(this, s, r);
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLAMP_GLSL}`);
+    if (bankFog) s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', farFog());
   };
   m.customProgramCacheKey = () => key;
   m.needsUpdate = true;
@@ -391,7 +402,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
       for (const h of hits) if (!h.uv || atlasSample(atlas, h.uv.x, h.uv.y)[3] >= 0.5) intersects.push(h);
     };
   }
-  addImpostorGloss(forest.impostors.material, 'cal-laurel-far', forest.impostors.material.onBeforeCompile);
+  addImpostorGloss(forest.impostors.material, 'cal-laurel-far-2', forest.impostors.material.onBeforeCompile, true);
   // CL10: the near trees cast from the low version only
   forest.solid.castShadow = false; forest.band.castShadow = false;
   const lowGeo = new THREE.BufferGeometry();

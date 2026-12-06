@@ -14,8 +14,9 @@
  */
 export const BARK = Object.freeze({
   /** metres of bark one tile covers: across (round the stem) and up. The scan (Japanese camphor bark) is 1.8 m wide in
-   * life; at 1.3 m a crack is about 3 cm apart, so it still reads from 5-10 m (0.55 m with the old smooth scan). */
-  tile: Object.freeze([1.3, 2.6]),
+   * life, and it is drawn at that size: a crack is about 4 cm from the next, so it still reads from 5-10 m (0.55 m with
+   * the old smooth scan; at 1.3 m, step 1 of the fix round, the cracks were too fine to read in F70). */
+  tile: Object.freeze([1.8, 3.6]),
   files: Object.freeze({ a: 'textures/cloudline/bark_a.ktx2', n: 'textures/cloudline/bark_n.ktx2' }),
 });
 

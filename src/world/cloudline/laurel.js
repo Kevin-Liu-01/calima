@@ -67,7 +67,9 @@ export const LAUREL_COLOURS = Object.freeze({
 /** The moss the shader paints (sRGB about #56603f, the BIBLE's felt-moss) and its rule. */
 // (eye round, Dec 6: north 1.05 -> 0.75, noise 0.55 -> 0.95, edge0 0.24 -> 0.36, amount 0.95 -> 0.85: at 5f1f8996 the moss
 // covered the whole north half of every trunk and the trunks read as smooth green tubes; now it grows in patches)
-export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 0.75, up: 0.3, low: 0.3, noise: 0.95, edge0: 0.36, edge1: 0.62, amount: 0.85 });
+// (forest fix round, Dec 6: north 0.75 -> 0.55, amount 0.85 -> 0.7: at 8486e151 the moss still covered most of the trunks F70
+// faces, and hid the new bark's cracks)
+export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 0.55, up: 0.3, low: 0.3, noise: 0.95, edge0: 0.36, edge1: 0.62, amount: 0.7 });
 
 /* ------------------------------------------------------------------ maths */
 function rng(seed) {
@@ -228,7 +230,10 @@ export function laurelGeometry({ seed = 11 } = {}) {
       const wob = [(noise3(s * 7.1, t * 3, 1) - 0.5) * 0.4 * t, 0, (noise3(s * 7.1, t * 3, 5) - 0.5) * 0.4 * t];
       pts.push(add(add(base, [Math.cos(az) * bend * len * t, len * t, Math.sin(az) * bend * len * t]), wob));
     }
-    const rStem = LAUREL.trunkR * (stems === 2 ? 0.85 : 0.7);
+    // (forest fix round, Dec 6) 0.74 / 0.62 of the data's trunk radius (0.85 / 0.7): 44 cm and 37 cm stems in a 10 m
+    // laurel, not 51 and 42; laurisilva laurels stand on several slim stems, and at 8486e151 F70's near stems hid most
+    // of the trunks behind them (8 of 39 seen, the bar exactly)
+    const rStem = LAUREL.trunkR * (stems === 2 ? 0.74 : 0.62);
     tube(pts, rStem, rStem * 0.45, 10, true);
     stemAz.push(az);
     // limbs from the stem's upper part, each splitting into twigs that end inside the crown
@@ -269,7 +274,7 @@ export function laurelGeometry({ seed = 11 } = {}) {
     // and a smaller one between each pair of stems
     for (let i = 0; i < stemAz.length; i++) ridges.push(stemAz[i] + Math.PI / stemAz.length + (R() - 0.5) * 0.3);
     const SIDES = 36, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.12, 0.22, 0.31, 0.39, 0.46, 0.52, 0.56, 0.59, 0.61];
-    const rCore = LAUREL.trunkR * (stems === 2 ? 0.95 : 1.05);
+    const rCore = LAUREL.trunkR * (stems === 2 ? 0.84 : 0.93);
     const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
     const rAt = (a, y) => {
       // a trumpet that widens toward the ground and on into it (so the low side on a slope meets the ground with a
