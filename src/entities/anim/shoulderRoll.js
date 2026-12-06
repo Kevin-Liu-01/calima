@@ -43,10 +43,10 @@ export const ROLL2 = {
    *  steps ahead (`stepR`: [left, forward] m from where her root will be at k 0.12, set down at k 0.05) and pushes her into the roll; both come
    *  down under her as she comes up (`landL`/`landR`, from where her root will be at k 0.6, set down at k 0.42). Each stays where it was set down in the
    *  world. `height`: her hips' height over the ground while her feet carry her (m), weighted by `carry`) */
-  plantL: [[0, 1], [0.1, 1], [0.16, 1], [0.22, 0], [0.42, 0], [0.52, 1], [1, 1]],
-  plantR: [[0, 1], [0.015, 0], [0.06, 0], [0.08, 1], [0.2, 1], [0.24, 0], [0.42, 0], [0.52, 1], [1, 1]],
+  plantL: [[0, 1], [0.08, 1], [0.14, 0], [0.42, 0], [0.52, 1], [1, 1]],
+  plantR: [[0, 1], [0.015, 0], [0.06, 0], [0.08, 1], [0.16, 1], [0.2, 0], [0.42, 0], [0.52, 1], [1, 1]],
   stepR: [-0.12, 0.15], landL: [0.14, 0.25], landR: [-0.12, 0.0],
-  carry: [[0, 1], [0.2, 1], [0.25, 0], [0.44, 0], [0.54, 1], [1, 1]],
+  carry: [[0, 1], [0.17, 1], [0.23, 0], [0.44, 0], [0.54, 1], [1, 1]],
   height: [[0, 0.87], [0.07, 0.7], [0.14, 0.52], [0.2, 0.43], [0.25, 0.34], [0.44, 0.42], [0.5, 0.47], [0.55, 0.5], [0.61, 0.62], [0.67, 0.75], [0.76, 0.85], [0.86, 0.87]],
   // ...and a turn about her own trunk line on top (deg): + keeps her back, and the bow, lance and quiver on it, off the
   // ground as she goes over her left side (without it they lifted her 0.2-0.4 m off the ground)
