@@ -336,7 +336,8 @@ async function loadForestTextures(atlas) {
  * @param {{ blockout?: { forest?: ImpostorForest } | null, near?: number, far?: number, parent?: THREE.Object3D,
  *   extent?: 'forest' | 'patch', understory?: boolean }} [opts]
  */
-export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 48, parent = null, extent = 'forest', understory = true } = {}) {
+// near 32 / far 40 (40 / 48 at a726973c): past 40 m the bank's fog hides the mesh; the impostor is far cheaper
+export async function buildLaurelPatch(ctx, { blockout = null, near = 32, far = 40, parent = null, extent = 'forest', understory = true } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   const geo = laurelGeometry({ seed: PATCH_SEED });
