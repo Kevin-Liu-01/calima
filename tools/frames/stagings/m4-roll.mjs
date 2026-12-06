@@ -3,12 +3,19 @@
  *
  *   F49-rollsidea .. F49-rollsideh                rung 1 (her first outfit), side-on from her left
  *   F49-rollquartera .. F49-rollquarterh          rung 1, three-quarter (from in front and to her left)
+ *   F49-rolltwoside*, F49-rolltwoquarter*         rung 2, the same two views (M4 w0g, R-M4-20: every rung)
+ *   F49-rollthreeside*, F49-rollthreequarter*     rung 3
  *   F49-rollfoursidea .. F49-rollfoursideh        rung 4, side-on
  *   F49-rollfourquartera .. F49-rollfourquarterh  rung 4, three-quarter
  * (R-M4-13: these were F86-F89; F86-F99 are kept for the brief's own frames. A frame id is `Fnn` or `Fnn-kind`, the kind
  *  in letters only (frameset.mjs and answers.mjs read it so), so the rung, the view and the letter are one word.)
  * She rolls from standing on open ground; the letter is the moment on the roll's clock (player.dodgeK, 0..1 over
- * 0.82 s): a 0.10, b 0.20, c 0.28, d 0.36, e 0.44, f 0.52, g 0.62, h 0.75.
+ * 0.82 s): a 0.10, b 0.20, c 0.28, d 0.32, e 0.36, f 0.44, g 0.52, h 0.62 (M4 w0g: the four hand-keyed ball poses are
+ * b, c, e and f; d is the middle of the roll over her back, and the rise ends by h).
+ *
+ * HOW BIG SHE MUST BE IN THE FRAME. Standing she is about 1.7 m tall; curled in the ball (c to f) she is about 0.7 m, so
+ * at the same camera distance she is less than half as tall in the picture. The frame's size check (`minPx`) is
+ * BALL_PX for those frames and 200 px for the rest; the camera stays at 3.4 m so the strips can be laid side by side.
  *
  * Read in order, one view at a time, the frames are a strip: turn the left side to the ground, roll over the left
  * shoulder, come up (M4 w0g, R-M4-17: no hand or forearm put down first). What they show: by b her left side faces
@@ -28,27 +35,32 @@
  */
 export const lane = 'm4-roll';
 
-const KS = [10, 20, 28, 36, 44, 52, 62, 75], LET = 'abcdefgh';
+const KS = [10, 20, 28, 32, 36, 44, 52, 62], LET = 'abcdefgh';
 /** [frame id stem, rung, view, camera yaw from her heading] */
-const SETS = [['F49-rollside', 1, 'side', 90], ['F49-rollquarter', 1, 'q34', 40], ['F49-rollfourside', 4, 'side', 90], ['F49-rollfourquarter', 4, 'q34', 40]];
+const SETS = [['F49-rollside', 1, 'side', 90], ['F49-rollquarter', 1, 'q34', 40], ['F49-rolltwoside', 2, 'side', 90], ['F49-rolltwoquarter', 2, 'q34', 40],
+  ['F49-rollthreeside', 3, 'side', 90], ['F49-rollthreequarter', 3, 'q34', 40], ['F49-rollfourside', 4, 'side', 90], ['F49-rollfourquarter', 4, 'q34', 40]];
+const RUNG_WORD = { two: 2, three: 3, four: 4 };
+/** (the size check for a frame where she is curled in the ball, k 0.28 to 0.44: see the head) */
+const BALL_PX = 120;
 const AT = { hour: 13.0, weather: 'trade', at: { en: [-309.9, -271.9] }, bearing: 315 };
-const SCENE = [{ name: 'Brea', kind: 'hero', minPx: 200 }];
+const SCENE = [{ name: 'Brea', kind: 'hero', minPx: 200 }], BALL = [{ name: 'Brea', kind: 'hero', minPx: BALL_PX }];
 const REF = { written: "the owner's bars: her left shoulder or forearm reaches the ground before her head, the head never first; head never under the hips while the feet are off the ground; kit and body not into the ground; never an arm or hand behind the head; it reads as a shoulder roll, not a dive" };
 
 export const frames = [];
 for (const [stem, r, v, yaw] of SETS) for (let i = 0; i < KS.length; i++) {
   const k = KS[i];
   frames.push({ id: `${stem}${LET[i]}`, subject: `the dodge roll at k ${k / 100}, rung ${r}, ${v === 'side' ? 'side-on' : 'three-quarter'}`, in: 'M4', ...AT,
-    camera: { mode: 'orbit', yawRel: yaw, dist: 3.4, height: 0.8, target: 'body', fov: 45, lensAfterPose: true }, state: { pose: 'idle', hud: false }, ref: REF, note: 'M4 w0f (R-M4-10, R-M4-13)', subjects: SCENE });
+    camera: { mode: 'orbit', yawRel: yaw, dist: 3.4, height: 0.8, target: 'body', fov: 45, lensAfterPose: true }, state: { pose: 'idle', hud: false }, ref: REF, note: 'M4 w0f (R-M4-10, R-M4-13), w0g (R-M4-20)', subjects: k >= 28 && k <= 44 ? BALL : SCENE });
 }
 
 export const STAGED = Object.fromEntries(frames.map((f) => [f.id, 'wall']));
 
 const rollHook = async function world(f, api) {
   const C = api.C, p = C.player, E = C.engine;
-  // (the rung and the roll's k from the frame's id: F49-roll(side|quarter)* rung 1, F49-rollfour* rung 4; a-h the k)
-  const m = /^F49-roll(four)?(side|quarter)([a-h])$/.exec(f.id), rung = m[1] ? 4 : 1;
-  const K = [0.1, 0.2, 0.28, 0.36, 0.44, 0.52, 0.62, 0.75]['abcdefgh'.indexOf(m[3])];
+  // (the rung and the roll's k from the frame's id: F49-roll(side|quarter)* rung 1, F49-roll(two|three|four)* rungs 2-4;
+  //  a-h the k)
+  const m = /^F49-roll(two|three|four)?(side|quarter)([a-h])$/.exec(f.id), rung = m[1] ? RUNG_WORD[m[1]] : 1;
+  const K = KS['abcdefgh'.indexOf(m[3])] / 100;
   const L = p.hero?.loadout, was = L?.armorId, want = rung > 1 ? `pan-${rung}` : null;
   let equipped = false;
   if (L && want && L.armorId !== want) {
