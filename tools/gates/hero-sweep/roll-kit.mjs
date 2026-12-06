@@ -27,7 +27,7 @@
  * panels and was off: "dyn_panelB has 0 vertices"; it is kept for old commands and now means the same as --rung.)
  */
 import path from 'path';
-import { writeFileSync } from 'fs';
+import { writeFileSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { makeBench, step, reset, SPEEDS } from './bench.mjs';
 import { buildSweep } from './measure.mjs';
@@ -42,6 +42,8 @@ const RUNG = +(flag('--rung') ?? (OUTFIT ? (/pan-(\d)/.exec(OUTFIT)?.[1] ?? 1) :
 const BAR = 0.05, TILT_BAR = 120;
 
 const R = await makeBench({ melee: true });
+// (a tuning aid: ROLL_KEYS=<file.json> lays those keys over shoulderRoll.js's ROLL2 for this run only)
+if (process.env.ROLL_KEYS) { const { ROLL2 } = await import(path.join(ROOT, 'src/entities/anim/shoulderRoll.js')); Object.assign(ROLL2, JSON.parse(readFileSync(process.env.ROLL_KEYS, 'utf8'))); }
 if (RUNG > 1) {
   const { loadDressed } = await import('./load.mjs');
   const A4 = await loadDressed({ outfitFile: path.join(ROOT, `public/models/armory/armor-pan-${RUNG}.glb`) });
@@ -77,10 +79,16 @@ function kitLow() {
 }
 /** her own lowest point under the ground (m): the body's and the worn outfit's skinned vertices (every 7th), not the kit */
 let BODY = null;
+let lowWho = null;
 function bodyLow() {
   if (!BODY) { BODY = []; R.model.traverse((o) => { if (o.isSkinnedMesh && !R.hero.kit?.meshes?.includes(o) && o.visible !== false) BODY.push(o); }); }
-  let lo = Infinity;
-  for (const m of BODY) { const pos = m.geometry.getAttribute('position'); for (let i = 0; i < pos.count; i += 7) { m.getVertexPosition(i, _v); m.localToWorld(_v); if (_v.y < lo) lo = _v.y; } }
+  let lo = Infinity, lm = null, li = 0;
+  for (const m of BODY) { const pos = m.geometry.getAttribute('position'); for (let i = 0; i < pos.count; i += 7) { m.getVertexPosition(i, _v); m.localToWorld(_v); if (_v.y < lo) { lo = _v.y; lm = m; li = i; } } }
+  // (whose: the mesh and the bone that vertex follows most, so a fail says which part of her went under)
+  const si = lm?.geometry.getAttribute('skinIndex'), sw = lm?.geometry.getAttribute('skinWeight');
+  let bi = 0, bw = -1;
+  if (si && sw) for (let c = 0; c < 4; c++) { const w = sw.getComponent(li, c); if (w > bw) { bw = w; bi = si.getComponent(li, c); } }
+  lowWho = lm ? `${lm.name}/${lm.skeleton?.bones?.[bi]?.name}` : null;
   return lo - p.position.y;
 }
 /** the rung row's clause (row.mjs `bars`): a wrist behind the head's front plane and at or over her lower shoulder, world */
@@ -134,7 +142,7 @@ for (const name of ONLY) {
     if (u > S.under) { S.under = u; S.at = +(i / N).toFixed(3); }
     for (const nm of ['bow', 'lance', 'quiver']) if (Number.isFinite(k[nm])) S.by[nm] = Math.max(S.by[nm], -k[nm]);
     // (her body, in the roll's middle only: k 0.2-0.8; her soles stand a little into the ground at rest)
-    if (i / N >= 0.2 && i / N <= 0.8) { const bl = -bodyLow(); if (bl > S.body) { S.body = bl; S.bodyAt = +(i / N).toFixed(3); } }
+    if (i / N >= 0.2 && i / N <= 0.8) { const bl = -bodyLow(); if (bl > S.body) { S.body = bl; S.bodyAt = +(i / N).toFixed(3); S.bodyWho = lowWho; } }
     const bd = backDown(); if (bd > S.backDownDeg) { S.backDownDeg = bd; S.backAt = +(i / N).toFixed(3); }
     const [tl, fh] = tilt(); if (tl > S.tilt) { S.tilt = tl; S.tiltAt = +(i / N).toFixed(3); } if (fh > S.feet) S.feet = fh;
     if (i / N >= 0.1 && i / N <= 0.45) { const bl = bodyLow(); if (bl > S.air) { S.air = bl; S.airAt = +(i / N).toFixed(3); } }
@@ -146,12 +154,12 @@ for (const name of ONLY) {
   c.post?.();
   const m = M.end();
   const r = { kitUnderM: +S.under.toFixed(4), atK: S.at, byPiece: Object.fromEntries(Object.entries(S.by).map(([k, v]) => [k, +v.toFixed(4)])),
-    backDownDeg: +S.backDownDeg.toFixed(1), backAtK: S.backAt, bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, behindHeadSteps: m.behind, headPlaneSteps: m.plane,
+    backDownDeg: +S.backDownDeg.toFixed(1), backAtK: S.backAt, bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, bodyWho: S.bodyWho ?? null, behindHeadSteps: m.behind, headPlaneSteps: m.plane,
     trunkTiltDeg: +S.tilt.toFixed(1), tiltAtK: S.tiltAt, feetOverHeadM: +S.feet.toFixed(3), airM: +S.air.toFixed(3), airAtK: S.airAt, worldBarSteps: S.wbar };
   r.pass = r.kitUnderM <= BAR && !m.behind && !m.plane && r.trunkTiltDeg <= TILT_BAR && r.bodyUnderM <= BAR && !S.wbar;
   if (!r.pass) fails++;
   out.runs[name] = r;
-  console.log(`roll ${name.padEnd(7)} ${r.pass ? 'pass' : 'FAIL'}  kit ${r.kitUnderM} m under the ground at k ${r.atK} (bar ${BAR}; bow ${r.byPiece.bow}, lance ${r.byPiece.lance}, quiver ${r.byPiece.quiver}); back toward the ground up to ${r.backDownDeg} deg at k ${r.backAtK}; her lowest point mid-roll ${r.bodyUnderM} m under the ground at k ${r.bodyAtK} (bar ${BAR}); trunk ${r.trunkTiltDeg} deg off upright at k ${r.tiltAtK} (bar ${TILT_BAR}; 180 is head down), higher foot ${r.feetOverHeadM} m over her head; in the dive her lowest point up to ${r.airM} m over the ground at k ${r.airAtK}; behind-head ${r.behindHeadSteps}, head-plane ${r.headPlaneSteps}, rung row's wrist clause ${r.worldBarSteps}`);
+  console.log(`roll ${name.padEnd(7)} ${r.pass ? 'pass' : 'FAIL'}  kit ${r.kitUnderM} m under the ground at k ${r.atK} (bar ${BAR}; bow ${r.byPiece.bow}, lance ${r.byPiece.lance}, quiver ${r.byPiece.quiver}); back toward the ground up to ${r.backDownDeg} deg at k ${r.backAtK}; her lowest point mid-roll ${r.bodyUnderM} m under the ground at k ${r.bodyAtK} (${r.bodyWho}; bar ${BAR}); trunk ${r.trunkTiltDeg} deg off upright at k ${r.tiltAtK} (bar ${TILT_BAR}; 180 is head down), higher foot ${r.feetOverHeadM} m over her head; in the dive her lowest point up to ${r.airM} m over the ground at k ${r.airAtK}; behind-head ${r.behindHeadSteps}, head-plane ${r.headPlaneSteps}, rung row's wrist clause ${r.worldBarSteps}`);
 }
 // (the grid cloth is built on the first frame it is asked for: read once the rolls have run)
 out.cloth = !!peekClothRig(an);

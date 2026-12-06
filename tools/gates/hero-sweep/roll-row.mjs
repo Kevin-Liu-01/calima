@@ -57,6 +57,8 @@ const pc = (n) => +new RegExp(`const ${n} = ([0-9.]+)`).exec(PJ)[1];
 const DODGE_T = pc('DODGE_T'), DODGE_DIST = pc('DODGE_DIST'), DODGE_CANCEL = pc('DODGE_CANCEL'), IF_IN = pc('IFRAME_IN'), IF_OUT = pc('IFRAME_OUT');
 
 const R = await makeBench({ melee: true });
+// (a tuning aid: ROLL_KEYS=<file.json> lays those keys over shoulderRoll.js's ROLL2 for this run only)
+if (process.env.ROLL_KEYS) { const { ROLL2 } = await import(path.join(ROOT, 'src/entities/anim/shoulderRoll.js')); Object.assign(ROLL2, JSON.parse(readFileSync(process.env.ROLL_KEYS, 'utf8'))); }
 if (RUNG > 1) {
   const { loadDressed } = await import('./load.mjs');
   const A4 = await loadDressed({ outfitFile: path.join(ROOT, `public/models/armory/armor-pan-${RUNG}.glb`) });
@@ -268,7 +270,7 @@ for (const name of ONLY) {
   p.velocity.set(0, 0, 0); p.moveSpeed = 0;
   const m = M.end();
   const r = { headUnderHipsM: +S.hu.toFixed(3), headAtK: S.huAt, headUnderHipsAnyM: +S.huAny.toFixed(3), headAnyAtK: S.huAnyAt, feetOffSteps: S.offSteps, kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt,
-    bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, kitLegGapM: +S.leg.toFixed(4), kitLegAtK: S.legAt, kitLegPiece: S.legPiece, bodyWho: S.bodyWho ?? null, behindHeadSteps: m.behind, headPlaneSteps: m.plane, worldBarSteps: S.wbar,
+    bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, kitLegGapM: +S.leg.toFixed(4), kitLegAtK: S.legAt, kitLegPiece: S.legPiece, bodyWho: S.bodyWho ?? null, behindHeadSteps: m.behind, headPlaneSteps: m.plane, headPlaneAt: m.planeAt ?? null, behindAt: m.behindAt ?? null, worldBarSteps: S.wbar,
     firstTouch: S.first, atK: S.atK, upOk: S.upOk, upTiltDeg: S.upTilt, upFeetOffM: S.upFeet, diveM: +S.dive.toFixed(3), trunkTiltDeg: +S.tilt.toFixed(1), tiltAtK: S.tiltAt, contact: S.contact.join(' > ') };
   const lead = Math.min(S.first.shoulderL ?? 9, S.first.forearmL ?? 9);
   r.touchOk = S.first.head == null || lead < S.first.head;
