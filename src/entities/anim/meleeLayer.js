@@ -850,6 +850,7 @@ const ELB_OVER_HEAD = -0.01;
 const ELB_BEHIND = 0.07;
 /** "Above the shoulder" for the plane clause: elbow.y > shoulder.y + this. */
 const ELB_BAND = -0.12;
+const ELB_BAND_G = -0.15;
 /** Elbow-circle samples the guard searches (every 10 deg). */
 const ELB_SAMPLES = 36;
 /**
@@ -876,6 +877,17 @@ const ELB_SETTLE_R8K = 20;
  *  A closer forearm counts as violation by the shortfall. At e935775 a sprint holster read 0.045 (bench). */
 const ELB_FORE_BACK = 0.065;
 const _fbU = new THREE.Vector3(), _fbP = new THREE.Vector3();
+/** M4 w0e (R-M4-6): `_elbowBehindFinal`'s bound on the drawn matrices: an elbow higher than `EBF_BAND` under its shoulder
+ *  (the row grades from 0.12 m under) at most `EBF_BEHIND` behind the head bone (the row's bar 0.10, less the 0.02 margin),
+ *  by a roll of at most `EBF_MAX` rad (searched in `EBF_N` steps each way: a roll from anywhere on the circle flipped the
+ *  elbow 130-170 deg in a step, the handling bench's W11 elbow pole). */
+const EBF_BEHIND = 0.075;
+const EBF_BAND = -0.14;
+const EBF_MAX = 0.6;
+const EBF_N = 24;
+const _ebS = new THREE.Vector3(), _ebE = new THREE.Vector3(), _ebH = new THREE.Vector3(), _ebD = new THREE.Vector3();
+const _ebAx = new THREE.Vector3(), _ebC = new THREE.Vector3(), _ebU = new THREE.Vector3(), _ebV = new THREE.Vector3(), _ebT = new THREE.Vector3();
+const _ebQ = new THREE.Quaternion(), _ebQ2 = new THREE.Quaternion();
 /** How much of the upper body the draw turns TOWARD the drawing hand: + is
  *  her chest to the LEFT, i.e. the right shoulder forward, which brings the
  *  stowed haft (it rides on `spine_02`, below most of the turn) toward a hand
@@ -4787,7 +4799,7 @@ export class MeleeLayer {
   /** Is char-space elbow `E` inside the R8 bound (shoulder `_eS`, head `_eD`)? */
   _elbowOk(E) {
     if (E.y > _eD.y + ELB_OVER_HEAD) return false;
-    if (E.y > _eS.y + ELB_BAND && E.z < _eD.z - ELB_BEHIND) return false;
+    if (E.y > _eS.y + ELB_BAND_G && E.z < _eD.z - ELB_BEHIND) return false;
     return true;
   }
 
@@ -6137,6 +6149,7 @@ export class MeleeLayer {
       if (this._leftForeGap() < SWING_BELLY_CLEAR - 0.01) this._swingBellyClear(an, true);
       this._dbg.forearmToSpineL = this._leftForeGap();
     }
+    this._elbowBehindFinal(an);
     /* THE BRAID GIVES WAY LAST, because the hand moved the haft above it.
      * Filmed with the order the other way round: `_hairOffHaft` pushed the
      * braid clear, then the hand guard rotated the haft back into it, and
@@ -6152,6 +6165,64 @@ export class MeleeLayer {
      * and therefore never pushed. Here it reads the matrices that get drawn;
      * the value it computes is spent by `_liveSocket` on the NEXT frame, which
      * is the same one-frame lag every damped layer in this rig already has. */
+  }
+
+  /**
+   * M4 w0e (R-M4-6: A107 "elbow behind head", bar 0.10 m, wants 0.02 m of margin over 5 of 5 runs): THE ELBOW BAR AGAIN,
+   * ON THE MATRICES THAT GET DRAWN. `_elbowGuard` and `_elbowSettle` keep the right elbow 0.07 m behind the head inside the
+   * pose pass, but what runs after the layer (the stance's pelvis offset, the conform, the head stabiliser, the arm's
+   * continuity limiter) moved it back up to 0.03 m: 0.088-0.100 m at an idle holster's first step and a sprint holster's
+   * middle (Node, the row's own staging, rung 4 and the Starter alike). Here, last, through a draw or a holster: if the
+   * elbow is within `EBF_BAND` of its shoulder's height and more than `EBF_BEHIND` behind the head bone, the upper arm is
+   * rolled about shoulder -> wrist (the wrist stays; the hand keeps its turn, so the haft stays) by the smallest roll up to
+   * `EBF_MAX` that clears it, or the one that comes closest. Nothing allocates.
+   */
+  _elbowBehindFinal(an) {
+    const D = this._dbg, st = D.stance;
+    D.elbowBehindFinal = 0;
+    if ((st !== 'draw' && st !== 'holster') || !(this.w > 0.02)) return;
+    const b = an.b;
+    if (!b.upArmR || !b.loArmR || !b.handR || !b.head) return;
+    an._charOf(b.upArmR.bone, _ebS); an._charOf(b.loArmR.bone, _ebE); an._charOf(b.handR.bone, _ebH); an._charOf(b.head.bone, _ebD);
+    const v0 = this._ebViol(_ebE);
+    if (!(v0 > 0)) return;
+    _ebAx.subVectors(_ebH, _ebS);
+    const d = _ebAx.length();
+    if (d < 1e-4) return;
+    _ebAx.multiplyScalar(1 / d);
+    _ebC.copy(_ebS).addScaledVector(_ebAx, _ebT.subVectors(_ebE, _ebS).dot(_ebAx));
+    _ebU.subVectors(_ebE, _ebC);
+    const r = _ebU.length();
+    if (r < 1e-3) return;
+    _ebU.multiplyScalar(1 / r);
+    _ebV.crossVectors(_ebAx, _ebU);
+    const hf = typeof an._headFrame === 'function' && typeof an._segInHead === 'function';
+    if (hf) an._headFrame();
+    let pick = null, least = null, leastV = v0;
+    for (let i = 1; i <= EBF_N && pick == null; i++) {
+      for (let sg = -1; sg <= 1; sg += 2) {
+        const phi = sg * EBF_MAX * i / EBF_N;
+        _ebT.copy(_ebC).addScaledVector(_ebU, Math.cos(phi) * r).addScaledVector(_ebV, Math.sin(phi) * r);
+        if (hf && (an._segInHead(_ebS, _ebT) || an._segInHead(_ebT, _ebH))) continue;
+        const v = this._ebViol(_ebT) + (hf ? this._foreBackViol(_ebT, _ebH) : 0);
+        if (v <= 0) { pick = phi; break; }
+        if (v < leastV - 1e-4) { leastV = v; least = phi; }
+      }
+    }
+    const phi = pick ?? least;
+    if (phi == null) return;
+    an._liveW(b.handR.bone, _ebQ2);
+    _ebQ.setFromAxisAngle(_ebAx, phi);
+    an._rotQL(b.upArmR, _ebQ);
+    an.space.setCharQ(b.handR, _ebQ2);
+    D.elbowBehindFinal = +(phi * 180 / Math.PI).toFixed(1);
+  }
+
+  /** How far char-space elbow `E` breaks `_elbowBehindFinal`'s bound (shoulder `_ebS`, head bone `_ebD` current). */
+  _ebViol(E) {
+    if (!(E.y > _ebS.y + EBF_BAND)) return 0;
+    const beh = (_ebD.z - E.z) - EBF_BEHIND;
+    return beh > 0 ? beh : 0;
   }
 
   /**

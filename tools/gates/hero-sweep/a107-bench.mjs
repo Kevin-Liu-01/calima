@@ -27,6 +27,8 @@ import { fileURLToPath } from 'url';
 const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const TRACE = args.includes('--trace');
+/* (M4 w0e: --outfit <glb> grades the row in another outfit, e.g. public/models/armory/armor-pan-4.glb for A107@pan-4) */
+const OUTFIT = flag('--outfit');
 
 export async function runA107(R, { modes = ['idle', 'jog', 'sprint'], trace = false } = {}) {
   const { player: p, an, model } = R;
@@ -169,7 +171,7 @@ async function main() {
      *  the numbers, as the handling bench found) */
     if (flag('--one')) {
       const [sub, lead] = flag('--one').split(':').map(Number);
-      const rows = await runA107Page(await makeBench({ melee: true }), { sub, lead });
+      const rows = await runA107Page(await makeBench({ melee: true, outfitFile: OUTFIT }), { sub, lead });
       process.stdout.write('@@' + JSON.stringify(rows) + '\n');
       return;
     }
@@ -177,7 +179,7 @@ async function main() {
     const { execFileSync } = await import('child_process');
     let runs = 0, bad = 0, worst = -9, worstAt = null;
     for (const sub of subs) for (const lead of leads) {
-      const o = execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--page', '--one', `${sub}:${lead}`], { encoding: 'utf8', maxBuffer: 1 << 26 });
+      const o = execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--page', '--one', `${sub}:${lead}`, ...(OUTFIT ? ['--outfit', OUTFIT] : [])], { encoding: 'utf8', maxBuffer: 1 << 26 });
       const rows = JSON.parse(o.split('\n').find((l) => l.startsWith('@@')).slice(2));
       runs++;
       const f = rows.filter((r) => r.fails.length);
@@ -188,7 +190,7 @@ async function main() {
     console.log(`${runs} stagings, ${bad} fail; worst behind-the-head in the band ${worst} m (${worstAt})`);
     return;
   }
-  const R = await makeBench({ melee: true });
+  const R = await makeBench({ melee: true, outfitFile: OUTFIT });
   const modes = flag('--modes') ? flag('--modes').split(',') : undefined;
   const rows = await runA107(R, { modes, trace: TRACE });
   let bad = 0;

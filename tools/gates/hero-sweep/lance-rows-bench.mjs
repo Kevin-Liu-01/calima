@@ -17,7 +17,16 @@ const RUNS = Number(flag('--runs', 6)), TRACE = flag('--trace');
 const quiet = console.log; console.log = () => {}; console.warn = () => {};
 // (M4 w0d: --outfit armor-pan-4.glb dresses her in a rung's outfit from public/models/armory, as the @pan-N page rows do)
 const OUTFIT = flag('--outfit');
+/* (M4 w0e: --equip armor-pan-4.glb puts the rung's outfit on her the game's way instead, as tools/gates/rung4/row.mjs does:
+ *  the Starter loaded, then the rung's row equipped over it through src/hero/outfit.js (its coat, its kit clear)) */
+const EQUIP = flag('--equip');
 const R = await makeBench({ melee: true, outfitFile: OUTFIT ? new URL(`../../../public/models/armory/${OUTFIT}`, import.meta.url).pathname : null });
+if (EQUIP) {
+  const { loadDressed } = await import('./load.mjs');
+  const A4 = await loadDressed({ outfitFile: new URL(`../../../public/models/armory/${EQUIP}`, import.meta.url).pathname });
+  R.ctx.assets.models.armorPan4 = A4.parts.heroOutfitPan1;
+  R.hero.outfit.equip('armorPan4');
+}
 console.log = quiet;
 const { an, model } = R, M = R.melee;
 const sweep = buildSweep(R, THREE);
