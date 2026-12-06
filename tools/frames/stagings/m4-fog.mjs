@@ -23,8 +23,9 @@ export const lane = 'm4-fog';
 
 import { patchTrees } from '../../../src/world/cloudline/patch.js';
 
-/** the patch's trees as shapes (trunk foot to crown top), for the subject check (as m4-look.mjs) */
-const laurelShapes = (pick) => patchTrees().filter(pick).map((t) => ({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r: t.crownR * 0.8, h: t.height, y0: t.y }));
+/** the patch's trunks as shapes (foot to the crown's base, 3.5 m in a 10 m laurel), for the subject check: from inside
+ * the forest a whole tree never fits the lens (at 5a5cedc2 every near laurel was 0-19 % inside its safe area) */
+const trunkShapes = (pick) => patchTrees().filter(pick).map((t) => ({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r: Math.max(0.35, t.trunkR * 1.4), h: 0.35 * t.height, y0: t.y }));
 const F70_AT = { x: 236, z: -246 };
 const F96_AT = { x: 260, z: -216 };
 const near70 = (t) => Math.hypot(t.x - F70_AT.x, t.z - F70_AT.z) < 25;
@@ -45,7 +46,7 @@ export const FRAMES = Object.freeze([
     id: 'F70', subject: 'inside the Cloudline forest, in the fog bank at dusk (the finished laurel patch)', in: 'M4', hour: 19.5, weather: 'trade',
     at: { en: [F70_AT.x, -F70_AT.z] }, bearing: 130, camera: { mode: 'eye', eye: 1.7, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false },
     patch: true,
-    subjects: [{ name: 'the finished laurels within 25 m (>= 6 seen)', kind: 'shapes', min: 6, minPx: 120, shapes: laurelShapes(near70) }],
+    subjects: [{ name: 'the finished laurels\' trunks within 25 m (>= 6 seen)', kind: 'shapes', min: 6, minPx: 60, shapes: trunkShapes(near70) }],
     ref: { written: 'inside the bank at dusk: near trunks clear, the next ones grey, the far ones gone within about 40 m; laurel trunks with moss on their north faces; light from above and behind the fog, golden-weighted, no radial shafts' },
     note: 'M4 area H fix round (the fog seam): in the finished patch',
   },
