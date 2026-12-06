@@ -529,6 +529,10 @@ const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.132, S
 /** M4 w0e fix round: `_swingBellyClear` takes a push back that leaves the left palm further than this off the haft (A101's
  *  bar is 0.05 m; the page read 0.035 m before the push went sideways) */
 const SWING_BELLY_PALM = 0.038;
+/** M4 w0g (A101): `_leftPalmFinal`'s trigger (m off the haft; A101's bar is 0.05), its step along the haft (m), its most
+ *  tries, and the forearm's clearance of her belly it keeps (A104's bar is 0.10) */
+const LP_FINAL_TOL = 0.03, LP_FINAL_STEP = 0.03, LP_FINAL_N = 14, LP_FINAL_FORE = 0.115;
+const _lpTry = new Float64Array(LP_FINAL_N);
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
 const _ucC = new THREE.Vector3(), _ucW = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
@@ -5462,6 +5466,49 @@ export class MeleeLayer {
     return _sgNum[0];
   }
 
+  /**
+   * M4 w0g (A101, R-M4-6b): THE LEFT PALM ON THE HAFT, LAST. On 2 of 10 fresh pages at ca40a6c8 the last frame of
+   * light-2's windup (k 0.99, the haft standing up beside her head) had the left palm 0.072-0.075 m off the haft, though
+   * the reseat had left it 0.017 m off: a later pass (the belly push, the head slide, the arm pushed out of her head)
+   * moved the hand and nothing seated it again. Here, after every other left-hand pass, in a swing or the guard with the
+   * left hand meant on the haft: if the palm is more than `LP_FINAL_TOL` off, the hand is seated again at its place on
+   * the haft, then at places further down it (toward the right fist, away from her head) and then up it, and the first
+   * place where the palm is on the haft, the hand clear of her head and the forearm clear of her belly is kept. If none
+   * is, the closest such place is kept, and if that is no better the arm goes back as it was. Nothing allocates.
+   */
+  _leftPalmFinal() {
+    const D = this._dbg, an = this.an, b = an.b;
+    D.lpFinal = 0;
+    if (!this._held || !(this._lhOnW >= 0.9) || !this._knuckleL || !b.upArmL || !b.loArmL || !b.handL) return;
+    if (D.stance !== 'swing' && !(D.stance === 'ready' && !this.active)) return;
+    const g0 = this._leftPalmGap();
+    D.lpFinalPre = g0;
+    if (!(g0 > LP_FINAL_TOL)) return;
+    const arms = this._lpArms || (this._lpArms = [b.clavL, b.upArmL, b.loArmL, b.handL].filter(Boolean));
+    const keep = this._lpKeep || (this._lpKeep = arms.map(() => new THREE.Quaternion()));
+    for (let k = 0; k < arms.length; k++) keep[k].copy(arms[k].bone.quaternion);
+    const s0 = this._lhSOn ?? this._lhOnWant, sHi = this._lhSFar ?? s0, f0 = this._leftForeGap();
+    const foreMin = Math.min(f0, LP_FINAL_FORE);
+    /* (the places to try: where it is, then down the haft in LP_FINAL_STEP steps to LH_ON_MIN, then up it toward its reach) */
+    const S = _lpTry;
+    let n = 0;
+    S[n++] = s0;
+    for (let x = s0 - LP_FINAL_STEP; x >= LH_ON_MIN - 1e-4 && n < LP_FINAL_N; x -= LP_FINAL_STEP) S[n++] = x;
+    for (let x = s0 + LP_FINAL_STEP; x <= sHi + 1e-4 && n < LP_FINAL_N; x += LP_FINAL_STEP) S[n++] = x;
+    let best = null, bestG = g0;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
+      this._seatLeft(this._lhOnW, this._lhArmW, S[i], 0);
+      const g = this._leftPalmGap();
+      if (this._leftHeadBad() || this._leftForeGap() < foreMin - 1e-4) continue;
+      if (g <= LP_FINAL_TOL) { D.lpFinal = i + 1; D.lpFinalPost = g; return; }
+      if (g < bestG - 1e-4) { bestG = g; best = S[i]; }
+    }
+    for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
+    if (best != null) { this._seatLeft(this._lhOnW, this._lhArmW, best, 0); D.lpFinal = -1; }
+    D.lpFinalPost = this._leftPalmGap();
+  }
+
   /** The left knuckle line's centre against the live haft (char); the number A101 reads. */
   _leftPalmGap() {
     const K = this._knuckleL;
@@ -6232,6 +6279,7 @@ export class MeleeLayer {
       /* (M4 w0e fix round, R-M4-6: the page read 0.115-0.118 m on 2 of 6 fresh rung 4 pages, just over the old 0.115 m
        *  trigger, so the last push never ran; it runs now under 0.123 m) */
       if (this._leftForeGap() < SWING_BELLY_CLEAR - 0.002) this._swingBellyClear(an, true);
+      this._leftPalmFinal();
       this._dbg.forearmToSpineL = this._leftForeGap();
     }
     this._elbowBehindFinal(an);

@@ -86,6 +86,7 @@ const SWING = `
           sOn: +(an.melee?._lhSOn ?? -1).toFixed(3), lack: +(an.melee?._lhReachLack ?? -1).toFixed(3), far: +(an.melee?._lhSFar ?? -1).toFixed(3),
           seat: d.swingSeatLate, belly: d.swingBellyClear, bellyBack: d.swingBellyBack, rel: d.lhHeadRelease, slides: d.lhHeadSlides,
           reseat: d.lhReseat, gapPre: d.lhGapPre, gapPost: d.lhGapPost, hull: d.armHullFinal, pf: d.postFixN, fl: d.forearmToSpineL,
+          lpf: d.lpFinal, lpfPre: d.lpFinalPre, lpfPost: d.lpFinalPost,
           rf: __CTX__.renderer?.info?.render?.frame ?? null } : null,
         handAxis: d.handAxis,
 
