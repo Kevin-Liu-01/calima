@@ -42,18 +42,26 @@ const rollHook = async function world(f, api) {
   if (L && rung > 1) { await L.equipArmor(`pan-${rung}`); p.hero.update?.(0); await api.sleep(2000); }
   // (the animator is read after the outfit is on: the rung 4 strips froze her standing in all 8 frames)
   const an = p.animator;
-  const st = { n: 0, rolled: false, armed: false, done: false, k: null };
+  /* (one roll first that is not filmed, then the filmed one at half speed: on rung 4 the first roll after the outfit
+   *  went on had a step of more than 0.82 s (the report said the roll was over at k 1.00 on the step after it began),
+   *  so the frame froze her standing up after it) */
+  const st = { n: 0, warm: rung > 1 ? 0 : 2, rolled: false, armed: false, done: false, k: null };
   const up0 = an.update;
   an.update = function (dt, t) {
     if (st.done) return up0.call(this, 0, t);
-    if (dt > 0) { st.n++; if (st.n === 30 && !st.rolled) { st.rolled = true; p.dodge(); } }
+    if (dt > 0) {
+      st.n++;
+      if (st.warm === 0 && st.n === 30) { st.warm = 1; p.dodge(); }
+      else if (st.warm === 1 && !p.dodging) { st.warm = 2; st.n = 0; }
+      if (st.warm === 2 && st.n === 30 && !st.rolled) { st.rolled = true; E.requestTimeScale('rollfilm', 0.5); p.dodge(); }
+    }
     const r = up0.call(this, dt, t);
     // (the roll's clock is read only after it has been seen under k: on the roll's first step it still holds the last
     //  roll's end, and frames froze her standing)
     /* (...or by the roll's own time, so a slow step that jumps past k still counts: rung 4 frames waited 12 s for a k
      *  they had stepped over) */
     if (st.rolled && p.dodging && ((p.dodgeK ?? 1) < K || (p._dodgeTime ?? 9) < K * (p.dodgeDuration ?? 0.82))) st.armed = true;
-    if (st.rolled && !p.dodging && !st.armed && st.n < 90) p.dodge();
+    if (st.rolled && !p.dodging && !st.armed && st.n < 120) p.dodge();
     if (st.armed && p.dodging && (p.dodgeK ?? 0) >= K) { st.done = true; st.k = p.dodgeK; E.requestTimeScale('rollfilm', 0); }
     return r;
   };
@@ -64,7 +72,7 @@ const rollHook = async function world(f, api) {
   window.__rollFilm = st;
   /* (wait for the roll to reach k, up to 12 s: a fixed 2.5 s ran out on a slow page before the roll got there, and the
    *  frame showed her standing) */
-  for (let i = 0; i < 240 && !st.done; i++) await api.sleep(50);
+  for (let i = 0; i < 300 && !st.done; i++) await api.sleep(50);
   // (a frame that never got there says so in the run's report, instead of passing a picture of her standing)
   if (!st.done) api.standIn(`the roll never reached k ${K}: ${st.n} steps counted, rolled ${st.rolled}, armed ${st.armed}, rolling now ${!!p.dodging} at k ${(+(p.dodgeK ?? -1)).toFixed(2)}, same animator ${p.animator === an}, outfit ${L?.armorId}`);
   else if (st.k - K > 0.03) api.standIn(`frozen at k ${st.k.toFixed(2)}, not ${K} (a slow step)`);
