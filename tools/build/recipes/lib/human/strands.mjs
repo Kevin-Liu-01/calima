@@ -43,8 +43,12 @@ export function strandTint(hexStr) {
  *              gathering to the cell's middle, so a card cut to one cell is one clump with a tapering outline (no straight
  *              card edge); flyaways stay inside their cell
  *   rootShade  the value at the root, as a share of the strands' (the root lies in the mass's shade)
+ *   gatherPow  how the pull into the tip grows along a strand: 1.6 holds the clump wide until near its tip; 1 or less
+ *              narrows it from the root, a lock shaped like a long V
+ *   stagger    the most a strand stops short of its clump's tip, as a share of its length (bigger: wispier tips)
+ *   rootRag    0..1: strands start up to this share along their length, so the card's root is not one hard line
  */
-export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, strands = 14, tip = [0.04, 0.4], gather = 0.7, wave = [1.5, 90], crimp = [0, 8], width = [1.0, 1.6], flyaways = 30, curl = 0, rough = 0.62, value = STRAND_NEUTRAL, spread = 0.22, rootBand = 0.1, cells = 0, rootShade = 0.66 } = {}) {
+export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, strands = 14, tip = [0.04, 0.4], gather = 0.7, wave = [1.5, 90], crimp = [0, 8], width = [1.0, 1.6], flyaways = 30, curl = 0, rough = 0.62, value = STRAND_NEUTRAL, spread = 0.22, rootBand = 0.1, cells = 0, rootShade = 0.66, gatherPow = 1.6, stagger = 0.35, rootRag = 0 } = {}) {
   const [x0, y0, w, h] = rect;
   const H = new Float32Array(w * h).fill(-1), T = new Float32Array(w * h), A = new Float32Array(w * h);
   const R = rng(seed * 2654435761);
@@ -66,13 +70,14 @@ export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, 
     }
   };
   // one strand: from (xr, h) at the root up to its tip (xt, yt), on a slow wave and a quick crimp, an optional hook at the tip
-  const strand = (xr, xt, yt, sw, z, t, ph, hook) => {
+  // (f0: where along it the strand starts showing; above 0 its root sits in the clump, not on the card's root line)
+  const strand = (xr, xt, yt, sw, z, t, ph, hook, f0 = 0) => {
     const L = (h - yt);
     const steps = Math.ceil(L * 2.2 + 8);
-    for (let i = 0; i <= steps; i++) {
+    for (let i = Math.floor(f0 * steps); i <= steps; i++) {
       const f = i / steps;
       let y = h - f * L;
-      let x = mix(xr, xt, Math.pow(f, 1.6));
+      let x = mix(xr, xt, Math.pow(f, gatherPow));
       x += wave[0] * Math.sin(TAU * (y / wave[1]) + ph) * smooth(0, 0.3, f);
       if (crimp[0]) x += crimp[0] * Math.sin(TAU * (y / crimp[1]) + ph * 3);
       if (hook > 0 && f > 1 - 0.28) {
@@ -97,11 +102,11 @@ export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, 
     for (let s = 0; s < strands; s++) {
       const xr = cx + (R() - 0.5) * cw;
       // each strand stops short of its clump's tip by its own share (a ragged, tapering end)
-      const short = Math.pow(R(), 2) * 0.35;
+      const short = Math.pow(R(), 2) * stagger;
       const yt = mix(ty, h, short);
       const xt = mix(xr, tx, gather * (0.75 + 0.25 * R()));
       const tt = Math.min(1, Math.max(0, ct + (R() - 0.5) * spread * 2));
-      strand(xr, xt, yt, mix(width[0], width[1], R()), z + 0.12 * R(), tt, ph + (R() - 0.5) * 0.8, hook);
+      strand(xr, xt, yt, mix(width[0], width[1], R()), z + 0.12 * R(), tt, ph + (R() - 0.5) * 0.8, hook, rootRag > 0 ? Math.pow(R(), 1.5) * rootRag : 0);
     }
   }
   // flyaways: single strands that leave the flow and cross the clumps, thinner, standing a little higher

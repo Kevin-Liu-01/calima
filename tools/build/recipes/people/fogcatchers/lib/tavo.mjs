@@ -1056,23 +1056,37 @@ export const TAVO_OUTFIT = {
     // (and at 32a336e2, with the strap under the sheepskin, the slash still showed: in his standing pose the strap, skinned to the
     //  body under it, came out through the sheepskin, skinned a little differently. Under the sheepskin the strap now moves
     //  with it: each strap vertex within 3.5 cm of the hide takes the nearest hide vertex's skin)
-    const straps = [];
-    const asStrap = { ...ctx, add: (g, o = {}) => { for (const q of (Array.isArray(g) ? g : [g])) straps.push(q); ctx.add(g, { ...o, slot: o.slot || 'strap' }); } };
+    // (and at 66bbf8df the slash still showed, on top of his shoulder, where the strap crosses it. Now the strap is not made
+    //  where the sheepskin covers it: a triangle whose three corners all lie under the hide, 3+ rows in from its cut edge, is
+    //  dropped, so the strap starts under the sheepskin's edge, front and back, and nothing is left to come through)
+    const straps = [], strapAdds = [];
+    const asStrap = { ...ctx, add: (g, o = {}) => { for (const q of (Array.isArray(g) ? g : [g])) straps.push(q); strapAdds.push([g, { ...o, slot: o.slot || 'strap' }]); } };
     strapBuckled(asStrap, [[0.13, 1.47, 0.03], [0.11, 1.5, -0.06], [0.0, 1.3, -0.15], [-0.16, 1.08, -0.14], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: 0.62, along: 14, rivetEnds: false });
     strapBuckled(asStrap, [[0.13, 1.47, 0.03], [0.1, 1.4, frontZ(ctx, 0.1, 1.4) + 0.02], [-0.02, 1.25, frontZ(ctx, -0.02, 1.25) + 0.024], [-0.15, 1.08, frontZ(ctx, -0.15, 1.08) + 0.02], [-0.21, 1.03, -0.03], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: null, along: 14, rivetEnds: false });
     // (M4 w7) its cut edge ragged; near, the fleece is on the shared atlas's curled wool (fleeceNear), the sheet's fleece is the far tiers'
     const hideG = lumpy(raggedEdge(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 12, seg: 48, phi0: 56, phiFB: -14, phiSide: 22, lift: 0.016, amp: 0.006, seed: 9 }), { rows: 12, seg: 48 }), { rows: 12, seg: 48, amp: 0.006 });
     {
-      let moved = 0;
-      const nh = hideG.pos.length / 3;
-      for (const g of straps) for (let i = 0; i < g.pos.length / 3; i++) {
-        let best = -1, bd = 0.035;
-        for (let j = 0; j < nh; j++) { const d = Math.hypot(g.pos[i * 3] - hideG.pos[j * 3], g.pos[i * 3 + 1] - hideG.pos[j * 3 + 1], g.pos[i * 3 + 2] - hideG.pos[j * 3 + 2]); if (d < bd) { bd = d; best = j; } }
-        if (best < 0) continue;
-        for (let k = 0; k < 4; k++) { g.jnt[i * 4 + k] = hideG.jnt[best * 4 + k]; g.wgt[i * 4 + k] = hideG.wgt[best * 4 + k]; }
-        moved++;
+      let moved = 0, dropped = 0;
+      const nh = hideG.pos.length / 3, rowOf = (j) => Math.floor(j / 49);
+      for (const g of straps) {
+        const covered = new Uint8Array(g.pos.length / 3);
+        for (let i = 0; i < g.pos.length / 3; i++) {
+          let best = -1, bd = 0.035;
+          for (let j = 0; j < nh; j++) { const d = Math.hypot(g.pos[i * 3] - hideG.pos[j * 3], g.pos[i * 3 + 1] - hideG.pos[j * 3 + 1], g.pos[i * 3 + 2] - hideG.pos[j * 3 + 2]); if (d < bd) { bd = d; best = j; } }
+          if (best < 0) continue;
+          for (let k = 0; k < 4; k++) { g.jnt[i * 4 + k] = hideG.jnt[best * 4 + k]; g.wgt[i * 4 + k] = hideG.wgt[best * 4 + k]; }
+          moved++;
+          if (bd < 0.03 && rowOf(best) <= 12 - 3) covered[i] = 1;
+        }
+        const idx = [];
+        for (let t = 0; t < g.idx.length; t += 3) {
+          if (covered[g.idx[t]] && covered[g.idx[t + 1]] && covered[g.idx[t + 2]]) { dropped++; continue; }
+          idx.push(g.idx[t], g.idx[t + 1], g.idx[t + 2]);
+        }
+        g.idx = idx;
       }
-      if (process.env.R5_NPC_LOG) console.error(`  tavo strap: ${moved} vertices under the sheepskin take its skin`);
+      for (const [g, o] of strapAdds) ctx.add(g, o);
+      if (process.env.R5_NPC_LOG) console.error(`  tavo strap: ${moved} vertices under the sheepskin take its skin; ${dropped} triangles under it dropped`);
     }
     ctx.add(hideG, { dye: FOG.fleece, hide: true, slot: 'fleece', lodOnly: true });
     ctx.addHair(fleeceNear(ctx, hideG, { rows: 12, seg: 48 }));

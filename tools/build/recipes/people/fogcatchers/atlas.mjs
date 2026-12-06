@@ -60,7 +60,9 @@ export function paintPeopleAtlas() {
   paintLashes(buf, { ...A.lashes, W: Wp });
   // beards: long strands, many fine clumps that gather to ragged tips, a slow wave, flyaways
   // (one clump to a cell, PEOPLE_ATLAS.beardCells across: a card cut to a cell is one clump, its outline tapering, no straight edge)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, cells: PEOPLE_ATLAS.beardCells, strands: 30, tip: [0.02, 0.3], gather: 0.62, wave: [2.0, 110], width: [1.0, 1.5], flyaways: 36, rough: 0.6, spread: 0.2, rootBand: 0, rootShade: 0.8 });
+  // (at 66bbf8df each clump was a solid bar with a flat end, and the beard's lower edge read as white icicles: now fewer
+  //  strands, a clump narrowing from its root like a long V, ends staggered over 60% of the length, roots ragged)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, cells: PEOPLE_ATLAS.beardCells, strands: 18, tip: [0.02, 0.3], gather: 0.85, gatherPow: 0.9, stagger: 0.6, rootRag: 0.3, wave: [2.0, 110], width: [1.0, 1.5], flyaways: 36, rough: 0.6, spread: 0.2, rootBand: 0, rootShade: 0.8 });
   // brows: short coarse hairs, sparse (the skin shows between them), each its own way
   paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 6, tip: [0.0, 0.45], gather: 0.4, wave: [1.6, 60], width: [1.2, 1.7], flyaways: 8, rough: 0.55, spread: 0.3, rootBand: 0, rootShade: 0.75 });
   // wool at a sheepskin's cut edge: crimped locks with hooked tips
