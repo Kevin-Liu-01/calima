@@ -130,6 +130,9 @@ export function netMakerHands() {
         T.r *= 1 - 0.4 * k; T.g *= 1 - 0.52 * k; T.b *= 1 - 0.62 * k;
       }
     }
+    // (at 967e7f9e the hand still read yellow-olive beside his red-brown face: the source's hand is paler and greener) warm
+    // and deepen it toward his face's weathered brown, the backs (sun) more than the palms
+    { const k = hand * (0.6 + 0.4 * back); T.r *= 1 - 0.02 * k; T.g *= 1 - 0.1 * k; T.b *= 1 - 0.16 * k; }
     if (!H) return;
     const L = H[Math.sign(T.X)];
     if (!L) return;
@@ -299,7 +302,15 @@ export function oldFace() {
       { at: [L.cheekL[0], L.cheekL[1] + 0.006, L.cheekL[2]], s: [0.02, 0.016, 0.022], gain: [1.07, 0.95, 0.93] },
       { at: [L.cheekR[0], L.cheekR[1] + 0.006, L.cheekR[2]], s: [0.02, 0.016, 0.022], gain: [1.07, 0.95, 0.93] },
     ]);
-    return [weather, crepe, deep];
+    // (M4 w6) the short white hair under the wrap's hem, at the temples and the nape: at 967e7f9e it read in profile as a
+    // bright white band with a saw-tooth edge. Its brightest hair comes down to a soft grey-white, so its edge is quiet
+    const nape = (T) => {
+      if (T.Y < 1.6 || T.Y > 1.74 || Math.abs(T.X) > 0.1 || T.Z > ez - 0.025) return;
+      const lum = (T.r + T.g + T.b) / 3, k = smooth(140, 215, lum) * 0.45;
+      if (k <= 0) return;
+      T.r = mix(T.r, 172, k); T.g = mix(T.g, 166, k); T.b = mix(T.b, 158, k);
+    };
+    return [weather, crepe, deep, nape];
   };
 }
 
@@ -347,7 +358,7 @@ const joinG = (list) => {
  * read as the teeth of a comb). A sheet that lies on the jaw, the chin and the lower cheeks, thin at its top edge (where it
  * meets the painted beard on the skin) and thick at the chin (12 mm); below the jaw it hangs (longest at the chin, 3-4 cm)
  * and turns back under to the throat, so it has a body from the side. Its lower edge is ragged on a slow and a quick wave,
- * not cut in equal teeth. Fine wisps hang a little past it. The moustache is a mass of its own: two wings from under the
+ * not cut in equal teeth. The moustache is a mass of its own: two wings from under the
  * nose that droop over the corners of the mouth. Rigid on the head; the strands are in the paint (painter `beard`).
  */
 function beardMass(ctx) {
@@ -415,7 +426,7 @@ function beardMass(ctx) {
     }
     // the hang: longest at the chin; the lower edge on a slow wave and a quick one
     const ax = Math.abs(lastS.p[0]);
-    const rag = 0.78 + 0.32 * noise3(az * 2.6, 1.7, 0.3) + 0.3 * (noise3(az * 9.5, 4.2, 1.1) - 0.5);
+    const rag = 0.72 + 0.42 * noise3(az * 2.6, 1.7, 0.3) + 0.4 * (noise3(az * 9.5, 4.2, 1.1) - 0.5);
     const Lh = edge * (0.008 + 0.03 * (1 - smooth(0.0, 0.07, ax))) * rag;
     const fall = V.norm([lastS.d[0] * 0.12, -1, lastS.d[2] * 0.3]);
     const tipP = outside(V.add(V.add(last, V.mul(fall, Lh)), V.mul(lastN, -0.0015)), 0.0015);
@@ -431,20 +442,8 @@ function beardMass(ctx) {
     at: (u, v) => cols[Math.round(u * NC)].pts[Math.round(v * (NR - 1))],
     out: (p) => V.norm([p[0], 0, p[2] - cz]), uv: (u, v) => [u * 0.2, v * 0.09], skin: sk,
   });
-  // wisps: fine hairs that hang a little past the edge (they break its line)
-  const R = rand(4127);
+  // (no wisps: at 967e7f9e 26 fine locks hanging past the edge read as icicles in F77-face)
   const wisps = [];
-  for (let k = 0; k < 26; k++) {
-    const c = 2 + Math.floor(R() * (NC - 3)), col = cols[c];
-    const i = NF - 2 + Math.floor(R() * 2);
-    const root = V.add(col.pts[i], V.mul(col.n, -0.0015));
-    const len = V.sub(col.pts[NF + 1], col.pts[i]);
-    const Lw = Math.hypot(...len) * (1.05 + 0.35 * R()) + 0.004;
-    const dir = V.norm(V.add(len, [(R() - 0.5) * 0.008, 0, 0]));
-    const mid = outside(V.add(V.add(root, V.mul(dir, Lw * 0.5)), V.mul(col.n, 0.0018)), 0.002);
-    const end = outside(V.add(root, V.mul(dir, Lw)), 0.0015);
-    wisps.push(lockMesh([root, mid, end], { w0: 0.0024 + 0.001 * R(), t0: 0.001, side: [Math.cos(col.az), 0, -Math.sin(col.az)], skin: sk, taper: 0.92 }));
-  }
   // the moustache: two wings from under the nose, drooping over the mouth's corners, a parting in the middle
   const MC = 16, MR = 4, mcols = [];
   for (let c = 0; c <= MC; c++) {
@@ -520,30 +519,6 @@ function lumpy(g, { rows, seg, amp = 0.006, seed = 3 }) {
     for (let q = 0; q < 3; q++) g.pos[i * 3 + q] += g.nrm[i * 3 + q] * k;
   }
   return recomputeGeoNormals(g);
-}
-
-/**
- * The sheepskin's edge: one wide curled lock of wool per column of the hide along its cut edge, each lying down over the edge
- * and curling under it, overlapping its neighbours so the edge is one woolly roll, not a row of lumps. On the hide's weights.
- */
-function fleeceFringe(ctx, hide, { rows, seg, seed = 77 }) {
-  const R = rand(seed), cn = seg + 1;
-  const vAt = (r, s) => { const i = r * cn + s; return { p: [hide.pos[i * 3], hide.pos[i * 3 + 1], hide.pos[i * 3 + 2]], n: [hide.nrm[i * 3], hide.nrm[i * 3 + 1], hide.nrm[i * 3 + 2]] }; };
-  const lerp = (A, B, t) => V.add(A, V.mul(V.sub(B, A), t));
-  const locks = [];
-  for (let s = 0; s < seg; s++) {
-    const fs = R(), fr = 0.55 + 0.3 * R(), r = rows - 1;
-    const a = vAt(r, s), b = vAt(r, s + 1), c = vAt(r + 1, s), d = vAt(r + 1, s + 1);
-    const p = lerp(lerp(a.p, b.p, fs), lerp(c.p, d.p, fs), fr);
-    const n = V.norm(lerp(lerp(a.n, b.n, fs), lerp(c.n, d.n, fs), fr));
-    const down = V.norm(V.sub(lerp(c.p, d.p, fs), lerp(a.p, b.p, fs)));
-    const side = V.norm(V.cross(n, down));
-    const len = 0.02 * (0.8 + 0.45 * R()), curl = (R() < 0.5 ? 1 : -1) * (0.002 + 0.003 * R());
-    const pts = [V.add(p, V.mul(n, -0.003)), V.add(p, V.add(V.mul(n, 0.004), V.mul(down, len * 0.4))), V.add(p, V.add(V.add(V.mul(n, 0.003), V.mul(down, len * 0.8)), V.mul(side, curl))), V.add(p, V.add(V.add(V.mul(n, -0.002), V.mul(down, len)), V.mul(side, curl * 1.5)))];
-    const skn = ctx.skinNear(p);
-    locks.push(lockMesh(pts, { w0: 0.012 + 0.003 * R(), t0: 0.005, side, skin: () => skn, taper: 0.5 }));
-  }
-  return joinG(locks);
 }
 
 /**
@@ -690,13 +665,25 @@ export const TAVO = {
 
 /* ================================================================== the outfit */
 
-/** A skirt with its front cut away: every triangle whose middle is in front (z > 0) within `half` m of the middle line goes. */
-function openFront(g, half) {
-  const idx = [], p = g.pos;
+/**
+ * A skirt with its front cut away, a whole column of the skirt's grid at a time: a column goes when its middle, averaged down
+ * the skirt, is in front (z > 0) within `half` m of the middle line. (M4 w6: at e1699a59 the cut went triangle by triangle on
+ * each triangle's own middle, so the folds made a stepped edge and one half-quad hung in the opening, a dark notch at the knee
+ * in F77-quarter.) P.skirt's layout: its front face's grid, its back face's grid (the same order), then the hem roll, 5
+ * vertices per bottom-row vertex.
+ */
+function openFront(g, half, { rows, seg }) {
+  const cn = seg + 1, nF = (rows + 1) * cn, p = g.pos;
+  const colX = [], colZ = [];
+  for (let c = 0; c < cn; c++) { let x = 0, z = 0; for (let r = 0; r <= rows; r++) { const i = r * cn + c; x += p[i * 3]; z += p[i * 3 + 2]; } colX.push(x / (rows + 1)); colZ.push(z / (rows + 1)); }
+  const colOf = (i) => (i < 2 * nF ? (i % nF) % cn : Math.floor((i - 2 * nF) / 5));
+  const gone = (c) => { const x = (colX[c] + colX[c + 1]) / 2, z = (colZ[c] + colZ[c + 1]) / 2; return z > 0 && Math.abs(x) < half; };
+  const idx = [];
   for (let t = 0; t < g.idx.length; t += 3) {
-    const a = g.idx[t] * 3, b = g.idx[t + 1] * 3, c = g.idx[t + 2] * 3;
-    const x = (p[a] + p[b] + p[c]) / 3, z = (p[a + 2] + p[b + 2] + p[c + 2]) / 3;
-    if (z > 0 && Math.abs(x) < half) continue;
+    const cs = [colOf(g.idx[t]), colOf(g.idx[t + 1]), colOf(g.idx[t + 2])];
+    let c = Math.min(...cs);
+    if (Math.max(...cs) - c > 1) c = Math.max(...cs);
+    if (c < seg && gone(c)) continue;
     idx.push(g.idx[t], g.idx[t + 1], g.idx[t + 2]);
   }
   return { ...g, idx };
@@ -747,7 +734,7 @@ export const TAVO_OUTFIT = {
     ctx.add(outsideOnly(wornHem(P.skirt({ grid: ctx.grid(), J, y0: 0.98, y1: 0.29, rHem: 0.235, rFloor: 0.16, uv: ctx.rectUV('wool'), rows: 6, seg: 28, amp: 0.008, pleats: 9, depth: 0.012, lift: 0.008, hem: 0.0042 }), { yHem: 0.29, amp: 0.012, seed: 11 }), { rows: 6, seg: 28 }), { dye: FOG.under, hide: true, slot: 'underRobe' });
     // (M4 w5 look: at 4a24acd0 the felt read as one flat sheet.) Heavy felt hangs in few, deep folds (7, their depth 4.2 cm
     // at the hem), it is thick at its edge (a 6.5 mm roll), and its hem is worn back unevenly, up to 2.8 cm
-    ctx.add(openFront(wornHem(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.31, uv: ctx.rectUV('wool'), rows: 13, seg: 48, rFloor: 0.18, amp: 0.016, pleats: 7, depth: 0.042, hem: 0.0065 }), { yHem: 0.42, amp: 0.028, seed: 5 }), 0.11), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
+    ctx.add(openFront(wornHem(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.31, uv: ctx.rectUV('wool'), rows: 13, seg: 48, rFloor: 0.18, amp: 0.016, pleats: 7, depth: 0.042, hem: 0.0065 }), { yHem: 0.42, amp: 0.028, seed: 5 }), 0.11, { rows: 13, seg: 48 }), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
     // 3. the embroidered front panel, from the chest to the shin, on two chains below the waist. Keyed 'apron' so the cloth
     //    solver hangs it as one leather-weight sheet round his legs (cloth/strands.js); keyed 'panel' it fell to the light
     //    spring chain, whose air term held it out 0.18 m in the trade wind (F77-front at 91b4bf2e: a flap standing off his hip)
@@ -755,12 +742,11 @@ export const TAVO_OUTFIT = {
     // 4. the sheepskin over the shoulders, fleece out
     //    (M4 w5 look: at 4a24acd0 it read as grey gravel.) The hide under, its cut edge rolled thick in suede, and curled locks
     //    of wool standing out of it, thickest along the edge, where they hang over it
-    //    (M4 w6: at e1699a59 its round locks read as popcorn.) A finer hide moved out in lumps of wool, and one woolly roll of
-    //    wide locks along the cut edge
+    //    (M4 w6: at e1699a59 its round locks read as popcorn.) A finer hide moved out in lumps of wool; its suede cut edge rolled
     const hideG = lumpy(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 12, seg: 48, phi0: 56, phiFB: -14, phiSide: 22, lift: 0.016, amp: 0.006, seed: 9 }), { rows: 12, seg: 48, amp: 0.006 });
     ctx.add(hideG, { dye: FOG.fleece, hide: true, slot: 'fleece' });
     ctx.add(P.hemRoll(hideG, { rowOf: P.bottomRow(12, 48, true), r: 0.0048, uv: (a, b) => [a, b] }), { dye: FOG.hide, noHide: true, slot: 'hideEdge' });
-    ctx.add(fleeceFringe(ctx, hideG, { rows: 12, seg: 48 }), { dye: FOG.fleece, noHide: true, slot: 'locks' });
+    // (no fringe of locks along the edge: at 967e7f9e its 48 locks read as a row of white beads in F77-front)
     // 5. the sash at the waist (over the panel: it holds it), its knot and end his one violet
     waistTie(as('sash'), { y: 1.035, dye: FOG.laurel, h: 0.058 });
     // (M4 w5 look) a twisted cord wound twice over the sash and knotted at his right front, its two ends hanging knotted
@@ -1058,15 +1044,16 @@ function beard(t, o) {
   const strand = noise3(s * 1500, t.Y * 70, 1.3), s2 = noise3(s * 420, t.Y * 26, 4.1);
   const cl = s / 0.007 + 0.7 * noise3(s * 60, t.Y * 35, 2.2);
   const fr = cl - Math.floor(cl), part = 1 - smooth(0.0, 0.16, Math.min(fr, 1 - fr));
-  const v = 0.8 + 0.18 * smooth(0.3, 0.8, strand) + 0.07 * (s2 - 0.5) - 0.24 * part;
+  // (at 967e7f9e the beard read grey, dark in profile: brighter, the partings and the shade lighter)
+  const v = 0.9 + 0.14 * smooth(0.3, 0.8, strand) + 0.06 * (s2 - 0.5) - 0.14 * part;
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   // ivory round the mouth (pipe and broth), greyer up at the roots by the skin
   const dm = Math.hypot(t.X, (t.Y - 1.575) * 1.4, Math.max(0, 0.1 - t.Z));
   over(o, [190, 170, 122], 0.28 * (1 - smooth(0.012, 0.034, dm)));
-  over(o, [150, 144, 134], 0.22 * smooth(1.578, 1.6, t.Y));
+  over(o, [168, 162, 152], 0.15 * smooth(1.578, 1.6, t.Y));
   // a lock's underside and the hair that turns back under the jaw are in shade
-  scale(o, 0.68 + 0.32 * smooth(-0.6, 0.5, t.ny + 0.35 * t.nz));
-  o.h += 0.0004 * strand - 0.0009 * part; o.ao *= 1 - 0.35 * part; o.rough = 0.8; o.metal = 0; o.det = 0;
+  scale(o, 0.82 + 0.18 * smooth(-0.6, 0.4, t.ny + 0.35 * t.nz));
+  o.h += 0.0004 * strand - 0.0006 * part; o.ao *= 1 - 0.2 * part; o.rough = 0.8; o.metal = 0; o.det = 0;
 }
 function cordP(t, o) { twine(t, o); scale(o, 0.9); }
 
