@@ -227,10 +227,10 @@ export const BARREL_DEPTH = 0.85;
  * quad in the same draw, added onto whatever is behind it (premultiplied blending: the lamp's solid parts write alpha 1
  * and replace, the halo writes alpha 0 and adds). Where the glow is under 1/1024 the halo is not drawn at all, so in
  * clear air it is never there.
- * THE DRUM'S FACE IN FOG. A lit lamp's own glow hides its dark face: the face fades to the fog's own colour as the haze
- * rises, all the way at haze `faceVeil` (a dark lamp keeps its face, fogged like any surface).
+ * THE DRUM IN FOG. A lit lamp's own glow hides its dark drum (face and barrel): it fades to the fog's own colour as the
+ * haze rises, all the way at haze `faceVeil` (a dark lamp keeps its drum, fogged like any surface).
  */
-export const FOG_GLOW = Object.freeze({ glass: 0.6, halo: 2.4, haloR: 2.0, maxBoost: 3, faceVeil: 0.5 });
+export const FOG_GLOW = Object.freeze({ glass: 0.6, halo: 2.4, haloR: 1.6, maxBoost: 3, faceVeil: 0.5 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
@@ -524,13 +524,17 @@ const IRIS_FRAG = /* glsl */`
       gl_FragColor = vec4(halo, 0.0);
       return;
     }
+    // a lit lamp's glow hides its drum in fog (FOG_GLOW.faceVeil): how much, and the fog's own colour
+    float veil = smoothstep(0.0, ${FOG_GLOW.faceVeil.toFixed(2)}, haze) * step(0.001, boost);
+    vec3 fogC = fogIn / max(haze, 1e-3);
     if (vWall > 0.5) {
       // the barrel: graphite lit by sun + sky, a faint grazing sheen so it reads as metal
       vec3 n = normalize(vN);
       float nl = max(dot(n, uSunDir), 0.0);
       float sky = 0.5 + 0.5 * n.y;
       float fr = pow(1.0 - abs(dot(n, normalize(vV))), 4.0);
-      gl_FragColor = vec4((uGraphite * (uSunRad * nl + uSkyRad * sky) + uSkyRad * 0.12 * fr) * fogT + fogIn, 1.0);
+      vec3 wall = (uGraphite * (uSunRad * nl + uSkyRad * sky) + uSkyRad * 0.12 * fr) * fogT + fogIn;
+      gl_FragColor = vec4(mix(wall, fogC, veil) + halo, 1.0);
       return;
     }
     float r = length(vP);
@@ -568,9 +572,7 @@ const IRIS_FRAG = /* glsl */`
     }
     // the housing takes the fog; a lit lamp's glow hides it as the haze rises (FOG_GLOW.faceVeil), and the halo lies
     // over it (the same glow the quad carries past the drum's edge)
-    vec3 face = c * fogT + fogIn;
-    face = mix(face, fogIn / max(haze, 1e-3), smoothstep(0.0, ${FOG_GLOW.faceVeil.toFixed(2)}, haze) * step(0.001, boost));
-    gl_FragColor = vec4(face + halo, 1.0);
+    gl_FragColor = vec4(mix(c * fogT + fogIn, fogC, veil) + halo, 1.0);
   }
 `;
 
