@@ -163,15 +163,15 @@ function sodAt(t, a, V, lumps = true) {
   if (lumps) {
     const ca = Math.cos(a), sa = Math.sin(a), o = V.o;
     // big lumps (five to seven round the roof, so the outline against the sky is lumpy), smaller ones on those
-    lump = 0.38 * (fbm3(sa * 1.7 + 3.1 + o, t * 2.2, ca * 1.7 - 1.3, 3) - 0.5) + 0.11 * (fbm3(sa * 5.3 + o, t * 7.1 + 2, ca * 5.3, 2) - 0.5);
-    // the cut turves: about 1 m across, each a little pillowed, with a soft crease where two meet (round 4's 0.7 m
-    // turves with 5 cm pillows read as a cauliflower: Dec 6 film)
-    const c = cells((sa * r) / 1.0 + o, y / 1.0, (ca * r) / 1.0);
+    lump = 0.44 * (fbm3(sa * 1.7 + 3.1 + o, t * 2.2, ca * 1.7 - 1.3, 3) - 0.5) + 0.11 * (fbm3(sa * 5.3 + o, t * 7.1 + 2, ca * 5.3, 2) - 0.5);
+    // the cut turves: about 0.85 m across, each a little pillowed, with a soft crease where two meet (0.7 m turves
+    // with 5 cm pillows read as a cauliflower, 1 m with 2 cm as a smooth cap: Dec 6 films)
+    const c = cells((sa * r) / 0.85 + o, y / 0.85, (ca * r) / 0.85);
     const e = c.d2 - c.d1;
     crease = 1 - smoothstep(0, 0.3, e);
-    lump += 0.02 * smoothstep(0.1, 0.7, e) - 0.045 * crease;
+    lump += 0.032 * smoothstep(0.1, 0.7, e) - 0.06 * crease;
     // grass tussocks, small and many
-    lump += 0.03 * (vnoise3(sa * 19 + o, t * 25, ca * 19) - 0.5);
+    lump += 0.04 * (vnoise3(sa * 19 + o, t * 25, ca * 19) - 0.5);
     lump *= 1 - Math.pow(t, 5);                 // the collar sits on a flat ring
     crease *= 1 - Math.pow(t, 5);
     pad = c.id;
@@ -191,9 +191,9 @@ function sodAt(t, a, V, lumps = true) {
 function lipAt(a, V) {
   const E = sodAt(0, a, V);
   const ca = Math.cos(a), sa = Math.sin(a), o = V.o;
-  const slump = Math.max(0, fbm3(sa * 3.1 + o, 7.3, ca * 3.1 - o, 2) - 0.56) * 1.6;
+  const slump = Math.max(0, fbm3(sa * 3.1 + o, 7.3, ca * 3.1 - o, 2) - 0.5) * 2.0;
   const d = 0.3 + 0.22 * fbm3(sa * 2.4 + 9 + o, 0.5, ca * 2.4, 3) + 0.08 * (vnoise3(sa * 11 + o, 3, ca * 11) - 0.5) + slump * 0.5;
-  const out = 0.24 * (fbm3(sa * 6.5 + o, 1.1, ca * 6.5, 2) - 0.5) + 0.1 * (vnoise3(sa * 23 + o, 5, ca * 23) - 0.5);
+  const out = 0.34 * (fbm3(sa * 6.5 + o, 1.1, ca * 6.5, 2) - 0.5) + 0.12 * (vnoise3(sa * 23 + o, 5, ca * 23) - 0.5);
   const b = Math.max(0.02, 0.08 + 0.08 * fbm3(sa * 3.3 + o, 1.7, ca * 3.3 + 4, 2) + out + slump * 0.12);
   // its torn foot: uneven, but smooth from one vertex to the next (a random step per vertex drew a row of teeth)
   const rag = 0.09 * (vnoise3(sa * 17 + o, 9.1, ca * 17) - 0.5) + 0.04 * (vnoise3(sa * 41 + o, 2.3, ca * 41) - 0.5);
