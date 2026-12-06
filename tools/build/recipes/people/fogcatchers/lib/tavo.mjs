@@ -591,14 +591,16 @@ function beardCards(ctx) {
   // hairs on the brow cells (few strands, the skin between them), so the beard thins out up the cheek
   layer({ step: 0.9, i0: [-1.4, -0.4], len: 2.6, lift: [0.0004, 0.0009], past: 0, width: [0.007, 0.01], shade: 0.86, cells: 'brow', tipShade: 1 });
   // the middle layer: from mid-jaw to just past the mass's edge (M4 w8: 6 mm past it, was 12)
-  layer({ step: 0.75, i0: [1.8, 3.4], len: 9, lift: [0.0014, 0.0026], past: 0.006, width: [0.01, 0.013], shade: 0.95 });
+  layer({ step: 0.75, i0: [1.8, 3.4], len: 9, lift: [0.0014, 0.0026], past: 0.006, width: [0.01, 0.013], shade: 0.95, tipShade: 0.72 });
   // the outer layer, at the chin and the jaw's front: the longest, its tips the beard's ragged lower edge, their lengths uneven
   // (at 47a50e51 its long tips hung below the beard as thin white icicles: they reach 1.5 cm past the mass, not 2.2;
   //  at be6c5f8a still apart, one point each with the dark shirt between: wider cards, closer, overlapping, their tips
   //  turned back in toward the neck)
   // (M4 w8: at 990ef5e7 the tips still read as a row of glassy icicles: 8 mm past the mass, was 15, wider cards that overlap,
   //  each a broad lock with a brush of single hairs at its end, see atlas.mjs)
-  layer({ step: 0.6, i0: [3.4, 5.2], len: 9, lift: [0.0026, 0.0008], past: 0.008, width: [0.016, 0.022], shade: 1.0, mid: 0.36 });
+  // (at 33926c31 the lower edge still read as a row of bright white bristles: the underside of a beard is in its own shade, so
+  //  the outer tips go down to 0.62 of the root's value and the edge fades into the shirt instead of ending in white points)
+  layer({ step: 0.6, i0: [3.4, 5.2], len: 9, lift: [0.0026, 0.0008], past: 0.008, width: [0.016, 0.022], shade: 1.0, mid: 0.36, tipShade: 0.62 });
   // the moustache: from under the nose, down and out over the mouth's corners, in two layers
   {
     const MC = mcols.length - 1;
@@ -1168,7 +1170,7 @@ export const TAVO_OUTFIT = {
     //    solver hangs it as one leather-weight sheet round his legs (cloth/strands.js); keyed 'panel' it fell to the light
     //    spring chain, whose air term held it out 0.18 m in the trade wind (F77-front at 91b4bf2e: a flap standing off his hip)
     const panelG = apron(as('panel', 'panelHem'), { y0: 1.36, y1: 0.47, wTop: 0.125, wBot: 0.17, dye: FOG.feltDeep, swatch: 'wool', lift: 0.012, chainKey: 'apron', foldAmp: 0.004, foldN: 2.0, hemWave: 0.003, rows: 14, cols: 9, hem: 0.004 });
-    // (M4 w8) the felt passes 12 mm behind the panel wherever the panel covers it (and 1.5 cm past its sides), so the two never
+    // (M4 w8) the felt passes 20 mm behind the panel wherever the panel covers it (and 2.5 cm past its sides), so the two never
     // meet at one depth: every felt front-face vertex in front of that line moves back to it, its back face with it
     {
       const pn = panelG.pos.length / 3, nF = 15 * 55;
@@ -1178,8 +1180,9 @@ export const TAVO_OUTFIT = {
         if (z <= 0 || y > 1.36 || y < 0.47) continue;
         let best = -1, bd = 0.04, bx = 0;
         for (let j = 0; j < pn; j++) { const d = Math.hypot(x - panelG.pos[j * 3], y - panelG.pos[j * 3 + 1]); if (d < bd) { bd = d; best = j; bx = Math.abs(panelG.pos[j * 3]); } }
-        if (best < 0 || Math.abs(x) > bx + 0.015) continue;
-        const zMax = panelG.pos[best * 3 + 2] - 0.012;
+        if (best < 0 || Math.abs(x) > bx + 0.025) continue;
+        // (at 33926c31, 12 mm behind and 1.5 cm past its sides, small light slivers of felt still showed at the panel's edges)
+        const zMax = panelG.pos[best * 3 + 2] - 0.02;
         if (z <= zMax) continue;
         const dz = zMax - z;
         feltG.pos[i * 3 + 2] += dz; feltG.pos[(i + nF) * 3 + 2] += dz;
@@ -1551,7 +1554,8 @@ function beard(t, o) {
   const cl = s / 0.007 + 0.7 * noise3(s * 60, t.Y * 35, 2.2);
   const fr = cl - Math.floor(cl), part = 1 - smooth(0.0, 0.16, Math.min(fr, 1 - fr));
   // (at 967e7f9e the beard read grey, dark in profile: brighter, the partings and the shade lighter)
-  const v = 0.9 + 0.14 * smooth(0.3, 0.8, strand) + 0.06 * (s2 - 0.5) - 0.14 * part;
+  // (M4 w8: at 33926c31 the cards over it read as vertical stripes: its partings shallower, its value nearer theirs)
+  const v = 0.95 + 0.1 * smooth(0.3, 0.8, strand) + 0.05 * (s2 - 0.5) - 0.07 * part;
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   // ivory round the mouth (pipe and broth), greyer up at the roots by the skin
   const dm = Math.hypot(t.X, (t.Y - 1.575) * 1.4, Math.max(0, 0.1 - t.Z));
