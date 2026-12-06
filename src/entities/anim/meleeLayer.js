@@ -5234,18 +5234,33 @@ export class MeleeLayer {
     /* (M4 w0d, A104@pan-4: on rung 4 the left forearm still read 0.099-0.100 m in light-2 on 1 of 5 fresh pages (bar 0.10).
      *  The clear now aims at 0.125 m (was 0.115) with up to 0.045 m of push (was 0.03), and runs once more after the left
      *  hand's last passes (`late`), which can move the forearm back in) */
-    let left = late ? 0.02 : 0.045;
+    /* (M4 w0e, A104@pan-4 on the page, R-M4-6 asks for 0.12 m: the probe found the push itself bringing the forearm IN
+     *  (0.115 -> 0.100 m, then 0.100 -> 0.098 m late in light-2's windup), because "straight forward" is not away from her
+     *  spine once her chest has turned: the camera faces her, so the guard and the swing are turned. Now the fists go
+     *  out along the line from her spine to the forearm's nearest point, level, and a pass that leaves the gap smaller is
+     *  taken back: both arms' bones as they were before it) */
+    let left = late ? 0.03 : 0.05;
+    const b = an.b, arms = this._bcArms || (this._bcArms = [b.upArmR, b.loArmR, b.handR, b.upArmL, b.loArmL, b.handL].filter(Boolean));
+    const keep = this._bcKeep || (this._bcKeep = arms.map(() => new THREE.Quaternion()));
     for (let i = 0; i < 3 && left > 1e-3; i++) {
       const f = this._leftForeGap();
       if (f >= SWING_BELLY_CLEAR) break;
+      _ucV.set(_ss.x - _segNear.x, 0, _ss.z - _segNear.z);
+      if (_ucV.lengthSq() < 1e-8) _ucV.set(0, 0, 1); else _ucV.normalize();
       const m = Math.min(left, SWING_BELLY_CLEAR - f + 0.005); left -= m;
+      for (let k = 0; k < arms.length; k++) keep[k].copy(arms[k].bone.quaternion);
       an._liveW(an.b.handR.bone, _ucQ);
-      an._charOf(an.b.handR.bone, _ahG); _ahG.z += m;
+      an._charOf(an.b.handR.bone, _ahG); _ahG.addScaledVector(_ucV, m);
       const up = Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
       _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
       an._ikArm('r', _ahG, _ucP, 1, null);
       an.space.setCharQ(an.b.handR, _ucQ);          // (the haft keeps its direction)
       this._seatLeft(this._lhOnW, this._lhArmW, this._lhOnWant, D.lhSlide || 0);
+      if (this._leftForeGap() < f - 1e-4) {
+        for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
+        D.swingBellyBack = (D.swingBellyBack || 0) + 1;
+        break;
+      }
       D.swingBellyClear = i + 1;
     }
   }
