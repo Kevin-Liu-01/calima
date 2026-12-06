@@ -111,7 +111,7 @@ export const FRAMES = Object.freeze([
     camera: { mode: 'orbit', yawRel: 180, dist: 8.5, height: 2.6, target: { fwd: 0, side: 0, up: 1.9 }, fov: 52 }, state: { pose: 'idle', hud: false, hideKit: true },
     look: look({ harp: false, hideHer: true }),
     subjects: [{ name: 'hut 3', kind: 'object', object: 'mistfold-hut-hut-3', minPx: 250, inLens: 0.5, visible: 0.4 }],
-    ref: { written: 'a round drystone hut on the cliff edge, sitting down in the slope: its stone footing on the sea side shorter than before (1 m lowered), a retaining wall round its cut' },
+    ref: { written: 'a round drystone hut on the cliff edge, sitting down in the slope: lowered 1 m into a cut with a retaining wall, and on the sea side standing on two ledges of turf held by low stone walls (1.25 m each), the cliff\'s own rock under them; never one tall stone drum' },
     note: 'M4 wave 2 look, finish round (area B)',
   },
   {
@@ -138,6 +138,14 @@ const staging = {
     let B;
     try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
     api.undo(() => B.dispose());
+    // the grey stand-in trees (the forest not yet built) are drawn dark grey-green in the look frames: white, they were
+    // the brightest thing in F72-look, F72-hutcut and F72-laurel (Dec 6 check w5) and pulled the eye off the finished
+    // work. They stay plain stand-ins (no leaves, no bark); only their shade changes, and only in these frames.
+    for (const m of B.forest ? [B.forest.solid.material, B.forest.band.material, B.forest.impostors.material] : []) {
+      const c = m.color.clone();
+      m.color.setRGB(0.16, 0.2, 0.15);
+      api.undo(() => m.color.copy(c));
+    }
     try {
       const M = await import('/src/world/settlements/mistfold-look.js');
       const L = await M.buildMistfoldLook(C, { huts: want.huts ?? (want.hut ? [want.hut] : []), town: want.town !== false, harp: want.harp });

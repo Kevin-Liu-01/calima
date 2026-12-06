@@ -51,7 +51,8 @@ export const HUT = Object.freeze({
 export const HUT_BUDGET = Object.freeze({ triangles: 28000, drawsPerHut: 2, meshes: 4, shippedBytes: 1400000 });
 export const ROOFS = Object.freeze(['a', 'b', 'c']);
 /** Each roof's seed and noise offset. */
-const ROOF_VARIANTS = Object.freeze({ a: { seed: 4127, o: 0, courses: 4, stones: 3 }, b: { seed: 9151, o: 17.3, courses: 5, stones: 4 }, c: { seed: 2203, o: 41.9, courses: 4, stones: 4 } });
+// (p: each roof's own profile, 1 a straight cone, 2 a round dome: a little steeper or fuller, so no two read alike)
+const ROOF_VARIANTS = Object.freeze({ a: { seed: 4127, o: 0, courses: 4, stones: 3, p: 1.2 }, b: { seed: 9151, o: 17.3, courses: 5, stones: 4, p: 1.3 }, c: { seed: 2203, o: 41.9, courses: 4, stones: 4, p: 1.12 } });
 
 export const rWall = (y) => HUT.r - (HUT.r - HUT.rTop) * Math.min(1, Math.max(0, y / HUT.wall));
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -149,16 +150,20 @@ const underY = (r) => ROOF.y0 + (HUT.eaveR - r) * (ROOF.topY - ROOF.y0) / (HUT.e
  * meets one beside or above it, a shallow seam. Over that only a gentle swell, so the outline stays a dome.
  */
 const SOD_GAP = 0.62;
+/** The roof's profile: 1 a straight cone, 2 a round dome. */
+const DOME_P = 1.2;
 
 /** The dome's mean profile at t (eave 0 to collar 1): radius, height and its outward normal (nr, ny). */
-function domeAt(t) {
+function domeAt(t, P = DOME_P) {
   const r = HUT.eaveR + (ROOF.collarR - HUT.eaveR) * t;
-  const y = ROOF.y0 + ROOF.sod + (ROOF.topY - ROOF.y0) * (1 - Math.pow(1 - t, 1.45));
-  const dy = (ROOF.topY - ROOF.y0) * 1.45 * Math.pow(Math.max(1e-3, 1 - t), 0.45), dr = HUT.eaveR - ROOF.collarR;
+  // (Dec 6 check w5: "the roofs read as even fuzzy green domes, like broccoli": the profile is nearer a straight cone,
+  // power 1.2, not the 1.45 dome)
+  const y = ROOF.y0 + ROOF.sod + (ROOF.topY - ROOF.y0) * (1 - Math.pow(1 - t, P));
+  const dy = (ROOF.topY - ROOF.y0) * P * Math.pow(Math.max(1e-3, 1 - t), P - 1), dr = HUT.eaveR - ROOF.collarR;
   const nl = Math.hypot(dy, dr);
   return { r, y, nr: dy / nl, ny: dr / nl };
 }
-const domePoint = (t, a) => { const D = domeAt(t); return [Math.sin(a) * D.r, D.y, Math.cos(a) * D.r]; };
+const domePoint = (t, a, P) => { const D = domeAt(t, P); return [Math.sin(a) * D.r, D.y, Math.cos(a) * D.r]; };
 
 /** Each roof's sods: seed points on the dome, scattered evenly by area, none closer than SOD_GAP (a dart throw). */
 const SODS = new Map();
@@ -169,11 +174,12 @@ function sods(V) {
   const r0 = domeAt(0).r;
   for (let tries = 0; tries < 9000 && out.length < 120; tries++) {
     const t = R() * 0.97, a = R() * Math.PI * 2;
-    if (R() > domeAt(t).r / r0) continue;           // even by area: fewer seeds where the ring is short
-    const p = domePoint(t, a);
+    if (R() > domeAt(t, V.p).r / r0) continue;           // even by area: fewer seeds where the ring is short
+    const p = domePoint(t, a, V.p);
     const gap = SOD_GAP * (0.9 + 0.25 * R());
     if (out.some((s) => (s.p[0] - p[0]) ** 2 + (s.p[1] - p[1]) ** 2 + (s.p[2] - p[2]) ** 2 < gap * gap)) continue;
-    out.push({ p, t, id: R(), A: 0.028 + 0.02 * R(), tx: (R() - 0.5) * 0.05, ty: (R() - 0.5) * 0.05 });
+    // (each sod 2-3.4 cm proud: at 4.8 cm the sods' bumps read from 100 m as broccoli florets, Dec 6 check w5)
+    out.push({ p, t, id: R(), A: 0.02 + 0.014 * R(), tx: (R() - 0.5) * 0.05, ty: (R() - 0.5) * 0.05 });
   }
   SODS.set(V, out);
   return out;
@@ -185,7 +191,7 @@ function sods(V) {
  */
 function sodAt(t, a, V) {
   const S = sods(V);
-  const D = domeAt(t);
+  const D = domeAt(t, V.p);
   const ca = Math.cos(a), sa = Math.sin(a), o = V.o;
   const p = [sa * D.r, D.y, ca * D.r];
   // the nearest seed and the distance to the nearest seam (the bisector with each of the few next-nearest seeds)
@@ -212,7 +218,7 @@ function sodAt(t, a, V) {
   const edge = A * (0.5 + 0.5 * w) * below + (A * w * w - 0.01 * (1 - w)) * (1 - below);
   let off = e > 0.3 ? inner : edge + (inner - A) * w;
   // a gentle swell over the whole roof (not lumps), and the grass's own small roughness
-  off += 0.1 * (fbm3(sa * 1.4 + 3.1 + o, t * 1.6, ca * 1.4 - 1.3, 2) - 0.5) + 0.016 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
+  off += 0.06 * (fbm3(sa * 1.4 + 3.1 + o, t * 1.6, ca * 1.4 - 1.3, 2) - 0.5) + 0.016 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
   const top = t > 0.9 ? 1 - smoothstep(0.9, 1, t) : 1;   // flat under the collar
   off *= top;
   return { r: D.r + off * D.nr, y: D.y + off * D.ny, nr: D.nr, ny: D.ny, t, id: s1.id, seam: 1 - w, nose: (1 - w) * below, off };
@@ -252,6 +258,7 @@ function sodRoof(B, R, V) {
   const C = (h) => new THREE.Color(h);
   const lush = C(PAL.sod[0]), mid = C(PAL.sod[2]), wet = C(PAL.sod[1]), dry = C(PAL.sod[4]), moss = C(PAL.sod[3]);
   const earth = C(PAL.earth), earthDk = C(PAL.earthDk), shade = C(0x3a4527);
+  const straw = C(0x8d7f4d), strawPale = C(0x9e9061);
   const o = V.o;
   /**
    * Turf colour: grass first, sods second. Broad patches of greener and drier grass run across the sods (the grass
@@ -266,6 +273,11 @@ function sodRoof(B, R, V) {
     const c = base.lerp(dry, Math.min(1, Math.max(0, (n1 - 0.55) * 0.9 + 0.25 * s.nose)) * 0.45);
     c.lerp(moss, s.seam * (1 - s.nose) * 0.12);  // the seams hold the wet and the moss
     c.lerp(shade, s.seam * (1 - s.nose) * 0.03);
+    // broad patches of dead, straw-brown grass, more of them toward the top (it dries first there): a turf roof is
+    // never one green, and an even green dome read as broccoli from 100 m (Dec 6 check w5)
+    const n4 = fbm3(sa * 1.7 - 7 + o, s.t * 2.4 + 5, ca * 1.7 + 2, 3);
+    const dead = smoothstep(0.4, 0.62, n4 + 0.18 * s.t) * (0.55 + 0.4 * s.t);
+    c.lerp(straw, dead * 0.8).lerp(strawPale, dead * Math.max(0, n2 - 0.55) * 0.9);
     if (s.id > 0.985) c.lerp(earth, 0.25);   // a worn sod
     let k = 0.9 + 0.14 * n2;
     if (s.t > 0.9) k *= 0.85;                // smoke-darkened at the collar

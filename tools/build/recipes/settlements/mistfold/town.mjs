@@ -9,7 +9,10 @@
  * Everything here is built on the real ground at its place (the island recipe's heightAt, which the drawn ground follows
  * to within 5 cm), so nothing floats and nothing stands on a plinth:
  *   - each hut's wall goes on down into the slope: on its low side the same drystone, course by course, until every
- *     stone is in the ground (only stones that stand out of the ground are laid);
+ *     stone is in the ground or on its terrace (only stones that stand out of the ground are laid);
+ *   - where the ground falls away under a hut, a terrace (src/world/settlements/mistfold-huts.js TERRACE, built by
+ *     ./works.mjs terrace): turf ledges stepping down the slope, each held by a drystone wall at most 1.25 m tall, so no
+ *     hut stands on a tall stone drum (Dec 6 check w5);
  *   - at each door: stone steps up from the ground to the threshold where the floor is higher than the ground, or two
  *     flagstones where it is not;
  *   - by the door, at some huts: a stone bench, a water jar, a stack of laurel billets (src/world/settlements/mistfold-huts.js);
@@ -24,14 +27,16 @@ import { writeGLB } from '../../../lib/glb.mjs';
 import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rng, rod } from './kit.mjs';
 import { HUT, drystoneRing, band, netFrame, jar, bench, billets } from './hut.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
-import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN } from '../../../../../src/world/settlements/mistfold-huts.js';
-import { cutWall, cutSteps, paths, baskets } from './works.mjs';
+import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
+import { cutWall, cutSteps, paths, baskets, terrace } from './works.mjs';
 import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 export const RECIPE = 'tools/build/recipes/settlements/mistfold/town.mjs';
 export const OUTPUTS = ['public/models/settlements/mistfold/town.glb'];
-export const TOWN_BUDGET = Object.freeze({ triangles: 60000, draws: 1, shippedBytes: 1500000 });
+// (64k, was 60k: the terraces under eleven huts add about 9k triangles, Dec 6 fix round; the frame's own budget is
+// the brief's 6.5 M triangles, and the file stays under its 1.5 MB)
+export const TOWN_BUDGET = Object.freeze({ triangles: 64000, draws: 1, shippedBytes: 1500000 });
 export { TOWN_ORIGIN };
 
 /**
@@ -63,7 +68,8 @@ function hutGround(T, h, idx) {
   const s = h.s, cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
   // hut-local (x, z) at size 1 -> world (x, z)
   const world = (lx, lz) => [h.x + (lx * cy + lz * sy) * s, h.z + (-lx * sy + lz * cy) * s];
-  const gLocal = (lx, lz) => { const [wx, wz] = world(lx, lz); return (heightAt(wx, wz) - h.floor) / s; };
+  // the ground the hut stands on: the hill, or its terrace's ledge where one is built (mistfold-huts.js builtGround)
+  const gLocal = (lx, lz) => { const [wx, wz] = world(lx, lz); return (builtGround(h, wx, wz) - h.floor) / s; };
   // the wall's foundation: the same coursed drystone below the floor, the face leaning out 6 % as it goes down,
   // laid only where a stone stands out of the ground (its top over the lowest ground along its face, less 0.12 m)
   const rAt = (y) => HUT.r + 0.06 * Math.max(0, -y);
@@ -90,11 +96,18 @@ function hutGround(T, h, idx) {
   if (F.pos.length) mergeInto(T, F, place(h.x, h.floor, h.z, h.yaw, s));
   T.foundations = T.foundations || {};
   T.foundations[h.id] = [v0, T.pos.length / 3];
+  // the terraces under its low side (./works.mjs terrace), in world coordinates
+  const Tr = new KitBucket('terrace');
+  const tr = terrace(Tr, h);
+  const t0 = T.pos.length / 3;
+  if (Tr.pos.length) mergeInto(T, Tr, new THREE.Matrix4());
+  T.terraces = T.terraces || {};
+  T.terraces[h.id] = { range: [t0, T.pos.length / 3], ...tr };
   // the door: steps from the ground up to the threshold, or flags on the ground in front of it
   const D = new KitBucket('door');
-  const rise = h.floor - heightAt(h.x + Math.sin(h.yaw) * (HUT.r * s + 0.55), h.z + Math.cos(h.yaw) * (HUT.r * s + 0.55));
+  const rise = h.floor - builtGround(h, h.x + Math.sin(h.yaw) * (HUT.r * s + 0.55), h.z + Math.cos(h.yaw) * (HUT.r * s + 0.55));
   const z0 = (HUT.r + 0.25) * s;       // the threshold's outer edge, from the hut's middle (metres, not scaled)
-  const gDoor = (lz, lx = 0) => { const wx = h.x + lx * cy + lz * sy, wz = h.z - lx * sy + lz * cy; return heightAt(wx, wz) - h.floor; };
+  const gDoor = (lz, lx = 0) => { const wx = h.x + lx * cy + lz * sy, wz = h.z - lx * sy + lz * cy; return builtGround(h, wx, wz) - h.floor; };
   if (rise > 0.12) {
     const n = Math.max(1, Math.ceil(rise / 0.22)), step = rise / n;
     for (let k = 1; k <= n; k++) {
@@ -231,7 +244,7 @@ export function buildTown() {
   T.works = { banks, pathStones, landings };
   if (T.labels.length !== T.pos.length / 3) throw new Error(`town: ${T.labels.length} kind bytes for ${T.pos.length / 3} vertices`);
   for (let i = 0; i < T.pos.length; i++) if (!Number.isFinite(T.pos[i])) throw new Error(`town: position ${i} is not a number`);
-  return { bucket: T, found, foundations: T.foundations, works: T.works };
+  return { bucket: T, found, foundations: T.foundations, terraces: T.terraces, works: T.works };
 }
 
 export async function build({ out = ROOT } = {}) {

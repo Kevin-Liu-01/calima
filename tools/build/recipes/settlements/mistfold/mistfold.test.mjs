@@ -15,7 +15,7 @@ import { buildHarp, HARP_ORIGIN, HARP_BUDGET } from './harp.mjs';
 import { buildTown, TOWN_BUDGET } from './town.mjs';
 import { KIND } from './kit.mjs';
 import { MISTFOLD_FILES } from '../../../../../src/world/settlements/mistfold-files.js';
-import { HUT_LOOKS, TOWN_ORIGIN } from '../../../../../src/world/settlements/mistfold-huts.js';
+import { HUT_LOOKS, TOWN_ORIGIN, TERRACE, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
 import { HARP_FRAME, WINCHES } from '../../../../../src/world/sites/fogharp-layout.js';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
@@ -135,7 +135,7 @@ function stonesOf(pts) {
   }
   return out;
 }
-function floatGap(stones, c, skip = () => false) {
+function floatGap(stones, c, skip = () => false, ground = heightAt) {
   const S = stones.map((P) => {
     const mx = P.reduce((a, p) => a + p[0], 0) / P.length, mz = P.reduce((a, p) => a + p[2], 0) / P.length;
     const am = Math.atan2(mx - c.x, mz - c.z);
@@ -157,7 +157,7 @@ function floatGap(stones, c, skip = () => false) {
     const face = cov.filter((t) => t.r1 > rOut - 0.45);
     const foot = Math.min(...face.map((t) => t.yb));
     const gx = c.x + Math.sin(th) * (rOut + 0.05), gz = c.z + Math.cos(th) * (rOut + 0.05);
-    const gap = foot - heightAt(gx, gz);
+    const gap = foot - ground(gx, gz);
     n++;
     if (gap > worst) { worst = gap; at = [gx, gz]; if (process.env.DBG) console.log('#dbg', th.toFixed(3), rOut.toFixed(2), foot.toFixed(2), JSON.stringify(face.map((t) => [t.yb.toFixed(2), t.r1.toFixed(2), t.am.toFixed(2)]))); }
   }
@@ -182,7 +182,8 @@ test('nothing floats: every hut\'s wall and foundation reach the ground all roun
     const fnd = [];
     for (let i = f0; i < f1; i++) if (T.labels[i] === KIND.stone) fnd.push([T.pos[i * 3] + TOWN_ORIGIN.x, T.pos[i * 3 + 1] + TOWN_ORIGIN.y, T.pos[i * 3 + 2] + TOWN_ORIGIN.z]);
     // the doorway's angles are skipped: the wall over the door stands on the jambs, and the steps are judged by eye
-    const g = floatGap([...stones, ...stonesOf(fnd)], h, (th) => Math.abs(Math.atan2(Math.sin(th - h.yaw), Math.cos(th - h.yaw))) < 0.3);
+    // (the ground is the built ground: the hill, or the hut's terrace ledge where one is built over it)
+    const g = floatGap([...stones, ...stonesOf(fnd)], h, (th) => Math.abs(Math.atan2(Math.sin(th - h.yaw), Math.cos(th - h.yaw))) < 0.3, (x, z) => builtGround(h, x, z));
     res.push(`${h.id} ${g.worst.toFixed(3)}`);
     assert.ok(g.worst < 0.05, `${h.id}: the wall's foot ${g.worst.toFixed(3)} m over the ground at (${g.at.map((v) => v.toFixed(1))})`);
   }
@@ -228,7 +229,59 @@ test('no roof touches the hill: every hut\'s turf stays 0.05 m or more over the 
   console.log(`# roof lip over the ground, lowest (m): ${res.join(', ')}`);
 });
 
-test('no hut stands up like a tower: the floor over the ground at the door (the steps) is at most 0.7 m, 0.15 m on average', () => {
+/**
+ * NO STONE TOWERS (Dec 6 check w5: "hut 1 and hut 3 still read as stone towers"; the old row only read the door step).
+ * All round each hut, 2 deg apart: (1) the hut's own stone footing, from its floor down to the ground or ledge just
+ * outside it, shows at most 0.45 m; (2) every terrace wall that has a ledge under it is at most TERRACE.wall + 0.05 m
+ * tall from that ledge; (3) every ledge is at least 0.75 m wide. So from the sea a hut stands on steps of turf and stone,
+ * never on one tall drum. The last wall of a terrace may be taller (it goes down to the hill); it is reported.
+ */
+test('no hut stands up like a tower: its own stone footing shows <= 0.45 m all round; terrace walls <= 1.3 m between ledges >= 0.75 m wide', () => {
+  const res = [];
+  for (const h of HUT_LOOKS) {
+    const r = 2.6 * h.s;
+    let foot = 0;
+    for (let k = 0; k < 180; k++) {
+      const a = (k / 180) * Math.PI * 2;
+      foot = Math.max(foot, h.floor - builtGround(h, h.x + Math.sin(a) * (r + 0.3), h.z + Math.cos(a) * (r + 0.3)));
+    }
+    const T = h.terraces;
+    for (let i = 0; i < T.length; i++) {
+      const w = i === 0 ? T[0].R - r : T[i].R - T[i - 1].R;
+      assert.ok(w >= 0.75, `${h.id}: ledge ${i} only ${w.toFixed(2)} m wide`);
+      if (i < T.length - 1) assert.ok(T[i].L - T[i + 1].L <= TERRACE.wall + 0.05, `${h.id}: wall ${i} ${(T[i].L - T[i + 1].L).toFixed(2)} m between ledges`);
+    }
+    res.push(`${h.id} footing ${foot.toFixed(2)}${T.length ? `, ${T.length} ledge(s), last wall ${T[T.length - 1].drop.toFixed(2)}` : ''}`);
+    assert.ok(foot <= 0.45, `${h.id}: its own stone footing shows ${foot.toFixed(2)} m`);
+  }
+  console.log(`# towers: ${res.join('; ')}`);
+});
+
+test('every terrace wall reaches the ground in front of it (the next ledge, or the hill): gap < 0.05 m', () => {
+  const { bucket: T, terraces } = buildTown();
+  const res = [];
+  for (const h of HUT_LOOKS) {
+    const t = terraces[h.id];
+    if (!t || !t.walls.length) continue;
+    const pts = [];
+    for (let i = t.range[0]; i < t.range[1]; i++) if (T.labels[i] === KIND.stone) pts.push([T.pos[i * 3] + TOWN_ORIGIN.x, T.pos[i * 3 + 1] + TOWN_ORIGIN.y, T.pos[i * 3 + 2] + TOWN_ORIGIN.z]);
+    // each coursed wall's stones (60 corners each), one wall at a time; a rock face is a sheet, read by its lowest row
+    const stoneWalls = t.walls.filter((w) => !w.rock);
+    const all = stonesOf(pts.slice(0, stoneWalls.reduce((s, w) => s + w.stones, 0) * 60));
+    let worst = -Infinity;
+    for (const w of stoneWalls) {
+      const mine = all.filter((P) => { const mr = Math.max(...P.map((p) => Math.hypot(p[0] - h.x, p[2] - h.z))); return Math.abs(mr - w.R - 0.1) < 0.45; });
+      if (!mine.length) continue;
+      const g = floatGap(mine, h, () => false, (x, z) => builtGround(h, x, z));
+      worst = Math.max(worst, g.worst);
+    }
+    res.push(`${h.id} ${worst.toFixed(3)} (${t.walls.map((w) => `${w.rock ? 'rock ' : ''}${w.tallest}`).join(' / ')} m)`);
+    assert.ok(worst < 0.05, `${h.id}: a terrace wall's foot ${worst.toFixed(3)} m over the ground`);
+  }
+  console.log(`# terrace wall gaps (m), and each wall's tallest face: ${res.join(', ')}`);
+});
+
+test('the door steps: the floor over the ground at the door is at most 0.7 m, 0.15 m on average', () => {
   const rises = HUT_LOOKS.map((h) => Math.max(0, h.floor - h.door));
   console.log(`# steps at the door (m): ${HUT_LOOKS.map((h, i) => `${h.id} ${rises[i].toFixed(2)}`).join(', ')}`);
   assert.ok(Math.max(...rises) <= 0.7, `steps up to ${Math.max(...rises).toFixed(2)} m`);

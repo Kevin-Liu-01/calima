@@ -20,6 +20,8 @@
 import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rng, rod, vnoise3, fbm3 } from './kit.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { CUT, cutRadius } from '../../../../../src/world/settlements/mistfold-ground.js';
+import { TERRACE, HUT_KIT, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
+import { drystoneRing } from './hut.mjs';
 import { MISTFOLD_PATHS, PATH_HALF_M } from '../../../../../src/world/settlements/mistfold-paths.js';
 import { BASKETS, cableAt, CAR, CAR_DROP_M, TROLLEY, hangerOf } from '../../../../../src/world/settlements/mistfold-baskets.js';
 
@@ -84,15 +86,109 @@ export function cutSteps(B, k) {
   return n;
 }
 
+/**
+ * A HUT'S TERRACES (src/world/settlements/mistfold-huts.js TERRACE): for each ledge, inner first, a drystone retaining
+ * wall round the hut at the ledge's radius, from the ground in front of it (the next ledge down, or the hill) up to the
+ * ledge, leaning back into the fill; then the ledge's turf, level, from the wall above it (or the hut) out over the
+ * wall's head. A wall is laid only where it stands out of the ground, so on the uphill side, where the hill is over the
+ * ledge, there is no wall and no ledge: each terrace is a crescent on the hut's low side. The last wall of a hut on the
+ * cliff (huts 2 and 3) is rough rock footing: bigger, darker blocks, leaning back more. Built in world coordinates.
+ * Returns { walls: [{ L, R, tallest, stones }], turf } (tallest: the wall's tallest face, m).
+ */
+export function terrace(B, h) {
+  const R = rng(6100 + Math.round(h.x * 13 - h.z * 7));
+  const out = { walls: [], turf: 0 };
+  const T = h.terraces || [];
+  const grass = [C(0x55703b), C(0x4c6534), C(0x5f7440), C(0x6b7445)];
+  const earthC = C(PAL.earth);
+  for (let k = 0; k < T.length; k++) {
+    const t = T[k];
+    // the ground in front of the wall's face: the next ledge down where it is built, or the hill
+    const front = (a, r) => builtGround(h, h.x + Math.sin(a) * r, h.z + Math.cos(a) * r);
+    const rock = t.last && t.drop > TERRACE.wall + 0.5;
+    let tallest = 0, stones = 0;
+    if (rock) {
+      // the cliff under the last ledge is too steep to step down any further (huts 2 and 3): the ledge stands on the
+      // cliff's own rock, a rough face leaning out a little from the ledge's edge down to the hill at every angle
+      const NA = 48, NV = 6, cols = [];
+      for (let i = 0; i <= NA; i++) {
+        const a = (i / NA) * Math.PI * 2;
+        let foot = t.L;
+        for (let it = 0; it < 6; it++) foot = Math.min(t.L, heightAt(h.x + Math.sin(a) * (t.R + 0.25 * (t.L - foot) + 0.05), h.z + Math.cos(a) * (t.R + 0.25 * (t.L - foot) + 0.05)) - 0.1);
+        cols.push({ a, foot, drop: t.L - foot });
+      }
+      const rows = [];
+      for (let j = 0; j <= NV; j++) {
+        const v = j / NV, row = [];
+        for (const c of cols) {
+          const y = t.L - 0.08 - v * Math.max(0, c.drop - 0.08), x0 = Math.sin(c.a), z0 = Math.cos(c.a);
+          const bump = 0.28 * (fbm3(x0 * 2.3 + h.x, y * 0.9, z0 * 2.3, 3) - 0.5) + 0.1 * (vnoise3(x0 * 9, y * 3.1, z0 * 9) - 0.5);
+          const r = t.R + 0.25 * (t.L - y) + bump * Math.min(1, c.drop);
+          const n = vnoise3(x0 * 5 + 3, y * 1.7, z0 * 5);
+          const col = C(PAL.basalt[1]).lerp(C(PAL.basalt[4]), n).lerp(C(0x3c4a2c), Math.max(0, fbm3(x0 * 3, y * 0.6 + 7, z0 * 3, 2) - 0.45) * 1.4);
+          if (j === 0) col.lerp(C(PAL.earth), 0.5);   // the fill's earth under the turf's edge
+          row.push({ x: h.x + x0 * r, y, z: h.z + z0 * r, c: col, flat: c.drop < 0.12 });
+        }
+        rows.push(row);
+      }
+      // the face looks outward: rows run from the ledge down, so wind them the other way round
+      putGrid(B, KIND.stone, rows.reverse(), 'bisque', (p, q, r) => p.flat && q.flat && r.flat);
+      tallest = Math.max(...cols.map((c) => c.drop));
+    } else {
+      const rAt = (y) => t.R + TERRACE.batter * Math.max(0, t.L - y);
+      let lo = Infinity;
+      for (let i = 0; i < 96; i++) { const a = (i / 96) * Math.PI * 2; lo = Math.min(lo, front(a, rAt(t.L - TERRACE.wall) + 0.15)); }
+      const keep = (a, ha, yb, yt, r) => {
+        let g = Infinity;
+        for (const f of [-1, 0, 1]) g = Math.min(g, front(a + f * ha, r + 0.12));
+        if (yt <= g - 0.12) return false;
+        tallest = Math.max(tallest, t.L - g);
+        stones++;
+        return true;
+      };
+      const W = new KitBucket('terrace');
+      // bigger stones than the huts' walls (a field wall, not a house), so a terrace costs few triangles
+      drystoneRing(W, R, { y0: lo - 0.3, y1: t.L - 0.03, rAt, depth: 0.46, len: [0.7, 1.4], courseH: [0.32, 0.48], seed: 400 + k * 31 + Math.round(h.x), tone: 0.9, keep });
+      // the stones were built about (0, 0, 0): move them to the hut's middle
+      for (let i = 0; i < W.pos.length; i += 3) { W.pos[i] += h.x; W.pos[i + 2] += h.z; }
+      B.pos.push(...W.pos); B.nor.push(...W.nor); B.col.push(...W.col); B.uv.push(...W.uv); B.labels.push(...W.labels);
+    }
+    out.walls.push({ L: t.L, R: t.R, tallest: Math.round(tallest * 100) / 100, stones, rock });
+    // the ledge's turf: level at L, from the wall above it (or under the hut's wall) out over this wall's head;
+    // a cell is left out where the hill stands over it (the hill's own ground is drawn there)
+    const rIn = k === 0 ? HUT_KIT.r * h.s - 0.1 : T[k - 1].R - 0.05, rOut = t.R + 0.1;
+    const NA = 60, NR = 3, rows = [];
+    for (let j = 0; j <= NR; j++) {
+      const rr = rIn + ((rOut - rIn) * j) / NR, row = [];
+      for (let i = 0; i <= NA; i++) {
+        const a = (i / NA) * Math.PI * 2, x = h.x + Math.sin(a) * rr, z = h.z + Math.cos(a) * rr;
+        const n1 = fbm3(x * 0.7, t.L * 0.3, z * 0.7, 2), n2 = vnoise3(x * 3.1, 1.3, z * 3.1);
+        const c = grass[0].clone().lerp(grass[1], n1).lerp(grass[3], Math.max(0, n2 - 0.6) * 1.2);
+        if (j === NR) c.lerp(earthC, 0.35);   // the worn edge over the wall's head
+        const y = t.L + 0.02 * (n2 - 0.5) - (j === NR ? 0.04 : 0);
+        row.push({ x, y, z, c, buried: heightAt(x, z) > t.L + 0.03 });
+      }
+      rows.push(row);
+    }
+    out.turf += putGrid(B, KIND.sod, rows, 'rubber', (a, b, c) => a.buried && b.buried && c.buried);
+  }
+  return out;
+}
+
 /** A grid of rows (each a list of { x, y, z, c }) as one smooth-shaded piece of `kind`, its own colours kept. */
-function putGrid(B, kind, rows, surf = 'rubber') {
+function putGrid(B, kind, rows, surf = 'rubber', skip = null) {
   const W = rows[0].length;
   const pos = [], idx = [], col = [];
+  const vtx = (k) => rows[Math.floor(k / W)][k % W];
   for (const row of rows) for (const v of row) pos.push(v.x, v.y, v.z);
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < W - 1; i++) {
     const a = j * W + i, b = j * W + i + 1, c = (j + 1) * W + i + 1, d = (j + 1) * W + i;
-    for (const k of [a, b, c, a, c, d]) { idx.push(k); const v = rows[Math.floor(k / W)][k % W]; col.push(v.c.r, v.c.g, v.c.b); }
+    for (const tri of [[a, b, c], [a, c, d]]) {
+      if (skip && skip(vtx(tri[0]), vtx(tri[1]), vtx(tri[2]))) continue;
+      for (const k of tri) { idx.push(k); const v = vtx(k); col.push(v.c.r, v.c.g, v.c.b); }
+    }
   }
+  if (!idx.length) return 0;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
@@ -101,6 +197,7 @@ function putGrid(B, kind, rows, surf = 'rubber') {
   B.put(kind, g, { surf, tone: 0xffffff, wear: 0, colorFn: () => 1 });
   for (let i = 0; i < col.length / 3; i++) { B.col[(n0 + i) * 3] = col[i * 3]; B.col[(n0 + i) * 3 + 1] = col[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = col[i * 3 + 2]; }
   g.dispose();
+  return idx.length / 3;
 }
 
 /* ------------------------------------------------------------------ the paths */

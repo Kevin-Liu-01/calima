@@ -70,6 +70,49 @@ export function floorFor(x, z, s, yaw) {
   return { floor, door, why: floor === byDoor ? 'door' : floor === byBury ? 'bury' : 'lip' };
 }
 
+/**
+ * THE TERRACES, so no hut stands on a stone drum (Dec 6 check w5: "hut 1 and hut 3 still read as stone towers" from the
+ * sea; huts 1-3 stand on the lip of a 55-73 deg slope, and the floor cannot go down: their doors open onto the street).
+ * Where the ground round a hut falls more than `drum` under its floor, the hut stands on a TERRACE: a level ledge of
+ * turf just under its floor (`under`), reaching `first` m out from its wall, held up by a drystone retaining wall.
+ * Where that wall would stand taller than `wall`, the slope is stepped again: a second ledge `next` m wide, `wall`
+ * lower, and its own wall, and so on, up to `tiers` ledges. The last wall goes on down to the ground, however far that
+ * is (on huts 2 and 3 the cliff is too steep to step all the way; their last wall is rough rock footing).
+ * The ledges are built in the town piece (tools/build/recipes/settlements/mistfold/town.mjs), not cut into the island's
+ * ground: the drawn ground's grid is 1.94 m, too coarse for a 1 m ledge. So `builtGround` (below) is the ground a
+ * hut's stones and things stand on: the island's ground, or a ledge where one is built over it.
+ */
+export const TERRACE = Object.freeze({ drum: 0.45, under: 0.25, first: 1.0, next: 0.8, wall: 1.25, tiers: 3, batter: 0.1 });
+
+/** The lowest ground on a ring of radius R about (x, z), 96 samples. */
+const lowRing = (x, z, R) => { let lo = Infinity; for (let k = 0; k < 96; k++) { const a = (k / 96) * Math.PI * 2; lo = Math.min(lo, heightAt(x + Math.sin(a) * R, z + Math.cos(a) * R)); } return lo; };
+
+/** A hut's ledges, inner first: each { L: its height (world m), R: its retaining wall's outer face (m from the hut's middle), last }. */
+export function terracesOf(x, z, s, floor) {
+  const r = HUT_KIT.r * s;
+  if (floor - lowRing(x, z, r + 0.3) <= TERRACE.drum) return [];
+  const out = [];
+  let L = floor - TERRACE.under, R = r + TERRACE.first;
+  for (let k = 0; k < TERRACE.tiers; k++) {
+    const drop = L - lowRing(x, z, R + 0.2);
+    const last = !(drop > TERRACE.wall && k < TERRACE.tiers - 1);
+    out.push(Object.freeze({ L: R2(L), R: R2(R), last, drop: R2(drop) }));
+    if (last) break;
+    L -= TERRACE.wall; R += TERRACE.next;
+  }
+  return out;
+}
+
+/**
+ * The ground a hut's stones stand on at engine (x, z): the island's, or the hut's ledge where it is built over it (the
+ * innermost ledge whose wall the point is inside of). `t` is the hut's terraces (HUT_LOOKS[i].terraces).
+ */
+export function builtGround(h, x, z) {
+  const g = heightAt(x, z), d = Math.hypot(x - h.x, z - h.z);
+  for (const T of h.terraces || []) if (d <= T.R) return Math.max(g, T.L);
+  return g;
+}
+
 export const HUT_LOOKS = Object.freeze(HUTS.map((h, i) => {
   const first = h.id === 'hut-1';
   const s = first ? 1 : R2(0.92 + 0.14 * hash(i, 1));
@@ -89,7 +132,7 @@ export const HUT_LOOKS = Object.freeze(HUTS.map((h, i) => {
   const { lo, hi } = ringGround(h.x, h.z, r);
   return Object.freeze({
     id: h.id, x: h.x, z: h.z, s, yaw: Math.round(yaw * 1e4) / 1e4, roof, floor: R2(floor), why,
-    door: R2(door), lo: R2(lo), hi: R2(hi),
+    door: R2(door), lo: R2(lo), hi: R2(hi), terraces: Object.freeze(terracesOf(h.x, h.z, s, R2(floor))),
     // the things by the door: hut-1 has all three (it is the one seen close)
     bench: first || hash(i, 4) < 0.6, jar: first || hash(i, 5) < 0.7, billets: first || hash(i, 6) < 0.5,
   });
