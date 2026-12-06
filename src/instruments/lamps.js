@@ -219,8 +219,11 @@ export const BARREL_DEPTH = 0.85;
  * LAMPS IN FOG (M4 F96). The housing takes the world's fog; the lit glass does not. Where the air takes away part of
  * the view (haze 0-1 between the lens and the eye), the glass gains `glass` x haze of its own light, and the fog over
  * the drum's face glows `halo` x haze of it, falling to nothing at the drum's rim. In clear air haze is ~0: no change.
+ * A dark colour gives off less light than a pale one at the same setting (the hostile magenta has 0.3x the calm
+ * bone-gold's luminance), so each state's glow is raised by sqrt(calm luminance / its luminance), at most `maxBoost`:
+ * the hostile lamp glows about 1.8x, the wary about 1.1x. The rhythm (pulse, flicker) still rides on top.
  */
-export const FOG_GLOW = Object.freeze({ glass: 1.0, halo: 3.2 });
+export const FOG_GLOW = Object.freeze({ glass: 1.0, halo: 3.2, maxBoost: 3 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
@@ -428,7 +431,7 @@ function paramSig(P) {
 
 const IRIS_VERT = /* glsl */`
   attribute vec4 aLamp;   // rgb: ring HDR (already x rhythm gain), a: aperture radius 0..1 of the face
-  attribute vec4 aIris;   // rgb: blade HDR (the closed-iris token), a: 1 = cracked (dark)
+  attribute vec4 aIris;   // rgb: blade HDR (the closed-iris token), a: 1 = cracked (dark), else minus the fog-glow boost
   attribute vec4 aCore;   // rgb: core HDR (x rhythm gain), a: core radius / aperture radius
   varying vec2 vP;
   varying float vCoreFrac;
@@ -513,7 +516,7 @@ const IRIS_FRAG = /* glsl */`
       c = mix(vCore, vLamp.rgb, smoothstep(rc * 0.85, rc * 1.15, rp));
       c += vLamp.rgb * 0.35 * pow(1.0 - clamp(vPar.z, 0.0, 1.0), 2.0) * smoothstep(a * 0.72, a, r);
       // in fog the glass is seen through the lamp's own glow: the same light, a little more of it (hue kept)
-      c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze;
+      c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze * max(-vIris.a, 0.0);
       gl_FragColor = vec4(c, 1.0);
       return;
     } else if (r > ${BEZEL_IN.toFixed(3)}) {
@@ -536,7 +539,7 @@ const IRIS_FRAG = /* glsl */`
     // the housing takes the fog; the fog round the glass glows in the lamp's colour, falling to nothing at the drum's
     // rim (so the drum's edge never shows as a ring): the halo
     float fall = 1.0 - clamp((r - a) / max(1.0 - a, 1e-3), 0.0, 1.0);
-    vec3 glow = vLamp.rgb * ${FOG_GLOW.halo.toFixed(2)} * haze * fall * fall * step(0.001, a);
+    vec3 glow = vLamp.rgb * ${FOG_GLOW.halo.toFixed(2)} * haze * fall * fall * step(0.001, a) * max(-vIris.a, 0.0);
     gl_FragColor = vec4(c * fogT + fogIn + glow, 1.0);
   }
 `;
@@ -656,6 +659,8 @@ export class LampSystem {
     this._hdrA = new Float64Array(12);
     this._coreA = new Float64Array(12);
     this._linA = new Float64Array(12);
+    /** (M4 F96) each state's fog-glow boost (0 calm, 1 wary, 2 hostile, 3 dark: none); see FOG_GLOW */
+    this._glowA = new Float64Array(4);
     /** Linear token colour per state (beam tint). */
     this.lin = {};
     for (const id of LAMP_ORDER) {
@@ -805,6 +810,15 @@ export class LampSystem {
       this._hdrA[i * 3] = h.r; this._hdrA[i * 3 + 1] = h.g; this._hdrA[i * 3 + 2] = h.b;
       this._coreA[i * 3] = c.r; this._coreA[i * 3 + 1] = c.g; this._coreA[i * 3 + 2] = c.b;
       this._linA[i * 3] = l.r; this._linA[i * 3 + 1] = l.g; this._linA[i * 3 + 2] = l.b;
+    }
+    {
+      const hc = this.hdr.calm, lc = LUMA[0] * hc.r + LUMA[1] * hc.g + LUMA[2] * hc.b;
+      for (let i = 0; i < 3; i++) {
+        const h = this.hdr[LAMP_ORDER[i]], l = LUMA[0] * h.r + LUMA[1] * h.g + LUMA[2] * h.b;
+        const b = l > 1e-4 ? Math.sqrt(lc / l) : FOG_GLOW.maxBoost;
+        this._glowA[i] = b < 1 ? 1 : b > FOG_GLOW.maxBoost ? FOG_GLOW.maxBoost : b;
+      }
+      this._glowA[3] = 0;
     }
     PULSE_LIVE = PULSE_LOW;
     if (P.look) { const c = this.core.wary, s = this._s3 || (this._s3 = [0, 0, 0]), top = screenLum(P.look, c, 1, s); let lo = 0.05, hi = 1;
@@ -992,7 +1006,8 @@ export class LampSystem {
       const kg = tele ? TELEGRAPH.coreGain : gain;   // I-05: the core holds at 1.6x; the ring at 1.25x keeps the token's hue
       K[o] = CA[c3] * kg; K[o + 1] = CA[c3 + 1] * kg; K[o + 2] = CA[c3 + 2] * kg; K[o + 3] = CORE_FRAC_A[ci];
       I[o] = HA[9]; I[o + 1] = HA[10]; I[o + 2] = HA[11];
-      I[o + 3] = s === 'dark' ? 1 : 0;
+      // a: 1 = cracked (dark); for a lit lamp, minus its fog-glow boost (the shader reads max(-a, 0))
+      I[o + 3] = s === 'dark' ? 1 : -this._glowA[ci];
       n++;
       // I-01: the hull spill (lib/hull.js) in the lamp's state colour x its rhythm; nothing when dark
       const cu = r.coreU;
