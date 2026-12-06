@@ -553,8 +553,10 @@ function beardCards(ctx) {
   // the middle layer: from mid-jaw to past the mass's edge
   layer({ step: 0.8, i0: [1.8, 3.4], len: 9, lift: [0.0014, 0.0026], past: 0.012, width: [0.009, 0.012], shade: 0.95 });
   // the outer layer, at the chin and the jaw's front: the longest, its tips the beard's ragged lower edge, their lengths uneven
-  // (at 47a50e51 its long tips hung below the beard as thin white icicles: they reach 1.5 cm past the mass, not 2.2)
-  layer({ step: 0.95, i0: [3.4, 5.2], len: 9, lift: [0.0022, 0.0036], past: 0.015, width: [0.009, 0.013], shade: 1.0, mid: 0.36 });
+  // (at 47a50e51 its long tips hung below the beard as thin white icicles: they reach 1.5 cm past the mass, not 2.2;
+  //  at be6c5f8a still apart, one point each with the dark shirt between: wider cards, closer, overlapping, their tips
+  //  turned back in toward the neck)
+  layer({ step: 0.7, i0: [3.4, 5.2], len: 9, lift: [0.0026, 0.0006], past: 0.015, width: [0.013, 0.018], shade: 1.0, mid: 0.36 });
   // the moustache: from under the nose, down and out over the mouth's corners, in two layers
   {
     const MC = mcols.length - 1;
