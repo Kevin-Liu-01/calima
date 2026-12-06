@@ -46,8 +46,12 @@ export const BOW_SOCKET = 'stow_bow';
  * swings toward her left hip by QUIVER_ROLL rad at the same weight (see _solveQuiver), onto the same line.
  */
 export const BOW_RIDE = 'stow_bow_ride';
-export const BOW_ROLL = { turn: 1.3, shift: [0, 0, -0.03] };
-export const QUIVER_ROLL = 0.6;
+export const BOW_ROLL = { turn: 1.3, shift: [0, -0.06, -0.04] };
+export const QUIVER_ROLL = 0.2;
+/** (R-M4-20) how far the lance is packed in toward her back while she rolls (m, at the ride's weight; see _pressLance) */
+export const LANCE_ROLL_PRESS = 0.09;
+/** (R-M4-20) ...and the quiver in toward her hip (m; it hangs 0.08 m off its first seat, QUIVER_SEAT) */
+export const QUIVER_ROLL_PRESS = 0.12;
 const QUIVER_SOCKET_PARENT = 'pelvis';
 const QUIVER_HOLD = 1.0;              // how much of the pelvis's turn the strap takes out at full speed
 const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qId = new THREE.Quaternion();
@@ -276,6 +280,8 @@ export class HeroStowKit {
     if (!lo) return;
     this._rideQ = par.getWorldQuaternion(new THREE.Quaternion()).premultiply(model.getWorldQuaternion(new THREE.Quaternion()).invert());
     this._rideS = par.getWorldScale(new THREE.Vector3()).x / (model.getWorldScale(new THREE.Vector3()).x || 1) || 1;
+    // (R-M4-20: the bow's line in her frame as it stands, bind pose: rollRide lays it parallel to the lance)
+    this._rideBowDir = hi.clone().sub(lo).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
     this._rideC = par.worldToLocal(lo.lerp(hi, 0.5));
     this._rideW = 0;
   }
@@ -291,8 +297,18 @@ export class HeroStowKit {
     if (w === 0 && this._rideW === 0) return;
     this._rideW = w;
     // the turn about her back's line (her frame's z), taken into spine_02's frame: q_l = Q^-1 q Q
+    // (R-M4-20: by as much as lays the bow parallel to the lance where the carry last put it, so both lie on the roll's
+    //  level axle, shoulderRoll.js _srAxle; turned the fixed BOW_ROLL.turn, the bow stood 10 deg off it and its end dug in)
+    //  The turn is the least one from the bow's line onto the lance's, in 3D: the bow's two ends stand at different depths
+    //  off her back, so a turn about her back's line alone left one end 0.23 m nearer the ground)
+    const an = this.player.animator, c = this.carry, bd = this._rideBowDir;
     _vA.set(0, 0, 1);
-    _axisAngle(_qS, _vA, BOW_ROLL.turn * w);
+    if (an?._srQ2ok && c?.butt && bd && !(this.hidden & PIECE.lance)) {
+      _vB.subVectors(c.tip, c.butt).applyQuaternion(_qA.copy(an._srQ2).invert()).applyQuaternion(Q).normalize();
+      if (_vB.dot(bd) < 0) _vB.negate();
+      _qS.setFromUnitVectors(bd, _vB);
+      _slerpFromId(_qS, _qS, w);
+    } else _axisAngle(_qS, _vA, BOW_ROLL.turn * w);
     _qD.copy(Q).invert();
     ride.quaternion.copy(_qD).multiply(_qS).multiply(Q);
     // about the bow's middle, then the slide (her frame's metres, into spine_02's units)
@@ -446,7 +462,8 @@ export class HeroStowKit {
     {
       const out = this.player.model.userData.quiverOut, seat = this._qSeat;
       const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
-      _vSeat.set(seat.x - (out > 0 ? out : 0), seat.y, seat.z).applyQuaternion(_qD.copy(bind).invert()).multiplyScalar(1 / sc);
+      // (R-M4-20: while she rolls it is packed in toward her hip, QUIVER_ROLL_PRESS m at the ride's weight)
+      _vSeat.set(seat.x - (out > 0 ? out : 0), seat.y, seat.z + QUIVER_ROLL_PRESS * this._rideW).applyQuaternion(_qD.copy(bind).invert()).multiplyScalar(1 / sc);
     }
     if (an?.b?.loArmR && this._quiverTop) this._pushQuiver(an, sock, h, dt);
     // (M4 w0c fix round: her clothes turn the tube about its band, kitClear.js; a rotation vector in the pelvis's frame)
@@ -565,6 +582,8 @@ export class HeroStowKit {
         T.x = px * m; T.z = pz * m;
       }
     }
+    // (R-M4-20: not while she rolls: her knees come up to her chest, and the kick turned the lance's butt out off her back)
+    if (this._rideW > 0) { T.x *= 1 - this._rideW; T.z *= 1 - this._rideW; }
     const grow = T.x * T.x + T.z * T.z > O.x * O.x + O.z * O.z;
     let k = dt * (grow ? 24 : 5);
     if (!(k > 0)) k = 0; else if (k > 1) k = 1;
@@ -578,6 +597,22 @@ export class HeroStowKit {
     const l = (_pB.x * _pB.x + _pB.y * _pB.y + _pB.z * _pB.z) ** 0.5 || 1;
     _pB.multiplyScalar(len / l);
     tp.copy(bt).add(_pB);
+    c._pose();
+  }
+
+  /**
+   * (R-M4-20) While she rolls, the lance is packed in to her back: moved LANCE_ROLL_PRESS m (at the ride's weight) straight
+   * in toward her chest, along spine_02's own forward line. Standing, the lance lies 0.09-0.23 m off her clothes over her
+   * back (it crosses outside the bow); in the roll the bow is laid beside it (BOW_ROLL), so there is room, and her back,
+   * not the lance, meets the ground. kitClear.js still keeps it off her clothes afterwards.
+   */
+  _pressLance(an) {
+    const c = this.carry, e = an.b?.spine2;
+    if (!c || !e?.W) return;
+    const me = this.player.model.matrixWorld.elements, sc = (me[0] * me[0] + me[1] * me[1] + me[2] * me[2]) ** 0.5 || 1;
+    an._liveW(e.bone, _qA);
+    _vA.set(0, 0, 1).applyQuaternion(_qB.copy(e.W).invert()).applyQuaternion(_qA).multiplyScalar(LANCE_ROLL_PRESS * this._rideW / sc);
+    c.butt.add(_vA); c.tip.add(_vA);
     c._pose();
   }
 
@@ -661,6 +696,7 @@ export class HeroStowKit {
     if (!this._cam) this._cam = this.player.ctx?.camera || null;
     this.carry.update(an, aimW, aimW > 0.05, dt, this._cam);
     if (an.b?.thighL && an.b?.calfL) this._kickLance(an, dt);
+    if (this._rideW > 0.001) this._pressLance(an);
     this._carryFresh = true;
     // fix round 5: hand the solved shaft to the spring solver (world), so no
     // dyn_ chain — the wrap tail, the knot tail — passes through the lance

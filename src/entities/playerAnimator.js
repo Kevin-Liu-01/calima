@@ -1725,6 +1725,8 @@ export class PlayerAnimator {
       this.trunkReach = r; this.trunkStep = this._trOk && dt > 0 ? st : 0; this._trOk = true;
     }
     this._elbowSwivelCapture();
+    // (R-M4-20: the pose as drawn, for the roll's joint cap next step: shoulderRoll.js _srLimit)
+    this._srLimitCapture?.(p);
   }
 
   /** World point -> character space. */

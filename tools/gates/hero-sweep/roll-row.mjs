@@ -49,6 +49,7 @@ const ONLY = (flag('--only') || 'stand,walk,run,sprint,crouch').split(',');
 const RUNG = +(flag('--rung') ?? 1);
 const STRIP = flag('--strip'), STRIP_RUN = flag('--strip-run', 'stand'), STRIP_EVERY = +flag('--strip-every', 3), STRIP_TO = +flag('--strip-to', 0.9);
 const STRIP_VIEW = flag('--strip-view', 'both');
+const TRACE = args.includes('--trace');
 const STRIP_KS = flag('--strip-ks') ? flag('--strip-ks').split(',').map(Number) : null;
 const KIT_BAR = 0.05, BODY_BAR = 0.05, LEG_BAR = 0.05, FEET_OFF = 0.06, UP_BAR = 35, TOUCH = 0.03, KNEE_R = 0.12;
 
@@ -71,6 +72,11 @@ if (RUNG > 1) {
   for (let i = 0; i < 30; i++) step(R);
 }
 const M = buildSweep(R, THREE);
+// (--trace: count the animator's roll arm guards each step, so a person sees when a guard moved an arm)
+const GUARD = { crown: 0, arm: 0 };
+if (args.includes('--trace')) for (const [fn, key] of [['_rollCrownGuard', 'crown'], ['_rollArmGuard', 'arm']]) {
+  const f = R.an[fn]; if (typeof f === 'function') R.an[fn] = function (...a) { const r = f.apply(this, a); if (r) GUARD[key]++; return r; };
+}
 const { PIECE } = await import(path.join(ROOT, 'src/hero/stowkit.js'));
 const p = R.player, an = R.an, b = an.b;
 const fwd = (s) => { p.velocity.set(Math.sin(p.heading) * s, 0, Math.cos(p.heading) * s); p.moveSpeed = s; };
@@ -229,12 +235,14 @@ const JOINT_BAR = 25, JOINT_AFTER = 24, LOW_K = [0.26, 0.38], LOW_BAR = 0.06, KI
 const JOINTS = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck1', 'head', 'clavL', 'clavR', 'upArmL', 'upArmR', 'loArmL', 'loArmR', 'handL', 'handR', 'thighL', 'thighR', 'calfL', 'calfR', 'footL', 'footR'];
 const jPrev = new Map();
 /** (the most any joint turned since the last call, deg, and which) */
+const TJ = flag('--trace-joint');
+let TJD = 0;
 function jointStep() {
   let worst = 0, who = null;
   for (const key of JOINTS) {
     const e = b[key]; if (!e) continue;
     const q = e.bone.quaternion, q0 = jPrev.get(key);
-    if (q0) { const d = 2 * Math.acos(Math.min(1, Math.abs(q0.dot(q)))) * 180 / Math.PI; if (d > worst) { worst = d; who = key; } q0.copy(q); }
+    if (q0) { const d = 2 * Math.acos(Math.min(1, Math.abs(q0.dot(q)))) * 180 / Math.PI; if (key === TJ) TJD = d; if (d > worst) { worst = d; who = key; } q0.copy(q); }
     else jPrev.set(key, q.clone());
   }
   return [worst, who];
@@ -330,7 +338,20 @@ for (const name of ONLY) {
     M.sample({ T: +(i / 60).toFixed(3) });
     const k = i / N, gy = p.position.y;
     // (R-M4-20: no joint turns more than JOINT_BAR deg in a step, in the roll and the JOINT_AFTER steps after it)
-    if (i <= NC + JOINT_AFTER) { const [jd, jw] = jointStep(); if (i > 0 && jd > S.joint) { S.joint = jd; S.jointAt = +k.toFixed(3); S.jointWho = jw; } }
+    let tr = null;
+    if (i <= NC + JOINT_AFTER) { const [jd, jw] = jointStep(); if (TRACE) tr = { jd, jw }; if (i > 0 && jd > S.joint) { S.joint = jd; S.jointAt = +k.toFixed(3); S.jointWho = jw; } }
+    // (--trace: one line a step, so a person tuning the roll sees where each R-M4-20 bar is lost)
+    if (TRACE && inRoll && k >= 0.05 && k <= 0.7) {
+      let bl = Infinity, bw = null; bodyPts(3, (v, m, i2) => { if (v.y < bl && !LOOSE.test(boneOf(m, i2))) { bl = v.y; bw = whoOf(m, i2); } });
+      let kl = Infinity; kitPts(2, (v) => { if (v.y < kl) kl = v.y; });
+      const o = KIT_REST ? kitOff() : [];
+      let om = 0, op = '-'; const pm = { lance: 0, bow: 0, quiver: 0 }; for (let j = 0; j < o.length; j++) if (o[j] >= 0 && KIT_REST[j] <= KIT_OFF_BAR) { const pc = kitPieceOf(j); if (o[j] > pm[pc]) pm[pc] = o[j]; if (o[j] > om) { om = o[j]; op = pc; } }
+      op += ` (l ${pm.lance.toFixed(2)} b ${pm.bow.toFixed(2)} q ${pm.quiver.toFixed(2)})`;
+      const pl = partLows(), f2 = (x) => (x ?? NaN).toFixed(3);
+      const wb = worldBar();
+      console.log(`  t g${GUARD.crown}/${GUARD.arm} k ${k.toFixed(3)} root ${(an.rollProgress(k) * DODGE_DIST).toFixed(2)} | joint ${tr ? tr.jd.toFixed(0) : '-'} ${tr?.jw ?? ''}${TJ ? ` ${TJ} ${TJD.toFixed(0)}` : ''} | low ${f2(bl - gy)} ${bw} | kit under ${f2(gy - kl)} off ${f2(om)} ${op} | head-hips ${f2(W(b.head).y - W(b.pelvis).y)} | wbar ${wb || '-'} | feet ${f2(footLow(0) - REST[0])} ${f2(footLow(1) - REST[1])} | shL ${f2(pl.shoulderL)} shBL ${f2(pl.shoulderBackL)} faL ${f2(pl.forearmL)} kn ${f2(pl.knees)} hd ${f2(pl.head)}`);
+      GUARD.crown = GUARD.arm = 0;
+    }
     if (inRoll) {
       // (R-M4-20: she lies on the ground from LOW_K[0] to LOW_K[1]: her lowest point at most LOW_BAR over it)
       if (k >= LOW_K[0] - 1e-9 && k <= LOW_K[1] + 1e-9) {

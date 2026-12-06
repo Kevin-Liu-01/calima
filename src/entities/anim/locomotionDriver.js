@@ -46,37 +46,49 @@ const ROLL_FEET = 14;
 const ROLL_OUT_NEAR = 0.14;
 /** (the 14 ways the roll's outfit points are picked by: the 6 sides and the 8 corners) */
 const ROLL_DIRS = [1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, ...[-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].flatMap((z) => [x, y, z])))];
-/* (...and how far a stowed piece may sink into the ground in a roll (m; the ruling's bar is 0.05), the pieces' bits in
- *  the kit's `_piece` attribute (stowkit.js PIECE: 1 lance, 2 bow, 4 quiver), and how many of each piece's farthest
- *  vertices are read) */
-const ROLL_KIT_SINK = 0.015, ROLL_KIT_BITS = [1, 2, 4], ROLL_KIT_N = 24;
-/* (the lance is read off this step's pose, but it turns about its strap after the animator (src/hero/kitClear.js, the
- *  carry's leg kick): in the roll that later turn took its butt up to 0.04 m lower, so the lance is kept above the
- *  ground by that much) */
-const ROLL_KIT_SINK_LANCE = -0.04;
+/* (...and how far a stowed piece may sink into the ground in a roll (m; the ruling's bar is 0.05; R-M4-20: 0.03, was
+ *  0.015, so her back, not the kit, lies on the ground), the pieces' bits in the kit's `_piece` attribute (stowkit.js
+ *  PIECE: 1 lance, 2 bow, 4 quiver), and how each piece is read: ROLL_KIT_BINS slices along it, ROLL_KIT_DIRS ways round) */
+const ROLL_KIT_SINK = 0.03, ROLL_KIT_BITS = [1, 2, 4], ROLL_KIT_BINS = 16, ROLL_KIT_DIRS = 8;
+/* (the lance's own sink. It was -0.04 (kept 0.04 m over the ground): the carry's leg kick turned it after the animator,
+ *  up to 0.04 m lower. R-M4-20: in a roll the kick is off (stowkit.js _kickLance), so the lance sinks as the rest) */
+const ROLL_KIT_SINK_LANCE = 0.03;
 const _rkV = new THREE.Vector3(), _rkG = new THREE.Vector3(), _rkC = new THREE.Vector3(), _rkP = new THREE.Vector3();
 const _rkQ = new THREE.Quaternion(), _rkM = new THREE.Matrix4();
-/** [vertex index, piece bit][]: each stowed piece's ROLL_KIT_N vertices farthest from its middle (bind pose), once */
+/** [vertex index, piece bit][]: each stowed piece's outer vertices (bind pose), once. R-M4-20: the piece is cut into
+ *  ROLL_KIT_BINS slices along its length, and in each slice the vertex furthest out each of ROLL_KIT_DIRS ways round its
+ *  line is kept, so every side of it is read along its whole length. (It kept the vertices furthest from the piece's
+ *  middle, about 15 of them, nearly all at its two ends: a lance lying level in the roll went 0.03-0.04 m deeper into the
+ *  ground than the pass read, under the middle of its haft) */
 function rollKitPoints(m) {
   const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
   if (!P || !pos) return [];
-  const out = [];
+  const out = [], ax = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3();
   for (const bit of ROLL_KIT_BITS) {
     const idx = [];
     _rkC.set(0, 0, 0);
     for (let i = 0; i < pos.count; i++) if (Math.round(P.getX(i)) & bit) { idx.push(i); _rkC.x += pos.getX(i); _rkC.y += pos.getY(i); _rkC.z += pos.getZ(i); }
     if (!idx.length) continue;
     _rkC.multiplyScalar(1 / idx.length);
-    const d = idx.map((i) => [i, _rkP.fromBufferAttribute(pos, i).distanceToSquared(_rkC)]).sort((a, b) => b[1] - a[1]);
-    // (spread over the piece: the farthest, then each next one at least 0.05 of the piece's reach from those taken)
-    const reach = Math.sqrt(d[0][1]), taken = [];
-    for (const [i] of d) {
-      if (taken.length >= ROLL_KIT_N) break;
-      _rkP.fromBufferAttribute(pos, i);
-      if (taken.some((j) => _rkG.fromBufferAttribute(pos, j).distanceTo(_rkP) < 0.05 * reach * 4)) continue;
-      taken.push(i);
+    // (its long line: from its middle to its furthest vertex; and two lines square to it)
+    let far = 0;
+    for (const i of idx) { const d = _rkP.fromBufferAttribute(pos, i).distanceToSquared(_rkC); if (d > far) { far = d; ax.copy(_rkP); } }
+    ax.sub(_rkC).normalize();
+    u.set(Math.abs(ax.x) < 0.9 ? 1 : 0, Math.abs(ax.x) < 0.9 ? 0 : 1, 0).addScaledVector(ax, -(Math.abs(ax.x) < 0.9 ? ax.x : ax.y)).normalize();
+    v.crossVectors(ax, u);
+    let lo = Infinity, hi = -Infinity;
+    for (const i of idx) { const t = _rkP.fromBufferAttribute(pos, i).sub(_rkC).dot(ax); if (t < lo) lo = t; if (t > hi) hi = t; }
+    const best = new Map();
+    for (const i of idx) {
+      _rkP.fromBufferAttribute(pos, i).sub(_rkC);
+      const t = _rkP.dot(ax), bin = Math.min(ROLL_KIT_BINS - 1, Math.floor((t - lo) / (hi - lo + 1e-9) * ROLL_KIT_BINS));
+      const pu = _rkP.dot(u), pv = _rkP.dot(v);
+      for (let d = 0; d < ROLL_KIT_DIRS; d++) {
+        const a = d * 2 * Math.PI / ROLL_KIT_DIRS, sc = pu * Math.cos(a) + pv * Math.sin(a), key = bin * ROLL_KIT_DIRS + d, B = best.get(key);
+        if (!B || sc > B[1]) best.set(key, [i, sc]);
+      }
     }
-    for (const i of taken) out.push([i, bit]);
+    for (const i of new Set([...best.values()].map((x) => x[0]))) out.push([i, bit]);
   }
   return out;
 }
