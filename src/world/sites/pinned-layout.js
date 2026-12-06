@@ -63,8 +63,8 @@ export const STRATA = Object.freeze([[16, 19], [19, 22], [22, 25.5], [25.5, 31],
 export const ANCHOR_BAND = 3;
 /** The wall is sampled along z every WALL_STEP_M from WALL_Z0 to WALL_Z1. */
 export const WALL_STEP_M = 2.5;
-export const WALL_Z0 = -157.5;
-export const WALL_Z1 = -72.5;
+export const WALL_Z0 = -175;
+export const WALL_Z1 = -55;
 /** The wall's foot and top heights (m): its face stands on the FOOT_Y contour and rises to TOP_Y. */
 export const FOOT_Y = STRATA[0][0];
 export const TOP_Y = STRATA[STRATA.length - 1][1];
@@ -76,8 +76,12 @@ export const BATTER = 0.15;
  * 0.25-0.75 m on a 25 m face: strata, not steps.
  */
 export const RELIEF = Object.freeze([0.3, -0.3, 0.2, 0, 0.45, -0.25]);
-/** The face runs out into the slope over this length at each end (m): its top comes down to its foot. */
-export const END_M = 10;
+/**
+ * The face runs out into the slope over this length at each end (m): its top comes down to its foot. (The 4f43c9b1
+ * check read the old 10 m ends as straight diagonal cuts: the wall now runs 17.5 m further each way and comes down over
+ * 25 m, still at full height from z -148 to -82, over every disc.)
+ */
+export const END_M = 25;
 /** The wall's top (a flat cap) runs this far into the slope past the TOP contour (no gap at its back). */
 const BACK_M = 0.6;
 /** The foot line stands this far west of the 27.5 m contour, at least and at most (m). */

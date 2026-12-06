@@ -12,7 +12,8 @@
  *   area B  the Fog Harp (two masts, the beam, five cables, five winches on their pads) and Mistfold (12 round huts with
  *           cone roofs on their platforms, 4 net frames, the goat fold, the cistern, the Brazier's stand, the counter,
  *           the two baskets on their cables)
- *   area D  the Flank: the west wall as one cliff face of six rock bands (a first look pass in the strata's colours),
+ *   area D  the Flank: the west wall as one cliff face of six rock bands, drawn as rock (./wall-rock.js: columns, joints,
+ *           gullies, colour inside each band, talus at its foot and ends),
  *           the Pinned Cliff's 12 anchor discs on its fourth band and their cables to the sea, the Boilers' cave mouths (each between rounded rocks), B10's
  *           cairn, the Muster's 5 tripods and 3 pegged lines (63 pegs, 60 cords)
  *   trails  the decks of the ways up (trails.js), with the area they climb in
@@ -24,7 +25,8 @@ import * as THREE from 'three';
 import { FOREST } from '../cloudline/forest.js';
 import { WINCHES, HARP_FRAME, HARP_CABLES } from '../sites/fogharp-layout.js';
 import { BASKETS, cableAt, CAR_DROP_M, CAR, TROLLEY, hangerOf } from '../settlements/mistfold-baskets.js';
-import { ANCHORS, WALL, STRATA, RELIEF, BATTER, FOOT_Y, faceX, wallColumnAt } from '../sites/pinned-layout.js';
+import { ANCHORS, RELIEF, BATTER, FOOT_Y, wallColumnAt } from '../sites/pinned-layout.js';
+import { buildWallRock } from './wall-rock.js';
 import { LINES, TRIPODS } from '../sites/muster-layout.js';
 import { HUTS, HUT_WALL_M, HUT_ROOF_M, NETS, GOAT_FOLD, CISTERN, BRAZIER, COUNTER, LANDING_FIELDS, FALLS, BOILERS, B10 } from './places.js';
 import { TRAILS, TRAIL_HALF_M, PAD_R } from './trails.js';
@@ -41,7 +43,10 @@ export const SHADES = Object.freeze({
   // basalt, tuff, scoria and ash): basalt, ash, scoria, tuff, basalt, ash, muted (the low sun warms them a lot: the first
   // try at full colour read as painted stripes). Neighbours differ by 19 or more in lightness (CIE L*), so each band reads
   // apart in any light; the grey wave 1 shades were 0x7a, 0x9b, 0x6a, 0x8e, 0x5f, 0xa4
-  strata1: 0x3d3f42, strata2: 0x9e988a, strata3: 0x5e4842, strata4: 0x8a7a5f, strata5: 0x48494c, strata6: 0xaca595,
+  // fix round (4f43c9b1 check: "mute the orange and red"): scoria 0x5e4842 and tuff 0x8a7a5f lost 40 % of their colour
+  strata1: 0x3d3f42, strata2: 0x9e988a, strata3: 0x584a47, strata4: 0x847a6a, strata5: 0x48494c, strata6: 0xaca595,
+  // fallen rock at the wall's foot and ends (each rock carries its own band's colour; this is only the fallback)
+  talus: 0x5a5753,
 });
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -49,8 +54,15 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 /** Collects shapes per kind, then merges each kind into one non-indexed mesh. */
 class Kit {
   constructor() { this.parts = new Map(); this.lines = new Map(); }
-  add(kind, geo, matrix) {
+  add(kind, geo, matrix, rgb = null) {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(matrix);
+    // rgb ([r, g, b], linear): this shape's own colour, as vertex colours
+    if (rgb) { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(rgb, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+    let a = this.parts.get(kind); if (!a) this.parts.set(kind, (a = [])); a.push(g);
+    return this;
+  }
+  /** a ready geometry (non-indexed, world space; its own vertex colours if it has them) */
+  geo(kind, g) {
     let a = this.parts.get(kind); if (!a) this.parts.set(kind, (a = [])); a.push(g);
     return this;
   }
@@ -92,9 +104,9 @@ class Kit {
     return this.add(kind, CYL16, _m.compose(_p, _q, _s));
   }
   /** a rounded rock: a lumpy ball of radii r ({x,y,z}) centred at c, turned by yaw; `seed` picks one of four shapes */
-  lump(kind, c, r, seed = 0, yaw = 0) {
+  lump(kind, c, r, seed = 0, yaw = 0, rgb = null) {
     _q.setFromAxisAngle(_up, yaw); _p.set(c.x, c.y, c.z); _s.set(r.x, r.y, r.z);
-    return this.add(kind, rockGeometry(seed & 3), _m.compose(_p, _q, _s));
+    return this.add(kind, rockGeometry(seed & 3), _m.compose(_p, _q, _s), rgb);
   }
   /** a flat quad a-b-c-d ([x, y, z] each), turned so its front faces along `want` ([x, y, z]) */
   quad(kind, a, b, c, d, want) {
@@ -158,18 +170,29 @@ function rockGeometry(seed) {
 /** A cable's thickness in the grey (m): thick enough to count from 60 m (about 3.7 px in F73), thin beside a mast. */
 const CABLE_T = 0.25;
 
-function merge(geos) {
+/**
+ * Merge one kind's shapes into one geometry. If any shape has vertex colours, the merged one has them for all: a shape
+ * without its own gets `fallback` (the kind's shade, linear), and the material then draws in white x the vertex colour.
+ */
+function merge(geos, fallback = null) {
   let n = 0;
   for (const g of geos) n += g.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  const coloured = geos.some((g) => g.attributes.color);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = coloured ? new Float32Array(n * 3) : null;
   let o = 0;
   for (const g of geos) {
+    const m = g.attributes.position.count;
     pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
-    o += g.attributes.position.count; g.dispose();
+    if (col) {
+      if (g.attributes.color) col.set(g.attributes.color.array, o * 3);
+      else for (let i = 0; i < m; i++) col.set(fallback ?? [1, 1, 1], (o + i) * 3);
+    }
+    o += m; g.dispose();
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   out.computeBoundingSphere();
   return out;
 }
@@ -259,26 +282,10 @@ function areaB(kit, ground) {
 }
 
 /* ------------------------------------------------------------ area D ---- */
-function areaD(kit, ground) {
-  // the west wall: ONE continuous cliff face of six rock bands (pinned-layout.js WALL). Each band is a strip of the same
-  // leaning face, standing out or worn back by its RELIEF, with a thin lip where two bands meet; the top is one flat cap
-  // back into the slope. Every strip is one sheet along the wall's whole length with normals shared column to column, so
-  // the face shades as one surface (the wave 3 check read the old ledged bands as steps and their 2.5 m joints as blocks).
-  const top = (c) => { let k = 0; for (let j = 0; j < STRATA.length; j++) if (c.cuts[j] < c.yTop - 1e-6) k = j; return k; };
-  // band k at a column runs from its lower edge (waved; band 1 from the buried foot) to the next band's, both held under
-  // the top
-  const edge = (c, k) => (k + 1 < STRATA.length ? Math.min(c.cuts[k + 1], c.yTop) : c.yTop);
-  STRATA.forEach((_, k) => {
-    const yl = (c) => (k === 0 ? c.yBottom : Math.min(c.cuts[k], c.yTop)), yh = (c) => edge(c, k);
-    kit.sheet(`strata${k + 1}`, WALL.map((c) => [[faceX(c.x0, yl(c), k), yl(c), c.z], [faceX(c.x0, yh(c), k), yh(c), c.z]]));
-    if (k === STRATA.length - 1) return;
-    // the lip between this band and the next: a ledge (the upper band worn back) or an overhang (it stands out), drawn in
-    // the colour of the band that stands out
-    const proud = RELIEF[k + 1] > RELIEF[k] ? k + 1 : k;
-    kit.sheet(`strata${proud + 1}`, WALL.map((c) => { const y = edge(c, k); return [[faceX(c.x0, y, k), y, c.z], [faceX(c.x0, y, k + 1), y, c.z]]; }));
-  });
-  // the top: flat, from the face's top edge back into the slope
-  kit.sheet(`strata${STRATA.length}`, WALL.map((c) => [[faceX(c.x0, c.yTop, top(c)), c.yTop, c.z], [c.xBack, c.yTop, c.z]]));
+function areaD(kit, ground, B = {}) {
+  // the west wall: ONE continuous cliff face of six rock bands (pinned-layout.js WALL), drawn as rock by ./wall-rock.js
+  // (each band's own surface and colour, the lips between bands, the cap, the talus): still six band meshes, one per band
+  B.wall = buildWallRock(kit, ground, [1, 2, 3, 4, 5, 6].map((k) => SHADES[`strata${k}`]));
   for (const a of ANCHORS) {
     kit.disc('anchor', a, a.normal, a.r, 0.3);
     // its cable (a rod): straight down the face from under the disc, clear of the band that stands out most, to the
@@ -354,16 +361,18 @@ export async function buildBlockout(ctx, { areas = ['A', 'B', 'D'], forest: with
   const kit = new Kit();
   if (areas.includes('A')) areaA(kit, ground);
   if (areas.includes('B')) areaB(kit, ground);
-  if (areas.includes('D')) areaD(kit, ground);
+  const wallInfo = {};
+  if (areas.includes('D')) areaD(kit, ground, wallInfo);
   trails(kit, ground, areas);
 
   const group = new THREE.Group(); group.name = 'm4-blockout';
   const materials = [];
-  const stats = { meshes: 0, lines: 0, triangles: 0, segments: 0, trees: 0, bakeMs: 0, buildMs: 0, areas: [...areas] };
+  const stats = { meshes: 0, lines: 0, triangles: 0, segments: 0, trees: 0, bakeMs: 0, buildMs: 0, areas: [...areas], wall: wallInfo.wall ?? null };
   for (const [kind, geos] of kit.parts) {
-    const mat = new THREE.MeshStandardMaterial({ color: SHADES[kind], roughness: 1, metalness: 0, side: kind === 'net' ? THREE.DoubleSide : THREE.FrontSide });
+    const shade = new THREE.Color(SHADES[kind]), geo = merge(geos, [shade.r, shade.g, shade.b]), vc = !!geo.attributes.color;
+    const mat = new THREE.MeshStandardMaterial({ color: vc ? 0xffffff : SHADES[kind], vertexColors: vc, roughness: 1, metalness: 0, side: kind === 'net' ? THREE.DoubleSide : THREE.FrontSide });
     mat.name = `blockout-${kind}`;
-    const mesh = new THREE.Mesh(merge(geos), mat);
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.name = `blockout-${kind}`; mesh.castShadow = true; mesh.receiveShadow = true;
     group.add(mesh); materials.push(mat);
     stats.meshes++; stats.triangles += mesh.geometry.attributes.position.count / 3;

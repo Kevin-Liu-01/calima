@@ -1,0 +1,302 @@
+/**
+ * THE WEST WALL'S ROCK (M4 wave 2 look, fix round after the 4f43c9b1 check). The check read F82 as "a striped cake": six
+ * flat, even bands with clean lines and straight-cut ends. This file turns the one cliff face of pinned-layout.js (WALL)
+ * into rock, still as six band meshes (blockout-strata1..6, the names F82's subject check looks for):
+ *
+ *   - each band has its own surface, pushed in and out of the face (`d`, m; + = out toward the sea):
+ *       basalt (bands 1 and 5)  columns 1.1-2.5 m wide with dark vertical joints between them; some columns broken
+ *                               back above a height, so short ledges cast shadow
+ *       ash (bands 2 and 6)     soft rock: gullies worn down it (deeper low in the band) and gentle bedding ribs
+ *       scoria (band 3)         lumpy clinker
+ *       tuff (band 4, the discs') big blocks 3.5-6.5 m with joints; flat for 1.3 m round each disc so each sits on rock
+ *   - colour varies inside every band (vertex colours): per-column tone, dark cracks and gullies, darker under any lip
+ *     that stands out over a band, pale dust on ledges and at the foot, dark streaks running down the face, broad patches;
+ *   - the top edge is ragged, and at both ends the face crumbles, goes dusty and sinks under rubble;
+ *   - talus (fallen rocks) along the foot, in heaps at both ends and along the ends' top edge, so the wall runs out into
+ *     the slope instead of stopping at a clean diagonal cut.
+ *
+ * Every number here only moves the drawn face: the discs, their cables and the wall data (pinned-layout.js) are as before.
+ * The outward push is capped per band so no band ever reaches a cable (cables hang 0.7 m out from the plain face) and is
+ * damped to nothing round each disc.
+ */
+import * as THREE from 'three';
+import { WALL, STRATA, RELIEF, FOOT_Y, ANCHORS, END_M, WALL_Z0, WALL_Z1, faceX } from '../sites/pinned-layout.js';
+
+/* --------------------------------------------------------------------------------------------- noise ---- */
+function hash(a, b, s) {
+  let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(s | 0, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+const fade = (t) => t * t * (3 - 2 * t);
+/** smooth value noise in 2-D, 0..1 */
+function vnoise(x, y, s) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = fade(x - ix), fy = fade(y - iy);
+  const a = hash(ix, iy, s), b = hash(ix + 1, iy, s), c = hash(ix, iy + 1, s), d = hash(ix + 1, iy + 1, s);
+  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+}
+function fbm(x, y, s, oct = 3) {
+  let v = 0, amp = 0.5, f = 1, n = 0;
+  for (let i = 0; i < oct; i++) { v += amp * vnoise(x * f, y * f, s + i * 17); n += amp; amp *= 0.5; f *= 2.03; }
+  return v / n;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, t) => fade(clamp((t - a) / (b - a), 0, 1));
+
+/* ------------------------------------------------------------------------------------- the face's rock ---- */
+const ROCK = Object.freeze(['basalt', 'ash', 'scoria', 'tuff', 'basalt', 'ash']);
+/** The most each band may stand out past its plain face (m): no band reaches a cable (0.7 m out) or swallows a disc. */
+const OUT_MAX = Object.freeze([0.3, 0.6, 0.35, 0.4, 0.25, 0.6]);
+/** Rows up each band about this far apart (m), and columns along the wall about this far apart (m). */
+const ROW_M = 0.42, COL_M = 0.45;
+/** Joint grooves: this wide each side of the joint line (m) and this deep (m). */
+const GROOVE = Object.freeze({ basalt: [0.15, 0.32], tuff: [0.2, 0.22] });
+
+/** The joint lines along z of a jointed band (basalt columns 1.1-2.5 m wide, tuff blocks 3.5-6.5 m). */
+function jointLines(k) {
+  const [a, b] = ROCK[k] === 'basalt' ? [1.1, 2.5] : [3.5, 6.5];
+  const out = []; let z = WALL_Z0 - 3, i = 0;
+  while (z < WALL_Z1 + 3) { out.push(z); z += a + (b - a) * hash(i++, k, 7); }
+  return out;
+}
+const JOINTS = ROCK.map((r, k) => (r === 'basalt' || r === 'tuff' ? jointLines(k) : null));
+
+/** Where z falls between two joints: the column's index, its place across (0..1) and the distance to the nearer joint. */
+function between(J, z) {
+  let lo = 0, hi = J.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (J[m] <= z) lo = m; else hi = m; }
+  const w = J[hi] - J[lo];
+  return { j: lo, u: (z - J[lo]) / w, e: Math.min(z - J[lo], J[hi] - z) };
+}
+
+/**
+ * The band's surface at (z, y): { d, m, warm }. d: out of its plain face (m); m: how light (x the band's colour); warm:
+ * a slight warm or cool shift (+-).
+ */
+function surface(k, z, y) {
+  const [b0, b1] = STRATA[k], tt = clamp((y - b0) / (b1 - b0), 0, 1);
+  let d = 0, m = 1, warm = 0;
+  const rock = ROCK[k];
+  if (rock === 'basalt') {
+    const { j, u, e } = between(JOINTS[k], z);
+    const [gw, gd] = GROOVE.basalt;
+    const broken = hash(j, k, 2) < 0.3, yb = b0 + (0.25 + 0.55 * hash(j, k, 3)) * (b1 - b0);
+    d = (hash(j, k, 1) - 0.5) * 0.36 + 0.09 * (1 - (2 * u - 1) ** 2) - gd * Math.max(0, 1 - e / gw) + 0.05 * (vnoise(z * 1.7, y * 1.7, 11 + k) - 0.5);
+    if (broken && y > yb) d -= 0.22 + 0.12 * hash(j, k, 5);
+    m = (0.8 + 0.32 * hash(j, k, 4)) * (0.5 + 0.5 * Math.min(1, e / gw)) * (broken && y > yb ? 0.86 : 1);
+    warm = (hash(j, k, 6) - 0.5) * 0.06;
+  } else if (rock === 'ash') {
+    const g = smooth(0.58, 0.82, vnoise(z * 0.3 + 13 * k, 0.5, 21 + k));
+    const bed = Math.sin((2 * Math.PI * (y + 0.8 * vnoise(z * 0.05, k, 3))) / 1.4);
+    d = -0.5 * g * (0.45 + 0.55 * (1 - tt)) + 0.08 * bed + 0.2 * (fbm(z * 0.6, y * 0.6, 31 + k) - 0.5);
+    m = (0.86 + 0.24 * fbm(z * 0.12, y * 0.2, 41 + k)) * (1 - 0.32 * g) * (1 + 0.07 * bed);
+    warm = 0.05 * (fbm(z * 0.08, y * 0.3, 45 + k) - 0.5);
+  } else if (rock === 'scoria') {
+    const n1 = fbm(z * 0.45, y * 0.55, 51), n2 = vnoise(z * 1.4, y * 1.4, 53);
+    d = 0.55 * (n1 - 0.5) + 0.24 * (n2 - 0.5);
+    m = 0.7 + 0.5 * n1;
+    warm = 0.08 * (n1 - 0.5);
+  } else {
+    const { j, e } = between(JOINTS[k], z);
+    const [gw, gd] = GROOVE.tuff;
+    d = (hash(j, k, 1) - 0.5) * 0.2 - gd * Math.max(0, 1 - e / gw) + 0.2 * (fbm(z * 0.35, y * 0.35, 61) - 0.5);
+    m = (0.86 + 0.2 * fbm(z * 0.15, y * 0.15, 63)) * (0.6 + 0.4 * Math.min(1, e / gw)) * (1 + 0.1 * (hash(j, k, 4) - 0.5));
+    // flat round each disc: the disc's back sits on the plain face (0.15 m in from its centre)
+    let damp = 1;
+    for (const a of ANCHORS) { const dd = Math.hypot(z - a.z, y - a.y); if (dd < a.r + 1.4) damp = Math.min(damp, smooth(a.r + 0.15, a.r + 1.3, dd)); }
+    d *= damp;
+  }
+  // streaks running down the face (all bands), broad patches
+  const s = vnoise(z * 0.75 + 5, y * 0.06, 81);
+  m *= 1 - 0.24 * Math.max(0, s - 0.55) / 0.45;
+  m *= 0.9 + 0.2 * fbm(z * 0.05, y * 0.07, 83, 2);
+  return { d, m, warm };
+}
+
+/* ---------------------------------------------------------------------------------- along the wall ---- */
+const STEP = WALL.length > 1 ? WALL[1].z - WALL[0].z : 2.5;
+/** A wall column's value at any z: Catmull-Rom through the 2.5 m columns (no kinks every 2.5 m). */
+function along(z, get) {
+  const t = (z - WALL[0].z) / STEP, i = Math.floor(t), u = t - i, n = WALL.length;
+  const v = (q) => get(WALL[clamp(q, 0, n - 1)]);
+  const p0 = v(i - 1), p1 = v(i), p2 = v(i + 1), p3 = v(i + 2);
+  return 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u);
+}
+
+/** The fine columns along z: every COL_M, plus each joint line and a point each side of it (so grooves are crisp). */
+function fineZ() {
+  const z0 = WALL[0].z, z1 = WALL[WALL.length - 1].z, zs = [];
+  for (let z = z0; z <= z1 + 1e-6; z += COL_M) zs.push(z);
+  for (let k = 0; k < ROCK.length; k++) {
+    const J = JOINTS[k]; if (!J) continue;
+    const w = GROOVE[ROCK[k]][0];
+    for (const j of J) for (const z of [j - w, j, j + w]) if (z > z0 && z < z1) zs.push(z);
+  }
+  zs.sort((a, b) => a - b);
+  const out = [];
+  for (const z of zs) if (!out.length || z - out[out.length - 1] > 0.05) out.push(z);
+  if (out[out.length - 1] < z1 - 1e-6) out.push(z1);
+  return out;
+}
+
+/** How near an end (0 inside, 1 at the very end). */
+const endness = (z) => 1 - smooth(0, END_M, Math.min(z - WALL_Z0, WALL_Z1 - z));
+
+/** One fine column: its interpolated wall data and the ragged top. */
+function column(z) {
+  const x0 = along(z, (c) => c.x0), yBottom = along(z, (c) => c.yBottom), xBack = along(z, (c) => c.xBack);
+  const yTop0 = Math.max(FOOT_Y, along(z, (c) => c.yTop));
+  const cuts = STRATA.map((_, k) => along(z, (c) => c.cuts[k]));
+  const endK = endness(z);
+  // the top: small notches everywhere (up to 0.5 m), bitten deeper at the ends (up to 3 m) so the face crumbles out
+  const rag = 0.5 * vnoise(z * 0.9, 1, 5) + endK * 3.0 * fbm(z * 0.22, 2, 9);
+  const yTop = Math.max(FOOT_Y, yTop0 - rag);
+  return { z, x0, yBottom, xBack, yTop, cuts, endK };
+}
+
+/* ------------------------------------------------------------------------------------------- colour ---- */
+const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+/** pale dust (on ledges, at the foot, at the ends) and the soil on the cap */
+const DUST = lin(0x8c8172), SOIL = lin(0x6e6253);
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function tone(base, m, warm) { return [base[0] * m * (1 + warm), base[1] * m, base[2] * m * (1 - warm)]; }
+
+/* ------------------------------------------------------------------------------------------ geometry ---- */
+/** An indexed sheet (cols x rows of points, colours beside them) with smooth normals, handed back non-indexed. */
+function sheetGeo(P, C, ncol, nrow) {
+  const idx = [];
+  for (let i = 0; i + 1 < ncol; i++) for (let j = 0; j + 1 < nrow; j++) {
+    const a = i * nrow + j, b = (i + 1) * nrow + j, c = (i + 1) * nrow + j + 1, d = i * nrow + j + 1;
+    idx.push(a, b, c, a, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const flat = g.toNonIndexed(); g.dispose();
+  return flat;
+}
+
+/**
+ * Build the wall's rock into the blockout's kit: six band sheets, the lips between them, the cap, and the talus.
+ * @param {object} kit       the blockout's Kit (index.js): kit.geo(kind, geometry), kit.lump(kind, c, r, seed, yaw, rgb)
+ * @param {(x: number, z: number) => number} ground
+ * @param {number[]} bandHex the six bands' colours (sRGB hex), bottom to top
+ * @returns {{ columns: number, triangles: number, talus: number }}
+ */
+export function buildWallRock(kit, ground, bandHex) {
+  const base = bandHex.map(lin);
+  const zs = fineZ(), cols = zs.map(column), nb = STRATA.length;
+  // rows per band: enough for its tallest stretch
+  const rows = STRATA.map((_, k) => {
+    let h = 0;
+    for (const c of cols) h = Math.max(h, bandHi(c, k) - bandLo(c, k));
+    return Math.max(2, Math.ceil(h / ROW_M) + 1);
+  });
+  function bandLo(c, k) { return k === 0 ? c.yBottom : Math.min(c.cuts[k], c.yTop); }
+  function bandHi(c, k) { return k + 1 < nb ? Math.min(c.cuts[k + 1], c.yTop) : c.yTop; }
+  /** a band's point and colour at (column, y) */
+  function at(c, k, y) {
+    const s = surface(k, c.z, y);
+    let d = s.d * (1 + 0.6 * c.endK) + c.endK * 0.7 * (fbm(c.z * 0.5, y * 0.5, 71) - 0.5);
+    d = Math.min(d, OUT_MAX[k]);
+    const x = faceX(c.x0, y, k) - d;
+    let col = tone(base[k], s.m * (1 - 0.1 * c.endK), s.warm);
+    // pale dust at the foot and over the ends
+    col = mix(col, DUST, Math.max(0.75 * (1 - smooth(FOOT_Y + 0.2, FOOT_Y + 2.6, y)), 0.45 * c.endK));
+    return { x, col, out: RELIEF[k] + d };
+  }
+
+  let triangles = 0;
+  const edgeTop = [], edgeBottom = [];   // per band: per column, the top and bottom row's point (for the lips)
+  for (let k = 0; k < nb; k++) {
+    const R = rows[k], P = new Float32Array(cols.length * R * 3), C = new Float32Array(cols.length * R * 3);
+    edgeTop[k] = []; edgeBottom[k] = [];
+    cols.forEach((c, i) => {
+      const lo = bandLo(c, k), hi = bandHi(c, k);
+      // how far the band above stands out over this band's top (a lip that shades it) at this column
+      let over = 0;
+      if (k + 1 < nb && hi > lo + 1e-3) over = at(c, k + 1, hi).out - at(c, k, hi).out;
+      for (let r = 0; r < R; r++) {
+        const y = lo + ((hi - lo) * r) / (R - 1), p = at(c, k, y);
+        let col = p.col;
+        const below = hi - y;
+        if (over > 0) col = col.map((v) => v * (1 - 0.42 * clamp(over / 0.4, 0, 1) * Math.max(0, 1 - below / 1.3)));
+        else if (over < 0) col = mix(col, DUST, 0.35 * clamp(-over / 0.4, 0, 1) * Math.max(0, 1 - below / 0.5));
+        P.set([p.x, y, c.z], (i * R + r) * 3); C.set(col, (i * R + r) * 3);
+        if (r === 0) edgeBottom[k][i] = { p: [p.x, y, c.z], col };
+        if (r === R - 1) edgeTop[k][i] = { p: [p.x, y, c.z], col };
+      }
+    });
+    const g = sheetGeo(P, C, cols.length, R);
+    triangles += g.attributes.position.count / 3;
+    kit.geo(`strata${k + 1}`, g);
+  }
+  // the lips between bands: band k's top row to band k+1's bottom row (the same height, each on its own face), in the
+  // colour of the band that stands out, dark underneath an overhang and dusty on a ledge
+  for (let k = 0; k + 1 < nb; k++) {
+    const proud = RELIEF[k + 1] > RELIEF[k] ? k + 1 : k;
+    const P = new Float32Array(cols.length * 2 * 3), C = new Float32Array(cols.length * 2 * 3);
+    cols.forEach((c, i) => {
+      const a = edgeTop[k][i], b = edgeBottom[k + 1][i];
+      const ledge = b.p[0] > a.p[0];   // the upper band sits further in: its lip faces up
+      const src = (proud === k ? a : b).col, col = ledge ? mix(src, DUST, 0.3) : src.map((v) => v * 0.55);
+      P.set(a.p, i * 6); P.set(b.p, i * 6 + 3); C.set(col, i * 6); C.set(col, i * 6 + 3);
+    });
+    const g = sheetGeo(P, C, cols.length, 2);
+    triangles += g.attributes.position.count / 3;
+    kit.geo(`strata${proud + 1}`, g);
+  }
+  // the cap: from the top band's top edge back into the slope, in soil and dust
+  {
+    const P = new Float32Array(cols.length * 2 * 3), C = new Float32Array(cols.length * 2 * 3);
+    cols.forEach((c, i) => {
+      const a = edgeTop[nb - 1][i], back = Math.max(a.p[0] + 0.1, c.xBack);
+      const col = mix(SOIL, DUST, fbm(c.z * 0.2, 0, 91));
+      P.set(a.p, i * 6); P.set([back, c.yTop, c.z], i * 6 + 3); C.set(mix(a.col, col, 0.6), i * 6); C.set(col, i * 6 + 3);
+    });
+    const g = sheetGeo(P, C, cols.length, 2);
+    triangles += g.attributes.position.count / 3;
+    kit.geo(`strata${nb}`, g);
+  }
+
+  // talus: fallen rock along the foot (clear of every cable), heaped at the ends, and rubble along the ends' top edge
+  let talus = 0;
+  const clearOfCables = (z, r) => ANCHORS.every((a) => Math.abs(z - a.z) > r + 0.45);
+  const rockTint = (seed) => {
+    const h = hash(seed, 3, 101);
+    const pick = h < 0.55 ? base[0] : h < 0.8 ? base[1] : h < 0.9 ? base[4] : base[5];
+    return tone(pick, 0.85 + 0.3 * hash(seed, 4, 103), 0);
+  };
+  let n = 0;
+  for (let z = WALL_Z0 + 0.6; z < WALL_Z1 - 0.6; z += 1.1 + 0.7 * hash(n, 1, 107)) {
+    n++;
+    const c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
+    const count = 1 + (hash(n, 2, 109) < 0.45 ? 1 : 0) + Math.round(c.endK * 2.5);
+    for (let i = 0; i < count; i++) {
+      const s = n * 7 + i, r = 0.45 + 1.0 * hash(s, 5, 111) + c.endK * 1.2 * hash(s, 6, 113);
+      const zz = z + (hash(s, 7, 115) - 0.5) * 1.2;
+      if (!clearOfCables(zz, r)) continue;
+      const x = xf - (0.1 + (0.4 + 2.6 * c.endK) * hash(s, 8, 117)) - r * 0.4;
+      const y = ground(x, zz) - 0.35 * r;
+      kit.lump('talus', { x, y, z: zz }, { x: r * (0.9 + 0.4 * hash(s, 9, 119)), y: r * (0.55 + 0.25 * hash(s, 10, 121)), z: r }, s & 3, hash(s, 11, 123) * 6.28, rockTint(s));
+      talus++;
+    }
+  }
+  // the ends' top edge: rubble sitting on the crumbled top, bigger lower down, so the face sinks into the slope
+  for (const [za, zb] of [[WALL_Z0, WALL_Z0 + END_M], [WALL_Z1 - END_M, WALL_Z1]]) {
+    for (let z = za + 0.5; z < zb; z += 1.0 + 0.6 * hash(n, 12, 127)) {
+      n++;
+      const c = column(z);
+      if (c.endK < 0.12) continue;
+      const found = STRATA.findIndex(([lo, hi]) => c.yTop >= lo && c.yTop <= hi), k = found < 0 ? nb - 1 : found;
+      const r = 0.6 + 1.6 * c.endK * (0.5 + 0.5 * hash(n, 13, 131));
+      const x = faceX(c.x0, c.yTop, k) + 0.2 * r, y = c.yTop - 0.15 * r;
+      kit.lump('talus', { x, y, z }, { x: r * 1.2, y: r * 0.6, z: r }, n & 3, hash(n, 14, 133) * 6.28, rockTint(n));
+      talus++;
+    }
+  }
+  return { columns: cols.length, triangles, talus };
+}
