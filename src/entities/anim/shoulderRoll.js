@@ -6,38 +6,19 @@
  * roll's own clock (k = player.dodgeK, 0..1 over 0.82 s), so the clip only gives the root's travel (the same 3.4 m on
  * the same curve) and the time. The clip's pose is replaced by this one at the roll's weight.
  *
- * The shape (char space: x her left, y up, z the way she rolls), fix round after the check at 4f43c9b1, and M4 w0f
- * (R-M4-10: her left shoulder reaches the ground before her head; her head never touches first):
- *   1. drop (k 0-0.33): her left foot steps ahead (set down by k 0.095) while her right foot is still on the ground, so
- *      she never hops (M4 w0f fix round: both feet were 0.04 m up at k 0.08). Then her right foot steps through and is
- *      set down (k 0.19-0.23) to push, 0.45 m behind and 0.25 m to the right of where her hips will be at k 0.3 (set
- *      closer, under her hips, the cloth panel on her right hip was caught under her foot and went 0.11 m into the
- *      ground in a roll from a crouch). M4 w0g (R-M4-17, judged by eye): her trunk turns so her left side faces the
- *      ground by k 0.2 (`twist` 45 deg; her right shoulder about 0.25 m higher than her left), and she leans forward
- *      (at most 95 deg at k 0.28) and to her left. Her LEFT SHOULDER meets the ground first (k 0.31-0.33 in Node): her
- *      left arm lies along her side with the forearm across her belly (`handL`, `poleL`), not put out on the ground
- *      (`reach` is off: she used to land on her forearm). Her back leg follows low: a leg off the ground keeps its knee
- *      just above her left shoulder until the shoulder is down (`kneeUp`, _srKneeUp), so neither knee lands first.
- *      Her chin is tucked, her head turned and tipped to her right, up off the ground (`tuck`, `look`, `lean`).
- *      Her head goes under her hips only here, while her right foot is still on the ground. Her hips stay 0.06-0.08 m
- *      higher through the drop than before (`height`), so her knees and hips do not press the cloth panels at her sides
- *      into the ground.
- *      Why at most 85 deg: the bow's top end sits 0.32 m left of her left shoulder and 0.41 m above it. Leaned further
- *      forward (98 deg before), that end reached the ground first and held her shoulder 0.04 m up.
- *   2. roll (k 0.3-0.46): her right foot leaves the ground last (k 0.33-0.39), once her trunk has swung back up, so her
- *      head is well over her hips whenever both feet are off (0.16 m in Node). She rolls onto her left side, then back
- *      onto her left hip, knees to her chest.
- *   3. come up (k 0.46-0.67): her feet come down under her hips and she rises out of the crouch, in stride when a
- *      moving roll hands over to the run (player.js cuts it at 0.55 s, k 0.67); a standing roll straightens by k 0.9.
- *
- * Why the left side and not flat across her back: the bow and the lance cross in an X on her back, the quiver rides
- * her right hip. Measured lying flat on her back or on her right side, the kit lifts her 0.25-0.6 m off the ground;
- * on her left side and front-left, 0-0.1 m. So she rolls over the side without kit, and the kit stays up.
- *
- * Her trunk is tipped from upright toward a lean (`tiltF` forward, `tiltL` to her left) by the shortest turn, about a
- * level axis. So she never turns about the vertical and keeps facing the way she rolls (the round before turned her
- * trunk about a tipped axis, and mid-roll she faced back the way she came). A smaller turn about her own trunk line
- * (`twist`) puts her left shoulder down first, then keeps her back and the kit facing up.
+ * The shape (char space: x her left, y up, z the way she rolls). M4 w0g fix round (R-M4-17, judged by eye: the roll at
+ * cafeb422 was a dive onto her side; her back never faced the ground more than 11 deg). Now she really rolls:
+ *   1. drop (k 0-0.27): her left foot steps ahead, her right foot steps behind to push, and she bends forward, tucks her
+ *      chin, turns her head to her right and leans her trunk over to her right (`side`) and turns her left shoulder
+ *      forward (`twist`), so the back of her LEFT SHOULDER is what meets the ground (k 0.265), not her head.
+ *   2. roll (k 0.27-0.4): she turns head over heels (`wheel`, a full turn about her level left-right line) with her
+ *      knees pulled up, across her back on the diagonal from the left shoulder toward the right hip. Her right foot
+ *      pushes until k 0.3; her head stays over her hips whenever both feet are off the ground.
+ *   3. come up (k 0.37-0.7): her feet land under her (`landL`/`landR`), she rises out of the crouch and takes one more
+ *      step with each foot (`reR`, `reL`) so her feet are not left behind as her root runs on.
+ * Why the diagonal: the lance crosses her back from her right shoulder to her left hip. Rolled about a line along it,
+ * it never digs in (it turns like an axle). The bow and the quiver are turned onto the same line while she rolls
+ * (stowkit.js BOW_ROLL, QUIVER_ROLL). Rolled straight over her back, the X of bow and lance lifted her 0.25-0.6 m.
  *
  * Only while she rolls, and after it while the roll's weight runs out (held at the roll's last k). No allocation.
  */
@@ -45,17 +26,18 @@ import * as THREE from 'three';
 import { clamp } from './playerCommon.js';
 
 const D = Math.PI / 180;
-/* (the keys: [k, value] in degrees, on the roll's clock. `tiltF`, `tiltL`, `twist`: the trunk's lean and turn (above).
+/* (the keys: [k, value] in degrees, on the roll's clock. `wheel`, `side`, `twist`: the trunk's turn (below).
  *  `curl`: how far her spine bends forward, shared over spine 1-5. `tuck`: her neck and head bent toward her chest;
  *  `look`: her head turned (minus: to her right, away from the shoulder she rolls on). `hip`, `knee`, `point`: each leg's bend in her trunk's frame (hip + brings the knee up,
  *  knee + bends it, point + points the toes); L and R where they differ. `spread`: the legs apart (each out to its
  *  side). Hands: `handR`/`handL` are [k, left, up, forward] from the shoulder in her trunk's frame (m)) */
 export const ROLL2 = {
-  /* (the trunk's lean, deg: `tiltF` forward, `tiltL` to her left; her trunk is tipped from upright by the shortest turn
-   *  toward that lean, so she never turns about the vertical and keeps facing the way she rolls. Past 90 her head is
-   *  under her hips: only while her front foot is still on the ground, as she puts her left shoulder down) */
-  tiltF: [[0, 0], [0.06, 18], [0.12, 40], [0.2, 62], [0.25, 88], [0.28, 95], [0.31, 91], [0.34, 88], [0.38, 68], [0.44, 40], [0.5, 15], [0.56, 5], [0.6, 25], [0.66, 25], [0.74, 8], [0.84, 0]],
-  tiltL: [[0, 0], [0.06, 5], [0.12, 20], [0.2, 35], [0.25, 35], [0.29, 30], [0.34, 25], [0.38, 25], [0.44, 30], [0.5, 20], [0.56, 5], [0.6, 0]],
+  /* (her trunk's turn, deg. `wheel`: head over heels about her level left-right line (0 upright, 90 bent flat forward,
+   *  180 upside down, 360 upright again; past 360 she leans forward as she comes up). `side`: her trunk leaned over to
+   *  her right before that, so the roll runs on the diagonal and the lance lies along the line she turns about.
+   *  `hipWheel`: how much of the wheel her hips take (her spine the rest)) */
+  wheel: [[0, 0], [0.06, 10], [0.12, 35], [0.2, 80], [0.26, 140], [0.3, 190], [0.34, 240], [0.38, 285], [0.42, 320], [0.46, 350], [0.52, 378], [0.6, 385], [0.7, 375], [0.8, 364], [0.9, 360]],
+  side: [[0, 0], [0.1, 12], [0.2, 40], [0.26, 55], [0.3, 55], [0.34, 50], [0.38, 45], [0.44, 25], [0.52, 10], [0.6, 0]],
   /* (her feet on the ground, `plantL`/`plantR` (0..1): her left foot steps ahead (`stepL`: [left, forward] m from where her
    *  root will be at k `stepAt`, latched at k `stepK`) and carries her as she puts her left shoulder down; her right foot
    *  stays down until the left is set, then steps through and is set down again (`stepR`, from where her root will be at
@@ -63,41 +45,44 @@ export const ROLL2 = {
    *  head is over her hips again before both feet are off (M4 w0f); both come down under her as she comes up (`landL`/`landR`, from where her root
    *  will be at k 0.6, latched at k 0.42). Each stays where it was set down in the world. `height`: her hips' height
    *  over the ground while her feet carry her (m), weighted by `carry`) */
-  plantL: [[0, 1], [0.02, 1], [0.035, 0], [0.075, 0], [0.095, 1], [0.2, 1], [0.26, 0], [0.42, 0], [0.52, 1], [1, 1]],
-  plantR: [[0, 1], [0.085, 1], [0.11, 0], [0.19, 0], [0.23, 1], [0.31, 1], [0.35, 0], [0.42, 0], [0.52, 1], [1, 1]],
-  stepL: [0.1, 0.0], stepK: 0.04, stepAt: 0.18, stepR: [-0.25, -0.45], stepRK: 0.12, stepRAt: 0.3, landL: [0.14, 0.12], landR: [-0.12, -0.08],
-  carry: [[0, 1], [0.24, 1], [0.3, 0], [0.44, 0], [0.54, 1], [1, 1]],
-  height: [[0, 0.87], [0.07, 0.74], [0.14, 0.62], [0.2, 0.62], [0.26, 0.56], [0.32, 0.45], [0.38, 0.42], [0.44, 0.42], [0.5, 0.47], [0.55, 0.5], [0.61, 0.62], [0.67, 0.75], [0.76, 0.85], [0.86, 0.87]],
-  /* (...and a turn about her own trunk line (deg): minus turns her left side to the ground and her right shoulder up.
-   *  M4 w0g (R-M4-17): by k 0.2 she is turned 45 deg, so her left side faces the ground and her right shoulder is about
-   *  0.25 m higher than her left before anything touches; at most 65 deg as she lies on her left shoulder and hip) */
-  twist: [[0, 0], [0.06, -5], [0.12, -25], [0.2, -45], [0.25, -50], [0.29, -60], [0.34, -65], [0.38, -60], [0.44, -40], [0.5, -15], [0.56, 0]],
-  curl: [[0, 0], [0.1, 20], [0.2, 35], [0.3, 30], [0.45, 25], [0.55, 30], [0.62, 25], [0.7, 10], [0.8, 4], [0.9, 0]],
-  tuck: [[0, 0], [0.15, 30], [0.3, 35], [0.45, 20], [0.6, 10], [0.7, 0]],
-  look: [[0, 0], [0.15, -15], [0.3, -25], [0.5, -15], [0.6, 0]],
-  lean: [[0, 0], [0.12, 30], [0.22, 70], [0.34, 70], [0.48, 25], [0.58, 0]],
-  hipL: [[0, 0], [0.12, 60], [0.2, 70], [0.25, 90], [0.3, 50], [0.38, 50], [0.44, 110], [0.5, 105], [0.58, 100], [0.66, 60], [0.76, 15], [0.88, 0]],
-  hipR: [[0, 0], [0.05, 15], [0.1, 60], [0.16, 100], [0.22, 105], [0.32, 100], [0.38, 50], [0.44, 90], [0.5, 105], [0.58, 95], [0.66, 30], [0.76, 8], [0.88, 0]],
-  kneeL: [[0, 0], [0.12, 80], [0.2, 100], [0.25, 100], [0.3, 60], [0.38, 60], [0.44, 118], [0.5, 110], [0.58, 105], [0.66, 65], [0.76, 20], [0.88, 0]],
-  kneeR: [[0, 0], [0.05, 40], [0.1, 100], [0.16, 115], [0.22, 115], [0.42, 115], [0.5, 110], [0.58, 100], [0.66, 50], [0.76, 15], [0.88, 0]],
+  plantL: [[0, 1], [0.02, 1], [0.035, 0], [0.075, 0], [0.095, 1], [0.26, 1], [0.29, 0], [0.38, 0], [0.43, 1], [0.56, 1], [0.58, 0], [0.62, 0], [0.65, 1], [1, 1]],
+  plantR: [[0, 1], [0.085, 1], [0.11, 0], [0.17, 0], [0.2, 1], [0.29, 1], [0.315, 0], [0.38, 0], [0.43, 1], [0.49, 1], [0.51, 0], [0.55, 0], [0.58, 1], [1, 1]],
+  stepL: [0.1, 0.0], stepK: 0.04, stepAt: 0.18, stepR: [-0.15, -0.4], stepRK: 0.12, stepRAt: 0.26, landL: [0.14, 0.1], landR: [-0.12, -0.1], landK: 0.37, landAt: 0.5,
+  carry: [[0, 1], [0.22, 1], [0.28, 0], [0.36, 0], [0.42, 1], [1, 1]],
+  height: [[0, 0.87], [0.07, 0.76], [0.14, 0.66], [0.2, 0.64], [0.26, 0.6], [0.32, 0.5], [0.38, 0.6], [0.44, 0.62], [0.5, 0.62], [0.55, 0.64], [0.6, 0.7], [0.66, 0.78], [0.76, 0.86], [0.86, 0.87]],
+  /* (...and a turn about her own trunk line (deg): minus brings her left shoulder forward, so its back meets the ground) */
+  twist: [[0, 0], [0.1, -15], [0.2, -40], [0.26, -50], [0.3, -50], [0.34, -45], [0.38, -40], [0.44, -20], [0.52, -5], [0.6, 0]],
+  curl: [[0, 0], [0.1, 20], [0.2, 45], [0.28, 70], [0.38, 70], [0.44, 50], [0.52, 40], [0.6, 25], [0.72, 8], [0.84, 0]],
+  tuck: [[0, 0], [0.15, 35], [0.24, 55], [0.38, 50], [0.46, 25], [0.56, 5], [0.64, 0]],
+  look: [[0, 0], [0.15, -30], [0.28, -45], [0.38, -30], [0.5, 0]],
+  lean: [[0, 0], [0.12, 30], [0.24, 55], [0.36, 50], [0.46, 20], [0.54, 0]],
+  hipL: [[0, 0], [0.12, 60], [0.2, 92], [0.26, 95], [0.3, 110], [0.35, 110], [0.4, 95], [0.46, 100], [0.54, 95], [0.62, 60], [0.74, 15], [0.86, 0]],
+  hipR: [[0, 0], [0.05, 15], [0.1, 40], [0.2, 40], [0.3, 55], [0.34, 75], [0.38, 95], [0.42, 95], [0.46, 100], [0.54, 95], [0.62, 30], [0.74, 8], [0.86, 0]],
+  kneeL: [[0, 0], [0.12, 80], [0.2, 100], [0.26, 120], [0.3, 140], [0.35, 135], [0.4, 115], [0.46, 115], [0.54, 105], [0.62, 65], [0.74, 20], [0.86, 0]],
+  kneeR: [[0, 0], [0.05, 40], [0.1, 60], [0.2, 40], [0.3, 60], [0.34, 110], [0.38, 125], [0.42, 115], [0.46, 115], [0.54, 100], [0.62, 50], [0.74, 15], [0.86, 0]],
   point: [[0, 0], [0.2, 0], [0.3, 25], [0.48, 25], [0.56, 0]],
-  spread: [[0, 0], [0.2, 8], [0.26, -8], [0.44, -8], [0.6, 6], [0.8, 0]],
-  handR: [[0, -0.05, -0.45, 0.15], [0.1, 0.0, -0.3, 0.35], [0.2, -0.05, -0.15, 0.3], [0.3, -0.08, -0.08, 0.25], [0.45, 0.1, -0.2, 0.22], [0.58, 0.0, -0.4, 0.3], [0.7, -0.05, -0.45, 0.15]],
-  handL: [[0, 0.05, -0.45, 0.15], [0.1, 0.0, -0.3, 0.3], [0.2, -0.18, -0.28, 0.2], [0.34, -0.18, -0.28, 0.2], [0.44, -0.12, -0.25, 0.25], [0.58, -0.02, -0.4, 0.3], [0.7, 0.05, -0.45, 0.15]],
+  spread: [[0, 0], [0.14, 6], [0.2, 13], [0.26, 15], [0.44, 15], [0.6, 6], [0.8, 0]],
+  handR: [[0, -0.05, -0.45, 0.15], [0.1, 0.0, -0.35, 0.3], [0.2, 0.05, -0.45, 0.35], [0.3, 0.08, -0.4, 0.35], [0.38, 0.08, -0.4, 0.35], [0.48, 0.0, -0.4, 0.3], [0.62, -0.05, -0.45, 0.15]],
+  handL: [[0, 0.05, -0.45, 0.15], [0.1, -0.05, -0.35, 0.35], [0.2, -0.18, -0.32, 0.3], [0.3, -0.22, -0.28, 0.22], [0.4, -0.22, -0.28, 0.22], [0.48, -0.05, -0.38, 0.3], [0.62, 0.05, -0.45, 0.15]],
   /* (M4 w0g: her left elbow's pole, [k, left, up, forward] in her trunk's frame (the default is [0.8, -0.5, -0.2]): out
    *  to her side while her left arm lies down along it, so the forearm does not go under her shoulder) */
   poleL: [[0, 0.8, -0.5, -0.2], [0.1, 0.8, -0.5, -0.2], [0.2, 1, -0.4, -0.5], [0.42, 1, -0.4, -0.5], [0.58, 0.8, -0.5, -0.2]],
   /* (how the pose comes in at the roll's start and goes out at its end, k: in over in0-in1, out over out0-out1; and how
    *  the arms come in and out, the same way, so the arms of a run or a held weapon hand over smoothly) */
+  reR: [-0.12, -0.02, 0.5, 0.66],
+  reL: [0.12, 0.06, 0.57, 0.85],
+  hipWheel: [[0, 1], [0.12, 1], [0.2, 0.8], [0.27, 0.8], [0.33, 1]],
   in: [0, 0.06], out: [0.86, 1], armIn: [0.02, 0.1], armOut: [0.66, 0.8],
   /* (her left hand put on the ground ahead of her left shoulder as she goes down (`reach`, 0..1; `reachAt`: [left, up,
    *  forward] m from the shoulder, up from the ground). M4 w0g: OFF (R-M4-17): she landed on her forearm first; now her
    *  left arm lies down along her side and her left SHOULDER meets the ground first) */
   reach: [[0, 0], [1, 0]], reachAt: [0.05, 0.08, 0.3], reachPole: [1, 0, -0.3],
-  /* (M4 w0g: how far the bow rides over to her right on her back (0..1 of stowkit.js BOW_ROLL), while she is down) */
-  kitRide: [[0, 0], [0.06, 0], [0.18, 1], [0.48, 1], [0.62, 0]],
-  /* (M4 w0g: how much a leg off the ground keeps its knee up (0..1, see _srKneeUp): until her shoulder is down) */
-  kneeUp: [[0, 0], [0.16, 0], [0.22, 1], [0.31, 1], [0.36, 0]],
+  /* (M4 w0g: how far the bow and the quiver turn onto the lance's line while she rolls (0..1 of stowkit.js BOW_ROLL and
+   *  QUIVER_ROLL)) */
+  kitRide: [[0, 0], [0.06, 0], [0.12, 0.2], [0.18, 1], [0.42, 1], [0.56, 0]],
+  /* (M4 w0g: how much a leg off the ground keeps its knee up (0..1, see _srKneeUp). Off since the fix round: in the
+   *  real roll her knees come up to her chest) */
+  kneeUp: [[0, 0], [1, 0]],
 };
 
 /** a key track at k: a smooth curve through the keys (Catmull-Rom), flat past the ends */
@@ -174,17 +159,26 @@ export class ShoulderRoll {
     if (w <= 1e-3) return 0;
     // the trunk's turn
     // (her trunk tipped toward its lean by the shortest turn: about a level axis, so no turn about the vertical)
-    const tf = keyAt(S.tiltF, k), tl = keyAt(S.tiltL, k), tilt = Math.hypot(tf, tl);
-    if (tilt > 1e-3) { _ax.set(tf / tilt, 0, -tl / tilt); _qx.setFromAxisAngle(_ax, tilt * D); } else _qx.identity();
+    // (M4 w0g fix round: the wheel, a turn about her level left-right line, then her lean to her right, then the twist)
+    _qx.setFromAxisAngle(_X, keyAt(S.wheel, k) * D);
+    _ax.set(0, 0, 1); _q.setFromAxisAngle(_ax, keyAt(S.side, k) * D);
     _qt.setFromAxisAngle(_Y, keyAt(S.twist, k) * D);
-    _R.copy(_qx).multiply(_qt);
+    _R.copy(_qx).multiply(_q).multiply(_qt);
     this._srR = this._srR || new THREE.Quaternion();
     this._srR.copy(_R);
     // pelvis, spine, neck and head: each set to the turn x its curl x its bind orientation, at the weight
     // (M4 w0g: her hips take only part of the twist, her spine the rest, TWIST_UP; see there)
     const tw = keyAt(S.twist, k) * D, twUp = ss(k, TWIST_UP_K[0], TWIST_UP_K[1]);
     const twOff = (i) => -tw * (1 - TWIST_UP[i]) * (1 - twUp);
-    this._srSet(b.pelvis, 0, twOff(0), w);
+    /* (M4 w0g fix round: her hips take only `hipWheel` (0..1) of the wheel while she drops onto her shoulder, so her thigh
+     *  over the foot she stands on does not fold up into the coat's front skirt (rung 4 row C1); her spine takes the rest) */
+    const hw = S.hipWheel ? keyAt(S.hipWheel, k) : 1;
+    if (hw < 0.999) {
+      _qx.setFromAxisAngle(_X, keyAt(S.wheel, k) * D * hw);
+      this._srR.copy(_qx).multiply(_q).multiply(_qt);
+      this._srSet(b.pelvis, 0, twOff(0), w);
+      this._srR.copy(_R);
+    } else this._srSet(b.pelvis, 0, twOff(0), w);
     const curl = keyAt(S.curl, k) * D, bend = S.bend ? keyAt(S.bend, k) * D : 0;
     let cum = 0, cb = 0;
     for (let i = 0; i < SPINE.length; i++) {
@@ -235,8 +229,12 @@ export class ShoulderRoll {
     if (A.l < 0.5 && k >= S.stepK) latch(0, 0.5, S.stepL[0], S.stepL[1] + ahead(S.stepAt));
     // (...and her right foot, when it is set down again behind her to push off (`stepR`, latched at k `stepRK`))
     if (S.stepR && A.r < 0.5 && k >= S.stepRK) latch(1, 0.5, S.stepR[0], S.stepR[1] + ahead(S.stepRAt));
-    if (A.l < 1 && k >= 0.42) latch(0, 1, S.landL[0], S.landL[1] + ahead(0.6));
-    if (A.r < 1 && k >= 0.42) latch(1, 1, S.landR[0], S.landR[1] + ahead(0.6));
+    if (A.l < 1 && k >= S.landK) latch(0, 1, S.landL[0], S.landL[1] + ahead(S.landAt));
+    if (A.r < 1 && k >= S.landK) latch(1, 1, S.landR[0], S.landR[1] + ahead(S.landAt));
+    /* (M4 w0g fix round: ...then each foot steps once more as she comes up, `reL`/`reR`: [left, forward, latched at k,
+     *  from where her root will be at k], so she rises in stride and her feet are not left behind as her root runs on) */
+    if (S.reR && A.r < 1.5 && k >= S.reR[2]) latch(1, 1.5, S.reR[0], S.reR[1] + ahead(S.reR[3]));
+    if (S.reL && A.l < 1.5 && k >= S.reL[2]) latch(0, 1.5, S.reL[0], S.reL[1] + ahead(S.reL[3]));
     this._srPlant = this._srPlant || [0, 0];
     /* (a foot that carries her is never closer to its hip than a knee bent KNEE_MAX: her hips are lifted until it is not.
      *  A lunge over a foot set down far ahead bent the knee to 148 deg, and the rung 4 skirt's hem went into her calf) */

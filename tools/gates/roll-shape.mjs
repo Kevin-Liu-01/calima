@@ -9,7 +9,8 @@
  *   - arms: steps with a hand or forearm behind her head, or above its shoulder behind the head's front plane
  *     (hero-sweep/measure.mjs, the same test as the sweep's rows; bar 0);
  *   - first touch (R-M4-10): the k at which each part of her first comes within TOUCH m of the ground: her head (skull
- *     and neck), her left shoulder (collarbone and upper arm), her left forearm and hand. Bar: her left shoulder or
+ *     and neck), her left shoulder (collarbone and upper arm; and the back of the shoulder, `shoulderBackL`), her left
+ *     forearm and hand. Bar: her left shoulder or
  *     forearm touches before her head, and her head never touches first;
  *   - the roll's distance and when she cannot be hit (reported, not graded: the combat timing is player.js's).
  * Reported beside them, to set the page beside the Node row (roll-row.mjs prints the same): at k 0.20, 0.245 and 0.28,
@@ -52,10 +53,19 @@ const row = (name, jog) => ({
       const whoOf = (L) => { if (!L) return null; const [m, i, x, z] = L, si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'); let bi = 0, bw = -1; if (si && sw) for (let c = 0; c < 4; c++) { const ww = sw.getComponent(i, c); if (ww > bw) { bw = ww; bi = si.getComponent(i, c); } } const e = 0.25, sx = (gAt({ x: x + e, z }) - gAt({ x: x - e, z })) / (2 * e), sz = (gAt({ x, z: z + e }) - gAt({ x, z: z - e })) / (2 * e); return { mesh: m.name, bone: m.skeleton?.bones?.[bi]?.name ?? null, slopeDeg: +(Math.atan(Math.hypot(sx, sz)) * 180 / Math.PI).toFixed(1) }; };
       const M = buildSweep({ an, model: p.model }, THREE);
       /* (her parts for the first touch: each vertex goes with the bone it follows most; every 3rd vertex) */
-      const PARTS = { head: /^(Head|neck_01)$/, shoulderL: /^(clavicle_l|upperarm_l)$/, forearmL: /^(lowerarm_l|hand_l|.*_0\d_l|.*leaf_l)$/, knees: /^(thigh_[lr]|calf_[lr])$/ };
+      /* (M4 w0g fix round, as the Node row: \`shoulderBackL\` is the back of her left shoulder, every point within 0.18 m of
+       *  her left shoulder joint in her bind pose (not her head, neck or the arm below the elbow): the outfit's shoulder
+       *  piece moves with her upper back, not her collarbone, and it is what meets the ground. And a knee is only the
+       *  thigh and shin points within 0.12 m of a knee joint, as in the Node row: the page counted a boot's top on the
+       *  ground as a knee down, k 0.102 at 2c556429) */
+      const PARTS = { head: /^(Head|neck_01)$/, shoulderL: /^(clavicle_l|upperarm_l)$/, forearmL: /^(lowerarm_l|hand_l|.*_0\d_l|.*leaf_l)$/, knees: /^(thigh_[lr]|calf_[lr])$/, shoulderBackL: null };
+      const SH_NOT = /^(Head|neck_0\d|lowerarm_l|hand_l|.*_0\d_l|.*leaf_l)$/;
       const partIx = bodyM.map((m) => { const si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'), P = m.geometry.getAttribute('position'), g = {}; for (const k in PARTS) g[k] = []; if (!si || !sw) return g;
-        for (let i = 0; i < P.count; i += 3) { let bi = 0, bw = -1; for (let c = 0; c < 4; c++) { const ww = sw.getComponent(i, c); if (ww > bw) { bw = ww; bi = si.getComponent(i, c); } } const n = m.skeleton?.bones?.[bi]?.name || ''; for (const k in PARTS) if (PARTS[k].test(n)) g[k].push(i); } return g; });
-      const partLows = () => { const o = {}; for (const k in PARTS) o[k] = 9; bodyM.forEach((m, j) => { if (!m.visible) return; const g = partIx[j]; for (const k in g) for (const i of g[k]) { m.getVertexPosition(i, v); m.localToWorld(v); const h = v.y - gAt(v); if (h < o[k]) o[k] = h; } }); for (const k in o) o[k] = +o[k].toFixed(3); return o; };
+        const ua = m.skeleton?.bones?.findIndex((e) => /^upperarm_l/.test(e.name)) ?? -1, J = new V3(), q = new V3();
+        if (ua >= 0) J.setFromMatrixPosition(m.bindMatrix.clone().copy(m.skeleton.boneInverses[ua]).invert());
+        for (let i = 0; i < P.count; i += 3) { let bi = 0, bw = -1; for (let c = 0; c < 4; c++) { const ww = sw.getComponent(i, c); if (ww > bw) { bw = ww; bi = si.getComponent(i, c); } } const n = m.skeleton?.bones?.[bi]?.name || ''; for (const k in PARTS) if (PARTS[k] && PARTS[k].test(n)) g[k].push(i);
+          if (ua >= 0 && !SH_NOT.test(n) && q.fromBufferAttribute(P, i).applyMatrix4(m.bindMatrix).distanceTo(J) <= 0.18) g.shoulderBackL.push(i); } return g; });
+      const partLows = () => { const o = {}; for (const k in PARTS) o[k] = 9; const kn = [W(b.calfL), W(b.calfR)]; bodyM.forEach((m, j) => { if (!m.visible) return; const g = partIx[j]; for (const k in g) for (const i of g[k]) { m.getVertexPosition(i, v); m.localToWorld(v); if (k === 'knees' && v.distanceTo(kn[0]) > 0.12 && v.distanceTo(kn[1]) > 0.12) continue; const h = v.y - gAt(v); if (h < o[k]) o[k] = h; } }); for (const k in o) o[k] = +o[k].toFixed(3); return o; };
       const first = {}, AT_K = [0.2, 0.245, 0.28], dump = {};
       const S = { on: false, n: 0, off: 0, hu: -9, huAt: null, kit: 0, kitAt: null, body: 0, bodyAt: null, inv: [], start: null, end: null };
       M.begin('roll-${name}');
@@ -92,7 +102,7 @@ const row = (name, jog) => ({
       if (S.body > ${BODY_BAR}) fails.push('body ' + S.body.toFixed(3) + ' m under the ground at k ' + S.bodyAt);
       if (r.behind) fails.push(r.behind + ' steps with an arm behind the head');
       if (r.plane) fails.push(r.plane + ' steps with an arm above its shoulder behind the head plane');
-      const lead = Math.min(first.shoulderL ?? 9, first.forearmL ?? 9);
+      const lead = Math.min(first.shoulderL ?? 9, first.shoulderBackL ?? 9, first.forearmL ?? 9);
       if (first.head != null && !(lead < first.head)) fails.push('her head touched the ground at k ' + first.head + ', before her left shoulder or forearm');
       return { pass: fails.length === 0, detail: { fails, steps: S.n, feetOffSteps: S.off, headUnderHipsM: +S.hu.toFixed(3), headAtK: S.huAt,
         kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt, bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, bodyWho: S.bodyWho ?? null, behind: r.behind, plane: r.plane,

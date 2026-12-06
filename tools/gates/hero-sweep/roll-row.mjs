@@ -24,7 +24,8 @@
  *     a shoulder roll reads like "upArmR > spine3 > spine2 > spine1 > pelvis" (one shoulder to the other hip).
  *   - trunkTiltDeg: the most her trunk line (hips to chest) leaned off upright.
  *   - firstTouch (R-M4-10, graded): the k at which each part of her first comes within TOUCH m of the ground (head =
- *     skull and neck; shoulderL = left collarbone and upper arm; forearmL = left forearm and hand; knees). Bar: her left
+ *     skull and neck; shoulderL = left collarbone and upper arm; shoulderBackL = the back of her left shoulder, see SH_R;
+ *     forearmL = left forearm and hand; knees). Bar: her left
  *     shoulder or forearm touches before her head, and her head never touches first. `atK` gives each part's height and
  *     what the ground pass did at k 0.20, 0.245 and 0.28, the same as the page row (tools/gates/roll-shape.mjs).
  *   - distM, iframes: the roll's distance (whole and cut) and its invulnerable window, from player.js.
@@ -149,7 +150,13 @@ function worldBar() {
   return false;
 }
 /* (her parts for the first touch: each vertex goes with the bone it follows most; every 3rd vertex) */
-const PARTS = { head: /^(Head|neck_01)$/, shoulderL: /^(clavicle_l|upperarm_l)$/, forearmL: /^(lowerarm_l|hand_l|.*_0\d_l|.*leaf_l)$/, knees: /^(thigh_[lr]|calf_[lr])$/ };
+const PARTS = { head: /^(Head|neck_01)$/, shoulderL: /^(clavicle_l|upperarm_l)$/, forearmL: /^(lowerarm_l|hand_l|.*_0\d_l|.*leaf_l)$/, knees: /^(thigh_[lr]|calf_[lr])$/, shoulderBackL: null };
+/* (M4 w0g fix round: `shoulderBackL`, the back of her left shoulder: every point of her body and clothes that stands
+ *  within SH_R m of her left shoulder joint when she stands (her bind pose), except her head, neck and the arm below the
+ *  elbow. The outfit's shoulder piece is moved by her upper back (spine_03), not her collarbone, so `shoulderL` did not
+ *  see it: in the roll it is that piece, 0.12 m left of and 0.10 m behind the shoulder joint, that meets the ground) */
+const SH_R = 0.18, SH_NOT = /^(Head|neck_0\d|lowerarm_l|hand_l|.*_0\d_l|.*leaf_l)$/;
+const _shB = new THREE.Vector3(), _shM = new THREE.Matrix4();
 let PART_IX = null;
 function partLows() {
   if (!PART_IX) {
@@ -162,7 +169,18 @@ function partLows() {
         let bi = 0, bw = -1;
         for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bi = si.getComponent(i, c); } }
         const n = o.skeleton.bones[bi]?.name || '';
-        for (const k in PARTS) if (PARTS[k].test(n)) g[k].push(i);
+        for (const k in PARTS) if (PARTS[k] && PARTS[k].test(n)) g[k].push(i);
+      }
+      // (the back of the left shoulder: by where each point stands in her bind pose)
+      const ua = o.skeleton.bones.findIndex((e) => /^upperarm_l/.test(e.name));
+      if (ua >= 0 && si && sw) {
+        _shM.copy(o.skeleton.boneInverses[ua]).invert(); const J = new THREE.Vector3().setFromMatrixPosition(_shM);
+        for (let i = 0; i < P.count; i += 3) {
+          let bi = 0, bw = -1;
+          for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bi = si.getComponent(i, c); } }
+          if (SH_NOT.test(o.skeleton.bones[bi]?.name || '')) continue;
+          if (_shB.fromBufferAttribute(P, i).applyMatrix4(o.bindMatrix).distanceTo(J) <= SH_R) g.shoulderBackL.push(i);
+        }
       }
       PART_IX.push([o, g]);
     });
@@ -290,7 +308,7 @@ for (const name of ONLY) {
   const r = { headUnderHipsM: +S.hu.toFixed(3), headAtK: S.huAt, headUnderHipsAnyM: +S.huAny.toFixed(3), headAnyAtK: S.huAnyAt, feetOffSteps: S.offSteps, kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt,
     bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, kitLegGapM: +S.leg.toFixed(4), kitLegAtK: S.legAt, kitLegPiece: S.legPiece, bodyWho: S.bodyWho ?? null, behindHeadSteps: m.behind, headPlaneSteps: m.plane, headPlaneAt: m.planeAt ?? null, behindAt: m.behindAt ?? null, worldBarSteps: S.wbar,
     firstTouch: S.first, partMin: S.partMin, atK: S.atK, upOk: S.upOk, upTiltDeg: S.upTilt, upFeetOffM: S.upFeet, diveM: +S.dive.toFixed(3), trunkTiltDeg: +S.tilt.toFixed(1), tiltAtK: S.tiltAt, contact: S.contact.join(' > ') };
-  const lead = Math.min(S.first.shoulderL ?? 9, S.first.forearmL ?? 9);
+  const lead = Math.min(S.first.shoulderL ?? 9, S.first.shoulderBackL ?? 9, S.first.forearmL ?? 9);
   r.touchOk = S.first.head == null || lead < S.first.head;
   r.pass = r.touchOk && r.headUnderHipsM <= 0 && r.kitUnderM <= KIT_BAR && r.bodyUnderM <= BODY_BAR && r.kitLegGapM >= LEG_BAR && !m.behind && !m.plane && !S.wbar && !!S.upOk;
   r.shape = S.shape;
@@ -301,8 +319,8 @@ for (const name of ONLY) {
     + `first touch ${JSON.stringify(r.firstTouch)}${r.touchOk ? '' : ' HEAD FIRST'} (lowest [m, k] ${JSON.stringify(r.partMin)}); dive ${r.diveM} m; trunk ${r.trunkTiltDeg} deg at k ${r.tiltAtK}; rolls over: ${r.contact}`);
 }
 if (args.includes('--shape')) for (const [name, r] of Object.entries(out.runs)) {
-  console.log(`shape ${name}: k | faces ground, trunk pitch | shoulder L / R | head | hips | knee L / R | foot L / R over rest | lowest point | lowest: shoulderL forearmL knees head | ground: who, kit lift, carry | kit low: lance bow quiver`);
-  for (const [fk, x] of Object.entries(r.shape)) console.log(`  ${fk.padEnd(4)} | ${x.face} ${x.pitch} | hand/elbow L ${x.handL}/${x.elbowL} hand R ${x.handR} | ${x.shL} / ${x.shR} | ${x.head} | ${x.hips} | ${x.kneeL} / ${x.kneeR} | ${x.footL} / ${x.footR} | ${x.low} | ${x.parts.shoulderL} ${x.parts.forearmL} ${x.parts.knees} ${x.parts.head} | ${x.who} ${x.kitLift} ${x.carry} | ${x.kit.lance} ${x.kit.bow} ${x.kit.quiver}`);
+  console.log(`shape ${name}: k | faces ground, trunk pitch | shoulder L / R | head | hips | knee L / R | foot L / R over rest | lowest point | lowest: shoulderL/shoulderBackL forearmL knees head | ground: who, kit lift, carry | kit low: lance bow quiver`);
+  for (const [fk, x] of Object.entries(r.shape)) console.log(`  ${fk.padEnd(4)} | ${x.face} ${x.pitch} | hand/elbow L ${x.handL}/${x.elbowL} hand R ${x.handR} | ${x.shL} / ${x.shR} | ${x.head} | ${x.hips} | ${x.kneeL} / ${x.kneeR} | ${x.footL} / ${x.footR} | ${x.low} | ${x.parts.shoulderL}/${x.parts.shoulderBackL} ${x.parts.forearmL} ${x.parts.knees} ${x.parts.head} | ${x.who} ${x.kitLift} ${x.carry} | ${x.kit.lance} ${x.kit.bow} ${x.kit.quiver}`);
 }
 out.fails = fails;
 console.log(`roll row, rung ${RUNG}: ${fails} of ${ONLY.length} rolls fail`);

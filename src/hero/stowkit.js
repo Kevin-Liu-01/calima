@@ -36,17 +36,18 @@ export const QUIVER_SOCKET = 'stow_quiver';
  */
 export const BOW_SOCKET = 'stow_bow';
 /**
- * M4 w0g (R-M4-17): THE BOW'S RIDE IN A ROLL. In the roll she goes down onto her left side, and the bow's top end sticks
- * out 0.32 m to the left of her left shoulder (and 0.41 m above it), so it met the ground first and held her shoulder up.
- * So while she rolls the bow slides across her back to her right and turns toward upright about its middle (her right
- * side is the one up in the air): `BOW_ROLL.turn` rad about her back's line (plus: the top end goes to her right),
- * `BOW_ROLL.shift` metres in her frame (x her left, y up, z ahead). It rides on its own joint, `stow_bow_ride`, between
- * spine_02 and the bow's joint, set by the roll layer (shoulderRoll.js) through `rollRide`; at 0 it is the identity, so
- * outside a roll nothing changes. The 0.04 m back (z -0.04) keeps it off her clothes: at 0 the bow came within 2-3.6 mm
- * of the rung 3 armour in the roll (stow row bar 4 mm); at -0.04, 8 mm.
+ * M4 w0g (R-M4-17): THE BOW'S RIDE IN A ROLL. Fix round: she rolls across her back on the diagonal, turning about a line
+ * that runs along the lance (her right shoulder to her left hip), so the lance never digs in. The bow crosses the lance
+ * in an X; left there, its ends dug in and lifted her. So while she rolls the bow turns about its middle until it lies
+ * along the lance: `BOW_ROLL.turn` rad about her back's line (plus: the top end goes to her right), and moves
+ * `BOW_ROLL.shift` metres in her frame (x her left, y up, z ahead; 0.03 m back, so it keeps 4 mm off the rung 4 skirt).
+ * It rides on its own joint, `stow_bow_ride`, between spine_02 and the bow's joint, set by the roll layer
+ * (shoulderRoll.js) through `rollRide`; at 0 it is the identity, so outside a roll nothing changes. The quiver's foot
+ * swings toward her left hip by QUIVER_ROLL rad at the same weight (see _solveQuiver), onto the same line.
  */
 export const BOW_RIDE = 'stow_bow_ride';
-export const BOW_ROLL = { turn: 0.35, shift: [-0.2, -0.08, -0.04] };
+export const BOW_ROLL = { turn: 1.3, shift: [0, 0, -0.03] };
+export const QUIVER_ROLL = 0.6;
 const QUIVER_SOCKET_PARENT = 'pelvis';
 const QUIVER_HOLD = 1.0;              // how much of the pelvis's turn the strap takes out at full speed
 const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qId = new THREE.Quaternion();
@@ -429,6 +430,13 @@ export class HeroStowKit {
       sock.quaternion.multiply(_qS);
       _vA.set(0, 0, 1).applyQuaternion(_qD);                        // character Z, likewise
       _axisAngle(_qS, _vA, -QUIVER_LANCE_ROLL * this._quiverSwing);
+      sock.quaternion.multiply(_qS);
+    }
+    // (M4 w0g fix round: in a roll its foot swings over toward her left hip, QUIVER_ROLL rad at the bow's ride weight, so
+    //  it lies along her lance and the line she rolls about, not across it; see BOW_ROLL)
+    if (this._rideW > 0.001) {
+      _vA.set(0, 0, 1).applyQuaternion(_qD.copy(bind).invert());
+      _axisAngle(_qS, _vA, QUIVER_ROLL * this._rideW);
       sock.quaternion.multiply(_qS);
     }
     // FIX ROUND 1 (judges: "the quiver into the right sleeve at a sprint, into the shin in the heavy"): her right arm
