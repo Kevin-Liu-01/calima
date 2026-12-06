@@ -306,9 +306,10 @@ export function oldFace() {
     // bright white band with a saw-tooth edge. Its brightest hair comes down to a soft grey-white, so its edge is quiet
     const nape = (T) => {
       if (T.Y < 1.6 || T.Y > 1.74 || Math.abs(T.X) > 0.1 || T.Z > ez - 0.025) return;
-      const lum = (T.r + T.g + T.b) / 3, k = smooth(140, 215, lum) * 0.45;
+      // (at ef056334, mixed 45 % toward 172 grey, it still read white: 75 % toward a darker grey)
+      const lum = (T.r + T.g + T.b) / 3, k = smooth(110, 190, lum) * 0.75;
       if (k <= 0) return;
-      T.r = mix(T.r, 172, k); T.g = mix(T.g, 166, k); T.b = mix(T.b, 158, k);
+      T.r = mix(T.r, 146, k); T.g = mix(T.g, 141, k); T.b = mix(T.b, 134, k);
     };
     return [weather, crepe, deep, nape];
   };
@@ -645,7 +646,8 @@ export const TAVO = {
   lidDrop: 4.2,
   // (M4 w6) his brows painted as long white hairs over a faint mass (at e1699a59 the kit's soft mass, made for dark brows, lifted
   // a white hair colour to a solid white bar); the long hairs that stand off them are modelled (browTufts)
-  brow: { mass: 0.12, strokes: 380, width: 0.00034, length: [0.0038, 0.007] },
+  // (at ef056334 they still read as a white band: fewer strokes, almost no mass)
+  brow: { mass: 0.05, strokes: 250, width: 0.00032, length: [0.0038, 0.007] },
   marks: { layers: [netMakerHands()], faceLayers: oldFace() },
   shapeBody: knottedKnuckles(),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
