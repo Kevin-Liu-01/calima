@@ -27,6 +27,7 @@ import * as THREE from 'three';
 import { FOREST } from './forest.js';
 import { laurelGeometry, MOSS } from './laurel.js';
 import { heatherGeometry, fernGeometry, understoryPlaces } from './understory.js';
+import { buildForestFloor } from './floor.js';
 import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
 
@@ -117,7 +118,7 @@ if (vCalBark > 0.5) {
   float calGrain = calN3(vCalL * vec3(40.0, 9.0, 40.0));
   float calSpeck = smoothstep(0.66, 0.8, calN3(vCalL * 11.0 + 5.0)) * (0.6 + 0.4 * calGrain);
   diffuseColor.rgb *= (1.0 - 0.38 * calFis) * (0.88 + 0.24 * calGrain);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.37, 0.32), calSpeck * 0.45 * (1.0 - calM));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.28, 0.21), calSpeck * 0.4 * (1.0 - calM));
   calRelief = -0.012 * calFis + 0.003 * calGrain;
   vec3 calMoss = vec3(${MOSS.colour.map(f).join(', ')}) * (0.75 + 0.5 * calN3(vCalW * 11.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, calMoss, calM);
@@ -335,6 +336,9 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
     under.push(nearInstanced(fernGeometry({ seed: 3 }), understoryMaterial('fern'), pick(P.ferns), 45, ground, 'understory-fern'));
     for (const u of under) forest.group.add(u.mesh);
   }
+  // the forest floor under the crowns near the lens (./floor.js): fallen leaves, dark soil and moss, not the bare slope
+  const floor = understory ? buildForestFloor(ctx) : null;
+  if (floor) forest.group.add(floor.mesh);
 
   const update = () => {
     if (!ctx.camera) return;
@@ -346,6 +350,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
     shadow.instanceMatrix.needsUpdate = true;
     heathers?.update(ctx.camera);
     for (const u of under) u.update(ctx.camera.position);
+    floor?.update(ctx.camera.position);
   };
   // take the grey trees out of the grey forest: their spheres are moved out of every frustum
   const undo = [];
@@ -362,12 +367,13 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   ctx.game?.systems?.push(system);
   const materials = [forest.solid.material, forest.band.material, forest.impostors.material, ...under.map((u) => u.mesh.material)];
   if (heathers) materials.push(heathers.solid.material, heathers.band.material, heathers.impostors.material);
+  if (floor) materials.push(floor.material);
   for (const m of materials) ctx.environment?.registerMaterial?.(m);
   (parent || ctx.scene)?.add(forest.group);
   const stats = {
     trees: trees.length, heathers: hList.length, triangles: geo.tris, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
     atlasBytes: textures.bytes.albedo + textures.bytes.normal + (hTextures ? hTextures.bytes.albedo + hTextures.bytes.normal : 0),
-    greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`),
+    greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`), floor: !!floor,
   };
   return {
     group: forest.group, forest, heathers, shadow, trees: list, stats, update,
@@ -379,6 +385,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
       textures.albedo.dispose(); textures.normal.dispose();
       if (heathers) { heathers.dispose(); hTextures.albedo.dispose(); hTextures.normal.dispose(); }
       for (const u of under) u.dispose();
+      floor?.dispose();
     },
   };
 }

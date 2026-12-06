@@ -44,6 +44,14 @@ export const LEAF_CLUSTERS = Object.freeze({ count: 190, leaves: [5, 6], length:
  * of flat facets (R-M4-18 film at f61b9c9a: the once-subdivided masses showed straight edges against the sky).
  */
 const LOBES = 20;
+/** The lowest a leaf mass reaches (m, at scale 1): under it the stems stand clear. */
+export const CROWN_BASE = 5.0;
+/**
+ * The foot (R-M4-18 fix 6): how far it swells over the stems at the ground, and how deep its ridges fold. At 1.6 and 0.8
+ * it read as a flat slab or a boot on the slope in F70 (check at 2c556429); a gentle flare reads as a trunk going into
+ * the ground.
+ */
+export const FOOT = Object.freeze({ swell: 1.3, fold: 0.4 });
 
 /**
  * The `bark` attribute's values: 1 on the wood, LEAF_FLAG on a modelled leaf, 0 on a leaf mass. The page's shader
@@ -53,10 +61,11 @@ export const LEAF_FLAG = 0.25;
 
 /** Linear albedo (vertex colours are linear). */
 export const LAUREL_COLOURS = Object.freeze({
-  bark: [0.115, 0.1, 0.08],        // smooth grey-brown bark, damp (sRGB about #5f574f): darker than the fog, so trunks
-                                   // read as silhouettes going grey with distance (R-M4-18)
-  barkDark: [0.075, 0.068, 0.052], // the root flare, damp
-  lichen: [0.34, 0.35, 0.30],      // pale grey-green lichen blotches
+  bark: [0.082, 0.082, 0.07],      // smooth grey bark, damp, a little green (sRGB about #4f4f4a): darker than the fog, so
+                                   // trunks read as silhouettes going grey with distance (R-M4-18). At #5f574f (fix 5)
+                                   // the warm dusk light and the grade turned the trunks pink in F70
+  barkDark: [0.05, 0.052, 0.042],  // the root flare, damp
+  lichen: [0.25, 0.28, 0.21],      // pale grey-green lichen blotches
   leaf: [0.045, 0.095, 0.04],      // dark glossy laurel green (BIBLE's Cloudline laurel, sRGB about #3e5b3a)
   leafNew: [0.105, 0.155, 0.05],   // new growth at the crown's top
   mass: [0.038, 0.08, 0.034],      // the leaf masses under the clusters: a shade under the leaves, so the clusters read
@@ -64,7 +73,7 @@ export const LAUREL_COLOURS = Object.freeze({
 });
 
 /** The moss the shader paints (sRGB about #56603f, the BIBLE's felt-moss) and its rule. */
-export const MOSS = Object.freeze({ colour: [0.093, 0.117, 0.05], north: 0.9, up: 0.3, low: 0.35, noise: 0.5, edge0: 0.3, edge1: 0.65, amount: 0.92 });
+export const MOSS = Object.freeze({ colour: [0.075, 0.105, 0.035], north: 1.05, up: 0.3, low: 0.3, noise: 0.55, edge0: 0.24, edge1: 0.6, amount: 0.95 });
 
 /* ------------------------------------------------------------------ maths */
 function rng(seed) {
@@ -264,8 +273,8 @@ export function laurelGeometry({ seed = 11 } = {}) {
       // that turns under, not a flat wall (F70 at fd92d58e: a pale slab down the slope); from 0.9 m down it goes straight
       // on to 1.5 m, so on the steepest slopes the low side never ends in a flat toe in the air (F70 at 94446481: a boot)
       const under = y < 0.1 ? 1 - 0.45 * smoothstep(0.1, -0.9, y) : 1;
-      const swell = Math.min(1.6, 1 + 0.6 * Math.exp(-(y - 0.2) / 0.35)) * (1 - 0.3 * smoothstep(0.8, 1.35, y)) * under;   // (a step at 1.2 m read as a flat shelf: F70 at 03d53f42)
-      const fold = Math.min(0.8, 0.55 * Math.exp(-(y - 0.2) / 0.3));                // the ridges, strongest at the ground
+      const swell = Math.min(FOOT.swell, 1 + (FOOT.swell - 1) * Math.exp(-(y - 0.2) / 0.35)) * (1 - 0.3 * smoothstep(0.8, 1.35, y)) * under;   // (a step at 1.2 m read as a flat shelf: F70 at 03d53f42)
+      const fold = Math.min(FOOT.fold, 0.55 * Math.exp(-(y - 0.2) / 0.3));          // the ridges, strongest at the ground
       let k = 0;
       for (const r of ridges) { const d = angd(a, r) / 0.42; k += Math.exp(-d * d); }
       k = Math.min(1, k);
@@ -323,6 +332,10 @@ export function laurelGeometry({ seed = 11 } = {}) {
     lobes.push({ c, r: 1.25 + R() * 0.45 });
   }
   if (lobes.length > LOBES) lobes.length = LOBES;
+  // the crown's foot: no mass hangs under CROWN_BASE (R-M4-18 fix 6: at 3.8 m a laurel standing 5 m down the slope held
+  // its lowest masses at eye height and hid the trunks behind it in F70; in a dense laurel stand the trunks stand bare
+  // to about half the tree's height)
+  for (const L of lobes) L.c[1] = Math.max(L.c[1], CROWN_BASE + L.r * 0.87);
   const [IV, IF] = ICO2, [IV0, IF0] = ICO0;
   const lobeShape = (L, li, v) => {
     const k = 1 + 0.24 * (noise3(v[0] * 1.7 + li * 3.1, v[1] * 1.7 + 4, v[2] * 1.7 + li * 1.3) * 2 - 1);

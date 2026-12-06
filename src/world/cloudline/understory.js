@@ -244,7 +244,7 @@ export function understoryPlaces() {
       const isHeather = r3 < UNDERSTORY.heatherShare && y < 175;           // over 175 m the data's own trees are heather
       if (trunkNear({ x: px, z: pz }, isHeather ? UNDERSTORY.shrubKeep : UNDERSTORY.trunkKeep)) continue;
       const rec = { x: Math.round(px * 100) / 100, y: Math.round(y * 100) / 100, z: Math.round(pz * 100) / 100, yaw: r4 * Math.PI * 2, s: 0.75 + 0.6 * r5 };
-      if (isHeather) heather.push({ ...rec, s: 0.8 + 0.5 * r5 });
+      if (isHeather) heather.push({ ...rec, s: 0.75 + 0.25 * r5 });
       else ferns.push(rec);
     }
   }
