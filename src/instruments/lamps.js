@@ -220,7 +220,7 @@ export const BARREL_DEPTH = 0.85;
  * the view (haze 0-1 between the lens and the eye), the glass gains `glass` x haze of its own light, and the fog over
  * the drum's face glows `halo` x haze of it, falling to nothing at the drum's rim. In clear air haze is ~0: no change.
  */
-export const FOG_GLOW = Object.freeze({ glass: 0.6, halo: 1.6 });
+export const FOG_GLOW = Object.freeze({ glass: 1.0, halo: 3.2 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
