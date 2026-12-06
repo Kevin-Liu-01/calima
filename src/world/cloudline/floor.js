@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { trunkNear } from './forest.js';
 
-export const FLOOR = Object.freeze({ window: 76, step: 10, lift: 0.015 });
+export const FLOOR = Object.freeze({ window: 60, step: 8, lift: 0.015 });
 /** Linear colours of the floor: soil, the fallen leaves (old brown to dull olive) and the moss. */
 export const FLOOR_COLOURS = Object.freeze({
   soil: [0.028, 0.026, 0.019],
@@ -71,7 +71,9 @@ float calN2(vec2 p) {
   vec2 calQ = calP / 0.07;
   vec2 calB = floor(calQ - 0.5);
   float calTop = -1.0, calV = 0.5, calIn = 0.0;
-  for (int k = 0; k < 4; k++) {
+  // (only near the lens: past 16 m the leaves are their mean colour anyway. With the floor in, the forest's share of F70
+  // went from 3.9 to 5.3 ms at 4b539162)
+  if (calDist < 16.0) for (int k = 0; k < 4; k++) {
     vec2 c = calB + vec2(float(k & 1), float((k >> 1) & 1));
     float h1 = calH2(c), h2 = calH2(c + 17.3), h3 = calH2(c + 41.7);
     vec2 d = calQ - (c + vec2(h1, h2));
@@ -96,7 +98,7 @@ float calN2(vec2 p) {
   diffuseColor.a = smoothstep(0.15, 0.55, calE);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-floor-2';
+  m.customProgramCacheKey = () => 'cal-cloudline-floor-3';
   return m;
 }
 
