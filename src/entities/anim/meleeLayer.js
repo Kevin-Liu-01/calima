@@ -435,7 +435,12 @@ const BEATS = [
     /* (M4 R-M4-9, A102: the thrust goes in 0.10 m lower, at her belt. Its fist at contact stood only 0.01-0.13 m from the
      *  heavy's (the arcs differ by 0.10 m there) and its yaw sweep 20-23 deg from the heavy's (20), so on some pages they read
      *  as one arc: Node now 0.11-0.20 m apart) */
-    contact: { hand: [-0.12, 1.00, 0.45], shaft: [0.06, 0.05, 0.997], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.34, yaw: -0.42, py: 0.08, pitch: 0.45, roll: -0.04, dz: 0.22 },
+    /* (M4 handling fix, A102@pan-4: on 1 of 5 fresh pages light-1 and the heavy still read as one arc. Their yaw sweeps
+     *  were only 17-22 deg apart (the bar is 20) and their fists at contact 0.05-0.19 m apart (bar 0.10). Lowering the fist
+     *  more does not work: the haft's butt meets her hip and the clear push lifts it back (a 0.20 m lower key gave 0.04 m).
+     *  So the two thrusts now point apart: light-1 goes straight ahead, the heavy 4 deg further to her left (below). In
+     *  Node their sweeps are now 37 deg apart (-32.9 and +3.9; were -29.4 and -7.5)) */
+    contact: { hand: [-0.12, 1.00, 0.45], shaft: [0.0, 0.05, 0.999], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.34, yaw: -0.42, py: 0.08, pitch: 0.45, roll: -0.04, dz: 0.22 },
     follow: { hand: [-0.13, 0.97, 0.46], shaft: [0.16, -0.29, 0.943], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
   },
   {
@@ -472,8 +477,9 @@ const HEAVY = {
   /* fix round 1: the LOWEST, LONGEST drive: the hips sink furthest and travel furthest */
   /* (a fist 0.04 m lower took A105's face clearance at a jog from 0.156 to 0.153 m and put the jogging heavy's
    * forearm 0.067 m off her belly axis, A104's R9 bar 0.10: kept here; BACKLOG) */
-  contact: { hand: [-0.29, 1.27, 0.03], shaft: [0.25, 0.02, 0.968], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.64, py: 0.14, pitch: 0.44, roll: -0.05, dz: 0.32 },
-  follow: { hand: [-0.29, 1.23, 0.05], shaft: [0.26, -0.15, 0.954], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.62, py: 0.16, pitch: 0.44, roll: -0.08, dz: 0.34 },
+  /* (M4 handling fix, A102: the drive points 4 deg further to her left than light-1's thrust, see light-1) */
+  contact: { hand: [-0.29, 1.27, 0.03], shaft: [0.323, 0.02, 0.946], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.64, py: 0.14, pitch: 0.44, roll: -0.05, dz: 0.32 },
+  follow: { hand: [-0.29, 1.23, 0.05], shaft: [0.332, -0.147, 0.932], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.62, py: 0.16, pitch: 0.44, roll: -0.08, dz: 0.34 },
 };
 
 /* ------------------- M1.3d: THE BODY PERFORMS THE HEAVY ------------------- */

@@ -222,6 +222,10 @@ const _swA = new THREE.Vector3(), _swO = new THREE.Vector3(), _swP = new THREE.V
 const _swE = new THREE.Vector3(), _swW = new THREE.Vector3(), _swC = new THREE.Vector3();
 const _swQ = new THREE.Quaternion(), _swH = new THREE.Quaternion();
 const _swHP = new THREE.Vector3(), _swHF = new THREE.Vector3(), _swP2 = new THREE.Vector3();
+/** M4 handling fix: the most the right elbow or wrist moves a step against her right shoulder while the aim comes up (m,
+ *  `_drawArmStepGuard`; A-draw-elbow-level's bar is 0.06, and the page read up to 0.0663 m without the guard) */
+const DRAW_ARM_STEP = 0.042;
+const _dagU = new THREE.Quaternion(), _dagL = new THREE.Quaternion(), _dagH = new THREE.Quaternion();
 
 export class CarryStow {
   /** Hold the wrist goal `goal` (char, in place) within WRIST_CAP a step of side `s`'s wrist as this layer left it last
@@ -272,8 +276,59 @@ export class CarryStow {
     return _swE.y < _swS.y ? 1 : 2;   // (an elbow above its shoulder is the guards')
   }
 
-  /** The limiter (see SWIVEL_STEP): `on` this step (a weapon being handled, no swing, roll or aim). */
+  /** The limiter (see SWIVEL_STEP): `on` this step (a weapon being handled, no swing, roll or aim). Then the draw arm's
+   *  step guard (`_drawArmStepGuard`). */
   _elbowSwivelLimit(on, dt) {
+    this._elbowSwivelHold(on, dt);
+    this._drawArmStepGuard(dt);
+  }
+
+  /**
+   * M4 handling fix (A-draw-elbow-level at the -1.15 aim): while the aim is coming up, the right elbow and wrist move at
+   * most DRAW_ARM_STEP a step against her right shoulder, on the pose as drawn. The bow path, the quick draw and the aim
+   * rig each bound their own hand, but their hand-overs did not: at 0.53 s into the raise from her back the right hand
+   * leaves the bow for the string, and the page read the elbow 0.055-0.066 m in one step (bar 0.06). Where a step goes
+   * further, the upper arm and the forearm turn back toward last step's as little as brings it under (the hand keeps its
+   * own turn); the arm catches up over the next steps. Not in a roll, a jump or with the lance out.
+   */
+  _drawArmStepGuard(dt) {
+    const b = this.b, p = this.ctx.player, up = b.upArmR, lo = b.loArmR, ha = b.handR;
+    const G = this._dag || (this._dag = { ok: false, e: new THREE.Vector3(), w: new THREE.Vector3(), qU: new THREE.Quaternion(), qL: new THREE.Quaternion() });
+    if (!up || !lo || !ha || !(dt > 0)) return;
+    const bp = this._bp;
+    const on = !!p && !p.dodging && (this._dodgeW ?? 0) <= 0.02 && (this._airClipW || 0) <= 0.02 && !(this.melee?.w > 0.02)
+      && ((p.aiming && (this._aimW ?? 0) < 0.999) || !!(bp?.quick && bp.rOn >= 1));
+    if (!on) { G.ok = false; return; }
+    const rel = (outE, outW) => {
+      this._charOf(up.bone, _swS); this._charOf(lo.bone, outE); this._charOf(ha.bone, outW);
+      outE.sub(_swS); outW.sub(_swS);
+      return Math.max(outE.distanceTo(G.e), outW.distanceTo(G.w));
+    };
+    if (G.ok) {
+      const cap = DRAW_ARM_STEP * Math.min(2, Math.max(0.25, dt * 60));
+      const d = rel(_swE, _swW);
+      if (d > cap) {
+        this._liveW(up.bone, _dagU); this._liveW(lo.bone, _dagL); this._liveW(ha.bone, _dagH);
+        const pose = (t) => {
+          this.space.setCharQ(up, _swQ.copy(_dagU).slerp(G.qU, t));
+          this.space.setCharQ(lo, _swQ.copy(_dagL).slerp(G.qL, t));
+          this.space.setCharQ(ha, _dagH);
+          return rel(_swE, _swW);
+        };
+        let lo0 = 0, hi = 1;
+        if (pose(1) <= cap) { for (let i = 0; i < 10; i++) { const m = 0.5 * (lo0 + hi); if (pose(m) <= cap) hi = m; else lo0 = m; } }
+        pose(hi);
+        this._dagN = (this._dagN || 0) + 1;
+      }
+    }
+    this._charOf(up.bone, _swS);
+    this._charOf(lo.bone, G.e).sub(_swS); this._charOf(ha.bone, G.w).sub(_swS);
+    this._liveW(up.bone, G.qU); this._liveW(lo.bone, G.qL);
+    G.ok = true;
+  }
+
+  /** The swivel hold itself (see SWIVEL_STEP). */
+  _elbowSwivelHold(on, dt) {
     const P = this._swv;
     /* (M4 D3: ...and on the aim's way in from the carry, while the aim weight is still rising through 0.01-0.99. The
      *  rig's bow arm and the carry's bow arm bend their elbows toward different sides, so their blend swung the bow
