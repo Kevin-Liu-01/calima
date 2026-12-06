@@ -386,13 +386,15 @@ export function baskets(B) {
  * with dark joints, open at the bottom where the beds drain. A few field stones the diggers pulled out lie at its foot.
  * World place: x FIELD.x0-x1, z FIELD.z0-z1 (engine). Returns the triangles laid.
  */
-export const FIELD = Object.freeze({ x0: 201, x1: 221, z0: -239.5, z1: -231, pitch: 1.25, ridge: 0.24, dyke: 0.82 });
+export const FIELD = Object.freeze({ x0: 201, x1: 221, z0: -239.5, z1: -231, pitch: 1.25, ridge: 0.2, dyke: 0.82 });
 
 export function fields(B) {
   const R = rng(8123);
   const F = FIELD;
   const t0 = B.pos.length / 9;
-  const soil = C(0x2e241b), soilDk = C(0x211a14), kale = C(0x34472a), kaleLt = C(0x4b5c33), fallow = C(0x56633a), stub = C(0x6b6845);
+  // (second film at cb039789: from F72's lens the field read as a pale striped panel) the crop a deep green close to the
+  // hill's, the furrows dark but not black, no pale stubble
+  const soil = C(0x33291f), soilDk = C(0x2a2219), kale = C(0x2f4226), kaleLt = C(0x3d5130), fallow = C(0x4a5a33), stub = C(0x55593a);
   // each bed's state: crop, thin crop, dug, fallow
   const nBeds = Math.round((F.x1 - F.x0) / F.pitch);
   const state = Array.from({ length: nBeds }, () => { const r = R(); return r < 0.62 ? 'crop' : r < 0.78 ? 'thin' : r < 0.9 ? 'dug' : 'fallow'; });
@@ -405,12 +407,17 @@ export function fields(B) {
   const rows = [];
   // rows run from the top (z1, uphill) down to the bottom (z0), so each quad faces up
   for (let j = 0; j <= NZ; j++) {
-    const z = F.z1 + (F.z0 - F.z1) * (j / NZ);
+    const zm = F.z1 + (F.z0 - F.z1) * (j / NZ);
     // the beds' ends run out into the slope over the last row at each end
     const end = j === 0 || j === NZ ? 0.15 : 1;
     const row = [];
     cols.forEach((x, i) => {
       const b = Math.min(nBeds - 1, Math.floor(i / prof.length)), pi = i === cols.length - 1 ? 0 : i % prof.length;
+      // each bed dug to its own length (its ends up to 0.9 m short of the dyke or past the line below), and the whole
+      // field a little out of square: no ruled rectangle from above
+      // (j 0 is the top, under the dyke: a bed's top end stops 0.3-1.2 m short of it; j NZ the bottom: 0-1.1 m short)
+      const rag = j === 0 ? -0.3 - 0.9 * vnoise3(b * 1.7, 4.4, 0.3) : j === NZ ? 1.1 * vnoise3(b * 1.3, 7.7, 0.9) : 0;
+      const z = zm + rag + (x - (F.x0 + F.x1) / 2) * 0.02;
       const lift = prof[pi][1] * end * (0.9 + 0.2 * vnoise3(x * 0.7, 3.1, z * 0.7));
       const n = vnoise3(x * 2.3, 1.7, z * 2.3);
       let c;
@@ -442,9 +449,12 @@ export function fields(B) {
   };
   const sides = [[], [], [], []], cap = [[], [], []];
   for (let i = 0; i < pts.length; i++) {
-    const [x, z] = pts[i];
+    const [x0p, z0p] = pts[i];
     const [px, pz] = pts[Math.max(0, i - 1)], [qx, qz] = pts[Math.min(pts.length - 1, i + 1)];
     const tx = qx - px, tz = qz - pz, tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+    // the dyke follows the ground as it was built, not a ruler: it wanders up to 0.3 m either side of its line
+    const wob = 0.6 * (vnoise3(x0p * 0.35, 1.3, z0p * 0.35) - 0.5);
+    const x = x0p + nx * wob, z = z0p + nz * wob;
     const g = heightAt(x, z), h = F.dyke + 0.12 * (vnoise3(x * 0.9, 2, z * 0.9) - 0.5) + 0.05 * (R() - 0.5);
     const foot = 0.34, head = 0.2;
     const P = (o, y) => ({ x: x + nx * o, y, z: z + nz * o });

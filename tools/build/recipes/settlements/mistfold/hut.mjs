@@ -350,7 +350,7 @@ function sodRoof(B, R, V) {
     // one in eight browner where the turf has thinned; the rest a shade off their neighbours. The patchwork, not the
     // courses' lines, is what reads from above
     const pk = s.patch ?? 0.5;
-    if (pk > 0.75) c.lerp(dry, 0.25 + 0.5 * (pk - 0.75)).lerp(straw, 0.08);
+    if (pk > 0.75) c.lerp(dry, 0.18 + 0.4 * (pk - 0.75)).lerp(straw, 0.05);
     else if (pk < 0.2) c.lerp(wet, 0.35).multiplyScalar(0.9);
     else if (pk < 0.32) c.lerp(earth, 0.14);
     // drier toward the top: the long grass there is paler, with straw-coloured seed heads
@@ -825,17 +825,18 @@ export function bench(B, seed = 0) {
     g.dispose();
   }
   // the split log: a half-round section swept along x, the flat face up at yTop
-  const yTop = Math.max(legs[0][1], legs[1][1]) + 0.13, L = 1.3 + 0.12 * R(), rr = 0.15 + 0.02 * R();
+  const yTop = Math.max(legs[0][1], legs[1][1]) + 0.17, L = 1.3 + 0.12 * R(), rr = 0.17 + 0.02 * R();
   const NA = 7, NX = 4;
   const at = (i, j) => {
     // i round the half (0 and NA at the flat face's edges), j along the log
     const u = j / NX, x = -L / 2 + L * u + (j === 0 ? 0.04 : j === NX ? -0.04 : 0) * (i / NA - 0.5) * 2;
     const swell = 1 + 0.08 * Math.sin(u * 3.1 + seed) + 0.04 * (hash01(j * 3.1 + seed, 1) - 0.5);
     const a = Math.PI * (i / NA);
-    return [x, yTop - Math.sin(a) * rr * 0.72 * swell, Math.cos(a) * rr * swell];
+    return [x, yTop - Math.sin(a) * rr * swell, Math.cos(a) * rr * 0.85 * swell];
   };
   const pos = [], cols = [];
-  const bark = new THREE.Color(PAL.laurelDk), worn = new THREE.Color(0xa49a86), endC = new THREE.Color(0x5e4c39);
+  // (second film: a pale top read as a sawn plank) the seat is grey weathered wood, only a shade lighter than the bark
+  const bark = new THREE.Color(PAL.laurelDk), worn = new THREE.Color(0x6f675a), endC = new THREE.Color(0x4a3c2d);
   const tri = (a, b, c, col) => { pos.push(...a, ...b, ...c); for (let q = 0; q < 3; q++) cols.push(col.r, col.g, col.b); };
   for (let j = 0; j < NX; j++) for (let i = 0; i < NA; i++) {
     const c = bark.clone().multiplyScalar(0.85 + 0.3 * hash01(i + seed, j));

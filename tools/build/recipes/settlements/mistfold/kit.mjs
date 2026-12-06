@@ -98,18 +98,20 @@ export function stoneGeo(L, H, D, seed, { pillow = 0.035, chamfer = 0.03, jag = 
 function wornStoneGeo(L, H, D, seed, { pillow, chamfer, jag }) {
   const hx = L / 2, hy = H / 2, hz = D / 2;
   // how far in the flat middle starts from each edge: the bevel's width
-  const bx = Math.min(L * 0.3, 0.035 + 1.8 * chamfer), by = Math.min(H * 0.32, 0.035 + 1.8 * chamfer);
+  // (second film at cb039789: a bevel a third of the face wide, the middle 2-4 cm proud, drew every stone as a pyramid
+  // or a cushion) a narrow bevel, the middle barely proud: a block with its edges worn round
+  const bx = Math.min(L * 0.16, 0.018 + 0.6 * chamfer), by = Math.min(H * 0.18, 0.018 + 0.6 * chamfer);
   const corner = (sx, sy, sz, kind) => {
     const k = hash01(sx * 7.3 + seed, sy * 5.1 + seed * 0.37, sz * 3.7 + (kind === 'in' ? 1.9 : 0));
     const k2 = hash01(sy * 9.1 - seed, sx * 2.3 + seed * 0.11, sz * 6.1 + (kind === 'in' ? 4.3 : 0));
     if (kind === 'back') return [sx * hx + (k - 0.5) * jag, sy * hy, -hz];
     if (kind === 'out') {
       // the face's outer edge: rolled back by the chamfer, its corners nudged, the top edge weathered back more
-      const z = hz - chamfer * (0.7 + 0.6 * k) - (sy > 0 ? 0.012 * k2 : 0);
+      const z = hz - Math.min(chamfer, 0.035) * (0.6 + 0.5 * k) - (sy > 0 ? 0.01 * k2 : 0);
       return [sx * hx + (k - 0.5) * jag * 2, sy * hy + (k2 - 0.5) * jag * 1.4, z];
     }
     // the flat middle's corner: in from the edge by the bevel, proud by the pillow
-    return [sx * (hx - bx) + (k - 0.5) * jag, sy * (hy - by) + (k2 - 0.5) * jag * 0.8, hz + pillow * (0.35 + 0.3 * k)];
+    return [sx * (hx - bx) + (k - 0.5) * jag * 0.5, sy * (hy - by) + (k2 - 0.5) * jag * 0.4, hz + Math.min(0.012, pillow * 0.3) * (0.5 + 0.5 * k)];
   };
   const S = [[-1, -1], [1, -1], [1, 1], [-1, 1]];   // round the face, counter-clockwise seen from +z
   const O = S.map(([x, y]) => corner(x, y, 1, 'out')), I = S.map(([x, y]) => corner(x, y, 1, 'in')), Bk = S.map(([x, y]) => corner(x, y, -1, 'back'));
@@ -119,7 +121,7 @@ function wornStoneGeo(L, H, D, seed, { pillow, chamfer, jag }) {
   const tri = (a, b, c, na, nb, nc, ea = 0, eb = 0, ec = 0) => { pos.push(...a, ...b, ...c); nor.push(...na, ...nb, ...nc); edge.push(ea, eb, ec); };
   const quad = (a, b, c, d, n, e = [0, 0, 0, 0]) => { tri(a, b, c, n[0], n[1], n[2], e[0], e[1], e[2]); tri(a, c, d, n[0], n[2], n[3], e[0], e[2], e[3]); };
   // the flat middle: its corners lean out a little, so the face shades as a pillow
-  const inN = S.map(([x, y]) => nrm([x * 0.22, y * 0.22, 1]));
+  const inN = S.map(([x, y]) => nrm([x * 0.12, y * 0.12, 1]));
   quad(I[0], I[1], I[2], I[3], inN, [0.5, 0.5, 0.5, 0.5]);
   // the four bevels, each from the middle's edge out to the face's edge: inner normals lean to the face, outer to the side
   for (let i = 0; i < 4; i++) {

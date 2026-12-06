@@ -200,14 +200,16 @@ if (calK == ${KIND.sod}.0 || calK == ${KIND.blade}.0 || calK == ${KIND.felt}.0) 
 function kitDepthMaterial() {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   m.name = 'CAL.mistfold-kit-depth';
-  m.customProgramCacheKey = () => 'CAL.mistfold-kit-depth.1';
+  m.customProgramCacheKey = () => 'CAL.mistfold-kit-depth.2';
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = aKind;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vKind;')
-      .replace('void main() {', `void main() {\n  if (floor(vKind + 0.5) == ${KIND.blade}.0) discard;`);
+      // (fix round, Dec 6: a fog net's cloth cast a solid dark sheet over the goat fold, F72-fold; a 3.5 cm mesh of fine
+      // cord lets nearly all the light through) the nets cast no shadow either
+      .replace('void main() {', `void main() {\n  float calKd = floor(vKind + 0.5);\n  if (calKd == ${KIND.blade}.0 || calKd == ${KIND.net}.0) discard;`);
   };
   return m;
 }
