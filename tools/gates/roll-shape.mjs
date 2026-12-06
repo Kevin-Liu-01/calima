@@ -8,7 +8,13 @@
  *     k 0.1 on (bar 0.05 m);
  *   - arms: steps with a hand or forearm behind her head, or above its shoulder behind the head's front plane
  *     (hero-sweep/measure.mjs, the same test as the sweep's rows; bar 0);
+ *   - first touch (R-M4-10): the k at which each part of her first comes within TOUCH m of the ground: her head (skull
+ *     and neck), her left shoulder (collarbone and upper arm), her left forearm and hand. Bar: her left shoulder or
+ *     forearm touches before her head, and her head never touches first;
  *   - the roll's distance and when she cannot be hit (reported, not graded: the combat timing is player.js's).
+ * Reported beside them, to set the page beside the Node row (roll-row.mjs prints the same): at k 0.20, 0.245 and 0.28,
+ * each part's height over the ground and what the roll's ground pass did (who it held on the ground, how far the kit
+ * lifted her, her hips' carry).
  * Run one at a time with the runner's `--extra`:
  *
  *   node tools/gates.mjs --port <p> --extra tools/gates/roll-shape.mjs --only A-roll-shape-stand
@@ -16,7 +22,7 @@
 import { placed } from '../gate-places.mjs';
 import { buildSweep } from './hero-sweep/measure.mjs';
 
-const KIT_BAR = 0.05, BODY_BAR = 0.05, FEET_OFF = 0.06;
+const KIT_BAR = 0.05, BODY_BAR = 0.05, FEET_OFF = 0.06, TOUCH = 0.03;
 
 const row = (name, jog) => ({
   id: `A-roll-shape-${name}`, kind: 'action', lane: 'hero-anim', timeout: 60000,
@@ -45,6 +51,12 @@ const row = (name, jog) => ({
       const lowest = (m, st) => { let lo = 9; if (!m || !m.visible) return lo; const P = m.geometry.getAttribute('position'); for (let i = 0; i < P.count; i += st) { m.getVertexPosition(i, v); m.localToWorld(v); const h = v.y - gAt(v); if (h < lo) { lo = h; lowAt = [m, i, v.x, v.z]; } } return lo; };
       const whoOf = (L) => { if (!L) return null; const [m, i, x, z] = L, si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'); let bi = 0, bw = -1; if (si && sw) for (let c = 0; c < 4; c++) { const ww = sw.getComponent(i, c); if (ww > bw) { bw = ww; bi = si.getComponent(i, c); } } const e = 0.25, sx = (gAt({ x: x + e, z }) - gAt({ x: x - e, z })) / (2 * e), sz = (gAt({ x, z: z + e }) - gAt({ x, z: z - e })) / (2 * e); return { mesh: m.name, bone: m.skeleton?.bones?.[bi]?.name ?? null, slopeDeg: +(Math.atan(Math.hypot(sx, sz)) * 180 / Math.PI).toFixed(1) }; };
       const M = buildSweep({ an, model: p.model }, THREE);
+      /* (her parts for the first touch: each vertex goes with the bone it follows most; every 3rd vertex) */
+      const PARTS = { head: /^(Head|neck_01)$/, shoulderL: /^(clavicle_l|upperarm_l)$/, forearmL: /^(lowerarm_l|hand_l|.*_0\d_l|.*leaf_l)$/, knees: /^(thigh_[lr]|calf_[lr])$/ };
+      const partIx = bodyM.map((m) => { const si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'), P = m.geometry.getAttribute('position'), g = {}; for (const k in PARTS) g[k] = []; if (!si || !sw) return g;
+        for (let i = 0; i < P.count; i += 3) { let bi = 0, bw = -1; for (let c = 0; c < 4; c++) { const ww = sw.getComponent(i, c); if (ww > bw) { bw = ww; bi = si.getComponent(i, c); } } const n = m.skeleton?.bones?.[bi]?.name || ''; for (const k in PARTS) if (PARTS[k].test(n)) g[k].push(i); } return g; });
+      const partLows = () => { const o = {}; for (const k in PARTS) o[k] = 9; bodyM.forEach((m, j) => { if (!m.visible) return; const g = partIx[j]; for (const k in g) for (const i of g[k]) { m.getVertexPosition(i, v); m.localToWorld(v); const h = v.y - gAt(v); if (h < o[k]) o[k] = h; } }); for (const k in o) o[k] = +o[k].toFixed(3); return o; };
+      const first = {}, AT_K = [0.2, 0.245, 0.28], dump = {};
       const S = { on: false, n: 0, off: 0, hu: -9, huAt: null, kit: 0, kitAt: null, body: 0, bodyAt: null, inv: [], start: null, end: null };
       M.begin('roll-${name}');
       const updC = cmb.update.bind(cmb);
@@ -60,6 +72,8 @@ const row = (name, jog) => ({
           const fo = [footLow(0) - REST[0], footLow(1) - REST[1]];
           if (fo[0] > ${FEET_OFF} && fo[1] > ${FEET_OFF}) { S.off++; const hu = W(b.pelvis).y - W(b.head).y; if (hu > S.hu) { S.hu = hu; S.huAt = +k.toFixed(3); } }
           const kl = -lowest(kitM, 3); if (kl > S.kit) { S.kit = kl; S.kitAt = +k.toFixed(3); }
+          { const pl = partLows(); for (const key in pl) if (first[key] == null && pl[key] <= ${TOUCH}) first[key] = +k.toFixed(3);
+            for (const kk of AT_K) if (dump[kk] == null && k >= kk) { const rp = p.position, gr = gAt(rp); dump[kk] = { k: +k.toFixed(3), parts: pl, ground: { who: an._rgWho ?? null, kitLift: +(an._rollKitNeed ?? 0).toFixed(3), move: +(an._rgMove ?? 0).toFixed(3), carry: +(an._srCarry ?? 0).toFixed(2), w: +(an._srW ?? 0).toFixed(2) }, rootOverGround: +(rp.y - gr).toFixed(3), modelOffM: +p.model.position.distanceTo(rp).toFixed(3), pelvisOverGround: +(W(b.pelvis).y - gr).toFixed(3) }; } }
           if (k >= 0.1) { let lo = 9, at = null; for (const m of bodyM) { const l = lowest(m, 7); if (l < lo) { lo = l; at = lowAt; } } if (-lo > S.body) { S.body = -lo; S.bodyAt = +k.toFixed(3); S.bodyWho = whoOf(at); } }
         }
         return r;
@@ -78,8 +92,11 @@ const row = (name, jog) => ({
       if (S.body > ${BODY_BAR}) fails.push('body ' + S.body.toFixed(3) + ' m under the ground at k ' + S.bodyAt);
       if (r.behind) fails.push(r.behind + ' steps with an arm behind the head');
       if (r.plane) fails.push(r.plane + ' steps with an arm above its shoulder behind the head plane');
+      const lead = Math.min(first.shoulderL ?? 9, first.forearmL ?? 9);
+      if (first.head != null && !(lead < first.head)) fails.push('her head touched the ground at k ' + first.head + ', before her left shoulder or forearm');
       return { pass: fails.length === 0, detail: { fails, steps: S.n, feetOffSteps: S.off, headUnderHipsM: +S.hu.toFixed(3), headAtK: S.huAt,
         kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt, bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, bodyWho: S.bodyWho ?? null, behind: r.behind, plane: r.plane,
+        firstTouch: first, atK: dump,
         distM: dist == null ? null : +dist.toFixed(3), invulnerableS: S.inv.length ? [S.inv[0], S.inv[S.inv.length - 1]] : null } };
     })()`),
 });

@@ -23,10 +23,15 @@
  *   - contact: the joints she rolls over, in order (the lowest of her joint balls while her body is on the ground):
  *     a shoulder roll reads like "upArmR > spine3 > spine2 > spine1 > pelvis" (one shoulder to the other hip).
  *   - trunkTiltDeg: the most her trunk line (hips to chest) leaned off upright.
+ *   - firstTouch (R-M4-10, graded): the k at which each part of her first comes within TOUCH m of the ground (head =
+ *     skull and neck; shoulderL = left collarbone and upper arm; forearmL = left forearm and hand; knees). Bar: her left
+ *     shoulder or forearm touches before her head, and her head never touches first. `atK` gives each part's height and
+ *     what the ground pass did at k 0.20, 0.245 and 0.28, the same as the page row (tools/gates/roll-shape.mjs).
  *   - distM, iframes: the roll's distance (whole and cut) and its invulnerable window, from player.js.
  *
  *   node tools/gates/hero-sweep/roll-row.mjs [--rung 1..4] [--only stand,walk,run,sprint,crouch] [--json out.json]
  *        [--strip out.png [--strip-run stand]]   (a strip of side-on and 3/4 pictures of her points, every 4th step)
+ *        [--strip-ks 0.1,0.2,0.28,...]           (...or at these k only: the film strips' k, so the two can be set side by side)
  */
 import path from 'path';
 import { readFileSync, writeFileSync } from 'fs';
@@ -43,7 +48,8 @@ const ONLY = (flag('--only') || 'stand,walk,run,sprint,crouch').split(',');
 const RUNG = +(flag('--rung') ?? 1);
 const STRIP = flag('--strip'), STRIP_RUN = flag('--strip-run', 'stand'), STRIP_EVERY = +flag('--strip-every', 3), STRIP_TO = +flag('--strip-to', 0.9);
 const STRIP_VIEW = flag('--strip-view', 'both');
-const KIT_BAR = 0.05, BODY_BAR = 0.05, LEG_BAR = 0.05, FEET_OFF = 0.06, UP_BAR = 35;
+const STRIP_KS = flag('--strip-ks') ? flag('--strip-ks').split(',').map(Number) : null;
+const KIT_BAR = 0.05, BODY_BAR = 0.05, LEG_BAR = 0.05, FEET_OFF = 0.06, UP_BAR = 35, TOUCH = 0.03;
 
 // (the roll's clock and distance, read from player.js so the row follows the game)
 const PJ = readFileSync(path.join(ROOT, 'src/entities/player.js'), 'utf8');
@@ -140,6 +146,32 @@ function worldBar() {
   }
   return false;
 }
+/* (her parts for the first touch: each vertex goes with the bone it follows most; every 3rd vertex) */
+const PARTS = { head: /^(Head|neck_01)$/, shoulderL: /^(clavicle_l|upperarm_l)$/, forearmL: /^(lowerarm_l|hand_l|.*_0\d_l|.*leaf_l)$/, knees: /^(thigh_[lr]|calf_[lr])$/ };
+let PART_IX = null;
+function partLows() {
+  if (!PART_IX) {
+    PART_IX = [];
+    R.model.traverse((o) => {
+      if (!o.isSkinnedMesh || R.hero.kit?.meshes?.includes(o)) return;
+      const si = o.geometry.getAttribute('skinIndex'), sw = o.geometry.getAttribute('skinWeight'), P = o.geometry.getAttribute('position'), g = {};
+      for (const k in PARTS) g[k] = [];
+      if (si && sw) for (let i = 0; i < P.count; i += 3) {
+        let bi = 0, bw = -1;
+        for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bi = si.getComponent(i, c); } }
+        const n = o.skeleton.bones[bi]?.name || '';
+        for (const k in PARTS) if (PARTS[k].test(n)) g[k].push(i);
+      }
+      PART_IX.push([o, g]);
+    });
+  }
+  const out = {};
+  for (const k in PARTS) out[k] = 9;
+  for (const [o, g] of PART_IX) { if (!o.visible) continue; for (const k in g) for (const i of g[k]) { o.getVertexPosition(i, _v); o.localToWorld(_v); if (_v.y < out[k]) out[k] = _v.y; } }
+  for (const k in out) out[k] = +(out[k] - p.position.y).toFixed(3);
+  return out;
+}
+const AT_K = [0.2, 0.245, 0.28];
 const tiltDeg = () => { const u = W(b.spine3).sub(W(b.pelvis)).normalize(); return Math.acos(Math.max(-1, Math.min(1, u.y))) * 180 / Math.PI; };
 // (the contact's joints: the roll's own ball table, locomotionDriver.js ROLL_BODY, plus the head)
 const BALLS = [['pelvis', 0.13], ['spine1', 0.13], ['spine2', 0.14], ['spine3', 0.15], ['upArmL', 0.07], ['upArmR', 0.07],
@@ -171,7 +203,7 @@ for (const name of ONLY) {
   p.sprinting = !!c.sprint; p.crouching = !!c.crouch;
   for (let i = 0; i < 45; i++) { fwd(c.speed); step(R); }
   M.begin(`roll-${name}`);
-  const S = { hu: -9, huAt: null, huAny: -9, huAnyAt: null, offSteps: 0, kit: 0, kitAt: null, body: 0, bodyAt: null, dive: -9, tilt: 0, tiltAt: null, wbar: 0, contact: [], upOk: null, upTilt: null, upFeet: null, leg: 9, legAt: null, legPiece: null };
+  const S = { first: {}, atK: {}, hu: -9, huAt: null, huAny: -9, huAnyAt: null, offSteps: 0, kit: 0, kitAt: null, body: 0, bodyAt: null, dive: -9, tilt: 0, tiltAt: null, wbar: 0, contact: [], upOk: null, upTilt: null, upFeet: null, leg: 9, legAt: null, legPiece: null };
   const moving = c.speed > 0.5;
   const N = Math.round(DODGE_T * 60), NC = moving ? Math.round(DODGE_CANCEL * 60) : N;
   p.dodging = true;
@@ -210,6 +242,9 @@ for (const name of ONLY) {
         if (gy - bl > S.body) { S.body = gy - bl; S.bodyAt = +k.toFixed(3); S.bodyWho = whoOf(bm, bi); }
         if (k <= 0.4 && bl - gy > S.dive) S.dive = bl - gy;
       }
+      { const pl = partLows();
+        for (const key in pl) if (S.first[key] == null && pl[key] <= TOUCH) S.first[key] = +k.toFixed(3);
+        for (const kk of AT_K) if (S.atK[kk] == null && k >= kk) S.atK[kk] = { k: +k.toFixed(3), parts: pl, ground: { who: an._rgWho ?? null, kitLift: +(an._rollKitNeed ?? 0).toFixed(3), move: +(an._rgMove ?? 0).toFixed(3), carry: +(an._srCarry ?? 0).toFixed(2), w: +(an._srW ?? 0).toFixed(2) }, pelvisOverGround: +(W(b.pelvis).y - gy).toFixed(3) }; }
       const tl = tiltDeg(); if (tl > S.tilt) { S.tilt = tl; S.tiltAt = +k.toFixed(3); }
       // (the contact: the lowest joint ball, while it is within 0.04 m of the ground and her feet are not)
       let lo = Infinity, lk = null;
@@ -222,7 +257,7 @@ for (const name of ONLY) {
         S.upOk = fo[0] <= FEET_OFF && fo[1] <= FEET_OFF && S.upTilt <= UP_BAR;
       }
     }
-    if (keep && i % STRIP_EVERY === 0 && i / N <= STRIP_TO) {
+    if (keep && (STRIP_KS ? STRIP_KS.some((x) => k >= x && (i - 1) / N < x) : i % STRIP_EVERY === 0 && i / N <= STRIP_TO)) {
       const f = { k: +k.toFixed(2), root: p.position.clone(), body: [], kit: [], bones: {} };
       bodyPts(9, (v) => f.body.push(v.clone())); kitPts(3, (v) => f.kit.push(v.clone()));
       for (const key of ['pelvis', 'spine1', 'spine2', 'spine3', 'neck1', 'head', 'upArmL', 'loArmL', 'handL', 'upArmR', 'loArmR', 'handR', 'thighL', 'calfL', 'footL', 'ballL', 'thighR', 'calfR', 'footR', 'ballR']) if (b[key]) f.bones[key] = W(b[key]);
@@ -234,13 +269,15 @@ for (const name of ONLY) {
   const m = M.end();
   const r = { headUnderHipsM: +S.hu.toFixed(3), headAtK: S.huAt, headUnderHipsAnyM: +S.huAny.toFixed(3), headAnyAtK: S.huAnyAt, feetOffSteps: S.offSteps, kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt,
     bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, kitLegGapM: +S.leg.toFixed(4), kitLegAtK: S.legAt, kitLegPiece: S.legPiece, bodyWho: S.bodyWho ?? null, behindHeadSteps: m.behind, headPlaneSteps: m.plane, worldBarSteps: S.wbar,
-    upOk: S.upOk, upTiltDeg: S.upTilt, upFeetOffM: S.upFeet, diveM: +S.dive.toFixed(3), trunkTiltDeg: +S.tilt.toFixed(1), tiltAtK: S.tiltAt, contact: S.contact.join(' > ') };
-  r.pass = r.headUnderHipsM <= 0 && r.kitUnderM <= KIT_BAR && r.bodyUnderM <= BODY_BAR && r.kitLegGapM >= LEG_BAR && !m.behind && !m.plane && !S.wbar && !!S.upOk;
+    firstTouch: S.first, atK: S.atK, upOk: S.upOk, upTiltDeg: S.upTilt, upFeetOffM: S.upFeet, diveM: +S.dive.toFixed(3), trunkTiltDeg: +S.tilt.toFixed(1), tiltAtK: S.tiltAt, contact: S.contact.join(' > ') };
+  const lead = Math.min(S.first.shoulderL ?? 9, S.first.forearmL ?? 9);
+  r.touchOk = S.first.head == null || lead < S.first.head;
+  r.pass = r.touchOk && r.headUnderHipsM <= 0 && r.kitUnderM <= KIT_BAR && r.bodyUnderM <= BODY_BAR && r.kitLegGapM >= LEG_BAR && !m.behind && !m.plane && !S.wbar && !!S.upOk;
   if (!r.pass) fails++;
   out.runs[name] = r;
   console.log(`roll ${name.padEnd(6)} ${r.pass ? 'pass' : 'FAIL'}  head under hips (feet off, ${r.feetOffSteps} steps) ${r.headUnderHipsM} m at k ${r.headAtK} (bar 0; any step ${r.headUnderHipsAnyM} at k ${r.headAnyAtK}); kit ${r.kitUnderM} m under (bar ${KIT_BAR}); body ${r.bodyUnderM} m under at k ${r.bodyAtK} (${r.bodyWho}; bar ${BODY_BAR}); kit to calf ${r.kitLegGapM} m (${r.kitLegPiece} at k ${r.kitLegAtK}; bar ${LEG_BAR}); `
     + `arms behind head ${r.behindHeadSteps}/${r.headPlaneSteps}/${r.worldBarSteps}; up at the hand-over ${r.upOk ? 'yes' : 'NO'} (trunk ${r.upTiltDeg} deg, feet ${r.upFeetOffM}); `
-    + `dive ${r.diveM} m; trunk ${r.trunkTiltDeg} deg at k ${r.tiltAtK}; rolls over: ${r.contact}`);
+    + `first touch ${JSON.stringify(r.firstTouch)}${r.touchOk ? '' : ' HEAD FIRST'}; dive ${r.diveM} m; trunk ${r.trunkTiltDeg} deg at k ${r.tiltAtK}; rolls over: ${r.contact}`);
 }
 out.fails = fails;
 console.log(`roll row, rung ${RUNG}: ${fails} of ${ONLY.length} rolls fail`);
