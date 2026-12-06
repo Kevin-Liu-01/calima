@@ -27,6 +27,7 @@ export const frames = [
   { id: 'F47-back', subject: 'rung 3 from behind, flat light', in: 'M3', ...STUDIO, camera: BODY(180), state: { pose: 'idle', hud: false }, ref: REF, note: 'M3 G1' },
   { id: 'F47-one', subject: 'rung 1 from F47\'s lens', in: 'M3', ...STUDIO, camera: BODY(35), state: { pose: 'idle', hud: false }, ref: REF, note: 'M3 G1, for the eye' },
   { id: 'F47-two', subject: 'rung 2 from F47\'s lens', in: 'M3', ...STUDIO, camera: BODY(35), state: { pose: 'idle', hud: false }, ref: REF, note: 'M3 G1, for the eye' },
+  { id: 'F47-oneback', subject: 'rung 1 from behind, flat light (the stowed kit over the Starter, from the lens of the other rungs\' back views)', in: 'M4', ...STUDIO, camera: BODY(180), state: { pose: 'idle', hud: false }, ref: REF, note: 'M4 w0e: rung 1\'s back view from the same lens as F47-twoback, F47-back and F48-back' },
   { id: 'F47-twoback', subject: 'rung 2 from behind, flat light (the stowed kit and the kite roll over it)', in: 'M4', ...STUDIO, camera: BODY(180), state: { pose: 'idle', hud: false }, ref: REF, note: 'M4 w0c: the rungs\' back views, F10, F47-twoback, F47-back, F48-back' },
   { id: 'F47-run', subject: 'rung 3 at a run, side-on', in: 'M3', hour: 13.0, weather: 'trade', at: { en: [-309.9, -271.9] }, bearing: 315, camera: { mode: 'orbit', yawRel: 90, dist: 4.0, height: 1.0, target: 'body', fov: 45 }, state: { pose: 'run', hud: false }, ref: REF, note: 'M3 G1 (F15\'s staging)' },
   { id: 'F47-draw', subject: 'rung 3 at full draw, side-on', in: 'M3', hour: 17.75, weather: 'trade', at: { en: [-316.9, -264.9] }, bearing: 315, camera: { mode: 'orbit', yawRel: 90, dist: 3.5, height: 1.3, target: 'body', fov: 42, lensAfterPose: true }, state: { pose: 'draw', hud: false }, ref: { written: 'Kevin\'s bars: the draw hand at the cheek outside the wrap, the elbow level or back, the bow arm clear; no plate at her face' }, note: 'M3 G1 (F16\'s staging)' },
@@ -66,7 +67,7 @@ const r2 = async function world(f, api) {
 
 export const stagings = {
   F47: { world: r3 }, 'F47-front': { world: r3 }, 'F47-side': { world: r3 }, 'F47-back': { world: r3 }, 'F47-run': { world: r3 }, 'F47-draw': { world: r3 },
-  'F47-one': { world: r1 }, 'F47-two': { world: r2 }, 'F47-twoback': { world: r2 },
+  'F47-one': { world: r1 }, 'F47-oneback': { world: r1 }, 'F47-two': { world: r2 }, 'F47-twoback': { world: r2 },
   'F47-post': {
     async world(f, api) {
       const W = api.C.wrongTide;
