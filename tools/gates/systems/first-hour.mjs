@@ -51,6 +51,7 @@ import * as SH from './slice-hour.mjs';
 import { screedEdge } from './first-hour-drivers.mjs';
 import { whyNotCounted, guardUnchained, writeOnStop } from './run-counts.mjs';
 import { armLateCheck, childExec, gradeLate, lateLine } from './late-check.mjs';
+import { installParts, nameCauses, preloadFrames } from './frame-cause.mjs';
 import { SCAR_STAGES, TRUE_GROUND_STAGES, SCAR_ID, TRUE_GROUND_ID, TRANSIT_CARD, NEW_BEATS } from '../../../src/game/quest/scar-plan.js';
 import { siteById, TRIG } from '../../../src/world/island/sites.js';
 import { BENCHMARKS } from '../../../src/world/sites/layout.js';
@@ -325,8 +326,14 @@ function installHitch() {
     if (playing && !H.at0) H.at0 = Date.now();
     if (H.last && playing && H.was) {
       const d = t - H.last;
-      if (H.pause || H.skip) { if (!H.pause) H.skip = false; } else { H.n++; H.ms += d; if (d > H.max) H.max = d; if (d > 33.4) { H.over33++; if (H.long.length < 200) H.long.push({ t: +(t / 1000).toFixed(2), at: Date.now(), ms: +d.toFixed(1), beat: window.__hitchBeat ?? null }); } if (d > 50) H.over50++; }
-    }
+      // (R-M4-16) the parts inside her update that took the time (tools/gates/systems/frame-cause.mjs installParts) and the
+      // change in the JS heap, kept with each frame over 33 ms so its cause can be named
+      const slow = d > 33.4 && !H.pause && !H.skip;
+      const parts = window.__fc ? window.__fc.take(slow) : null;
+      const heap = performance.memory?.usedJSHeapSize ?? 0, heapD = H.heap ? Math.round((heap - H.heap) / 1e5) / 10 : null;
+      if (H.pause || H.skip) { if (!H.pause) H.skip = false; } else { H.n++; H.ms += d; if (d > H.max) H.max = d; if (d > 33.4) { H.over33++; if (H.long.length < 200) H.long.push({ t: +(t / 1000).toFixed(2), at: Date.now(), ms: +d.toFixed(1), beat: window.__hitchBeat ?? null, parts, heapD }); } if (d > 50) H.over50++; }
+      H.heap = heap;
+    } else { if (window.__fc) window.__fc.take(false); H.heap = performance.memory?.usedJSHeapSize ?? 0; }
     H.was = playing; H.last = t; requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -1712,6 +1719,7 @@ async function runLeg(leg, startRec = null) {
     page.on('console', (m) => { if (m.type() === 'error') L.console.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => L.console.push(`pageerror: ${String(e).slice(0, 300)}`));
     await page.evaluateOnNewDocument(installHitch);
+    await page.evaluateOnNewDocument(installParts);
     await page.evaluateOnNewDocument(`window.__aimPoint = ${SH.aimPoint.toString()};`);
     await page.evaluateOnNewDocument(`window.__sealGeom = ${sealGeom.toString()};`);
     await page.evaluateOnNewDocument(`window.__sealSturdy = (mi, part, stand = null) => (${sealSturdy.toString()})(mi, part, stand, ${STURDY_ROT}, ${STURDY_BACK});`);
@@ -1872,9 +1880,9 @@ function hitchSum(L) {
     const tags = (H.segments || []).map((x) => x.tag);
     const whole = tags.includes('new-game') && tags.includes('run') && (tags.includes('to-sight') || !(L.reached || []).includes('sight'));
     return { frames: T.frames, s: T.s, over33: T.over33, over50: T.over50, maxMs: T.maxMs, segs: tags, whole,
-      long: (T.long || []).map((q) => ({ ms: q.ms, tPlay: q.tPlay ?? null, beat: q.stage ?? null, seg: q.seg })) };
+      long: (T.long || []).map((q) => ({ ms: q.ms, tPlay: q.tPlay ?? null, beat: q.stage ?? null, seg: q.seg, at: q.at ?? null })) };
   }
-  return { frames: H.frames, s: H.s ?? null, over33: H.over33, over50: H.over50, maxMs: H.maxMs, whole: true, long: (H.long || []).map((q) => ({ ms: q.ms, tPlay: q.tPlay ?? null, beat: q.beat })) };
+  return { frames: H.frames, s: H.s ?? null, over33: H.over33, over50: H.over50, maxMs: H.maxMs, whole: true, long: (H.long || []).map((q) => ({ ms: q.ms, tPlay: q.tPlay ?? null, beat: q.beat, at: q.at ?? null, parts: q.parts ?? null, heapD: q.heapD ?? null })) };
 }
 
 /* ------------------------------------------------------------------ leg 1: the slice, as its own run */
@@ -1962,6 +1970,17 @@ try {
     report.hitch.complete = legsH.length === LEGS.length && legsH.every((h) => h.whole !== false);
     report.hitch.pass = report.hitch.complete && over50 === 0 && s > 0 && over33 * 600 / s <= 3;
   }
+  // (R-M4-16) the cause of every frame over 50 ms (and, to read, every frame over 33 ms), from the preload's record of the
+  // frame and the parts timed inside her update: tools/gates/systems/frame-cause.mjs. A frame over 50 ms whose cause
+  // cannot be named is counted in `unnamed`
+  if (report.hitch) {
+    const recs = preloadFrames(lateArm.dir);
+    const c50 = nameCauses(report.hitch.long, recs, 50), c33 = nameCauses(report.hitch.long, recs, 33.4);
+    report.hitch.causes = { rule: 'R-M4-16: every frame over 50 ms names its cause (what was building, loading, uploading or collecting, the game\'s own code, or the browser outside the game)',
+      over50: c50.frames.map((f) => ({ leg: f.leg, beat: f.beat, ms: f.ms, tPlay: f.tPlay, cause: f.cause.cause, words: f.cause.words, parts: f.parts ?? null, record: f.record })),
+      unnamed: c50.unnamed, named: c50.unnamed === 0,
+      over33: c33.frames.map((f) => ({ leg: f.leg, beat: f.beat, ms: f.ms, tPlay: f.tPlay, cause: f.cause.cause, words: f.cause.words })) };
+  }
   // (M4 runners) the late-shader row, leg by leg, from every file the preload wrote (this process's and leg 1's child's)
   for (const w of legWindows) w.to ||= new Date().toISOString();
   report.latePrograms = gradeLate({ dir: lateArm.dir, legs: legWindows });
@@ -1973,6 +1992,10 @@ try {
   for (const l of report.legs) log(`leg ${l.leg}: ${l.passed}${l.error ? ` (error: ${l.error.slice(0, 120)})` : ''}; lowest hp ${l.hp?.min ?? '?'} (${l.hp?.under25Frames ?? '?'} frames under 25); late bank ${l.lateAudit ? `${l.lateAudit.state}, ${l.lateAudit.asked} asked, ${(l.lateAudit.missed || []).length} missed` : 'not read'}`);
   for (const l of report.legs) if (l.hitchSum) log(`leg ${l.leg} hitch: ${l.hitchSum.frames} frames in ${l.hitchSum.s} s, ${l.hitchSum.over33} over 33 ms, ${l.hitchSum.over50} over 50 ms, max ${l.hitchSum.maxMs} ms${l.hitchSum.whole === false ? ' (NOT WHOLE: a document of the slice was not taken)' : ''}${l.hitchSum.long.length ? `: ${l.hitchSum.long.map((q) => `${q.ms} ms at ${q.tPlay ?? '?'} s (${q.beat ?? '?'})`).join('; ')}` : ''}`);
   if (report.hitch) log(`hitch, the whole run (C5): ${report.hitch.frames} frames in ${report.hitch.min} min, ${report.hitch.over33} over 33 ms (${report.hitch.over33Per10Min} per 10 min), ${report.hitch.over50} over 50 ms, max ${report.hitch.maxMs} ms: ${!report.hitch.complete ? `not graded (${legsH.length} of ${LEGS.length} legs played)` : report.hitch.pass ? 'PASS' : 'FAIL'}`);
+  if (report.hitch?.causes) {
+    for (const f of report.hitch.causes.over33) log(`slow frame, leg ${f.leg} ${f.beat ?? '?'} at ${f.tPlay ?? '?'} s: ${f.words}`);
+    log(`R-M4-16: ${report.hitch.causes.over50.length} frame(s) over 50 ms, ${report.hitch.causes.unnamed} with no named cause${report.hitch.causes.unnamed ? ' (FAIL: each must be named)' : ''}`);
+  }
   log(`beats ${report.beats}; ${report.chromeSeconds} s of Chrome; HR8 lowest hp ${report.hr8.lowest} (${report.hr8.pass ? 'PASS' : 'FAIL'})`);
   log(lateLine(report.latePrograms));
 }
