@@ -377,7 +377,7 @@ export function gradeCase(kind, L, meta = {}) {
     if (kind === 'lanceDraw' || kind === 'swap12') { const i = first(L, (r) => r.stance === 'ready'); w7.lanceReadyS = i >= 0 ? r3(L[i].t) : null; }
     if (kind === 'bowStow') { const i = first(L, (r) => r.bowHome); w7.bowStowS = i >= 0 ? r3(L[i].t) : null; w7.releaseS = out.events.bowReleaseT; }
     if (kind === 'lanceStow') { const i = first(L, (r) => r.stance === 'holstered'); w7.lanceStowS = i >= 0 ? r3(L[i].t) : null; }
-    if (kind === 'click') { const i = first(L, (r) => r.swing); w7.clickToSwingS = i >= 0 ? r3(L[i].t) : null; }
+    if (kind === 'click' || kind === 'clickHeld') { const i = first(L, (r) => r.swing); w7.clickToSwingS = i >= 0 ? r3(L[i].t) : null; }
     // (M1a weapons fix 1: the bow's asked stow is swap 1 to 2's first half: key 2 to the bow home on her back)
     if (kind === 'swap12') { const i = first(L, (r) => r.bowHome); w7.bowStowAskS = i >= 0 ? r3(L[i].t) : null; }
     if (kind === 'swap21') { const i = first(L, (r) => r.stance === 'holstered'); w7.lanceStowAskS = i >= 0 ? r3(L[i].t) : null; }
@@ -400,6 +400,8 @@ export function gradeCase(kind, L, meta = {}) {
     /* (R-M4-19: the click from holstered draws with the right hand first; its bar is now <= 0.45 s to the first swing frame.
      *  Was the 0.25-0.35 band) */
     if (kind === 'click') band(w7.clickToSwingS, 0, 0.45, 'click to swing');
+    // (w7 fix: R-M4-19's other click bar, the lance already in hand: <= 0.35 s to the first swing frame; case clickHeld)
+    if (kind === 'clickHeld') band(w7.clickToSwingS, 0, 0.35, 'click to swing, the lance in hand');
     if (kind === 'bowStow') band(w7.bowStowS, meta.tempo === 'timer' ? 0.43 : 0.30, meta.tempo === 'timer' ? 0.50 : 0.37, `bow stow (${meta.tempo})`);
     if (kind === 'lanceStow') band(w7.lanceStowS, meta.tempo === 'timer' ? 0.50 : 0.30, meta.tempo === 'timer' ? 0.69 : 0.57, `lance stow (${meta.tempo}, ruling 8 band)`);
     if (kind === 'swap12') band(w7.lanceReadyS, 0.45, 0.65, 'swap 1 to 2');

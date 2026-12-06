@@ -492,6 +492,10 @@ const CASES = {
    * 0.25-0.35; the Node click was idle only) */
   clickJog: { kind: 'click', tempo: 'ask', jog: true, pre: () => { for (let i = 0; i < 60; i++) tick(SPEEDS.jog); }, go: () => { R.ctx.input.mouse.buttons = 1; }, secs: 0.9, speed: SPEEDS.jog, each: (i) => { if (i === 3) R.ctx.input.mouse.buttons = 0; } },
   clickSprint: { kind: 'click', tempo: 'ask', jog: true, pre: () => { R.player.sprinting = true; for (let i = 0; i < 60; i++) tick(SPEEDS.sprint); }, go: () => { R.ctx.input.mouse.buttons = 1; }, secs: 0.9, speed: SPEEDS.sprint, each: (i) => { if (i === 3) R.ctx.input.mouse.buttons = 0; }, post: () => { R.player.sprinting = false; } },
+  /* (w7 fix: R-M4-19's 0.35 s bar, a click with the lance already in her hands, standing and at a jog, recorded to just past the first swing frame (the swing's own clauses are A101's and A104's). Run with --only;
+   *  not in CASE_NAMES, so the bench's 26-case tally is unchanged) */
+  clickHeld: { kind: 'clickHeld', tempo: 'ask', pre: () => settleLanceOut(), go: () => { R.ctx.input.mouse.buttons = 1; }, secs: 0.1, each: (i) => { if (i === 3) R.ctx.input.mouse.buttons = 0; } },
+  clickHeldJog: { kind: 'clickHeld', tempo: 'ask', jog: true, pre: () => settleLanceOut(SPEEDS.jog), go: () => { R.ctx.input.mouse.buttons = 1; }, secs: 0.1, speed: SPEEDS.jog, each: (i) => { if (i === 3) R.ctx.input.mouse.buttons = 0; } },
   heldBowRun: { kind: 'held', tempo: 'ask', jog: true, pre: () => settleBowOut(SPEEDS.jog), go: () => { emu.holsterT = 30; }, secs: 2.0, speed: SPEEDS.jog },
   heldBowSprint: { kind: 'held', tempo: 'ask', jog: true, pre: () => { R.player.sprinting = true; settleBowOut(SPEEDS.sprint); }, go: () => { emu.holsterT = 30; }, secs: 2.0, speed: SPEEDS.sprint, post: () => { R.player.sprinting = false; } },
   heldLanceRun: { kind: 'held', tempo: 'ask', jog: true, pre: () => settleLanceOut(SPEEDS.jog), go: () => { R.melee._readyT = 30; }, secs: 2.0, speed: SPEEDS.jog },
