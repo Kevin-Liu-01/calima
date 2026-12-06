@@ -21,30 +21,27 @@ import {
   smoothstep,
 } from './playerCommon.js';
 
-/* (M4 w0d fix round, R-M4-4: THE SHOULDER ROLL's shape (see `_rollShape`). `tilt`: how far the roll's turning axis is
- *  tipped off level (rad): she turns over that tipped axis, so at the roll's middle her trunk is at most 180 deg less
- *  twice `tilt` off upright (0.6 rad: 111 deg, on her left side, head a little lower than her hips), never head down
- *  with her feet straight up. `twist`: the turn about her own trunk line on top (rad; + takes her left side down), so her
- *  back and the kit face sideways and up as she comes over. `shape`: the twist's rise and fall on the roll's clock.
- *  `lead`, `leadK`: how far the turn runs ahead of the clip's as she comes over (rad), and when (see `_rollShape`).
- *  `ground`: the roll's contact (k from g0 to g3, full from g1 to g2): her lowest body point is held on the ground, so
- *  she does not fly flat through the air in the dive and does not sink into the ground as she comes over) */
-export const ROLL_SHAPE = { tilt: 0.6, twist: 1.2, lead: 0.9, leadK: [0.34, 0.45, 0.55, 0.68], shape: [0.05, 0.3, 0.6, 0.9],
-  ground: [0.04, 0.16, 0.5, 0.66], clear: 0.02, maxStep: 0.08, up: [0.3, 0.45, 0.62, 0.76], upTilt: [1.0, 1.5], upH: 0.44, ankle: 0.09,
-  feet: [0.13, 0.16, 0.02], tip: 0.06 };
-const _rtA = new THREE.Vector3(), _rtB = new THREE.Vector3(), _rtQ = new THREE.Quaternion(), _rtQ2 = new THREE.Quaternion();
-const _rtAx = new THREE.Vector3();
-/* (`up`: her come-up on the roll's clock (k: in from up0 to up1, held, out from up2 to up3): her feet are put down on the
- *  ground under her hips (`feet`: out to the side, forward of the pelvis for the left and the right foot, m; `ankle`: the
- *  ankle's height over the sole) and her pelvis is kept at least `upH` over the ground, so she comes up out of the roll
- *  into a crouch on her feet, not sitting on the ground with the kit on her back under her. `upTilt`: the come-up waits
- *  for her trunk to come up off her side (full under up0 rad off upright, none over up1)) */
+/* (M4 w0e, R-M4-4b: the roll's pose is src/entities/anim/shoulderRoll.js; this is its GROUND pass, `_rollGround`.
+ *  `ground`: the contact on the roll's clock (k: in from g0 to g1, held, out from g2 to g3): her lowest point (her feet
+ *  included, so in the crouch it is her feet) is held on the ground, so she never flies flat through the air and never
+ *  sinks into it. `clear`: how far over the ground it is held (m). `maxStep`: the most the body moves down a step (m).
+ *  `tip`, `toe`: the finger and the toe tips' radius (m). `outfit`: how far her outfit may go into the ground (m)) */
+export const ROLL_SHAPE = { ground: [0, 0.04, 0.84, 0.96], upK: 0.4, clear: 0.0, maxStep: 0.12, tip: 0.06, toe: 0.02, outfit: 0.03 };
 /* (her body as a few balls on her joints for the roll's contact: [bone key, radius m]; the head is the skull's own
  *  centre and radius. Fitted in Node against her skinned body and the Starter's cloth: the balls' lowest point sits within
  *  0.03 m of the skinned lowest point through the roll) */
+/* (M4 w0e: the feet's balls are the sole's own height under the ankle and the ball joints (0.077 and 0.022 m standing),
+ *  so standing feet read on the ground, not 0.03 m into it: the ground pass now holds her through the whole roll, feet
+ *  first) */
 const ROLL_BODY = [['pelvis', 0.13], ['spine1', 0.13], ['spine2', 0.14], ['spine3', 0.15], ['upArmL', 0.07], ['upArmR', 0.07],
   ['loArmL', 0.05], ['loArmR', 0.05], ['handL', 0.05], ['handR', 0.05], ['thighL', 0.1], ['thighR', 0.1], ['calfL', 0.09],
-  ['calfR', 0.09], ['footL', 0.06], ['footR', 0.06], ['ballL', 0.05], ['ballR', 0.05]];
+  ['calfR', 0.09], ['footL', 0.075], ['footR', 0.075], ['ballL', 0.02], ['ballR', 0.02]];
+/** (the first of ROLL_BODY's feet) */
+const ROLL_FEET = 14;
+/** (the roll's outfit points nearer their bone than this (m) are left to the joint balls) */
+const ROLL_OUT_NEAR = 0.14;
+/** (the 14 ways the roll's outfit points are picked by: the 6 sides and the 8 corners) */
+const ROLL_DIRS = [1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, ...[-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].flatMap((z) => [x, y, z])))];
 /* (...and how far a stowed piece may sink into the ground in a roll (m; the ruling's bar is 0.05), the pieces' bits in
  *  the kit's `_piece` attribute (stowkit.js PIECE: 1 lance, 2 bow, 4 quiver), and how many of each piece's farthest
  *  vertices are read) */
@@ -54,6 +51,7 @@ const ROLL_KIT_SINK = 0.015, ROLL_KIT_BITS = [1, 2, 4], ROLL_KIT_N = 24;
  *  ground by that much) */
 const ROLL_KIT_SINK_LANCE = -0.04;
 const _rkV = new THREE.Vector3(), _rkG = new THREE.Vector3(), _rkC = new THREE.Vector3(), _rkP = new THREE.Vector3();
+const _rkQ = new THREE.Quaternion(), _rkM = new THREE.Matrix4();
 /** [vertex index, piece bit][]: each stowed piece's ROLL_KIT_N vertices farthest from its middle (bind pose), once */
 function rollKitPoints(m) {
   const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
@@ -411,64 +409,15 @@ export class LocomotionDriver {
    * the landing clip's in one step): held and handed over the same way. No allocation.
    */
   /**
-   * M4 w0d (ruling R-M4-4, Dec 5, provisional; fix round after the check at b526b791): THE SHOULDER ROLL. The roll clip is
-   * a forward somersault: its trunk turns a full circle about her side-to-side axis, so mid-roll she was fully upside
-   * down (head on the ground, feet straight up) and the kit on her back went under the ground. Here the clip's own turn
-   * (the trunk line's pitch, read off this step's pose, unwrapped) is put onto an axis tipped `ROLL_SHAPE.tilt` off
-   * level: the same turn on the clip's own clock, but she goes over her LEFT shoulder and down her left side, her trunk
-   * never more than 180 deg less twice the tilt off upright, and back on her feet facing the way she rolled (a full turn
-   * about any axis ends where it began). On top, a smaller turn about her own trunk line (`twist`) keeps her back and
-   * the kit facing sideways and up. Weighted by the roll; returns the trunk turn's share for the bench (rad).
-   */
-  _rollShape(p) {
-    const b = this.b, pe = b.pelvis, top = b.spine3 || b.spine2, RS = ROLL_SHAPE;
-    const w = this._dodgeW || 0;
-    if (!pe || !top || w <= 0.02 || !p.dodging) { this._rsOk = false; return 0; }
-    this._charOf(pe.bone, _rtA); this._charOf(top.bone, _rtB);
-    _rtB.sub(_rtA); if (_rtB.lengthSq() < 1e-6) return 0;
-    _rtB.normalize();
-    // (the clip's pitch about her side-to-side axis, unwrapped across the roll's steps)
-    let ph = Math.atan2(_rtB.z, _rtB.y);
-    if (this._rsOk) ph += 2 * Math.PI * Math.round((this._rsPhi - ph) / (2 * Math.PI));
-    this._rsPhi = ph; this._rsOk = true;
-    /* (...and as she comes over, the turn runs ahead of the clip's by up to `lead` rad (on the `leadK` window of the
-     *  roll's clock): the clip sits her down on her seat and then stands her up, with the kit on her back under her; ahead,
-     *  her trunk is already leaning forward over her feet as her hips come down, so she comes up onto her feet) */
-    const kk = clamp(p.dodgeK ?? 0, 0, 1), LK = RS.leadK;
-    const lead = RS.lead * (kk < LK[1] ? smoothstep(kk, LK[0], LK[1]) : 1 - smoothstep(kk, LK[2], LK[3]));
-    // (the turn moved off X onto the tipped axis: rotate by R(tipped, ph + lead) R(X, -ph), weighted)
-    _rtAx.set(Math.cos(RS.tilt), -Math.sin(RS.tilt), 0);
-    _rtQ.setFromAxisAngle(_rtAx, ph + lead);
-    _rtQ2.setFromAxisAngle(X_AXIS, -ph);
-    _rtQ.multiply(_rtQ2);
-    if (w < 1) _rtQ2.identity().slerp(_rtQ, w), _rtQ.copy(_rtQ2);
-    this.space.rotCharQ(pe, _rtQ, false);
-    pe.bone.updateMatrixWorld(true);
-    // (the turn about her own trunk line, on the roll's clock)
-    const k = clamp(p.dodgeK ?? 0, 0, 1), RT = RS.shape;
-    const u = k < RT[1] ? smoothstep(k, RT[0], RT[1]) : 1 - smoothstep(k, RT[2], RT[3]);
-    const a = RS.twist * u * w;
-    if (Math.abs(a) > 1e-4) {
-      this._charOf(pe.bone, _rtA); this._charOf(top.bone, _rtB);
-      _rtB.sub(_rtA);
-      if (_rtB.lengthSq() > 1e-6) {
-        _rtQ.setFromAxisAngle(_rtB.normalize(), a);
-        this.space.rotCharQ(pe, _rtQ, false);
-        pe.bone.updateMatrixWorld(true);
-      }
-    }
-    return a;
-  }
-
-  /**
-   * M4 w0d (R-M4-4, fix round): THE ROLL ON THE GROUND. The clip's dive carried her flat through the air 0.3-0.4 m up,
-   * and as she came over her body went up to 0.157 m into the ground. Through the roll's contact (`ROLL_SHAPE.ground`
-   * on the roll's clock) her lowest body point is held on the ground: she is moved up or down as one piece (the pelvis)
-   * by what puts it there, at most `maxStep` m a step. Her body is read as balls on her joints (`ROLL_BODY`) and the
-   * skull. The stowed kit is read at a few of its own vertices: if a piece would still go more than ROLL_KIT_SINK under
-   * the ground, she is lifted by that (she rolls on her kit, as a person would, not through it); with the roll's shape
-   * that lift is small (reported by the bench). The ground is the terrain's height under each point (flat at her feet
-   * without a terrain). Returns the move (char m, + up).
+   * M4 w0d (R-M4-4), rebuilt in M4 w0e (R-M4-4b): THE ROLL ON THE GROUND. The roll's pose (shoulderRoll.js) says how she
+   * is bent and turned; this pass says how high she is. Through the roll's contact (`ROLL_SHAPE.ground` on the roll's
+   * clock) her lowest point is held on the ground: she is moved up or down as one piece (the pelvis), at most `maxStep`
+   * m a step down. Her body is read as balls on her joints (`ROLL_BODY`), the toe and finger tips and the skull; in the
+   * crouch that lowest point is her feet, on her back it is her back. The stowed kit is read at a few of its own
+   * vertices: if a piece would still go more than ROLL_KIT_SINK under the ground, she is lifted by that (she rolls on her
+   * kit, as a person would, not through it). The ground is the terrain's height under each point (flat at her feet
+   * without a terrain). Weighted by the roll pose's weight, and held at the roll's last k while that runs out. Returns the
+   * move (char m, + up).
    */
   /** (the roll's ground under a character-space point, character y: the terrain's, or flat at her feet without one) */
   _rollGroundY(v, p) {
@@ -478,37 +427,101 @@ export class LocomotionDriver {
     return _rkG.y;
   }
 
+  /** (the outfit's points for the roll's ground pass: [mesh, vertex, ...], picked at a roll's start; see `_rollGround`) */
+  _rgOutPts(p) {
+    const k = this._srK ?? 1;
+    if (this._rgOP && !(k < 0.02 && this._rgOPk !== k)) return this._rgOP;
+    this._rgOPk = k;
+    /* (not the boots: her feet are the joint balls'. Not the coat's back panels or the cloth: they move after this pass
+     *  (coatSwing.js, the cloth solver), so here they read where they were, and each keeps itself off the ground) */
+    const out = [], kitM = p?.hero?.kit?.meshes || [], SKIP = /^(foot|ball|toe|coat|cl_)/;
+    this.model.traverse((o) => {
+      if (!o.isSkinnedMesh || kitM.includes(o) || !o.visible || /body/i.test(o.name)) return;
+      const pos = o.geometry.getAttribute('position'), si = o.geometry.getAttribute('skinIndex'), sw = o.geometry.getAttribute('skinWeight');
+      if (!pos || !si || !sw) return;
+      /* (each part's corners: for every bone a vertex mostly follows, its furthest vertex each of 14 ways (the 6 sides and
+       *  the 8 corners, in the mesh's bind pose); a rigid plate's lowest point is one of them, however she lies) */
+      // (once a mesh: kept on its geometry)
+      const ud = o.geometry.userData;
+      if (ud.rollPts) { for (const i of ud.rollPts) out.push(o, i); return; }
+      const best = new Map();
+      for (let i = 0; i < pos.count; i++) {
+        let bi = 0, bw = -1;
+        for (let c = 0; c < 4; c++) { const ww = sw.getComponent(i, c); if (ww > bw) { bw = ww; bi = si.getComponent(i, c); } }
+        if (SKIP.test(o.skeleton.bones[bi]?.name || '')) continue;
+        let B = best.get(bi);
+        if (!B) best.set(bi, B = { s: new Float64Array(ROLL_DIRS.length / 3).fill(-Infinity), i: new Int32Array(ROLL_DIRS.length / 3) });
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        for (let d = 0; d < B.i.length; d++) {
+          const v = x * ROLL_DIRS[d * 3] + y * ROLL_DIRS[d * 3 + 1] + z * ROLL_DIRS[d * 3 + 2];
+          if (v > B.s[d]) { B.s[d] = v; B.i[d] = i; }
+        }
+      }
+      // (...but not one within ROLL_OUT_NEAR of its bone: the joint balls already hold those)
+      ud.rollPts = [];
+      for (const [bi, B] of best) {
+        const inv = o.skeleton.boneInverses[bi];
+        if (!inv) continue;
+        _rkM.copy(inv).invert();
+        for (const i of new Set(B.i)) {
+          _rkV.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix);
+          if (_rkV.distanceTo(_rkP.setFromMatrixPosition(_rkM)) >= ROLL_OUT_NEAR) ud.rollPts.push(i);
+        }
+      }
+      for (const i of ud.rollPts) out.push(o, i);
+    });
+    this._rgOP = out;
+    return out;
+  }
+
   _rollGround(p) {
-    const w = this._dodgeW || 0, b = this.b, pe = b.pelvis, RS = ROLL_SHAPE;
-    if (!pe || !p.dodging || w <= 0.02) { this._rgOk = false; this._rollKitNeed = 0; return 0; }
-    const k = clamp(p.dodgeK ?? 0, 0, 1), G = RS.ground;
-    const gw = w * (k < G[1] ? smoothstep(k, G[0], G[1]) : 1 - smoothstep(k, G[2], G[3]));
+    const w = this._srW || 0, b = this.b, pe = b.pelvis, RS = ROLL_SHAPE, k = this._srK;
+    if (!pe || w <= 1e-3 || k == null) { this._rgOk = false; this._rgHip = null; this._rollKitNeed = 0; return 0; }
+    const G = RS.ground;
+    // (not while her feet carry her: then shoulderRoll.js sets her hips' height, `_srCarry`)
+    const gw = w * (1 - (this._srCarry || 0)) * (k < G[1] ? smoothstep(k, G[0], G[1] + 1e-6) : 1 - smoothstep(k, G[2], G[3]));
     this.model.updateMatrixWorld(true);
     // the body: the lowest ball under (+) or over (-) the ground
     let body = -Infinity;
+    // (a foot shoulderRoll.js has put on the ground, `_srPlant`, is not read here: it carries her)
+    const PL = this._srPlant, offL = (PL?.[0] ?? 0) > 0.5, offR = (PL?.[1] ?? 0) > 0.5;
     for (let i = 0; i < ROLL_BODY.length; i++) {
       const e = b[ROLL_BODY[i][0]];
-      if (!e) continue;
+      if (!e || (i >= ROLL_FEET && ((i - ROLL_FEET) % 2 ? offR : offL))) continue;
       this._charOf(e.bone, _rkV);
       const d = this._rollGroundY(_rkV, p) - (_rkV.y - ROLL_BODY[i][1]);
-      if (d > body) body = d;
+      if (d > body) { body = d; this._rgWho = ROLL_BODY[i][0]; }
     }
     // (...and the toe tips and the middle finger tips: the ball and the wrist balls do not reach them)
     const tips = this._rgTips || (this._rgTips = [...(this._toeTips || []), this.bones.middle_04_leaf_l || this.bones.middle_03_l,
       this.bones.middle_04_leaf_r || this.bones.middle_03_r].filter(Boolean));   // once
+    const nToe = this._toeTips?.length || 0;
     for (let i = 0; i < tips.length; i++) {
+      if (i < nToe && (i ? offR : offL)) continue;
       this._charOf(tips[i], _rkV);
-      const d = this._rollGroundY(_rkV, p) - (_rkV.y - RS.tip);
-      if (d > body) body = d;
+      const d = this._rollGroundY(_rkV, p) - (_rkV.y - (i < nToe ? RS.toe : RS.tip));
+      if (d > body) { body = d; this._rgWho = i < nToe ? 'toe' : 'finger'; }
     }
     if (b.head && this.T.headOff && this.T.headR) {
       this._charOf(b.head.bone, _rkP);
-      this._liveW(b.head.bone, _rtQ); _rtQ.multiply(b.head.invW);
-      _rkV.copy(this.T.headOff).applyQuaternion(_rtQ).add(_rkP);
+      this._liveW(b.head.bone, _rkQ); _rkQ.multiply(b.head.invW);
+      _rkV.copy(this.T.headOff).applyQuaternion(_rkQ).add(_rkP);
       const d = this._rollGroundY(_rkV, p) - (_rkV.y - Math.max(this.T.headR.x, this.T.headR.y, this.T.headR.z));
-      if (d > body) body = d;
+      if (d > body) { body = d; this._rgWho = 'skull'; }
     }
     this._rgBody = body;
+    /* (M4 w0e: ...and her outfit, read at a few of its own points: an armour plate on her thigh (rung 3) reaches past
+     *  the joint balls and went 0.10-0.15 m into the ground. The points are picked at the start of each roll, from what
+     *  she wears then; see `_rgOutPts`) */
+    let outNeed = -Infinity;
+    const OP = this._rgOutPts(p);
+    for (let i = 0; i < OP.length; i += 2) {
+      const m = OP[i];
+      m.getVertexPosition(OP[i + 1], _rkV); m.localToWorld(_rkV); this.model.worldToLocal(_rkV);
+      const d = this._rollGroundY(_rkV, p) - RS.outfit - _rkV.y;
+      if (d > outNeed) outNeed = d;
+    }
+    this._rgOut = outNeed;
     // the kit: the least move that keeps its lowest read vertex no more than it may sink under the ground (- : room)
     let kitNeed = -Infinity;
     const kit = p?.hero?.kit, m = kit?.meshes?.[0];
@@ -521,55 +534,37 @@ export class LocomotionDriver {
         const d = this._rollGroundY(_rkV, p) - (bit === 1 ? ROLL_KIT_SINK_LANCE : ROLL_KIT_SINK) - _rkV.y;
         if (d > kitNeed) kitNeed = d;
       }
+      kitNeed *= w;
     }
-    // the move: the body onto the ground in the contact (up or down), never under it in the rest of the roll
+    // the move: the body onto the ground in the contact (up or down); the kit's and the outfit's lift on top
     let want = gw * (body + RS.clear);
-    // (...and in the come-up, the pelvis at least `upH` over the ground: she comes up onto her feet)
-    /* (...and only as her trunk comes up off her side: on her side her hips stand one over the other, and feet put down
-     *  "under her hips" crossed her right leg over her left, which dragged the sash panel on that thigh into the quiver) */
-    const U = RS.up, TU = RS.upTilt;
-    this._charOf(pe.bone, _rkV); this._charOf((b.spine3 || b.spine2).bone, _rkC);
-    const cosT = _rkC.sub(_rkV).normalize().y;
-    const uw = w * (k < U[1] ? smoothstep(k, U[0], U[1]) : 1 - smoothstep(k, U[2], U[3])) * (1 - smoothstep(-cosT, -Math.cos(TU[0]), -Math.cos(TU[1])));
-    this._rgUpW = uw;
-    if (uw > 1e-3) {
-      this._charOf(pe.bone, _rkV);
-      const need = this._rollGroundY(_rkV, p) + RS.upH - _rkV.y;
-      if (need * uw > want) want = need * uw;
-    }
-    if (body + RS.clear > want) want = Math.max(want, (body + RS.clear) * w * smoothstep(k, 0.02, G[0] + 0.02) * (1 - smoothstep(k, G[3], G[3] + 0.1)));
+    // (once she is getting up, `upK`, the ground no longer pulls her hips down: her feet lift her and it only holds her up)
+    if (k > RS.upK && want < 0) want = 0;
+    if (outNeed * w > kitNeed) kitNeed = outNeed * w;
+    // (...and never under the ground, whoever carries her)
+    if (body + RS.clear > want) want = Math.max(want, (body + RS.clear) * w);
     const kitLift = Math.max(0, kitNeed - want);
     if (kitNeed > want) want = kitNeed;
-    // (paced: at most maxStep a step from last step's move; the kit's lift is never held back)
-    if (this._rgOk) want = Math.max(Math.min(want, this._rgMove + 2 * RS.maxStep), this._rgMove - RS.maxStep, kitNeed);
-    else want = Math.max(want, kitNeed);
-    this._rgMove = want; this._rgOk = true; this._rollKitNeed = kitLift;
+    /* (paced: her hips move down at most maxStep a step, counting the height shoulderRoll.js gave them while her feet
+     *  carried her (`_srCarryDy`), so the hand-over from her feet to the ground is not a jump; up as fast as the ground
+     *  or the kit needs) */
+    const cd = this._srCarryDy || 0;
+    if (this._rgOk) want = Math.max(want, this._rgMove + (this._rgCd || 0) - cd - RS.maxStep, kitNeed);
+    // (...and once she is getting up her hips do not sink again: as she sits up off the kit, they went 0.1 m back down)
+    this._charOf(pe.bone, _rkP);
+    if (k > RS.upK && this._rgOk && this._rgHip != null && _rkP.y + want < this._rgHip) want = this._rgHip - _rkP.y;
+    this._rgHip = _rkP.y + want;
+    this._rgMove = want; this._rgCd = cd; this._rgOk = true; this._rollKitNeed = kitLift;
     if (Math.abs(want) > 1e-5) {
       _v2.set(0, want, 0).applyMatrix3(this._pelvisM3);
       pe.bone.position.add(_v2);
-      pe.bone.updateMatrixWorld(true);
-    }
-    // the come-up's feet: each put down on the ground under her hips, on the come-up's weight
-    if (uw > 1e-3 && b.thighL && b.thighR && b.footL && b.footR) {
-      this._charOf(pe.bone, _rkP);
-      for (let s = 0; s < 2; s++) {
-        const ft = s ? b.footR : b.footL;
-        _rkV.set(_rkP.x + (s ? -1 : 1) * RS.feet[0], 0, _rkP.z + RS.feet[s ? 2 : 1]);
-        _rkV.y = this._rollGroundY(_rkV, p) + RS.ankle;
-        this._charOf(ft.bone, _rkC);
-        _rkC.lerp(_rkV, uw);
-        // (the sole turned flat on the ground as it is put down: the clip's foot is still pointed from the roll, and its
-        //  toes went 0.03-0.05 m into the ground)
-        if (ft.W) { this._liveW(ft.bone, _rtQ); _rtQ2.copy(_rtQ).slerp(ft.W, uw); _rtQ.invert(); _rtQ2.multiply(_rtQ); this.space.rotCharQ(ft, _rtQ2, false); }
-        this._legTo(s, _rkC, 0);
-      }
       pe.bone.updateMatrixWorld(true);
     }
     return want;
   }
 
   _rollExit(p, dt) {
-    this._rollTwistA = this._rollShape(p);
+    this._shoulderRoll(p);
     this._rollKitLift = this._rollGround(p);
     const RX = this.T.rollExit, b = this.b, pe = b.pelvis;
     if (!RX || !pe || !b.thighL || !b.thighR || !b.footL || !b.footR) return;

@@ -12,6 +12,7 @@ import {
 import { installMethods } from './anim/installMethods.js';
 import { Reactions } from './anim/reactions.js';
 import { LocomotionDriver } from './anim/locomotionDriver.js';
+import { ShoulderRoll } from './anim/shoulderRoll.js';
 import { AimRig } from './anim/aimRig.js';
 import { CarryStow } from './anim/carryStow.js';
 import { GaffLayer } from './anim/gaffLayer.js';
@@ -1725,4 +1726,4 @@ export class PlayerAnimator {
 }
 
 /* M1.3a: the members moved into the modules above, back on the prototype (a name defined twice throws). */
-installMethods(PlayerAnimator, Reactions, LocomotionDriver, AimRig, CarryStow, MeleeDriver, SecondaryMotion, ConstraintAim, HangPose, SliceVerbs, GaffLayer, WindwallLayer, PotLayer, NetLayer);
+installMethods(PlayerAnimator, Reactions, LocomotionDriver, ShoulderRoll, AimRig, CarryStow, MeleeDriver, SecondaryMotion, ConstraintAim, HangPose, SliceVerbs, GaffLayer, WindwallLayer, PotLayer, NetLayer);

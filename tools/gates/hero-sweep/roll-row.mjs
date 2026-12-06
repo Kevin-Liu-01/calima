@@ -1,0 +1,238 @@
+/**
+ * M4 w0e (ruling R-M4-4b, Dec 5, provisional): THE DODGE ROLL ROW, in Node. The roll must read as a shoulder roll
+ * (she drops low, tucks, rolls across her back on the diagonal, comes up on her feet), not a flat dive with a
+ * head-down pop. The page twin is the `A-roll-shape` row in tools/gates.mjs (same numbers, read in Chrome).
+ *
+ * The roll runs as player.js runs it: her root moves along the animator's own `rollProgress` curve times 3.4 m. A
+ * roll from a walk, a run or a sprint is cut into the gait 0.55 s in (player.js DODGE_CANCEL), and she runs on out of
+ * it; a roll standing or crouched runs its whole 0.82 s. Bars, on every step of the roll:
+ *   - headUnderHipsM: while BOTH feet are off the ground (each foot's lowest joint more than FEET_OFF over where it
+ *     stands at rest), how far her head joint stood under her hip joint. Bar: <= 0 (her head never lower than her
+ *     hips while her feet are off the ground).
+ *   - kitUnderM: the stowed kit's lowest vertex (bow, lance, quiver) under the ground. Bar: <= 0.05 m.
+ *   - bodyUnderM: her own lowest point (body, outfit and cloth; every 5th skinned vertex) under the ground, k 0.1 to the
+ *     end. Bar: <= 0.05 m.
+ *   - arms: behind-head and head-plane steps (measure.mjs) and the rung row's wrist clause. Bar: 0 (never an arm or a
+ *     hand behind her head).
+ *   - feet at the hand-over: when a moving roll is cut into the gait (and at the end of a standing roll) both feet on
+ *     the ground (lowest joint within FEET_OFF of rest) and her trunk within UP_BAR deg of upright. Bar: both.
+ * Reported (the shape, so a person can see what kind of roll it is):
+ *   - diveM: in k 0.1-0.4, the most her lowest point stood over the ground (a dive through the air reads high).
+ *   - contact: the joints she rolls over, in order (the lowest of her joint balls while her body is on the ground):
+ *     a shoulder roll reads like "upArmR > spine3 > spine2 > spine1 > pelvis" (one shoulder to the other hip).
+ *   - trunkTiltDeg: the most her trunk line (hips to chest) leaned off upright.
+ *   - distM, iframes: the roll's distance (whole and cut) and its invulnerable window, from player.js.
+ *
+ *   node tools/gates/hero-sweep/roll-row.mjs [--rung 1..4] [--only stand,walk,run,sprint,crouch] [--json out.json]
+ *        [--strip out.png [--strip-run stand]]   (a strip of side-on and 3/4 pictures of her points, every 4th step)
+ */
+import path from 'path';
+import { readFileSync, writeFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { makeBench, step, reset, SPEEDS } from './bench.mjs';
+import { buildSweep } from './measure.mjs';
+import { THREE } from './load.mjs';
+import { makeStrip } from './png-strip.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const args = process.argv.slice(2);
+const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const ONLY = (flag('--only') || 'stand,walk,run,sprint,crouch').split(',');
+const RUNG = +(flag('--rung') ?? 1);
+const STRIP = flag('--strip'), STRIP_RUN = flag('--strip-run', 'stand'), STRIP_EVERY = +flag('--strip-every', 3), STRIP_TO = +flag('--strip-to', 0.9);
+const STRIP_VIEW = flag('--strip-view', 'both');
+const KIT_BAR = 0.05, BODY_BAR = 0.05, FEET_OFF = 0.06, UP_BAR = 35;
+
+// (the roll's clock and distance, read from player.js so the row follows the game)
+const PJ = readFileSync(path.join(ROOT, 'src/entities/player.js'), 'utf8');
+const pc = (n) => +new RegExp(`const ${n} = ([0-9.]+)`).exec(PJ)[1];
+const DODGE_T = pc('DODGE_T'), DODGE_DIST = pc('DODGE_DIST'), DODGE_CANCEL = pc('DODGE_CANCEL'), IF_IN = pc('IFRAME_IN'), IF_OUT = pc('IFRAME_OUT');
+
+const R = await makeBench({ melee: true });
+if (RUNG > 1) {
+  const { loadDressed } = await import('./load.mjs');
+  const A4 = await loadDressed({ outfitFile: path.join(ROOT, `public/models/armory/armor-pan-${RUNG}.glb`) });
+  R.ctx.assets.models.armorPan4 = A4.parts.heroOutfitPan1;
+  R.hero.outfit.equip('armorPan4');
+  R.hero.loadout.armorId = `pan-${RUNG}`;
+  for (let i = 0; i < 30; i++) step(R);
+}
+const M = buildSweep(R, THREE);
+const { PIECE } = await import(path.join(ROOT, 'src/hero/stowkit.js'));
+const p = R.player, an = R.an, b = an.b;
+const fwd = (s) => { p.velocity.set(Math.sin(p.heading) * s, 0, Math.cos(p.heading) * s); p.moveSpeed = s; };
+const W = (e, v = new THREE.Vector3()) => e.bone.getWorldPosition(v);
+
+const _v = new THREE.Vector3();
+/** every kit vertex (step `st`), world, with its piece; and every body vertex */
+function kitPts(st, fn) {
+  const kit = R.hero.kit, m = kit?.meshes?.[0];
+  if (!m) return;
+  const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position'), hide = kit.hidden || 0;
+  for (let i = 0; i < pos.count; i += st) {
+    const pcb = Math.round(P.getX(i));
+    if (!(pcb & (PIECE.bow | PIECE.lance | PIECE.quiver)) || (pcb & hide)) continue;
+    m.getVertexPosition(i, _v); m.localToWorld(_v); fn(_v);
+  }
+}
+let BODY = null;
+function bodyPts(st, fn) {
+  if (!BODY) { BODY = []; R.model.traverse((o) => { if (o.isSkinnedMesh && !R.hero.kit?.meshes?.includes(o)) BODY.push(o); }); }
+  for (const m of BODY) {
+    if (!m.visible) continue;
+    const pos = m.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i += st) { m.getVertexPosition(i, _v); m.localToWorld(_v); fn(_v, m, i); }
+  }
+}
+/** (the bone a skinned vertex follows most: says which part of her went under the ground) */
+function whoOf(m, i) {
+  const si = m?.geometry.getAttribute('skinIndex'), sw = m?.geometry.getAttribute('skinWeight');
+  if (!si || !sw) return m?.name ?? null;
+  let best = 0, bw = -1;
+  for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; best = si.getComponent(i, c); } }
+  return `${m.name}/${m.skeleton.bones[best]?.name}`;
+}
+/** the rung row's clause (row.mjs `bars`): a wrist behind the head's front plane and at or over her lower shoulder */
+function worldBar() {
+  const hg = M.hangCheck();
+  for (const s of ['l', 'r']) {
+    if (!hg[s] || hg[s].front > 0) continue;
+    const hand = W(s === 'l' ? b.handL : b.handR).y;
+    if (hand >= Math.min(W(b.upArmL).y, W(b.upArmR).y)) return true;
+  }
+  return false;
+}
+const tiltDeg = () => { const u = W(b.spine3).sub(W(b.pelvis)).normalize(); return Math.acos(Math.max(-1, Math.min(1, u.y))) * 180 / Math.PI; };
+// (the contact's joints: the roll's own ball table, locomotionDriver.js ROLL_BODY, plus the head)
+const BALLS = [['pelvis', 0.13], ['spine1', 0.13], ['spine2', 0.14], ['spine3', 0.15], ['upArmL', 0.07], ['upArmR', 0.07],
+  ['loArmL', 0.05], ['loArmR', 0.05], ['handL', 0.05], ['handR', 0.05], ['thighL', 0.1], ['thighR', 0.1], ['calfL', 0.09], ['calfR', 0.09],
+  ['footL', 0.06], ['footR', 0.06], ['head', 0.11]];
+
+// her feet's rest height (the lowest of foot and ball joints, standing)
+reset(R); for (let i = 0; i < 40; i++) step(R);
+const footLow = (s) => Math.min(W(s ? b.footR : b.footL).y - p.position.y, W(s ? b.ballR : b.ballL).y - p.position.y);
+const REST = [footLow(0), footLow(1)];
+
+const runs = {
+  stand: { speed: 0 },
+  walk: { speed: SPEEDS.walk },
+  run: { speed: SPEEDS.jog },
+  sprint: { speed: SPEEDS.sprint, sprint: true },
+  crouch: { speed: 0, crouch: true },
+};
+const out = { rung: RUNG, bars: { headUnderHipsM: 0, kitUnderM: KIT_BAR, bodyUnderM: BODY_BAR, upDeg: UP_BAR, feetOffM: FEET_OFF },
+  clock: { DODGE_T, DODGE_DIST, DODGE_CANCEL, IFRAME_IN: IF_IN, IFRAME_OUT: IF_OUT }, runs: {} };
+const dist = { whole: +(DODGE_DIST * (an.rollProgress(1) - an.rollProgress(0))).toFixed(3), cut: +(DODGE_DIST * (an.rollProgress(DODGE_CANCEL / DODGE_T) - an.rollProgress(0))).toFixed(3) };
+out.distM = dist;
+console.log(`roll row, rung ${RUNG}: distance ${dist.whole} m whole, ${dist.cut} m when cut at ${DODGE_CANCEL} s; invulnerable ${IF_IN}-${IF_OUT} s of ${DODGE_T} s`);
+let fails = 0;
+const frames = [];
+for (const name of ONLY) {
+  const c = runs[name];
+  reset(R); for (let i = 0; i < 40; i++) step(R);
+  p.sprinting = !!c.sprint; p.crouching = !!c.crouch;
+  for (let i = 0; i < 45; i++) { fwd(c.speed); step(R); }
+  M.begin(`roll-${name}`);
+  const S = { hu: -9, huAt: null, huAny: -9, huAnyAt: null, offSteps: 0, kit: 0, kitAt: null, body: 0, bodyAt: null, dive: -9, tilt: 0, tiltAt: null, wbar: 0, contact: [], upOk: null, upTilt: null, upFeet: null };
+  const moving = c.speed > 0.5;
+  const N = Math.round(DODGE_T * 60), NC = moving ? Math.round(DODGE_CANCEL * 60) : N;
+  p.dodging = true;
+  let prog = an.rollProgress(0);
+  const keep = STRIP && name === STRIP_RUN;
+  for (let i = 0; i <= NC + 24; i++) {
+    const inRoll = i <= NC;
+    if (inRoll) {
+      const k = i / N;
+      p.dodgeK = Math.min(1, k);
+      const pr = an.rollProgress(p.dodgeK), d = Math.max(0, pr - prog) * DODGE_DIST; prog = pr;
+      p.velocity.set(Math.sin(p.heading) * d * 60, 0, Math.cos(p.heading) * d * 60); p.moveSpeed = d * 60;
+    } else {
+      if (p.dodging) { p.dodging = false; p.dodgeK = 1; }
+      fwd(moving ? Math.min(c.speed, 4.5) : 0);
+    }
+    step(R);
+    M.sample({ T: +(i / 60).toFixed(3) });
+    const k = i / N, gy = p.position.y;
+    if (inRoll) {
+      // the head and the hips while both feet are off the ground
+      const off = [footLow(0) - REST[0], footLow(1) - REST[1]];
+      // (reported: how far her head went under her hips at any step, feet down or not)
+      { const hu = W(b.pelvis).y - W(b.head).y; if (hu > S.huAny) { S.huAny = hu; S.huAnyAt = +k.toFixed(3); } }
+      if (off[0] > FEET_OFF && off[1] > FEET_OFF) {
+        S.offSteps++;
+        const hu = W(b.pelvis).y - W(b.head).y;
+        if (hu > S.hu) { S.hu = hu; S.huAt = +k.toFixed(3); }
+      }
+      let kl = Infinity; kitPts(2, (v) => { if (v.y < kl) kl = v.y; });
+      if (gy - kl > S.kit) { S.kit = gy - kl; S.kitAt = +k.toFixed(3); }
+      if (k >= 0.1) {
+        let bl = Infinity, bm = null, bi = 0;
+        bodyPts(5, (v, m, i) => { if (v.y < bl) { bl = v.y; bm = m; bi = i; } });
+        if (gy - bl > S.body) { S.body = gy - bl; S.bodyAt = +k.toFixed(3); S.bodyWho = whoOf(bm, bi); }
+        if (k <= 0.4 && bl - gy > S.dive) S.dive = bl - gy;
+      }
+      const tl = tiltDeg(); if (tl > S.tilt) { S.tilt = tl; S.tiltAt = +k.toFixed(3); }
+      // (the contact: the lowest joint ball, while it is within 0.04 m of the ground and her feet are not)
+      let lo = Infinity, lk = null;
+      for (const [key, r] of BALLS) { const e = b[key]; if (!e) continue; const y = W(e).y - r - gy; if (y < lo) { lo = y; lk = key; } }
+      if (lo < 0.04 && !/foot|calf/.test(lk) && S.contact[S.contact.length - 1] !== lk) S.contact.push(lk);
+      if (worldBar()) S.wbar++;
+      if (i === NC) {
+        const fo = [footLow(0) - REST[0], footLow(1) - REST[1]];
+        S.upFeet = fo.map((x) => +x.toFixed(3)); S.upTilt = +tiltDeg().toFixed(1);
+        S.upOk = fo[0] <= FEET_OFF && fo[1] <= FEET_OFF && S.upTilt <= UP_BAR;
+      }
+    }
+    if (keep && i % STRIP_EVERY === 0 && i / N <= STRIP_TO) {
+      const f = { k: +k.toFixed(2), root: p.position.clone(), body: [], kit: [], bones: {} };
+      bodyPts(9, (v) => f.body.push(v.clone())); kitPts(3, (v) => f.kit.push(v.clone()));
+      for (const key of ['pelvis', 'spine1', 'spine2', 'spine3', 'neck1', 'head', 'upArmL', 'loArmL', 'handL', 'upArmR', 'loArmR', 'handR', 'thighL', 'calfL', 'footL', 'ballL', 'thighR', 'calfR', 'footR', 'ballR']) if (b[key]) f.bones[key] = W(b[key]);
+      frames.push(f);
+    }
+  }
+  p.dodging = false; p.dodgeK = 1; p.sprinting = false; p.crouching = false;
+  p.velocity.set(0, 0, 0); p.moveSpeed = 0;
+  const m = M.end();
+  const r = { headUnderHipsM: +S.hu.toFixed(3), headAtK: S.huAt, headUnderHipsAnyM: +S.huAny.toFixed(3), headAnyAtK: S.huAnyAt, feetOffSteps: S.offSteps, kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt,
+    bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, bodyWho: S.bodyWho ?? null, behindHeadSteps: m.behind, headPlaneSteps: m.plane, worldBarSteps: S.wbar,
+    upOk: S.upOk, upTiltDeg: S.upTilt, upFeetOffM: S.upFeet, diveM: +S.dive.toFixed(3), trunkTiltDeg: +S.tilt.toFixed(1), tiltAtK: S.tiltAt, contact: S.contact.join(' > ') };
+  r.pass = r.headUnderHipsM <= 0 && r.kitUnderM <= KIT_BAR && r.bodyUnderM <= BODY_BAR && !m.behind && !m.plane && !S.wbar && !!S.upOk;
+  if (!r.pass) fails++;
+  out.runs[name] = r;
+  console.log(`roll ${name.padEnd(6)} ${r.pass ? 'pass' : 'FAIL'}  head under hips (feet off, ${r.feetOffSteps} steps) ${r.headUnderHipsM} m at k ${r.headAtK} (bar 0; any step ${r.headUnderHipsAnyM} at k ${r.headAnyAtK}); kit ${r.kitUnderM} m under (bar ${KIT_BAR}); body ${r.bodyUnderM} m under at k ${r.bodyAtK} (${r.bodyWho}; bar ${BODY_BAR}); `
+    + `arms behind head ${r.behindHeadSteps}/${r.headPlaneSteps}/${r.worldBarSteps}; up at the hand-over ${r.upOk ? 'yes' : 'NO'} (trunk ${r.upTiltDeg} deg, feet ${r.upFeetOffM}); `
+    + `dive ${r.diveM} m; trunk ${r.trunkTiltDeg} deg at k ${r.tiltAtK}; rolls over: ${r.contact}`);
+}
+out.fails = fails;
+console.log(`roll row, rung ${RUNG}: ${fails} of ${ONLY.length} rolls fail`);
+if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(out, null, 1));
+
+if (STRIP && frames.length) {
+  // side-on (she rolls left to right) and 3/4 (from her front left), each panel centred on her root; 8 panels a row
+  const PW = 210, PH = 200, SC = 100, GY = 180, PER = 8;
+  const allViews = [(v, r) => [PW / 2 + (v.z - r.z) * SC, GY - (v.y - r.y) * SC],
+    (v, r) => { const x = v.x - r.x, z = v.z - r.z; return [PW / 2 + (z * 0.707 - x * 0.707) * SC, GY - (v.y - r.y) * SC + (z * 0.707 + x * 0.707) * SC * 0.25]; }];
+  const views = STRIP_VIEW === 'side' ? [allViews[0]] : STRIP_VIEW === '34' ? [allViews[1]] : allViews;
+  const nr = Math.ceil(frames.length / PER);
+  const S = makeStrip({ cols: Math.min(PER, frames.length), rows: nr * views.length, w: PW, h: PH });
+  const LIMBS = [['pelvis', 'spine1', 'spine2', 'spine3', 'neck1', 'head'], ['spine3', 'upArmL', 'loArmL', 'handL'], ['spine3', 'upArmR', 'loArmR', 'handR'],
+    ['pelvis', 'thighL', 'calfL', 'footL', 'ballL'], ['pelvis', 'thighR', 'calfR', 'footR', 'ballR']];
+  const COL = [[70, 70, 70], [40, 110, 200], [200, 60, 40], [40, 110, 200], [200, 60, 40]];
+  frames.forEach((f, fi) => {
+    views.forEach((V, vi) => {
+      const ci = fi % PER, row = vi * nr + Math.floor(fi / PER);
+      S.frame(ci, row);
+      S.line(ci, row, 0, GY, PW, GY, [120, 110, 90]);
+      for (const v of f.body) { const [x, y] = V(v, f.root); S.dot(ci, row, x, y, [190, 175, 160]); }
+      for (const v of f.kit) { const [x, y] = V(v, f.root); S.dot(ci, row, x, y, [230, 150, 30]); }
+      LIMBS.forEach((L, li) => { for (let i = 1; i < L.length; i++) { const a = f.bones[L[i - 1]], c = f.bones[L[i]]; if (!a || !c) continue; const [x0, y0] = V(a, f.root), [x1, y1] = V(c, f.root); S.line(ci, row, x0, y0, x1, y1, COL[li], 2); } });
+      const [hx, hy] = V(f.bones.head, f.root); S.dot(ci, row, hx, hy, [20, 20, 20], 5);
+      const [px, py] = V(f.bones.pelvis, f.root); S.dot(ci, row, px, py, [120, 40, 160], 4);
+      // the step's k as a row of ticks along the top (one tick a twentieth)
+      for (let t = 0; t < Math.round(f.k * 20); t++) S.dot(ci, row, 6 + t * 7, 6, [60, 60, 60], 2);
+    });
+  });
+  writeFileSync(STRIP, S.png());
+  console.log(`strip: ${frames.length} pictures of '${STRIP_RUN}' to ${STRIP} (top: side-on, she rolls left to right; bottom: 3/4; black dot the head, purple the hips, blue her left side, red her right, orange the kit)`);
+}
+process.exit(0);
