@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectGlb, readGlbChunks } from '../../../../tier0/lib/glb.mjs';
-import { buildHutBody, buildRoof, ROOFS, HUT, HUT_BUDGET, sodOffset } from './hut.mjs';
+import { buildHutBody, buildRoof, ROOFS, HUT, HUT_BUDGET, sodOffset, roofCourses } from './hut.mjs';
 import { buildHarp, HARP_ORIGIN, HARP_BUDGET } from './harp.mjs';
 import { buildTown, TOWN_BUDGET } from './town.mjs';
 import { KIND } from './kit.mjs';
@@ -331,6 +331,54 @@ test('the turf is laid in single sods, not rings (ring score under 0.2), and the
     assert.ok(ratio <= 0.7, `roof ${name}: its stones are ${ratio.toFixed(2)} x as bright as its turf (they show as pale patches)`);
   }
   console.log(`# roofs: ${res.join('; ')}`);
+});
+
+/**
+ * LAID TURF (wave 6 check: "the roofs read as lumpy moss domes from above"). Each roof is laid in 6 or more courses of
+ * cut sods; each course's joints sit at least 0.15 m (along the ring) from every joint of the course below (like
+ * bricks); a course's lower edge is not level (it moves at least 0.08 m up or down the roof as it goes round); a line of
+ * 14 or more weight stones sits within 0.4 m of the eave; and the grass is long at the top: blades that stand 0.15 m or
+ * more off the turf, at least 500 of them above half way up and none below a third of the way up.
+ */
+test('the roofs are laid turf: staggered courses, a weight line at the eave, long grass at the top', () => {
+  const res = [];
+  for (const name of ROOFS) {
+    const C = roofCourses(name);
+    assert.ok(C.length >= 6, `roof ${name}: ${C.length} courses`);
+    let worstGap = Infinity, minMove = Infinity;
+    for (let k = 1; k < C.length; k++) {
+      const r = HUT.eaveR - (HUT.eaveR - 0.36) * C[k].t0;
+      for (const j of C[k].joints) for (const q of C[k - 1].joints) {
+        let d = Math.abs(j - q) % (Math.PI * 2); if (d > Math.PI) d = Math.PI * 2 - d;
+        worstGap = Math.min(worstGap, d * r);
+      }
+      const e = Array.from({ length: 72 }, (_, i) => C[k].edge((i / 72) * Math.PI * 2));
+      const slant = Math.hypot(HUT.eaveR - 0.36, HUT.roofH);
+      minMove = Math.min(minMove, (Math.max(...e) - Math.min(...e)) * slant);
+    }
+    assert.ok(worstGap >= 0.15, `roof ${name}: two joints in courses one above the other are ${worstGap.toFixed(2)} m apart`);
+    assert.ok(minMove >= 0.08, `roof ${name}: a course edge moves only ${minMove.toFixed(2)} m up and down the roof`);
+    const R = buildRoof(name).bucket;
+    // weight stones: stone vertices within 0.4 m (in radius) inside the eave and over the wall head, counted as stones of 20 triangles (60 vertices)
+    let stoneV = 0;
+    for (let i = 0; i < R.labels.length; i++) { if (R.labels[i] !== KIND.stone) continue; const r = Math.hypot(R.pos[i * 3], R.pos[i * 3 + 2]); if (r > HUT.eaveR - 0.6 && R.pos[i * 3 + 1] > HUT.wall) stoneV++; }
+    const stones = Math.round(stoneV / 60);
+    assert.ok(stones >= 14, `roof ${name}: ${stones} weight stones at the eave`);
+    // long grass: a blade's tip is a sod vertex well off the turf; read each blade (3 vertices, the third its tip)
+    let high = 0, low = 0;
+    const tri = R.labels.length;
+    for (let i = 0; i + 2 < tri; i += 3) {
+      if (R.labels[i] !== KIND.sod) continue;
+      const tip = [R.pos[(i + 2) * 3], R.pos[(i + 2) * 3 + 1], R.pos[(i + 2) * 3 + 2]], base = [R.pos[i * 3], R.pos[i * 3 + 1], R.pos[i * 3 + 2]], b2 = [R.pos[(i + 1) * 3], R.pos[(i + 1) * 3 + 1], R.pos[(i + 1) * 3 + 2]];
+      const w = Math.hypot(base[0] - b2[0], base[1] - b2[1], base[2] - b2[2]), L = Math.hypot(tip[0] - base[0], tip[1] - base[1], tip[2] - base[2]);
+      if (w > 0.03 || L < 0.15) continue;      // a blade: a narrow base and a long reach
+      const t = (HUT.eaveR - Math.hypot(base[0], base[2])) / (HUT.eaveR - 0.36);
+      if (t > 0.5) high++; else if (t < 0.33) low++;
+    }
+    assert.ok(high >= 500 && low === 0, `roof ${name}: ${high} long blades above half way, ${low} below a third`);
+    res.push(`${name} courses ${C.length}, joints apart >= ${worstGap.toFixed(2)} m, edges move >= ${minMove.toFixed(2)} m, ${stones} weight stones, ${high} long blades`);
+  }
+  console.log(`# laid turf: ${res.join('; ')}`);
 });
 
 test('the sunk hut stands in a level cut: its floor is the cut\'s, the ground round it is lowered, and its retaining wall and steps are built', () => {

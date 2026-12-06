@@ -13,14 +13,12 @@
  *     dark, a pinning stone in the wider joints; dressed jamb stones and a laurel lintel at the door; dark inside; turf
  *     packed on the wall's head and the felt underlay under the eave. The door: a green-grey felt curtain hung from the
  *     lintel, one side drawn back, its hem stitched with the gold-ochre graduated ticks of the islanders' dress.
- *   - `hut-roof-a`, `-b`, `-c`: a THICK sod roof of cut turf laid in rings (courses) from the eave up, like slates:
- *     each course's lower edge is a rounded nose about 0.1 m thick lying over the course below, so the roof reads as
- *     layers with a clear step at each (four or five courses); in each course the turves are cut about 1 m long, each
- *     its own green, with a shallow joint between two. Only a gentle swell over it all (round lumps read as a
- *     cauliflower). At the eave the first course rolls over and hangs down 0.3-0.6 m as a thick lip with a clear edge
- *     (a little in and out in plan, slumped here and there, torn earth and roots under it). No grass fringe, no
- *     ropes: three or four big flat field stones bedded in the turf hold it down in the wind. A stone collar round
- *     the smoke hole. The three roofs differ in their courses, turves and stones.
+ *   - `hut-roof-a`, `-b`, `-c`: LAID TURF. Cut sods, 3-5 cm thick and 0.6-1.0 m long, laid in courses from the eave
+ *     up; each course lies over the top of the one below, so the roof steps down in layers, and each course's joints
+ *     sit half a sod along from the joints below (like bricks). The courses' edges wander a little (cut by hand). At
+ *     the eave the first course rolls over the edge and its cut face shows the layers; a line of dark weight stones
+ *     sits just above the edge all round. Near the smoke hole the grass grows long (tufts up to 0.3 m), paler and
+ *     drier. A stone collar round the smoke hole. The three roofs differ in their courses and sods.
  *
  * The things by the door, the fog-net frames, the foundations down into the slope and the door steps are not in this
  * file: the town piece (./town.mjs) builds them on the real ground at each spot, from the pieces exported here.
@@ -52,7 +50,8 @@ export const HUT_BUDGET = Object.freeze({ triangles: 28000, drawsPerHut: 2, mesh
 export const ROOFS = Object.freeze(['a', 'b', 'c']);
 /** Each roof's seed and noise offset. */
 // (p: each roof's own profile, 1 a straight cone, 2 a round dome: a little steeper or fuller, so no two read alike)
-const ROOF_VARIANTS = Object.freeze({ a: { seed: 4127, o: 0, courses: 4, stones: 3, p: 1.2 }, b: { seed: 9151, o: 17.3, courses: 5, stones: 4, p: 1.3 }, c: { seed: 2203, o: 41.9, courses: 4, stones: 4, p: 1.12 } });
+// (courses: how many courses of sods from the eave to the smoke hole; p the profile)
+const ROOF_VARIANTS = Object.freeze({ a: { seed: 4127, o: 0, courses: 6, p: 1.2 }, b: { seed: 9151, o: 17.3, courses: 7, p: 1.3 }, c: { seed: 2203, o: 41.9, courses: 6, p: 1.12 } });
 
 export const rWall = (y) => HUT.r - (HUT.r - HUT.rTop) * Math.min(1, Math.max(0, y / HUT.wall));
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -141,182 +140,226 @@ const ROOF = { y0: HUT.wall - 0.06, topY: HUT.wall + HUT.roofH - 0.12, collarR: 
 const underY = (r) => ROOF.y0 + (HUT.eaveR - r) * (ROOF.topY - ROOF.y0) / (HUT.eaveR - ROOF.collarR);
 
 /**
- * TURF LAID AS SODS, NOT RINGS (Dec 6 final check: "from above the turf rings read like tortoise shells"). The roof
- * is covered in cut sods of uneven size and shape (about 0.6-1.0 m across), laid by hand from the eave up, the way a
- * real turf roof is: no course runs round the roof, so no ring can read. Each sod is a cell round a seed point
- * scattered over the dome (no two seeds closer than SOD_GAP), so the seams between sods run every way. Each sod is
- * its own thickness, a little domed in its middle, and tipped a little its own way. Where a sod meets the one BELOW
- * it, its edge is a thick rounded nose lying over that one (the upper sod overlaps the lower, as laid); where it
- * meets one beside or above it, a shallow seam. Over that only a gentle swell, so the outline stays a dome.
+ * LAID TURF (M4 wave 6 check: "from above the roofs read as lumpy moss domes"). The roof is cut sods laid the way a
+ * turf roof is laid: in COURSES from the eave up, each course lying over the top of the one below it, so the roof
+ * steps down in layers like slates. Every course is cut into sods about 0.6-1.0 m long, and each course's joints sit
+ * half a sod along from the joints below (like bricks), so no joint runs straight up the roof. A course's lower edge
+ * is not ruler-level: it wanders up and down round the roof, and each sod's own end sits a little higher or lower
+ * (each was cut by hand). The sods are FLAT slabs, 3-5 cm thick: no lumps, no round swell over them.
+ *
+ * What reads at the eave: the first course rolls over the edge, and its cut face shows the layers (grass on top, earth,
+ * the thin brown mat of the lower sod laid grass-down, more earth, a torn foot), with a notch where two eave sods meet.
+ * A line of weight stones sits on the first course just above the edge, all round except over the door.
+ * What reads at the top: the grass is longer near the smoke hole (tufts of blades up to 0.3 m), paler and drier.
  */
-const SOD_GAP = 0.62;
+/** How many courses each roof has, and the t (0 the eave, 1 the collar) where the top course ends under the collar. */
+const COURSE_END = 0.93;
 /** The roof's profile: 1 a straight cone, 2 a round dome. */
 const DOME_P = 1.2;
 
 /** The dome's mean profile at t (eave 0 to collar 1): radius, height and its outward normal (nr, ny). */
 function domeAt(t, P = DOME_P) {
   const r = HUT.eaveR + (ROOF.collarR - HUT.eaveR) * t;
-  // (Dec 6 check w5: "the roofs read as even fuzzy green domes, like broccoli": the profile is nearer a straight cone,
-  // power 1.2, not the 1.45 dome)
   const y = ROOF.y0 + ROOF.sod + (ROOF.topY - ROOF.y0) * (1 - Math.pow(1 - t, P));
   const dy = (ROOF.topY - ROOF.y0) * P * Math.pow(Math.max(1e-3, 1 - t), P - 1), dr = HUT.eaveR - ROOF.collarR;
   const nl = Math.hypot(dy, dr);
   return { r, y, nr: dy / nl, ny: dr / nl };
 }
-const domePoint = (t, a, P) => { const D = domeAt(t, P); return [Math.sin(a) * D.r, D.y, Math.cos(a) * D.r]; };
 
-/** Each roof's sods: seed points on the dome, scattered evenly by area, none closer than SOD_GAP (a dart throw). */
-const SODS = new Map();
-function sods(V) {
-  if (SODS.has(V)) return SODS.get(V);
-  const R = rng(V.seed + 5);
-  const out = [];
-  const r0 = domeAt(0).r;
-  for (let tries = 0; tries < 9000 && out.length < 120; tries++) {
-    const t = R() * 0.97, a = R() * Math.PI * 2;
-    if (R() > domeAt(t, V.p).r / r0) continue;           // even by area: fewer seeds where the ring is short
-    const p = domePoint(t, a, V.p);
-    const gap = SOD_GAP * (0.9 + 0.25 * R());
-    if (out.some((s) => (s.p[0] - p[0]) ** 2 + (s.p[1] - p[1]) ** 2 + (s.p[2] - p[2]) ** 2 < gap * gap)) continue;
-    // (each sod 2-3.4 cm proud: at 4.8 cm the sods' bumps read from 100 m as broccoli florets, Dec 6 check w5)
-    out.push({ p, t, id: R(), A: 0.02 + 0.014 * R(), tx: (R() - 0.5) * 0.05, ty: (R() - 0.5) * 0.05 });
+const TAU = Math.PI * 2;
+const wrapA = (a) => ((a % TAU) + TAU) % TAU;
+/** The smallest turn from angle a to angle b (radians, -pi..pi). */
+const turn = (a, b) => { let d = wrapA(b - a); if (d > Math.PI) d -= TAU; return d; };
+
+/**
+ * Each roof's courses: K courses; course k (k >= 1) starts at its own lower edge edge(k, a); course 0 starts at the
+ * eave. Each course's joints are angles round the roof, staggered half a sod from the course below. Cached per roof.
+ */
+const COURSES = new Map();
+function courses(V) {
+  if (COURSES.has(V)) return COURSES.get(V);
+  const R = rng(V.seed + 11);
+  const K = V.courses;
+  const dt = COURSE_END / K;
+  const list = [];
+  let phase = R() * TAU;
+  for (let k = 0; k < K; k++) {
+    const tm = (k + 0.5) * dt;
+    const circ = TAU * domeAt(tm, V.p).r;
+    const n = Math.max(4, Math.round(circ / (0.82 + 0.1 * R())));
+    // half a sod on from the course below, plus a little
+    phase += (TAU / n) * (0.5 + 0.16 * (R() - 0.5));
+    const joints = [];
+    for (let i = 0; i < n; i++) joints.push(wrapA(phase + (TAU * (i + 0.36 * (R() - 0.5))) / n));
+    // break the joints: where a joint would fall within 0.22 m of a joint in the course below (the counts differ from
+    // course to course, so half a sod on is not enough everywhere), it moves along to 0.22 m from it
+    if (k > 0) {
+      const below = list[k - 1].joints, rr = domeAt(k * dt, V.p).r;
+      for (let i = 0; i < joints.length; i++) for (const q of below) {
+        const d = turn(q, joints[i]);
+        if (Math.abs(d) * rr < 0.22) joints[i] = wrapA(q + Math.sign(d || 1) * 0.22 / rr);
+      }
+    }
+    joints.sort((x, y) => x - y);
+    // each sod: its own thickness, its own lift of its lower end (hand cut), its own shade
+    const sods = joints.map(() => ({ A: 0.032 + 0.016 * R(), lift: (R() - 0.5) * 0.32, id: R(), shade: R() }));
+    list.push({ k, t0: k * dt, joints, sods });
   }
-  SODS.set(V, out);
+  const out = { K, dt, list };
+  COURSES.set(V, out);
   return out;
 }
 
+/** Which sod of course `c` covers angle a, and how far (m along the ring at radius r) a is from the nearest joint. */
+function sodOf(c, a, r) {
+  const J = c.joints, aw = wrapA(a);
+  let i = J.length - 1;
+  for (let q = 0; q < J.length; q++) if (J[q] <= aw) i = q;
+  const next = (i + 1) % J.length;
+  const e = Math.min(Math.abs(turn(J[i], aw)), Math.abs(turn(aw, J[next]))) * r;
+  return { i, e };
+}
+
+/** The lower edge of course k (k >= 1) at angle a, in t: its mean, a slow wander round the roof, and the sod's own lift. */
+function courseEdge(C, k, a, V) {
+  const c = C.list[k];
+  const wander = (fbm3(Math.sin(a) * 1.6 + k * 3.1 + V.o, k * 0.7, Math.cos(a) * 1.6, 2) - 0.5) * 1.25;
+  const s = c.sods[sodOf(c, a, 1).i];
+  return c.t0 + C.dt * (wander + s.lift);
+}
+
 /**
- * The sod's outer surface at t (0 the eave, 1 the collar) and angle a: point (r, y), the normal, and what the colour
- * needs: which sod (`id`), how near a seam (`seam` 0-1), how near its own overlapping nose (`nose` 0-1).
+ * The turf's outer surface at t (0 the eave, 1 the collar) and angle a: point (r, y), the normal, and what the colour
+ * needs: which sod (`id`, `shade`), which course (`k`), how near its own nose (`nose` 0-1, its cut lower edge), how near
+ * a joint between two sods of one course (`joint` 0-1).
  */
 function sodAt(t, a, V) {
-  const S = sods(V);
+  const C = courses(V);
   const D = domeAt(t, V.p);
   const ca = Math.cos(a), sa = Math.sin(a), o = V.o;
-  const p = [sa * D.r, D.y, ca * D.r];
-  // the nearest seed and the distance to the nearest seam (the bisector with each of the few next-nearest seeds)
-  let i1 = 0, d1 = Infinity;
-  const d2s = S.map((s, i) => { const d = (s.p[0] - p[0]) ** 2 + (s.p[1] - p[1]) ** 2 + (s.p[2] - p[2]) ** 2; if (d < d1) { d1 = d; i1 = i; } return d; });
-  const s1 = S[i1];
-  let e = Infinity, nb = null;
-  for (let i = 0; i < S.length; i++) {
-    if (i === i1 || d2s[i] > d1 + 4) continue;
-    const s2 = S[i], L = Math.hypot(s2.p[0] - s1.p[0], s2.p[1] - s1.p[1], s2.p[2] - s1.p[2]) || 1;
-    const ei = (d2s[i] - d1) / (2 * L);
-    if (ei < e) { e = ei; nb = s2; }
-  }
-  // the seam wanders a little, so no edge is ruler-straight (cut by hand)
-  e += 0.03 * (vnoise3(p[0] * 6 + o, p[1] * 6, p[2] * 6) - 0.5);
-  // (Dec 6 take 2: steps of 5-8.5 cm with a 2 cm groove read from 60 m as a quilt of pillows; grass has grown over
-  // the joints of a roof some years old, so a sod stands 3-5 cm proud and its joint is a soft dip 1 cm deep)
-  const w = smoothstep(0, 0.3, e);                  // 0 at the seam, 1 inside the sod
-  // the neighbour across the nearest seam is BELOW this sod: this sod's edge is a nose lying over it
-  const below = nb ? smoothstep(0.05, 0.25, s1.p[1] - nb.p[1]) : 0;
-  const A = s1.A;
-  const tilt = s1.tx * (p[0] - s1.p[0]) + s1.ty * (p[2] - s1.p[2]);
-  const inner = A * (0.78 + 0.22 * smoothstep(0.1, 0.45, e)) + tilt;          // the sod's top, domed a little
-  const edge = A * (0.5 + 0.5 * w) * below + (A * w * w - 0.01 * (1 - w)) * (1 - below);
-  let off = e > 0.3 ? inner : edge + (inner - A) * w;
-  // a gentle swell over the whole roof (not lumps), and the grass's own small roughness
-  off += 0.06 * (fbm3(sa * 1.4 + 3.1 + o, t * 1.6, ca * 1.4 - 1.3, 2) - 0.5) + 0.016 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
-  const top = t > 0.9 ? 1 - smoothstep(0.9, 1, t) : 1;   // flat under the collar
+  let k = 0, lo = 0;
+  for (let q = C.K - 1; q >= 1; q--) { const e = courseEdge(C, q, a, V); if (t >= e) { k = q; lo = e; break; } }
+  const hi = k + 1 < C.K ? courseEdge(C, k + 1, a, V) : 1;
+  const u = Math.min(1, Math.max(0, (t - lo) / Math.max(1e-3, hi - lo)));
+  const c = C.list[k];
+  const { i, e } = sodOf(c, a + 0.03 * (vnoise3(sa * 4 + o, t * 9, ca * 4) - 0.5), Math.max(0.3, D.r));
+  const s = c.sods[i];
+  // a sod's top: full height just above its nose, tapering to a quarter where it runs under the next course up (a
+  // sawtooth up the roof: each course a clear step). The first course has no nose: it rolls over the eave (the lip).
+  const noseW = 0.11;
+  const n = k === 0 ? 1 : Math.sqrt(smoothstep(0, noseW, u));
+  let off = s.A * (0.25 + 0.75 * n * Math.pow(1 - u, 0.7));
+  // the joint between two sods of a course: a soft dip 1 cm deep
+  const jw = 1 - smoothstep(0, 0.045, e);
+  off -= 0.012 * jw;
+  // the grass's own small roughness (no swell, no lumps)
+  off += 0.008 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
+  const top = t > 0.93 ? 1 - smoothstep(0.93, 1, t) : 1;   // flat under the collar
   off *= top;
-  return { r: D.r + off * D.nr, y: D.y + off * D.ny, nr: D.nr, ny: D.ny, t, id: s1.id, seam: 1 - w, nose: (1 - w) * below, joint: (1 - smoothstep(0.0, 0.055, e)) * top, off };
+  const nose = k === 0 ? 0 : 1 - smoothstep(0, 0.16, u);
+  return { r: D.r + off * D.nr, y: D.y + off * D.ny, nr: D.nr, ny: D.ny, t, k, u, id: s.id, shade: s.shade, nose, seam: jw, joint: jw * top, off };
 }
 
 /** Rows of the roof grid, in t (eave 0 to collar 1). */
 const ROWS_T = Array.from({ length: 41 }, (_, i) => i / 40);
+/** Points round the roof. */
+const NS = 150;
 
 /**
- * The turf's edge at the eave, at angle a: the first course rolls over the eave and hangs down as a thick lip (0.3-0.6
- * m, its own depth at every angle, a slumped tongue here and there), a little in and out in plan (a clear edge, not a
- * ragged one), grass on top, cut earth and roots under it with a torn lower edge, then tucks back in to the wall's
- * head. Points from the top of the edge (k 0) down and in (k 5); each {r, y, earth} (0 grass, 1 earth).
+ * The turf's edge at the eave, at angle a: the first course rolls over the eave and hangs down 0.3-0.5 m. Its cut face
+ * shows the layers: long grass curling over the top, earth, the thin brown mat of the lower sod (laid grass-down),
+ * earth, a torn foot; then it tucks back in to the wall's head. Where two eave sods meet, the face steps back a little
+ * (a notch: the cut ends show). Points from the top of the edge (row 0) down and in (row 9); each {r, y, c} (the
+ * colour's name).
  */
 function lipAt(a, V) {
   const E = sodAt(0, a, V);
+  const C = courses(V);
   const ca = Math.cos(a), sa = Math.sin(a), o = V.o;
   const slump = Math.max(0, fbm3(sa * 3.1 + o, 7.3, ca * 3.1 - o, 2) - 0.5) * 2.0;
-  const d = 0.3 + 0.22 * fbm3(sa * 2.4 + 9 + o, 0.5, ca * 2.4, 3) + 0.06 * (vnoise3(sa * 11 + o, 3, ca * 11) - 0.5) + slump * 0.5;
-  const out = 0.18 * (fbm3(sa * 5.5 + o, 1.1, ca * 5.5, 2) - 0.5) + 0.05 * (vnoise3(sa * 19 + o, 5, ca * 19) - 0.5);
-  const b = Math.max(0.04, 0.1 + 0.06 * fbm3(sa * 3.3 + o, 1.7, ca * 3.3 + 4, 2) + out + slump * 0.1);
+  const { i, e } = sodOf(C.list[0], a, HUT.eaveR);
+  const s = C.list[0].sods[i];
+  const notch = 1 - smoothstep(0, 0.05, e);
+  const d = 0.3 + 0.22 * fbm3(sa * 2.4 + 9 + o, 0.5, ca * 2.4, 3) + 0.06 * (vnoise3(sa * 11 + o, 3, ca * 11) - 0.5) + slump * 0.5 - 0.04 * s.shade;
+  const out = 0.18 * (fbm3(sa * 5.5 + o, 1.1, ca * 5.5, 2) - 0.5) + 0.05 * (vnoise3(sa * 19 + o, 5, ca * 19) - 0.5) + 0.03 * (s.id - 0.5);
+  const b = Math.max(0.04, 0.1 + 0.06 * fbm3(sa * 3.3 + o, 1.7, ca * 3.3 + 4, 2) + out + slump * 0.1 - 0.05 * notch);
   // its torn foot: uneven, but smooth from one vertex to the next (a random step per vertex drew a row of teeth)
   const rag = 0.08 * (vnoise3(sa * 17 + o, 9.1, ca * 17) - 0.5) + 0.03 * (vnoise3(sa * 41 + o, 2.3, ca * 41) - 0.5);
   const rIn = HUT.rTop;
   return [
-    { r: E.r + 0.6 * b, y: E.y - 0.12 * d, earth: 0 },
-    { r: E.r + b, y: E.y - 0.42 * d, earth: 0.1 },
-    { r: E.r + 0.85 * b, y: E.y - 0.76 * d, earth: 0.55 },
-    { r: E.r + 0.3 * b - 0.03, y: E.y - d + rag, earth: 1 },
-    { r: HUT.eaveR - 0.14, y: E.y - d + 0.08 + rag * 0.5, earth: 1 },
-    { r: rIn, y: underY(rIn), earth: 1 },
+    { r: E.r + 0.55 * b, y: E.y - 0.05 * d, c: 'grass' },
+    { r: E.r + 0.92 * b, y: E.y - 0.17 * d, c: 'grass' },
+    { r: E.r + b, y: E.y - 0.24 * d, c: 'earth' },
+    { r: E.r + b, y: E.y - 0.4 * d, c: 'earth' },
+    { r: E.r + 0.95 * b, y: E.y - 0.47 * d, c: 'mat' },
+    { r: E.r + 0.9 * b, y: E.y - 0.54 * d, c: 'earth' },
+    { r: E.r + 0.65 * b, y: E.y - 0.86 * d + rag, c: 'earthDk' },
+    { r: E.r + 0.3 * b - 0.03, y: E.y - d + rag, c: 'earthDk' },
+    { r: HUT.eaveR - 0.14, y: E.y - d + 0.08 + rag * 0.5, c: 'dark' },
+    { r: rIn, y: underY(rIn), c: 'dark' },
   ];
 }
 
 function sodRoof(B, R, V) {
-  const NS = 168;
   const C = (h) => new THREE.Color(h);
   const lush = C(PAL.sod[0]), mid = C(PAL.sod[2]), wet = C(PAL.sod[1]), dry = C(PAL.sod[4]), moss = C(PAL.sod[3]);
-  const earth = C(PAL.earth), earthDk = C(PAL.earthDk), shade = C(0x3a4527), jointC = C(0x2a2d1b);
-  const straw = C(0x8d7f4d), strawPale = C(0x9e9061);
+  const earth = C(PAL.earth), earthDk = C(PAL.earthDk), jointC = C(0x2a2d1b), matC = C(0x6a5a3c), darkC = C(PAL.dark);
+  const straw = C(0x8d7f4d), strawPale = C(0xa39866);
   const o = V.o;
   /**
-   * Turf colour: grass first, sods second. Broad patches of greener and drier grass run across the sods (the grass
-   * has grown over the seams), each sod only a shade off its neighbours, a seam a little darker and mossier, a sod's
-   * nose a little drier; here and there a worn sod. (Strong colour per sod read as tiles.)
+   * Turf colour. One green for the whole roof with broad, soft patches (wetter, greener low down; paler and drier up
+   * toward the smoke hole, where the grass grows long and seeds), each sod only a shade off its neighbours, a darker
+   * line at each course's cut nose and at each joint, so the courses and the sods read, not lumps of moss.
    */
   const grass = (a, s) => {
     const sa = Math.sin(a), ca = Math.cos(a);
     const n1 = fbm3(sa * 2.2 + 11 + o, s.t * 3.6, ca * 2.2, 2), n2 = vnoise3(sa * 5 + o, s.t * 8, ca * 5);
-    const n3 = fbm3(sa * 0.9 - 4 + o, s.t * 1.7 + 2, ca * 0.9, 3);
-    // (R-M4-18: from above the roofs read as smooth olive mounds) each sod is its own shade, a clear step from its
-    // neighbours: greener, greyer or browner by its id, and lighter or darker by up to 12 %
-    // (and at f61b9c9a, from 100 m, still one olive-yellow mound: the straw patches were broad; now the sods make a
-    // patchwork of greens - lush, grey-green, mossy - with a dry one here and there)
-    const pick = (s.id * 3.7) % 1;
-    const base = (pick < 0.4 ? lush.clone() : pick < 0.7 ? mid.clone().lerp(wet, 0.5) : pick < 0.9 ? moss.clone() : dry.clone().lerp(mid, 0.4))
-      .lerp(mid, Math.min(1, Math.max(0, (n3 - 0.5) * 0.8)));
-    base.multiplyScalar(0.84 + 0.3 * ((s.id * 7.31) % 1));
-    const c = base.lerp(dry, Math.min(1, Math.max(0, (n1 - 0.55) * 0.9 + 0.25 * s.nose)) * 0.45);
-    c.lerp(moss, s.seam * (1 - s.nose) * 0.12);  // the seams hold the wet and the moss
-    // the joint itself: a narrow dark line where two sods meet (the cut edges, earth and shadow), about 8 cm wide
-    c.lerp(jointC, s.joint * 0.55);
-    // broad patches of dead, straw-brown grass, more of them toward the top (it dries first there): a turf roof is
-    // never one green, and an even green dome read as broccoli from 100 m (Dec 6 check w5)
-    const n4 = fbm3(sa * 1.7 - 7 + o, s.t * 2.4 + 5, ca * 1.7 + 2, 3);
-    const dead = smoothstep(0.5, 0.68, n4 + 0.12 * s.t) * (0.45 + 0.35 * s.t);
-    c.lerp(straw, dead * 0.55).lerp(strawPale, dead * Math.max(0, n2 - 0.55) * 0.6);
-    if (s.id > 0.985) c.lerp(earth, 0.25);   // a worn sod
-    let k = 0.9 + 0.14 * n2;
-    if (s.t > 0.9) k *= 0.85;                // smoke-darkened at the collar
+    const c = lush.clone().lerp(wet, 0.35 + 0.4 * (n1 - 0.5)).lerp(mid, smoothstep(0.35, 0.8, s.t) * 0.6);
+    c.multiplyScalar(0.92 + 0.14 * s.shade);
+    // drier toward the top: the long grass there is paler, with straw-coloured seed heads
+    const dryT = smoothstep(0.5, 0.92, s.t) * (0.55 + 0.45 * n2);
+    c.lerp(dry, dryT * 0.45).lerp(straw, dryT * 0.22);
+    c.lerp(moss, (1 - smoothstep(0, 0.25, s.t)) * 0.25);           // the lowest course stays wet and mossy
+    // a course's nose: the cut edge, earth and shadow under the grass (the line that shows each course)
+    c.lerp(jointC, s.nose * 0.5);
+    // the joint between two sods: a narrow dark line
+    c.lerp(jointC, s.joint * 0.5);
+    let k = 0.92 + 0.1 * n2;
+    if (s.t > 0.93) k *= 0.85;                // smoke-darkened at the collar
     return c.multiplyScalar(k);
   };
+  const lipColour = (name, a, p, g) => {
+    if (name === 'grass') return g.clone().multiplyScalar(0.85);
+    if (name === 'mat') return matC.clone().multiplyScalar(0.85 + 0.3 * vnoise3(Math.sin(a) * 40, p.y * 30, Math.cos(a) * 40));
+    if (name === 'dark') return darkC.clone().lerp(earthDk, 0.4);
+    const e = earthDk.clone().lerp(earth, 0.35 + 0.65 * vnoise3(Math.sin(a) * 30, p.y * 25, Math.cos(a) * 30));
+    return name === 'earthDk' ? e.multiplyScalar(0.8) : e;
+  };
   const rows = [];
-  // the lip at the eave: from the inner edge at the wall head, round the lip, to the first course's nose
+  const angle = (i) => (i === NS ? 0 : (i / NS) * TAU);
   const lips = [];
-  for (let i = 0; i <= NS; i++) lips.push(lipAt(i === NS ? 0 : (i / NS) * Math.PI * 2, V));
-  for (let k = 5; k >= 0; k--) {
+  for (let i = 0; i <= NS; i++) lips.push(lipAt(angle(i), V));
+  const L = lips[0].length;
+  for (let k = L - 1; k >= 0; k--) {
     const row = [];
     for (let i = 0; i <= NS; i++) {
-      const a = (i / NS) * Math.PI * 2, p = lips[i][k];
-      const g = grass(a, sodAt(0, i === NS ? 0 : a, V)).multiplyScalar(0.85);
-      const e = earthDk.clone().lerp(earth, 0.35 + 0.65 * vnoise3(Math.sin(a) * 30, p.y * 25, Math.cos(a) * 30));
-      row.push({ x: Math.sin(a) * p.r, y: p.y, z: Math.cos(a) * p.r, c: g.lerp(e, p.earth) });
+      const a = (i / NS) * TAU, p = lips[i][k];
+      const g = grass(angle(i), sodAt(0, angle(i), V));
+      row.push({ x: Math.sin(a) * p.r, y: p.y, z: Math.cos(a) * p.r, c: lipColour(p.c, a, p, g) });
     }
     rows.push(row);
   }
-  // the sods, row by row from the eave (the lip's last row is the eave's own row) up to the collar
   for (const t of ROWS_T) {
     if (t === 0) continue;
     const row = [];
     for (let i = 0; i <= NS; i++) {
-      const a = i === NS ? 0 : (i / NS) * Math.PI * 2, s = sodAt(t, a, V);
-      row.push({ x: Math.sin((i / NS) * Math.PI * 2) * s.r, y: s.y, z: Math.cos((i / NS) * Math.PI * 2) * s.r, c: grass(a, s) });
+      const s = sodAt(t, angle(i), V), a = (i / NS) * TAU;
+      row.push({ x: Math.sin(a) * s.r, y: s.y, z: Math.cos(a) * s.r, c: grass(angle(i), s) });
     }
     rows.push(row);
   }
-  // one shared vertex per grid point, so the normals are averaged and the turf shades smoothly (a flat normal per
-  // triangle showed every facet); Bucket.add unrolls the index in order, so the colours follow the same corners
+  // one shared vertex per grid point, so the normals are averaged and the turf shades smoothly; Bucket.add unrolls the
+  // index in order, so the colours follow the same corners
   const pos = [], idx = [], col = [], W = NS + 1;
   for (const row of rows) for (const v of row) pos.push(v.x, v.y, v.z);
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < NS; i++) {
@@ -330,16 +373,19 @@ function sodRoof(B, R, V) {
   // the seam at angle 0 is two columns of the same points: give both the same (averaged) normal
   { const nA = g.attributes.normal; for (let j = 0; j < rows.length; j++) { const a = j * W, b = j * W + NS; const nx = nA.getX(a) + nA.getX(b), ny = nA.getY(a) + nA.getY(b), nz = nA.getZ(a) + nA.getZ(b), l = Math.hypot(nx, ny, nz) || 1; nA.setXYZ(a, nx / l, ny / l, nz / l); nA.setXYZ(b, nx / l, ny / l, nz / l); } }
   // per-vertex colour: Bucket.add paints one tone x k, so add white and write the turf's colours in after
-  const n0 = B.pos.length / 3;
-  B.put(KIND.sod, g, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
-  for (let i = 0; i < col.length / 3; i++) { B.col[(n0 + i) * 3] = col[i * 3]; B.col[(n0 + i) * 3 + 1] = col[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = col[i * 3 + 2]; }
+  const paint = (geo, kind, cols) => {
+    const n0 = B.pos.length / 3;
+    B.put(kind, geo, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
+    for (let i = 0; i < cols.length / 3; i++) { B.col[(n0 + i) * 3] = cols[i * 3]; B.col[(n0 + i) * 3 + 1] = cols[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = cols[i * 3 + 2]; }
+  };
+  paint(g, KIND.sod, col);
   g.dispose();
   // the smoke hole's collar: a ring of stones, dark inside
   {
     const top = domeAt(1);
     const n = 11;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, rc = ROOF.collarR + 0.03;
+      const a = (i / n) * TAU, rc = ROOF.collarR + 0.03;
       const sg = stoneGeo(0.24, 0.17 + 0.05 * R(), 0.16, i * 5.7 + 91 + o, { pillow: 0.02, chamfer: 0.02, jag: 0.015 });
       B.put(KIND.stone, sg, { matrix: M(Math.sin(a) * rc, top.y + 0.04, Math.cos(a) * rc, a, 0.15, (R() - 0.5) * 0.2), surf: 'bisque', tone: PAL.basalt[i % PAL.basalt.length], wear: 0.6, colorFn: stoneShade(i + 300, 0.78) });
       sg.dispose();
@@ -349,29 +395,90 @@ function sodRoof(B, R, V) {
     B.put(KIND.dark, d, { matrix: M(0, top.y + 0.06, 0), surf: 'rubber', tone: PAL.dark, wear: 0 });
     d.dispose();
   }
-  // a few big flat field stones on the lower half of the slope, holding the turf down in the wind: three or four, each
-  // long round the roof. Seated DOWN in the turf (half their thickness under it) and dark: wet basalt with moss on it,
-  // rough, so they never catch the sun as pale patches (Dec 6 final check: "the roof stones show as pale patches");
-  // none over the door
-  const nst = V.stones;
+  // THE WEIGHT LINE: a row of weight stones on the first course, just above the eave's edge, one every 0.75-0.95 m
+  // all round except over the door. Each is a flat field stone lying along the ring, half sunk in the turf, dark wet
+  // basalt (never a pale patch).
   let placed = 0;
-  const a0 = R() * Math.PI * 2;
-  for (let i = 0; i < nst; i++) {
-    const a = a0 + ((i + 0.5) / nst) * Math.PI * 2 + (R() - 0.5) * 0.4;
-    const L = 0.8 + 0.22 * R(), Wd = 0.5 + 0.14 * R(), T = 0.16 + 0.04 * R(), spin = (R() - 0.5) * 0.3, ts = 0.22 + 0.3 * R();
-    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.5) continue;
-    const s = sodAt(ts, a, V);
-    const slope = Math.atan2(s.nr, s.ny);
-    const sg = stoneGeo(L, Wd, T, i * 7.9 + 600 + o, { pillow: 0.03, chamfer: 0.05, jag: 0.03 });
-    sg.rotateX(-Math.PI / 2);     // its face up
-    sg.rotateY(Math.PI / 2 + spin);   // long round the ring
-    const sink = -T * 0.5;           // seated: half of it under the turf's face, only its top shows
-    B.put(KIND.stone, sg, { matrix: M(Math.sin(a) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(a) * (s.r + s.nr * sink), a, slope), surf: 'rubber', tone: PAL.basalt[5], wear: 0.2, colorFn: stoneShade(i + 650 + o, 0.42) });
-    sg.dispose();
-    placed++;
+  {
+    const ts = 0.045;
+    let a = R() * 0.4;
+    while (a < TAU - 0.2) {
+      const step = (0.75 + 0.2 * R()) / HUT.eaveR;
+      const aa = a + (R() - 0.5) * 0.04;
+      a += step;
+      if (Math.abs(turn(0, aa)) < 0.42) continue;
+      const s = sodAt(ts + 0.02 * R(), aa, V);
+      const Ls = 0.36 + 0.14 * R(), Wd = 0.22 + 0.06 * R(), T = 0.14 + 0.04 * R();
+      const slope = Math.atan2(s.nr, s.ny);
+      const sg = stoneGeo(Ls, Wd, T, placed * 7.9 + 600 + o, { pillow: 0.03, chamfer: 0.04, jag: 0.025 });
+      sg.rotateX(-Math.PI / 2);                     // its face up
+      sg.rotateY(Math.PI / 2 + (R() - 0.5) * 0.3);  // long round the ring
+      const sink = -T * 0.4;
+      B.put(KIND.stone, sg, { matrix: M(Math.sin(aa) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(aa) * (s.r + s.nr * sink), aa, slope), surf: 'rubber', tone: PAL.basalt[placed % 2 ? 5 : 1], wear: 0.2, colorFn: stoneShade(placed + 650 + o, 0.45) });
+      sg.dispose();
+      placed++;
+    }
+  }
+  // LONG GRASS AT THE TOP: tufts of three blades, few and short half way up, more and longer toward the smoke hole (up
+  // to 0.3 m), leaning down the slope and a little with the wind, dark at the root and pale at the tip. Each blade one
+  // triangle, both sides. Its normal is the turf's, so it shades as the turf does.
+  {
+    const tris = [], nors = [], cols = [];
+    const wind = new THREE.Vector3(0.35, 0, 0.2);
+    const TUFTS = 360;
+    let made = 0;
+    for (let tries = 0; made < TUFTS && tries < TUFTS * 6; tries++) {
+      const t = 0.5 + 0.43 * Math.sqrt(R()), a = R() * TAU;
+      if (R() > smoothstep(0.45, 0.85, t) * 0.9 + 0.1) continue;
+      const s = sodAt(t, a, V);
+      const sa = Math.sin(a), ca = Math.cos(a);
+      const N = new THREE.Vector3(sa * s.nr, s.ny, ca * s.nr);
+      const down = new THREE.Vector3(sa * s.ny, -s.nr, ca * s.ny);
+      const side = new THREE.Vector3(ca, 0, -sa);
+      const p = new THREE.Vector3(sa * s.r, s.y, ca * s.r).addScaledVector(N, -0.004);
+      const len = (0.06 + 0.24 * smoothstep(0.5, 0.9, t)) * (0.7 + 0.6 * R());
+      const g0 = grass(a, s);
+      const root = g0.clone().multiplyScalar(0.7), tip = g0.clone().lerp(strawPale, 0.35 + 0.4 * smoothstep(0.6, 0.92, t)).multiplyScalar(1.08);
+      for (let b = 0; b < 3; b++) {
+        const ang = (b / 3) * TAU + R() * 1.2;
+        const dir = N.clone().addScaledVector(down, 0.45 + 0.3 * R()).add(wind).addScaledVector(side, Math.cos(ang) * 0.35).normalize();
+        const wv = side.clone().multiplyScalar(Math.cos(ang + Math.PI / 2)).addScaledVector(down, Math.sin(ang + Math.PI / 2) * 0.5).normalize().multiplyScalar(0.011);
+        const tipP = p.clone().addScaledVector(dir, len);
+        const A = p.clone().add(wv), Bv = p.clone().sub(wv);
+        tris.push(A.x, A.y, A.z, Bv.x, Bv.y, Bv.z, tipP.x, tipP.y, tipP.z);
+        for (let q = 0; q < 3; q++) nors.push(N.x, N.y, N.z);
+        cols.push(root.r, root.g, root.b, root.r, root.g, root.b, tip.r, tip.g, tip.b);
+      }
+      made++;
+    }
+    // both sides: the second copy wound the other way, same normals and colours
+    const pos2 = [], nor2 = [], col2 = [];
+    for (let i = 0; i < tris.length; i += 9) {
+      const T = tris.slice(i, i + 9), Nn = nors.slice(i, i + 9), Cc = cols.slice(i, i + 9);
+      pos2.push(...T, T[0], T[1], T[2], T[6], T[7], T[8], T[3], T[4], T[5]);
+      nor2.push(...Nn, ...Nn);
+      col2.push(...Cc, Cc[0], Cc[1], Cc[2], Cc[6], Cc[7], Cc[8], Cc[3], Cc[4], Cc[5]);
+    }
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute('position', new THREE.Float32BufferAttribute(pos2, 3));
+    bg.setAttribute('normal', new THREE.Float32BufferAttribute(nor2, 3));
+    paint(bg, KIND.sod, col2);
+    bg.dispose();
   }
   return placed;
 }
+
+/** The roof's courses for the Node rows: for each course, its sods' joints (radians) and its lower edge round the roof. */
+export function roofCourses(name) {
+  const V = ROOF_VARIANTS[name];
+  const C = courses(V);
+  return C.list.map((c) => ({
+    k: c.k, t0: c.t0, joints: c.joints.slice(),
+    edge: (a) => (c.k === 0 ? 0 : courseEdge(C, c.k, a, V)),
+  }));
+}
+/** Is the turf there a blade of long grass? (the Node rows: count blades by height over the dome) */
+export const ROOF_GRASS = Object.freeze({ tufts: 360, bladesPerTuft: 3, maxLen: 0.36 });
 
 /* ------------------------------------------------------------------ the door */
 function door(B, R) {
