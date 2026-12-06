@@ -78,7 +78,9 @@ function hutGround(T, h, idx) {
   const F = new KitBucket('foundation');
   let laid = 0;
   if (lo < -0.05) {
-    const y0 = lo - 0.45;
+    // on a terrace the footing starts just under its ledge, so its courses fill the 0.25 m over the ledge (started
+    // deeper, the lowest whole course fell under the ledge and the dark core showed through over it: fix5 film)
+    const y0 = h.terraces.length ? (h.terraces[0].L - h.floor) / s - 0.06 : lo - 0.45;
     const keep = (a, ha, yb, yt, r) => {
       let g = Infinity;
       for (const f of [-1, -0.5, 0, 0.5, 1]) { const aa = a + f * ha; g = Math.min(g, gLocal(Math.sin(aa) * (r + 0.12), Math.cos(aa) * (r + 0.12))); }

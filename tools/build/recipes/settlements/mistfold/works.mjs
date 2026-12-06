@@ -156,7 +156,7 @@ export function terrace(B, h) {
     out.walls.push({ L: t.L, R: t.R, tallest: Math.round(tallest * 100) / 100, stones, rock });
     // the ledge's turf: level at L, from the wall above it (or under the hut's wall) out over this wall's head;
     // a cell is left out where the hill stands over it (the hill's own ground is drawn there)
-    const rIn = k === 0 ? HUT_KIT.r * h.s - 0.1 : T[k - 1].R - 0.05, rOut = t.R + 0.1;
+    const rIn = k === 0 ? HUT_KIT.r * h.s - 0.25 : T[k - 1].R - 0.05, rOut = t.R + 0.1;
     const NA = 60, NR = 3, rows = [];
     for (let j = 0; j <= NR; j++) {
       const rr = rIn + ((rOut - rIn) * j) / NR, row = [];
