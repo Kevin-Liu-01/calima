@@ -239,7 +239,7 @@ function courseEdge(C, k, a, V) {
  * A course's surface over the mean dome at u (0 at its nose, 1 where the next course up covers it, past 1 tucked under
  * that course), for a sod of thickness A. The nose is a cut face: from 0.15 A up to 0.8 A in the first 3 % of the
  * course, rounding over to the full A by 9 %; from there the sod thins to a quarter of A where the next course lies on
- * it (a sawtooth up the roof: each course a clear step). The first course has no nose: it rolls over the eave.
+ * it (steps up the roof: each course a clear step). The first course has no nose: it rolls over the eave.
  */
 const NOSE_U = 0.03, ROUND_U = 0.09;
 function courseOff(k, u, A) {
