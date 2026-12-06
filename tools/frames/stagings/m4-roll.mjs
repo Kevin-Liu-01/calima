@@ -13,7 +13,8 @@
  * ground; never an arm or hand behind her head; it reads as a roll, not a dive.
  *
  * The hook wraps the animator's update: it counts the steps, puts on the rung's outfit first, rolls (player.dodge)
- * after 30 steps, and stops the world (a time-scale request of its own) on the first step the roll reaches k.
+ * after 30 steps (again each step until it starts), and stops the world (a time-scale request of its own) on the first
+ * step the roll reaches k.
  */
 export const lane = 'm4-roll';
 
@@ -39,13 +40,17 @@ const rollHook = async function world(f, api) {
   const m = /^F(\d\d)-([a-h])$/.exec(f.id), rung = +m[1] >= 88 ? 4 : 1, K = [0.1, 0.2, 0.28, 0.36, 0.44, 0.52, 0.62, 0.75]['abcdefgh'.indexOf(m[2])];
   const L = p.hero?.loadout, was = L?.armorId;
   if (L && rung > 1) { await L.equipArmor(`pan-${rung}`); p.hero.update?.(0); await api.sleep(1200); }
-  const st = { n: 0, rolled: false, done: false, k: null };
+  const st = { n: 0, rolled: false, armed: false, done: false, k: null };
   const up0 = an.update;
   an.update = function (dt, t) {
     if (st.done) return up0.call(this, 0, t);
     if (dt > 0) { st.n++; if (st.n === 30 && !st.rolled) { st.rolled = true; p.dodge(); } }
     const r = up0.call(this, dt, t);
-    if (st.rolled && p.dodging && (p.dodgeK ?? 0) >= K) { st.done = true; st.k = p.dodgeK; E.requestTimeScale('rollfilm', 0); }
+    // (the roll's clock is read only after it has been seen under k: on the roll's first step it still holds the last
+    //  roll's end, and frames froze her standing)
+    if (st.rolled && p.dodging && (p.dodgeK ?? 1) < K) st.armed = true;
+    if (st.rolled && !p.dodging && !st.armed && st.n < 90) p.dodge();
+    if (st.armed && p.dodging && (p.dodgeK ?? 0) >= K) { st.done = true; st.k = p.dodgeK; E.requestTimeScale('rollfilm', 0); }
     return r;
   };
   api.undo(async () => {
