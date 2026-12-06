@@ -131,7 +131,10 @@ vec3 calW;`)
   // (step 3: less of the large noise, which tore the edge into big camouflage blots at 5168507f; the leaves thin out
   // over the whole fade, about 5 m)
   float calE = vCalF + 0.12 * (calN2(calP * 0.9) - 0.5) + 0.1 * (calN2(calP * 3.1) - 0.5);
-  diffuseColor.a = smoothstep(0.0, 0.12, calE) * smoothstep(-0.1, 0.06, aL.a - 0.95 + 1.05 * calE);
+  // near the lens each leaf is cut on its own; further off (where a pixel holds many leaves and the cut would only
+  // trace the noise as a torn edge, as at 527e6724) the layer fades out softly over the same band
+  float calCut = smoothstep(-0.1, 0.06, aL.a - 0.95 + 1.05 * calE);
+  diffuseColor.a = smoothstep(0.0, 0.12, calE) * mix(calCut, smoothstep(0.05, 0.85, calE), smoothstep(6.0, 18.0, length(vViewPosition)));
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROUGH.soil)} * calW.y + ${f(FLOOR_ROUGH.moss)} * calW.z);`)
