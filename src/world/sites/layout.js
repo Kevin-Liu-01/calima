@@ -151,7 +151,10 @@ export const BENCHMARKS = [
   // the hornito field's lava flat, 16 m from (268, -180)). They stood at (204, -3) and (296, -201)
   { id: 'bm-05', name: 'Kiln Yards benchmark', region: 'kiln-yards', biome: 'malpais', x: BENCH_B5.x, z: BENCH_B5.z, r: 0.6 },
   { id: 'bm-06', name: 'Hornito benchmark', region: 'hornito-field', biome: 'malpais', x: BENCH_B6.x, z: BENCH_B6.z, r: 0.6 },
-  { id: 'bm-07', name: 'Mistfold benchmark', region: 'mistfold', biome: 'cloudline', x: 212, z: -260, r: 14 },
+  // (M4 w2 look, settlements, the smallest change: with r 14 the flattest-ground search put this mark on hut 1's door step,
+  // where it read as a white block by the door; it now stands on the flat pad at the street's east end, 3.7 m past the
+  // cistern, clear of every door, and r 0.6 keeps it there)
+  { id: 'bm-07', name: 'Mistfold benchmark', region: 'mistfold', biome: 'cloudline', x: 241, z: -263.5, r: 0.6 },
   { id: 'bm-08', name: 'Cloudline benchmark', region: 'fog-harp', biome: 'cloudline', x: 120, z: -215, r: 14 },
   { id: 'bm-09', name: 'Pinned Cliff benchmark', region: 'pinned-cliff', biome: 'flank', x: -205, z: -100, r: 14 },
   { id: 'bm-10', name: 'Muster benchmark', region: 'leveler-muster', biome: 'flank', x: -307, z: -146, r: 14 },

@@ -17,7 +17,7 @@
  * Engine frame (x east, z = minus north), metres. Everything here is in world coordinates; town.mjs moves it to the
  * town's origin.
  */
-import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rng, rod, vnoise3, fbm3 } from './kit.mjs';
+import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, rng, rod, vnoise3, fbm3 } from './kit.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { CUT, cutRadius } from '../../../../../src/world/settlements/mistfold-ground.js';
 import { TERRACE, HUT_KIT, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
@@ -254,14 +254,14 @@ export function paths(B) {
       }
       putGrid(B, KIND.earth, side > 0 ? [erow, brow] : [brow, erow]);
     }
-    // flat stones bedded in the path, one every 1.2-2 m, here and there two
+    // flat stones bedded in the path, one every 1.2-2 m, here and there two: rounded flags set almost flush (1.5 cm
+    // proud), trodden and dusty (wave 6 F77: angular slabs of dark mossy basalt read as dark shards on the ground)
     for (let d = R() * 1.2; d < L; d += 1.2 + R() * 0.8) {
       const t = d / L, o = (R() - 0.5) * 1.2;
       const p = top(s, t, o);
       const sz = 0.32 + 0.3 * R();
-      const sg = stoneGeo(sz, sz * (0.6 + 0.3 * R()), 0.08, stones * 3.1 + 17, { pillow: 0.008, chamfer: 0.025, jag: 0.03 });
-      sg.rotateX(-Math.PI / 2);
-      B.put(KIND.stone, sg, { matrix: M(p.x, p.y - 0.055, p.z, R() * Math.PI), surf: 'rubber', tone: PAL.basalt[stones % PAL.basalt.length], wear: 0.3, colorFn: stoneShade(stones + 900, 0.85) });
+      const sg = flagGeo(sz, sz * (0.6 + 0.3 * R()), 0.06, stones * 3.1 + 17);
+      B.put(KIND.flag, sg, { matrix: M(p.x, p.y - 0.045, p.z, R() * Math.PI), surf: 'rubber', tone: PAL.basaltDressed, wear: 0.3, colorFn: stoneShade(stones + 900, 1.15) });
       sg.dispose();
       stones++;
     }

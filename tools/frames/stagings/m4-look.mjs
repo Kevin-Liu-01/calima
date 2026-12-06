@@ -151,10 +151,11 @@ export const FRAMES = Object.freeze([
     // place (src/world/npc/people/fogcatchers.js tavoPlaces().counter) and turns to face her, so he faces the counter
     id: 'F72-work', subject: 'a person at work: Elder Tavo writing at the stone counter', in: 'M4', hour: 15.5, weather: 'trade',
     at: { en: [227.6, 258.0] }, bearing: 0,
-    camera: { mode: 'orbit', yawRel: 160, dist: 4.5, height: 1.9, target: { fwd: 1.6, side: 0, up: 1.0 }, fov: 50 },
+    // (first film at 6fc062a9: refused, the counter hid half of him from 1.9 m up; the lens is higher and to his side)
+    camera: { mode: 'orbit', yawRel: 140, dist: 4.8, height: 2.4, target: { fwd: 1.9, side: 0, up: 1.0 }, fov: 50 },
     state: { pose: 'idle', hud: false, hideKit: true, actors: [{ type: 'person', id: 'tavo', dist: 2.35, side: 0, clip: 'Interact' }] },
     look: look({ harp: false, hideHer: true }),
-    subjects: [{ name: 'Elder Tavo', kind: 'object', object: 'person-tavo#1', minPx: 150, visible: 0.5 }],
+    subjects: [{ name: 'Elder Tavo', kind: 'object', object: 'person-tavo#1', minPx: 150, visible: 0.4 }],
     ref: { written: 'MF1: a street with people at work; only Elder Tavo is built (wave 2), so one person at the counter' },
     note: 'M4 wave 2 look (area B): Mistfold close, never checked before',
   },

@@ -24,7 +24,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGLB } from '../../../lib/glb.mjs';
-import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rng, rod } from './kit.mjs';
+import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, rng, rod } from './kit.mjs';
 import { HUT, drystoneRing, band, netFrame, jar, bench, billets } from './hut.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
@@ -126,9 +126,9 @@ function hutGround(T, h, idx) {
   } else if (!SUNK.some((k) => k.id === h.id)) {   // (a sunk hut's steps go up to the street: ./works.mjs cutSteps)
     for (let k = 0; k < 2; k++) {
       const zc = z0 + 0.3 + k * 0.62, x = (R() - 0.5) * 0.25;
-      const fg = stoneGeo(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), 0.08, idx * 5 + k * 2.7 + 300, { pillow: 0.006, chamfer: 0.02, jag: 0.02 });
-      fg.rotateX(-Math.PI / 2);
-      D.put(KIND.stone, fg, { matrix: M(x, gDoor(zc, x) + 0.015, zc, (R() - 0.5) * 0.4), surf: 'bisque', tone: PAL.basalt[(idx + k) % PAL.basalt.length], wear: 0.3, colorFn: stoneShade(idx + k + 700, 1.0) });
+      // (rounded flags, dusty, set nearly flush: the cut slabs read as pale concrete octagons, wave 6 F72-hutbrea)
+      const fg = flagGeo(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), 0.07, idx * 5 + k * 2.7 + 300);
+      D.put(KIND.flag, fg, { matrix: M(x, gDoor(zc, x) - 0.02, zc, (R() - 0.5) * 0.4), surf: 'bisque', tone: PAL.basalt[(idx + k) % PAL.basalt.length], wear: 0.3, colorFn: stoneShade(idx + k + 700, 1.0) });
       fg.dispose();
     }
   }

@@ -17,6 +17,9 @@ import { vnoise3, fbm3 } from '../../../landmarks/recipes/lib/rock.mjs';
 /** What each fragment is (the shader's switch). */
 export const KIND = Object.freeze({
   stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13,
+  // a flat stone set in a path or before a door: trodden smooth and dusty, never mossy on top (as stone, the moss on
+  // every upward face drew the path stones near-black: "dark shards on the ground", wave 6 F77)
+  flag: 14,
 });
 
 /** Height over the floor -> TEXCOORD_0.y (and back, in the shader: y = v * 40 - 4). */
@@ -77,6 +80,30 @@ export function stoneGeo(L, H, D, seed, { pillow = 0.035, chamfer = 0.03, jag = 
   g.dispose();
   ng.computeVertexNormals();
   return ng;
+}
+
+/**
+ * A flag stone: a flat, rounded slab L x W (along x and z), T thick, its top at +T/2, y up. Its outline is an
+ * eight-sided ring pushed in and out by its own amounts (no two alike, no sharp points), its top a little domed. No
+ * underside (it is always set in the ground): 24 triangles.
+ */
+export function flagGeo(L, W, T, seed, { sides = 8 } = {}) {
+  const ring = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2, k = 0.8 + 0.28 * hash01(i * 1.37 + seed, seed * 0.13);
+    ring.push([Math.cos(a) * k * L / 2, Math.sin(a) * k * W / 2]);
+  }
+  const pos = [], top = T / 2, bot = -T / 2, dome = Math.min(0.006, T * 0.15);
+  for (let i = 0; i < sides; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % sides];
+    pos.push(0, top + dome, 0, bx, top, bz, ax, top, az);                    // the top
+    pos.push(ax, top, az, bx, top, bz, bx * 0.9, bot, bz * 0.9);             // the side, tapering in below
+    pos.push(ax, top, az, bx * 0.9, bot, bz * 0.9, ax * 0.9, bot, az * 0.9);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Stone shading in the vertex colour: each stone its own tone, its top lit, its underside dark (the void under it). */

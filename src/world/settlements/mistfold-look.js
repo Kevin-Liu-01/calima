@@ -28,7 +28,7 @@ export { hutYaw };
  *
  * THE KIT (tools/build/recipes/settlements/mistfold/{hut,harp}.mjs): the Saltrow kit's one-material language. Albedo is
  * the vertex colour, roughness and metalness the shared palette texel. Each vertex also carries its KIND (the `_bone`
- * byte: stone, sod, earth, timber, felt, rope, bronze, enamel, dark, cable, water, ink) and its height over its piece's
+ * byte: stone, sod, earth, timber, felt, rope, bronze, enamel, dark, cable, water, ink, net, flag) and its height over its piece's
  * floor (uv.y * 40 - 4). This file's shader adds the finish from those, in world space, so twelve huts at twelve turns
  * all get it the right way round:
  *   stone   grain at two scales, pale grey-green lichen crusts, moss on the tops and the NORTH faces (engine z is minus
@@ -39,6 +39,7 @@ export { hutYaw };
  *   bronze  weathered: verdigris (green, dull, rough) where rain runs and on the tops, bare bronze elsewhere;
  *   cable   bronze plus the wire rope's lay, three strands drawn from the normal's angle and the height;
  *   enamel  the white of the graduations, streaked a little;
+ *   flag    a flat stone set in a path or before a door: dusty, worn smooth, no moss;
  *   net     the fog net's fine mesh, cut out of its cloth near the lens (a solid, darker cloth far off).
  * Nothing is emissive.
  *
@@ -50,7 +51,7 @@ export { hutYaw };
  * 26 bytes a vertex instead of 48. stats.residentBytes counts every geometry's arrays once, and the palette texture.
  */
 
-const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13 });
+const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13, flag: 14 });
 const H_OFFSET = 4, H_RANGE = 40;
 /** The Harp's GLB is built about the west footing at its ground (the recipe's HARP_ORIGIN). */
 const HARP_ORIGIN = Object.freeze({ x: HARP_FRAME.west.x, y: HARP_FRAME.west.y, z: HARP_FRAME.west.z });
@@ -89,7 +90,7 @@ function kitMaterial(src) {
   m.vertexColors = true;
   m.side = THREE.FrontSide;
   m.name = 'CAL.mistfold-kit';
-  m.customProgramCacheKey = () => 'CAL.mistfold-kit.2';
+  m.customProgramCacheKey = () => 'CAL.mistfold-kit.3';
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
@@ -129,6 +130,10 @@ if (calK == ${KIND.stone}.0) {
   diffuseColor.rgb *= 0.78 + 0.34 * calG2 + 0.22 * (calN3(vCalW * 55.0) - 0.5);
   // (R-M4-18) grass in clumps: a relief of tussocks 15-40 cm across, so the turf catches the light in tufts
   calRelief = 0.03 * calN3(vCalW * 4.5 + 2.0) + 0.012 * calG2 + 0.004 * calN3(vCalW * 55.0);
+} else if (calK == ${KIND.flag}.0) {
+  // a trodden flag stone (path, door): worn smooth, dust in its low spots, no moss on top
+  diffuseColor.rgb *= 0.88 + 0.24 * calG1 + 0.1 * (calG2 - 0.5);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.23, 0.17), 0.3 * smoothstep(0.4, 0.75, calN3(vCalW * 3.1 + 9.0)));
 } else if (calK == ${KIND.earth}.0) {
   diffuseColor.rgb *= 0.8 + 0.4 * calG2;
 } else if (calK == ${KIND.timber}.0) {
