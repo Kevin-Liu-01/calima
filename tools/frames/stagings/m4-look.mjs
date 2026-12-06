@@ -13,7 +13,7 @@
  *   F72-hutdoor, -huteast, -hutsea, -hutwest   a close turntable of the finished hut: four lenses (door 0, south-east 55, sea 180, north-west 225 deg), 8.5 m from its middle, 2.6 m up
  *                 (the door, east, the sea side, west); Brea stands hidden at the hut's middle
  *   F72-hutbrea   Brea beside the door, for size
- *   F72-hut3sea   hut 3 from the sea side: the hut lowered into its cut terrace (the finish round)
+ *   F72-hutcut   hut 3 from the sea side: the hut lowered into its cut terrace (the finish round)
  *   F72-laurel    the forest's one finished patch, close: standing at Mistfold's upper edge, looking south up into the
  *                 laurels (their north faces, with the moss)
  *
@@ -106,7 +106,7 @@ export const FRAMES = Object.freeze([
   },
   {
     // the turntable's sea lens, on hut 3 (the hut lowered into its cut: src/world/settlements/mistfold-ground.js)
-    id: 'F72-hut3sea', subject: 'hut 3 from the sea side, lowered into its cut terrace', in: 'M4', hour: 15.5, weather: 'trade',
+    id: 'F72-hutcut', subject: 'hut 3 from the sea side, lowered into its cut terrace', in: 'M4', hour: 15.5, weather: 'trade',
     at: { en: [HUT3.x, -HUT3.z] }, bearing: 180,
     camera: { mode: 'orbit', yawRel: 180, dist: 8.5, height: 2.6, target: { fwd: 0, side: 0, up: 1.9 }, fov: 52 }, state: { pose: 'idle', hud: false, hideKit: true },
     look: look({ harp: false, hideHer: true }),
