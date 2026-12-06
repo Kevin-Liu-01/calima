@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { dequantiseRoot } from '../../core/assets.js';
-import { HUTS, NETS, GOAT_FOLD } from '../blockout/places.js';
+import { HUTS, NETS, GOAT_FOLD, BRAZIER, CISTERN, COUNTER } from '../blockout/places.js';
+import { buildBrazier } from './brazier.js';
+import { CISTERN as CISTERN_SPOT, offsetOn } from './brazier-spots.js';
 import { HARP_FRAME, HARP_CABLES, WINCHES } from '../sites/fogharp-layout.js';
 import { MISTFOLD_LOOK } from './mistfold-files.js';
 import { HUT_LOOKS, TOWN_ORIGIN, hutYaw } from './mistfold-huts.js';
@@ -87,7 +89,7 @@ function kitMaterial(src) {
   m.vertexColors = true;
   m.side = THREE.FrontSide;
   m.name = 'CAL.mistfold-kit';
-  m.customProgramCacheKey = () => 'CAL.mistfold-kit.1';
+  m.customProgramCacheKey = () => 'CAL.mistfold-kit.2';
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
@@ -113,6 +115,7 @@ float calK = floor(vKind + 0.5);
 vec3 calNw = normalize(vCalN);
 float calG1 = calN3(vCalW * 6.0), calG2 = calN3(vCalW * 21.0), calG3 = calN3(vCalW * 1.3 + 5.0);
 float calPat = 0.0;
+float calRelief = 0.0;
 if (calK == ${KIND.stone}.0) {
   diffuseColor.rgb *= 0.80 + 0.32 * calG1 + 0.14 * (calG2 - 0.5);
   float calLich = smoothstep(0.60, 0.74, calN3(vCalW * 2.7 + 7.0)) * (0.5 + 0.5 * calG2);
@@ -124,6 +127,8 @@ if (calK == ${KIND.stone}.0) {
   diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-0.3, 0.7, vCalH));
 } else if (calK == ${KIND.sod}.0) {
   diffuseColor.rgb *= 0.78 + 0.34 * calG2 + 0.22 * (calN3(vCalW * 55.0) - 0.5);
+  // (R-M4-18) grass in clumps: a relief of tussocks 15-40 cm across, so the turf catches the light in tufts
+  calRelief = 0.03 * calN3(vCalW * 4.5 + 2.0) + 0.012 * calG2 + 0.004 * calN3(vCalW * 55.0);
 } else if (calK == ${KIND.earth}.0) {
   diffuseColor.rgb *= 0.8 + 0.4 * calG2;
 } else if (calK == ${KIND.timber}.0) {
@@ -149,6 +154,14 @@ if (calK == ${KIND.stone}.0) {
   diffuseColor.rgb *= mix(1.0, 0.62, calFar);
 } else if (calK == ${KIND.enamel}.0) {
   diffuseColor.rgb *= (0.93 + 0.07 * calG2) * (1.0 - 0.16 * smoothstep(0.55, 0.85, calN3(vCalW * vec3(8.0, 0.6, 8.0))));
+}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  // the turf's tussocks as a bump, in metres (Mikkelsen's surface gradient); 0 on every other kind
+  vec3 calDx = dFdx(-vViewPosition), calDy = dFdy(-vViewPosition);
+  vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
+  float calDet = dot(calDx, calR1);
+  normal = normalize(abs(calDet) * normal - sign(calDet) * (dFdx(calRelief) * calR1 + dFdy(calRelief) * calR2));
 }`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 if (calPat > 0.0) { metalnessFactor = mix(metalnessFactor, 0.1, calPat); roughnessFactor = mix(roughnessFactor, 0.78, calPat); }
@@ -184,7 +197,7 @@ async function loadKit(L, rel) {
  * @param {{ huts?: 'all' | string[] | null, hut?: string, town?: boolean, harp?: boolean, parent?: THREE.Object3D }} [opts]
  *   `hut: 'hut-1'` (the old one-hut call) is the same as `huts: ['hut-1']`.
  */
-export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null } = {}) {
+export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null, brazier = town } = {}) {
   const t0 = performance.now();
   const L = ctx.assets?.loader;
   if (!L) throw new Error('mistfold-look: ctx.assets.loader missing');
@@ -269,6 +282,22 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
     group.add(g);
     out.harp = { group: g, origin: o, span: K.extras.span ?? HARP_FRAME.span, beamY: K.extras.beamY ?? HARP_FRAME.beamY };
   }
+  if (brazier) {
+    // (R-M4-18) the street's Brazier and its cistern as built kit, not the grey stand-in drums: the settlements' own
+    // Brazier (./brazier.js, read only), unlit (no flame, no pool, no light), with its cistern beside it. 3-4 draws.
+    const br = buildBrazier({ terrain: ctx.terrain, x: BRAZIER.x, z: BRAZIER.z, yaw: 0, cistern: true, seed: 41 });
+    br.setState({ kindled: false, burning: false });
+    br.update(0, null, 1);
+    br.group.name = 'mistfold-brazier';
+    br.group.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      if (o.material?.isMeshStandardMaterial) ctx.environment?.registerMaterial?.(o.material);
+      if (o.visible) { stats.draws++; stats.triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }
+    });
+    group.add(br.group);
+    out.brazier = br;
+  }
   if (mat) {
     ctx.environment?.registerMaterial?.(mat);
     // the palette texel the kit's roughness and metalness come from
@@ -279,6 +308,7 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
   (parent || ctx.scene)?.add(group);
   stats.loadMs = Math.round(performance.now() - t0);
   out.dispose = () => {
+    out.brazier?.dispose();
     group.removeFromParent();
     for (const g of geos) g.dispose();
     mat?.metalnessMap?.dispose?.();
@@ -295,10 +325,11 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
  * @param {{ group: THREE.Group }} blockout
  * The finish round adds two: `paths` (the grey decks round the town that the town piece builds as paths,
  * ./mistfold-paths.js) and `baskets` (the grey basket cars, trolleys, end posts, landing blocks and cables: the town
- * piece builds them all).
+ * piece builds them all). R-M4-18 adds `kit` (on whenever `paths` is): the grey drums of the Brazier and the cistern
+ * and the grey counter block, which buildMistfoldLook's Brazier and the town piece's counter replace.
  * @param {{ huts?: string[], harp?: boolean, nets?: boolean, fold?: boolean, paths?: boolean, baskets?: boolean }} what
  */
-export function hideGreyUnder(blockout, { huts = [], harp = false, nets = false, fold = false, paths = false, baskets = false } = {}) {
+export function hideGreyUnder(blockout, { huts = [], harp = false, nets = false, fold = false, paths = false, baskets = false, kit = paths } = {}) {
   const folded = {};
   const undo = [];
   const near = (x, z, px, pz, r) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
@@ -316,10 +347,15 @@ export function hideGreyUnder(blockout, { huts = [], harp = false, nets = false,
     return (c.x - x) ** 2 + (c.z - z) ** 2 < 0.5 * 0.5 && Math.abs(c.y - y) < 1;
   });
   const basketEnds = baskets ? BASKETS.flatMap((b) => [b.a, b.b]) : [];
+  // the grey drums of the Brazier and the cistern, and the grey counter block: built as kit (buildMistfoldLook's
+  // Brazier and cistern; the town piece's counter)
+  const brazierCistern = offsetOn(CISTERN_SPOT.bearing, CISTERN_SPOT.dist);
+  const kitSpots = kit ? [{ x: BRAZIER.x, z: BRAZIER.z, r: 0.9 }, { x: CISTERN.x, z: CISTERN.z, r: CISTERN.r + 0.4 },
+    { x: BRAZIER.x + brazierCistern.x, z: BRAZIER.z + brazierCistern.z, r: CISTERN_SPOT.r + 0.3 }, { x: COUNTER.x, z: COUNTER.z + 1.6, r: 1.5 }] : [];
   const rules = {
     hut: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.6)),
     roof: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.8)),
-    stone: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 1.2)) || harpPads.some((p) => near(x, z, p.x, p.z, p.r)) || basketEnds.some((e) => near(x, z, e.x, e.z, 2.2)),
+    stone: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 1.2)) || harpPads.some((p) => near(x, z, p.x, p.z, p.r)) || basketEnds.some((e) => near(x, z, e.x, e.z, 2.2)) || kitSpots.some((p) => near(x, z, p.x, p.z, p.r)),
     cable: (x, y, z) => (harp && HARP_CABLES.some((c) => near(x, z, c.x, c.z, 0.5) && y > c.y0 - 0.5)) || (baskets && nearCable(x, y, z)),
     trail: (x, y, z) => paths && onPiece(x, z),
     // the grey net frames: all of them when the town's four finished frames stand in their places

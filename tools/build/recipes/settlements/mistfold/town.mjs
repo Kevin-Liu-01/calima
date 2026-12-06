@@ -30,13 +30,14 @@ import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
 import { cutWall, cutSteps, paths, baskets, terrace } from './works.mjs';
 import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
+import { COUNTER } from '../../../../../src/world/blockout/places.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 export const RECIPE = 'tools/build/recipes/settlements/mistfold/town.mjs';
 export const OUTPUTS = ['public/models/settlements/mistfold/town.glb'];
-// (64k, was 60k: the terraces under eleven huts add about 9k triangles, Dec 6 fix round; the frame's own budget is
-// the brief's 6.5 M triangles, and the file stays under its 1.5 MB)
-export const TOWN_BUDGET = Object.freeze({ triangles: 64000, draws: 1, shippedBytes: 1500000 });
+// (R-M4-15: a lane may not raise its own budget; the town stays at 60k. The fog nets' cloth is a coarser grid to make
+// room for the terraces, Dec 6)
+export const TOWN_BUDGET = Object.freeze({ triangles: 60000, draws: 1, shippedBytes: 1500000 });
 export { TOWN_ORIGIN };
 
 /**
@@ -230,6 +231,31 @@ function fold(T) {
   mergeInto(T, B, place(x, gc, z, gate));
 }
 
+/**
+ * The street's counter (R-M4-18: it was a grey stand-in block): a drystone counter 2.4 m long, two courses of field
+ * stones on the ground with a long dressed slab on top at 1.0 m, where the grey block stood.
+ */
+function counter(T) {
+  const R = rng(4242);
+  const x = COUNTER.x, z = COUNTER.z + 1.6;
+  const gy = heightAt(x, z);
+  const B = new KitBucket('counter');
+  const g = (lx) => heightAt(x + lx, z) - gy;
+  for (let c = 0; c < 2; c++) {
+    const y0 = -0.12 + c * 0.42, h = 0.4;
+    for (let lx = -1.05 + (c ? 0.2 : 0); lx < 1.1; lx += 0.5 + 0.12 * R()) {
+      const L = 0.42 + 0.12 * R();
+      const sg = stoneGeo(L, h, 0.62, 4242 + c * 13 + lx * 7, { pillow: 0.02, chamfer: 0.03, jag: 0.02 });
+      B.put(KIND.stone, sg, { matrix: M(lx + L / 2 - 0.25, Math.min(g(lx), g(lx + L)) + y0 + h / 2, (R() - 0.5) * 0.06, (R() - 0.5) * 0.06), surf: 'bisque', tone: PAL.basalt[(c * 3 + Math.round(lx * 10)) & 3], wear: 0.4, colorFn: stoneShade(4242 + c * 5 + Math.round(lx * 10), 1.0) });
+      sg.dispose();
+    }
+  }
+  const slab = stoneGeo(2.5, 0.14, 0.78, 4300, { pillow: 0.006, chamfer: 0.02, jag: 0.012 });
+  B.put(KIND.stone, slab, { matrix: M(0, Math.max(g(-1.1), g(1.1), 0) + 0.79, 0, 0.02), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.5, colorFn: stoneShade(4300, 1.05) });
+  slab.dispose();
+  mergeInto(T, B, place(x, gy, z, 0));
+}
+
 export function buildTown() {
   const T = new KitBucket('town');
   const found = {};
@@ -243,6 +269,7 @@ export function buildTown() {
   mergeInto(T, W, new THREE.Matrix4());
   for (const n of NET_LOOKS) net(T, n);
   fold(T);
+  counter(T);
   T.works = { banks, pathStones, landings };
   if (T.labels.length !== T.pos.length / 3) throw new Error(`town: ${T.labels.length} kind bytes for ${T.pos.length / 3} vertices`);
   for (let i = 0; i < T.pos.length; i++) if (!Number.isFinite(T.pos[i])) throw new Error(`town: position ${i} is not a number`);

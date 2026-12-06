@@ -258,6 +258,8 @@ const BANK_VIS = 70;
 const BANK_DENS = Math.log(20) / BANK_VIS;
 const BANK_FALLOFF = 1 / 2000;
 const BANK_OPACITY = 0.995;
+/** (M4 R-M4-18) how far the bank's fog colour moves from the hour's warm haze to cool grey-white (0-1). */
+const BANK_COOL = 0.85;
 const BANK_LOOK = Object.freeze({ sunMul: 0.55, hemiMul: 1.40, cloud: 0.70, cloudDark: 0.35, densMul: 1.00, mist: 8.0,
   shaft: 0.50, desat: 0.30, cloudShadow: 0.10, shadowK: 0.70, seaCloud: 1.6, ev: 0.10 });
 const ALIAS = Object.freeze({ clear: 'trade', rain: 'squall', storm: 'squall' });
@@ -1780,6 +1782,14 @@ export class Environment {
     const fogS = this.u.calFogSun.value;
     fogS.copy(k.fogSunC);
     if (cal > 0.001) fogS.lerp(_c2.copy(this._calHaze).multiplyScalar(dayK), cal);
+    // (M4 R-M4-18) inside the cloud bank the fog is cool grey-white at the hour's brightness, not the hour's warm haze
+    // (F70 at dusk read as one beige wash), and the sun's glow through it is mostly gone
+    if (bk > 0) {
+      const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+      fogH.lerp(_c2.setRGB(0.93, 0.97, 1.0).multiplyScalar(lum(fogH) / 0.963), bk * BANK_COOL);
+      fogZ.lerp(_c2.setRGB(0.93, 0.97, 1.0).multiplyScalar(lum(fogZ) / 0.963), bk * BANK_COOL);
+      fogS.lerp(_c2.setRGB(0.93, 0.97, 1.0).multiplyScalar(lum(fogS) / 0.963), bk * BANK_COOL);
+    }
     const fog = this.ctx.scene.fog;
     fog.density = dens;
     fog.color.copy(fogH);

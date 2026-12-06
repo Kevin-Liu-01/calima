@@ -6,16 +6,22 @@
  * The laurel of the cloud forest (BIBLE: the Cloudline's dense dark laurel). At scale 1 it fills the forest data's
  * laurel (./forest.js LAUREL): 10 m tall, crown radius 3.25 m, trunk radius 0.3 m, so the cover the forest data counts is
  * the cover drawn.
- *   - Two to four smooth grey-brown stems from one root, each leaning its own way, with root flares going into the
- *     ground. Each stem splits into limbs, each limb into twigs that reach into the crown. Pale lichen blotches on the
- *     bark.
+ *   - Two to four smooth grey-brown stems from one root, each leaning its own way. They rise out of ONE BUTTRESSED
+ *     FOOT: a smooth swelling of the root, folded into rounded ridges (two flanking each stem) that spread and meet the
+ *     ground (R-M4-18: the old root flares were thin tubes poking out and read as claws). Each stem splits into limbs,
+ *     each limb into twigs that reach into the crown. Pale lichen blotches on the bark; the page's shader adds the
+ *     bark's fine texture (long shallow fissures) on top (./patch.js).
  *   - The crown: overlapping rounded masses of leaves in a tall dome from about 3.5 m up (dense trees in a dense stand
  *     grow tall, not wide), darker inside and underneath.
- *   - On the masses' outer faces, about 1,100 leaf sprays: three pointed leaves fanned from one stalk, half sunk in the
- *     mass so the masses read as leaves all over. A leaf faces out of the crown (it is built one way only: from inside
- *     the crown no leaf is seen). Dark glossy green, new growth lighter at the top. Nothing is alpha-tested, so the
+ *   - On the masses' faces, LEAF CLUSTERS: five or six laurel leaves each, every leaf a long smooth oval (about 3 to 1,
+ *     a soft point at the tip, folded a little along its midrib so its two halves catch the light differently), held
+ *     up and out round the end of a twig and overlapping (R-M4-18: the old three-pointed sprays read as flat spiky
+ *     stars). The masses are the same dark green a shade under the leaves, so the clusters read as the crown's own
+ *     leaves. Clusters cover the undersides too (from inside the forest you look up at them). A leaf faces out of the
+ *     crown (built one way only). Dark glossy green, new growth lighter at the top. Nothing is alpha-tested, so the
  *     tree bakes cleanly into an impostor (src/world/impostors/bake.js).
- *   - MOSS ON THE NORTH FACE. Every vertex carries `bark` (1 on the stems, limbs and roots, 0 in the crown). Moss is
+ *   - MOSS ON THE NORTH FACE. Every vertex carries `bark` (1 on the stems, limbs and foot, LEAF_FLAG on a leaf, 0 on a
+ *     leaf mass). Moss is
  *     drawn by the page's shader from the WORLD normal (each tree stands at its own turn, so moss cannot be painted in
  *     the tree's own frame): `mossAt` below is the rule, the same numbers as the shader in ./patch.js. The forest row
  *     (./laurel.test.mjs) reads it on north and south faces: north-facing bark (aspect within 60 deg of north) carries
@@ -31,6 +37,14 @@
 import { LAUREL } from './forest.js';
 
 export const LAUREL_BUDGET = Object.freeze({ triangles: 12000, lowTriangles: 1600 });
+/** The leaf clusters: how many, and the leaves in each (4 triangles a leaf). */
+export const LEAF_CLUSTERS = Object.freeze({ count: 340, leaves: [5, 6], length: [0.21, 0.28], aspect: 0.36 });
+
+/**
+ * The `bark` attribute's values: 1 on the wood, LEAF_FLAG on a modelled leaf, 0 on a leaf mass. The page's shader
+ * (./patch.js) draws the bark's texture where it is 1 and the masses' own leaves where it is 0.
+ */
+export const LEAF_FLAG = 0.25;
 
 /** Linear albedo (vertex colours are linear). */
 export const LAUREL_COLOURS = Object.freeze({
@@ -39,8 +53,8 @@ export const LAUREL_COLOURS = Object.freeze({
   lichen: [0.34, 0.35, 0.30],      // pale grey-green lichen blotches
   leaf: [0.045, 0.095, 0.04],      // dark glossy laurel green (BIBLE's Cloudline laurel, sRGB about #3e5b3a)
   leafNew: [0.105, 0.155, 0.05],   // new growth at the crown's top
-  mass: [0.036, 0.074, 0.031],     // the leaf masses under the sprays: a shade under the leaves, so the sprays read as
-                                   // the masses' own leaves, not as stickers on dark balls
+  mass: [0.038, 0.08, 0.034],      // the leaf masses under the clusters: a shade under the leaves, so the clusters read
+                                   // as the masses' own leaves, not as stickers on dark balls
 });
 
 /** The moss the shader paints (sRGB about #56603f, the BIBLE's felt-moss) and its rule. */
@@ -186,7 +200,7 @@ export function laurelGeometry({ seed = 11 } = {}) {
 
   // the stems: from one root, each leaning its own way, curving a little back up
   const stems = 2 + Math.floor(R() * 3);
-  const tips = [];
+  const tips = [], stemAz = [];
   const az0 = R() * Math.PI * 2;
   for (let s = 0; s < stems; s++) {
     const az = az0 + (s / stems) * Math.PI * 2 + (R() - 0.5) * 0.7;
@@ -202,12 +216,7 @@ export function laurelGeometry({ seed = 11 } = {}) {
     }
     const rStem = LAUREL.trunkR * (stems === 2 ? 0.85 : 0.7);
     tube(pts, rStem, rStem * 0.45, 9, barkCol, true);
-    // root flares: short roots out from the stem's foot, down into the ground
-    for (let k = 0; k < 2; k++) {
-      const ra = az + (k - 0.5) * 1.3 + (R() - 0.5) * 0.4;
-      const out = 0.55 + R() * 0.35;
-      tube([[pts[1][0] * 0.6, 0.45, pts[1][2] * 0.6], [Math.cos(ra) * out * 0.5, 0.12, Math.sin(ra) * out * 0.5], [Math.cos(ra) * out, -0.18, Math.sin(ra) * out]], rStem * 0.62, rStem * 0.18, 6, barkCol);
-    }
+    stemAz.push(az);
     // limbs from the stem's upper part, each splitting into twigs that end inside the crown
     const top = pts[pts.length - 1];
     const limbs = 2 + Math.floor(R() * 2);
@@ -234,22 +243,68 @@ export function laurelGeometry({ seed = 11 } = {}) {
     tips.push(top);
   }
 
+  /* ---- the buttressed foot: one smooth swelling round the stems' root, folded into rounded ridges that spread out and
+   * down into the ground (each stem has a ridge either side of it, one more between stems), so the tree stands IN the
+   * ground on a broad base instead of on thin roots. Rings from 1.0 m under the root (into any slope) to 1.5 m up. */
+  {
+    const ridges = [];
+    for (const a of stemAz) ridges.push(a - 0.5 - R() * 0.2, a + 0.5 + R() * 0.2);
+    const SIDES = 30, YS = [-1.0, -0.4, -0.05, 0.2, 0.4, 0.62, 0.86, 1.1, 1.35];
+    const rCore = LAUREL.trunkR * (stems === 2 ? 0.95 : 1.05);
+    const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+    const rAt = (a, y) => {
+      // a trumpet: it widens toward the ground and on down into it (the root sits 0.2 m under the ground), so on a
+      // slope the low side still meets the ground with a flare, never with a straight wall; the top ring tucks into the stems
+      const swell = Math.min(2.4, 1 + 0.75 * Math.exp(-(y - 0.2) / 0.4)) * (y > 1.2 ? 0.7 : 1);
+      const fold = Math.min(1.2, 0.75 * Math.exp(-(y - 0.2) / 0.35));               // the ridges, strongest at the ground
+      let k = 0;
+      for (const r of ridges) { const d = angd(a, r) / 0.42; k += Math.exp(-d * d); }
+      const wob = 0.06 * (noise3(Math.cos(a) * 2 + 3, y * 2, Math.sin(a) * 2) - 0.5);
+      return rCore * swell * (1 + fold * Math.min(1.25, k) + wob);
+    };
+    const ring = YS.map((y) => {
+      const out = [];
+      for (let k = 0; k <= SIDES; k++) {
+        const a = (k / SIDES) * Math.PI * 2;
+        const r = rAt(a, y);
+        out.push([Math.cos(a) * r, y, Math.sin(a) * r]);
+      }
+      return out;
+    });
+    // smooth normals from the ring grid (central differences round and up)
+    const nrm = (j, k) => {
+      const kp = ring[j][(k + 1) % SIDES], km = ring[j][(k + SIDES - 1) % SIDES];
+      const up = ring[Math.min(YS.length - 1, j + 1)][k], dn = ring[Math.max(0, j - 1)][k];
+      return norm(cross(sub(up, dn), sub(kp, km)));
+    };
+    for (let j = 0; j < YS.length - 1; j++) {
+      for (let k = 0; k < SIDES; k++) {
+        const a = ring[j][k], b = ring[j][k + 1], c = ring[j + 1][k], d = ring[j + 1][k + 1];
+        const na = nrm(j, k), nb = nrm(j, (k + 1) % SIDES), nc = nrm(j + 1, k), nd = nrm(j + 1, (k + 1) % SIDES);
+        const ca = barkCol(a), cb = barkCol(b), cc = barkCol(c), cd = barkCol(d);
+        // the ring runs counter-clockwise seen from above (+y), so (a, c, b) faces outward
+        tri(a, c, b, na, nc, nb, ca, cc, cb, 1);
+        tri(b, c, d, nb, nc, nd, cb, cc, cd, 1);
+      }
+    }
+  }
+
   /* ---- the leaf masses: at the twig ends, then filling the dome's shell */
   const lobes = [];
   for (const e of tips) {
     const c = add(e, [0, 0.35, 0]);
     // keep each mass inside the crown's outline
     const d = crownDepth(c);
-    const cc = d > 0.74 ? add(crownC, mul(sub(c, crownC), 0.74 / d)) : c;
+    const cc = d > 0.68 ? add(crownC, mul(sub(c, crownC), 0.68 / d)) : c;
     lobes.push({ c: cc, r: 1.25 + R() * 0.4 });
   }
   let guard = 0;
-  while (lobes.length < 34 && guard++ < 6000) {
+  while (lobes.length < 32 && guard++ < 6000) {
     const th = R() * Math.PI * 2;
     const yy = -0.45 + 1.4 * R();                       // the upper part of the dome, mostly
     const y = Math.min(1, yy);
     const rr = Math.sqrt(Math.max(0, 1 - y * y));
-    const sh = 0.52 + R() * 0.24;
+    const sh = 0.47 + R() * 0.22;
     const c = [crownC[0] + rr * Math.cos(th) * crownR[0] * sh, crownC[1] + y * crownR[1] * sh, crownC[2] + rr * Math.sin(th) * crownR[2] * sh];
     if (lobes.some((L) => Math.hypot(L.c[0] - c[0], L.c[1] - c[1], L.c[2] - c[2]) < 1.25)) continue;
     lobes.push({ c, r: 1.15 + R() * 0.55 });
@@ -277,43 +332,59 @@ export function laurelGeometry({ seed = 11 } = {}) {
     for (const [a, b, c] of IF0) { const n = norm(cross(sub(ls[b], ls[a]), sub(ls[c], ls[a]))); lowTri(ls[a], ls[b], ls[c], n, n, n); }
   }
 
-  /* ---- leaf sprays on the masses' outer faces: three leaves fanned from a stalk, each built both ways */
+  /* ---- leaf sprigs on the masses: five or six oval leaves alternating along a twig that grows out of the mass */
   let sprays = 0;
   guard = 0;
-  const leaf = (base, ax, ay, ln, len, wid, cTop) => {
-    // a pointed leaf: heel, two shoulders a third of the way out, tip; a little cupped (the midrib lower)
-    const tip = add(base, mul(ax, len));
-    const s1 = add(add(base, mul(ax, len * 0.38)), add(mul(ay, wid / 2), mul(ln, 0.02)));
-    const s2 = add(add(base, mul(ax, len * 0.38)), add(mul(ay, -wid / 2), mul(ln, 0.02)));
-    const front = norm(add(ln, mul(ax, -0.15)));
-    // front faces +ln: (base, s2, tip) and (base, tip, s1) are counter-clockwise about +ln when ay = ln x ax
-    tri(base, s2, tip, front, front, front, cTop, cTop, cTop);
-    tri(base, tip, s1, front, front, front, cTop, cTop, cTop);
+  const leafTop = (p) => Math.max(0, Math.min(1, (p[1] - crownC[1]) / crownR[1]));
+  // one laurel leaf: a long smooth oval with a soft point, folded a little along its midrib (its edges lower), 4 triangles.
+  // `ln` is the way its upper face looks, `ax` along it (stalk to tip), `ay` = ln x ax.
+  const leaf = (base, ax, ay, ln, len, wid, col, colTip) => {
+    const fold = -0.16 * wid;
+    const at = (u, v) => add(add(base, mul(ax, u * len)), add(mul(ay, v * wid), mul(ln, Math.abs(v) * 2 * fold)));
+    const l1 = at(0.2, 0.42), l2 = at(0.6, 0.48), r1 = at(0.2, -0.42), r2 = at(0.6, -0.48), tip = at(1, 0);
+    const nL = norm(add(ln, mul(ay, 0.38))), nR = norm(add(ln, mul(ay, -0.38))), nM = ln;
+    tri(base, r1, r2, nM, nR, nR, col, col, col, LEAF_FLAG);
+    tri(base, r2, tip, nM, nR, nM, col, col, colTip, LEAF_FLAG);
+    tri(base, tip, l2, nM, nM, nL, col, colTip, col, LEAF_FLAG);
+    tri(base, l2, l1, nM, nL, nL, col, col, col, LEAF_FLAG);
   };
-  while (sprays < 1120 && guard++ < 80000) {
+  while (sprays < LEAF_CLUSTERS.count && guard++ < 80000) {
     const li = Math.floor(R() * lobes.length), L = lobes[li];
     const d = norm([R() * 2 - 1, R() * 2 - 1, R() * 2 - 1]);
-    // on the mass's own (lumpy) surface, a little proud of it: the leaves make the crown's outline, not the mass
-    const p = add(lobeShape(L, li, d), mul(d, 0.02 + 0.1 * R()));
+    // the sprig starts on the mass's own (lumpy) surface, a little in it: its leaves make the crown's outline
+    const p = add(lobeShape(L, li, d), mul(d, -0.02 + 0.05 * R()));
     const cn = crownN(p);
-    if (dot(d, cn) < 0.15 || crownDepth(p) < 0.78) continue;
-    if (p[1] < crownC[1] - crownR[1] * 0.75 && R() < 0.6) continue;   // fewer under the crown
-    const ln0 = norm(add(mix(d, cn, 0.5), mul([R() - 0.5, R() - 0.5, R() - 0.5], 0.9)));
-    // the spray's stalk points out and a little down the slope of the crown
+    if (dot(d, cn) < 0.1 || crownDepth(p) < 0.74) continue;
+    const ln0 = norm(add(mix(d, cn, 0.5), mul([R() - 0.5, R() - 0.5, R() - 0.5], 0.4)));
     const ref = Math.abs(ln0[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
     const t0 = norm(cross(ln0, ref)), t1 = cross(ln0, t0);
-    const rot = R() * Math.PI * 2;
-    const stalk = add(mul(t0, Math.cos(rot)), mul(t1, Math.sin(rot)));
-    const top = Math.max(0, Math.min(1, (p[1] - crownC[1]) / crownR[1]));
-    const g = ao(p) * (0.9 + R() * 0.2);
-    const cTop = mul(mix(LAUREL_COLOURS.leaf, LAUREL_COLOURS.leafNew, Math.min(1, 0.5 * top + 0.35 * R() * top)), g);
-    const size = 0.95 + R() * 0.3;
-    for (let k = -1; k <= 1; k++) {
-      const fan = k * 0.55 + (R() - 0.5) * 0.2;
-      const ax = norm(add(mul(stalk, Math.cos(fan)), mul(cross(ln0, stalk), Math.sin(fan))));
-      const ln = norm(add(ln0, mul(ax, -0.25 + 0.1 * k * k)));
+    const top = leafTop(p);
+    const g = ao(p);
+    const base = mix(LAUREL_COLOURS.leaf, LAUREL_COLOURS.leafNew, Math.min(1, 0.45 * top + 0.4 * R() * top));
+    const nLeaves = LEAF_CLUSTERS.leaves[0] + (R() < 0.5 ? 1 : 0);
+    const phi = R() * Math.PI * 2;
+    // the twig: out of the mass and along it, a little upward (laurel shoots grow up toward the light)
+    const flat = add(mul(t0, Math.cos(phi)), mul(t1, Math.sin(phi)));
+    const tw = norm(add(add(mul(flat, 0.85), mul(ln0, 0.55)), [0, 0.15, 0]));
+    const side = norm(cross(ln0, tw));
+    const size = 0.85 + R() * 0.3;
+    for (let k = 0; k < nLeaves; k++) {
+      // leaves alternate along the twig, each turned 35-50 deg off it; the last one at the tip points along it
+      const last = k === nLeaves - 1;
+      const s0 = 0.03 + k * 0.075 * size;
+      const sgn = k % 2 ? 1 : -1;
+      const off = last ? 0 : (0.6 + 0.25 * R()) * sgn;
+      let ax = norm(add(add(mul(tw, Math.cos(off)), mul(side, Math.sin(off))), [0, -0.12 - 0.1 * R(), 0]));
+      // the leaf's face looks out of the crown, rolled a little about its own length
+      let ln = sub(ln0, mul(ax, dot(ln0, ax)));
+      ln = norm(add(ln, mul(cross(ax, ln), (R() - 0.5) * 0.7)));
       const ay = norm(cross(ln, ax));
-      leaf(add(p, mul(ax, 0.04)), ax, ay, ln, (0.36 + 0.06 * (1 - k * k)) * size, 0.13 * size, cTop);
+      const lnF = cross(ax, ay);
+      const len = (LEAF_CLUSTERS.length[0] + R() * (LEAF_CLUSTERS.length[1] - LEAF_CLUSTERS.length[0])) * size * (last ? 0.85 : 1);
+      // each leaf a little lighter or darker (old and new leaves, the ones that face the sky)
+      const v = g * (0.82 + 0.36 * R()) * (0.9 + 0.2 * Math.max(0, lnF[1]));
+      const col = mul(base, v), colTip = mul(base, v * 1.1);
+      leaf(add(p, mul(tw, s0)), ax, ay, lnF, len, len * LEAF_CLUSTERS.aspect, col, colTip);
     }
     sprays++;
   }

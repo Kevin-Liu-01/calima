@@ -1,7 +1,9 @@
 /**
- * THE FOREST'S ONE FINISHED PATCH (Milestone 4 wave 2 look; M4-BRIEFS §4 CL2, CL3, CL10; PROCESS §5 step D: one finished
- * example before the rest). Not part of the game for players yet: the Cloudline stays `built: false`. Built only by
- * the look frames (tools/frames/stagings/m4-look.mjs), over the grey blockout.
+ * THE FINISHED LAUREL FOREST (Milestone 4 wave 2 look; M4-BRIEFS §4 CL2, CL3, CL10). It began as one finished patch
+ * (PROCESS §5 step D: one finished example before the rest); since R-M4-18 the finished trees stand wherever the grey
+ * ones stood, with the understory (tree heather, ferns) near the lens. Not part of the game for players yet: the
+ * Cloudline stays `built: false`. Built only by the look frames (tools/frames/stagings/m4-look.mjs, m4-fog.mjs,
+ * people.mjs), over the grey blockout. `patchTrees()` (the old patch) stays the frames' subject list.
  *
  *   const P = await buildLaurelPatch(ctx, { blockout })   ->  { group, forest, trees, stats, dispose() }
  *
@@ -24,6 +26,7 @@
 import * as THREE from 'three';
 import { FOREST } from './forest.js';
 import { laurelGeometry, MOSS } from './laurel.js';
+import { heatherGeometry, fernGeometry, understoryPlaces } from './understory.js';
 import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
 
@@ -48,18 +51,32 @@ export function patchTrees() {
 }
 
 const f = (v) => v.toFixed(4);
-/** The moss and gloss, added to a MeshStandardMaterial that draws the laurel mesh (instanced). */
+/** The foliage's gloss: a dark glossy leaf, but no white glint (F72-laurel at 4a24acd0 had bright white specks on the
+ * crowns): the highlight at grazing angles (F90) and the straight-on reflectance are held down on leaves. */
+export const GLOSS = Object.freeze({ roughness: 0.42, f90: 0.3, f0: 0.03 });
+const SPEC_GLSL = `material.specularF90 = ${f(GLOSS.f90)}; material.specularColor = vec3(${f(GLOSS.f0)}); material.specularColorBlended = material.specularColor;`;
+
+/**
+ * The finish, added to a MeshStandardMaterial that draws the laurel mesh (instanced):
+ *   bark (aBark 1)    moss on the north faces from the WORLD normal (laurel.js mossAt), and the bark's own texture in
+ *                     the tree's frame: long shallow fissures and fine lichen speckle, in colour and as relief
+ *   a leaf mass (0)   its own leaves (R-M4-18: the masses read as smooth balls): overlapping oval laurel leaves about
+ *                     0.29 m long laid over it in the tree's frame, each its own shade and tilt, dark gaps between
+ *   every leaf        glossy (roughness GLOSS.roughness) with the glint held down (GLOSS)
+ */
 function addMoss(m, key, prior = null) {
   // (a plain function, and the prior hook called on the material: the game's shader audit wraps every hook and reads
   // `this`; called bare, the band's hook threw "Invalid value used in weak set" and the frame's programs never warmed)
   m.onBeforeCompile = function (s, r) {
     prior?.call(this, s, r);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aBark;\nvarying float vCalBark;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
+      .replace('#include <common>', '#include <common>\nattribute float aBark;\nvarying float vCalBark;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;\nvarying vec3 vCalL;\nvarying vec3 vCalNL;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   vec4 calP = vec4(transformed, 1.0);
   vec3 calN = objectNormal;
+  vCalL = transformed;
+  vCalNL = objectNormal;
   float calRootY = 0.0;
 #ifdef USE_INSTANCING
   calP = instanceMatrix * calP;
@@ -77,6 +94,8 @@ varying float vCalBark;
 varying vec3 vCalW;
 varying vec3 vCalN;
 varying float vCalH;
+varying vec3 vCalL;
+varying vec3 vCalNL;
 float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float calN3(vec3 p) {
   vec3 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
@@ -84,27 +103,154 @@ float calN3(vec3 p) {
              mix(mix(calH3(i + vec3(0, 0, 1)), calH3(i + vec3(1, 0, 1)), q.x), mix(calH3(i + vec3(0, 1, 1)), calH3(i + vec3(1, 1, 1)), q.x), q.y), q.z);
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+float calRelief = 0.0;
 if (vCalBark > 0.5) {
   vec3 calNw = normalize(vCalN);
   float calS = ${f(MOSS.north)} * max(0.0, -calNw.z) + ${f(MOSS.up)} * max(0.0, calNw.y)
     + ${f(MOSS.low)} * (1.0 - smoothstep(0.3, 3.0, vCalH)) + ${f(MOSS.noise)} * (calN3(vCalW * vec3(2.3, 1.1, 2.3)) - 0.5);
   float calM = smoothstep(${f(MOSS.edge0)}, ${f(MOSS.edge1)}, calS) * ${f(MOSS.amount)};
+  // the bark: long shallow fissures up the stem and fine pale lichen speckle (in the tree's own frame)
+  float calFis = smoothstep(0.52, 0.78, calN3(vCalL * vec3(15.0, 1.6, 15.0)));
+  float calGrain = calN3(vCalL * vec3(40.0, 9.0, 40.0));
+  float calSpeck = smoothstep(0.66, 0.8, calN3(vCalL * 11.0 + 5.0)) * (0.6 + 0.4 * calGrain);
+  diffuseColor.rgb *= (1.0 - 0.38 * calFis) * (0.88 + 0.24 * calGrain);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.37, 0.32), calSpeck * 0.45 * (1.0 - calM));
+  calRelief = -0.012 * calFis + 0.003 * calGrain;
   vec3 calMoss = vec3(${MOSS.colour.map(f).join(', ')}) * (0.75 + 0.5 * calN3(vCalW * 11.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, calMoss, calM);
+  calRelief = mix(calRelief, 0.006 * calN3(vCalW * 23.0), calM);
+} else if (vCalBark < 0.1) {
+  // a leaf mass: the leaves over it. The eight cells of a 0.154 m grid nearest the point each hold one leaf (a point,
+  // a way along the surface, a shade); the point takes the topmost leaf it falls in, or the dark gap between leaves
+  vec3 calQ = vCalL * 6.5;
+  vec3 calNl = normalize(vCalNL);
+  vec3 calB = floor(calQ - 0.5);
+  float calTop = -1.0, calIn = 0.0, calV = 0.5;
+  for (int k = 0; k < 8; k++) {
+    vec3 c = calB + vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+    float h1 = calH3(c), h2 = calH3(c + 17.3), h3 = calH3(c + 41.7), h4 = calH3(c + 73.1);
+    vec3 d = calQ - (c + vec3(h1, h2, h3));
+    vec3 a = vec3(h2 - 0.5, h3 - 0.15, h4 - 0.5);
+    a -= calNl * dot(a, calNl);
+    float al = length(a);
+    if (al < 0.05) continue;
+    a /= al;
+    float u = dot(d, a), v = dot(d, cross(calNl, a));
+    float hw = 0.36 * (1.0 - 0.3 * clamp(u / 0.95, -1.0, 1.0));
+    float e = (u * u) / 0.9025 + (v * v) / (hw * hw);
+    if (e < 1.0 && h4 > calTop) { calTop = h4; calIn = 1.0; calV = h1; calRelief = 0.012 * (1.0 - e) - 0.01 * abs(v) / hw + 0.01 * h4; }
+  }
+  diffuseColor.rgb *= calIn > 0.5 ? 0.82 + 0.4 * calV : 0.42;
+  diffuseColor.rgb *= calIn > 0.5 ? vec3(1.0 + 0.08 * (calV - 0.5), 1.0, 1.0 - 0.1 * (calV - 0.5)) : vec3(1.0);
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.55, 0.9, step(0.5, vCalBark));');
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(${f(GLOSS.roughness)}, 0.9, step(0.5, vCalBark));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  // the relief (bark fissures, the masses' leaves) as a bump, in metres (Mikkelsen's surface gradient)
+  vec3 calDx = dFdx(-vViewPosition), calDy = dFdy(-vViewPosition);
+  float calHx = dFdx(calRelief), calHy = dFdy(calRelief);
+  vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
+  float calDet = dot(calDx, calR1);
+  vec3 calGrad = sign(calDet) * (calHx * calR1 + calHy * calR2);
+  normal = normalize(abs(calDet) * normal - calGrad);
+}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nif (vCalBark < 0.5) { ${SPEC_GLSL} }`);
   };
   m.customProgramCacheKey = () => key;
   m.needsUpdate = true;
   return m;
 }
 
+/** The far trees (impostors): the same gloss with the glint held down. */
+function addImpostorGloss(m, key, prior = null) {
+  m.onBeforeCompile = function (s, r) {
+    prior?.call(this, s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`);
+  };
+  m.customProgramCacheKey = () => key;
+  m.needsUpdate = true;
+  return m;
+}
+
+/** The understory's material: vertex colours, both faces for the fern; the heather's plumes get a fine needle texture. */
+function understoryMaterial(kind) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'fern' ? 0.7 : 0.85, metalness: 0, side: kind === 'fern' ? THREE.DoubleSide : THREE.FrontSide });
+  m.name = `cloudline-${kind}`;
+  if (kind === 'heather') {
+    // the needles: a fine speckle of light and dark and a matching relief, in the plant's own frame (5 cm grain)
+    m.onBeforeCompile = function (s) {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCalL;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalL = transformed;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vCalL;
+float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+float calNd = calH3(floor(vCalL * vec3(38.0, 14.0, 38.0)));
+diffuseColor.rgb *= 0.6 + 0.8 * calNd;`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  float calHx = dFdx(calNd), calHy = dFdy(calNd);
+  vec3 calDx = dFdx(-vViewPosition), calDy = dFdy(-vViewPosition);
+  vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
+  float calDet = dot(calDx, calR1);
+  normal = normalize(abs(calDet) * normal - sign(calDet) * 0.006 * (calHx * calR1 + calHy * calR2));
+}`);
+    };
+    m.customProgramCacheKey = () => 'cal-heather-1';
+  }
+  return m;
+}
+
 /**
- * Build the patch over the grey blockout.
- * @param {object} ctx  the game's context (scene, terrain, camera, game, environment)
- * @param {{ blockout?: { forest?: ImpostorForest } | null, near?: number, far?: number, parent?: THREE.Object3D }} [opts]
+ * Plants drawn instanced near the lens only (the understory): each place's matrix is made once; when the lens has moved
+ * more than 2 m, the places within `reach` of it are copied into the draw (one draw a plant kind, none when empty).
  */
-export async function buildLaurelPatch(ctx, { blockout = null, near = 120, far = 130, parent = null } = {}) {
+function nearInstanced(geo, mat, places, reach, ground, name) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(geo.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(geo.normal, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(geo.color, 3));
+  g.computeBoundingSphere();
+  const n = places.length;
+  const mats = new Float32Array(n * 16), xz = new Float32Array(n * 2);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  places.forEach((t, i) => {
+    q.setFromAxisAngle(up, t.yaw); sc.setScalar(t.s); p.set(t.x, ground(t.x, t.z) - 0.04, t.z);
+    m4.compose(p, q, sc).toArray(mats, i * 16);
+    xz[i * 2] = t.x; xz[i * 2 + 1] = t.z;
+  });
+  const mesh = new THREE.InstancedMesh(g, mat, n);
+  mesh.name = name; mesh.frustumCulled = false; mesh.count = 0; mesh.castShadow = false; mesh.receiveShadow = true;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  let lx = Infinity, lz = Infinity;
+  const update = (cam) => {
+    if (Math.hypot(cam.x - lx, cam.z - lz) < 2) return;
+    lx = cam.x; lz = cam.z;
+    const a = mesh.instanceMatrix.array, r2 = reach * reach;
+    let c = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = xz[i * 2] - cam.x, dz = xz[i * 2 + 1] - cam.z;
+      if (dx * dx + dz * dz > r2) continue;
+      a.set(mats.subarray(i * 16, i * 16 + 16), c * 16); c++;
+    }
+    mesh.count = c;
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  return { mesh, update, dispose: () => { g.dispose(); mat.dispose(); mesh.dispose(); } };
+}
+
+/**
+ * Build the finished laurel forest over the grey blockout (R-M4-18: the finished trees go everywhere the grey ones stood,
+ * so no grey stand-in tree is left in a frame; `extent: 'patch'` keeps the old one patch only):
+ *   - every laurel of the forest data as the finished laurel (near as mesh, far as its impostor);
+ *   - every tree heather of the data (the trees over 175 m) as the finished tree heather, the same way;
+ *   - the understory near the lens: tree heather shrubs and ferns (./understory.js), on the drawn ground.
+ * The grey trees they stand in for are taken out of the grey forest (moved out of every frustum; `dispose` puts them back).
+ * @param {object} ctx  the game's context (scene, terrain, camera, game, environment)
+ * @param {{ blockout?: { forest?: ImpostorForest } | null, near?: number, far?: number, parent?: THREE.Object3D,
+ *   extent?: 'forest' | 'patch', understory?: boolean }} [opts]
+ */
+export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 48, parent = null, extent = 'forest', understory = true } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   const geo = laurelGeometry({ seed: PATCH_SEED });
@@ -113,7 +259,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 120, far =
   const bakeMs = Math.round(performance.now() - tb);
   const textures = makeAtlasTextures({ albedo: toRGBA8(b.albedo, 'albedo'), normal: toRGBA8(b.normal, 'normal'), format: 'rgba8', srgb: true });
   const list = patchTrees();
-  const trees = list.map((t) => ({ x: t.x, y: ground(t.x, t.z) - 0.2, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
+  const laurels = extent === 'patch' ? list : FOREST.trees.map((t, i) => ({ ...t, index: i })).filter((t) => t.species === 'laurel');
+  const trees = laurels.map((t) => ({ x: t.x, y: ground(t.x, t.z) - 0.2, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
   const forest = new ImpostorForest({ geo, bake: { n: b.n, centre: b.centre, radius: b.radius, pad: b.pad }, textures, trees, near, far });
   forest.solid.name = 'laurel-near'; forest.band.name = 'laurel-band'; forest.impostors.name = 'laurel-far';
   forest.group.name = 'laurel-patch';
@@ -121,6 +268,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 120, far =
   for (const im of [forest.solid, forest.band]) im.geometry.setAttribute('aBark', new THREE.BufferAttribute(geo.bark, 1));
   addMoss(forest.solid.material, 'cal-laurel-near');
   addMoss(forest.band.material, 'cal-laurel-band', forest.band.material.onBeforeCompile);
+  addImpostorGloss(forest.impostors.material, 'cal-laurel-far', forest.impostors.material.onBeforeCompile);
   // CL10: the near trees cast from the low version only
   forest.solid.castShadow = false; forest.band.castShadow = false;
   const lowGeo = new THREE.BufferGeometry();
@@ -138,6 +286,31 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 120, far =
   shadow.onAfterRender = () => { shadow.count = kept; };
   forest.group.add(shadow);
 
+  // the tree heathers of the data (over 175 m): the finished tree heather, near as mesh (it casts), far as its impostor
+  let heathers = null, hTextures = null, hList = [];
+  if (extent !== 'patch') {
+    hList = FOREST.trees.map((t, i) => ({ ...t, index: i })).filter((t) => t.species === 'heather');
+    if (hList.length) {
+      const hg = heatherGeometry({ seed: 9, height: 7.5 });
+      const hb = bakeImpostor(hg, { n: 8, frame: 96, ss: 2 });
+      hTextures = makeAtlasTextures({ albedo: toRGBA8(hb.albedo, 'albedo'), normal: toRGBA8(hb.normal, 'normal'), format: 'rgba8', srgb: true });
+      heathers = new ImpostorForest({ geo: hg, bake: { n: hb.n, centre: hb.centre, radius: hb.radius, pad: hb.pad }, textures: hTextures,
+        trees: hList.map((t) => ({ x: t.x, y: ground(t.x, t.z) - 0.15, z: t.z, yaw: t.yaw ?? 0, scale: t.height / hg.height })), near, far });
+      heathers.solid.name = 'heather-near'; heathers.band.name = 'heather-band'; heathers.impostors.name = 'heather-far';
+      heathers.group.name = 'heather-trees';
+      forest.group.add(heathers.group);
+    }
+  }
+  // the understory near the lens: shrubs to 70 m, ferns to 45 m
+  const under = [];
+  if (understory) {
+    const P = understoryPlaces();
+    const pick = (list0) => (extent === 'patch' ? list0.filter((t) => Math.hypot(t.x - PATCH.x, t.z - PATCH.z) < PATCH.r + 12) : list0);
+    under.push(nearInstanced(heatherGeometry({ seed: 5, height: 2.6 }), understoryMaterial('heather'), pick(P.heather), 70, ground, 'understory-heather'));
+    under.push(nearInstanced(fernGeometry({ seed: 3 }), understoryMaterial('fern'), pick(P.ferns), 45, ground, 'understory-fern'));
+    for (const u of under) forest.group.add(u.mesh);
+  }
+
   const update = () => {
     if (!ctx.camera) return;
     const st = forest.update(ctx.camera);
@@ -146,12 +319,14 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 120, far =
     sm.set(forest.band.instanceMatrix.array.subarray(0, st.band * 16), st.solid * 16);
     shadow.count = st.solid + st.band;
     shadow.instanceMatrix.needsUpdate = true;
+    heathers?.update(ctx.camera);
+    for (const u of under) u.update(ctx.camera.position);
   };
-  // take the patch's grey trees out of the grey forest: their spheres are moved out of every frustum
+  // take the grey trees out of the grey forest: their spheres are moved out of every frustum
   const undo = [];
   const grey = blockout?.forest;
   if (grey) {
-    for (const t of list) {
+    for (const t of [...laurels, ...hList]) {
       const k = t.index * 3 + 1, y = grey.centres[k];
       grey.centres[k] = -1e6;
       undo.push(() => { grey.centres[k] = y; });
@@ -160,21 +335,25 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 120, far =
   update();
   const system = { name: 'm4-laurel-patch', update };
   ctx.game?.systems?.push(system);
-  const materials = [forest.solid.material, forest.band.material, forest.impostors.material];
+  const materials = [forest.solid.material, forest.band.material, forest.impostors.material, ...under.map((u) => u.mesh.material)];
+  if (heathers) materials.push(heathers.solid.material, heathers.band.material, heathers.impostors.material);
   for (const m of materials) ctx.environment?.registerMaterial?.(m);
   (parent || ctx.scene)?.add(forest.group);
   const stats = {
-    trees: trees.length, triangles: geo.tris, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
-    atlasBytes: textures.bytes.albedo + textures.bytes.normal, greyHidden: grey ? list.length : 0,
+    trees: trees.length, heathers: hList.length, triangles: geo.tris, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
+    atlasBytes: textures.bytes.albedo + textures.bytes.normal + (hTextures ? hTextures.bytes.albedo + hTextures.bytes.normal : 0),
+    greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`),
   };
   return {
-    group: forest.group, forest, shadow, trees: list, stats, update,
+    group: forest.group, forest, heathers, shadow, trees: list, stats, update,
     dispose() {
       forest.group.removeFromParent();
       if (ctx.game?.systems) { const i = ctx.game.systems.indexOf(system); if (i >= 0) ctx.game.systems.splice(i, 1); }
       for (const u of undo.reverse()) u();
       forest.dispose(); lowGeo.dispose(); lowMat.dispose(); shadow.dispose();
       textures.albedo.dispose(); textures.normal.dispose();
+      if (heathers) { heathers.dispose(); hTextures.albedo.dispose(); hTextures.normal.dispose(); }
+      for (const u of under) u.dispose();
     },
   };
 }

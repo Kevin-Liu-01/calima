@@ -221,7 +221,7 @@ function sodAt(t, a, V) {
   off += 0.06 * (fbm3(sa * 1.4 + 3.1 + o, t * 1.6, ca * 1.4 - 1.3, 2) - 0.5) + 0.016 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
   const top = t > 0.9 ? 1 - smoothstep(0.9, 1, t) : 1;   // flat under the collar
   off *= top;
-  return { r: D.r + off * D.nr, y: D.y + off * D.ny, nr: D.nr, ny: D.ny, t, id: s1.id, seam: 1 - w, nose: (1 - w) * below, off };
+  return { r: D.r + off * D.nr, y: D.y + off * D.ny, nr: D.nr, ny: D.ny, t, id: s1.id, seam: 1 - w, nose: (1 - w) * below, joint: (1 - smoothstep(0.0, 0.055, e)) * top, off };
 }
 
 /** Rows of the roof grid, in t (eave 0 to collar 1). */
@@ -257,7 +257,7 @@ function sodRoof(B, R, V) {
   const NS = 168;
   const C = (h) => new THREE.Color(h);
   const lush = C(PAL.sod[0]), mid = C(PAL.sod[2]), wet = C(PAL.sod[1]), dry = C(PAL.sod[4]), moss = C(PAL.sod[3]);
-  const earth = C(PAL.earth), earthDk = C(PAL.earthDk), shade = C(0x3a4527);
+  const earth = C(PAL.earth), earthDk = C(PAL.earthDk), shade = C(0x3a4527), jointC = C(0x2a2d1b);
   const straw = C(0x8d7f4d), strawPale = C(0x9e9061);
   const o = V.o;
   /**
@@ -269,10 +269,15 @@ function sodRoof(B, R, V) {
     const sa = Math.sin(a), ca = Math.cos(a);
     const n1 = fbm3(sa * 2.2 + 11 + o, s.t * 3.6, ca * 2.2, 2), n2 = vnoise3(sa * 5 + o, s.t * 8, ca * 5);
     const n3 = fbm3(sa * 0.9 - 4 + o, s.t * 1.7 + 2, ca * 0.9, 3);
-    const base = lush.clone().lerp(mid, Math.min(1, Math.max(0, 0.25 + (n3 - 0.5) * 1.6))).lerp(wet, 0.12 * s.id);
+    // (R-M4-18: from above the roofs read as smooth olive mounds) each sod is its own shade, a clear step from its
+    // neighbours: greener, greyer or browner by its id, and lighter or darker by up to 12 %
+    const base = lush.clone().lerp(mid, Math.min(1, Math.max(0, 0.25 + (n3 - 0.5) * 1.6))).lerp(wet, 0.35 * s.id);
+    if (s.id < 0.3) base.lerp(dry, 0.3 * (0.3 - s.id) / 0.3);
+    base.multiplyScalar(0.88 + 0.24 * ((s.id * 7.31) % 1));
     const c = base.lerp(dry, Math.min(1, Math.max(0, (n1 - 0.55) * 0.9 + 0.25 * s.nose)) * 0.45);
     c.lerp(moss, s.seam * (1 - s.nose) * 0.12);  // the seams hold the wet and the moss
-    c.lerp(shade, s.seam * (1 - s.nose) * 0.03);
+    // the joint itself: a narrow dark line where two sods meet (the cut edges, earth and shadow), about 8 cm wide
+    c.lerp(jointC, s.joint * 0.45);
     // broad patches of dead, straw-brown grass, more of them toward the top (it dries first there): a turf roof is
     // never one green, and an even green dome read as broccoli from 100 m (Dec 6 check w5)
     const n4 = fbm3(sa * 1.7 - 7 + o, s.t * 2.4 + 5, ca * 1.7 + 2, 3);
@@ -480,7 +485,9 @@ export function netFrame(B, R, { w = 3.0, h = 1.9, y0: foot = 0.85, ground = () 
   };
   const sag = (x, y) => -0.07 * Math.sin(Math.PI * Math.min(1, Math.max(0, (x - x0) / (x1 - x0)))) * Math.pow(1 - Math.min(1, Math.max(0, (y - y0) / (y1 - y0))), 3);
   const torn = (x, y) => ((x - (x1 - 0.5)) / 0.48) ** 2 + ((y - (y1 - 0.38)) / 0.4) ** 2 < 1;
-  const CX = Math.round(20 * N.w / 3), CY = 14;
+  // (R-M4-15: the town back under 60,000 triangles: the cloth on a 16 x 9 grid, not 24 x 14; the bow is smooth, so it
+  // keeps its shape)
+  const CX = Math.round(13.4 * N.w / 3), CY = 9;
   const cp = (i, j) => { const x = x0 + (x1 - x0) * i / CX, y = y0 + (y1 - y0) * j / CY; return at(x, y + sag(x, y), bow(x, y)); };
   for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
     const xm = x0 + (x1 - x0) * (i + 0.5) / CX, ym = y0 + (y1 - y0) * (j + 0.5) / CY;

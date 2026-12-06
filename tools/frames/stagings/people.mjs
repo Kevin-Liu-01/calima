@@ -75,6 +75,9 @@ const staging = {
       const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: !!want.harp, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
       api.undo(g.undo);
       window.__tavoGrey = g.folded;
+      // (R-M4-18, the m4 look lane's one-call change) the finished laurel forest in place of the grey stand-in trees
+      const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B });
+      api.undo(() => P.dispose());
     } catch (e) { api.standIn(`the finished Mistfold did not build: ${String(e?.message || e).slice(0, 200)}`); }
     if (want.hideHer && C.player?.model) {
       const m = C.player.model, v = m.visible;
