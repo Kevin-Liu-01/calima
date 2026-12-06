@@ -272,14 +272,14 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   const textures = makeAtlasTextures({ albedo: toRGBA8(b.albedo, 'albedo'), normal: toRGBA8(b.normal, 'normal'), format: 'rgba8', srgb: true });
   const list = patchTrees();
   const laurels = extent === 'patch' ? list : FOREST.trees.map((t, i) => ({ ...t, index: i })).filter((t) => t.species === 'laurel');
-  // each root sits on the lowest ground under its foot (0.75 m round), so on a slope the foot's flare meets the ground on
+  // each root sits on the lowest ground under its foot (0.95 m round, the foot's whole reach), so on a slope the foot's flare meets the ground on
   // the low side too and the uphill side is buried (at 629977f6 the low side stood out of the slope as a pale block)
   const footGround = (x, z, r) => {
     let lo = ground(x, z);
     for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; lo = Math.min(lo, ground(x + Math.cos(a) * r, z + Math.sin(a) * r)); }
     return Math.max(lo, ground(x, z) - 0.6);
   };
-  const trees = laurels.map((t) => ({ x: t.x, y: footGround(t.x, t.z, 0.75 * t.height / geo.height) - 0.12, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
+  const trees = laurels.map((t) => ({ x: t.x, y: footGround(t.x, t.z, 0.95 * t.height / geo.height) - 0.12, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
   const forest = new ImpostorForest({ geo, bake: { n: b.n, centre: b.centre, radius: b.radius, pad: b.pad }, textures, trees, near, far });
   forest.solid.name = 'laurel-near'; forest.band.name = 'laurel-band'; forest.impostors.name = 'laurel-far';
   forest.group.name = 'laurel-patch';
@@ -320,12 +320,12 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
       forest.group.add(heathers.group);
     }
   }
-  // the understory near the lens: shrubs to 70 m, ferns to 45 m
+  // the understory near the lens: shrubs to 70 m (1.8 m tall: at 2.6 m one shrub 11 m off hid two trunks whole in F70), ferns to 45 m
   const under = [];
   if (understory) {
     const P = understoryPlaces();
     const pick = (list0) => (extent === 'patch' ? list0.filter((t) => Math.hypot(t.x - PATCH.x, t.z - PATCH.z) < PATCH.r + 12) : list0);
-    under.push(nearInstanced(heatherGeometry({ seed: 5, height: 2.6 }), understoryMaterial('heather'), pick(P.heather), 70, ground, 'understory-heather'));
+    under.push(nearInstanced(heatherGeometry({ seed: 5, height: 1.8 }), understoryMaterial('heather'), pick(P.heather), 70, ground, 'understory-heather'));
     under.push(nearInstanced(fernGeometry({ seed: 3 }), understoryMaterial('fern'), pick(P.ferns), 45, ground, 'understory-fern'));
     for (const u of under) forest.group.add(u.mesh);
   }

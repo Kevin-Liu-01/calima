@@ -254,14 +254,15 @@ export function laurelGeometry({ seed = 11 } = {}) {
   {
     const ridges = [];
     for (const a of stemAz) ridges.push(a - 0.5 - R() * 0.2, a + 0.5 + R() * 0.2);
-    const SIDES = 30, YS = [-0.9, -0.55, -0.25, 0.0, 0.2, 0.38, 0.58, 0.8, 1.05, 1.35];
+    const SIDES = 30, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.2, 0.38, 0.58, 0.8, 1.05, 1.35];
     const rCore = LAUREL.trunkR * (stems === 2 ? 0.95 : 1.05);
     const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
     const rAt = (a, y) => {
       // a trumpet: it widens toward the ground and on down into it (the root sits 0.2 m under the ground), so on a
       // slope the low side still meets the ground with a flare, never with a straight wall; the top ring tucks into the stems
       // under the ground line it rounds back in (a root bulb), so on a steep slope its low side shows a rounded swelling
-      // that turns under, not a flat wall (F70 at fd92d58e: a pale slab down the slope)
+      // that turns under, not a flat wall (F70 at fd92d58e: a pale slab down the slope); from 0.9 m down it goes straight
+      // on to 1.5 m, so on the steepest slopes the low side never ends in a flat toe in the air (F70 at 94446481: a boot)
       const under = y < 0.1 ? 1 - 0.45 * smoothstep(0.1, -0.9, y) : 1;
       const swell = Math.min(1.6, 1 + 0.6 * Math.exp(-(y - 0.2) / 0.35)) * (y > 1.2 ? 0.7 : 1) * under;
       const fold = Math.min(0.8, 0.55 * Math.exp(-(y - 0.2) / 0.3));                // the ridges, strongest at the ground
