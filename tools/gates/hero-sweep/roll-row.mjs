@@ -341,6 +341,7 @@ for (const name of ONLY) {
     let tr = null;
     if (i <= NC + JOINT_AFTER) { const [jd, jw] = jointStep(); if (TRACE) tr = { jd, jw }; if (i > 0 && jd > S.joint) { S.joint = jd; S.jointAt = +k.toFixed(3); S.jointWho = jw; } }
     // (--trace: one line a step, so a person tuning the roll sees where each R-M4-20 bar is lost)
+    if (TRACE && !inRoll && tr && tr.jd > JOINT_BAR) console.log(`  t after k ${k.toFixed(3)} | joint ${tr.jd.toFixed(0)} ${tr.jw}`);
     if (TRACE && inRoll && k >= 0.05 && k <= 0.7) {
       let bl = Infinity, bw = null; bodyPts(3, (v, m, i2) => { if (v.y < bl && !LOOSE.test(boneOf(m, i2))) { bl = v.y; bw = whoOf(m, i2); } });
       let kl = Infinity; kitPts(2, (v) => { if (v.y < kl) kl = v.y; });
