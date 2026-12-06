@@ -22,7 +22,9 @@
  * the long music loops go again when she has left (the short cues stay). ./m3/director.js decides when.
  * The manifest's `load` field is the one list: the shipped ledger (tools/tier0/budgets.mjs) reads the same rows.
  * Every ask for a late set is logged (`lateAudit()`): when it was first asked for, when it was decoded, and whether the
- * ask came before the decode (a miss).
+ * ask came before the decode (a miss: a sound played with nothing to play). A LOOP the game wants before its sound is in
+ * is not played then: `loopReady(set)` logs a WANT and returns null, and the loop starts from silence when its sound
+ * lands (then its ask is logged). The late phase fetches every wanted set first. `lateAudit().waited` lists each wait.
  */
 
 import { MANIFEST, SETS, AUDIO_BASE } from './manifest.js';
@@ -76,6 +78,12 @@ export class SampleBank {
     this._decodedAt = new Map();
     /** @type {Map<string, {set:string, at:number, missed:boolean, n:number, misses:number}>} late set -> its first ask */
     this._asks = new Map();
+    /**
+     * A LOOP the game wanted before its sound was in (a bed or a positional loop: `loopReady`/`noteWant`). It does not
+     * start without its sound: it starts from silence when the sound lands, and its first ask is logged then. This is
+     * its wait. @type {Map<string, {set:string, at:number, n:number}>}
+     */
+    this._wants = new Map();
 
     /** The region packs: region -> { state, rows, decoded, bytes, at, doneAt, promise }. */
     this.packs = new Map();
@@ -167,11 +175,13 @@ export class SampleBank {
     const next = () => {
       if (!left.length) return null;
       let k = 0;
-      if (rank) {
+      if (rank || this._wants.size) {
         let best = Infinity;
         for (let j = 0; j < left.length; j++) {
           let r = Infinity;
-          try { r = rank(left[j]); } catch { /* a rank that throws ranks last */ }
+          try { r = rank ? rank(left[j]) : 0; } catch { /* a rank that throws ranks last */ }
+          // a loop the game already wants (it is waiting, silent, for this set) comes before everything else
+          if (this._wants.has(left[j].set)) r -= 1000;
           if (r < best) { best = r; k = j; }
         }
       }
@@ -235,6 +245,24 @@ export class SampleBank {
     if (!a) { a = { set: setId, at: performance.now(), missed: !decoded, n: 0, misses: 0 }; this._asks.set(setId, a); }
     a.n++;
     if (!decoded) a.misses++;
+  }
+
+  /**
+   * A loop the game wants to start now (a bed, a positional loop). Its sound in: its first variant, logged as an ask (as
+   * `first`). Not in yet: a want is logged (the late phase fetches it next) and null is returned; the caller keeps the loop
+   * silent and asks again (it starts from silence when the sound lands). Not a miss: nothing was played.
+   */
+  loopReady(setId) {
+    if (this.lateSets.has(setId) && !this._decodedAt.has(setId)) { this.noteWant(setId); return null; }
+    return this.first(setId);
+  }
+
+  /** Log a want: a late loop the game would start now if its sound were in (see loopReady). */
+  noteWant(setId) {
+    if (!this.lateSets.has(setId) || this._decodedAt.has(setId)) return;
+    let w = this._wants.get(setId);
+    if (!w) { w = { set: setId, at: performance.now(), n: 0 }; this._wants.set(setId, w); }
+    w.n++;
   }
 
   /** @returns {AudioBuffer|null} */
@@ -314,11 +342,19 @@ export class SampleBank {
     }
     const asked = sets.filter((x) => x.asks > 0);
     const leads = asked.filter((x) => x.leadS != null && x.misses === 0).map((x) => x.leadS);
+    // each loop that waited for its sound: wanted at, its sound in at, started at (its first ask), and the wait (started
+    // - wanted; a loop not yet started waits on)
+    const waited = [];
+    for (const w of this._wants.values()) {
+      const a = this._asks.get(w.set), d = this._decodedAt.get(w.set) ?? null;
+      waited.push({ set: w.set, wantedS: s(w.at), decodedS: s(d), startedS: a ? s(a.at) : null, waitS: a ? +((a.at - w.at) / 1000).toFixed(3) : null });
+    }
     return {
       state: L.state, rows: L.rows, decoded: L.decoded, megabytes: +(L.bytes / 1048576).toFixed(3),
       startedS: s(L.startedAt), doneS: s(L.doneAt), lastDecodedS: sets.reduce((m, x) => (x.decodedS != null && x.decodedS > m ? x.decodedS : m), 0),
       asked: asked.length, missed: asked.filter((x) => x.misses > 0).map((x) => ({ set: x.set, askedS: x.askedS, decodedS: x.decodedS, misses: x.misses })),
       minLeadS: leads.length ? Math.min(...leads) : null,
+      waited, maxWaitS: waited.reduce((m, x) => (x.waitS != null && x.waitS > m ? x.waitS : m), 0),
       sets,
     };
   }

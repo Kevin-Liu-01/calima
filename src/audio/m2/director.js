@@ -275,14 +275,17 @@ export class HourAudio {
     const L = bedLevels(Z, this.levels);
     const on = playing ? 1 : 0.5;
     const B = this.beds;
-    // the asks: a bed is wanted the first frame its level would be audible (logged by the bank against its decode)
+    // the asks: a bed is wanted the first frame its level would be audible. If its loop is up, that is its ask (logged by
+    // the bank against its decode). If its sound is not in yet, it is a WANT: the bank fetches it next, and the bed comes
+    // up the moment its sound lands (checked every frame while it waits, not at the 4 Hz poll), from silence
     const A = this._bedAsked, bank = this.game.bank;
     if (bank) {
-    if (!A.holds && on * L.holds > 0.01) { A.holds = true; bank.noteAsk('amb/holds'); }
-    if (!A.ninewalls && on * L.ninewalls > 0.01) { A.ninewalls = true; bank.noteAsk('amb/ninewalls'); }
-    if (!A.scar && on * L.scar > 0.01) { A.scar = true; bank.noteAsk('amb/scar'); }
-    if (!A.malpais && on * L.malpais > 0.01) { A.malpais = true; bank.noteAsk('amb/malpais'); }
-    if (!A.calima && on * L.calima > 0.01) { A.calima = true; bank.noteAsk('amb/calima'); }
+      for (let i = 0; i < BEDS.length; i++) {
+        const [name, set] = BEDS[i];
+        if (A[name] || !(on * L[name] > 0.01)) continue;
+        if (!B[name] && bank.peek?.(set)) this._ensureBeds();
+        if (B[name]) { A[name] = true; bank.noteAsk(set); } else if (bank.noteWant) bank.noteWant(set); else { A[name] = true; bank.noteAsk(set); }
+      }
     }
     if (B.holds) B.holds.volume = on * L.holds * B.holds.rowGain;
     if (B.ninewalls) B.ninewalls.volume = on * L.ninewalls * B.ninewalls.rowGain;
@@ -301,6 +304,8 @@ export class HourAudio {
     this._rackPoll();
     this._resurvey(rdt);
     this._workT -= rdt;
+    // the forge's fire waiting for its sound (the late bank): start it the frame the sound lands, not at the next poll
+    if (this._forgeWaiting && this.game.bank?.peek?.('forge/fire')) this._workT = 0;
     if (this._workT <= 0) { this._workT = 0.25; this._workPoll(0.25, p); }
   }
 
@@ -412,8 +417,8 @@ export class HourAudio {
     const fm = NW_PLACES.tubeMouth;
     const dF = Math.hypot(x - fm.x, z - fm.z);
     if (Zn) {
-      if (dF < FORGE_R) Zn.ensure('forge', 'forge/fire', fm.x, this._groundY(fm.x, fm.z) + 0.8, fm.z, { category: 'sfx', volume: 1 });
-      else if (Zn.has('forge')) Zn.retire('forge', 0.8);
+      if (dF < FORGE_R) this._forgeWaiting = !Zn.ensure('forge', 'forge/fire', fm.x, this._groundY(fm.x, fm.z) + 0.8, fm.z, { category: 'sfx', volume: 1 });
+      else { this._forgeWaiting = false; if (Zn.has('forge')) Zn.retire('forge', 0.8); }
     }
     this._bellowsT -= dt;
     if (this._bellowsT <= 0) {

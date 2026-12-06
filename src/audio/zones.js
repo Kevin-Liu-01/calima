@@ -106,7 +106,9 @@ export class ZoneEmitters {
       if (opts.volume != null) have.loop.volume = opts.volume * have.rowGain;
       return true;
     }
-    const first = this.bank.first(setId);
+    // a late loop whose sound is not in yet waits, silent (the bank logs a want and fetches it next); it starts from
+    // silence on a later ensure, once its sound has landed
+    const first = this.bank.loopReady ? this.bank.loopReady(setId) : this.bank.first(setId);
     if (!first) return false;
     const chain = this._take();
     if (!chain) return false;
