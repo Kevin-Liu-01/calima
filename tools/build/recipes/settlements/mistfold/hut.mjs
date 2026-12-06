@@ -173,7 +173,7 @@ function sods(V) {
     const p = domePoint(t, a);
     const gap = SOD_GAP * (0.9 + 0.25 * R());
     if (out.some((s) => (s.p[0] - p[0]) ** 2 + (s.p[1] - p[1]) ** 2 + (s.p[2] - p[2]) ** 2 < gap * gap)) continue;
-    out.push({ p, t, id: R(), A: 0.05 + 0.035 * R(), tx: (R() - 0.5) * 0.05, ty: (R() - 0.5) * 0.05 });
+    out.push({ p, t, id: R(), A: 0.028 + 0.02 * R(), tx: (R() - 0.5) * 0.05, ty: (R() - 0.5) * 0.05 });
   }
   SODS.set(V, out);
   return out;
@@ -201,14 +201,16 @@ function sodAt(t, a, V) {
   }
   // the seam wanders a little, so no edge is ruler-straight (cut by hand)
   e += 0.03 * (vnoise3(p[0] * 6 + o, p[1] * 6, p[2] * 6) - 0.5);
-  const w = smoothstep(0, 0.2, e);                  // 0 at the seam, 1 inside the sod
+  // (Dec 6 take 2: steps of 5-8.5 cm with a 2 cm groove read from 60 m as a quilt of pillows; grass has grown over
+  // the joints of a roof some years old, so a sod stands 3-5 cm proud and its joint is a soft dip 1 cm deep)
+  const w = smoothstep(0, 0.3, e);                  // 0 at the seam, 1 inside the sod
   // the neighbour across the nearest seam is BELOW this sod: this sod's edge is a nose lying over it
   const below = nb ? smoothstep(0.05, 0.25, s1.p[1] - nb.p[1]) : 0;
   const A = s1.A;
   const tilt = s1.tx * (p[0] - s1.p[0]) + s1.ty * (p[2] - s1.p[2]);
   const inner = A * (0.78 + 0.22 * smoothstep(0.1, 0.45, e)) + tilt;          // the sod's top, domed a little
-  const edge = A * (0.5 + 0.5 * w) * below + (A * w * w - 0.02 * (1 - w)) * (1 - below);
-  let off = e > 0.2 ? inner : edge + (inner - A) * w;
+  const edge = A * (0.5 + 0.5 * w) * below + (A * w * w - 0.01 * (1 - w)) * (1 - below);
+  let off = e > 0.3 ? inner : edge + (inner - A) * w;
   // a gentle swell over the whole roof (not lumps), and the grass's own small roughness
   off += 0.1 * (fbm3(sa * 1.4 + 3.1 + o, t * 1.6, ca * 1.4 - 1.3, 2) - 0.5) + 0.016 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
   const top = t > 0.9 ? 1 - smoothstep(0.9, 1, t) : 1;   // flat under the collar
@@ -262,8 +264,8 @@ function sodRoof(B, R, V) {
     const n3 = fbm3(sa * 0.9 - 4 + o, s.t * 1.7 + 2, ca * 0.9, 3);
     const base = lush.clone().lerp(mid, Math.min(1, Math.max(0, 0.25 + (n3 - 0.5) * 1.6))).lerp(wet, 0.12 * s.id);
     const c = base.lerp(dry, Math.min(1, Math.max(0, (n1 - 0.55) * 0.9 + 0.25 * s.nose)) * 0.45);
-    c.lerp(moss, s.seam * (1 - s.nose) * 0.22);  // the seams hold the wet and the moss
-    c.lerp(shade, s.seam * (1 - s.nose) * 0.07);
+    c.lerp(moss, s.seam * (1 - s.nose) * 0.12);  // the seams hold the wet and the moss
+    c.lerp(shade, s.seam * (1 - s.nose) * 0.03);
     if (s.id > 0.985) c.lerp(earth, 0.25);   // a worn sod
     let k = 0.9 + 0.14 * n2;
     if (s.t > 0.9) k *= 0.85;                // smoke-darkened at the collar
