@@ -53,8 +53,11 @@ export function patchTrees() {
 const f = (v) => v.toFixed(4);
 /** The foliage's gloss: a dark glossy leaf, but no white glint (F72-laurel at 4a24acd0 had bright white specks on the
  * crowns): the highlight at grazing angles (F90) and the straight-on reflectance are held down on leaves. */
-export const GLOSS = Object.freeze({ roughness: 0.42, f90: 0.3, f0: 0.03 });
+export const GLOSS = Object.freeze({ roughness: 0.45, f90: 0.3, f0: 0.03, maxSpec: 0.06 });
 const SPEC_GLSL = `material.specularF90 = ${f(GLOSS.f90)}; material.specularColor = vec3(${f(GLOSS.f0)}); material.specularColorBlended = material.specularColor;`;
+/** ...and a leaf's sheen never goes past a dull grey-white (at f61b9c9a single leaf pixels facing the noon sun still
+ * caught it and the bloom blew them up into white dots on the crowns) */
+const CLAMP_GLSL = `reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${f(GLOSS.maxSpec)})); reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(${f(GLOSS.maxSpec)}));`;
 
 /**
  * The finish, added to a MeshStandardMaterial that draws the laurel mesh (instanced):
@@ -138,7 +141,7 @@ if (vCalBark > 0.5) {
     float u = dot(d, a), v = dot(d, cross(calNl, a));
     float hw = 0.36 * (1.0 - 0.3 * clamp(u / 0.95, -1.0, 1.0));
     float e = (u * u) / 0.9025 + (v * v) / (hw * hw);
-    if (e < 1.0 && h4 > calTop) { calTop = h4; calIn = 1.0; calV = h1; calRelief = 0.012 * (1.0 - e) - 0.01 * abs(v) / hw + 0.01 * h4; }
+    if (e < 1.0 && h4 > calTop) { calTop = h4; calIn = 1.0; calV = h1; calRelief = 0.009 * (1.0 - e) - 0.007 * abs(v) / hw + 0.008 * h4; }
   }
   diffuseColor.rgb *= calIn > 0.5 ? 0.82 + 0.4 * calV : 0.42;
   diffuseColor.rgb *= calIn > 0.5 ? vec3(1.0 + 0.08 * (calV - 0.5), 1.0, 1.0 - 0.1 * (calV - 0.5)) : vec3(1.0);
@@ -154,7 +157,8 @@ if (vCalBark > 0.5) {
   vec3 calGrad = sign(calDet) * (calHx * calR1 + calHy * calR2);
   normal = normalize(abs(calDet) * normal - calGrad);
 }`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nif (vCalBark < 0.5) { ${SPEC_GLSL} }`);
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nif (vCalBark < 0.5) { ${SPEC_GLSL} }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (vCalBark < 0.5) { ${CLAMP_GLSL} }`);
   };
   m.customProgramCacheKey = () => key;
   m.needsUpdate = true;
@@ -165,7 +169,8 @@ if (vCalBark > 0.5) {
 function addImpostorGloss(m, key, prior = null) {
   m.onBeforeCompile = function (s, r) {
     prior?.call(this, s, r);
-    s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLAMP_GLSL}`);
   };
   m.customProgramCacheKey = () => key;
   m.needsUpdate = true;

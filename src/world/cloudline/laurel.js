@@ -38,7 +38,12 @@ import { LAUREL } from './forest.js';
 
 export const LAUREL_BUDGET = Object.freeze({ triangles: 12000, lowTriangles: 1600 });
 /** The leaf clusters: how many, and the leaves in each (4 triangles a leaf). */
-export const LEAF_CLUSTERS = Object.freeze({ count: 340, leaves: [5, 6], length: [0.21, 0.28], aspect: 0.36 });
+export const LEAF_CLUSTERS = Object.freeze({ count: 190, leaves: [5, 6], length: [0.22, 0.29], aspect: 0.36 });
+/**
+ * The leaf masses: how many, each a twice-subdivided icosphere (320 triangles) so its outline is round, not a polygon
+ * of flat facets (R-M4-18 film at f61b9c9a: the once-subdivided masses showed straight edges against the sky).
+ */
+const LOBES = 20;
 
 /**
  * The `bark` attribute's values: 1 on the wood, LEAF_FLAG on a modelled leaf, 0 on a leaf mass. The page's shader
@@ -130,7 +135,7 @@ function icosphere(d) {
   }
   return [v, f];
 }
-const ICO1 = icosphere(1), ICO0 = icosphere(0);
+const ICO2 = icosphere(2), ICO0 = icosphere(0);
 
 /**
  * @param {{ seed?: number }} [o]
@@ -237,7 +242,6 @@ export function laurelGeometry({ seed = 11 } = {}) {
         const wl = 1.0 + R() * 0.7;
         const wp = [lp[2], add(lp[2], mul(wd, wl * 0.5)), add(lp[2], mul(wd, wl))];
         tube(wp, rStem * 0.13, rStem * 0.05, 4, barkCol);
-        tips.push(wp[2]);
       }
     }
     tips.push(top);
@@ -255,10 +259,11 @@ export function laurelGeometry({ seed = 11 } = {}) {
     const rAt = (a, y) => {
       // a trumpet: it widens toward the ground and on down into it (the root sits 0.2 m under the ground), so on a
       // slope the low side still meets the ground with a flare, never with a straight wall; the top ring tucks into the stems
-      const swell = Math.min(2.4, 1 + 0.75 * Math.exp(-(y - 0.2) / 0.4)) * (y > 1.2 ? 0.7 : 1);
-      const fold = Math.min(1.2, 0.75 * Math.exp(-(y - 0.2) / 0.35));               // the ridges, strongest at the ground
+      const swell = Math.min(1.9, 1 + 0.65 * Math.exp(-(y - 0.2) / 0.35)) * (y > 1.2 ? 0.7 : 1);
+      const fold = Math.min(0.8, 0.55 * Math.exp(-(y - 0.2) / 0.3));                // the ridges, strongest at the ground
       let k = 0;
       for (const r of ridges) { const d = angd(a, r) / 0.42; k += Math.exp(-d * d); }
+      k = Math.min(1, k);
       const wob = 0.06 * (noise3(Math.cos(a) * 2 + 3, y * 2, Math.sin(a) * 2) - 0.5);
       return rCore * swell * (1 + fold * Math.min(1.25, k) + wob);
     };
@@ -281,7 +286,9 @@ export function laurelGeometry({ seed = 11 } = {}) {
       for (let k = 0; k < SIDES; k++) {
         const a = ring[j][k], b = ring[j][k + 1], c = ring[j + 1][k], d = ring[j + 1][k + 1];
         const na = nrm(j, k), nb = nrm(j, (k + 1) % SIDES), nc = nrm(j + 1, k), nd = nrm(j + 1, (k + 1) % SIDES);
-        const ca = barkCol(a), cb = barkCol(b), cc = barkCol(c), cd = barkCol(d);
+        // the foot is damp and dark near the ground (pale, its sunlit top read as a stone plinth at f61b9c9a)
+        const footCol = (p) => mul(barkCol(p), 0.55 + 0.45 * smoothstep(0.2, 1.3, p[1]));
+        const ca = footCol(a), cb = footCol(b), cc = footCol(c), cd = footCol(d);
         // the ring runs counter-clockwise seen from above (+y), so (a, c, b) faces outward
         tri(a, c, b, na, nc, nb, ca, cc, cb, 1);
         tri(b, c, d, nb, nc, nd, cb, cc, cd, 1);
@@ -296,20 +303,21 @@ export function laurelGeometry({ seed = 11 } = {}) {
     // keep each mass inside the crown's outline
     const d = crownDepth(c);
     const cc = d > 0.68 ? add(crownC, mul(sub(c, crownC), 0.68 / d)) : c;
-    lobes.push({ c: cc, r: 1.25 + R() * 0.4 });
+    lobes.push({ c: cc, r: 1.4 + R() * 0.4 });
   }
   let guard = 0;
-  while (lobes.length < 32 && guard++ < 6000) {
+  while (lobes.length < LOBES && guard++ < 6000) {
     const th = R() * Math.PI * 2;
     const yy = -0.45 + 1.4 * R();                       // the upper part of the dome, mostly
     const y = Math.min(1, yy);
     const rr = Math.sqrt(Math.max(0, 1 - y * y));
     const sh = 0.47 + R() * 0.22;
     const c = [crownC[0] + rr * Math.cos(th) * crownR[0] * sh, crownC[1] + y * crownR[1] * sh, crownC[2] + rr * Math.sin(th) * crownR[2] * sh];
-    if (lobes.some((L) => Math.hypot(L.c[0] - c[0], L.c[1] - c[1], L.c[2] - c[2]) < 1.25)) continue;
-    lobes.push({ c, r: 1.15 + R() * 0.55 });
+    if (lobes.some((L) => Math.hypot(L.c[0] - c[0], L.c[1] - c[1], L.c[2] - c[2]) < 1.5)) continue;
+    lobes.push({ c, r: 1.35 + R() * 0.55 });
   }
-  const [IV, IF] = ICO1, [IV0, IF0] = ICO0;
+  if (lobes.length > LOBES) lobes.length = LOBES;
+  const [IV, IF] = ICO2, [IV0, IF0] = ICO0;
   const lobeShape = (L, li, v) => {
     const k = 1 + 0.24 * (noise3(v[0] * 1.7 + li * 3.1, v[1] * 1.7 + 4, v[2] * 1.7 + li * 1.3) * 2 - 1);
     return add(L.c, [v[0] * L.r * k, v[1] * L.r * k * (v[1] < 0 ? 0.7 : 0.95), v[2] * L.r * k]);

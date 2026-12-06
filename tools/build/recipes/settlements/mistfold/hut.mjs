@@ -271,18 +271,21 @@ function sodRoof(B, R, V) {
     const n3 = fbm3(sa * 0.9 - 4 + o, s.t * 1.7 + 2, ca * 0.9, 3);
     // (R-M4-18: from above the roofs read as smooth olive mounds) each sod is its own shade, a clear step from its
     // neighbours: greener, greyer or browner by its id, and lighter or darker by up to 12 %
-    const base = lush.clone().lerp(mid, Math.min(1, Math.max(0, 0.25 + (n3 - 0.5) * 1.6))).lerp(wet, 0.35 * s.id);
-    if (s.id < 0.3) base.lerp(dry, 0.3 * (0.3 - s.id) / 0.3);
-    base.multiplyScalar(0.88 + 0.24 * ((s.id * 7.31) % 1));
+    // (and at f61b9c9a, from 100 m, still one olive-yellow mound: the straw patches were broad; now the sods make a
+    // patchwork of greens - lush, grey-green, mossy - with a dry one here and there)
+    const pick = (s.id * 3.7) % 1;
+    const base = (pick < 0.4 ? lush.clone() : pick < 0.7 ? mid.clone().lerp(wet, 0.5) : pick < 0.9 ? moss.clone() : dry.clone().lerp(mid, 0.4))
+      .lerp(mid, Math.min(1, Math.max(0, (n3 - 0.5) * 0.8)));
+    base.multiplyScalar(0.84 + 0.3 * ((s.id * 7.31) % 1));
     const c = base.lerp(dry, Math.min(1, Math.max(0, (n1 - 0.55) * 0.9 + 0.25 * s.nose)) * 0.45);
     c.lerp(moss, s.seam * (1 - s.nose) * 0.12);  // the seams hold the wet and the moss
     // the joint itself: a narrow dark line where two sods meet (the cut edges, earth and shadow), about 8 cm wide
-    c.lerp(jointC, s.joint * 0.45);
+    c.lerp(jointC, s.joint * 0.55);
     // broad patches of dead, straw-brown grass, more of them toward the top (it dries first there): a turf roof is
     // never one green, and an even green dome read as broccoli from 100 m (Dec 6 check w5)
     const n4 = fbm3(sa * 1.7 - 7 + o, s.t * 2.4 + 5, ca * 1.7 + 2, 3);
-    const dead = smoothstep(0.4, 0.62, n4 + 0.18 * s.t) * (0.55 + 0.4 * s.t);
-    c.lerp(straw, dead * 0.8).lerp(strawPale, dead * Math.max(0, n2 - 0.55) * 0.9);
+    const dead = smoothstep(0.5, 0.68, n4 + 0.12 * s.t) * (0.45 + 0.35 * s.t);
+    c.lerp(straw, dead * 0.55).lerp(strawPale, dead * Math.max(0, n2 - 0.55) * 0.6);
     if (s.id > 0.985) c.lerp(earth, 0.25);   // a worn sod
     let k = 0.9 + 0.14 * n2;
     if (s.t > 0.9) k *= 0.85;                // smoke-darkened at the collar
