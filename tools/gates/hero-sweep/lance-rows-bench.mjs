@@ -69,12 +69,14 @@ function oneRun(n) {
     for (let i = 0, seen = false; i < 400; i++) { st(() => fwd(sp)); if (M.stance === 'swing') seen = true; if (seen && !M.active) break; }
     fwd(0); R.player.velocity.set(0, 0, 0);
     toReady();
-    const d = an.debugMelee(), tip = d?.tipChar?.[1] ?? 9; let air = 0, pelLo = 9, pelHi = 0, n60 = 0;
+    const d = an.debugMelee(), tip = d?.tipChar?.[1] ?? 9; let air = 0, pelLo = 9, pelHi = 0, n60 = 0, tipLo = 9, tipHi = -9;
     for (let i = 0; i < 90 / SUB; i++) {
       st(); const y = an._charOf(an.b.pelvis.bone, new THREE.Vector3()).y; pelLo = Math.min(pelLo, y); pelHi = Math.max(pelHi, y); n60++;
+      { const t = an.debugMelee()?.tipChar?.[1]; if (t != null) { tipLo = Math.min(tipLo, t); tipHi = Math.max(tipHi, t); }
+        if (TRACE === 'guard') { const dd = an.debugMelee(); quiet('   ', name, i, 'tip', round(t, 3), 'pel', round(y, 3), 'lp', round(dd?.leftPalmToHaft, 3), 'shaft', dd?.shaft?.map((v) => round(v, 3)).join(','), 'hand', dd?.handChar?.map((v) => round(v, 3)).join(','), 'lhOn', round(an.melee._lhSOn, 3)); } }
       if (an._flight[0] && an._flight[1]) air++;
     }
-    rows.push(`guard after a ${name}: tip ${round(tip, 3)}, hips ${pelLo.toFixed(3)}-${pelHi.toFixed(3)}, both feet up ${air} of ${n60} frames, drawn frames of ${SUB} steps`);
+    rows.push(`guard after a ${name}: tip ${round(tip, 3)} (the next 1.5 s: ${round(tipLo, 3)}-${round(tipHi, 3)}), hips ${pelLo.toFixed(3)}-${pelHi.toFixed(3)}, both feet up ${air} of ${n60} frames, drawn frames of ${SUB} steps`);
     if (!(tip >= 0.35 && tip <= 0.55)) bad.push(`A101 guard after a ${name}: tip ${tip.toFixed(3)}`);
     if (air) bad.push(`guard after a ${name}: both feet up on ${air} frames`);
   }

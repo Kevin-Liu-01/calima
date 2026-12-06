@@ -432,8 +432,11 @@ const BEATS = [
      * their sockets in it (the left on `grip2`: it was 0.12 m short of it, and the heavy's windup started there) */
     cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.51, 0.53, 0.678], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
     /* fix round 1: a LEVEL THRUST, the front arm long and the hips driven over the lead foot */
-    contact: { hand: [-0.12, 1.10, 0.45], shaft: [0.06, 0.05, 0.997], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.34, yaw: -0.42, py: 0.08, pitch: 0.45, roll: -0.04, dz: 0.22 },
-    follow: { hand: [-0.13, 1.06, 0.46], shaft: [0.16, -0.29, 0.943], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
+    /* (M4 R-M4-9, A102: the thrust goes in 0.10 m lower, at her belt. Its fist at contact stood only 0.01-0.13 m from the
+     *  heavy's (the arcs differ by 0.10 m there) and its yaw sweep 20-23 deg from the heavy's (20), so on some pages they read
+     *  as one arc: Node now 0.11-0.20 m apart) */
+    contact: { hand: [-0.12, 1.00, 0.45], shaft: [0.06, 0.05, 0.997], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.34, yaw: -0.42, py: 0.08, pitch: 0.45, roll: -0.04, dz: 0.22 },
+    follow: { hand: [-0.13, 0.97, 0.46], shaft: [0.16, -0.29, 0.943], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
   },
   {
     id: 'light-2', clip: [0.10, 0.62], mirror: true, clipW: 0.16,
@@ -1072,6 +1075,8 @@ function trapEaseA(x, a) {
 const AIM_PITCH_UP = 110 * Math.PI / 180;
 const AIM_PITCH_DOWN = 60 * Math.PI / 180;
 const AIM_YAW = 90 * Math.PI / 180;
+/** M4 R-M4-9: the highest the guard's posed tip may stand (char m; A101's canon M7 band is 0.35-0.55, with R-M4-6's margin under the top) */
+const GUARD_TIP_MAX = 0.505;
 /** ...and on ANY swing the blade tip stays this far above the terrain under
  *  it (the S5 slope row: on a 25 deg rise the authored low sweeps buried it). */
 const TIP_GROUND_CLEAR = 0.10;
@@ -2159,6 +2164,11 @@ export class MeleeLayer {
     /* (M2 fix wave 3, A103's slope rows: one residual pass left a heavy's blade 0.02 m in the hillside on one frame
      *  uphill at ddc31c1, the re-solve's wrist limits taking some of the turn back; a second pass takes what is left) */
     for (let gi = 0; gi < 2 && (stance === 'swing' || stance === 'ready' || this._held) && this._groundResidual(); gi++) this._solveRight(w, u);
+    /* (M4 R-M4-9, A101's guard tip 0.35-0.55 m: the guard rests at 0.48-0.49 m, but just after she stops from a jog or a
+     *  sprint the posed tip rode up to 0.544-0.551 m for about half a second (the stance settling, read on the page and in
+     *  the Node bench at two steps a frame). In the guard the posed tip is held under GUARD_TIP_MAX: the haft is pitched
+     *  down about the fist by what it is over, and the arm solved once more) */
+    if (stance === 'ready' && !this.active && this._held && (an._moveW || 0) < 0.05 && this.handoverDone && this._guardTipCeil()) this._solveRight(w, u);
     /* ...and her ARM stays out of the machine (round 6, S5): the blade may
      * go into the hull it hits, the hand and forearm holding it may not. */
     this._armHullGuard(w, st);
@@ -3085,6 +3095,30 @@ export class MeleeLayer {
       _c.applyAxisAngle(Y_AXIS, -y);
       f.lh[0] = _c.x; f.lh[1] = _c.y; f.lh[2] = _c.z;
     }
+  }
+
+  /** M4 R-M4-9: the guard's posed tip (char) over GUARD_TIP_MAX: turn the goal haft down about the fist (see `update`). */
+  _guardTipCeil() {
+    const an = this.an, b = an.b, D = this._dbg;
+    an._charOf(b.handR.bone, _eH);
+    an._liveW(b.handR.bone, _q1);
+    _eC.copy(this.gripDirL).multiplyScalar((1 - this._fracNow) * this.length).add(this.haftOffL)
+      .applyQuaternion(_q1).add(_eH);
+    this._postShift(_eD); _eC.add(_eD);
+    const over = _eC.y - GUARD_TIP_MAX;
+    D.guardTipOver = +over.toFixed(4);
+    if (!(over > 0)) return false;
+    const L = (1 - this._fracNow) * this.length;
+    if (L < 0.3) return false;
+    const ang = Math.min(0.2, Math.asin(clamp(over * 1.6 / L, 0, 1)));
+    _eV.set(_shaft.x, 0, _shaft.z);
+    if (_eV.lengthSq() < 1e-6) return false;
+    _eV.normalize();
+    _eAx.crossVectors(_eV, Y_AXIS).normalize();
+    _eQ.setFromAxisAngle(_eAx, -ang);
+    _shaft.applyQuaternion(_eQ).normalize();
+    D.guardTipCeilDeg = ang * 180 / Math.PI;
+    return true;
   }
 
   /**
