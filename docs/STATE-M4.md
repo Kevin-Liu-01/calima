@@ -2,6 +2,97 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 4 final check (Dec 6 2026)
+
+Measured at **0d98329e**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the
+start and at the end; removed afterwards through git). No code was edited, nothing was committed or pushed. Node
+checks ran first. Chrome ran one session at a time through slot1, about 150 minutes in all. Two comparison runs used
+`tools/perf/clean-measure.sh` at 4f43c9b1. Raw frames are deleted; run reports and clips are kept.
+
+| session | seconds |
+|---|---|
+| Tier 0 boot | 9.3 |
+| frames, look and back views (24) | 145 |
+| frames, roll strips F86-F89 (32) | 341 |
+| kept stack A1 / A2 / B (26 / 25 / 29 rows) | about 320 / 215 / 800 |
+| Starter weapon rows + 2 clips | 890 |
+| rung 4 weapon rows | 521 |
+| five fresh pages: A104@pan-4 and A107@pan-4 / A107@pan-1 and A-stow-clearance@pan-1 / A-stow-clearance@pan-4 | 415 / 462 / 236 |
+| `A-roll-shape-stand` and `-jog`, 3 runs | about 50 |
+| first hour, runs 1 / 2 / 3 | 743 / 787 / 756 |
+| hour two, chained | 1,122 (legs 305 / 212 / 605) |
+| hour three leg 7 (without / with `--blockout`) | 29 / 196 |
+| frame costs (`attrib.mjs --probe d1`, 6 frames) | about 300 |
+| clips on a fresh page (jog draws, steep aim, roll x2) | 141 |
+| A101@pan-4 and A102@pan-4 on fresh pages (2 at the head, 1 at 4f43c9b1) | about 240 |
+
+### The three answers
+
+**(a) Wave 0 does not exit.** Three of five exit lines pass (the first hour, hour two, the kept stack). Two fail
+(the rung 4 rows and the D3 handling rows).
+
+| exit line | result | numbers at 0d98329e |
+|---|---|---|
+| First hour, 2 chained runs, no frame over 50 ms | **PASS, with a warning** | 3 chained runs, 28/28 each. Run 1: lowest hp 78, 75,494 frames, 2 over 33 ms, **1 over 50 ms: 207.5 ms** at the `ditch` beat, the last seconds of leg 1, inside the game's own animation-frame callback (not a screenshot). Run 2: lowest hp 46, 80,194 frames, 0 over 33 ms, worst 32.3 ms. Run 3: lowest hp 70, 76,802 frames, 1 over 33 ms (41.9 ms at `cross`), 0 over 50 ms. `A-late-programs` PASS in every leg of all three runs; late sounds 0 missed in every leg. |
+| Hour two 27/27, chained | **PASS** | 27/27 (10/10, 6/6, 11/11). Seconds per leg 305 / 212 / 605 (each under 900). Worst frame per leg 18.6 / 18.6 / **58.4 ms** (leg 6, at (212, 33), 204 s into the leg, unattributed game code; one more at 50.0 ms the next frame). Lowest beat hp 103. `A-late-programs` PASS in all 3 legs. |
+| Rung 4 rows pass | **FAIL** | Node: 10 of 11 graded rows; **C1 FAIL**, 2 frames of the coat skirt 0.013 m into her legs, in the roll. Page, one long session: 8 of 10. **A101@pan-4 FAIL**: the ready guard's tip 0.551 m (canon 0.35-0.55); the light-2 left palm 0.0348 m (fixed: it was 0.071 m at 4f43c9b1). **A102@pan-4 FAIL**: only 3 distinct arcs among the four swings. On fresh pages both pass 2 of 2 at the head, so both sit on a bar and flip. A104@pan-4 and A107@pan-4 now hold their margins (below). |
+| D3 rows pass, or a ruling asked | **FAIL** | `A-draw-elbow-level` (Starter page) FAIL: arm step 0.0784 m at the -1.15 aim (raise 0.252 s wrist; 0.0787 m relative at 0.202 s elbow); bar 0.06 (R-M4-7). Handling bench 61 clauses in 19 of 26 cases; gaff loop 8 in 4 of 6. Gaff bench 19/19. Lance rows bench 0 clauses in 6 runs. The lance click from holstered (R-M4-1b) was not measured on the page; the handling lane reports it not done. |
+| Kept stack holds | **PASS** | 80 of 80: A1 26/26 (`A9-perf-budget` PASS on a quiet box: 133 draws, 59.9 fps median, GPU 11.81 ms, load 2.65), A2 25/25, B 21/21 action rows; the 8 visual rows judged by eye: each shows its subject and no hand or arm is behind her head. |
+
+**(b) The twelve huts are as good as the first; Mistfold as a whole is not finished.** F72-look shows all twelve
+with the same ringed turf roof, a few flat roof stones, coursed stone walls that reach the ground, and varied door
+things. Near the first hut the roof reads as thick layered turf with a ragged lip. From above the rings read a little
+like a tortoise shell, and the roof stones show as pale patches. From the downhill side the first hut stands on a
+stone drum about 2 m tall (its walls now reach the ground), which reads as a short tower. The trees, paths and the two
+basket cables around Mistfold are still grey stand-ins. Costs pass (below).
+
+**(c) The roll does not read as a shoulder roll yet.** Side-on and three-quarter in rung 1 (F86, F87): k 0.10 a
+lunge; k 0.20 the left hand reaches down; k 0.28 her face and head go down to the ground before her shoulder, the
+body face-down over her knees (this still reads as a fall onto the head); k 0.36 a tight tuck; k 0.44 on her left hip;
+k 0.52-0.75 up through a crouch to standing. The middle and the end read right; the start does not. Rung 4 (F88,
+F89): F88-a, F88-d, F89-a, F89-b and F89-f show her standing still at a moment she should be rolling, so the staging
+still misses frames; the frames that caught the roll match rung 1. The clip `hRollKit` on a fresh page shows the
+same: a fast drop, a low tumble, up again. The numbers pass (below).
+
+### Gates (all at 0d98329e)
+
+| row | result | numbers |
+|---|---|---|
+| Tier 0 | PASS, 10 of 10 | Build 4.87 MB of code. Name lint 0 hits. Licences 440 files against 38 rows. Asset budgets 0 over a cap. Texture ledger 140 of 175 MB. First load 55.61 of 60 MB. Imports 0 broken. Tests 714 pass, 0 fail. Boot 3.3 s, 0 errors. |
+| Kept stack, the official runner, 80 rows in 3 sessions | **PASS, 80 of 80** | as above |
+| Starter weapon rows, one page | 12 of 13 | PASS: A107 (worst 0.075 m), A104 (left forearm to spine 0.127 m), A105, A32, A16, A17, A100, A101 (palm 0.024 m), A102, A103, A106, A-stow-clearance (dodge: kit to calf 0.192 m). **FAIL: `A-draw-elbow-level`** (above). |
+| Rung 4 rows, one long page | **8 of 10** | PASS: A100, A103, A104 (0.126 m), A105, A106, A-stow-clearance (0.184 m), A16, A107 (0.075 m). FAIL: A101, A102 (above). |
+| Five fresh pages each (R-M4-6) | **PASS, 25 of 25** | A104@pan-4: 0.128 / 0.121 / 0.126 / 0.122 / 0.127 m (target 0.12). A107@pan-4: 0.075 / 0.075 / 0.074 / 0.075 / 0.073 m (target 0.08). A107@pan-1: 0.075 m x5. A-stow-clearance@pan-1: kit to calf 0.167-0.169 m (bar 0.05). A-stow-clearance@pan-4: 0.181-0.184 m. |
+| Page roll row (`tools/gates/roll-shape.mjs`), 3 runs | **5 of 6** | Head under hips while both feet are off: -0.089 to -0.127 m (never under). Kit under the ground 0 m. Arms behind head 0. **Body under the ground 0.011-0.056 m (bar 0.05): jog run 1 FAIL at 0.056 m (left calf, ground slope 3.5 deg)**; the others 0.011, 0.045, 0.011, 0.044, 0.049 m. Distance 3.34-3.40 m; cannot be hit from 0.124-0.135 s to 0.384-0.399 s. |
+| Node roll row (`roll-row.mjs`), rungs 1-4 | 20 of 20 | Head over hips while both feet are off by at least 0.04 m (rung 3) and 0.105 m (rungs 1, 2, 4). Kit 0 m under. Body at most 0.0382 m under (rung 3, thigh). Arms behind head 0. |
+| Node `roll-kit.mjs`, rungs 1-4 | 16 of 16 | Kit 0 m under; lowest point mid-roll at most 0.0382 m under; trunk 110.7 deg off upright (bar 120); higher foot 0.223 m over her head. |
+| Node stow row, rungs 1-4 (bar 4 mm) | PASS | 4.1 / 20 / 7.4 / 5.1 mm (rung 1 the bow, on its bar). |
+| Node `stow-legs.mjs`, rungs 1-4 | PASS | Stowed kit to calf or heel 0.157-0.178 m (bar 0.05). |
+| Node A100, rungs 1-4 | PASS | |
+| Node a107 bench | 18 of 18 cycles | worst 0.075 m |
+| Hour three leg 7 on the page (`--blockout`, handoff from this check's hour two) | 1 of 7 | rest-to-dawn PASS 14.9 s of 40. **walk-north FAIL: 141.6 s of 110.** fog-edge FAIL (fog:entered fired once, its payload did not match). mistfold passes on grey (2.1 s of 30). netter-whistle, tavo-harp, nesra, brazier-mistfold not built. Without `--blockout` the same leg plays only its first beat (the Cloudline region is not found). |
+| Hour three leg 7 in Node (10 plays) | 1 of 7 | walk-north 115.7-117 s (budget 110); mistfold 10/10, 19.4-20.2 s; fog-edge sight 0.547-0.597 (wants 0.47-0.53). |
+| Frame costs (back-to-back readback, `--probe d1`; caps 350 draws, 14 ms) | PASS | F69 93 draws, 0.92 M triangles, 9.5 ms. F99 120, 1.12 M, 8.8 ms. F72-look 130, 1.15 M, 9.1 ms. F73-look 194, 1.91 M, 11.6 ms. F82 129, 1.04 M, 10.0 ms. F83 128, 1.00 M, 9.2 ms. |
+| Freeze (`row0.mjs`) | same, except the discs | Every place, walk, trail, tree count, cover, Harp span and basket line is the same as at 7a7743ef to the last digit. The twelve anchor-disc lines differ: same height (27.5 m), but they now face 249-299 deg (was 254-289), stand 81-82 deg steep (was 90) and their cables run 137-189 m (was 153-204 m). This is the west wall rebuilt as one cliff in wave 2 (984a606e onwards). The freeze file's F83 lens and its subject check (12 of 12 countable) still pass. |
+| Frames (56) | 56 of 56 filmed, every subject check PASS | 0 console errors in either session. |
+| F02, F03, F05 against their accepted anchors (fb6d5f0) | same as the anchor; far closer than the Nov 14 refilm | Pixels off by more than 16 of 255: F02 17.4 %, F03 28.6 % (the quest card), F05 7.3 %. The Nov 14 refilm against the same anchors, same measure: 98.6 / 94.3 / 90.2 %. |
+| F48, back views, F72-look, F73-look, F82, F49-bowjog | no Nov 14 frame exists (new in M4) | Against the wave 3 final check's frames, same measure: F48 0.9 %, F73-look 1.1 %, F49-bowjog 1.9 %, F72-look 7.3 % (eleven new huts), F82 12.5 % (the wall rebuilt). |
+
+### Each lane's fix, re-run
+
+- **Roll (b313072d to 0d98329e): numbers hold, the look does not pass.** A-stow-clearance passes 5/5 on fresh pages in both outfits (0.167 and 0.181 m; the lane said 0.168 and 0.177). No half turn on film. The standing page roll's body-under number still jumps between runs (0.011-0.049 m) and the jog roll failed once at 0.056 m. Rung 4 C1 is 0.013 m on 2 frames, as the lane said. The start of the roll still puts her head down first.
+- **Handling (f3f756ce, 2dadd93f): holds.** A101 Starter palm 0.024 m and rung 4 light-2 left palm 0.035 m (both pass the palm clause); gaff bench 19/19; A104@pan-4 5/5 at 0.121 m or more. The steep aim and the lance click are not done, as the lane said.
+- **Kit (2825c599, 672bfd44): holds.** Stow row rung 1 4.1 mm, as reported, still on its bar.
+- **Huts (86b07e21, da519f08): holds by eye.** The roofs read as layered rings; the dark stripes are gone in every look frame. Hut 5's door step (0.45 m by the lane) was not re-measured here; all 714 unit tests pass in Tier 0.
+- **Wall (4fe2e6a1 to dbba4aba): holds.** F82 is one cliff with waved strata, a broken top and talus at each end; still strongly banded and warm red. F82 10.0 ms and F83 9.2 ms. Walk-north stays over its budget on the page (141.6 s) and in Node (115.7-117 s).
+
+### Not done
+
+- The lance click from holstered (R-M4-1b) was not measured on the page.
+- The two roll clips made after the Starter rows on the same page show her frozen in one mid-run pose; I re-made them on a fresh page. The Starter visual rows V1, V3, V13, V49 after the action rows on that page were not judged (the kept stack's own visual rows were).
+- Mistfold's memory on a live page (`m4-look-probe`) was not run.
+- Hut 5's door step was not measured on the page.
+
 ## Milestone 4 wave 3 final check (Dec 5 2026)
 
 Measured at **7a7743ef**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the
