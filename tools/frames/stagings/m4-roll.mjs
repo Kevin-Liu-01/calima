@@ -39,7 +39,7 @@ const rollHook = async function world(f, api) {
   // (the rung and the roll's k from the frame's id: F86/F87 rung 1, F88/F89 rung 4; a-h the k)
   const m = /^F(\d\d)-([a-h])$/.exec(f.id), rung = +m[1] >= 88 ? 4 : 1, K = [0.1, 0.2, 0.28, 0.36, 0.44, 0.52, 0.62, 0.75]['abcdefgh'.indexOf(m[2])];
   const L = p.hero?.loadout, was = L?.armorId;
-  if (L && rung > 1) { await L.equipArmor(`pan-${rung}`); p.hero.update?.(0); await api.sleep(1200); }
+  if (L && rung > 1) { await L.equipArmor(`pan-${rung}`); p.hero.update?.(0); await api.sleep(2000); }
   // (the animator is read after the outfit is on: the rung 4 strips froze her standing in all 8 frames)
   const an = p.animator;
   const st = { n: 0, rolled: false, armed: false, done: false, k: null };
@@ -50,7 +50,9 @@ const rollHook = async function world(f, api) {
     const r = up0.call(this, dt, t);
     // (the roll's clock is read only after it has been seen under k: on the roll's first step it still holds the last
     //  roll's end, and frames froze her standing)
-    if (st.rolled && p.dodging && (p.dodgeK ?? 1) < K) st.armed = true;
+    /* (...or by the roll's own time, so a slow step that jumps past k still counts: rung 4 frames waited 12 s for a k
+     *  they had stepped over) */
+    if (st.rolled && p.dodging && ((p.dodgeK ?? 1) < K || (p._dodgeTime ?? 9) < K * (p.dodgeDuration ?? 0.82))) st.armed = true;
     if (st.rolled && !p.dodging && !st.armed && st.n < 90) p.dodge();
     if (st.armed && p.dodging && (p.dodgeK ?? 0) >= K) { st.done = true; st.k = p.dodgeK; E.requestTimeScale('rollfilm', 0); }
     return r;
@@ -63,6 +65,9 @@ const rollHook = async function world(f, api) {
   /* (wait for the roll to reach k, up to 12 s: a fixed 2.5 s ran out on a slow page before the roll got there, and the
    *  frame showed her standing) */
   for (let i = 0; i < 240 && !st.done; i++) await api.sleep(50);
+  // (a frame that never got there says so in the run's report, instead of passing a picture of her standing)
+  if (!st.done) api.standIn(`the roll never reached k ${K}: ${st.n} steps counted, rolled ${st.rolled}, armed ${st.armed}, rolling now ${!!p.dodging} at k ${(+(p.dodgeK ?? -1)).toFixed(2)}, same animator ${p.animator === an}, outfit ${L?.armorId}`);
+  else if (st.k - K > 0.03) api.standIn(`frozen at k ${st.k.toFixed(2)}, not ${K} (a slow step)`);
   await api.sleep(400);
 };
 
