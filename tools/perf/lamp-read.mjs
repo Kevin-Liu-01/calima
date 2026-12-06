@@ -1,7 +1,9 @@
 /**
  * M4 area H (WN5, F96): CAN A LAMP'S STATE BE READ IN A FILMED FRAME? Reads a film run's frames (run.json and the PNGs)
- * and, inside each named frame's Instrument box (the subject check's drawn box, 15 % wider), finds the lamp as the
- * largest bright blob (pixels at or over the box's 99.5th-percentile brightness, joined 8-ways), then reports:
+ * and, inside each named frame's Instrument box (the subject check's drawn box, 15 % wider), finds the lamp: the
+ * largest blob (pixels joined 8-ways) of strong colour (chroma at or over 0.15 and the box's 99.5th percentile) when
+ * there is one (a wary or hostile lamp is coloured, and its iris is small, so it is not the brightest thing), else the
+ * largest blob at or over the box's 99.5th-percentile brightness (a calm lamp is near white). Then it reports:
  *   - where it is and how big (px), and its mean colour and its hottest pixel (sRGB hex);
  *   - which lamp token its colour is nearest (calm #F2EAD3, wary #B5E61D, hostile #FF2D8C, dark #3B3A36): by hue and
  *     chroma when the blob has colour (chroma >= 0.06), else "white" (a blown-out core reads as no state);
@@ -69,18 +71,23 @@ for (const id of IDS) {
   const Y = new Float32Array(bw * bh);
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) Y[y * bw + x] = lum(...px(x0 + x, y0 + y));
   const sorted = Float32Array.from(Y).sort();
-  const med = sorted[Math.floor(sorted.length * 0.5)], thr = sorted[Math.floor(sorted.length * 0.995)];
+  const med = sorted[Math.floor(sorted.length * 0.5)], thrY = sorted[Math.floor(sorted.length * 0.995)];
+  const Cc = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const c = px(x0 + x, y0 + y); Cc[y * bw + x] = Math.max(...c) - Math.min(...c); }
+  const thrC = Math.max(0.15, Float32Array.from(Cc).sort()[Math.floor(Cc.length * 0.995)]);
+  const coloured = Cc.some((v) => v >= thrC);
+  const V = coloured ? Cc : Y, thr = coloured ? thrC : thrY;
   // the largest 8-connected blob at or over the threshold
   const seen = new Uint8Array(bw * bh); let best = null;
   for (let i = 0; i < Y.length; i++) {
-    if (seen[i] || Y[i] < thr) continue;
+    if (seen[i] || V[i] < thr) continue;
     const q = [i], mem2 = []; seen[i] = 1;
     while (q.length) {
       const j = q.pop(); mem2.push(j);
       const jx = j % bw, jy = (j / bw) | 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const nx = jx + dx, ny = jy + dy; if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
-        const k = ny * bw + nx; if (!seen[k] && Y[k] >= thr) { seen[k] = 1; q.push(k); }
+        const k = ny * bw + nx; if (!seen[k] && V[k] >= thr) { seen[k] = 1; q.push(k); }
       }
     }
     if (!best || mem2.length > best.length) best = mem2;
@@ -105,7 +112,7 @@ for (const id of IDS) {
     if (n && s / n <= lim) { halo = r; break; }
   }
   const fovV = fr.camera?.fov ?? null, degPx = fovV ? fovV / H : null;
-  out.push({ id, box: [x0, y0, x1, y1], lamp: { at: [Math.round(cx), Math.round(cy)], px: best.length, diameterPx: +(2 * r0).toFixed(1),
+  out.push({ id, box: [x0, y0, x1, y1], found: coloured ? 'by colour' : 'by brightness', lamp: { at: [Math.round(cx), Math.round(cy)], px: best.length, diameterPx: +(2 * r0).toFixed(1),
     mean: hex(mean), hottest: hex(hot), nearest: nearest(mean), contrast: +(mY / Math.max(med, 1e-3)).toFixed(2) },
     median: +med.toFixed(3),
     halo: halo == null ? null : { px: halo, deg: degPx ? +(halo * degPx).toFixed(2) : null } });
@@ -114,5 +121,5 @@ if (args.includes('--json')) console.log(JSON.stringify(out, null, 1));
 else for (const o of out) {
   if (o.error) { console.log(`${o.id}: ${o.error}`); continue; }
   const L = o.lamp, n = L.nearest;
-  console.log(`${o.id}: lamp blob at (${L.at.join(', ')}), ${L.px} px (about ${L.diameterPx} px across); mean ${L.mean}, hottest ${L.hottest}; reads as ${n.token}${n.hueOff != null ? ` (hue ${n.hue}, ${n.hueOff} deg off the token)` : ''}, chroma ${n.chroma}; ${L.contrast}x the box's median; halo ${o.halo ? `${o.halo.px} px = ${o.halo.deg} deg` : 'not found'}`);
+  console.log(`${o.id}: lamp blob (${o.found}) at (${L.at.join(', ')}), ${L.px} px (about ${L.diameterPx} px across); mean ${L.mean}, hottest ${L.hottest}; reads as ${n.token}${n.hueOff != null ? ` (hue ${n.hue}, ${n.hueOff} deg off the token)` : ''}, chroma ${n.chroma}; ${L.contrast}x the box's median; halo ${o.halo ? `${o.halo.px} px = ${o.halo.deg} deg` : 'not found'}`);
 }
