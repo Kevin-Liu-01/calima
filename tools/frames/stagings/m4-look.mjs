@@ -13,6 +13,13 @@
  *   F72-hutdoor, -huteast, -hutsea, -hutwest   a close turntable of the finished hut: four lenses (door 0, south-east 55, sea 180, north-west 225 deg), 8.5 m from its middle, 2.6 m up
  *                 (the door, east, the sea side, west); Brea stands hidden at the hut's middle
  *   F72-hutbrea   Brea beside the door, for size
+ *   F72-hut3sea   hut 3 from the sea side: the hut lowered into its cut terrace (the finish round)
+ *   F72-laurel    the forest's one finished patch, close: standing at Mistfold's upper edge, looking south up into the
+ *                 laurels (their north faces, with the moss)
+ *
+ * The finish round (Dec 6 final check) adds, in every frame here: Mistfold's paths as built paths, the baskets' cables,
+ * ends and cars as real material (all in the town piece), and the forest's one finished patch of laurels
+ * (src/world/cloudline/patch.js) in place of the grey trees there.
  *
  * Places are engine (x, z) in comments; `at.en` is (east, north) = (x, -z). The lenses of F72-look and F73-look are F72's
  * and F73's, unchanged (frozen at the blockout, rule 28).
@@ -20,6 +27,7 @@
 import { HUTS, HUT_WALL_M, HUT_ROOF_M, NETS, GOAT_FOLD } from '../../../src/world/blockout/places.js';
 import { WINCHES, HARP_FRAME, HARP_CABLES } from '../../../src/world/sites/fogharp-layout.js';
 import { BASKETS, cableAt, CAR_DROP_M } from '../../../src/world/settlements/mistfold-baskets.js';
+import { patchTrees } from '../../../src/world/cloudline/patch.js';
 
 export const lane = 'm4-look';
 
@@ -30,7 +38,10 @@ const finished = { id: HUT_ID, kind: 'cylinder', x: HUT.x, z: HUT.z, r: HUT.r + 
 const winchShapes = WINCHES.map((w) => ({ id: w.id, kind: 'cylinder', x: w.x, z: w.z, r: 0.7, h: 1.2, y0: w.y }));
 const mid = (b) => cableAt(b, b.along);
 
-const look = (extra = {}) => ({ huts: 'all', town: true, harp: true, ...extra });
+const look = (extra = {}) => ({ huts: 'all', town: true, harp: true, forest: true, ...extra });
+/** the patch's trees as shapes (trunk foot to crown top), for the subject check */
+const laurelShapes = (pick) => patchTrees().filter(pick).map((t) => ({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r: t.crownR * 0.8, h: t.height, y0: t.y }));
+const HUT3 = HUTS.find((h) => h.id === 'hut-3');
 
 const TURN = [
   ['F72-hutdoor', 0, 'from the street: the door, its felt curtain and the bench'],
@@ -52,8 +63,9 @@ export const FRAMES = Object.freeze([
       { name: 'the net frames (>= 3)', kind: 'shapes', min: 3, minPx: 12, visible: 0.55, shapes: NETS.map((n) => ({ id: n.id, kind: 'cylinder', x: n.x, z: n.z, r: n.w / 2, h: n.h, y0: n.y })) },
       { name: 'the goat fold', kind: 'shapes', min: 1, minPx: 12, visible: 0.55, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] },
       { name: 'a basket on its cable', kind: 'shapes', min: 1, minPx: 6, shapes: BASKETS.map((b) => ({ id: b.id, kind: 'cylinder', x: mid(b).x, z: mid(b).z, r: 0.8, h: 1.0, y0: mid(b).y - CAR_DROP_M })) },
+      { name: 'the finished laurel patch (>= 10 trees)', kind: 'shapes', min: 10, minPx: 20, shapes: laurelShapes(() => true) },
     ],
-    ref: { written: '12 round sod-roofed huts countable, >= 4 net frames, a goat fold, one basket on its cable. Wave 2: all twelve huts finished (round drystone walls going down into the slope, thick lumpy sod roofs, felt doors), four finished net frames, a drystone goat fold; the forest, paths and Harp floor stay grey' },
+    ref: { written: '12 round sod-roofed huts countable, >= 4 net frames, a goat fold, one basket on its cable. Wave 2: all twelve huts finished (round drystone walls going down into the slope, sod roofs, felt doors), four finished net frames, a drystone goat fold. Finish round: the turf laid as uneven sods (no rings), dark seated roof stones, built paths, real basket cables and cars, one patch of finished laurels over the town; the rest of the forest stays grey' },
     note: 'M4 wave 2 look (area B): the first hut copied to twelve',
   },
   {
@@ -92,6 +104,26 @@ export const FRAMES = Object.freeze([
     ref: { written: 'the hut beside her: the door lower than her head is not asked; the wall about her height, the roof\'s top about 2.5x it' },
     note: 'M4 wave 2 look (area B)',
   },
+  {
+    // the turntable's sea lens, on hut 3 (the hut lowered into its cut: src/world/settlements/mistfold-ground.js)
+    id: 'F72-hut3sea', subject: 'hut 3 from the sea side, lowered into its cut terrace', in: 'M4', hour: 15.5, weather: 'trade',
+    at: { en: [HUT3.x, -HUT3.z] }, bearing: 180,
+    camera: { mode: 'orbit', yawRel: 180, dist: 8.5, height: 2.6, target: { fwd: 0, side: 0, up: 1.9 }, fov: 52 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ harp: false, hideHer: true }),
+    subjects: [{ name: 'hut 3', kind: 'object', object: 'mistfold-hut-hut-3', minPx: 250, inLens: 0.5, visible: 0.4 }],
+    ref: { written: 'a round drystone hut on the cliff edge, sitting down in the slope: its stone footing on the sea side shorter than before (1 m lowered), a retaining wall round its cut' },
+    note: 'M4 wave 2 look, finish round (area B)',
+  },
+  {
+    // at Mistfold's upper edge, east of hut 6, in the open ground round it; looking south up into the patch
+    id: 'F72-laurel', subject: 'the forest\'s one finished patch: laurels close, their north faces mossed', in: 'M4', hour: 12.0, weather: 'trade',
+    at: { en: [240, 248] }, bearing: 180,
+    camera: { mode: 'eye', eye: 1.7, pitch: 12, fov: 60 }, state: { pose: 'idle', hud: false },
+    look: look({ harp: false, hideHer: true }),
+    subjects: [{ name: 'the near laurels (>= 3 within 12 m)', kind: 'shapes', min: 3, minPx: 120, shapes: laurelShapes((t) => Math.hypot(t.x - 240, t.z + 248) < 12) }],
+    ref: { written: 'BRIEF §4 CL2: a laurel of the cloud forest, a dense dark glossy crown on two to four smooth grey-brown stems; moss on the north faces of the bark; <= 12 k triangles. Near trees are meshes, far ones impostors. In the frame: trunks with moss on the side facing the lens (north), crowns closing overhead' },
+    note: 'M4 wave 2 look, finish round (area A, the forest\'s one finished example)',
+  },
 ]);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
@@ -108,8 +140,13 @@ const staging = {
       const M = await import('/src/world/settlements/mistfold-look.js');
       const L = await M.buildMistfoldLook(C, { huts: want.huts ?? (want.hut ? [want.hut] : []), town: want.town !== false, harp: want.harp });
       api.undo(() => L.dispose());
-      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: !!want.harp, nets: !!L.town, fold: !!L.town });
+      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: !!want.harp, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
       api.undo(g.undo);
+      if (want.forest) {
+        const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B });
+        api.undo(() => P.dispose());
+        window.__laurelPatch = P.stats;
+      }
       window.__mistfoldLook = { stats: L.stats, folded: g.folded, hut: L.hut && { id: L.hut.id, x: L.hut.x, y: L.hut.y, z: L.hut.z, yaw: L.hut.yaw }, huts: L.huts.map((h) => ({ id: h.id, y: h.y, s: h.s, roof: h.roof })) };
     } catch (e) { api.standIn(`the finished hut and Harp did not build: ${String(e?.message || e).slice(0, 200)}`); }
     if (want.hideHer && C.player?.model) {
