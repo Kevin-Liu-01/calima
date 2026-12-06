@@ -20,6 +20,10 @@ export const KIND = Object.freeze({
   // a flat stone set in a path or before a door: trodden smooth and dusty, never mossy on top (as stone, the moss on
   // every upward face drew the path stones near-black: "dark shards on the ground", wave 6 F77)
   flag: 14,
+  // (eye round, Dec 6) a roof's weight stone: grey wet basalt with moss in its creases and no dust (as flag, the dust
+  // drew them as pale buttons at sunset); and a grass blade: drawn as sod, but it casts no shadow (the blades' shadows
+  // drew the top half of every roof dark at sunset, F77)
+  cobble: 15, blade: 16,
 });
 
 /** Height over the floor -> TEXCOORD_0.y (and back, in the shader: y = v * 40 - 4). */
@@ -91,7 +95,9 @@ export function flagGeo(L, W, T, seed, { sides = 8 } = {}) {
   const ring = [];
   for (let i = 0; i < sides; i++) {
     // each corner pushed in or out and along by its own amount, so no flag reads as a cut octagon
-    const a = ((i + 0.5 * (hash01(i * 2.9 + seed, seed * 0.7) - 0.5)) / sides) * Math.PI * 2, k = 0.66 + 0.42 * hash01(i * 1.37 + seed, seed * 0.13);
+    // (eye round, Dec 6) with more sides the push is gentler, so a many-sided flag is a rounded pebble-shape, not a star
+    const kSpan = sides > 8 ? 0.2 : 0.42;
+    const a = ((i + 0.5 * (hash01(i * 2.9 + seed, seed * 0.7) - 0.5)) / sides) * Math.PI * 2, k = 1.04 - kSpan + kSpan * hash01(i * 1.37 + seed, seed * 0.13);
     ring.push([Math.cos(a) * k * L / 2, Math.sin(a) * k * W / 2]);
   }
   const pos = [], top = T / 2, bot = -T / 2, dome = Math.min(0.006, T * 0.15);

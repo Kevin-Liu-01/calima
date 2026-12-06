@@ -63,7 +63,9 @@ const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b
  * given, says whether a stone is laid (the town piece lays only the foundation stones that stand out of the ground).
  * Returns the number of stones laid.
  */
-export function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, depth = 0.32, len = [0.3, 0.66], courseH = [0.2, 0.3], seed = 1, open = null, tone = 1, keep = null }) {
+// (eye round, Dec 6: `rough` > 1 for field walls: the goat fold's and the cistern's stones lean, tip and stand in and
+// out more, their faces more broken: "clean boxes" at 1. The draws from R are the same, so a ring is the same stones)
+export function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, depth = 0.32, len = [0.3, 0.66], courseH = [0.2, 0.3], seed = 1, open = null, tone = 1, keep = null, rough = 1 }) {
   let y = y0, course = 0, laid = 0;
   while (y < y1 - 0.06) {
     const h = Math.min(y1 - y, courseH[0] + (courseH[1] - courseH[0]) * R());
@@ -94,14 +96,14 @@ export function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, dept
           const a = am + off / r;
           // field stone, not brick: each its own height in the course, sat a little high or low, tipped and leaning,
           // its face pillowed and its edges knocked back by its own amounts
-          const inset = 0.004 + 0.035 * R();
+          const inset = (0.004 + 0.035 * R()) * rough;
           const hh = (h - 0.02) * (0.68 + 0.32 * R());
           const rc = r - depth / 2 - inset;
-          const tilt = (R() - 0.5) * 0.16, lean = (R() - 0.5) * 0.09;
-          const pil = 0.035 + 0.045 * R(), cha = 0.03 + 0.035 * R(), bi = Math.floor(R() * PAL.basalt.length);
+          const tilt = (R() - 0.5) * 0.16 * rough, lean = (R() - 0.5) * 0.09 * rough;
+          const pil = (0.035 + 0.045 * R()) * rough, cha = (0.03 + 0.035 * R()) * rough, bi = Math.floor(R() * PAL.basalt.length);
           const yy = yc - (h - 0.02 - hh) * (R() - 0.3) * 0.8;
           if (keep && !keep(a, l / 2 / r, yy - hh / 2, yy + hh / 2, r)) { laid++; continue; }
-          const geo = stoneGeo(l, hh, depth, laid * 1.7 + seed, { pillow: pil, chamfer: cha, jag: 0.03 });
+          const geo = stoneGeo(l, hh, depth, laid * 1.7 + seed, { pillow: pil, chamfer: cha, jag: 0.03 * rough });
           B.put(KIND.stone, geo, { matrix: M(Math.sin(a) * rc, yy, Math.cos(a) * rc, a, lean, tilt), surf: 'bisque', tone: PAL.basalt[bi], wear: 0.5, colorFn: stoneShade(laid + seed, tone) });
           geo.dispose();
           laid++;
@@ -300,21 +302,24 @@ function lipAt(a, V) {
   const { i, e } = sodOf(C.list[0], a, HUT.eaveR);
   const s = C.list[0].sods[i];
   const notch = 1 - smoothstep(0, 0.05, e);
-  const d = 0.3 + 0.22 * fbm3(sa * 2.4 + 9 + o, 0.5, ca * 2.4, 3) + 0.06 * (vnoise3(sa * 11 + o, 3, ca * 11) - 0.5) + slump * 0.5 - 0.04 * s.shade;
-  const out = 0.18 * (fbm3(sa * 5.5 + o, 1.1, ca * 5.5, 2) - 0.5) + 0.05 * (vnoise3(sa * 19 + o, 5, ca * 19) - 0.5) + 0.03 * (s.id - 0.5);
-  const b = Math.max(0.04, 0.1 + 0.06 * fbm3(sa * 3.3 + o, 1.7, ca * 3.3 + 4, 2) + out + slump * 0.1 - 0.05 * notch);
+  // (eye round, Dec 6: a 0.3-0.5 m deep brown face bulging 0.1-0.16 m out read as a mushroom cap round every hut) the
+  // lip is a thin, uneven sod edge: 0.17-0.3 m deep, at most about 6 cm proud of the eave, the grass hanging over most
+  // of its face, the cut earth and the mat a thin dark line at its foot
+  const d = 0.15 + 0.17 * fbm3(sa * 2.4 + 9 + o, 0.5, ca * 2.4, 3) + 0.06 * (vnoise3(sa * 11 + o, 3, ca * 11) - 0.5) + slump * 0.16 - 0.02 * s.shade;
+  const out = 0.05 * (fbm3(sa * 5.5 + o, 1.1, ca * 5.5, 2) - 0.5) + 0.02 * (vnoise3(sa * 19 + o, 5, ca * 19) - 0.5) + 0.01 * (s.id - 0.5);
+  const b = Math.max(0.015, 0.035 + 0.025 * fbm3(sa * 3.3 + o, 1.7, ca * 3.3 + 4, 2) + out + slump * 0.02 - 0.02 * notch);
   // its torn foot: uneven, but smooth from one vertex to the next (a random step per vertex drew a row of teeth)
-  const rag = 0.08 * (vnoise3(sa * 17 + o, 9.1, ca * 17) - 0.5) + 0.03 * (vnoise3(sa * 41 + o, 2.3, ca * 41) - 0.5);
+  const rag = 0.09 * (vnoise3(sa * 17 + o, 9.1, ca * 17) - 0.5) + 0.03 * (vnoise3(sa * 41 + o, 2.3, ca * 41) - 0.5);
   const rIn = HUT.rTop;
   return [
-    { r: E.r + 0.55 * b, y: E.y - 0.05 * d, c: 'grass' },
-    { r: E.r + 0.92 * b, y: E.y - 0.17 * d, c: 'grass' },
-    { r: E.r + b, y: E.y - 0.24 * d, c: 'earth' },
-    { r: E.r + b, y: E.y - 0.4 * d, c: 'earth' },
-    { r: E.r + 0.95 * b, y: E.y - 0.47 * d, c: 'mat' },
-    { r: E.r + 0.9 * b, y: E.y - 0.54 * d, c: 'earth' },
-    { r: E.r + 0.65 * b, y: E.y - 0.86 * d + rag, c: 'earthDk' },
-    { r: E.r + 0.3 * b - 0.03, y: E.y - d + rag, c: 'earthDk' },
+    { r: E.r + 0.6 * b, y: E.y - 0.08 * d, c: 'grass' },
+    { r: E.r + 0.95 * b, y: E.y - 0.25 * d, c: 'grass' },
+    { r: E.r + b, y: E.y - 0.42 * d + rag * 0.3, c: 'grass' },
+    { r: E.r + b, y: E.y - 0.58 * d + rag * 0.5, c: 'grassDk' },
+    { r: E.r + 0.95 * b, y: E.y - 0.68 * d + rag * 0.6, c: 'earth' },
+    { r: E.r + 0.9 * b, y: E.y - 0.74 * d + rag * 0.7, c: 'mat' },
+    { r: E.r + 0.75 * b, y: E.y - 0.88 * d + rag, c: 'earthDk' },
+    { r: E.r + 0.4 * b - 0.02, y: E.y - d + rag, c: 'earthDk' },
     { r: HUT.eaveR - 0.14, y: E.y - d + 0.08 + rag * 0.5, c: 'dark' },
     { r: rIn, y: underY(rIn), c: 'dark' },
   ];
@@ -351,6 +356,7 @@ function sodRoof(B, R, V) {
   };
   const lipColour = (name, a, p, g) => {
     if (name === 'grass') return g.clone().multiplyScalar(0.85);
+    if (name === 'grassDk') return g.clone().lerp(earthDk, 0.35).multiplyScalar(0.7);
     if (name === 'mat') return matC.clone().multiplyScalar(0.85 + 0.3 * vnoise3(Math.sin(a) * 40, p.y * 30, Math.cos(a) * 40));
     if (name === 'dark') return darkC.clone().lerp(earthDk, 0.4);
     const e = earthDk.clone().lerp(earth, 0.35 + 0.65 * vnoise3(Math.sin(a) * 30, p.y * 25, Math.cos(a) * 30));
@@ -443,6 +449,7 @@ function sodRoof(B, R, V) {
   // all round except over the door. Each is a rounded field cobble lying along the ring, part sunk in the turf, grey
   // wet basalt, darker than the turf (never a pale patch) but never black.
   let placed = 0;
+  const stoneFeet = [];
   {
     const ts = 0.045;
     let a = R() * 0.4;
@@ -465,9 +472,18 @@ function sodRoof(B, R, V) {
       }
       sg.computeVertexNormals();
       sg.rotateY(Math.PI / 2 + (R() - 0.5) * 0.3);  // long round the ring
-      const sink = -T * 0.2;
-      B.put(KIND.flag, sg, { matrix: M(Math.sin(aa) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(aa) * (s.r + s.nr * sink), aa, slope), surf: 'rubber', tone: PAL.basalt[placed % 2 ? 5 : 1], wear: 0.2, colorFn: stoneShade(placed + 650 + o, 0.4) });
+      // (eye round, Dec 6: "pasted ovals, pale buttons") half sunk in the turf, darker, moss in the creases (the shader's
+      // cobble), and a ring of short grass round its foot so the turf grows up against it
+      const sink = -T * 0.42;
+      const n0 = B.pos.length / 3;
+      B.put(KIND.cobble, sg, { matrix: M(Math.sin(aa) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(aa) * (s.r + s.nr * sink), aa, slope), surf: 'rubber', tone: PAL.basalt[placed % 2 ? 5 : 1], wear: 0.2, colorFn: stoneShade(placed + 650 + o, 0.36) });
+      const mossC = new THREE.Color(0x34431f);
+      for (let q = n0; q < B.pos.length / 3; q++) {
+        const up = B.nor[q * 3 + 1], m = Math.max(0, 0.55 - up) * 0.9 * hash01(q * 0.37 + o, placed);
+        B.col[q * 3] += (mossC.r - B.col[q * 3]) * m; B.col[q * 3 + 1] += (mossC.g - B.col[q * 3 + 1]) * m; B.col[q * 3 + 2] += (mossC.b - B.col[q * 3 + 2]) * m;
+      }
       sg.dispose();
+      stoneFeet.push({ a: aa, r: s.r, y: s.y, Ls, Wd });
       placed++;
     }
   }
@@ -477,18 +493,21 @@ function sodRoof(B, R, V) {
   {
     const tris = [], nors = [], cols = [];
     const wind = new THREE.Vector3(0.35, 0, 0.2);
-    const TUFTS = 300;
+    const TUFTS = 280, FOOT = 3;
     let made = 0;
-    for (let tries = 0; made < TUFTS && tries < TUFTS * 6; tries++) {
-      const t = 0.5 + 0.43 * Math.sqrt(R()), a = R() * TAU;
-      if (R() > smoothstep(0.45, 0.85, t) * 0.9 + 0.1) continue;
+    // first the short grass round each weight stone's foot (FOOT tufts a stone, 4-9 cm), then the long grass up top
+    const feet = stoneFeet.flatMap((f, j) => Array.from({ length: FOOT }, (_, q) => ({ a: f.a + ((q - 1) * 0.55 * f.Ls / 2 + (R() - 0.5) * 0.06) / f.r, t: 0.03 + 0.05 * R(), short: true })));
+    for (let tries = 0; made < TUFTS + feet.length && tries < TUFTS * 6 + feet.length; tries++) {
+      const foot = made < feet.length ? feet[made] : null;
+      const t = foot ? foot.t : 0.5 + 0.43 * Math.sqrt(R()), a = foot ? foot.a : R() * TAU;
+      if (!foot && R() > smoothstep(0.45, 0.85, t) * 0.9 + 0.1) continue;
       const s = sodAt(t, a, V);
       const sa = Math.sin(a), ca = Math.cos(a);
       const N = new THREE.Vector3(sa * s.nr, s.ny, ca * s.nr);
       const down = new THREE.Vector3(sa * s.ny, -s.nr, ca * s.ny);
       const side = new THREE.Vector3(ca, 0, -sa);
       const p = new THREE.Vector3(sa * s.r, s.y, ca * s.r).addScaledVector(N, -0.01);
-      const len = (0.05 + 0.15 * smoothstep(0.5, 0.9, t)) * (0.75 + 0.5 * R());
+      const len = foot ? 0.04 + 0.05 * R() : (0.05 + 0.15 * smoothstep(0.5, 0.9, t)) * (0.75 + 0.5 * R());
       const g0 = grass(a, s);
       const root = g0.clone().multiplyScalar(0.75), tip = g0.clone().lerp(strawPale, 0.15 + 0.2 * smoothstep(0.6, 0.92, t)).multiplyScalar(1.04);
       for (let b = 0; b < 3; b++) {
@@ -514,7 +533,7 @@ function sodRoof(B, R, V) {
     const bg = new THREE.BufferGeometry();
     bg.setAttribute('position', new THREE.Float32BufferAttribute(pos2, 3));
     bg.setAttribute('normal', new THREE.Float32BufferAttribute(nor2, 3));
-    paint(bg, KIND.sod, col2);
+    paint(bg, KIND.blade, col2);
     bg.dispose();
   }
   return placed;
@@ -609,7 +628,8 @@ function door(B, R) {
  * the span between the poles, `h` the net's height, `y0` its foot over the ground. `ground(x, z)` gives the ground's
  * height in this local frame, so the poles, the pegs and the jar stand on the real slope.
  */
-export function netFrame(B, R, { w = 3.0, h = 1.9, y0: foot = 0.85, ground = () => 0 } = {}) {
+// `drying`: a cloth thrown over the top bar to dry (eye round, Dec 6: "nothing is drying on it"), at x along the bar
+export function netFrame(B, R, { w = 3.0, h = 1.9, y0: foot = 0.85, ground = () => 0, drying = null } = {}) {
   const N = { w, h, y0: foot };
   const m0 = new THREE.Matrix4();
   const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(m0);
@@ -630,7 +650,7 @@ export function netFrame(B, R, { w = 3.0, h = 1.9, y0: foot = 0.85, ground = () 
   pole(at(-N.w / 2 - 0.3, top, 0.07), at(N.w / 2 + 0.3, top - 0.04, 0.07), 0.045, 0.045, PAL.laurel);
   pole(at(-N.w / 2 - 0.2, N.y0 - 0.05, 0.07), at(N.w / 2 + 0.2, N.y0 - 0.07, 0.07), 0.04, 0.04, PAL.laurelDk);
   for (const [x, y] of [[-N.w / 2 - 0.1, top], [N.w / 2 + 0.1, top - 0.04], [-N.w / 2 - 0.1, N.y0 - 0.05], [N.w / 2 + 0.1, N.y0 - 0.07]]) {
-    const g = new THREE.TorusGeometry(0.075, 0.016, 4, 10);
+    const g = new THREE.TorusGeometry(0.075, 0.016, 3, 8);
     g.rotateY(Math.PI / 2);
     B.put(KIND.rope, g, { matrix: m0.clone().multiply(M(x, y, 0.035)), surf: 'rubber', tone: PAL.rope, wear: 0.3 });
     g.dispose();
@@ -700,6 +720,24 @@ export function netFrame(B, R, { w = 3.0, h = 1.9, y0: foot = 0.85, ground = () 
   const ng = twoSided(cords);
   B.put(KIND.rope, ng, { surf: 'rubber', tone: PAL.rope, wear: 0, colorFn: (p, n, k) => 0.8 + 0.25 * vnoise3(p.x * 3, p.y * 3, p.z * 3) });
   ng.dispose();
+  if (drying) {
+    // the cloth: 0.8 m wide, hanging 0.5-0.6 m down each side of the bar, sagging between the bar and its hems
+    const cw = 0.8, NXd = 4, path = [[-0.6, -0.07], [-0.3, -0.065], [-0.08, -0.055], [0.04, 0], [-0.08, 0.055], [-0.3, 0.065], [-0.52, 0.075]];
+    const pts = (i, j) => {
+      const x = drying.x - cw / 2 + (cw * i) / NXd, [dy, dz] = path[j];
+      const sway = 0.03 * Math.sin(i * 1.9 + j * 0.7) * Math.abs(dy) * 2;
+      return at(x + sway * 0.5, top + 0.045 + dy - (j === 0 || j === path.length - 1 ? 0.03 * Math.sin(i * 2.3) : 0), 0.07 + dz * 1.6 + sway);
+    };
+    const dt = [];
+    for (let j = 0; j < path.length - 1; j++) for (let i = 0; i < NXd; i++) {
+      const A = pts(i, j), Bv = pts(i + 1, j), Cv = pts(i + 1, j + 1), D = pts(i, j + 1);
+      dt.push(A.x, A.y, A.z, Bv.x, Bv.y, Bv.z, Cv.x, Cv.y, Cv.z, A.x, A.y, A.z, Cv.x, Cv.y, Cv.z, D.x, D.y, D.z);
+    }
+    const dg = twoSided(dt);
+    const tone = drying.tone ?? PAL.feltLt;
+    B.put(KIND.felt, dg, { surf: 'rubber', tone, wear: 0, colorFn: (p) => 0.85 + 0.2 * vnoise3(p.x * 6, p.y * 6, p.z * 6) - (Math.abs(((p.x * 5) % 1 + 1) % 1 - 0.5) < 0.06 ? 0.25 : 0) });
+    dg.dispose();
+  }
   // two guy ropes back to pegs, downwind, each peg on the ground
   for (const sx of [-1, 1]) {
     const px = sx * (N.w / 2 + 0.6), pz = 1.9;
@@ -733,7 +771,7 @@ export function netFrame(B, R, { w = 3.0, h = 1.9, y0: foot = 0.85, ground = () 
 export function jar(B, x, y, z, s = 1) {
   const prof = [[0.0, 0], [0.16, 0.02], [0.24, 0.18], [0.27, 0.36], [0.22, 0.56], [0.12, 0.66], [0.1, 0.72], [0.14, 0.76], [0.12, 0.78], [0.0, 0.76]]
     .map(([r, h]) => new THREE.Vector2(r * s, h * s));
-  const g = new THREE.LatheGeometry(prof, 14);
+  const g = new THREE.LatheGeometry(prof, 10);
   B.put(KIND.earth, g, { matrix: M(x, y, z), surf: 'bisque', tone: PAL.clay, wear: 0.5, colorFn: (p, n, k) => k * (0.85 + 0.25 * vnoise3(p.x * 8, p.y * 8, p.z * 8)) * (p.y - y < 0.12 * s ? 0.75 : 1) });
   g.dispose();
 }

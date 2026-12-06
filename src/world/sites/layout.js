@@ -152,9 +152,11 @@ export const BENCHMARKS = [
   { id: 'bm-05', name: 'Kiln Yards benchmark', region: 'kiln-yards', biome: 'malpais', x: BENCH_B5.x, z: BENCH_B5.z, r: 0.6 },
   { id: 'bm-06', name: 'Hornito benchmark', region: 'hornito-field', biome: 'malpais', x: BENCH_B6.x, z: BENCH_B6.z, r: 0.6 },
   // (M4 w2 look, settlements, the smallest change: with r 14 the flattest-ground search put this mark on hut 1's door step,
-  // where it read as a white block by the door; it now stands on the flat pad at the street's east end, 3.7 m past the
-  // cistern, clear of every door, and r 0.6 keeps it there)
-  { id: 'bm-07', name: 'Mistfold benchmark', region: 'mistfold', biome: 'cloudline', x: 241, z: -263.5, r: 0.6 },
+  // where it read as a white block by the door; then on the street's east pad it stood in the Brazier and cistern's close
+  // frame, a clean white slab and striped pole beside them (eye round, Dec 6). It now stands at the blockout's own B7
+  // (src/world/blockout/places.js BENCHMARKS.B7: 2 m outside the Harp's east footing, where the way in ends), 50 m up
+  // the hill from the street and out of every close frame of the town; r 0.6 keeps it there)
+  { id: 'bm-07', name: 'Mistfold benchmark', region: 'mistfold', biome: 'cloudline', x: 201.9, z: -210.2, r: 0.6 },
   { id: 'bm-08', name: 'Cloudline benchmark', region: 'fog-harp', biome: 'cloudline', x: 120, z: -215, r: 14 },
   { id: 'bm-09', name: 'Pinned Cliff benchmark', region: 'pinned-cliff', biome: 'flank', x: -205, z: -100, r: 14 },
   { id: 'bm-10', name: 'Muster benchmark', region: 'leveler-muster', biome: 'flank', x: -307, z: -146, r: 14 },

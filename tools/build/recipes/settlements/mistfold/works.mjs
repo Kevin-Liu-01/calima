@@ -157,7 +157,7 @@ export function terrace(B, h) {
     // the ledge's turf: level at L, from the wall above it (or under the hut's wall) out over this wall's head;
     // a cell is left out where the hill stands over it (the hill's own ground is drawn there)
     const rIn = k === 0 ? HUT_KIT.r * h.s - 0.25 : T[k - 1].R - 0.05, rOut = t.R + 0.1;
-    const NA = 60, NR = 3, rows = [];
+    const NA = 40, NR = 3, rows = [];   // (40 round, not 60: smooth-shaded, the ledge's edge still reads round; R-M4-15)
     for (let j = 0; j <= NR; j++) {
       const rr = rIn + ((rOut - rIn) * j) / NR, row = [];
       for (let i = 0; i <= NA; i++) {
@@ -225,7 +225,9 @@ export function paths(B) {
   };
   for (const s of MISTFOLD_PATHS) {
     const L = Math.hypot(s.b[0] - s.a[0], s.b[2] - s.a[2]);
-    const n = Math.max(1, Math.ceil(L / 0.9));
+    // (eye round, Dec 6: rows 1.3 m apart, not 0.9: the strip is smooth along its line, and the town needs the
+    // triangles for the worn ground and the things by the doors, R-M4-15)
+    const n = Math.max(1, Math.ceil(L / 1.3));
     // the strip, a little past each end so the pieces overlap at their corners
     const rows = [];
     for (let k = 0; k <= n; k++) {
@@ -256,12 +258,15 @@ export function paths(B) {
     }
     // flat stones bedded in the path, one every 1.2-2 m, here and there two: rounded flags set almost flush (1.5 cm
     // proud), trodden and dusty (wave 6 F77: angular slabs of dark mossy basalt read as dark shards on the ground)
-    for (let d = R() * 1.2; d < L; d += 1.2 + R() * 0.8) {
+    // (eye round, Dec 6: one every 1.9-3.0 m, so the rounder flags fit the town's 60,000 triangles)
+    for (let d = R() * 1.9; d < L; d += 1.9 + R() * 1.1) {
       const t = d / L, o = (R() - 0.5) * 1.2;
       const p = top(s, t, o);
       const sz = 0.32 + 0.3 * R();
-      const sg = flagGeo(sz, sz * (0.6 + 0.3 * R()), 0.06, stones * 3.1 + 17);
-      B.put(KIND.flag, sg, { matrix: M(p.x, p.y - 0.045, p.z, R() * Math.PI), surf: 'rubber', tone: PAL.basaltDressed, wear: 0.3, colorFn: stoneShade(stones + 900, 1.15) });
+      // (eye round, Dec 6: "flat, sharp-cornered grey-blue plates") rounder outlines (9 sides), set 0.5 cm proud, and
+      // dusted toward the path's own brown
+      const sg = flagGeo(sz, sz * (0.6 + 0.3 * R()), 0.06, stones * 3.1 + 17, { sides: 9 });
+      B.put(KIND.flag, sg, { matrix: M(p.x, p.y - 0.055, p.z, R() * Math.PI), surf: 'rubber', tone: [0x5a5248, 0x544d44, 0x625a4e, 0x4e483f][stones & 3], wear: 0.3, colorFn: stoneShade(stones + 900, 1.0) });
       sg.dispose();
       stones++;
     }

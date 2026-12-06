@@ -19,7 +19,7 @@ export const PICKS = {
   F77: [[0.03, 0.555], [0.025, 0.56], [0.04, 0.552], [0.015, 0.55], [0.9, 0.8], [0.905, 0.805], [0.47, 0.73], [0.5, 0.745]],
 };
 
-const KINDS = ['', 'stone', 'sod', 'earth', 'timber', 'felt', 'rope', 'bronze', 'enamel', 'dark', 'cable', 'water', 'ink', 'net', 'flag'];
+const KINDS = ['', 'stone', 'sod', 'earth', 'timber', 'felt', 'rope', 'bronze', 'enamel', 'dark', 'cable', 'water', 'ink', 'net', 'flag', 'cobble', 'blade'];
 
 function chain(o) {
   const names = [];

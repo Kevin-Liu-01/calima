@@ -30,7 +30,9 @@ import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
 import { cutWall, cutSteps, paths, baskets, terrace } from './works.mjs';
 import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
-import { COUNTER } from '../../../../../src/world/blockout/places.js';
+import { COUNTER, BRAZIER } from '../../../../../src/world/blockout/places.js';
+import { CISTERN as CISTERN_SPOT, offsetOn } from '../../../../../src/world/settlements/brazier-spots.js';
+import { doorApron, basket, chopBlock, spade, turfStack, cistern as cisternPiece, hearth, foldFloor, dung, hayPile, lashing } from './life.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 export const RECIPE = 'tools/build/recipes/settlements/mistfold/town.mjs';
@@ -127,8 +129,10 @@ function hutGround(T, h, idx) {
     for (let k = 0; k < 2; k++) {
       const zc = z0 + 0.3 + k * 0.62, x = (R() - 0.5) * 0.25;
       // (rounded flags, dusty, set nearly flush: the cut slabs read as pale concrete octagons, wave 6 F72-hutbrea)
-      const fg = flagGeo(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), 0.07, idx * 5 + k * 2.7 + 300);
-      D.put(KIND.flag, fg, { matrix: M(x, gDoor(zc, x) - 0.02, zc, (R() - 0.5) * 0.4), surf: 'bisque', tone: PAL.basalt[(idx + k) % PAL.basalt.length], wear: 0.3, colorFn: stoneShade(idx + k + 700, 1.0) });
+      // (eye round, Dec 6: "a clean grey hexagon", "flat sharp-cornered plates") rounder, sunk to 1 cm proud of the mud,
+      // and close to the ground's colour (dusty brown-grey, the shader's flag dust over it)
+      const fg = flagGeo(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), 0.07, idx * 5 + k * 2.7 + 300, { sides: 11 });
+      D.put(KIND.flag, fg, { matrix: M(x, gDoor(zc, x) - 0.012, zc, (R() - 0.5) * 0.4), surf: 'bisque', tone: FLAG_TONE[(idx + k) % FLAG_TONE.length], wear: 0.3, colorFn: stoneShade(idx + k + 700, 0.95) });
       fg.dispose();
     }
   }
@@ -146,8 +150,47 @@ function hutGround(T, h, idx) {
     const Bl = new KitBucket('billets'); billets(Bl, R);
     mergeLocal(D, Bl, M(lx, gDoor(lz, lx) - 0.02, lz, a));
   }
+  // (eye round, Dec 6: "nothing shows people live there") the mud trodden bare in front of the door, and the things
+  // people leave by a door: baskets, a chopping block with its axe and chips, a spade against the wall, cut turves
+  // stacked for the roof. Each hut its own few, never in the door's way
+  doorApron(D, (x, z) => gDoor(z, x), { r0: (HUT.r + 0.05) * s, r1: (HUT.r + 2.0) * s, seed: idx * 3.7 });
+  const foot = (a, r) => { const [lx, lz] = at(a, r); return { lx, lz, y: gDoor(lz, lx) }; };
+  const rw = (HUT.r + 0.38) * s;
+  { const f = foot(-0.95 - 0.15 * R(), rw); basket(D, R, M(f.lx, f.y - 0.01, f.lz, R() * 3), 0.9 + 0.25 * R()); }
+  if (idx % 2 === 0) { const f = foot(-1.05 + 0.1 * R(), rw + 0.45); basket(D, R, M(f.lx, f.y - 0.01, f.lz, R() * 3), 0.75 + 0.2 * R()); }
+  if (idx % 3 === 0) { const f = foot(1.3 + 0.2 * R(), rw + 0.35); chopBlock(D, R, M(f.lx, f.y - 0.04, f.lz, R() * 3)); }
+  if (idx % 2 === 1) {
+    const a = -2.1 + 0.3 * R(), [tx, tz] = at(a, (rWallAt(1.1)) * s), [bx, bz] = at(a + 0.05, (HUT.r + 0.5) * s);
+    spade(D, new THREE.Vector3(bx, gDoor(bz, bx) + 0.02, bz), new THREE.Vector3(tx, 1.12 + Math.min(0, gDoor(tz, tx)), tz));
+  }
+  if (idx % 4 === 2) { const a = 2.2 + 0.2 * R(), f = foot(a, rw + 0.2); turfStack(D, R, M(f.lx, f.y - 0.03, f.lz, a + Math.PI / 2)); }
   mergeInto(T, D, place(h.x, h.floor, h.z, h.yaw, 1));
   return laid;
+}
+
+/** The hut wall's outer radius at height y over the floor (size 1). */
+const rWallAt = (y) => HUT.r - (HUT.r - HUT.rTop) * Math.min(1, Math.max(0, y / HUT.wall));
+
+/** The door and path flags' tones: the Cloudline basalt dusted brown, close to the trodden ground's colour. */
+const FLAG_TONE = Object.freeze([0x5a5248, 0x544d44, 0x625a4e, 0x4e483f]);
+
+/**
+ * The Brazier's place on the street: a ring of fire-stones and an ash bed round its feet, and beside it the cistern
+ * (the Brazier's own lathe cistern is not built here: src/world/settlements/mistfold-look.js builds the Brazier with
+ * cistern off) as a round drystone cistern of field stones with a coping of worn flags, dark water and a bucket.
+ */
+function brazierPlace(T) {
+  const R = rng(6060);
+  const H = new KitBucket('hearth');
+  const gb = heightAt(BRAZIER.x, BRAZIER.z);
+  hearth(H, R, (x, z) => heightAt(BRAZIER.x + x, BRAZIER.z + z) - gb);
+  mergeInto(T, H, place(BRAZIER.x, gb, BRAZIER.z, 0));
+  const co = offsetOn(CISTERN_SPOT.bearing, CISTERN_SPOT.dist);
+  const cx = BRAZIER.x + co.x, cz = BRAZIER.z + co.z, gc = heightAt(cx, cz);
+  const Cb = new KitBucket('cistern');
+  const res = cisternPiece(Cb, R, (x, z) => heightAt(cx + x, cz + z) - gc, drystoneRing, { r: CISTERN_SPOT.r });
+  mergeInto(T, Cb, place(cx, gc, cz, 0));
+  return { x: cx, z: cz, top: gc + res.top, stones: res.laid };
 }
 
 /** Copy a bucket into another through a matrix (same frame family; heights recomputed later by mergeInto). */
@@ -169,7 +212,9 @@ function net(T, n) {
   const R = rng(5100 + n.seed * 17);
   const gc = heightAt(n.x, n.z);
   const B = new KitBucket('net');
-  netFrame(B, R, { w: 3.6, h: 2.1, y0: 0.8, ground: (x, z) => heightAt(n.x + x, n.z + z) - gc });
+  // two of the four have a cloth thrown over the bar to dry: an undyed felt, and a cloth with the islanders' ochre ticks
+  const drying = n.seed === 2 ? { x: -0.55, tone: PAL.feltLt } : n.seed === 3 ? { x: 0.4, tone: PAL.ochre } : null;
+  netFrame(B, R, { w: 3.6, h: 2.1, y0: 0.8, ground: (x, z) => heightAt(n.x + x, n.z + z) - gc, drying });
   mergeInto(T, B, place(n.x, gc, n.z, n.yaw));
 }
 
@@ -194,8 +239,9 @@ function fold(T) {
     for (const f of [-1, 0, 1]) { const aa = a + f * ha; const h = g(Math.sin(aa) * (rr + 0.1), Math.cos(aa) * (rr + 0.1)); const h2 = g(Math.sin(aa) * (rr - 0.5), Math.cos(aa) * (rr - 0.5)); gmin = Math.min(gmin, h, h2); gmax = Math.max(gmax, h, h2); }
     return yt > gmin - 0.12 && yb < gmax + H - 0.12;
   };
+  // (eye round, Dec 6: "clean boxes") field stones, rough: leaning, tipped, standing in and out
   drystoneRing(B, R, { y0: lo - 0.4, y1: hi + H + 0.1, rAt: () => r, depth: 0.42, len: [0.34, 0.72], courseH: [0.18, 0.28], seed: 77, tone: 1.05, keep,
-    open: () => [-half, half] });
+    open: () => [-half, half], rough: 1.9 });
   // the gate posts and a wattle hurdle leaning half open in the gap
   for (const sx of [-1, 1]) {
     const px = sx * (0.55 + 0.08), pz = r;
@@ -205,10 +251,15 @@ function fold(T) {
     const hx0 = -0.55, hz0 = r + 0.05, ang = 0.5;            // hinged on the left post, swung 0.5 rad out
     const dx = Math.cos(ang), dz = Math.sin(ang), Lh = 1.05;
     const base = Math.min(g(hx0, hz0), g(hx0 + dx * Lh, hz0 + dz * Lh)) + 0.08;
-    for (let k = 0; k <= 5; k++) {          // the stakes
+    for (let k = 0; k <= 5; k++) {          // the stakes, each its own length and a little crooked
       const u = (k / 5) * Lh, px = hx0 + dx * u, pz = hz0 + dz * u;
-      rod(B, KIND.timber, new THREE.Vector3(px, base, pz), new THREE.Vector3(px, base + 0.95, pz), 0.025, 0.02, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 5 });
+      const top = base + 0.88 + 0.14 * R(), lean = (R() - 0.5) * 0.06;
+      rod(B, KIND.timber, new THREE.Vector3(px, base - 0.04, pz), new THREE.Vector3(px + lean, top, pz + lean * 0.5), 0.027, 0.02, { surf: 'bisque', tone: k % 2 ? PAL.laurelDk : PAL.laurel, wear: 0.5, sides: 5 });
     }
+    // lashed to the left post at its foot and head (rope turns), and a loop of rope over the right post to shut it
+    lashing(B, -0.63, g(-0.63, r) + 0.25, r, 0.085);
+    lashing(B, -0.63, g(-0.63, r) + 0.85, r, 0.085);
+    lashing(B, 0.63, g(0.63, r) + 0.7, r, 0.09);
     for (let k = 0; k < 6; k++) {           // the woven withies, each bowed a little in and out between the stakes
       const y = base + 0.15 + k * 0.14;
       const pts = [];
@@ -228,6 +279,10 @@ function fold(T) {
     B.put(KIND.water, w, { matrix: M(tx, ty + 0.3, tz, 0.2), surf: 'rubber', tone: PAL.water, wear: 0 });
     w.dispose();
   }
+  // the floor the goats keep: trampled mud, droppings, a heap of hay against the wall by the trough
+  foldFloor(B, g, r);
+  dung(B, R, g, [[0.8, 0.4], [-1.2, -0.6], [0.2, -1.6], [-0.4, 1.3], [1.6, -0.9], [-1.9, 0.6]]);
+  hayPile(B, R, g, -1.3, -r + 1.0, 1.0);
   mergeInto(T, B, place(x, gc, z, gate));
 }
 
@@ -245,21 +300,35 @@ function counter(T) {
     const y0 = -0.12 + c * 0.42, h = 0.4;
     for (let lx = -1.05 + (c ? 0.2 : 0); lx < 1.1; lx += 0.5 + 0.12 * R()) {
       const L = 0.42 + 0.12 * R();
-      const sg = stoneGeo(L, h, 0.62, 4242 + c * 13 + lx * 7, { pillow: 0.02, chamfer: 0.03, jag: 0.02 });
-      B.put(KIND.stone, sg, { matrix: M(lx + L / 2 - 0.25, Math.min(g(lx), g(lx + L)) + y0 + h / 2, (R() - 0.5) * 0.06, (R() - 0.5) * 0.06), surf: 'bisque', tone: PAL.basalt[(c * 3 + Math.round(lx * 10)) & 3], wear: 0.4, colorFn: stoneShade(4242 + c * 5 + Math.round(lx * 10), 1.0) });
+      // (eye round, Dec 6: "clean grey boxes") rough field stones: broken faces, each tipped and set in or out
+      const sg = stoneGeo(L, h * (0.8 + 0.25 * R()), 0.62, 4242 + c * 13 + lx * 7, { pillow: 0.06, chamfer: 0.07, jag: 0.06 });
+      B.put(KIND.stone, sg, { matrix: M(lx + L / 2 - 0.25, Math.min(g(lx), g(lx + L)) + y0 + h / 2, (R() - 0.5) * 0.12, (R() - 0.5) * 0.14, (R() - 0.5) * 0.08, (R() - 0.5) * 0.1), surf: 'bisque', tone: PAL.basalt[(c * 3 + Math.round(lx * 10)) & 3], wear: 0.4, colorFn: stoneShade(4242 + c * 5 + Math.round(lx * 10), 0.95) });
       sg.dispose();
     }
   }
-  const slab = stoneGeo(2.5, 0.14, 0.78, 4300, { pillow: 0.006, chamfer: 0.02, jag: 0.012 });
-  B.put(KIND.stone, slab, { matrix: M(0, Math.max(g(-1.1), g(1.1), 0) + 0.79, 0, 0.02), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.5, colorFn: stoneShade(4300, 1.05) });
-  slab.dispose();
+  // the top: two worn slabs of different thickness, butted end to end, their edges broken and their tops polished by use
+  const yTop = Math.max(g(-1.1), g(1.1), 0) + 0.79;
+  for (const [cx, L, t, seed] of [[-0.62, 1.3, 0.15, 4300], [0.66, 1.18, 0.12, 4301]]) {
+    const slab = stoneGeo(L, t, 0.74 + 0.08 * R(), seed, { pillow: 0.012, chamfer: 0.045, jag: 0.04 });
+    B.put(KIND.flag, slab, { matrix: M(cx, yTop + (t - 0.14) / 2, (R() - 0.5) * 0.05, (R() - 0.5) * 0.06, (R() - 0.5) * 0.03, (R() - 0.5) * 0.03), surf: 'bisque', tone: FLAG_TONE[seed & 3], wear: 0.5, colorFn: stoneShade(seed, 1.0) });
+    slab.dispose();
+  }
+  // the work on it: a basket of wool, a jar, and a bundle of withies for weaving
+  basket(B, R, M(-0.85, yTop + 0.07, 0.05, 0.4), 0.85);
+  jar(B, 0.95, yTop + 0.06, -0.12, 0.5);
+  for (let k = 0; k < 7; k++) rod(B, KIND.timber, new THREE.Vector3(-0.1 + k * 0.012, yTop + 0.08 + (k % 2) * 0.02, -0.25 + k * 0.01), new THREE.Vector3(0.6 + k * 0.01, yTop + 0.08 + (k % 3) * 0.015, 0.15 - k * 0.008), 0.009, 0.006, { surf: 'bisque', tone: PAL.laurelSilver, wear: 0.3, sides: 4 });
   mergeInto(T, B, place(x, gy, z, 0));
 }
 
 export function buildTown() {
   const T = new KitBucket('town');
   const found = {};
+  // the triangles each part of the town costs (R-M4-15: the town's 60,000 are shared out here)
+  const parts = {};
+  let mark = 0;
+  const tally = (name) => { const n = T.pos.length / 9; parts[name] = (parts[name] || 0) + n - mark; mark = n; };
   HUT_LOOKS.forEach((h, i) => { found[h.id] = hutGround(T, h, i); });
+  tally('huts-ground');
   // the ground works (./works.mjs), built in world coordinates
   const W = new KitBucket('works');
   const banks = {};   // the cut terraces of the sunk huts: their retaining walls and steps
@@ -267,13 +336,20 @@ export function buildTown() {
   const pathStones = paths(W);
   const landings = baskets(W);
   mergeInto(T, W, new THREE.Matrix4());
+  tally('works');
   for (const n of NET_LOOKS) net(T, n);
+  tally('nets');
   fold(T);
+  tally('fold');
   counter(T);
-  T.works = { banks, pathStones, landings };
+  tally('counter');
+  const brazier = brazierPlace(T);
+  tally('brazier-cistern');
+  T.works = { banks, pathStones, landings, brazier };
+  T.parts = parts;
   if (T.labels.length !== T.pos.length / 3) throw new Error(`town: ${T.labels.length} kind bytes for ${T.pos.length / 3} vertices`);
   for (let i = 0; i < T.pos.length; i++) if (!Number.isFinite(T.pos[i])) throw new Error(`town: position ${i} is not a number`);
-  return { bucket: T, found, foundations: T.foundations, terraces: T.terraces, works: T.works };
+  return { bucket: T, found, foundations: T.foundations, terraces: T.terraces, works: T.works, parts };
 }
 
 export async function build({ out = ROOT } = {}) {

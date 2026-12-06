@@ -51,7 +51,7 @@ export { hutYaw };
  * 26 bytes a vertex instead of 48. stats.residentBytes counts every geometry's arrays once, and the palette texture.
  */
 
-const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13, flag: 14 });
+const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13, flag: 14, cobble: 15, blade: 16 });
 const H_OFFSET = 4, H_RANGE = 40;
 /** The Harp's GLB is built about the west footing at its ground (the recipe's HARP_ORIGIN). */
 const HARP_ORIGIN = Object.freeze({ x: HARP_FRAME.west.x, y: HARP_FRAME.west.y, z: HARP_FRAME.west.z });
@@ -90,7 +90,7 @@ function kitMaterial(src) {
   m.vertexColors = true;
   m.side = THREE.FrontSide;
   m.name = 'CAL.mistfold-kit';
-  m.customProgramCacheKey = () => 'CAL.mistfold-kit.3';
+  m.customProgramCacheKey = () => 'CAL.mistfold-kit.4';
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
@@ -126,7 +126,10 @@ if (calK == ${KIND.stone}.0) {
   calMoss *= smoothstep(0.35, 0.6, calN3(vCalW * 4.3 + 3.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.12, 0.035) * (0.7 + 0.6 * calG2), calMoss * 0.9);
   diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-0.3, 0.7, vCalH));
-} else if (calK == ${KIND.sod}.0) {
+} else if (calK == ${KIND.cobble}.0) {
+  // a roof's weight stone: wet grey basalt, its grain, no dust and no lichen (its moss is in its vertex colour)
+  diffuseColor.rgb *= 0.82 + 0.28 * calG1 + 0.12 * (calG2 - 0.5);
+} else if (calK == ${KIND.sod}.0 || calK == ${KIND.blade}.0) {
   diffuseColor.rgb *= 0.78 + 0.34 * calG2 + 0.22 * (calN3(vCalW * 55.0) - 0.5);
   // (R-M4-18) grass in clumps: a relief of tussocks 15-40 cm across, so the turf catches the light in tufts
   calRelief = 0.03 * calN3(vCalW * 4.5 + 2.0) + 0.012 * calG2 + 0.004 * calN3(vCalW * 55.0);
@@ -146,17 +149,28 @@ if (calK == ${KIND.stone}.0) {
   if (calK == ${KIND.cable}.0) diffuseColor.rgb *= 0.74 + 0.26 * smoothstep(-0.5, 0.5, sin(atan(calNw.z, calNw.x) * 3.0 + vCalW.y * 12.566));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.30, 0.22) * (0.8 + 0.4 * calG2), calPat * 0.75);
 } else if (calK == ${KIND.net}.0) {
-  // the fog net: a fine knitted mesh (3.5 cm) cut out of the cloth. Lines from the world's x, y and z planes, each
-  // weighted off where the cloth lies along that plane; where a mesh cell is under 1.7 px it is not cut (it would
-  // shimmer), and the cloth is darkened by the share of it that would be holes
-  vec3 calQ = vCalW / 0.035;
-  vec3 calF = abs(fract(calQ) - 0.5);
-  vec3 calW3 = 1.0 - abs(calNw);
-  float calLine = max(max(smoothstep(0.36, 0.47, calF.x) * calW3.x, smoothstep(0.36, 0.47, calF.z) * calW3.z), smoothstep(0.38, 0.47, calF.y) * calW3.y);
+  // the fog net: a fine knitted mesh (3.5 cm) cut out of the cloth, a knot at every crossing. (Eye round, Dec 6: the
+  // x, y and z plane lines all at once beat against each other on a cloth set at an angle, a shimmering diagonal like a
+  // window screen; and far off the uncut cloth was a blank cream sheet.) Now only two sets of lines: across the
+  // cloth (the world's x or z, whichever runs along it) and up it; each thread a little uneven. Where a cell is
+  // under about 3.5 px, the net is not cut by its lines (they would shimmer) but by a fixed screen pattern keeping
+  // a third of it, darker: a see-through grey haze, as a fine net looks from a few paces off.
+  float calAlong = abs(calNw.x) > abs(calNw.z) ? vCalW.z : vCalW.x;
+  vec2 calQ = vec2(calAlong, vCalW.y) / 0.035;
+  vec2 calCell = floor(calQ);
+  vec2 calF = abs(fract(calQ + 0.08 * (vec2(calH3(vec3(calCell.y, 1.0, 3.0)), calH3(vec3(calCell.x, 7.0, 5.0))) - 0.5)) - 0.5);
+  float calLine = max(smoothstep(0.37, 0.46, calF.x), smoothstep(0.38, 0.46, calF.y));
+  float calKnot = smoothstep(0.33, 0.42, min(calF.x, calF.y));
   float calPx = length(fwidth(vCalW)) / 0.035;
-  float calFar = smoothstep(0.45, 0.6, calPx);
-  if (calFar < 0.5 && calLine < 0.5) discard;
-  diffuseColor.rgb *= mix(1.0, 0.62, calFar);
+  float calFar = smoothstep(0.25, 0.32, calPx);
+  if (calFar < 0.5) {
+    if (calLine < 0.5) discard;
+    diffuseColor.rgb *= 1.0 - 0.35 * calKnot;
+  } else {
+    float calIgn = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    if (calIgn > 0.34) discard;
+    diffuseColor.rgb *= 0.55;
+  }
 } else if (calK == ${KIND.enamel}.0) {
   diffuseColor.rgb *= (0.93 + 0.07 * calG2) * (1.0 - 0.16 * smoothstep(0.55, 0.85, calN3(vCalW * vec3(8.0, 0.6, 8.0))));
 }`)
@@ -170,10 +184,102 @@ if (calK == ${KIND.stone}.0) {
 }`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 if (calPat > 0.0) { metalnessFactor = mix(metalnessFactor, 0.1, calPat); roughnessFactor = mix(roughnessFactor, 0.78, calPat); }
-if (calK == ${KIND.sod}.0 || calK == ${KIND.felt}.0) roughnessFactor = max(roughnessFactor, 0.95);`);
+if (calK == ${KIND.sod}.0 || calK == ${KIND.blade}.0 || calK == ${KIND.felt}.0) roughnessFactor = max(roughnessFactor, 0.95);`);
   };
   m.needsUpdate = true;
   return m;
+}
+
+/**
+ * The kit's shadow material: the kit's depth, less its grass blades (kind blade). At a low sun every blade's shadow fell
+ * on the turf behind it and drew the top half of each roof dark, a hard line round the roof (eye round, Dec 6: F77's
+ * "yellow lower band and a dark top" at sunset). The blades still take shadow; they only do not cast it.
+ */
+function kitDepthMaterial() {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.name = 'CAL.mistfold-kit-depth';
+  m.customProgramCacheKey = () => 'CAL.mistfold-kit-depth.1';
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = aKind;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vKind;')
+      .replace('void main() {', `void main() {\n  if (floor(vKind + 0.5) == ${KIND.blade}.0) discard;`);
+  };
+  return m;
+}
+
+/** The smoke hole's height over a hut's floor at size 1 (the hut kit's wall 2.4 m and roof 2.2 m, less the collar's 0.12). */
+const SMOKE_Y = 4.48;
+/** The trade wind blows toward the south-west (engine (-0.71, 0.71), as the ground's drifts). */
+const WIND = Object.freeze({ x: -0.71, z: 0.71 });
+
+/**
+ * SMOKE from the huts' smoke holes (eye round, Dec 6: "nothing shows people live there: no smoke"). Each lived-in hut
+ * sends up a thin stream of soft puffs that rise about 6 m, widen and lean off with the trade wind, fading as they go.
+ * One draw for the whole town: every puff is a quad turned to the lens in the vertex shader, its rise and spread worked
+ * out from the time and its own seed, so nothing is moved on the CPU. Unlit, pale grey, never brighter than the sky.
+ */
+function buildSmoke(huts, { puffs = 8 } = {}) {
+  const n = huts.length * puffs;
+  const pos = new Float32Array(n * 4 * 3), corner = new Float32Array(n * 4 * 2), seed = new Float32Array(n * 4);
+  const idx = [];
+  let q = 0;
+  huts.forEach((h, k) => {
+    for (let i = 0; i < puffs; i++, q++) {
+      const s = (i + 0.37 * ((k * 7) % 5) / 5) / puffs;
+      for (let c = 0; c < 4; c++) {
+        const v = q * 4 + c;
+        pos[v * 3] = h.x; pos[v * 3 + 1] = h.y + SMOKE_Y * h.s; pos[v * 3 + 2] = h.z;
+        corner[v * 2] = c === 1 || c === 2 ? 1 : -1; corner[v * 2 + 1] = c >= 2 ? 1 : -1;
+        seed[v] = s + k * 0.131;
+      }
+      idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aCorner', new THREE.BufferAttribute(corner, 2));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  g.setIndex(idx);
+  const uTime = { value: 0 };
+  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 0.61, 0.6), transparent: true, depthWrite: false, fog: true });
+  m.name = 'CAL.mistfold-smoke';
+  m.customProgramCacheKey = () => 'CAL.mistfold-smoke.1';
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uSmokeT = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec2 aCorner;
+attribute float aSeed;
+uniform float uSmokeT;
+varying vec2 vSmokeUv;
+varying float vSmokeA;`)
+      .replace('#include <project_vertex>', `
+float ph = fract(uSmokeT * 0.05 + aSeed);
+vec3 sc = transformed + vec3(${WIND.x.toFixed(2)}, 0.0, ${WIND.z.toFixed(2)}) * (ph * ph * 4.5) + vec3(0.0, ph * 6.0, 0.0);
+sc.x += 0.25 * sin(aSeed * 31.0 + ph * 6.0); sc.z += 0.25 * cos(aSeed * 17.0 + ph * 5.0);
+vec4 mvPosition = modelViewMatrix * vec4(sc, 1.0);
+float size = mix(0.25, 1.9, sqrt(ph));
+mvPosition.xy += aCorner * size;
+gl_Position = projectionMatrix * mvPosition;
+vSmokeUv = aCorner;
+vSmokeA = smoothstep(0.0, 0.1, ph) * pow(1.0 - ph, 1.7) * 0.34;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSmokeUv;\nvarying float vSmokeA;')
+      .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+float sr = length(vSmokeUv);
+float sw = 0.5 + 0.5 * sin(vSmokeUv.x * 4.1 + vSmokeA * 40.0) * sin(vSmokeUv.y * 3.3 - vSmokeA * 23.0);
+diffuseColor.a *= vSmokeA * smoothstep(1.0, 0.15, sr) * (0.7 + 0.3 * sw);
+if (diffuseColor.a < 0.004) discard;`);
+  };
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'mistfold-smoke';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  mesh.onBeforeRender = () => { uTime.value = performance.now() / 1000; };
+  return { mesh, dispose() { g.dispose(); m.dispose(); } };
 }
 
 /** Bake a loaded mesh's own node transform (the quantised GLB's offset and scale) into its geometry, and free it to be
@@ -211,6 +317,7 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
   group.name = 'mistfold-look';
   const stats = { draws: 0, triangles: 0, loadMs: 0, files: [], huts: want.length, residentBytes: 0, geometries: 0 };
   let mat = null;
+  const depth = kitDepthMaterial();
   const geos = new Set();
   const useMat = (m) => {
     if (!mat) mat = kitMaterial(m);
@@ -228,6 +335,7 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
     mesh.material = useMat(mesh.material);
     mesh.name = name;
     mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.customDepthMaterial = depth;
     count(mesh);
     return mesh;
   };
@@ -250,6 +358,7 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
         const m = new THREE.Mesh(src.geometry, useMat(src.material));
         m.name = `mistfold-hut-${h.id}-${part}`;
         m.castShadow = true; m.receiveShadow = true;
+        m.customDepthMaterial = depth;
         count(m);
         g.add(m);
       }
@@ -261,6 +370,13 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
       const rec = { id: h.id, x: h.x, y: h.floor, z: h.z, yaw: h.yaw, s: h.s, roof: h.roof, group: g };
       out.huts.push(rec);
       if (h.id === 'hut-1' || !out.hut) out.hut = rec;
+    }
+    // smoke from the huts where a fire is in (two in three: some are out at work); one draw
+    const lit = out.huts.filter((h, i) => i % 3 !== 2);
+    if (lit.length) {
+      out.smoke = buildSmoke(lit);
+      group.add(out.smoke.mesh);
+      stats.draws++; stats.triangles += lit.length * 8 * 2;
     }
   }
   if (town) {
@@ -290,12 +406,17 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
   if (brazier) {
     // (R-M4-18) the street's Brazier and its cistern as built kit, not the grey stand-in drums: the settlements' own
     // Brazier (./brazier.js, read only), unlit (no flame, no pool, no light), with its cistern beside it. 3-4 draws.
-    const br = buildBrazier({ terrain: ctx.terrain, x: BRAZIER.x, z: BRAZIER.z, yaw: 0, cistern: true, seed: 41 });
+    // (eye round, Dec 6: "a black bowl on black balls" beside "a well with an even brick pattern") the cistern is
+    // the town piece's own round drystone one (tools/build/recipes/settlements/mistfold/life.mjs), so the Brazier is
+    // built without its lathe cistern; its basalt, here only, is weathered paler and greyer (rain and old ash), and
+    // the town piece sets a ring of fire-stones and an ash bed round its feet
+    const br = buildBrazier({ terrain: ctx.terrain, x: BRAZIER.x, z: BRAZIER.z, yaw: 0, cistern: false, seed: 41 });
     br.setState({ kindled: false, burning: false });
     br.update(0, null, 1);
     br.group.name = 'mistfold-brazier';
     br.group.traverse((o) => {
       if (!o.isMesh) return;
+      if (o.name === 'brazier-basalt' && o.material?.color) { o.material = o.material.clone(); o.material.color.setRGB(1.7, 1.72, 1.66); out.brazierMat = o.material; }
       o.castShadow = true; o.receiveShadow = true;
       if (o.material?.isMeshStandardMaterial) ctx.environment?.registerMaterial?.(o.material);
       if (o.visible) { stats.draws++; stats.triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }
@@ -314,6 +435,9 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
   stats.loadMs = Math.round(performance.now() - t0);
   out.dispose = () => {
     out.brazier?.dispose();
+    out.smoke?.dispose();
+    out.brazierMat?.dispose();
+    depth.dispose();
     group.removeFromParent();
     for (const g of geos) g.dispose();
     mat?.metalnessMap?.dispose?.();

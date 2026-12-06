@@ -312,7 +312,10 @@ export async function stageFrame(f, o = {}) {
   // frozen frame caught it mid-whip (F21 at 4175212: the raker's wrap tail stood straight up to his rake head; at
   // 6511d94 and 662fb68 filmed with the same filmer it was a loop; at 6511d94's review it hung down). The mark is
   // known here for every lens but the chase (Brea's own place, or the lens, which `aim` puts up from her mark).
+  // `faceAt: [east, north]`: a person turned to a place, not to her or the lens (M4 w2 look, eye round: Tavo faces his
+  // own work on the counter in F72-work)
   const facePoint = (r) => {
+    if (r.a.faceAt) return { x: r.a.faceAt[0], z: -r.a.faceAt[1] };
     if (r.a.face !== 'camera') return { x: bx, z: bz };
     if (mode === 'chase' || mode === 'screen' || lateLens) return null;
     aim(); return { x: lens.pos.x, z: lens.pos.z };
@@ -357,7 +360,7 @@ export async function stageFrame(f, o = {}) {
         } catch (e) { standIns.push(`Instrument '${r.a.kind}': topple not staged (${e.message})`); }
       }
     } else if (r.q) {
-      const tx = r.a.face === 'camera' ? lens.pos.x : bx, tz = r.a.face === 'camera' ? lens.pos.z : bz;
+      const tx = r.a.faceAt ? r.a.faceAt[0] : r.a.face === 'camera' ? lens.pos.x : bx, tz = r.a.faceAt ? -r.a.faceAt[1] : r.a.face === 'camera' ? lens.pos.z : bz;
       const want = Math.atan2(tx - r.x, tz - r.z);
       let turn = Math.abs(want - (r.q.yaw ?? 0)) % (2 * Math.PI); if (turn > Math.PI) turn = 2 * Math.PI - turn;
       r.q.stopWalk?.(); r.q.yaw = want; if (r.q.group) r.q.group.rotation.y = want;

@@ -808,7 +808,13 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   float tk0 = vTint.a * (1.0 - hold);
   if (tk0 > 0.004) {
     float g = clamp(dot(col, vec3(0.33)) / 0.02, 0.55, 1.5);
-    col = mix(col, vTint.rgb * g * (0.82 + 0.36 * macA), tk0 * (1.0 - 0.6 * wRock));
+    /* (M4 w2 look, settlements, the smallest change: under the tint the black sand's ripples, its normals and its
+     * shade, showed through as wavy stripes over the Cloudline's grass, Mistfold's F72-fold, -hutbrea, -cistern and F77;
+     * the tint now keeps little of either, and the rock's relief where rock is) */
+    float tkR = tk0 * (1.0 - 0.6 * wRock);
+    g = mix(g, 1.0, 0.8 * tkR);
+    col = mix(col, vTint.rgb * g * (0.82 + 0.36 * macA), tkR);
+    pert *= 1.0 - 0.85 * tkR;
   }
 
   /* M1.1a: the strata are drawn live in the far field too (FAR_COLOR): a top-down bake at 1 m a texel cannot

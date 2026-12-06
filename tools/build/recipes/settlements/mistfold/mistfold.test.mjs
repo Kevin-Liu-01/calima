@@ -102,7 +102,9 @@ test('MF1: the hut is round (its wall\'s outer face within 10 % of a circle) and
   }
 });
 
-test('MF1: the roofs differ (each its own lumps), and the turf hangs 0.3 m or more over the eave all round', () => {
+// (eye round, Dec 6: a lip 0.3-0.5 m deep and 0.1-0.16 m proud read as a brown mushroom cap round every hut; the
+// lip is now a thin sod edge, so the bar is that the turf still hangs over the eave, 0.15 m or more, all round)
+test('MF1: the roofs differ (each its own lumps), and the turf hangs 0.15 m or more over the eave all round', () => {
   // each roof's sod, its mean height over the lower half of the slope (the lumps move it)
   const tops = ROOFS.map((n) => { const R = buildRoof(n).bucket; let sy = 0, k = 0; for (let i = 0; i < R.labels.length; i++) if (R.labels[i] === KIND.sod && Math.hypot(R.pos[i * 3], R.pos[i * 3 + 2]) > 1.5) { sy += R.pos[i * 3 + 1]; k++; } return sy / k; });
   // the lip: the lowest sod vertex outside the wall head, in each 10 deg sector
@@ -114,7 +116,7 @@ test('MF1: the roofs differ (each its own lumps), and the turf hangs 0.3 m or mo
     if (r > HUT.rTop + 0.15) { low[k] = Math.min(low[k], y); if (r > HUT.eaveR - 0.1) top[k] = Math.max(top[k], y); }
   }
   const drops = low.map((l, k) => top[k] - l);
-  assert.ok(Math.min(...drops) >= 0.3, `the turf's lip is ${Math.min(...drops).toFixed(2)} m deep at its thinnest`);
+  assert.ok(Math.min(...drops) >= 0.15, `the turf's lip is ${Math.min(...drops).toFixed(2)} m deep at its thinnest`);
   assert.ok(Math.max(...low) - Math.min(...low) >= 0.15, `the lip's lower edge is level within ${(Math.max(...low) - Math.min(...low)).toFixed(2)} m (it should be ragged)`);
   assert.ok(new Set(tops.map((t) => t.toFixed(3))).size === 3, `roof means ${tops.map((t) => t.toFixed(3))}`);
 });
@@ -322,7 +324,7 @@ test('the turf is laid in single sods, not rings (ring score under 0.2), and the
     const lum = (i) => 0.2126 * R.col[i * 3] + 0.7152 * R.col[i * 3 + 1] + 0.0722 * R.col[i * 3 + 2];
     let st = 0, ns = 0, sd = 0, nd = 0;
     for (let i = 0; i < R.labels.length; i++) {
-      if ((R.labels[i] === KIND.stone || R.labels[i] === KIND.flag) && R.pos[i * 3 + 1] < topY - 0.4 && R.nor[i * 3 + 1] > 0.3) { st += lum(i); ns++; }
+      if ((R.labels[i] === KIND.stone || R.labels[i] === KIND.flag || R.labels[i] === KIND.cobble) && R.pos[i * 3 + 1] < topY - 0.4 && R.nor[i * 3 + 1] > 0.3) { st += lum(i); ns++; }
       if (R.labels[i] === KIND.sod) { sd += lum(i); nd++; }
     }
     const ratio = st / ns / (sd / nd);
@@ -359,10 +361,10 @@ test('the roofs are laid turf: staggered courses, a weight line at the eave, lon
     assert.ok(worstGap >= 0.15, `roof ${name}: two joints in courses one above the other are ${worstGap.toFixed(2)} m apart`);
     assert.ok(minMove >= 0.08, `roof ${name}: a course edge moves only ${minMove.toFixed(2)} m up and down the roof`);
     const R = buildRoof(name).bucket;
-    // weight stones: the roof's cobbles (kind flag: no moss) within 0.6 m inside the eave and over the wall head, each a
+    // weight stones: the roof's cobbles (kind cobble) within 0.6 m inside the eave and over the wall head, each a
     // dented ball of 80 triangles (240 vertices)
     let stoneV = 0;
-    for (let i = 0; i < R.labels.length; i++) { if (R.labels[i] !== KIND.flag) continue; const r = Math.hypot(R.pos[i * 3], R.pos[i * 3 + 2]); if (r > HUT.eaveR - 0.6 && R.pos[i * 3 + 1] > HUT.wall) stoneV++; }
+    for (let i = 0; i < R.labels.length; i++) { if (R.labels[i] !== KIND.cobble) continue; const r = Math.hypot(R.pos[i * 3], R.pos[i * 3 + 2]); if (r > HUT.eaveR - 0.6 && R.pos[i * 3 + 1] > HUT.wall) stoneV++; }
     const stones = Math.round(stoneV / 240);
     assert.ok(stones >= 14, `roof ${name}: ${stones} weight stones at the eave`);
     // long grass: a blade's tip is a sod vertex well off the turf; read each blade (3 vertices, the third its tip)
@@ -371,7 +373,7 @@ test('the roofs are laid turf: staggered courses, a weight line at the eave, lon
     // a blade is drawn both sides: two triangles in a row on the same three corners (a turf triangle never is)
     const same = (i, j) => [0, 1, 2].every((q) => [0, 1, 2].some((w) => [0, 1, 2].every((c) => R.pos[(i + q) * 3 + c] === R.pos[(j + w) * 3 + c])));
     for (let i = 0; i + 5 < tri; i += 3) {
-      if (R.labels[i] !== KIND.sod || !same(i, i + 3)) continue;
+      if (R.labels[i] !== KIND.blade || !same(i, i + 3)) continue;
       i += 3;
       const j = i - 3;   // the front face: base, base, tip
       const tip = [R.pos[(j + 2) * 3], R.pos[(j + 2) * 3 + 1], R.pos[(j + 2) * 3 + 2]], base = [R.pos[j * 3], R.pos[j * 3 + 1], R.pos[j * 3 + 2]], b2 = [R.pos[(j + 1) * 3], R.pos[(j + 1) * 3 + 1], R.pos[(j + 1) * 3 + 2]];
