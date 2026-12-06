@@ -44,7 +44,7 @@ export const FOG = {
   leather: '#5A4331', horn: '#2E2721', wood: '#9A7B52', twine: '#B3A585', violet: '#5B2F6B', violetDeep: '#41204E',
   wrap: '#7F8473', wrapLining: '#4E5447',
   // (M4 w5 look) the under-robe's undyed brown wool; the cord's twine; the hide's cut edge; the beard's white
-  under: '#5F574A', cord: '#8E7B5A', hide: '#9A7C5C', beard: '#DCD7CC',
+  under: '#5F574A', cord: '#8E7B5A', hide: '#9A7C5C', beard: '#D2CBBD',
 };
 
 /* ================================================================== the hands */
@@ -197,8 +197,8 @@ export function oldFace() {
       // the deep fold from the nose's wing past the mouth corner (the beard takes its lower half)
       add([[sx * 0.019, tip[1] + 0.002], [sx * 0.03, tip[1] - 0.018], [sx * 0.038, mouthY - 0.004], [sx * 0.041, mouthY - 0.022]], 0.0048, 0.0017, 0.34);
       // long creases down the cheeks
-      add([[sx * 0.049, ey - 0.03], [sx * 0.053, ey - 0.05], [sx * 0.056, mouthY]], 0.0022, 0.0009, 0.24, 0.3);
-      add([[sx * 0.06, ey - 0.026], [sx * 0.064, ey - 0.045], [sx * 0.067, mouthY + 0.008]], 0.0018, 0.0007, 0.2, 0.4);
+      // (at 53bf18f7 these read as two painted slashes: soft and shallow now, broken)
+      add([[sx * 0.051, ey - 0.032], [sx * 0.055, ey - 0.05], [sx * 0.058, mouthY]], 0.0034, 0.0007, 0.1, 0.5);
     }
     // the bridge's root: two short lines across, where a hooked nose meets the brow
     add([[-0.009, ey + 0.004], [0.009, ey + 0.0045]], 0.0014, 0.0006, 0.22);
@@ -322,13 +322,14 @@ function beardClumps(ctx) {
       const side = [Math.cos(azj), 0, -Math.sin(azj)];
       const p0 = V.add(s.p, V.mul(n, -0.0008));
       const pts = [p0];
-      for (const [f, o] of [[0.5, 0.0056], [1, 0.0044]]) pts.push(V.add(V.add(s.p, V.mul(n, o + 0.0015 * R())), V.mul(fall, Lc * f)));
+      for (const [f, o] of [[0.5, 0.0062], [1, 0.0035]]) pts.push(V.add(V.add(s.p, V.mul(n, o + 0.0012 * R())), V.mul(fall, Lc * f)));
       // keep every point outside the face (the jaw curves in under the chin; a lock may not)
       for (let i = 1; i < pts.length; i++) {
         const q = pts[i], azq = Math.atan2(q[0], q[2] - cz), rq = Math.hypot(q[0], q[2] - cz), sq = surf(azq, q[1]);
         if (sq && rq < sq.r + 0.003) { const k = (sq.r + 0.003) / Math.max(1e-4, rq); pts[i] = [q[0] * k, q[1], cz + (q[2] - cz) * k]; }
       }
-      clumps.push(lockMesh(pts, { w0: 0.0042 + 0.0016 * R(), t0: 0.0019, side, skin: sk, taper: 0.8 }));
+      // (at 53bf18f7 narrow locks tapering to points read as white icicles: wide, thick locks with blunt tips)
+      clumps.push(lockMesh(pts, { w0: 0.0062 + 0.0018 * R(), t0: 0.0028, side, skin: sk, taper: 0.55 }));
       stats.roots++;
     }
   }
@@ -347,7 +348,7 @@ function beardClumps(ctx) {
       const q = pts[j], azq = Math.atan2(q[0], q[2] - cz), rq = Math.hypot(q[0], q[2] - cz), sq = surf(azq, q[1]);
       if (sq && rq < sq.r + 0.0028) { const kk = (sq.r + 0.0028) / Math.max(1e-4, rq); pts[j] = [q[0] * kk, q[1], cz + (q[2] - cz) * kk]; }
     }
-    clumps.push(lockMesh(pts, { w0: 0.0036, t0: 0.0017, side: [Math.cos(az), 0, -Math.sin(az)], skin: sk, taper: 0.85 }));
+    clumps.push(lockMesh(pts, { w0: 0.0048, t0: 0.0022, side: [Math.cos(az), 0, -Math.sin(az)], skin: sk, taper: 0.6 }));
     stats.moustache++;
   }
   beardClumps.stats = stats;
@@ -371,12 +372,13 @@ function fleeceLocks(ctx, hide, { rows, seg, count = 110, seed = 77 }) {
     const n = V.norm(lerp(lerp(a.n, b.n, fs), lerp(c.n, d.n, fs), fr));
     const down = V.norm(V.sub(lerp(c.p, d.p, fs), lerp(a.p, b.p, fs)));
     const side = V.norm(V.cross(n, down));
-    const len = (edge ? 0.022 : 0.016) * (0.75 + 0.5 * R());
+    const len = (edge ? 0.017 : 0.013) * (0.75 + 0.5 * R());
     const curl = (R() < 0.5 ? 1 : -1) * (0.3 + 0.4 * R());
     // up out of the hide, over, and down along it: a hooked lock, its tip curled to one side
-    const pts = [V.add(p, V.mul(n, -0.002)), V.add(p, V.add(V.mul(n, 0.008), V.mul(down, len * 0.3))), V.add(p, V.add(V.add(V.mul(n, 0.0105), V.mul(down, len * 0.7)), V.mul(side, curl * 0.004))), V.add(p, V.add(V.add(V.mul(n, edge ? 0.004 : 0.006), V.mul(down, len)), V.mul(side, curl * 0.009)))];
+    // (at 53bf18f7 thin pointed locks read as white teeth on a dark hide: a lock is a round, curled lump of wool)
+    const pts = [V.add(p, V.mul(n, -0.003)), V.add(p, V.add(V.mul(n, 0.0055), V.mul(down, len * 0.3))), V.add(p, V.add(V.add(V.mul(n, 0.0075), V.mul(down, len * 0.7)), V.mul(side, curl * 0.003))), V.add(p, V.add(V.add(V.mul(n, edge ? 0.003 : 0.004), V.mul(down, len)), V.mul(side, curl * 0.005)))];
     const skn = ctx.skinNear(p);
-    locks.push(lockMesh(pts, { w0: 0.0058 + 0.002 * R(), t0: 0.0034, side, skin: () => skn, taper: 0.7 }));
+    locks.push(lockMesh(pts, { w0: 0.0085 + 0.003 * R(), t0: 0.0055, side, skin: () => skn, taper: 0.45 }));
   };
   // along the cut edge, every column, overhanging it
   for (let s = 0; s < seg; s++) one(rows - 1, s, 0.75 + 0.2 * R(), R(), true);
@@ -415,7 +417,7 @@ function sashCord(ctx, { y = 1.035, xKnot = -0.055 }) {
     const ep = cp.map((p, i) => [p[0] + ox * (0.4 + 0.6 * i / 3), mix(cp[0][1], p[1], len), p[2] + 0.002]);
     const rr = (u) => {
       const knotB = 0.0068 * Math.exp(-(((u - kAt) / 0.035) ** 2));
-      const fray = 0.0016 * smooth(0.9, 1, u);
+      const fray = 0;
       return Math.max(0.0026 * (1 - 0.15 * u), knotB) + fray;
     };
     ends.push(P.tube(ep, { r: rr, ring: 5, along: 14, skin: (q, u) => P.chainSkin(jc, u * len), uv: twine, cap: true }));
@@ -556,7 +558,7 @@ export const TAVO_OUTFIT = {
   sheet: {
     family: 'Ranger', painters: null,
     // texels where they are seen: the shirt is mostly under the robe; the front panel carries the embroidery
-    density: { shirt: 0.35, sleeves: 0.9, cuff: 0.9, trousers: 0.35, boots: 0.8, robeYoke: 1.15, robe: 1.1, robeSkirt: 1.05, panel: 1.7, panelHem: 1.0, fleece: 0.7, locks: 0.55, hideEdge: 0.6, underRobe: 0.45, cord: 0.6, beard: 0.9, sash: 1.3, sashEnd: 1.2, sashKnot: 0.9, strap: 1.0, satchel: 1.2, flap: 1.2, horn: 0.8, wood: 0.9, twine: 0.9 },
+    density: { shirt: 0.3, sleeves: 0.9, cuff: 0.9, trousers: 0.3, boots: 0.8, robeYoke: 1.15, robe: 1.1, robeSkirt: 1.05, panel: 1.7, panelHem: 1.0, fleece: 0.6, locks: 0.45, hideEdge: 0.5, underRobe: 0.45, cord: 0.5, beard: 0.7, sash: 1.3, sashEnd: 1.2, sashKnot: 0.9, strap: 1.0, satchel: 1.2, flap: 1.2, horn: 0.8, wood: 0.9, twine: 0.9 },
   },
   parts: [
     { part: 'Male_Ranger_Body', slot: 'shirt', dye: FOG.wool, target: 2400, shade: 1.0, collar: { y0: 1.44, push: 0.014 }, cutBelow: 0.955 },
@@ -752,9 +754,6 @@ function feltWear(t, o, e, { seed = 0, reach = 0.05 } = {}) {
   // pills
   const pc = cells3(t.X, t.Y, t.Z, 0.0028, 91 + seed);
   if (pc.id < 0.35) { const q = (1 - smooth(0.0006, 0.0011, pc.d)) * k; o.h += 0.00035 * q; scale(o, 1 + 0.12 * q); }
-  // holes worn through near the very edge
-  const hc = cells3(t.X, t.Y, t.Z, 0.03, 97 + seed);
-  if (hc.id < 0.18 && e.d < 0.025) { const q = 1 - smooth(0.002, 0.0045, hc.d); if (q > 0) { over(o, [22, 22, 18], 0.9 * q); o.h -= 0.0012 * q; } }
   void n2;
 }
 
@@ -817,13 +816,22 @@ function panel(t, o) {
 function panelHem(t, o) { felt(t, o, C.feltDeep, 43); damp(t, o, { hem: 0.47, reach: 0.1, k: 0.6, seed: 9 }); fray(t, o, t.edge(), { reach: 0.006, k: 1.3 }); }
 
 /**
- * The wool between the locks (M4 w5 look): deep and shadowed, so the locks stand out of it, a darker fawn at the roots
- * with fine crimp, the hide showing pale only at the cut edge.
+ * The wool between the locks (M4 w5 look): cream wool in curled locks about 1.5 cm across, each a lit dome with a
+ * shaded crevice round it and a fine crimp, so the skin reads as fleece; the hide shows only at the cut edge.
  */
 function fleece(t, o) {
-  fleeceOld(t, o);
-  scale(o, 0.72);
-  o.ao *= 0.7;
+  const c = cells3(t.X, t.Y, t.Z, 0.015, 61), c2 = cells3(t.X, t.Y, t.Z, 0.006, 64);
+  const dome = 1 - clamp(c.d / 0.012), crev = smooth(0.0, 0.35, dome);
+  const ang = Math.atan2(t.Y - c.cy, t.X - c.cx);
+  const curl = 0.5 + 0.5 * Math.sin(ang * 2 + c.d / 0.0016);
+  const k = (0.62 + 0.4 * crev) * (0.9 + 0.1 * curl) * (0.92 + 0.12 * c.id) * (0.95 + 0.08 * (1 - clamp(c2.d / 0.005)));
+  put(o, [C.fleece[0] * k, C.fleece[1] * k, C.fleece[2] * k]);
+  o.h += 0.0016 * crev + 0.0003 * curl; o.ao *= 0.6 + 0.4 * crev;
+  o.rough = 1; o.metal = 0; o.det = 0.66;
+  // grubby where it lies on the chest and low on him
+  over(o, [128, 116, 96], 0.18 * sstep(0.2, -0.4, t.ny) * (0.5 + 0.6 * fbm(t.X * 9, t.Y * 9, t.Z * 9, 2)));
+  const e = t.edge();
+  if (e && e.d < 0.006) { const q = 1 - e.d / 0.006; over(o, C.suede, 0.6 * q); }
 }
 /** A lock of wool: cream, crimped along its length in fine waves, its tip paler and its root dark, grubby low on him. */
 function locks(t, o) {
