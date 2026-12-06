@@ -73,7 +73,7 @@ export const LAUREL_COLOURS = Object.freeze({
 });
 
 /** The moss the shader paints (sRGB about #56603f, the BIBLE's felt-moss) and its rule. */
-export const MOSS = Object.freeze({ colour: [0.075, 0.105, 0.035], north: 1.05, up: 0.3, low: 0.3, noise: 0.55, edge0: 0.24, edge1: 0.6, amount: 0.95 });
+export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 1.05, up: 0.3, low: 0.3, noise: 0.55, edge0: 0.24, edge1: 0.6, amount: 0.95 });
 
 /* ------------------------------------------------------------------ maths */
 function rng(seed) {
@@ -263,7 +263,7 @@ export function laurelGeometry({ seed = 11 } = {}) {
   {
     const ridges = [];
     for (const a of stemAz) ridges.push(a - 0.5 - R() * 0.2, a + 0.5 + R() * 0.2);
-    const SIDES = 30, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.2, 0.38, 0.58, 0.8, 1.05, 1.35];
+    const SIDES = 30, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.2, 0.38, 0.58, 0.8, 1.05, 1.35, 1.55, 1.7];
     const rCore = LAUREL.trunkR * (stems === 2 ? 0.95 : 1.05);
     const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
     const rAt = (a, y) => {
@@ -279,7 +279,10 @@ export function laurelGeometry({ seed = 11 } = {}) {
       for (const r of ridges) { const d = angd(a, r) / 0.42; k += Math.exp(-d * d); }
       k = Math.min(1, k);
       const wob = 0.06 * (noise3(Math.cos(a) * 2 + 3, y * 2, Math.sin(a) * 2) - 0.5);
-      return rCore * swell * (1 + fold * Math.min(1.25, k) + wob);
+      // the top closes into a rounded crotch between the stems (fix 6: open at 1.35 m, the stems' bases showed through
+      // its rim and the foot read as a flat-topped stump in F70 at e0dee635)
+      const cap = y >= 1.69 ? 0.03 : 1 - 0.8 * smoothstep(1.2, 1.7, y);
+      return rCore * swell * cap * (1 + fold * Math.min(1.25, k) + wob);
     };
     const ring = YS.map((y) => {
       const out = [];

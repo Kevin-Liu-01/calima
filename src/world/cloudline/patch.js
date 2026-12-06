@@ -145,6 +145,11 @@ if (vCalBark > 0.5) {
     if (e < 1.0 && h4 > calTop) { calTop = h4; calIn = 1.0; calV = h1; calRelief = 0.009 * (1.0 - e) - 0.007 * abs(v) / hw + 0.008 * h4; }
   }
   diffuseColor.rgb *= calIn > 0.5 ? 0.82 + 0.4 * calV : 0.42;
+  // clumps of leaves about 0.6 m across, lighter and darker, so from 15-60 m off a mass reads as foliage, not a smooth
+  // ball (F72-laurel at 2c556429: "dark lumpy broccoli"); the leaves facing the sky a little lighter and yellower
+  float calClump = calN3(vCalL * 1.7 + 3.0);
+  diffuseColor.rgb *= 0.7 + 0.6 * smoothstep(0.25, 0.75, calClump);
+  diffuseColor.rgb *= vec3(1.0 + 0.25 * max(0.0, calNl.y), 1.0 + 0.2 * max(0.0, calNl.y), 1.0);
   diffuseColor.rgb *= calIn > 0.5 ? vec3(1.0 + 0.08 * (calV - 0.5), 1.0, 1.0 - 0.1 * (calV - 0.5)) : vec3(1.0);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(${f(GLOSS.roughness)}, 0.9, step(0.5, vCalBark));`)

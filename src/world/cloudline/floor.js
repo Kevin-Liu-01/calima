@@ -9,8 +9,8 @@
  *     lies exactly on it), WINDOW m across, moved when the lens has gone STEP m from its middle;
  *   - each node carries how much it is under a crown (`aFloor`, 0-1: full within 0.75 crown radii of a laurel or tree
  *     heather trunk, none past the crown's edge plus 1 m) and the window's own edge fade; where that is 0 nothing shows;
- *   - the page's shader paints the litter in world space: oval fallen leaves on a 0.15 m grid, each its own shade and
- *     turn, over dark soil, with moss patches on a 1.5 m noise; far off (past 10-28 m) the leaves blend into their mean
+ *   - the page's shader paints the litter in world space: oval fallen leaves on a 0.07 m grid, each its own shade and
+ *     turn, over dark soil, with moss patches on a 1.5 m noise; far off (past 5-16 m) the leaves blend into their mean
  *     colour, so they never shimmer.
  * It is blended over the ground (no depth write), a few millimetres up with a polygon offset. One draw.
  *
@@ -24,10 +24,10 @@ import { trunkNear } from './forest.js';
 export const FLOOR = Object.freeze({ window: 76, step: 10, lift: 0.015 });
 /** Linear colours of the floor: soil, the fallen leaves (old brown to dull olive) and the moss. */
 export const FLOOR_COLOURS = Object.freeze({
-  soil: [0.032, 0.026, 0.019],
-  leafA: [0.085, 0.058, 0.032],   // brown, dry
-  leafB: [0.06, 0.06, 0.028],     // dull olive, newly fallen
-  moss: [0.05, 0.075, 0.024],
+  soil: [0.028, 0.026, 0.019],
+  leafA: [0.058, 0.044, 0.03],    // dull grey-brown, old (at 0.085, 0.058, 0.032 the litter read orange in F70)
+  leafB: [0.048, 0.05, 0.028],    // dull olive, newly fallen
+  moss: [0.04, 0.072, 0.022],
 });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -65,9 +65,10 @@ float calN2(vec2 p) {
   float calDist = length(vViewPosition);
   // moss in patches (1.5 m noise), damper soil where the moss is
   float calMn = calN2(calP * 0.65) * 0.65 + calN2(calP * 2.3) * 0.35;
-  float calMoss = smoothstep(0.52, 0.68, calMn);
-  // the fallen leaves: on a 0.15 m grid, each cell's leaf an oval with its own turn, size and shade; the topmost wins
-  vec2 calQ = calP / 0.15;
+  float calMoss = smoothstep(0.45, 0.62, calMn);
+  // the fallen leaves: on a 0.07 m grid, each cell's leaf an oval about 0.13 m long with its own turn, size and shade;
+  // the topmost wins (at 0.15 m the leaves read as big orange petals near the lens)
+  vec2 calQ = calP / 0.07;
   vec2 calB = floor(calQ - 0.5);
   float calTop = -1.0, calV = 0.5, calIn = 0.0;
   for (int k = 0; k < 4; k++) {
@@ -84,7 +85,7 @@ float calN2(vec2 p) {
   vec3 calLeaf = mix(${v3(FLOOR_COLOURS.leafA)}, ${v3(FLOOR_COLOURS.leafB)}, step(0.62, calV)) * (0.75 + 0.6 * fract(calV * 7.13));
   vec3 calNear = mix(${v3(FLOOR_COLOURS.soil)}, calLeaf, calIn);
   vec3 calMean = mix(${v3(FLOOR_COLOURS.soil)}, ${v3(FLOOR_COLOURS.leafA)} * 0.95, 0.6);
-  vec3 calCol = mix(calNear, calMean, smoothstep(10.0, 28.0, calDist));
+  vec3 calCol = mix(calNear, calMean, smoothstep(5.0, 16.0, calDist));
   vec3 calMossC = ${v3(FLOOR_COLOURS.moss)} * (0.7 + 0.6 * calN2(calP * 9.0));
   calCol = mix(calCol, calMossC, calMoss * 0.85);
   // a little variation over metres (damp hollows darker)
@@ -95,7 +96,7 @@ float calN2(vec2 p) {
   diffuseColor.a = smoothstep(0.15, 0.55, calE);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-floor-1';
+  m.customProgramCacheKey = () => 'cal-cloudline-floor-2';
   return m;
 }
 
