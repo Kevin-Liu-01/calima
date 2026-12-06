@@ -50,6 +50,8 @@ export const FOOT = Object.freeze({ swell: 1.35, fold: 0.62, ridge: 0.3 });
 
 /** The `bark` attribute's values: 1 on the wood, LEAF_FLAG on a leaf card. */
 export const LEAF_FLAG = 0.25;
+/** how much of the crown's depth shade a leaf card keeps: its colour multiplier is LEAF_SHADE + (1 - LEAF_SHADE) * ao */
+export const LEAF_SHADE = 0.55;
 
 /** Linear colours. The wood's are multipliers on the scanned bark; BARK_MEAN is that scan's mean, for the bake. */
 export const LAUREL_COLOURS = Object.freeze({
@@ -366,8 +368,10 @@ export function laurelGeometry({ seed = 11 } = {}) {
       // the normal: the card's own face bent toward the crown's dome, so the crown shades as one mass of foliage
       const nv = norm(mix(cn, crownN(p), 0.55));
       const nL = norm(add(nv, mul(sx, -0.25))), nR = norm(add(nv, mul(sx, 0.25)));
-      // the colour (a multiplier on the atlas): shade by depth; the tips facing the sky lighter and yellower
-      const g = ao(p) * (0.85 + 0.3 * R());
+      // the colour (a multiplier on the atlas): shade by depth, but only part of the way (the light already darkens the
+      // inside of the crown; at full depth shade the inner leaves were near black and a far crown in fog read as dark
+      // pepper); the tips facing the sky lighter and yellower
+      const g = (LEAF_SHADE + (1 - LEAF_SHADE) * ao(p)) * (0.85 + 0.3 * R());
       const sky = Math.max(0, nv[1]) * smoothstep(crownC[1] - 1.5, crownC[1] + crownR[1], p[1] + tw[1] * h);
       const base = mul(LAUREL_COLOURS.leafMul, g * 0.88);
       const tip = mul(mix(LAUREL_COLOURS.leafMul, LAUREL_COLOURS.tipMul, sky), g * (1.0 + 0.15 * sky));

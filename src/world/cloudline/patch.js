@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import { FOREST } from './forest.js';
 import { laurelGeometry, laurelPart, MOSS } from './laurel.js';
-import { leafAtlas } from './leafcard.js';
+import { leafAtlas, atlasSample } from './leafcard.js';
 import { BARK, FLOOR_LAYERS } from './materials.js';
 import { heatherGeometry, fernGeometry, understoryPlaces } from './understory.js';
 import { buildForestFloor } from './floor.js';
@@ -363,6 +363,17 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   lp.solid.material.dispose(); lp.band.material.dispose();
   lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-1');
   lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-1');
+  // A ray (three's Raycaster: the frame subject check, any pick) meets a leaf card only where the card draws a leaf
+  // (atlas alpha >= 0.5, as the shader cuts it). Without this a ray through the gaps between leaves stopped on the
+  // card's empty corners, so trunks behind a crown counted as hidden when the frame shows them.
+  for (const im of [lp.solid, lp.band]) {
+    im.geometry.setAttribute('uv', im.geometry.getAttribute('aUv'));
+    im.raycast = function (raycaster, intersects) {
+      const hits = [];
+      THREE.InstancedMesh.prototype.raycast.call(this, raycaster, hits);
+      for (const h of hits) if (!h.uv || atlasSample(atlas, h.uv.x, h.uv.y)[3] >= 0.5) intersects.push(h);
+    };
+  }
   addImpostorGloss(forest.impostors.material, 'cal-laurel-far', forest.impostors.material.onBeforeCompile);
   // CL10: the near trees cast from the low version only
   forest.solid.castShadow = false; forest.band.castShadow = false;

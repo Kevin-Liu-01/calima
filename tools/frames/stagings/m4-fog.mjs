@@ -35,7 +35,10 @@ const near70 = (t) => Math.hypot(t.x - F70_AT.x, t.z - F70_AT.z) < 25;
 const f96 = (id, lampState, what) => ({
   id, subject: `a lamp in the fog bank at dawn: a Plumb 25 m off in the finished laurels, its lamp ${what}`, in: 'M4', hour: 6.8, weather: 'trade',
   at: { en: [F96_AT.x, -F96_AT.z] }, bearing: 168, camera: { mode: 'eye', eye: 1.7, pitch: 29, fov: 38 },
-  state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'plumb', dist: 25, side: 0, face: 'brea', calm: true }] },
+  // (M4 w2 look) side 1.2 deg: the Plumb stands 0.5 m to the left, in the middle of the gap between laurels 1191 and
+  // 1240 (Node: the lens sees past both from 165.5 to 169 deg). At side 0 its lamp sat at the gap's right edge and the
+  // re-made laurel 1240's stem hid it.
+  state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'plumb', dist: 25, side: 1.2, face: 'brea', calm: true }] },
   lampState,
   // 'seen' counts its pixels that change when it is hidden; the fog greys it, so fewer change (44 % at fb29ebfc): 30 %
   subjects: [{ name: 'the Plumb 25 m off (30 % of it seen)', kind: 'machines', machine: 'plumb', min: 1, minPx: 20, visible: 0.3 }],
@@ -94,14 +97,19 @@ const fogFrame = {
     }
     // F96: a fern or shrub of the understory standing between the lens and the Plumb is moved out of the shot (at
     // 2c556429 a fern stood in front of the Plumb's legs and the calm still saw 29.7 % of it, under its 30 % bar).
-    // Screen test: the plant's bounding circle overlaps the Plumb's screen box and the plant is nearer than the Plumb.
+    // (M4 w2 look) F70: a shrub (tree heather, 1.8 m) standing in front of a counted trunk is moved out the same way (at
+    // f1d319d2 two shrubs 11-12 m off hid most of the lower half of four trunks; ferns stay).
+    // Screen test: the plant's bounding circle overlaps the subject's screen box and the plant is nearer than the subject.
     let cleared = 0;
+    const cam = C.camera, V = c.constructor, H = innerHeight, W = innerWidth;
+    cam.updateMatrixWorld();
+    const fpx = (H / 2) / Math.tan(cam.fov * Math.PI / 360);
+    const scr = (p) => { const v = p.clone().project(cam); return [(v.x * 0.5 + 0.5) * W, (0.5 - v.y * 0.5) * H]; };
+    const targets = [];   // [{ box: [x0, y0, x1, y1], d }]
+    let names = [];
     const pm = f.id.startsWith('F96') ? (C.machines?.list || []).find((q) => q.kind === 'plumb' && q.root?.visible && !q._disposed) : null;
     if (pm) {
-      const cam = C.camera, V = c.constructor, H = innerHeight, W = innerWidth;
-      cam.updateMatrixWorld(); pm.root.updateMatrixWorld(true);
-      const fpx = (H / 2) / Math.tan(cam.fov * Math.PI / 360);
-      const scr = (p) => { const v = p.clone().project(cam); return [(v.x * 0.5 + 0.5) * W, (0.5 - v.y * 0.5) * H]; };
+      pm.root.updateMatrixWorld(true);
       let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
       pm.root.traverse((o) => {
         if (!o.isMesh || !o.visible || !o.geometry) return;
@@ -111,8 +119,20 @@ const fogFrame = {
         const [sx, sy] = scr(w), rr = bs.radius * k * fpx / Math.max(0.1, w.distanceTo(c));
         bx0 = Math.min(bx0, sx - rr); by0 = Math.min(by0, sy - rr); bx1 = Math.max(bx1, sx + rr); by1 = Math.max(by1, sy + rr);
       });
-      const pd = pm.position.distanceTo(c);
-      for (const name of ['understory-fern', 'understory-heather']) {
+      targets.push({ box: [bx0, by0, bx1, by1], d: pm.position.distanceTo(c) });
+      names = ['understory-fern', 'understory-heather'];
+    }
+    if (f.id === 'F70') {
+      for (const sh of f.subjects?.[0]?.shapes || []) {
+        const y0 = sh.y0 ?? C.terrain.getHeight(sh.x, sh.z), lo = new V(sh.x, y0, sh.z), hi = new V(sh.x, y0 + sh.h, sh.z);
+        const d = lo.distanceTo(c), [sx, sy0] = scr(lo), [, sy1] = scr(hi), rr = sh.r * fpx / Math.max(0.1, d);
+        if (cam.position.clone().sub(lo).dot(cam.getWorldDirection(new V())) > 0) continue;   // behind the lens
+        targets.push({ box: [sx - rr, Math.min(sy0, sy1), sx + rr, Math.max(sy0, sy1)], d });
+      }
+      names = ['understory-heather'];
+    }
+    if (targets.length) {
+      for (const name of names) {
         const mesh = C.scene.getObjectByName(name);
         if (!mesh || !mesh.count) continue;
         if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
@@ -122,9 +142,9 @@ const fogFrame = {
           if (s < 1e-6) continue;
           const w = new V(a[o + 12], a[o + 13], a[o + 14]).add(gb.center.clone().multiplyScalar(s));
           const d = w.distanceTo(c);
-          if (d > pd - 0.5) continue;
           const [sx, sy] = scr(w), rr = gb.radius * s * fpx / Math.max(0.1, d);
-          if (sx + rr < bx0 || sx - rr > bx1 || sy + rr < by0 || sy - rr > by1) continue;
+          const hit = targets.some((t) => d <= t.d - 0.5 && !(sx + rr < t.box[0] || sx - rr > t.box[2] || sy + rr < t.box[1] || sy - rr > t.box[3]));
+          if (!hit) continue;
           saved.push([o, a.slice(o, o + 12)]);
           for (let k = 0; k < 12; k++) a[o + k] = 0;
         }
