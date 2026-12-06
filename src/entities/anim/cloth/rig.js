@@ -130,6 +130,8 @@ export const TAIL_VP_REACH = 0.025;
  *  panels keep out of the lance itself, its caps' radius (their stand-off off the kit's capsule, _buildPanel); the tail
  *  keeps the kit's keep-out, as the spring chains do. */
 export const STOW_LANCE_R = 0.045;
+/** (M4 w0e) The sash panels' extra stand-off from the stowed lance (m), over the one STOW_LANCE_R gives (_buildPanel). */
+export const STOW_LANCE_ADD = 0.006;
 /** (the flap, round 2; round 4) Her lee for the sash panels (m, aero.js P.lee: full shelter within 0.6 of it of the line
  *  through her root along the wind, none past it; `leeShelter` of the wind inside it). Round 2 held the panels down with a
  *  wider lee (0.30) and the front-left's own drag (0.5); that panel then hung dead in the trade wind (A-sweep-wind: 0.037-
@@ -531,6 +533,9 @@ export class BreaCloth {
     // (the flap, round 2: the panels keep out of the stowed lance itself, STOW_LANCE_R, not the stow kit's 0.11 m keep-out
     //  the tail and the spring chains keep; the collider is the kit's capsule, so the panels' stand-off from it is less)
     { const k = cols.findIndex((c) => c.name === 'stowLance'), r0 = this.an._stowCap?.r ?? 0; if (k >= 0 && r0 > 0) offC[k] = off + STOW_LANCE_R - r0; }
+    // (M4 w0e: and STOW_LANCE_ADD more: the drawn sheet lies between the particles, and with them held at 1 cm the Starter's
+    //  back panel came within 2.9-3.0 mm of the stowed lance's lower end in a slide and a roll (the stow row's bar is 4 mm))
+    { const k = cols.findIndex((c) => c.name === 'stowLance'); if (k >= 0) offC[k] += STOW_LANCE_ADD; }
     const P = new ClothPiece({ name, mat, C, R, X, Q0, root, pinned, cons, lraPin, mass, area, mask, off, offPerCollider: offC });
     P.fwd = fwd; P.stem = stem; P.kind = 'panel'; P.lee = PANEL_LEE[name] ?? 0.17; P.edges = true; P.sQ = sQ;
     // (fix round 1: no sleep with a free column more than SLEEP_PLUMB.panel deg off plumb, solver.js _plumb)

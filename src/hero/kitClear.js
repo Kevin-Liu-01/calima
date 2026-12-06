@@ -53,6 +53,12 @@ export const KIT_CLEAR = {
   // (M4 w0d fix round) the most a new push moves the lance's far end in one frame (m), unless the cloth would then be
   // nearer than SAFE (m)
   STEP_MAX: 0.01, SAFE: 0.0055,
+  // (M4 w0e) the quiver's look-out over her body (m; see the quiver's entry in _kitPart). WEDGE: a quiver left nearer
+  // her clothes than this (m) after its pushes is caught between two parts of her (her back and her thigh in a roll's
+  // tuck: each push off one brings it onto the other); it then tries short slides (WEDGE_STEP m) and turns (WEDGE_TURN
+  // rad) along its hanger's three axes, up to WEDGE_TRIES rounds (half the step after a round that found nothing), and
+  // keeps the one that leaves the widest gap
+  QUIVER_ZONE: 0.45, WEDGE: 0.009, WEDGE_STEP: 0.008, WEDGE_TURN: 0.05, WEDGE_TRIES: 6,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -76,6 +82,7 @@ for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <
 const NC = 10, NK = 2, _C = new Float64Array(NC * 8);
 let _nc = 0;
 const _st0 = new THREE.Vector3(), _tr0 = new THREE.Vector3();
+const _uT = new THREE.Vector3(), _uS = new THREE.Vector3(), _uB = new THREE.Vector3(), _uR = new THREE.Vector3();
 /** the push's unknowns (the turn x y z, the shift x y z over SHIFT) and each contact's row of them */
 const _X6 = new Float64Array(6), _A6 = new Float64Array((NC + NK) * 6), _S6 = new Float64Array(NC + NK);
 // (M4 w0d: the kit's own lines, world: two ends of each, and the nearest points between two of them)
@@ -122,6 +129,8 @@ function fresh(o, stamp) {
 export class KitClear {
   /** (probes: called with each near contact, `(piece, gap, push)`) */
   static debug = null;
+  /** (probes: called before a push with each contact it pushes off, `(piece, gap, cloth joint, cloth mesh, cloth point)`) */
+  static contacts = null;
 
   /** `kit` the HeroStowKit (attached). */
   constructor(kit) {
@@ -188,7 +197,9 @@ export class KitClear {
       //  through the panel is toward the lance; the Starter's back panel held it 2.5-3.8 mm off in a slide)
       { name: 'bow', bit: 2, sock: kit.bowSocket, low: 0.6, under: true },
       { name: 'lance', bit: 1, sock: kit.socket, low: 1 },
-      { name: 'quiver', bit: 4, sock: kit.quiverSocket, low: 1, under: true },
+      // (M4 w0e: the quiver looks further over her body, QUIVER_ZONE: in a roll's tuck her lower back comes onto its foot
+      //  from 0.3-0.45 m away, unseen, and the row read 2.2 mm)
+      { name: 'quiver', bit: 4, sock: kit.quiverSocket, low: 1, under: true, zone: KIT_CLEAR.QUIVER_ZONE },
     ];
     for (const D of defs) {
       if (!D.sock) continue;
@@ -401,7 +412,7 @@ export class KitClear {
           let keep;
           if (isFree[bb]) keep = true;
           else if (isLeg[bb]) keep = within(t, LEG_ZONE, px, py, pz);
-          else { const r = t.rides[bn[bb]?.name || '']; keep = within(t, r !== undefined && wb >= 0.95 ? r : KIT_CLEAR.ZONE, px, py, pz); }
+          else { const r = t.rides[bn[bb]?.name || '']; keep = within(t, r !== undefined && wb >= 0.95 ? r : (t.K.D.zone ?? KIT_CLEAR.ZONE), px, py, pz); }
           if (!keep) continue;
           if (at < 0) {
             // its place in its main joint's own frame now (where its group is kept)
@@ -732,6 +743,7 @@ export class KitClear {
           if (g >= X.target) break;
         }
         if (X.bit === 1) g = this._ease(X, g);
+        else if (X.bit === 4 && g < KIT_CLEAR.WEDGE) g = this._unwedge(X, g);
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
       } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
@@ -762,6 +774,38 @@ export class KitClear {
     if (g2 < 0) g2 = KIT_CLEAR.RANGE;
     if (g2 >= KIT_CLEAR.SAFE) return g2;
     X.st.copy(_eS); X.tr.copy(_eQ);
+    this._apply(X);
+    return g;
+  }
+
+  /**
+   * (M4 w0e) The quiver caught between two parts of her (see WEDGE): short slides (WEDGE_STEP m) and short turns about the
+   * band (WEDGE_TURN rad) along its hanger's parent's three axes, each way; the best is kept while it widens the gap, up to
+   * WEDGE_TRIES rounds (a round that finds nothing halves the step). The slide and the turn stay inside MAX_SHIFT and MAX_TURN. Returns the gap it is left with. Only in
+   * such frames (a roll's tuck): at most 12 x WEDGE_TRIES looks.
+   */
+  _unwedge(X, g) {
+    // (the slide is kept in metres along the hanger's parent's own axes, the turn as a rotation vector in that frame: _apply)
+    _uT.copy(X.tr); _uS.copy(X.st);
+    let k = 1;
+    for (let round = 0; round < KIT_CLEAR.WEDGE_TRIES && g < X.target; round++) {
+      let best = g, bi = -1;
+      for (let d = 0; d < 12; d++) {
+        const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
+        X.tr.copy(_uT); X.st.copy(_uS);
+        if (turn) { X.st.setComponent(ax, X.st.getComponent(ax) + sg * k * KIT_CLEAR.WEDGE_TURN); if (X.st.length() > KIT_CLEAR.MAX_TURN) continue; }
+        else { X.tr.setComponent(ax, X.tr.getComponent(ax) + sg * k * KIT_CLEAR.WEDGE_STEP); if (X.tr.length() > KIT_CLEAR.MAX_SHIFT) continue; }
+        this._apply(X);
+        let g2 = this._nearest(X, KIT_CLEAR.RANGE);
+        if (g2 < 0) g2 = KIT_CLEAR.RANGE;
+        if (KitClear.debug) KitClear.debug('wedge', d, +g2.toFixed(4));
+        if (g2 > best + 1e-4) { best = g2; bi = d; _uB.copy(X.tr); _uR.copy(X.st); }
+      }
+      // (nothing widens it: the next round tries half the step)
+      if (bi < 0) { k *= 0.5; continue; }
+      _uT.copy(_uB); _uS.copy(_uR); g = best;
+    }
+    X.tr.copy(_uT); X.st.copy(_uS);
     this._apply(X);
     return g;
   }
@@ -814,6 +858,7 @@ export class KitClear {
    */
   _push(X, step = 1) {
     if (!_nc) return;
+    if (KitClear.contacts) for (let i = 0; i < _nc; i++) { const o = i * 8, S = this.slots[X.mM[_C[o + 7]]]; KitClear.contacts(X.name, +_C[o].toFixed(4), S?.bone?.name, S?.mesh?.name, [_C[o + 4], _C[o + 5], _C[o + 6]].map((v) => +v.toFixed(3))); }
     const par = X.bit === 1 ? this.kit.socket?.parent : X.sock.parent;
     if (!par || (X.bit === 1 && !this.kit.carry)) return;
     for (let i = 0; i < _nc; i++) {
