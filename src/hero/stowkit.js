@@ -35,6 +35,18 @@ export const QUIVER_SOCKET = 'stow_quiver';
  * into its lower end (kitClear.js). The bow grab reads the stowed bow off this joint (carryStow.js `_bowKitInit`).
  */
 export const BOW_SOCKET = 'stow_bow';
+/**
+ * M4 w0g (R-M4-17): THE BOW'S RIDE IN A ROLL. In the roll she goes down onto her left side, and the bow's top end sticks
+ * out 0.32 m to the left of her left shoulder (and 0.41 m above it), so it met the ground first and held her shoulder up.
+ * So while she rolls the bow slides across her back to her right and turns toward upright about its middle (her right
+ * side is the one up in the air): `BOW_ROLL.turn` rad about her back's line (plus: the top end goes to her right),
+ * `BOW_ROLL.shift` metres in her frame (x her left, y up, z ahead). It rides on its own joint, `stow_bow_ride`, between
+ * spine_02 and the bow's joint, set by the roll layer (shoulderRoll.js) through `rollRide`; at 0 it is the identity, so
+ * outside a roll nothing changes. The 0.04 m back (z -0.04) keeps it off her clothes: at 0 the bow came within 2-3.6 mm
+ * of the rung 3 armour in the roll (stow row bar 4 mm); at -0.04, 8 mm.
+ */
+export const BOW_RIDE = 'stow_bow_ride';
+export const BOW_ROLL = { turn: 0.35, shift: [-0.2, -0.08, -0.04] };
 const QUIVER_SOCKET_PARENT = 'pelvis';
 const QUIVER_HOLD = 1.0;              // how much of the pelvis's turn the strap takes out at full speed
 const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qId = new THREE.Quaternion();
@@ -218,20 +230,77 @@ export class HeroStowKit {
     this.clear = null;
   }
 
-  /** The bow's joint (BOW_SOCKET): created once under spine_02 at the identity, kept across detach / attach. */
+  /** The bow's joint (BOW_SOCKET): created once under its roll ride (BOW_RIDE, under spine_02), both at the identity,
+   *  kept across detach / attach. */
   _ensureBowSocket() {
     if (this.bowSocket) return this.bowSocket;
     const bones = boneIndex(this.player.model);
-    let sock = bones.get(BOW_SOCKET) || null;
-    if (!sock) {
+    let sock = bones.get(BOW_SOCKET) || null, ride = bones.get(BOW_RIDE) || null;
+    if (!ride) {
       const par = bones.get('spine_02');
       if (!par) return null;
+      ride = new THREE.Bone();
+      ride.name = BOW_RIDE;
+      par.add(ride);
+    }
+    if (!sock) {
       sock = new THREE.Bone();
       sock.name = BOW_SOCKET;
-      par.add(sock);
     }
+    if (sock.parent !== ride) ride.add(sock);
     this.bowSocket = sock;
+    this.bowRide = ride;
     return sock;
+  }
+
+  /**
+   * (M4 w0g) The ride's frame, once, at the first attach (bind pose): spine_02's turn in her frame, its scale, and the
+   * bow's middle in spine_02's frame (the ride turns about it).
+   */
+  _initBowRide() {
+    const ride = this.bowRide, m = this.meshes[0];
+    if (!ride || !m || this._rideQ) return;
+    const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
+    if (!P || !pos) return;
+    const model = this.player.model, par = ride.parent;
+    model.updateMatrixWorld(true);
+    let lo = null, hi = null;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      if ((Math.round(P.getX(i)) & PIECE.bow) === 0) continue;
+      m.getVertexPosition(i, v); m.localToWorld(v);
+      if (!lo || v.y < lo.y) lo = v.clone();
+      if (!hi || v.y > hi.y) hi = v.clone();
+    }
+    if (!lo) return;
+    this._rideQ = par.getWorldQuaternion(new THREE.Quaternion()).premultiply(model.getWorldQuaternion(new THREE.Quaternion()).invert());
+    this._rideS = par.getWorldScale(new THREE.Vector3()).x / (model.getWorldScale(new THREE.Vector3()).x || 1) || 1;
+    this._rideC = par.worldToLocal(lo.lerp(hi, 0.5));
+    this._rideW = 0;
+  }
+
+  /**
+   * (M4 w0g) Set the bow's roll ride at weight w (0..1; see BOW_ROLL). Called by the roll layer every step, before the
+   * roll's ground pass reads the kit. No allocation.
+   */
+  rollRide(w) {
+    const ride = this.bowRide, Q = this._rideQ;
+    if (!ride || !Q) return;
+    if (!(w > 1e-4)) w = 0; else if (w > 1) w = 1;
+    if (w === 0 && this._rideW === 0) return;
+    this._rideW = w;
+    // the turn about her back's line (her frame's z), taken into spine_02's frame: q_l = Q^-1 q Q
+    _vA.set(0, 0, 1);
+    _axisAngle(_qS, _vA, BOW_ROLL.turn * w);
+    _qD.copy(Q).invert();
+    ride.quaternion.copy(_qD).multiply(_qS).multiply(Q);
+    // about the bow's middle, then the slide (her frame's metres, into spine_02's units)
+    const C = this._rideC;
+    _vA.copy(C).applyQuaternion(ride.quaternion);
+    ride.position.copy(C).sub(_vA);
+    _vA.set(BOW_ROLL.shift[0] * w, BOW_ROLL.shift[1] * w, BOW_ROLL.shift[2] * w).applyQuaternion(_qD).multiplyScalar(1 / this._rideS);
+    ride.position.add(_vA);
+    ride.updateMatrixWorld(true);
   }
 
   /**
@@ -512,6 +581,7 @@ export class HeroStowKit {
     if (needsSocket) this._ensureSocket();
     this._ensureBowSocket();
     this.meshes = bindPart(this.player.model, this.entry.root, 'stowkit', { castShadow: false });
+    if (this.bowRide) { this.bowRide.position.set(0, 0, 0); this.bowRide.quaternion.identity(); this._rideW = 0; this.bowRide.updateMatrixWorld(true); }
     if (this.bowSocket) { this.bowSocket.position.set(0, 0, 0); this.bowSocket.quaternion.identity(); for (const m of this.meshes) this._bindBowSocket(m); }
     if (this.meshes[0]) fitPieces(this.meshes[0], this.player.model);
     for (const m of this.meshes) {
@@ -522,6 +592,7 @@ export class HeroStowKit {
     this.setHidden(this.hidden);
     if (needsSocket && !this.carry) this._initCarry();
     if (needsQuiverSocket) this._initQuiver();
+    this._initBowRide();
     return this;
   }
 
@@ -639,6 +710,7 @@ export class HeroStowKit {
     if (this.socket) { this.socket.removeFromParent(); this.socket = null; }
     if (this.quiverSocket) { this.quiverSocket.removeFromParent(); this.quiverSocket = null; }
     if (this.bowSocket) { this.bowSocket.removeFromParent(); this.bowSocket = null; }
+    if (this.bowRide) { this.bowRide.removeFromParent(); this.bowRide = null; }
     this.clear = null;
     this._quiverHang = null; this._pelvisBindQ = null; this._quiverTop = null; this._quiverFoot = null;
     this.carry = null;

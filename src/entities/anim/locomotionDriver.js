@@ -35,7 +35,9 @@ export const ROLL_SHAPE = { ground: [0, 0.04, 0.84, 0.96], upK: 0.4, clear: 0.0,
 /* (M4 w0e: the feet's balls are the sole's own height under the ankle and the ball joints (0.077 and 0.022 m standing),
  *  so standing feet read on the ground, not 0.03 m into it: the ground pass now holds her through the whole roll, feet
  *  first) */
-const ROLL_BODY = [['pelvis', 0.13], ['spine1', 0.13], ['spine2', 0.14], ['spine3', 0.15], ['upArmL', 0.07], ['upArmR', 0.07],
+/* (M4 w0g: her left upper arm's ball is 0.03 m, its own thickness under the joint: at 0.07 it touched before her shoulder
+ *  and held her up, so the shoulder never met the ground) */
+const ROLL_BODY = [['pelvis', 0.13], ['spine1', 0.13], ['spine2', 0.14], ['spine3', 0.15], ['upArmL', 0.03], ['upArmR', 0.07],
   ['loArmL', 0.05], ['loArmR', 0.05], ['handL', 0.05], ['handR', 0.05], ['thighL', 0.1], ['thighR', 0.1], ['calfL', 0.09],
   ['calfR', 0.09], ['footL', 0.075], ['footR', 0.075], ['ballL', 0.02], ['ballR', 0.02]];
 /** (the first of ROLL_BODY's feet) */
@@ -445,7 +447,7 @@ export class LocomotionDriver {
        *  the 8 corners, in the mesh's bind pose); a rigid plate's lowest point is one of them, however she lies) */
       // (once a mesh: kept on its geometry)
       const ud = o.geometry.userData;
-      if (ud.rollPts) { for (const i of ud.rollPts) out.push(o, i); return; }
+      if (ud.rollPts && ud.rollSide) { for (let j = 0; j < ud.rollPts.length; j++) out.push(o, ud.rollPts[j], ud.rollSide[j]); return; }
       const best = new Map();
       for (let i = 0; i < pos.count; i++) {
         let bi = 0, bw = -1;
@@ -460,17 +462,21 @@ export class LocomotionDriver {
         }
       }
       // (...but not one within ROLL_OUT_NEAR of its bone: the joint balls already hold those)
-      ud.rollPts = [];
+      /* (M4 w0g: and which shin each point rides, 0 left, 1 right, -1 neither: a shin whose foot is set down on the
+       *  ground is not moved with her hips (the leg is solved back to its ankle after this pass), so its points do not
+       *  hold her up: a gaiter's back 0.045 m over the ground behind her planted right foot held her shoulder 0.18 m up) */
+      ud.rollPts = []; ud.rollSide = [];
       for (const [bi, B] of best) {
         const inv = o.skeleton.boneInverses[bi];
         if (!inv) continue;
         _rkM.copy(inv).invert();
+        const side = /^calf_l/.test(o.skeleton.bones[bi]?.name || '') ? 0 : /^calf_r/.test(o.skeleton.bones[bi]?.name || '') ? 1 : -1;
         for (const i of new Set(B.i)) {
           _rkV.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix);
-          if (_rkV.distanceTo(_rkP.setFromMatrixPosition(_rkM)) >= ROLL_OUT_NEAR) ud.rollPts.push(i);
+          if (_rkV.distanceTo(_rkP.setFromMatrixPosition(_rkM)) >= ROLL_OUT_NEAR) { ud.rollPts.push(i); ud.rollSide.push(side); }
         }
       }
-      for (const i of ud.rollPts) out.push(o, i);
+      for (let j = 0; j < ud.rollPts.length; j++) out.push(o, ud.rollPts[j], ud.rollSide[j]);
     });
     this._rgOP = out;
     return out;
@@ -517,11 +523,12 @@ export class LocomotionDriver {
      *  she wears then; see `_rgOutPts`) */
     let outNeed = -Infinity;
     const OP = this._rgOutPts(p);
-    for (let i = 0; i < OP.length; i += 2) {
+    for (let i = 0; i < OP.length; i += 3) {
+      if ((OP[i + 2] === 0 && offL) || (OP[i + 2] === 1 && offR)) continue;
       const m = OP[i];
       m.getVertexPosition(OP[i + 1], _rkV); m.localToWorld(_rkV); this.model.worldToLocal(_rkV);
       const d = this._rollGroundY(_rkV, p) - RS.outfit - _rkV.y;
-      if (d > outNeed) outNeed = d;
+      if (d > outNeed) { outNeed = d; this._rgOutM = m; this._rgOutI = OP[i + 1]; }
     }
     this._rgOut = outNeed;
     // the kit: the least move that keeps its lowest read vertex no more than it may sink under the ground (- : room)
@@ -534,7 +541,7 @@ export class LocomotionDriver {
         if (bit & hide) continue;
         m.getVertexPosition(i, _rkV); m.localToWorld(_rkV); this.model.worldToLocal(_rkV);
         const d = this._rollGroundY(_rkV, p) - (bit === 1 ? ROLL_KIT_SINK_LANCE : ROLL_KIT_SINK) - _rkV.y;
-        if (d > kitNeed) kitNeed = d;
+        if (d > kitNeed) { kitNeed = d; this._rgKitBit = bit; }
       }
       kitNeed *= w;
     }
