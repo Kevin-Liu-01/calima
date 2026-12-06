@@ -179,15 +179,12 @@ function column(z) {
   const yTop0 = Math.max(FOOT_Y, along(z, (c) => c.yTop));
   const cuts = STRATA.map((_, k) => along(z, (c) => c.cuts[k]) + (k ? cutJitter(k, z) : 0));
   const endK = endness(z);
-  // the top: small notches everywhere (up to 0.5 m); at the ends each block's top is flat, at the height of its inner
-  // edge less a drop of up to 2 m, so the end comes down as broken steps
+  // the top: small notches everywhere (up to 0.5 m); at the ends each block is bitten down by its own 0.3-2.1 m below
+  // the line the end comes down on, so the end is a ragged slope of broken blocks (flat-topped blocks read as a stepped
+  // pyramid at 47c94bf2)
   let yTop = yTop0 - 0.5 * vnoise(z * 0.9, 1, 5);
   const blk = endBlock(z);
-  if (blk) {
-    const inner = Math.abs(blk.a - (WALL_Z0 + WALL_Z1) / 2) < Math.abs(blk.b - (WALL_Z0 + WALL_Z1) / 2) ? blk.a : blk.b;
-    const yIn = Math.max(FOOT_Y, along(inner, (c) => c.yTop));
-    yTop = yIn - (0.4 + 1.6 * hash(blk.i, 1, 143)) * Math.min(1, endness(inner) * 2) - 0.25 * Math.abs(z - inner) / (blk.b - blk.a);
-  }
+  if (blk) yTop -= ((0.3 + 1.8 * hash(blk.i, 1, 143)) + 0.6 * vnoise(z * 1.3, 3, 147)) * Math.min(1, endK * 2);
   yTop = Math.max(FOOT_Y, yTop);
   return { z, x0, yBottom, xBack, yTop, cuts, endK, blk };
 }
