@@ -29,6 +29,12 @@ import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
 
 /** The patch: engine (x, z) of its middle and its radius (m). */
 export const PATCH = Object.freeze({ x: 246, z: -228, r: 22 });
+/**
+ * The patch's edge on the street side: four more laurels (t1019, t1020, t1056, t1059) just outside the circle, between
+ * hut 6 and the patch. Left grey, they stood in front of the finished laurels in F72-laurel (Dec 6 check w5).
+ */
+export const PATCH_EDGE = Object.freeze({ x: 249, z: -250, r: 7 });
+const inPatch = (t) => (t.x - PATCH.x) ** 2 + (t.z - PATCH.z) ** 2 <= PATCH.r * PATCH.r || (t.x - PATCH_EDGE.x) ** 2 + (t.z - PATCH_EDGE.z) ** 2 <= PATCH_EDGE.r * PATCH_EDGE.r;
 /** The tree shape's seed (laurel.js). */
 export const PATCH_SEED = 11;
 
@@ -36,7 +42,7 @@ export const PATCH_SEED = 11;
 export function patchTrees() {
   const out = [];
   FOREST.trees.forEach((t, i) => {
-    if (t.species === 'laurel' && (t.x - PATCH.x) ** 2 + (t.z - PATCH.z) ** 2 <= PATCH.r * PATCH.r) out.push({ ...t, index: i });
+    if (t.species === 'laurel' && inPatch(t)) out.push({ ...t, index: i });
   });
   return out;
 }

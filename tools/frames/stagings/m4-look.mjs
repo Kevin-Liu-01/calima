@@ -122,7 +122,7 @@ export const FRAMES = Object.freeze([
     at: { en: [238, 262] }, bearing: 180,
     camera: { mode: 'eye', eye: 1.7, pitch: 24, fov: 70 }, state: { pose: 'idle', hud: false },
     look: look({ harp: false, hideHer: true }),
-    subjects: [{ name: 'the patch\'s first row (>= 3 of the 5 laurels within 20 m)', kind: 'shapes', min: 3, minPx: 120, shapes: laurelShapes((t) => Math.hypot(t.x - 238, t.z + 262) < 20) }],
+    subjects: [{ name: 'the patch\'s first row (>= 3 of the laurels within 20 m)', kind: 'shapes', min: 3, minPx: 120, shapes: laurelShapes((t) => Math.hypot(t.x - 238, t.z + 262) < 20) }],
     ref: { written: 'BRIEF §4 CL2: a laurel of the cloud forest, a dense dark glossy crown on two to four smooth grey-brown stems; moss on the north faces of the bark; <= 12 k triangles. Near trees are meshes, far ones impostors. In the frame: trunks with moss on the side facing the lens (north), crowns closing overhead' },
     note: 'M4 wave 2 look, finish round (area A, the forest\'s one finished example)',
   },
