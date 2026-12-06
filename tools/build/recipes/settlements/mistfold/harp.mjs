@@ -75,8 +75,8 @@ function footing(B, R, { cx, cz, half, yTop, seed, tone = PAL.basaltDressed, len
   const gx = heightAt(cx + 1.5, cz) - heightAt(cx - 1.5, cz), gz = heightAt(cx, cz + 1.5) - heightAt(cx, cz - 1.5);
   const yaw = Math.atan2(-gx, -gz);   // the face whose outward normal (sin yaw, cos yaw) points downhill
   let lo = Infinity;
-  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; lo = Math.min(lo, heightAt(cx + Math.cos(a) * half * 1.45, cz + Math.sin(a) * half * 1.45)); }
-  const y0 = Math.min(lo - 0.35, yTop - 0.5);
+  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; lo = Math.min(lo, heightAt(cx + Math.cos(a) * half * 1.7, cz + Math.sin(a) * half * 1.7)); }
+  const y0 = Math.min(lo - 0.45, yTop - 0.5);
   const local = (x, y, z) => new THREE.Vector3(x - HARP_ORIGIN.x, y - HARP_ORIGIN.y, z - HARP_ORIGIN.z);
   {
     const core = new THREE.BoxGeometry(half * 2 - 0.3, yTop - y0, half * 2 - 0.3);
@@ -98,10 +98,19 @@ function footing(B, R, { cx, cz, half, yTop, seed, tone = PAL.basaltDressed, len
       while (s < L0 / 2 - 0.12) {
         const l = Math.min(L0 / 2 - s, len[0] + (len[1] - len[0]) * R());
         const sm = s + l / 2;
-        const g0 = heightAt(cx + ox * (fl + 0.15) + tx * sm, cz + oz * (fl + 0.15) + tz * sm);
-        if (y + h > g0 - 0.12) {
-          const g = stoneGeo(l - 0.03, h - 0.03, 0.42, seed + laid * 1.37, { pillow: 0.03 + 0.03 * R(), chamfer: 0.03 + 0.03 * R(), jag: 0.03 });
-          const p = local(cx + ox * (fl - 0.2) + tx * sm, y + h / 2 + (R() - 0.5) * 0.03, cz + oz * (fl - 0.2) + tz * sm);
+        // the lowest ground along the stone's whole face (its two ends, its middle, and a little out from it): on a
+        // steep side face the ground falls by up to a metre along one stone, and a test at its middle alone left the
+        // low end standing on air (the east footing in F73-look, Dec 5)
+        let g0 = Infinity;
+        for (const f of [-0.5, 0, 0.5]) for (const out of [0.15, 0.35]) g0 = Math.min(g0, heightAt(cx + ox * (fl + out) + tx * (sm + f * l), cz + oz * (fl + out) + tz * (sm + f * l)));
+        if (y + h > g0 - 0.15) {
+          // the lowest stone in its column reaches down into the ground along its whole length: where the course under
+          // it was not laid (that stone's own stretch of ground was higher), this one is made taller, down to 0.4 m
+          // under the lowest ground along it (a corner stone's end stands out over lower ground), and set back 4 cm so a
+          // laid stone below it stays in front
+          const bot = Math.min(y, g0 - 0.4), hb = y + h - bot, back = bot < y ? 0.04 : 0;
+          const g = stoneGeo(l - 0.03, hb - 0.03, 0.42, seed + laid * 1.37, { pillow: 0.03 + 0.03 * R(), chamfer: 0.03 + 0.03 * R(), jag: 0.03 });
+          const p = local(cx + ox * (fl - 0.2 - back) + tx * sm, bot + hb / 2 + (R() - 0.5) * 0.03, cz + oz * (fl - 0.2 - back) + tz * sm);
           B.put(KIND.stone, g, { matrix: M(p.x, p.y, p.z, ang, -0.04 + (R() - 0.5) * 0.04, (R() - 0.5) * 0.05), surf: 'bisque', tone, wear: 0.5, colorFn: stoneShade(seed + laid, 0.95 + 0.15 * R()) });
           g.dispose();
           laid++;
@@ -112,7 +121,7 @@ function footing(B, R, { cx, cz, half, yTop, seed, tone = PAL.basaltDressed, len
       course++;
     }
   }
-  return laid;
+  return { laid, yaw };
 }
 
 /* ------------------------------------------------------------------ a mast */
@@ -125,12 +134,13 @@ function mast(B, along, groundY, R) {
   // it stands up to 3 m out of the slope, so it is built, course by course, down to the ground)
   {
     const wc = P(along, 0, 0);
-    footing(B, R, { cx: wc.x + HARP_ORIGIN.x, cz: wc.z + HARP_ORIGIN.z, half: 2.6, yTop: groundY + PLINTH_UP - 0.2, seed: 40 + along, len: [0.9, 1.4], courseH: [0.4, 0.55] });
+    const F = footing(B, R, { cx: wc.x + HARP_ORIGIN.x, cz: wc.z + HARP_ORIGIN.z, half: 2.6, yTop: groundY + PLINTH_UP - 0.2, seed: 40 + along, len: [0.9, 1.4], courseH: [0.4, 0.55] });
     // the cap: one slab
     const cap = stoneGeo(3.6, 3.6, 0.22, 3 + along, { pillow: 0.01, chamfer: 0.04, jag: 0.01 });
     cap.rotateX(-Math.PI / 2);
     const cc = P(along, groundY + PLINTH_UP - 0.1, 0);
-    B.put(KIND.stone, cap, { matrix: M(cc.x, cc.y, cc.z, Math.atan2(U.x, U.z)), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(along + 5, 1.1) });
+    // turned with the footing under it (turned with the span, its corners stuck out past the footing's corners)
+    B.put(KIND.stone, cap, { matrix: M(cc.x, cc.y, cc.z, F.yaw), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(along + 5, 1.1) });
     cap.dispose();
   }
   // the legs, each with its bronze shoe bolted to the plinth
@@ -238,7 +248,7 @@ function winch(B, w, R) {
   // the pad: a dressed slab on a coursed footing built up from the slope (it stood on one rubble block, which the
   // slope cut into a tilted wedge)
   {
-    footing(B, R, { cx: w.x, cz: w.z, half: 2.05, yTop: w.y - 0.3, seed: 70 + w.x, len: [0.75, 1.15], courseH: [0.34, 0.46] });
+    footing(B, R, { cx: w.x, cz: w.z, half: 2.05, yTop: w.y - 0.3, seed: 70 + w.x, len: [0.85, 1.25], courseH: [0.36, 0.48] });
     // two dressed slabs, 2.8 m square in all, inside the footing's top at any turn
     for (const [dx, dz, L, D] of [[-0.7, 0, 1.38, 2.8], [0.7, 0, 1.38, 2.8]]) {
       const s = stoneGeo(L, D, 0.3, w.x + dx, { pillow: 0.008, chamfer: 0.03, jag: 0.01 });

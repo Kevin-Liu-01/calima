@@ -10,21 +10,34 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectGlb, readGlbChunks } from '../../../../tier0/lib/glb.mjs';
-import { buildHut, HUT, HUT_BUDGET } from './hut.mjs';
+import { buildHutBody, buildRoof, ROOFS, HUT, HUT_BUDGET } from './hut.mjs';
 import { buildHarp, HARP_ORIGIN, HARP_BUDGET } from './harp.mjs';
+import { buildTown, TOWN_BUDGET } from './town.mjs';
 import { KIND } from './kit.mjs';
 import { MISTFOLD_FILES } from '../../../../../src/world/settlements/mistfold-files.js';
+import { HUT_LOOKS, TOWN_ORIGIN } from '../../../../../src/world/settlements/mistfold-huts.js';
 import { HARP_FRAME, WINCHES } from '../../../../../src/world/sites/fogharp-layout.js';
+import { heightAt } from '../../../../../src/world/island/recipe.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const DIR = 'public/models/settlements/mistfold';
 const glb = (name) => readFileSync(path.join(ROOT, DIR, name));
 
-test('MF10/MF11: the hut is one draw, inside its triangle and size budgets, with no glowing material', () => {
+test('MF10/MF11: the hut file is a body and three roofs; one hut as drawn (body + roof) is inside its budget; nothing glows', () => {
   const b = glb('hut.glb'), g = inspectGlb(b), { json } = readGlbChunks(b);
-  assert.equal(g.draws, HUT_BUDGET.draws);
-  assert.ok(g.triangles <= HUT_BUDGET.triangles, `hut ${g.triangles} triangles > ${HUT_BUDGET.triangles}`);
-  assert.ok(b.length <= HUT_BUDGET.shippedBytes, `hut ${b.length} bytes > ${HUT_BUDGET.shippedBytes}`);
+  assert.deepEqual(json.meshes.map((m) => m.name).sort(), ['hut-body', 'hut-roof-a', 'hut-roof-b', 'hut-roof-c']);
+  const body = buildHutBody().bucket.triangles, roof = Math.max(...ROOFS.map((r) => buildRoof(r).bucket.triangles));
+  assert.ok(body + roof <= HUT_BUDGET.triangles, `one hut ${body + roof} triangles > ${HUT_BUDGET.triangles}`);
+  assert.ok(b.length <= HUT_BUDGET.shippedBytes, `hut.glb ${b.length} bytes > ${HUT_BUDGET.shippedBytes}`);
+  for (const m of json.materials) assert.ok(!(m.emissiveFactor || []).some((v) => v > 0), `${m.name} glows`);
+  assert.ok(g.triangles > 0);
+});
+
+test('MF10/MF11: the town piece is one draw, inside its budgets', () => {
+  const b = glb('town.glb'), g = inspectGlb(b), { json } = readGlbChunks(b);
+  assert.equal(g.draws, TOWN_BUDGET.draws);
+  assert.ok(g.triangles <= TOWN_BUDGET.triangles, `town ${g.triangles} triangles > ${TOWN_BUDGET.triangles}`);
+  assert.ok(b.length <= TOWN_BUDGET.shippedBytes, `town.glb ${b.length} bytes > ${TOWN_BUDGET.shippedBytes}`);
   for (const m of json.materials) assert.ok(!(m.emissiveFactor || []).some((v) => v > 0), `${m.name} glows`);
 });
 
@@ -64,29 +77,141 @@ test('MF2: the beam spans 60 m +-2 between the masts, and each winch stands with
   }
 });
 
-test('MF1: the hut is round (its wall\'s outer face within 10 % of a circle) and its roof is sod', () => {
-  const { bucket: B } = buildHut();
+test('MF1: the hut is round (its wall\'s outer face within 10 % of a circle) and every roof is sod with no ropes', () => {
+  const { bucket: B } = buildHutBody();
   const bins = new Array(36).fill(0);
-  let sod = 0;
   for (let i = 0; i < B.labels.length; i++) {
     const x = B.pos[i * 3], y = B.pos[i * 3 + 1], z = B.pos[i * 3 + 2];
-    if (B.labels[i] === KIND.sod && y > HUT.wall) sod++;
     if (B.labels[i] !== KIND.stone || y < 0.2 || y > HUT.wall - 0.1) continue;
     const r = Math.hypot(x, z);
-    if (r > HUT.r + 0.2 || r < HUT.r - 0.45) continue;   // the wall, not the terrace or the props
+    if (r > HUT.r + 0.2 || r < HUT.r - 0.45) continue;
     const k = Math.floor(((Math.atan2(x, z) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 36);
     bins[k] = Math.max(bins[k], r);
   }
   const rs = bins.filter((r, k) => r > 0 && k !== 0 && k !== 35);   // the door's bins are open
   const mean = rs.reduce((s, r) => s + r, 0) / rs.length;
   for (const r of rs) assert.ok(Math.abs(r - mean) / mean <= 0.1, `outer radius ${r.toFixed(2)} against ${mean.toFixed(2)}`);
-  assert.ok(sod > 1000, `sod vertices over the wall: ${sod}`);
+  for (const name of ROOFS) {
+    const R = buildRoof(name).bucket;
+    let sod = 0, rope = 0;
+    for (let i = 0; i < R.labels.length; i++) { if (R.labels[i] === KIND.sod && R.pos[i * 3 + 1] > HUT.wall) sod++; if (R.labels[i] === KIND.rope) rope++; }
+    assert.ok(sod > 1000, `roof ${name}: sod vertices over the wall: ${sod}`);
+    assert.equal(rope, 0, `roof ${name}: ${rope} rope vertices (no cords hang off the roof)`);
+  }
 });
 
-test('every vertex of the hut and the Harp is a real number (one NaN vertex drew a black sheet over the whole frame)', () => {
-  const { bucket: H } = buildHut();
+test('MF1: the roofs differ (each its own lumps), and the turf hangs 0.3 m or more over the eave all round', () => {
+  // each roof's sod, its mean height over the lower half of the slope (the lumps move it)
+  const tops = ROOFS.map((n) => { const R = buildRoof(n).bucket; let sy = 0, k = 0; for (let i = 0; i < R.labels.length; i++) if (R.labels[i] === KIND.sod && Math.hypot(R.pos[i * 3], R.pos[i * 3 + 2]) > 1.5) { sy += R.pos[i * 3 + 1]; k++; } return sy / k; });
+  // the lip: the lowest sod vertex outside the wall head, in each 10 deg sector
+  const R = buildRoof('a').bucket, low = new Array(36).fill(Infinity), top = new Array(36).fill(-Infinity);
+  for (let i = 0; i < R.labels.length; i++) {
+    if (R.labels[i] !== KIND.sod) continue;
+    const x = R.pos[i * 3], y = R.pos[i * 3 + 1], z = R.pos[i * 3 + 2], r = Math.hypot(x, z);
+    const k = Math.floor(((Math.atan2(x, z) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 36);
+    if (r > HUT.rTop + 0.15) { low[k] = Math.min(low[k], y); if (r > HUT.eaveR - 0.1) top[k] = Math.max(top[k], y); }
+  }
+  const drops = low.map((l, k) => top[k] - l);
+  assert.ok(Math.min(...drops) >= 0.3, `the turf's lip is ${Math.min(...drops).toFixed(2)} m deep at its thinnest`);
+  assert.ok(Math.max(...low) - Math.min(...low) >= 0.15, `the lip's lower edge is level within ${(Math.max(...low) - Math.min(...low)).toFixed(2)} m (it should be ragged)`);
+  assert.ok(new Set(tops.map((t) => t.toFixed(3))).size === 3, `roof means ${tops.map((t) => t.toFixed(3))}`);
+});
+
+/**
+ * NOTHING FLOATS: the foot of a stone wall must reach the ground. Every stone is a 60-corner block (kit.mjs stoneGeo),
+ * so the stones are read one by one: each covers a span of angles round the centre `c`, from its lowest corner up.
+ * Round `c` every 0.5 deg, the stones on the outer face there (reaching within 0.45 m of the outermost one) give the
+ * wall's foot; the ground is read just outside that face. The gap (the foot over the ground) is the number; it must be
+ * under 0.05 m. Angles no stone covers, and a doorway's, are skipped.
+ */
+function stonesOf(pts) {
+  const out = [];
+  for (let s = 0; s + 60 <= pts.length; s += 60) {
+    let sx = 0, sz = 0;
+    for (let k = s; k < s + 60; k++) { sx += pts[k][0]; sz += pts[k][2]; }
+    out.push(pts.slice(s, s + 60));
+  }
+  return out;
+}
+function floatGap(stones, c, skip = () => false) {
+  const S = stones.map((P) => {
+    const mx = P.reduce((a, p) => a + p[0], 0) / P.length, mz = P.reduce((a, p) => a + p[2], 0) / P.length;
+    const am = Math.atan2(mx - c.x, mz - c.z);
+    let a0 = Infinity, a1 = -Infinity, yb = Infinity, r1 = 0;
+    for (const p of P) {
+      let d = Math.atan2(p[0] - c.x, p[2] - c.z) - am;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      a0 = Math.min(a0, d); a1 = Math.max(a1, d); yb = Math.min(yb, p[1]); r1 = Math.max(r1, Math.hypot(p[0] - c.x, p[2] - c.z));
+    }
+    return { am, a0, a1, yb, r1 };
+  });
+  let worst = -Infinity, at = null, n = 0;
+  for (let k = 0; k < 720; k++) {
+    const th = (k / 720) * Math.PI * 2 - Math.PI;
+    if (skip(th)) continue;
+    const cov = S.filter((t) => { const d = Math.atan2(Math.sin(th - t.am), Math.cos(th - t.am)); return d >= t.a0 && d <= t.a1; });
+    if (!cov.length) continue;
+    const rOut = Math.max(...cov.map((t) => t.r1));
+    const face = cov.filter((t) => t.r1 > rOut - 0.45);
+    const foot = Math.min(...face.map((t) => t.yb));
+    const gx = c.x + Math.sin(th) * (rOut + 0.05), gz = c.z + Math.cos(th) * (rOut + 0.05);
+    const gap = foot - heightAt(gx, gz);
+    n++;
+    if (gap > worst) { worst = gap; at = [gx, gz]; if (process.env.DBG) console.log('#dbg', th.toFixed(3), rOut.toFixed(2), foot.toFixed(2), JSON.stringify(face.map((t) => [t.yb.toFixed(2), t.r1.toFixed(2), t.am.toFixed(2)]))); }
+  }
+  return { worst, at, angles: n };
+}
+
+test('nothing floats: every hut\'s wall and foundation reach the ground all round (gap < 0.05 m)', () => {
+  const { bucket: T, foundations } = buildTown();
+  const { bucket: Bd } = buildHutBody();
+  const res = [];
+  for (const h of HUT_LOOKS) {
+    const cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
+    const wall = [];
+    for (let i = 0; i < Bd.labels.length; i++) {
+      if (Bd.labels[i] !== KIND.stone) continue;
+      const lx = Bd.pos[i * 3] * h.s, ly = Bd.pos[i * 3 + 1] * h.s, lz = Bd.pos[i * 3 + 2] * h.s;
+      wall.push([h.x + lx * cy + lz * sy, h.floor + ly, h.z - lx * sy + lz * cy, lx, lz]);
+    }
+    // the wall's stones, less the door's (its jambs and threshold stand in the opening; the wall over it on the lintel)
+    const stones = stonesOf(wall).filter((P) => { const mx = P.reduce((a, p) => a + p[3], 0) / 60, mz = P.reduce((a, p) => a + p[4], 0) / 60; return !(mz > 0 && Math.abs(mx) < 0.75 * h.s); });
+    const [f0, f1] = foundations[h.id];
+    const fnd = [];
+    for (let i = f0; i < f1; i++) if (T.labels[i] === KIND.stone) fnd.push([T.pos[i * 3] + TOWN_ORIGIN.x, T.pos[i * 3 + 1] + TOWN_ORIGIN.y, T.pos[i * 3 + 2] + TOWN_ORIGIN.z]);
+    // the doorway's angles are skipped: the wall over the door stands on the jambs, and the steps are judged by eye
+    const g = floatGap([...stones, ...stonesOf(fnd)], h, (th) => Math.abs(Math.atan2(Math.sin(th - h.yaw), Math.cos(th - h.yaw))) < 0.3);
+    res.push(`${h.id} ${g.worst.toFixed(3)}`);
+    assert.ok(g.worst < 0.05, `${h.id}: the wall's foot ${g.worst.toFixed(3)} m over the ground at (${g.at.map((v) => v.toFixed(1))})`);
+  }
+  console.log(`# hut gaps (m): ${res.join(', ')}`);
+});
+
+test('nothing floats: the Harp\'s two mast footings and five winch pads reach the ground all round (gap < 0.05 m)', () => {
+  const { frame } = buildHarp();
+  const sites = [{ id: 'west', ...HARP_FRAME.west }, { id: 'east', ...HARP_FRAME.east }, ...WINCHES.map((w) => ({ id: w.id, x: w.x, z: w.z }))];
+  const res = [];
+  for (const c of sites) {
+    // the frame's stones (every stone-kind run is 60-corner blocks), each to its nearest site (winch 1 stands 2.7 m
+    // from the west mast's footing)
+    const all = [];
+    for (let i = 0; i < frame.labels.length; i++) if (frame.labels[i] === KIND.stone) all.push([frame.pos[i * 3] + HARP_ORIGIN.x, frame.pos[i * 3 + 1] + HARP_ORIGIN.y, frame.pos[i * 3 + 2] + HARP_ORIGIN.z]);
+    const mine = stonesOf(all).filter((P) => {
+      const mx = P.reduce((a, p) => a + p[0], 0) / 60, mz = P.reduce((a, p) => a + p[2], 0) / 60, d = Math.hypot(mx - c.x, mz - c.z);
+      return d < 4.2 && sites.every((o) => o === c || Math.hypot(mx - o.x, mz - o.z) >= d);
+    });
+    const g = floatGap(mine, c);
+    res.push(`${c.id} ${g.worst.toFixed(3)}`);
+    assert.ok(g.worst < 0.05, `${c.id}: a footing stone ${g.worst.toFixed(3)} m over the ground at (${g.at.map((v) => v.toFixed(1))})`);
+  }
+  console.log(`# Harp footing gaps (m): ${res.join(', ')}`);
+});
+
+test('every vertex of the hut, the town and the Harp is a real number (one NaN vertex drew a black sheet over the whole frame)', () => {
+  const { bucket: H } = buildHutBody();
   const { frame, lines } = buildHarp();
-  for (const B of [H, frame, lines]) {
+  const { bucket: T } = buildTown();
+  for (const B of [H, ...ROOFS.map((r) => buildRoof(r).bucket), T, frame, lines]) {
     const badPos = B.pos.filter((v) => !Number.isFinite(v)).length, badNor = (B.nor || []).filter((v) => !Number.isFinite(v)).length;
     assert.equal(badPos, 0, `${B.name}: ${badPos} position values are not numbers`);
     assert.equal(badNor, 0, `${B.name}: ${badNor} normal values are not numbers`);

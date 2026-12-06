@@ -1,12 +1,14 @@
 /**
- * MILESTONE 4 WAVE 2 "LOOK": THE FIRST FINISHED HUT AND THE FOG HARP (settlements; M4-BRIEFS §3.4 "one hut before
- * twelve", §5 MF1, MF2). Contract: ./index.mjs. Filmed only when named (`film.mjs --only F72-look,F73-look,...`; frame ids must be Fnn-word).
+ * MILESTONE 4 WAVE 2 "LOOK": MISTFOLD'S TWELVE FINISHED HUTS AND THE FOG HARP (settlements; M4-BRIEFS §3.4 "one hut
+ * before twelve", §5 MF1, MF2). Contract: ./index.mjs. Filmed only when named (`film.mjs --only F72-look,F73-look,...`; frame ids must be Fnn-word).
  *
  * Each frame builds the grey blockout (src/world/blockout/index.js) and then the finished pieces
- * (src/world/settlements/mistfold-look.js): ONE hut (hut-1, on the street's north edge) and the Harp (frame, five
- * cables, five winches). The grey shapes they replace are folded away (hideGreyUnder); everything else stays grey.
+ * (src/world/settlements/mistfold-look.js): the twelve huts (the first one, hut-1 on the street's north edge, copied
+ * with small seeded changes), the town piece (foundations into the slope, door steps, four net frames, the goat fold)
+ * and the Harp (frame, five cables, five winches). The grey shapes they replace are folded away (hideGreyUnder);
+ * everything else stays grey.
  *
- *   F72-look      F72's lens (Mistfold across the ravine, noon): the finished hut among eleven grey ones
+ *   F72-look      F72's lens (Mistfold across the ravine, noon): the twelve finished huts, nets and fold
  *   F73-look      F73's lens (the Harp whole, Brea at its foot): the finished Harp
  *   F72-hutdoor, -huteast, -hutsea, -hutwest   a close turntable of the finished hut: four lenses (door 0, south-east 55, sea 180, north-west 225 deg), 8.5 m from its middle, 2.6 m up
  *                 (the door, east, the sea side, west); Brea stands hidden at the hut's middle
@@ -28,7 +30,7 @@ const finished = { id: HUT_ID, kind: 'cylinder', x: HUT.x, z: HUT.z, r: HUT.r + 
 const winchShapes = WINCHES.map((w) => ({ id: w.id, kind: 'cylinder', x: w.x, z: w.z, r: 0.7, h: 1.2, y0: w.y }));
 const mid = (b) => cableAt(b, b.along);
 
-const look = (extra = {}) => ({ hut: HUT_ID, harp: true, ...extra });
+const look = (extra = {}) => ({ huts: 'all', town: true, harp: true, ...extra });
 
 const TURN = [
   ['F72-hutdoor', 0, 'from the street: the door, its felt curtain and the bench'],
@@ -41,7 +43,7 @@ const TURN = [
 
 export const FRAMES = Object.freeze([
   {
-    id: 'F72-look', subject: 'Mistfold across the ravine: ONE finished hut among the grey ones (wave 2 look)', in: 'M4', hour: 12.0, weather: 'trade',
+    id: 'F72-look', subject: 'Mistfold across the ravine: the twelve finished huts, four net frames and the goat fold (wave 2 look)', in: 'M4', hour: 12.0, weather: 'trade',
     at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -28, fov: 55 }, state: { pose: 'idle', hud: false },
     look: look(),
     subjects: [
@@ -51,8 +53,8 @@ export const FRAMES = Object.freeze([
       { name: 'the goat fold', kind: 'shapes', min: 1, minPx: 12, visible: 0.55, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] },
       { name: 'a basket on its cable', kind: 'shapes', min: 1, minPx: 6, shapes: BASKETS.map((b) => ({ id: b.id, kind: 'cylinder', x: mid(b).x, z: mid(b).z, r: 0.8, h: 1.0, y0: mid(b).y - CAR_DROP_M })) },
     ],
-    ref: { written: '12 round sod-roofed huts countable, >= 4 net frames, a goat fold, one basket on its cable. Wave 2: hut-1 finished (round drystone, sod roof, felt, a net frame beside it, green-grey); the rest grey' },
-    note: 'M4 wave 2 look (area B): the one finished hut before the twelve',
+    ref: { written: '12 round sod-roofed huts countable, >= 4 net frames, a goat fold, one basket on its cable. Wave 2: all twelve huts finished (round drystone walls going down into the slope, thick lumpy sod roofs, felt doors), four finished net frames, a drystone goat fold; the forest, paths and Harp floor stay grey' },
+    note: 'M4 wave 2 look (area B): the first hut copied to twelve',
   },
   {
     id: 'F73-look', subject: 'the Fog Harp, whole, finished, Brea at its foot (wave 2 look)', in: 'M4', hour: 15.0, weather: 'trade',
@@ -98,17 +100,17 @@ export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
 const staging = {
   async world(f, api) {
     const C = api.C;
-    const want = f.look || { hut: 'hut-1', harp: true };
+    const want = f.look || look();
     let B;
     try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
     api.undo(() => B.dispose());
     try {
       const M = await import('/src/world/settlements/mistfold-look.js');
-      const L = await M.buildMistfoldLook(C, { hut: want.hut, harp: want.harp });
+      const L = await M.buildMistfoldLook(C, { huts: want.huts ?? (want.hut ? [want.hut] : []), town: want.town !== false, harp: want.harp });
       api.undo(() => L.dispose());
-      const g = M.hideGreyUnder(B, { huts: want.hut ? [want.hut] : [], harp: !!want.harp });
+      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: !!want.harp, nets: !!L.town, fold: !!L.town });
       api.undo(g.undo);
-      window.__mistfoldLook = { stats: L.stats, folded: g.folded, hut: L.hut && { id: L.hut.id, x: L.hut.x, y: L.hut.y, z: L.hut.z, yaw: L.hut.yaw } };
+      window.__mistfoldLook = { stats: L.stats, folded: g.folded, hut: L.hut && { id: L.hut.id, x: L.hut.x, y: L.hut.y, z: L.hut.z, yaw: L.hut.yaw }, huts: L.huts.map((h) => ({ id: h.id, y: h.y, s: h.s, roof: h.roof })) };
     } catch (e) { api.standIn(`the finished hut and Harp did not build: ${String(e?.message || e).slice(0, 200)}`); }
     if (want.hideHer && C.player?.model) {
       const m = C.player.model, v = m.visible;

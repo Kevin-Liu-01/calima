@@ -4,11 +4,14 @@
  * ledger takes MISTFOLD_FILES as a deferred set, tools/tier0/budgets.json) and so does the page
  * (./mistfold-look.js). Paths are relative to public/.
  *
- *   MISTFOLD_LOOK    the two kit files: one finished hut, the Harp (frame, cables, winches)
+ *   MISTFOLD_LOOK    the three kit files: the hut (its body and three roofs, copied to the twelve spots), the town
+ *                    piece (the huts' foundations and steps, the things by the doors, four net frames, the goat fold),
+ *                    the Harp (frame, cables, winches)
  *   MISTFOLD_FILES   every file above (the deferred set)
  */
 export const MISTFOLD_LOOK = Object.freeze({
   hut: 'models/settlements/mistfold/hut.glb',
+  town: 'models/settlements/mistfold/town.glb',
   harp: 'models/settlements/mistfold/harp.glb',
 });
 

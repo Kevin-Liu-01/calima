@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { dequantiseRoot } from '../../core/assets.js';
-import { HUTS, STREET } from '../blockout/places.js';
+import { HUTS, NETS, GOAT_FOLD } from '../blockout/places.js';
 import { HARP_FRAME, HARP_CABLES, WINCHES } from '../sites/fogharp-layout.js';
 import { MISTFOLD_LOOK } from './mistfold-files.js';
+import { HUT_LOOKS, TOWN_ORIGIN, hutYaw } from './mistfold-huts.js';
+
+export { hutYaw };
 
 /**
  * MISTFOLD'S LOOK, the first finished pieces (Milestone 4 wave 2 "look", settlements; M4-BRIEFS §3.4 "one hut before
@@ -10,8 +13,14 @@ import { MISTFOLD_LOOK } from './mistfold-files.js';
  * built only by the wave 2 look frames (tools/frames/stagings/m4-look.mjs), beside the grey blockout, and fetches its
  * two files then (./mistfold-files.js: nothing of it is in the first load).
  *
- *   const L = await buildMistfoldLook(ctx, { hut: 'hut-1', harp: true })   ->  { group, hut, harp, stats, dispose() }
- *   hideGreyUnder(blockout, { huts: ['hut-1'], harp: true })                the grey shapes the finished ones replace
+ *   const L = await buildMistfoldLook(ctx, { huts: 'all', town: true, harp: true })  ->  { group, hut, huts, harp, stats, dispose() }
+ *   hideGreyUnder(blockout, { huts: [...ids], harp: true, nets: true, fold: true })    the grey shapes the finished ones replace
+ *
+ * THE TWELVE HUTS: each is the kit's body plus one of its three roofs, seated at its floor, turned and sized by
+ * ./mistfold-huts.js (HUT_LOOKS); a Group named `mistfold-hut-<id>` holds its two meshes. The geometry is shared: twelve
+ * huts cost one body and three roofs of memory. The town piece (town.glb, one mesh) holds what is built on the real
+ * ground at each place: the walls' foundations down into the slope, the door steps, the things by the doors, the four
+ * net frames and the goat fold.
  *
  * THE KIT (tools/build/recipes/settlements/mistfold/{hut,harp}.mjs): the Saltrow kit's one-material language. Albedo is
  * the vertex colour, roughness and metalness the shared palette texel. Each vertex also carries its KIND (the `_bone`
@@ -29,8 +38,12 @@ import { MISTFOLD_LOOK } from './mistfold-files.js';
  *   net     the fog net's fine mesh, cut out of its cloth near the lens (a solid, darker cloth far off).
  * Nothing is emissive.
  *
- * DRAWS: the hut is ONE mesh, the Harp TWO (its frame and its cables: MF10 asks the cables in <= 2 draws); one material
- * for all three. Each casts and takes shadows.
+ * DRAWS: each hut TWO meshes (body, roof), the town ONE, the Harp TWO (its frame and its cables: MF10 asks the cables in
+ * <= 2 draws); one material for all. Each casts and takes shadows.
+ *
+ * MEMORY (MF11, <= 13 MB resident for the kit and the Harp): the files are quantised, the loader expands them to floats,
+ * and prepare() packs them back (normals 16-bit, colours 8-bit as the file has them, uv 16-bit, the kind a byte), about
+ * 26 bytes a vertex instead of 48. stats.residentBytes counts every geometry's arrays once, and the palette texture.
  */
 
 const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13 });
@@ -38,23 +51,33 @@ const H_OFFSET = 4, H_RANGE = 40;
 /** The Harp's GLB is built about the west footing at its ground (the recipe's HARP_ORIGIN). */
 const HARP_ORIGIN = Object.freeze({ x: HARP_FRAME.west.x, y: HARP_FRAME.west.y, z: HARP_FRAME.west.z });
 
-/** Which way a hut's door faces: the street for the six street huts, the west lane (x 189) for the six up the barranco. */
-export function hutYaw(h) {
-  const onStreet = Math.abs(h.z - STREET.z) < 7 && h.x > STREET.x0 - 4 && h.x < STREET.x1 + 4;
-  const dx = onStreet ? 0 : 189 - h.x, dz = onStreet ? STREET.z - h.z : 0;
-  return Math.atan2(dx, dz);   // rotation.y that turns the kit's door (+z) toward (dx, dz)
+/** Pack a float array of values in [lo, hi] into a normalized integer array (Int16 for [-1, 1], Uint16 / Uint8 for [0, 1]). */
+function pack(attr, Arr, max) {
+  const src = attr.array, out = new Arr(src.length);
+  for (let i = 0; i < src.length; i++) out[i] = Math.round(Math.min(1, Math.max(Arr === Int16Array ? -1 : 0, src[i])) * max);
+  return new THREE.BufferAttribute(out, attr.itemSize, true);
 }
 
 function prepare(geo) {
+  if (geo.userData.calPrepared) return geo;
   const n = geo.attributes.position.count;
-  const kind = new Float32Array(n);
+  const kind = new Uint8Array(n);
   const lab = geo.userData.r5Labels || (geo.attributes._bone ? Uint8Array.from({ length: n }, (_, i) => geo.attributes._bone.getX(i)) : null);
   if (lab) for (let i = 0; i < n; i++) kind[i] = lab[i];
   geo.setAttribute('aKind', new THREE.BufferAttribute(kind, 1));
   if (geo.attributes._bone) geo.deleteAttribute('_bone');
+  // pack the attributes the loader expanded to floats (positions stay float: they were moved by bake())
+  const A = geo.attributes;
+  if (A.normal && A.normal.array instanceof Float32Array) geo.setAttribute('normal', pack(A.normal, Int16Array, 32767));
+  if (A.color && A.color.array instanceof Float32Array) geo.setAttribute('color', pack(A.color, Uint8Array, 255));
+  if (A.uv && A.uv.array instanceof Float32Array) geo.setAttribute('uv', pack(A.uv, Uint16Array, 65535));
   geo.computeBoundingSphere();
+  geo.userData.calPrepared = true;
   return geo;
 }
+
+/** The bytes a geometry keeps (every attribute's array and the index). */
+const geoBytes = (g) => Object.values(g.attributes).reduce((s, a) => s + a.array.byteLength, 0) + (g.index ? g.index.array.byteLength : 0);
 
 /** The kit's material: the GLB's own (palette roughness/metalness, vertex colour) with the finish above. */
 function kitMaterial(src) {
@@ -154,51 +177,83 @@ async function loadKit(L, rel) {
 }
 
 /**
- * Build the finished hut at one of the twelve spots and the finished Harp.
+ * Build the finished huts (each at its own spot, ./mistfold-huts.js), the town piece and the finished Harp.
  * @param {object} ctx       the game's context (scene, assets.loader, environment)
- * @param {{ hut?: string | null, harp?: boolean, parent?: THREE.Object3D }} [opts]
+ * @param {{ huts?: 'all' | string[] | null, hut?: string, town?: boolean, harp?: boolean, parent?: THREE.Object3D }} [opts]
+ *   `hut: 'hut-1'` (the old one-hut call) is the same as `huts: ['hut-1']`.
  */
-export async function buildMistfoldLook(ctx, { hut = 'hut-1', harp = true, parent = null } = {}) {
+export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null } = {}) {
   const t0 = performance.now();
   const L = ctx.assets?.loader;
   if (!L) throw new Error('mistfold-look: ctx.assets.loader missing');
+  const want = huts === 'all' ? HUT_LOOKS.map((h) => h.id) : huts ? [...huts] : hut ? [hut] : [];
   const group = new THREE.Group();
   group.name = 'mistfold-look';
-  const stats = { draws: 0, triangles: 0, loadMs: 0, files: [] };
+  const stats = { draws: 0, triangles: 0, loadMs: 0, files: [], huts: want.length, residentBytes: 0, geometries: 0 };
   let mat = null;
+  const geos = new Set();
+  const useMat = (m) => {
+    if (!mat) mat = kitMaterial(m);
+    else if (m && m !== mat) m.dispose?.();
+    return mat;
+  };
+  const count = (mesh) => {
+    const g = mesh.geometry;
+    stats.draws++;
+    stats.triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    if (!geos.has(g)) { geos.add(g); stats.residentBytes += geoBytes(g); }
+  };
   const take = (mesh, name) => {
     prepare(mesh.geometry);
-    if (!mat) mat = kitMaterial(mesh.material);
-    else if (mesh.material !== mat) mesh.material.dispose?.();
-    mesh.material = mat;
+    mesh.material = useMat(mesh.material);
     mesh.name = name;
     mesh.castShadow = true; mesh.receiveShadow = true;
-    stats.draws++;
-    stats.triangles += (mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count) / 3;
+    count(mesh);
     return mesh;
   };
-  const out = { group, hut: null, harp: null, stats };
+  const out = { group, hut: null, huts: [], harp: null, town: null, stats };
 
-  if (hut) {
-    const h = HUTS.find((x) => x.id === hut);
-    if (!h) throw new Error(`mistfold-look: no hut '${hut}'`);
+  if (want.length) {
     const K = await loadKit(L, MISTFOLD_LOOK.hut);
     stats.files.push(MISTFOLD_LOOK.hut);
-    const mesh = take(bake(K.meshes[0]), `mistfold-hut-${h.id}`);
-    // the floor: the layout's (the middle of the ground under the ring), raised to the ground at the door if that is
-    // higher, so the threshold is never buried (the door faces the street or the lane, which is uphill at most spots);
-    // the low side stands on the kit's terrace (1.9 m deep)
-    const yaw = hutYaw(h);
-    const g = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : null;
-    const doorGround = g ? g(h.x + Math.sin(yaw) * (h.r + 0.6), h.z + Math.cos(yaw) * (h.r + 0.6)) : h.floor;
-    const floor = Math.max(h.floor, doorGround - 0.05);
-    let lowest = floor;
-    if (g) for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; lowest = Math.min(lowest, g(h.x + Math.sin(a) * 3.45, h.z + Math.cos(a) * 3.45)); }
-    mesh.position.set(h.x, floor, h.z);
-    mesh.rotation.set(0, yaw, 0);
-    mesh.updateMatrixWorld(true);
-    group.add(mesh);
-    out.hut = { id: h.id, x: h.x, y: floor, z: h.z, yaw, r: h.r, mesh, doorGround, terraceDrop: floor - lowest };
+    const byName = {};
+    for (const m of K.meshes) { bake(m); prepare(m.geometry); byName[m.name] = m; }
+    const body = byName['hut-body'];
+    if (!body) throw new Error('mistfold-look: hut.glb has no hut-body');
+    for (const id of want) {
+      const h = HUT_LOOKS.find((x) => x.id === id);
+      if (!h) throw new Error(`mistfold-look: no hut '${id}'`);
+      const roof = byName[`hut-roof-${h.roof}`] || byName['hut-roof-a'];
+      const g = new THREE.Group();
+      g.name = `mistfold-hut-${h.id}`;
+      for (const [src, part] of [[body, 'body'], [roof, 'roof']]) {
+        const m = new THREE.Mesh(src.geometry, useMat(src.material));
+        m.name = `mistfold-hut-${h.id}-${part}`;
+        m.castShadow = true; m.receiveShadow = true;
+        count(m);
+        g.add(m);
+      }
+      g.position.set(h.x, h.floor, h.z);
+      g.rotation.set(0, h.yaw, 0);
+      g.scale.setScalar(h.s);
+      g.updateMatrixWorld(true);
+      group.add(g);
+      const rec = { id: h.id, x: h.x, y: h.floor, z: h.z, yaw: h.yaw, s: h.s, roof: h.roof, group: g };
+      out.huts.push(rec);
+      if (h.id === 'hut-1' || !out.hut) out.hut = rec;
+    }
+  }
+  if (town) {
+    const K = await loadKit(L, MISTFOLD_LOOK.town);
+    stats.files.push(MISTFOLD_LOOK.town);
+    const o = K.extras.origin || TOWN_ORIGIN;
+    const g = new THREE.Group();
+    g.name = 'mistfold-town';
+    g.position.set(o.x, o.y, o.z);
+    for (const m of K.meshes) g.add(take(bake(m), 'mistfold-town-piece'));
+    g.updateMatrixWorld(true);
+    group.add(g);
+    out.town = { group: g, origin: o };
   }
   if (harp) {
     const K = await loadKit(L, MISTFOLD_LOOK.harp);
@@ -212,12 +267,18 @@ export async function buildMistfoldLook(ctx, { hut = 'hut-1', harp = true, paren
     group.add(g);
     out.harp = { group: g, origin: o, span: K.extras.span ?? HARP_FRAME.span, beamY: K.extras.beamY ?? HARP_FRAME.beamY };
   }
-  if (mat) ctx.environment?.registerMaterial?.(mat);
+  if (mat) {
+    ctx.environment?.registerMaterial?.(mat);
+    // the palette texel the kit's roughness and metalness come from
+    const img = mat.metalnessMap?.image;
+    if (img?.width) stats.residentBytes += img.width * img.height * 4;
+  }
+  stats.geometries = geos.size;
   (parent || ctx.scene)?.add(group);
   stats.loadMs = Math.round(performance.now() - t0);
   out.dispose = () => {
     group.removeFromParent();
-    group.traverse((x) => { if (x.isMesh) x.geometry.dispose(); });
+    for (const g of geos) g.dispose();
     mat?.metalnessMap?.dispose?.();
     mat?.dispose();
   };
@@ -230,9 +291,9 @@ export async function buildMistfoldLook(ctx, { hut = 'hut-1', harp = true, paren
  * middle falls inside a finished piece's footprint is folded to a point. Returns how many were folded, by kind, and an
  * undo.
  * @param {{ group: THREE.Group }} blockout
- * @param {{ huts?: string[], harp?: boolean }} what
+ * @param {{ huts?: string[], harp?: boolean, nets?: boolean, fold?: boolean }} what
  */
-export function hideGreyUnder(blockout, { huts = [], harp = false } = {}) {
+export function hideGreyUnder(blockout, { huts = [], harp = false, nets = false, fold = false } = {}) {
   const folded = {};
   const undo = [];
   const near = (x, z, px, pz, r) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
@@ -243,9 +304,9 @@ export function hideGreyUnder(blockout, { huts = [], harp = false } = {}) {
     roof: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 0.8)),
     stone: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, h.r + 1.2)) || harpPads.some((p) => near(x, z, p.x, p.z, p.r)),
     cable: (x, y, z) => harp && HARP_CABLES.some((c) => near(x, z, c.x, c.z, 0.5) && y > c.y0 - 0.5),
-    // the finished hut brings its own net frame: the grey frames whose middle is within 7.5 m of it go, whole (a 4 m
-    // panel reaches 9.5 m; folding only its near triangles left a grey triangle standing)
-    net: (x, y, z) => H.some((h) => near(x, z, h.x, h.z, 9.5)),
+    // the grey net frames: all of them when the town's four finished frames stand in their places
+    net: (x, y, z) => nets && NETS.some((n) => near(x, z, n.x, n.z, n.w / 2 + 0.5)),
+    fold: (x, y, z) => fold && near(x, z, GOAT_FOLD.x, GOAT_FOLD.z, GOAT_FOLD.r + 1.5),
   };
   blockout.group.traverse((o) => {
     if (!o.isMesh) return;

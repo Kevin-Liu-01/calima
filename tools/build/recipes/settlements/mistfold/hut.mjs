@@ -1,30 +1,30 @@
 #!/usr/bin/env node
 /**
- * CALIMA — ONE MISTFOLD HUT, finished (settlements, Milestone 4 wave 2 "look": the one finished example before the
- * twelve; M4-BRIEFS §3.4 and §5, PROCESS §5 step D). Original work.
+ * CALIMA — MISTFOLD'S HUT, finished (settlements, Milestone 4 wave 2 "look": the one finished hut, copied to twelve;
+ * M4-BRIEFS §3.4 and §5, PROCESS §5 step D). Original work.
  *
  *   node tools/build/recipes/settlements/mistfold/hut.mjs [--out <dir>]
  *     -> public/models/settlements/mistfold/hut.glb   (then tools/build/pipeline/ktx2.mjs --only mistfold)
  *
- * A Fogcatcher's round house (BIBLE §3 "Mistfold", §4 the Fogcatchers' homes: "round sod-roofed huts, net frames"):
- *   - a drystone wall of weathered Cloudline basalt, round on plan (2.6 m outer radius at the foot, battered in to
- *     2.44 m at 2.4 m), laid dry in wavy courses: stones of their own lengths, chipped faces, open joints that go dark,
- *     a pinning stone in the wider joints; dressed jamb stones and a laurel lintel at the door; dark inside;
- *   - it stands on its own drystone terrace (radius 3.45 m, flagged on top), so on sloping ground the low half has a
- *     platform and the high half is cut into the slope (the blockout's places.js rule);
- *   - a sod roof on a laurel frame: cut turf laid in overlapping courses, lumpy, grass-green with dry patches, a grass
- *     fringe at the eave, tufts on the slope; the green-grey felt underlay shows as a frayed band under the eave;
- *     rafter ends stick out under it; a stone collar round the smoke hole; eight hemp ropes over the sod, each with a
- *     hanging stone weight at the eave (the Fogcatchers' vertical: lines, poles, rain);
- *   - the door: a green-grey felt curtain hung from the lintel, one side drawn back, its hem stitched with the
- *     gold-ochre graduated ticks of the islanders' dress;
- *   - beside it, a fog-net frame: two laurel poles with a top and bottom bar, a fine net bowed by the wind, guy ropes
- *     to pegs, and a split-laurel gutter under the net running to a clay jar;
- *   - by the door: a stone bench, a water jar, a stack of laurel billets.
+ * A Fogcatcher's round house (BIBLE §3 "Mistfold", §4 the Fogcatchers' homes: "round sod-roofed huts, net frames").
+ * The file holds FOUR meshes, one material; each hut on the slope is the body plus one of the three roofs:
+ *   - `hut-body`: a drystone wall of weathered Cloudline basalt, round on plan (2.6 m outer radius at the foot, battered
+ *     in to 2.44 m at 2.4 m), laid dry in wavy courses: stones of their own lengths, chipped faces, open joints that go
+ *     dark, a pinning stone in the wider joints; dressed jamb stones and a laurel lintel at the door; dark inside; turf
+ *     packed on the wall's head and the felt underlay under the eave. The door: a green-grey felt curtain hung from the
+ *     lintel, one side drawn back, its hem stitched with the gold-ochre graduated ticks of the islanders' dress.
+ *   - `hut-roof-a`, `-b`, `-c`: a THICK sod roof of cut turf. Big lumps (so the outline against the sky is lumpy),
+ *     turves about 0.7 m across with soft creases where they meet, each turf its own green (a few drier, a few bare),
+ *     grass tussocks; at the eave the turf rolls over and hangs down 0.3-0.6 m as a ragged lip (in and out in plan,
+ *     slumped tongues here and there, torn earth and roots under it). No grass fringe, no ropes: flat field stones
+ *     bedded in the turf hold it down in the wind. A stone collar round the smoke hole. The three roofs move every
+ *     noise field, so their lumps, edges and stones differ.
  *
- * Local frame: y up from the hut's floor; the door faces +z; x to the door's right as you face the door from outside
- * is -x. The runtime (src/world/settlements/mistfold-look.js) seats it at a hut spot's floor and turns the door to the
- * street. ONE mesh (`hut`), one material: 1 draw and 1 shadow caster.
+ * The things by the door, the fog-net frames, the foundations down into the slope and the door steps are not in this
+ * file: the town piece (./town.mjs) builds them on the real ground at each spot, from the pieces exported here.
+ *
+ * Local frame: y up from the hut's floor; the door faces +z. The runtime (src/world/settlements/mistfold-look.js) seats
+ * each copy at its floor, turns its door and scales it (src/world/settlements/mistfold-huts.js).
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,22 +39,29 @@ export const OUTPUTS = ['public/models/settlements/mistfold/hut.glb'];
 
 /** The hut's measures (the blockout's: src/world/blockout/places.js HUT_R, HUT_WALL_M, HUT_ROOF_M). */
 export const HUT = Object.freeze({
-  r: 2.6, rTop: 2.44, wall: 2.4, thick: 0.55, roofH: 2.2, eaveR: 2.98,
+  r: 2.6, rTop: 2.44, wall: 2.4, thick: 0.55, roofH: 2.2, eaveR: 2.74,
   door: Object.freeze({ half: 0.46, h: 1.62 }),
-  terrace: Object.freeze({ r: 3.45, foot: -1.9 }),
-  net: Object.freeze({ x: 4.35, z: -1.2, yaw: 1.05, w: 3.0, h: 1.9, y0: 0.85 }),
 });
-/** Budgets for this one hut (the brief gives the frame's: draws <= 350, triangles <= 6.5 M; twelve of these is the town). */
-export const HUT_BUDGET = Object.freeze({ triangles: 28000, draws: 1, shippedBytes: 900000 });
+/**
+ * Budgets. One hut as drawn (the body and one roof): 2 draws, at most 28,000 triangles. The file (the body and all
+ * three roofs) at most 1.4 MB. The frame's budget is the brief's: draws <= 350, triangles <= 6.5 M.
+ */
+export const HUT_BUDGET = Object.freeze({ triangles: 28000, drawsPerHut: 2, meshes: 4, shippedBytes: 1400000 });
+export const ROOFS = Object.freeze(['a', 'b', 'c']);
+/** Each roof's seed and noise offset. */
+const ROOF_VARIANTS = Object.freeze({ a: { seed: 4127, o: 0 }, b: { seed: 9151, o: 17.3 }, c: { seed: 2203, o: 41.9 } });
 
-const rWall = (y) => HUT.r - (HUT.r - HUT.rTop) * Math.min(1, Math.max(0, y / HUT.wall));
+export const rWall = (y) => HUT.r - (HUT.r - HUT.rTop) * Math.min(1, Math.max(0, y / HUT.wall));
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /* ------------------------------------------------------------------ the drystone */
 /**
  * One ring of coursed drystone: courses from y0 to y1 at radius rAt(y); each course's stones run round the ring
- * from angle a0 to a1 (radians; 0 = +z, the door), with open joints. Returns the number of stones laid.
+ * from angle a0 to a1 (radians; 0 = +z, the door), with open joints. `keep(aMid, halfArc, yBottom, yTop, rOut)`, if
+ * given, says whether a stone is laid (the town piece lays only the foundation stones that stand out of the ground).
+ * Returns the number of stones laid.
  */
-function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, depth = 0.32, len = [0.3, 0.66], courseH = [0.2, 0.3], seed = 1, open = null, tone = 1 }) {
+export function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, depth = 0.32, len = [0.3, 0.66], courseH = [0.2, 0.3], seed = 1, open = null, tone = 1, keep = null }) {
   let y = y0, course = 0, laid = 0;
   while (y < y1 - 0.06) {
     const h = Math.min(y1 - y, courseH[0] + (courseH[1] - courseH[0]) * R());
@@ -73,13 +80,14 @@ function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, depth = 0.3
       let tot = 0;
       while (tot < arc) { const L = len[0] + (len[1] - len[0]) * R(); lens.push(L); tot += L + 0.028; }
       const k = arc / tot;
-      let s = s0 + (course % 2 ? 0.14 : 0) / r * 0;   // the bond comes from the random lengths
+      let s = s0;
       for (const L0 of lens) {
         const L = L0 * k, j = 0.028 * k * (0.55 + 0.9 * R());
         const am = s + (L / 2) / r;
         // one stone in four is split in two (a narrow pair), as the Ninewalls drystone is
         const split = R() < 0.25 && L > 0.4;
         const parts = split ? [[-L / 4, L / 2 - 0.02], [L / 4, L / 2 - 0.02]] : [[0, L]];
+        // the random draws happen whether or not the stone is laid, so a ring is the same stone for stone either way
         for (const [off, l] of parts) {
           const a = am + off / r;
           // field stone, not brick: each its own height in the course, sat a little high or low, tipped and leaning,
@@ -88,18 +96,23 @@ function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, depth = 0.3
           const hh = (h - 0.02) * (0.68 + 0.32 * R());
           const rc = r - depth / 2 - inset;
           const tilt = (R() - 0.5) * 0.16, lean = (R() - 0.5) * 0.09;
-          const geo = stoneGeo(l, hh, depth, laid * 1.7 + seed, { pillow: 0.035 + 0.045 * R(), chamfer: 0.03 + 0.035 * R(), jag: 0.03 });
-          const base = PAL.basalt[Math.floor(R() * PAL.basalt.length)];
-          B.put(KIND.stone, geo, { matrix: M(Math.sin(a) * rc, yc - (h - 0.02 - hh) * (R() - 0.3) * 0.8, Math.cos(a) * rc, a, lean, tilt), surf: 'bisque', tone: base, wear: 0.5, colorFn: stoneShade(laid + seed, tone) });
+          const pil = 0.035 + 0.045 * R(), cha = 0.03 + 0.035 * R(), bi = Math.floor(R() * PAL.basalt.length);
+          const yy = yc - (h - 0.02 - hh) * (R() - 0.3) * 0.8;
+          if (keep && !keep(a, l / 2 / r, yy - hh / 2, yy + hh / 2, r)) { laid++; continue; }
+          const geo = stoneGeo(l, hh, depth, laid * 1.7 + seed, { pillow: pil, chamfer: cha, jag: 0.03 });
+          B.put(KIND.stone, geo, { matrix: M(Math.sin(a) * rc, yy, Math.cos(a) * rc, a, lean, tilt), surf: 'bisque', tone: PAL.basalt[bi], wear: 0.5, colorFn: stoneShade(laid + seed, tone) });
           geo.dispose();
           laid++;
         }
         // a pinning stone in the wider joints: a small wedge set into the gap, half way up
         if (j > 0.032 && R() < 0.3) {
           const ap = s + (L + j / 2) / r, rp = r - 0.05;
-          const pg = stoneGeo(Math.max(0.04, j * 1.1), 0.06 + 0.05 * R(), 0.12, laid * 3.1 + seed, { pillow: 0.01, chamfer: 0.01, jag: 0.008 });
-          B.put(KIND.stone, pg, { matrix: M(Math.sin(ap) * rp, y + h * (0.3 + 0.4 * R()), Math.cos(ap) * rp, ap, 0, (R() - 0.5) * 0.6), surf: 'bisque', tone: PAL.basalt[2], wear: 0.4, colorFn: stoneShade(laid * 2 + seed, tone * 0.9) });
-          pg.dispose();
+          const pw = Math.max(0.04, j * 1.1), ph = 0.06 + 0.05 * R(), py = y + h * (0.3 + 0.4 * R()), pr = (R() - 0.5) * 0.6;
+          if (!keep || keep(ap, pw / 2 / r, py - ph / 2, py + ph / 2, r)) {
+            const pg = stoneGeo(pw, ph, 0.12, laid * 3.1 + seed, { pillow: 0.01, chamfer: 0.01, jag: 0.008 });
+            B.put(KIND.stone, pg, { matrix: M(Math.sin(ap) * rp, py, Math.cos(ap) * rp, ap, 0, pr), surf: 'bisque', tone: PAL.basalt[2], wear: 0.4, colorFn: stoneShade(laid * 2 + seed, tone * 0.9) });
+            pg.dispose();
+          }
         }
         s += (L + j) / r;
       }
@@ -111,7 +124,7 @@ function drystoneRing(B, R, { y0, y1, rAt, a0 = 0, a1 = Math.PI * 2, depth = 0.3
 }
 
 /** A plain lathe band (r, y) -> (r, y) as a tube wall, with a kind and tone. */
-function band(B, kind, { r0, y0, r1, y1, a0 = 0, a1 = Math.PI * 2, seg = 48, tone, surf = 'bisque', inward = false, colorFn = null }) {
+export function band(B, kind, { r0, y0, r1, y1, a0 = 0, a1 = Math.PI * 2, seg = 48, tone, surf = 'bisque', inward = false, colorFn = null }) {
   const pts = inward ? [new THREE.Vector2(r1, y1), new THREE.Vector2(r0, y0)] : [new THREE.Vector2(r0, y0), new THREE.Vector2(r1, y1)];
   const g = new THREE.LatheGeometry(pts, seg, a0, a1 - a0);
   B.put(kind, g, { surf, tone, wear: 0.2, colorFn });
@@ -119,82 +132,112 @@ function band(B, kind, { r0, y0, r1, y1, a0 = 0, a1 = Math.PI * 2, seg = 48, ton
 }
 
 /* ------------------------------------------------------------------ the roof */
-const ROOF = { y0: HUT.wall - 0.06, topY: HUT.wall + HUT.roofH - 0.12, collarR: 0.36, sod: 0.2 };
-const ROOF_SL = Math.hypot(HUT.eaveR - ROOF.collarR, ROOF.topY - ROOF.y0);
-/**
- * The sod's outer surface at (slope fraction t from the eave 0 to the collar 1, angle a): radius, height and how
- * proud of the mean it stands (`lump`, for the colour). A low dome, not a cone: cut turf laid thick over the shoulder,
- * in big lumps (five to seven round the roof, so the outline against the sky is lumpy), smaller ones on those, and no
- * regular courses (they read as drawn stripes).
- */
-function sodAt(t, a, lumps = true) {
-  const r = HUT.eaveR + (ROOF.collarR - HUT.eaveR) * t;
-  const dome = 1 - Math.pow(1 - t, 1.45);
-  const y = ROOF.y0 + ROOF.sod + (ROOF.topY - ROOF.y0) * dome;
-  let lump = 0;
-  if (lumps) {
-    const ca = Math.cos(a), sa = Math.sin(a);
-    lump = 0.34 * (fbm3(sa * 1.7 + 3.1, t * 2.2, ca * 1.7 - 1.3, 3) - 0.5) + 0.09 * (fbm3(sa * 5.3, t * 7.1 + 2, ca * 5.3, 2) - 0.5)
-      + 0.022 * (vnoise3(sa * 16, t * 22, ca * 16) - 0.5);
-    lump *= 1 - Math.pow(t, 5);                 // the collar sits on a flat ring
-  }
-  // the outward normal of the dome's profile (r, y)
-  const dy = (ROOF.topY - ROOF.y0) * 1.45 * Math.pow(Math.max(1e-3, 1 - t), 0.45), dr = HUT.eaveR - ROOF.collarR;
-  const nl = Math.hypot(dy, dr);
-  return { r: r + lump * (dy / nl), y: y + lump * (dr / nl), lump };
-}
+const ROOF = { y0: HUT.wall - 0.06, topY: HUT.wall + HUT.roofH - 0.12, collarR: 0.36, sod: 0.24 };
 
 /** The roof's underside (the felt over the rafters) at radius r: a straight pitch from the eave in to the wall. */
 const underY = (r) => ROOF.y0 + (HUT.eaveR - r) * (ROOF.topY - ROOF.y0) / (HUT.eaveR - ROOF.collarR);
 
+/** 3D cell noise: the distance to the nearest and the second-nearest jittered point (in cells), and the nearest's id. */
+function cells(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  let d1 = 9, d2 = 9, id = 0;
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+    const cx = ix + dx, cy = iy + dy, cz = iz + dz;
+    const px = cx + hash01(cx, cy, cz), py = cy + hash01(cy + 3.1, cz, cx), pz = cz + hash01(cz + 7.7, cx, cy);
+    const d = Math.hypot(px - x, py - y, pz - z);
+    if (d < d1) { d2 = d1; d1 = d; id = hash01(cx * 1.3 + 0.5, cy * 2.1, cz * 0.7); } else if (d < d2) d2 = d;
+  }
+  return { d1, d2, id };
+}
+
 /**
- * The turf's edge at the eave, at angle a: the sod rolls over the eave and hangs down as a thick, lumpy lip of turf
- * (0.24-0.42 m deep, its own depth at every angle), grass on its upper face, cut earth and roots under it, then tucks
- * back in to meet the felt. Points from the top of the edge (k1) down and in (k6); each {r, y, earth} (0 grass, 1 earth).
+ * The sod's outer surface at (slope fraction t from the eave 0 to the collar 1, angle a), for roof V: radius, height,
+ * how proud of the mean it stands (`lump`), how far into a crease between two turves (`crease`, 0-1) and which turf
+ * (`pad`, 0-1). A low dome, not a cone.
  */
-function lipAt(a) {
-  const E = sodAt(0, a);
-  const ca = Math.cos(a), sa = Math.sin(a);
-  const d = 0.24 + 0.18 * fbm3(sa * 2.4 + 9, 0.5, ca * 2.4, 3) + 0.05 * (vnoise3(sa * 11, 3, ca * 11) - 0.5);
-  const b = 0.07 + 0.07 * fbm3(sa * 3.3, 1.7, ca * 3.3 + 4, 2);
-  const rIn = HUT.eaveR - 0.32;
+function sodAt(t, a, V, lumps = true) {
+  const r = HUT.eaveR + (ROOF.collarR - HUT.eaveR) * t;
+  const dome = 1 - Math.pow(1 - t, 1.45);
+  const y = ROOF.y0 + ROOF.sod + (ROOF.topY - ROOF.y0) * dome;
+  let lump = 0, crease = 0, pad = 0.3;
+  if (lumps) {
+    const ca = Math.cos(a), sa = Math.sin(a), o = V.o;
+    // big lumps (five to seven round the roof, so the outline against the sky is lumpy), smaller ones on those
+    lump = 0.38 * (fbm3(sa * 1.7 + 3.1 + o, t * 2.2, ca * 1.7 - 1.3, 3) - 0.5) + 0.11 * (fbm3(sa * 5.3 + o, t * 7.1 + 2, ca * 5.3, 2) - 0.5);
+    // the cut turves: about 0.7 m across, each pillowed up, with a soft crease where two meet
+    const c = cells((sa * r) / 0.7 + o, y / 0.7, (ca * r) / 0.7);
+    const e = c.d2 - c.d1;
+    crease = 1 - smoothstep(0, 0.3, e);
+    lump += 0.05 * smoothstep(0.1, 0.7, e) - 0.075 * crease;
+    // grass tussocks
+    lump += 0.05 * (vnoise3(sa * 13 + o, t * 17, ca * 13) - 0.5);
+    lump *= 1 - Math.pow(t, 5);                 // the collar sits on a flat ring
+    crease *= 1 - Math.pow(t, 5);
+    pad = c.id;
+  }
+  // the outward normal of the dome's profile (r, y)
+  const dy = (ROOF.topY - ROOF.y0) * 1.45 * Math.pow(Math.max(1e-3, 1 - t), 0.45), dr = HUT.eaveR - ROOF.collarR;
+  const nl = Math.hypot(dy, dr);
+  return { r: r + lump * (dy / nl), y: y + lump * (dr / nl), lump, crease, pad, nr: dy / nl, ny: dr / nl };
+}
+
+/**
+ * The turf's edge at the eave, at angle a: the sod rolls over the eave and hangs down as a thick lip (0.3-0.6 m, its
+ * own depth at every angle, a slumped tongue here and there), in and out in plan by up to 0.15 m, grass on top, cut
+ * earth and roots under it with a torn lower edge, then tucks back in to the wall's head. Points from the top of the
+ * edge (k 0) down and in (k 5); each {r, y, earth} (0 grass, 1 earth).
+ */
+function lipAt(a, V) {
+  const E = sodAt(0, a, V);
+  const ca = Math.cos(a), sa = Math.sin(a), o = V.o;
+  const slump = Math.max(0, fbm3(sa * 3.1 + o, 7.3, ca * 3.1 - o, 2) - 0.56) * 1.6;
+  const d = 0.3 + 0.22 * fbm3(sa * 2.4 + 9 + o, 0.5, ca * 2.4, 3) + 0.08 * (vnoise3(sa * 11 + o, 3, ca * 11) - 0.5) + slump * 0.5;
+  const out = 0.24 * (fbm3(sa * 6.5 + o, 1.1, ca * 6.5, 2) - 0.5) + 0.1 * (vnoise3(sa * 23 + o, 5, ca * 23) - 0.5);
+  const b = Math.max(0.02, 0.08 + 0.08 * fbm3(sa * 3.3 + o, 1.7, ca * 3.3 + 4, 2) + out + slump * 0.12);
+  const rag = 0.1 * (vnoise3(sa * 31 + o, 9.1, ca * 31) - 0.5) + 0.06 * (hash01(Math.round(a * 400), 3.7 + o) - 0.5);
+  const rIn = HUT.rTop;
   return [
-    { r: E.r + 0.55 * b, y: E.y - 0.17 * d, earth: 0 },
-    { r: E.r + b, y: E.y - 0.47 * d, earth: 0.25 },
-    { r: E.r + 0.8 * b, y: E.y - 0.8 * d, earth: 0.85 },
-    { r: E.r + 0.2 * b - 0.03, y: E.y - d, earth: 1 },
-    { r: HUT.eaveR - 0.16, y: E.y - d + 0.05, earth: 1 },
+    { r: E.r + 0.55 * b, y: E.y - 0.15 * d, earth: 0 },
+    { r: E.r + b, y: E.y - 0.45 * d, earth: 0.1 },
+    { r: E.r + 0.85 * b, y: E.y - 0.78 * d, earth: 0.55 },
+    { r: E.r + 0.3 * b - 0.03, y: E.y - d + rag, earth: 1 },
+    { r: HUT.eaveR - 0.14, y: E.y - d + 0.08 + rag * 0.5, earth: 1 },
     { r: rIn, y: underY(rIn), earth: 1 },
   ];
 }
 
-function sodRoof(B, R) {
-  const NS = 72, NT = 30;
+function sodRoof(B, R, V) {
+  const NS = 132, NT = 34;
   const C = (h) => new THREE.Color(h);
-  const wet = C(PAL.sod[1]), lush = C(PAL.sod[2]), dry = C(PAL.sod[4]), moss = C(PAL.sod[3]), earth = C(PAL.earth), earthDk = C(PAL.earthDk);
-  /** turf colour: a lighter, drier olive on the lumps (they catch the sun and drain), wetter green in the hollows */
-  const grass = (a, t, lump) => {
+  const lush = C(PAL.sod[0]), mid = C(PAL.sod[2]), wet = C(PAL.sod[1]), dry = C(PAL.sod[4]), moss = C(PAL.sod[3]);
+  const earth = C(PAL.earth), earthDk = C(PAL.earthDk), creaseC = C(0x2b3a1d);
+  const o = V.o;
+  /**
+   * Turf colour: each turf its own green (most fresh, some drier, a few darker), lighter and drier on the lumps (they
+   * catch the sun and drain), wetter and darker in the hollows and the creases, here and there a bare, worn turf.
+   */
+  const grass = (a, t, s) => {
     const sa = Math.sin(a), ca = Math.cos(a);
-    // only colour changes the grid can draw smoothly (patches about 0.5 m and up); the fine grain is the shader's (a
-    // finer noise here showed as blocky squares)
-    const n1 = fbm3(sa * 2.2 + 11, t * 3.6, ca * 2.2, 2), n2 = vnoise3(sa * 5, t * 8, ca * 5);
-    const c = lush.clone().lerp(dry, Math.min(1, Math.max(0, 0.4 + lump * 3.2 + (n1 - 0.5) * 1.2)));
-    c.lerp(moss, Math.max(0, -lump * 4 - 0.1) * 0.6);
-    c.lerp(wet, Math.max(0, 0.42 - n1) * 0.6);
-    let k = 0.95 + 0.1 * n2;
-    if (t > 0.9) k *= 0.88;                 // smoke-darkened at the collar
+    const n1 = fbm3(sa * 2.2 + 11 + o, t * 3.6, ca * 2.2, 2), n2 = vnoise3(sa * 5 + o, t * 8, ca * 5);
+    const base = s.pad < 0.45 ? lush : s.pad < 0.78 ? mid : s.pad < 0.93 ? dry : wet;
+    const c = base.clone().lerp(dry, Math.min(1, Math.max(0, 0.12 + s.lump * 2.6 + (n1 - 0.5) * 0.8)) * 0.7);
+    c.lerp(moss, Math.max(0, -s.lump * 3.5) * 0.6);
+    c.lerp(creaseC, s.crease * 0.6);
+    if (s.pad > 0.965) c.lerp(earth, 0.55);   // a bare turf, the grass worn off it
+    let k = 0.9 + 0.14 * n2;
+    if (t > 0.9) k *= 0.85;                 // smoke-darkened at the collar
     return c.multiplyScalar(k);
   };
-  // the sod, one grid from the lip's inner edge under the eave, round the lip, up the dome to the collar
+  // the sod, one grid from the lip's inner edge at the wall head, round the lip, up the dome to the collar
   const rows = [];
   const lips = [];
-  for (let i = 0; i <= NS; i++) lips.push(lipAt(i === NS ? 0 : (i / NS) * Math.PI * 2));
+  for (let i = 0; i <= NS; i++) lips.push(lipAt(i === NS ? 0 : (i / NS) * Math.PI * 2, V));
   for (let k = 5; k >= 0; k--) {
     const row = [];
     for (let i = 0; i <= NS; i++) {
       const a = (i / NS) * Math.PI * 2, p = lips[i][k];
-      const g = grass(a, 0, sodAt(0, i === NS ? 0 : a).lump).multiplyScalar(0.82);
-      const e = earthDk.clone().lerp(earth, 0.5 + 0.5 * vnoise3(Math.sin(a) * 30, p.y * 25, Math.cos(a) * 30));
+      const g = grass(a, 0, sodAt(0, i === NS ? 0 : a, V)).multiplyScalar(0.85);
+      const e = earthDk.clone().lerp(earth, 0.35 + 0.65 * vnoise3(Math.sin(a) * 30, p.y * 25, Math.cos(a) * 30));
       row.push({ x: Math.sin(a) * p.r, y: p.y, z: Math.cos(a) * p.r, c: g.lerp(e, p.earth) });
     }
     rows.push(row);
@@ -202,8 +245,8 @@ function sodRoof(B, R) {
   for (let j = 0; j <= NT; j++) {
     const t = j / NT, row = [];
     for (let i = 0; i <= NS; i++) {
-      const a = (i / NS) * Math.PI * 2, s = sodAt(t, i === NS ? 0 : a);
-      row.push({ x: Math.sin(a) * s.r, y: s.y, z: Math.cos(a) * s.r, c: grass(a, t, s.lump) });
+      const a = (i / NS) * Math.PI * 2, s = sodAt(t, i === NS ? 0 : a, V);
+      row.push({ x: Math.sin(a) * s.r, y: s.y, z: Math.cos(a) * s.r, c: grass(a, t, s) });
     }
     rows.push(row);
   }
@@ -226,46 +269,13 @@ function sodRoof(B, R) {
   B.put(KIND.sod, g, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
   for (let i = 0; i < col.length / 3; i++) { B.col[(n0 + i) * 3] = col[i * 3]; B.col[(n0 + i) * 3 + 1] = col[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = col[i * 3 + 2]; }
   g.dispose();
-  // the underside of the eave (seen from below): the felt underlay, on the roof's own pitch from the lip in to the wall
-  band(B, KIND.felt, { r0: HUT.rTop - 0.05, y0: underY(HUT.rTop - 0.05) - 0.01, r1: HUT.eaveR - 0.3, y1: underY(HUT.eaveR - 0.3) - 0.01, seg: 40, tone: PAL.feltDk, surf: 'rubber' });
-  // the wall-head: turf packed on the wall's top up to the roof's underside, so the roof sits on the wall
-  band(B, KIND.sod, { r0: HUT.rTop + 0.03, y0: HUT.wall - 0.04, r1: HUT.rTop - 0.03, y1: underY(HUT.rTop - 0.03) + 0.02, seg: 40, tone: 0x3d4a2a, surf: 'rubber',
-    colorFn: (p, n, k) => k * (0.7 + 0.5 * vnoise3(p.x * 7, p.y * 7, p.z * 7)) });
-  // the felt's frayed edge, showing in the gap between the lip and the wall-head: a ragged band of tabs
-  {
-    const tabs = [], NTAB = 90, r = HUT.eaveR - 0.3;
-    for (let i = 0; i < NTAB; i++) {
-      const a0 = (i / NTAB) * Math.PI * 2, a1 = ((i + 1) / NTAB) * Math.PI * 2;
-      const d0 = 0.03 + 0.06 * hash01(i, 3.3), d1 = 0.03 + 0.06 * hash01(i + 1, 3.3);
-      const y = underY(r) - 0.01;
-      tabs.push(Math.sin(a0) * r, y, Math.cos(a0) * r, Math.sin(a0) * r, y - d0, Math.cos(a0) * r, Math.sin(a1) * r, y - d1, Math.cos(a1) * r,
-        Math.sin(a0) * r, y, Math.cos(a0) * r, Math.sin(a1) * r, y - d1, Math.cos(a1) * r, Math.sin(a1) * r, y, Math.cos(a1) * r);
-    }
-    const tg = twoSided(tabs);
-    B.put(KIND.felt, tg, { surf: 'rubber', tone: PAL.felt, wear: 0.2, colorFn: (p, n, k) => k * (0.85 + 0.3 * hash01(p.x * 13, p.z * 13)) });
-    tg.dispose();
-  }
-  // the rafters under the eave: 20 laurel poles along the felt's underside from the wall out to the lip's inner edge
-  for (let i = 0; i < 20; i++) {
-    const a = ((i + 0.5) / 20) * Math.PI * 2 + 0.03 * (R() - 0.5);
-    const r0 = HUT.rTop - 0.1, r1 = HUT.eaveR - 0.3 - 0.06 * R();
-    rod(B, KIND.timber, new THREE.Vector3(Math.sin(a) * r0, underY(r0) - 0.055, Math.cos(a) * r0), new THREE.Vector3(Math.sin(a) * r1, underY(r1) - 0.05, Math.cos(a) * r1), 0.048, 0.042,
-      { surf: 'bisque', tone: R() < 0.5 ? PAL.laurel : PAL.laurelSilver, wear: 0.6, sides: 6 });
-  }
-  // the wall plate: a laurel ring on the wall top under the rafters
-  {
-    const g3 = new THREE.TorusGeometry(HUT.rTop - 0.2, 0.07, 5, 40);
-    g3.rotateX(Math.PI / 2);
-    B.put(KIND.timber, g3, { matrix: M(0, underY(HUT.rTop - 0.2) - 0.08, 0), surf: 'bisque', tone: PAL.laurelDk, wear: 0.4 });
-    g3.dispose();
-  }
   // the smoke hole's collar: a ring of stones, dark inside
   {
-    const top = sodAt(1, 0, false);
+    const top = sodAt(1, 0, V, false);
     const n = 11;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, rc = ROOF.collarR + 0.03;
-      const sg = stoneGeo(0.24, 0.17 + 0.05 * R(), 0.16, i * 5.7 + 91, { pillow: 0.02, chamfer: 0.02, jag: 0.015 });
+      const sg = stoneGeo(0.24, 0.17 + 0.05 * R(), 0.16, i * 5.7 + 91 + o, { pillow: 0.02, chamfer: 0.02, jag: 0.015 });
       B.put(KIND.stone, sg, { matrix: M(Math.sin(a) * rc, top.y + 0.04, Math.cos(a) * rc, a, 0.15, (R() - 0.5) * 0.2), surf: 'bisque', tone: PAL.basalt[i % PAL.basalt.length], wear: 0.6, colorFn: stoneShade(i + 300, 0.78) });
       sg.dispose();
     }
@@ -274,51 +284,25 @@ function sodRoof(B, R) {
     B.put(KIND.dark, d, { matrix: M(0, top.y + 0.06, 0), surf: 'rubber', tone: PAL.dark, wear: 0 });
     d.dispose();
   }
-  // grass: a ragged fringe hanging off the lip. No blades on the slope: long thin ones read as pen strokes and short
-  // ones as dark spikes; the slope's grass is the shader's grain on the lumps
-  const blades = [];
-  const blade = (x, y, z, ux, uy, uz, len, w) => {
-    const tx = -uz || 1e-3, tz = ux;
-    const tl = Math.hypot(tx, tz) || 1, ul = Math.hypot(ux, uy, uz) || 1;
-    blades.push(x - (tx / tl) * w, y, z - (tz / tl) * w, x + (tx / tl) * w, y, z + (tz / tl) * w,
-      x + (ux / ul) * len + (R() - 0.5) * 0.03, y + (uy / ul) * len, z + (uz / ul) * len + (R() - 0.5) * 0.03);
-  };
-  for (let i = 0; i < 300; i++) {
-    const a = (i / 300) * Math.PI * 2 + 0.012 * R(), L = lipAt(a)[1];
-    const sa = Math.sin(a), ca = Math.cos(a);
-    blade(sa * (L.r + 0.005), L.y + 0.04, ca * (L.r + 0.005), sa * 0.35, -1, ca * 0.35, 0.08 + 0.12 * R(), 0.022);
+  // flat field stones bedded in the turf on the lower slope, holding it down in the wind (each sunk about half its
+  // thickness, lying on the slope); none over the door
+  const nst = 9 + Math.floor(R() * 4);
+  let placed = 0;
+  for (let i = 0; i < nst; i++) {
+    const a = ((i + 0.5) / nst) * Math.PI * 2 + (R() - 0.5) * 0.35;
+    const t = 0.05 + 0.3 * R(), L = 0.34 + 0.18 * R(), Wd = 0.26 + 0.12 * R(), T = 0.15 + 0.07 * R(), spin = (R() - 0.5) * 0.8;
+    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.35) continue;
+    const s = sodAt(t, a, V);
+    const slope = Math.atan2(s.nr, s.ny);
+    const sg = stoneGeo(L, Wd, T, i * 7.9 + 600 + o, { pillow: 0.03, chamfer: 0.035, jag: 0.025 });
+    sg.rotateX(-Math.PI / 2);     // its face up
+    sg.rotateY(spin);
+    const sink = T * 0.1;
+    B.put(KIND.stone, sg, { matrix: M(Math.sin(a) * (s.r + s.nr * sink), s.y + s.ny * sink, Math.cos(a) * (s.r + s.nr * sink), a, slope), surf: 'bisque', tone: PAL.basalt[(i + 1) % PAL.basalt.length], wear: 0.5, colorFn: stoneShade(i + 650 + o, 0.95) });
+    sg.dispose();
+    placed++;
   }
-  const bg = twoSided(blades);
-  const n0b = B.pos.length / 3;
-  B.put(KIND.sod, bg, { surf: 'rubber', tone: 0xffffff, wear: 0, colorFn: () => 1 });
-  for (let i = n0b; i < B.pos.length / 3; i++) {
-    const h = hash01(B.pos[i * 3] * 7, B.pos[i * 3 + 1] * 7, B.pos[i * 3 + 2] * 7);
-    const c = h < 0.45 ? dry.clone().multiplyScalar(0.95) : lush.clone().multiplyScalar(0.9);
-    B.col[i * 3] = c.r; B.col[i * 3 + 1] = c.g; B.col[i * 3 + 2] = c.b;
-  }
-  bg.dispose();
-  // eight hemp ropes over the sod from the collar to the eave and over the lip, each with a hanging stone weight
-  for (let i = 0; i < 8; i++) {
-    const a = ((i + 0.25) / 8) * Math.PI * 2;
-    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.28) continue;   // none down over the door
-    const pts = [];
-    for (let k = 0; k <= 12; k++) {
-      const t = 1 - k / 12, s = sodAt(t, a);
-      pts.push(new THREE.Vector3(Math.sin(a) * (s.r + 0.03), s.y + 0.03, Math.cos(a) * (s.r + 0.03)));
-    }
-    const L = lipAt(a);
-    for (const p of [L[0], L[1]]) pts.push(new THREE.Vector3(Math.sin(a) * (p.r + 0.035), p.y, Math.cos(a) * (p.r + 0.035)));
-    const er = L[1].r + 0.05;
-    pts.push(new THREE.Vector3(Math.sin(a) * er, L[3].y - 0.05, Math.cos(a) * er));
-    pts.push(new THREE.Vector3(Math.sin(a) * er, L[3].y - 0.32 - 0.1 * R(), Math.cos(a) * er));
-    const g4 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, 0.017, 4, false);
-    B.put(KIND.rope, g4, { surf: 'rubber', tone: PAL.rope, wear: 0.3 });
-    g4.dispose();
-    const last = pts[pts.length - 1];
-    const wg = stoneGeo(0.16, 0.2, 0.14, i * 13.3 + 7, { pillow: 0.03, chamfer: 0.03, jag: 0.02 });
-    B.put(KIND.stone, wg, { matrix: M(last.x, last.y - 0.1, last.z, a, 0, 0.1), surf: 'bisque', tone: PAL.basalt[(i + 2) % PAL.basalt.length], wear: 0.5, colorFn: stoneShade(i + 500) });
-    wg.dispose();
-  }
+  return placed;
 }
 
 /* ------------------------------------------------------------------ the door */
@@ -382,7 +366,7 @@ function door(B, R) {
     for (let i = 0; i < 16; i++) {
       const tl = i % 5 === 0 ? 0.045 : 0.025;
       const tg = new THREE.BoxGeometry(0.008, tl, 0.006);
-      B.put(KIND.ink, tg, { matrix: M(-W / 2 + 0.03 + i * (W * 0.6 / 16), y + 0.02 + tl / 2, zc + 0.052), surf: 'rubber', tone: PAL.ochre, wear: 0 , colorFn: () => 0.45 });
+      B.put(KIND.ink, tg, { matrix: M(-W / 2 + 0.03 + i * (W * 0.6 / 16), y + 0.02 + tl / 2, zc + 0.052), surf: 'rubber', tone: PAL.ochre, wear: 0, colorFn: () => 0.45 });
       tg.dispose();
     }
     // the tie that holds the drawn side
@@ -393,9 +377,14 @@ function door(B, R) {
 }
 
 /* ------------------------------------------------------------------ the fog-net frame */
-function netFrame(B, R) {
-  const N = HUT.net;
-  const m0 = M(N.x, 0, N.z, N.yaw);
+/**
+ * A fog-net frame about its own middle at the ground (local y 0), the net across x, the wind blowing to +z. `w` is
+ * the span between the poles, `h` the net's height, `y0` its foot over the ground. `ground(x, z)` gives the ground's
+ * height in this local frame, so the poles, the pegs and the jar stand on the real slope.
+ */
+export function netFrame(B, R, { w = 3.0, h = 1.9, y0: foot = 0.85, ground = () => 0 } = {}) {
+  const N = { w, h, y0: foot };
+  const m0 = new THREE.Matrix4();
   const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(m0);
   const pole = (a, b, r0, r1, tone) => {
     const d = new THREE.Vector3().subVectors(b, a), L = d.length();
@@ -406,9 +395,10 @@ function netFrame(B, R) {
     g.dispose();
   };
   const top = N.y0 + N.h + 0.25;
-  // two poles set into the ground (they run 1.6 m down: the ground under the frame is not the hut's floor)
-  pole(at(-N.w / 2 - 0.1, -1.6, 0), at(-N.w / 2 - 0.1, top + 0.3, 0), 0.075, 0.06, PAL.laurelSilver);
-  pole(at(N.w / 2 + 0.1, -1.6, 0), at(N.w / 2 + 0.1, top + 0.22, 0), 0.075, 0.06, PAL.laurel);
+  // two poles set into the ground (0.6 m down into it at each foot)
+  const gl = ground(-N.w / 2 - 0.1, 0), gr = ground(N.w / 2 + 0.1, 0);
+  pole(at(-N.w / 2 - 0.1, gl - 0.6, 0), at(-N.w / 2 - 0.1, top + 0.3, 0), 0.075, 0.06, PAL.laurelSilver);
+  pole(at(N.w / 2 + 0.1, gr - 0.6, 0), at(N.w / 2 + 0.1, top + 0.22, 0), 0.075, 0.06, PAL.laurel);
   // the top and bottom bars, lashed on
   pole(at(-N.w / 2 - 0.3, top, 0.07), at(N.w / 2 + 0.3, top - 0.04, 0.07), 0.045, 0.045, PAL.laurel);
   pole(at(-N.w / 2 - 0.2, N.y0 - 0.05, 0.07), at(N.w / 2 + 0.2, N.y0 - 0.07, 0.07), 0.04, 0.04, PAL.laurelDk);
@@ -430,7 +420,7 @@ function netFrame(B, R) {
   };
   const sag = (x, y) => -0.07 * Math.sin(Math.PI * Math.min(1, Math.max(0, (x - x0) / (x1 - x0)))) * Math.pow(1 - Math.min(1, Math.max(0, (y - y0) / (y1 - y0))), 3);
   const torn = (x, y) => ((x - (x1 - 0.5)) / 0.48) ** 2 + ((y - (y1 - 0.38)) / 0.4) ** 2 < 1;
-  const CX = 20, CY = 14;
+  const CX = Math.round(20 * N.w / 3), CY = 14;
   const cp = (i, j) => { const x = x0 + (x1 - x0) * i / CX, y = y0 + (y1 - y0) * j / CY; return at(x, y + sag(x, y), bow(x, y)); };
   for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
     const xm = x0 + (x1 - x0) * (i + 0.5) / CX, ym = y0 + (y1 - y0) * (j + 0.5) / CY;
@@ -444,10 +434,10 @@ function netFrame(B, R) {
   cloth.dispose();
   // the cords: selvedges along both bars, ties down the cloth, and the torn corner's loose flap hanging
   const cords = [];
-  const cord = (pts, w) => {
+  const cord = (pts, wd) => {
     for (let k = 0; k < pts.length - 1; k++) {
       const [px, py] = pts[k], [qx, qy] = pts[k + 1];
-      const L = Math.hypot(qx - px, qy - py) || 1, ox = (-(qy - py) / L) * w, oy = ((qx - px) / L) * w;
+      const L = Math.hypot(qx - px, qy - py) || 1, ox = (-(qy - py) / L) * wd, oy = ((qx - px) / L) * wd;
       const A = at(px - ox, py - oy + sag(px, py), bow(px, py) + 0.004), Bv = at(px + ox, py + oy + sag(px, py), bow(px, py) + 0.004);
       const Cv = at(qx + ox, qy + oy + sag(qx, qy), bow(qx, qy) + 0.004), D = at(qx - ox, qy - oy + sag(qx, qy), bow(qx, qy) + 0.004);
       cords.push(A.x, A.y, A.z, Bv.x, Bv.y, Bv.z, Cv.x, Cv.y, Cv.z, A.x, A.y, A.z, Cv.x, Cv.y, Cv.z, D.x, D.y, D.z);
@@ -481,14 +471,15 @@ function netFrame(B, R) {
   const ng = twoSided(cords);
   B.put(KIND.rope, ng, { surf: 'rubber', tone: PAL.rope, wear: 0, colorFn: (p, n, k) => 0.8 + 0.25 * vnoise3(p.x * 3, p.y * 3, p.z * 3) });
   ng.dispose();
-  // two guy ropes back to pegs, downwind
+  // two guy ropes back to pegs, downwind, each peg on the ground
   for (const sx of [-1, 1]) {
-    const a = at(sx * (N.w / 2 + 0.1), top + 0.1, 0), b = at(sx * (N.w / 2 + 0.6), -0.3, 1.9);
+    const px = sx * (N.w / 2 + 0.6), pz = 1.9;
+    const a = at(sx * (N.w / 2 + 0.1), top + 0.1, 0), b = at(px, ground(px, pz) + 0.1, pz);
     cable(B, [a, a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, -0.08, 0)), b], 0.012, { segs: 8, radial: 4, surf: 'rubber', tone: PAL.rope, wear: 0.2 });
     // cable() is hs.mjs's: it adds through Bucket.add, so mark its vertices here
     while (B.labels.length < B.pos.length / 3) { const i = B.labels.length; B.labels.push(KIND.rope); B.uv[i * 2 + 1] = Math.min(1, Math.max(0, (B.pos[i * 3 + 1] + 4) / 40)); }
     const peg = new THREE.CylinderGeometry(0.03, 0.015, 0.5, 5);
-    B.put(KIND.timber, peg, { matrix: M(b.x, b.y - 0.05, b.z, 0, 0.3, 0), surf: 'bisque', tone: PAL.laurelDk, wear: 0.4 });
+    B.put(KIND.timber, peg, { matrix: M(b.x, b.y - 0.12, b.z, 0, 0.3, 0), surf: 'bisque', tone: PAL.laurelDk, wear: 0.4 });
     peg.dispose();
   }
   // the gutter: a split laurel log under the net, falling to a clay jar at its low end
@@ -502,14 +493,15 @@ function netFrame(B, R) {
     g.dispose();
     for (const s of [0.25, 0.75]) {
       const p = ga.clone().lerp(gb, s);
-      pole(new THREE.Vector3(p.x, -1.4, p.z), new THREE.Vector3(p.x, p.y - 0.06, p.z), 0.03, 0.03, PAL.laurelDk);
+      pole(new THREE.Vector3(p.x, ground(p.x, p.z) - 0.4, p.z), new THREE.Vector3(p.x, p.y - 0.06, p.z), 0.03, 0.03, PAL.laurelDk);
     }
-    jar(B, gb.x + 0.1, gb.y - 0.62, gb.z + 0.05, 0.62);
+    const jx = gb.x + 0.1, jz = gb.z + 0.05;
+    jar(B, jx, Math.min(gb.y - 0.62, ground(jx, jz) - 0.03), jz, 0.62);
   }
 }
 
 /** A clay water jar (a lathe), its foot at (x, y, z). */
-function jar(B, x, y, z, s = 1) {
+export function jar(B, x, y, z, s = 1) {
   const prof = [[0.0, 0], [0.16, 0.02], [0.24, 0.18], [0.27, 0.36], [0.22, 0.56], [0.12, 0.66], [0.1, 0.72], [0.14, 0.76], [0.12, 0.78], [0.0, 0.76]]
     .map(([r, h]) => new THREE.Vector2(r * s, h * s));
   const g = new THREE.LatheGeometry(prof, 14);
@@ -517,42 +509,39 @@ function jar(B, x, y, z, s = 1) {
   g.dispose();
 }
 
-/* ------------------------------------------------------------------ props by the door */
-function props(B, R) {
-  // a stone bench to the left of the door (seen from outside): a slab on two blocks
-  const a = 0.62, r = HUT.r + 0.42;
-  const bx = Math.sin(a) * r, bz = Math.cos(a) * r;
+/* ------------------------------------------------------------------ things by the door */
+/** A stone bench about its own middle at the ground (y 0), its length along x: a slab on two blocks set 0.1 m in. */
+export function bench(B, seed = 0) {
   for (const d of [-0.42, 0.42]) {
-    const g = stoneGeo(0.26, 0.38, 0.3, d * 10 + 3, { pillow: 0.02, chamfer: 0.02, jag: 0.015 });
-    B.put(KIND.stone, g, { matrix: M(bx + Math.cos(a) * d, 0.17, bz - Math.sin(a) * d, a), surf: 'bisque', tone: PAL.basalt[1], wear: 0.5, colorFn: stoneShade(d * 10 + 8) });
+    const g = stoneGeo(0.26, 0.48, 0.3, d * 10 + 3 + seed, { pillow: 0.02, chamfer: 0.02, jag: 0.015 });
+    B.put(KIND.stone, g, { matrix: M(d, 0.14, 0, Math.PI / 2), surf: 'bisque', tone: PAL.basalt[1], wear: 0.5, colorFn: stoneShade(d * 10 + 8 + seed) });
     g.dispose();
   }
-  {
-    const g = stoneGeo(1.2, 0.4, 0.1, 41, { pillow: 0.01, chamfer: 0.02, jag: 0.01 });
-    g.rotateX(-Math.PI / 2);   // the slab lies with its face up
-    B.put(KIND.stone, g, { matrix: M(bx, 0.42, bz, a), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(41, 1.05) });
-    g.dispose();
-  }
-  // a water jar to the right of the door
-  jar(B, Math.sin(-0.5) * (HUT.r + 0.35), 0.0, Math.cos(-0.5) * (HUT.r + 0.35), 0.9);
-  // a stack of split laurel billets against the wall, left of the net
-  const sa = -1.55, sr = HUT.r + 0.3;
+  const g = stoneGeo(1.2, 0.4, 0.1, 41 + seed, { pillow: 0.01, chamfer: 0.02, jag: 0.01 });
+  g.rotateX(-Math.PI / 2);   // the slab lies with its face up
+  B.put(KIND.stone, g, { matrix: M(0, 0.42, 0), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(41 + seed, 1.05) });
+  g.dispose();
+}
+
+/** A stack of split laurel billets about its own middle at the ground, along x. */
+export function billets(B, R) {
   for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) {
     const g = new THREE.CylinderGeometry(0.07, 0.075, 0.62, 6, 1, false, 0, Math.PI * (1.2 + 0.6 * R()));
     g.rotateX(Math.PI / 2);
     const off = (i - (3 - row) / 2) * 0.15;
-    B.put(KIND.timber, g, { matrix: M(Math.sin(sa) * sr + Math.cos(sa) * off, 0.08 + row * 0.13, Math.cos(sa) * sr - Math.sin(sa) * off, sa, 0, R() * 3), surf: 'bisque', tone: R() < 0.5 ? PAL.laurel : PAL.laurelSilver, wear: 0.6 });
+    B.put(KIND.timber, g, { matrix: M(off, 0.05 + row * 0.13, 0, 0, 0, R() * 3), surf: 'bisque', tone: R() < 0.5 ? PAL.laurel : PAL.laurelSilver, wear: 0.6 });
     g.dispose();
   }
 }
 
 /* ------------------------------------------------------------------ the hut */
-export function buildHut() {
+/** The body: the wall from the floor up, the door, the dark inside, the wall head's turf and the felt under the eave. */
+export function buildHutBody() {
   const R = rng(4127);
-  const B = new KitBucket('hut');
+  const B = new KitBucket('hut-body');
   const doorHalf = (HUT.door.half + 0.27) / HUT.r;   // the opening and its jambs, in angle
   // the wall: coursed drystone, open at the door below the lintel
-  const laidWall = drystoneRing(B, R, {
+  const laid = drystoneRing(B, R, {
     y0: 0, y1: HUT.wall, rAt: rWall, depth: 0.34, len: [0.3, 0.68], courseH: [0.2, 0.3], seed: 11, tone: 1.2,
     open: (y) => (y < HUT.door.h + 0.2 ? [-doorHalf, doorHalf] : null),
   });
@@ -572,71 +561,46 @@ export function buildHut() {
     c.dispose();
   }
   door(B, R);
-  // the terrace: the hut stands on a levelled platform, not on a plinth. At its edge a low kerb of big stones (two
-  // courses, 0.5 m), and below the kerb a turf bank sloping down and out into the hillside, so on the low side the hut
-  // sits on a green shoulder of ground (a tall round stone base read as a well or a tower)
-  const T = HUT.terrace;
-  const laidTerrace = drystoneRing(B, R, { y0: -0.5, y1: -0.02, rAt: () => T.r, depth: 0.4, len: [0.55, 0.95], courseH: [0.22, 0.28], seed: 23, tone: 0.95 });
-  band(B, KIND.dark, { r0: T.r - 0.18, y0: -0.55, r1: T.r - 0.18, y1: -0.04, seg: 40, tone: PAL.core, surf: 'rubber' });
-  {
-    const NA = 60, NR = 5, P = [];
-    for (let k = 0; k <= NR; k++) {
-      const s = k / NR, row = [];
-      for (let i = 0; i <= NA; i++) {
-        const a = (i / NA) * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a);
-        const n = fbm3(sa * 2.1 + 5, s * 2, ca * 2.1, 2) - 0.5;
-        // the bank's foot tucks under the kerb (k 0), then falls at about 40 deg to 2.6 m below the floor
-        const r = T.r + 0.1 + 2.9 * s + n * 0.35 * s, y = -0.42 - 2.2 * Math.pow(s, 0.9) + n * 0.18 * s;
-        row.push([sa * r, y, ca * r]);
-      }
-      P.push(row);
-    }
-    const tris = [];
-    for (let k = 0; k < NR; k++) for (let i = 0; i < NA; i++) tris.push(...P[k][i], ...P[k + 1][i], ...P[k + 1][i + 1], ...P[k][i], ...P[k + 1][i + 1], ...P[k][i + 1]);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3));
-    g.computeVertexNormals();
-    B.put(KIND.sod, g, { surf: 'rubber', tone: PAL.sod[0], wear: 0, colorFn: (p, n, k) => 0.8 + 0.35 * fbm3(p.x * 0.9, p.y * 0.9, p.z * 0.9, 2) });
-    g.dispose();
-  }
-  // the terrace's top: an earth ring with flat flags laid on it, moss between
-  {
-    const g = new THREE.RingGeometry(HUT.r - 0.05, T.r + 0.02, 48, 2);
-    g.rotateX(-Math.PI / 2);
-    B.put(KIND.sod, g, { matrix: M(0, -0.025, 0), surf: 'rubber', tone: 0x3f4f27, wear: 0, colorFn: (p, n, k) => 0.7 + 0.4 * vnoise3(p.x * 5, 0, p.z * 5) });
-    g.dispose();
-    const n = 26;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + 0.05 * (R() - 0.5);
-      if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.16) continue;   // the threshold's place
-      const rr = (HUT.r + T.r) / 2 + (R() - 0.5) * 0.12;
-      const fg = stoneGeo(0.6 + 0.12 * R(), 0.7 + 0.1 * R(), 0.07, i * 2.9 + 51, { pillow: 0.006, chamfer: 0.02, jag: 0.02 });
-      fg.rotateX(-Math.PI / 2);
-      B.put(KIND.stone, fg, { matrix: M(Math.sin(a) * rr, -0.005 + 0.01 * R(), Math.cos(a) * rr, a + (R() - 0.5) * 0.2), surf: 'bisque', tone: PAL.basalt[i % PAL.basalt.length], wear: 0.3, colorFn: stoneShade(i + 700, 1.0) });
-      fg.dispose();
-    }
-  }
-  sodRoof(B, R);
-  netFrame(B, R);
-  props(B, R);
-  if (B.labels.length !== B.pos.length / 3) throw new Error(`hut: ${B.labels.length} kind bytes for ${B.pos.length / 3} vertices`);
-  return { bucket: B, stones: laidWall + laidTerrace };
+  // the wall head: turf packed on the wall's top up to the roof's underside, so the roof sits on the wall
+  band(B, KIND.sod, { r0: HUT.rTop + 0.03, y0: HUT.wall - 0.04, r1: HUT.rTop - 0.03, y1: underY(HUT.rTop - 0.03) + 0.02, seg: 40, tone: 0x3d4a2a, surf: 'rubber',
+    colorFn: (p, n, k) => k * (0.7 + 0.5 * vnoise3(p.x * 7, p.y * 7, p.z * 7)) });
+  // the felt underlay over the wall head, inside the turf's lip (seen only from below, in its shadow)
+  band(B, KIND.felt, { r0: HUT.rTop - 0.08, y0: underY(HUT.rTop - 0.08) - 0.01, r1: HUT.eaveR - 0.16, y1: underY(HUT.eaveR - 0.16) - 0.01, seg: 40, tone: PAL.feltDk, surf: 'rubber' });
+  // the damp at a wall's foot belongs where the wall meets the real ground, and at many huts that is the town piece's
+  // foundation below the floor: the body's heights are written 1 m up, so its lowest course is not darkened as if it
+  // stood in the earth (it would show as a dark band at the floor line on the low side)
+  B.rebaseHeights(-1.0);
+  if (B.labels.length !== B.pos.length / 3) throw new Error(`hut-body: ${B.labels.length} kind bytes for ${B.pos.length / 3} vertices`);
+  return { bucket: B, stones: laid };
+}
+
+/** One of the three roofs ('a', 'b', 'c'). */
+export function buildRoof(name) {
+  const V = ROOF_VARIANTS[name];
+  if (!V) throw new Error(`hut: no roof '${name}'`);
+  const R = rng(V.seed);
+  const B = new KitBucket(`hut-roof-${name}`);
+  const stones = sodRoof(B, R, V);
+  if (B.labels.length !== B.pos.length / 3) throw new Error(`hut-roof-${name}: ${B.labels.length} kind bytes for ${B.pos.length / 3} vertices`);
+  return { bucket: B, stones };
 }
 
 /* ------------------------------------------------------------------ write */
 export async function build({ out = ROOT } = {}) {
-  const { bucket, stones } = buildHut();
+  const body = buildHutBody();
+  const roofs = ROOFS.map((n) => buildRoof(n));
   const file = path.join(out, OUTPUTS[0]);
-  const res = await writeGLB([{ bucket, material: { name: 'CAL.mistfold-kit' } }], {
+  const res = await writeGLB([body, ...roofs].map((p) => ({ bucket: p.bucket, material: { name: 'CAL.mistfold-kit' } })), {
     file,
     provenance: { recipe: RECIPE, sources: [], licence: 'project-original' },
-    extras: { r5Mistfold: { piece: 'hut', stones, kinds: KIND, hOffset: 4, hRange: 40, budget: HUT_BUDGET } },
+    extras: { r5Mistfold: { piece: 'hut', stones: body.stones, roofs: ROOFS, kinds: KIND, hOffset: 4, hRange: 40, budget: HUT_BUDGET } },
   });
-  return { file, stones, ...res };
+  const per = { body: body.bucket.triangles, roofs: roofs.map((r) => r.bucket.triangles) };
+  return { file, stones: body.stones, per, ...res };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const i = process.argv.indexOf('--out');
   const r = await build({ out: i > 0 ? path.resolve(process.argv[i + 1]) : ROOT });
-  console.log(`hut: ${r.tris} triangles, ${r.verts} vertices, ${r.stones} stones, ${r.meshes} mesh, ${r.materials} material, ${(r.bytes / 1e6).toFixed(3)} MB -> ${path.relative(ROOT, r.file)}`);
+  console.log(`hut: ${r.tris} triangles in the file (body ${r.per.body}, roofs ${r.per.roofs.join(' / ')}), ${r.verts} vertices, ${r.stones} wall stones, ${r.meshes} meshes, ${r.materials} material(s), ${(r.bytes / 1e6).toFixed(3)} MB -> ${path.relative(ROOT, r.file)}`);
 }
