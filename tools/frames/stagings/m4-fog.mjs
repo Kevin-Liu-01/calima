@@ -92,7 +92,50 @@ const fogFrame = {
         await api.frames(8);
       }
     }
-    window.__fogFrame = { id: f.id, fogAtLens: E?.fogAt ? +E.fogAt(c.x, c.y, c.z).toFixed(3) : null, inBank: E?.inBank ? E.inBank(c) : null,
+    // F96: a fern or shrub of the understory standing between the lens and the Plumb is moved out of the shot (at
+    // 2c556429 a fern stood in front of the Plumb's legs and the calm still saw 29.7 % of it, under its 30 % bar).
+    // Screen test: the plant's bounding circle overlaps the Plumb's screen box and the plant is nearer than the Plumb.
+    let cleared = 0;
+    const pm = f.id.startsWith('F96') ? (C.machines?.list || []).find((q) => q.kind === 'plumb' && q.root?.visible && !q._disposed) : null;
+    if (pm) {
+      const cam = C.camera, V = c.constructor, H = innerHeight, W = innerWidth;
+      cam.updateMatrixWorld(); pm.root.updateMatrixWorld(true);
+      const fpx = (H / 2) / Math.tan(cam.fov * Math.PI / 360);
+      const scr = (p) => { const v = p.clone().project(cam); return [(v.x * 0.5 + 0.5) * W, (0.5 - v.y * 0.5) * H]; };
+      let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+      pm.root.traverse((o) => {
+        if (!o.isMesh || !o.visible || !o.geometry) return;
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        const bs = o.geometry.boundingSphere, w = bs.center.clone().applyMatrix4(o.matrixWorld);
+        const e = o.matrixWorld.elements, k = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+        const [sx, sy] = scr(w), rr = bs.radius * k * fpx / Math.max(0.1, w.distanceTo(c));
+        bx0 = Math.min(bx0, sx - rr); by0 = Math.min(by0, sy - rr); bx1 = Math.max(bx1, sx + rr); by1 = Math.max(by1, sy + rr);
+      });
+      const pd = pm.position.distanceTo(c);
+      for (const name of ['understory-fern', 'understory-heather']) {
+        const mesh = C.scene.getObjectByName(name);
+        if (!mesh || !mesh.count) continue;
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+        const gb = mesh.geometry.boundingSphere, a = mesh.instanceMatrix.array, saved = [];
+        for (let i = 0; i < mesh.count; i++) {
+          const o = i * 16, s = Math.hypot(a[o], a[o + 1], a[o + 2]);
+          if (s < 1e-6) continue;
+          const w = new V(a[o + 12], a[o + 13], a[o + 14]).add(gb.center.clone().multiplyScalar(s));
+          const d = w.distanceTo(c);
+          if (d > pd - 0.5) continue;
+          const [sx, sy] = scr(w), rr = gb.radius * s * fpx / Math.max(0.1, d);
+          if (sx + rr < bx0 || sx - rr > bx1 || sy + rr < by0 || sy - rr > by1) continue;
+          saved.push([o, a.slice(o, o + 12)]);
+          for (let k = 0; k < 12; k++) a[o + k] = 0;
+        }
+        if (saved.length) {
+          mesh.instanceMatrix.needsUpdate = true; cleared += saved.length;
+          api.undo(() => { for (const [o, s] of saved) a.set(s, o); mesh.instanceMatrix.needsUpdate = true; });
+        }
+      }
+      await api.frames?.(2);
+    }
+    window.__fogFrame = { id: f.id, plantsMovedOut: cleared, fogAtLens: E?.fogAt ? +E.fogAt(c.x, c.y, c.z).toFixed(3) : null, inBank: E?.inBank ? E.inBank(c) : null,
       sight: E?.perceptionScale ?? null, hour: E?.time ?? null, phase: E?.phase ?? null };
   },
 };
