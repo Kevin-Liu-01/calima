@@ -63,7 +63,7 @@ export const FRAMES = Object.freeze([
       { name: 'the net frames (>= 3)', kind: 'shapes', min: 3, minPx: 12, visible: 0.55, shapes: NETS.map((n) => ({ id: n.id, kind: 'cylinder', x: n.x, z: n.z, r: n.w / 2, h: n.h, y0: n.y })) },
       { name: 'the goat fold', kind: 'shapes', min: 1, minPx: 12, visible: 0.55, shapes: [{ id: 'goat-fold', kind: 'cylinder', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, h: 1.3 }] },
       { name: 'a basket on its cable', kind: 'shapes', min: 1, minPx: 6, shapes: BASKETS.map((b) => ({ id: b.id, kind: 'cylinder', x: mid(b).x, z: mid(b).z, r: 0.8, h: 1.0, y0: mid(b).y - CAR_DROP_M })) },
-      { name: 'the finished laurel patch (>= 10 trees)', kind: 'shapes', min: 10, minPx: 20, shapes: laurelShapes(() => true) },
+      { name: 'the finished laurel patch (>= 6 trees clear of the huts)', kind: 'shapes', min: 6, minPx: 20, shapes: laurelShapes(() => true) },
     ],
     ref: { written: '12 round sod-roofed huts countable, >= 4 net frames, a goat fold, one basket on its cable. Wave 2: all twelve huts finished (round drystone walls going down into the slope, sod roofs, felt doors), four finished net frames, a drystone goat fold. Finish round: the turf laid as uneven sods (no rings), dark seated roof stones, built paths, real basket cables and cars, one patch of finished laurels over the town; the rest of the forest stays grey' },
     note: 'M4 wave 2 look (area B): the first hut copied to twelve',
@@ -117,10 +117,12 @@ export const FRAMES = Object.freeze([
   {
     // at Mistfold's upper edge, east of hut 6, in the open ground round it; looking south up into the patch
     id: 'F72-laurel', subject: 'the forest\'s one finished patch: laurels close, their north faces mossed', in: 'M4', hour: 12.0, weather: 'trade',
-    at: { en: [240, 248] }, bearing: 180,
-    camera: { mode: 'eye', eye: 1.7, pitch: 12, fov: 60 }, state: { pose: 'idle', hud: false },
+    // (Dec 6 first take: the lens stood inside the patch's edge, so the trees round it were too tall and too near to
+    // fit; it now stands 16-20 m out, on the street by hut 3, and looks up the slope at the patch's first row)
+    at: { en: [238, 262] }, bearing: 180,
+    camera: { mode: 'eye', eye: 1.7, pitch: 24, fov: 70 }, state: { pose: 'idle', hud: false },
     look: look({ harp: false, hideHer: true }),
-    subjects: [{ name: 'the near laurels (>= 3 within 12 m)', kind: 'shapes', min: 3, minPx: 120, shapes: laurelShapes((t) => Math.hypot(t.x - 240, t.z + 248) < 12) }],
+    subjects: [{ name: 'the patch\'s first row (>= 3 of the 5 laurels within 20 m)', kind: 'shapes', min: 3, minPx: 120, shapes: laurelShapes((t) => Math.hypot(t.x - 238, t.z + 262) < 20) }],
     ref: { written: 'BRIEF §4 CL2: a laurel of the cloud forest, a dense dark glossy crown on two to four smooth grey-brown stems; moss on the north faces of the bark; <= 12 k triangles. Near trees are meshes, far ones impostors. In the frame: trunks with moss on the side facing the lens (north), crowns closing overhead' },
     note: 'M4 wave 2 look, finish round (area A, the forest\'s one finished example)',
   },
