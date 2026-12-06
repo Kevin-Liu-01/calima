@@ -723,8 +723,8 @@ function sightlineDodger(page) {
       window.__sl = { n: 0, res: {} };
       if (window.__slHooked) return;
       window.__slHooked = true;
-      const rec = (m) => { const a = m?._attack; return a && a.kind === 'sightline' && a.__sid ? window.__sl.res[a.__sid] ||= { hit: false, evaded: false, dmg: 0 } : null; };
-      C.events.on('machine-attack-phase', (e) => { if (e?.kind === 'sightline' && e.phase === 'end') { const r = rec(e.machine); if (r) r.hit = !!e.hit; } });
+      const rec = (m) => { const a = m?._attack; return a && a.__sid ? window.__sl.res[a.__sid] ||= { hit: false, evaded: false, dmg: 0 } : null; };
+      C.events.on('machine-attack-phase', (e) => { if (e?.phase === 'end') { const r = rec(e.machine); if (r) r.hit = !!e.hit; } });
       C.events.on('player-evaded', (e) => { const r = rec(e?.from); if (r) r.evaded = true; });
       C.events.on('player-damage', (e) => { const r = rec(e?.from); if (r) r.dmg = Math.round(e?.amount ?? 0); });
     });
@@ -733,16 +733,24 @@ function sightlineDodger(page) {
         const C = window.__CTX__, p = C.player, P = p?.position;
         if (!P || C.state !== 'playing') return null;
         let best = null;
+        // (M4 w0g fix) the Tillers' blows too: at 2c556429 the chained leg 2 died at plumb-2 to 10 Tiller blows (herd
+        // trample, drum shove, hopper burst at 3.3-5.1 m) with 0 rolls: this dodger watched only the Plumb's Sightline.
+        // How far each Tiller blow reaches, with its dash or charge (tiller.js): a windup within it is rolled from.
+        const TILLER_R = { 'hopper-burst': 6.7, 'drum-shove': 9.9, 'herd-trample': 12, 'auger-jab': 6 };
         for (const m of C.machines?.list || []) {
-          if (!m || m.kind !== 'plumb' || m.alive === false || m._disposed) continue;
+          if (!m || m.alive === false || m._disposed) continue;
           const a = m._attack;
-          if (!a || a.kind !== 'sightline' || a.phase !== 'windup') continue;
+          if (!a || a.phase !== 'windup') continue;
+          const reach = m.kind === 'plumb' && a.kind === 'sightline' ? 26 : m.kind === 'tiller' ? TILLER_R[a.kind] : null;
+          if (!reach) continue;
           const d = Math.hypot(m.position.x - P.x, m.position.z - P.z);
-          if (d > 26) continue;
+          if (d > reach) continue;
           a.__sid ||= ++window.__sl.n;
           const left = (a.windup ?? 0.7) - (a.t ?? 0);
-          if (!best || left < best.left) best = { sid: a.__sid, left, d, mx: m.position.x, mz: m.position.z };
+          if (!best || left < best.left) best = { sid: a.__sid, kind: m.kind, atk: a.kind, left, d, mx: m.position.x, mz: m.position.z };
         }
+        // what the dodger last saw, for the blow record (window.__dmg): why a blow was not rolled from
+        window.__dodgeWatch = best ? { t: +(performance.now() / 1000).toFixed(2), sid: best.sid, atk: best.atk, left: +best.left.toFixed(2), d: +best.d.toFixed(1) } : window.__dodgeWatch ?? null;
         if (!best) return { none: true };
         const ts = Math.max(0.05, C.engine?.timeScale ?? 1);
         const keys = C.input?.isDown ? { w: C.input.isDown('KeyW') } : { w: false };
@@ -755,9 +763,11 @@ function sightlineDodger(page) {
           const h = T?.getHeight?.(x, z);
           if (h == null || Math.abs(h - h0) > 1.0 || h < 0.2) return false;
           if (window.__herdSafe && !window.__herdSafe(x, z, 8, 3)) return false;
-          return Math.hypot(x - best.mx, z - best.mz) >= 6;
+          const away = Math.hypot(x - best.mx, z - best.mz);
+          // a Tiller: the roll must take her farther off it (by 1.5 m at least); the answer is how far off she lands
+          return best.kind === 'tiller' ? (away >= best.d + 1.5 ? away : false) : away >= 6;
         };
-        const open = { KeyD: okAt(-fz, fx), KeyA: okAt(fz, -fx), KeyS: okAt(-fx, -fz) };
+        const open = { KeyD: okAt(-fz, fx), KeyA: okAt(fz, -fx), KeyS: okAt(-fx, -fz), ...(best.kind === 'tiller' ? { KeyW: okAt(fx, fz) } : {}) };
         return { ...best, ts, walking: keys.w, open, dodging: !!p.dodging, aiming: !!p.aiming };
       }).catch(() => null);
       if (!on) break;
@@ -766,15 +776,22 @@ function sightlineDodger(page) {
         if (s.left > 0.29) { await sleep(Math.max(8, Math.min(60, ((s.left - 0.29) / s.ts) * 1000 - 12))); continue; }
         pressed.add(s.sid);
         out.windups++;
-        const e = { sid: s.sid, left: +s.left.toFixed(2), d: +s.d.toFixed(1), aiming: s.aiming, key: null, rolled: false };
+        const e = { sid: s.sid, atk: s.atk, left: +s.left.toFixed(2), d: +s.d.toFixed(1), aiming: s.aiming, key: null, rolled: false };
         if (s.left < 0.1) { out.late++; e.late = true; }
-        else if (!s.dodging) {
+        else if (s.dodging) e.why = 'already rolling';
+        else {
           let key = null;
-          if (!s.walking) {
+          if (s.kind === 'tiller') {
+            // off a Tiller: the open way that lands her farthest from it (walking too: W alone may roll her into it)
+            let far = 0;
+            // (walking, W is held by the walk: only a side key turns the roll; S would cancel W)
+            for (const [k, v] of Object.entries(s.open)) if (v && v > far && (!s.walking || k === 'KeyA' || k === 'KeyD')) { far = v; key = k; }
+          } else if (!s.walking) {
             const pref = side > 0 ? ['KeyD', 'KeyA'] : ['KeyA', 'KeyD'];
             key = pref.find((k) => s.open[k]) ?? (s.open.KeyS ? 'KeyS' : null);
             if (key === 'KeyD' || key === 'KeyA') side = -side;
           }
+          if (!key && s.kind === 'tiller') e.why = 'no open way off it: rolled where she faced';
           try {
             if (key) await page.keyboard.down(key);
             await page.keyboard.down('ControlLeft'); await sleep(45); await page.keyboard.up('ControlLeft');
@@ -794,8 +811,10 @@ function sightlineDodger(page) {
       const res = await page.evaluate(() => (window.__sl ? window.__sl.res : {})).catch(() => ({}));
       for (const e of out.log) { const r = res[e.sid]; if (r) Object.assign(e, { hit: r.hit, evaded: r.evaded, hp: r.hit && !r.evaded ? r.dmg : 0 }); }
       const L = out.log;
+      const byAtk = {};
+      for (const e of L) { const q = byAtk[e.atk ?? 'sightline'] ||= { windups: 0, rolls: 0, late: 0, landed: 0 }; q.windups++; if (e.rolled) q.rolls++; if (e.late) q.late++; if (e.hit && !e.evaded) q.landed++; }
       return { windups: out.windups, rolls: out.rolls, late: out.late, keys: out.keys, beamMet: L.filter((e) => e.hit).length, evaded: L.filter((e) => e.evaded).length,
-        landed: L.filter((e) => e.hit && !e.evaded).length, missed: L.filter((e) => e.hit === false).length, log: L.slice(-40) };
+        landed: L.filter((e) => e.hit && !e.evaded).length, missed: L.filter((e) => e.hit === false).length, byAtk, log: L.slice(-40) };
     },
   };
 }
@@ -1744,7 +1763,13 @@ async function runLeg(leg, startRec = null) {
         const f = e?.from, P = C.player?.position, hp = C.player?.health ?? null;
         const lost = base != null && hp != null ? Math.max(0, Math.round(base - hp)) : null;
         const how = evaded ? 'dodged' : lost > 0 ? 'landed' : 'guarded';
-        window.__dmg.push({ t: +(performance.now() / 1000).toFixed(1), kind: f?.kind ?? e?.source ?? e?.type ?? '?', n: Math.round(e?.amount ?? 0), how, lost: evaded ? 0 : lost, atk: f?._attack?.kind ?? null, st: f?.state ?? null, d: f?.position && P ? +Math.hypot(f.position.x - P.x, f.position.z - P.z).toFixed(1) : null });
+        // (M4 w0g fix) why no roll took it: her state and keys as it landed, the blow's own windup id (sid: set when a
+        // dodger saw its windup), and what the dodger last saw (window.__dodgeWatch; null when no dodger was running)
+        const pl = C.player, I = C.input, W = window.__dodgeWatch, nowS = performance.now() / 1000;
+        const keys = I?.isDown ? ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ControlLeft'].filter((k) => I.isDown(k)).map((k) => k.replace(/^Key|Left$/g, '')).join('') : null;
+        const drv = { beat: window.__hitchBeat ?? null, rolling: !!pl?.dodging, rollT: pl?.dodging ? +(pl._dodgeTime ?? 0).toFixed(2) : null, aiming: !!pl?.aiming, sprint: !!pl?.sprinting, mantle: !!pl?.mantling, keys,
+          seen: f?._attack?.__sid ?? null, watch: W ? { ...W, ago: +(nowS - W.t).toFixed(2) } : null };
+        window.__dmg.push({ t: +(performance.now() / 1000).toFixed(1), kind: f?.kind ?? e?.source ?? e?.type ?? '?', n: Math.round(e?.amount ?? 0), how, lost: evaded ? 0 : lost, atk: f?._attack?.kind ?? null, st: f?.state ?? null, d: f?.position && P ? +Math.hypot(f.position.x - P.x, f.position.z - P.z).toFixed(1) : null, drv });
         evaded = false; base = hp;
       });
     });
