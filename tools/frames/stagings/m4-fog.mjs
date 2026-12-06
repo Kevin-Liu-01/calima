@@ -52,7 +52,8 @@ export const FRAMES = Object.freeze([
     at: { en: [F70_AT.x, -F70_AT.z] }, bearing: 130, camera: { mode: 'eye', eye: 1.7, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false },
     patch: true,
     // in a forest the trunks hide each other: 40 % of a trunk unhidden counts (at 955bfd70, 7 of 35 had 40-57 %)
-    subjects: [{ name: 'the finished laurels\' trunks within 25 m (>= 6 seen, 40 % of each unhidden)', kind: 'shapes', min: 6, minPx: 60, visible: 0.4, shapes: trunkShapes(near70) }],
+    // (R-M4-22: at least 8 of them, not 6; eye round, Dec 6: with no plant moved out of the shot)
+    subjects: [{ name: 'the finished laurels\' trunks within 25 m (>= 8 seen, 40 % of each unhidden)', kind: 'shapes', min: 8, minPx: 60, visible: 0.4, shapes: trunkShapes(near70) }],
     ref: { written: 'inside the bank at dusk: near trunks clear, the next ones grey, the far ones gone within about 40 m; laurel trunks with moss on their north faces; light from above and behind the fog, golden-weighted, no radial shafts' },
     note: 'M4 area H fix round (the fog seam): in the finished patch',
   },
@@ -84,6 +85,18 @@ const fogFrame = {
   },
   async beforeFreeze(f, api) {
     const C = api.C, E = C.environment, c = C.camera.position;
+    // (eye round, Dec 6) THE FRAME BEFORE MUST NOT TINT THIS ONE. Under the frames' frozen clock two things lagged one
+    // frame behind: (1) the engine picks the hour's colour grade only every 30 frames, but the bank's fog colour is solved
+    // through the grade when the hour is set, so the first dawn frame after a dusk frame had a lavender fog; (2) the sky
+    // light (IBL) was baked when the hour was set, before the frame's own sky was drawn. At 5f1f8996 F70 (filmed first)
+    // had a mustard floor, F96 next a grey one and F96-wary a green one, all at one commit. So: wait for the grade, solve
+    // the light and fog again, and bake the sky light again.
+    if (E) {
+      await api.frames?.(32);
+      E._lightDirty = true;
+      await api.frames?.(2);
+      if (typeof E._bakeIBL === 'function') { E._bakeIBL(); await api.frames?.(2); }
+    }
     // F96-wary / F96-hostile: the Plumb's state is held (its lamp follows the state: lamps.js lampStateFor)
     if (f.lampState) {
       const m = (C.machines?.list || []).find((q) => q.kind === 'plumb' && q.root?.visible && !q._disposed);
@@ -97,8 +110,8 @@ const fogFrame = {
     }
     // F96: a fern or shrub of the understory standing between the lens and the Plumb is moved out of the shot (at
     // 2c556429 a fern stood in front of the Plumb's legs and the calm still saw 29.7 % of it, under its 30 % bar).
-    // (M4 w2 look) F70: a shrub (tree heather, 1.8 m) standing in front of a counted trunk is moved out the same way (at
-    // f1d319d2 two shrubs 11-12 m off hid most of the lower half of four trunks; ferns stay).
+    // (F70 no longer moves anything (eye round, Dec 6): a player would still see the plant. At f1d319d2 two tree heather
+    // shrubs 11-12 m off hid four trunks; the world now keeps tree heather out of the closed canopy, ./understory.js.)
     // Screen test: the plant's bounding circle overlaps the subject's screen box and the plant is nearer than the subject.
     let cleared = 0;
     const cam = C.camera, V = c.constructor, H = innerHeight, W = innerWidth;
@@ -121,15 +134,6 @@ const fogFrame = {
       });
       targets.push({ box: [bx0, by0, bx1, by1], d: pm.position.distanceTo(c) });
       names = ['understory-fern', 'understory-heather'];
-    }
-    if (f.id === 'F70') {
-      for (const sh of f.subjects?.[0]?.shapes || []) {
-        const y0 = sh.y0 ?? C.terrain.getHeight(sh.x, sh.z), lo = new V(sh.x, y0, sh.z), hi = new V(sh.x, y0 + sh.h, sh.z);
-        const d = lo.distanceTo(c), [sx, sy0] = scr(lo), [, sy1] = scr(hi), rr = sh.r * fpx / Math.max(0.1, d);
-        if (cam.position.clone().sub(lo).dot(cam.getWorldDirection(new V())) > 0) continue;   // behind the lens
-        targets.push({ box: [sx - rr, Math.min(sy0, sy1), sx + rr, Math.max(sy0, sy1)], d });
-      }
-      names = ['understory-heather'];
     }
     if (targets.length) {
       for (const name of names) {

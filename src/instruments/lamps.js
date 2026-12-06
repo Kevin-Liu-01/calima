@@ -251,9 +251,15 @@ export const FOG_GLOW = Object.freeze({ glass: 0.8, halo: 2.0, haloR: 1.4, maxBo
 // is about 0.88. So in fog the calm lamp shows its own token too, solved through the look, at `gain` 0.9 of it on screen
 // (about 0.83 of white): its hue exactly the token's, a step under the warning. (Dimming its glass instead, at 0.45,
 // let the green round it into its edge: it read 15 deg off, nearer wary than calm.)
+// (eye round, Dec 6) THE HOSTILE LAMP IS A HOT CORE IN A MAGENTA GLOW. At 5f1f8996 the whole lamp was one pale pink
+// (chroma 0.18 on screen) and read as baby pink, not a warning. A pale fog caps it: the brightest a colour of the hostile
+// hue can be at the calm lamp's brightness has a chroma of only about 0.22. So the lamp is split like a neon light: the
+// glass (the hot core) keeps the light pink `lift`, and the drum face, the barrel and the glow round it take the far
+// stronger `ring` (the token moved only `ring` of the way to white: chroma about 0.4). A state with no `ring` uses its
+// `lift` everywhere. The calm lamp in fog steps down to `gain` 0.85 (0.9) so the warning stays the brighter of the two.
 export const FOG_WARN = Object.freeze({
-  hostile: Object.freeze({ lift: 0.80, gain: 1.0, over: 1.0, haze: 0.3 }),
-  calm: Object.freeze({ lift: 0.0, gain: 0.9, over: 1.0, haze: 0.3 }),
+  hostile: Object.freeze({ lift: 0.85, ring: 0.6, gain: 1.0, over: 1.0, haze: 0.3 }),
+  calm: Object.freeze({ lift: 0.0, gain: 0.85, over: 1.0, haze: 0.3 }),
   // wary the same way, darker still (about 0.72 of white): at fd8f29c6 the chartreuse added to the new grey-white fog
   // read 14 deg off its token (2 deg at 71328f6c in the old violet fog)
   wary: Object.freeze({ lift: 0.25, gain: 0.85, over: 1.0, haze: 0.3 }),
@@ -476,7 +482,9 @@ const IRIS_VERT = /* glsl */`
   attribute vec4 aCore;   // rgb: core HDR (x rhythm gain), a: core radius / aperture radius
   attribute float aPart;  // 0 the face, 1 the barrel wall, 2 the fog halo (a camera-facing quad)
   attribute vec4 aWarn;   // rgb: the warning's light colour in fog (HDR, x rhythm), a: how much it covers (FOG_WARN; 0 none)
+  attribute vec3 aWarnR;  // rgb: the warning's ring colour (face, barrel, glow; FOG_WARN ring), HDR x rhythm
   varying vec4 vWarn;
+  varying vec3 vWarnR;
   varying float vHalo;
   varying vec2 vP;
   varying float vCoreFrac;
@@ -497,6 +505,7 @@ const IRIS_VERT = /* glsl */`
     vCore = aCore.rgb;
     vCoreFrac = aCore.a;
     vWarn = aWarn;
+    vWarnR = aWarnR;
     vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
     vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
     vV = cameraPosition - wp.xyz;
@@ -539,6 +548,7 @@ const IRIS_FRAG = /* glsl */`
   varying vec3 vPar;
   varying float vHalo;
   varying vec4 vWarn;
+  varying vec3 vWarnR;
   #include <fog_pars_fragment>
   void main() {
     float aCoreFrac = vCoreFrac;
@@ -573,7 +583,7 @@ const IRIS_FRAG = /* glsl */`
     if (vHalo > 0.5) {
       float wa = warn * hk * hk;
       if (max(halo.r, max(halo.g, halo.b)) < 1.0 / 1024.0 && wa < 1.0 / 1024.0) discard;
-      gl_FragColor = vec4(halo + vWarn.rgb * wa, wa);
+      gl_FragColor = vec4(halo + vWarnR * wa, wa);
       return;
     }
     // a lit lamp's glow hides its drum in fog (FOG_GLOW.faceVeil): how much, and the fog's own colour
@@ -586,7 +596,7 @@ const IRIS_FRAG = /* glsl */`
       float sky = 0.5 + 0.5 * n.y;
       float fr = pow(1.0 - abs(dot(n, normalize(vV))), 4.0);
       vec3 wall = (uGraphite * (uSunRad * nl + uSkyRad * sky) + uSkyRad * 0.12 * fr) * fogT + fogIn;
-      gl_FragColor = vec4(mix(mix(wall, fogC, veil) + halo, vWarn.rgb, warn * hk * hk), 1.0);
+      gl_FragColor = vec4(mix(mix(wall, fogC, veil) + halo, vWarnR, warn * hk * hk), 1.0);
       return;
     }
     float r = length(vP);
@@ -604,7 +614,8 @@ const IRIS_FRAG = /* glsl */`
       // in fog the glass is seen through the lamp's own glow: the same light, a little more of it (hue kept)
       // (only a colour darker than the calm one: the calm glass is bright enough, and more of it only widens its bloom)
       c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze * max(boost - 1.0, 0.0) * (1.0 - warn);
-      gl_FragColor = vec4(mix(c, vWarn.rgb, warn), 1.0);
+      // the hot core in the middle of the glass, the ring colour toward its rim (FOG_WARN ring)
+      gl_FragColor = vec4(mix(c, mix(vWarn.rgb, vWarnR, smoothstep(a * 0.45, a * 0.9, r)), warn), 1.0);
       return;
     } else if (r > ${BEZEL_IN.toFixed(3)}) {
       c = vIris.rgb * 1.15;                // housing bezel (darkened bronze; stays under the emissive floor)
@@ -627,7 +638,7 @@ const IRIS_FRAG = /* glsl */`
     // over it (the same glow the quad carries past the drum's edge)
     // (R-M4-21) the warning covers the whole drum face in fog, not only toward its middle: a darker iris ring pulled the
     // lamp's mean under the calm lamp's (F96-hostile at 45fd6e45: 1.25x the fog round it, calm 1.44x)
-    gl_FragColor = vec4(mix(mix(c * fogT + fogIn, fogC, veil) + halo, vWarn.rgb, warn), 1.0);
+    gl_FragColor = vec4(mix(mix(c * fogT + fogIn, fogC, veil) + halo, vWarnR, warn), 1.0);
   }
 `;
 
@@ -750,6 +761,8 @@ export class LampSystem {
     this._glowA = new Float64Array(4);
     /** (R-M4-21) each state's warning light in fog, HDR rgb + how much it covers (FOG_WARN; 0 for a state not listed) */
     this._warnA = new Float64Array(16);
+    /** (eye round) each state's ring colour in fog, HDR rgb (FOG_WARN ring; its lift when it has none) */
+    this._warnB = new Float64Array(12);
     /** Linear token colour per state (beam tint). */
     this.lin = {};
     for (const id of LAMP_ORDER) {
@@ -774,6 +787,8 @@ export class LampSystem {
     this._aCore = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this._aWarn = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     disc.setAttribute('aWarn', this._aWarn);
+    this._aWarnR = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    disc.setAttribute('aWarnR', this._aWarnR);
     disc.setAttribute('aLamp', this._aLamp);
     disc.setAttribute('aIris', this._aIris);
     disc.setAttribute('aCore', this._aCore);
@@ -923,11 +938,16 @@ export class LampSystem {
     // (R-M4-21) the warning's light colour: the token moved `lift` of the way to white on screen, solved through the look
     for (let i = 0; i < LAMP_ORDER.length; i++) {
       const wn = FOG_WARN[LAMP_ORDER[i]], o = i * 4;
-      if (!wn) { this._warnA[o] = this._warnA[o + 1] = this._warnA[o + 2] = this._warnA[o + 3] = 0; continue; }
+      const o3 = i * 3;
+      if (!wn) { this._warnA[o] = this._warnA[o + 1] = this._warnA[o + 2] = this._warnA[o + 3] = 0; this._warnB[o3] = this._warnB[o3 + 1] = this._warnB[o3 + 2] = 0; continue; }
       const tk = this._tokRgb[LAMP_ORDER[i]], d = this._s4 || (this._s4 = [0, 0, 0]);
       for (let k = 0; k < 3; k++) d[k] = (tk[k] + (1 - tk[k]) * wn.lift) * wn.gain;
       if (P.look) P.look.invert(d, x); else outputInverse(d, P, x);
       this._warnA[o] = x[0]; this._warnA[o + 1] = x[1]; this._warnA[o + 2] = x[2]; this._warnA[o + 3] = wn.over;
+      const rl = wn.ring ?? wn.lift;
+      for (let k = 0; k < 3; k++) d[k] = (tk[k] + (1 - tk[k]) * rl) * wn.gain;
+      if (P.look) P.look.invert(d, x); else outputInverse(d, P, x);
+      this._warnB[o3] = x[0]; this._warnB[o3 + 1] = x[1]; this._warnB[o3 + 2] = x[2];
     }
     PULSE_LIVE = PULSE_LOW;
     if (P.look) { const c = this.core.wary, s = this._s3 || (this._s3 = [0, 0, 0]), top = screenLum(P.look, c, 1, s); let lo = 0.05, hi = 1;
@@ -1059,7 +1079,7 @@ export class LampSystem {
     this._lastT = t;
     const ease = 1 - Math.exp(-IRIS_RATE * dt), teleEase = 1 - Math.exp(-dt / TELEGRAPH.snapTau);
     const recs = this.records;
-    const L = this._aLamp.array, I = this._aIris.array, K = this._aCore.array, WA = this._aWarn.array;
+    const L = this._aLamp.array, I = this._aIris.array, K = this._aCore.array, WA = this._aWarn.array, WR = this._aWarnR.array;
     const air = this.fogK > BEAM.fogK || this.night > BEAM.night;
     let scale = -1;                         // perceptionScale, read only if a beam is drawn
     // the air carries more light the denser it is (fix round 3: fog term 0.8 -> 1.0 per unit of density over 1, so a
@@ -1119,7 +1139,9 @@ export class LampSystem {
       // (in fog the glow never falls under FOG_GLOW.flickerFloor of its peak: the boost makes up a dimmer rhythm step)
       I[o + 3] = s === 'dark' ? 1 : -this._glowA[ci] * (gain < FOG_GLOW.flickerFloor ? FOG_GLOW.flickerFloor / gain : 1);
       { const W4 = this._warnA, w4 = ci * 4, wg = gain < FOG_GLOW.flickerFloor ? FOG_GLOW.flickerFloor : gain > 1 ? 1 : gain;
-        WA[o] = W4[w4] * wg; WA[o + 1] = W4[w4 + 1] * wg; WA[o + 2] = W4[w4 + 2] * wg; WA[o + 3] = s === 'dark' ? 0 : W4[w4 + 3]; }
+        WA[o] = W4[w4] * wg; WA[o + 1] = W4[w4 + 1] * wg; WA[o + 2] = W4[w4 + 2] * wg; WA[o + 3] = s === 'dark' ? 0 : W4[w4 + 3];
+        const B3 = this._warnB, b3 = ci * 3, r3 = n * 3;
+        WR[r3] = B3[b3] * wg; WR[r3 + 1] = B3[b3 + 1] * wg; WR[r3 + 2] = B3[b3 + 2] * wg; }
       n++;
       // I-01: the hull spill (lib/hull.js) in the lamp's state colour x its rhythm; nothing when dark
       const cu = r.coreU;
@@ -1163,6 +1185,7 @@ export class LampSystem {
       this._aIris.needsUpdate = true;
       this._aCore.needsUpdate = true;
       this._aWarn.needsUpdate = true;
+      this._aWarnR.needsUpdate = true;
     }
     if (nb) this._aBeam.needsUpdate = true;
   }

@@ -218,9 +218,10 @@ export function fernGeometry({ seed = 3 } = {}) {
 
 /** How thick the understory grows (per m2 of forest floor) and where it keeps off. */
 /** (shares are of the 2.2 m cells: a cell holds at most one plant) */
-// (ferns 1.5 m and shrubs 2.5 m off a trunk: the laurel's own shade and roots keep its foot bare, and at 0.9 m the
-// ferns hid the trunks' feet in F70 at 629977f6)
-export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, fernShare: 0.42, heatherShare: 0.07, trunkKeep: 1.5, shrubKeep: 2.5 });
+// (ferns 1.5 m off a trunk: the laurel's own shade and roots keep its foot bare, and at 0.9 m the ferns hid the trunks'
+// feet in F70 at 629977f6.) Tree heather shrubs need light: they grow only in the gaps between crowns, 3 m or more from
+// any trunk (2.5 m at 5f1f8996, which put 86 shrubs under the closed canopy; 25 now).
+export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, fernShare: 0.42, heatherShare: 0.07, trunkKeep: 1.5, shrubKeep: 3.0 });
 
 let _places = null;
 /**

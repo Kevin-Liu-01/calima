@@ -27,7 +27,7 @@ import { laurelGeometry, laurelPart, MOSS } from './laurel.js';
 import { leafAtlas, atlasSample } from './leafcard.js';
 import { BARK, FLOOR_LAYERS } from './materials.js';
 import { heatherGeometry, fernGeometry, understoryPlaces } from './understory.js';
-import { buildForestFloor } from './floor.js';
+import { buildForestFloor, FLOOR_LOOK } from './floor.js';
 import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
 
@@ -52,6 +52,7 @@ export function patchTrees() {
 }
 
 const f = (v) => v.toFixed(4);
+const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
 /** The foliage's gloss: a dark glossy leaf, but no white glint (F72-laurel at 4a24acd0 had bright white specks on the
  * crowns): the highlight at grazing angles (F90) and the straight-on reflectance are held down on leaves. */
 export const GLOSS = Object.freeze({ roughness: 0.45, f90: 0.3, f0: 0.03, maxSpec: 0.06 });
@@ -125,9 +126,10 @@ vec4 calBn = texture2D(calBarkN, vCalUv);
 float calM;
 {
   vec3 calBark = calDec(calBa.rgb);
-  // laurel bark: the scan's grey-brown turned a little toward a cool grey-green, and its lichen kept
+  // laurel bark: the scan's brown turned most of the way to a plain grey-brown (BARK_LOOK.grey; at 5f1f8996 half way, and
+  // its warm brown read red-brown down the lit edge of every trunk at dusk), its lichen kept
   float calL = dot(calBark, vec3(0.2126, 0.7152, 0.0722));
-  calBark = mix(calBark, calL * vec3(0.92, 1.04, 0.98), 0.5) * ${f(BARK_LOOK.gain)};
+  calBark = mix(calBark, calL * ${v3(BARK_LOOK.tint)}, ${f(BARK_LOOK.grey)}) * ${f(BARK_LOOK.gain)};
   diffuseColor.rgb *= calBark;
   vec3 calNw = normalize(vCalN);
   float calS = ${f(MOSS.north)} * max(0.0, -calNw.z) + ${f(MOSS.up)} * max(0.0, calNw.y)
@@ -135,7 +137,8 @@ float calM;
   calM = smoothstep(${f(MOSS.edge0)}, ${f(MOSS.edge1)}, calS) * ${f(MOSS.amount)};
   // the moss sits in the bark's hollows first (the scan's height)
   calM = clamp(calM * (1.25 - 0.5 * calBa.a), 0.0, 1.0);
-  vec3 calMoss = calDec(texture(calFloorA, vec3(vCalUv * 1.7, 2.0)).rgb) * vec3(0.55, 0.7, 0.45);
+  // the floor's moss, as dark as the floor's (FLOOR_LOOK.moss; x0.55-0.7 at 5f1f8996 read lime-green at noon)
+  vec3 calMoss = calDec(texture(calFloorA, vec3(vCalUv * 1.7, 2.0)).rgb) * ${v3(FLOOR_LOOK.moss)};
   diffuseColor.rgb = mix(diffuseColor.rgb, calMoss * vColor.rgb, calM);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(calBn.b * 0.95, 0.9, calM);`)
@@ -202,7 +205,7 @@ normal = normalize(normal - 2.0 * min(dot(normal, calV), 0.0) * calV);`)
 }
 
 /** The wood's and the leaves' look numbers: the bark's brightness and relief; the leaf's back and relief. */
-export const BARK_LOOK = Object.freeze({ gain: 1.15, relief: 1.0 });
+export const BARK_LOOK = Object.freeze({ gain: 1.15, relief: 1.0, grey: 0.72, tint: [1.0, 0.98, 0.93] });
 export const LEAF_LOOK = Object.freeze({ back: 1.3, relief: 0.8 });
 
 /** The far trees (impostors): the same gloss with the glint held down. */
@@ -336,8 +339,9 @@ async function loadForestTextures(atlas) {
  * @param {{ blockout?: { forest?: ImpostorForest } | null, near?: number, far?: number, parent?: THREE.Object3D,
  *   extent?: 'forest' | 'patch', understory?: boolean }} [opts]
  */
-// near 32 / far 40 (40 / 48 at a726973c): past 40 m the bank's fog hides the mesh; the impostor is far cheaper
-export async function buildLaurelPatch(ctx, { blockout = null, near = 32, far = 40, parent = null, extent = 'forest', understory = true } = {}) {
+// near 28 / far 36 (32 / 40 at 5f1f8996, where F96's laurels cost 3.6 ms, on their 3.6 ms bar; 40 / 48 at a726973c):
+// past 30 m the bank's fog takes most of a tree, and the impostor is far cheaper
+export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 36, parent = null, extent = 'forest', understory = true } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   const geo = laurelGeometry({ seed: PATCH_SEED });
@@ -364,8 +368,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 32, far = 
   forest.solid.name = 'laurel-near'; forest.band.name = 'laurel-band'; forest.impostors.name = 'laurel-far';
   forest.group.name = 'laurel-patch';
   for (const im of [forest.solid, forest.band]) im.geometry.setAttribute('aUv', new THREE.BufferAttribute(wood.uv, 2));
-  addBark(forest.solid.material, 'cal-laurel-wood-1', tex);
-  addBark(forest.band.material, 'cal-laurel-wood-band-1', tex, forest.band.material.onBeforeCompile);
+  addBark(forest.solid.material, 'cal-laurel-wood-2', tex);
+  addBark(forest.band.material, 'cal-laurel-wood-band-2', tex, forest.band.material.onBeforeCompile);
   const lp = forest.parts[0];
   lp.solid.material.dispose(); lp.band.material.dispose();
   lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-2');
@@ -392,6 +396,9 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 32, far = 
   lowMat.name = 'laurel-shadow';
   const shadow = new THREE.InstancedMesh(lowGeo, lowMat, trees.length);
   shadow.name = 'laurel-shadow'; shadow.castShadow = true; shadow.receiveShadow = false; shadow.frustumCulled = false; shadow.count = 0;
+  // it is never seen, so a ray (the frame subject check, any pick) passes through it (eye round, Dec 6: it hid parts of
+  // the trunks F70 counts, though nothing of it is drawn)
+  shadow.raycast = () => {};
   shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   // in the main view it draws nothing (0 instances: three makes no draw call); in the shadow map, every near tree
   let kept = 0;

@@ -6,7 +6,7 @@
  *   - a square window of the terrain's own grid (same nodes, same heights, same diagonals as the drawn ground, so it
  *     lies exactly on it), WINDOW m across, moved when the lens has gone STEP m from its middle;
  *   - each node carries how much it is under a crown (`aFloor`, 0-1: full within 0.75 crown radii of a laurel or tree
- *     heather trunk, none past the crown's edge plus 1 m) and the window's own edge fade; where that is 0 nothing shows;
+ *     heather trunk, none past the crown's edge plus 3 m) and the window's own edge fade; where that is 0 nothing shows;
  *   - the page's shader draws three CC0 photo-scanned layers (./materials.js FLOOR_LAYERS: fallen leaves, soil, moss)
  *     in world space, each with its own relief and roughness (no painted cartoon leaves any more).
  * It is blended over the ground (no depth write), a few millimetres up with a polygon offset. One draw.
@@ -19,18 +19,35 @@ import * as THREE from 'three';
 import { trunkNear } from './forest.js';
 import { FLOOR_LAYERS } from './materials.js';
 
-export const FLOOR = Object.freeze({ window: 60, step: 8, lift: 0.015 });
-/** The floor's look: how each scanned layer is darkened toward the damp cloud forest's floor (linear multipliers), and
- * the relief's strength. */
-export const FLOOR_LOOK = Object.freeze({ litter: [0.78, 0.8, 0.82], soil: [0.85, 0.85, 0.85], moss: [0.62, 0.78, 0.55], relief: 1.0 });
+// window 90 m (60 at 5f1f8996: from the street in F72-laurel the floor stopped short of the patch, and the slope under the
+// laurels' near edge was a plain green sheet)
+export const FLOOR = Object.freeze({ window: 90, step: 8, lift: 0.015 });
+/**
+ * The floor's look: each scanned layer's colour multiplier (linear), chosen so the three layers come out about equally
+ * bright (eye round, Dec 6). The scans' own mean brightness (linear luminance) is very different: fallen leaves 0.047,
+ * soil (a wet mud) 0.024, moss 0.233. At 5f1f8996 the moss came out about 8x brighter than the soil, so every soil patch
+ * read as a hard black shadow lying on bright moss. Now: leaves about 0.075, soil about 0.05 (and a little greyer:
+ * `soilGrey` of the way to its own grey), moss about 0.07 and a deeper green. `relief`: the scans' relief strength.
+ */
+export const FLOOR_LOOK = Object.freeze({ litter: [1.55, 1.6, 1.68], soil: [2.0, 2.0, 2.0], soilGrey: 0.35, moss: [0.27, 0.32, 0.23], relief: 1.0 });
+/**
+ * Where each layer lies (eye round, Dec 6): fallen leaves cover most of the floor (about 70 %); soil shows in small
+ * patches (about a metre across, about 10 %); moss grows in patches 2-3 m across (about 20 %). Where two layers meet,
+ * the higher scan wins over `blend` of their weights (0.12 at 5f1f8996 gave cut-out edges, 0.22 hard-edged moss blots). (The moss's old extra
+ * "round the feet" came from the floor's crown weight, which is full almost everywhere in the dense forest: it made
+ * moss cover most of the floor, so the floor read as a lawn. The bark carries the feet's moss.)
+ */
+export const FLOOR_MIX = Object.freeze({ soil: [0.6, 0.78], moss: [0.58, 0.72], blend: 0.3 });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** How much the floor at (x, z) is under a crown, 0-1 (the nearest laurel or tree heather trunk within 7 m). */
+/** How much the floor at (x, z) is under a crown, 0-1 (the nearest laurel or tree heather trunk within 9 m). Full to
+ * 0.75 crown radii, fading out 3 m past the crown's edge (1 m at 5f1f8996: the forest's edge stopped at the drip line,
+ * and the leaves a crown drops reach past it). */
 export function floorWeight(x, z) {
-  const t = trunkNear({ x, z }, 7);
+  const t = trunkNear({ x, z }, 9);
   if (!t) return 0;
   const d = Math.hypot(t.x - x, t.z - z), r = t.crownR || 3;
-  return 1 - smooth(0.75 * r, r + 1, d);
+  return 1 - smooth(0.75 * r, r + 3, d);
 }
 
 const f = (v) => v.toFixed(4);
@@ -71,19 +88,24 @@ vec4 calFn;`)
   vec2 calP = vCalW.xz;
   vec2 uvL = calP / ${f(T.litter)}, uvS = calP / ${f(T.soil)}, uvM = calP / ${f(T.moss)};
   vec4 aL = texture(calFloorA, vec3(uvL, 0.0)), aS = texture(calFloorA, vec3(uvS, 1.0)), aM = texture(calFloorA, vec3(uvM, 2.0));
-  // where each layer lies: soil in patches through the leaves (3 m noise), moss in patches (1.5 m) and round the feet
-  float calSoilK = smoothstep(0.55, 0.75, calN2(calP * 0.33 + 4.0) * 0.7 + calN2(calP * 1.3) * 0.3);
-  float calMn = calN2(calP * 0.65) * 0.65 + calN2(calP * 2.3) * 0.35;
-  float calMossK = smoothstep(0.5, 0.66, calMn + 0.18 * smoothstep(0.85, 1.0, vCalF));
+  // where each layer lies (FLOOR_MIX): soil in small patches through the leaves, moss in patches
+  float calSoilK = smoothstep(${f(FLOOR_MIX.soil[0])}, ${f(FLOOR_MIX.soil[1])}, calN2(calP * 0.55 + 4.0) * 0.6 + calN2(calP * 1.9) * 0.4);
+  float calMn = calN2(calP * 0.42) * 0.6 + calN2(calP * 1.7) * 0.4;
+  float calMossK = smoothstep(${f(FLOOR_MIX.moss[0])}, ${f(FLOOR_MIX.moss[1])}, calMn);
   // height blend: each layer's weight plus its scanned height, the highest by a margin wins
   float wL = (1.0 - calSoilK) * (1.0 - calMossK) + aL.a * 0.35;
   float wS = calSoilK * (1.0 - calMossK) + aS.a * 0.35;
   float wM = calMossK + aM.a * 0.35;
-  float wMax = max(wL, max(wS, wM)) - 0.12;
+  float wMax = max(wL, max(wS, wM)) - ${f(FLOOR_MIX.blend)};
   vec3 w = max(vec3(wL, wS, wM) - wMax, 0.0); w /= max(w.x + w.y + w.z, 1e-4);
-  vec3 calCol = calDec(aL.rgb) * ${v3(FLOOR_LOOK.litter)} * w.x + calDec(aS.rgb) * ${v3(FLOOR_LOOK.soil)} * w.y + calDec(aM.rgb) * ${v3(FLOOR_LOOK.moss)} * w.z;
-  // damp hollows a little darker, over metres
-  calCol *= 0.85 + 0.3 * calN2(calP * 0.3 + 7.0);
+  vec3 calSo = calDec(aS.rgb);
+  calSo = mix(calSo, vec3(dot(calSo, vec3(0.2126, 0.7152, 0.0722))), ${f(FLOOR_LOOK.soilGrey)});
+  vec3 calCol = calDec(aL.rgb) * ${v3(FLOOR_LOOK.litter)} * w.x + calSo * ${v3(FLOOR_LOOK.soil)} * w.y + calDec(aM.rgb) * ${v3(FLOOR_LOOK.moss)} * w.z;
+  // light and dark over the floor: damp hollows over metres, and drifts of older (greyer) and newer (redder) leaves
+  calCol *= 0.82 + 0.36 * calN2(calP * 0.3 + 7.0);
+  float calAge = calN2(calP * 0.9 + 2.0);
+  calCol *= mix(vec3(1.0), mix(vec3(0.86, 0.9, 0.96), vec3(1.12, 0.96, 0.82), calAge), w.x);
+  calCol *= 0.86 + 0.28 * calN2(calP * 2.6 + 1.0);
   diffuseColor.rgb = calCol;
   calFn = texture(calFloorN, vec3(uvL, 0.0)) * w.x + texture(calFloorN, vec3(uvS, 1.0)) * w.y + texture(calFloorN, vec3(uvM, 2.0)) * w.z;
   // the edge: a ragged fade where the canopy ends and at the window's rim
@@ -101,7 +123,7 @@ vec4 calFn;`)
   normal = normalize(calTx * calT.x + calTz * calT.y + calNv * sqrt(max(0.0, 1.0 - dot(calT, calT))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-floor-4';
+  m.customProgramCacheKey = () => 'cal-cloudline-floor-5';
   return m;
 }
 
@@ -131,6 +153,9 @@ export function buildForestFloor(ctx, tex = null) {
   mesh.name = 'cloudline-floor';
   mesh.receiveShadow = true; mesh.castShadow = false;
   mesh.renderOrder = -1;   // before the other blended things (the lamps' halos, the fog cards)
+  // a layer 1.5 cm over the ground: a ray (the frame subject check, any pick) meets the ground itself, not this (eye
+  // round, Dec 6: rays grazing the slope to a trunk's foot stopped on it)
+  mesh.raycast = () => {};
   let cx = Infinity, cz = Infinity;
   const fill = (x, z) => {
     const i0 = Math.round((x + half) / step) - (N >> 1), j0 = Math.round((z + half) / step) - (N >> 1);

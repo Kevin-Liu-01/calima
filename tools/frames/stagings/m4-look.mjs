@@ -219,4 +219,17 @@ const staging = {
     window.__blockoutStats = B.stats;
   },
 };
-export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, staging])));
+/** F72-laurel (the forest lane's frame): the frame before must not tint this one (eye round, Dec 6; m4-fog.mjs says why):
+ * wait for the engine's colour grade of the hour, solve the light again, bake the sky light (IBL) again. */
+const laurelStaging = {
+  ...staging,
+  async beforeFreeze(f, api) {
+    const E = api.C.environment;
+    if (!E) return;
+    await api.frames?.(32);
+    E._lightDirty = true;
+    await api.frames?.(2);
+    if (typeof E._bakeIBL === 'function') { E._bakeIBL(); await api.frames?.(2); }
+  },
+};
+export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, f.id === 'F72-laurel' ? laurelStaging : staging])));

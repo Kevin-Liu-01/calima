@@ -64,7 +64,9 @@ export const LAUREL_COLOURS = Object.freeze({
 });
 
 /** The moss the shader paints (sRGB about #56603f, the BIBLE's felt-moss) and its rule. */
-export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 1.05, up: 0.3, low: 0.3, noise: 0.55, edge0: 0.24, edge1: 0.6, amount: 0.95 });
+// (eye round, Dec 6: north 1.05 -> 0.75, noise 0.55 -> 0.95, edge0 0.24 -> 0.36, amount 0.95 -> 0.85: at 5f1f8996 the moss
+// covered the whole north half of every trunk and the trunks read as smooth green tubes; now it grows in patches)
+export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 0.75, up: 0.3, low: 0.3, noise: 0.95, edge0: 0.36, edge1: 0.62, amount: 0.85 });
 
 /* ------------------------------------------------------------------ maths */
 function rng(seed) {
@@ -253,14 +255,15 @@ export function laurelGeometry({ seed = 11 } = {}) {
 
   /* ---- the buttressed foot: one swelling round the stems' root, folded into narrow ridges that spread out and down
    * into the ground (each stem has a ridge either side of it), so the tree stands IN the ground on a broad, ribbed base.
-   * Rings from 1.5 m under the root (into any slope) to 1.05 m up: the stems leave it low. (At fd8f29c6 it closed in a
-   * dome at 1.45 m, and between two stems that dome stood as a smooth round hump, mossy on top: F70's 'blob'.) */
+   * Rings from 1.5 m under the root (into any slope) to 0.82 m up: the stems leave it low. (At fd8f29c6 it closed in a
+   * dome at 1.45 m, and between two stems that dome stood as a smooth round hump, mossy on top: F70's 'blob'. At
+   * 5f1f8996, closing at 1.05 m, a smaller hump still showed between twin stems; now it closes by 0.82 m.) */
   {
     const ridges = [];
     for (const a of stemAz) ridges.push(a - 0.45 - R() * 0.2, a + 0.45 + R() * 0.2);
     // and a smaller one between each pair of stems
     for (let i = 0; i < stemAz.length; i++) ridges.push(stemAz[i] + Math.PI / stemAz.length + (R() - 0.5) * 0.3);
-    const SIDES = 36, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.2, 0.38, 0.55, 0.7, 0.82, 0.92, 0.99, 1.03, 1.05];
+    const SIDES = 36, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.15, 0.28, 0.4, 0.5, 0.6, 0.68, 0.74, 0.79, 0.82];
     const rCore = LAUREL.trunkR * (stems === 2 ? 0.95 : 1.05);
     const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
     const rAt = (a, y) => {
@@ -274,7 +277,7 @@ export function laurelGeometry({ seed = 11 } = {}) {
       for (let i = 0; i < ridges.length; i++) { const d = angd(a, ridges[i]) / (i >= stemAz.length * 2 ? FOOT.ridge * 0.8 : FOOT.ridge); k += Math.exp(-d * d) * (i >= stemAz.length * 2 ? 0.6 : 1); }
       k = Math.min(1.2, k);
       const wob = 0.06 * (noise3(Math.cos(a) * 2 + 3, y * 2, Math.sin(a) * 2) - 0.5);
-      const cap = y <= 0.6 ? 1 : Math.sqrt(Math.max(0.0009, 1 - ((y - 0.6) / 0.45) ** 2));
+      const cap = y <= 0.4 ? 1 : Math.sqrt(Math.max(0.0009, 1 - ((y - 0.4) / 0.42) ** 2));
       return rCore * swell * cap * (1 + fold * k + wob);
     };
     const ring = YS.map((y) => {
