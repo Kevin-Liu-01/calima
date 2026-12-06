@@ -1,43 +1,58 @@
 /**
  * MILESTONE 4, AREA H: THE FOGBANK FRAMES (sky-look; M4-BRIEFS §11, WN5). Contract: ./index.mjs. Filmed only when named
- * (`film.mjs --only F70,F96`).
+ * (`film.mjs --only F70,F96,F96-wary,F96-hostile`).
  *
- * Both stand in the Cloudline's forest at dusk, inside the fog bank. The bank is the environment's own (the fog seam:
- * environment.fogAt): the frames set no fog weather; the hour and the place make it. The forest is the grey blockout's
- * (built by the hook below, as m4-blockout.mjs builds it).
+ * All stand inside the fog bank in the forest's one finished patch of laurels (src/world/cloudline/patch.js: 74 trees,
+ * 22 m round (246, -228) in engine x, z; ground 50-105 m, the bank's top 110-150 m, so fogAt is 1 there at dawn and
+ * dusk). The bank is the environment's own (the fog seam: environment.fogAt): the frames set no fog weather; the hour
+ * and the place make it. The grey blockout is built first; the patch then takes its 74 grey trees out (as F72-laurel).
  *
- * The place, (222, -196) in engine x, z: ground 107.5 m, 64 m inside the Cloudline, the bank's top over it 124 m at
- * 19:30 (fogAt 1 at eye height), the nearest trunk 2.6 m, 92 trees within 30 m (Node, src/world/cloudline/forest.js).
- * F96 looks down the slope on bearing 15: the only bearing from this place where neither the ground nor a trunk (within
- * 0.9 m of the line) stands between the lens and a Plumb 25 m off; it stands 10.5 m lower (Node, the recipe's ground).
- * (Bearing 135 was tried first: a hump of ground 3-5 m high hid the Plumb, 0 of its 3,649 px drawn, 1ab275a4.)
+ * (fix round, Dec 6) Both frames moved into the patch: at be197ee0 they stood at (222, -196), 40 m out of it, where every
+ * tree is a grey stand-in; F96 was filmed at dusk (the brief asks for dawn) and its Plumb was a speck.
+ *   F70  (236, -246), bearing 130 (south-east, along the slope): level ground ahead (-0.2 m at 20 m), so the trunks'
+ *        north-west faces, with the moss, face the lens; 5 finished laurels within 12 m, 14 at 12-25 m, 23 at 25-45 m,
+ *        and 7 grey ones only at 30-45 m, deep in the fog (Node, forest.js and the recipe's ground).
+ *   F96  (260, -216), bearing 305: a clear 25 m line (no trunk within 0.9 m of it, no crown under it, the ground at
+ *        least 0.5 m below it) to a Plumb that stands 6.9 m from the patch's middle, 8.9 m up the slope; 19 patch
+ *        trunks within 9 m of the line stand in the fog as silhouettes. Dawn, 6.8 h. A narrower lens (38 deg) than
+ *        before (50), so the Plumb is not a speck.
+ *   F96-wary, F96-hostile  the same lens with the Plumb's lamp held wary and hostile (WN5: "a person reads calm, wary
+ *        and hostile from three stills"). The lamp is the game's own (lamps.js); only the machine's state is held.
  */
 export const lane = 'm4-fog';
 
-const PLACE = { en: [222, 196] };
+import { patchTrees } from '../../../src/world/cloudline/patch.js';
+
+/** the patch's trees as shapes (trunk foot to crown top), for the subject check (as m4-look.mjs) */
+const laurelShapes = (pick) => patchTrees().filter(pick).map((t) => ({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r: t.crownR * 0.8, h: t.height, y0: t.y }));
+const F70_AT = { x: 236, z: -246 };
+const F96_AT = { x: 260, z: -216 };
+const near70 = (t) => Math.hypot(t.x - F70_AT.x, t.z - F70_AT.z) < 25;
+
+const f96 = (id, lampState, what) => ({
+  id, subject: `a lamp in the fog bank at dawn: a Plumb 25 m off in the finished laurels, its lamp ${what}`, in: 'M4', hour: 6.8, weather: 'trade',
+  at: { en: [F96_AT.x, -F96_AT.z] }, bearing: 305, camera: { mode: 'eye', eye: 1.7, pitch: 20, fov: 38 },
+  state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'plumb', dist: 25, side: 0, face: 'brea', calm: true }] },
+  lampState,
+  // 'seen' counts its pixels that change when it is hidden; the fog greys it, so fewer change (44 % at fb29ebfc): 30 %
+  subjects: [{ name: 'the Plumb 25 m off (30 % of it seen)', kind: 'machines', machine: 'plumb', min: 1, minPx: 20, visible: 0.3 }],
+  ref: { written: `WN5: a lamp in fog keeps its state readable by iris and rhythm at 25 m; this still: ${what}. The body grey in the fog, the trunks between as silhouettes` },
+  note: 'M4 area H fix round (the fog seam): in the finished patch, at dawn',
+});
 
 export const FRAMES = Object.freeze([
   {
-    id: 'F70', subject: 'inside the Cloudline forest, in the fog bank at dusk (grey blockout)', in: 'M4', hour: 19.5, weather: 'trade',
-    at: PLACE, bearing: 315, camera: { mode: 'eye', eye: 1.7, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false },
-    subjects: [
-      { name: 'the forest around the lens (canopy >= 30 % of the frame)', kind: 'canopy', path: 'blockout.forest.group', region: 'cloudline', band: [60, 215], minShare: 0.3, minFrame: 0.3 },
-    ],
-    ref: { written: 'inside the bank at dusk: near trunks clear, the next ones grey, the far ones gone within about 40 m; light from above and behind the fog, golden-weighted, no radial shafts' },
-    note: 'M4 area H first look (the fog seam)',
+    id: 'F70', subject: 'inside the Cloudline forest, in the fog bank at dusk (the finished laurel patch)', in: 'M4', hour: 19.5, weather: 'trade',
+    at: { en: [F70_AT.x, -F70_AT.z] }, bearing: 130, camera: { mode: 'eye', eye: 1.7, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false },
+    patch: true,
+    subjects: [{ name: 'the finished laurels within 25 m (>= 6 seen)', kind: 'shapes', min: 6, minPx: 120, shapes: laurelShapes(near70) }],
+    ref: { written: 'inside the bank at dusk: near trunks clear, the next ones grey, the far ones gone within about 40 m; laurel trunks with moss on their north faces; light from above and behind the fog, golden-weighted, no radial shafts' },
+    note: 'M4 area H fix round (the fog seam): in the finished patch',
   },
-  {
-    id: 'F96', subject: 'a lamp in the fog bank: a Plumb 25 m off in the forest at dusk (grey blockout)', in: 'M4', hour: 19.5, weather: 'trade',
-    at: PLACE, bearing: 15, camera: { mode: 'eye', eye: 1.7, pitch: -18, fov: 50 },
-    state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'plumb', dist: 25, side: 0, face: 'brea', calm: true }] },
-    // 'seen' counts its pixels that change when it is hidden; the fog itself greys it, so fewer change: 62 % at 5a0d41e3
-    // with the first bank, 44 % at fb29ebfc with the thick one (its feet also sink behind the slope's near edge). The
-    // lamp is the subject, so 30 % is the bar
-    subjects: [{ name: 'the Plumb 25 m off (30 % of it seen)', kind: 'machines', machine: 'plumb', min: 1, minPx: 20, visible: 0.3 }],
-    ref: { written: 'WN5: a lamp in fog keeps its state readable by iris and rhythm at 25 m (calm bone-gold #F2EAD3); the body grey in the fog' },
-    note: 'M4 area H first look (the fog seam)',
-  },
-]);
+  f96('F96', null, 'calm (bone-gold, iris open, steady)'),
+  f96('F96-wary', 'search', 'wary (chartreuse, iris half, 1 Hz pulse)'),
+  f96('F96-hostile', 'alert', 'hostile (magenta, iris small, 4 Hz flicker)'),
+].map((f) => (f.patch === undefined ? { ...f, patch: true } : f)));
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
 
@@ -50,10 +65,29 @@ const fogFrame = {
     api.undo(() => B.dispose());
     try { C.engine.compileAsDrawn?.(B.group, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`blockout program warm: ${e.message}`); }
     window.__blockoutStats = B.stats;
+    if (f.patch) {
+      try {
+        const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B });
+        api.undo(() => P.dispose());
+        window.__laurelPatch = P.stats;
+        C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000);
+      } catch (e) { api.standIn(`the finished laurel patch did not build: ${String(e?.message || e).slice(0, 160)}`); }
+    }
     if (typeof C.environment?.fogAt !== 'function') api.standIn('no fog seam (environment.fogAt) in this build');
   },
   async beforeFreeze(f, api) {
     const C = api.C, E = C.environment, c = C.camera.position;
+    // F96-wary / F96-hostile: the Plumb's state is held (its lamp follows the state: lamps.js lampStateFor)
+    if (f.lampState) {
+      const m = (C.machines?.list || []).find((q) => q.kind === 'plumb' && q.root?.visible && !q._disposed);
+      if (!m) api.standIn('no Plumb to hold wary or hostile');
+      else {
+        const own = Object.prototype.hasOwnProperty.call(m, 'state'), v = m.state;
+        Object.defineProperty(m, 'state', { configurable: true, enumerable: true, get: () => f.lampState, set: () => {} });
+        api.undo(() => { delete m.state; if (own) m.state = v; });
+        await api.frames(8);
+      }
+    }
     window.__fogFrame = { id: f.id, fogAtLens: E?.fogAt ? +E.fogAt(c.x, c.y, c.z).toFixed(3) : null, inBank: E?.inBank ? E.inBank(c) : null,
       sight: E?.perceptionScale ?? null, hour: E?.time ?? null, phase: E?.phase ?? null };
   },

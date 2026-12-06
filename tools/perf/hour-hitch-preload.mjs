@@ -35,6 +35,16 @@
  * each long frame then also carries `cpu`: the functions that held the main thread inside its interval (self ms and
  * inclusive ms by name, file and line), read off the chunk that holds it. The chunk's clock is put on the page's
  * performance.now() by the readings taken either side of Profiler.start (their spread is kept as `clockMs`).
+ *
+ * HH_TRACE=1 (M4 w0f, R-M4-8): WHICH PART OF CHROME HELD A LONG FRAME, when the page's own JavaScript did not. The
+ * 207.5 ms frame at 'ditch' (0d98329e, first hour run 1) ran 7 ms of script, 3.8 ms of the game's own frame code, linked
+ * no shader and freed no memory; the page waited ~200 ms for something outside it. With HH_TRACE=1 a browser-wide
+ * Chrome trace runs in HH_TRACE_S chunks (default 30 s; categories HH_TRACE_CATS, default toplevel,gpu,blink.user_timing).
+ * From each chunk only the tasks of HH_TRACE_MS or more (default 30 ms), on any thread of any process, are kept
+ * (`L.trace.tasks`: epoch ms, ms, process, thread, task name and the code that posted it); the rest is dropped at once.
+ * Each long frame then carries `trace`: those tasks that overlap its interval, or `traceGap` when it fell in the moment
+ * between two chunks (a chunk's swap can itself hold a frame; those frames are listed, not hidden). Each frame record
+ * carries `ep` (epoch ms, from the page's performance.timeOrigin) so a reload does not break the match.
  */
 import puppeteer from 'puppeteer';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -45,6 +55,10 @@ const OVER = Number(process.env.HH_OVER || 25);
 const PROFILE = process.env.HH_PROFILE === '1';
 const PROFILE_US = Number(process.env.HH_PROFILE_US || 250);
 const PROFILE_S = Number(process.env.HH_PROFILE_S || 12);
+const TRACE = process.env.HH_TRACE === '1';
+const TRACE_S = Number(process.env.HH_TRACE_S || 30);
+const TRACE_MS = Number(process.env.HH_TRACE_MS || 30);
+const TRACE_CATS = (process.env.HH_TRACE_CATS || 'toplevel,gpu,blink.user_timing').split(',').map((x) => x.trim()).filter(Boolean);
 const run = { tool: 'tools/perf/hour-hitch-preload.mjs', commit: process.env.CLEAN_COMMIT || null, over: OVER, argv: process.argv.slice(1), startedAt: new Date().toISOString(), launches: [] };
 // a child run (first-hour's leg 1 spawns slice-hour.mjs; NODE_OPTIONS="--import <this file>" carries the preload into
 // it) writes its own file beside the parent's: hour-hitch-child-<pid>.json
@@ -285,7 +299,7 @@ const recorder = (over) => {
         const dGl = {};
         for (const k in g) { const n = g[k][0] - prevGl[k][0], ms = g[k][1] - prevGl[k][1]; if (n) dGl[k] = [n, Math.round(ms * 10) / 10]; }
         const H = window.__hitch, p = C?.player?.position ?? C?.player?.mesh?.position ?? null, env = C?.environment;
-        const f = { t: Math.round(t), d: Math.round(d * 10) / 10, n: R.n,
+        const f = { t: Math.round(t), ep: Math.round(performance.timeOrigin + t), d: Math.round(d * 10) / 10, n: R.n,
           tool: H ? { pause: H.pause, skip: H.skip, over33: H.over33, over50: H.over50 } : null,
           stage: (() => { try { const Q = C.quests || {}; return Object.fromEntries(Object.entries(Q).map(([k, q]) => [k, q?.report?.()?.reached?.slice(-1)[0] ?? null])); } catch { return null; } })(),
           spine: C?.spine?.current?.()?.id ?? null,
@@ -469,6 +483,66 @@ async function profilePage(page, L) {
 }
 
 /**
+ * HH_TRACE (R-M4-8): a browser-wide trace in chunks; only the long tasks are kept (see the head of this file). The trace
+ * clock is put on epoch ms by a performance.mark('hh-sync') in a page, whose epoch time is that page's timeOrigin + now.
+ */
+async function traceBrowser(browser, L, pages) {
+  const cdp = await browser.target().createCDPSession();
+  const T = (L.trace = { cats: TRACE_CATS, chunkS: TRACE_S, overMs: TRACE_MS, chunks: 0, events: 0, tasks: [], gaps: [], offMs: null, error: null });
+  const meta = { proc: {}, thread: {} };
+  const sleepUntilClosed = async (ms) => { const end = Date.now() + ms; while (!L.closedAt && Date.now() < end) await new Promise((r) => setTimeout(r, 250)); };
+  let swapFrom = null;
+  while (!L.closedAt) {
+    try { await cdp.send('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { recordMode: 'recordUntilFull', includedCategories: TRACE_CATS } }); } catch (e) { T.error = String(e?.message || e); return; }
+    if (swapFrom != null) T.gaps.push([swapFrom, Date.now()]);
+    // the sync: a mark in a live page, with its epoch time
+    let sync = null;
+    for (const p of pages) { try { sync = await p.evaluate(() => { const n = performance.now(); performance.mark('hh-sync'); return performance.timeOrigin + n; }); break; } catch { /* */ } }
+    await sleepUntilClosed(TRACE_S * 1000);
+    swapFrom = Date.now();
+    let stream;
+    try {
+      const done = new Promise((res) => cdp.once('Tracing.tracingComplete', res));
+      await cdp.send('Tracing.end');
+      stream = (await done).stream;
+    } catch (e) { T.error = String(e?.message || e); return; }
+    let text = '';
+    try {
+      for (;;) { const r = await cdp.send('IO.read', { handle: stream, size: 4 << 20 }); text += r.base64Encoded ? Buffer.from(r.data, 'base64').toString('utf8') : r.data; if (r.eof) break; }
+      await cdp.send('IO.close', { handle: stream });
+    } catch (e) { T.error = String(e?.message || e); }
+    let ev = [];
+    try { const j = JSON.parse(text); ev = Array.isArray(j) ? j : (j.traceEvents || []); } catch (e) { T.error = `parse: ${String(e?.message || e).slice(0, 80)}`; }
+    text = '';
+    T.chunks++; T.events += ev.length;
+    for (const e of ev) {
+      if (e.ph === 'M' && e.name === 'process_name') meta.proc[e.pid] = e.args?.name;
+      else if (e.ph === 'M' && e.name === 'thread_name') meta.thread[`${e.pid}:${e.tid}`] = e.args?.name;
+      else if (e.name === 'hh-sync' && sync != null && e.ts) T.offMs = sync - e.ts / 1000;
+    }
+    if (T.offMs == null) continue;
+    for (const e of ev) {
+      if (e.ph !== 'X' || !(e.dur >= TRACE_MS * 1000)) continue;
+      const a = e.args || {}, src = a.src_func ? `${a.src_file || ''}:${a.src_func}` : (a.data?.src_func || null);
+      T.tasks.push({ ep: Math.round(e.ts / 1000 + T.offMs), ms: Math.round(e.dur / 100) / 10, proc: meta.proc[e.pid] || String(e.pid), thread: meta.thread[`${e.pid}:${e.tid}`] || String(e.tid), name: e.name, cat: e.cat, src });
+      if (T.tasks.length > 4000) T.tasks.shift();
+    }
+    ev = [];
+    traceMatch(L); save();
+  }
+}
+/** Each long frame (over 33 ms) gets the traced long tasks that overlap it, or `traceGap` if it fell between chunks. */
+function traceMatch(L) {
+  const T = L.trace; if (!T) return;
+  for (const f of L.long) {
+    if (!(f.d > 33) || f.ep == null) continue;
+    const a = f.ep - f.d - 5, b = f.ep + 5;
+    f.trace = T.tasks.filter((k) => k.ep < b && k.ep + k.ms > a).slice(0, 12);
+    f.traceGap = T.gaps.some(([g0, g1]) => g0 < b && g1 > a) || undefined;
+  }
+}
+
+/**
  * C5's row, A-late-programs: FAIL when any program was linked, or waited over 5 ms on its first use, while she played
  * (after the boot's warm-up, the loading sheet closed). Each late program is named (whose build made it, its key).
  */
@@ -496,6 +570,7 @@ puppeteer.launch = async (opts) => {
   const L = { at: new Date().toISOString(), pages: 0, long: [], summary: null };
   run.launches.push(L); save();
   const pages = [];
+  let traceLoop = null;
   const instrument = async (page) => {
     L.pages++;
     pages.push(page);
@@ -506,6 +581,7 @@ puppeteer.launch = async (opts) => {
     await page.exposeFunction('__hhTex', (json) => { try { (L.tex ||= []).push(JSON.parse(json)); save(); } catch { /* */ } });
     await page.evaluateOnNewDocument(`(${recorder.toString()})(${OVER});`);
     if (PROFILE) profilePage(page, L).catch((e) => { L.profileError = String(e?.message || e); save(); });
+    if (TRACE && !traceLoop) traceLoop = traceBrowser(browser, L, pages).catch((e) => { (L.trace ||= {}).error = String(e?.message || e); save(); });
     return page;
   };
   const wrapNewPage = (host) => { const f = host.newPage.bind(host); host.newPage = async (...a) => instrument(await f(...a)); };
@@ -526,6 +602,9 @@ puppeteer.launch = async (opts) => {
       try { const late = await p.evaluate(() => (window.__hh?.late ?? []).slice(window.__hh?.lateSent ?? 0)); L.late = (L.late || []).concat(late); } catch { /* */ }
     }
     L.closedAt = new Date().toISOString();
+    // HH_TRACE: the last chunk is read before the browser goes (20 s at most)
+    if (traceLoop) await Promise.race([traceLoop, new Promise((r) => setTimeout(r, 20000))]);
+    traceMatch(L);
     verdict(); save();
     return close0(...a);
   };
