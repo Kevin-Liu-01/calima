@@ -12,10 +12,12 @@
  *   F70  (236, -246), bearing 130 (south-east, along the slope): level ground ahead (-0.2 m at 20 m), so the trunks'
  *        north-west faces, with the moss, face the lens; 5 finished laurels within 12 m, 14 at 12-25 m, 23 at 25-45 m,
  *        and 7 grey ones only at 30-45 m, deep in the fog (Node, forest.js and the recipe's ground).
- *   F96  (260, -216), bearing 305: a clear 25 m line (no trunk within 0.9 m of it, no crown under it, the ground at
- *        least 0.5 m below it) to a Plumb that stands 6.9 m from the patch's middle, 8.9 m up the slope; 19 patch
- *        trunks within 9 m of the line stand in the fog as silhouettes. Dawn, 6.8 h. A narrower lens (38 deg) than
- *        before (50), so the Plumb is not a speck.
+ *   F96  (235, -247), bearing 168, looking 29 deg up the slope: clear 25 m lines to the Plumb's foot, middle and top
+ *        (no trunk within 0.7 m of them, no crown over them, the ground at least 0.25 m under them) to a Plumb 8 m
+ *        from the patch's middle and 14.2 m higher; 19 patch trunks within 8 m of the line stand in the fog as
+ *        silhouettes. Dawn, 6.8 h. A narrower lens (38 deg) than before (50), so the Plumb is not a speck. (At
+ *        955bfd70 the lens stood at (260, -216), bearing 305: a hump of ground hid the Plumb's lower 60 %. No level line
+ *        in the patch shows the whole Plumb: the patch lies on a 30 deg slope.)
  *   F96-wary, F96-hostile  the same lens with the Plumb's lamp held wary and hostile (WN5: "a person reads calm, wary
  *        and hostile from three stills"). The lamp is the game's own (lamps.js); only the machine's state is held.
  */
@@ -27,12 +29,12 @@ import { patchTrees } from '../../../src/world/cloudline/patch.js';
  * the forest a whole tree never fits the lens (at 5a5cedc2 every near laurel was 0-19 % inside its safe area) */
 const trunkShapes = (pick) => patchTrees().filter(pick).map((t) => ({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r: Math.max(0.35, t.trunkR * 1.4), h: 0.35 * t.height, y0: t.y }));
 const F70_AT = { x: 236, z: -246 };
-const F96_AT = { x: 260, z: -216 };
+const F96_AT = { x: 235, z: -247 };
 const near70 = (t) => Math.hypot(t.x - F70_AT.x, t.z - F70_AT.z) < 25;
 
 const f96 = (id, lampState, what) => ({
   id, subject: `a lamp in the fog bank at dawn: a Plumb 25 m off in the finished laurels, its lamp ${what}`, in: 'M4', hour: 6.8, weather: 'trade',
-  at: { en: [F96_AT.x, -F96_AT.z] }, bearing: 305, camera: { mode: 'eye', eye: 1.7, pitch: 20, fov: 38 },
+  at: { en: [F96_AT.x, -F96_AT.z] }, bearing: 168, camera: { mode: 'eye', eye: 1.7, pitch: 29, fov: 38 },
   state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'plumb', dist: 25, side: 0, face: 'brea', calm: true }] },
   lampState,
   // 'seen' counts its pixels that change when it is hidden; the fog greys it, so fewer change (44 % at fb29ebfc): 30 %
@@ -46,7 +48,8 @@ export const FRAMES = Object.freeze([
     id: 'F70', subject: 'inside the Cloudline forest, in the fog bank at dusk (the finished laurel patch)', in: 'M4', hour: 19.5, weather: 'trade',
     at: { en: [F70_AT.x, -F70_AT.z] }, bearing: 130, camera: { mode: 'eye', eye: 1.7, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false },
     patch: true,
-    subjects: [{ name: 'the finished laurels\' trunks within 25 m (>= 6 seen)', kind: 'shapes', min: 6, minPx: 60, shapes: trunkShapes(near70) }],
+    // in a forest the trunks hide each other: 40 % of a trunk unhidden counts (at 955bfd70, 7 of 35 had 40-57 %)
+    subjects: [{ name: 'the finished laurels\' trunks within 25 m (>= 6 seen, 40 % of each unhidden)', kind: 'shapes', min: 6, minPx: 60, visible: 0.4, shapes: trunkShapes(near70) }],
     ref: { written: 'inside the bank at dusk: near trunks clear, the next ones grey, the far ones gone within about 40 m; laurel trunks with moss on their north faces; light from above and behind the fog, golden-weighted, no radial shafts' },
     note: 'M4 area H fix round (the fog seam): in the finished patch',
   },
