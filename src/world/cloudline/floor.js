@@ -27,12 +27,13 @@ export const FLOOR = Object.freeze({ window: 90, step: 8, lift: 0.015 });
  * bright (eye round, Dec 6). The scans' own mean brightness (linear luminance) is very different: fallen leaves 0.047,
  * soil (a wet mud) 0.024, moss 0.233. At 5f1f8996 the moss came out about 8x brighter than the soil, so every soil patch
  * read as a hard black shadow lying on bright moss. Now: leaves about 0.075, soil about 0.05 (and a little greyer:
- * `soilGrey` of the way to its own grey), moss about 0.07 and a deeper green. `relief`: the scans' relief strength.
+ * `soilGrey` of the way to its own grey), moss about 0.065 and a deeper green (in F96's dawn light lighter moss read as mint-green blots). `relief`: the scans' relief strength.
  */
-export const FLOOR_LOOK = Object.freeze({ litter: [1.55, 1.6, 1.68], soil: [2.0, 2.0, 2.0], soilGrey: 0.35, moss: [0.27, 0.32, 0.23], relief: 1.0 });
+export const FLOOR_LOOK = Object.freeze({ litter: [1.55, 1.6, 1.68], soil: [2.0, 2.0, 2.0], soilGrey: 0.35, moss: [0.22, 0.27, 0.19], relief: 1.0 });
 /**
  * Where each layer lies (eye round, Dec 6): fallen leaves cover most of the floor (about 70 %); soil shows in small
- * patches (about a metre across, about 10 %); moss grows in patches 2-3 m across (about 20 %). Where two layers meet,
+ * patches (about a metre across, about 10 %); moss grows in patches 1-2 m across (about 20 %; 2-3 m patches read as
+ * camouflage blots in F96 at 356e5340). Where two layers meet,
  * the higher scan wins over `blend` of their weights (0.12 at 5f1f8996 gave cut-out edges, 0.22 hard-edged moss blots). (The moss's old extra
  * "round the feet" came from the floor's crown weight, which is full almost everywhere in the dense forest: it made
  * moss cover most of the floor, so the floor read as a lawn. The bark carries the feet's moss.)
@@ -90,7 +91,7 @@ vec4 calFn;`)
   vec4 aL = texture(calFloorA, vec3(uvL, 0.0)), aS = texture(calFloorA, vec3(uvS, 1.0)), aM = texture(calFloorA, vec3(uvM, 2.0));
   // where each layer lies (FLOOR_MIX): soil in small patches through the leaves, moss in patches
   float calSoilK = smoothstep(${f(FLOOR_MIX.soil[0])}, ${f(FLOOR_MIX.soil[1])}, calN2(calP * 0.55 + 4.0) * 0.6 + calN2(calP * 1.9) * 0.4);
-  float calMn = calN2(calP * 0.42) * 0.6 + calN2(calP * 1.7) * 0.4;
+  float calMn = calN2(calP * 0.75) * 0.55 + calN2(calP * 2.4) * 0.45;
   float calMossK = smoothstep(${f(FLOOR_MIX.moss[0])}, ${f(FLOOR_MIX.moss[1])}, calMn);
   // height blend: each layer's weight plus its scanned height, the highest by a margin wins
   float wL = (1.0 - calSoilK) * (1.0 - calMossK) + aL.a * 0.35;

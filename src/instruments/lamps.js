@@ -255,11 +255,12 @@ export const FOG_GLOW = Object.freeze({ glass: 0.8, halo: 2.0, haloR: 1.4, maxBo
 // (chroma 0.18 on screen) and read as baby pink, not a warning. A pale fog caps it: the brightest a colour of the hostile
 // hue can be at the calm lamp's brightness has a chroma of only about 0.22. So the lamp is split like a neon light: the
 // glass (the hot core) keeps the light pink `lift`, and the drum face, the barrel and the glow round it take the far
-// stronger `ring` (the token moved only `ring` of the way to white: chroma about 0.4). A state with no `ring` uses its
-// `lift` everywhere. The calm lamp in fog steps down to `gain` 0.85 (0.9) so the warning stays the brighter of the two.
+// stronger `ring` (the token moved only `ring` of the way to white: chroma about 0.3). A state with no `ring` uses its
+// `lift` everywhere. The calm lamp in fog steps down to `gain` 0.78 (0.9) so the warning stays the brighter of the two
+// (at 356e5340, ring 0.6 and calm 0.85: hostile 1.19x the fog round it, calm 1.24x).
 export const FOG_WARN = Object.freeze({
-  hostile: Object.freeze({ lift: 0.85, ring: 0.6, gain: 1.0, over: 1.0, haze: 0.3 }),
-  calm: Object.freeze({ lift: 0.0, gain: 0.85, over: 1.0, haze: 0.3 }),
+  hostile: Object.freeze({ lift: 0.88, ring: 0.66, gain: 1.0, over: 1.0, haze: 0.3 }),
+  calm: Object.freeze({ lift: 0.0, gain: 0.78, over: 1.0, haze: 0.3 }),
   // wary the same way, darker still (about 0.72 of white): at fd8f29c6 the chartreuse added to the new grey-white fog
   // read 14 deg off its token (2 deg at 71328f6c in the old violet fog)
   wary: Object.freeze({ lift: 0.25, gain: 0.85, over: 1.0, haze: 0.3 }),
