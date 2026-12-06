@@ -749,6 +749,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     // (M4 w7) a piece for the near hair draw (a person's own hair atlas, spec.hairAtlas: its UVs and vertex colours as given);
     // `o.lodOnly` above: a piece painted on the outfit sheet for the far tiers only (its near look is a hair piece)
     addHair(g) { hairNear.push(g); },
+    // (M4 w7) a kit part's geometry as built (spec.parts, by slot), for a piece that must trim what it covers
+    partGeo: (slot) => (pieces.find((q) => q.part && q.slot === slot) || {}).geo || null,
     uvOf,
     rectUV: (name) => { const r = uvRect(name); return (u, v) => [r[0] + u * r[2], r[1] + v * r[3]]; },
     palm: (side) => { const c = side === 'r' ? base.getRoot().listSkins()[0].listJoints()[J.hand_r] : base.getRoot().listSkins()[0].listJoints()[J.hand_l]; const w = c.getWorldMatrix(); return [w[12] + (side === 'r' ? -0.072 : 0.072), w[13] - dy - 0.024, w[14] + 0.02]; },

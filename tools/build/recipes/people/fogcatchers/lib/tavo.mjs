@@ -553,7 +553,8 @@ function beardCards(ctx) {
   // the middle layer: from mid-jaw to past the mass's edge
   layer({ step: 0.8, i0: [1.8, 3.4], len: 9, lift: [0.0014, 0.0026], past: 0.012, width: [0.009, 0.012], shade: 0.95 });
   // the outer layer, at the chin and the jaw's front: the longest, its tips the beard's ragged lower edge, their lengths uneven
-  layer({ step: 0.95, i0: [3.4, 5.2], len: 9, lift: [0.0022, 0.0036], past: 0.022, width: [0.009, 0.013], shade: 1.0, mid: 0.36 });
+  // (at 47a50e51 its long tips hung below the beard as thin white icicles: they reach 1.5 cm past the mass, not 2.2)
+  layer({ step: 0.95, i0: [3.4, 5.2], len: 9, lift: [0.0022, 0.0036], past: 0.015, width: [0.009, 0.013], shade: 1.0, mid: 0.36 });
   // the moustache: from under the nose, down and out over the mouth's corners, in two layers
   {
     const MC = mcols.length - 1;
@@ -1086,6 +1087,27 @@ export const TAVO_OUTFIT = {
         g.idx = idx;
       }
       for (const [g, o] of strapAdds) ctx.add(g, o);
+      // (at 47a50e51 the slash still showed, and with the shirt and sleeves left out of a test build it went: in his standing
+      //  pose the shirt's shoulder, skinned to the upper arm, rose through the sheepskin. Its triangles under the sheepskin,
+      //  2 to 9 rows down from its neck edge (not at the collar, not near its cut edge), are cut: the sheepskin hides them anyway)
+      let cut = 0;
+      for (const slot of ['shirt', 'sleeves']) {
+        const g = ctx.partGeo(slot);
+        if (!g) continue;
+        const covered = new Uint8Array(g.pos.length / 3);
+        for (let i = 0; i < covered.length; i++) {
+          let best = -1, bd = 0.03;
+          for (let j = 0; j < nh; j++) { const d = Math.hypot(g.pos[i * 3] - hideG.pos[j * 3], g.pos[i * 3 + 1] - hideG.pos[j * 3 + 1], g.pos[i * 3 + 2] - hideG.pos[j * 3 + 2]); if (d < bd) { bd = d; best = j; } }
+          if (best >= 0 && rowOf(best) >= 2 && rowOf(best) <= 12 - 3) covered[i] = 1;
+        }
+        const idx = [];
+        for (let t = 0; t < g.idx.length; t += 3) {
+          if (covered[g.idx[t]] && covered[g.idx[t + 1]] && covered[g.idx[t + 2]]) { cut++; continue; }
+          idx.push(g.idx[t], g.idx[t + 1], g.idx[t + 2]);
+        }
+        g.idx = idx;
+      }
+      if (process.env.R5_NPC_LOG) console.error(`  tavo shirt: ${cut} triangles of the shirt and sleeves under the sheepskin cut`);
       if (process.env.R5_NPC_LOG) console.error(`  tavo strap: ${moved} vertices under the sheepskin take its skin; ${dropped} triangles under it dropped`);
     }
     ctx.add(hideG, { dye: FOG.fleece, hide: true, slot: 'fleece', lodOnly: true });
