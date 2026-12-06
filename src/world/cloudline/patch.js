@@ -155,7 +155,11 @@ if (vCalBark > 0.5) {
   vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
   float calDet = dot(calDx, calR1);
   vec3 calGrad = sign(calDet) * (calHx * calR1 + calHy * calR2);
-  normal = normalize(abs(calDet) * normal - calGrad);
+  // faded out from 6 to 16 m and never turned more than about 60 deg off the surface: far off or edge-on the gradient
+  // outgrows the surface term and flips the normal (black specks on the crowns and shrubs in F70 at 03d53f42)
+  vec3 calB = normalize(abs(calDet) * normal - calGrad);
+  float calF = smoothstep(16.0, 6.0, length(vViewPosition)) * step(0.5, dot(calB, normal));
+  normal = normalize(mix(normal, calB, calF));
 }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nif (vCalBark < 0.5) { ${SPEC_GLSL} }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (vCalBark < 0.5) { ${CLAMP_GLSL} }`);
@@ -198,17 +202,19 @@ float calN3(vec3 p) {
 // only on the needle plumes (green), not on the red-brown stems; smooth noise (a hashed grid read as blocky pixels)
 float calPl = step(diffuseColor.r * 1.15, diffuseColor.g);
 float calNd = calN3(vCalL * vec3(26.0, 9.0, 26.0));
-diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * calNd, calPl);`)
+diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * calNd, calPl * smoothstep(30.0, 8.0, length(vViewPosition)));`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   float calHx = dFdx(calNd * calPl), calHy = dFdy(calNd * calPl);
   vec3 calDx = dFdx(-vViewPosition), calDy = dFdy(-vViewPosition);
   vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
   float calDet = dot(calDx, calR1);
-  normal = normalize(abs(calDet) * normal - sign(calDet) * 0.004 * (calHx * calR1 + calHy * calR2));
+  vec3 calB = normalize(abs(calDet) * normal - sign(calDet) * 0.004 * (calHx * calR1 + calHy * calR2));
+  float calF = smoothstep(16.0, 6.0, length(vViewPosition)) * step(0.5, dot(calB, normal));   // as the laurel's bump
+  normal = normalize(mix(normal, calB, calF));
 }`);
     };
-    m.customProgramCacheKey = () => 'cal-heather-2';
+    m.customProgramCacheKey = () => 'cal-heather-3';
   }
   return m;
 }

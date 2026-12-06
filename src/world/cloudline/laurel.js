@@ -264,7 +264,7 @@ export function laurelGeometry({ seed = 11 } = {}) {
       // that turns under, not a flat wall (F70 at fd92d58e: a pale slab down the slope); from 0.9 m down it goes straight
       // on to 1.5 m, so on the steepest slopes the low side never ends in a flat toe in the air (F70 at 94446481: a boot)
       const under = y < 0.1 ? 1 - 0.45 * smoothstep(0.1, -0.9, y) : 1;
-      const swell = Math.min(1.6, 1 + 0.6 * Math.exp(-(y - 0.2) / 0.35)) * (y > 1.2 ? 0.7 : 1) * under;
+      const swell = Math.min(1.6, 1 + 0.6 * Math.exp(-(y - 0.2) / 0.35)) * (1 - 0.3 * smoothstep(0.8, 1.35, y)) * under;   // (a step at 1.2 m read as a flat shelf: F70 at 03d53f42)
       const fold = Math.min(0.8, 0.55 * Math.exp(-(y - 0.2) / 0.3));                // the ridges, strongest at the ground
       let k = 0;
       for (const r of ridges) { const d = angd(a, r) / 0.42; k += Math.exp(-d * d); }
