@@ -244,3 +244,36 @@ wave 3 final check), both in Node. In short: the discs now face 249-299 (was 254
 upright), and their cables are 6-15 m shorter (137-189 m, was 153-204 m), because the rebuilt face stands further west.
 Every other line of `row0.mjs` (places, walks, trails, trees, cover, the Harp's span, the baskets) is the same as at
 7a7743ef to the last digit (the wave 4 final check, 0d98329e).
+
+### 4.2 The fog frames F70 and F96 move into the finished laurel patch (proposed Dec 6 2026; needs a ruling)
+
+Rule 28 freezes a frame's place, subjects and pose when it is first staged. The fog lane first staged F70 and F96 at
+9d3206c0, at (222, -196). The wave 5 check (be197ee0) found two problems there: every tree is a grey stand-in, and in
+F96 the Plumb is a speck whose lamp colour cannot be read. F96 was also filmed at dusk, but the brief asks for dawn. So
+the fog lane moved both frames, in commits 5a5cedc2 to 71328f6c (`tools/frames/stagings/m4-fog.mjs`). This section asks
+for a ruling to freeze the new staging.
+
+Where they stand now. All are inside the forest's one finished patch (74 laurels within 22 m of (246, -228)). The fog
+bank covers the whole patch at dawn and dusk: `bankDensity` is 1.0 at eye height there (Node).
+
+| frame | place (x, z) | bearing | lens | hour | subject check |
+|---|---|---|---|---|---|
+| F70 | (236, -246) | 130 | eye 1.7 m, pitch 6, fov 60 | 19.5 (dusk) | at least 6 of the 35 laurel trunks within 25 m, each at least 40 % unhidden (trunks in a forest hide each other) |
+| F96, F96-wary, F96-hostile | (235, -247) | 168 | eye 1.7 m, pitch 29, fov 38 | 6.8 (dawn) | the Plumb 25 m off, at least 30 % of it seen |
+
+F96 looks 29 degrees up the slope. The patch lies on a 30 degree slope. No level line inside the patch shows the whole
+Plumb: on every level line, ground or a trunk hides part of it (Node search over every 1 m and every 3 degrees).
+F96-wary and F96-hostile are the same lens with the Plumb held wary and hostile. They answer WN5: "a person reads calm,
+wary and hostile from three stills".
+
+Measured at 71328f6c in a clean worktree (`node tools/perf/lamp-read.mjs`, run
+`20261206T093235Z-71328f6c-m4h-fix-fog3-partial`):
+
+| still | lamp size | lamp colour | reads as | halo |
+|---|---|---|---|---|
+| F96 (calm) | about 10 px across | #EEE6D2 | calm, hue 3 degrees off #F2EAD3 | 0.27 degrees |
+| F96-wary | about 8 px across | #94C715 | wary, hue 2 degrees off #B5E61D | 0.18 degrees |
+| F96-hostile | about 6 px across | #A51047 | hostile, hue 5 degrees off #FF2D8C | 0.18 degrees |
+
+The brief's "halo no wider than a set angle" has no number yet. Proposed: **at most 1.0 degree** of the lens's height
+(about 24 px in a 900 px frame). All three stills pass it.
