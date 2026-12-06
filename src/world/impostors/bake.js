@@ -18,12 +18,16 @@
  *
  * Pure (no three, no DOM): it runs in Node (the recipe and the tests) and in a worker (the test page).
  *
- *   bakeImpostor(geo, { n = 12, frame = 128, ss = 4 }) -> { n, frame, albedo: [{ width, height, data }], normal: [...],
+ * (R-M4-22) With `atlas` (src/world/cloudline/leafcard.js), triangles whose `bark` flag is between 0.1 and 0.5 are
+ * alpha-cut cards: seen from both sides, their texel read from the atlas at their `uv` (dropped under alpha 0.5) and
+ * multiplied into the vertex colour. `geo.bakeColor`, when given, is used in place of `geo.color`.
+ *
+ *   bakeImpostor(geo, { n = 12, frame = 128, ss = 4, atlas }) -> { n, frame, albedo: [{ width, height, data }], normal: [...],
  *       centre, radius, pad, ms, coverage }
  */
 import { decodeView, frameBasis, PAD } from './octa.js';
 
-export function bakeImpostor(geo, { n = 12, frame = 128, ss = 4 } = {}) {
+export function bakeImpostor(geo, { n = 12, frame = 128, ss = 4, atlas = null } = {}) {
   const t0 = Date.now();
   const F = frame, S = F * ss, NF = F / 2;
   const A0 = new Float32Array(N2(n * F) * 4);             // albedo level 0: r, g, b (linear), a
@@ -31,7 +35,15 @@ export function bakeImpostor(geo, { n = 12, frame = 128, ss = 4 } = {}) {
   const W = n * F, WN = n * NF;
   const depth = new Float32Array(S * S), col = new Float32Array(S * S * 3), nrm = new Float32Array(S * S * 3);
   const cov = new Uint8Array(S * S);
-  const { position: P, normal: Nn, color: Cc } = geo;
+  const { position: P, normal: Nn } = geo;
+  const Cc = geo.bakeColor || geo.color;
+  // (R-M4-22) alpha-cut cards: a triangle whose `bark` flag is under 0.5 and over 0.1 is a card, seen from both sides,
+  // its texel taken from `atlas` (leafcard.js: sRGB colour, alpha cut at 0.5) at its interpolated uv
+  const UV = atlas ? geo.uv : null, KB = atlas ? geo.bark : null;
+  const isCard = (v) => KB && KB[v] > 0.1 && KB[v] < 0.5;
+  const AL = atlas ? atlas.colour[0] : null;
+  const s2l = (x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+  const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) LIN[i] = s2l(i / 255);
   const C = geo.centre, half = geo.radius * PAD;
   const T = P.length / 9;
   const sx = new Float32Array(T * 3), sy = new Float32Array(T * 3), sz = new Float32Array(T * 3);
@@ -49,11 +61,13 @@ export function bakeImpostor(geo, { n = 12, frame = 128, ss = 4 } = {}) {
     for (let t = 0; t < T; t++) {
       const a = t * 3, b = a + 1, c = a + 2;
       const x0 = sx[a], y0 = sy[a], x1 = sx[b], y1 = sy[b], x2 = sx[c], y2 = sy[c];
-      const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-      if (area <= 1e-9) continue;                                  // back face or degenerate
+      let area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+      const card = isCard(a);
+      if (card && area < 0) area = -area;                          // a card is seen from both sides
+      else if (area <= 1e-9) continue;                             // back face or degenerate
       const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2))), maxX = Math.min(S - 1, Math.ceil(Math.max(x0, x1, x2)));
       const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2))), maxY = Math.min(S - 1, Math.ceil(Math.max(y0, y1, y2)));
-      const inv = 1 / area;
+      const inv = 1 / ((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0));
       for (let py = minY; py <= maxY; py++) {
         const cy = py + 0.5;
         for (let px = minX; px <= maxX; px++) {
@@ -67,8 +81,18 @@ export function bakeImpostor(geo, { n = 12, frame = 128, ss = 4 } = {}) {
           const z = w0 * sz[a] + w1 * sz[b] + w2 * sz[c];
           const k = py * S + px;
           if (z <= depth[k]) continue;
+          let tr = 1, tg = 1, tb = 1;
+          if (card) {
+            const u = w0 * UV[a * 2] + w1 * UV[b * 2] + w2 * UV[c * 2], v = w0 * UV[a * 2 + 1] + w1 * UV[b * 2 + 1] + w2 * UV[c * 2 + 1];
+            const X = Math.min(AL.width - 1, Math.max(0, Math.floor(u * AL.width))), Y = Math.min(AL.height - 1, Math.max(0, Math.floor(v * AL.height)));
+            const o = (Y * AL.width + X) * 4;
+            if (AL.data[o + 3] < 128) continue;
+            tr = LIN[AL.data[o]]; tg = LIN[AL.data[o + 1]]; tb = LIN[AL.data[o + 2]];
+          }
           depth[k] = z; cov[k] = 1;
-          for (let q = 0; q < 3; q++) col[k * 3 + q] = w0 * Cc[a * 3 + q] + w1 * Cc[b * 3 + q] + w2 * Cc[c * 3 + q];
+          col[k * 3] = (w0 * Cc[a * 3] + w1 * Cc[b * 3] + w2 * Cc[c * 3]) * tr;
+          col[k * 3 + 1] = (w0 * Cc[a * 3 + 1] + w1 * Cc[b * 3 + 1] + w2 * Cc[c * 3 + 1]) * tg;
+          col[k * 3 + 2] = (w0 * Cc[a * 3 + 2] + w1 * Cc[b * 3 + 2] + w2 * Cc[c * 3 + 2]) * tb;
           const nx = w0 * Nn[a * 3] + w1 * Nn[b * 3] + w2 * Nn[c * 3];
           const ny = w0 * Nn[a * 3 + 1] + w1 * Nn[b * 3 + 1] + w2 * Nn[c * 3 + 1];
           const nz = w0 * Nn[a * 3 + 2] + w1 * Nn[b * 3 + 2] + w2 * Nn[c * 3 + 2];

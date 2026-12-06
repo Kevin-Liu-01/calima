@@ -19,6 +19,25 @@
       "attribution": null
     },
     {
+      "id": "ambientcg-moss001",
+      "paths": [
+        "downloads/acg-moss001/**"
+      ],
+      "title": "Moss 001 (ambientCG, surface photogrammetry, 1K-JPG)",
+      "author": "ambientCG",
+      "source_url": "https://ambientcg.com/view?id=Moss001",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://docs.ambientcg.com/license/",
+      "archive_sha256": "9caff8a76c050c551fa45bfba6794fbb9e9182194cc4440a8258badda750ce40",
+      "archive_bytes": 11020175,
+      "archive_name": "Moss001_1K-JPG.zip",
+      "archive_note": "the asset page lists the technique as Surface Photogrammetry and the licence as the Creative Commons CC0 license (read 2026-12-06); Color, NormalGL, Roughness and Displacement maps used; SHA-256 of the maps read from it: Moss001_1K-JPG_Color.jpg cbea8a60833b60f8bdc3073e48ba9d3963efe35dc5cca9c4d47a5a6874c6f898, Moss001_1K-JPG_NormalGL.jpg 007cc53876eeca3a522d84e99a9495584fc15ce7e21f8b0e24dd266f2f7e591a, Moss001_1K-JPG_Roughness.jpg 87b6db5661b864bd47578171c171dbe0cbfbfb62a144302f50d432a45dc23e77, Moss001_1K-JPG_Displacement.jpg 2b304a1a79d196fdcea565ec28a283645c2982baec890b058fff8cf68c80b2fa",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/plants/cloudline-materials.mjs)",
+      "attribution": null
+    },
+    {
       "id": "armory-armor-w1",
       "paths": [
         "public/models/armory/armor-*.glb"
@@ -102,6 +121,44 @@
       "archive_sha256": null,
       "retrieved": null,
       "modified": "copied verbatim",
+      "attribution": null
+    },
+    {
+      "id": "cloudline-bark",
+      "paths": [
+        "public/textures/cloudline/bark_*.ktx2"
+      ],
+      "title": "The laurel forest bark (KTX2: ETC1S colour + height, UASTC normal + roughness) from a CC0 bark scan",
+      "author": "Charlotte Baglioni (Poly Haven); packed by the CALIMA project",
+      "source_url": "https://polyhaven.com/a/chinese_hackberry_bark",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "derived_from": [
+        "polyhaven-chinese-hackberry-bark"
+      ],
+      "retrieved": "2026-12-06",
+      "modified": "scaled to 512 x 1024, normal green turned over (+v), packed and encoded by tools/build/recipes/plants/cloudline-materials.mjs",
+      "attribution": null
+    },
+    {
+      "id": "cloudline-floor",
+      "paths": [
+        "public/textures/cloudline/floor_*.ktx2"
+      ],
+      "title": "The laurel forest floor (KTX2 arrays: fallen leaves, soil, moss) from three CC0 scans",
+      "author": "Poly Haven authors (Dimitrios Savva, Rob Tuytel, eye-candy.xyz) and ambientCG; packed by the CALIMA project",
+      "source_url": "https://polyhaven.com/a/forest_leaves_03",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "derived_from": [
+        "polyhaven-forest-leaves-03",
+        "polyhaven-mud-forest",
+        "ambientcg-moss001"
+      ],
+      "retrieved": "2026-12-06",
+      "modified": "scaled to 512 x 512, normal green turned over (+v), packed into three-layer arrays and encoded by tools/build/recipes/plants/cloudline-materials.mjs",
       "attribution": null
     },
     {
@@ -594,18 +651,60 @@
       "attribution": null
     },
     {
-      "id": "settlements-saltrow-kit",
+      "id": "polyhaven-chinese-hackberry-bark",
       "paths": [
-        "public/models/settlements/*.glb"
+        "downloads/ph-chinese_hackberry_bark/**"
       ],
-      "title": "Saltrow town kit (settlements M1.5a): Pan Houses buildings, guild house and bell, salt cones, boat ramp, breakwater lamp",
-      "author": "CALIMA project",
-      "source_url": "tools/build/settlements/recipes/",
-      "licence": "project-original",
+      "title": "Chinese Hackberry Bark (Poly Haven scanned texture, 1k): smooth grey-brown bark with pale lichen spots",
+      "author": "Charlotte Baglioni (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/chinese_hackberry_bark",
+      "licence": "CC0-1.0",
       "licence_text": null,
-      "archive_sha256": null,
-      "retrieved": null,
-      "modified": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "dea0ece8e153a614331f51291eefdee71b8f5948395eecb40ffcd9aa67016913",
+      "archive_bytes": 1466689,
+      "archive_name": "chinese_hackberry_bark_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: chinese_hackberry_bark_diff_1k.jpg dea0ece8e153a614331f51291eefdee71b8f5948395eecb40ffcd9aa67016913 (1466689 B); chinese_hackberry_bark_nor_gl_1k.jpg ae3f3ebb2fc36dd7eb714e78657c3f1bf1e7a67a921675cda2fd808c00fc0706 (1699657 B); chinese_hackberry_bark_rough_1k.jpg 379c22a1fe743508413c6184bf05ab30da462270f12db865b9dffbedf0826062 (306578 B); chinese_hackberry_bark_disp_1k.jpg 18f6af5b20f6593bf6b67a93926721ceb79df5095be94791362dc2080055d065 (641502 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/plants/cloudline-materials.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "polyhaven-forest-leaves-03",
+      "paths": [
+        "downloads/ph-forest_leaves_03/**"
+      ],
+      "title": "Forest Leaves 03 (Poly Haven scanned texture, 1k): small dark fallen leaves",
+      "author": "Dimitrios Savva (photography), Rob Tuytel (processing) (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/forest_leaves_03",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "9e6604b5958dfa46a6353a8358774e0d35dc0b8dd4c926570eef3134d7d9d92c",
+      "archive_bytes": 1000751,
+      "archive_name": "forest_leaves_03_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: forest_leaves_03_diff_1k.jpg 9e6604b5958dfa46a6353a8358774e0d35dc0b8dd4c926570eef3134d7d9d92c (1000751 B); forest_leaves_03_nor_gl_1k.jpg b3055048b1f1ef26cd2b42ce7abea1e17f875e8fd31e449fe132546ab102f9d9 (1404719 B); forest_leaves_03_rough_1k.jpg cfb813d68cceff30343356592b54e54920318ad08c395b7b22af1fbd0f9f1707 (806440 B); forest_leaves_03_disp_1k.jpg cfbb21d02723aa1aaf4e4e0b488108e804e2d16986701d1b7f9dd474e7929a82 (405956 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/plants/cloudline-materials.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "polyhaven-mud-forest",
+      "paths": [
+        "downloads/ph-mud_forest/**"
+      ],
+      "title": "Mud Forest (Poly Haven scanned texture, 1k): dark damp forest soil",
+      "author": "eye-candy.xyz (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/mud_forest",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "6b874ef298dd06671624032311e0dd1456251a92e396883852bf5ec75cd099eb",
+      "archive_bytes": 952076,
+      "archive_name": "mud_forest_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: mud_forest_diff_1k.jpg 6b874ef298dd06671624032311e0dd1456251a92e396883852bf5ec75cd099eb (952076 B); mud_forest_nor_gl_1k.jpg 7ccce706a05d804ecf961c4c6be2ab5f496e717e05b13bd87fa086c9e082c3cf (1480930 B); mud_forest_rough_1k.jpg 311356ce27ac527a429184145a5939c015b6f1671886e6f6370591cb03331861 (251645 B); mud_forest_disp_1k.jpg ac2c11f92ec85a0206f60816659bcb385f8d7b33d0c032b9679f735f5de536c4 (521145 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/plants/cloudline-materials.mjs)",
       "attribution": null
     },
     {
@@ -616,6 +715,21 @@
       "title": "Mistfold kit (settlements, Milestone 4 wave 2): one finished Fogcatcher hut and the Fog Harp (frame, cables, winches), procedural, palette only",
       "author": "CALIMA project",
       "source_url": "tools/build/recipes/settlements/mistfold/",
+      "licence": "project-original",
+      "licence_text": null,
+      "archive_sha256": null,
+      "retrieved": null,
+      "modified": null,
+      "attribution": null
+    },
+    {
+      "id": "settlements-saltrow-kit",
+      "paths": [
+        "public/models/settlements/*.glb"
+      ],
+      "title": "Saltrow town kit (settlements M1.5a): Pan Houses buildings, guild house and bell, salt cones, boat ramp, breakwater lamp",
+      "author": "CALIMA project",
+      "source_url": "tools/build/settlements/recipes/",
       "licence": "project-original",
       "licence_text": null,
       "archive_sha256": null,

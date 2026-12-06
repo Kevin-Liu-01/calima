@@ -260,6 +260,15 @@ const BANK_FALLOFF = 1 / 2000;
 const BANK_OPACITY = 0.995;
 /** (M4 R-M4-18) how far the bank's fog colour moves from the hour's warm haze to cool grey-white (0-1). */
 const BANK_COOL = 0.85;
+/**
+ * (M4 R-M4-22) Inside the bank the fog's colour ON SCREEN (display sRGB, its hue only: its brightness stays the hour's):
+ * a cool grey-white, and the near metres of the bank are thinner (BANK_NEAR_M: the fog's depth along a ray is
+ * d - k (1 - exp(-d / k)), so it is almost clear within a few metres and full past about 3 k), so near trunks keep their
+ * own colour.
+ */
+const BANK_SCREEN = Object.freeze([0.9, 0.95, 0.97]);
+const BANK_NEAR_M = 9;
+const _bankD = [0, 0, 0], _bankX = [0, 0, 0];
 // (M4 R-M4-18: sun 0.55 -> 0.4, desat 0.30 -> 0.65: in F70 at dusk the low sun still lit the inside of the bank gold
 // and everything read as one beige; inside a cloud the light is soft, grey and from everywhere)
 const BANK_LOOK = Object.freeze({ sunMul: 0.40, hemiMul: 1.40, cloud: 0.70, cloudDark: 0.35, densMul: 1.00, mist: 8.0,
@@ -449,7 +458,7 @@ function patchShaderChunks() {
     uniform float fogNear;
     uniform float fogFar;
   #endif
-  // main layer: density, 1/H, reference height, (unused)
+  // main layer: density, 1/H, reference height, the fog bank's thin near metres (M4; 0 outside the bank)
   uniform vec4 calFogA;
   // in-scatter strength, (unused), max opacity, (unused)
   uniform vec4 calFogB;
@@ -516,13 +525,15 @@ function patchShaderChunks() {
     float calDy = calDv.y;
     // main layer: analytic height fog (both endpoints matter: a ridge top reads
     // thinner than a valley floor at the same range)
-    float calTauM = calFogA.x * vFogDepth * clamp( calHeightAvg( calFogA.y, calFogA.z, calDy ), 0.0, 12.0 );
+    // (M4 R-M4-22) in the fog bank (calFogA.w, metres; 0 elsewhere) the near metres are thinner: depth d - k (1 - e^(-d/k))
+    float calFd = calFogA.w > 0.0 ? max( vFogDepth - calFogA.w * ( 1.0 - exp( - vFogDepth / calFogA.w ) ), 0.0 ) : vFogDepth;
+    float calTauM = calFogA.x * calFd * clamp( calHeightAvg( calFogA.y, calFogA.z, calDy ), 0.0, 12.0 );
     // valley mist: a second, shallow layer pooled over the valley floor, broken by
     // one 120 m noise read drifting downwind
     float calTauV = 0.0;
     if ( calFogC.x > 0.0 ) {
       float calMn = 1.0 + calFogC.w * ( calNoise2( vFogWorldPos.xz * ( 1.0 / 120.0 ) + calCloudDrift * 3.0 ) * 2.0 - 1.0 );
-      calTauV = calFogC.x * vFogDepth * clamp( calHeightAvg( calFogC.y, calFogC.z, calDy ), 0.0, 40.0 ) * calMn;
+      calTauV = calFogC.x * calFd * clamp( calHeightAvg( calFogC.y, calFogC.z, calDy ), 0.0, 40.0 ) * calMn;
     }
     // cloud sea: the windward slab between calFogD.y and calFogD.z, as optical
     // depth (no planes, no extra fill): the ray's length inside the slab
@@ -1747,7 +1758,7 @@ export class Environment {
     const bk = this._bankK * (1 - Math.min(1, this.w.fogbank ?? 0));
     const dens = dens0 + (BANK_DENS - dens0) * bk;
     const fa = this.u.calFogA.value;
-    fa.x = dens; fa.y = fall0 + (BANK_FALLOFF - fall0) * bk; fa.z = FOG_HEIGHT_REF; fa.w = 0;
+    fa.x = dens; fa.y = fall0 + (BANK_FALLOFF - fall0) * bk; fa.z = FOG_HEIGHT_REF; fa.w = BANK_NEAR_M * bk;
     const fc = this.u.calFogC.value;
     fc.x = k.mist * w.mist * Math.min(this._biomeDens, 1.6);
     fc.y = MIST_FALLOFF; fc.z = MIST_FLOOR; fc.w = 0.45;
@@ -1791,6 +1802,25 @@ export class Environment {
       fogH.lerp(_c2.setRGB(0.93, 0.97, 1.0).multiplyScalar(lum(fogH) / 0.963), bk * BANK_COOL);
       fogZ.lerp(_c2.setRGB(0.93, 0.97, 1.0).multiplyScalar(lum(fogZ) / 0.963), bk * BANK_COOL);
       fogS.lerp(_c2.setRGB(0.93, 0.97, 1.0).multiplyScalar(lum(fogS) / 0.963), bk * BANK_COOL);
+      // (M4 R-M4-22) ...and cool grey-white ON SCREEN: the hour's grade turns a grey fog beige at dusk and pale violet
+      // at dawn (F70, F96 at 7e5d6d64), so the bank's colour is the one the look shows as BANK_SCREEN's hue at the
+      // brightness the grey would have had (engine.look.invert; the sun's glow keeps its own brightness, that hue)
+      const LK = this.ctx.engine?.look;
+      if (LK && typeof LK.invert === 'function' && typeof LK.evaluate === 'function') {
+        const d = _bankD, x = _bankX;
+        const screenOf = (c) => {
+          d[0] = c.r; d[1] = c.g; d[2] = c.b; LK.evaluate(d, d);
+          const y = Math.min(0.97, 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]);
+          const ly = 0.2126 * BANK_SCREEN[0] + 0.7152 * BANK_SCREEN[1] + 0.0722 * BANK_SCREEN[2];
+          for (let i = 0; i < 3; i++) d[i] = Math.min(0.98, BANK_SCREEN[i] * y / ly);
+          LK.invert(d, x);
+          return _c2.setRGB(x[0], x[1], x[2]);
+        };
+        const hl = lum(fogH);
+        fogH.lerp(screenOf(fogH), bk);
+        fogZ.lerp(screenOf(fogZ), bk);
+        if (hl > 1e-5) fogS.lerp(_c2.copy(fogH).multiplyScalar(lum(fogS) / Math.max(1e-5, lum(fogH))), bk);
+      }
     }
     const fog = this.ctx.scene.fog;
     fog.density = dens;

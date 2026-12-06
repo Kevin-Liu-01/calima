@@ -13,19 +13,20 @@
  *
  * WHAT: the finished laurel (./laurel.js), one tree shape at each tree's own height and turn, drawn through the
  * engine's ImpostorForest (src/world/impostors/forest.js): the mesh near (under `near` m), a cross-fade band, and an
- * octahedral impostor baked from the same tree for the far ones. This file only adds three things on top:
- *   - MOSS ON THE NORTH FACE of the bark, from the WORLD normal (each tree stands at its own turn), by the rule in
- *     ./laurel.js mossAt (the shader below is the same sum). Leaves glossier than bark.
- *   - SHADOWS FROM THE LOW VERSION ONLY (CL10): the near meshes cast nothing themselves; a shadow-only copy of the low
- *     tree (laurel.js `low`, about a tenth of the triangles) stands at each near tree and draws only into the shadow
- *     map (it draws 0 trees in the main view). Far trees cast the impostor's card, as before.
- *   - the impostor is baked here, once, at build (bake.js; about a second on the main thread).
+ * octahedral impostor baked from the same tree for the far ones. Since R-M4-22 the near tree is two draws that share
+ * the same trees: the WOOD (opaque, the scanned bark of ./materials.js with its relief and roughness, moss on the north
+ * faces from the WORLD normal by ./laurel.js mossAt) and the LEAF SPRAYS (alpha-cut cards on the leaf atlas of
+ * ./leafcard.js). Shadows come from the low version only (CL10): a shadow-only copy of it stands at each near tree.
+ * The impostor is baked here, once, with the atlas (bake.js; under a second on the main thread).
  *
- * DRAWS: the forest's three (near, band, far), and the shadow copy in the shadow maps only.
+ * DRAWS: wood near and band, leaves near and band, far impostors, and the shadow copy in the shadow maps only.
  */
 import * as THREE from 'three';
 import { FOREST } from './forest.js';
-import { laurelGeometry, MOSS } from './laurel.js';
+import { laurelGeometry, laurelPart, MOSS } from './laurel.js';
+import { leafAtlas } from './leafcard.js';
+import { BARK, FLOOR_LAYERS } from './materials.js';
+import { loadKTX2 } from '../../core/ktx2.js';
 import { heatherGeometry, fernGeometry, understoryPlaces } from './understory.js';
 import { buildForestFloor } from './floor.js';
 import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
@@ -60,27 +61,44 @@ const SPEC_GLSL = `material.specularF90 = ${f(GLOSS.f90)}; material.specularColo
  * caught it and the bloom blew them up into white dots on the crowns) */
 const CLAMP_GLSL = `reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${f(GLOSS.maxSpec)})); reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(${f(GLOSS.maxSpec)}));`;
 
+/** GLSL shared by the wood and leaf shaders: sRGB decode, value noise, and a normal from a tangent-space map whose
+ * axes are the texture's +u and +v (three's perturbNormal2Arb: the frame from screen derivatives, no tangents). */
+const SHARED_GLSL = `
+vec3 calDec(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float calN3(vec3 p) {
+  vec3 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
+  return mix(mix(mix(calH3(i), calH3(i + vec3(1, 0, 0)), q.x), mix(calH3(i + vec3(0, 1, 0)), calH3(i + vec3(1, 1, 0)), q.x), q.y),
+             mix(mix(calH3(i + vec3(0, 0, 1)), calH3(i + vec3(1, 0, 1)), q.x), mix(calH3(i + vec3(0, 1, 1)), calH3(i + vec3(1, 1, 1)), q.x), q.y), q.z);
+}
+vec3 calPerturb(vec3 N, vec3 p, vec2 uv, vec2 t) {
+  vec3 q0 = dFdx(p), q1 = dFdy(p);
+  vec2 s0 = dFdx(uv), s1 = dFdy(uv);
+  vec3 q1p = cross(q1, N), q0p = cross(N, q0);
+  vec3 T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y;
+  float det = max(dot(T, T), dot(B, B));
+  float sc = det == 0.0 ? 0.0 : inversesqrt(det);
+  float z = sqrt(max(0.0, 1.0 - dot(t, t)));
+  return normalize(T * (t.x * sc) + B * (t.y * sc) + N * z);
+}`;
+
 /**
- * The finish, added to a MeshStandardMaterial that draws the laurel mesh (instanced):
- *   bark (aBark 1)    moss on the north faces from the WORLD normal (laurel.js mossAt), and the bark's own texture in
- *                     the tree's frame: long shallow fissures and fine lichen speckle, in colour and as relief
- *   a leaf mass (0)   its own leaves (R-M4-18: the masses read as smooth balls): overlapping oval laurel leaves about
- *                     0.29 m long laid over it in the tree's frame, each its own shade and tilt, dark gaps between
- *   every leaf        glossy (roughness GLOSS.roughness) with the glint held down (GLOSS)
+ * THE WOOD (R-M4-22): the scanned bark (./materials.js BARK) on the laurel's stems, limbs and foot, through the texture
+ * position each vertex carries (`aUv`, in bark tiles). Its colour is the scan's, turned a little toward grey-green
+ * (laurel bark), times the vertex colour (the crown's shade, the damp foot); its relief is the scan's normal map and
+ * its roughness the scan's. MOSS ON THE NORTH FACE from the WORLD normal (laurel.js mossAt: the same sum), drawn with
+ * the scanned moss of the forest floor (./materials.js FLOOR_LAYERS, layer 2), and low on the trunk.
  */
-function addMoss(m, key, prior = null) {
-  // (a plain function, and the prior hook called on the material: the game's shader audit wraps every hook and reads
-  // `this`; called bare, the band's hook threw "Invalid value used in weak set" and the frame's programs never warmed)
+function addBark(m, key, tex, prior = null) {
   m.onBeforeCompile = function (s, r) {
     prior?.call(this, s, r);
+    Object.assign(s.uniforms, { calBarkA: { value: tex.barkA }, calBarkN: { value: tex.barkN }, calFloorA: { value: tex.floorA } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aBark;\nvarying float vCalBark;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;\nvarying vec3 vCalL;\nvarying vec3 vCalNL;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 aUv;\nvarying vec2 vCalUv;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   vec4 calP = vec4(transformed, 1.0);
   vec3 calN = objectNormal;
-  vCalL = transformed;
-  vCalNL = objectNormal;
   float calRootY = 0.0;
 #ifdef USE_INSTANCING
   calP = instanceMatrix * calP;
@@ -90,90 +108,97 @@ function addMoss(m, key, prior = null) {
   vCalW = (modelMatrix * calP).xyz;
   vCalN = normalize(mat3(modelMatrix) * calN);
   vCalH = calP.y - calRootY;
-  vCalBark = aBark;
+  vCalUv = aUv;
 }`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-varying float vCalBark;
+uniform sampler2D calBarkA;
+uniform sampler2D calBarkN;
+uniform highp sampler2DArray calFloorA;
+varying vec2 vCalUv;
 varying vec3 vCalW;
 varying vec3 vCalN;
 varying float vCalH;
-varying vec3 vCalL;
-varying vec3 vCalNL;
-float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float calN3(vec3 p) {
-  vec3 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
-  return mix(mix(mix(calH3(i), calH3(i + vec3(1, 0, 0)), q.x), mix(calH3(i + vec3(0, 1, 0)), calH3(i + vec3(1, 1, 0)), q.x), q.y),
-             mix(mix(calH3(i + vec3(0, 0, 1)), calH3(i + vec3(1, 0, 1)), q.x), mix(calH3(i + vec3(0, 1, 1)), calH3(i + vec3(1, 1, 1)), q.x), q.y), q.z);
-}`)
+${SHARED_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float calRelief = 0.0;
-if (vCalBark > 0.5) {
+vec4 calBa = texture2D(calBarkA, vCalUv);
+vec4 calBn = texture2D(calBarkN, vCalUv);
+float calM;
+{
+  vec3 calBark = calDec(calBa.rgb);
+  // laurel bark: the scan's grey-brown turned a little toward a cool grey-green, and its lichen kept
+  float calL = dot(calBark, vec3(0.2126, 0.7152, 0.0722));
+  calBark = mix(calBark, calL * vec3(0.92, 1.04, 0.98), 0.5) * ${f(BARK_LOOK.gain)};
+  diffuseColor.rgb *= calBark;
   vec3 calNw = normalize(vCalN);
   float calS = ${f(MOSS.north)} * max(0.0, -calNw.z) + ${f(MOSS.up)} * max(0.0, calNw.y)
     + ${f(MOSS.low)} * (1.0 - smoothstep(0.3, 3.0, vCalH)) + ${f(MOSS.noise)} * (calN3(vCalW * vec3(2.3, 1.1, 2.3)) - 0.5);
-  float calM = smoothstep(${f(MOSS.edge0)}, ${f(MOSS.edge1)}, calS) * ${f(MOSS.amount)};
-  // the bark: long shallow fissures up the stem and fine pale lichen speckle (in the tree's own frame)
-  float calFis = smoothstep(0.52, 0.78, calN3(vCalL * vec3(15.0, 1.6, 15.0)));
-  float calGrain = calN3(vCalL * vec3(40.0, 9.0, 40.0));
-  float calSpeck = smoothstep(0.66, 0.8, calN3(vCalL * 11.0 + 5.0)) * (0.6 + 0.4 * calGrain);
-  diffuseColor.rgb *= (1.0 - 0.38 * calFis) * (0.88 + 0.24 * calGrain);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.28, 0.21), calSpeck * 0.4 * (1.0 - calM));
-  calRelief = -0.012 * calFis + 0.003 * calGrain;
-  vec3 calMoss = vec3(${MOSS.colour.map(f).join(', ')}) * (0.75 + 0.5 * calN3(vCalW * 11.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, calMoss, calM);
-  calRelief = mix(calRelief, 0.006 * calN3(vCalW * 23.0), calM);
-} else if (vCalBark < 0.1) {
-  // a leaf mass: the leaves over it. The eight cells of a 0.154 m grid nearest the point each hold one leaf (a point,
-  // a way along the surface, a shade); the point takes the topmost leaf it falls in, or the dark gap between leaves
-  vec3 calQ = vCalL * 6.5;
-  vec3 calNl = normalize(vCalNL);
-  vec3 calB = floor(calQ - 0.5);
-  float calTop = -1.0, calIn = 0.0, calV = 0.5;
-  for (int k = 0; k < 8; k++) {
-    vec3 c = calB + vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
-    float h1 = calH3(c), h2 = calH3(c + 17.3), h3 = calH3(c + 41.7), h4 = calH3(c + 73.1);
-    vec3 d = calQ - (c + vec3(h1, h2, h3));
-    vec3 a = vec3(h2 - 0.5, h3 - 0.15, h4 - 0.5);
-    a -= calNl * dot(a, calNl);
-    float al = length(a);
-    if (al < 0.05) continue;
-    a /= al;
-    float u = dot(d, a), v = dot(d, cross(calNl, a));
-    float hw = 0.36 * (1.0 - 0.3 * clamp(u / 0.95, -1.0, 1.0));
-    float e = (u * u) / 0.9025 + (v * v) / (hw * hw);
-    if (e < 1.0 && h4 > calTop) { calTop = h4; calIn = 1.0; calV = h1; calRelief = 0.009 * (1.0 - e) - 0.007 * abs(v) / hw + 0.008 * h4; }
-  }
-  diffuseColor.rgb *= calIn > 0.5 ? 0.82 + 0.4 * calV : 0.42;
-  // clumps of leaves about 0.6 m across, lighter and darker, so from 15-60 m off a mass reads as foliage, not a smooth
-  // ball (F72-laurel at 2c556429: "dark lumpy broccoli"); the leaves facing the sky a little lighter and yellower
-  float calClump = calN3(vCalL * 1.7 + 3.0);
-  diffuseColor.rgb *= 0.7 + 0.6 * smoothstep(0.25, 0.75, calClump);
-  diffuseColor.rgb *= vec3(1.0 + 0.25 * max(0.0, calNl.y), 1.0 + 0.2 * max(0.0, calNl.y), 1.0);
-  diffuseColor.rgb *= calIn > 0.5 ? vec3(1.0 + 0.08 * (calV - 0.5), 1.0, 1.0 - 0.1 * (calV - 0.5)) : vec3(1.0);
+  calM = smoothstep(${f(MOSS.edge0)}, ${f(MOSS.edge1)}, calS) * ${f(MOSS.amount)};
+  // the moss sits in the bark's hollows first (the scan's height)
+  calM = clamp(calM * (1.25 - 0.5 * calBa.a), 0.0, 1.0);
+  vec3 calMoss = calDec(texture(calFloorA, vec3(vCalUv * 1.7, 2.0)).rgb) * vec3(0.55, 0.7, 0.45);
+  diffuseColor.rgb = mix(diffuseColor.rgb, calMoss * vColor.rgb, calM);
 }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(${f(GLOSS.roughness)}, 0.9, step(0.5, vCalBark));`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(calBn.b * 0.95, 0.9, calM);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
-  // the relief (bark fissures, the masses' leaves) as a bump, in metres (Mikkelsen's surface gradient)
-  vec3 calDx = dFdx(-vViewPosition), calDy = dFdy(-vViewPosition);
-  float calHx = dFdx(calRelief), calHy = dFdy(calRelief);
-  vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
-  float calDet = dot(calDx, calR1);
-  vec3 calGrad = sign(calDet) * (calHx * calR1 + calHy * calR2);
-  // faded out from 6 to 16 m and never turned more than about 60 deg off the surface: far off or edge-on the gradient
-  // outgrows the surface term and flips the normal (black specks on the crowns and shrubs in F70 at 03d53f42)
-  vec3 calB = normalize(abs(calDet) * normal - calGrad);
-  float calF = smoothstep(16.0, 6.0, length(vViewPosition)) * step(0.5, dot(calB, normal));
-  normal = normalize(mix(normal, calB, calF));
-}`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nif (vCalBark < 0.5) { ${SPEC_GLSL} }`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (vCalBark < 0.5) { ${CLAMP_GLSL} }`);
+  // the scan's relief, full near and faded out by 30 m (far off it only sparkles)
+  vec2 calT = (calBn.rg * 2.0 - 1.0) * ${f(BARK_LOOK.relief)} * (1.0 - 0.6 * calM) * smoothstep(30.0, 8.0, length(vViewPosition));
+  normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
+}`);
   };
   m.customProgramCacheKey = () => key;
   m.needsUpdate = true;
   return m;
 }
+
+/**
+ * THE LEAF SPRAYS (R-M4-22): the crown's cards drawn with the leaf atlas (./leafcard.js), cut out where its alpha is
+ * under 0.5, both faces. The colour is the atlas's times the vertex colour (shade in the crown, sky-facing tips lighter);
+ * the light comes from the card's bent normal (the crown's own dome) plus the leaf's fold and tilt from the atlas, not
+ * turned over on the card's back (a spray seen from under it is lit as the crown there is). The back of a leaf is a
+ * little paler (laurel leaves are). Glossy, with the glint held down (GLOSS). `dither`: the band's screen-door fade.
+ */
+function leafMaterial(tex, dither, key) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: GLOSS.roughness, metalness: 0, side: THREE.DoubleSide });
+  m.name = dither ? 'laurel-leaves-band' : 'laurel-leaves';
+  m.onBeforeCompile = function (s) {
+    Object.assign(s.uniforms, { calLeafA: { value: tex.leafA }, calLeafN: { value: tex.leafN } });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec2 aUv;\nvarying vec2 vCalUv;${dither ? '\nattribute float aFade;\nvarying float vImpFade;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvCalUv = aUv;${dither ? '\nvImpFade = aFade;' : ''}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D calLeafA;
+uniform sampler2D calLeafN;
+varying vec2 vCalUv;
+${dither ? 'varying float vImpFade;\nfloat impIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }' : ''}
+${SHARED_GLSL}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+vec4 calLa = texture2D(calLeafA, vCalUv);
+if (calLa.a < 0.5) discard;
+${dither ? 'if (impIgn(gl_FragCoord.xy) >= vImpFade) discard;' : ''}
+vec4 calLn = texture2D(calLeafN, vCalUv);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb *= calDec(calLa.rgb) * (gl_FrontFacing ? 1.0 : ${f(LEAF_LOOK.back)});`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(0.85, ${f(GLOSS.roughness)}, calLn.b);`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+normal *= faceDirection;   // the card's bent normal as it is, on both faces`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  vec2 calT = (calLn.rg * 2.0 - 1.0) * ${f(LEAF_LOOK.relief)} * smoothstep(40.0, 10.0, length(vViewPosition));
+  normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
+}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLAMP_GLSL}`);
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+
+/** The wood's and the leaves' look numbers: the bark's brightness and relief; the leaf's back and relief. */
+export const BARK_LOOK = Object.freeze({ gain: 1.15, relief: 1.0 });
+export const LEAF_LOOK = Object.freeze({ back: 1.3, relief: 0.8 });
 
 /** The far trees (impostors): the same gloss with the glint held down. */
 function addImpostorGloss(m, key, prior = null) {
@@ -264,6 +289,35 @@ function nearInstanced(geo, mat, places, reach, ground, name) {
 }
 
 /**
+ * The forest's textures: the scanned bark and floor (KTX2, ./materials.js; loaded as data and decoded from sRGB in the
+ * shaders, as the ground's layers are) and the leaf atlas (./leafcard.js, made here). A file that fails to load is
+ * replaced by a flat stand-in texel and `scanned` says so (the frame notes it).
+ */
+async function loadForestTextures(atlas) {
+  const own = [];
+  const flat = (rgba, array = 0) => {
+    const d = new Uint8Array(array ? rgba.length * array : rgba.length);
+    for (let i = 0; i < d.length; i++) d[i] = rgba[i % 4];
+    const t = array ? new THREE.DataArrayTexture(d, 1, 1, array) : new THREE.DataTexture(d, 1, 1, THREE.RGBAFormat);
+    t.needsUpdate = true; own.push(t); return t;
+  };
+  const get = async (file, array) => {
+    try { const t = await loadKTX2(`/${file}`, { colorSpace: 'none', wrap: 'repeat', anisotropy: 4 }); own.push(t); return [t, true]; }
+    catch { return [array ? flat([90, 80, 60, 128], 3) : flat([90, 85, 75, 128]), false]; }
+  };
+  const [[barkA, s1], [barkN, s2], [floorA, s3], [floorN, s4]] = await Promise.all([
+    get(BARK.files.a, false), get(BARK.files.n, false), get(FLOOR_LAYERS.files.a, true), get(FLOOR_LAYERS.files.n, true)]);
+  const mk = (levels) => {
+    const t = new THREE.DataTexture(levels[0].data, levels[0].width, levels[0].height, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.mipmaps = levels.map((l) => ({ data: l.data, width: l.width, height: l.height }));
+    t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+    t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = 4; t.needsUpdate = true;
+    own.push(t); return t;
+  };
+  return { barkA, barkN, floorA, floorN, leafA: mk(atlas.colour), leafN: mk(atlas.normal), scanned: s1 && s2 && s3 && s4, own };
+}
+
+/**
  * Build the finished laurel forest over the grey blockout (R-M4-18: the finished trees go everywhere the grey ones stood,
  * so no grey stand-in tree is left in a frame; `extent: 'patch'` keeps the old one patch only):
  *   - every laurel of the forest data as the finished laurel (near as mesh, far as its impostor);
@@ -278,9 +332,12 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   const geo = laurelGeometry({ seed: PATCH_SEED });
+  const atlas = leafAtlas();
+  const tex = await loadForestTextures(atlas);
   const tb = performance.now();
-  const b = bakeImpostor(geo, { n: 8, frame: 128, ss: 2 });
+  const b = bakeImpostor(geo, { n: 8, frame: 128, ss: 2, atlas });
   const bakeMs = Math.round(performance.now() - tb);
+  const wood = laurelPart(geo, 'wood'), leaves = laurelPart(geo, 'leaves');
   const textures = makeAtlasTextures({ albedo: toRGBA8(b.albedo, 'albedo'), normal: toRGBA8(b.normal, 'normal'), format: 'rgba8', srgb: true });
   const list = patchTrees();
   const laurels = extent === 'patch' ? list : FOREST.trees.map((t, i) => ({ ...t, index: i })).filter((t) => t.species === 'laurel');
@@ -292,13 +349,18 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
     return Math.max(lo, ground(x, z) - 0.6);
   };
   const trees = laurels.map((t) => ({ x: t.x, y: footGround(t.x, t.z, 0.95 * t.height / geo.height) - 0.12, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
-  const forest = new ImpostorForest({ geo, bake: { n: b.n, centre: b.centre, radius: b.radius, pad: b.pad }, textures, trees, near, far });
+  // the wood is the forest's own draw (opaque, no discard); the leaf cards a part with the same trees (alpha cut)
+  const forest = new ImpostorForest({ geo: wood, bake: { n: b.n, centre: b.centre, radius: b.radius, pad: b.pad }, textures, trees, near, far,
+    parts: [{ name: 'laurel-leaves', geo: leaves, attributes: { aUv: { array: leaves.uv, size: 2 } } }] });
   forest.solid.name = 'laurel-near'; forest.band.name = 'laurel-band'; forest.impostors.name = 'laurel-far';
   forest.group.name = 'laurel-patch';
-  // the bark flag on both mesh draws, and the moss in their materials
-  for (const im of [forest.solid, forest.band]) im.geometry.setAttribute('aBark', new THREE.BufferAttribute(geo.bark, 1));
-  addMoss(forest.solid.material, 'cal-laurel-near');
-  addMoss(forest.band.material, 'cal-laurel-band', forest.band.material.onBeforeCompile);
+  for (const im of [forest.solid, forest.band]) im.geometry.setAttribute('aUv', new THREE.BufferAttribute(wood.uv, 2));
+  addBark(forest.solid.material, 'cal-laurel-wood-1', tex);
+  addBark(forest.band.material, 'cal-laurel-wood-band-1', tex, forest.band.material.onBeforeCompile);
+  const lp = forest.parts[0];
+  lp.solid.material.dispose(); lp.band.material.dispose();
+  lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-1');
+  lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-1');
   addImpostorGloss(forest.impostors.material, 'cal-laurel-far', forest.impostors.material.onBeforeCompile);
   // CL10: the near trees cast from the low version only
   forest.solid.castShadow = false; forest.band.castShadow = false;
@@ -343,7 +405,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   }
   // the forest floor under the crowns near the lens (./floor.js): fallen leaves, dark soil and moss, not the bare slope
   // (its own child of the scene, so the frame-cost tools report it apart from the trees)
-  const floor = understory ? buildForestFloor(ctx) : null;
+  const floor = understory ? buildForestFloor(ctx, tex) : null;
 
   const update = () => {
     if (!ctx.camera) return;
@@ -370,14 +432,15 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   update();
   const system = { name: 'm4-laurel-patch', update };
   ctx.game?.systems?.push(system);
-  const materials = [forest.solid.material, forest.band.material, forest.impostors.material, ...under.map((u) => u.mesh.material)];
+  const materials = [forest.solid.material, forest.band.material, forest.impostors.material, lp.solid.material, lp.band.material, ...under.map((u) => u.mesh.material)];
   if (heathers) materials.push(heathers.solid.material, heathers.band.material, heathers.impostors.material);
   if (floor) materials.push(floor.material);
   for (const m of materials) ctx.environment?.registerMaterial?.(m);
   (parent || ctx.scene)?.add(forest.group);
   if (floor) (parent || ctx.scene)?.add(floor.mesh);
   const stats = {
-    trees: trees.length, heathers: hList.length, triangles: geo.tris, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
+    trees: trees.length, heathers: hList.length, triangles: geo.tris, woodTriangles: wood.tris, leafCards: geo.cards, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
+    scanned: tex.scanned,
     atlasBytes: textures.bytes.albedo + textures.bytes.normal + (hTextures ? hTextures.bytes.albedo + hTextures.bytes.normal : 0),
     greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`), floor: !!floor,
   };
@@ -389,6 +452,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
       for (const u of undo.reverse()) u();
       forest.dispose(); lowGeo.dispose(); lowMat.dispose(); shadow.dispose();
       textures.albedo.dispose(); textures.normal.dispose();
+      for (const t of tex.own) t.dispose();
       if (heathers) { heathers.dispose(); hTextures.albedo.dispose(); hTextures.normal.dispose(); }
       for (const u of under) u.dispose();
       floor?.dispose();

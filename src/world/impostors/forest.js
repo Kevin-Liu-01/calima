@@ -262,7 +262,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _sphere = new THREE.Sphere();
 
 export class ImpostorForest {
-  constructor({ geo, bake, textures, trees, near = 120, far = 130, shadowMargin = 20, impostorShadows = true }) {
+  constructor({ geo, bake, textures, trees, near = 120, far = 130, shadowMargin = 20, impostorShadows = true, parts = [] }) {
     this.near = near; this.far = far; this.shadowMargin = shadowMargin;
     this.trees = trees;
     this.mode = 'lod';               // 'lod' | 'mesh' (every tree as mesh) | 'impostor' (every tree as impostor) | 'off'
@@ -302,6 +302,25 @@ export class ImpostorForest {
     });
     this.stats = { solid: 0, band: 0, impostor: 0, culled: 0 };
     this.trisPerTree = geo.tris;
+    // (R-M4-22) more parts of the same tree drawn with their own material (the laurel's alpha-cut leaf cards beside its
+    // opaque wood): each a solid and a band draw that share the main draws' instance matrices and fades, so they are
+    // always the same trees. `parts`: [{ name, geo: { position, normal, color, ...extra attributes { array, size } }, attributes }]
+    this.parts = parts.map((pt) => {
+      const pg = new THREE.BufferGeometry();
+      pg.setAttribute('position', new THREE.BufferAttribute(pt.geo.position, 3));
+      pg.setAttribute('normal', new THREE.BufferAttribute(pt.geo.normal, 3));
+      pg.setAttribute('color', new THREE.BufferAttribute(pt.geo.color, 3));
+      for (const [k, a] of Object.entries(pt.attributes || {})) pg.setAttribute(k, new THREE.BufferAttribute(a.array, a.size));
+      pg.computeBoundingSphere();
+      const pb = pg.clone(); pb.setAttribute('aFade', this.band.geometry.attributes.aFade);
+      const solid = new THREE.InstancedMesh(pg, treeMaterial(), count), band = new THREE.InstancedMesh(pb, treeMaterial({ dither: true }), count);
+      solid.instanceMatrix = this.solid.instanceMatrix; band.instanceMatrix = this.band.instanceMatrix;
+      for (const im of [solid, band]) { im.frustumCulled = false; im.count = 0; im.castShadow = false; }
+      solid.name = `${pt.name}-solid`; band.name = `${pt.name}-band`;
+      this.group.add(solid, band);
+      this.trisPerTree += pt.geo.position.length / 9;
+      return { name: pt.name, solid, band };
+    });
   }
 
   /** do the impostors cast (a card each in the shadow map)? */
@@ -320,7 +339,7 @@ export class ImpostorForest {
 
   update(camera) {
     const st = this.stats; st.solid = st.band = st.impostor = st.culled = 0;
-    if (this.mode === 'off') { this.solid.count = this.band.count = this.impostors.count = 0; return st; }
+    if (this.mode === 'off') { this.solid.count = this.band.count = this.impostors.count = 0; for (const pt of this.parts) pt.solid.count = pt.band.count = 0; return st; }
     camera.updateMatrixWorld();
     _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_pv);
@@ -347,6 +366,7 @@ export class ImpostorForest {
       }
     }
     this.solid.count = st.solid; this.band.count = st.band; this.impostors.count = st.impostor;
+    for (const pt of this.parts) { pt.solid.count = st.solid; pt.band.count = st.band; }
     for (const m of [this.solid, this.band, this.impostors]) m.instanceMatrix.needsUpdate = true;
     this.band.geometry.attributes.aFade.needsUpdate = true;
     this.impostors.geometry.attributes.aFade.needsUpdate = true;
@@ -355,6 +375,7 @@ export class ImpostorForest {
 
   dispose() {
     for (const m of [this.solid, this.band, this.impostors]) { m.geometry.dispose(); m.material.dispose(); m.dispose(); }
+    for (const pt of this.parts) for (const m of [pt.solid, pt.band]) { m.geometry.dispose(); m.material.dispose(); }
     this.impostors.customDepthMaterial.dispose();
   }
 }
