@@ -343,7 +343,9 @@ export class HeroStowKit {
     // crouched, the pelvis's tilt is what lifts the foot off the ground: let her fold over it
     const an = this.player.animator;
     let crouch = 0;
-    if (an) { crouch = an._crouchW; if (!(crouch > 0)) crouch = 0; else if (crouch > 1) crouch = 1; }
+    // (M4 w0e, the roll: the quiver rides her hip through the roll (shoulderRoll.js's weight, `_srW`), not held upright,
+    //  which on her back hung it 0.55 m under her hip and lifted her off the ground)
+    if (an) { crouch = an._crouchW; const sr = an._srW; if (sr > crouch) crouch = sr; if (!(crouch > 0)) crouch = 0; else if (crouch > 1) crouch = 1; }
     let hold = this.quiverHold;
     if (!(hold >= 0)) hold = QUIVER_HOLD;
     _slerpFromId(sock.quaternion, _qB, hold * (1 - crouch));

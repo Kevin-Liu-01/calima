@@ -56,6 +56,8 @@ const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THRE
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _F = new Float64Array(6);
 const _mH = new THREE.Matrix4(), _mHi = new THREE.Matrix4(), _mT = new THREE.Matrix4(), _mL = new THREE.Matrix4(), _vS = new THREE.Vector3(1, 1, 1);
+/** (M4 w0e) the ground's capsule radius while she rolls (m): 4 m sags 0.03 m under the flat ground 0.5 m to her side */
+const GROUND_R = 4;
 /** the kit's capsules in the panel's frame this frame: [ax, ay, az, bx, by, bz, r] each, at most KIT_MAX */
 const KIT_MAX = 64, _CAP = new Float64Array(KIT_MAX * 7), _capOn = new Uint8Array(KIT_MAX);
 /** the three turns (the hang joint and its two steps' shares): 3x3 each, row-major */
@@ -315,7 +317,10 @@ export class CoatSwing {
       J.pushP = pushP; J.pushQ = pushQ;
       // plumb: where down is in this frame
       _v2.set(0, -1, 0).applyQuaternion(_qJ);
-      let gP = asinC(-_v2.z) * C.GRAV, gQ = asinC(J.side * _v2.x) * C.GRAV;
+      /* (M4 w0e, the roll (src/entities/anim/shoulderRoll.js, its weight `_srW`): the panels do not hang plumb and are not
+       *  thrown while she rolls, or on her side they hung 0.07-0.1 m into the ground under her; they ride her thighs) */
+      let roll = this.player.animator?._srW; if (!(roll > 0)) roll = 0; else if (roll > 1) roll = 1;
+      let gP = asinC(-_v2.z) * C.GRAV * (1 - roll), gQ = asinC(J.side * _v2.x) * C.GRAV * (1 - roll);
       if (gP > C.G_MAX) gP = C.G_MAX;
       if (gQ > C.G_MAX) gQ = C.G_MAX;
       // her run's air (her velocity forward lifts the back) and the pelvis's throw
@@ -323,8 +328,8 @@ export class CoatSwing {
       let drag = _v3.z * C.DRAG;
       if (!(drag > 0)) drag = 0; else if (drag > C.DRAG_MAX) drag = C.DRAG_MAX;
       _v3.set(ax, ay, az).applyQuaternion(_qJ);
-      J.fP += (_v3.z / 9.81 * C.GAIN - J.fP) * lp;
-      J.fQ += (-J.side * _v3.x / 9.81 * C.GAIN - J.fQ) * lp;
+      J.fP += (_v3.z / 9.81 * C.GAIN * (1 - roll) - J.fP) * lp;
+      J.fQ += (-J.side * _v3.x / 9.81 * C.GAIN * (1 - roll) - J.fQ) * lp;
       swing(J.P, gP + drag + J.fP, pushP, C.A_MAX, h, n, C);
       swing(J.Q, gQ + J.fQ, pushQ, C.Q_MAX, h, n, C);
       // (M4 w0d, R-M4-3) off the stowed kit
@@ -357,6 +362,15 @@ export class CoatSwing {
       _v1.copy(c.a).applyMatrix4(_mT); _v2.copy(c.b).applyMatrix4(_mT);
       const o = n * 7;
       W[o] = _v1.x; W[o + 1] = _v1.y; W[o + 2] = _v1.z; W[o + 3] = _v2.x; W[o + 4] = _v2.y; W[o + 5] = _v2.z; W[o + 6] = c.r * _mT.getMaxScaleOnAxis();
+      n++;
+    }
+    /* (M4 w0e, the roll: while she rolls the ground is one more capsule, a wide one (GROUND_R) lying under her along her
+     *  heading, its top on the ground under her feet, so a panel on the ground side turns up off it instead of hanging
+     *  0.07 m into the ground as she sits on her hip) */
+    const pl = this.player, roll = pl.animator?._srW;
+    if (roll > 0.02 && n < KIT_MAX && pl.position) {
+      const o = n * 7, R = GROUND_R, sx = Math.sin(pl.heading || 0) * 2, sz = Math.cos(pl.heading || 0) * 2, y = pl.position.y - R;
+      W[o] = pl.position.x - sx; W[o + 1] = y; W[o + 2] = pl.position.z - sz; W[o + 3] = pl.position.x + sx; W[o + 4] = y; W[o + 5] = pl.position.z + sz; W[o + 6] = R;
       n++;
     }
     return n;
