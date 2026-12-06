@@ -45,7 +45,7 @@ import { HOT, mutableFromBirth } from './lib/hot.js';
  * by `A-weak40` against that face). The barrel wall is lit by the sun and the
  * sky (`environment.sunDir`, `sun`, `hemi`) so it reads as metal from the side
  * and sinks into the hull instead of floating as a flat disc. Lamps never cast
- * shadows and are not fogged.
+ * shadows. The housing is fogged like every surface; the lit glass is not, and in fog it glows (FOG_GLOW).
  *
  * Published on the manager as `machines.lamps`:
  *   lamps.attach(machine, anchor, { radius }) -> record    (machine.addLamp)
@@ -215,6 +215,12 @@ const CORE_OVER = 1.25;
 export const BEZEL_IN = 0.93;
 /** Barrel depth behind the face, in face radii (sinks the drum into the hull). */
 export const BARREL_DEPTH = 0.85;
+/**
+ * LAMPS IN FOG (M4 F96). The housing takes the world's fog; the lit glass does not. Where the air takes away part of
+ * the view (haze 0-1 between the lens and the eye), the glass gains `glass` x haze of its own light, and the fog over
+ * the drum's face glows `halo` x haze of it, falling to nothing at the drum's rim. In clear air haze is ~0: no change.
+ */
+export const FOG_GLOW = Object.freeze({ glass: 0.6, halo: 1.6 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
@@ -433,6 +439,7 @@ const IRIS_VERT = /* glsl */`
   varying vec4 vIris;
   varying vec3 vCore;
   varying vec3 vPar;
+  #include <fog_pars_vertex>
   void main() {
     vP = position.xy;
     vWall = 1.0 - step(0.5, normal.z);   // the face has normal +Z; the barrel wall is radial
@@ -447,7 +454,9 @@ const IRIS_VERT = /* glsl */`
     mat3 lm = mat3(modelMatrix) * mat3(instanceMatrix);
     vec3 vl = vec3(dot(vV, normalize(lm[0])), dot(vV, normalize(lm[1])), dot(vV, normalize(lm[2])));
     vPar = vec3(vl.xy / max(vl.z, 0.3 * length(vl)), vl.z / max(length(vl), 1e-4));
-    gl_Position = projectionMatrix * viewMatrix * wp;
+    vec4 mvPosition = viewMatrix * wp;
+    #include <fog_vertex>
+    gl_Position = projectionMatrix * mvPosition;
   }
 `;
 const IRIS_FRAG = /* glsl */`
@@ -464,15 +473,31 @@ const IRIS_FRAG = /* glsl */`
   varying vec3 vCore;
   varying float vCoreFrac;
   varying vec3 vPar;
+  #include <fog_pars_fragment>
   void main() {
     float aCoreFrac = vCoreFrac;
+    // THE AIR BETWEEN THE LENS AND THE EYE (M4 F96): the world's own fog, read twice to split it into what the air lets
+    // through (fogT) and what it adds (fogIn): fogged = c * fogT + fogIn. The housing (barrel, blades, bezel) takes the
+    // fog like every other surface, so in a fog bank it fades into the grey instead of standing out as a dark spiky
+    // ring. The lit glass does not fade: it is a light. And the fog lit by the lamp glows round the glass in the lamp's
+    // own colour (haze: how much of the view the air takes away), so a lamp is brighter than the fog it sits in.
+    vec3 fogIn = vec3(0.0), fogT = vec3(1.0);
+    #ifdef USE_FOG
+      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      #include <fog_fragment>
+      fogIn = gl_FragColor.rgb;
+      gl_FragColor = vec4(1.0);
+      #include <fog_fragment>
+      fogT = clamp(gl_FragColor.rgb - fogIn, 0.0, 1.0);
+    #endif
+    float haze = 1.0 - (fogT.r + fogT.g + fogT.b) / 3.0;
     if (vWall > 0.5) {
       // the barrel: graphite lit by sun + sky, a faint grazing sheen so it reads as metal
       vec3 n = normalize(vN);
       float nl = max(dot(n, uSunDir), 0.0);
       float sky = 0.5 + 0.5 * n.y;
       float fr = pow(1.0 - abs(dot(n, normalize(vV))), 4.0);
-      gl_FragColor = vec4(uGraphite * (uSunRad * nl + uSkyRad * sky) + uSkyRad * 0.12 * fr, 1.0);
+      gl_FragColor = vec4((uGraphite * (uSunRad * nl + uSkyRad * sky) + uSkyRad * 0.12 * fr) * fogT + fogIn, 1.0);
       return;
     }
     float r = length(vP);
@@ -487,6 +512,10 @@ const IRIS_FRAG = /* glsl */`
       float rp = length(vP + vPar.xy * ${CORE_DEPTH.toFixed(2)} * a);
       c = mix(vCore, vLamp.rgb, smoothstep(rc * 0.85, rc * 1.15, rp));
       c += vLamp.rgb * 0.35 * pow(1.0 - clamp(vPar.z, 0.0, 1.0), 2.0) * smoothstep(a * 0.72, a, r);
+      // in fog the glass is seen through the lamp's own glow: the same light, a little more of it (hue kept)
+      c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze;
+      gl_FragColor = vec4(c, 1.0);
+      return;
     } else if (r > ${BEZEL_IN.toFixed(3)}) {
       c = vIris.rgb * 1.15;                // housing bezel (darkened bronze; stays under the emissive floor)
     } else {
@@ -504,7 +533,11 @@ const IRIS_FRAG = /* glsl */`
         c *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.025, min(k1, k2))) * step(length(q), 1.08);
       }
     }
-    gl_FragColor = vec4(c, 1.0);
+    // the housing takes the fog; the fog round the glass glows in the lamp's colour, falling to nothing at the drum's
+    // rim (so the drum's edge never shows as a ring): the halo
+    float fall = 1.0 - clamp((r - a) / max(1.0 - a, 1e-3), 0.0, 1.0);
+    vec3 glow = vLamp.rgb * ${FOG_GLOW.halo.toFixed(2)} * haze * fall * fall * step(0.001, a);
+    gl_FragColor = vec4(c * fogT + fogIn + glow, 1.0);
   }
 `;
 
@@ -650,9 +683,11 @@ export class LampSystem {
       uSkyRad: { value: new THREE.Vector3(0, 0, 0) },
       uGraphite: { value: new THREE.Vector3(GRAPHITE_LIN[0], GRAPHITE_LIN[1], GRAPHITE_LIN[2]) },
     };
+    // (M4 F96) the world's fog: three's own fog uniforms here, the environment's (calFog*) added by its material scan
+    Object.assign(this._uLight, THREE.UniformsUtils.clone(THREE.UniformsLib.fog));
     this._lampMat = new THREE.ShaderMaterial({
       vertexShader: IRIS_VERT, fragmentShader: IRIS_FRAG, uniforms: this._uLight,
-      depthWrite: true, depthTest: true, fog: false, toneMapped: false,
+      depthWrite: true, depthTest: true, fog: true, toneMapped: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     this._lampMat.name = 'instrument-lamps';
