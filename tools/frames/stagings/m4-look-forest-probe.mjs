@@ -117,6 +117,14 @@ export async function probe(frame) {
       }
       out.farWhere = seen;
     }
+    // the same with each pass after the scene off in turn (one that reads the depth could paint where the far trees are)
+    out.passOff = {};
+    for (const k of ['gtao', 'bloom', 'smaa']) {
+      const ps = E[k];
+      if (!ps || !ps.enabled) continue;
+      ps.enabled = false;
+      try { out.passOff[k] = read(); } finally { ps.enabled = true; }
+    }
     const U = C.environment?.u;
     out.fogUniforms = U ? Object.fromEntries(['calFogA', 'calFogB', 'calFogHorizon', 'calFogZenith', 'calFogSun', 'calFogExt'].map((k) => [k, U[k]?.value?.toArray?.().map((v) => +v.toFixed(4)) ?? null])) : null;
     E.render(0);
