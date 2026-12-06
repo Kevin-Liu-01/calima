@@ -145,12 +145,16 @@ export const TAVO_OUTFIT = {
     // every helper's pieces take a slot of the sheet, in the order they are added
     const as = (...slots) => { let k = 0; return { ...ctx, add: (g, o = {}) => ctx.add(g, { ...o, slot: o.slot || slots[Math.min(k++, slots.length - 1)] }) }; };
     const J = ctx.J;
-    // 2. the robe-vest: its yoke over the shoulders, its body to the waist, its long skirt to mid-calf
-    ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 64, phiFB: 12, phiSide: 16, lift: 0.008 }), { dye: FOG.felt, hide: true, slot: 'robeYoke' });
+    // 2. the robe-vest: its yoke over the shoulders (its top ring at 50 deg, the base of the neck: at 64 the ray from the
+    //    chest's middle found his chin first and the yoke's front climbed to his lip, a felt cone over his beard; F77-front
+    //    at 91b4bf2e), its body to the waist, its long skirt to mid-calf
+    ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 50, phiFB: 12, phiSide: 16, lift: 0.008 }), { dye: FOG.felt, hide: true, slot: 'robeYoke' });
     ctx.add(P.skirt({ grid: ctx.trunkGrid(), J, y0: 1.39, y1: 0.97, rHem: 0.2, rFloor: 0.15, rMax: 0.27, uv: ctx.rectUV('wool'), rows: 8, seg: 34, amp: 0.006, depth: 0.005, pleats: 9, lift: 0.012, follow: 0.2, cz: -0.012, skin: P.smockSkin(J, { waist: 1.02, follow: 0.2, y1: 0.97 }), hem: 0 }), { dye: FOG.felt, hide: true, slot: 'robe' });
     ctx.add(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.3, uv: ctx.rectUV('wool'), rows: 11, seg: 44, rFloor: 0.18, amp: 0.012, pleats: 8, depth: 0.028, hem: 0.0045 }), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
-    // 3. the embroidered front panel, from the chest to the shin, on two chains below the waist
-    apron(as('panel', 'panelHem'), { y0: 1.36, y1: 0.47, wTop: 0.1, wBot: 0.145, dye: FOG.feltDeep, swatch: 'wool', lift: 0.012, chainKey: 'panel', foldAmp: 0.004, foldN: 2.0, hemWave: 0.003, rows: 14, cols: 9, hem: 0.004 });
+    // 3. the embroidered front panel, from the chest to the shin, on two chains below the waist. Keyed 'apron' so the cloth
+    //    solver hangs it as one leather-weight sheet round his legs (cloth/strands.js); keyed 'panel' it fell to the light
+    //    spring chain, whose air term held it out 0.18 m in the trade wind (F77-front at 91b4bf2e: a flap standing off his hip)
+    apron(as('panel', 'panelHem'), { y0: 1.36, y1: 0.47, wTop: 0.1, wBot: 0.145, dye: FOG.feltDeep, swatch: 'wool', lift: 0.012, chainKey: 'apron', foldAmp: 0.004, foldN: 2.0, hemWave: 0.003, rows: 14, cols: 9, hem: 0.004 });
     // 4. the sheepskin over the shoulders, fleece out
     ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 56, phiFB: -14, phiSide: 22, lift: 0.016, amp: 0.006, seed: 9 }), { dye: FOG.fleece, hide: true, slot: 'fleece' });
     // 5. the sash at the waist (over the panel: it holds it), its knot and end his one violet
@@ -313,21 +317,22 @@ function panel(t, o) {
   tickEdge(t, o, e, 0.92);
   const worn = 0.65 + 0.35 * sstep(0.3, 0.6, noise3(t.X * 50, t.Y * 50, t.Z * 50 + 4));
   const thread = (a) => { if (a <= 0) return; over(o, [C.gold[0] * (0.85 + 0.2 * worn), C.gold[1] * (0.85 + 0.2 * worn), C.gold[2] * (0.85 + 0.2 * worn)], a * worn); o.h += 0.0004 * a; o.rough = mix(o.rough, 0.6, a); o.det = mix(o.det, 0.2, a); };
-  // the rain dashes: 2 rows in the band 1.9-4.3 cm in from the edge, a dash 9 mm long every 9 mm, the rows staggered
+  // the rain dashes: 2 rows in the band 1.9-4.3 cm in from the edge, a dash 11 mm long and 2.8 mm wide every 14 mm, the rows
+  // staggered (at 91b4bf2e a dash was 1.8 mm wide and the net's lines 1.6 mm: at 3 m, under 1.5 px, the panel read as plain felt)
   if (e.d > 0.019 && e.d < 0.043) {
     const row = e.d < 0.031 ? 0 : 1;
-    const s = e.s / 0.009 + row * 0.5;
-    const across = Math.abs((s - Math.floor(s)) - 0.5) * 0.009;
+    const s = e.s / 0.014 + row * 0.5;
+    const across = Math.abs((s - Math.floor(s)) - 0.5) * 0.014;
     const dc = row ? 0.037 : 0.025;
     const along = Math.abs(e.d - dc);
-    if (across < 0.0009 && along < 0.0045) thread(1 - across / 0.0009 * 0.5);
+    if (across < 0.0014 && along < 0.0055) thread(1 - across / 0.0014 * 0.4);
   }
-  // the net mesh field inside the band (bind X/Y on the front; the panel is upright)
+  // the net mesh field inside the band (bind X/Y on the front; the panel is upright): cords 2.6 mm, a knot at each crossing
   if (e.d > 0.052 && t.Y > 0.6 && t.Y < 1.3) {
-    const p = 0.026, u = (t.X + t.Y) / p, v = (t.X - t.Y) / p;
+    const p = 0.032, u = (t.X + t.Y) / p, v = (t.X - t.Y) / p;
     const du = Math.abs(u - Math.round(u)) * p, dv = Math.abs(v - Math.round(v)) * p;
-    const line = Math.max(1 - clamp(du / 0.0008), 1 - clamp(dv / 0.0008));
-    const knot = 1 - clamp(Math.hypot(du, dv) / 0.0022);
+    const line = Math.max(1 - clamp(du / 0.0013), 1 - clamp(dv / 0.0013));
+    const knot = 1 - clamp(Math.hypot(du, dv) / 0.0034);
     const rub = 1 - 0.6 * (1 - smooth(0.02, 0.05, Math.abs(t.Y - 1.035)));
     thread(Math.max(line * 0.85, knot) * rub);
   }

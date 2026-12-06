@@ -18,11 +18,11 @@ export const lane = 'people';
 const AT = { en: [214, 261] };
 const BEARING = 180;
 const look = { huts: 'all', town: true, harp: false };
-const turn = (id, yawRel, what, cam) => ({
+const turn = (id, yawRel, what, cam, bars = { minPx: 200, inLens: 0.5, visible: 0.6 }) => ({
   id, subject: `Elder Tavo, close turntable: ${what}`, in: 'M4', hour: 15.5, weather: 'trade', at: AT, bearing: BEARING,
   camera: { mode: 'orbit', yawRel, ...cam }, state: { pose: 'idle', hud: false, hideKit: true },
   look: { ...look, hideHer: true, tavo: true },
-  subjects: [{ name: 'Elder Tavo', kind: 'object', object: 'person-tavo-turn', minPx: 200, inLens: 0.5, visible: 0.6 }],
+  subjects: [{ name: 'Elder Tavo', kind: 'object', object: 'person-tavo-turn', ...bars }],
   ref: { written: 'Elder Tavo (written target): a man past seventy, a little bent, a long narrow face, a high hooked nose, a short white beard and white brows under a green-grey felt wrap; a long green-grey felt robe-vest with an embroidered front panel (gold-ochre ticks, upright rain dashes, a field of net mesh), a sheepskin over the shoulders, a laurel-green sash with one small violet end, a field-book satchel, a netting needle in the sash; knotted, callused hands. Against PEOPLE\'s Elder (masked): the construction, not the colours.' },
   note: 'M4 wave 2 (area C): Tavo first, alone',
 });
@@ -41,8 +41,10 @@ export const FRAMES = Object.freeze([
   turn('F77-quarter', 40, 'three-quarter, his left', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
   turn('F77-side', 90, 'from his left side', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
   turn('F77-back', 180, 'from behind', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
-  turn('F77-face', 20, 'his face', { dist: 0.95, height: 1.6, target: { fwd: 0, side: 0, up: 1.55 }, fov: 32 }),
-  turn('F77-hands', -35, 'his right hand at his side', { dist: 0.9, height: 1.05, target: { fwd: 0.02, side: -0.24, up: 0.82 }, fov: 38 }),
+  // (a close-up holds a small share of the whole body: at 91b4bf2e the face had 12 % of it in the lens, the hand 2 %, and the
+  //  default bar of 50 % refused both. The bar here is that share, with the screen box at least the frame's height)
+  turn('F77-face', 20, 'his face', { dist: 0.95, height: 1.6, target: { fwd: 0, side: 0, up: 1.55 }, fov: 32 }, { minPx: 400, inLens: 0.08, visible: 0.6 }),
+  turn('F77-hands', -35, 'his right hand at his side', { dist: 0.9, height: 1.05, target: { fwd: 0.02, side: -0.24, up: 0.82 }, fov: 38 }, { minPx: 400, inLens: 0.015, visible: 0.5 }),
 ]);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
