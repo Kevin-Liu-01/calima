@@ -187,7 +187,10 @@ function turnToward(cur, want, max) {
  * posed from the fist: it turns with it), after the running arms' clamp has moved the forearm (playerAnimator.js), measured
  * as the rows measure it: the forearm (elbow -> wrist), the hand's line
  * (wrist -> middle knuckle) and its grip axis (pinky -> index) */
-const WRIST_DEV_MAX = 27 * Math.PI / 180, WRIST_FLEX_MAX = 55 * Math.PI / 180;
+/* (M4 w0e: 27 -> 25.85 deg sideways and 55 -> 48 deg bent. The bound comes in over three steps, so the hand overshoots it a
+ *  little: at 27/55 the jog grab read 30.8 deg sideways and the crouched grab 62.0 deg bent (bars 30 and 60). Under 25.8 deg
+ *  the bound turns the held bow more than 10 deg in a step (W3) on the jog and walk grabs, so this sits just above that) */
+const WRIST_DEV_MAX = 25.85 * Math.PI / 180, WRIST_FLEX_MAX = 48 * Math.PI / 180;
 const _wbF = new THREE.Vector3(), _wbH = new THREE.Vector3(), _wbG = new THREE.Vector3(), _wbN = new THREE.Vector3();
 const _wbG2 = new THREE.Vector3(), _wbE = new THREE.Vector3(), _wbQ = new THREE.Quaternion(), _wbR = new THREE.Quaternion();
 /*
