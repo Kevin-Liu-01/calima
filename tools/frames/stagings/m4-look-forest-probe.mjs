@@ -101,6 +101,24 @@ export async function probe(frame) {
     try { out.sunOff = read(); } finally { for (const [o, v] of suns) o.intensity = v; }
     const far = C.scene.getObjectByName('laurel-far');
     out.farLaurels = far ? { count: far.count ?? null, fog: far.material?.fog, key: far.material?.customProgramCacheKey?.() ?? null } : null;
+    // the far laurels drawn black: what is left in the corner is the fog's own light over them
+    if (far?.material?.color) {
+      const c0 = far.material.color.clone();
+      far.material.color.setRGB(0, 0, 0);
+      try { out.farBlack = read(); } finally { far.material.color.copy(c0); }
+      // where the far laurels in each region stand (distance and height over the lens)
+      const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), seen = {};
+      for (let i = 0; i < (far.count ?? 0); i++) {
+        far.getMatrixAt(i, m4); p.setFromMatrixPosition(m4); p.y += 5;
+        const q = p.clone().project(cam), sx = q.x * 0.5 + 0.5, sy = 0.5 - q.y * 0.5;
+        if (q.z > 1) continue;
+        for (const [k, [x0, y0, x1, y1]] of Object.entries(regions)) if (sx >= x0 - 0.04 && sx <= x1 + 0.04 && sy >= y0 - 0.06 && sy <= y1 + 0.06)
+          (seen[k] = seen[k] || []).push([+p.distanceTo(cam.position).toFixed(0), +(p.y - cam.position.y).toFixed(0)]);
+      }
+      out.farWhere = seen;
+    }
+    const U = C.environment?.u;
+    out.fogUniforms = U ? Object.fromEntries(['calFogA', 'calFogB', 'calFogHorizon', 'calFogZenith', 'calFogSun', 'calFogExt'].map((k) => [k, U[k]?.value?.toArray?.().map((v) => +v.toFixed(4)) ?? null])) : null;
     E.render(0);
     out.rays = {};
     for (const [k, [x0, y0, x1, y1]] of Object.entries(regions)) {
