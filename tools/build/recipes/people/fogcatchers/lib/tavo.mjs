@@ -692,6 +692,34 @@ function openFront(g, half, { rows, seg }) {
 }
 
 /**
+ * Keep a skirt outside another one (both P.skirt grids round the same upright axis): every front-face vertex closer to the
+ * axis than the inner skirt's radius there plus `gap` is moved out to it, and its back-face twin with it.
+ */
+function clearOf(g, { rows, seg }, under, { rows: ur, seg: us, y0: uy0, y1: uy1 }, gap = 0.016, cz = -0.012) {
+  const ucn = us + 1, TAU = Math.PI * 2;
+  const uR = (r, c) => { const i = r * ucn + c; return Math.hypot(under.pos[i * 3], under.pos[i * 3 + 2] - cz); };
+  const rAt = (th, y) => {
+    const fc = (((th / TAU) % 1) + 1) % 1 * us, c0 = Math.min(us - 1, Math.floor(fc)), tc = fc - c0;
+    const fr = clamp((uy0 - y) / (uy0 - uy1)) * ur, r0 = Math.min(ur - 1, Math.floor(fr)), tr = fr - r0;
+    return mix(mix(uR(r0, c0), uR(r0, c0 + 1), tc), mix(uR(r0 + 1, c0), uR(r0 + 1, c0 + 1), tc), tr);
+  };
+  const cn = seg + 1, nF = (rows + 1) * cn;
+  let moved = 0;
+  for (let i = 0; i < nF; i++) {
+    const x = g.pos[i * 3], y = g.pos[i * 3 + 1], z = g.pos[i * 3 + 2];
+    if (y > uy0 || y < uy1) continue;
+    const rf = Math.hypot(x, z - cz), need = rAt(Math.atan2(x, z - cz), y) + gap;
+    if (rf >= need) continue;
+    const k = need / Math.max(1e-4, rf);
+    for (const j of [i, i + nF]) { g.pos[j * 3] *= k; g.pos[j * 3 + 2] = cz + (g.pos[j * 3 + 2] - cz) * k; }
+    moved++;
+  }
+  clearOf.moved = moved;
+  if (process.env.R5_NPC_LOG) console.error(`  tavo robe: ${moved} felt vertices moved out of the under-robe`);
+  return g;
+}
+
+/**
  * A skirt's outside face only (P.skirt returns its front face's vertices first, then the back face's, then the hem roll):
  * for a layer that is never seen from inside, the back face is triangles and sheet area spent on nothing.
  */
@@ -733,10 +761,13 @@ export const TAVO_OUTFIT = {
     // (M4 w5 look) the under-robe first, so the felt lies over it: undyed brown wool from the waist to the boot tops; it
     // shows under the felt's hem and in the felt's open front, beside the panel. Its hem is worn too
     // (inside the felt: its outside face only)
-    ctx.add(outsideOnly(wornHem(P.skirt({ grid: ctx.grid(), J, y0: 0.98, y1: 0.29, rHem: 0.235, rFloor: 0.16, uv: ctx.rectUV('wool'), rows: 6, seg: 28, amp: 0.008, pleats: 9, depth: 0.012, lift: 0.008, hem: 0.0042 }), { yHem: 0.29, amp: 0.012, seed: 11 }), { rows: 6, seg: 28 }), { dye: FOG.under, hide: true, slot: 'underRobe' });
+    const underG = outsideOnly(wornHem(P.skirt({ grid: ctx.grid(), J, y0: 0.98, y1: 0.29, rHem: 0.235, rFloor: 0.16, uv: ctx.rectUV('wool'), rows: 6, seg: 28, amp: 0.008, pleats: 9, depth: 0.012, lift: 0.008, hem: 0.0042 }), { yHem: 0.29, amp: 0.012, seed: 11 }), { rows: 6, seg: 28 });
+    ctx.add(underG, { dye: FOG.under, hide: true, slot: 'underRobe' });
     // (M4 w5 look: at 4a24acd0 the felt read as one flat sheet.) Heavy felt hangs in few, deep folds (7, their depth 4.2 cm
     // at the hem), it is thick at its edge (a 6.5 mm roll), and its hem is worn back unevenly, up to 2.8 cm
-    ctx.add(openFront(wornHem(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.31, uv: ctx.rectUV('wool'), rows: 13, seg: 48, rFloor: 0.18, amp: 0.016, pleats: 7, depth: 0.042, hem: 0.0065 }), { yHem: 0.42, amp: 0.028, seed: 5 }), 0.11, { rows: 13, seg: 48 }), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
+    // (M4 w6: at ef056334 a fold's valley dipped inside the under-robe at his forward knee, and the brown showed through the
+    //  felt as a dark shard in F77-quarter: the felt is kept 16 mm outside the under-robe, room for his knee to come forward in a pose)
+    ctx.add(openFront(clearOf(wornHem(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.31, uv: ctx.rectUV('wool'), rows: 13, seg: 48, rFloor: 0.18, amp: 0.016, pleats: 7, depth: 0.042, hem: 0.0065 }), { yHem: 0.42, amp: 0.028, seed: 5 }), { rows: 13, seg: 48 }, underG, { rows: 6, seg: 28, y0: 0.98, y1: 0.29 }), 0.11, { rows: 13, seg: 48 }), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
     // 3. the embroidered front panel, from the chest to the shin, on two chains below the waist. Keyed 'apron' so the cloth
     //    solver hangs it as one leather-weight sheet round his legs (cloth/strands.js); keyed 'panel' it fell to the light
     //    spring chain, whose air term held it out 0.18 m in the trade wind (F77-front at 91b4bf2e: a flap standing off his hip)
