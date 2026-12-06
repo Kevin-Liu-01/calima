@@ -29,17 +29,19 @@ export const frames = [];
 for (const [num, r, v, yaw] of SETS) for (let i = 0; i < KS.length; i++) {
   const k = KS[i];
   frames.push({ id: `F${num}-${LET[i]}`, subject: `the dodge roll at k ${k / 100}, rung ${r}, ${v === 'side' ? 'side-on' : 'three-quarter'}`, in: 'M4', ...AT,
-    camera: { mode: 'orbit', yawRel: yaw, dist: 4.2, height: 0.8, target: 'body', fov: 45, lensAfterPose: true }, state: { pose: 'idle', hud: false }, ref: REF, note: 'M4 w0e (R-M4-4b)', subjects: SCENE });
+    camera: { mode: 'orbit', yawRel: yaw, dist: 3.4, height: 0.8, target: 'body', fov: 45, lensAfterPose: true }, state: { pose: 'idle', hud: false }, ref: REF, note: 'M4 w0e (R-M4-4b)', subjects: SCENE });
 }
 
 export const STAGED = Object.fromEntries(frames.map((f) => [f.id, 'wall']));
 
 const rollHook = async function world(f, api) {
-  const C = api.C, p = C.player, an = p.animator, E = C.engine;
+  const C = api.C, p = C.player, E = C.engine;
   // (the rung and the roll's k from the frame's id: F86/F87 rung 1, F88/F89 rung 4; a-h the k)
   const m = /^F(\d\d)-([a-h])$/.exec(f.id), rung = +m[1] >= 88 ? 4 : 1, K = [0.1, 0.2, 0.28, 0.36, 0.44, 0.52, 0.62, 0.75]['abcdefgh'.indexOf(m[2])];
   const L = p.hero?.loadout, was = L?.armorId;
   if (L && rung > 1) { await L.equipArmor(`pan-${rung}`); p.hero.update?.(0); await api.sleep(1200); }
+  // (the animator is read after the outfit is on: the rung 4 strips froze her standing in all 8 frames)
+  const an = p.animator;
   const st = { n: 0, rolled: false, armed: false, done: false, k: null };
   const up0 = an.update;
   an.update = function (dt, t) {
@@ -58,7 +60,10 @@ const rollHook = async function world(f, api) {
     if (L && rung > 1) { await L.equipArmor(was || 'pan-1'); p.hero.update?.(0); }
   });
   window.__rollFilm = st;
-  await api.sleep(2500);
+  /* (wait for the roll to reach k, up to 12 s: a fixed 2.5 s ran out on a slow page before the roll got there, and the
+   *  frame showed her standing) */
+  for (let i = 0; i < 240 && !st.done; i++) await api.sleep(50);
+  await api.sleep(400);
 };
 
 export const stagings = Object.fromEntries(frames.map((f) => [f.id, { world: rollHook }]));

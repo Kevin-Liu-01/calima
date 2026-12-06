@@ -566,6 +566,7 @@ export class LocomotionDriver {
   _rollExit(p, dt) {
     this._shoulderRoll(p);
     this._rollKitLift = this._rollGround(p);
+    this._srRepin(p);
     const RX = this.T.rollExit, b = this.b, pe = b.pelvis;
     if (!RX || !pe || !b.thighL || !b.thighR || !b.footL || !b.footR) return;
     const dodging = !!p.dodging;

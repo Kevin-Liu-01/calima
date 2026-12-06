@@ -14,6 +14,8 @@
  *     end. Bar: <= 0.05 m.
  *   - arms: behind-head and head-plane steps (measure.mjs) and the rung row's wrist clause. Bar: 0 (never an arm or a
  *     hand behind her head).
+ *   - kitLegGapM: the kept row A-stow-clearance's dodge clause (each stowed piece's bottom 6 % to the calf and heel
+ *     capsules). Bar: >= 0.05 m.
  *   - feet at the hand-over: when a moving roll is cut into the gait (and at the end of a standing roll) both feet on
  *     the ground (lowest joint within FEET_OFF of rest) and her trunk within UP_BAR deg of upright. Bar: both.
  * Reported (the shape, so a person can see what kind of roll it is):
@@ -41,7 +43,7 @@ const ONLY = (flag('--only') || 'stand,walk,run,sprint,crouch').split(',');
 const RUNG = +(flag('--rung') ?? 1);
 const STRIP = flag('--strip'), STRIP_RUN = flag('--strip-run', 'stand'), STRIP_EVERY = +flag('--strip-every', 3), STRIP_TO = +flag('--strip-to', 0.9);
 const STRIP_VIEW = flag('--strip-view', 'both');
-const KIT_BAR = 0.05, BODY_BAR = 0.05, FEET_OFF = 0.06, UP_BAR = 35;
+const KIT_BAR = 0.05, BODY_BAR = 0.05, LEG_BAR = 0.05, FEET_OFF = 0.06, UP_BAR = 35;
 
 // (the roll's clock and distance, read from player.js so the row follows the game)
 const PJ = readFileSync(path.join(ROOT, 'src/entities/player.js'), 'utf8');
@@ -74,6 +76,42 @@ function kitPts(st, fn) {
     if (!(pcb & (PIECE.bow | PIECE.lance | PIECE.quiver)) || (pcb & hide)) continue;
     m.getVertexPosition(i, _v); m.localToWorld(_v); fn(_v);
   }
+}
+/* (the kept row A-stow-clearance's dodge clause, in Node: each stowed piece's lowest points (the bottom 6 % of its bind
+ *  height; the lance read even when hidden, as the page row does) >= 0.05 m from both calf/heel capsules: calf joint to
+ *  foot joint r 0.05, foot joint to ball joint r 0.04) */
+let LOW = null;
+const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sc = new THREE.Vector3(), _sq = new THREE.Vector3();
+const segPt = (q, A, B) => { _sq.copy(B).sub(A); const t = Math.max(0, Math.min(1, _sc.copy(q).sub(A).dot(_sq) / Math.max(1e-9, _sq.lengthSq()))); return _sc.copy(A).addScaledVector(_sq, t).distanceTo(q); };
+function legGap() {
+  const kit = R.hero.kit, m = kit?.meshes?.[0];
+  if (!m) return { gap: 9, piece: null };
+  const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
+  if (!LOW) {
+    LOW = {};
+    for (const [name, bit] of [['lance', 1], ['bow', 2], ['quiver', 4]]) {
+      let lo = 9, hi = -9; const ids = [];
+      for (let i = 0; i < pos.count; i++) { if ((Math.round(P.getX(i)) & bit) === 0) continue; const y = pos.getY(i); if (y < lo) lo = y; if (y > hi) hi = y; }
+      const cut = lo + (hi - lo) * 0.06;
+      for (let i = 0; i < pos.count; i++) { if ((Math.round(P.getX(i)) & bit) !== 0 && pos.getY(i) <= cut) ids.push(i); }
+      LOW[name] = [bit, ids];
+    }
+  }
+  m.updateMatrixWorld(true);
+  let gap = 9, piece = null;
+  const legs = [[b.calfL, b.footL, b.ballL], [b.calfR, b.footR, b.ballR]].map(([c, f, l]) => [W(c), W(f), l ? W(l) : null]);
+  for (const [name, [bit, ids]] of Object.entries(LOW)) {
+    if (name !== 'lance' && ((kit.hidden || 0) & bit)) continue;
+    for (const i of ids) {
+      m.getVertexPosition(i, _v); m.localToWorld(_v);
+      for (const [A, B, C] of legs) {
+        let d = segPt(_v, A, B) - 0.05;
+        if (C) d = Math.min(d, segPt(_v, B, C) - 0.04);
+        if (d < gap) { gap = d; piece = name; }
+      }
+    }
+  }
+  return { gap, piece };
 }
 let BODY = null;
 function bodyPts(st, fn) {
@@ -120,7 +158,7 @@ const runs = {
   sprint: { speed: SPEEDS.sprint, sprint: true },
   crouch: { speed: 0, crouch: true },
 };
-const out = { rung: RUNG, bars: { headUnderHipsM: 0, kitUnderM: KIT_BAR, bodyUnderM: BODY_BAR, upDeg: UP_BAR, feetOffM: FEET_OFF },
+const out = { rung: RUNG, bars: { headUnderHipsM: 0, kitUnderM: KIT_BAR, bodyUnderM: BODY_BAR, kitLegGapM: LEG_BAR, upDeg: UP_BAR, feetOffM: FEET_OFF },
   clock: { DODGE_T, DODGE_DIST, DODGE_CANCEL, IFRAME_IN: IF_IN, IFRAME_OUT: IF_OUT }, runs: {} };
 const dist = { whole: +(DODGE_DIST * (an.rollProgress(1) - an.rollProgress(0))).toFixed(3), cut: +(DODGE_DIST * (an.rollProgress(DODGE_CANCEL / DODGE_T) - an.rollProgress(0))).toFixed(3) };
 out.distM = dist;
@@ -133,7 +171,7 @@ for (const name of ONLY) {
   p.sprinting = !!c.sprint; p.crouching = !!c.crouch;
   for (let i = 0; i < 45; i++) { fwd(c.speed); step(R); }
   M.begin(`roll-${name}`);
-  const S = { hu: -9, huAt: null, huAny: -9, huAnyAt: null, offSteps: 0, kit: 0, kitAt: null, body: 0, bodyAt: null, dive: -9, tilt: 0, tiltAt: null, wbar: 0, contact: [], upOk: null, upTilt: null, upFeet: null };
+  const S = { hu: -9, huAt: null, huAny: -9, huAnyAt: null, offSteps: 0, kit: 0, kitAt: null, body: 0, bodyAt: null, dive: -9, tilt: 0, tiltAt: null, wbar: 0, contact: [], upOk: null, upTilt: null, upFeet: null, leg: 9, legAt: null, legPiece: null };
   const moving = c.speed > 0.5;
   const N = Math.round(DODGE_T * 60), NC = moving ? Math.round(DODGE_CANCEL * 60) : N;
   p.dodging = true;
@@ -164,6 +202,7 @@ for (const name of ONLY) {
         if (hu > S.hu) { S.hu = hu; S.huAt = +k.toFixed(3); }
       }
       let kl = Infinity; kitPts(2, (v) => { if (v.y < kl) kl = v.y; });
+      { const g = legGap(); if (g.gap < S.leg) { S.leg = g.gap; S.legAt = +k.toFixed(3); S.legPiece = g.piece; } }
       if (gy - kl > S.kit) { S.kit = gy - kl; S.kitAt = +k.toFixed(3); }
       if (k >= 0.1) {
         let bl = Infinity, bm = null, bi = 0;
@@ -194,12 +233,12 @@ for (const name of ONLY) {
   p.velocity.set(0, 0, 0); p.moveSpeed = 0;
   const m = M.end();
   const r = { headUnderHipsM: +S.hu.toFixed(3), headAtK: S.huAt, headUnderHipsAnyM: +S.huAny.toFixed(3), headAnyAtK: S.huAnyAt, feetOffSteps: S.offSteps, kitUnderM: +S.kit.toFixed(4), kitAtK: S.kitAt,
-    bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, bodyWho: S.bodyWho ?? null, behindHeadSteps: m.behind, headPlaneSteps: m.plane, worldBarSteps: S.wbar,
+    bodyUnderM: +S.body.toFixed(4), bodyAtK: S.bodyAt, kitLegGapM: +S.leg.toFixed(4), kitLegAtK: S.legAt, kitLegPiece: S.legPiece, bodyWho: S.bodyWho ?? null, behindHeadSteps: m.behind, headPlaneSteps: m.plane, worldBarSteps: S.wbar,
     upOk: S.upOk, upTiltDeg: S.upTilt, upFeetOffM: S.upFeet, diveM: +S.dive.toFixed(3), trunkTiltDeg: +S.tilt.toFixed(1), tiltAtK: S.tiltAt, contact: S.contact.join(' > ') };
-  r.pass = r.headUnderHipsM <= 0 && r.kitUnderM <= KIT_BAR && r.bodyUnderM <= BODY_BAR && !m.behind && !m.plane && !S.wbar && !!S.upOk;
+  r.pass = r.headUnderHipsM <= 0 && r.kitUnderM <= KIT_BAR && r.bodyUnderM <= BODY_BAR && r.kitLegGapM >= LEG_BAR && !m.behind && !m.plane && !S.wbar && !!S.upOk;
   if (!r.pass) fails++;
   out.runs[name] = r;
-  console.log(`roll ${name.padEnd(6)} ${r.pass ? 'pass' : 'FAIL'}  head under hips (feet off, ${r.feetOffSteps} steps) ${r.headUnderHipsM} m at k ${r.headAtK} (bar 0; any step ${r.headUnderHipsAnyM} at k ${r.headAnyAtK}); kit ${r.kitUnderM} m under (bar ${KIT_BAR}); body ${r.bodyUnderM} m under at k ${r.bodyAtK} (${r.bodyWho}; bar ${BODY_BAR}); `
+  console.log(`roll ${name.padEnd(6)} ${r.pass ? 'pass' : 'FAIL'}  head under hips (feet off, ${r.feetOffSteps} steps) ${r.headUnderHipsM} m at k ${r.headAtK} (bar 0; any step ${r.headUnderHipsAnyM} at k ${r.headAnyAtK}); kit ${r.kitUnderM} m under (bar ${KIT_BAR}); body ${r.bodyUnderM} m under at k ${r.bodyAtK} (${r.bodyWho}; bar ${BODY_BAR}); kit to calf ${r.kitLegGapM} m (${r.kitLegPiece} at k ${r.kitLegAtK}; bar ${LEG_BAR}); `
     + `arms behind head ${r.behindHeadSteps}/${r.headPlaneSteps}/${r.worldBarSteps}; up at the hand-over ${r.upOk ? 'yes' : 'NO'} (trunk ${r.upTiltDeg} deg, feet ${r.upFeetOffM}); `
     + `dive ${r.diveM} m; trunk ${r.trunkTiltDeg} deg at k ${r.tiltAtK}; rolls over: ${r.contact}`);
 }
