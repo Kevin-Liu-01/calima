@@ -99,27 +99,36 @@ for (const id of IDS) {
     if (Y[j] > hotY) { hotY = Y[j]; hot = c; }
   }
   const cx = sx / best.length, cy = sy / best.length;
-  // the halo: the mean brightness in 1 px rings round the blob's middle, out to where it is back within 10 % of the
-  // way from the median to the blob's mean
-  const r0 = Math.sqrt(best.length / Math.PI), lim = med + 0.1 * (mY - med);
-  let halo = null;
-  for (let r = Math.ceil(r0); r < Math.max(bw, bh); r++) {
+  // the halo: the mean brightness in 1 px rings round the blob's middle, out to where its glow over the box's median
+  // is back under 10 % of the glow's peak. The peak is the blob's own brightness over the median, or the brightest ring
+  // if a ring is brighter (a lamp dimmer than the fog round it can still sit in a glow; the old test, "within 10 % of
+  // the way from the median to the blob", then ran out to the box's edge: 3.1-3.2 deg read on F96 hostile, not valid).
+  // When neither the blob nor any ring is brighter than the median there is no glow to measure: halo null, and why.
+  const r0 = Math.sqrt(best.length / Math.PI), rMax = Math.max(bw, bh);
+  const ring = [];
+  for (let r = Math.ceil(r0); r < rMax; r++) {
     let s = 0, n = 0;
     for (let a = 0; a < 64; a++) {
       const x = Math.round(cx + r * Math.cos(a * Math.PI / 32)), y = Math.round(cy + r * Math.sin(a * Math.PI / 32));
       if (x < 0 || y < 0 || x >= W || y >= H) continue; s += lum(...px(x, y)); n++;
     }
-    if (n && s / n <= lim) { halo = r; break; }
+    ring.push(n ? s / n : null);
+  }
+  const peakGlow = Math.max(mY - med, ...ring.filter((v) => v != null).slice(0, Math.max(3, Math.ceil(r0 * 4))).map((v) => v - med));
+  let halo = null, haloNote = null;
+  if (!(peakGlow > 0.004)) haloNote = 'no glow over the fog round it';
+  else for (let k = 0; k < ring.length; k++) {
+    if (ring[k] != null && ring[k] - med <= 0.1 * peakGlow) { halo = Math.ceil(r0) + k; break; }
   }
   const fovV = fr.camera?.fov ?? null, degPx = fovV ? fovV / H : null;
   out.push({ id, box: [x0, y0, x1, y1], found: coloured ? 'by colour' : 'by brightness', lamp: { at: [Math.round(cx), Math.round(cy)], px: best.length, diameterPx: +(2 * r0).toFixed(1),
     mean: hex(mean), hottest: hex(hot), nearest: nearest(mean), contrast: +(mY / Math.max(med, 1e-3)).toFixed(2) },
     median: +med.toFixed(3),
-    halo: halo == null ? null : { px: halo, deg: degPx ? +(halo * degPx).toFixed(2) : null } });
+    halo: halo == null ? (haloNote ? { none: haloNote } : null) : { px: halo, deg: degPx ? +(halo * degPx).toFixed(2) : null, peakGlow: +peakGlow.toFixed(3) } });
 }
 if (args.includes('--json')) console.log(JSON.stringify(out, null, 1));
 else for (const o of out) {
   if (o.error) { console.log(`${o.id}: ${o.error}`); continue; }
   const L = o.lamp, n = L.nearest;
-  console.log(`${o.id}: lamp blob (${o.found}) at (${L.at.join(', ')}), ${L.px} px (about ${L.diameterPx} px across); mean ${L.mean}, hottest ${L.hottest}; reads as ${n.token}${n.hueOff != null ? ` (hue ${n.hue}, ${n.hueOff} deg off the token)` : ''}, chroma ${n.chroma}; ${L.contrast}x the box's median; halo ${o.halo ? `${o.halo.px} px = ${o.halo.deg} deg` : 'not found'}`);
+  console.log(`${o.id}: lamp blob (${o.found}) at (${L.at.join(', ')}), ${L.px} px (about ${L.diameterPx} px across); mean ${L.mean}, hottest ${L.hottest}; reads as ${n.token}${n.hueOff != null ? ` (hue ${n.hue}, ${n.hueOff} deg off the token)` : ''}, chroma ${n.chroma}; ${L.contrast}x the box's median; halo ${o.halo?.none ? o.halo.none : o.halo ? `${o.halo.px} px = ${o.halo.deg} deg` : 'not found'}`);
 }
