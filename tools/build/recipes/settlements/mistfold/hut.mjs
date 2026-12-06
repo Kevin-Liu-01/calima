@@ -271,7 +271,9 @@ function courseAt(C, k, u, a, V) {
   const s = c.sods[i];
   // the joint between two sods of a course: a groove 1.5 cm deep, 2.4 cm wide (none on the eave's own row)
   const jw = (1 - smoothstep(0.004, 0.02, e)) * (k === 0 ? smoothstep(0, 0.1, u) : 1);
-  let off = courseOff(k, u, s.A) - 0.015 * jw;
+  // (the far roof, 40 m and more: from F72's lens each course's step and its shade drew the roofs as coiled baskets;
+  // the far roof's steps are half as tall, so from across the ravine the sods' patchwork reads, not the rings)
+  let off = courseOff(k, u, V.far ? s.A * 0.5 : s.A) - 0.015 * jw;
   off += 0.006 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
   const top = t > 0.93 ? 1 - smoothstep(0.93, 1, t) : 1;   // flat under the collar
   off *= top;
@@ -442,7 +444,7 @@ function sodRoof(B, R, V) {
       const rows = us.map((u) => angs.map((a) => {
         const q = courseAt(Cc, k, u, a, V);
         let col = grass(a, q);
-        if (k > 0 && u <= NOSE_U) col = (V.far ? col.clone().multiplyScalar(0.88) : lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(col, 0.45));
+        if (k > 0 && u <= NOSE_U) col = (V.far ? col.clone().multiplyScalar(0.96) : lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(col, 0.45));
         if (u > 1) col = col.clone().lerp(jointC, 0.5);
         return { x: Math.sin(a) * q.r, y: q.y, z: Math.cos(a) * q.r, c: col };
       }));
