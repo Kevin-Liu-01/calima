@@ -128,8 +128,10 @@ vec3 calW;`)
   // the edge: where the canopy ends (and at the window's rim) the leaves thin out one by one: the litter's own height
   // decides which leaves still lie there, so the edge is scattered leaves on the grass, not a cut line (forest fix
   // round, Dec 6: at 508d62b6 F72-laurel showed a hard edge from the brown floor into the green slope)
-  float calE = vCalF + 0.3 * (calN2(calP * 0.9) - 0.5) + 0.15 * (calN2(calP * 3.1) - 0.5);
-  diffuseColor.a = smoothstep(0.05, 0.25, calE) * smoothstep(-0.1, 0.06, aL.a - 1.15 + 1.35 * calE);
+  // (step 3: less of the large noise, which tore the edge into big camouflage blots at 5168507f; the leaves thin out
+  // over the whole fade, about 5 m)
+  float calE = vCalF + 0.12 * (calN2(calP * 0.9) - 0.5) + 0.1 * (calN2(calP * 3.1) - 0.5);
+  diffuseColor.a = smoothstep(0.0, 0.12, calE) * smoothstep(-0.1, 0.06, aL.a - 0.95 + 1.05 * calE);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROUGH.soil)} * calW.y + ${f(FLOOR_ROUGH.moss)} * calW.z);`)

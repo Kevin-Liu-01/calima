@@ -225,12 +225,23 @@ function farFog() {
   const c = THREE.ShaderChunk.fog_fragment;
   return c.includes(FAR_TAU) ? c.replace(FAR_TAU, `max( ${FAR_TAU}, calFogA.w > 0.0 ? 1.0 : 0.0 )`) : c;
 }
+/** How much direct sun a far laurel takes inside the fog bank (the forest's own shade, which the shadow map does not
+ * reach past the near trees). */
+const FAR_SHADE = 0.15;
 function addImpostorGloss(m, key, prior = null, bankFog = false) {
   m.onBeforeCompile = function (s, r) {
     prior?.call(this, s, r);
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLAMP_GLSL}`);
-    if (bankFog) s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', farFog());
+    if (bankFog) {
+      s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', farFog())
+        // ...and in the bank the far trees stand in the forest's shade: they lie past the sun's shadow map, so without
+        // this every far crown took the full low sun (FAR_SHADE of it now)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#ifdef USE_FOG
+if (calFogA.w > 0.0) { reflectedLight.directDiffuse *= ${f(FAR_SHADE)}; reflectedLight.directSpecular *= ${f(FAR_SHADE)}; }
+#endif`);
+    }
   };
   m.customProgramCacheKey = () => key;
   m.needsUpdate = true;
@@ -402,7 +413,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
       for (const h of hits) if (!h.uv || atlasSample(atlas, h.uv.x, h.uv.y)[3] >= 0.5) intersects.push(h);
     };
   }
-  addImpostorGloss(forest.impostors.material, 'cal-laurel-far-2', forest.impostors.material.onBeforeCompile, true);
+  addImpostorGloss(forest.impostors.material, 'cal-laurel-far-3', forest.impostors.material.onBeforeCompile, true);
   // CL10: the near trees cast from the low version only
   forest.solid.castShadow = false; forest.band.castShadow = false;
   const lowGeo = new THREE.BufferGeometry();

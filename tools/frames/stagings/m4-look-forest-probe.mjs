@@ -94,6 +94,13 @@ export async function probe(frame) {
       const dWarm = Object.fromEntries(Object.keys(regions).map((k) => [k, +(res[k].warm - out.base[k].warm).toFixed(3)]));
       if (Object.values(dWarm).some((v) => Math.abs(v) >= 0.02)) out.hidden.push({ part: label(o), dWarm, rgb: Object.fromEntries(Object.keys(regions).map((k) => [k, res[k].rgb])) });
     }
+    // the same with the sun's direct light off, and with the far laurels' fog and light checked
+    const suns = [];
+    C.scene.traverse((o) => { if (o.isDirectionalLight && o.intensity > 0) suns.push([o, o.intensity]); });
+    for (const [o] of suns) o.intensity = 0;
+    try { out.sunOff = read(); } finally { for (const [o, v] of suns) o.intensity = v; }
+    const far = C.scene.getObjectByName('laurel-far');
+    out.farLaurels = far ? { count: far.count ?? null, fog: far.material?.fog, key: far.material?.customProgramCacheKey?.() ?? null } : null;
     E.render(0);
     out.rays = {};
     for (const [k, [x0, y0, x1, y1]] of Object.entries(regions)) {
