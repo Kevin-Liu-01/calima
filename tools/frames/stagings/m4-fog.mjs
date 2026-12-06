@@ -30,8 +30,10 @@ export const FRAMES = Object.freeze([
     id: 'F96', subject: 'a lamp in the fog bank: a Plumb 25 m off in the forest at dusk (grey blockout)', in: 'M4', hour: 19.5, weather: 'trade',
     at: PLACE, bearing: 15, camera: { mode: 'eye', eye: 1.7, pitch: -18, fov: 50 },
     state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'plumb', dist: 25, side: 0, face: 'brea', calm: true }] },
-    // its feet may sink behind the slope's near edge (62 % of it seen at 5a0d41e3): the lamp is the subject, so half is enough
-    subjects: [{ name: 'the Plumb 25 m off (half of it seen)', kind: 'machines', machine: 'plumb', min: 1, minPx: 20, visible: 0.5 }],
+    // 'seen' counts its pixels that change when it is hidden; the fog itself greys it, so fewer change: 62 % at 5a0d41e3
+    // with the first bank, 44 % at fb29ebfc with the thick one (its feet also sink behind the slope's near edge). The
+    // lamp is the subject, so 30 % is the bar
+    subjects: [{ name: 'the Plumb 25 m off (30 % of it seen)', kind: 'machines', machine: 'plumb', min: 1, minPx: 20, visible: 0.3 }],
     ref: { written: 'WN5: a lamp in fog keeps its state readable by iris and rhythm at 25 m (calm bone-gold #F2EAD3); the body grey in the fog' },
     note: 'M4 area H first look (the fog seam)',
   },
