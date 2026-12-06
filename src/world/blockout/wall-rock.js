@@ -88,9 +88,10 @@ function surface(k, z, y) {
     warm = (hash(j, k, 6) - 0.5) * 0.06;
   } else if (rock === 'ash') {
     const g = smooth(0.58, 0.82, vnoise(z * 0.3 + 13 * k, 0.5, 21 + k));
-    const bed = Math.sin((2 * Math.PI * (y + 0.8 * vnoise(z * 0.05, k, 3))) / 1.4);
-    d = -0.5 * g * (0.45 + 0.55 * (1 - tt)) + 0.08 * bed + 0.2 * (fbm(z * 0.6, y * 0.6, 31 + k) - 0.5);
-    m = (0.86 + 0.24 * fbm(z * 0.12, y * 0.2, 41 + k)) * (1 - 0.32 * g) * (1 + 0.07 * bed);
+    // beds of uneven thickness that pinch and swell along the wall (not a regular rib)
+    const bed = 2 * vnoise(z * 0.04, y * 0.75, 3 + k) - 1;
+    d = -0.55 * g * (0.45 + 0.55 * (1 - tt)) + 0.05 * bed + 0.22 * (fbm(z * 0.6, y * 0.6, 31 + k) - 0.5) + 0.1 * (vnoise(z * 1.6, y * 1.6, 37 + k) - 0.5);
+    m = (0.84 + 0.26 * fbm(z * 0.12, y * 0.2, 41 + k)) * (1 - 0.36 * g) * (1 + 0.06 * bed);
     warm = 0.05 * (fbm(z * 0.08, y * 0.3, 45 + k) - 0.5);
   } else if (rock === 'scoria') {
     const n1 = fbm(z * 0.45, y * 0.55, 51), n2 = vnoise(z * 1.4, y * 1.4, 53);
@@ -133,6 +134,7 @@ function fineZ() {
     const w = GROOVE[ROCK[k]][0];
     for (const j of J) for (const z of [j - w, j, j + w]) if (z > z0 && z < z1) zs.push(z);
   }
+  for (const e of END_BLOCKS) for (const z of [e - 0.03, e + 0.03]) if (z > z0 && z < z1) zs.push(z);
   zs.sort((a, b) => a - b);
   const out = [];
   for (const z of zs) if (!out.length || z - out[out.length - 1] > 0.05) out.push(z);
@@ -143,16 +145,51 @@ function fineZ() {
 /** How near an end (0 inside, 1 at the very end). */
 const endness = (z) => 1 - smooth(0, END_M, Math.min(z - WALL_Z0, WALL_Z1 - z));
 
+/**
+ * The ends break into blocks 2-3.5 m long, each one's top flat and lower than the next block in (a broken staircase,
+ * not a smooth diagonal): the block edges along z in both end zones.
+ */
+const END_BLOCKS = (() => {
+  const out = [];
+  for (const [a, b, s] of [[WALL_Z0, WALL_Z0 + END_M, 1], [WALL_Z1 - END_M, WALL_Z1, 2]]) {
+    let z = a, i = 0;
+    while (z < b) { out.push(z); z += 2 + 1.5 * hash(i++, s, 141); }
+    out.push(b);
+  }
+  return out.sort((p, q) => p - q);
+})();
+/** The end block z sits in: [from, to] and its index, or null inside the full-height wall. */
+function endBlock(z) {
+  if (endness(z) <= 0) return null;
+  for (let i = 0; i + 1 < END_BLOCKS.length; i++) if (z >= END_BLOCKS[i] && z < END_BLOCKS[i + 1] && END_BLOCKS[i + 1] - END_BLOCKS[i] < 4) return { a: END_BLOCKS[i], b: END_BLOCKS[i + 1], i };
+  return null;
+}
+/**
+ * A band boundary is not a clean line: it wanders up and down by up to 0.3 m over a few metres (0.06 m at the discs'
+ * band's edges, so every disc keeps rock of its own band round it).
+ */
+function cutJitter(k, z) {
+  const amp = k === 3 || k === 4 ? 0.06 : 0.3;
+  return amp * (2 * vnoise(z * 0.7, k, 151) - 1) + 0.4 * amp * (2 * vnoise(z * 2.3, k, 153) - 1);
+}
+
 /** One fine column: its interpolated wall data and the ragged top. */
 function column(z) {
   const x0 = along(z, (c) => c.x0), yBottom = along(z, (c) => c.yBottom), xBack = along(z, (c) => c.xBack);
   const yTop0 = Math.max(FOOT_Y, along(z, (c) => c.yTop));
-  const cuts = STRATA.map((_, k) => along(z, (c) => c.cuts[k]));
+  const cuts = STRATA.map((_, k) => along(z, (c) => c.cuts[k]) + (k ? cutJitter(k, z) : 0));
   const endK = endness(z);
-  // the top: small notches everywhere (up to 0.5 m), bitten deeper at the ends (up to 3 m) so the face crumbles out
-  const rag = 0.5 * vnoise(z * 0.9, 1, 5) + endK * 3.0 * fbm(z * 0.22, 2, 9);
-  const yTop = Math.max(FOOT_Y, yTop0 - rag);
-  return { z, x0, yBottom, xBack, yTop, cuts, endK };
+  // the top: small notches everywhere (up to 0.5 m); at the ends each block's top is flat, at the height of its inner
+  // edge less a drop of up to 2 m, so the end comes down as broken steps
+  let yTop = yTop0 - 0.5 * vnoise(z * 0.9, 1, 5);
+  const blk = endBlock(z);
+  if (blk) {
+    const inner = Math.abs(blk.a - (WALL_Z0 + WALL_Z1) / 2) < Math.abs(blk.b - (WALL_Z0 + WALL_Z1) / 2) ? blk.a : blk.b;
+    const yIn = Math.max(FOOT_Y, along(inner, (c) => c.yTop));
+    yTop = yIn - (0.4 + 1.6 * hash(blk.i, 1, 143)) * Math.min(1, endness(inner) * 2) - 0.25 * Math.abs(z - inner) / (blk.b - blk.a);
+  }
+  yTop = Math.max(FOOT_Y, yTop);
+  return { z, x0, yBottom, xBack, yTop, cuts, endK, blk };
 }
 
 /* ------------------------------------------------------------------------------------------- colour ---- */
@@ -201,9 +238,15 @@ export function buildWallRock(kit, ground, bandHex) {
   function at(c, k, y) {
     const s = surface(k, c.z, y);
     let d = s.d * (1 + 0.6 * c.endK) + c.endK * 0.7 * (fbm(c.z * 0.5, y * 0.5, 71) - 0.5);
+    if (c.blk) d -= c.endK * 0.9 * hash(c.blk.i, 2, 145);   // some end blocks sit further back: broken, not cut
     d = Math.min(d, OUT_MAX[k]);
     const x = faceX(c.x0, y, k) - d;
     let col = tone(base[k], s.m * (1 - 0.1 * c.endK), s.warm);
+    // the band above washes down over the top of this one in streaks (so a boundary is not a clean painted line)
+    if (k + 1 < nb) {
+      const below = Math.min(c.cuts[k + 1], c.yTop) - y;
+      if (below >= 0 && below < 1.6) col = mix(col, tone(base[k + 1], 0.8, 0), 0.45 * (1 - below / 1.6) * smooth(0.35, 0.75, vnoise(c.z * 0.9, k, 161)));
+    }
     // pale dust at the foot and over the ends
     col = mix(col, DUST, Math.max(0.75 * (1 - smooth(FOOT_Y + 0.2, FOOT_Y + 2.6, y)), 0.45 * c.endK));
     return { x, col, out: RELIEF[k] + d };
@@ -262,41 +305,51 @@ export function buildWallRock(kit, ground, bandHex) {
     kit.geo(`strata${nb}`, g);
   }
 
-  // talus: fallen rock along the foot (clear of every cable), heaped at the ends, and rubble along the ends' top edge
+  // talus: fallen rock piled against the foot (clear of every cable), heaped high at both ends, and loose blocks lying
+  // on the broken steps of the ends
   let talus = 0;
-  const clearOfCables = (z, r) => ANCHORS.every((a) => Math.abs(z - a.z) > r + 0.45);
+  const clearOfCables = (z, rz) => ANCHORS.every((a) => Math.abs(z - a.z) > rz + 0.2);
   const rockTint = (seed) => {
     const h = hash(seed, 3, 101);
     const pick = h < 0.55 ? base[0] : h < 0.8 ? base[1] : h < 0.9 ? base[4] : base[5];
-    return tone(pick, 0.85 + 0.3 * hash(seed, 4, 103), 0);
+    return mix(tone(pick, 0.8 + 0.3 * hash(seed, 4, 103), 0), DUST, 0.25);
+  };
+  const put = (s, x, y, z, r, flat = 0.6) => {
+    kit.lump('talus', { x, y, z }, { x: r * (0.9 + 0.4 * hash(s, 9, 119)), y: r * (flat + 0.2 * hash(s, 10, 121)), z: r }, s & 3, hash(s, 11, 123) * 6.28, rockTint(s));
+    talus++;
   };
   let n = 0;
-  for (let z = WALL_Z0 + 0.6; z < WALL_Z1 - 0.6; z += 1.1 + 0.7 * hash(n, 1, 107)) {
+  // the apron at the foot: two rows of rocks leaning on the face, one every 0.8-1.3 m
+  for (let z = WALL_Z0 + 0.4; z < WALL_Z1 - 0.4; z += 0.8 + 0.5 * hash(n, 1, 107)) {
     n++;
     const c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
-    const count = 1 + (hash(n, 2, 109) < 0.45 ? 1 : 0) + Math.round(c.endK * 2.5);
-    for (let i = 0; i < count; i++) {
-      const s = n * 7 + i, r = 0.45 + 1.0 * hash(s, 5, 111) + c.endK * 1.2 * hash(s, 6, 113);
-      const zz = z + (hash(s, 7, 115) - 0.5) * 1.2;
+    for (let row = 0; row < 2; row++) {
+      const s = n * 7 + row, r = (row ? 0.35 : 0.55) + (row ? 0.45 : 0.75) * hash(s, 5, 111) + c.endK * 0.8 * hash(s, 6, 113);
+      const zz = z + (hash(s, 7, 115) - 0.5) * 0.6;
       if (!clearOfCables(zz, r)) continue;
-      const x = xf - (0.1 + (0.4 + 2.6 * c.endK) * hash(s, 8, 117)) - r * 0.4;
-      const y = ground(x, zz) - 0.35 * r;
-      kit.lump('talus', { x, y, z: zz }, { x: r * (0.9 + 0.4 * hash(s, 9, 119)), y: r * (0.55 + 0.25 * hash(s, 10, 121)), z: r }, s & 3, hash(s, 11, 123) * 6.28, rockTint(s));
-      talus++;
+      const x = xf - 0.15 - r * 0.55 - row * (0.9 + 1.2 * hash(s, 8, 117));
+      put(s, x, ground(x, zz) - 0.3 * r, zz, r);
     }
   }
-  // the ends' top edge: rubble sitting on the crumbled top, bigger lower down, so the face sinks into the slope
-  for (const [za, zb] of [[WALL_Z0, WALL_Z0 + END_M], [WALL_Z1 - END_M, WALL_Z1]]) {
-    for (let z = za + 0.5; z < zb; z += 1.0 + 0.6 * hash(n, 12, 127)) {
+  // a heap at each end: rocks on a cone 3-7 m out from the face, highest against it
+  for (const [za, zb] of [[WALL_Z0, WALL_Z0 + END_M * 0.8], [WALL_Z1 - END_M * 0.8, WALL_Z1]]) {
+    for (let i = 0; i < 46; i++) {
       n++;
-      const c = column(z);
-      if (c.endK < 0.12) continue;
-      const found = STRATA.findIndex(([lo, hi]) => c.yTop >= lo && c.yTop <= hi), k = found < 0 ? nb - 1 : found;
-      const r = 0.6 + 1.6 * c.endK * (0.5 + 0.5 * hash(n, 13, 131));
-      const x = faceX(c.x0, c.yTop, k) + 0.2 * r, y = c.yTop - 0.15 * r;
-      kit.lump('talus', { x, y, z }, { x: r * 1.2, y: r * 0.6, z: r }, n & 3, hash(n, 14, 133) * 6.28, rockTint(n));
-      talus++;
+      const z = za + (zb - za) * hash(n, 20, 171), c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
+      const out = 0.3 + 6 * hash(n, 21, 173) ** 1.3, high = c.endK * Math.max(0, 1 - out / 7) * Math.min(4, (c.yTop - FOOT_Y) * 0.35);
+      const r = 0.5 + 1.3 * hash(n, 22, 175) * (0.5 + 0.5 * c.endK);
+      const x = xf - out;
+      put(n, x, ground(x, z) - 0.35 * r + high, z, r, 0.55);
     }
+  }
+  // loose blocks on the ends' broken steps (one on most steps)
+  for (let i = 0; i + 1 < END_BLOCKS.length; i++) {
+    const a = END_BLOCKS[i], b = END_BLOCKS[i + 1];
+    if (b - a >= 4 || hash(i, 30, 181) < 0.3) continue;
+    const z = a + (b - a) * (0.3 + 0.4 * hash(i, 31, 183)), c = column(z);
+    if (!c.blk || c.yTop < FOOT_Y + 1.5) continue;
+    const r = 0.6 + 0.9 * hash(i, 32, 185), x = faceX(c.x0, c.yTop, STRATA.length - 1) + r * 0.9;
+    put(i * 13 + 5, x, c.yTop + r * 0.25, z, r, 0.7);
   }
   return { columns: cols.length, triangles, talus };
 }

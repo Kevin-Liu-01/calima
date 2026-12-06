@@ -43,8 +43,8 @@ export const SHADES = Object.freeze({
   // basalt, tuff, scoria and ash): basalt, ash, scoria, tuff, basalt, ash, muted (the low sun warms them a lot: the first
   // try at full colour read as painted stripes). Neighbours differ by 19 or more in lightness (CIE L*), so each band reads
   // apart in any light; the grey wave 1 shades were 0x7a, 0x9b, 0x6a, 0x8e, 0x5f, 0xa4
-  // fix round (4f43c9b1 check: "mute the orange and red"): scoria 0x5e4842 and tuff 0x8a7a5f lost 40 % of their colour
-  strata1: 0x3d3f42, strata2: 0x9e988a, strata3: 0x584a47, strata4: 0x847a6a, strata5: 0x48494c, strata6: 0xaca595,
+  // fix round (4f43c9b1 check: "mute the orange and red"): scoria 0x5e4842 and tuff 0x8a7a5f lost most of their colour (the low sun warms them again)
+  strata1: 0x3d3f42, strata2: 0x9e988a, strata3: 0x544a48, strata4: 0x7f7a70, strata5: 0x48494c, strata6: 0xaca595,
   // fallen rock at the wall's foot and ends (each rock carries its own band's colour; this is only the fallback)
   talus: 0x5a5753,
 });
