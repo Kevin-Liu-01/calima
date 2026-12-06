@@ -114,6 +114,13 @@ function readGame() {
   // the weather's cross-fade (Environment.update): a linear ramp over the fade's seconds, eased by smoothstep. Node runs
   // that law, so it refuses to play if the line has changed
   if (!/const k = this\._wK \* this\._wK \* \(3 - 2 \* this\._wK\);/.test(E)) throw new Error('cannot read the weather fade (src/world/environment.js update)');
+  // (fix round after 4f43c9b1) her speed on a slope (Player._gradeScale): Node runs that law on the route, so it reads its
+  // numbers from the file and refuses to play if a line has changed. Before this the Node time was a flat sprint (64 s)
+  // and the page took 141.7 s.
+  const flatMin = num(P, /const flat = Math\.max\(([\d.]+), n\.y\);/, 'the slope law\'s flat floor (Player._gradeScale)');
+  const up = /if \(along < 0\) return flat \* THREE\.MathUtils\.clamp\(1 \+ along \* grade \* ([\d.]+), ([\d.]+), 1\);/.exec(P);
+  const down = /return flat \* Math\.min\(([\d.]+), 1 \+ along \* grade \* ([\d.]+)\);/.exec(P);
+  if (!up || !down) throw new Error('cannot read the slope law (src/entities/player.js _gradeScale)');
   return {
     pivotH: num(P, /const PIVOT_H = ([\d.]+)/, 'PIVOT_H (the camera pivot over her feet)'),
     camDist: num(P, /const CAM_DIST = ([\d.]+)/, 'CAM_DIST (the camera boom)'),
@@ -122,7 +129,22 @@ function readGame() {
     daySeconds: num(E, /this\.dayLengthSeconds = ([\d.]+)/, 'dayLengthSeconds'),
     phases: { dawn: [Number(dawn[1]), Number(dawn[2])], dusk: [Number(dusk[1]), Number(dusk[2])] },
     sight,
+    grade: { flatMin, upK: Number(up[1]), upMin: Number(up[2]), downMax: Number(down[1]), downK: Number(down[2]) },
   };
+}
+
+/**
+ * Player._gradeScale, run on the island's ground: how much of her speed she keeps walking (dx, dz) at (x, z). The ground
+ * normal is the terrain's, from heightAt over 1 m each way.
+ */
+function gradeScale(G, x, z, dx, dz, e = 1) {
+  const gx = (heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), gz = (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
+  const L = Math.hypot(gx, 1, gz), ny = 1 / L, nx = -gx / L, nz = -gz / L;
+  const flat = Math.max(G.grade.flatMin, ny), dl = Math.hypot(nx, nz), wl = Math.hypot(dx, dz);
+  if (dl < 1e-4 || wl < 1e-4) return flat;
+  const along = (dx * nx / dl + dz * nz / dl) / wl, grade = Math.sin(Math.acos(Math.min(1, ny)));
+  if (along < 0) return flat * Math.min(1, Math.max(G.grade.upMin, 1 + along * grade * G.grade.upK));
+  return flat * Math.min(G.grade.downMax, 1 + along * grade * G.grade.downK);
 }
 
 let _nav = null, _map = null;
@@ -182,7 +204,9 @@ export function skyModel({ weather = 'trade', clock = 'golden', daySeconds }) {
  * Mistfold rules (src/game/hour3/plan.js). The seed moves where she wakes (up to 1.5 m) and where each turn of the route
  * is taken (up to 1.5 m to the side: the runner's walk aims within 2.2 m of each turn), as a player never walks the same
  * line twice.
- *   time  a FLOOR: the route's length at her sprint speed on the flat (slopes are slower; the page's time is the row)
+ *   time  the route at her sprint speed, slowed on slopes by the game's own law (Player._gradeScale, read from its file);
+ *         the flat-sprint time is kept as `floorS`. Still a little under the page's: the page walks waypoint to waypoint
+ *         and asks for a new path when she sticks
  *   hp    she starts with the save's hp. In Node only an Instrument that sees her can hurt her on a walk: a play that
  *         passes inside any live Instrument's sight (the start save's roster, each kind's own sightRange) has no Node
  *         hp (no fight is played here) and FAILS by name. The nearest Instrument and the steepest ground on the route
@@ -205,17 +229,17 @@ export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
   const sky = skyModel({ weather: rec.weather || 'trade', daySeconds: G.daySeconds });
   const phaseAt = (h) => (h >= G.phases.dawn[0] && h < G.phases.dawn[1] ? 'dawn' : h >= G.phases.dusk[0] && h < G.phases.dusk[1] ? 'dusk' : 'other');
   const fogWhere = BEATS.find((b) => b.id === 'fog-edge').events.find((e) => e.name === 'fog:entered').where;
-  let t = 0, L = 0, h = startHour, maxSlope = 0, seen = [], nearest = null, bankOn = false, was = null;
+  let t = 0, tFloor = 0, L = 0, h = startHour, maxSlope = 0, seen = [], nearest = null, bankOn = false, was = null;
   const at = {};
   tracker.update(wake.x, wake.z);
   for (let i = 1; i < route.length; i++) {
     const a = route[i - 1], b = route[i], d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / 0.5));
     for (let k = 1; k <= n; k++) {
-      const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n, dt = d / n / G.sprintMS;
-      L += d / n; t += dt; h += dt * sky.clockRate(h); sky.step(dt);
+      const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n, dt = d / n / (G.sprintMS * gradeScale(G, x, z, b.x - a.x, b.z - a.z));
+      L += d / n; t += dt; tFloor += d / n / G.sprintMS; h += dt * sky.clockRate(h); sky.step(dt);
       maxSlope = Math.max(maxSlope, slopeDegAt(x, z));
       for (const m of live) { const dm = Math.hypot(m.x - x, m.z - z), sr = G.sight(m.kind); if (!nearest || dm - sr < nearest.margin) nearest = { kind: m.kind, d: +dm.toFixed(1), sight: sr, margin: +(dm - sr).toFixed(1) }; if (dm <= sr && !seen.some((q) => q.site === m.site && q.kind === m.kind)) seen.push({ kind: m.kind, site: m.site, d: +dm.toFixed(1), sight: sr }); }
-      for (const e of tracker.update(x, z)) if (e.type === 'enter' && e.region === 'cloudline' && !at.enter) at.enter = { t, x, z, depth: e.depth, hour: h };
+      for (const e of tracker.update(x, z)) if (e.type === 'enter' && e.region === 'cloudline' && !at.enter) at.enter = { t, floorS: tFloor, x, z, depth: e.depth, hour: h };
       // the grey bank's weather, as src/game/hour3/grey.js switches it
       const depth = map.depth(BANK.region, x, z), phase = phaseAt(h), y = heightAt(x, z);
       const want = bankWeatherWanted({ depth, phase, on: bankOn });
@@ -234,7 +258,7 @@ export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
   const r1 = (v) => (v == null ? null : +v.toFixed(1)), r3 = (v) => +v.toFixed(3);
   // seconds of game clock left in the dawn when she gets there (the bank lies only at dawn and dusk)
   const dawnLeftS = (hr) => { let s = 0, q = hr; while (q < G.phases.dawn[1] && s < 3600) { q += 0.1 * sky.clockRate(q); s += 0.1; } return q < G.phases.dawn[1] ? null : +s.toFixed(1); };
-  const numbers = { wholeRouteM: r1(L), sprintMS: G.sprintMS, maxSlopeDeg: r1(maxSlope), slideDeg: G.slideDeg, nearestInstrument: nearest, wake: { x: r1(wake.x), z: r1(wake.z) }, startHour, timeIs: 'a floor: flat sprint along the route' };
+  const numbers = { wholeRouteM: r1(L), sprintMS: G.sprintMS, maxSlopeDeg: r1(maxSlope), slideDeg: G.slideDeg, nearestInstrument: nearest, wake: { x: r1(wake.x), z: r1(wake.z) }, startHour, timeIs: 'her sprint along the route, slowed on slopes by the game\'s own law (Player._gradeScale)' };
   /*
    * fog-edge, tested on four things the page needs (each can fail by name):
    *   1. she reaches the bank inside the dawn (the bank's weather goes off when the dawn ends);
@@ -254,7 +278,7 @@ export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
         belowTopM: r1(BANK.topM - at.bank.y), weight: r3(at.bank.weight), weatherOnS: r1(at.bank.t - (at.wanted?.t ?? at.bank.t)), camY: at.bank.cam.map(r1), sight: at.bank.sight.map(r3), sightBand: fogWhere.sight } };
   }
   return {
-    'walk-north': at.enter ? { tookS: r1(at.enter.t), hp, why: hpWhy, numbers: { ...numbers, enterAt: { x: r1(at.enter.x), z: r1(at.enter.z), depth: at.enter.depth }, hour: +at.enter.hour.toFixed(2) } } : { why: 'the route never entered the Cloudline', hp },
+    'walk-north': at.enter ? { tookS: r1(at.enter.t), hp, why: hpWhy, numbers: { ...numbers, floorS: r1(at.enter.floorS), enterAt: { x: r1(at.enter.x), z: r1(at.enter.z), depth: at.enter.depth }, hour: +at.enter.hour.toFixed(2) } } : { why: 'the route never entered the Cloudline', hp },
     'fog-edge': fog,
     mistfold: at.mistfold ? { tookS: r1(at.mistfold.t - (at.bank?.t ?? at.enter?.t ?? 0)), hp, why: null, numbers: { reachedAt: { x: r1(at.mistfold.x), z: r1(at.mistfold.z) }, hour: +at.mistfold.hour.toFixed(2) } }
       : { why: 'the route never reached Mistfold\'s street', hp },
@@ -277,7 +301,9 @@ export function nodePlays(leg, n = NODE_PLAYS) {
     const ok = passed === n && (!b.danger || (lowest != null && lowest >= HP_FLOOR));
     return { beat: b.id, danger: b.danger ?? null, ok, why: ok ? null : rs.find((r) => !r.ok)?.why ?? `lowest hp ${lowest} under ${HP_FLOOR}`,
       missing: rs[0].missing, missingModules: rs[0].missingModules, passed: `${passed}/${n}`, ...(grey ? { grey } : {}),
-      hp: { plays: passed, lowest }, slowestS: times.length ? Math.max(...times) : null, fastestS: times.length ? Math.min(...times) : null, budgetS: b.budgetS,
+      // rule 22's hp row counts every play whose hp was read (a play over its time budget still read its hp; at the fix
+      // round after 4f43c9b1 walk-north's Node time went from a flat-sprint floor to the slope law and over its budget)
+      hp: { plays: hps.length, lowest }, slowestS: times.length ? Math.max(...times) : null, fastestS: times.length ? Math.min(...times) : null, budgetS: b.budgetS,
       numbers: rs.find((r) => r.numbers)?.numbers ?? null };
   });
   const lows = beats.map((x) => x.hp.lowest).filter((h) => h != null);

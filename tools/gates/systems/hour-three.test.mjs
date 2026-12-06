@@ -76,6 +76,16 @@ test('Node plays: leg 7\'s three grey beats are played and marked grey; every ot
         if (!inBand) assert.match(b.why, /^sight at the bank's edge [\d.]+-[\d.]+, the beat wants 0.47-0.53/);
         continue;
       }
+      if (b.beat === 'walk-north') {
+        // (fix round after 4f43c9b1) the walk's Node time runs the game's own slope law, so it is a real test of the budget
+        // (the page took 141.7 s against 110 s; the flat-sprint floor said 64 s): it passes only inside the budget, and
+        // the slope law always makes it slower than the flat floor
+        assert.ok(b.grey?.length, 'walk-north is marked grey');
+        assert.ok(b.slowestS > b.numbers.floorS, `slope law ${b.slowestS} s, flat floor ${b.numbers.floorS} s`);
+        assert.equal(b.ok, b.slowestS <= b.budgetS, `${b.why}`);
+        if (!b.ok) assert.match(b.why, /^over budget: [\d.]+ s against 110 s/);
+        continue;
+      }
       if (GREY.includes(b.beat)) { assert.ok(b.grey?.length, `${b.beat} is marked grey`); assert.equal(b.passed, '10/10', `${b.beat}: ${b.why}`); assert.ok(b.slowestS <= b.budgetS, b.beat); continue; }
       assert.equal(b.ok, false); assert.equal(b.why, `not built: ${b.beat}`); assert.equal(b.hp.lowest, null);
     }
