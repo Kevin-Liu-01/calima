@@ -221,9 +221,16 @@ export const LEAF_LOOK = Object.freeze({ back: 1.3, relief: 0.8 });
  * front of a sky the bank had turned grey. The probe in tools/frames/stagings/m4-look-forest-probe.mjs named them:
  * hiding `laurel-far` took all the warm colour out of the corner.) */
 const FAR_TAU = 'clamp( calHeightAvg( calFogA.y, calFogA.z, calDy ), 0.0, 12.0 )';
+/** ...and inside the bank the cloud sea's light over them is the fog's own (the sky dome's), not the sea's dawn pink.
+ * (Step 4 of the fix round: the probe showed the far laurels drawn black still left the warm smear, and no post pass
+ * made it: it was the cloud sea's colour, lit pink at dawn and patched by its heaps, laid over the far crowns 30-85 m
+ * above the lens, while the dome behind them shows the bank's grey.) */
+const FAR_SEA = 'calCloudSeaCol * calSeaLit * calTauC';
 function farFog() {
-  const c = THREE.ShaderChunk.fog_fragment;
-  return c.includes(FAR_TAU) ? c.replace(FAR_TAU, `max( ${FAR_TAU}, calFogA.w > 0.0 ? 1.0 : 0.0 )`) : c;
+  let c = THREE.ShaderChunk.fog_fragment;
+  if (c.includes(FAR_TAU)) c = c.replace(FAR_TAU, `max( ${FAR_TAU}, calFogA.w > 0.0 ? 1.0 : 0.0 )`);
+  if (c.includes(FAR_SEA)) c = c.replace(FAR_SEA, `( calFogA.w > 0.0 ? calSky : calCloudSeaCol * calSeaLit ) * calTauC`);
+  return c;
 }
 /** How much direct sun a far laurel takes inside the fog bank (the forest's own shade, which the shadow map does not
  * reach past the near trees). */
@@ -413,7 +420,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
       for (const h of hits) if (!h.uv || atlasSample(atlas, h.uv.x, h.uv.y)[3] >= 0.5) intersects.push(h);
     };
   }
-  addImpostorGloss(forest.impostors.material, 'cal-laurel-far-3', forest.impostors.material.onBeforeCompile, true);
+  addImpostorGloss(forest.impostors.material, 'cal-laurel-far-4', forest.impostors.material.onBeforeCompile, true);
   // CL10: the near trees cast from the low version only
   forest.solid.castShadow = false; forest.band.castShadow = false;
   const lowGeo = new THREE.BufferGeometry();
