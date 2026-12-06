@@ -47,8 +47,14 @@ export function strandTint(hexStr) {
  *              narrows it from the root, a lock shaped like a long V
  *   stagger    the most a strand stops short of its clump's tip, as a share of its length (bigger: wispier tips)
  *   rootRag    0..1: strands start up to this share along their length, so the card's root is not one hard line
+ *   (M4 w7 fix) pepper   0..1: this share of the strands are dark grey (pepperValue of the mean): an old man's white hair is
+ *                        salt-and-pepper, and the dark strands break a white card into hair instead of one bright stripe
+ *   cellFill   with cells: how much of its cell a clump spans at the root (0.62-0.8 before); near 1 the cards of a beard meet
+ *              side by side with no gap between them, so no stripes of shirt or skin show between cards
+ *   subLocks   with cells: a clump's strands gather into this many smaller locks across the cell, each to its own tip
+ *              height, so a card ends in a few uneven locks, not one bright bar
  */
-export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, strands = 14, tip = [0.04, 0.4], gather = 0.7, wave = [1.5, 90], crimp = [0, 8], width = [1.0, 1.6], flyaways = 30, curl = 0, rough = 0.62, value = STRAND_NEUTRAL, spread = 0.22, rootBand = 0.1, cells = 0, rootShade = 0.66, gatherPow = 1.6, stagger = 0.35, rootRag = 0 } = {}) {
+export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, strands = 14, tip = [0.04, 0.4], gather = 0.7, wave = [1.5, 90], crimp = [0, 8], width = [1.0, 1.6], flyaways = 30, curl = 0, rough = 0.62, value = STRAND_NEUTRAL, spread = 0.22, rootBand = 0.1, cells = 0, rootShade = 0.66, gatherPow = 1.6, stagger = 0.35, rootRag = 0, pepper = 0, pepperValue = 0.55, cellFill = 0, subLocks = 1 } = {}) {
   const [x0, y0, w, h] = rect;
   const H = new Float32Array(w * h).fill(-1), T = new Float32Array(w * h), A = new Float32Array(w * h);
   const R = rng(seed * 2654435761);
@@ -93,19 +99,26 @@ export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, 
   for (let c = 0; c < nC; c++) {
     const cell = w / nC;
     const cx = cells > 0 ? (c + 0.5) * cell : (c + 0.5 + (R() - 0.5) * 0.7) / clumps * w;
-    const cw = cells > 0 ? cell * (0.62 + 0.18 * R()) : w / clumps * (1.1 + 0.7 * R());
+    const cw = cells > 0 ? cell * (cellFill > 0 ? cellFill * (0.94 + 0.06 * R()) : 0.62 + 0.18 * R()) : w / clumps * (1.1 + 0.7 * R());
     const ty = h * mix(tip[0], tip[1], R());
     const tx = cx + (R() - 0.5) * cw * (cells > 0 ? 0.25 : 0.8);
     const z = 0.2 + 0.5 * R(), ct = R();
     const hook = curl > 0 ? curl * (R() < 0.5 ? -1 : 1) * (0.6 + 0.4 * R()) : 0;
     const ph = R() * TAU;
+    // (subLocks > 1) the smaller locks' tips across the clump and their own tip heights
+    const subs = [];
+    if (subLocks > 1) for (let j = 0; j < subLocks; j++) subs.push({ x: cx + ((j + 0.5) / subLocks - 0.5) * cw * 0.8 + (R() - 0.5) * cw * 0.12, y: j === 0 ? ty : h * mix(tip[0], tip[1] + 0.25, R()) });
     for (let s = 0; s < strands; s++) {
       const xr = cx + (R() - 0.5) * cw;
       // each strand stops short of its clump's tip by its own share (a ragged, tapering end)
       const short = Math.pow(R(), 2) * stagger;
-      const yt = mix(ty, h, short);
-      const xt = mix(xr, tx, gather * (0.75 + 0.25 * R()));
-      const tt = Math.min(1, Math.max(0, ct + (R() - 0.5) * spread * 2));
+      // a strand gathers to the smaller lock nearest its root (subLocks 1: the clump's one tip, as before)
+      const sb = subLocks > 1 ? subs.reduce((a, b) => (Math.abs(b.x - xr) < Math.abs(a.x - xr) ? b : a)) : { x: tx, y: ty };
+      const yt = mix(sb.y, h, short);
+      const xt = mix(xr, sb.x, gather * (0.75 + 0.25 * R()));
+      let tt = Math.min(1, Math.max(0, ct + (R() - 0.5) * spread * 2));
+      // a dark strand: its tone below every light one (T < 0 marks it for the value pass)
+      if (pepper > 0 && R() < pepper) tt = -1;
       strand(xr, xt, yt, mix(width[0], width[1], R()), z + 0.12 * R(), tt, ph + (R() - 0.5) * 0.8, hook, rootRag > 0 ? Math.pow(R(), 1.5) * rootRag : 0);
     }
   }
@@ -126,7 +139,7 @@ export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, 
     // the hair's value: each strand its own tone; darker in at the root, where the mass shades it; the tips a little paler
     const hv = has ? H[s] : 0;
     const tone = has ? T[s] : 0.5;
-    let v = value * (1 + spread * (tone - 0.5) * 2) * (0.9 + 0.25 * Math.min(1, Math.max(0, hv))) * mix(rootShade, 1, smooth(0, 0.35, fromRoot)) * (1 + 0.06 * smooth(0.6, 1, fromRoot));
+    let v = value * (tone < 0 ? pepperValue : 1 + spread * (tone - 0.5) * 2) * (0.9 + 0.25 * Math.min(1, Math.max(0, hv))) * mix(rootShade, 1, smooth(0, 0.35, fromRoot)) * (1 + 0.06 * smooth(0.6, 1, fromRoot));
     if (!has && inRoot) v = value * 0.6;
     const n = noise3(x * 0.37, y * 0.05, seed);
     v *= 0.96 + 0.08 * n;

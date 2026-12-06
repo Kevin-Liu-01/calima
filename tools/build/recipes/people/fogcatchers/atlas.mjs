@@ -67,10 +67,16 @@ export function paintPeopleAtlas() {
   //  thin outer strands fell under the alpha cut in the smaller mip levels, so only the pointed core was left. Now a clump is a
   //  broad lock whose strands run nearly side by side and stop at many different lengths, so its end is a soft, uneven brush
   //  of single hairs; and matte, not glossy)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, cells: PEOPLE_ATLAS.beardCells, strands: 34, tip: [0.02, 0.2], gather: 0.18, gatherPow: 1.4, stagger: 0.8, rootRag: 0.25, wave: [1.6, 110], width: [1.2, 1.8], flyaways: 30, rough: 0.84, spread: 0.18, rootBand: 0, rootShade: 0.8 });
+  // (M4 w7 check at 508d62b6: the beard still read as a white broom of vertical streaks. Each cell was one narrow bright column
+  //  with clear space on both sides, so side by side the cards made stripes. Now a clump fills its cell at the root, so cards
+  //  meet with no gap; it splits into two smaller locks of uneven length; a few strands are dark grey, salt and pepper, as an
+  //  old man's white beard is; the strands finer and many more of them, so a lock's body is solid and only its end is wispy)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, cells: PEOPLE_ATLAS.beardCells, strands: 90, tip: [0.03, 0.25], gather: 0.5, gatherPow: 1.3, stagger: 0.55, rootRag: 0.45, wave: [2.2, 120], width: [1.0, 1.5], flyaways: 30, rough: 0.84, spread: 0.2, rootBand: 0, rootShade: 0.8, cellFill: 0.97, subLocks: 2, pepper: 0.06, pepperValue: 0.72 });
   // brows: short coarse hairs, sparse (the skin shows between them), each its own way
   // (M4 w8: at 990ef5e7 they read as salmon-pink scratches: too few hairs, so the skin showed through and took them pink)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 11, tip: [0.0, 0.35], gather: 0.3, wave: [1.6, 60], width: [1.4, 1.9], flyaways: 8, rough: 0.82, spread: 0.3, rootBand: 0, rootShade: 0.75 });
+  // (M4 w7 check at 508d62b6: they read as white scratch marks: a few bright strands in a thin column. Now twice the hairs
+  //  filling the cell, a third of them dark grey, gathering into two small tufts)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 24, tip: [0.0, 0.3], gather: 0.35, wave: [1.6, 60], width: [1.1, 1.6], flyaways: 8, rough: 0.82, spread: 0.35, rootBand: 0, rootShade: 0.72, cellFill: 0.92, subLocks: 2, pepper: 0.35, pepperValue: 0.5 });
   // wool at a sheepskin's cut edge: crimped locks with hooked tips
   paintStrandFringe(buf, { rect: PEOPLE_ATLAS.wool, W: Wp, seed: 37, clumps: 14, strands: 22, tip: [0.15, 0.55], gather: 0.85, wave: [1.2, 50], crimp: [1.1, 7], width: [1.4, 2.2], flyaways: 10, curl: 1, rough: 0.92, spread: 0.12, rootBand: 0.14 });
   paintFleeceTile(buf, { rect: PEOPLE_ATLAS.fleece.rect, period: PEOPLE_ATLAS.fleece.period, W: Wp, seed: 31 });
