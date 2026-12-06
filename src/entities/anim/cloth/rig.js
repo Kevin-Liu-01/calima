@@ -1243,6 +1243,13 @@ export class BreaCloth {
           const gy = S.groundY + (P.off || 0);
           for (let i = 0; i < N; i++) { const y = x[i * 3 + 1] + ro[i * 3 + 1]; if (y < gy && ro[i * 3 + 1] < 0) ro[i * 3 + 1] = Math.min(0, gy - x[i * 3 + 1]); }
         }
+        /* (M4 w0g roll, smallest fix in the cloth lane's file: a particle's drawing offset is at most maxStep in all.
+         *  Each push was capped, but the rounds and the vertices around a particle added up: in the new diagonal roll a
+         *  side panel was drawn 1.84 m off its particle for one frame (Node, k 0.347) and the page showed a purple sheet
+         *  metres tall. A real push out of a thigh is 2-5 cm) */
+        { const cap = VPASS.maxStep, c2 = cap * cap;
+          for (let i = 0; i < N; i++) { const a = ro[i * 3], b2 = ro[i * 3 + 1], c = ro[i * 3 + 2], l2 = a * a + b2 * b2 + c * c;
+            if (l2 > c2) { const f = cap / Math.sqrt(l2); ro[i * 3] = a * f; ro[i * 3 + 1] = b2 * f; ro[i * 3 + 2] = c * f; } } }
         this._placeBones(P);
         chg.set(nchg);
         na = scan(false);
