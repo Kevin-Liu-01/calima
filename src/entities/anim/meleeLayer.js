@@ -517,6 +517,9 @@ const GUARD_MOVE_POLE = new THREE.Vector3(-0.45, -0.89, -0.10).normalize();
 const UC_SEAT_LATE_N = 4;
 /** (the lance rows) a swing's palm off the haft's line by more than this brings the haft to it, by at most so much a frame (m) */
 const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.132, SWING_HAFT_CLEAR = 0.128, SWING_BELLY_CLEAR = 0.125;
+/** M4 w0e fix round: `_swingBellyClear` takes a push back that leaves the left palm further than this off the haft (A101's
+ *  bar is 0.05 m; the page read 0.035 m before the push went sideways) */
+const SWING_BELLY_PALM = 0.03;
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
 const _ucC = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
@@ -888,6 +891,12 @@ const EBF_N = 24;
 const _ebS = new THREE.Vector3(), _ebE = new THREE.Vector3(), _ebH = new THREE.Vector3(), _ebD = new THREE.Vector3();
 const _ebAx = new THREE.Vector3(), _ebC = new THREE.Vector3(), _ebU = new THREE.Vector3(), _ebV = new THREE.Vector3(), _ebT = new THREE.Vector3();
 const _ebQ = new THREE.Quaternion(), _ebQ2 = new THREE.Quaternion();
+/** M4 w0e fix round (the gaff bench's W1 after eb359d95: the roll above bent the right wrist sideways 33.1 deg in a
+ *  gaff -> lance swap and 38.0 deg in a hook-rip -> lance, bar 30): a roll may not leave the wrist bent sideways more
+ *  than `EBF_DEV` deg or bent more than `EBF_FLEX` deg (or more than it already was). The hand keeps its turn, so only
+ *  the forearm's line moves; the wrist is measured as the bench measures it (knuckle line against the forearm). */
+const EBF_DEV = 28, EBF_FLEX = 58, EBF_ADD = 2;
+const _ebK = new THREE.Vector3(), _ebF = new THREE.Vector3(), _ebN = new THREE.Vector3(), _ebG = new THREE.Vector3(), _ebW = new THREE.Vector3();
 /** How much of the upper body the draw turns TOWARD the drawing hand: + is
  *  her chest to the LEFT, i.e. the right shoulder forward, which brings the
  *  stowed haft (it rides on `spine_02`, below most of the turn) toward a hand
@@ -5242,25 +5251,42 @@ export class MeleeLayer {
     let left = late ? 0.03 : 0.05;
     const b = an.b, arms = this._bcArms || (this._bcArms = [b.upArmR, b.loArmR, b.handR, b.upArmL, b.loArmL, b.handL].filter(Boolean));
     const keep = this._bcKeep || (this._bcKeep = arms.map(() => new THREE.Quaternion()));
+    /* (M4 w0e fix round, A101 on the page after f4b8dcc9: the push out along the spine line took the haft sideways, out of
+     *  the left arm's reach, and the left palm came 0.078 m off the haft in light-2 (0.083 m on rung 4; bar 0.05, 0.035 m
+     *  before). A pass is now also taken back when it leaves the left palm further off the haft than `SWING_BELLY_PALM`
+     *  (or than it already was), and then the old straight-forward push is tried in its place) */
     for (let i = 0; i < 3 && left > 1e-3; i++) {
       const f = this._leftForeGap();
       if (f >= SWING_BELLY_CLEAR) break;
-      _ucV.set(_ss.x - _segNear.x, 0, _ss.z - _segNear.z);
-      if (_ucV.lengthSq() < 1e-8) _ucV.set(0, 0, 1); else _ucV.normalize();
-      const m = Math.min(left, SWING_BELLY_CLEAR - f + 0.005); left -= m;
+      const nearX = _segNear.x, nearZ = _segNear.z, ssX = _ss.x, ssZ = _ss.z;
+      const p0 = this._leftPalmGap(), pMax = Math.max(p0, SWING_BELLY_PALM);
+      const m = Math.min(left, SWING_BELLY_CLEAR - f + 0.005);
       for (let k = 0; k < arms.length; k++) keep[k].copy(arms[k].bone.quaternion);
-      an._liveW(an.b.handR.bone, _ucQ);
-      an._charOf(an.b.handR.bone, _ahG); _ahG.addScaledVector(_ucV, m);
-      const up = Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
-      _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
-      an._ikArm('r', _ahG, _ucP, 1, null);
-      an.space.setCharQ(an.b.handR, _ucQ);          // (the haft keeps its direction)
-      this._seatLeft(this._lhOnW, this._lhArmW, this._lhOnWant, D.lhSlide || 0);
-      if (this._leftForeGap() < f - 1e-4) {
+      let ok = false;
+      for (let t = 0; t < 2 && !ok; t++) {
+        if (t === 0) {
+          _ucV.set(ssX - nearX, 0, ssZ - nearZ);
+          if (_ucV.lengthSq() < 1e-8) _ucV.set(0, 0, 1); else _ucV.normalize();
+        } else {
+          for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
+          if (_ucV.z > 0.999) break;                  // (the first try was already straight forward)
+          _ucV.set(0, 0, 1);
+        }
+        an._liveW(an.b.handR.bone, _ucQ);
+        an._charOf(an.b.handR.bone, _ahG); _ahG.addScaledVector(_ucV, m);
+        const up = Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
+        _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
+        an._ikArm('r', _ahG, _ucP, 1, null);
+        an.space.setCharQ(an.b.handR, _ucQ);          // (the haft keeps its direction)
+        this._seatLeft(this._lhOnW, this._lhArmW, this._lhOnWant, D.lhSlide || 0);
+        ok = this._leftForeGap() >= f - 1e-4 && this._leftPalmGap() <= pMax + 1e-4;
+      }
+      if (!ok) {
         for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
         D.swingBellyBack = (D.swingBellyBack || 0) + 1;
         break;
       }
+      left -= m;
       D.swingBellyClear = i + 1;
     }
   }
@@ -6161,7 +6187,9 @@ export class MeleeLayer {
       // (A104 light-3: the late seat poses the leaving arm again, without the bow's clearance: 0.077 m off the stowed limb once)
       if (this._dbg.stance === 'swing' && this._dbg.beat === 'light-3' && this._lhOnW < 0.999) this._clearLeftArmOfBow(this._lhArmW);
       this._leftHeadSlide(this._lhOnW, this._lhArmW);   // (M1a regressions, W6: on the drawn matrices too)
-      if (this._leftForeGap() < SWING_BELLY_CLEAR - 0.01) this._swingBellyClear(an, true);
+      /* (M4 w0e fix round, R-M4-6: the page read 0.115-0.118 m on 2 of 6 fresh rung 4 pages, just over the old 0.115 m
+       *  trigger, so the last push never ran; it runs now under 0.123 m) */
+      if (this._leftForeGap() < SWING_BELLY_CLEAR - 0.002) this._swingBellyClear(an, true);
       this._dbg.forearmToSpineL = this._leftForeGap();
     }
     this._elbowBehindFinal(an);
@@ -6213,12 +6241,29 @@ export class MeleeLayer {
     _ebV.crossVectors(_ebAx, _ebU);
     const hf = typeof an._headFrame === 'function' && typeof an._segInHead === 'function';
     if (hf) an._headFrame();
+    /* the wrist as it is now: a roll that bends it past the bars (or past what it already was) is not taken */
+    const kn = an._knuckleR?.bone;
+    let wk = false, dev0 = 0, flex0 = 0;
+    if (kn) {
+      an._charOf(kn, _ebK); _ebK.sub(_ebH);
+      if (_ebK.lengthSq() > 1e-8) {
+        _ebK.normalize();
+        an._liveW(b.handR.bone, _ebQ2);
+        _ebG.copy(this.gripDirL).applyQuaternion(_ebQ2);
+        wk = true;
+        this._ebWrist(_ebE); dev0 = Math.abs(this._ebDev); flex0 = Math.abs(this._ebFlex);
+      }
+    }
+    /* (a wrist already past a bar here is the lance's own grip, not the gaff's: the a107 bench's holster reads 55-70 deg
+     *  on this measure before any roll. There a roll may add at most `EBF_ADD` deg, so the elbow clause still clears) */
+    const devMax = dev0 > EBF_DEV ? dev0 + EBF_ADD : EBF_DEV, flexMax = flex0 > EBF_FLEX ? flex0 + EBF_ADD : EBF_FLEX;
     let pick = null, least = null, leastV = v0;
     for (let i = 1; i <= EBF_N && pick == null; i++) {
       for (let sg = -1; sg <= 1; sg += 2) {
         const phi = sg * EBF_MAX * i / EBF_N;
         _ebT.copy(_ebC).addScaledVector(_ebU, Math.cos(phi) * r).addScaledVector(_ebV, Math.sin(phi) * r);
         if (hf && (an._segInHead(_ebS, _ebT) || an._segInHead(_ebT, _ebH))) continue;
+        if (wk) { this._ebWrist(_ebT); if (Math.abs(this._ebDev) > devMax || Math.abs(this._ebFlex) > flexMax) continue; }
         const v = this._ebViol(_ebT) + (hf ? this._foreBackViol(_ebT, _ebH) : 0);
         if (v <= 0) { pick = phi; break; }
         if (v < leastV - 1e-4) { leastV = v; least = phi; }
@@ -6231,6 +6276,18 @@ export class MeleeLayer {
     an._rotQL(b.upArmR, _ebQ);
     an.space.setCharQ(b.handR, _ebQ2);
     D.elbowBehindFinal = +(phi * 180 / Math.PI).toFixed(1);
+  }
+
+  /** The right wrist's bend (deg) with the elbow at char `E`, the wrist `_ebH`, the knuckle line `_ebK` and the grip line
+   *  `_ebG` as they are: `_ebFlex` (bent) and `_ebDev` (bent sideways), the gaff bench's measure. Nothing allocates. */
+  _ebWrist(E) {
+    _ebF.subVectors(_ebH, E).normalize();
+    _ebN.crossVectors(_ebK, _ebG).normalize();
+    _ebN.addScaledVector(_ebF, -_ebN.dot(_ebF)).normalize();
+    _ebW.crossVectors(_ebF, _ebN);
+    const hf = _ebK.dot(_ebF);
+    this._ebFlex = Math.atan2(_ebK.dot(_ebN), hf) * 180 / Math.PI;
+    this._ebDev = Math.atan2(_ebK.dot(_ebW), hf) * 180 / Math.PI;
   }
 
   /** How far char-space elbow `E` breaks `_elbowBehindFinal`'s bound (shoulder `_ebS`, head bone `_ebD` current). */
