@@ -138,8 +138,20 @@ export const HUT_LOOKS = Object.freeze(HUTS.map((h, i) => {
   });
 }));
 
-/** The four fog-net frames, at the blockout's places (just past the street's north edge, by the north huts). */
-export const NET_LOOKS = Object.freeze(NETS.map((n, i) => Object.freeze({ id: n.id, x: n.x, z: n.z, w: n.w, y: n.y, yaw: 0, seed: i + 1 })));
+/**
+ * The four fog-net frames, at the blockout's places. A frame's bars are level, so where the ground falls more than 1 in 4
+ * along the frame (net 4, west of huts 7 and 8, on a 28 deg slope) it is turned to lie along the slope's contour, its
+ * cloth facing downhill (fix round, Dec 6): built square to the slope, its uphill end stood in the ground.
+ */
+function netYaw(n) {
+  const gx = (heightAt(n.x + 2, n.z) - heightAt(n.x - 2, n.z)) / 4, gz = (heightAt(n.x, n.z + 2) - heightAt(n.x, n.z - 2)) / 4;
+  if (Math.abs(gx) <= 0.25) return 0;
+  // the contour is square to the fall (gx, gz); the frame's local x lies along it, (cos yaw, -sin yaw)
+  let cx = -gz, cz = gx;
+  const yaw = Math.atan2(-cz, cx);
+  return Math.round((Math.cos(yaw) >= 0 ? yaw : yaw + Math.PI) * 1e4) / 1e4;
+}
+export const NET_LOOKS = Object.freeze(NETS.map((n, i) => Object.freeze({ id: n.id, x: n.x, z: n.z, w: n.w, y: n.y, yaw: netYaw(n), seed: i + 1 })));
 
 /** The goat fold, at the blockout's place (the street's west end); its gate faces east, to the street. */
 export const FOLD_LOOK = Object.freeze({ x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r, gate: Math.PI / 2 });

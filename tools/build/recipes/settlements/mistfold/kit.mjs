@@ -59,7 +59,8 @@ export const hash01 = (a, b = 0, c = 0) => { const h = Math.sin(a * 127.1 + b * 
  * One field stone: a block L x H x D (local +z is its face), its face pillowed out along a vertical ridge, its face
  * edges chamfered back and every corner nudged, flat-shaded so the facets read as split stone. 20 triangles.
  */
-export function stoneGeo(L, H, D, seed, { pillow = 0.035, chamfer = 0.03, jag = 0.025 } = {}) {
+export function stoneGeo(L, H, D, seed, { pillow = 0.035, chamfer = 0.03, jag = 0.025, worn = true } = {}) {
+  if (worn) return wornStoneGeo(L, H, D, seed, { pillow, chamfer, jag });
   const g = new THREE.BoxGeometry(L, H, D, 2, 1, 1);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -84,6 +85,87 @@ export function stoneGeo(L, H, D, seed, { pillow = 0.035, chamfer = 0.03, jag = 
   g.dispose();
   ng.computeVertexNormals();
   return ng;
+}
+
+/**
+ * A WORN field stone, the same 20 triangles as the old block (fix round, Dec 6 check: "the terrace slabs and the hut
+ * wall stones are flat-faced"). The face (+z) is a smaller flat middle that stands proud, ringed by four bevels that
+ * roll back to the stone's edge, so every edge reads rounded off by weather, not sawn. The shading follows the roll: the
+ * middle's corners lean out (a pillowed face), each bevel's normal leans between the face and its side. The edge
+ * attribute darkens the outer ring (grime in the joint) and lightens the middle a little (worn smooth, lichen-pale).
+ * Corners are computed once, so a corner shared by two faces gets the same nudge on both (no cracks).
+ */
+function wornStoneGeo(L, H, D, seed, { pillow, chamfer, jag }) {
+  const hx = L / 2, hy = H / 2, hz = D / 2;
+  // how far in the flat middle starts from each edge: the bevel's width
+  const bx = Math.min(L * 0.3, 0.035 + 1.8 * chamfer), by = Math.min(H * 0.32, 0.035 + 1.8 * chamfer);
+  const corner = (sx, sy, sz, kind) => {
+    const k = hash01(sx * 7.3 + seed, sy * 5.1 + seed * 0.37, sz * 3.7 + (kind === 'in' ? 1.9 : 0));
+    const k2 = hash01(sy * 9.1 - seed, sx * 2.3 + seed * 0.11, sz * 6.1 + (kind === 'in' ? 4.3 : 0));
+    if (kind === 'back') return [sx * hx + (k - 0.5) * jag, sy * hy, -hz];
+    if (kind === 'out') {
+      // the face's outer edge: rolled back by the chamfer, its corners nudged, the top edge weathered back more
+      const z = hz - chamfer * (0.7 + 0.6 * k) - (sy > 0 ? 0.012 * k2 : 0);
+      return [sx * hx + (k - 0.5) * jag * 2, sy * hy + (k2 - 0.5) * jag * 1.4, z];
+    }
+    // the flat middle's corner: in from the edge by the bevel, proud by the pillow
+    return [sx * (hx - bx) + (k - 0.5) * jag, sy * (hy - by) + (k2 - 0.5) * jag * 0.8, hz + pillow * (0.35 + 0.3 * k)];
+  };
+  const S = [[-1, -1], [1, -1], [1, 1], [-1, 1]];   // round the face, counter-clockwise seen from +z
+  const O = S.map(([x, y]) => corner(x, y, 1, 'out')), I = S.map(([x, y]) => corner(x, y, 1, 'in')), Bk = S.map(([x, y]) => corner(x, y, -1, 'back'));
+  const pos = [], nor = [], edge = [];
+  const nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const faceN = (a, b, c) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return nrm([u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]); };
+  const tri = (a, b, c, na, nb, nc, ea = 0, eb = 0, ec = 0) => { pos.push(...a, ...b, ...c); nor.push(...na, ...nb, ...nc); edge.push(ea, eb, ec); };
+  const quad = (a, b, c, d, n, e = [0, 0, 0, 0]) => { tri(a, b, c, n[0], n[1], n[2], e[0], e[1], e[2]); tri(a, c, d, n[0], n[2], n[3], e[0], e[2], e[3]); };
+  // the flat middle: its corners lean out a little, so the face shades as a pillow
+  const inN = S.map(([x, y]) => nrm([x * 0.22, y * 0.22, 1]));
+  quad(I[0], I[1], I[2], I[3], inN, [0.5, 0.5, 0.5, 0.5]);
+  // the four bevels, each from the middle's edge out to the face's edge: inner normals lean to the face, outer to the side
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const f = faceN(O[i], O[j], I[j]);
+    const nIn = nrm([f[0] * 0.55 + inN[i][0] * 0.45, f[1] * 0.55 + inN[i][1] * 0.45, f[2] * 0.55 + inN[i][2] * 0.45]);
+    const nInJ = nrm([f[0] * 0.55 + inN[j][0] * 0.45, f[1] * 0.55 + inN[j][1] * 0.45, f[2] * 0.55 + inN[j][2] * 0.45]);
+    const side = nrm([f[0] * 1.4, f[1] * 1.4, f[2] * 0.6]);
+    quad(O[i], O[j], I[j], I[i], [side, side, nInJ, nIn], [-0.9, -0.9, 0.2, 0.2]);
+  }
+  // the four sides from the face's edge to the back, and the back: flat (in the wall, unseen but for the top's)
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const n = faceN(Bk[i], Bk[j], O[j]);
+    quad(Bk[i], Bk[j], O[j], O[i], [n, n, n, n], [0, 0, -0.6, -0.6]);
+  }
+  const nb = faceN(Bk[3], Bk[2], Bk[1]);
+  quad(Bk[3], Bk[2], Bk[1], Bk[0], [nb, nb, nb, nb]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 1));
+  return g;
+}
+
+/**
+ * Seat a flat stone in the ground (fix round, Dec 6 check: "the flagstones are flat floating plates"): `geo` (local,
+ * its top at +T/2, y up) is moved by `matrix`, then every top corner is set `proud` m over the ground under it and every
+ * foot corner `depth` m under it, so the stone lies along the slope with no gap under any edge. `ground(x, z)` is in the
+ * same frame as the matrix's output. Returns a new geometry in that frame (put it with no matrix).
+ */
+export function seatOnGround(geo, matrix, ground, { proud = 0.012, depth = 0.07 } = {}) {
+  const g = (geo.index ? geo.toNonIndexed() : geo.clone());
+  const P = g.attributes.position;
+  const top = [];
+  for (let i = 0; i < P.count; i++) top.push(P.getY(i));
+  const ymax = Math.max(...top);
+  g.applyMatrix4(matrix);
+  for (let i = 0; i < P.count; i++) {
+    const gy = ground(P.getX(i), P.getZ(i));
+    // the top: proud over the ground, keeping the dome (how far each top corner is under the highest point)
+    P.setY(i, top[i] > ymax - 0.03 ? gy + proud - (ymax - top[i]) * 0.6 : gy - depth);
+  }
+  P.needsUpdate = true;
+  g.computeVertexNormals();
+  return g;
 }
 
 /**
@@ -119,6 +201,12 @@ export const stoneShade = (seed, base = 1) => (p, n, k) => {
   if (n.y < -0.3) c *= 0.55;            // the underside: in the joint's shadow
   else if (n.y > 0.5) c *= 1.08;        // the bed's top catches the sky
   return k * 0.3 + c * 0.7;
+};
+
+/** A seated flag's shading: stoneShade on its top, and any edge that shows over the ground dark as the soil packed round it. */
+export const flagSet = (seed, base = 1) => {
+  const s = stoneShade(seed, base);
+  return (p, n, k) => (n.y < 0.6 ? 0.5 : s(p, n, k));
 };
 
 /** Grass and sod tones (sRGB). */

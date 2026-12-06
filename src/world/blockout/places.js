@@ -57,7 +57,11 @@ export const COUNTER = Object.freeze({ x: 228, z: -261, y: R(heightAt(228, -261)
  * 20-30 m under the street; default: the frames stand just past the street's north edge (z -269.5), in the gaps between
  * the north huts.
  */
-export const NETS = Object.freeze([198, 210, 222, 234].map((x, i) => Object.freeze({ id: `net-${i + 1}`, x, z: -269.5, w: 4, h: 3, y: R(heightAt(x, -269.5)) })));
+/* (M4 w2 look fix round, settlements, the smallest change: from F72's lens nets 3 and 4, at x 222 and 234, stood behind
+ * huts 2 and 3 and down the cliff, 38-48 % seen against 55 %; they move to the street's west end on the same seaward
+ * edge, between hut 7 and the goat fold (190.5, -268.5) and west of huts 7 and 8 (178, -266), clear of every trail by 7 m
+ * and every tree by 11 m) */
+export const NETS = Object.freeze([[198, -269.5], [210, -269.5], [190.5, -268.5], [178, -266]].map(([x, z], i) => Object.freeze({ id: `net-${i + 1}`, x, z, w: 4, h: 3, y: R(heightAt(x, z)) })));
 /**
  * The goat fold. Row 0: the plan's (250, -250) is on 52 deg (56-72 m within 6 m); default: the street's west end, past
  * the last huts, where the ground is 18-21 deg. Old text: the plan's area B (250, -250).

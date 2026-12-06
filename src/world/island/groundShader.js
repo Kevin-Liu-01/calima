@@ -847,6 +847,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   if (dCam < 16.0 && wSalt < 0.6 && inK < 0.98 && !gSkip) {
     /* (round 3 fix: the basalt at 1 m read as polka dots, the pebbles' pale discs laid on bare rock) no pebble on rock */
     float gk = (1.0 - smoothstep(9.0, 16.0, dCam)) * (1.0 - wSalt) * (1.0 - smoothstep(0.15, 0.5, wRock)) * (1.0 - canopy) * (1.0 - inK) * (1.0 - 0.7 * hk);
+    /* (M4 w2 look fix round, settlements, the smallest change: the pebbles' pale discs lay on the Cloudline's green tint
+     * as a polka-dot pattern over the grass, Mistfold's F72-hutbrea and F77; no pebbles where the tint draws grass) */
+    gk *= 1.0 - tkR * smoothstep(0.0, 0.04, vTint.g - max(vTint.r, vTint.b));
     vec3 pb = gVoro(xz * 9.0);
     // M1a round 2: a pebble fades out before its cell's edge, so two overlapping discs never meet on a straight cut
     float peb = smoothstep(0.42, 0.3, pb.y) * smoothstep(0.02, 0.16, pb.x) * step(0.58, pb.z) * gk;

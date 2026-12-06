@@ -204,7 +204,10 @@ function courses(V) {
     }
     joints.sort((x, y) => x - y);
     // each sod: its own thickness, its own lift of its lower end (hand cut), its own shade
-    const sods = joints.map(() => ({ A: 0.05 + 0.02 * R(), lift: (R() - 0.5) * 0.32, id: R(), shade: R() }));
+    // (fix round, Dec 6 check: "a tiered cake close, ringed beehives from above") each sod's lower end steps up or down
+    // more (0.46 of a course, was 0.32), so a course's edge breaks at every joint like laid bricks, not one level ring;
+    // and each sod is its own patch of turf: greener, drier or browner than its neighbours (`patch`)
+    const sods = joints.map((J, i) => ({ A: 0.05 + 0.02 * R(), lift: (R() - 0.5) * 0.46, id: R(), shade: R(), patch: hash01(J * 13.7 + V.seed, k * 3.1 + i) }));
     list.push({ k, t0: k * dt, joints, sods });
   }
   const out = { K, dt, list };
@@ -252,7 +255,9 @@ function courseOff(k, u, A) {
 
 /** Course k's lower and upper edge at angle a (t). */
 function courseSpan(C, k, a, V) {
-  return [k === 0 ? 0 : courseEdge(C, k, a, V), k + 1 < C.K ? courseEdge(C, k + 1, a, V) : 1];
+  const lo = k === 0 ? 0 : courseEdge(C, k, a, V);
+  // a course always shows at least a third of its width (a big lift below and a big drop above never cross)
+  return [lo, k + 1 < C.K ? Math.max(lo + C.dt * 0.33, courseEdge(C, k + 1, a, V)) : 1];
 }
 
 /** The turf at course k, place u in it (see courseOff), angle a: the point and what the colour needs. */
@@ -272,7 +277,7 @@ function courseAt(C, k, u, a, V) {
   off *= top;
   const nose = k === 0 ? 0 : 1 - smoothstep(0, ROUND_U, u);
   const under = smoothstep(0.88, 1.0, u) * (k + 1 < C.K ? 1 : 0);   // the shade under the next course's nose
-  return { r: D.r + off * D.nr, y: D.y + off * D.ny, nr: D.nr, ny: D.ny, t, k, u, id: s.id, shade: s.shade, nose, under, seam: jw, joint: jw * top, off };
+  return { r: D.r + off * D.nr, y: D.y + off * D.ny, nr: D.nr, ny: D.ny, t, k, u, id: s.id, shade: s.shade, patch: s.patch, nose, under, seam: jw, joint: jw * top, off };
 }
 
 /** The turf's outer surface at t (0 the eave, 1 the collar) and angle a: the course it is in, and courseAt there. */
@@ -341,15 +346,24 @@ function sodRoof(B, R, V) {
     const n1 = fbm3(sa * 2.2 + 11 + o, s.t * 3.6, ca * 2.2, 2), n2 = vnoise3(sa * 5 + o, s.t * 8, ca * 5);
     const c = lush.clone().lerp(wet, 0.35 + 0.4 * (n1 - 0.5)).lerp(mid, smoothstep(0.35, 0.8, s.t) * 0.6);
     c.multiplyScalar(0.92 + 0.14 * s.shade);
+    // (fix round) each sod its own patch: about one in four drier and straw-tinged, one in five a deeper wet green,
+    // one in eight browner where the turf has thinned; the rest a shade off their neighbours. The patchwork, not the
+    // courses' lines, is what reads from above
+    const pk = s.patch ?? 0.5;
+    if (pk > 0.75) c.lerp(dry, 0.25 + 0.5 * (pk - 0.75)).lerp(straw, 0.08);
+    else if (pk < 0.2) c.lerp(wet, 0.35).multiplyScalar(0.9);
+    else if (pk < 0.32) c.lerp(earth, 0.14);
     // drier toward the top: the long grass there is paler, with straw-coloured seed heads
     const dryT = smoothstep(0.5, 0.92, s.t) * (0.55 + 0.45 * n2);
     c.lerp(dry, dryT * 0.45).lerp(straw, dryT * 0.22);
     c.lerp(moss, (1 - smoothstep(0, 0.25, s.t)) * 0.25);           // the lowest course stays wet and mossy
     // a course's nose: the cut edge, earth and shadow under the grass (the line that shows each course)
-    c.lerp(jointC, s.nose * 0.45);
-    // the shade just under the next course's nose, and the joint between two sods: dark lines
-    c.lerp(jointC, (s.under || 0) * 0.5);
-    c.lerp(jointC, s.joint * 0.6);
+    // (fix round: the darker nose and under-shade drew every course as a dark ring, a tiered cake close and a beehive
+    // from above; the step's own shadow shows the course, the colour only a little)
+    c.lerp(jointC, s.nose * 0.16);
+    // the shade just under the next course's nose, and the joint between two sods
+    c.lerp(jointC, (s.under || 0) * 0.18);
+    c.lerp(jointC, s.joint * 0.4);
     let k = 0.92 + 0.1 * n2;
     if (s.t > 0.93) k *= 0.85;                // smoke-darkened at the collar
     return c.multiplyScalar(k);
@@ -418,7 +432,7 @@ function sodRoof(B, R, V) {
       const us = V.far ? (k === 0 ? [0, 0.5, 1.0, 1.1] : k === Cc.K - 1 ? [0, NOSE_U, 0.5, 1.0] : [0, NOSE_U, 0.5, 1.0, 1.1])
         : k === 0 ? [0, 0.35, 0.65, 0.92, 1.0, 1.1] : k === Cc.K - 1 ? [0, NOSE_U, ROUND_U, 0.35, 0.65, 0.85, 1.0] : [0, NOSE_U, ROUND_U, 0.35, 0.65, 0.92, 1.0, 1.1];
       const rMid = domeAt((k + 0.5) * Cc.dt, V.p).r;
-      const nU = Math.max(V.far ? 12 : 24, Math.ceil((TAU * rMid) / (V.far ? 0.32 : 0.09)));
+      const nU = Math.max(V.far ? 12 : 24, Math.ceil((TAU * rMid) / (V.far ? 0.32 : 0.105)));
       const dl = 0.012 / rMid;
       const jc = V.far ? [] : c.joints.flatMap((J) => [wrapA(J - dl), wrapA(J + dl)]);
       const angs = [...jc];
@@ -428,8 +442,8 @@ function sodRoof(B, R, V) {
       const rows = us.map((u) => angs.map((a) => {
         const q = courseAt(Cc, k, u, a, V);
         let col = grass(a, q);
-        if (k > 0 && u <= NOSE_U) col = lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(jointC, V.far ? 0.55 : 0.3);
-        if (u > 1) col = col.clone().lerp(jointC, 0.8);
+        if (k > 0 && u <= NOSE_U) col = (V.far ? col.clone().multiplyScalar(0.88) : lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(col, 0.45));
+        if (u > 1) col = col.clone().lerp(jointC, 0.5);
         return { x: Math.sin(a) * q.r, y: q.y, z: Math.cos(a) * q.r, c: col };
       }));
       putGrid(rows);
@@ -501,10 +515,20 @@ function sodRoof(B, R, V) {
   {
     const tris = [], nors = [], cols = [];
     const wind = new THREE.Vector3(0.35, 0, 0.2);
-    const TUFTS = V.far ? 0 : 280, FOOT = V.far ? 0 : 3;
+    const TUFTS = V.far ? 0 : 210, FOOT = V.far ? 0 : 3, FRINGE = V.far ? 0 : 230;
     let made = 0;
     // first the short grass round each weight stone's foot (FOOT tufts a stone, 4-9 cm), then the long grass up top
     const feet = stoneFeet.flatMap((f, j) => Array.from({ length: FOOT }, (_, q) => ({ a: f.a + ((q - 1) * 0.55 * f.Ls / 2 + (R() - 0.5) * 0.06) / f.r, t: 0.03 + 0.05 * R(), short: true })));
+    // (fix round: each course's cut edge read as a clean ruled line, "a tiered cake") grass hangs over the noses: tufts
+    // rooted just above a course's edge, leaning down over it, in runs with gaps, so the line breaks up
+    {
+      const Cf = courses(V);
+      for (let q = 0; q < FRINGE; q++) {
+        const k = 1 + Math.floor(R() * (Cf.K - 1)), a = R() * TAU;
+        if (vnoise3(Math.sin(a) * 6 + k * 2.3, k, Math.cos(a) * 6) < 0.38) { R(); continue; }
+        feet.push({ a, t: courseEdge(Cf, k, a, V) + Cf.dt * (0.08 + 0.06 * R()), fringe: true });
+      }
+    }
     for (let tries = 0; made < TUFTS + feet.length && tries < TUFTS * 6 + feet.length; tries++) {
       const foot = made < feet.length ? feet[made] : null;
       const t = foot ? foot.t : 0.5 + 0.43 * Math.sqrt(R()), a = foot ? foot.a : R() * TAU;
@@ -515,12 +539,12 @@ function sodRoof(B, R, V) {
       const down = new THREE.Vector3(sa * s.ny, -s.nr, ca * s.ny);
       const side = new THREE.Vector3(ca, 0, -sa);
       const p = new THREE.Vector3(sa * s.r, s.y, ca * s.r).addScaledVector(N, -0.01);
-      const len = foot ? 0.04 + 0.05 * R() : (0.05 + 0.15 * smoothstep(0.5, 0.9, t)) * (0.75 + 0.5 * R());
+      const len = foot ? (foot.fringe ? 0.06 + 0.05 * R() : 0.04 + 0.05 * R()) : (0.05 + 0.15 * smoothstep(0.5, 0.9, t)) * (0.75 + 0.5 * R());
       const g0 = grass(a, s);
       const root = g0.clone().multiplyScalar(0.75), tip = g0.clone().lerp(strawPale, 0.15 + 0.2 * smoothstep(0.6, 0.92, t)).multiplyScalar(1.04);
       for (let b = 0; b < 3; b++) {
         const ang = (b / 3) * TAU + R() * 1.2;
-        const dir = N.clone().addScaledVector(down, 0.45 + 0.3 * R()).add(wind).addScaledVector(side, Math.cos(ang) * 0.35).normalize();
+        const dir = N.clone().addScaledVector(down, (foot && foot.fringe ? 1.1 : 0.45) + 0.3 * R()).add(wind).addScaledVector(side, Math.cos(ang) * 0.35).normalize();
         const wv = side.clone().multiplyScalar(Math.cos(ang + Math.PI / 2)).addScaledVector(down, Math.sin(ang + Math.PI / 2) * 0.5).normalize().multiplyScalar(0.011);
         const tipP = p.clone().addScaledVector(dir, len);
         const A = p.clone().add(wv), Bv = p.clone().sub(wv);
@@ -779,22 +803,58 @@ export function netFrame(B, R, { w = 3.0, h = 1.9, y0: foot = 0.85, ground = () 
 export function jar(B, x, y, z, s = 1) {
   const prof = [[0.0, 0], [0.16, 0.02], [0.24, 0.18], [0.27, 0.36], [0.22, 0.56], [0.12, 0.66], [0.1, 0.72], [0.14, 0.76], [0.12, 0.78], [0.0, 0.76]]
     .map(([r, h]) => new THREE.Vector2(r * s, h * s));
-  const g = new THREE.LatheGeometry(prof, 10);
+  const g = new THREE.LatheGeometry(prof, 8);   // (fix round: 8 round, was 10: room for the fields)
   B.put(KIND.earth, g, { matrix: M(x, y, z), surf: 'bisque', tone: PAL.clay, wear: 0.5, colorFn: (p, n, k) => k * (0.85 + 0.25 * vnoise3(p.x * 8, p.y * 8, p.z * 8)) * (p.y - y < 0.12 * s ? 0.75 : 1) });
   g.dispose();
 }
 
 /* ------------------------------------------------------------------ things by the door */
-/** A stone bench about its own middle at the ground (y 0), its length along x: a slab on two blocks set 0.1 m in. */
+/**
+ * A bench by the door about its own middle at the ground (y 0), its length along x (fix round, Dec 6 check: "plain block
+ * benches"): a split laurel log, its flat face up and worn pale by sitting, its round side still in grey bark, resting
+ * on two rough field stones of different size, each sunk a little in the ground. The log is not a straight bar: it
+ * swells and thins along its length and its ends are cut at a slant, end grain darker. About 70 triangles.
+ */
 export function bench(B, seed = 0) {
-  for (const d of [-0.42, 0.42]) {
-    const g = stoneGeo(0.26, 0.48, 0.3, d * 10 + 3 + seed, { pillow: 0.02, chamfer: 0.02, jag: 0.015 });
-    B.put(KIND.stone, g, { matrix: M(d, 0.14, 0, Math.PI / 2), surf: 'bisque', tone: PAL.basalt[1], wear: 0.5, colorFn: stoneShade(d * 10 + 8 + seed) });
+  const R = rng(5100 + seed * 7);
+  // the two legs: rough stones, the left one a little taller, each turned its own way
+  const legs = [[-0.44 + 0.05 * (R() - 0.5), 0.34 + 0.04 * R()], [0.43 + 0.05 * (R() - 0.5), 0.3 + 0.04 * R()]];
+  for (const [d, h] of legs) {
+    const g = stoneGeo(0.3 + 0.08 * R(), h + 0.08, 0.32 + 0.06 * R(), d * 10 + 3 + seed, { pillow: 0.03, chamfer: 0.04, jag: 0.03 });
+    B.put(KIND.stone, g, { matrix: M(d, (h + 0.08) / 2 - 0.08, 0, Math.PI / 2 + (R() - 0.5) * 0.5, (R() - 0.5) * 0.08, (R() - 0.5) * 0.08), surf: 'bisque', tone: PAL.basalt[(seed + (d > 0 ? 3 : 1)) % PAL.basalt.length], wear: 0.5, colorFn: stoneShade(d * 10 + 8 + seed) });
     g.dispose();
   }
-  const g = stoneGeo(1.2, 0.4, 0.1, 41 + seed, { pillow: 0.01, chamfer: 0.02, jag: 0.01 });
-  g.rotateX(-Math.PI / 2);   // the slab lies with its face up
-  B.put(KIND.stone, g, { matrix: M(0, 0.42, 0), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(41 + seed, 1.05) });
+  // the split log: a half-round section swept along x, the flat face up at yTop
+  const yTop = Math.max(legs[0][1], legs[1][1]) + 0.13, L = 1.3 + 0.12 * R(), rr = 0.15 + 0.02 * R();
+  const NA = 7, NX = 4;
+  const at = (i, j) => {
+    // i round the half (0 and NA at the flat face's edges), j along the log
+    const u = j / NX, x = -L / 2 + L * u + (j === 0 ? 0.04 : j === NX ? -0.04 : 0) * (i / NA - 0.5) * 2;
+    const swell = 1 + 0.08 * Math.sin(u * 3.1 + seed) + 0.04 * (hash01(j * 3.1 + seed, 1) - 0.5);
+    const a = Math.PI * (i / NA);
+    return [x, yTop - Math.sin(a) * rr * 0.72 * swell, Math.cos(a) * rr * swell];
+  };
+  const pos = [], cols = [];
+  const bark = new THREE.Color(PAL.laurelDk), worn = new THREE.Color(0xa49a86), endC = new THREE.Color(0x5e4c39);
+  const tri = (a, b, c, col) => { pos.push(...a, ...b, ...c); for (let q = 0; q < 3; q++) cols.push(col.r, col.g, col.b); };
+  for (let j = 0; j < NX; j++) for (let i = 0; i < NA; i++) {
+    const c = bark.clone().multiplyScalar(0.85 + 0.3 * hash01(i + seed, j));
+    tri(at(i, j), at(i + 1, j), at(i + 1, j + 1), c); tri(at(i, j), at(i + 1, j + 1), at(i, j + 1), c);
+  }
+  // the flat face, sat smooth: one strip along the log
+  for (let j = 0; j < NX; j++) { const c = worn.clone().multiplyScalar(0.92 + 0.12 * hash01(j + seed, 5)); tri(at(0, j), at(0, j + 1), at(NA, j + 1), c); tri(at(0, j), at(NA, j + 1), at(NA, j), c); }
+  // the two cut ends: fans of end grain
+  for (const j of [0, NX]) {
+    const m = at(Math.round(NA / 2), j), mid = [m[0], (yTop + m[1]) / 2 + 0.01, 0];
+    for (let i = 0; i < NA; i++) { if (j === 0) tri(mid, at(i + 1, j), at(i, j), endC); else tri(mid, at(i, j), at(i + 1, j), endC); }
+    if (j === 0) tri(at(0, j), at(NA, j), mid, endC); else tri(at(NA, j), at(0, j), mid, endC);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  const n0 = B.pos.length / 3;
+  B.put(KIND.timber, g, { surf: 'bisque', tone: 0xffffff, wear: 0, colorFn: () => 1 });
+  for (let i = 0; i < cols.length / 3; i++) { B.col[(n0 + i) * 3] = cols[i * 3]; B.col[(n0 + i) * 3 + 1] = cols[i * 3 + 1]; B.col[(n0 + i) * 3 + 2] = cols[i * 3 + 2]; }
   g.dispose();
 }
 

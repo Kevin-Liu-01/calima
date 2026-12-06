@@ -24,11 +24,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGLB } from '../../../lib/glb.mjs';
-import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, rng, rod } from './kit.mjs';
+import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, flagSet, seatOnGround, rng, rod } from './kit.mjs';
 import { HUT, drystoneRing, band, netFrame, jar, bench, billets } from './hut.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
-import { cutWall, cutSteps, paths, baskets, terrace } from './works.mjs';
+import { cutWall, cutSteps, paths, baskets, terrace, fields } from './works.mjs';
 import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
 import { COUNTER, BRAZIER } from '../../../../../src/world/blockout/places.js';
 import { CISTERN as CISTERN_SPOT, offsetOn } from '../../../../../src/world/settlements/brazier-spots.js';
@@ -132,8 +132,11 @@ function hutGround(T, h, idx) {
       // (eye round, Dec 6: "a clean grey hexagon", "flat sharp-cornered plates") rounder, sunk to 1 cm proud of the mud,
       // and close to the ground's colour (dusty brown-grey, the shader's flag dust over it)
       const fg = flagGeo(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), 0.07, idx * 5 + k * 2.7 + 300, { sides: 11 });
-      D.put(KIND.flag, fg, { matrix: M(x, gDoor(zc, x) - 0.012, zc, (R() - 0.5) * 0.4), surf: 'bisque', tone: FLAG_TONE[(idx + k) % FLAG_TONE.length], wear: 0.3, colorFn: stoneShade(idx + k + 700, 0.95) });
-      fg.dispose();
+      // (fix round, Dec 6 check: "flat floating plates") seated: each top corner 1 cm over the ground under it, the foot
+      // 7 cm into it, so the flag follows the slope with no edge standing off the grass
+      const sf = seatOnGround(fg, M(x, 0, zc, (R() - 0.5) * 0.4), (lx, lz) => gDoor(lz, lx), { proud: 0.01, depth: 0.07 });
+      D.put(KIND.flag, sf, { surf: 'bisque', tone: FLAG_TONE[(idx + k) % FLAG_TONE.length], wear: 0.3, colorFn: flagSet(idx + k + 700, 0.95) });
+      fg.dispose(); sf.dispose();
     }
   }
   // the things by the door, each on the ground under it (a bench is left out where its ends' ground differs by > 0.3 m)
@@ -264,7 +267,7 @@ function fold(T) {
       const y = base + 0.15 + k * 0.14;
       const pts = [];
       for (let m = 0; m <= 10; m++) { const u = (m / 10) * Lh, off = 0.03 * ((m + k) % 2 ? 1 : -1); pts.push(new THREE.Vector3(hx0 + dx * u - dz * off, y, hz0 + dz * u + dx * off)); }
-      const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.018, 4, false);
+      const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.018, 3, false);   // (fix round: 8 x 3, was 14 x 4)
       B.put(KIND.timber, tg, { surf: 'bisque', tone: k % 2 ? PAL.laurel : PAL.laurelSilver, wear: 0.4 });
       tg.dispose();
     }
@@ -339,6 +342,11 @@ export function buildTown() {
   const landings = baskets(W);
   mergeInto(T, W, new THREE.Matrix4());
   tally('works');
+  // the field above the town: lazy beds and their dyke (./works.mjs fields; fix round, Dec 6: "a bare smooth hill")
+  const Fb = new KitBucket('field');
+  fields(Fb);
+  mergeInto(T, Fb, new THREE.Matrix4());
+  tally('field');
   for (const n of NET_LOOKS) net(T, n);
   tally('nets');
   fold(T);

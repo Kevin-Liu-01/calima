@@ -109,7 +109,7 @@ function footing(B, R, { cx, cz, half, yTop, seed, tone = PAL.basaltDressed, len
           // under the lowest ground along it (a corner stone's end stands out over lower ground), and set back 4 cm so a
           // laid stone below it stays in front
           const bot = Math.min(y, g0 - 0.4), hb = y + h - bot, back = bot < y ? 0.04 : 0;
-          const g = stoneGeo(l - 0.03, hb - 0.03, 0.42, seed + laid * 1.37, { pillow: 0.03 + 0.03 * R(), chamfer: 0.03 + 0.03 * R(), jag: 0.03 });
+          const g = stoneGeo(l - 0.03, hb - 0.03, 0.42, seed + laid * 1.37, { pillow: 0.03 + 0.03 * R(), chamfer: 0.03 + 0.03 * R(), jag: 0.03, worn: false });
           const p = local(cx + ox * (fl - 0.2 - back) + tx * sm, bot + hb / 2 + (R() - 0.5) * 0.03, cz + oz * (fl - 0.2 - back) + tz * sm);
           B.put(KIND.stone, g, { matrix: M(p.x, p.y, p.z, ang, -0.04 + (R() - 0.5) * 0.04, (R() - 0.5) * 0.05), surf: 'bisque', tone, wear: 0.5, colorFn: stoneShade(seed + laid, 0.95 + 0.15 * R()) });
           g.dispose();
@@ -136,7 +136,7 @@ function mast(B, along, groundY, R) {
     const wc = P(along, 0, 0);
     const F = footing(B, R, { cx: wc.x + HARP_ORIGIN.x, cz: wc.z + HARP_ORIGIN.z, half: 2.6, yTop: groundY + PLINTH_UP - 0.2, seed: 40 + along, len: [0.9, 1.4], courseH: [0.4, 0.55] });
     // the cap: one slab
-    const cap = stoneGeo(3.6, 3.6, 0.22, 3 + along, { pillow: 0.01, chamfer: 0.04, jag: 0.01 });
+    const cap = stoneGeo(3.6, 3.6, 0.22, 3 + along, { pillow: 0.01, chamfer: 0.04, jag: 0.01, worn: false });
     cap.rotateX(-Math.PI / 2);
     const cc = P(along, groundY + PLINTH_UP - 0.1, 0);
     // turned with the footing under it (turned with the span, its corners stuck out past the footing's corners)
@@ -251,7 +251,7 @@ function winch(B, w, R) {
     footing(B, R, { cx: w.x, cz: w.z, half: 2.05, yTop: w.y - 0.3, seed: 70 + w.x, len: [0.85, 1.25], courseH: [0.36, 0.48] });
     // two dressed slabs, 2.8 m square in all, inside the footing's top at any turn
     for (const [dx, dz, L, D] of [[-0.7, 0, 1.38, 2.8], [0.7, 0, 1.38, 2.8]]) {
-      const s = stoneGeo(L, D, 0.3, w.x + dx, { pillow: 0.008, chamfer: 0.03, jag: 0.01 });
+      const s = stoneGeo(L, D, 0.3, w.x + dx, { pillow: 0.008, chamfer: 0.03, jag: 0.01, worn: false });
       s.rotateX(-Math.PI / 2);
       const p = at(dx, -0.15, dz);
       B.put(KIND.stone, s, { matrix: M(p.x, p.y, p.z, yaw), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(w.x + dx, 1.05) });
@@ -357,7 +357,7 @@ function cables(B, R) {
 
 function stayAnchors(B, anchors) {
   for (const [i, s] of anchors.entries()) {
-    const g = stoneGeo(0.9, 1.6, 0.9, 200 + i, { pillow: 0.02, chamfer: 0.06, jag: 0.05 });
+    const g = stoneGeo(0.9, 1.6, 0.9, 200 + i, { pillow: 0.02, chamfer: 0.06, jag: 0.05, worn: false });
     B.put(KIND.stone, g, { matrix: M(s.at.x, s.at.y - 0.85, s.at.z, i), surf: 'bisque', tone: PAL.basalt[i % PAL.basalt.length], wear: 0.6, colorFn: stoneShade(i + 900, 0.95) });
     g.dispose();
     const eye = new THREE.TorusGeometry(0.09, 0.025, 4, 10);

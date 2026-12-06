@@ -265,7 +265,8 @@ export function paths(B) {
       const sz = 0.32 + 0.3 * R();
       // (eye round, Dec 6: "flat, sharp-cornered grey-blue plates") rounder outlines (9 sides), set 0.5 cm proud, and
       // dusted toward the path's own brown
-      const sg = flagGeo(sz, sz * (0.6 + 0.3 * R()), 0.06, stones * 3.1 + 17, { sides: 9 });
+      // (fix round: 7 sides, not 9, so the town has room for its fields, R-M4-15)
+      const sg = flagGeo(sz, sz * (0.6 + 0.3 * R()), 0.06, stones * 3.1 + 17, { sides: 7 });
       B.put(KIND.flag, sg, { matrix: M(p.x, p.y - 0.055, p.z, R() * Math.PI), surf: 'rubber', tone: [0x5a5248, 0x544d44, 0x625a4e, 0x4e483f][stones & 3], wear: 0.3, colorFn: stoneShade(stones + 900, 1.0) });
       sg.dispose();
       stones++;
@@ -372,4 +373,116 @@ export function baskets(B) {
     for (let i = 0; i < car.pos.length / 3; i++) { B.pos.push(car.pos[i * 3], car.pos[i * 3 + 1], car.pos[i * 3 + 2]); B.nor.push(car.nor[i * 3], car.nor[i * 3 + 1], car.nor[i * 3 + 2]); B.col.push(car.col[i * 3], car.col[i * 3 + 1], car.col[i * 3 + 2]); B.uv.push(car.uv[i * 2], car.uv[i * 2 + 1]); B.labels.push(car.labels[i]); }
   }
   return BASKETS.flatMap((b) => [b.a, b.b].map((e) => ({ id: b.id, x: e.x, z: e.z })));
+}
+
+/* ------------------------------------------------------------------ the field above the town */
+/**
+ * THE FIELD (fix round, Dec 6 check: "the bare smooth hill around the town"). Above the upper huts, on the open 27 deg
+ * slope west of the laurels, the town's one field: lazy beds, the way people grow food on steep wet ground. Beds of
+ * dug earth 1.25 m apart run straight down the slope, each a low ridge (0.24 m) between two furrows that drain the
+ * rain away. Most beds carry a crop (dark kale green, some patchy where it is thin), a few are freshly dug (dark
+ * earth) and a few lie fallow (grass coming back). The beds' ends sink into the slope, so no edge stands off the hill.
+ * Round its top and its two sides, a field dyke: a drystone wall about 0.8 m high with a cap of turf, its stones grey
+ * with dark joints, open at the bottom where the beds drain. A few field stones the diggers pulled out lie at its foot.
+ * World place: x FIELD.x0-x1, z FIELD.z0-z1 (engine). Returns the triangles laid.
+ */
+export const FIELD = Object.freeze({ x0: 201, x1: 221, z0: -239.5, z1: -231, pitch: 1.25, ridge: 0.24, dyke: 0.82 });
+
+export function fields(B) {
+  const R = rng(8123);
+  const F = FIELD;
+  const t0 = B.pos.length / 9;
+  const soil = C(0x2e241b), soilDk = C(0x211a14), kale = C(0x34472a), kaleLt = C(0x4b5c33), fallow = C(0x56633a), stub = C(0x6b6845);
+  // each bed's state: crop, thin crop, dug, fallow
+  const nBeds = Math.round((F.x1 - F.x0) / F.pitch);
+  const state = Array.from({ length: nBeds }, () => { const r = R(); return r < 0.62 ? 'crop' : r < 0.78 ? 'thin' : r < 0.9 ? 'dug' : 'fallow'; });
+  // across one bed: the furrow (0), its shoulder, the crown, the other shoulder; the next furrow starts the next bed
+  const prof = [[0, 0.04], [0.33, 0.17], [0.625, F.ridge], [0.92, 0.17]];
+  const cols = [];
+  for (let b = 0; b < nBeds; b++) for (const [u] of prof) cols.push(F.x0 + b * F.pitch + u * F.pitch / 1.25);
+  cols.push(F.x1);
+  const NZ = 6;
+  const rows = [];
+  // rows run from the top (z1, uphill) down to the bottom (z0), so each quad faces up
+  for (let j = 0; j <= NZ; j++) {
+    const z = F.z1 + (F.z0 - F.z1) * (j / NZ);
+    // the beds' ends run out into the slope over the last row at each end
+    const end = j === 0 || j === NZ ? 0.15 : 1;
+    const row = [];
+    cols.forEach((x, i) => {
+      const b = Math.min(nBeds - 1, Math.floor(i / prof.length)), pi = i === cols.length - 1 ? 0 : i % prof.length;
+      const lift = prof[pi][1] * end * (0.9 + 0.2 * vnoise3(x * 0.7, 3.1, z * 0.7));
+      const n = vnoise3(x * 2.3, 1.7, z * 2.3);
+      let c;
+      if (pi === 0) c = soilDk.clone().multiplyScalar(0.85 + 0.3 * n);
+      else {
+        const st = state[b], crown = pi === 2 ? 1 : 0.55;
+        if (st === 'crop') c = kale.clone().lerp(kaleLt, 0.5 * n).lerp(soil, (1 - crown) * 0.45);
+        else if (st === 'thin') c = soil.clone().lerp(kale, crown * (0.35 + 0.5 * n));
+        else if (st === 'dug') c = soil.clone().multiplyScalar(0.9 + 0.25 * n);
+        else c = fallow.clone().lerp(stub, 0.5 * n).lerp(soil, (1 - crown) * 0.3);
+      }
+      if (end < 1) c.lerp(soilDk, 0.3);
+      row.push({ x, y: heightAt(x, z) + lift, z, c });
+    });
+    rows.push(row);
+  }
+  putGrid(B, KIND.earth, rows);
+  // THE DYKE: round the top and both sides, a wall with battered faces and a turf cap
+  const path = [[F.x0 - 0.7, F.z0 - 0.3], [F.x0 - 0.7, F.z1 + 0.7], [F.x1 + 0.7, F.z1 + 0.7], [F.x1 + 0.7, F.z0 - 0.3]];
+  const pts = [];
+  for (let s = 0; s < path.length - 1; s++) {
+    const [ax, az] = path[s], [bx, bz] = path[s + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 0.7));
+    for (let k = s ? 1 : 0; k <= n; k++) pts.push([ax + (bx - ax) * (k / n), az + (bz - az) * (k / n)]);
+  }
+  const stoneC = (x, y, z) => {
+    // grey basalt in blocks: a joint pattern from two noises, darker in the joints and near the foot
+    const blk = vnoise3(x * 3.3, y * 5.2, z * 3.3), j = Math.abs(vnoise3(x * 2.1 + 9, y * 4.1, z * 2.1) - 0.5) < 0.06 ? 0.55 : 1;
+    return C(PAL.basalt[Math.floor(blk * 5.99)]).multiplyScalar((0.85 + 0.3 * blk) * j);
+  };
+  const sides = [[], [], [], []], cap = [[], [], []];
+  for (let i = 0; i < pts.length; i++) {
+    const [x, z] = pts[i];
+    const [px, pz] = pts[Math.max(0, i - 1)], [qx, qz] = pts[Math.min(pts.length - 1, i + 1)];
+    const tx = qx - px, tz = qz - pz, tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+    const g = heightAt(x, z), h = F.dyke + 0.12 * (vnoise3(x * 0.9, 2, z * 0.9) - 0.5) + 0.05 * (R() - 0.5);
+    const foot = 0.34, head = 0.2;
+    const P = (o, y) => ({ x: x + nx * o, y, z: z + nz * o });
+    const fl = P(-foot, heightAt(x - nx * foot, z - nz * foot) - 0.08), tl0 = P(-head, g + h), tr0 = P(head, g + h), fr = P(foot, heightAt(x + nx * foot, z + nz * foot) - 0.08);
+    sides[0].push({ ...fl, c: stoneC(fl.x, fl.y, fl.z).multiplyScalar(0.7) });
+    sides[1].push({ ...tl0, c: stoneC(tl0.x, tl0.y, tl0.z) });
+    sides[2].push({ ...tr0, c: stoneC(tr0.x, tr0.y, tr0.z) });
+    sides[3].push({ ...fr, c: stoneC(fr.x, fr.y, fr.z).multiplyScalar(0.7) });
+    // the turf cap: a little proud of the stone, rounded over
+    const sodC = C(PAL.sod[Math.floor(vnoise3(x * 1.3, 5, z * 1.3) * 4.99)]);
+    cap[0].push({ ...P(-head - 0.04, g + h - 0.04), c: sodC.clone().multiplyScalar(0.75) });
+    cap[1].push({ ...P(0, g + h + 0.1), c: sodC });
+    cap[2].push({ ...P(head + 0.04, g + h - 0.04), c: sodC.clone().multiplyScalar(0.75) });
+  }
+  // the wall's faces: the field side (left of the path's direction) and the outer side, each from its foot to its head
+  putGrid(B, KIND.stone, [sides[1], sides[0]], 'bisque');
+  putGrid(B, KIND.stone, [sides[3], sides[2]], 'bisque');
+  putGrid(B, KIND.sod, [cap[1], cap[0]]);
+  putGrid(B, KIND.sod, [cap[2], cap[1]]);
+  // the wall's two open ends: a plain end face of stone
+  for (const i of [0, pts.length - 1]) {
+    const q = [sides[0][i], sides[1][i], sides[2][i], sides[3][i]];
+    const g = new THREE.BufferGeometry();
+    const tri = i === 0 ? [q[0], q[1], q[2], q[0], q[2], q[3]] : [q[0], q[2], q[1], q[0], q[3], q[2]];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flatMap((v) => [v.x, v.y, v.z]), 3));
+    g.computeVertexNormals();
+    B.put(KIND.stone, g, { surf: 'bisque', tone: PAL.basalt[2], wear: 0.4, colorFn: stoneShade(400 + i, 0.8) });
+    g.dispose();
+  }
+  // field stones the diggers pulled out, at the dyke's outer foot and below the beds
+  for (let k = 0; k < 9; k++) {
+    const onTop = k < 5;
+    const x = onTop ? F.x0 + 1 + R() * (F.x1 - F.x0 - 2) : F.x0 + R() * (F.x1 - F.x0);
+    const z = onTop ? F.z1 + 1.3 + 0.4 * R() : F.z0 - 1.0 - 1.2 * R();
+    const L = 0.35 + 0.35 * R(), H = 0.22 + 0.16 * R();
+    const sg = stoneGeo(L, H, 0.3 + 0.25 * R(), 8200 + k * 3.1, { pillow: 0.04, chamfer: 0.05, jag: 0.04 });
+    B.put(KIND.stone, sg, { matrix: M(x, heightAt(x, z) + H * 0.2, z, R() * Math.PI, -Math.PI / 2 + (R() - 0.5) * 0.4, (R() - 0.5) * 0.3), surf: 'bisque', tone: PAL.basalt[k % PAL.basalt.length], wear: 0.5, colorFn: stoneShade(8200 + k, 0.9) });
+    sg.dispose();
+  }
+  return B.pos.length / 9 - t0;
 }
