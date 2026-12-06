@@ -63,6 +63,12 @@ export const KIT_CLEAR = {
   // closed on its butt from both sides in the new roll: 3.7 mm), with turns of WEDGE_TURN_LANCE rad (about 1 cm at its
   // far end, as STEP_MAX)
   WEDGE_TURN_LANCE: 0.0125,
+  // (M4 w0e fix round) in a roll her legs fold up under the stowed pieces: the bow's lower tip came 0.039 m from her right
+  // calf (row A-stow-clearance: each piece's lowest LEG_LOW of height at least 0.05 m off a calf capsule, calf to ankle
+  // 0.05 m round, or a heel capsule, ankle to ball 0.04 m). While she rolls, a piece nearer than LEG m is moved off her
+  // legs by the short slides and turns a caught piece makes (WEDGE_*, times LEG_STEP: small, so it does not jump), up to
+  // LEG_TRIES rounds, never nearer her clothes than it was (or than its own gap to them, if that is more)
+  LEG: 0.06, LEG_LOW: 0.06, LEG_CALF: 0.05, LEG_HEEL: 0.04, LEG_TRIES: 8, LEG_STEP: 0.25,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -78,6 +84,14 @@ const LEG_RE = /^(thigh_|calf_)/, LEG_ZONE = 0.6;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _r = new THREE.Vector3(), _n = new THREE.Vector3(), _o = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _sp0 = new THREE.Vector3(), _sp1 = new THREE.Vector3();
+const _lgA = new THREE.Vector3(), _lgB = new THREE.Vector3(), _lgC = new THREE.Vector3(), _lgP = new THREE.Vector3();
+/** the distance from p to the segment a-b */
+function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy + (p.z - a.z) * dz) / l2;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t, p.z - a.z - dz * t);
+}
 const _Ki = new THREE.Matrix4(), _KiS = new THREE.Matrix4();
 // (the cell and its 26 neighbours)
 const _NB = [], _NBy = [], _NBz = [];
@@ -273,7 +287,13 @@ export class KitClear {
         for (const j of js) r = Math.max(r, Math.hypot(kV[j * 3] - x, kV[j * 3 + 1] - y, kV[j * 3 + 2] - z));
         cP[ci * 3] = x; cP[ci * 3 + 1] = y; cP[ci * 3 + 2] = z; cR[ci] = r * sc + 1e-4; ci++;
       }
-      out.pieces[D.name] = { D, sockIdx, sc, kV, nk, line, lo, cell, nx, ny, nz, fD, fI, bS, bK, cP, cR, nc, maxR: Math.max(...cR) };
+      // (M4 w0e) the piece's foot: its lowest LEG_LOW of height in the kit file (as row A-stow-clearance picks it), bind space
+      let fy0 = Infinity, fy1 = -Infinity;
+      for (const i of all) { const y = kpos.getY(i); if (y < fy0) fy0 = y; if (y > fy1) fy1 = y; }
+      const fIx = all.filter((i) => kpos.getY(i) <= fy0 + (fy1 - fy0) * KIT_CLEAR.LEG_LOW);
+      const foot = new Float32Array(fIx.length * 3);
+      fIx.forEach((i, j) => { _v.fromBufferAttribute(kpos, i).applyMatrix4(km.bindMatrix); foot[j * 3] = _v.x; foot[j * 3 + 1] = _v.y; foot[j * 3 + 2] = _v.z; });
+      out.pieces[D.name] = { D, sockIdx, sc, kV, nk, line, lo, cell, nx, ny, nz, fD, fI, bS, bK, cP, cR, nc, maxR: Math.max(...cR), foot };
     }
     // the bow's upper strap (its turn's pivot), in spine_02's frame: 85 % of the way up the stave
     if (out.pieces.bow) {
@@ -486,7 +506,7 @@ export class KitClear {
       pieces.push({
         ...D, target: name === 'bow' ? KIT_CLEAR.BOW : KIT_CLEAR.TARGET, hys: name === 'bow' ? KIT_CLEAR.BOW_HYS : KIT_CLEAR.HYS, shiftW: name === 'bow' ? KIT_CLEAR.BOW_SHIFT : KIT_CLEAR.SHIFT,
         sockSlot: t.sockSlot, sc: K.sc, kV: K.kV, nk: K.nk, lo: K.lo, cell: K.cell, nx: K.nx, ny: K.ny, nz: K.nz, fD: K.fD, fI: K.fI, bS: K.bS, bK: K.bK,
-        mV, mN, mM, mB, mW, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line: K.line, pivotL: K.pivotL,
+        mV, mN, mM, mB, mW, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line: K.line, pivotL: K.pivotL, foot: K.foot,
         // the push: the bow's and the lance's turn (rad, in spine_02's frame), the quiver's slide (its parent's units)
         st: new THREE.Vector3(), tr: new THREE.Vector3(), gap: 1,
       });
@@ -711,6 +731,8 @@ export class KitClear {
     if (b?.pelvis && b?.neck1) { fresh(b.neck1.bone, this.stamp); fresh(b.pelvis.bone, this.stamp); _sp0.setFromMatrixPosition(b.pelvis.bone.matrixWorld); _sp1.setFromMatrixPosition(b.neck1.bone.matrixWorld); }
     this._ms = kit.player.model.getWorldScale(_w).x || 1;
     const busyL = this._busy || (this._busy = []);
+    // (M4 w0e) in a roll: the pieces also keep off her calves and heels (see LEG)
+    const rolling = !!(kit.player?.dodging || (an?._srW ?? 0) > 0.02) && !!(b?.calfL && b?.calfR && b?.footL && b?.footR);
     for (let i = 0; i < this.pieces.length; i++) {
       const X = this.pieces[i];
       // a hand on it (a draw or a stow), or out of the kit in her hand: its push holds still. (Not back to nothing: the
@@ -750,6 +772,7 @@ export class KitClear {
         if (X.bit !== 2 && g < KIT_CLEAR.WEDGE) g = this._unwedge(X, g);
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
       } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
+      if (rolling && X.foot?.length) { const g3 = this._offLegs(X, b, g < 0 ? KIT_CLEAR.RANGE : g); if (g3 != null) g = g3; }
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
     if (this.pairs?.length) this._keepApart(busyL);
@@ -812,6 +835,65 @@ export class KitClear {
     X.tr.copy(_uT); X.st.copy(_uS);
     this._apply(X);
     return g;
+  }
+
+  /**
+   * (M4 w0e) How near piece X's foot (its lowest LEG_LOW, `X.foot`) is to her calf and heel capsules now (m, her frame's
+   * units; < 0 inside one). `b` the animator's bones.
+   */
+  _legGap(X, b) {
+    const K = this._K(X.sockSlot), F = X.foot, ms = this._ms || 1;
+    let m = Infinity;
+    for (let s = 0; s < 2; s++) {
+      const ca = s ? b.calfR : b.calfL, fo = s ? b.footR : b.footL, ba = s ? b.ballR : b.ballL;
+      fresh(ca.bone, this.stamp); fresh(fo.bone, this.stamp);
+      _lgA.setFromMatrixPosition(ca.bone.matrixWorld); _lgB.setFromMatrixPosition(fo.bone.matrixWorld);
+      const heel = !!ba; if (heel) { fresh(ba.bone, this.stamp); _lgC.setFromMatrixPosition(ba.bone.matrixWorld); }
+      for (let j = 0; j < F.length; j += 3) {
+        const x = F[j], y = F[j + 1], z = F[j + 2];
+        _lgP.set(K[0] * x + K[4] * y + K[8] * z + K[12], K[1] * x + K[5] * y + K[9] * z + K[13], K[2] * x + K[6] * y + K[10] * z + K[14]);
+        let d = segDist(_lgP, _lgA, _lgB) / ms - KIT_CLEAR.LEG_CALF;
+        if (heel) d = Math.min(d, segDist(_lgP, _lgB, _lgC) / ms - KIT_CLEAR.LEG_HEEL);
+        if (d < m) m = d;
+      }
+    }
+    return m;
+  }
+
+  /**
+   * (M4 w0e) While she rolls: piece X moved off her calves and heels until its foot is LEG m off them (see LEG), by short
+   * slides and turns along its hanger's three axes (as `_unwedge`), each kept only if it widens the gap to her legs and
+   * leaves her clothes no nearer than min(gC, X.target) (`gC` its gap to her clothes now). Returns its gap to her
+   * clothes after, or null if it did not move. Only in a roll's frames with a leg that near: at most 12 x LEG_TRIES looks.
+   */
+  _offLegs(X, b, gC) {
+    let gl = this._legGap(X, b);
+    if (gl >= KIT_CLEAR.LEG) return null;
+    const floor = Math.min(gC, X.target);
+    _uT.copy(X.tr); _uS.copy(X.st);
+    let k = KIT_CLEAR.LEG_STEP, moved = false, gc = gC;
+    for (let round = 0; round < KIT_CLEAR.LEG_TRIES && gl < KIT_CLEAR.LEG; round++) {
+      let best = gl, bi = -1, bc = gc;
+      for (let d = 0; d < 12; d++) {
+        const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
+        X.tr.copy(_uT); X.st.copy(_uS);
+        if (turn) { X.st.setComponent(ax, X.st.getComponent(ax) + sg * k * (X.bit === 1 ? KIT_CLEAR.WEDGE_TURN_LANCE : KIT_CLEAR.WEDGE_TURN)); if (X.st.length() > (X.bit === 1 ? KIT_CLEAR.LANCE_TURN : KIT_CLEAR.MAX_TURN)) continue; }
+        else { X.tr.setComponent(ax, X.tr.getComponent(ax) + sg * k * KIT_CLEAR.WEDGE_STEP); if (X.tr.length() > KIT_CLEAR.MAX_SHIFT) continue; }
+        this._apply(X);
+        const g2 = this._legGap(X, b);
+        if (!(g2 > best + 1e-4)) continue;
+        let c2 = this._nearest(X, KIT_CLEAR.RANGE);
+        if (c2 < 0) c2 = KIT_CLEAR.RANGE;
+        if (c2 < floor) continue;
+        best = g2; bi = d; bc = c2; _uB.copy(X.tr); _uR.copy(X.st);
+      }
+      if (bi < 0) { k *= 0.5; if (k < 0.05) break; continue; }
+      _uT.copy(_uB); _uS.copy(_uR); gl = best; gc = bc; moved = true;
+    }
+    X.tr.copy(_uT); X.st.copy(_uS);
+    this._apply(X);
+    if (KitClear.debug) KitClear.debug('legs', X.name, +gl.toFixed(4), +gc.toFixed(4));
+    return moved ? gc : null;
   }
 
   /** (M4 w0d) While the new set is built: every piece holds the push it has (posed again on her this frame). */
