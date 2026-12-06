@@ -230,7 +230,7 @@ export const BARREL_DEPTH = 0.85;
  * THE DRUM IN FOG. A lit lamp's own glow hides its dark drum (face and barrel): it fades to the fog's own colour as the
  * haze rises, all the way at haze `faceVeil` (a dark lamp keeps its drum, fogged like any surface).
  */
-export const FOG_GLOW = Object.freeze({ glass: 0.6, halo: 2.4, haloR: 1.6, maxBoost: 3, faceVeil: 0.5 });
+export const FOG_GLOW = Object.freeze({ glass: 0.6, halo: 2.0, haloR: 1.4, maxBoost: 3, faceVeil: 0.5 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
