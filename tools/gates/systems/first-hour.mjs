@@ -1843,6 +1843,9 @@ async function runLeg(leg, startRec = null) {
     }
     L.hitch = await page.evaluate(() => { const H = window.__hitch; return { frames: H.n, s: +(H.ms / 1000).toFixed(1), maxMs: +H.max.toFixed(1), over33: H.over33, over50: H.over50, long: H.long, at0: H.at0 || null }; });
     L.hitch.long = L.hitch.long.map((q) => ({ ...q, tPlay: +((q.at - (L.hitch.at0 || tPlay)) / 1000).toFixed(1) }));
+    // (R-M4-16) the part timer's reach: how many of her methods it timed, in which classes (0: a slow Player.update is
+    // named only by the system)
+    L.hitch.partTimer = await page.evaluate(() => (window.__fc ? { wrapped: window.__fc.wrapped, classes: window.__fc.classes.slice(0, 40) } : null)).catch(() => null);
     // (M3 fix wave) HR8 between the beats: her lowest hp on any frame of the leg in play (window.__hp, installHitch)
     L.hp = await page.evaluate(() => { const P = window.__hp; return P ? { frames: P.n, min: Number.isFinite(P.min) ? Math.round(P.min) : null, minT: P.minT, under25Frames: P.under25 } : null; }).catch(() => null);
     // (M3 fix wave) the late audio bank's log from real play (GameAudio.lateAudit: every late set's decode and first ask,
