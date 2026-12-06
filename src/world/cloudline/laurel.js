@@ -254,13 +254,16 @@ export function laurelGeometry({ seed = 11 } = {}) {
   {
     const ridges = [];
     for (const a of stemAz) ridges.push(a - 0.5 - R() * 0.2, a + 0.5 + R() * 0.2);
-    const SIDES = 30, YS = [-1.0, -0.4, -0.05, 0.2, 0.4, 0.62, 0.86, 1.1, 1.35];
+    const SIDES = 30, YS = [-0.9, -0.55, -0.25, 0.0, 0.2, 0.38, 0.58, 0.8, 1.05, 1.35];
     const rCore = LAUREL.trunkR * (stems === 2 ? 0.95 : 1.05);
     const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
     const rAt = (a, y) => {
       // a trumpet: it widens toward the ground and on down into it (the root sits 0.2 m under the ground), so on a
       // slope the low side still meets the ground with a flare, never with a straight wall; the top ring tucks into the stems
-      const swell = Math.min(1.9, 1 + 0.65 * Math.exp(-(y - 0.2) / 0.35)) * (y > 1.2 ? 0.7 : 1);
+      // under the ground line it rounds back in (a root bulb), so on a steep slope its low side shows a rounded swelling
+      // that turns under, not a flat wall (F70 at fd92d58e: a pale slab down the slope)
+      const under = y < 0.1 ? 1 - 0.45 * smoothstep(0.1, -0.9, y) : 1;
+      const swell = Math.min(1.6, 1 + 0.6 * Math.exp(-(y - 0.2) / 0.35)) * (y > 1.2 ? 0.7 : 1) * under;
       const fold = Math.min(0.8, 0.55 * Math.exp(-(y - 0.2) / 0.3));                // the ridges, strongest at the ground
       let k = 0;
       for (const r of ridges) { const d = angd(a, r) / 0.42; k += Math.exp(-d * d); }
@@ -300,22 +303,23 @@ export function laurelGeometry({ seed = 11 } = {}) {
   /* ---- the leaf masses: at the twig ends, then filling the dome's shell */
   const lobes = [];
   for (const e of tips) {
-    const c = add(e, [0, 0.35, 0]);
+    const c = add(e, [0, 0.55, 0]);
     // keep each mass inside the crown's outline
     const d = crownDepth(c);
     const cc = d > 0.68 ? add(crownC, mul(sub(c, crownC), 0.68 / d)) : c;
-    lobes.push({ c: cc, r: 1.4 + R() * 0.4 });
+    lobes.push({ c: cc, r: 1.3 + R() * 0.35 });
   }
   let guard = 0;
   while (lobes.length < LOBES && guard++ < 6000) {
     const th = R() * Math.PI * 2;
-    const yy = -0.45 + 1.4 * R();                       // the upper part of the dome, mostly
+    const yy = -0.25 + 1.2 * R();                       // the upper part of the dome, mostly (the crown's foot
+                                                        // kept over 4 m: low masses hid the trunks in F70)
     const y = Math.min(1, yy);
     const rr = Math.sqrt(Math.max(0, 1 - y * y));
     const sh = 0.47 + R() * 0.22;
     const c = [crownC[0] + rr * Math.cos(th) * crownR[0] * sh, crownC[1] + y * crownR[1] * sh, crownC[2] + rr * Math.sin(th) * crownR[2] * sh];
     if (lobes.some((L) => Math.hypot(L.c[0] - c[0], L.c[1] - c[1], L.c[2] - c[2]) < 1.5)) continue;
-    lobes.push({ c, r: 1.35 + R() * 0.55 });
+    lobes.push({ c, r: 1.25 + R() * 0.45 });
   }
   if (lobes.length > LOBES) lobes.length = LOBES;
   const [IV, IF] = ICO2, [IV0, IF0] = ICO0;
