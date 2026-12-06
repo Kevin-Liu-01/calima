@@ -30,9 +30,10 @@ test('legs 7-11 carry the 34 beats of §3.6 in order; every need and place is de
 test('rule 29: budgets are provisional; every leg fits 420 s, leg 7 with its opening rest', () => {
   assert.equal(BUDGETS.frozen, false);
   const sums = Object.fromEntries(LEGS.map((l) => [l, legCheck(l).sumS]));
-  assert.deepEqual(sums, { 7: 390, 8: 360, 9: 385, 10: 250, 11: 265 });
+  // leg 7: walk-north 156 s (R-M4-12) and its opening rest 17 s, both the page's time + 10 %
+  assert.deepEqual(sums, { 7: 413, 8: 360, 9: 385, 10: 250, 11: 265 });
   for (const leg of LEGS) assert.equal(legCheck(leg).ok, true, `leg ${leg}`);
-  assert.equal(legCheck(7).openS, 40);
+  assert.equal(legCheck(7).openS, 17);
   // a leg over the cap still fails by name (the brief's leg 10 as it was: 11 beats, 515 s)
   const was10 = legCheck(10, BEATS.filter((b) => b.leg === 10 || b.leg === 11));
   assert.equal(was10.sumS, 515);
@@ -42,7 +43,7 @@ test('rule 29: budgets are provisional; every leg fits 420 s, leg 7 with its ope
 });
 
 test('rule 30: each row-0 default is applied, with the old text kept beside it', () => {
-  assert.deepEqual(ROW0_DEFAULTS.map((d) => d.id), ['split-leg-10', 'leg-7-dawn']);
+  assert.deepEqual(ROW0_DEFAULTS.map((d) => d.id), ['split-leg-10', 'leg-7-dawn', 'leg-7-budgets']);
   for (const d of ROW0_DEFAULTS) { assert.equal(d.rule, 30); assert.ok(d.was && d.now && d.why, d.id); }
   assert.match(ROW0_DEFAULTS[0].was, /515 s/);
   // leg 7 opens with a rest to dawn at Ninewalls: graded on the game's own brazier-rest event and payload
@@ -51,7 +52,8 @@ test('rule 30: each row-0 default is applied, with the old text kept beside it',
   assert.deepEqual(o.events, [{ name: 'brazier-rest', where: { id: 'ninewalls', choice: 'dawn' } }]);
   assert.ok(Math.hypot(PLACES.ninewallsBrazier.x - PLACES.oro.x, PLACES.ninewallsBrazier.z - PLACES.oro.z) < 30);
   assert.equal(typeof OPEN_DRIVE['rest-to-dawn'], 'function');
-  const seen = { missing: [], reached: true, driven: true, tookS: 25 };
+  // (the page rests in 14.8 s; the budget is 17 s)
+  const seen = { missing: [], reached: true, driven: true, tookS: 15 };
   assert.equal(gradeBeat(o, { ...seen, events: [{ name: 'brazier-rest', payload: { id: 'ninewalls', hour: 7, choice: 'dawn' } }] }).ok, true);
   assert.match(gradeBeat(o, { ...seen, events: [{ name: 'brazier-rest', payload: { id: 'ninewalls', hour: 18.67, choice: 'golden' } }] }).why, /payload did not match/);
   assert.equal(BEATS.length, 34, 'the opening is not a beat');
@@ -84,7 +86,7 @@ test('Node plays: leg 7\'s three grey beats are played and marked grey; every ot
         assert.ok(b.grey?.length, 'walk-north is marked grey');
         assert.ok(b.slowestS > b.numbers.floorS, `slope law ${b.slowestS} s, flat floor ${b.numbers.floorS} s`);
         assert.equal(b.ok, b.slowestS <= b.budgetS, `${b.why}`);
-        if (!b.ok) assert.match(b.why, /^over budget: [\d.]+ s against 110 s/);
+        if (!b.ok) assert.match(b.why, /^over budget: [\d.]+ s against 156 s/);
         continue;
       }
       if (GREY.includes(b.beat)) { assert.ok(b.grey?.length, `${b.beat} is marked grey`); assert.equal(b.passed, '10/10', `${b.beat}: ${b.why}`); assert.ok(b.slowestS <= b.budgetS, b.beat); continue; }

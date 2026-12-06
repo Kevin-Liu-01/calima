@@ -166,8 +166,10 @@ const beat = (o) => Object.freeze({ ...o, events: Object.freeze(o.events.map((e)
 /** The 34 beats of §3.6, in order. Budgets are row 0's straight-line jog arithmetic x 1.3 plus the act (rule 29). */
 export const BEATS = Object.freeze([
   // ---- leg 7: from the save leg 6 wrote (at Oro's) - into the Cloudline, Mistfold, "The Harp" given
-  beat({ id: 'walk-north', leg: 7, quest: null, events: [{ name: 'region-enter', where: { region: 'cloudline' } }], budgetS: 110, place: 'cloudlineIn', owner: 'A',
-    needs: ['region:cloudline'], danger: 'walk-north', note: '395 m in a straight line from Oro\'s, across the caldera\'s blockout and the Malpais' }),
+  // (ruling R-M4-12) walk-north keeps the brief's route; its budget is the page's time on the built ground + 10 %: 141.7 s at
+  // cc1ff9b6 (141.6 s at 0d98329e) x 1.1 = 155.9, so 156 s (was 110 s, the straight-line arithmetic)
+  beat({ id: 'walk-north', leg: 7, quest: null, events: [{ name: 'region-enter', where: { region: 'cloudline' } }], budgetS: 156, place: 'cloudlineIn', owner: 'A',
+    needs: ['region:cloudline'], danger: 'walk-north', note: '395 m in a straight line from Oro\'s, across the caldera\'s blockout and the Malpais; the page walks it in 141.7 s' }),
   beat({ id: 'fog-edge', leg: 7, quest: null, events: [{ name: 'fog:entered', where: { sight: { min: 0.47, max: 0.53 } } }], budgetS: 30, place: 'cloudlineEdge', owner: 'H',
     needs: ['region:cloudline', 'weather:fogbank'], note: 'the bank entered; sight read at x0.5 at the Instrument. The bank lies only at dawn and dusk: leg 7 starts at 23:52' }),
   beat({ id: 'netter-whistle', leg: 7, quest: null, events: [{ name: 'netter:whistle', where: { withinS: { max: 3 } } }], budgetS: 30, place: 'mistfold', owner: 'C',
@@ -257,6 +259,10 @@ export const ROW0_DEFAULTS = Object.freeze([
     was: '§3.6: leg 7 starts from the save leg 6 wrote, at Oro\'s; that save is at 23:52 (night)',
     now: `leg 7 opens with a rest at the Ninewalls Brazier (26 m from Oro's, lit in that save) until DAWN (${REST_HOURS.dawn}:00, the game's own rest row); it is an opening step, not a beat, so hour three keeps its 34 beats`,
     why: 'the fog bank lies only at dawn and dusk, so fog-edge cannot happen at midnight' }),
+  Object.freeze({ id: 'leg-7-budgets', rule: 30,
+    was: 'walk-north 110 s (row 0 straight-line arithmetic); rest-to-dawn 40 s',
+    now: 'walk-north 156 s (ruling R-M4-12: the page\'s 141.7 s on the built ground + 10 %); rest-to-dawn 17 s (the page\'s 14.8 s + 10 %, the same rule); leg 7 sums to 413 s of 420',
+    why: 'with walk-north at 156 s and the opening step left at 40 s the leg would sum to 436 s, over the 420 s cap; the rest is re-measured by the same rule, not squeezed. The orchestrator confirms or reverses it' }),
 ]);
 
 /**
@@ -265,7 +271,9 @@ export const ROW0_DEFAULTS = Object.freeze([
  * @type {Record<number, Beat>}
  */
 export const LEG_OPEN = Object.freeze({
-  7: beat({ id: 'rest-to-dawn', leg: 7, quest: null, events: [{ name: 'brazier-rest', where: { id: 'ninewalls', choice: 'dawn' } }], budgetS: 40,
+  // (rule 29, with R-M4-12) re-measured on the page as walk-north was: 14.8 s at cc1ff9b6 (14.9 s at 0d98329e) x 1.1 = 16.3,
+  // so 17 s (was 40 s). With it leg 7 sums to 413 s of the 420 s cap; with the old 40 s it would be 436 s
+  7: beat({ id: 'rest-to-dawn', leg: 7, quest: null, events: [{ name: 'brazier-rest', where: { id: 'ninewalls', choice: 'dawn' } }], budgetS: 17,
     place: 'ninewallsBrazier', owner: 'F', needs: ['brazier:ninewalls'], note: 'walk 26 m to the Ninewalls Brazier, sit, REST UNTIL DAWN' }),
 });
 
