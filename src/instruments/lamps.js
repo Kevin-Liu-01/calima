@@ -229,8 +229,18 @@ export const BARREL_DEPTH = 0.85;
  * clear air it is never there.
  * THE DRUM IN FOG. A lit lamp's own glow hides its dark drum (face and barrel): it fades to the fog's own colour as the
  * haze rises, all the way at haze `faceVeil` (a dark lamp keeps its drum, fogged like any surface).
+ * THE FLICKER IN FOG. The hostile flicker drops the lens to 0.3 of its light half the time; in fog that low step left
+ * the lamp at or under the fog round it (F96: 0.86-0.93x). So the fog glow (glass and halo) never falls under
+ * `flickerFloor` of its peak; the lens itself still flickers fully, and in clear air nothing changes.
  */
-export const FOG_GLOW = Object.freeze({ glass: 0.8, halo: 2.0, haloR: 1.4, maxBoost: 3, faceVeil: 0.5 });
+export const FOG_GLOW = Object.freeze({ glass: 0.8, halo: 2.0, haloR: 1.4, maxBoost: 3, faceVeil: 0.5, flickerFloor: 0.85 });
+/**
+ * THE FACE SITS ON THE HULL. The drum's face lies within a fraction of a millimetre of the hull round it, so whether
+ * it wins the depth test came down to rounding: changing the order of the vertex maths (2cb8da0e) hid all but 2-3 of
+ * its pixels at 15 m (A-lamp-states found no lit pixels). The face and barrel are now drawn this far toward the eye
+ * (metres, along the view ray, so they do not move on screen): `base` + `perM` x the distance.
+ */
+export const FACE_LIFT = Object.freeze({ base: 0.002, perM: 0.0003 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
@@ -477,6 +487,10 @@ const IRIS_VERT = /* glsl */`
       c.xy += position.xy * fr * ${FOG_GLOW.haloR.toFixed(2)};
       mvPosition = c;
       vP = position.xy * ${FOG_GLOW.haloR.toFixed(2)};
+    } else {
+      // the face and barrel: a little toward the eye, so the face never loses the depth test to the hull (FACE_LIFT)
+      float dv = length(mvPosition.xyz);
+      mvPosition.xyz -= mvPosition.xyz / max(dv, 1e-4) * (${FACE_LIFT.base.toFixed(4)} + ${FACE_LIFT.perM.toFixed(5)} * dv);
     }
     #include <fog_vertex>
     gl_Position = projectionMatrix * mvPosition;
@@ -1055,7 +1069,8 @@ export class LampSystem {
       K[o] = CA[c3] * kg; K[o + 1] = CA[c3 + 1] * kg; K[o + 2] = CA[c3 + 2] * kg; K[o + 3] = CORE_FRAC_A[ci];
       I[o] = HA[9]; I[o + 1] = HA[10]; I[o + 2] = HA[11];
       // a: 1 = cracked (dark); for a lit lamp, minus its fog-glow boost (the shader reads max(-a, 0))
-      I[o + 3] = s === 'dark' ? 1 : -this._glowA[ci];
+      // (in fog the glow never falls under FOG_GLOW.flickerFloor of its peak: the boost makes up a dimmer rhythm step)
+      I[o + 3] = s === 'dark' ? 1 : -this._glowA[ci] * (gain < FOG_GLOW.flickerFloor ? FOG_GLOW.flickerFloor / gain : 1);
       n++;
       // I-01: the hull spill (lib/hull.js) in the lamp's state colour x its rhythm; nothing when dark
       const cu = r.coreU;
