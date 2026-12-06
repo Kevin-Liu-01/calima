@@ -547,7 +547,10 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   const stockProfile = profileMask(bodyPrim, WIN, 0.0005, headTri);
   applyField(bodyPrim, field);
   // a young face has the open eye of its age: the upper lid barely comes down and the lower one does not rise
-  shapeLids(bodyPrim, { eyes, headW, mm, drop: spec.adolescent ? 0.2 : 0.72 + 2.3 * smooth(40, 70, spec.age), lower: spec.adolescent ? 0 : 0.5 });
+  // (M4 w2, a person's own: `lidDrop` mm, Elder Tavo's heavy lids)
+  shapeLids(bodyPrim, { eyes, headW, mm, drop: spec.lidDrop ?? (spec.adolescent ? 0.2 : 0.72 + 2.3 * smooth(40, 70, spec.age)), lower: spec.adolescent ? 0 : 0.5 });
+  // (M4 w2, a person's own: `shapeBody` moves body vertices before the normals are made again: Elder Tavo's knotted knuckles)
+  if (spec.shapeBody) spec.shapeBody(bodyPrim, { L, eyes, mm, joints: root.listSkins()[0].listJoints(), dy });
   const moved = movedMask(bodyPrim, stockPos);
   recomputeNormals(bodyPrim, moved);
   refineEdges(bodyPrim, {
@@ -740,7 +743,7 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     return trunkCache;
   };
   const ctx = {
-    spec, J, grid: gridOf, trunkGrid: trunkGridOf, skinNear, chain, prop,
+    spec, J, grid: gridOf, trunkGrid: trunkGridOf, skinNear, chain, prop, L, eyes,
     add(g, o = {}) { const list = Array.isArray(g) ? g : [g]; list.forEach((q, k) => pieces.push({ geo: q, dye: o.dye, hide: !!o.hide, noHide: !!o.noHide, shade: o.shade ?? 1, prop: o.prop || null, stain: o.stain || null, slot: Array.isArray(o.slot) ? o.slot[Math.min(k, o.slot.length - 1)] : o.slot || null, twin: o.twin ? q.pos.length / 6 : 0 })); invalidate(); },
     uvOf,
     rectUV: (name) => { const r = uvRect(name); return (u, v) => [r[0] + u * r[2], r[1] + v * r[3]]; },
@@ -897,6 +900,7 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   if (spec.marks?.carmine) marks.push(carmineLayer());
   // (M4 wave 2) paint layers a person's own recipe brings (Elder Tavo's net-maker's hands)
   if (spec.marks?.layers) marks.push(...spec.marks.layers);
+  if (spec.marks?.faceLayers) marks.push(...spec.marks.faceLayers({ L, eyes }));
   if (spec.marks?.burn) marks.push(burnLayer([{ at: [-0.46, 1.42, 0.02], r: [0.05, 0.035, 0.04] }, { at: [0.52, 1.40, 0.0], r: [0.035, 0.03, 0.04] }, { at: [-0.05, 1.615, 0.058], r: [0.016, 0.013, 0.02] }]));
   // the source's forehead reads olive once the cheek is on tone; the forehead comes back to the same skin
   marks.push(colourZones([{ at: [0, 1.71, 0.075], s: [0.06, 0.032, 0.06], gain: [1.05, 0.93, 0.9] }, { at: [0, L.brow[1], L.brow[2]], s: [0.05, 0.016, 0.03], gain: [1.02, 0.96, 0.94] }]));

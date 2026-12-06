@@ -49,6 +49,9 @@ export const FRAMES = Object.freeze([
   //  in front of his feet, and the lens aimed above his feet. Now the head is put on the mark; the lens 1.0 m off, a little
   //  wider, aimed at the middle of the face)
   { ...turn('F77-face', 20, 'his face', { dist: 1.0, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }), look: { ...look, hideHer: true, tavo: true, centreHead: true } },
+  // (M4 w5 look) Brea's face at F77-face's own lens (1.0 m, 20 deg to her left, 1.6 m up, aimed 1.56 m up, fov 34), so the two
+  // faces are judged side by side at one lens: his detail against hers
+  { ...turn('F77-breaface', 20, 'Brea\'s face at F77-face\'s lens', { dist: 1.0, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 }, fov: 34 }), subject: 'Brea\'s face at the lens of F77-face (for side by side with Elder Tavo)', look: { ...look }, subjects: [{ name: 'Brea', kind: 'hero', minPx: 400, inLens: 0.08, visible: 0.6 }], ref: { written: 'Brea\'s face, the level of detail Elder Tavo is judged against' } },
   // his profile, 1 m off from his left: the hooked nose and the beard's line (the turntable's side view is 3.2 m off, where his
   // nose is a few pixels)
   { ...turn('F77-profile', 90, 'his face in profile', { dist: 1.0, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }), look: { ...look, hideHer: true, tavo: true, centreHead: true } },
