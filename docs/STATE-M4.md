@@ -2,6 +2,110 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 3 final check (Dec 5 2026)
+
+Measured at **7a7743ef**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the
+start and the end; removed afterwards). No code was edited, nothing was committed or pushed. Node checks ran first.
+Chrome ran one session at a time through slot1, about 105 minutes in all.
+
+| session | seconds |
+|---|---|
+| Tier 0 boot | 9.5 |
+| frames (24) | 133 |
+| kept stack, part A1 (26 rows) | about 300 |
+| kept stack, part A2 (25 rows) | about 215 |
+| kept stack, part B (29 rows) | about 800 |
+| Starter weapon rows + two clips | 810 |
+| rung 4 weapon rows | 521 |
+| `A104@pan-4` on 5 fresh pages | 190 |
+| first hour, run 1 | 816 |
+| first hour, run 2 | 764 |
+| hour two, chained | 1,122 (legs 304 / 212 / 606) |
+| `A107@pan-4` again, `A9` alone, frame costs | about 610 (A107 rung 4 again x7 across 4 commits, about 44 s each; A9 12 s; frame costs 197 s) |
+
+Raw frames are deleted; run reports are kept.
+
+### The three answers
+
+**(a) Wave 0 does not exit.** Three of five exit lines pass: the first hour (2 of 2), hour two, and the kept stack (80 of 80). Two fail: the rung 4 rows and the D3 handling rows.
+
+| exit line | result | numbers at 7a7743ef |
+|---|---|---|
+| First hour, 2 chained runs, no frame over 50 ms | **PASS** | Run 1: 28/28, lowest hp 70, 84,224 frames, 1 over 33 ms (34.3 ms at `cross`), 0 over 50 ms. Run 2: 28/28, lowest hp 84, 77,903 frames, 1 over 33 ms (33.5 ms at `cross`), 0 over 50 ms. `A-late-programs` PASS in all 3 legs of both runs (leg 1 included). |
+| Hour two 27/27, chained | **PASS** (1 run at the head) | 27/27 (10/10, 6/6, 11/11). Worst frame per leg 18.8 / 25.0 / 24.9 ms; 0 over 33 ms. Lowest beat hp 103 (`quench-2`). Seconds per launch 304 / 212 / 606. `A-late-programs` PASS in all 3 legs. The three chained runs of the exit are the 3 at 4cdbc77a; at the head there are now two (6fb5f15d by the runners lane, and this one). |
+| Rung 4 rows pass | **FAIL** | Node: 10 of 11 graded rows (C1 fails: 1 frame of the coat skirt 0.0188 m into her legs, in the roll). Page: `A104@pan-4` 3 of 6 (left forearm to spine in light-2: 0.098 / 0.096 / 0.120 / 0.104 / 0.098 m on fresh pages, 0.114 m on the long page; bar 0.10). `A107@pan-4` FAIL on the long page (sprint cycle 1: elbow at shoulder height 0.116 m behind her head; bar 0.10). Run again: 1 of 4 at the head (0.116 / 0.114 / 0.119 and 0.122 at a jog / pass at 0.088). It is not the newest commits: at 418dcac0 it read 0.100 (pass) and 0.115 (fail); at 5fe94609 0.100 (pass); at 70574e51 0.080 (pass). The row sits on its bar and flips from run to run. The Starter's own reading in the same session was 0.099. |
+| D3 rows pass, or a ruling asked | **FAIL, rulings asked** | Handling bench 63 clauses in 21 of 26 cases; gaff loop 8 in 4 of 6. `A-draw-elbow-level` FAIL: arm step 0.0794 m at the -1.15 aim (bar 0.06). |
+| Kept stack holds | **PASS** | 80 of 80: 72 action rows pass (A9 on a quiet-box re-run), and the 8 visual rows were judged by eye. |
+
+**(b) Wave 1 is frozen.** `docs/M4-FREEZE.md` matches what I measured. `row0.mjs` at the head gives the same numbers
+as the file, to the last digit: 1,985 trees (1,640 laurel, 345 heather), 74.3 % of the band under a crown, Harp span
+60.01 m, both baskets (80.6 m / 32.2 s and 80.2 m / 32.1 s, clearance 2.0 and 1.8 m, basket 2 stranded 12.1 m up),
+and every walk and trail walk in §2.2. The blockout code has not changed since b526b791. The blockout tests pass. F69,
+F71, F72, F73, F82, F84 and F85 were filmed with every subject check passing. Frame costs at the head (back-to-back readback, `--probe d1`): F69 90 draws, 0.83 M triangles, 9.3 ms (the file: 90, 0.83 M, 9.3 ms); F99 119 draws, 0.96 M triangles, 8.5 ms (the file: 119, 0.96 M, 9.0 ms). Both under the 350-draw and 14 ms bars. F99's 30 s frame count is still not measured, as the file says.
+
+**(c) The first hut is not good enough to copy to twelve yet.** The wall is good: coursed fieldstone with moss, a
+striped felt curtain in a stone door frame, a bench, a pot, a fog net beside it. The roof is the problem. From near it
+reads as one smooth green cap, like a mushroom or a felt hat, not as thick lumpy turf; its short grass fringe reads as
+a row of teeth; and the cords with hanging weights add to the hat look. From the sea side it still stands on a ring of
+flagstones and kerb above a green mound. Its cost is fine (my run at the head: F72-look 83 draws, 8.0 ms; F73-look 165 draws, 10.9 ms;
+caps 350 draws and 14 ms). Fix the roof first, then copy.
+
+### Gates (all at 7a7743ef)
+
+| row | result | numbers |
+|---|---|---|
+| Tier 0 | PASS, 10 of 10 | Build 4.85 MB of code. Name lint 0 hits. Licences 439 files against 38 rows. Asset budgets 0 over a cap. Texture ledger 140 of 175 MB. First load 55.58 of 60 MB. Imports 0 broken. Tests 705 pass, 0 fail. Boot 3.4 s, 0 errors. |
+| Kept stack, the official runner (`tools/gates.mjs --kept-stack`), 80 rows in 3 sessions | **PASS, 80 of 80** | A1 25 pass + `A9-perf-budget` PENDING (the box was not quiet: load 4.4; GPU 10.86 ms, 59.9 fps, 133 draws). A2 25 of 25. B 21 of 21 action rows; the 8 visual rows (V1, V2, V3, V4, V13, V21, V49, V-traversal) judged by eye: each shows its subject and no hand or arm is behind her head. `A9-perf-budget` re-run alone on a quiet box (load 2.3): PASS, 133 draws, 59.9 fps median, GPU 11.52 ms. |
+| Starter weapon rows, one page | 12 of 13 | PASS: A107, A104, A105, A32, A16, A17, A100, A101, A102, A103, A106, A-stow-clearance (worst head cover 13.3 %). **FAIL: `A-draw-elbow-level`**: arm step 0.0794 m at the -1.15 aim (raise at 0.200 s elbow, 0.267 s wrist; bar 0.06). |
+| A100 on the page (Starter) | PASS | Lowest gap to the bow 0.0429 m at a run (bar 0.035). Lowest gap to the quiver 0.0683 m at a sprint (bar 0.045). Hair and wrap tails 0.1345 m (bar 0.06). Lance tilt at run and sprint 36.1-42.6 deg (bar 30-60). |
+| Rung 4 rows, one long page | **9 of 10** | PASS: A100, A101, A102, A103, A104 (0.114 m), A105, A106, A-stow-clearance, A16. **FAIL: A107** (see above). |
+| `A104@pan-4`, 5 fresh pages | **2 of 5** | 0.098 / 0.096 / 0.120 / 0.104 / 0.098 m (bar 0.10). With the long page: 3 of 6. At b526b791 it was 4 of 6. |
+| Node rung row (`tools/gates/rung4/row.mjs`) | rung 4: 10 of 11 | head, draw (2.9 mm), skirtHands (202 steps against 216), hair, stow **5.9 mm** (lance 6.1, bow 6.0, quiver 5.9; bar 4), kite 61.1 mm, bars 0, C1panels, C2, C3 1.45 pass. **C1 FAIL** (roll). |
+| Node stow row, rungs 1-4 | **rung 1 FAIL** | 3.2 / 5.0 / 4.2 / 5.9 mm (bar 4). Rung 1: the bow 3.2 mm from the Starter's clothes. At b526b791 it was 4.1 / 20 / 15.3 / 2.9 mm. |
+| Node A100, rungs 1-4 | PASS | Lowest bow gap 0.0391 m, lowest quiver gap 0.0537 m (rung 2), tails 0.0861 m, tilt 34.5-51.5 deg. |
+| Node roll (`roll-kit.mjs`), rungs 1-4 | 14 of 16 | Kit under the ground 0 m in all 16 rolls (bar 0.05). Trunk at most 105.5 deg off upright (bar 120). Higher foot at most 0.034 m over her head. Behind-head 0, head-plane 0, wrist clause 0. **FAIL**: rungs 2 and 3 sprint, her lowest point 0.0707 m under the ground (bar 0.05). |
+| Outfit-change cost (Node) | PASS | Worst frame after a change 4.0-12.8 ms; the kit check's setup spread over 7-10 frames. |
+| Handling bench (Node) | 63 clauses in 21 of 26 | `bowUnstowJog`: ready at 0.517 s (jog band 0.3-0.6), spine yaw added 7.0 deg (band 5-10), elbow 17.8 deg a step (bar 25); **one clause left**: wrist bends sideways 30.8 deg (bar 30). Gaff bench 19/19. |
+| Hour three Node play (leg 7) | as the runners lane said | walk-north 10/10 (64.0-64.7 s), mistfold 10/10 (17.6-18.2 s), fog-edge 0/10 (sight 0.547-0.597; the beat wants 0.47-0.53). 38 of 38 tests pass in the hour-three, Mistfold, blockout and late-check files. |
+| F02, F03, F05, F10 against anchors | same as the anchor; far closer than the Nov 14 refilm | Pixels changed by more than 16 of 255, against the accepted anchor (fb6d5f0): F02 15.8 %, F03 26.4 % (the quest card), F05 7.7 %, F10 11.3 %. The Nov 14 refilm against the same anchors: 97.7 / 94.1 / 92.6 / 90.0 %. (This measure is not the one the earlier checks used, so the numbers are not comparable with theirs.) |
+| Frames (24) | 24 of 24 filmed, every subject check PASS | 0 console errors. |
+
+### Each lane's fix, re-run
+
+- **Kit lane (5fe94609, 418dcac0): holds.** Rung 4 stow 5.9 mm, exactly as reported. The lane said rung 1's stow
+  (3.2 mm) and rung 4's C1 break because of the handling lane's new roll; I measured both failures and C1's one frame
+  is in the roll. I did not re-run with the roll switched off.
+- **Handling lane (4948d87a, 70574e51): numbers hold; the roll's look fails.** Every Node number repeats (trunk 105.5
+  deg, foot over head 0.028-0.034 m, kit 0 m under, body 0.0195-0.0265 m under, rungs 2 and 3 sprint 0.0707 m; bench
+  63 clauses; `bowUnstowJog` 0.517 s and wrist 30.8 deg). On film (clip `hRollKit`), the standing roll is a flat dive,
+  then a moment head-down with the feet up, then a jump back to standing. It does not read as a shoulder roll. The bow
+  at a jog (clip `hJogDraws`): her right hand reaches back at shoulder height, the bow comes off and is carried level
+  at the hip, arms beside the body; no hand behind the head.
+- **Look lane (b896e24c to 7a7743ef): Tier 0 holds (10 of 10).** The hut is better; the roof is not done (above).
+- **Freeze lane (6714deac): holds** (b, above).
+- **Runners lane (6fb5f15d): holds in Node.** Fog-edge fails by number in Node, as reported. The late-shader check
+  ran in every leg of my hour runs: 0 shaders linked in play and 0 slow first uses, in all 3 legs of both first-hour runs and all 3 legs of hour two.
+
+### Not done
+
+- The hut and Harp costs were re-measured (F72-look 83 draws, 0.52 M triangles, 8.0 ms; F73-look 165 draws, 1.34 M triangles, 10.9 ms), but their memory when loaded (MF11 resident) was not.
+- I did not re-run the rung 1 stow row or rung 4 C1 with the new roll switched off, so "the roll causes them" is the kit lane's claim, not mine. C1's one bad frame is in the roll.
+- Hour three leg 7 was not run on the page.
+- The first hour's leg 3 audio bank missed 3 and 2 late sounds (of 18 asked) in the two runs; the runner does not grade this.
+- The changed-pixel numbers for F02-F10 use my own measure (pixels off by more than 16 of 255), so they cannot be compared with the earlier checks' numbers.
+
+### Rulings asked
+
+1. **`A107@pan-4` flips on its bar.** It read 0.080-0.122 m over 8 page runs at 4 commits (bar 0.10), with no code
+   change that moves the arm. The Starter reads 0.099 in the same row. Ask: either fix the sprint and jog draw so the
+   elbow keeps 0.02 m inside the bar, or grade it as 5 runs out of 5 like A104.
+2. **R-M4-1, the lance click (from the handling lane, not changed here):** allow A101's click from holstered up to
+   0.45 s (0.35 s plus the 0.10 s wind-up), so the wrist path can stay at 0.08 m a step.
+3. **The roll's look:** the numbers pass, the film does not read as a shoulder roll. Ask whether R-M4-4 needs a
+   picture bar (for example: the head never lower than the hips while the feet are off the ground).
+4. **`A-draw-elbow-level`:** three kinds of fix have failed at 0.0726-0.12 m against 0.06. Ask whether the steep
+   aim (-1.15) keeps the 0.06 bar or gets its own.
+
 ## Milestone 4 wave 2 final check (Dec 5 2026)
 
 Measured at **4a3bc488**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start
