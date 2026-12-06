@@ -96,4 +96,10 @@ export const CLIPS = {
    *     key 3 again, then the gaff stowed. Last of the clips: the kit stays granted in the page */
   hGaffBow: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 15, d: 2.5, h: 1.15, look: 0.95, fov: 42 },
     js: `${RESET} await p.hero?.grantOroKit?.({ gaff: true, windwall: false, pots: 0 }); await w(0.4); ${K1} await w(1.0); C.quickslots.select(3); await w(1.3); ${K1} await w(1.4); C.quickslots.select(3); await w(1.3); C.combat.gaff?.stow?.(); await w(1.0);` },
+  /* 15. (M4 w0g) side-on, to judge by eye: a click from holstered into light 1 (the draw and the first swing), and the
+   *     three lights and the heavy with the lance already in hand (the left palm should stay on the haft every frame) */
+  hClickSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 2.8, h: 1.15, look: 1.0, fov: 42 },
+    js: `${RESET} await w(0.3); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(1.4);` },
+  hLightsSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 3.0, h: 1.15, look: 1.0, fov: 44 },
+    js: `${RESET} mel.drawLance(30); await w(1.0); for (let i = 0; i < 3; i++) { C.input.mouse.buttons |= 1; await w(0.08); C.input.mouse.buttons &= ~1; await w(0.85); } C.input.mouse.buttons |= 1; await w(0.9); C.input.mouse.buttons &= ~1; await w(1.4);` },
 };
