@@ -53,7 +53,8 @@ export const LEAF_FLAG = 0.25;
 
 /** Linear albedo (vertex colours are linear). */
 export const LAUREL_COLOURS = Object.freeze({
-  bark: [0.16, 0.135, 0.105],      // smooth grey-brown bark (sRGB about #6f665b)
+  bark: [0.115, 0.1, 0.08],        // smooth grey-brown bark, damp (sRGB about #5f574f): darker than the fog, so trunks
+                                   // read as silhouettes going grey with distance (R-M4-18)
   barkDark: [0.075, 0.068, 0.052], // the root flare, damp
   lichen: [0.34, 0.35, 0.30],      // pale grey-green lichen blotches
   leaf: [0.045, 0.095, 0.04],      // dark glossy laurel green (BIBLE's Cloudline laurel, sRGB about #3e5b3a)

@@ -188,20 +188,27 @@ function understoryMaterial(kind) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalL = transformed;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vCalL;
-float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }`)
+float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float calN3(vec3 p) {
+  vec3 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
+  return mix(mix(mix(calH3(i), calH3(i + vec3(1, 0, 0)), q.x), mix(calH3(i + vec3(0, 1, 0)), calH3(i + vec3(1, 1, 0)), q.x), q.y),
+             mix(mix(calH3(i + vec3(0, 0, 1)), calH3(i + vec3(1, 0, 1)), q.x), mix(calH3(i + vec3(0, 1, 1)), calH3(i + vec3(1, 1, 1)), q.x), q.y), q.z);
+}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-float calNd = calH3(floor(vCalL * vec3(38.0, 14.0, 38.0)));
-diffuseColor.rgb *= 0.6 + 0.8 * calNd;`)
+// only on the needle plumes (green), not on the red-brown stems; smooth noise (a hashed grid read as blocky pixels)
+float calPl = step(diffuseColor.r * 1.15, diffuseColor.g);
+float calNd = calN3(vCalL * vec3(26.0, 9.0, 26.0));
+diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * calNd, calPl);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
-  float calHx = dFdx(calNd), calHy = dFdy(calNd);
+  float calHx = dFdx(calNd * calPl), calHy = dFdy(calNd * calPl);
   vec3 calDx = dFdx(-vViewPosition), calDy = dFdy(-vViewPosition);
   vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
   float calDet = dot(calDx, calR1);
-  normal = normalize(abs(calDet) * normal - sign(calDet) * 0.006 * (calHx * calR1 + calHy * calR2));
+  normal = normalize(abs(calDet) * normal - sign(calDet) * 0.004 * (calHx * calR1 + calHy * calR2));
 }`);
     };
-    m.customProgramCacheKey = () => 'cal-heather-1';
+    m.customProgramCacheKey = () => 'cal-heather-2';
   }
   return m;
 }
@@ -265,7 +272,14 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   const textures = makeAtlasTextures({ albedo: toRGBA8(b.albedo, 'albedo'), normal: toRGBA8(b.normal, 'normal'), format: 'rgba8', srgb: true });
   const list = patchTrees();
   const laurels = extent === 'patch' ? list : FOREST.trees.map((t, i) => ({ ...t, index: i })).filter((t) => t.species === 'laurel');
-  const trees = laurels.map((t) => ({ x: t.x, y: ground(t.x, t.z) - 0.2, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
+  // each root sits on the lowest ground under its foot (0.75 m round), so on a slope the foot's flare meets the ground on
+  // the low side too and the uphill side is buried (at 629977f6 the low side stood out of the slope as a pale block)
+  const footGround = (x, z, r) => {
+    let lo = ground(x, z);
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; lo = Math.min(lo, ground(x + Math.cos(a) * r, z + Math.sin(a) * r)); }
+    return Math.max(lo, ground(x, z) - 0.6);
+  };
+  const trees = laurels.map((t) => ({ x: t.x, y: footGround(t.x, t.z, 0.75 * t.height / geo.height) - 0.12, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
   const forest = new ImpostorForest({ geo, bake: { n: b.n, centre: b.centre, radius: b.radius, pad: b.pad }, textures, trees, near, far });
   forest.solid.name = 'laurel-near'; forest.band.name = 'laurel-band'; forest.impostors.name = 'laurel-far';
   forest.group.name = 'laurel-patch';

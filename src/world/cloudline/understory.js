@@ -218,7 +218,9 @@ export function fernGeometry({ seed = 3 } = {}) {
 
 /** How thick the understory grows (per m2 of forest floor) and where it keeps off. */
 /** (shares are of the 2.2 m cells: a cell holds at most one plant) */
-export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, fernShare: 0.55, heatherShare: 0.08, trunkKeep: 0.9 });
+// (ferns 1.5 m and shrubs 2.5 m off a trunk: the laurel's own shade and roots keep its foot bare, and at 0.9 m the
+// ferns hid the trunks' feet in F70 at 629977f6)
+export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, fernShare: 0.42, heatherShare: 0.07, trunkKeep: 1.5, shrubKeep: 2.5 });
 
 let _places = null;
 /**
@@ -239,8 +241,8 @@ export function understoryPlaces() {
       if (y < FOREST_BAND.min || y > FOREST_BAND.max) continue;
       if (!isCloudline(px, pz) || clearingAt(px, pz)) continue;
       if (canopyTopAt(px, pz) <= 0) continue;                           // only under the canopy
-      if (trunkNear({ x: px, z: pz }, UNDERSTORY.trunkKeep)) continue;
       const isHeather = r3 < UNDERSTORY.heatherShare && y < 175;           // over 175 m the data's own trees are heather
+      if (trunkNear({ x: px, z: pz }, isHeather ? UNDERSTORY.shrubKeep : UNDERSTORY.trunkKeep)) continue;
       const rec = { x: Math.round(px * 100) / 100, y: Math.round(y * 100) / 100, z: Math.round(pz * 100) / 100, yaw: r4 * Math.PI * 2, s: 0.75 + 0.6 * r5 };
       if (isHeather) heather.push({ ...rec, s: 0.8 + 0.5 * r5 });
       else ferns.push(rec);

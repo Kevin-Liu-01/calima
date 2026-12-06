@@ -260,8 +260,10 @@ const BANK_FALLOFF = 1 / 2000;
 const BANK_OPACITY = 0.995;
 /** (M4 R-M4-18) how far the bank's fog colour moves from the hour's warm haze to cool grey-white (0-1). */
 const BANK_COOL = 0.85;
-const BANK_LOOK = Object.freeze({ sunMul: 0.55, hemiMul: 1.40, cloud: 0.70, cloudDark: 0.35, densMul: 1.00, mist: 8.0,
-  shaft: 0.50, desat: 0.30, cloudShadow: 0.10, shadowK: 0.70, seaCloud: 1.6, ev: 0.10 });
+// (M4 R-M4-18: sun 0.55 -> 0.4, desat 0.30 -> 0.65: in F70 at dusk the low sun still lit the inside of the bank gold
+// and everything read as one beige; inside a cloud the light is soft, grey and from everywhere)
+const BANK_LOOK = Object.freeze({ sunMul: 0.40, hemiMul: 1.40, cloud: 0.70, cloudDark: 0.35, densMul: 1.00, mist: 8.0,
+  shaft: 0.50, desat: 0.65, cloudShadow: 0.10, shadowK: 0.70, seaCloud: 1.6, ev: 0.10 });
 const ALIAS = Object.freeze({ clear: 'trade', rain: 'squall', storm: 'squall' });
 
 /**
