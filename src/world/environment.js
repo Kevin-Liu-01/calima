@@ -1833,6 +1833,7 @@ export class Environment {
     su.uCalZen.value.copy(this._calZen);
     su.uCalHor.value.copy(this._calHor);
     su.uFogDens.value = dens / 0.001;
+    su.uBank.value = bk;
     su.uGround.value.copy(k.hGndC);
     if (cal > 0.001) this._updateDisc(r);
     su.uDisc.value.copy(this._discLin);
@@ -2747,6 +2748,8 @@ export class Environment {
         // M1.1f: low-sun weight for the cumulus' peach rims (1 at golden hours, 0 with a high sun)
         uRim: { value: 0 },
         uFogDens: { value: 1 },
+        // (M4 area H) the lens's share of the fog bank: the whole dome becomes the fog's own light, the sun goes soft
+        uBank: { value: 0 },
         uIbl: { value: 0 },
         uNoise: { value: this._noise },
         // the fog's own in-scatter terms, shared objects (the horizon hand-over)
@@ -2773,7 +2776,7 @@ export class Environment {
         varying vec3 vDir;
         varying vec3 vView;
         uniform vec3 uSunDir, uMoonDir, uSunCol, uHorizon, uMid, uZenith, uGround;
-        uniform float uNight, uStorm, uTime, uFogDens, uIbl;
+        uniform float uNight, uStorm, uTime, uFogDens, uIbl, uBank;
         uniform vec4 uCloud;   // coverage, underside darkness, desat, flash
         uniform vec2 uDrift, uCalima;
         uniform vec3 uCalZen, uCalHor, uDisc;
@@ -2956,6 +2959,8 @@ export class Environment {
             float c = dot(d, sd);
             fogC += calFogSun * (hg(calFogG.x, c) * calFogG.y + hg(calFogG.z, c) * calFogG.w) * calFogB.x;
             float k = 1.0 - smoothstep(-0.004, 0.065, d.y);
+            // (M4 area H) inside the fog bank there is no sky to see: the whole dome is the fog's own light
+            k = max(k, uBank);
             col = mix(col, fogC, k);
           }
           // ---- sun (L-06; M1.1f): drawn AFTER the horizon hand-over, so a sun 0-4° up keeps its disc instead of
@@ -2970,7 +2975,7 @@ export class Environment {
             float rr = ang / uDiscRadius;
             float discM = 1.0 - smoothstep(0.85, 1.05, rr);
             float limb = 1.0 - 0.6 * (1.0 - sqrt(max(0.0, 1.0 - min(rr * rr, 1.0))));
-            float clear = (1.0 - cal) * occl * horizonDim * day;
+            float clear = (1.0 - cal) * occl * horizonDim * day * (1.0 - uBank);
             col += uSunCol * 40.0 * discM * limb * clear * above;
             // round 2: the aureole hugs the disc (pow 12000: half brightness 0.5 deg out; round 1's pow 2600 read as a soft
             // 2.5 deg glow with no hard disc in F02), the wide lobe a third weaker
