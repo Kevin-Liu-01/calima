@@ -227,8 +227,10 @@ export const BARREL_DEPTH = 0.85;
  * quad in the same draw, added onto whatever is behind it (premultiplied blending: the lamp's solid parts write alpha 1
  * and replace, the halo writes alpha 0 and adds). Where the glow is under 1/1024 the halo is not drawn at all, so in
  * clear air it is never there.
+ * THE DRUM'S FACE IN FOG. A lit lamp's own glow hides its dark face: the face fades to the fog's own colour as the haze
+ * rises, all the way at haze `faceVeil` (a dark lamp keeps its face, fogged like any surface).
  */
-export const FOG_GLOW = Object.freeze({ glass: 1.0, halo: 3.0, haloR: 3.0, maxBoost: 3 });
+export const FOG_GLOW = Object.freeze({ glass: 0.6, halo: 2.4, haloR: 2.0, maxBoost: 3, faceVeil: 0.5 });
 /** Graphite (bible §7.1 rule 4 `#2B2C30`), linear, for the lit barrel wall. */
 const GRAPHITE_LIN = [0.0242, 0.0252, 0.0296];
 /** Rhythm troughs: the lens never goes fully dark while it is alive. */
@@ -564,8 +566,11 @@ const IRIS_FRAG = /* glsl */`
         c *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.025, min(k1, k2))) * step(length(q), 1.08);
       }
     }
-    // the housing takes the fog, and the halo lies over it (the same glow the quad carries past the drum's edge)
-    gl_FragColor = vec4(c * fogT + fogIn + halo, 1.0);
+    // the housing takes the fog; a lit lamp's glow hides it as the haze rises (FOG_GLOW.faceVeil), and the halo lies
+    // over it (the same glow the quad carries past the drum's edge)
+    vec3 face = c * fogT + fogIn;
+    face = mix(face, fogIn / max(haze, 1e-3), smoothstep(0.0, ${FOG_GLOW.faceVeil.toFixed(2)}, haze) * step(0.001, boost));
+    gl_FragColor = vec4(face + halo, 1.0);
   }
 `;
 
