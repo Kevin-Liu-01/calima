@@ -58,6 +58,9 @@ const _F = new Float64Array(6);
 const _mH = new THREE.Matrix4(), _mHi = new THREE.Matrix4(), _mT = new THREE.Matrix4(), _mL = new THREE.Matrix4(), _vS = new THREE.Vector3(1, 1, 1);
 /** (M4 w0e) the ground's capsule radius while she rolls (m): 4 m sags 0.03 m under the flat ground 0.5 m to her side */
 const GROUND_R = 4;
+/** (M4 w0g fix round) how many times further the kit hold may turn a panel in one frame while she rolls (see _kitHold). At
+ *  1, the rung 4 coat's right panel went 0.10-0.14 m into the ground at k 0.39 (roll row, a walk and a run) */
+const ROLL_TURN = 8;
 /** the kit's capsules in the panel's frame this frame: [ax, ay, az, bx, by, bz, r] each, at most KIT_MAX */
 const KIT_MAX = 64, _CAP = new Float64Array(KIT_MAX * 7), _capOn = new Uint8Array(KIT_MAX);
 /** the three turns (the hang joint and its two steps' shares): 3x3 each, row-major */
@@ -449,7 +452,9 @@ export class CoatSwing {
       if (np !== p + dp && Math.abs(jac[1]) > 1e-5) nq = Math.min(qHi, Math.max(qLo, q + (need - jac[0] * (np - p)) / jac[1]));
       else if (nq !== q + dq && Math.abs(jac[0]) > 1e-5) np = Math.min(C.A_MAX, Math.max(pLo, p + (need - jac[1] * (nq - q)) / jac[0]));
       // (never more than TURN from where the swing left it this frame)
-      const T = COAT_KIT.TURN;
+      // (M4 w0g fix round: while she rolls a panel may turn ROLL_TURN times as far a frame: her thigh swings it fast there)
+      let rw = this.player.animator?._srW; if (!(rw > 0)) rw = 0; else if (rw > 1) rw = 1;
+      const T = COAT_KIT.TURN * (1 + (ROLL_TURN - 1) * rw);
       np = Math.min(p0 + T, Math.max(p0 - T, np)); nq = Math.min(q0 + T, Math.max(q0 - T, nq));
       np = Math.min(C.A_MAX, Math.max(Math.min(pLo, p0), np)); nq = Math.min(qHi, Math.max(Math.min(qLo, q0), nq));
       if (np === p && nq === q) break;

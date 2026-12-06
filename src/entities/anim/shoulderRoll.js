@@ -185,14 +185,22 @@ const AXLE = { pre: 0.1, a0: 0.2, a1: 0.44, a2: 0.52 };
 /** (R-M4-20: the most a joint turns on its parent in a 60 Hz step in the roll, deg, and how long after it (s) the cap holds:
  *  see _srLimit) */
 const JOINT_STEP = 24, LIMIT_AFTER = 0.4;
+/** (the kept roll-kit row: the most her trunk line leans off upright in the roll, deg (bar 120), the soft cap's knee (deg),
+ *  how much of the spine's curl her trunk line (hips to chest) takes, and the k over which the cap lets go; see _srTiltCap.
+ *  Rung 4 sets the room: at 110 the rung 4 coat's seat stretched 1.461 (row C3, bar 1.46), at 113 the roll-kit row read
+ *  122 deg on a jog and a sprint) */
+const TILT_CAP = 112, TILT_SOFT = 10, TILT_CHORD = 0.27, TILT_OFF = [0.35, 0.42];
 /** (R-M4-20: her head kept up, see _srHeadClear: on from k [0] to [1], off from [2] to [3]; how far under her left
  *  shoulder's joint its lowest point may go (m), and the most her neck turns for it (deg)) */
 const HEAD_CLEAR = [0.14, 0.2, 0.3, 0.36], HEAD_OVER = -0.02, HEAD_MAX = 40;
 /** (R-M4-20: how many steps a foot set down is still capped, see _srLimitCapture) */
-const SETTLE = 0;
+const SETTLE = 10;
+/** (M4 w0g fix round: how long before a foot is set down it turns flat, k; see the airborne foot in _srPose) */
+const PRE_FLAT = 0.07;
 const LEGS_L = ['thighL', 'calfL', 'footL', 'ballL'], LEGS_R = ['thighR', 'calfR', 'footR', 'ballR'], LEGS = [...LEGS_L, ...LEGS_R];
 /** (...and the feet alone: a foot that stands on its place still turns no faster than the cap on its ankle) */
 const FEET = ['footL', 'ballL', 'footR', 'ballR'], LEGS_R_FEET = [...LEGS_R, 'footL', 'ballL'], LEGS_L_FEET = [...LEGS_L, 'footR', 'ballR'];
+const NECK = ['neck1', 'neck2', 'head'], FEET_NECK = [...FEET, ...NECK], LEGS_R_FEET_NECK = [...LEGS_R_FEET, ...NECK], LEGS_L_FEET_NECK = [...LEGS_L_FEET, ...NECK], LEGS_NECK = [...LEGS, ...NECK];
 const LIMBS = ['clavL', 'clavR', 'upArmL', 'upArmR', 'loArmL', 'loArmR', 'handL', 'handR', ...LEGS];
 const LIMIT_JOINTS = ['pelvis', 'spine1', 'spine2', 'spine3', 'spine4', 'spine5', 'neck1', 'neck2', 'head', 'clavL', 'clavR', 'upArmL', 'upArmR', 'loArmL', 'loArmR', 'handL', 'handR', 'thighL', 'thighR', 'calfL', 'calfR', 'footL', 'footR', 'ballL', 'ballR'];
 /** (R-M4-20: where her hands hold her right shin in the ball: `at` of the way from the knee to the ankle (the right hand
@@ -242,6 +250,8 @@ export class ShoulderRoll {
     const twOff = (i) => -tw * (1 - TWIST_UP[i]) * (1 - twUp);
     // (R-M4-20: in the roll itself her trunk turns about a level axle along her lance: see _srAxle)
     this._srAxle(k, S, twOff(2), kit);
+    // (...and never more than TILT_CAP deg head down: see _srTiltCap)
+    this._srTiltCap(keyAt(S.curl, k) * D, 1 - ss(k, TILT_OFF[0], TILT_OFF[1]));
     this._srR.copy(_R);
     /* (M4 w0g fix round: her hips take only `hipWheel` (0..1) of the wheel while she drops onto her shoulder, so her thigh
      *  over the foot she stands on does not fold up into the coat's front skirt (rung 4 row C1); her spine takes the rest) */
@@ -377,6 +387,10 @@ export class ShoulderRoll {
       _ax.set(1, 0, 0).applyQuaternion(_R);
       _q3.setFromAxisAngle(_ax, point);
       _q2.multiply(rel).premultiply(_q3);
+      /* (M4 w0g fix round: ...and over the PRE_FLAT of k before it is set down, turned onto its flat standing turn, so
+       *  the step that sets it down does not flip it 40-107 deg) */
+      const pre = keyAt(s ? S.plantR : S.plantL, Math.min(1, k + PRE_FLAT));
+      if (pre > 1e-3 && (s ? A.r : A.l) >= 0) _q2.slerp(s ? A.qR : A.qL, pre);
       this._srSetQ(ft, _q2, air);
     }
     // (M4 w0g: ...and a leg off the ground keeps its knee up while her left shoulder goes down: see _srKneeUp)
@@ -461,6 +475,26 @@ export class ShoulderRoll {
     }
     const u = k < AXLE.a0 ? ss(k, AXLE.pre, AXLE.a0) : 1 - ss(k, AXLE.a1, AXLE.a2);
     if (u >= 0.999) _R.copy(_xA); else _R.slerp(_xA, u);
+  }
+
+  /**
+   * (M4 w0g fix round, the kept roll-kit row: her trunk line (hips to chest) never more than 120 deg off upright. Turned
+   *  about the lance's level line, her trunk line, 38-41 deg off the lance, went 124-140 deg off upright as her hips came
+   *  over her left shoulder (she was on her side then, so the lance stands in the upright plane). Here the trunk's turn
+   *  is tipped back, about the level line square to her trunk line, so it leans at most TILT_CAP deg (a soft cap: it
+   *  bends in over TILT_SOFT deg, so no joint jumps). On her back her trunk line is level and nothing changes, so the
+   *  lance still lies level there. Changes _R)
+   */
+  _srTiltCap(curl, cw = 1) {
+    _xL.set(0, 1, 0).applyAxisAngle(_X, curl * TILT_CHORD).applyQuaternion(_R);
+    const tilt = Math.acos(clamp(_xL.y, -1, 1)) / D, c0 = TILT_CAP - TILT_SOFT;
+    if (tilt <= c0) return;
+    const want = c0 + TILT_SOFT * Math.tanh((tilt - c0) / TILT_SOFT);
+    _xH.crossVectors(_xL, _Y);
+    if (_xH.lengthSq() < 1e-8) return;
+    _xH.normalize();
+    _xB.setFromAxisAngle(_xH, (tilt - want) * D * cw);
+    _R.premultiply(_xB);
   }
 
   /** (the stowed lance's line in her frame as spine_02 carries it in its bind pose, read once off the kit's lance; a
@@ -695,7 +729,12 @@ export class ShoulderRoll {
       const F = this._srFix || (this._srFix = [0, 0]);
       for (let s = 0; s < 2; s++) F[s] = PL && PL[s] > 0.99 ? F[s] + 1 : 0;
       const fixL = F[0] > SETTLE, fixR = F[1] > SETTLE;
-      this._srLimit(fixL && fixR ? FEET : fixL ? LEGS_R_FEET : fixR ? LEGS_L_FEET : LEGS);
+      /* (M4 w0g fix round: the feet out of the ground first, then the cap, so the step that sets a boot flat on the
+       *  ground is capped too (it turned a foot 40-46 deg in a step); and the neck, which the head's lift (_srHeadClear)
+       *  turns after the roll's own cap (29 deg in a step)) */
+      if (p && b.footL && b.footR) for (let s = 0; s < 2; s++) this._srFootGround(s, p);
+      this._srLimit(fixL && fixR ? FEET_NECK : fixL ? LEGS_R_FEET_NECK : fixR ? LEGS_L_FEET_NECK : LEGS_NECK);
+      // (...and out of the ground again after the cap: a capped boot went 0.12 m into it)
       if (p && b.footL && b.footR) for (let s = 0; s < 2; s++) this._srFootGround(s, p);
     }
     for (const key of LIMIT_JOINTS) if (b[key]) (Q[key] || (Q[key] = new THREE.Quaternion())).copy(b[key].bone.quaternion);
