@@ -21,6 +21,10 @@ export const CLIPS = {
   // 4. RMB from stowed into a full draw and the loose: the existing draw lens
   hAim: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: -50, d: 2.5, h: 1.35, look: 1.2, fov: 40 },
     js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.4); C.input.mouse.buttons &= ~1; await w(0.5); C.input.mouse.buttons &= ~4; await w(0.4);` },
+  /* 4b. (M4 w0f, R-M4-7) RMB from stowed at the steep aim (camera pitch -1.15, the clamp): side-on from her right, the draw
+   *     arm toward the lens. The bow comes round her hip to the ready, then rises to the aim; a full draw and the loose */
+  hSteepAim: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, aimPitch: -1.15, lens: { a: -90, d: 2.6, h: 1.2, look: 1.1, fov: 44 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.9); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.4); C.input.mouse.buttons &= ~4; await w(0.5);` },
   // 5. a click from holstered into light 1
   hClick: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 60, d: 2.8, h: 1.2, look: 1.0, fov: 42 },
     js: `${RESET} await w(0.3); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(1.3);` },

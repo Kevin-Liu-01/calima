@@ -434,7 +434,7 @@ try {
         const a = L.a === 'side' ? side * Math.PI / 2 : L.a === '3q' ? side * (L.q ?? 45) * Math.PI / 180 : L.a * Math.PI / 180;
         const off = left.clone().multiplyScalar(Math.sin(a) * L.d).addScaledVector(fwd, Math.cos(a) * L.d); off.y = L.h;
         const yaw0 = p.camYaw, P = Object.getPrototypeOf(p), r0 = E.render, u0 = p._updateCamera;
-        if (holdAim) p._updateCamera = function (dt, t) { this.camYaw = yaw0; this.camPitch = 0; return P._updateCamera.call(this, dt, t); };
+        if (holdAim) p._updateCamera = function (dt, t) { this.camYaw = yaw0; this.camPitch = holdAim === true ? 0 : holdAim; return P._updateCamera.call(this, dt, t); };
         const sp = cam.position.clone(), sq = cam.quaternion.clone();
         E.render = function (...args) {
           sp.copy(cam.position); sq.copy(cam.quaternion); const f0 = cam.fov;
@@ -444,7 +444,7 @@ try {
         };
         window.__clipLensUndo = () => { E.render = r0; p._updateCamera = u0; };
         window.__clipLens = { a0: +(a0 * 180 / Math.PI).toFixed(1), a: +(a * 180 / Math.PI).toFixed(1), d: L.d, h: L.h };
-      }, d.lens || { none: true }, !!d.aimLens);
+      }, d.lens || { none: true }, d.aimLens ? (typeof d.aimPitch === 'number' ? d.aimPitch : true) : false);   // (M4 w0f: `aimPitch` holds the aim at that camera pitch)
       const lensInfo = await page.evaluate(() => window.__clipLens);
       /* M1a weapons step 1: a clip on SIMULATION time (`sim: true`): the page's loop is stopped and the game's frame is
        * driven by hand, one 1/60 s frame on a virtual clock per captured image (tools/frames/page.mjs 7a's method), so
