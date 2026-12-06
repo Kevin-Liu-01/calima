@@ -182,11 +182,17 @@ vec4 calLn = texture2D(calLeafN, vCalUv);`)
 diffuseColor.rgb *= calDec(calLa.rgb) * (gl_FrontFacing ? 1.0 : ${f(LEAF_LOOK.back)});`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(0.85, ${f(GLOSS.roughness)}, calLn.b);`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-normal *= faceDirection;   // the card's bent normal as it is, on both faces`)
+normal *= faceDirection;   // the card's bent normal as it is, on both faces
+// ... turned to face the lens where it points away (mirrored in the view plane: it keeps its sideways lean). A normal
+// facing away from the lens lit a leaf near black: at 45fd6e45 far crowns in fog were peppered with dark specks, and
+// drawing front faces only took them away.
+vec3 calV = normalize(vViewPosition);
+normal = normalize(normal - 2.0 * min(dot(normal, calV), 0.0) * calV);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 calT = (calLn.rg * 2.0 - 1.0) * ${f(LEAF_LOOK.relief)} * smoothstep(40.0, 10.0, length(vViewPosition));
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
+  normal = normalize(normal - 2.0 * min(dot(normal, calV), 0.0) * calV);
 }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLAMP_GLSL}`);
@@ -361,8 +367,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 40, far = 
   addBark(forest.band.material, 'cal-laurel-wood-band-1', tex, forest.band.material.onBeforeCompile);
   const lp = forest.parts[0];
   lp.solid.material.dispose(); lp.band.material.dispose();
-  lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-1');
-  lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-1');
+  lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-2');
+  lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-2');
   // A ray (three's Raycaster: the frame subject check, any pick) meets a leaf card only where the card draws a leaf
   // (atlas alpha >= 0.5, as the shader cuts it). Without this a ray through the gaps between leaves stopped on the
   // card's empty corners, so trunks behind a crown counted as hidden when the frame shows them.

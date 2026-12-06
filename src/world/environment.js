@@ -269,6 +269,13 @@ const BANK_COOL = 0.85;
 const BANK_SCREEN = Object.freeze([0.9, 0.95, 0.97]);
 const BANK_NEAR_M = 9;
 const _bankD = [0, 0, 0], _bankX = [0, 0, 0];
+/**
+ * (M4 w2 look, R-M4-22) Inside the bank the engine's contact shade (GTAO) fades out from BANK_AO[0] to BANK_AO[1]
+ * metres, not over its usual 60-120 m. GTAO darkens the frame after the fog is drawn, and it runs at a quarter of the
+ * screen, so on the leaf cards of fogged crowns it left blurry dark specks (F96 at 45fd6e45: gone with GTAO off). Fog
+ * that thick hides contact shade anyway. Elsewhere nothing changes.
+ */
+const BANK_AO = Object.freeze([4, 16]);
 // (M4 R-M4-18: sun 0.55 -> 0.4, desat 0.30 -> 0.65: in F70 at dusk the low sun still lit the inside of the bank gold
 // and everything read as one beige; inside a cloud the light is soft, grey and from everywhere)
 const BANK_LOOK = Object.freeze({ sunMul: 0.40, hemiMul: 1.40, cloud: 0.70, cloudDark: 0.35, densMul: 1.00, mist: 8.0,
@@ -1759,6 +1766,12 @@ export class Environment {
     const dens = dens0 + (BANK_DENS - dens0) * bk;
     const fa = this.u.calFogA.value;
     fa.x = dens; fa.y = fall0 + (BANK_FALLOFF - fall0) * bk; fa.z = FOG_HEIGHT_REF; fa.w = BANK_NEAR_M * bk;
+    // (R-M4-22, the engine lane's GTAO fade uniforms; the smallest change: set here, its own values kept as the base)
+    const aoU = this.ctx.engine?.gtao?.gtaoMaterial?.uniforms;
+    if (aoU?.aoFadeStart && aoU.aoFadeEnd) {
+      const b0 = this._aoFade || (this._aoFade = [aoU.aoFadeStart.value, aoU.aoFadeEnd.value]);
+      aoU.aoFadeStart.value = b0[0] + (BANK_AO[0] - b0[0]) * bk; aoU.aoFadeEnd.value = b0[1] + (BANK_AO[1] - b0[1]) * bk;
+    }
     const fc = this.u.calFogC.value;
     fc.x = k.mist * w.mist * Math.min(this._biomeDens, 1.6);
     fc.y = MIST_FALLOFF; fc.z = MIST_FLOOR; fc.w = 0.45;

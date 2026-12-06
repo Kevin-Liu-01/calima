@@ -244,7 +244,17 @@ export const FOG_GLOW = Object.freeze({ glass: 0.8, halo: 2.0, haloR: 1.4, maxBo
  * covers the glass and the halo by `over` x how hazy the air is (full at haze `haze`). In clear air nothing changes.
  * Its brightness follows the rhythm, never under FOG_GLOW.flickerFloor of its peak.
  */
-export const FOG_WARN = Object.freeze({ hostile: Object.freeze({ lift: 0.76, over: 1.0, haze: 0.3 }) });
+// hostile lift 0.80 (0.76 at f3e45317): on screen about 0.87 of white's brightness with chroma about 0.17 (a paler pink
+// loses the colour that names the state: at lift 0.86, chroma 0.12).
+// THE CALM LAMP IS QUIET IN FOG: no coloured light can be brighter on screen than a near-white one, and the calm lamp is
+// near white (#F2EAD3): at 45fd6e45 its glass in F96 was 0.93 of white; the brightest a pink of the hostile hue can be
+// is about 0.88. So in fog the calm lamp shows its own token too, solved through the look, at `gain` 0.9 of it on screen
+// (about 0.83 of white): its hue exactly the token's, a step under the warning. (Dimming its glass instead, at 0.45,
+// let the green round it into its edge: it read 15 deg off, nearer wary than calm.)
+export const FOG_WARN = Object.freeze({
+  hostile: Object.freeze({ lift: 0.80, gain: 1.0, over: 1.0, haze: 0.3 }),
+  calm: Object.freeze({ lift: 0.0, gain: 0.9, over: 1.0, haze: 0.3 }),
+});
 /**
  * THE FACE SITS ON THE HULL. The drum's face lies within a fraction of a millimetre of the hull round it, so whether
  * it wins the depth test came down to rounding: changing the order of the vertex maths (2cb8da0e) hid all but 2-3 of
@@ -612,7 +622,9 @@ const IRIS_FRAG = /* glsl */`
     }
     // the housing takes the fog; a lit lamp's glow hides it as the haze rises (FOG_GLOW.faceVeil), and the halo lies
     // over it (the same glow the quad carries past the drum's edge)
-    gl_FragColor = vec4(mix(mix(c * fogT + fogIn, fogC, veil) + halo, vWarn.rgb, warn * hk * hk), 1.0);
+    // (R-M4-21) the warning covers the whole drum face in fog, not only toward its middle: a darker iris ring pulled the
+    // lamp's mean under the calm lamp's (F96-hostile at 45fd6e45: 1.25x the fog round it, calm 1.44x)
+    gl_FragColor = vec4(mix(mix(c * fogT + fogIn, fogC, veil) + halo, vWarn.rgb, warn), 1.0);
   }
 `;
 
@@ -910,7 +922,7 @@ export class LampSystem {
       const wn = FOG_WARN[LAMP_ORDER[i]], o = i * 4;
       if (!wn) { this._warnA[o] = this._warnA[o + 1] = this._warnA[o + 2] = this._warnA[o + 3] = 0; continue; }
       const tk = this._tokRgb[LAMP_ORDER[i]], d = this._s4 || (this._s4 = [0, 0, 0]);
-      for (let k = 0; k < 3; k++) d[k] = tk[k] + (1 - tk[k]) * wn.lift;
+      for (let k = 0; k < 3; k++) d[k] = (tk[k] + (1 - tk[k]) * wn.lift) * wn.gain;
       if (P.look) P.look.invert(d, x); else outputInverse(d, P, x);
       this._warnA[o] = x[0]; this._warnA[o + 1] = x[1]; this._warnA[o + 2] = x[2]; this._warnA[o + 3] = wn.over;
     }
