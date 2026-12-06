@@ -59,8 +59,9 @@ const rollHook = async function world(f, api) {
   const C = api.C, p = C.player, E = C.engine;
   // (the rung and the roll's k from the frame's id: F49-roll(side|quarter)* rung 1, F49-roll(two|three|four)* rungs 2-4;
   //  a-h the k)
-  const m = /^F49-roll(two|three|four)?(side|quarter)([a-h])$/.exec(f.id), rung = m[1] ? RUNG_WORD[m[1]] : 1;
-  const K = KS['abcdefgh'.indexOf(m[3])] / 100;
+  // (written out here: the hook runs in the page, where this file's own constants are not; the same as KS and RUNG_WORD)
+  const m = /^F49-roll(two|three|four)?(side|quarter)([a-h])$/.exec(f.id), rung = m[1] ? { two: 2, three: 3, four: 4 }[m[1]] : 1;
+  const K = [0.1, 0.2, 0.28, 0.32, 0.36, 0.44, 0.52, 0.62]['abcdefgh'.indexOf(m[3])];
   const L = p.hero?.loadout, was = L?.armorId, want = rung > 1 ? `pan-${rung}` : null;
   let equipped = false;
   if (L && want && L.armorId !== want) {
