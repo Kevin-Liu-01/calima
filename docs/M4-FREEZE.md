@@ -202,3 +202,45 @@ draws. Surf and sea-cave foam <= 1.0 ms. Terrain alone <= 6 ms in F82 and F83. F
 0 over 33 ms, median GPU <= 14 ms.
 
 The first load stays <= 60 MB with 0 bytes of the Cloudline, the Flank or hour three in it (EN3).
+
+---
+
+## 4. Amendments (each by a written ruling)
+
+### 4.1 The twelve anchor discs after the west wall was rebuilt (ruling R-M4-11, Dec 5 2026)
+
+In wave 2 the west wall was rebuilt as one cliff (commits 984a606e to dbba4aba). The discs moved with it: each now sits
+on the face of rock band 3, so it faces where that face faces and leans back with it. Their height did not change.
+
+Ruling R-M4-11 accepts the new numbers, on two conditions. Both hold:
+
+- **F83 still counts 12 discs.** Page: 12 of 12 countable at 0d98329e (the wave 4 final check). Node: 12 of 12 at
+  9d3206c0 (`node tools/frames/subjects.mjs --precheck F83`: each disc 27-39 px, 100 % in the frame, 100 % seen).
+- **Each cable reaches the sea**, by the layout's own rule: it runs due west to the 1.1 m line, where the ground drops
+  under the current's depth line (`seaEnd` in `src/world/sites/pinned-layout.js`). Those 12 end points did not move
+  (same to the decimetre as at wave 1). The ground there is 1.03-1.10 m. Open water below 0 m starts 17-52 m further
+  west (Node, 9d3206c0).
+
+Numbers from `node src/world/blockout/row0.mjs` (Node). "Faces" is the compass bearing of the disc's front. "Steep" is
+how far the disc's face is from flat ground (90 = straight up). "Cable" is the cable's run west to the 1.1 m line.
+
+| disc | height | faces (was) | steep (was) | cable (was) |
+|---|---|---|---|---|
+| anchor-01 | 27.5 m | 249 (261) | 82 (90) | 137 m (153) |
+| anchor-02 | 27.5 m | 249 (278) | 82 (90) | 150 m (164) |
+| anchor-03 | 27.5 m | 254 (287) | 82 (90) | 159 m (171) |
+| anchor-04 | 27.5 m | 264 (289) | 82 (90) | 173 m (181) |
+| anchor-05 | 27.5 m | 274 (288) | 81 (90) | 177 m (183) |
+| anchor-06 | 27.5 m | 280 (284) | 82 (90) | 178 m (184) |
+| anchor-07 | 27.5 m | 279 (279) | 82 (90) | 179 m (185) |
+| anchor-08 | 27.5 m | 276 (274) | 82 (90) | 180 m (186) |
+| anchor-09 | 27.5 m | 278 (268) | 82 (90) | 181 m (188) |
+| anchor-10 | 27.5 m | 290 (263) | 82 (90) | 184 m (192) |
+| anchor-11 | 27.5 m | 299 (258) | 82 (90) | 185 m (196) |
+| anchor-12 | 27.5 m | 287 (254) | 82 (90) | 189 m (204) |
+
+"Now" is measured at **9d3206c0** (the discs' code is the same as at 0d98329e). "Was" is measured at **7a7743ef** (the
+wave 3 final check), both in Node. In short: the discs now face 249-299 (was 254-289), lean back 8-9 degrees (was
+upright), and their cables are 6-15 m shorter (137-189 m, was 153-204 m), because the rebuilt face stands further west.
+Every other line of `row0.mjs` (places, walks, trails, trees, cover, the Harp's span, the baskets) is the same as at
+7a7743ef to the last digit (the wave 4 final check, 0d98329e).
