@@ -259,8 +259,11 @@ export const FOG_GLOW = Object.freeze({ glass: 0.8, halo: 2.0, haloR: 1.4, maxBo
 // `lift` everywhere. The calm lamp in fog steps down to `gain` 0.78 (0.9) so the warning stays the brighter of the two
 // (at 356e5340, ring 0.6 and calm 0.85: hostile 1.19x the fog round it, calm 1.24x).
 export const FOG_WARN = Object.freeze({
-  hostile: Object.freeze({ lift: 0.88, ring: 0.66, gain: 1.0, over: 1.0, haze: 0.3 }),
-  calm: Object.freeze({ lift: 0.0, gain: 0.78, over: 1.0, haze: 0.3 }),
+  // (forest fix round, Dec 6) lift 0.72 (0.88) and ring 0.5 (0.66), calm gain 0.70 (0.78), and the hot core half as wide:
+  // at 508d62b6 the hostile lamp read as a light pink dot (1.61x the fog round it, calm 1.28x). Now it is magenta with
+  // a small pale core, and the calm lamp steps down with it so the warning stays the easier lamp to see.
+  hostile: Object.freeze({ lift: 0.72, ring: 0.5, gain: 1.0, over: 1.0, haze: 0.3 }),
+  calm: Object.freeze({ lift: 0.0, gain: 0.70, over: 1.0, haze: 0.3 }),
   // wary the same way, darker still (about 0.72 of white): at fd8f29c6 the chartreuse added to the new grey-white fog
   // read 14 deg off its token (2 deg at 71328f6c in the old violet fog)
   wary: Object.freeze({ lift: 0.25, gain: 0.85, over: 1.0, haze: 0.3 }),
@@ -616,7 +619,7 @@ const IRIS_FRAG = /* glsl */`
       // (only a colour darker than the calm one: the calm glass is bright enough, and more of it only widens its bloom)
       c += vLamp.rgb * ${FOG_GLOW.glass.toFixed(2)} * haze * max(boost - 1.0, 0.0) * (1.0 - warn);
       // the hot core in the middle of the glass, the ring colour toward its rim (FOG_WARN ring)
-      gl_FragColor = vec4(mix(c, mix(vWarn.rgb, vWarnR, smoothstep(a * 0.45, a * 0.9, r)), warn), 1.0);
+      gl_FragColor = vec4(mix(c, mix(vWarn.rgb, vWarnR, smoothstep(a * 0.2, a * 0.55, r)), warn), 1.0);
       return;
     } else if (r > ${BEZEL_IN.toFixed(3)}) {
       c = vIris.rgb * 1.15;                // housing bezel (darkened bronze; stays under the emissive floor)

@@ -110,14 +110,15 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 /**
  * How much moss a bark point carries, 0-1, from its WORLD normal (engine frame: north is -z) and world position, and
  * its height over the tree's root. The shader in ./patch.js is the same sum. Moss grows where the bark faces north
- * (the cloud's damp side, out of the sun), on upper faces of leaning limbs, and low on the trunk; a noise breaks it into
+ * (the cloud's damp side, out of the sun), on upper faces of leaning limbs (not on the foot's top: under 0.9 m), and
+ * low on the trunk; a noise breaks it into
  * patches.
  */
 export function mossAt(nx, ny, nz, wx, wy, wz, hOverRoot) {
   const north = Math.max(0, -nz), up = Math.max(0, ny);
   const low = 1 - smoothstep(0.3, 3.0, hOverRoot);
   const n = noise3(wx * 2.3, wy * 1.1, wz * 2.3);
-  const s = MOSS.north * north + MOSS.up * up + MOSS.low * low + MOSS.noise * (n - 0.5);
+  const s = MOSS.north * north + MOSS.up * up * smoothstep(0.9, 1.6, hOverRoot) + MOSS.low * low + MOSS.noise * (n - 0.5);
   return smoothstep(MOSS.edge0, MOSS.edge1, s) * MOSS.amount;
 }
 
@@ -186,7 +187,9 @@ export function laurelGeometry({ seed = 11 } = {}) {
       for (let k = 0; k <= sides; k++) {
         const a = (k / sides) * Math.PI * 2;
         const nn = add(mul(u, Math.cos(a)), mul(w, Math.sin(a)));
-        const rr = r * (1 + 0.06 * Math.sin(a * 3 + i * 0.7));    // a little fluting
+        // a little fluting, and (forest fix round, Dec 6) uneven bulges round and up the stem, so a near trunk's
+        // outline is not a smooth tube
+        const rr = r * (1 + 0.06 * Math.sin(a * 3 + i * 0.7) + 0.12 * (noise3(Math.cos(a) * 1.6 + pts[i][0], along * 0.9 + 11, Math.sin(a) * 1.6 + pts[i][2]) - 0.5));
         const p = add(pts[i], mul(nn, rr));
         ring.push({ p, n: nn, c: barkCol(p), uv: [(k / sides) * reps, along / TV] });
       }
@@ -256,15 +259,16 @@ export function laurelGeometry({ seed = 11 } = {}) {
 
   /* ---- the buttressed foot: one swelling round the stems' root, folded into narrow ridges that spread out and down
    * into the ground (each stem has a ridge either side of it), so the tree stands IN the ground on a broad, ribbed base.
-   * Rings from 1.5 m under the root (into any slope) to 0.82 m up: the stems leave it low. (At fd8f29c6 it closed in a
+   * Rings from 1.5 m under the root (into any slope) to 0.61 m up: the stems leave it low. (At fd8f29c6 it closed in a
    * dome at 1.45 m, and between two stems that dome stood as a smooth round hump, mossy on top: F70's 'blob'. At
-   * 5f1f8996, closing at 1.05 m, a smaller hump still showed between twin stems; now it closes by 0.82 m.) */
+   * 5f1f8996, closing at 1.05 m, a smaller hump still showed between twin stems; at 508d62b6, closing at 0.82 m, a
+   * smooth mossy hump still showed between twin stems in F70. Now it closes by 0.61 m, inside the stems.) */
   {
     const ridges = [];
     for (const a of stemAz) ridges.push(a - 0.45 - R() * 0.2, a + 0.45 + R() * 0.2);
     // and a smaller one between each pair of stems
     for (let i = 0; i < stemAz.length; i++) ridges.push(stemAz[i] + Math.PI / stemAz.length + (R() - 0.5) * 0.3);
-    const SIDES = 36, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.15, 0.28, 0.4, 0.5, 0.6, 0.68, 0.74, 0.79, 0.82];
+    const SIDES = 36, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.12, 0.22, 0.31, 0.39, 0.46, 0.52, 0.56, 0.59, 0.61];
     const rCore = LAUREL.trunkR * (stems === 2 ? 0.95 : 1.05);
     const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
     const rAt = (a, y) => {
@@ -278,7 +282,7 @@ export function laurelGeometry({ seed = 11 } = {}) {
       for (let i = 0; i < ridges.length; i++) { const d = angd(a, ridges[i]) / (i >= stemAz.length * 2 ? FOOT.ridge * 0.8 : FOOT.ridge); k += Math.exp(-d * d) * (i >= stemAz.length * 2 ? 0.6 : 1); }
       k = Math.min(1.2, k);
       const wob = 0.06 * (noise3(Math.cos(a) * 2 + 3, y * 2, Math.sin(a) * 2) - 0.5);
-      const cap = y <= 0.4 ? 1 : Math.sqrt(Math.max(0.0009, 1 - ((y - 0.4) / 0.42) ** 2));
+      const cap = y <= 0.3 ? 1 : Math.sqrt(Math.max(0.0009, 1 - ((y - 0.3) / 0.31) ** 2));
       return rCore * swell * cap * (1 + fold * k + wob);
     };
     const ring = YS.map((y) => {

@@ -53,6 +53,7 @@ export function patchTrees() {
 
 const f = (v) => v.toFixed(4);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
+const v2 = (c) => `vec2(${c.map(f).join(", ")})`;
 /** The foliage's gloss: a dark glossy leaf, but no white glint (F72-laurel at 4a24acd0 had bright white specks on the
  * crowns): the highlight at grazing angles (F90) and the straight-on reflectance are held down on leaves. */
 export const GLOSS = Object.freeze({ roughness: 0.45, f90: 0.3, f0: 0.03, maxSpec: 0.06 });
@@ -132,13 +133,15 @@ float calM;
   calBark = mix(calBark, calL * ${v3(BARK_LOOK.tint)}, ${f(BARK_LOOK.grey)}) * ${f(BARK_LOOK.gain)};
   diffuseColor.rgb *= calBark;
   vec3 calNw = normalize(vCalN);
-  float calS = ${f(MOSS.north)} * max(0.0, -calNw.z) + ${f(MOSS.up)} * max(0.0, calNw.y)
+  // (forest fix round, Dec 6) no up-face moss on the foot: its top faces up, and at 508d62b6 the foot between twin stems
+  // read as a smooth green hump
+  float calS = ${f(MOSS.north)} * max(0.0, -calNw.z) + ${f(MOSS.up)} * max(0.0, calNw.y) * smoothstep(0.9, 1.6, vCalH)
     + ${f(MOSS.low)} * (1.0 - smoothstep(0.3, 3.0, vCalH)) + ${f(MOSS.noise)} * (calN3(vCalW * vec3(2.3, 1.1, 2.3)) - 0.5);
   calM = smoothstep(${f(MOSS.edge0)}, ${f(MOSS.edge1)}, calS) * ${f(MOSS.amount)};
   // the moss sits in the bark's hollows first (the scan's height)
   calM = clamp(calM * (1.25 - 0.5 * calBa.a), 0.0, 1.0);
   // the floor's moss, as dark as the floor's (FLOOR_LOOK.moss; x0.55-0.7 at 5f1f8996 read lime-green at noon)
-  vec3 calMoss = calDec(texture(calFloorA, vec3(vCalUv * 1.7, 2.0)).rgb) * ${v3(FLOOR_LOOK.moss)};
+  vec3 calMoss = calDec(texture(calFloorA, vec3(vCalUv * ${v2(BARK.tile.map((t) => t / 0.35))}, 2.0)).rgb) * ${v3(FLOOR_LOOK.moss)};
   diffuseColor.rgb = mix(diffuseColor.rgb, calMoss * vColor.rgb, calM);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(calBn.b * 0.95, 0.9, calM);`)
@@ -205,7 +208,10 @@ normal = normalize(normal - 2.0 * min(dot(normal, calV), 0.0) * calV);`)
 }
 
 /** The wood's and the leaves' look numbers: the bark's brightness and relief; the leaf's back and relief. */
-export const BARK_LOOK = Object.freeze({ gain: 1.15, relief: 1.0, grey: 0.72, tint: [1.0, 0.98, 0.93] });
+// (forest fix round, Dec 6) gain 0.30 (1.15) and relief 1.25 (1.0): the bark scan is now Japanese camphor bark, about 4x
+// brighter than the old one on average (linear 0.269 against 0.068), so the same on-screen brightness needs about 0.29x
+// the gain; its cracks give the relief the old smooth scan lacked
+export const BARK_LOOK = Object.freeze({ gain: 0.30, relief: 1.25, grey: 0.72, tint: [1.0, 0.98, 0.93] });
 export const LEAF_LOOK = Object.freeze({ back: 1.3, relief: 0.8 });
 
 /** The far trees (impostors): the same gloss with the glint held down. */

@@ -3,12 +3,15 @@
  * materials from the downloads folder (outside the repository; each has a row in public/LICENSES.json with the source
  * page and the SHA-256 of every file read here) and writes the four KTX2 files src/world/cloudline/materials.js names:
  *
- *   bark       Poly Haven "Chinese Hackberry Bark" (smooth grey-brown bark with pale lichen spots), 1k maps
+ *   bark       Poly Haven "Japanese Camphor Bark" (a laurel-family tree: fine bark cut by narrow up-and-down cracks), 1k maps
+ *              (the forest fix round, Dec 6: it was "Chinese Hackberry Bark", smooth bark with almost no relief, and the
+ *              near trunks read as smooth tubes)
  *   litter     Poly Haven "Forest Leaves 03" (small dark fallen leaves), 1k maps
  *   soil       Poly Haven "Mud Forest" (dark damp forest soil), 1k maps
  *   moss       ambientCG "Moss 001" (surface photogrammetry), 1K-JPG maps
  *
- * Each is scaled down (bark to 512 x 1024, the floor layers to 512 x 512) and packed: colour + height in one file
+ * Each is scaled down (bark to 512 x 1024: the square bark scan is squeezed across, and BARK.tile is twice as tall
+ * as it is wide, so on the trunk it is square again; the floor layers to 512 x 512) and packed: colour + height in one file
  * (ETC1S, sRGB colour), normal + roughness in the other (UASTC, linear). The scans' normal maps are OpenGL-style (green
  * up the picture); the picture's up is -v when flipY is false, so green is turned over here and the shader reads +v.
  *
@@ -34,7 +37,7 @@ const SRC = flag('--src', path.join(os.homedir(), '.calima-r5/downloads'));
 
 /** Every source: its folder under the downloads dir and its four maps. */
 export const SOURCES = Object.freeze({
-  bark: { dir: 'ph-chinese_hackberry_bark', colour: 'chinese_hackberry_bark_diff_1k.jpg', normal: 'chinese_hackberry_bark_nor_gl_1k.jpg', rough: 'chinese_hackberry_bark_rough_1k.jpg', height: 'chinese_hackberry_bark_disp_1k.jpg' },
+  bark: { dir: 'ph-japanese_camphor_bark', colour: 'japanese_camphor_bark_diff_1k.jpg', normal: 'japanese_camphor_bark_nor_gl_1k.jpg', rough: 'japanese_camphor_bark_rough_1k.jpg', height: 'japanese_camphor_bark_disp_1k.jpg' },
   litter: { dir: 'ph-forest_leaves_03', colour: 'forest_leaves_03_diff_1k.jpg', normal: 'forest_leaves_03_nor_gl_1k.jpg', rough: 'forest_leaves_03_rough_1k.jpg', height: 'forest_leaves_03_disp_1k.jpg' },
   soil: { dir: 'ph-mud_forest', colour: 'mud_forest_diff_1k.jpg', normal: 'mud_forest_nor_gl_1k.jpg', rough: 'mud_forest_rough_1k.jpg', height: 'mud_forest_disp_1k.jpg' },
   moss: { dir: 'acg-moss001/unz', colour: 'Moss001_1K-JPG_Color.jpg', normal: 'Moss001_1K-JPG_NormalGL.jpg', rough: 'Moss001_1K-JPG_Roughness.jpg', height: 'Moss001_1K-JPG_Displacement.jpg' },

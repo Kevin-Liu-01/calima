@@ -4,7 +4,7 @@
  *
  * Four CC0 photo-scanned materials, each with a row in public/LICENSES.json (source page, SHA-256 of what was downloaded),
  * re-packed by tools/build/recipes/plants/cloudline-materials.mjs into four KTX2 files:
- *   bark_a    the laurel's bark: RGB colour (sRGB), A height                                     ETC1S, 512 x 1024
+ *   bark_a    the laurel's bark (Japanese camphor bark, a laurel-family tree): RGB colour (sRGB), A height                                     ETC1S, 512 x 1024
  *   bark_n    RG the normal's x and y (+u, +v; z rebuilt), B roughness, A 1                        UASTC
  *   floor_a   the forest floor, an array of three layers (FLOOR_LAYERS.ids): RGB colour, A height  ETC1S, 512 x 512
  *   floor_n   the same three layers: RG normal (+u, +v), B roughness, A 1                          UASTC
@@ -13,8 +13,9 @@
  * The files are fetched only when the forest is built (never at boot): CLOUDLINE_FILES is the deferred set.
  */
 export const BARK = Object.freeze({
-  /** metres of bark one tile covers: across (round the stem) and up */
-  tile: Object.freeze([0.55, 1.1]),
+  /** metres of bark one tile covers: across (round the stem) and up. The scan (Japanese camphor bark) is 1.8 m wide in
+   * life; at 1.3 m a crack is about 3 cm apart, so it still reads from 5-10 m (0.55 m with the old smooth scan). */
+  tile: Object.freeze([1.3, 2.6]),
   files: Object.freeze({ a: 'textures/cloudline/bark_a.ktx2', n: 'textures/cloudline/bark_n.ktx2' }),
 });
 
