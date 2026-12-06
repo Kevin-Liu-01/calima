@@ -543,10 +543,12 @@ export const GATES = [
               bad.push(tag + ': the input asked for a ' + (kind === 'hold' ? 'heavy' : 'light') + ' and a '
                 + (r.heavy ? 'heavy' : 'light') + ' played');
             }
+            /* (R-M4-19: a click from holstered is drawn by the right hand, click to the first swing frame <= 0.45 s; was
+             *  the 0.25-0.35 s of R5's left-hand draw) */
             if (kind === 'click' && r.drawFrameMs != null && r.drawFrameMs <= 25
-              && !(r.clickToFirstSwingS <= 0.35)) {
+              && !(r.clickToFirstSwingS <= 0.45)) {
               bad.push(tag + ': the click took ' + r.clickToFirstSwingS + ' s to reach the first swing frame at '
-                + r.drawFrameMs + ' ms frames (design 0.25-0.35 s)');
+                + r.drawFrameMs + ' ms frames (R-M4-19: at most 0.45 s)');
             }
           }
         }
