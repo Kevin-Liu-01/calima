@@ -44,8 +44,10 @@ export function patchTrees() {
 const f = (v) => v.toFixed(4);
 /** The moss and gloss, added to a MeshStandardMaterial that draws the laurel mesh (instanced). */
 function addMoss(m, key, prior = null) {
-  m.onBeforeCompile = (s, r) => {
-    prior?.(s, r);
+  // (a plain function, and the prior hook called on the material: the game's shader audit wraps every hook and reads
+  // `this`; called bare, the band's hook threw "Invalid value used in weak set" and the frame's programs never warmed)
+  m.onBeforeCompile = function (s, r) {
+    prior?.call(this, s, r);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aBark;\nvarying float vCalBark;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
