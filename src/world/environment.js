@@ -253,6 +253,11 @@ const BIBLE_STATES = Object.freeze(['trade', 'calima', 'fogbank', 'squall']);
  * Cloudline's own x3 below 130-170 m (the biome grade), so in the bank the air is x3 the Pans' trade air (CL6), not x9.
  * Only these keys are blended (by the bank's density at the camera); sight, wind and rain are not the look's.
  */
+/** (M4 area H) Inside the bank: metres of sight (5 % contrast left), how little it thins with height, how opaque it may get. */
+const BANK_VIS = 70;
+const BANK_DENS = Math.log(20) / BANK_VIS;
+const BANK_FALLOFF = 1 / 2000;
+const BANK_OPACITY = 0.995;
 const BANK_LOOK = Object.freeze({ sunMul: 0.55, hemiMul: 1.40, cloud: 0.70, cloudDark: 0.35, densMul: 1.00, mist: 8.0,
   shaft: 0.50, desat: 0.30, cloudShadow: 0.10, shadowK: 0.70, seaCloud: 1.6, ev: 0.10 });
 const ALIAS = Object.freeze({ clear: 'trade', rain: 'squall', storm: 'squall' });
@@ -1731,15 +1736,21 @@ export class Environment {
     /* ---- fog / aerial perspective (L-05) ---- */
     // M1.1i: calima replaces the hour's air with the dust's own extinction (CALIMA_DENS: CALIMA_VIS metres of sight)
     const densT = k.dens * w.densMul * this._biomeDens;
-    const dens = densT + (CALIMA_DENS - densT) * cal;
+    const dens0 = densT + (CALIMA_DENS - densT) * cal;
+    const fall0 = FOG_HEIGHT_FALLOFF + (CALIMA_FALLOFF - FOG_HEIGHT_FALLOFF) * cal;
+    // (M4 area H) inside the place bank the air is the bank's own, as calima's is the dust's: BANK_VIS metres of sight,
+    // almost the same at every height, by the bank's density at the lens (_bankK; the sky's 'fogbank' state keeps its own)
+    const bk = this._bankK * (1 - Math.min(1, this.w.fogbank ?? 0));
+    const dens = dens0 + (BANK_DENS - dens0) * bk;
     const fa = this.u.calFogA.value;
-    fa.x = dens; fa.y = FOG_HEIGHT_FALLOFF + (CALIMA_FALLOFF - FOG_HEIGHT_FALLOFF) * cal; fa.z = FOG_HEIGHT_REF; fa.w = 0;
+    fa.x = dens; fa.y = fall0 + (BANK_FALLOFF - fall0) * bk; fa.z = FOG_HEIGHT_REF; fa.w = 0;
     const fc = this.u.calFogC.value;
     fc.x = k.mist * w.mist * Math.min(this._biomeDens, 1.6);
     fc.y = MIST_FALLOFF; fc.z = MIST_FLOOR; fc.w = 0.45;
     const fb = this.u.calFogB.value;
     fb.x = 0.045 * (1 - w.desat * 0.7) * (1 - k.night * 0.75) * (1 + cal * 0.4);
     fb.z = 0.92 + (CALIMA_OPACITY - 0.92) * cal;
+    if (bk > 0) fb.z += (BANK_OPACITY - fb.z) * bk;
     const fgU = this.u.calFogG.value;
     // M1.1f: the forward lobe 0.9 -> 0.75 in trade air (the low sun's horizon band clipped); the second lobe stays
     // (0.20, 0.25). M1.1i: in the dust both lobes keep CALIMA_LOBE of their weight (was x1.2: a glow 20 deg wide round
@@ -1753,6 +1764,8 @@ export class Environment {
     ext.set(EXT_TRADE[0] + (EXT_CALIMA[0] - EXT_TRADE[0]) * cal,
       EXT_TRADE[1] + (EXT_CALIMA[1] - EXT_TRADE[1]) * cal,
       EXT_TRADE[2] + (EXT_CALIMA[2] - EXT_TRADE[2]) * cal);
+    // (M4 area H) a cloud's droplets take every colour alike (grey-white, not blue), and lift nothing toward the horizon
+    if (bk > 0) { ext.set(ext.x + (1 - ext.x) * bk, ext.y + (1 - ext.y) * bk, ext.z + (1 - ext.z) * bk); AERIAL_B.value.x *= 1 - bk; }
 
     // fog colour: the hour's fog × the biome's tint; calima replaces it with ochre
     const fogH = this.u.calFogHorizon.value;

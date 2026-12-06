@@ -8,7 +8,9 @@
  *
  * The place, (222, -196) in engine x, z: ground 107.5 m, 64 m inside the Cloudline, the bank's top over it 124 m at
  * 19:30 (fogAt 1 at eye height), the nearest trunk 2.6 m, 92 trees within 30 m (Node, src/world/cloudline/forest.js).
- * On bearing 135 no trunk stands within 1.7 m of the line for 27 m and the ground 25 m out is 2.5 m higher: F96's lamp.
+ * F96 looks down the slope on bearing 15: the only bearing from this place where neither the ground nor a trunk (within
+ * 0.9 m of the line) stands between the lens and a Plumb 25 m off; it stands 10.5 m lower (Node, the recipe's ground).
+ * (Bearing 135 was tried first: a hump of ground 3-5 m high hid the Plumb, 0 of its 3,649 px drawn, 1ab275a4.)
  */
 export const lane = 'm4-fog';
 
@@ -26,7 +28,7 @@ export const FRAMES = Object.freeze([
   },
   {
     id: 'F96', subject: 'a lamp in the fog bank: a Plumb 25 m off in the forest at dusk (grey blockout)', in: 'M4', hour: 19.5, weather: 'trade',
-    at: PLACE, bearing: 135, camera: { mode: 'eye', eye: 1.7, pitch: 3, fov: 50 },
+    at: PLACE, bearing: 15, camera: { mode: 'eye', eye: 1.7, pitch: -18, fov: 50 },
     state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'plumb', dist: 25, side: 0, face: 'brea', calm: true }] },
     subjects: [{ name: 'the Plumb 25 m off', kind: 'machines', machine: 'plumb', min: 1, minPx: 20 }],
     ref: { written: 'WN5: a lamp in fog keeps its state readable by iris and rhythm at 25 m (calm bone-gold #F2EAD3); the body grey in the fog' },
