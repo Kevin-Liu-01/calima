@@ -26,7 +26,6 @@ import { FOREST } from './forest.js';
 import { laurelGeometry, laurelPart, MOSS } from './laurel.js';
 import { leafAtlas } from './leafcard.js';
 import { BARK, FLOOR_LAYERS } from './materials.js';
-import { loadKTX2 } from '../../core/ktx2.js';
 import { heatherGeometry, fernGeometry, understoryPlaces } from './understory.js';
 import { buildForestFloor } from './floor.js';
 import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
@@ -301,8 +300,11 @@ async function loadForestTextures(atlas) {
     const t = array ? new THREE.DataArrayTexture(d, 1, 1, array) : new THREE.DataTexture(d, 1, 1, THREE.RGBAFormat);
     t.needsUpdate = true; own.push(t); return t;
   };
+  // (loaded lazily: the frame stagings read this module in Node, where the KTX2 loader's wasm import cannot load)
+  let loadKTX2 = null;
+  try { ({ loadKTX2 } = await import('../../core/ktx2.js')); } catch { /* no loader: flat stand-ins below */ }
   const get = async (file, array) => {
-    try { const t = await loadKTX2(`/${file}`, { colorSpace: 'none', wrap: 'repeat', anisotropy: 4 }); own.push(t); return [t, true]; }
+    try { if (!loadKTX2) throw new Error('no KTX2 loader'); const t = await loadKTX2(`/${file}`, { colorSpace: 'none', wrap: 'repeat', anisotropy: 4 }); own.push(t); return [t, true]; }
     catch { return [array ? flat([90, 80, 60, 128], 3) : flat([90, 85, 75, 128]), false]; }
   };
   const [[barkA, s1], [barkN, s2], [floorA, s3], [floorN, s4]] = await Promise.all([
