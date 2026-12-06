@@ -73,6 +73,9 @@ const staging = {
         const q = await C.people.spawn('tavo', { x: api.rec.x, z: api.rec.z, yaw, seed: 7, id: 'tavo-turn' });
         q.setPosition?.(api.rec.x, api.rec.z);
         q.yaw = yaw; q.group.rotation.y = yaw; q.look = false;
+        // he stands where she stands (the lens orbits her place): his body collider would push her hidden body 0.9 m off it and
+        // the lens with her (F77-face at 3b7ee743 filmed the street past his shoulder). The frame takes his collider away
+        if (q.colliderId >= 0) { try { C.collision?.unregister(q.colliderId); } catch (e) { /* gone */ } q.colliderId = -1; q.collider = null; }
         q.play('Idle_Loop', { fade: 0, offset: 0.25 });
         api.undo(() => { try { C.people.despawn(q); } catch (e) { /* gone */ } });
         window.__tavoTurn = { x: q.group.position.x, y: q.group.position.y, z: q.group.position.z, yaw };

@@ -154,7 +154,7 @@ export const TAVO_OUTFIT = {
     // 3. the embroidered front panel, from the chest to the shin, on two chains below the waist. Keyed 'apron' so the cloth
     //    solver hangs it as one leather-weight sheet round his legs (cloth/strands.js); keyed 'panel' it fell to the light
     //    spring chain, whose air term held it out 0.18 m in the trade wind (F77-front at 91b4bf2e: a flap standing off his hip)
-    apron(as('panel', 'panelHem'), { y0: 1.36, y1: 0.47, wTop: 0.1, wBot: 0.145, dye: FOG.feltDeep, swatch: 'wool', lift: 0.012, chainKey: 'apron', foldAmp: 0.004, foldN: 2.0, hemWave: 0.003, rows: 14, cols: 9, hem: 0.004 });
+    apron(as('panel', 'panelHem'), { y0: 1.36, y1: 0.47, wTop: 0.125, wBot: 0.17, dye: FOG.feltDeep, swatch: 'wool', lift: 0.012, chainKey: 'apron', foldAmp: 0.004, foldN: 2.0, hemWave: 0.003, rows: 14, cols: 9, hem: 0.004 });
     // 4. the sheepskin over the shoulders, fleece out
     ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 56, phiFB: -14, phiSide: 22, lift: 0.016, amp: 0.006, seed: 9 }), { dye: FOG.fleece, hide: true, slot: 'fleece' });
     // 5. the sash at the waist (over the panel: it holds it), its knot and end his one violet
@@ -328,7 +328,8 @@ function panel(t, o) {
     if (across < 0.0014 && along < 0.0055) thread(1 - across / 0.0014 * 0.4);
   }
   // the net mesh field inside the band (bind X/Y on the front; the panel is upright): cords 2.6 mm, a knot at each crossing
-  if (e.d > 0.052 && t.Y > 0.6 && t.Y < 1.3) {
+  // (from 4.5 cm in: at 3b7ee743 the field began 5.2 cm in on a panel 5-7 cm from edge to middle, so no mesh was drawn)
+  if (e.d > 0.045 && t.Y > 0.6 && t.Y < 1.3) {
     const p = 0.032, u = (t.X + t.Y) / p, v = (t.X - t.Y) / p;
     const du = Math.abs(u - Math.round(u)) * p, dv = Math.abs(v - Math.round(v)) * p;
     const line = Math.max(1 - clamp(du / 0.0013), 1 - clamp(dv / 0.0013));
