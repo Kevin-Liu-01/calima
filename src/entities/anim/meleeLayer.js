@@ -519,10 +519,10 @@ const UC_SEAT_LATE_N = 4;
 const SWING_SEAT_TOL = 0.015, SWING_SEAT_MAX = 0.08, SWING_SEAT_CLEAR = 0.132, SWING_HAFT_CLEAR = 0.128, SWING_BELLY_CLEAR = 0.125;
 /** M4 w0e fix round: `_swingBellyClear` takes a push back that leaves the left palm further than this off the haft (A101's
  *  bar is 0.05 m; the page read 0.035 m before the push went sideways) */
-const SWING_BELLY_PALM = 0.03;
+const SWING_BELLY_PALM = 0.038;
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
-const _ucC = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
+const _ucC = new THREE.Vector3(), _ucW = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
 /** M1a regressions: the drive arm's elbow pole in a full crouch (character space: out to her right and down, a little forward, not back),
  *  and how much of the crouch weight blends toward it (see `_solveRight`). */
 const _crPole = new THREE.Vector3(-0.75, -0.65, 0.25).normalize();
@@ -5254,7 +5254,7 @@ export class MeleeLayer {
     /* (M4 w0e fix round, A101 on the page after f4b8dcc9: the push out along the spine line took the haft sideways, out of
      *  the left arm's reach, and the left palm came 0.078 m off the haft in light-2 (0.083 m on rung 4; bar 0.05, 0.035 m
      *  before). A pass is now also taken back when it leaves the left palm further off the haft than `SWING_BELLY_PALM`
-     *  (or than it already was), and then the old straight-forward push is tried in its place) */
+     *  (or than it already was), and other pushes are tried in its place (below)) */
     for (let i = 0; i < 3 && left > 1e-3; i++) {
       const f = this._leftForeGap();
       if (f >= SWING_BELLY_CLEAR) break;
@@ -5262,31 +5262,33 @@ export class MeleeLayer {
       const p0 = this._leftPalmGap(), pMax = Math.max(p0, SWING_BELLY_PALM);
       const m = Math.min(left, SWING_BELLY_CLEAR - f + 0.005);
       for (let k = 0; k < arms.length; k++) keep[k].copy(arms[k].bone.quaternion);
-      let ok = false;
-      for (let t = 0; t < 2 && !ok; t++) {
-        if (t === 0) {
-          _ucV.set(ssX - nearX, 0, ssZ - nearZ);
-          if (_ucV.lengthSq() < 1e-8) _ucV.set(0, 0, 1); else _ucV.normalize();
-        } else {
-          for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
-          if (_ucV.z > 0.999) break;                  // (the first try was already straight forward)
-          _ucV.set(0, 0, 1);
-        }
+      let ok = false, mm = m;
+      /* (the tries: away from the spine, straight forward, then the two between them; each at the full push, then at half
+       *  of it: a push the left arm can follow is kept, the first one that clears the gap without moving the palm off) */
+      for (let t = 0; t < 8 && !ok; t++) {
+        if (t > 0) for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
+        const dirN = t & 3;
+        mm = t < 4 ? m : 0.5 * m;
+        _ucW.set(ssX - nearX, 0, ssZ - nearZ);
+        if (_ucW.lengthSq() < 1e-8) _ucW.set(0, 0, 1); else _ucW.normalize();
+        if (dirN > 0 && _ucW.z > 0.999) continue;    // (away from the spine was already straight forward)
+        const fw = [0, 1, 0.25, 0.75][dirN];           // (how much of the push is straight forward)
+        _ucV.set(0, 0, fw).addScaledVector(_ucW, 1 - fw).normalize();
         an._liveW(an.b.handR.bone, _ucQ);
-        an._charOf(an.b.handR.bone, _ahG); _ahG.addScaledVector(_ucV, m);
+        an._charOf(an.b.handR.bone, _ahG); _ahG.addScaledVector(_ucV, mm);
         const up = Math.max(0, clamp((_ahG.y - 1.02) * 2.2, -0.4, 1));
         _ucP.set(-0.36 - 0.54 * up, -0.80 + 0.28 * up, -0.62 + 0.28 * up).normalize();
         an._ikArm('r', _ahG, _ucP, 1, null);
         an.space.setCharQ(an.b.handR, _ucQ);          // (the haft keeps its direction)
         this._seatLeft(this._lhOnW, this._lhArmW, this._lhOnWant, D.lhSlide || 0);
-        ok = this._leftForeGap() >= f - 1e-4 && this._leftPalmGap() <= pMax + 1e-4;
+        ok = this._leftForeGap() > f + 1e-3 && this._leftPalmGap() <= pMax + 1e-4;
       }
       if (!ok) {
         for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
         D.swingBellyBack = (D.swingBellyBack || 0) + 1;
         break;
       }
-      left -= m;
+      left -= mm;
       D.swingBellyClear = i + 1;
     }
   }
