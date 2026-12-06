@@ -207,6 +207,32 @@ test('nothing floats: the Harp\'s two mast footings and five winch pads reach th
   console.log(`# Harp footing gaps (m): ${res.join(', ')}`);
 });
 
+test('no roof touches the hill: every hut\'s turf stays 0.05 m or more over the ground under it', () => {
+  const roofs = Object.fromEntries(ROOFS.map((n) => [n, buildRoof(n).bucket]));
+  const res = [];
+  for (const h of HUT_LOOKS) {
+    const R = roofs[h.roof], cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
+    let worst = Infinity;
+    for (let i = 0; i < R.labels.length; i++) {
+      if (R.labels[i] !== KIND.sod) continue;
+      const lx = R.pos[i * 3] * h.s, lz = R.pos[i * 3 + 2] * h.s;
+      if (Math.hypot(lx, lz) < HUT.r * h.s) continue;
+      const wx = h.x + lx * cy + lz * sy, wz = h.z - lx * sy + lz * cy;
+      worst = Math.min(worst, h.floor + R.pos[i * 3 + 1] * h.s - heightAt(wx, wz));
+    }
+    res.push(`${h.id} ${worst.toFixed(2)}`);
+    assert.ok(worst >= 0.05, `${h.id}: its turf only ${worst.toFixed(2)} m over the hill`);
+  }
+  console.log(`# roof lip over the ground, lowest (m): ${res.join(', ')}`);
+});
+
+test('no hut stands up like a tower: the floor over the ground at the door (the steps) is at most 0.7 m, 0.15 m on average', () => {
+  const rises = HUT_LOOKS.map((h) => Math.max(0, h.floor - h.door));
+  console.log(`# steps at the door (m): ${HUT_LOOKS.map((h, i) => `${h.id} ${rises[i].toFixed(2)}`).join(', ')}`);
+  assert.ok(Math.max(...rises) <= 0.7, `steps up to ${Math.max(...rises).toFixed(2)} m`);
+  assert.ok(rises.reduce((a, b) => a + b, 0) / rises.length <= 0.15, 'mean steps');
+});
+
 test('every vertex of the hut, the town and the Harp is a real number (one NaN vertex drew a black sheet over the whole frame)', () => {
   const { bucket: H } = buildHutBody();
   const { frame, lines } = buildHarp();
