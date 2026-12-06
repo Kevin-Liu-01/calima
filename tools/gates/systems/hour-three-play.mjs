@@ -30,6 +30,7 @@ import { ANCHORS, ANCHOR_COUNT } from '../../../src/world/sites/pinned-layout.js
 import { BASKETS } from '../../../src/world/settlements/mistfold-baskets.js';
 import { worldHands } from '../../../src/entities/anim/worldHands.js';
 import { LOOPS } from '../../../src/instruments/kinds/dredge/cable.js';
+import { FOGCATCHERS, TAVO_ANCHOR } from '../../../src/world/npc/people/fogcatchers.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const has = (rel) => existsSync(path.join(REPO, rel));
@@ -57,6 +58,8 @@ export const NODE_NEEDS = Object.freeze({
   'kind:sickle': () => has('src/instruments/kinds/sickle-rules.js'),
   'kind:screed': () => has('src/instruments/kinds/screed-rules.js'),
   'combat:persons': () => has('src/combat/persons.js'),
+  // (area C, M4 wave 2) Elder Tavo: one of the Fogcatchers, his GLB shipped, his place (the archive hut's door) on the map
+  'person:tavo': () => FOGCATCHERS.includes('tavo') && has('public/models/people/fogcatchers/tavo.glb') && Number.isFinite(TAVO_ANCHOR?.x),
 });
 
 /**

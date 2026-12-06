@@ -7,8 +7,9 @@
  *               up the street's sea side (huts 1 and 2, the net frames), Tavo 3 m to her left facing the lens. The
  *               finished Mistfold (m4-look's build) stands round them
  *   F77-front, F77-quarter, F77-side, F77-back   a close turntable of Tavo alone (she is hidden), 3.2 m off, at 15:30
- *   F77-face    his face, 0.95 m off, a little to his left
- *   F77-hands   his right hand at his side, 0.9 m off: the net-maker's hands
+ *   F77-face    his face, 1 m off, a little to his left; he is moved so his head (not his feet) is on the lens's mark,
+ *               so the face sits in the middle of the frame however far his stoop carries it forward
+ *   F77-hands   his right hand at his side, 0.75 m off: the net-maker's hands
  *
  * The world hook builds the grey blockout and the finished Mistfold over it (the m4-look lane's own calls), then for the
  * turntable stands Tavo where she stands, turned the way she faces. Each hook is serialised on its own.
@@ -43,8 +44,13 @@ export const FRAMES = Object.freeze([
   turn('F77-back', 180, 'from behind', { dist: 3.2, height: 1.35, target: { fwd: 0, side: 0, up: 0.95 }, fov: 40 }),
   // (a close-up holds a small share of the whole body: at 91b4bf2e the face had 12 % of it in the lens, the hand 2 %, and the
   //  default bar of 50 % refused both. The bar here is that share, with the screen box at least the frame's height)
-  turn('F77-face', 20, 'his face', { dist: 0.95, height: 1.6, target: { fwd: 0, side: 0, up: 1.55 }, fov: 32 }, { minPx: 400, inLens: 0.08, visible: 0.6 }),
-  turn('F77-hands', -35, 'his right hand at his side', { dist: 0.9, height: 1.05, target: { fwd: 0.02, side: -0.24, up: 0.82 }, fov: 38 }, { minPx: 400, inLens: 0.015, visible: 0.5 }),
+  // (F77-face at be197ee0: the top of his head cut off and the face off to one side: his stoop carries the head about 0.1 m
+  //  in front of his feet, and the lens aimed above his feet. Now the head is put on the mark; the lens 1.0 m off, a little
+  //  wider, aimed at the middle of the face)
+  { ...turn('F77-face', 20, 'his face', { dist: 1.0, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }), look: { ...look, hideHer: true, tavo: true, centreHead: true } },
+  // (F77-hands at be197ee0: mostly robe, the satchel over the right hand. The satchel now hangs behind the hip; the lens is
+  //  closer and aimed at the hand)
+  turn('F77-hands', -35, 'his right hand at his side', { dist: 0.75, height: 1.0, target: { fwd: 0.03, side: -0.27, up: 0.86 }, fov: 32 }, { minPx: 400, inLens: 0.015, visible: 0.5 }),
 ]);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
@@ -60,8 +66,11 @@ const staging = {
       const M = await import('/src/world/settlements/mistfold-look.js');
       const L = await M.buildMistfoldLook(C, { huts: want.huts ?? [], town: want.town !== false, harp: !!want.harp });
       api.undo(() => L.dispose());
-      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: !!want.harp, nets: !!L.town, fold: !!L.town });
+      // (the grey trail decks and basket stand-ins go where the town builds its paths and baskets, as m4-look's frames do: at
+      //  be197ee0 a wide untextured grey deck stood behind him in 5 of 7 frames)
+      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: !!want.harp, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
       api.undo(g.undo);
+      window.__tavoGrey = g.folded;
     } catch (e) { api.standIn(`the finished Mistfold did not build: ${String(e?.message || e).slice(0, 200)}`); }
     if (want.hideHer && C.player?.model) {
       const m = C.player.model, v = m.visible;
@@ -78,7 +87,16 @@ const staging = {
         if (q.colliderId >= 0) { try { C.collision?.unregister(q.colliderId); } catch (e) { /* gone */ } q.colliderId = -1; q.collider = null; }
         q.play('Idle_Loop', { fade: 0, offset: 0.25 });
         api.undo(() => { try { C.people.despawn(q); } catch (e) { /* gone */ } });
-        window.__tavoTurn = { x: q.group.position.x, y: q.group.position.y, z: q.group.position.z, yaw };
+        const T = (window.__tavoTurn = { x: q.group.position.x, y: q.group.position.y, z: q.group.position.z, yaw });
+        // let the clip and his stoop play a moment, then read where his head and hands are (and put the head on the mark)
+        await api.sleep(600);
+        const V = q.group.position.constructor, at = (b) => { if (!b) return null; const v = b.getWorldPosition(new V()); return { x: +v.x.toFixed(3), y: +(v.y - T.y).toFixed(3), z: +v.z.toFixed(3) }; };
+        const h0 = at(q.head);
+        if (want.centreHead && h0) {
+          q.group.position.x -= h0.x - api.rec.x; q.group.position.z -= h0.z - api.rec.z; q.group.updateMatrixWorld(true);
+          T.shift = { x: +(api.rec.x - h0.x).toFixed(3), z: +(api.rec.z - h0.z).toFixed(3) };
+        }
+        T.head = at(q.head); T.handR = at(q.bones?.hand_r); T.handL = at(q.bones?.hand_l);
       } catch (e) { api.standIn(`Tavo did not stand: ${String(e?.message || e).slice(0, 160)}`); }
     }
     try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }

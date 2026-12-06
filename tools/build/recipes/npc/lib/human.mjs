@@ -70,6 +70,9 @@ function faceBumps(spec, L, mm, S, R, eyes) {
   const mir = (v) => [-v[0], v[1], v[2]];
   B(L.noseBridge, F.noseBridge, 0.0125, [0.0088, 0.019, 0.016]);
   B(L.noseTip, F.noseTip, 0.0098, [0.0125, 0.0095, 0.012]);
+  // (M4 wave 2, a person's own: Elder Tavo's hooked nose) a hump on the bridge, `humpAt` of the way from the bridge to the tip:
+  // the bridge and tip bumps alone move the whole nose, so its line stays straight however far it stands out
+  if (F.hump) { const k = F.humpAt ?? 0.5; B(L.noseBridge.map((v, i) => v + (L.noseTip[i] - v) * k), F.hump, 0.0075, [0.0065, 0.0085, 0.0095]); }
   const cs = F.cheekS ?? 0.0165;
   B(L.cheekL, F.cheek, cs); B(L.cheekR, mir(F.cheek), cs);
   B(L.jawL, F.jaw, 0.0235); B(L.jawR, mir(F.jaw), 0.0235);
@@ -254,7 +257,7 @@ function ageLayers({ L, eyes, age }) {
 }
 
 /** The beard: coils on the jaw, the lip and the cheek, dissolving at the edge, with a stubble halo. */
-function beardLayer({ L, eyes, hair, kind }) {
+function beardLayer({ L, eyes, hair, paint = null, kind }) {
   const f = coilField(192, 192, { count: 420, seed: 41, r: [2.6, 4.8], len: [8, 18], turns: [2, 3.6], strand: [0.9, 1.3] });
   const sampler = coilSampler(f, 0.048);
   const chin = L.chin, lip = L.upperLip, tip = L.noseTip;
@@ -286,6 +289,28 @@ function beardLayer({ L, eyes, hair, kind }) {
       const n = noise3(T.X * 1800, T.Y * 1800, T.Z * 1800);
       const k = c * (0.1 + 0.32 * smooth(0.5, 0.8, n));
       T.r *= 1 - k; T.g *= 1 - k * 1.02; T.b *= 1 - k * 1.02;
+    };
+  }
+  if (kind === 'straight') {
+    // (M4 wave 2, a person's own: Elder Tavo's white beard) fine hair combed down, read by its strands: the coil field below,
+    // made for dark curled hair, painted a white beard as bright flakes on dark skin (F77-face at d361beb1 and be197ee0).
+    // Strands run down the face a millimetre or two apart, in clumps; grey at the roots and in the gaps, the hair's own paint
+    // colour (`paint`: a grey head's darker value) at the crowns; the skin under it only a little shaded
+    const hx = paint || hair;
+    const W = [parseInt(hx.slice(1, 3), 16), parseInt(hx.slice(3, 5), 16), parseInt(hx.slice(5, 7), 16)];
+    return (T) => {
+      const c = cov(T);
+      if (c <= 0.01) return;
+      const strand = noise3(T.X * 760, T.Y * 70, T.Z * 760), clump = noise3(T.X * 190, T.Y * 24, T.Z * 190 + 5);
+      const under = smooth(0.05, 0.45, c), dark = mix(1, 0.78, under);
+      T.r *= dark; T.g *= dark * 0.98; T.b *= dark * 0.97;
+      const edge = smooth(0.22, 0.62, c + (clump - 0.5) * 0.45 + (strand - 0.5) * 0.25);
+      if (edge <= 0) return;
+      const v = 0.6 + 0.32 * smooth(0.25, 0.75, strand) + 0.16 * clump;
+      T.r = mix(T.r, W[0] * v, edge); T.g = mix(T.g, W[1] * v, edge); T.b = mix(T.b, W[2] * v, edge);
+      T.h += edge * (0.00012 + 0.0002 * strand);
+      T.rough = mix(T.rough, 0.8 + 0.12 * (1 - strand), edge);
+      T.ao = mix(T.ao, Math.max(T.ao, 0.7), edge);
     };
   }
   const C = [parseInt(hair.slice(1, 3), 16), parseInt(hair.slice(3, 5), 16), parseInt(hair.slice(5, 7), 16)];
@@ -860,7 +885,7 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
 
   // ---- the marks
   const marks = [...ageLayers({ L, eyes, age: spec.age })];
-  if (H.beard) marks.push(beardLayer({ L, eyes, hair: spec.hair, kind: H.beard }));
+  if (H.beard) marks.push(beardLayer({ L, eyes, hair: spec.hair, paint: spec.hairPaint, kind: H.beard }));
   if (spec.marks?.tar) marks.push(tarLayer());
   // M1.5c (bible §6.1: the salt-paste stripe is a Pan Houses working custom against pan glare; a partial mark on others, the full
   // cheek-to-cheek line is Brea's): Brea's own paint (lib/human/skin.mjs saltPaste) across the bridge, out to `xMax` (Brea 0.059)

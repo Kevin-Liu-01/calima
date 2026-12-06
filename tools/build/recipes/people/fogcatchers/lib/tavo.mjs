@@ -107,9 +107,10 @@ export const TAVO = {
   id: 'tavo', n: 12, rngN: 121, name: 'Elder Tavo', faction: 'fogcatchers', family: 'Ranger', sex: 'M', height: 1.7, age: 74, browK: 1.3,
   tone: '#80593C', iris: '#3F3A2F', amber: '#584027', hair: '#D6D1C6', hairPaint: '#C7C1B5', greyHair: true,
   // a long narrow face: a high hooked nose that stands well out, a heavy brow, cheeks fallen in under the bone, a narrow
-  // jaw, a long chin, the lips rolled in (landmark offsets, game mm; see lib/archetypes.mjs)
-  face: { noseBridge: [0, 2.0, 7.5], noseTip: [0, -3.5, 10.5], cheek: [3.5, 4.0, -3.5], jaw: [-4.5, -6.5, -3.5], chin: [0, -13.0, 1.5], brow: [0, 2.5, 8.0], upperLip: [0, -4.0, -3.0] },
-  head: { kind: 'wrap', dye: FOG.wrap, lining: FOG.wrapLining, seed: 212, tail: 'right', beard: 'full' },
+  // jaw, a long chin, the lips rolled in (landmark offsets, game mm; see lib/archetypes.mjs). The hook: a hump on the
+  // middle of the bridge and the tip pulled down (at d361beb1 the bridge and tip came forward together, a long straight nose)
+  face: { noseBridge: [0, 2.0, 5.0], hump: [0, 1.0, 5.5], humpAt: 0.5, noseTip: [0, -5.5, 7.0], cheek: [3.5, 4.0, -3.5], jaw: [-4.5, -6.5, -3.5], chin: [0, -13.0, 1.5], brow: [0, 2.5, 8.0], upperLip: [0, -4.0, -3.0] },
+  head: { kind: 'wrap', dye: FOG.wrap, lining: FOG.wrapLining, seed: 212, tail: 'right', beard: 'straight' },
   marks: { layers: [netMakerHands()] },
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
   faceK: 1.1,
@@ -160,22 +161,24 @@ export const TAVO_OUTFIT = {
     // 5. the sash at the waist (over the panel: it holds it), its knot and end his one violet
     waistTie(as('sash'), { y: 1.035, dye: FOG.laurel, h: 0.058 });
     sashEnd(as('sashEnd', 'sashKnot'), { dye: FOG.violet, x: 0.19, y: 1.02, z: 0.07, len: 0.22, width: 0.048, key: 'sashEnd' });
-    // the field-book satchel at his right hip on a strap from his left shoulder
-    strapBuckled(as('strap'), [[0.13, 1.47, 0.03], [0.11, 1.5, -0.06], [0.0, 1.3, -0.15], [-0.16, 1.08, -0.12], [-0.22, 1.0, -0.02]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: 0.62, along: 14, rivetEnds: false });
-    strapBuckled(as('strap'), [[0.13, 1.47, 0.03], [0.1, 1.4, frontZ(ctx, 0.1, 1.4) + 0.02], [-0.02, 1.25, frontZ(ctx, -0.02, 1.25) + 0.024], [-0.15, 1.08, frontZ(ctx, -0.15, 1.08) + 0.02], [-0.22, 1.0, -0.02]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: null, along: 14, rivetEnds: false });
+    // the field-book satchel behind his right hip on a strap from his left shoulder (at d361beb1 it hung at the side of his
+    // thigh, where his right hand hangs: F77-hands filmed the bag over the hand)
+    strapBuckled(as('strap'), [[0.13, 1.47, 0.03], [0.11, 1.5, -0.06], [0.0, 1.3, -0.15], [-0.16, 1.08, -0.14], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: 0.62, along: 14, rivetEnds: false });
+    strapBuckled(as('strap'), [[0.13, 1.47, 0.03], [0.1, 1.4, frontZ(ctx, 0.1, 1.4) + 0.02], [-0.02, 1.25, frontZ(ctx, -0.02, 1.25) + 0.024], [-0.15, 1.08, frontZ(ctx, -0.15, 1.08) + 0.02], [-0.21, 1.03, -0.03], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: null, along: 14, rivetEnds: false });
     {
-      const j = J.pelvis, sk = P.rigid(j), c = [-0.255, 0.9, -0.02];
+      const j = J.pelvis, sk = P.rigid(j), c = [-0.245, 0.9, -0.125];
       ctx.add(P.sack({ c, r: [0.035, 0.105, 0.12], uv: ctx.uvOf('leather'), skin: sk, seg: 10, rows: 8 }), { dye: FOG.leather, slot: 'satchel' });
       ctx.add(P.sack({ c: [c[0] - 0.012, c[1] + 0.055, c[2] + 0.004], r: [0.03, 0.06, 0.115], uv: ctx.uvOf('leather'), skin: sk, seg: 10, rows: 5 }), { dye: FOG.leather, shade: 0.85, slot: 'flap' });
       // the goat-horn toggle that shuts it
       ctx.add(P.lathe({ c: [c[0] - 0.045, c[1] + 0.01, c[2]], axis: [0, 0, 1], prof: [[0.002, -0.022], [0.0055, -0.018], [0.0065, 0], [0.0055, 0.018], [0.002, 0.022]], seg: 8, skin: sk, uv: (u, v) => ctx.uvOf('iron')([u, v]) }), { dye: FOG.horn, noHide: true, slot: 'horn' });
     }
-    // the netting needle tucked upright in the sash at his right front, wound with twine; the hank of twine at his left hip
+    // the netting needle tucked upright in the sash at his right front, wound with twine; the hank of twine behind his left hip
+    // (at his side it sat in his left hand's palm in F77-front)
     {
       const sk = P.rigid(J.pelvis), x = -0.12, z = frontZ(ctx, -0.12, 1.04) + 0.012;
       ctx.add(P.tube([[x, 0.98, z], [x - 0.004, 1.09, z + 0.004], [x - 0.008, 1.2, z + 0.006]], { r: (u) => 0.009 * (u < 0.06 ? 0.4 : u > 0.9 ? 0.35 + (1 - u) * 6 : 1), ring: 6, along: 6, skin: sk, side: [0, 0, 1], uv: (u, v) => ctx.uvOf('wood')([u, v]) }), { dye: FOG.wood, noHide: true, slot: 'wood' });
       ctx.add(P.lathe({ c: [x - 0.004, 1.1, z + 0.004], prof: [[0.0105, -0.035], [0.0125, -0.025], [0.013, 0], [0.0125, 0.025], [0.0105, 0.035]], seg: 8, skin: sk, uv: (u, v) => ctx.uvOf('rope')([u, v]) }), { dye: FOG.twine, noHide: true, slot: 'twine' });
-      ctx.add(P.lathe({ c: [0.235, 0.93, 0.03], axis: [0.2, 0.1, 1], prof: [[0.012, -0.018], [0.03, -0.022], [0.042, -0.01], [0.044, 0.01], [0.03, 0.022], [0.012, 0.018]], seg: 12, skin: sk, uv: (u, v) => ctx.uvOf('rope')([u, v]) }), { dye: FOG.twine, noHide: true, slot: 'twine' });
+      ctx.add(P.lathe({ c: [0.215, 0.95, -0.1], axis: [0.95, 0.1, 0.3], prof: [[0.012, -0.018], [0.03, -0.022], [0.042, -0.01], [0.044, 0.01], [0.03, 0.022], [0.012, 0.018]], seg: 12, skin: sk, uv: (u, v) => ctx.uvOf('rope')([u, v]) }), { dye: FOG.twine, noHide: true, slot: 'twine' });
     }
   },
 };
@@ -304,38 +307,36 @@ function robeSkirt(t, o) {
 
 /**
  * The front panel, embroidered in gold-ochre (the shared graduated ticks, then the Fogcatchers' vertical): a tick border
- * along every open edge; inside it a band of upright rain dashes in two staggered rows; in the middle a field of net mesh
- * (diagonal lines 2.6 cm apart, a knot at each crossing) from the chest to the knee, worn thin where the sash rubs.
+ * along every open edge; inside it a row of upright rain dashes; in the middle a field of net mesh (diagonal cords, a
+ * knot at each crossing) from the chest to the knee, worn thin where the sash rubs.
  */
 function panel(t, o) {
   felt(t, o, C.feltDeep, 41);
   faded(t, o, 0.12);
   damp(t, o, { hem: 0.47, reach: 0.18, k: 0.45, seed: 8 });
-  const e = t.edge();
-  fray(t, o, e, { reach: 0.006 });
-  if (!e) return;
-  tickEdge(t, o, e, 0.92);
+  // t.edge() finds an edge only within 3 cm (npc/lib/sheet.mjs edgeField R = 0.03) and is null past that. Up to be197ee0
+  // this painter returned on a null edge, so nothing past 3 cm in was ever drawn: the net field (from 4.5 cm in) and the
+  // second row of dashes (3.1-4.3 cm in) never reached the sheet. Past 3 cm counts as "far from every edge" now
+  const e = t.edge(), d = e ? e.d : 1;
+  if (e) { fray(t, o, e, { reach: 0.006 }); tickEdge(t, o, e, 0.92); }
   const worn = 0.65 + 0.35 * sstep(0.3, 0.6, noise3(t.X * 50, t.Y * 50, t.Z * 50 + 4));
   const thread = (a) => { if (a <= 0) return; over(o, [C.gold[0] * (0.85 + 0.2 * worn), C.gold[1] * (0.85 + 0.2 * worn), C.gold[2] * (0.85 + 0.2 * worn)], a * worn); o.h += 0.0004 * a; o.rough = mix(o.rough, 0.6, a); o.det = mix(o.det, 0.2, a); };
-  // the rain dashes: 2 rows in the band 1.9-4.3 cm in from the edge, a dash 11 mm long and 2.8 mm wide every 14 mm, the rows
-  // staggered (at 91b4bf2e a dash was 1.8 mm wide and the net's lines 1.6 mm: at 3 m, under 1.5 px, the panel read as plain felt)
-  if (e.d > 0.019 && e.d < 0.043) {
-    const row = e.d < 0.031 ? 0 : 1;
-    const s = e.s / 0.014 + row * 0.5;
-    const across = Math.abs((s - Math.floor(s)) - 0.5) * 0.014;
-    const dc = row ? 0.037 : 0.025;
-    const along = Math.abs(e.d - dc);
-    if (across < 0.0014 && along < 0.0055) thread(1 - across / 0.0014 * 0.4);
+  // one row of upright rain dashes 1.7-2.7 cm in from the edge (inside the 3 cm the edge lookup reaches): a dash 10 mm long
+  // and 3 mm wide every 13 mm
+  if (e && d > 0.017 && d < 0.027) {
+    const s = e.s / 0.013;
+    const across = Math.abs((s - Math.floor(s)) - 0.5) * 0.013;
+    if (across < 0.0015) thread(1 - across / 0.0015 * 0.4);
   }
-  // the net mesh field inside the band (bind X/Y on the front; the panel is upright): cords 2.6 mm, a knot at each crossing
-  // (from 4.5 cm in: at 3b7ee743 the field began 5.2 cm in on a panel 5-7 cm from edge to middle, so no mesh was drawn)
-  if (e.d > 0.045 && t.Y > 0.6 && t.Y < 1.3) {
-    const p = 0.032, u = (t.X + t.Y) / p, v = (t.X - t.Y) / p;
+  // the net mesh field, from 3 cm in (bind X/Y on the front; the panel is upright): diamonds 3.2 cm across, cords 4.4 mm
+  // wide and a knot 9 mm across at each crossing, so the net reads from 3 m (at 3 m one pixel of F77-front is about 2.6 mm)
+  if (d > 0.029 && t.Y > 0.6 && t.Y < 1.3) {
+    const p = 0.045, u = (t.X + t.Y) / p, v = (t.X - t.Y) / p;
     const du = Math.abs(u - Math.round(u)) * p, dv = Math.abs(v - Math.round(v)) * p;
-    const line = Math.max(1 - clamp(du / 0.0013), 1 - clamp(dv / 0.0013));
-    const knot = 1 - clamp(Math.hypot(du, dv) / 0.0034);
+    const line = Math.max(1 - clamp((du - 0.0012) / 0.0012), 1 - clamp((dv - 0.0012) / 0.0012));
+    const knot = 1 - clamp((Math.hypot(du, dv) - 0.003) / 0.0015);
     const rub = 1 - 0.6 * (1 - smooth(0.02, 0.05, Math.abs(t.Y - 1.035)));
-    thread(Math.max(line * 0.85, knot) * rub);
+    thread(Math.max(line * 0.9, knot) * rub);
   }
 }
 
