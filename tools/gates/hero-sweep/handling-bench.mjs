@@ -622,8 +622,14 @@ for (let i = 1; i < L.length; i++) for (const k of ['elbowR', 'wristR']) {
   const a = L[i], b = L[i - 1], d = Math.hypot(...[0, 1, 2].map((j) => (a[k][j] - a.shR[j]) - (b[k][j] - b.shR[j])));
   if (d > armStep.m) armStep = { m: +d.toFixed(4), at: `${a.t.toFixed(3)}s ${k}` };
 }
+// (M4 handling fix round 2: ...and in her own frame, the row's other clause)
+let armStepC = { m: 0, at: null };
+for (let i = 1; i < L.length; i++) for (const k of ['elbowR', 'wristR']) {
+  const d = Math.hypot(...[0, 1, 2].map((j) => L[i][k][j] - L[i - 1][k][j]));
+  if (d > armStepC.m) armStepC = { m: +d.toFixed(4), at: `${L[i].t.toFixed(3)}s ${k}` };
+}
 const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, jogRef, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
-g.armStepRel = armStep;
+g.armStepRel = armStep; g.armStepChar = armStepC;
 g.measure = { behind: m.behind, plane: m.plane, overShoulder: m.overShoulder, behindAt: m.behindAt, planeAt: m.planeAt };
 const res = { newHandling: NEW, g };
 if (flag('--w10-len') !== null || args.includes('--w10-len')) {

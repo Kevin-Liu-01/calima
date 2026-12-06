@@ -225,6 +225,8 @@ const _swHP = new THREE.Vector3(), _swHF = new THREE.Vector3(), _swP2 = new THRE
 /** M4 handling fix: the most the right elbow or wrist moves a step against her right shoulder while the aim comes up (m,
  *  `_drawArmStepGuard`; A-draw-elbow-level's bar is 0.06, and the page read up to 0.0663 m without the guard) */
 const DRAW_ARM_STEP = 0.042;
+/** ...and in her own frame (m; the same row's other clause, bar 0.06) */
+const DRAW_ARM_STEP_C = 0.047;
 const _dagU = new THREE.Quaternion(), _dagL = new THREE.Quaternion(), _dagH = new THREE.Quaternion();
 
 export class CarryStow {
@@ -290,22 +292,28 @@ export class CarryStow {
    * leaves the bow for the string, and the page read the elbow 0.055-0.066 m in one step (bar 0.06). Where a step goes
    * further, the upper arm and the forearm turn back toward last step's as little as brings it under (the hand keeps its
    * own turn); the arm catches up over the next steps. Not in a roll, a jump or with the lance out.
+   * (Fix round 2: the same rows also grade the step in her own frame, where her turn onto the aim adds the shoulder's
+   * move: at 1dec00aa it read 0.053-0.063 m at 0.71-0.73 s on 5 fresh pages, 2 over the 0.06 bar. That step is held to
+   * DRAW_ARM_STEP_C as well)
    */
   _drawArmStepGuard(dt) {
     const b = this.b, p = this.ctx.player, up = b.upArmR, lo = b.loArmR, ha = b.handR;
-    const G = this._dag || (this._dag = { ok: false, e: new THREE.Vector3(), w: new THREE.Vector3(), qU: new THREE.Quaternion(), qL: new THREE.Quaternion() });
+    const G = this._dag || (this._dag = { ok: false, e: new THREE.Vector3(), w: new THREE.Vector3(), eC: new THREE.Vector3(), wC: new THREE.Vector3(), qU: new THREE.Quaternion(), qL: new THREE.Quaternion() });
     if (!up || !lo || !ha || !(dt > 0)) return;
     const bp = this._bp;
     const on = !!p && !p.dodging && (this._dodgeW ?? 0) <= 0.02 && (this._airClipW || 0) <= 0.02 && !(this.melee?.w > 0.02)
       && ((p.aiming && (this._aimW ?? 0) < 0.999) || !!(bp?.quick && bp.rOn >= 1));
     if (!on) { G.ok = false; return; }
+    const k60 = Math.min(2, Math.max(0.25, dt * 60));
+    // (how far over its bound this step is: 1 = on it. Against the shoulder, and in her own frame)
     const rel = (outE, outW) => {
       this._charOf(up.bone, _swS); this._charOf(lo.bone, outE); this._charOf(ha.bone, outW);
+      const c = Math.max(outE.distanceTo(G.eC), outW.distanceTo(G.wC)) / (DRAW_ARM_STEP_C * k60);
       outE.sub(_swS); outW.sub(_swS);
-      return Math.max(outE.distanceTo(G.e), outW.distanceTo(G.w));
+      return Math.max(Math.max(outE.distanceTo(G.e), outW.distanceTo(G.w)) / (DRAW_ARM_STEP * k60), c);
     };
     if (G.ok) {
-      const cap = DRAW_ARM_STEP * Math.min(2, Math.max(0.25, dt * 60));
+      const cap = 1;
       const d = rel(_swE, _swW);
       if (d > cap) {
         this._liveW(up.bone, _dagU); this._liveW(lo.bone, _dagL); this._liveW(ha.bone, _dagH);
@@ -322,7 +330,8 @@ export class CarryStow {
       }
     }
     this._charOf(up.bone, _swS);
-    this._charOf(lo.bone, G.e).sub(_swS); this._charOf(ha.bone, G.w).sub(_swS);
+    this._charOf(lo.bone, G.eC); this._charOf(ha.bone, G.wC);
+    G.e.copy(G.eC).sub(_swS); G.w.copy(G.wC).sub(_swS);
     this._liveW(up.bone, G.qU); this._liveW(lo.bone, G.qL);
     G.ok = true;
   }
