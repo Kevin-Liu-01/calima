@@ -31,6 +31,8 @@ export const PEOPLE_ATLAS = Object.freeze({
   /** the wrap atlas's UVs (WRAP_ATLAS, 512²) times this land in the top-left quadrant */
   wrapScale: 0.5,
   beard: [512, 0, 512, 256],
+  beardCells: 12,
+  browCells: 8,
   brow: [512, 256, 256, 128],
   wool: [768, 256, 256, 128],
   spareA: [512, 384, 512, 128],
@@ -57,9 +59,10 @@ export function paintPeopleAtlas() {
   paintLockTile(buf, { ...A.lockTile, W: Wp, hair: hairMid });
   paintLashes(buf, { ...A.lashes, W: Wp });
   // beards: long strands, many fine clumps that gather to ragged tips, a slow wave, flyaways
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, clumps: 46, strands: 16, tip: [0.02, 0.42], gather: 0.72, wave: [2.2, 110], width: [1.1, 1.7], flyaways: 60, rough: 0.6, spread: 0.24 });
+  // (one clump to a cell, PEOPLE_ATLAS.beardCells across: a card cut to a cell is one clump, its outline tapering, no straight edge)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beard, W: Wp, seed: 11, cells: PEOPLE_ATLAS.beardCells, strands: 30, tip: [0.02, 0.3], gather: 0.62, wave: [2.0, 110], width: [1.0, 1.5], flyaways: 36, rough: 0.6, spread: 0.2, rootBand: 0, rootShade: 0.8 });
   // brows: short coarse hairs, sparse (the skin shows between them), each its own way
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, clumps: 22, strands: 5, tip: [0.0, 0.5], gather: 0.35, wave: [1.6, 60], width: [1.4, 2.0], flyaways: 14, rough: 0.55, spread: 0.3, rootBand: 0.06 });
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 6, tip: [0.0, 0.45], gather: 0.4, wave: [1.6, 60], width: [1.2, 1.7], flyaways: 8, rough: 0.55, spread: 0.3, rootBand: 0, rootShade: 0.75 });
   // wool at a sheepskin's cut edge: crimped locks with hooked tips
   paintStrandFringe(buf, { rect: PEOPLE_ATLAS.wool, W: Wp, seed: 37, clumps: 14, strands: 22, tip: [0.15, 0.55], gather: 0.85, wave: [1.2, 50], crimp: [1.1, 7], width: [1.4, 2.2], flyaways: 10, curl: 1, rough: 0.92, spread: 0.12, rootBand: 0.14 });
   paintFleeceTile(buf, { rect: PEOPLE_ATLAS.fleece.rect, period: PEOPLE_ATLAS.fleece.period, W: Wp, seed: 31 });

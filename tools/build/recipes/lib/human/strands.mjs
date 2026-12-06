@@ -39,8 +39,12 @@ export function strandTint(hexStr) {
  *   width      [lo, hi] strand width px; flyaways how many loose strands cross the clumps
  *   curl       0..1: a clump's last part bends into a hook (wool)
  *   rough      roughness at the strand's middle; value the strands' mean (sRGB), spread its spread
+ *   cells      (M4 w7) n > 0: the rect is n equal cells across, one clump in each, its strands inside the cell's middle and
+ *              gathering to the cell's middle, so a card cut to one cell is one clump with a tapering outline (no straight
+ *              card edge); flyaways stay inside their cell
+ *   rootShade  the value at the root, as a share of the strands' (the root lies in the mass's shade)
  */
-export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, strands = 14, tip = [0.04, 0.4], gather = 0.7, wave = [1.5, 90], crimp = [0, 8], width = [1.0, 1.6], flyaways = 30, curl = 0, rough = 0.62, value = STRAND_NEUTRAL, spread = 0.22, rootBand = 0.1 } = {}) {
+export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, strands = 14, tip = [0.04, 0.4], gather = 0.7, wave = [1.5, 90], crimp = [0, 8], width = [1.0, 1.6], flyaways = 30, curl = 0, rough = 0.62, value = STRAND_NEUTRAL, spread = 0.22, rootBand = 0.1, cells = 0, rootShade = 0.66 } = {}) {
   const [x0, y0, w, h] = rect;
   const H = new Float32Array(w * h).fill(-1), T = new Float32Array(w * h), A = new Float32Array(w * h);
   const R = rng(seed * 2654435761);
@@ -80,11 +84,13 @@ export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, 
       stamp(x, y, sw * 0.5 * taper, z - 0.08 * f, t);
     }
   };
-  for (let c = 0; c < clumps; c++) {
-    const cx = (c + 0.5 + (R() - 0.5) * 0.7) / clumps * w;
-    const cw = w / clumps * (1.1 + 0.7 * R());
+  const nC = cells > 0 ? cells : clumps;
+  for (let c = 0; c < nC; c++) {
+    const cell = w / nC;
+    const cx = cells > 0 ? (c + 0.5) * cell : (c + 0.5 + (R() - 0.5) * 0.7) / clumps * w;
+    const cw = cells > 0 ? cell * (0.62 + 0.18 * R()) : w / clumps * (1.1 + 0.7 * R());
     const ty = h * mix(tip[0], tip[1], R());
-    const tx = cx + (R() - 0.5) * cw * 0.8;
+    const tx = cx + (R() - 0.5) * cw * (cells > 0 ? 0.25 : 0.8);
     const z = 0.2 + 0.5 * R(), ct = R();
     const hook = curl > 0 ? curl * (R() < 0.5 ? -1 : 1) * (0.6 + 0.4 * R()) : 0;
     const ph = R() * TAU;
@@ -100,8 +106,9 @@ export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, 
   }
   // flyaways: single strands that leave the flow and cross the clumps, thinner, standing a little higher
   for (let k = 0; k < flyaways; k++) {
-    const xr = R() * w, yt = h * mix(0.0, 0.5, R());
-    const xt = xr + (R() - 0.5) * w * 0.12;
+    const cell = cells > 0 ? w / cells : w, c0 = cells > 0 ? Math.floor(R() * cells) * cell : 0;
+    const xr = c0 + (cells > 0 ? (0.2 + 0.6 * R()) * cell : R() * w), yt = h * mix(0.0, 0.5, R());
+    const xt = cells > 0 ? Math.max(c0 + 2, Math.min(c0 + cell - 2, xr + (R() - 0.5) * cell * 0.5)) : xr + (R() - 0.5) * w * 0.12;
     strand(xr, xt, yt, width[0] * 0.85, 0.75 + 0.2 * R(), R(), R() * TAU, 0);
   }
   const rootY = h * (1 - rootBand);
@@ -114,7 +121,7 @@ export function paintStrandFringe(buf, { rect, W = 1024, seed = 7, clumps = 40, 
     // the hair's value: each strand its own tone; darker in at the root, where the mass shades it; the tips a little paler
     const hv = has ? H[s] : 0;
     const tone = has ? T[s] : 0.5;
-    let v = value * (1 + spread * (tone - 0.5) * 2) * (0.9 + 0.25 * Math.min(1, Math.max(0, hv))) * mix(0.66, 1, smooth(0, 0.35, fromRoot)) * (1 + 0.06 * smooth(0.6, 1, fromRoot));
+    let v = value * (1 + spread * (tone - 0.5) * 2) * (0.9 + 0.25 * Math.min(1, Math.max(0, hv))) * mix(rootShade, 1, smooth(0, 0.35, fromRoot)) * (1 + 0.06 * smooth(0.6, 1, fromRoot));
     if (!has && inRoot) v = value * 0.6;
     const n = noise3(x * 0.37, y * 0.05, seed);
     v *= 0.96 + 0.08 * n;

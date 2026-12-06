@@ -46,7 +46,8 @@ export const FOG = {
   leather: '#5A4331', horn: '#2E2721', wood: '#9A7B52', twine: '#B3A585', violet: '#5B2F6B', violetDeep: '#41204E',
   wrap: '#7F8473', wrapLining: '#4E5447',
   // (M4 w5 look) the under-robe's undyed brown wool; the cord's twine; the hide's cut edge; the beard's white
-  under: '#5F574A', cord: '#8E7B5A', hide: '#9A7C5C', beard: '#D2CBBD',
+  // (M4 w7) the under-robe a darker brown, so it reads as a layer under the felt
+  under: '#4A4136', cord: '#8E7B5A', hide: '#9A7C5C', beard: '#D2CBBD',
 };
 
 /* ================================================================== the hands */
@@ -532,23 +533,27 @@ function beardCards(ctx) {
         pts.push(V.add(massPoint(cols, cf, i), V.mul(n, h)));
         nrm.push(n);
       }
+      const roll = (R() - 0.5) * 0.6;
       for (let k = 0; k < K; k++) {
         const tv = V.norm(V.sub(pts[Math.min(K - 1, k + 1)], pts[Math.max(0, k - 1)]));
-        side.push(V.norm(V.cross(nrm[k], tv)));
+        const sd = V.norm(V.cross(nrm[k], tv));
+        // a little turn about the strand's own line, so neighbouring cards do not all face straight out (they read as plates)
+        side.push(V.norm(V.add(V.mul(sd, Math.cos(roll)), V.mul(nrm[k], Math.sin(roll)))));
       }
       const wd = mix(width[0], width[1], R()) * (0.55 + 0.45 * edge);
-      const ww = Math.min(240, wd / 0.00012), u0 = A.beard[0] + R() * (A.beard[2] - ww);
+      // one clump of the strand texture to a card (PEOPLE_ATLAS.beardCells): its outline tapers to the tip, no straight edge
+      const cellW = A.beard[2] / A.beardCells, ww = cellW, u0 = A.beard[0] + Math.floor(R() * A.beardCells) * cellW;
       const p0 = pts[0], nearMouth = 1 - smooth(0.02, 0.045, Math.hypot(p0[0], (p0[1] - mouthY) * 1.3));
       const warm = [1, 1 - 0.04 * nearMouth, 1 - 0.14 * nearMouth];
-      out.push(strandCard(pts, { side, nrm, width: (t) => wd * (1 - 0.35 * t), win: [u0, A.beard[1], ww, A.beard[3]], W: A.W, col: (t) => strandCol(TAVO.hair, shade * mix(0.82, 1, t), warm), skin: sk }));
+      out.push(strandCard(pts, { side, nrm, width: (t) => wd * (1 - 0.35 * t), win: [u0, A.beard[1], ww, A.beard[3]], W: A.W, col: (t) => strandCol(TAVO.hair, shade * mix(0.9, 1, t), warm), skin: sk }));
     }
   };
   // the inner layer: short, close to the mass, from the cheek down
-  layer({ step: 0.9, i0: [0, 1.2], len: 5, lift: [0.0006, 0.0018], past: 0.004, width: [0.009, 0.012], shade: 0.8 });
+  layer({ step: 0.7, i0: [0, 1.2], len: 5, lift: [0.0006, 0.0016], past: 0.004, width: [0.008, 0.011], shade: 0.9 });
   // the middle layer: from mid-jaw to past the mass's edge
-  layer({ step: 1.0, i0: [1.8, 3.4], len: 9, lift: [0.0016, 0.0032], past: 0.014, width: [0.010, 0.014], shade: 0.92 });
-  // the outer layer, at the chin and the jaw's front: the longest, lifted, its tips the beard's ragged lower edge
-  layer({ step: 1.15, i0: [3.4, 5.2], len: 9, lift: [0.0028, 0.005], past: 0.024, width: [0.011, 0.015], shade: 1.0, mid: 0.36 });
+  layer({ step: 0.8, i0: [1.8, 3.4], len: 9, lift: [0.0014, 0.0026], past: 0.012, width: [0.009, 0.012], shade: 0.95 });
+  // the outer layer, at the chin and the jaw's front: the longest, its tips the beard's ragged lower edge, their lengths uneven
+  layer({ step: 0.95, i0: [3.4, 5.2], len: 9, lift: [0.0022, 0.0036], past: 0.022, width: [0.009, 0.013], shade: 1.0, mid: 0.36 });
   // the moustache: from under the nose, down and out over the mouth's corners, in two layers
   {
     const MC = mcols.length - 1;
@@ -566,7 +571,7 @@ function beardCards(ctx) {
           pts.push(V.add(q, V.mul(n, mix(lift[0], lift[1], t)))); nrm.push(n);
         }
         for (let k = 0; k < K; k++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, k + 1)], pts[Math.max(0, k - 1)])); side.push(V.norm(V.cross(nrm[k], tv))); }
-        const wd = 0.006 + 0.003 * R(), ww = wd / 0.00012, u0 = A.beard[0] + R() * (A.beard[2] - ww);
+        const wd = 0.006 + 0.003 * R(), cellW = A.beard[2] / A.beardCells, ww = cellW, u0 = A.beard[0] + Math.floor(R() * A.beardCells) * cellW;
         out.push(strandCard(pts, { side, nrm, width: (t) => wd * (1 - 0.3 * t), win: [u0, A.beard[1] + A.beard[3] * 0.35, ww, A.beard[3] * 0.65], W: A.W, col: (t) => strandCol(TAVO.hair, shade * mix(0.85, 1, t), [1, 0.96, 0.86]), skin: sk }));
       }
     }
@@ -592,7 +597,7 @@ function browCards(ctx) {
   const zAt = (x, y) => { const t = grid.cast(x, y, 0.25, 0, 0, -1, 0.2, 0.0001); return t >= 0 ? 0.25 - t : null; };
   for (const side of [1, -1]) {
     const b = brows[side], xi = side > 0 ? b.x0 : b.x1, xo = side > 0 ? b.x1 : b.x0;
-    for (const [n, lift, len, wdR, shade] of [[9, [0.0004, 0.0013], [0.007, 0.010], [0.0045, 0.006], 0.82], [7, [0.0011, 0.0034], [0.009, 0.014], [0.004, 0.0055], 0.98]]) {
+    for (const [n, lift, len, wdR, shade] of [[7, [0.0004, 0.0012], [0.007, 0.010], [0.0035, 0.0045], 0.8], [5, [0.001, 0.003], [0.009, 0.013], [0.003, 0.004], 0.92]]) {
       for (let k = 0; k < n; k++) {
         const f = (k + 0.25 + 0.5 * R()) / n, x = mix(xi, xo, f);
         const { y, half } = b.line(x);
@@ -613,7 +618,7 @@ function browCards(ctx) {
           nrm.push(nn);
         }
         for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
-        const wd = mix(wdR[0], wdR[1], R()), ww = wd / 0.0001, u0 = A.brow[0] + R() * (A.brow[2] - ww);
+        const wd = mix(wdR[0], wdR[1], R()), cellW = A.brow[2] / A.browCells, ww = cellW, u0 = A.brow[0] + Math.floor(R() * A.browCells) * cellW;
         out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.3 * t), win: [u0, A.brow[1], ww, A.brow[3]], W: A.W, col: (t) => strandCol(TAVO.hair, shade * mix(0.85, 1, t)), skin: sk }));
       }
     }
@@ -655,29 +660,43 @@ function fleeceNear(ctx, g, { rows, seg }) {
   const A = PEOPLE_ATLAS, F = A.fleece, cn = seg + 1;
   const at = (r, c) => [g.pos[(r * cn + c) * 3], g.pos[(r * cn + c) * 3 + 1], g.pos[(r * cn + c) * 3 + 2]];
   const nAt = (r, c) => [g.nrm[(r * cn + c) * 3], g.nrm[(r * cn + c) * 3 + 1], g.nrm[(r * cn + c) * 3 + 2]];
-  // metres along each row (U) and down each column (V)
-  const U = new Float64Array((rows + 1) * cn), Vm = new Float64Array((rows + 1) * cn);
-  for (let r = 0; r <= rows; r++) for (let c = 1; c < cn; c++) U[r * cn + c] = U[r * cn + c - 1] + Math.hypot(...V.sub(at(r, c), at(r, c - 1)));
+  // The hide is a cone that flares from the neck, so it is unrolled as a cone (M4 w7: at 32a336e2 metres along each row made
+  // the wool shear into long streaks on his right side, where the rows' lengths had drifted apart): each column's length down
+  // from the neck is the distance from the cone's tip, the neck's length round from the front the angle; the cut is at the back
+  const Vm = new Float64Array((rows + 1) * cn), S = new Float64Array(cn);
   for (let c = 0; c < cn; c++) for (let r = 1; r <= rows; r++) Vm[r * cn + c] = Vm[(r - 1) * cn + c] + Math.hypot(...V.sub(at(r, c), at(r - 1, c)));
+  for (let c = 1; c < cn; c++) S[c] = S[c - 1] + Math.hypot(...V.sub(at(0, c), at(0, c - 1)));
+  let cBot = 0, vBot = 0;
+  for (let c = 1; c < cn; c++) cBot += Math.hypot(...V.sub(at(rows, c), at(rows, c - 1)));
+  for (let c = 0; c < seg; c++) vBot += Vm[rows * cn + c] / seg;
+  const C0 = S[cn - 1], Th = Math.max(0.05, (cBot - C0) / Math.max(0.01, vBot)), d0 = C0 / Th;
+  const half = Math.floor(seg / 2);
+  // a quad's corners: the neck's arc from the front, going round one way for the front half and the other way for the back half
+  const flat = (r, c, back) => { const sArc = back ? S[c] - C0 : S[c], rho = d0 + Vm[r * cn + c], ph = sArc / d0; return [rho * Math.sin(ph), rho * Math.cos(ph) - d0]; };
+  if (process.env.R5_NPC_LOG) console.error(`  tavo near fleece: unrolled as a cone, neck ${(C0 * 100).toFixed(1)} cm round, edge ${(cBot * 100).toFixed(1)} cm, ${(vBot * 100).toFixed(1)} cm deep, tip ${(d0 * 100).toFixed(1)} cm above the neck`);
   const tint = (() => { const n = srgbLin(225 / 255); return [1, 3, 5].map((i) => Math.min(1, srgbLin(parseInt(FOG.fleece.slice(i, i + 2), 16) / 255) / n)); })();
   const o = emptyGeo();
   for (let r = 0; r < rows; r++) for (let c = 0; c < seg; c++) {
     const corners = [[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]];
-    const px0 = U[r * cn + c] / F.mPerPx, py0 = Vm[r * cn + c] / F.mPerPx;
-    const ox = Math.floor(px0 / F.period) * F.period, oy = Math.floor(py0 / F.period) * F.period;
+    const back = c >= half;
+    const fl = corners.map(([rr, cc]) => flat(rr, cc, back).map((m) => m / F.mPerPx));
+    const ox = Math.floor(Math.min(...fl.map((q) => q[0])) / F.period) * F.period, oy = Math.floor(Math.min(...fl.map((q) => q[1])) / F.period) * F.period;
     const base = o.pos.length / 3;
-    for (const [rr, cc] of corners) {
-      const i = rr * cn + cc, p = at(rr, cc), n = nAt(rr, cc);
+    for (let q = 0; q < 4; q++) {
+      const [rr, cc] = corners[q], p = at(rr, cc), n = nAt(rr, cc);
       o.pos.push(...p); o.nrm.push(...n);
-      o.uv.push((F.rect[0] + U[i] / F.mPerPx - ox) / A.W, (F.rect[1] + Vm[i] / F.mPerPx - oy) / A.W);
+      o.uv.push((F.rect[0] + fl[q][0] - ox) / A.W, (F.rect[1] + fl[q][1] - oy) / A.W);
       const sk = ctx.skinNear(p); o.jnt.push(...sk.j); o.wgt.push(...sk.w);
       // shade: the underside and the chest's low wool in shade and grubby; the cut edge's last row a little darker
       const k = (0.84 + 0.16 * smooth(-0.6, 0.5, n[1])) * (1 - 0.12 * smooth(1.42, 1.3, p[1]) * smooth(0.02, 0.12, p[2])) * (rr === rows ? 0.9 : 1);
       o.col.push(tint[0] * k, tint[1] * k * 0.99, tint[2] * k * 0.97, 1);
     }
     o.idx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    const spanPx = Math.max(...fl.map((q) => Math.max(q[0] - ox, q[1] - oy)));
+    fleeceNear.maxSpanPx = Math.max(fleeceNear.maxSpanPx || 0, spanPx - F.period);
   }
   fixWinding(o);
+  if ((fleeceNear.maxSpanPx || 0) > F.rect[2] - F.period) throw new Error(`[tavo] a fleece quad runs ${fleeceNear.maxSpanPx.toFixed(0)} px past the tile's period (margin ${F.rect[2] - F.period})`);
   // the cut edge's wool: crimped locks hanging off the edge, in the hide's own lean and a little down, standing off it
   const R = rand(5150), cards = [];
   const wtint = strandTint(FOG.fleece);
@@ -826,6 +845,61 @@ function wornHem(g, { yHem, amp, seed = 5 }) {
   return g;
 }
 
+/**
+ * Heavy felt hanging (M4 w7: at 7e5d6d64 the robe still read as a flat grey-green cone). On a P.skirt grid (its front face's
+ * grid, its back face's twin, then the hem roll, 5 vertices per bottom-row vertex): the folds' valleys are made deeper and
+ * narrower than their ridges (felt hangs in round ridges with tight valleys between), small gathers bunch at its top where
+ * the sash holds it and die away down the skirt, and each valley is shaded in the vertex colour (the light does not reach in).
+ */
+function heavyHang(g, { rows, seg, cz = -0.012, valley = 1.35, gather = 0.0045, gatherN = 26, gatherTo = 0.3, shadeK = 0.3, seed = 3 }) {
+  const cn = seg + 1, nF = (rows + 1) * cn;
+  const k = new Float64Array(nF).fill(1), dark = new Float64Array(nF);
+  for (let r = 0; r <= rows; r++) {
+    const v = r / rows;
+    let mean = 0;
+    for (let c = 0; c < seg; c++) { const i = r * cn + c; mean += Math.hypot(g.pos[i * 3], g.pos[i * 3 + 2] - cz); }
+    mean /= seg;
+    for (let c = 0; c < cn; c++) {
+      const i = r * cn + c, x = g.pos[i * 3], z = g.pos[i * 3 + 2] - cz, rr = Math.hypot(x, z), th = Math.atan2(x, z);
+      const dev = rr - mean;
+      const g0 = gather * (1 - smooth(0, gatherTo, v)) * Math.sin(th * gatherN + 1.7 * noise3(Math.cos(th) * 2, Math.sin(th) * 2, seed));
+      const nd = (dev >= 0 ? dev : dev * valley) + g0;
+      k[i] = (mean + nd) / Math.max(1e-4, rr);
+      dark[i] = clamp(-nd / 0.03) * smooth(0, 0.35, v) + clamp(-g0 / gather) * 0.4 * (1 - smooth(0, gatherTo, v));
+    }
+  }
+  const n = g.pos.length / 3;
+  const scaleAt = (j, f) => { g.pos[j * 3] *= f; g.pos[j * 3 + 2] = cz + (g.pos[j * 3 + 2] - cz) * f; };
+  for (let i = 0; i < nF; i++) {
+    scaleAt(i, k[i]);
+    if (i + nF < n) scaleAt(i + nF, k[i]);
+    const sh = 1 - shadeK * dark[i];
+    for (let q = 0; q < 3; q++) g.col[i * 4 + q] *= sh;
+  }
+  for (let j = 2 * nF; j < n; j++) { const c = Math.floor((j - 2 * nF) / 5), i = rows * cn + Math.min(seg, c); scaleAt(j, k[i]); for (let q = 0; q < 3; q++) g.col[j * 4 + q] *= 1 - shadeK * dark[i]; }
+  return recomputeGeoNormals(g);
+}
+
+/**
+ * The robe's body bloused over the sash (M4 w7): the felt above the sash is pulled up and bags out over it (up to 1.1 cm),
+ * bunched in small gathers just above it, so the sash reads as holding the cloth in and the robe as having weight.
+ */
+function blouse(g, { y0 = 1.064, h = 0.11, amp = 0.011, cz = -0.012, seed = 5 }) {
+  const n = g.pos.length / 3;
+  for (let i = 0; i < n; i++) {
+    const x = g.pos[i * 3], y = g.pos[i * 3 + 1], z = g.pos[i * 3 + 2] - cz;
+    if (y <= y0 || y >= y0 + h) continue;
+    const th = Math.atan2(x, z), rr = Math.hypot(x, z);
+    const bump = Math.pow(Math.sin(Math.PI * (y - y0) / h), 0.8) * (0.75 + 0.5 * noise3(Math.cos(th) * 2.5, Math.sin(th) * 2.5, seed));
+    const near = Math.exp(-(((y - y0 - 0.012) / 0.018) ** 2));
+    const ga = 0.0035 * near * Math.sin(th * 24 + 1.5 * noise3(Math.cos(th) * 3, Math.sin(th) * 3, seed + 1));
+    const f = (rr + amp * bump + ga) / Math.max(1e-4, rr);
+    g.pos[i * 3] *= f; g.pos[i * 3 + 2] = cz + z * f;
+    if (g.col && g.col.length === n * 4 && ga < 0) for (let q = 0; q < 3; q++) g.col[i * 4 + q] *= 1 + ga / 0.0035 * 0.25;
+  }
+  return recomputeGeoNormals(g);
+}
+
 /* ================================================================== the person */
 
 export const TAVO = {
@@ -842,7 +916,8 @@ export const TAVO = {
   // (M4 w6) his brows painted as long white hairs over a faint mass (at e1699a59 the kit's soft mass, made for dark brows, lifted
   // a white hair colour to a solid white bar); the long hairs over them are strand cards (browCards, M4 w7)
   // (at ef056334 they still read as a white band: fewer strokes, almost no mass)
-  brow: { mass: 0.05, strokes: 250, width: 0.00032, length: [0.0038, 0.007] },
+  // (M4 w7: the strand cards carry the brows now; the paint under them is fewer, finer hairs)
+  brow: { mass: 0.03, strokes: 150, width: 0.00028, length: [0.0038, 0.007] },
   marks: { layers: [netMakerHands()], faceLayers: oldFace() },
   shapeBody: knottedKnuckles(),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
@@ -952,7 +1027,8 @@ export const TAVO_OUTFIT = {
     //    chest's middle found his chin first and the yoke's front climbed to his lip, a felt cone over his beard; F77-front
     //    at 91b4bf2e), its body to the waist, its long skirt to mid-calf
     ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 50, phiFB: 12, phiSide: 16, lift: 0.008 }), { dye: FOG.felt, hide: true, slot: 'robeYoke' });
-    ctx.add(P.skirt({ grid: ctx.trunkGrid(), J, y0: 1.39, y1: 0.97, rHem: 0.2, rFloor: 0.15, rMax: 0.27, uv: ctx.rectUV('wool'), rows: 8, seg: 34, amp: 0.006, depth: 0.005, pleats: 9, lift: 0.012, follow: 0.2, cz: -0.012, skin: P.smockSkin(J, { waist: 1.02, follow: 0.2, y1: 0.97 }), hem: 0 }), { dye: FOG.felt, hide: true, slot: 'robe' });
+    // (M4 w7) bloused over the sash: the felt bags out above it, gathered where the sash holds it
+    ctx.add(blouse(P.skirt({ grid: ctx.trunkGrid(), J, y0: 1.39, y1: 0.97, rHem: 0.2, rFloor: 0.15, rMax: 0.27, uv: ctx.rectUV('wool'), rows: 10, seg: 36, amp: 0.006, depth: 0.005, pleats: 9, lift: 0.012, follow: 0.2, cz: -0.012, skin: P.smockSkin(J, { waist: 1.02, follow: 0.2, y1: 0.97 }), hem: 0 }), {}), { dye: FOG.felt, hide: true, slot: 'robe' });
     // (the long skirt is open at the front, where the panel hangs: closed, its A-line stood 6-8 cm in front of the panel's
     //  chains over the forward knee, and half the panel's lower end was hidden under it in F77-front at d361beb1 and 9172156f)
     // (M4 w5 look) the under-robe first, so the felt lies over it: undyed brown wool from the waist to the boot tops; it
@@ -964,7 +1040,9 @@ export const TAVO_OUTFIT = {
     // at the hem), it is thick at its edge (a 6.5 mm roll), and its hem is worn back unevenly, up to 2.8 cm
     // (M4 w6: at ef056334 a fold's valley dipped inside the under-robe at his forward knee, and the brown showed through the
     //  felt as a dark shard in F77-quarter: the felt is kept 16 mm outside the under-robe, room for his knee to come forward in a pose)
-    ctx.add(openFront(clearOf(wornHem(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.31, uv: ctx.rectUV('wool'), rows: 13, seg: 48, rFloor: 0.18, amp: 0.016, pleats: 7, depth: 0.042, hem: 0.0065 }), { yHem: 0.42, amp: 0.028, seed: 5 }), { rows: 13, seg: 48 }, underG, { rows: 6, seg: 28, y0: 0.98, y1: 0.29 }), 0.11, { rows: 13, seg: 48 }), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
+    // (M4 w7: at 7e5d6d64 it still read as a flat cone.) Heavy felt hangs nearly straight (the hem 28 cm round the axis, not 31)
+    // in more, narrower folds (10, 3.6 cm deep at the hem), round ridges and tight dark valleys, gathered at the top under the sash
+    ctx.add(openFront(clearOf(wornHem(heavyHang(P.skirt({ grid: ctx.grid(), J, y0: 1.04, y1: 0.42, rHem: 0.28, uv: ctx.rectUV('wool'), rows: 14, seg: 54, rFloor: 0.18, amp: 0.013, pleats: 10, depth: 0.036, hem: 0.0065 }), { rows: 14, seg: 54 }), { yHem: 0.42, amp: 0.028, seed: 5 }), { rows: 14, seg: 54 }, underG, { rows: 6, seg: 28, y0: 0.98, y1: 0.29 }), 0.11, { rows: 14, seg: 54 }), { dye: FOG.felt, hide: true, shade: 0.95, slot: 'robeSkirt' });
     // 3. the embroidered front panel, from the chest to the shin, on two chains below the waist. Keyed 'apron' so the cloth
     //    solver hangs it as one leather-weight sheet round his legs (cloth/strands.js); keyed 'panel' it fell to the light
     //    spring chain, whose air term held it out 0.18 m in the trade wind (F77-front at 91b4bf2e: a flap standing off his hip)
@@ -975,10 +1053,27 @@ export const TAVO_OUTFIT = {
     //    (M4 w6: at e1699a59 its round locks read as popcorn.) A finer hide moved out in lumps of wool; its suede cut edge rolled
     // (M4 w7: at 7e5d6d64 a dark slash showed on the sheepskin at his left shoulder in profile: the satchel's strap, laid over
     //  the fleece, showed between its lumps.) The strap is laid first, so the sheepskin lies over it and it comes out at the edge
-    strapBuckled(as('strap'), [[0.13, 1.47, 0.03], [0.11, 1.5, -0.06], [0.0, 1.3, -0.15], [-0.16, 1.08, -0.14], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: 0.62, along: 14, rivetEnds: false });
-    strapBuckled(as('strap'), [[0.13, 1.47, 0.03], [0.1, 1.4, frontZ(ctx, 0.1, 1.4) + 0.02], [-0.02, 1.25, frontZ(ctx, -0.02, 1.25) + 0.024], [-0.15, 1.08, frontZ(ctx, -0.15, 1.08) + 0.02], [-0.21, 1.03, -0.03], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: null, along: 14, rivetEnds: false });
+    // (and at 32a336e2, with the strap under the sheepskin, the slash still showed: in his standing pose the strap, skinned to the
+    //  body under it, came out through the sheepskin, skinned a little differently. Under the sheepskin the strap now moves
+    //  with it: each strap vertex within 3.5 cm of the hide takes the nearest hide vertex's skin)
+    const straps = [];
+    const asStrap = { ...ctx, add: (g, o = {}) => { for (const q of (Array.isArray(g) ? g : [g])) straps.push(q); ctx.add(g, { ...o, slot: o.slot || 'strap' }); } };
+    strapBuckled(asStrap, [[0.13, 1.47, 0.03], [0.11, 1.5, -0.06], [0.0, 1.3, -0.15], [-0.16, 1.08, -0.14], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: 0.62, along: 14, rivetEnds: false });
+    strapBuckled(asStrap, [[0.13, 1.47, 0.03], [0.1, 1.4, frontZ(ctx, 0.1, 1.4) + 0.02], [-0.02, 1.25, frontZ(ctx, -0.02, 1.25) + 0.024], [-0.15, 1.08, frontZ(ctx, -0.15, 1.08) + 0.02], [-0.21, 1.03, -0.03], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: null, along: 14, rivetEnds: false });
     // (M4 w7) its cut edge ragged; near, the fleece is on the shared atlas's curled wool (fleeceNear), the sheet's fleece is the far tiers'
     const hideG = lumpy(raggedEdge(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 12, seg: 48, phi0: 56, phiFB: -14, phiSide: 22, lift: 0.016, amp: 0.006, seed: 9 }), { rows: 12, seg: 48 }), { rows: 12, seg: 48, amp: 0.006 });
+    {
+      let moved = 0;
+      const nh = hideG.pos.length / 3;
+      for (const g of straps) for (let i = 0; i < g.pos.length / 3; i++) {
+        let best = -1, bd = 0.035;
+        for (let j = 0; j < nh; j++) { const d = Math.hypot(g.pos[i * 3] - hideG.pos[j * 3], g.pos[i * 3 + 1] - hideG.pos[j * 3 + 1], g.pos[i * 3 + 2] - hideG.pos[j * 3 + 2]); if (d < bd) { bd = d; best = j; } }
+        if (best < 0) continue;
+        for (let k = 0; k < 4; k++) { g.jnt[i * 4 + k] = hideG.jnt[best * 4 + k]; g.wgt[i * 4 + k] = hideG.wgt[best * 4 + k]; }
+        moved++;
+      }
+      if (process.env.R5_NPC_LOG) console.error(`  tavo strap: ${moved} vertices under the sheepskin take its skin`);
+    }
     ctx.add(hideG, { dye: FOG.fleece, hide: true, slot: 'fleece', lodOnly: true });
     ctx.addHair(fleeceNear(ctx, hideG, { rows: 12, seg: 48 }));
     ctx.add(P.hemRoll(hideG, { rowOf: P.bottomRow(12, 48, true), r: 0.0032, uv: (a, b) => [a, b] }), { dye: FOG.hide, noHide: true, slot: 'hideEdge' });
