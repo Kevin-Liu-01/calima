@@ -2510,8 +2510,10 @@ export class Environment {
       // (M4 w8 eye round, settlements, the smallest change: this flock flew a 130 m loop at 113-127 m over the
       // Cloudline, through the hill west of Mistfold and 3-4 m from F72-look's and the Harp's lenses, so one wing
       // filled a corner of the frame. Its loop is now east of the town over the barranco's mouth: every bird at least
-      // 37 m over the ground under it and 55 m from Mistfold, the Harp and their frames)
-      { c: [300, 150, -210], r: 50, n: 8, s: 1.6 },
+      // 37 m over the ground under it and 55 m from Mistfold, the Harp and their frames). (M4 w8 fix round: from an eye
+      // anywhere in the town a bird still came within 35 m, a 2.7 m wingspan, a dark V 58 px tall; their size is the
+      // other flock's now, wings 1.5-2.5 m)
+      { c: [300, 150, -210], r: 50, n: 8, s: 1.0 },
     ];
     const pos = [];
     const bird = [];

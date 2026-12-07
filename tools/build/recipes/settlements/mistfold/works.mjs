@@ -333,8 +333,11 @@ const earthLt = C(0x6e5c47), earth = C(PAL.earth), grass = C(0x415a37), grassDk 
       const sz = 0.34 + 0.3 * R();
       if (builtOver(p.x, p.z)) { R(); R(); continue; }
       const surf = (wx, wz) => { const y = pathSurfaceAt(wx, wz); return Number.isFinite(y) ? y : p.y - 0.035; };
-      const sf = seatedFlag(sz, sz * (0.6 + 0.3 * R()), stones * 3.1 + 17, p.x, p.z, R() * Math.PI, surf, { sides: 6, proud: 0.03, sink: 0.025 });
-      B.put(KIND.flag, sf, { surf: 'rubber', tone: [0x4a443b, 0x464037, 0x514a40, 0x413b34][stones & 3], wear: 0.3, colorFn: flagRim(stones + 900, 1.0) });
+      // (M4 w8 fix round: "dark chips lie on the F77 path": dark grey tops and a near-black soil rim read as chips in
+      // the low gold light) the stone's top is a dusty grey-brown a shade off the trodden earth, 2 cm proud, and its
+      // rim is the path's own packed earth, only a little darker
+      const sf = seatedFlag(sz, sz * (0.6 + 0.3 * R()), stones * 3.1 + 17, p.x, p.z, R() * Math.PI, surf, { sides: 6, proud: 0.02, sink: 0.025 });
+      B.put(KIND.flag, sf, { surf: 'rubber', tone: [0x645b4e, 0x5f574a, 0x6a6053, 0x5b5347][stones & 3], wear: 0.3, colorFn: flagRim(stones + 900, 1.0, 0.72) });
       sf.dispose();
       stones++;
     }

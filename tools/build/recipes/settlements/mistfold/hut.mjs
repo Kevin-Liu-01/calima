@@ -215,7 +215,9 @@ function courses(V) {
     // (fix round, Dec 6 check: "a tiered cake close, ringed beehives from above") each sod's lower end steps up or down
     // more (0.46 of a course, was 0.32), so a course's edge breaks at every joint like laid bricks, not one level ring;
     // and each sod is its own patch of turf: greener, drier or browner than its neighbours (`patch`)
-    const sods = joints.map((J, i) => ({ A: 0.05 + 0.02 * R(), lift: (R() - 0.5) * 0.46, id: R(), shade: R(), patch: hash01(J * 13.7 + V.seed, k * 3.1 + i) }));
+    // (M4 w8 fix round: "from above the roofs read as tiered cakes") the lift is 0.72 of a course (was 0.46), so a
+    // course's edge zigzags from sod to sod and no course reads as one ring round the roof
+    const sods = joints.map((J, i) => ({ A: 0.05 + 0.02 * R(), lift: (R() - 0.5) * 0.72, id: R(), shade: R(), patch: hash01(J * 13.7 + V.seed, k * 3.1 + i) }));
     // (M4 w8 eye round) about one sod in four sags between its rafters (its middle down 2-3.5 cm, its nose drooping),
     // about one in eight has its nose lifted (curled up as it dried); from a stream of their own
     for (const sd of sods) {
@@ -271,6 +273,14 @@ function courseOff(k, u, A) {
   return A * (0.25 + 0.75 * Math.pow((1 - u) / (1 - ROUND_U), 0.7));
 }
 
+/** How far the turf bulges out (+) or in (-) at angle a, at the eave (m): the roof's outline from above is not a circle. */
+function roofBulge(a, V) {
+  const sa = Math.sin(a), ca = Math.cos(a), o = V.o;
+  const big = (fbm3(sa * 1.1 + o * 0.37, 2.7 + o * 0.1, ca * 1.1, 2) - 0.5) * 2;
+  const small = (vnoise3(sa * 3.6 + o, 1.3, ca * 3.6 - o) - 0.5) * 2;
+  return Math.max(-0.04, Math.min(0.14, 0.05 + 0.2 * big + 0.04 * small));
+}
+
 /** Course k's lower and upper edge at angle a (t). */
 function courseSpan(C, k, a, V) {
   const lo = k === 0 ? 0 : courseEdge(C, k, a, V);
@@ -299,6 +309,9 @@ function courseAt(C, k, u, a, V) {
   if (s.sag) off -= 0.035 * s.sag * smoothstep(0.05, 0.3, e) * Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
   if (s.curl && k > 0) off += 0.035 * s.curl * (1 - smoothstep(0, 0.25, u)) * smoothstep(0.03, 0.2, e);
   off += 0.006 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
+  // (M4 w8 fix round: "tiered cakes" from above) the roof is not a true circle: the turf bulges out and slumps in
+  // round it (-4 to +14 cm at the eave, two or three slow lobes and a few small ones), less toward the smoke hole
+  off += roofBulge(a, V) * Math.pow(1 - t, 1.3);
   const top = t > 0.93 ? 1 - smoothstep(0.93, 1, t) : 1;   // flat under the collar
   off *= top;
   const nose = k === 0 ? 0 : 1 - smoothstep(0, ROUND_U, u);
@@ -387,6 +400,20 @@ function sodRoof(B, R, V) {
     const dryT = smoothstep(0.5, 0.92, s.t) * (0.55 + 0.45 * n2);
     c.lerp(dry, dryT * 0.45).lerp(straw, dryT * 0.22);
     c.lerp(moss, (1 - smoothstep(0, 0.25, s.t)) * 0.25);           // the lowest course stays wet and mossy
+    // (M4 w8 fix round: "from above the roofs read as tiered cakes": every patch was one sod, so the courses still
+    // drew the rings) patches that cross the courses: islands of dark wet moss 0.6-1.5 m across where rain runs and
+    // stands, dry straw-grey islands where the sun bakes the turf, and a few bare brown spots where it has torn; they
+    // run over the course lines, so from across the ravine the roof reads as worn turf, not stacked rings
+    {
+      const rr = s.r ?? 2;
+      const q = fbm3(sa * rr * 1.25 + 31 + o, s.t * 3.2 + o * 0.2, ca * rr * 1.25, 2);
+      const q2 = vnoise3(sa * rr * 2.6 - o, s.t * 7 + 5, ca * rr * 2.6 + 17);
+      const wetI = smoothstep(0.58, 0.66, q), dryI = smoothstep(0.42, 0.35, q);
+      c.lerp(wet, wetI * 0.6).lerp(moss, wetI * 0.35).multiplyScalar(1 - 0.22 * wetI);
+      c.lerp(dry, dryI * 0.55).lerp(straw, dryI * 0.25);
+      const torn = smoothstep(0.78, 0.86, q2) * (1 - wetI);
+      c.lerp(earth, torn * 0.55);
+    }
     // a course's nose: the cut edge, earth and shadow under the grass (the line that shows each course)
     // (fix round: the darker nose and under-shade drew every course as a dark ring, a tiered cake close and a beehive
     // from above; the step's own shadow shows the course, the colour only a little)

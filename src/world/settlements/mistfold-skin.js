@@ -133,7 +133,7 @@ export function buildMistfoldSkin({ terrain = null, environment = null } = {}) {
   };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.name = 'CAL.mistfold-skin';
-  m.customProgramCacheKey = () => 'CAL.mistfold-skin.3';
+  m.customProgramCacheKey = () => 'CAL.mistfold-skin.4';
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U);
     shader.vertexShader = shader.vertexShader
@@ -167,7 +167,9 @@ float skSeg(vec2 p, vec4 s) { vec2 a = s.xy, b = s.zw, d = b - a; float t = clam
   // the patches over all of it: cropped short and paler, left longer and darker, and the tussocks' grain
   float crop = smoothstep(0.35, 0.75, n1);
   float tex = smoothstep(0.3, 0.7, n3) * 0.6 + n4 * 0.4;
-  vec3 c = tint * mix(0.7, 1.14, crop) * (0.84 + 0.32 * tex) * mix(vec3(1.0), vec3(1.1, 1.05, 0.78), crop * 0.6);
+  // (M4 w8 fix round: shaded 0.7-1.14 and 0.84-1.16, these patches were half of the "camouflage blotches" the check saw
+  // in F72-hutbrea; the island's grass has its own fine grain now, so this layer's patches are only a shade apart)
+  vec3 c = tint * mix(0.86, 1.08, crop) * (0.94 + 0.12 * tex) * mix(vec3(1.0), vec3(1.08, 1.04, 0.82), crop * 0.6);
   float a = (0.5 + 0.2 * abs(n2 - 0.5)) * mix(0.25, 1.0, farK);
   float tuss = 0.0, worn = 0.0, stoneA = 0.0, near = 0.0, inFold = 0.0;
   // the huts: long grass in a ring at the wall's foot, bare earth in a fan before the door

@@ -243,9 +243,9 @@ export function seatedFlag(L, W, seed, x, z, yaw, ground, { sides = 6, proud = 0
 }
 
 /** A seatedFlag's shading: stoneShade on its top; its rim dark, as wet soil packed round a stone's edge. */
-export const flagRim = (seed, base = 1) => {
+export const flagRim = (seed, base = 1, rim = 0.42) => {
   const s = stoneShade(seed, base);
-  return (p, n, k) => (n.y < 0.8 ? 0.42 : s(p, n, k));
+  return (p, n, k) => (n.y < 0.8 ? rim : s(p, n, k));
 };
 
 /** Stone shading in the vertex colour: each stone its own tone, its top lit, its underside dark (the void under it). */

@@ -49,8 +49,10 @@ const W = { x: -U.z, z: U.x };   // across the span
 const CHORD_LO = HARP_FRAME.beamY - 0.8, CHORD_HI = HARP_FRAME.beamY + 1.0, HALF_TOP = 0.6, HALF_FOOT = 1.3, PLINTH_UP = 1.0;
 /** A point by (along the span, world height, across), relative to the origin. */
 const P = (a, y, c) => new THREE.Vector3(U.x * a + W.x * c, y - HARP_ORIGIN.y, U.z * a + W.z * c);
-const BR = { surf: 'bronze', tone: PAL.bronze, wear: 0.5 };
-const BRD = { surf: 'bronze', tone: PAL.bronzeDk, wear: 0.5 };
+// (M4 w8 fix round: "the Harp in F73-look is a thin orange truss") old weathered bronze, darker and browner than the
+// town's small bronze (bright, it read orange against the grass), and its members thicker (see mast, beam)
+const BR = { surf: 'bronze', tone: 0x76593a, wear: 0.5 };
+const BRD = { surf: 'bronze', tone: 0x5a4430, wear: 0.5 };
 
 /** A flat box from a to b (its long axis), `w` across (along `side`), `t` thick. */
 function bar(B, kind, a, b, w, t, side, opts) {
@@ -63,6 +65,52 @@ function bar(B, kind, a, b, w, t, side, opts) {
   B.put(kind, g, { ...opts, matrix: m });
   g.dispose();
 }
+
+/**
+ * A DRESSED block for the water works (M4 w8 fix round: "the trough and basin read as plain grey boxes"): a box cut
+ * into a grid about 0.28 m square, so its faces can carry a mason's work in the vertex colour: a smooth drafted margin
+ * round each face's edge, a pecked middle a little rougher and darker, and its inner points pushed in or out 3-5 mm
+ * (the pecking). Its edges stay straight (only points inside a face move), so no gaps open.
+ */
+function dressedGeo(L, H, D, seed) {
+  const sx = Math.max(1, Math.round(L / 0.28)), sy = Math.max(1, Math.round(H / 0.28)), sz = Math.max(1, Math.round(D / 0.28));
+  const g = new THREE.BoxGeometry(L, H, D, sx, sy, sz);
+  const p = g.attributes.position, n = g.attributes.normal, e = 1e-4;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const inX = Math.abs(x) < L / 2 - e, inY = Math.abs(y) < H / 2 - e, inZ = Math.abs(z) < D / 2 - e;
+    // a point inside its face (not on any edge of the block): two of the three inside
+    if ((inX ? 1 : 0) + (inY ? 1 : 0) + (inZ ? 1 : 0) < 2) continue;
+    const d = (vnoise3(x * 9 + seed, y * 9, z * 9 - seed) - 0.5) * 0.009;
+    p.setXYZ(i, x + n.getX(i) * d, y + n.getY(i) * d, z + n.getZ(i) * d);
+  }
+  const ng = g.toNonIndexed();
+  g.dispose();
+  ng.computeVertexNormals();
+  return ng;
+}
+
+/**
+ * The shade of a dressed block of the water works, in the vertex colour (the bucket's brightness k): its tone set by
+ * `base`; lighter on its drafted margin (within 6 cm of an edge of its face, in the block's own frame `half`), its
+ * pecked middle mottled; damp and dark from the ground up to 0.3 m over it; dark wet streaks down its outer faces where
+ * water ran over the lip; pale lime on its top where water stood. `ground(x, z)` is the ground in the Harp's frame.
+ */
+const dressedShade = (seed, base, inv, half, ground) => (p, n, k) => {
+  const q = p.clone().applyMatrix4(inv);
+  const ex = half[0] - Math.abs(q.x), ey = half[1] - Math.abs(q.y), ez = half[2] - Math.abs(q.z);
+  // the nearest edge of the face this point lies on (its two in-face distances)
+  const face = Math.abs(n.y) > 0.7 ? Math.min(ex, ez) : Math.min(ey, Math.abs(n.x) > Math.abs(n.z) ? ez : ex);
+  let c = base * (0.86 + 0.2 * vnoise3(p.x * 6 + seed, p.y * 6, p.z * 6 - seed));
+  c *= face < 0.06 ? 1.08 : 0.97;                                           // drafted margin, pecked middle
+  const h = p.y - ground(p.x, p.z);
+  c *= 0.66 + 0.34 * Math.min(1, Math.max(0, (h - 0.02) / 0.3));            // damp from the ground up
+  if (n.y < 0.5) {
+    const st = vnoise3(p.x * 5.5 + seed * 0.3, 1.7, p.z * 5.5);
+    c *= 1 - 0.3 * Math.min(1, Math.max(0, (st - 0.58) / 0.12));            // wet streaks where water ran over
+  } else c *= 1.06 + 0.1 * vnoise3(p.x * 11, 2.2, p.z * 11 + seed);          // lime and dried silt on its top
+  return k * 0.25 + c * 0.75;
+};
 
 /**
  * A built footing on the slope, as a builder sets a terrace: a square of coursed drystone, `half` from its middle to
@@ -154,20 +202,22 @@ function mast(B, along, groundY, R) {
     // spoil, banked against it and grown over: a skirt of earth from 0.9 m under the top course down to the slope
     // 2.4 m out, so on the downhill side the plinth stands in a bank, not on a corner of grass. ~150 triangles.
     const yTop = groundY + PLINTH_UP - 0.2, cxW = wc.x + HARP_ORIGIN.x, czW = wc.z + HARP_ORIGIN.z, hf = 2.6 + 0.04;
-    const NA = 32, rows = [];
-    const grassy = new THREE.Color(0x4c5a35), bare = new THREE.Color(0x5a4c39);
+    // (M4 w8 fix round: "the footings sit on flat pale pads") the bank is 1.4 m out (was 2.4), dark damp soil at the
+    // wall and the slope's own grass green from halfway out, so it is not a pale pad round the plinth
+    const NA = 32, rows = [], OUT = 1.4;
+    const grassy = new THREE.Color(0x3c4a2a), bare = new THREE.Color(0x3a3126);
     for (let j = 0; j <= 3; j++) {
       const v = j / 3, row = [];
       for (let i = 0; i <= NA; i++) {
         const a = (i / NA) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
         const sq = hf / Math.max(Math.abs(ca), Math.abs(sa));          // the footing's square edge, in its own frame
-        const lx = ca * (sq + 2.4 * v), lz = sa * (sq + 2.4 * v);
+        const lx = ca * (sq + OUT * v), lz = sa * (sq + OUT * v);
         const x = cxW + lx * Math.cos(F.yaw) + lz * Math.sin(F.yaw), z = czW - lx * Math.sin(F.yaw) + lz * Math.cos(F.yaw);
         const gy = heightAt(x, z), n = vnoise3(x * 0.9, 3.5, z * 0.9);
         const top = Math.max(gy - 0.05, yTop - 0.9 - 0.25 * n);
         // a bank's profile: full at the wall, falling fast, easing out onto the slope
         const y = j === 3 ? gy - 0.06 : gy - 0.05 + (top - gy + 0.05) * Math.pow(1 - v, 1.7);
-        const c = bare.clone().lerp(grassy, Math.min(1, 0.35 + 0.65 * v + 0.3 * (n - 0.5))).multiplyScalar(0.85 + 0.3 * n);
+        const c = bare.clone().lerp(grassy, Math.min(1, 0.2 + 1.6 * v + 0.3 * (n - 0.5))).multiplyScalar(0.8 + 0.25 * n);
         row.push({ x: x - HARP_ORIGIN.x, y: y - HARP_ORIGIN.y, z: z - HARP_ORIGIN.z, c });
       }
       rows.push(row);
@@ -197,10 +247,10 @@ function mast(B, along, groundY, R) {
   }
   // the legs, each with its bronze shoe bolted to the plinth
   for (const [sa, sc] of C) {
-    rod(B, KIND.bronze, corner(y0, sa, sc), corner(y1, sa, sc), 0.12, 0.09, { ...BR, sides: 8 });
+    rod(B, KIND.bronze, corner(y0, sa, sc), corner(y1, sa, sc), 0.21, 0.15, { ...BR, sides: 8 });
     const sh = corner(y0, sa, sc);
-    const g = new THREE.BoxGeometry(0.52, 0.08, 0.52);
-    B.put(KIND.bronze, g, { matrix: M(sh.x, sh.y + 0.04, sh.z, Math.atan2(U.x, U.z)), ...BRD });
+    const g = new THREE.BoxGeometry(0.7, 0.12, 0.7);
+    B.put(KIND.bronze, g, { matrix: M(sh.x, sh.y + 0.06, sh.z, Math.atan2(U.x, U.z)), ...BRD });
     g.dispose();
     for (const [bx, bz] of [[-0.18, -0.18], [0.18, -0.18], [0.18, 0.18], [-0.18, 0.18]]) {
       const bg = new THREE.CylinderGeometry(0.035, 0.035, 0.05, 6);
@@ -215,11 +265,11 @@ function mast(B, along, groundY, R) {
     const y = y0 + (H * i) / n;
     for (let f = 0; f < 4; f++) {
       const [a0, c0] = C[f], [a1, c1] = C[(f + 1) % 4];
-      rod(B, KIND.bronze, corner(y, a0, c0), corner(y, a1, c1), 0.055, 0.055, { ...BR, sides: 5 });
+      rod(B, KIND.bronze, corner(y, a0, c0), corner(y, a1, c1), 0.09, 0.09, { ...BR, sides: 5 });
       if (i < n) {
         const yb = y0 + (H * (i + 1)) / n;
-        rod(B, KIND.bronze, corner(y, a0, c0), corner(yb, a1, c1), 0.04, 0.04, { ...BRD, sides: 4 });
-        rod(B, KIND.bronze, corner(y, a1, c1), corner(yb, a0, c0), 0.04, 0.04, { ...BRD, sides: 4 });
+        rod(B, KIND.bronze, corner(y, a0, c0), corner(yb, a1, c1), 0.065, 0.065, { ...BRD, sides: 4 });
+        rod(B, KIND.bronze, corner(y, a1, c1), corner(yb, a0, c0), 0.065, 0.065, { ...BRD, sides: 4 });
       }
     }
   }
@@ -250,16 +300,16 @@ function mast(B, along, groundY, R) {
 function beam(B) {
   const a0 = 0, a1 = SPAN;
   const chord = (y, c) => [P(a0, y, c * HALF_TOP), P(a1, y, c * HALF_TOP)];
-  for (const y of [CHORD_LO, CHORD_HI]) for (const c of [-1, 1]) rod(B, KIND.bronze, ...chord(y, c), 0.1, 0.1, { ...BR, sides: 8 });
+  for (const y of [CHORD_LO, CHORD_HI]) for (const c of [-1, 1]) rod(B, KIND.bronze, ...chord(y, c), 0.17, 0.17, { ...BR, sides: 8 });
   const nb = Math.round(SPAN / 2.5);
   for (let i = 0; i <= nb; i++) {
     const a = a0 + ((a1 - a0) * i) / nb, an = a0 + ((a1 - a0) * (i + 1)) / nb;
     for (const c of [-1, 1]) {
-      rod(B, KIND.bronze, P(a, CHORD_LO, c * HALF_TOP), P(a, CHORD_HI, c * HALF_TOP), 0.05, 0.05, { ...BRD, sides: 5 });
-      if (i < nb) rod(B, KIND.bronze, i % 2 ? P(a, CHORD_LO, c * HALF_TOP) : P(a, CHORD_HI, c * HALF_TOP), i % 2 ? P(an, CHORD_HI, c * HALF_TOP) : P(an, CHORD_LO, c * HALF_TOP), 0.045, 0.045, { ...BRD, sides: 4 });
+      rod(B, KIND.bronze, P(a, CHORD_LO, c * HALF_TOP), P(a, CHORD_HI, c * HALF_TOP), 0.085, 0.085, { ...BRD, sides: 5 });
+      if (i < nb) rod(B, KIND.bronze, i % 2 ? P(a, CHORD_LO, c * HALF_TOP) : P(a, CHORD_HI, c * HALF_TOP), i % 2 ? P(an, CHORD_HI, c * HALF_TOP) : P(an, CHORD_LO, c * HALF_TOP), 0.07, 0.07, { ...BRD, sides: 4 });
     }
-    rod(B, KIND.bronze, P(a, CHORD_HI, -HALF_TOP), P(a, CHORD_HI, HALF_TOP), 0.045, 0.045, { ...BRD, sides: 4 });
-    rod(B, KIND.bronze, P(a, CHORD_LO, -HALF_TOP), P(a, CHORD_LO, HALF_TOP), 0.045, 0.045, { ...BRD, sides: 4 });
+    rod(B, KIND.bronze, P(a, CHORD_HI, -HALF_TOP), P(a, CHORD_HI, HALF_TOP), 0.07, 0.07, { ...BRD, sides: 4 });
+    rod(B, KIND.bronze, P(a, CHORD_LO, -HALF_TOP), P(a, CHORD_LO, HALF_TOP), 0.07, 0.07, { ...BRD, sides: 4 });
     if (i < nb && i % 2 === 0) rod(B, KIND.bronze, P(a, CHORD_HI, -HALF_TOP), P(an, CHORD_HI, HALF_TOP), 0.035, 0.035, { ...BRD, sides: 4 });
   }
   // the graduated band along both faces, between the chords
@@ -411,9 +461,13 @@ function winchLife(B, w, R, at, yaw, f, ax) {
   // the basin: one dressed block hollowed out, on the pad by the drum, dark and damp inside, a damp streak down its lip
   const bc = at(sd * 1.0, 0.0, 0.95);
   {
-    const g = stoneGeo(0.75, 0.42, 0.6, w.x + 3.3, { pillow: 0.01, chamfer: 0.03, jag: 0.015, worn: false });
+    // (M4 w8 fix round: "plain grey boxes") a dressed block: drafted margin, pecked faces, damp at its foot, wet
+    // streaks down its sides from the spout, lime on its rim (dressedGeo, dressedShade)
+    const g = dressedGeo(0.75, 0.42, 0.6, w.x + 3.3);
+    const m = M(bc.x, bc.y + 0.21, bc.z, yaw);
+    const padY = bc.y - 0.02;
     // (kind flag: a dressed, worn block standing on the pad; the footing rows read stone kind as footing courses)
-    B.put(KIND.flag, g, { matrix: M(bc.x, bc.y + 0.21, bc.z, yaw), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(w.x + 33, 1.08) });
+    B.put(KIND.flag, g, { matrix: m, surf: 'bisque', tone: 0x625f57, wear: 0.4, colorFn: dressedShade(w.x + 33, 1.06, m.clone().invert(), [0.375, 0.21, 0.3], () => padY) });
     g.dispose();
     const d = new THREE.PlaneGeometry(0.58, 0.44);
     d.rotateX(-Math.PI / 2);
@@ -570,12 +624,19 @@ function waterWorks(B, R, basins) {
   const local = (x, y, z) => new THREE.Vector3(x - HARP_ORIGIN.x, y - HARP_ORIGIN.y, z - HARP_ORIGIN.z);
   // the trough: a floor slab, two long side blocks per side, two end blocks; set 0.25 m into the ground
   // one dressed block: (lx along the span, lz across), its size, its top at world height yTop (stoneGeo's x runs along ax)
-  const put = (lx, lz, Lx, Ly, Lz, seed, yTop, tone = PAL.basaltDressed) => {
-    const g = stoneGeo(Lx, Ly, Lz, seed, { pillow: 0.008, chamfer: 0.03, jag: 0.012, worn: false });
+  // (M4 w8 fix round: "plain grey boxes") each block is dressed (dressedGeo, dressedShade) and its own stone: four
+  // tones of the island's basalt, grey-green to warm grey
+  const TONES = [0x5e5d56, 0x67635a, 0x585b52, 0x6c675c];
+  const gH = (x, z) => heightAt(x + HARP_ORIGIN.x, z + HARP_ORIGIN.z) - HARP_ORIGIN.y;
+  let nb = 0;
+  const put = (lx, lz, Lx, Ly, Lz, seed, yTop, tone = TONES[nb % 4]) => {
+    nb++;
+    const g = dressedGeo(Lx, Ly, Lz, seed);
     const c = local(tx + ax.x * lx + f.x * lz, yTop - Ly / 2, tz + ax.z * lx + f.z * lz);
+    const m = M(c.x, c.y, c.z, yaw);
     // (kind flag: dressed, worn by water; the Node footing rows read stone kind within 4.2 m of a winch as its footing,
     // and the trough is not a footing: its blocks go 0.25 m under the lowest ground of their own footprint)
-    B.put(KIND.flag, g, { matrix: M(c.x, c.y, c.z, yaw), surf: 'bisque', tone, wear: 0.4, colorFn: stoneShade(seed, 1.05) });
+    B.put(KIND.flag, g, { matrix: m, surf: 'bisque', tone, wear: 0.4, colorFn: dressedShade(seed, 1.04, m.clone().invert(), [Lx / 2, Ly / 2, Lz / 2], gH) });
     g.dispose();
   };
   // (first film at 6676be0f: one tall block a side read as a plain grey box) the trough is three dressed blocks a side,

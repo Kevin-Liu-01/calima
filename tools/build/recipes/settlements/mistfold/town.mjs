@@ -137,8 +137,9 @@ function hutGround(T, h, idx) {
       // (M4 w8 eye round: "pale paper cut-outs") set IN the ground: its top 3.5 cm proud, a rim of packed dark soil
       // round it going 3 cm under (kit.mjs seatedFlag), and darker
       const onPath = (lx, lz) => { const g = gDoor(lz, lx), y = pathSurfaceAt(h.x + lx * cy + lz * sy, h.z - lx * sy + lz * cy) - h.floor; return Math.max(g, y); };
-      const sf = seatedFlag(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), idx * 5 + k * 2.7 + 300, x, zc, (R() - 0.5) * 0.4, (lx, lz) => onPath(lx, lz), { sides: 8, proud: 0.035, sink: 0.03 });
-      D.put(KIND.flag, sf, { surf: 'bisque', tone: FLAG_TONE[(idx + k) % FLAG_TONE.length], wear: 0.3, colorFn: flagRim(idx + k + 700, 0.82) });
+      const sf = seatedFlag(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), idx * 5 + k * 2.7 + 300, x, zc, (R() - 0.5) * 0.4, (lx, lz) => onPath(lx, lz), { sides: 8, proud: 0.025, sink: 0.03 });
+      // (M4 w8 fix round: the door flags' near-black rims read as dark slabs in F77) the rim a little darker than the mud
+      D.put(KIND.flag, sf, { surf: 'bisque', tone: FLAG_TONE[(idx + k) % FLAG_TONE.length], wear: 0.3, colorFn: flagRim(idx + k + 700, 0.9, 0.7) });
       sf.dispose();
     }
   }
@@ -178,7 +179,7 @@ function hutGround(T, h, idx) {
 const rWallAt = (y) => HUT.r - (HUT.r - HUT.rTop) * Math.min(1, Math.max(0, y / HUT.wall));
 
 /** The door and path flags' tones: the Cloudline basalt dusted brown, close to the trodden ground's colour. */
-const FLAG_TONE = Object.freeze([0x4f463c, 0x4a4239, 0x564c40, 0x463f36]);
+const FLAG_TONE = Object.freeze([0x5d5447, 0x585043, 0x63594b, 0x554d41]);
 
 /**
  * The Brazier's place on the street: a ring of fire-stones and an ash bed round its feet, and beside it the cistern

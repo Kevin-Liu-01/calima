@@ -16,7 +16,9 @@ export const PICKS = {
   // the white block by the door, left of the clay jar (wave 6 frame at 7e5d6d64), and the two pale flat stones
   'F72-hutbrea': [[0.37, 0.66], [0.38, 0.655], [0.36, 0.665], [0.35, 0.67], [0.32, 0.69], [0.43, 0.705], [0.415, 0.665]],
   // the small dark shards on the ground: left side and lower right (wave 6 frame at 7e5d6d64)
-  F77: [[0.03, 0.555], [0.025, 0.56], [0.04, 0.552], [0.015, 0.55], [0.9, 0.8], [0.905, 0.805], [0.47, 0.73], [0.5, 0.745]],
+  // (M4 w8 fix round) the white card among the trees above the beam, and two of the slope's streaks
+  'F73-look': [[0.672, 0.313], [0.668, 0.305], [0.676, 0.32], [0.6, 0.6], [0.75, 0.62]],
+  F77: [[0.1, 0.6], [0.9, 0.872], [0.585, 0.785], [0.57, 0.78], [0.03, 0.555], [0.025, 0.56], [0.04, 0.552], [0.015, 0.55], [0.9, 0.8], [0.905, 0.805], [0.47, 0.73], [0.5, 0.745]],
 };
 
 const KINDS = ['', 'stone', 'sod', 'earth', 'timber', 'felt', 'rope', 'bronze', 'enamel', 'dark', 'cable', 'water', 'ink', 'net', 'flag', 'cobble', 'blade'];

@@ -823,22 +823,32 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     col = mix(col, vTint.rgb * g * (0.82 + 0.36 * macA), tkR);
     pert *= 1.0 - max(0.85 * tkR, tkG);
     if (tkG > 0.004) {
-      vec4 gP = gNoiseT(xz * 0.031);            // cells 4, 2, 1, 0.5 m
-      vec4 gF = gNoiseT(xz * 0.29 + 0.37);      // cells 0.43, 0.22, 0.11, 0.05 m
-      float gNear = 1.0 - smoothstep(30.0, 70.0, dCam), gBlade = 1.0 - smoothstep(5.0, 18.0, dCam);
+      /* (M4 w8 fix round, settlements: the check read this grass as "camouflage blotches" in F72-hutbrea and the F73
+       * frames, and as smooth green from F72-look. The blotches were this grain's own: its "blades" were cells of
+       * 0.4-0.9 m and its tussocks 2-4 m, both shaded hard, and both faded out by 70 m. Now: broad patches only a
+       * shade apart; real blades (3-13 cm) near the lens; sparse, separate tussock clumps (0.5-1 m) and small worn
+       * patches of bare earth, both kept out to 300 m, so the slope round the town is broken from across the ravine) */
+      vec4 gP = gNoiseT(xz * 0.031);            // cells 16, 8, 4, 2 m (a tile is 129 m)
+      vec4 gF = gNoiseT(xz * 0.29 + 0.37);      // cells 1.7, 0.86, 0.43, 0.22 m
+      vec4 gB = gNoiseT(xz * 1.93 + 0.71);      // cells 0.26, 0.13, 0.066, 0.033 m: blades
+      float gNear = 1.0 - smoothstep(30.0, 70.0, dCam), gBlade = 1.0 - smoothstep(4.0, 14.0, dCam);
+      float gMid = 1.0 - smoothstep(220.0, 380.0, dCam);
       float gPatch = gP.r * 0.6 + gP.g * 0.4;
-      vec3 gc = col * (0.86 + 0.28 * gP.g);
-      // (first film at 5151c0e6: near the lens the grain hardly showed: the noise sits mostly in 0.35-0.65, so the
-      // ramps are narrower and the shading stronger)
-      gc = mix(gc, gc * vec3(1.24, 1.12, 0.6), smoothstep(0.5, 0.68, gPatch) * 0.6);    // drier, yellower
-      gc = mix(gc, gc * vec3(0.72, 0.88, 0.84), smoothstep(0.46, 0.32, gPatch) * 0.55); // lusher, bluer
-      float gTus = smoothstep(0.38, 0.66, gP.b * 0.55 + gP.a * 0.45);
-      gc *= mix(1.0, 0.58 + 0.66 * gTus, gNear);                                        // tussocks and the dark between
-      gc *= mix(1.0, 0.62 + 0.76 * smoothstep(0.3, 0.7, gF.g * 0.5 + gF.b * 0.5), gBlade); // blades
-      float gTip = smoothstep(0.7, 0.92, gF.a * 0.5 + gTus * 0.5) * gNear;
-      gc = mix(gc, vec3(0.2, 0.18, 0.09) * (0.8 + 0.4 * gF.b), gTip * 0.35);             // dry tips
+      vec3 gc = col * (0.95 + 0.1 * gP.g);
+      gc = mix(gc, gc * vec3(1.12, 1.06, 0.78), smoothstep(0.52, 0.68, gPatch) * 0.45);  // drier, yellower
+      gc = mix(gc, gc * vec3(0.88, 0.95, 0.92), smoothstep(0.46, 0.32, gPatch) * 0.4);   // lusher, bluer
+      gc *= mix(1.0, 0.93 + 0.14 * smoothstep(0.35, 0.65, gF.b * 0.5 + gF.a * 0.5), gNear);   // a soft grain
+      gc *= mix(1.0, 0.72 + 0.56 * smoothstep(0.32, 0.68, gB.b * 0.4 + gB.a * 0.35 + gB.g * 0.25), gBlade); // blades
+      // tussock clumps: separate dark clumps with pale dry tips (about one place in eight), not a pattern all over
+      float gTus = smoothstep(0.6, 0.68, gF.r * 0.55 + gP.a * 0.45);
+      gc = mix(gc, gc * vec3(0.6, 0.66, 0.52), gTus * 0.75 * gMid);
+      gc = mix(gc, vec3(0.2, 0.18, 0.09) * (0.8 + 0.4 * gB.r), gTus * smoothstep(0.5, 0.75, gF.a) * 0.45 * gMid);
+      // worn patches: grass trodden thin and bare earth through it (about one place in twenty-five)
+      float gW = smoothstep(0.36, 0.3, gP.a * 0.5 + gF.g * 0.5);
+      vec3 gEarth = vec3(0.12, 0.092, 0.06) * (0.8 + 0.4 * gF.b);
+      gc = mix(gc, mix(gc * vec3(1.08, 1.0, 0.7), gEarth, smoothstep(0.4, 0.6, gF.b + gW * 0.3)), gW * 0.85 * gMid);
       col = mix(col, gc, tkG);
-      pert += vec3(gP.b - 0.5, 0.0, gP.a - 0.5) * 0.3 * tkG * gNear;                     // tussocks catch the light
+      pert += vec3(gF.r - 0.5, 0.0, gP.a - 0.5) * 0.2 * tkG * gNear * (1.0 - gW);       // clumps catch the light
     }
   }
 
@@ -851,8 +861,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   /* -- rills: every real slope is scored down its fall line (gullies on the ring, wash on the
    *    knolls); from 300 m a smooth tinted hill is what reads as CG, a scored one does not -- */
   float rillK = smoothstep(0.16, 0.55, slope) * (1.0 - wSalt) * (1.0 - 0.55 * hk);
-  // (M4 w8 eye round, settlements: on the grass the long fall-line streaks read as wood grain; a tenth is kept)
-  rillK *= 1.0 - 0.9 * tkG;
+  // (M4 w8 eye round, settlements: on the grass the long fall-line streaks read as wood grain; fix round: the tenth
+  // kept still drew streaks down the Harp's slope in F73-look; none on grass now)
+  rillK *= 1.0 - tkG;
   #ifdef CAL_P_NORILL
   rillK = 0.0;
   #endif
