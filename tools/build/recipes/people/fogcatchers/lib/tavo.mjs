@@ -718,7 +718,7 @@ function moustacheMass(ctx) {
     // (M4 w9 check at 2861b9b0: it read as a thin white band over a bare upper lip) it comes down over half the upper lip now
     // (the mouth's line, 12 mm under the lip's landmark, and the lower lip still show), in soft tips, and its wings droop on past
     // the mouth's corners into the beard
-    const yEnd = lipY - 0.0045 + 0.0008 * smooth(0.3, 0.55, ak) - 0.017 * Math.pow(smooth(0.55, 1, ak), 1.2) - 0.0035 * tip + 0.0012 * (1 - smooth(0, 0.08, ak));
+    const yEnd = lipY - 0.0045 + 0.0008 * smooth(0.3, 0.55, ak) - 0.017 * Math.pow(smooth(0.55, 1, ak), 1.2) - 0.0022 * tip + 0.0012 * (1 - smooth(0, 0.08, ak));
     const pts = [];
     for (let r = 0; r <= MR; r++) {
       const v = r / MR, y = mix(yRoot, yEnd, v);
@@ -758,7 +758,8 @@ const MOUSTACHE = { lipY: 1.588, span: 0.54 };
 function moustacheTip(k) {
   const ak = Math.abs(k), tp = ak * 3.1 + 0.2 + 0.3 * noise3(k * 3, 0.4, 0.4) + (k > 0 ? 0.13 : 0);
   const id = Math.floor(tp), f = tp - id, x = 2 * f - 1;
-  return Math.pow(Math.max(0, 1 - x * x), 0.65) * (0.65 + 0.35 * hash1(id * 5.3 + (k > 0 ? 2 : 0)));
+  // (at dea9037e the gaps between its tips read as a dark saw edge: broader, rounder tips)
+  return Math.pow(Math.max(0, 1 - x * x), 0.4) * (0.65 + 0.35 * hash1(id * 5.3 + (k > 0 ? 2 : 0)));
 }
 
 const strandCol = (hexStr, shade, warm = [1, 1, 1]) => { const t = strandTint(hexStr); return [t[0] * shade * warm[0], t[1] * shade * warm[1], t[2] * shade * warm[2], 1]; };
@@ -767,7 +768,8 @@ const strandCol = (hexStr, shade, warm = [1, 1, 1]) => { const t = strandTint(he
  * outer end out and down, the upper layer standing off the skin and drooping at its tips, as an old man's do. The strands are
  * sparse in the texture, so the skin shows between them (no bar).
  */
-const BROW_GREY = '#A9A59E';
+// (at dea9037e they read in the light as a darker blue-grey jagged band: a lighter, warmer grey)
+const BROW_GREY = '#BDB8AE';
 function browCards(ctx) {
   const { brows, J } = ctx, grid = ctx.grid();
   if (!brows) return emptyGeo();
@@ -785,7 +787,7 @@ function browCards(ctx) {
     // (M4 w9 check at 2861b9b0: "spiky grey tufts": bright hairs standing off the skin, each in its own direction.) Softer: the
     // hairs lie closer to the skin and mostly one way (up and out at the inner end, out and down at the outer), a denser and
     // darker body, and only two longer hairs a brow, a little brighter
-    for (const [n, lift, len, wdR, shade, jit] of [[20, [0.0002, 0.0006], [0.005, 0.0075], [0.006, 0.0075], [0.5, 0.66], 0.22], [14, [0.0003, 0.001], [0.006, 0.009], [0.005, 0.0065], [0.6, 0.76], 0.3], [2, [0.0007, 0.0016], [0.009, 0.012], [0.003, 0.0035], [0.72, 0.82], 0.45]]) {
+    for (const [n, lift, len, wdR, shade, jit] of [[20, [0.0002, 0.0006], [0.005, 0.0075], [0.006, 0.0075], [0.62, 0.76], 0.22], [14, [0.0003, 0.001], [0.006, 0.009], [0.005, 0.0065], [0.72, 0.86], 0.3], [2, [0.0007, 0.0016], [0.009, 0.012], [0.003, 0.0035], [0.82, 0.9], 0.45]]) {
       for (let k = 0; k < n; k++) {
         const f = (k + 0.25 + 0.5 * R()) / n, x = mix(xi, xo, f);
         const { y, half } = b.line(x);
@@ -1123,7 +1125,7 @@ export const TAVO = {
   // (M4 w7 check at 508d62b6: with almost no painted body under them the card hairs read as scratches on bare skin: a soft
   //  grey body now, in the darker hair paint, so the brow has a shape and shade of its own under the hairs)
   // (M4 w9 check: the card hairs still read as spiky tufts: a fuller soft body under them)
-  brow: { mass: 0.32, strokes: 240, width: 0.0003, length: [0.004, 0.0075] },
+  brow: { mass: 0.24, strokes: 240, width: 0.0003, length: [0.004, 0.0075] },
   marks: { layers: [netMakerHands()], faceLayers: oldFace() },
   shapeBody: knottedKnuckles(),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
@@ -1549,7 +1551,7 @@ function robe(t, o) {
     const gath = smooth(1.2, 1.045, t.Y), ang = Math.atan2(t.X, t.Z + 0.012);
     const n = mix(8, 15, gath), wob = 1.6 * noise3(t.X * 5, t.Y * 2.5, t.Z * 5 + 1.1);
     const f = Math.sin(ang * n + wob) * (0.55 + 0.45 * noise3(ang * 3, t.Y * 4, 3.3)) * smooth(1.36, 1.24, t.Y);
-    scale(o, 1 + 0.1 * f); o.h += 0.0014 * f; o.ao *= 1 - 0.2 * smooth(0, -1, f);
+    scale(o, 1 + 0.14 * f); o.h += 0.0018 * f; o.ao *= 1 - 0.26 * smooth(0, -1, f);
   }
   const e = t.edge();
   fray(t, o, e, { reach: 0.006 });
@@ -1766,10 +1768,11 @@ function beard(t, o) {
   // point; a soft shade under the point of the clump above; a few dark grey hairs through the white (salt and pepper)
   const own = hash1(ck.id * 0.731 + 0.7), tint = hash1(ck.id * 0.597 + 2.3);
   const u = ck.u, al = ck.along;
-  const strand = noise3(u * 7 + own * 13, al * 2.2, 1.3), strand2 = noise3(u * 3.2 + own * 7, al * 1.1, 2.9);
+  // (at dea9037e, close up, broad wavy bands of strand read as wood grain: finer and straighter strands down each clump)
+  const strand = noise3(u * 38 + own * 13, al * 0.7, 1.3), strand2 = noise3(u * 14 + own * 7, al * 0.5, 2.9);
   const fine = noise3(s * 1700, t.Y * 40, 4.4);
   const part = smooth(0.8, 1, ck.d), crown = 1 - ck.d * ck.d;
-  let v = mix(0.84, 1.0, own) * (0.86 + 0.14 * crown) * (0.95 + 0.09 * (strand - 0.5) + 0.06 * (strand2 - 0.5) + 0.04 * (fine - 0.5));
+  let v = mix(0.84, 1.0, own) * (0.86 + 0.14 * crown) * (0.95 + 0.08 * (strand - 0.5) + 0.05 * (strand2 - 0.5) + 0.02 * (fine - 0.5));
   v *= (1 - 0.1 * part) * (1 - 0.16 * ck.shadow);
   const pepper = smooth(0.74, 0.8, noise3(u * 14 + own * 5, al * 1.4, 7.1)) * (0.3 + 0.5 * tint);
   // toward the lower edge the strands part, with the beard's shade between them: a soft tip
@@ -1828,7 +1831,8 @@ function moustache(t, o) {
   const strand = noise3(qw * 650, along * 45, 2.4), lp = qw / 0.0045 + 1.2 * noise3(q * 70, along * 40, 7.3);
   const own = hash1(Math.floor(lp) * 1.9 + (t.X > 0 ? 11 : 0));
   const fr = lp - Math.floor(lp), part = 1 - smooth(0, 0.2, Math.min(fr, 1 - fr));
-  let v = 0.9 + 0.05 * smooth(0.2, 0.9, strand) + 0.06 * (own - 0.5) - 0.035 * part * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9)) - 0.08 * (1 - smooth(0.002, 0.008, ax));
+  // (at dea9037e it read close up as one smooth pale mass: each lock its own value over a wider range, strands a little stronger)
+  let v = 0.88 + 0.08 * smooth(0.2, 0.9, strand) + 0.12 * (own - 0.5) - 0.035 * part * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9)) - 0.08 * (1 - smooth(0.002, 0.008, ax));
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   over(o, [190, 172, 130], 0.1);
   over(o, [168, 162, 152], 0.2 * (1 - smooth(0.0, 0.006, dy)));
