@@ -838,15 +838,18 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       gc = mix(gc, gc * vec3(1.12, 1.06, 0.78), smoothstep(0.52, 0.68, gPatch) * 0.45);  // drier, yellower
       gc = mix(gc, gc * vec3(0.88, 0.95, 0.92), smoothstep(0.46, 0.32, gPatch) * 0.4);   // lusher, bluer
       gc *= mix(1.0, 0.93 + 0.14 * smoothstep(0.35, 0.65, gF.b * 0.5 + gF.a * 0.5), gNear);   // a soft grain
-      gc *= mix(1.0, 0.72 + 0.56 * smoothstep(0.32, 0.68, gB.b * 0.4 + gB.a * 0.35 + gB.g * 0.25), gBlade); // blades
-      // tussock clumps: separate dark clumps with pale dry tips (about one place in eight), not a pattern all over
-      float gTus = smoothstep(0.6, 0.68, gF.r * 0.55 + gP.a * 0.45);
-      gc = mix(gc, gc * vec3(0.6, 0.66, 0.52), gTus * 0.75 * gMid);
-      gc = mix(gc, vec3(0.2, 0.18, 0.09) * (0.8 + 0.4 * gB.r), gTus * smoothstep(0.5, 0.75, gF.a) * 0.45 * gMid);
-      // worn patches: grass trodden thin and bare earth through it (about one place in twenty-five)
-      float gW = smoothstep(0.36, 0.3, gP.a * 0.5 + gF.g * 0.5);
-      vec3 gEarth = vec3(0.12, 0.092, 0.06) * (0.8 + 0.4 * gF.b);
-      gc = mix(gc, mix(gc * vec3(1.08, 1.0, 0.7), gEarth, smoothstep(0.4, 0.6, gF.b + gW * 0.3)), gW * 0.85 * gMid);
+      // (first film at 8c836d6a: 0.26 m cells at this contrast read as pixel camouflage; the finest two octaves now)
+      gc *= mix(1.0, 0.82 + 0.36 * smoothstep(0.3, 0.7, gB.b * 0.45 + gB.a * 0.45 + gB.g * 0.1), gBlade); // blades
+      // tussock clumps: separate darker clumps (about one place in ten), dry tips only near the lens
+      float gTus = smoothstep(0.62, 0.7, gF.r * 0.55 + gP.a * 0.45);
+      gc = mix(gc, gc * vec3(0.66, 0.72, 0.58), gTus * 0.65 * gMid);
+      gc = mix(gc, vec3(0.2, 0.18, 0.09) * (0.8 + 0.4 * gB.r), gTus * smoothstep(0.5, 0.75, gF.a) * 0.35 * gNear);
+      // worn patches: only in a few trodden stretches of the slope (8-16 m cells), there grass worn thin and grey-brown
+      // earth through it (first film at 8c836d6a: one place in twenty-five all over read as pink leopard spots)
+      float gZone = smoothstep(0.58, 0.68, gP.r * 0.7 + gP.g * 0.3);
+      float gW = gZone * smoothstep(0.42, 0.3, gP.a * 0.5 + gF.g * 0.5);
+      vec3 gEarth = vec3(0.085, 0.075, 0.056) * (0.85 + 0.3 * gF.b);
+      gc = mix(gc, mix(gc * vec3(1.05, 1.0, 0.8), gEarth, smoothstep(0.5, 0.7, gF.b + gW * 0.25)), gW * 0.75 * gMid);
       col = mix(col, gc, tkG);
       pert += vec3(gF.r - 0.5, 0.0, gP.a - 0.5) * 0.2 * tkG * gNear * (1.0 - gW);       // clumps catch the light
     }

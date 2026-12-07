@@ -205,7 +205,8 @@ function mast(B, along, groundY, R) {
     // (M4 w8 fix round: "the footings sit on flat pale pads") the bank is 1.4 m out (was 2.4), dark damp soil at the
     // wall and the slope's own grass green from halfway out, so it is not a pale pad round the plinth
     const NA = 32, rows = [], OUT = 1.4;
-    const grassy = new THREE.Color(0x3c4a2a), bare = new THREE.Color(0x3a3126);
+    // (first film at 8c836d6a: darker, the east bank read as a dark bowl on the slope) the slope's own lit green
+    const grassy = new THREE.Color(0x4f6038), bare = new THREE.Color(0x463d2e);
     for (let j = 0; j <= 3; j++) {
       const v = j / 3, row = [];
       for (let i = 0; i <= NA; i++) {
@@ -715,7 +716,8 @@ function waterWorks(B, R, basins) {
     for (const sz of [-1, 1]) {
       const g = new THREE.PlaneGeometry(L - 0.34, 0.06);
       const c2 = local(tx + f.x * sz * 0.295, 0, tz + f.z * sz * 0.295);
-      B.put(KIND.enamel, g, { matrix: M(c2.x, top - HARP_ORIGIN.y - 0.08, c2.z, yaw + (sz > 0 ? Math.PI : 0)), surf: 'bisque', tone: 0xb9b5a4, wear: 0.4 });
+      // (fix round, film at 8c836d6a: behind the pecked rim the pale line showed as white dashes) a dull lime grey
+      B.put(KIND.enamel, g, { matrix: M(c2.x, top - HARP_ORIGIN.y - 0.08, c2.z, yaw + (sz > 0 ? Math.PI : 0)), surf: 'bisque', tone: 0x86826f, wear: 0.4 });
       g.dispose();
     }
   }
