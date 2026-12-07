@@ -175,7 +175,8 @@ function tube(o, pts, radii, sides, col, mossK, cap = false) {
       o.position[v * 3] = p[0] + nx * r; o.position[v * 3 + 1] = p[1] + ny * r; o.position[v * 3 + 2] = p[2] + nz * r;
       o.normal[v * 3] = nx; o.normal[v * 3 + 1] = ny; o.normal[v * 3 + 2] = nz;
       o.color[v * 3] = col[0]; o.color[v * 3 + 1] = col[1]; o.color[v * 3 + 2] = col[2];
-      o.uv[v * 2] = (k / sides) * (2 * Math.PI * Math.max(r, 0.02)) / BARK.tile[0] * 2.5; o.uv[v * 2 + 1] = along / BARK.tile[1] * 2.5;
+      // (step 5) the bark at its real size, as on the trunks (at 2.5x its cracks were too fine to read: roots looked smooth)
+      o.uv[v * 2] = (k / sides) * (2 * Math.PI * Math.max(r, 0.02)) / BARK.tile[0]; o.uv[v * 2 + 1] = along / BARK.tile[1];
       o.moss[v] = mossK;
     }
   }
