@@ -14,6 +14,9 @@
  *   boulders  loose fallen rock on the bench (./boulders.js)
  *   litter    small stones and scree fans, bedrock outcrops and low scrub on the bench (./litter.js)
  *   slope     the slope over the wall's top in broken ash and cinder (./ground.js SLOPE)
+ *   ledges    the beds cropping out again above the wall as broken steps across the slope (./ledges.js)
+ *   paths     the Flank's trails as trodden paths on the ground (./paths.js); the grey decks of those trails are folded
+ *             away (the Cloudline's, in the same grey mesh, stay)
  *
  * stats.residentBytes: every geometry array this look keeps (once each) and the four textures as the GPU holds them
  * (DF11: <= 18 MB resident).
@@ -26,6 +29,8 @@ import { buildBenchGround } from './ground.js';
 import { buildSabinas } from './sabinas.js';
 import { buildBoulders } from './boulders.js';
 import { buildLitter } from './litter.js';
+import { buildLedges } from './ledges.js';
+import { buildPaths } from './paths.js';
 
 /** GPU bytes of a KTX2 texture as transcoded (about 1 byte a texel for the block formats; the mips add a third). */
 function texBytes(size, layers, bpp = 1) { return Math.round(size * size * layers * bpp * 4 / 3); }
@@ -71,14 +76,14 @@ function foldTriangles(mesh, pick) {
  * @param {{ blockout?: object | null, strata?: boolean, anchors?: boolean, bench?: boolean }} [opts]
  *   blockout: the built grey blockout with area D (built here, area D only, if not given)
  */
-export async function buildFlankLook(ctx, { blockout = null, strata = true, anchors = true, bench = true, sabinas = true, boulders = true, litter = true, slope = true } = {}) {
+export async function buildFlankLook(ctx, { blockout = null, strata = true, anchors = true, bench = true, sabinas = true, boulders = true, litter = true, slope = true, ledges = true, paths = true } = {}) {
   const t0 = performance.now();
   let B = blockout, ownB = false;
   if (!B) { B = await (await import('../blockout/index.js')).buildBlockout(ctx, { areas: ['D'], forest: false }); ownB = true; }
   const tex = await loadFlankTextures();
   const group = new THREE.Group(); group.name = 'flank-look';
   const undo = [];
-  const out = { group, strata: null, anchors: null, bench: null, sabinas: null, boulders: null, litter: null, slope: null };
+  const out = { group, strata: null, anchors: null, bench: null, sabinas: null, boulders: null, litter: null, slope: null, ledges: null, paths: null };
   if (strata) { out.strata = dressStrata(B, tex); undo.push(() => out.strata.undo()); }
   if (anchors) {
     out.anchors = buildAnchors(ctx);
@@ -93,6 +98,12 @@ export async function buildFlankLook(ctx, { blockout = null, strata = true, anch
   if (boulders) { out.boulders = buildBoulders(ctx, tex); group.add(out.boulders.mesh); }
   if (litter) { out.litter = buildLitter(ctx, tex); group.add(out.litter.group); }
   if (slope) { out.slope = buildBenchGround(ctx, tex, { slope: true }); group.add(out.slope.mesh); }
+  if (ledges) { out.ledges = buildLedges(ctx, tex); group.add(out.ledges.group); }
+  if (paths) {
+    out.paths = buildPaths(ctx, tex); group.add(out.paths.mesh);
+    // the grey trail mesh holds the Cloudline's decks too (x > 0): only the Flank's are folded
+    undo.push(foldTriangles(B.group.getObjectByName('blockout-trail'), (x) => x < -100));
+  }
   const mats = [];
   group.traverse((o) => { if (o.material) mats.push(o.material); });
   for (const s of out.strata?.materials ?? []) mats.push(s);
@@ -106,16 +117,19 @@ export async function buildFlankLook(ctx, { blockout = null, strata = true, anch
   if (out.boulders) geoBytes += out.boulders.stats.bytes;
   if (out.litter) geoBytes += out.litter.stats.bytes;
   if (out.slope) geoBytes += out.slope.stats.bytes;
+  if (out.ledges) geoBytes += out.ledges.stats.bytes;
+  if (out.paths) geoBytes += out.paths.stats.bytes;
   const stats = {
     scanned: tex.scanned, buildMs: Math.round(performance.now() - t0),
     strata: out.strata?.stats ?? null, anchors: out.anchors?.stats ?? null, bench: out.bench?.stats ?? null, sabinas: out.sabinas?.stats ?? null, boulders: out.boulders?.stats ?? null, litter: out.litter?.stats ?? null, slope: out.slope?.stats ?? null,
+    ledges: out.ledges?.stats ?? null, paths: out.paths?.stats ?? null,
     geometryBytes: geoBytes, textureBytes: tex.gpuBytes, residentBytes: geoBytes + tex.gpuBytes,
   };
   const L = {
     ...out, stats, blockout: B,
     dispose() {
       while (undo.length) undo.pop()();
-      out.anchors?.dispose(); out.bench?.dispose(); out.sabinas?.dispose(); out.boulders?.dispose(); out.litter?.dispose(); out.slope?.dispose();
+      out.anchors?.dispose(); out.bench?.dispose(); out.sabinas?.dispose(); out.boulders?.dispose(); out.litter?.dispose(); out.slope?.dispose(); out.ledges?.dispose(); out.paths?.dispose();
       group.removeFromParent();
       for (const t of tex.own) t.dispose();
       if (ownB) B.dispose();

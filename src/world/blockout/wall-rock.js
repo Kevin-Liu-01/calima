@@ -484,15 +484,7 @@ export function buildWallRock(kit, ground, bandHex) {
       put(n, x, ground(x, z) - 0.35 * r + high, z, r, 0.42);
     }
   }
-  // loose blocks on the ends' broken steps (one on most steps)
-  for (let i = 0; i + 1 < END_BLOCKS.length; i++) {
-    const a = END_BLOCKS[i], b = END_BLOCKS[i + 1];
-    if (b - a >= 4 || hash(i, 30, 181) < 0.3) continue;
-    const z = a + (b - a) * (0.3 + 0.4 * hash(i, 31, 183)), c = column(z);
-    if (!c.blk || c.yTop < FOOT_Y + 1.5) continue;
-    // (0.6-1.5 m round blocks at f606c100 read as a row of eggs along the wall's north end in F82-sea: smaller, flat slabs)
-    const r = 0.3 + 0.4 * hash(i, 32, 185), x = faceX(c.x0, c.yTop, STRATA.length - 1) + r * 0.9;
-    put(i * 13 + 5, x, c.yTop + r * 0.1, z, r, 0.4);
-  }
+  // (no loose blocks on the ends' broken steps any more: from F82-sea, at the wave 8 check at 2861b9b0, they stuck out of
+  // the wall's north end as a column of dark pegs; the end's own broken steps read as broken rock without them)
   return { columns: cols.length, triangles, talus };
 }

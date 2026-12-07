@@ -34,10 +34,25 @@ export const STRATA_LOOK = Object.freeze({ detail: 1.0, hue: 0.18, cracks: 0.45,
  * wall read as one rust-brown): basalt darker, ash and tuff paler, scoria as it is. Order: STRATA_SCANS.ids.
  */
 export const ROCK_GAIN = Object.freeze({ basalt: 0.5, ash: 1.5, scoria: 0.9, tuff: 1.45 });   // (0.62 / 1.35 / 0.95 / 1.3 at d42aaf31: neighbours still only 4.8 L* apart at 200 m)
+/**
+ * EACH BAND CHANGES ALONG THE WALL (fix round after the wave 8 check at 2861b9b0: "the bands are still near-even stripes;
+ * vary each band's colour and texture along the wall, not only its thickness"). Over 8-40 m each rock drifts between two
+ * colours of its own (COOL and WARM: grey basalt and rusted basalt, grey ash and ochre ash, purple-black and red scoria,
+ * cream and orange-buff tuff) and between lighter and darker (`light`: the darkest over the lightest); its grain changes
+ * too (how much of the scan's small copy shows, `fine`, and how deep its cracks read, `cracks`). Dark streaks of rock
+ * varnish run down the face from the ledges (`varnish`: how dark; 1-2 m wide, 10-25 m long), more in some stretches than
+ * others. Order of each list: STRATA_SCANS.ids. The talus keeps one look.
+ */
+export const ALONG = Object.freeze({
+  cool: Object.freeze([[0.82, 0.88, 1.0], [0.88, 0.9, 0.95], [0.74, 0.6, 0.72], [1.06, 1.04, 0.94]]),
+  warm: Object.freeze([[1.3, 0.98, 0.72], [1.18, 1.02, 0.72], [1.22, 0.86, 0.66], [1.22, 0.98, 0.72]]),
+  light: [0.66, 1.3], fine: [0.12, 0.78], cracks: [0.25, 0.62], varnish: 0.42,
+});
 /** The talus draws the scan of the band each rock fell from: it has no band, so it draws basalt and ash by a noise. */
 const TALUS_LAYERS = Object.freeze([0, 1]);
 
 const f = (v) => Number(v).toFixed(4);
+const g3 = (c) => `vec3(${c.map(f).join(', ')})`;
 
 /**
  * The strata material for one scan layer (0..3; -1: the talus, two layers by a noise).
@@ -84,6 +99,7 @@ float flNz(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q
 vec3 flW3;
 vec4 flAc;
 vec4 flNc[3];
+float flFM = ${f(STRATA_LOOK.fineMix)};
 // the world normal: the vertex's, or (a faceted rock, no normals) the facet's own from the screen
 vec3 flNormal() {
 #ifdef FLAT_SHADED
@@ -96,9 +112,9 @@ vec3 flNormal() {
 vec4 flTri(float L, float tile, vec3 p, vec3 w, out vec4 nX, out vec4 nY, out vec4 nZ) {
   float big = 1.0 / tile, fine = 1.0 / (tile * ${f(STRATA_SCANS.fine)});
   vec2 uX = vec2(p.z, -p.y), uY = p.xz, uZ = vec2(p.x, -p.y);
-  vec4 aX = mix(texture(flA, vec3(uX * big, L)), texture(flA, vec3(uX * fine + 0.37, L)), ${f(STRATA_LOOK.fineMix)});
-  vec4 aY = mix(texture(flA, vec3(uY * big, L)), texture(flA, vec3(uY * fine + 0.61, L)), ${f(STRATA_LOOK.fineMix)});
-  vec4 aZ = mix(texture(flA, vec3(uZ * big, L)), texture(flA, vec3(uZ * fine + 0.13, L)), ${f(STRATA_LOOK.fineMix)});
+  vec4 aX = mix(texture(flA, vec3(uX * big, L)), texture(flA, vec3(uX * fine + 0.37, L)), flFM);
+  vec4 aY = mix(texture(flA, vec3(uY * big, L)), texture(flA, vec3(uY * fine + 0.61, L)), flFM);
+  vec4 aZ = mix(texture(flA, vec3(uZ * big, L)), texture(flA, vec3(uZ * fine + 0.13, L)), flFM);
   nX = texture(flN, vec3(uX * big, L)); nY = texture(flN, vec3(uY * big, L)); nZ = texture(flN, vec3(uZ * big, L));
   return aX * w.x + aY * w.y + aZ * w.z;
 }`)
@@ -110,6 +126,13 @@ vec4 flTri(float L, float tile, vec3 p, vec3 w, out vec4 nX, out vec4 nY, out ve
   // which layer: a band has one; the talus picks basalt or ash per patch of a few metres
   float pick = flMix * step(0.5, flNz(vFlW.xz * 0.35 + 11.0));
   float L = mix(flLayer.x, flLayer.y, pick), tile = mix(flTile.x, flTile.y, pick);
+  // along the wall (z) and up it (y): the band's drift in colour, lightness and grain (ALONG); none on the talus
+  vec2 q = vec2(vFlW.z, vFlW.y);
+  float vA = flNz(q * vec2(0.045, 0.08) + L * 7.1) * 0.65 + flNz(q * vec2(0.14, 0.22) + L * 3.3) * 0.35;
+  float vB = flNz(q * vec2(0.028, 0.05) + 40.0 + L * 5.0) * 0.75 + flNz(q * vec2(0.11, 0.15) + 9.0) * 0.25;
+  float vC = flNz(q * vec2(0.06, 0.1) + 23.0 + L * 2.0);
+  float alongK = 1.0 - flMix;
+  flFM = mix(${f(STRATA_LOOK.fineMix)}, mix(${f(ALONG.fine[0])}, ${f(ALONG.fine[1])}, vC), alongK);
   vec4 nX, nY, nZ;
   flAc = flTri(L, tile, vFlW, w, nX, nY, nZ);
   flNc[0] = nX; flNc[1] = nY; flNc[2] = nZ;
@@ -121,8 +144,18 @@ vec4 flTri(float L, float tile, vec3 p, vec3 w, out vec4 nX, out vec4 nY, out ve
   vec3 d = mix(vec3(k), c / max(mean, vec3(1e-3)), ${f(STRATA_LOOK.hue)});
   d = mix(vec3(1.0), d, ${f(STRATA_LOOK.detail)});
   // cracks and hollows (the scan's low parts) darker
-  d *= mix(1.0 - ${f(STRATA_LOOK.cracks)}, 1.0, smoothstep(0.08, 0.55, flAc.a));
+  float crk = mix(${f(STRATA_LOOK.cracks)}, mix(${f(ALONG.cracks[0])}, ${f(ALONG.cracks[1])}, 1.0 - vC), alongK);
+  d *= mix(1.0 - crk, 1.0, smoothstep(0.08, 0.55, flAc.a));
   diffuseColor.rgb *= clamp(d, 0.0, 2.2);
+  {
+    vec3 cool = L < 0.5 ? ${g3(ALONG.cool[0])} : L < 1.5 ? ${g3(ALONG.cool[1])} : L < 2.5 ? ${g3(ALONG.cool[2])} : ${g3(ALONG.cool[3])};
+    vec3 warm = L < 0.5 ? ${g3(ALONG.warm[0])} : L < 1.5 ? ${g3(ALONG.warm[1])} : L < 2.5 ? ${g3(ALONG.warm[2])} : ${g3(ALONG.warm[3])};
+    vec3 tint = mix(cool, warm, smoothstep(0.32, 0.68, vB)) * mix(${f(ALONG.light[0])}, ${f(ALONG.light[1])}, smoothstep(0.2, 0.8, vA));
+    // rock varnish: dark streaks down the face, 1-2 m wide, thicker in some stretches
+    float vs = flNz(vec2(vFlW.z * 0.75, vFlW.y * 0.045) + L * 1.7) * smoothstep(0.35, 0.75, flNz(vec2(vFlW.z * 0.04, 3.0 + L)));
+    tint *= 1.0 - ${f(ALONG.varnish)} * smoothstep(0.55, 0.85, vs);
+    diffuseColor.rgb *= mix(vec3(1.0), tint, alongK);
+  }
   // the rock's own lightness (talus: 0.85, between its two)
   float gain = flMix > 0.5 ? 0.85 : (L < 0.5 ? flGain.x : L < 1.5 ? flGain.y : L < 2.5 ? flGain.z : flGain.w);
   diffuseColor.rgb *= gain;
@@ -142,7 +175,7 @@ roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * 
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-strata-3';
+  m.customProgramCacheKey = () => 'cal-flank-strata-4';
   return m;
 }
 

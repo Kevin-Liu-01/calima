@@ -11,7 +11,7 @@
  * so it never ends on a line. One draw. Nothing is emissive.
  */
 import * as THREE from 'three';
-import { GROUND_SCANS } from './materials.js';
+import { GROUND_SCANS, GROUND_LIGHT_GLSL } from './materials.js';
 import { WALL, WALL_Z0, WALL_Z1, FOOT_Y, TOP_Y, END_M } from '../sites/pinned-layout.js';
 import { GULLIES } from '../blockout/wall-rock.js';
 
@@ -32,6 +32,15 @@ export const SLOPE = Object.freeze({ x: [-232, -60], z: [-260, 30], lift: 0.03, 
 // (eye round at 21066b1c: "a bare flat red plane". Greyer (sat 0.22), with broad pale ash drifts and dark cinder patches
 // over tens of metres, and a scree fan below each gully.)
 export const BENCH_LOOK = Object.freeze({ grit: [0.55, 0.58, 0.66], scree: [0.85, 0.86, 0.9], sat: 0.12, screeOut: [3, 11], relief: 1.0, rough: 0.9, ash: [0.3, 0.28, 0.25], cinder: [0.035, 0.032, 0.03] });
+/**
+ * THE BENCH'S SWELLS AND DIPS (fix round after the wave 8 check at 2861b9b0: "a flat red plain"). The island's ground
+ * under the bench is smooth over tens of metres, so the low sun lit it all alike. The layer now draws the light of a
+ * rolling surface over it: swells and dips 2-12 m across and up to `amp` m deep (a height made of three noises; its slope
+ * tilts the drawn normal, so at 12 deg of sun the faces toward the sun light up and the far sides fall into shade).
+ * Pale ash lies in the dips and dark wind-cleaned grit on the crests. Only the light moves: the ground she walks on is
+ * the island's own, unchanged. `far`: the swells fade out by this distance from the lens (m).
+ */
+export const SWELLS = Object.freeze({ amp: 1.1, scales: [0.09, 0.27, 0.8], weights: [0.6, 0.3, 0.1], far: 260 });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const f = (v) => Number(v).toFixed(4);
@@ -87,10 +96,15 @@ float fgH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 float fgNz(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
   return mix(mix(fgH(i), fgH(i + vec2(1, 0)), q.x), mix(fgH(i + vec2(0, 1)), fgH(i + vec2(1, 1)), q.x), q.y); }
 vec4 fgNc;
-float fgS;`)
+float fgS;
+vec2 fgG;
+// the swells' height at p (0-1) and its slope (per m)
+float fgHt(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS.weights[0])} + fgNz(p * ${f(SWELLS.scales[1])} + 7.0) * ${f(SWELLS.weights[1])} + fgNz(p * ${f(SWELLS.scales[2])} + 1.0) * ${f(SWELLS.weights[2])}; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec2 p = vFgW.xz;
+  float hb = fgHt(p);
+  fgG = vec2(fgHt(p + vec2(0.35, 0.0)) - fgHt(p - vec2(0.35, 0.0)), fgHt(p + vec2(0.0, 0.35)) - fgHt(p - vec2(0.0, 0.35))) / 0.7 * ${f(SWELLS.amp)};
   // two copies of each scan at sizes that do not line up, so no repeat reads from the bench
   vec4 g1 = texture(fgA, vec3(p / ${f(T.grit * (slope ? 3 : 1))}, 0.0)), g2 = texture(fgA, vec3(p / ${f(T.grit * 2.7 * (slope ? 3 : 1))} + 0.31, 0.0));
   vec4 s1 = texture(fgA, vec3(p / ${f(T.scree * (slope ? 3 : 1))}, 1.0)), s2 = texture(fgA, vec3(p / ${f(T.scree * 2.3 * (slope ? 3 : 1))} + 0.57, 1.0));
@@ -109,6 +123,10 @@ float fgS;`)
   float cinK = smoothstep(0.6, 0.78, fgNz(p * 0.03 + 17.0) * 0.7 + fgNz(p * 0.13 + 3.0) * 0.3 - (gA.a - 0.5) * 0.2) * (1.0 - ashK);
   c = mix(c, ${v3(BENCH_LOOK.ash)} * (0.8 + 0.4 * gA.a), ashK * ${slope ? '0.75' : '0.6'});
   c = mix(c, ${v3(BENCH_LOOK.cinder)} * (0.7 + 0.6 * gA.a), cinK * 0.7);
+  // the swells: pale fine ash settled in the dips, the crests' grit swept dark by the wind
+  float dip = smoothstep(0.46, 0.3, hb + (gA.a - 0.5) * 0.12), crest = smoothstep(0.58, 0.74, hb);
+  c = mix(c, ${v3(BENCH_LOOK.ash)} * (0.85 + 0.3 * gA.a), dip * (1.0 - sk) * 0.55);
+  c *= 1.0 - 0.3 * crest * (1.0 - sk);
   diffuseColor.rgb = c;
   fgNc = mix(texture(fgN, vec3(p / ${f(T.grit)}, 0.0)), texture(fgN, vec3(p / ${f(T.scree)}, 1.0)), sk);
   // the edge of the window: ragged and soft
@@ -117,18 +135,24 @@ float fgS;`)
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
-      // (the rose shade tint is NOT on the ground: at d42aaf31 the sky lights most of the bench, so the tint turned the
-      // whole bench pink)
+      // (the rose shade tint of the rock is NOT on the ground: at d42aaf31 the sky lights most of the bench, so the tint
+      // turned the whole bench pink; the ground takes its own gentler one, GROUND_LIGHT_GLSL)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+${GROUND_LIGHT_GLSL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 t = (fgNc.rg * 2.0 - 1.0) * ${f(BENCH_LOOK.relief)} * smoothstep(90.0, 10.0, length(vViewPosition));
   vec3 nv = normal;
   vec3 tx = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz), tz = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
   tx = normalize(tx - nv * dot(tx, nv)); tz = normalize(tz - nv * dot(tz, nv));
+  // the swells tilt the surface first (their slope, fading out far from the lens)
+  vec2 sg = fgG * smoothstep(${f(SWELLS.far)}, ${f(SWELLS.far * 0.3)}, length(vViewPosition));
+  nv = normalize(nv - tx * sg.x - tz * sg.y);
+  tx = normalize(tx - nv * dot(tx, nv)); tz = normalize(tz - nv * dot(tz, nv));
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-2' : 'cal-flank-bench-5');
+  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-3' : 'cal-flank-bench-6');
   return m;
 }
 

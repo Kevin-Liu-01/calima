@@ -59,6 +59,21 @@ export const FLANK_FILES = Object.freeze([STRATA_SCANS.files.a, STRATA_SCANS.fil
  * and wood take the sky's light in their shade through this tint: red kept, green held back, blue lifted, so a face the
  * sun does not reach turns rose and cool while the sunlit faces stay warm. Only the sky's share of the light (three's
  * indirect diffuse) is tinted, so a sunlit face hardly changes. Given as a GLSL line for `#include <lights_fragment_end>`.
+ *
+ * FIX ROUND after the wave 8 check at 2861b9b0 ("a striped cake in a pink-red haze"; lit rock, shade and bench all sat
+ * at one hue, 38-45 deg LCh, C* 22-38, the bench at L* 27): at 18:40 the sky's light was about as strong as the sun's,
+ * so every face took the same pink-brown and nothing read as lit or shaded. Now the sun's share is raised and turned
+ * toward gold (green up, blue down) and the sky's share is lowered and turned violet-rose (green down most), so sunlit
+ * faces read gold and faces away from the sun read darker and rose. FLANK_LIGHT.ground is the same for the bench and the
+ * slope, gentler on the sky (the bench is lit mostly by the sky: the full tint turned it pink at d42aaf31).
  */
-export const SHADE_TINT = Object.freeze([1.0, 0.84, 1.2]);
-export const SHADE_TINT_GLSL = `reflectedLight.indirectDiffuse *= vec3(${SHADE_TINT.map((v) => v.toFixed(3)).join(', ')});`;
+export const SHADE_TINT = Object.freeze([0.8, 0.62, 0.9]);
+export const FLANK_LIGHT = Object.freeze({
+  sun: Object.freeze([1.5, 1.42, 1.0]),
+  ground: Object.freeze({ sun: Object.freeze([1.45, 1.38, 1.0]), sky: Object.freeze([0.78, 0.7, 0.86]) }),
+});
+const g3 = (c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
+export const SHADE_TINT_GLSL = `reflectedLight.indirectDiffuse *= ${g3(SHADE_TINT)};
+reflectedLight.directDiffuse *= ${g3(FLANK_LIGHT.sun)};`;
+export const GROUND_LIGHT_GLSL = `reflectedLight.indirectDiffuse *= ${g3(FLANK_LIGHT.ground.sky)};
+reflectedLight.directDiffuse *= ${g3(FLANK_LIGHT.ground.sun)};`;
