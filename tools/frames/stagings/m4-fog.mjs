@@ -133,7 +133,7 @@ const fogFrame = {
         bx0 = Math.min(bx0, sx - rr); by0 = Math.min(by0, sy - rr); bx1 = Math.max(bx1, sx + rr); by1 = Math.max(by1, sy + rr);
       });
       targets.push({ box: [bx0, by0, bx1, by1], d: pm.position.distanceTo(c) });
-      names = ['understory-fern', 'understory-heather'];
+      names = ['understory-fern', 'understory-fern-b', 'understory-herb', 'understory-heather'];
     }
     if (targets.length) {
       for (const name of names) {

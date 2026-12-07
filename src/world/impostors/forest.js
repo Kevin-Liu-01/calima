@@ -262,8 +262,13 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _sphere = new THREE.Sphere();
 
 export class ImpostorForest {
-  constructor({ geo, bake, textures, trees, near = 120, far = 130, shadowMargin = 20, impostorShadows = true, parts = [] }) {
+  constructor({ geo, bake, textures, trees, near = 120, far = 130, shadowMargin = 20, impostorShadows = true, parts = [], meshMargin = null }) {
     this.near = near; this.far = far; this.shadowMargin = shadowMargin;
+    // (wave 2 look, forest cost) how far outside the view a MESH tree is still drawn. By default the shadow margin, as
+    // before (a mesh tree off-screen still casts into the view). A forest that casts from its own shadow copy (the
+    // laurels: patch.js) sets 0: the view then draws only the trees it sees, and `casters` lists the near trees for the
+    // shadow copy (every mesh tree within the shadow margin, seen or not)
+    this.meshMargin = meshMargin ?? shadowMargin;
     this.trees = trees;
     this.mode = 'lod';               // 'lod' | 'mesh' (every tree as mesh) | 'impostor' (every tree as impostor) | 'off'
     const g = new THREE.BufferGeometry();
@@ -300,7 +305,8 @@ export class ImpostorForest {
       this.centres[i * 3] = w.x; this.centres[i * 3 + 1] = w.y; this.centres[i * 3 + 2] = w.z;
       this.radii[i] = bake.radius * t.scale;
     });
-    this.stats = { solid: 0, band: 0, impostor: 0, culled: 0 };
+    this.stats = { solid: 0, band: 0, impostor: 0, culled: 0, casters: 0, offView: 0 };
+    this.casters = new Float32Array(count * 16);
     this.trisPerTree = geo.tris;
     // (R-M4-22) more parts of the same tree drawn with their own material (the laurel's alpha-cut leaf cards beside its
     // opaque wood): each a solid and a band draw that share the main draws' instance matrices and fades, so they are
@@ -338,7 +344,7 @@ export class ImpostorForest {
   }
 
   update(camera) {
-    const st = this.stats; st.solid = st.band = st.impostor = st.culled = 0;
+    const st = this.stats; st.solid = st.band = st.impostor = st.culled = st.casters = st.offView = 0;
     if (this.mode === 'off') { this.solid.count = this.band.count = this.impostors.count = 0; for (const pt of this.parts) pt.solid.count = pt.band.count = 0; return st; }
     camera.updateMatrixWorld();
     _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -355,8 +361,12 @@ export class ImpostorForest {
       if (f.mesh > 0) {
         _sphere.radius = this.radii[i] + this.shadowMargin;
         if (_frustum.intersectsSphere(_sphere)) {
-          if (f.mesh >= 1) { sm.set(this.matrices.subarray(i * 16, i * 16 + 16), st.solid * 16); st.solid++; }
-          else { bm.set(this.matrices.subarray(i * 16, i * 16 + 16), st.band * 16); bf[st.band] = f.mesh; st.band++; }
+          this.casters.set(this.matrices.subarray(i * 16, i * 16 + 16), st.casters * 16); st.casters++;
+          _sphere.radius = this.radii[i] + this.meshMargin;
+          if (this.meshMargin >= this.shadowMargin || _frustum.intersectsSphere(_sphere)) {
+            if (f.mesh >= 1) { sm.set(this.matrices.subarray(i * 16, i * 16 + 16), st.solid * 16); st.solid++; }
+            else { bm.set(this.matrices.subarray(i * 16, i * 16 + 16), st.band * 16); bf[st.band] = f.mesh; st.band++; }
+          } else st.offView++;
         }
       }
       if (f.imp > 0) {

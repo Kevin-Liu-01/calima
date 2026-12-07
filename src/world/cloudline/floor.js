@@ -51,15 +51,24 @@ export const FLOOR_MIX = Object.freeze({ soil: [0.6, 0.78], moss: [0.6, 0.8], bl
  */
 export const FLOOR_ROUGH = Object.freeze({ litter: 0.8, soil: 0.85, moss: 0.97 });
 
+/**
+ * The floor's edge (floor dressing, wave 2 look): `wash` the share of the crown weight over which the dark humus under the
+ * leaves comes in (it is at most `washAlpha` thick over the ground), `leafStart` the crown weight where fallen leaves begin,
+ * `humus` its brightness against the soil scan.
+ */
+export const FLOOR_EDGE = Object.freeze({ wash: 0.45, washAlpha: 0.78, leafStart: 0.2, humus: 0.85 });
+
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** How much the floor at (x, z) is under a crown, 0-1 (the nearest laurel or tree heather trunk within 9 m). Full to
  * 0.75 crown radii, fading out 5 m past the crown's edge (3 m at 508d62b6) (1 m at 5f1f8996: the forest's edge stopped at the drip line,
  * and the leaves a crown drops reach past it). */
 export function floorWeight(x, z) {
-  const t = trunkNear({ x, z }, 9);
+  // (floor dressing) the fade reaches 7 m past the crown (5 m before): its outer part is now the humus wash, and the
+  // leaves themselves start where the old fade had them
+  const t = trunkNear({ x, z }, 11.5);
   if (!t) return 0;
   const d = Math.hypot(t.x - x, t.z - z), r = t.crownR || 3;
-  return 1 - smooth(0.75 * r, r + 5, d);
+  return 1 - smooth(0.75 * r, r + 7, d);
 }
 
 const f = (v) => v.toFixed(4);
@@ -130,11 +139,22 @@ vec3 calW;`)
   // round, Dec 6: at 508d62b6 F72-laurel showed a hard edge from the brown floor into the green slope)
   // (step 3: less of the large noise, which tore the edge into big camouflage blots at 5168507f; the leaves thin out
   // over the whole fade, about 5 m)
-  float calE = vCalF + 0.12 * (calN2(calP * 0.9) - 0.5) + 0.1 * (calN2(calP * 3.1) - 0.5);
+  // (floor dressing, wave 2 look) THE EDGE BLENDS INTO THE GROUND. At 70515a8c F72-laurel showed the leaf floor ending
+  // in a ragged brown edge on the smooth pale green slope. Now the floor reaches further (FLOOR_EDGE.wash: a dark damp
+  // humus, soil and broken leaf, laid thinly over the grass, thickest under the crowns), and the fallen leaves only
+  // start inside it (FLOOR_EDGE.leafStart), thinning out leaf by leaf over that darker ground, not over the bright grass.
+  float calWn = calN2(calP * 0.35 + 5.0) - 0.5;
+  float calWash = smoothstep(0.0, ${f(FLOOR_EDGE.wash)}, vCalF + 0.18 * calWn) * ${f(FLOOR_EDGE.washAlpha)};
+  float calE = vCalF - ${f(FLOOR_EDGE.leafStart)} + 0.12 * (calN2(calP * 0.9) - 0.5) + 0.1 * (calN2(calP * 3.1) - 0.5);
   // near the lens each leaf is cut on its own; further off (where a pixel holds many leaves and the cut would only
   // trace the noise as a torn edge, as at 527e6724) the layer fades out softly over the same band
   float calCut = smoothstep(-0.1, 0.06, aL.a - 0.95 + 1.05 * calE);
-  diffuseColor.a = smoothstep(0.0, 0.12, calE) * mix(calCut, smoothstep(0.05, 0.85, calE), smoothstep(6.0, 18.0, length(vViewPosition)));
+  float calLeafA = smoothstep(0.0, 0.12, calE) * mix(calCut, smoothstep(0.05, 0.85, calE), smoothstep(6.0, 18.0, length(vViewPosition)));
+  // the humus: the soil scan, darker, flecked with the leaf scan's colour
+  vec3 calHu = mix(calSo * ${v3(FLOOR_LOOK.soil)}, calDec(aL.rgb) * ${v3(FLOOR_LOOK.litter)}, 0.35 + 0.3 * aL.a) * ${f(FLOOR_EDGE.humus)};
+  diffuseColor.rgb = mix(calHu, diffuseColor.rgb, calLeafA);
+  diffuseColor.a = max(calLeafA, calWash);
+  calW = mix(vec3(0.0, 1.0, 0.0), calW, calLeafA);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROUGH.soil)} * calW.y + ${f(FLOOR_ROUGH.moss)} * calW.z);`)
@@ -148,7 +168,7 @@ roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROU
   normal = normalize(calTx * calT.x + calTz * calT.y + calNv * sqrt(max(0.0, 1.0 - dot(calT, calT))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-floor-6';
+  m.customProgramCacheKey = () => 'cal-cloudline-floor-7';
   return m;
 }
 

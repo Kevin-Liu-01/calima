@@ -26,7 +26,8 @@ import { FOREST } from './forest.js';
 import { laurelGeometry, laurelPart, MOSS } from './laurel.js';
 import { leafAtlas, atlasSample } from './leafcard.js';
 import { BARK, FLOOR_LAYERS } from './materials.js';
-import { heatherGeometry, fernGeometry, understoryPlaces } from './understory.js';
+import { heatherGeometry, fernGeometry, herbGeometry, understoryPlaces } from './understory.js';
+import { buildDressing } from './dressing-mesh.js';
 import { buildForestFloor, FLOOR_LOOK } from './floor.js';
 import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
@@ -64,7 +65,7 @@ const CLAMP_GLSL = `reflectedLight.directSpecular = min(reflectedLight.directSpe
 
 /** GLSL shared by the wood and leaf shaders: sRGB decode, value noise, and a normal from a tangent-space map whose
  * axes are the texture's +u and +v (three's perturbNormal2Arb: the frame from screen derivatives, no tangents). */
-const SHARED_GLSL = `
+export const SHARED_GLSL = `
 vec3 calDec(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float calN3(vec3 p) {
@@ -360,7 +361,7 @@ async function loadForestTextures(atlas) {
     t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = 4; t.needsUpdate = true;
     own.push(t); return t;
   };
-  return { barkA, barkN, floorA, floorN, leafA: mk(atlas.colour), leafN: mk(atlas.normal), scanned: s1 && s2 && s3 && s4, own };
+  return { barkA, barkN, floorA, floorN, leafA: mk(atlas.colour), leafN: mk(atlas.normal), scanned: s1 && s2 && s3 && s4, own, loadKTX2 };
 }
 
 /**
@@ -399,7 +400,11 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
   const trees = laurels.map((t) => ({ x: t.x, y: footGround(t.x, t.z, 0.95 * t.height / geo.height) - 0.12, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
   // the wood is the forest's own draw (opaque, no discard); the leaf cards a part with the same trees (alpha cut)
   const forest = new ImpostorForest({ geo: wood, bake: { n: b.n, centre: b.centre, radius: b.radius, pad: b.pad }, textures, trees, near, far,
-    parts: [{ name: 'laurel-leaves', geo: leaves, attributes: { aUv: { array: leaves.uv, size: 2 } } }] });
+    parts: [{ name: 'laurel-leaves', geo: leaves, attributes: { aUv: { array: leaves.uv, size: 2 } } }],
+    // (wave 2 look, forest cost) the view draws only the mesh trees it sees (until now every near tree within 20 m
+    // of the view was drawn, its vertices all shaded, in F96 about three of every four of them off-screen); the shadow
+    // copy below still takes every near tree the sun's shadow can reach the view from (forest.casters)
+    meshMargin: 0.5 });
   forest.solid.name = 'laurel-near'; forest.band.name = 'laurel-band'; forest.impostors.name = 'laurel-far';
   forest.group.name = 'laurel-patch';
   for (const im of [forest.solid, forest.band]) im.geometry.setAttribute('aUv', new THREE.BufferAttribute(wood.uv, 2));
@@ -462,24 +467,30 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
     const P = understoryPlaces();
     const pick = (list0) => (extent === 'patch' ? list0.filter((t) => Math.hypot(t.x - PATCH.x, t.z - PATCH.z) < PATCH.r + 12) : list0);
     under.push(nearInstanced(heatherGeometry({ seed: 5, height: 1.8 }), understoryMaterial('heather'), pick(P.heather), 70, ground, 'understory-heather'));
-    under.push(nearInstanced(fernGeometry({ seed: 3 }), understoryMaterial('fern'), pick(P.ferns), 45, ground, 'understory-fern'));
+    // (floor dressing) two fern shapes, so neighbours in a clump differ, to 38 m (45 m held twice as many ferns now
+    // that they grow in clumps; past 35 m the fog has them); the low herbs to 26 m
+    const fernsA = pick(P.ferns).filter((_, i) => i % 2 === 0), fernsB = pick(P.ferns).filter((_, i) => i % 2 === 1);
+    under.push(nearInstanced(fernGeometry({ seed: 3 }), understoryMaterial('fern'), fernsA, 38, ground, 'understory-fern'));
+    under.push(nearInstanced(fernGeometry({ seed: 8 }), understoryMaterial('fern'), fernsB, 38, ground, 'understory-fern-b'));
+    under.push(nearInstanced(herbGeometry({ seed: 4 }), understoryMaterial('fern'), pick(P.herbs), 26, ground, 'understory-herb'));
     for (const u of under) forest.group.add(u.mesh);
   }
   // the forest floor under the crowns near the lens (./floor.js): fallen leaves, dark soil and moss, not the bare slope
   // (its own child of the scene, so the frame-cost tools report it apart from the trees)
   const floor = understory ? buildForestFloor(ctx, tex) : null;
+  // the floor's dressing (./dressing-mesh.js): scanned rocks, roots, fallen wood and moss cushions (its own scene child)
+  const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2 }) : null;
 
   const update = () => {
     if (!ctx.camera) return;
     const st = forest.update(ctx.camera);
-    const sm = shadow.instanceMatrix.array;
-    sm.set(forest.solid.instanceMatrix.array.subarray(0, st.solid * 16), 0);
-    sm.set(forest.band.instanceMatrix.array.subarray(0, st.band * 16), st.solid * 16);
-    shadow.count = st.solid + st.band;
+    shadow.instanceMatrix.array.set(forest.casters.subarray(0, st.casters * 16), 0);
+    shadow.count = st.casters;
     shadow.instanceMatrix.needsUpdate = true;
     heathers?.update(ctx.camera);
     for (const u of under) u.update(ctx.camera.position);
     floor?.update(ctx.camera.position);
+    dressing?.update(ctx.camera.position);
   };
   // take the grey trees out of the grey forest: their spheres are moved out of every frustum
   const undo = [];
@@ -497,14 +508,17 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
   const materials = [forest.solid.material, forest.band.material, forest.impostors.material, lp.solid.material, lp.band.material, ...under.map((u) => u.mesh.material)];
   if (heathers) materials.push(heathers.solid.material, heathers.band.material, heathers.impostors.material);
   if (floor) materials.push(floor.material);
+  if (dressing) materials.push(...dressing.materials);
   for (const m of materials) ctx.environment?.registerMaterial?.(m);
   (parent || ctx.scene)?.add(forest.group);
   if (floor) (parent || ctx.scene)?.add(floor.mesh);
+  if (dressing) (parent || ctx.scene)?.add(dressing.group);
   const stats = {
     trees: trees.length, heathers: hList.length, triangles: geo.tris, woodTriangles: wood.tris, leafCards: geo.cards, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
     scanned: tex.scanned,
     atlasBytes: textures.bytes.albedo + textures.bytes.normal + (hTextures ? hTextures.bytes.albedo + hTextures.bytes.normal : 0),
     greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`), floor: !!floor,
+    dressing: dressing ? { ...dressing.stats } : null,
   };
   return {
     group: forest.group, forest, heathers, shadow, trees: list, stats, update,
@@ -518,6 +532,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
       if (heathers) { heathers.dispose(); hTextures.albedo.dispose(); hTextures.normal.dispose(); }
       for (const u of under) u.dispose();
       floor?.dispose();
+      dressing?.dispose();
     },
   };
 }

@@ -62,7 +62,7 @@ async function pack(src, w, h) {
   return { a, n };
 }
 
-function encode(bin, pngs, out, srgb, tmp) {
+export function encode(bin, pngs, out, srgb, tmp) {
   const ktxOut = path.join(tmp, path.basename(out));
   const argv = ['create', '--format', `R8G8B8A8_${srgb ? 'SRGB' : 'UNORM'}`, '--assign-tf', srgb ? 'srgb' : 'linear', '--assign-primaries', 'bt709', '--testrun',
     ...(pngs.length > 1 ? ['--layers', String(pngs.length)] : []), ...SETTINGS.mips, '--mipmap-wrap', 'wrap', ...SETTINGS[srgb ? 'etc1s' : 'uastc'], ...pngs, ktxOut];

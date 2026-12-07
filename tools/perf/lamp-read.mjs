@@ -1,9 +1,8 @@
 /**
  * M4 area H (WN5, F96): CAN A LAMP'S STATE BE READ IN A FILMED FRAME? Reads a film run's frames (run.json and the PNGs)
- * and, inside each named frame's Instrument box (the subject check's drawn box, 15 % wider), finds the lamp: the
- * largest blob (pixels joined 8-ways) of strong colour (chroma at or over 0.15 and the box's 99.5th percentile) when
- * there is one (a wary or hostile lamp is coloured, and its iris is small, so it is not the brightest thing), else the
- * largest blob at or over the box's 99.5th-percentile brightness (a calm lamp is near white). Then it reports:
+ * and, inside each named frame's Instrument box (the subject check's drawn box, 15 % wider), finds the lamp DISC: the
+ * most coloured ROUND blob that stands out from the fog round it (see the rule where it is found; a thin bar such as
+ * the white tag on the drum's top is not round, so it is never the lamp). Then it reports:
  *   - where it is and how big (px), and its mean colour and its hottest pixel (sRGB hex);
  *   - which lamp token its colour is nearest (calm #F2EAD3, wary #B5E61D, hostile #FF2D8C, dark #3B3A36): by hue and
  *     chroma when the blob has colour (chroma >= 0.06), else "white" (a blown-out core reads as no state);
@@ -74,23 +73,61 @@ for (const id of IDS) {
   const med = sorted[Math.floor(sorted.length * 0.5)], thrY = sorted[Math.floor(sorted.length * 0.995)];
   const Cc = new Float32Array(bw * bh);
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const c = px(x0 + x, y0 + y); Cc[y * bw + x] = Math.max(...c) - Math.min(...c); }
-  const thrC = Math.max(0.15, Float32Array.from(Cc).sort()[Math.floor(Cc.length * 0.995)]);
-  const coloured = Cc.some((v) => v >= thrC);
-  const V = coloured ? Cc : Y, thr = coloured ? thrC : thrY;
-  // the largest 8-connected blob at or over the threshold
-  const seen = new Uint8Array(bw * bh); let best = null;
-  for (let i = 0; i < Y.length; i++) {
-    if (seen[i] || V[i] < thr) continue;
-    const q = [i], mem2 = []; seen[i] = 1;
-    while (q.length) {
-      const j = q.pop(); mem2.push(j);
-      const jx = j % bw, jy = (j / bw) | 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const nx = jx + dx, ny = jy + dy; if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
-        const k = ny * bw + nx; if (!seen[k] && V[k] >= thr) { seen[k] = 1; q.push(k); }
+  // THE LAMP IS A ROUND DISC (wave 2 look fix: at 70515a8c the calm lamp read 1.27x, but the blob it measured was the
+  // white tag on the drum's top, a thin bar, not the lamp). Every pixel's distance from the fog round it (the box's
+  // median colour) is thresholded at several levels; at each, the blobs (pixels joined 8-ways) that are ROUND (they fill
+  // at least 45 % of the circle round their middle, and their long axis is at most 2.2x their short one) and between
+  // 12 px and 5 % of the box are the candidates. The lamp is the candidate with the most colour (a lamp's lens is
+  // tinted even when calm: bone-gold), the larger one on a tie. The old rule (the largest strong-colour blob, else the
+  // largest of the brightest) is kept only as the fallback when no round blob is found, and the output says which.
+  const medC = [0, 1, 2].map((k) => { const a = new Float32Array(bw * bh); for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) a[y * bw + x] = px(x0 + x, y0 + y)[k]; a.sort(); return a[Math.floor(a.length / 2)]; });
+  const Dd = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const c = px(x0 + x, y0 + y); Dd[y * bw + x] = Math.hypot(c[0] - medC[0], c[1] - medC[1], c[2] - medC[2]); }
+  const blobsAt = (V, thr) => {
+    const seen = new Uint8Array(bw * bh), out2 = [];
+    for (let i = 0; i < V.length; i++) {
+      if (seen[i] || V[i] < thr) continue;
+      const q = [i], mem2 = []; seen[i] = 1;
+      while (q.length) {
+        const j = q.pop(); mem2.push(j);
+        const jx = j % bw, jy = (j / bw) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = jx + dx, ny = jy + dy; if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
+          const k = ny * bw + nx; if (!seen[k] && V[k] >= thr) { seen[k] = 1; q.push(k); }
+        }
       }
+      out2.push(mem2);
     }
-    if (!best || mem2.length > best.length) best = mem2;
+    return out2;
+  };
+  const shape = (mem2) => {
+    let cx = 0, cy = 0, ch2 = 0;
+    for (const j of mem2) { cx += j % bw; cy += (j / bw) | 0; ch2 += Cc[j]; }
+    cx /= mem2.length; cy /= mem2.length; ch2 /= mem2.length;
+    let sxx = 0, syy = 0, sxy = 0, rmax = 0;
+    for (const j of mem2) { const dx = (j % bw) - cx, dy = ((j / bw) | 0) - cy; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; rmax = Math.max(rmax, Math.hypot(dx, dy)); }
+    sxx /= mem2.length; syy /= mem2.length; sxy /= mem2.length;
+    const tr = sxx + syy, det = sxx * syy - sxy * sxy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+    const l1 = tr / 2 + disc, l2 = Math.max(1e-6, tr / 2 - disc);
+    return { fill: mem2.length / (Math.PI * (rmax + 0.5) ** 2), elong: Math.sqrt(l1 / l2), chroma: ch2 };
+  };
+  let best = null, found = null, cand = 0;
+  for (const thr of [0.04, 0.06, 0.08, 0.11, 0.15, 0.2]) {
+    for (const b of blobsAt(Dd, thr)) {
+      if (b.length < 12 || b.length > bw * bh * 0.05) continue;
+      const sh = shape(b);
+      if (sh.fill < 0.45 || sh.elong > 2.2) continue;
+      cand++;
+      if (!best || sh.chroma > best.sh.chroma + 0.01 || (Math.abs(sh.chroma - best.sh.chroma) <= 0.01 && b.length > best.b.length)) best = { b, sh, thr };
+    }
+  }
+  if (best) { found = `round disc (${cand} round candidates; picked at colour distance ${best.thr}, fill ${best.sh.fill.toFixed(2)}, long/short ${best.sh.elong.toFixed(2)})`; best = best.b; }
+  else {
+    const thrC = Math.max(0.15, Float32Array.from(Cc).sort()[Math.floor(Cc.length * 0.995)]);
+    const coloured = Cc.some((v) => v >= thrC);
+    const V = coloured ? Cc : Y, thr = coloured ? thrC : thrY;
+    for (const b of blobsAt(V, thr)) if (!best || b.length > best.length) best = b;
+    found = `FALLBACK, no round blob: the largest ${coloured ? 'strong-colour' : 'brightest'} blob`;
   }
   let sx = 0, sy = 0; const mean = [0, 0, 0]; let hot = null, hotY = -1, mY = 0;
   for (const j of best) {
@@ -121,7 +158,7 @@ for (const id of IDS) {
     if (ring[k] != null && ring[k] - med <= 0.1 * peakGlow) { halo = Math.ceil(r0) + k; break; }
   }
   const fovV = fr.camera?.fov ?? null, degPx = fovV ? fovV / H : null;
-  out.push({ id, box: [x0, y0, x1, y1], found: coloured ? 'by colour' : 'by brightness', lamp: { at: [Math.round(cx), Math.round(cy)], px: best.length, diameterPx: +(2 * r0).toFixed(1),
+  out.push({ id, box: [x0, y0, x1, y1], found, lamp: { at: [Math.round(cx), Math.round(cy)], px: best.length, diameterPx: +(2 * r0).toFixed(1),
     mean: hex(mean), hottest: hex(hot), nearest: nearest(mean), contrast: +(mY / Math.max(med, 1e-3)).toFixed(2) },
     median: +med.toFixed(3),
     halo: halo == null ? (haloNote ? { none: haloNote } : null) : { px: halo, deg: degPx ? +(halo * degPx).toFixed(2) : null, peakGlow: +peakGlow.toFixed(3) } });

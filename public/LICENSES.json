@@ -975,6 +975,64 @@
       "retrieved": "2026-10-22",
       "modified": "source archive: staged subset (Base Characters/Godot - UE, Base Characters/Textures, Hairstyles/Rigged to Head Bone/glTF) in models-staging/r5-src/ubc; shipped GLBs built from it carry derived_from: [\"ubc-standard\"]",
       "attribution": null
+    },
+    {
+      "id": "polyhaven-namaqualand-boulder-05",
+      "paths": [
+        "downloads/ph-namaqualand_boulder_05/**"
+      ],
+      "title": "Namaqualand Boulder 05 (Poly Haven scanned model, 1k glTF): a low, wide boulder",
+      "author": "Dario Barresi (photography), Jenelle van Heerden (modeling), Poly Haven",
+      "source_url": "https://polyhaven.com/a/namaqualand_boulder_05",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "f8e5fd8fd981e889d621ba4e53170a52c47cd3053b8748ee7025ed1083f36a5f",
+      "archive_bytes": 2872,
+      "archive_name": "namaqualand_boulder_05_1k.gltf",
+      "archive_note": "Photo-scanned rock model (the asset page credits its Photography); glTF 1k with its .bin and three 1k JPG maps, each fetched from dl.polyhaven.org and its MD5 checked against the Poly Haven files API; the asset page states CC0 1.0 Universal (read 2026-12-06). SHA-256 of each: namaqualand_boulder_05_1k.gltf f8e5fd8fd981e889d621ba4e53170a52c47cd3053b8748ee7025ed1083f36a5f (2872 B); namaqualand_boulder_05.bin a60ade71de8612c873f9112159ed5d93dcba58979007a0915bc10d551a9ed03c (2015628 B); textures/namaqualand_boulder_05_diff_1k.jpg 58d1fba55e16a56fe2d6e016ac75bcddfbc3bb2273ca8c9127f1de497c54db2a (867775 B); textures/namaqualand_boulder_05_nor_gl_1k.jpg 027359a8a79febee925cc29af3106cc12bdeed5bc91cb26f1d88f589c77f448d (1099873 B); textures/namaqualand_boulder_05_arm_1k.jpg 1466c8467188f54c2fb655b05f9e1d0a9a93a366f3cd45878bcf6905487c5f3e (713844 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; cut down and re-packed by tools/build/recipes/plants/cloudline-rocks.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "polyhaven-namaqualand-boulder-06",
+      "paths": [
+        "downloads/ph-namaqualand_boulder_06/**"
+      ],
+      "title": "Namaqualand Boulder 06 (Poly Haven scanned model, 1k glTF): a taller, upright boulder",
+      "author": "Greg Zaal (photography), Jenelle van Heerden (modeling), Poly Haven",
+      "source_url": "https://polyhaven.com/a/namaqualand_boulder_06",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "4331febbf2e4b20ebdee384522dd5cb9056a22450285ec45cada819dcb6d49db",
+      "archive_bytes": 2880,
+      "archive_name": "namaqualand_boulder_06_1k.gltf",
+      "archive_note": "Photo-scanned rock model (the asset page credits its Photography); glTF 1k with its .bin and three 1k JPG maps, each fetched from dl.polyhaven.org and its MD5 checked against the Poly Haven files API; the asset page states CC0 1.0 Universal (read 2026-12-06). SHA-256 of each: namaqualand_boulder_06_1k.gltf 4331febbf2e4b20ebdee384522dd5cb9056a22450285ec45cada819dcb6d49db (2880 B); namaqualand_boulder_06.bin c74e1f84fd9b48ba86420263804da0899d4d2d2f470276be801ef450ac5e08f3 (2463356 B); textures/namaqualand_boulder_06_diff_1k.jpg b052fcaa6b9a32f871e6d3fa106ff7598ffb8d0c7f900365ee8d2893262295d7 (971983 B); textures/namaqualand_boulder_06_nor_gl_1k.jpg 68ef851810c372e879534249c453289112cd3d0cb670d77e9216d9aeb2d5011c (1080458 B); textures/namaqualand_boulder_06_arm_1k.jpg 27675c935809c6d8bffefa47135f76303d1c7668392d83ac65845cdbf6a17a4f (733753 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; cut down and re-packed by tools/build/recipes/plants/cloudline-rocks.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "cloudline-rocks",
+      "paths": [
+        "public/models/cloudline/rocks.bin",
+        "public/textures/cloudline/rock_*.ktx2"
+      ],
+      "title": "The laurel forest's rocks (two cut-down meshes at two levels of detail; KTX2 arrays: ETC1S colour + occlusion, UASTC normal + roughness) from two CC0 rock scans",
+      "author": "Poly Haven authors (Dario Barresi, Greg Zaal, Jenelle van Heerden); cut down and packed by the CALIMA project",
+      "source_url": "https://polyhaven.com/a/namaqualand_boulder_05",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "derived_from": [
+        "polyhaven-namaqualand-boulder-05",
+        "polyhaven-namaqualand-boulder-06"
+      ],
+      "retrieved": "2026-12-06",
+      "modified": "meshes cut to 1,800 and 420 triangles (meshoptimizer), stood on y = 0; maps scaled to 512 x 512, normal green turned over (+v), packed into two-layer arrays and encoded by tools/build/recipes/plants/cloudline-rocks.mjs",
+      "attribution": null
     }
   ]
 }

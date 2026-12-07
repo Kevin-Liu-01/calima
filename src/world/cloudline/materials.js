@@ -10,7 +10,7 @@
  *   floor_n   the same three layers: RG normal (+u, +v), B roughness, A 1                          UASTC
  * Textures are made for flipY = false (row 0 is v 0).
  *
- * The files are fetched only when the forest is built (never at boot): CLOUDLINE_FILES is the deferred set.
+ * The files are fetched only when the forest is built (never at boot): CLOUDLINE_FILES is the deferred set (the rocks too).
  */
 export const BARK = Object.freeze({
   /** metres of bark one tile covers: across (round the stem) and up. The scan (Japanese camphor bark) is 1.8 m wide in
@@ -29,4 +29,19 @@ export const FLOOR_LAYERS = Object.freeze({
   files: Object.freeze({ a: 'textures/cloudline/floor_a.ktx2', n: 'textures/cloudline/floor_n.ktx2' }),
 });
 
-export const CLOUDLINE_FILES = Object.freeze([BARK.files.a, BARK.files.n, FLOOR_LAYERS.files.a, FLOOR_LAYERS.files.n]);
+/**
+ * THE ROCKS (forest floor dressing, wave 2 look): two CC0 photo-scanned boulders (Poly Haven "Namaqualand Boulder 05"
+ * and "06", both credited for their photography on the asset's own page), cut down and re-packed by
+ * tools/build/recipes/plants/cloudline-rocks.mjs into one mesh file and a two-layer texture array (layer = `layer`):
+ *   mesh  each rock at two levels of detail (`lods`, triangles), base at y = 0, footprint centred, metres
+ *   a     RGB colour (sRGB), A ambient occlusion        ETC1S, 512 x 512 x 2
+ *   n     RG the normal's x and y (+u, +v), B roughness   UASTC, 512 x 512 x 2
+ * The page grades the scans' warm desert colour toward wet grey basalt (./dressing.js ROCK_LOOK).
+ */
+export const ROCKS = Object.freeze([
+  Object.freeze({ id: 'boulder-a', layer: 0, lods: Object.freeze([1800, 420]) }),
+  Object.freeze({ id: 'boulder-b', layer: 1, lods: Object.freeze([1800, 420]) }),
+]);
+export const ROCK_FILES = Object.freeze({ mesh: 'models/cloudline/rocks.bin', a: 'textures/cloudline/rock_a.ktx2', n: 'textures/cloudline/rock_n.ktx2' });
+
+export const CLOUDLINE_FILES = Object.freeze([BARK.files.a, BARK.files.n, FLOOR_LAYERS.files.a, FLOOR_LAYERS.files.n, ROCK_FILES.mesh, ROCK_FILES.a, ROCK_FILES.n]);
