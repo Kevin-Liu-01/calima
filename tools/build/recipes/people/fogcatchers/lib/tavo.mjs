@@ -433,12 +433,47 @@ const joinG = (list) => {
 };
 
 /**
- * His beard, modelled as one mass of hair (M4 w6: at e1699a59 the beard was 107 separate locks in rows, and up close they
- * read as the teeth of a comb). A sheet that lies on the jaw, the chin and the lower cheeks, thin at its top edge (where it
- * meets the painted beard on the skin) and thick at the chin (12 mm); below the jaw it hangs (longest at the chin, 3-4 cm)
- * and turns back under to the throat, so it has a body from the side. Its lower edge is ragged on a slow and a quick wave,
- * not cut in equal teeth. The moustache is a mass of its own: two wings from under the
- * nose that droop over the corners of the mouth. Rigid on the head; the strands are in the paint (painter `beard`).
+ * His beard's flow, shared by the modelled mass and its paint (M4 w9, R-M4-27: the wave 7 strand cards read as shredded
+ * paper; the wave 6 modelled mass read better, so the beard is that one mass again, with the detail put into it). Hair on
+ * the cheeks grows down and a little toward the chin, so a strand's line (a constant `s`) closes in toward the middle as it
+ * goes down. Locks are clumps across the flow, about 9 mm wide, of uneven width; the lower edge is cut into wider clumps
+ * (about 16 mm) of uneven length. Bind-space metres; filled in by beardMass before the sheet is painted.
+ */
+const BEARD = { cz: 0, yRef: 1.576, a0: -1.6, a1: 1.6, tips: null, mouthY: 1.576, wisps: [] };
+const hash1 = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+/** a strand's coordinate across the flow (metres of arc at the chin's radius) */
+function beardS(az, y) {
+  const k = 1 + 1.8 * Math.max(0, BEARD.yRef - y);
+  return az * k * 0.075 + 0.0022 * Math.sin(y / 0.013 + az * 3.1);
+}
+/** the lock a point is in: its id, where across it (0..1), and how deep the parting on each side is */
+function beardLock(az, y) {
+  const s = beardS(az, y);
+  const ph = s / 0.0092 + 0.9 * noise3(s * 38, y * 14, 2.2) + 0.25 * noise3(s * 120, y * 45, 6.6);
+  const id = Math.floor(ph), fr = ph - id;
+  const deep = 0.35 + 0.65 * smooth(0.3, 0.7, noise3(id * 1.7, y * 16, 3.9));
+  return { s, id, fr, deep };
+}
+/** the lower edge's clump at a bearing: how long it hangs (a factor) and whether it is one of the few wisps */
+function beardEdge(az) {
+  const s = beardS(az, BEARD.yRef - 0.06);
+  const ph = s / 0.021 + 0.6 * noise3(s * 20, 1.1, 8.8);
+  const id = Math.floor(ph), fr = ph - id;
+  const wisp = BEARD.wisps.includes(id);
+  const len = wisp ? 1.22 + 0.1 * hash1(id + 9) : 0.8 + 0.3 * hash1(id);
+  // a clump's tip is round: longest in its middle, the next clump's tip a little shorter or longer
+  const tongue = wisp ? 0.7 + 0.3 * Math.pow(Math.sin(Math.PI * fr), 0.9) : 0.74 + 0.26 * Math.pow(Math.sin(Math.PI * fr), 0.7);
+  return { id, fr, len, tongue, wisp };
+}
+
+/**
+ * His beard, modelled as one mass of hair (M4 w6; M4 w9 R-M4-27 adds the detail into it). A sheet that lies on the jaw, the
+ * chin and the lower cheeks, thin at its top edge (where it thins into the cheek as painted stubble) and thick at the chin
+ * (12 mm); below the jaw it hangs (longest at the chin, 3-4 cm) and turns back under to the throat, so it has a body from the
+ * side. Its locks are modelled as soft ridges (up to 1.6 mm) that follow the flow, with partings between them; the lower
+ * edge is a row of round clumps of uneven length, and five narrower clumps hang about a centimetre further as soft wisps.
+ * The moustache is a shaped mass of its own (moustacheMass). Rigid on the head; the strands are in the paint (`beard`).
+ * (M4 w7's strand cards over it are gone: they read as a heap of white paper strips.)
  */
 function beardMass(ctx) {
   const { L, eyes, J } = ctx, grid = ctx.grid();
@@ -446,6 +481,7 @@ function beardMass(ctx) {
   const tip = L.noseTip, chin = L.chin, mouthY = L.upperLip[1] - 0.012;
   const sk = P.rigid(J.Head);
   const DEG = Math.PI / 180;
+  BEARD.cz = cz; BEARD.yRef = mouthY; BEARD.mouthY = mouthY;
   // the face's surface at height y on bearing az (0 = straight ahead), cast in toward the head's upright axis
   const surf = (az, y) => {
     const d = [Math.sin(az), 0, Math.cos(az)], far = 0.22;
@@ -469,8 +505,7 @@ function beardMass(ctx) {
     const top = mix(mouthY + 0.004, tip[1] - 0.008, k * k);
     const low = chin[1] - 0.012 + 0.05 * smooth(0.03, 0.082, ax);
     if (y > top || y < low || z < -0.004) return false;
-    // (M4 w8: at 990ef5e7 a bare patch 3.5 cm high round the mouth read as a dark open mouth under the moustache: only the
-    //  lips are bare now, and the beard starts just under the lower lip)
+    // only the lips are bare (M4 w8: a bare patch round the mouth read as a dark open mouth under the moustache)
     if (Math.hypot(x / 0.027, (y - mouthY - 0.001) / 0.0075) < 1) return false;
     return true;
   };
@@ -488,11 +523,28 @@ function beardMass(ctx) {
   let a0 = 0, a1 = 0;
   for (let a = 0; a <= 110; a += 1) { if (spanAt(a * DEG)) a1 = a; else if (a > 30) break; }
   for (let a = 0; a >= -110; a -= 1) { if (spanAt(a * DEG)) a0 = a; else if (a < -30) break; }
-  const NC = 40, NF = 7, NR = NF + 4;
-  const cols = [];
+  BEARD.a0 = a0 * DEG; BEARD.a1 = a1 * DEG;
+  // the five wisps: lower-edge clumps in the front half, spread out (one each side of the chin, one under it, two at the jaw)
+  {
+    const ids = [];
+    for (let a = -60; a <= 60; a += 0.5) { const e = beardEdge(a * DEG); if (!ids.includes(e.id)) ids.push(e.id); }
+    BEARD.wisps = ids.length >= 6 ? [0.12, 0.3, 0.52, 0.7, 0.88].map((f) => ids[Math.round(f * (ids.length - 1))]) : [];
+  }
+  const NC = 84, NF = 9, NR = NF + 4;
+  const cols = [], tips = [];
+  // the lower edge's hang factor per column, smoothed across its neighbours so no clump ends in a one-column point
+  let hangK = [];
+  for (let c = 0; c <= NC; c++) { const e = beardEdge(mix(a0, a1, c / NC) * DEG); hangK.push(e.len * e.tongue); }
+  for (let pass = 0; pass < 3; pass++) hangK = hangK.map((h, c) => (hangK[Math.max(0, c - 1)] + 2 * h + hangK[Math.min(NC, c + 1)]) / 4);
+  // each column's span, its jaw line smoothed across its neighbours (the raw span steps from column to column at the jaw's
+  // sides, and its steps hung as jagged shards in profile)
+  let spans = [];
+  for (let c = 0; c <= NC; c++) spans.push(spanAt(mix(a0, a1, c / NC) * DEG) || spans[c - 1] || null);
+  for (let c = NC - 1; c >= 0; c--) if (!spans[c]) spans[c] = spans[c + 1];
+  for (let pass = 0; pass < 4; pass++) spans = spans.map((q, c) => { const a = spans[Math.max(0, c - 1)], b = spans[Math.min(NC, c + 1)]; return { yTop: (a.yTop + 2 * q.yTop + b.yTop) / 4, yLow: (a.yLow + 2 * q.yLow + b.yLow) / 4 }; });
   for (let c = 0; c <= NC; c++) {
     const cu = c / NC, az = mix(a0, a1, cu) * DEG;
-    const sp = spanAt(az) || cols[c - 1]?.sp;
+    const sp = spans[c];
     const edge = 0.25 + 0.75 * smooth(0, 0.14, cu) * smooth(1, 0.86, cu);
     const pts = [];
     let last = null, lastN = null, lastS = null;
@@ -501,200 +553,98 @@ function beardMass(ctx) {
       const s = surf(az, y) || lastS;
       const n = nrmAt(az, y, s);
       const ax = Math.abs(s.p[0]);
-      const thick = edge * mix(0.0012, 0.005 + 0.007 * (1 - smooth(0.0, 0.07, ax)), smooth(0, 0.7, v));
-      const q = outside(V.add(V.add(s.p, V.mul(n, thick)), [0, -0.003 * v, 0]), 0.001 + 0.6 * thick);
+      // the locks: a soft ridge along each, a parting between them (none at the top edge, where it thins into the cheek)
+      const lk = beardLock(az, y);
+      const ridge = Math.pow(Math.sin(Math.PI * lk.fr), 0.7) * lk.deep + (1 - lk.deep);
+      const thick = edge * mix(0.0012, 0.005 + 0.007 * (1 - smooth(0.0, 0.07, ax)), smooth(0, 0.7, v)) + edge * 0.0016 * smooth(0.1, 0.6, v) * (ridge - 0.6);
+      const q = outside(V.add(V.add(s.p, V.mul(n, thick)), [0, -0.003 * v, 0]), 0.001 + 0.6 * Math.max(0, thick));
       pts.push(q); last = q; lastN = n; lastS = s;
     }
-    // the hang: longest at the chin; the lower edge on a slow wave and a quick one
+    // the hang: longest at the chin; the lower edge in round clumps of uneven length, a few of them wisps
     const ax = Math.abs(lastS.p[0]);
-    const rag = 0.72 + 0.42 * noise3(az * 2.6, 1.7, 0.3) + 0.4 * (noise3(az * 9.5, 4.2, 1.1) - 0.5);
-    const Lh = edge * (0.008 + 0.03 * (1 - smooth(0.0, 0.07, ax))) * rag;
-    const fall = V.norm([lastS.d[0] * 0.12, -1, lastS.d[2] * 0.3]);
-    const tipP = outside(V.add(V.add(last, V.mul(fall, Lh)), V.mul(lastN, -0.0015)), 0.0015);
-    pts.push(outside(V.add(V.add(last, V.mul(fall, Lh * 0.55)), V.mul(lastN, 0.0008)), 0.002), tipP);
+    const e = beardEdge(az);
+    const Lh = edge * (0.009 + 0.028 * (1 - smooth(0.0, 0.07, ax))) * hangK[c] * (1 - 0.5 * smooth(40, 70, Math.abs(az / DEG)));
+    const lkT = beardLock(az, sp.yLow - 0.01);
+    const bulge = 0.0012 * (Math.pow(Math.sin(Math.PI * lkT.fr), 0.7) * lkT.deep + (1 - lkT.deep) - 0.6) * edge;
+    // a clump's tip turns in toward the throat (a wisp more), so no tip stands out as a point
+    const fall = V.norm([lastS.d[0] * 0.12, -1, lastS.d[2] * (e.wisp ? 0.05 : 0.3)]);
+    const tipP = outside(V.add(V.add(last, V.mul(fall, Lh)), V.mul(lastN, -0.0015 - (e.wisp ? 0.003 : 0))), 0.0015);
+    pts.push(outside(V.add(V.add(last, V.mul(fall, Lh * 0.55)), V.mul(lastN, 0.0008 + bulge)), 0.002), tipP);
     // under: back to the throat, so the hang has a body from the side
+    // (at the sides the neck lies deep under the jaw, and an under-surface reaching in to it folded into flaps that read as
+    //  torn paper in profile: from the jaw's side on, the hair turns back to just under its own root, a short closed curl)
     const rs = surf(az * 0.85, sp.yLow - 0.02);
-    const root = rs ? V.add(rs.p, V.mul(rs.d, 0.0008)) : V.add(last, V.add([0, -0.01, 0], V.mul(lastN, -0.012)));
-    pts.push(outside(V.add(V.mul(V.add(tipP, root), 0.5), [0, -0.003, 0]), 0.0015), root);
+    const near = V.add(last, V.add([0, -0.006, 0], V.mul(lastN, -0.009)));
+    const deepR = rs ? V.add(rs.p, V.mul(rs.d, 0.0008)) : near;
+    const wSide = smooth(32, 55, Math.abs(az / DEG));
+    const root = outside(V.add(V.mul(deepR, 1 - wSide), V.mul(near, wSide)), 0.0008);
+    // a wisp is a thinner clump: its underside closer to its top
+    const midK = e.wisp ? 0.3 : 0.5;
+    pts.push(outside(V.add(V.add(V.mul(tipP, 1 - midK), V.mul(root, midK)), [0, -0.003, 0]), 0.0015), root);
     cols.push({ az, sp, pts, fall, n: lastN });
+    tips.push({ az, yLow: last[1], yTip: tipP[1], wisp: e.wisp });
   }
+  BEARD.tips = tips;
   const mass = P.surface({
     rows: NR - 1, cols: NC,
     at: (u, v) => cols[Math.round(u * NC)].pts[Math.round(v * (NR - 1))],
     out: (p) => V.norm([p[0], 0, p[2] - cz]), uv: (u, v) => [u * 0.2, v * 0.09], skin: sk,
   });
-  // (no wisps: at 967e7f9e 26 fine locks hanging past the edge read as icicles in F77-face)
-  const wisps = [];
-  // the moustache: two wings from under the nose, drooping over the mouth's corners, a parting in the middle
-  const MC = 16, MR = 4, mcols = [];
+  beardMass.grid = { cols, cz, NF, mouthY, surf, nrmAt, outside };
+  beardMass.stats = { cols: NC, az: [a0, a1], wisps: BEARD.wisps.length, tris: mass.idx.length / 3 };
+  if (process.env.R5_NPC_LOG) { const c = surf(0, chin[1]); console.error(`  tavo face: chin y ${chin[1].toFixed(3)} (surface r ${c ? (c.r * 1000).toFixed(0) : '-'} mm), mouth y ${mouthY.toFixed(3)}, nose tip ${tip.map((v) => v.toFixed(3))}, eyes z ${ez.toFixed(3)}`); }
+  if (process.env.R5_NPC_LOG) console.error(`  tavo beard: one mass over ${a0}..${a1} deg (${NC} columns), ${BEARD.wisps.length} wisps in its lower edge, ${mass.idx.length / 3} tris`);
+  return mass;
+}
+
+/**
+ * His moustache, a shaped mass of its own (M4 w9, R-M4-27: at 70515a8c it read as a flat band): two full wings from under
+ * the nose, parted in the middle, each thickest in its middle (6 mm) and rounded over, drooping past the mouth's corners
+ * into the beard; its lower edge over the lip is uneven, and its locks are soft ridges that run out and down from the
+ * parting. Painted by `moustache`.
+ */
+function moustacheMass(ctx) {
+  const { J } = ctx, G = beardMass.grid;
+  if (!G) return emptyGeo();
+  const { cz, mouthY, surf, nrmAt, outside } = G;
+  const sk = P.rigid(J.Head);
+  const DEG = Math.PI / 180;
+  const MC = 26, MR = 6, mcols = [];
   for (let c = 0; c <= MC; c++) {
-    const k = c / MC * 2 - 1, ak = Math.abs(k), az = k * 34 * DEG;
-    // (M4 w8) down over the lips to the lower lip, so no dark mouth shows between it and the beard
-    const yRoot = mouthY + 0.018 - 0.004 * ak + 0.003 * (noise3(k * 7, 1.3, 0.2) - 0.5), yEnd = mouthY - 0.006 - 0.012 * smooth(0.35, 1, ak) - 0.003 * noise3(k * 6, 2.2, 0.7);
+    const k = c / MC * 2 - 1, ak = Math.abs(k), az = k * 36 * DEG;
+    // the root under the nose; the end over the lower lip in the middle, drooping 1.3 cm lower at the mouth's corners
+    const yRoot = mouthY + 0.021 - 0.005 * ak + 0.002 * (noise3(k * 7, 1.3, 0.2) - 0.5);
+    // (its lower edge over the lip uneven: soft clumps 3-4 mm apart, a shade shorter at the parting)
+    const yEnd = mouthY - 0.005 - 0.015 * smooth(0.4, 1, ak) - 0.004 * noise3(k * 9, 2.2, 0.7) - 0.0025 * Math.pow(Math.abs(Math.sin(k * 7.5 + noise3(k * 3, 0.4, 0.4))), 0.6) + 0.002 * (1 - smooth(0, 0.15, ak));
+    // the locks run out and down from the parting: a ridge every ~6 mm across the wing
+    const lp = ak * 5.5 + 0.5 * noise3(k * 4, 0.3, 5.1), lf = lp - Math.floor(lp);
+    const ridge = 0.75 + 0.25 * Math.pow(Math.sin(Math.PI * lf), 0.7);
     const pts = [];
     for (let r = 0; r <= MR; r++) {
       const v = r / MR, y = mix(yRoot, yEnd, v);
-      const s = surf(az * (1 + 0.3 * v), y);
+      // the wing turns out as it falls: its lower part a little further round the face
+      const azv = az * (1 + 0.28 * v);
+      const s = surf(azv, y);
       if (!s) { pts.push(pts[pts.length - 1]); continue; }
-      const n = nrmAt(az * (1 + 0.3 * v), y, s);
-      const th = (0.0018 + 0.0042 * Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.1))) * (0.65 + 0.35 * smooth(0, 0.2, ak)) * (0.5 + 0.5 * smooth(1, 0.8, ak));
-      pts.push(outside(V.add(s.p, V.mul(n, th)), 0.0012 + 0.7 * th));
+      const n = nrmAt(azv, y, s);
+      // thickest in the middle of each wing and of its fall; thin at the parting, at the root and at the drooping ends
+      const body = Math.pow(Math.sin(Math.PI * Math.min(1, v * 0.85 + 0.12)), 0.8);
+      const wing = (0.45 + 0.55 * smooth(0.0, 0.22, ak)) * (1 - 0.45 * smooth(0.8, 1, ak));
+      const th = (0.0015 + 0.0048 * body * wing) * ridge;
+      pts.push(outside(V.add(V.add(s.p, V.mul(n, th)), [0, -0.0015 * v * v, 0]), 0.0012 + 0.7 * th));
     }
     mcols.push(pts);
   }
-  const moustache = P.surface({
+  const g = P.surface({
     rows: MR, cols: MC,
     at: (u, v) => mcols[Math.round(u * MC)][Math.round(v * MR)],
-    out: (p) => V.norm([p[0], 0, p[2] - cz]), uv: (u, v) => [u * 0.07, v * 0.03], skin: sk,
+    out: (p) => V.norm([p[0], 0, p[2] - cz]), uv: (u, v) => [u * 0.08, v * 0.03], skin: sk,
   });
-  const out = joinG([mass, moustache, ...wisps]);
-  // (M4 w7) the strand cards lie on this mass: its columns and the moustache's, for beardCards
-  beardMass.grid = { cols, mcols, cz, NF, mouthY };
-  beardMass.stats = { cols: NC, az: [a0, a1], wisps: wisps.length, tris: out.idx.length / 3 };
-  if (process.env.R5_NPC_LOG) { const c = surf(0, chin[1]); console.error(`  tavo face: chin y ${chin[1].toFixed(3)} (surface r ${c ? (c.r * 1000).toFixed(0) : '-'} mm), mouth y ${mouthY.toFixed(3)}, nose tip ${tip.map((v) => v.toFixed(3))}, eyes z ${ez.toFixed(3)}`); }
-  if (process.env.R5_NPC_LOG) console.error(`  tavo beard: one mass over ${a0}..${a1} deg (${NC} columns), a moustache, ${wisps.length} wisps, ${out.idx.length / 3} tris`);
-  return out;
-}
-
-/* ================================================================== strand cards (M4 w7) */
-
-/**
- * The hair as cards, the way Brea's hair is made (M4 w7: at 7e5d6d64 his beard read as a soft white smear and his brows as two
- * white bars). Each card is a strip of the shared strand texture (PEOPLE_ATLAS: strands gathered in clumps, ragged tips,
- * flyaways, cut by alpha) laid along the beard mass in layers: the inner layer short and close, the outer layers longer and
- * lifted, hanging past the mass's edge so its outline is broken into clumps. Rigid on the head; on the near hair draw only (the
- * mass under them is the far tiers' beard).
- */
-const strandCol = (hexStr, shade, warm = [1, 1, 1]) => { const t = strandTint(hexStr); return [t[0] * shade * warm[0], t[1] * shade * warm[1], t[2] * shade * warm[2], 1]; };
-function massPoint(cols, cf, i) {
-  const c0 = Math.max(0, Math.min(cols.length - 1, Math.floor(cf))), c1 = Math.min(cols.length - 1, c0 + 1), f = cf - c0;
-  const at = (c, ii) => {
-    const P = cols[c].pts, NT = 8;
-    if (ii < 0) { const dir = V.norm(V.sub(P[0], P[1])), seg = Math.max(0.003, Math.hypot(...V.sub(P[1], P[0]))); return V.add(P[0], V.mul(dir, -ii * seg)); }
-    if (ii <= NT) { const a = Math.floor(ii), b = Math.min(NT, a + 1), k = ii - a; return V.add(V.mul(P[a], 1 - k), V.mul(P[b], k)); }
-    const dir = V.norm(V.sub(P[NT], P[NT - 1])), seg = Math.max(0.004, Math.hypot(...V.sub(P[NT], P[NT - 1])));
-    return V.add(P[NT], V.mul(dir, (ii - NT) * seg));
-  };
-  return V.add(V.mul(at(c0, i), 1 - f), V.mul(at(c1, i), f));
-}
-function beardCards(ctx) {
-  const { J } = ctx, G = beardMass.grid;
-  if (!G) return emptyGeo();
-  const { cols, mcols, cz, mouthY } = G;
-  const sk = P.rigid(J.Head);
-  const R = rand(4411);
-  const A = PEOPLE_ATLAS, NC = cols.length - 1;
-  const out = [];
-  const outward = (p, i) => { const r = V.norm([p[0], 0, p[2] - cz]); return i >= 7 ? V.norm(V.add(r, [0, -0.7, 0])) : r; };
-  const normalAt = (cf, i) => {
-    const du = V.sub(massPoint(cols, Math.min(NC, cf + 0.5), i), massPoint(cols, Math.max(0, cf - 0.5), i));
-    const dv = V.sub(massPoint(cols, cf, i + 0.3), massPoint(cols, cf, Math.max(0, i - 0.3)));
-    let n = V.norm(V.cross(du, dv));
-    const o = outward(massPoint(cols, cf, i), i);
-    if (V.dot(n, o) < 0) n = V.mul(n, -1);
-    return V.norm(V.add(V.mul(n, 0.7), V.mul(o, 0.3)));
-  };
-  // a layer: roots between rows i0 (top) and the tip; lift at the root and at the tip (m); the length past the mass's tip (m)
-  const layer = ({ step, i0, len, lift, past, width, shade, mid = null, cells = 'beard', tipShade = 0.84, driftCols = 0.9, vary = 0.08, rootK = 0.72 }) => {
-    for (let cf = 0.3 + R() * step * 0.5; cf < NC - 0.3; cf += step * (0.8 + 0.4 * R())) {
-      const cu = cf / NC;
-      if (mid && Math.abs(cu - 0.5) > mid) continue;
-      const edge = smooth(0, 0.12, cu) * smooth(1, 0.88, cu);
-      const a = mix(i0[0], i0[1], R());
-      const pastM = past * (0.55 + 0.6 * R()) * (0.35 + 0.65 * edge) * (0.6 + 0.4 * (1 - Math.abs(cu - 0.5) * 2));
-      const segM = Math.max(0.004, Math.hypot(...V.sub(cols[Math.round(cf)].pts[8], cols[Math.round(cf)].pts[7])));
-      const b = Math.min(8 + pastM / segM, a + len);
-      if (b <= a + 0.5) continue;
-      const K = 6, pts = [], nrm = [], side = [];
-      // (M4 w7 check at 508d62b6: the beard read as a broom of straight, parallel white streaks) each card drifts sideways
-      // along its length, up to about a column (7 mm) at its tip, one way or the other, so neighbouring locks cross a little
-      // as combed hair does instead of all running straight down side by side
-      const drift = (R() - 0.5) * 2 * driftCols;
-      for (let k = 0; k < K; k++) {
-        const t = k / (K - 1), i = mix(a, b, t), cfk = Math.max(0, Math.min(NC, cf + drift * t * t));
-        const n = normalAt(cfk, Math.min(8, i));
-        const h = mix(lift[0], lift[1], t * t);
-        pts.push(V.add(massPoint(cols, cfk, i), V.mul(n, h)));
-        nrm.push(n);
-      }
-      const roll = (R() - 0.5) * 0.6;
-      for (let k = 0; k < K; k++) {
-        const tv = V.norm(V.sub(pts[Math.min(K - 1, k + 1)], pts[Math.max(0, k - 1)]));
-        const sd = V.norm(V.cross(nrm[k], tv));
-        // a little turn about the strand's own line, so neighbouring cards do not all face straight out (they read as plates)
-        side.push(V.norm(V.add(V.mul(sd, Math.cos(roll)), V.mul(nrm[k], Math.sin(roll)))));
-      }
-      const wd = mix(width[0], width[1], R()) * (0.55 + 0.45 * edge);
-      // one clump of the strand texture to a card (PEOPLE_ATLAS.beardCells): its outline tapers to the tip, no straight edge
-      // ('tips': the beard cells' upper part only, where the strands thin out into single hairs)
-      const R0 = cells === 'brow' ? A.brow : cells === 'tips' ? [A.beard[0], A.beard[1], A.beard[2], A.beard[3] * 0.45] : A.beard, nCells = cells === 'brow' ? A.browCells : A.beardCells;
-      const cellW = R0[2] / nCells, ww = cellW, u0 = R0[0] + Math.floor(R() * nCells) * cellW;
-      const p0 = pts[0], nearMouth = 1 - smooth(0.02, 0.045, Math.hypot(p0[0], (p0[1] - mouthY) * 1.3));
-      const warm = [1, 1 - 0.02 * nearMouth, 1 - 0.06 * nearMouth];
-      // (M4 w7 check) each lock its own value, so the beard is not one even white: some a shade greyer, a few darker
-      const own = 1 - vary * R();
-      // (iteration a: lock-by-lock values made a patchwork of plates) the light a lock gets is set by where it is: the front
-      // of the chin and the cheeks' tops catch it, the sides and the underside are in the beard's own shade, and every lock
-      // is darker in at its root, so the beard has one form, lit from above, instead of a patchwork of separate plates
-      const nR = normalAt(cf, Math.min(8, a)), nT = normalAt(Math.max(0, Math.min(NC, cf + drift)), Math.min(8, b));
-      const facing = (n) => 0.62 + 0.38 * clamp(V.dot(n, V.norm([0, 0.45, 0.89])));
-      // (M4 w8) the tips a little darker and warmer than the roots, not brighter: white tips against his dark shirt were the
-      // brightest thing in the face and read as glass
-      out.push(strandCard(pts, { side, nrm, width: (t) => wd * (1 - 0.2 * t), win: [u0, R0[1], ww, R0[3]], W: A.W, col: (t) => strandCol(TAVO.hair, own * shade * mix(facing(nR), facing(nT), t) * mix(rootK, 1, smooth(0, 0.45, t)) * mix(1, tipShade, t * t), [warm[0], warm[1] * mix(1, 0.97, t), warm[2] * mix(1, 0.92, t)]), skin: sk }));
-    }
-  };
-  // the inner layer: short, close to the mass, from the cheek down
-  // (iteration b: with cards over all of it the beard read as a heap of separate plates.) No inner layer: the mass itself is
-  // the beard's body now, painted at 2.4x the sheet's density with fine strands (painter `beard`), and the cards over it
-  // are fewer, so they read as loose locks lying on a beard, not as the beard
-  void 0;
-  // (M4 w8: at 990ef5e7 the beard met the cheek in a hard cut edge; a sparse fringe of cards on the cheek was tried in w8 and
-  //  in this round, and read first as grey plates across his mouth, then as a row of white pickets. Now no cards there: the
-  //  mass's own edge thins into the cheek as stubble, painter `beard`)
-  // the middle layer: from mid-jaw to just past the mass's edge (M4 w8: 6 mm past it, was 12)
-  layer({ step: 1.3, i0: [1.6, 3.6], len: 8, lift: [0.0008, 0.0016], past: 0.005, width: [0.007, 0.01], shade: 0.92, tipShade: 0.75 });
-  // the outer layer, at the chin and the jaw's front: the longest, its tips the beard's ragged lower edge, their lengths uneven
-  // (at 47a50e51 its long tips hung below the beard as thin white icicles: they reach 1.5 cm past the mass, not 2.2;
-  //  at be6c5f8a still apart, one point each with the dark shirt between: wider cards, closer, overlapping, their tips
-  //  turned back in toward the neck)
-  // (M4 w8: at 990ef5e7 the tips still read as a row of glassy icicles: 8 mm past the mass, was 15, wider cards that overlap,
-  //  each a broad lock with a brush of single hairs at its end, see atlas.mjs)
-  // (at 33926c31 the lower edge still read as a row of bright white bristles: the underside of a beard is in its own shade, so
-  //  the outer tips go down to 0.62 of the root's value and the edge fades into the shirt instead of ending in white points)
-  layer({ step: 0.7, i0: [4.2, 5.6], len: 9, lift: [0.0018, 0.0008], past: 0.008, width: [0.011, 0.015], shade: 0.95, mid: 0.4, tipShade: 0.66 });
-  // the moustache: from under the nose, down and out over the mouth's corners, in two layers
-  {
-    const MC = mcols.length - 1;
-    // (M4 w8: at 990ef5e7 its tips hung past the mass over a dark mouth like fangs: 2-3 mm past it, was 4-7, and wider)
-    // (M4 w7 fix, iteration e: its wide cards read as flat beige plates over the mouth: narrower, closer, more, a shade darker)
-    for (const [lift, shade, extra, step] of [[[0.0006, 0.0014], 0.86, 0.0015, 0.7], [[0.0012, 0.0024], 0.93, 0.0025, 0.9]]) {
-      for (let cf = 0.2 + R() * 0.5; cf < MC - 0.2; cf += step * (0.8 + 0.4 * R())) {
-        const c0 = Math.floor(cf), c1 = Math.min(MC, c0 + 1), f = cf - c0;
-        const mp = (r) => V.add(V.mul(mcols[c0][r], 1 - f), V.mul(mcols[c1][r], f));
-        const K = 5, pts = [], nrm = [], side = [];
-        const end = mp(4), dir = V.norm(V.sub(mp(4), mp(3)));
-        for (let k = 0; k < K; k++) {
-          const t = k / (K - 1), rr = t * 4;
-          const p = t < 1 ? V.add(V.mul(mp(Math.floor(rr)), 1 - (rr % 1)), V.mul(mp(Math.min(4, Math.floor(rr) + 1)), rr % 1)) : end;
-          const q = V.add(p, V.mul(dir, extra * smooth(0.6, 1, t)));
-          const n = V.norm([q[0] * 1.6, -0.25, Math.max(0.2, q[2] - cz)]);
-          pts.push(V.add(q, V.mul(n, mix(lift[0], lift[1], t)))); nrm.push(n);
-        }
-        for (let k = 0; k < K; k++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, k + 1)], pts[Math.max(0, k - 1)])); side.push(V.norm(V.cross(nrm[k], tv))); }
-        const wd = 0.0055 + 0.002 * R(), cellW = A.beard[2] / A.beardCells, ww = cellW, u0 = A.beard[0] + Math.floor(R() * A.beardCells) * cellW;
-        out.push(strandCard(pts, { side, nrm, width: (t) => wd * (1 - 0.3 * t), win: [u0, A.beard[1] + A.beard[3] * 0.35, ww, A.beard[3] * 0.65], W: A.W, col: (t) => strandCol(TAVO.hair, shade * mix(0.95, 0.85, t), [1, 0.96, 0.86]), skin: sk }));
-      }
-    }
-  }
-  // (M4 w8: at 9b59ffb3 the moustache read as a flat grey band with a straight top edge under the nose, and a fringe of short
-  //  cards was laid over its top edge; in this round that fringe read as grey plates, then white pickets: gone, the mass's
-  //  painted edge fades instead)
-  const g = joinC(out);
-  beardCards.stats = { cards: out.length, tris: g.idx.length / 3 };
-  if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards, ${g.idx.length / 3} tris`);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo moustache: a shaped mass, ${g.idx.length / 3} tris`);
   return g;
 }
 
+const strandCol = (hexStr, shade, warm = [1, 1, 1]) => { const t = strandTint(hexStr); return [t[0] * shade * warm[0], t[1] * shade * warm[1], t[2] * shade * warm[2], 1]; };
 /**
  * His brows as cards (M4 w7): long wiry white hairs in two layers along each brow, the inner end brushed up and out, the
  * outer end out and down, the upper layer standing off the skin and drooping at its tips, as an old man's do. The strands are
@@ -1147,7 +1097,7 @@ export const TAVO_OUTFIT = {
     // (M4 w8: at 990ef5e7 the robe read flat; at 512² the normal map had half the texels of the colour) the normal map at 1024²
     maps: { normal: 1024, orm: 512 },
     // texels where they are seen: the shirt is mostly under the robe; the front panel carries the embroidery
-    density: { shirt: 0.3, sleeves: 0.9, cuff: 0.9, trousers: 0.3, boots: 0.8, robeYoke: 1.15, robe: 1.1, robeSkirt: 1.05, panel: 1.7, panelHem: 1.0, fleece: 0.6, locks: 0.45, hideEdge: 0.5, underRobe: 0.45, cord: 0.5, beard: 2.4, sash: 1.3, sashEnd: 1.2, sashKnot: 0.9, strap: 1.0, satchel: 1.2, flap: 1.2, horn: 0.8, wood: 0.9, twine: 0.9 },
+    density: { shirt: 0.3, sleeves: 0.9, cuff: 0.9, trousers: 0.3, boots: 0.8, robeYoke: 1.15, robe: 1.1, robeSkirt: 1.05, panel: 1.7, panelHem: 1.0, fleece: 0.6, locks: 0.45, hideEdge: 0.5, underRobe: 0.45, cord: 0.5, beard: 4.8, moustache: 4.8, sash: 1.3, sashEnd: 1.2, sashKnot: 0.9, strap: 1.0, satchel: 1.2, flap: 1.2, horn: 0.8, wood: 0.9, twine: 0.9 },
   },
   parts: [
     { part: 'Male_Ranger_Body', slot: 'shirt', dye: FOG.wool, target: 2400, shade: 1.0, collar: { y0: 1.44, push: 0.014 }, cutBelow: 0.955 },
@@ -1354,10 +1304,10 @@ export const TAVO_OUTFIT = {
       ctx.add(P.lathe({ c: [0.215, 0.95, -0.1], axis: [0.95, 0.1, 0.3], prof: [[0.012, -0.018], [0.03, -0.022], [0.042, -0.01], [0.044, 0.01], [0.03, 0.022], [0.012, 0.018]], seg: 12, skin: sk, uv: (u, v) => ctx.uvOf('rope')([u, v]) }), { dye: FOG.twine, noHide: true, slot: 'twine' });
     }
     // (M4 w5 look: at 4a24acd0 the beard was paint on the skin) the beard in locks, rigid on the head
+    // (M4 w9, R-M4-27) one modelled mass with its detail in it, and the moustache a shaped mass of its own; no strand cards
     ctx.add(beardMass(ctx), { dye: FOG.beard, noHide: true, slot: 'beard' });
-    // (M4 w7) the beard, the moustache and the brows in strand cards on the near hair draw (the mass above is under them, and
-    // is the far tiers' beard); the modelled brow hairs of w6 (tubes, read as a white bar) are gone
-    ctx.addHair(beardCards(ctx));
+    ctx.add(moustacheMass(ctx), { dye: FOG.beard, noHide: true, slot: 'moustache' });
+    // (M4 w7) the brows in strand cards on the near hair draw; the modelled brow hairs of w6 (tubes, read as a white bar) are gone
     ctx.addHair(browCards(ctx));
     // (M4 w5 look) twine wound round his right hand
     ctx.add(handTwine(ctx), { dye: FOG.twine, noHide: true, slot: 'twine' });
@@ -1649,42 +1599,74 @@ function hideEdge(t, o) {
   scale(o, 0.86 + 0.1 * noise3(t.X * 60, t.Y * 60, t.Z * 60));
 }
 /**
- * His beard: white hair in fine strands that run down the face (M4 w6: the mass is one sheet now, so the strands, the
- * clumps and the partings between them are all in the paint and its relief). Clumps about 7 mm across with a shaded
- * parting between them that wanders; greyer at the root, ivory-yellow round the mouth; the underside in shade.
+ * His beard: white hair in strands that follow the beard's flow (M4 w9, R-M4-27: the detail is in the one mass, painted).
+ * The locks are the same locks the mass is modelled in (beardLock): each a little lighter along its crown, a shaded parting
+ * between it and the next, some partings deep and some gone; streaks of strands along each lock; greyer at the roots by the
+ * skin, a faint ivory stain round the mouth, the underside in shade. Toward the lower edge the strands thin out, with shade
+ * between them, so each clump ends in a soft tip, not a cut edge.
  */
+function beardTipAt(az) {
+  const T = BEARD.tips;
+  if (!T || !T.length) return null;
+  const f = (az - T[0].az) / (T[T.length - 1].az - T[0].az) * (T.length - 1);
+  return T[Math.max(0, Math.min(T.length - 1, Math.round(f)))];
+}
 function beard(t, o) {
-  const arc = Math.atan2(t.X, t.Z) * 0.09;
-  const s = arc + 0.0035 * Math.sin(t.Y / 0.012 + arc * 50);
-  const strand = noise3(s * 700, t.Y * 45, 1.3), s2 = noise3(s * 300, t.Y * 20, 4.1);
-  // (iteration d: even 7 mm locks with a highlight on each read as a pleated sheet) locks of uneven width that wander, some
-  // partings deep and some gone
-  const cl = s / 0.0085 + 1.6 * noise3(s * 45, t.Y * 22, 2.2) + 0.5 * noise3(s * 140, t.Y * 60, 6.6);
-  const fr = cl - Math.floor(cl), pd = smooth(0.35, 0.75, noise3(Math.floor(cl) * 1.7, t.Y * 18, 3.9));
-  const part = (1 - smooth(0.0, 0.2, Math.min(fr, 1 - fr))) * pd, crown = 0.4 * (1 - smooth(0.1, 0.5, Math.abs(fr - 0.5)));
-  // (at 967e7f9e the beard read grey, dark in profile: brighter, the partings and the shade lighter)
-  // (M4 w8: at 33926c31 the cards over it read as vertical stripes: its partings shallower, its value nearer theirs)
-  // (M4 w7 fix, iteration c: the mass is the beard's body now, at 2.4x the sheet's density: its locks read, each a little
-  //  lighter along its crown, the partings between them in shade, fine strands along them)
-  const v = 0.88 + 0.12 * smooth(0.3, 0.8, strand) + 0.1 * (s2 - 0.5) - 0.16 * part + 0.05 * crown;
+  const az = Math.atan2(t.X, t.Z - BEARD.cz);
+  const lk = beardLock(az, t.Y), s = lk.s;
+  // strands about 2 mm across along the flow, a coarser streak over them, each lock its own value
+  const sw = s + 0.0018 * (noise3(s * 60, t.Y * 70, 5.5) - 0.5);
+  const strand = noise3(sw * 520, t.Y * 38, 1.3), streak = noise3(s * 190, t.Y * 16, 4.1), own = hash1(lk.id * 3.1 + 0.7);
+  const part = (1 - smooth(0.0, 0.38, Math.min(lk.fr, 1 - lk.fr))) * lk.deep;
+  const crown = 1 - smooth(0.1, 0.5, Math.abs(lk.fr - 0.5));
+  const fine = noise3(sw * 1300, t.Y * 90, 8.2);
+  let v = 0.9 + 0.05 * smooth(0.2, 0.9, strand) + 0.035 * (fine - 0.5) + 0.05 * (streak - 0.5) + 0.05 * (own - 0.5) - 0.05 * part + 0.04 * crown;
+  // toward the lower edge the strands part, with the beard's shade between them: a soft tip
+  const T = beardTipAt(az);
+  let kt = 0;
+  if (T) {
+    const hang = Math.max(0.004, T.yLow - T.yTip);
+    kt = smooth(0.35, 1.0, (T.yLow - t.Y) / hang) * smooth(-0.85, -0.2, -Math.abs(t.ny + 0.2));
+    v -= kt * (0.16 * (1 - smooth(0.3, 0.75, strand)) + 0.04);
+  }
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   // ivory round the mouth (pipe and broth), greyer up at the roots by the skin
   const dm = Math.hypot(t.X, (t.Y - 1.575) * 1.4, Math.max(0, 0.1 - t.Z));
-  // (M4 w7 fix: at 0.28 the band over his mouth read as beige plates: a faint stain only)
   over(o, [190, 172, 130], 0.1 * (1 - smooth(0.012, 0.034, dm)));
   over(o, [168, 162, 152], 0.15 * smooth(1.578, 1.6, t.Y));
   // a lock's underside and the hair that turns back under the jaw are in shade
   scale(o, 0.82 + 0.18 * smooth(-0.6, 0.4, t.ny + 0.35 * t.nz));
-  o.h += 0.0004 * strand - 0.0006 * part; o.ao *= 1 - 0.2 * part; o.rough = 0.8; o.metal = 0; o.det = 0;
+  // (at 4.8x the sheet's density a parting 0.8 mm deep read as a hard dark line through the curvature pass: shallow relief)
+  o.h += 0.00006 * strand - 0.00012 * part + 0.0001 * crown; o.ao *= 1 - 0.07 * part - 0.08 * kt; o.rough = 0.8; o.metal = 0; o.det = 0;
   // (M4 w7 check at 508d62b6: the beard had a hard top edge on the cheek.) Its open edges (the top on the cheek, the ends by
   // the ears) thin out into the skin over about 9 mm: his cheek's brown with white stubble that gets denser toward the beard
-  const e = t.edge();
-  if (e && e.d < 0.011) {
-    const k = 1 - smooth(0.0015, 0.011, e.d + 0.003 * (noise3(t.X * 260, t.Y * 260, t.Z * 260) - 0.5));
+  // (not the edge under the jaw, where the hair turns back to the throat: that edge is hair against hair)
+  const e = t.Y > (T ? T.yLow - 0.002 : -1) ? t.edge() : null;
+  // (M4 w9: over 11 mm the long end edge by the ear read as a bald brown patch in profile: 7 mm)
+  if (e && e.d < 0.008) {
+    const k = 1 - smooth(0.0015, 0.007, e.d + 0.002 * (noise3(t.X * 260, t.Y * 260, t.Z * 260) - 0.5));
     const hairy = noise3(t.X * 2600, t.Y * 900, t.Z * 2600) > mix(0.45, 0.8, k);
     if (!hairy) { over(o, [122, 86, 60], k); o.h -= 0.0003 * k; o.rough = mix(o.rough, 0.6, k); }
     else scale(o, 1 - 0.1 * k);
   }
+}
+/**
+ * His moustache (M4 w9): strands that run out and down from the parting under the nose, in locks about 5 mm across with
+ * shade between them; the parting and the lower edge over the lip a shade darker, the root greyer, a faint ivory stain.
+ */
+function moustache(t, o) {
+  const ax = Math.abs(t.X), dy = BEARD.mouthY + 0.018 - t.Y;
+  // a strand's line: out and down at about 40 deg from the parting
+  const q = dy * 0.75 - ax * 0.66, along = dy * 0.66 + ax * 0.75;
+  const qw = q + 0.0015 * (noise3(q * 80, along * 90, 3.1) - 0.5);
+  const strand = noise3(qw * 420, along * 45, 2.4), lp = qw / 0.007 + 1.2 * noise3(q * 70, along * 40, 7.3);
+  const fr = lp - Math.floor(lp), part = 1 - smooth(0, 0.2, Math.min(fr, 1 - fr));
+  let v = 0.91 + 0.05 * smooth(0.2, 0.9, strand) - 0.035 * part * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9)) - 0.08 * (1 - smooth(0.002, 0.008, ax));
+  put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
+  over(o, [190, 172, 130], 0.1);
+  over(o, [168, 162, 152], 0.2 * (1 - smooth(0.0, 0.006, dy)));
+  scale(o, 0.78 + 0.22 * smooth(-0.7, 0.3, t.ny + 0.3 * t.nz));
+  o.h += 0.00012 * strand - 0.00012 * part; o.ao *= 1 - 0.06 * part; o.rough = 0.8; o.metal = 0; o.det = 0;
 }
 function cordP(t, o) { twine(t, o); scale(o, 0.9); }
 
@@ -1748,7 +1730,7 @@ function fallback(t, o, pc) { felt(t, o, pc.dyeHex ? dyeRGB(pc.dyeHex, pc.shade 
 
 export const TAVO_PAINTERS = {
   shirt, sleeves, cuff, trousers, boots, robeYoke, robe, robeSkirt, panel, panelHem, fleece, sash, sashEnd: sashEndP, sashKnot,
-  underRobe, locks, hideEdge, beard, cord: cordP,
+  underRobe, locks, hideEdge, beard, moustache, cord: cordP,
   strap, satchel, flap, horn, wood: woodP, twine, default: fallback,
 };
 TAVO_OUTFIT.sheet.painters = TAVO_PAINTERS;
