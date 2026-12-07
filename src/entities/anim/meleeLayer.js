@@ -432,10 +432,7 @@ const BEATS = [
     id: 'light-1', clip: [0.10, 0.62], mirror: false, clipW: 0.16,
     /* M1.3d: the press's cock is the chamber a held press grows into the heavy from, so both hands are at
      * their sockets in it (the left on `grip2`: it was 0.12 m short of it, and the heavy's windup started there) */
-    /* (M4 w0g eye round, A101's sweep: the haft points a little higher at the cock (y 0.53 -> 0.58) and a little lower in the
-     *  follow-through (y -0.29 -> -0.36). On a page at 15 frames a second the row's frames missed the top of the short
-     *  cock and light-1's sweep read 45.0-47.5 deg against a 45 deg bar. Node, 24 runs: least sweep 48.9 deg) */
-    cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.50, 0.58, 0.643], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
+    cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.51, 0.53, 0.678], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
     /* fix round 1: a LEVEL THRUST, the front arm long and the hips driven over the lead foot */
     /* (M4 R-M4-9, A102: the thrust goes in 0.10 m lower, at her belt. Its fist at contact stood only 0.01-0.13 m from the
      *  heavy's (the arcs differ by 0.10 m there) and its yaw sweep 20-23 deg from the heavy's (20), so on some pages they read
@@ -446,7 +443,11 @@ const BEATS = [
      *  So the two thrusts now point apart: light-1 goes straight ahead, the heavy 4 deg further to her left (below). In
      *  Node their sweeps are now 37 deg apart (-32.9 and +3.9; were -29.4 and -7.5)) */
     contact: { hand: [-0.12, 1.00, 0.45], shaft: [0.0, 0.05, 0.999], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.34, yaw: -0.42, py: 0.08, pitch: 0.45, roll: -0.04, dz: 0.22 },
-    follow: { hand: [-0.13, 0.97, 0.46], shaft: [0.16, -0.36, 0.919], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
+    /* (M4 w0g eye round, A101's sweep: after the thrust the haft points lower (y -0.29 -> -0.50). On a page at 15 frames a
+     *  second the row's frames can miss the top of the short cock, so light-1's sweep read 45.0-47.5 deg against a 45 deg
+     *  bar. Node, 24 runs: least sweep 50.7 deg. Raising the cock instead (at a52beb6b) took the left fist off the haft at the
+     *  cock on a page, 0.60 m: kept as it was) */
+    follow: { hand: [-0.13, 0.97, 0.46], shaft: [0.16, -0.50, 0.851], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
   },
   {
     id: 'light-2', clip: [0.10, 0.62], mirror: true, clipW: 0.16,

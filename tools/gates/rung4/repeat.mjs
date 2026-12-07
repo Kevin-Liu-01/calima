@@ -17,8 +17,13 @@ const IDS = ['A104-melee-self-clear@pan-4', 'A-stow-clearance@pan-4', 'A-stow-cl
   'A104-melee-self-clear@pan-1'];
 /* (M4 w0g, R-M4-24: A101 is graded on ten fresh pages in each outfit, so it gets ten copies; the rest keep five) */
 const COPIES = { 'A101-lance-grip@pan-4': 10, 'A101-lance-grip@pan-1': 10 };
-export const GATES = IDS.flatMap((id) => {
+const ALL = IDS.flatMap((id) => {
   const g = RUNG.find((x) => x.id === id);
   const n = COPIES[id] || 5;
   return g ? Array.from({ length: n }, (_, i) => ({ ...g, id: `${id}#${i + 1}` })) : [];
 });
+/* (M4 w0g eye round: A101's copies take turns, Starter then Veil, so a session that runs out of time still has pages in
+ *  both outfits; before, all ten Veil copies ran first) */
+const a1 = ALL.filter((g) => g.id.startsWith('A101-lance-grip@pan-1#')), a4 = ALL.filter((g) => g.id.startsWith('A101-lance-grip@pan-4#'));
+const turns = a1.flatMap((g, i) => [g, a4[i]].filter(Boolean)).concat(a4.slice(a1.length));
+export const GATES = ALL.filter((g) => !g.id.startsWith('A101-lance-grip@')).concat(turns);
