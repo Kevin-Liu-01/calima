@@ -135,7 +135,9 @@ export function rockPlaces() {
     const y = heightAt(cx, cz);
     const rec = (x, z, y, kind, len, ys, xs, yaw, tx, tz, sink, moss) => Object.freeze({ x: +x.toFixed(2), z: +z.toFixed(2), y: +y.toFixed(2), kind, len: +len.toFixed(3),
       yStretch: +ys.toFixed(3), xStretch: +xs.toFixed(3), yaw: +yaw.toFixed(3), tiltX: +tx.toFixed(3), tiltZ: +tz.toFixed(3), sink: +sink.toFixed(3), moss: +moss.toFixed(3) });
-    out.push(rec(cx, cz, y, r3 < 0.5 ? 0 : 1, len, 0.7 + 0.35 * B(), 0.85 + 0.3 * B(), B() * Math.PI * 2, (B() - 0.5) * 0.4, (B() - 0.5) * 0.4, 0.4 + 0.15 * B(), 0.5 + 0.5 * B()));
+    // (step 3) sunk 25-35 % (40-55 %): on the forest's 40-45 deg slopes the uphill ground already covers a third of a
+    // rock, and at f23b44d3 the boulders near F96's lens showed only as low humps
+    out.push(rec(cx, cz, y, r3 < 0.5 ? 0 : 1, len, 0.85 + 0.3 * B(), 0.85 + 0.3 * B(), B() * Math.PI * 2, (B() - 0.5) * 0.4, (B() - 0.5) * 0.4, 0.25 + 0.1 * B(), 0.5 + 0.5 * B()));
     // stones at its downhill foot
     const [ddx, ddz] = downhill(cx, cz);
     const k = 2 + Math.floor(B() * 4);
@@ -295,7 +297,9 @@ function treeRoots(o, t, index, ground, ridges) {
   // (step 2, after the film at f7701a15: started at the tree's middle a metre up, the roots of one tree met in a grey
   // pillar between its stems and read as a stump) they now start at the foot's own surface, half a metre up, and lean
   // against it on the way down
-  const FLARE = [[0.2, 0.55, 1.1], [0.36, 0.32, 1.05], [0.54, 0.14, 0.95], [0.76, 0.05, 0.86]];
+  // (step 3, after the film at f23b44d3: half a metre up they still stood out of the foot between the stems as grey
+  // plates) they now leave the foot at the ground, against the stems, and only their first half metre stands proud
+  const FLARE = [[0.24, 0.2, 1.1], [0.4, 0.13, 1.0], [0.58, 0.06, 0.9]];
   list.forEach((rd, ri) => {
     // the ridge's angle in the world: a point (cos a, sin a) of the tree's own frame turned by yaw about +Y lies at a - yaw
     let a = rd.a - yaw + (R() - 0.5) * 0.2;

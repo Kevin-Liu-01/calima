@@ -198,17 +198,19 @@ function buildSeep(ground) {
     if (i > 0) along += Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z);
     const g = ground(p.x, p.z);
     // over the lip: the last 2 m before the fall run out level onto the rock shelf, reaching SEEP.drop over the pool
-    let y = g + 0.04, foam = 0.25;
+    // (step 3) white water all the way down: on a 40-45 deg slope the stream is one long cascade (at f23b44d3 a dark,
+    // smooth stream read as a grey log lying down the slope)
+    let y = g + 0.04, foam = 0.7;
     if (i > fi - 5 && i <= fi) {
       const t = (i - (fi - 5)) / 5, gf = ground(P[fi].x, P[fi].z);
       y = Math.max(y, gf + SEEP.drop * t + 0.04 * (1 - t));
     }
-    if (i > fi) foam = Math.max(0.25, 1 - (along - rows[fi].along) / 2.5);
+    if (i > fi) foam = Math.max(0.7, 1 - (along - rows[fi].along) / 2.5);
     rows.push({ x: p.x, y, z: p.z, sx: -dz / l, sz: dx / l, w: p.w * (i > fi && i < fi + 5 ? 1.5 : 1), along, foam });
     // the fall: a sheet straight down from the lip to the ground just past it
     if (i === fi) {
       const fx = p.x + (dx / l) * 0.18, fz = p.z + (dz / l) * 0.18;
-      rows.push({ x: fx, y: ground(fx, fz) + 0.06, z: fz, sx: -dz / l, sz: dx / l, w: p.w * 1.2, along: along + SEEP.drop, foam: 0.85, sheet: 1 });
+      rows.push({ x: fx, y: ground(fx, fz) + 0.06, z: fz, sx: -dz / l, sz: dx / l, w: p.w * 1.2, along: along + SEEP.drop, foam: 1, sheet: 1 });
       along += SEEP.drop;
     }
   }
@@ -242,7 +244,7 @@ function buildSeep(ground) {
     return g;
   };
   // the wet bank: dark, glossy soil, fading out at its outer edge
-  const bankGeo = make(SEEP.bank, true, 'bank');
+  const bankGeo = make(SEEP.bank * 0.6, true, 'bank');
   const bankMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.016, 0.014, 0.011), roughness: 0.38, metalness: 0, vertexColors: true,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   bankMat.name = 'cloudline-seep-bank';
@@ -275,8 +277,8 @@ float calFoamK;`)
   vec2 q = vec2(vSeepUv.x * 5.0, vSeepUv.y * 1.3 - calTime * 1.6);
   calStreak = sN(q) * 0.6 + sN(q * vec2(2.3, 2.9) + 7.0) * 0.4;
   float edge = smoothstep(0.55, 1.0, abs(vSeepUv.x));
-  calFoamK = clamp(smoothstep(0.45, 0.85, calStreak + vFoam * 0.75 + edge * 0.25) * (0.35 + 0.65 * vFoam), 0.0, 1.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.42, 0.45, 0.46), calFoamK);
+  calFoamK = clamp(smoothstep(0.5, 0.95, calStreak * 0.8 + vFoam * 0.6 + edge * 0.2), 0.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.72, 0.75, 0.76), calFoamK);
   diffuseColor.a *= mix(0.82, 1.0, calFoamK) * (1.0 - 0.5 * smoothstep(0.85, 1.0, abs(vSeepUv.x)));
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.07, 0.6, calFoamK);')
@@ -289,7 +291,7 @@ float calFoamK;`)
   normal = normalize(abs(det) * normal - sign(det) * 0.35 * (hx * r1 + hy * r2));
 }`);
   };
-  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-1';
+  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-2';
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.name = 'cloudline-seep-water'; water.renderOrder = 2; water.receiveShadow = true; water.raycast = () => {};
   const t0 = performance.now();

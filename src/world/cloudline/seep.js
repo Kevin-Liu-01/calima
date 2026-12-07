@@ -18,9 +18,9 @@ import { trunkNear } from './forest.js';
 import { heightAt } from '../island/recipe.js';
 
 export const SEEP = Object.freeze({
-  spring: Object.freeze({ x: 239.6, z: -233.4 }),
+  spring: Object.freeze({ x: 237.5, z: -235.6 }),
   /** the lip: the path's point nearest this one */
-  fall: Object.freeze({ x: 246.0, z: -240.3 }),
+  fall: Object.freeze({ x: 243.4, z: -242.4 }),
   /** how far the stream runs (m) and its step (m) */
   length: 30, step: 0.5,
   /** half width of the water (m), narrow at the spring */
@@ -98,9 +98,11 @@ export function seepRocks() {
   // the lip: a boulder the water pours over, just uphill of the fall; and one each side of it
   const a = P[Math.max(0, fi - 2)], f = P[fi];
   const ax = f.x - a.x, az = f.z - a.z, al = Math.hypot(ax, az) || 1, sx = -az / al, sz = ax / al;
-  out.push(rec(f.x - (ax / al) * 0.7, f.z - (az / al) * 0.7, 0, 2.2, 0.9, 0.42, 0.3));
-  out.push(rec(f.x + sx * 1.3 - (ax / al) * 0.3, f.z + sz * 1.3 - (az / al) * 0.3, 1, 1.9, 0.95, 0.4, 0.6));
-  out.push(rec(f.x - sx * 1.25 - (ax / al) * 0.2, f.z - sz * 1.25 - (az / al) * 0.2, 0, 1.7, 0.9, 0.42, 0.5));
+  // (sizes: a low shelf of rock, 1.5 m, and 1.1-1.2 m rocks each side; at 2.2 / 1.9 / 1.7 m they stood up like a wall
+  // across the slope and hid the trunks behind them)
+  out.push(rec(f.x - (ax / al) * 0.55, f.z - (az / al) * 0.55, 0, 1.5, 0.85, 0.38, 0.3));
+  out.push(rec(f.x + sx * 1.0 - (ax / al) * 0.3, f.z + sz * 1.0 - (az / al) * 0.3, 1, 1.2, 0.9, 0.36, 0.6));
+  out.push(rec(f.x - sx * 0.95 - (ax / al) * 0.2, f.z - sz * 0.95 - (az / al) * 0.2, 0, 1.1, 0.85, 0.38, 0.5));
   // stones on the banks, all the way down
   for (let i = 2; i < P.length - 1; i += 2 + Math.floor(R() * 3)) {
     if (Math.abs(i - fi) < 4) continue;
