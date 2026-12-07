@@ -2,6 +2,44 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 12 final check (Dec 7 2026)
+
+Measured at **a401e2b5**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end). One A101 test run used a second clean worktree at 9fddcb43. I removed both through git afterwards. I edited no code and committed nothing. Commits since wave 11: 9fddcb43 (the first-hour runner's seal volley) and a401e2b5 (the page-death recorder in `session.mjs`). No game code changed.
+
+### Does wave 0 exit?
+
+**No. 4 of 5 exit lines pass. The D3 line fails at the head.**
+
+| exit line | result | numbers |
+|---|---|---|
+| First hour, 2 chained runs in a row (R-M4-40) | **PASS** | Run 1: 28/28, 0 frames over 50 ms, 1 over 33 ms, worst 41.3 ms (the cross; the game's own code took 9.8 ms of it), lowest hp 65. Run 2: 28/28, 0 over 50 ms, 0 over 33 ms, worst 33.3 ms, lowest hp 63. `A-late-programs` PASS in every leg. Both runs "count for the row". |
+| D3 rows | **FAIL** | A100: 10 of 10 fresh pages (5 Starter, 5 Veil). A101, session 1: **3 of 10** (4 pages died, 3 Starter pages failed). A101, session 2 at the head: **9 of 10**, 0 deaths. |
+| Kept stack, hour two, rung rows | not re-run | No game code changed. They passed at 05a4c9eb. |
+
+Tier 0: PASS, 10 of 10. 755 tests pass, 0 fail. First load 55.71 of 60 MB. 0 broken imports. Boot 3.5 s, 0 errors.
+
+### R-M4-40, the seal-1 flake
+
+- Both runs shot seal-1's first volley at the fast pace: arrows at 1.1 / 2.0 / 3.0 / 4.7 s and 1.1 / 2.1 / 3.1 / 4.7 s. The third arrow left in the stall each time (stall time 2.16 s and 2.22 s). All 4 hits landed on seals in each run.
+- So these two runs do not test the fix. Since 9fddcb43, 1 of 4 chained runs (the lane's run 1) still had the slow pace.
+- The cause is found only in part, and the fix is not shown to work.
+
+### A101 at the head
+
+| session | code | A101 | failures |
+|---|---|---|---|
+| 1 (load average 30-40) | a401e2b5 | 3/10 | 4 deaths ("Target closed"), all in the grading step, 28-33 s in. 3 Starter fails: "the bow never came into her hand within 1.2 s". Those pages had single frames of 1.44-1.90 s; the game clock moved only 0.07-0.95 s in the 1.2 s window. |
+| 2 (test run) | 9fddcb43, without the recorder | 9/10 | Starter sprint hold: "asked for a heavy and a light played" (0.715 s real time, 0.429 s game time). |
+| 3 (load 3 at the start, 24 at the end) | a401e2b5 | 9/10 | Starter jog hold: the same clause (0.957 s real time, 0.429 s game time). |
+
+- The recorder caught all 4 deaths. In each, the only event was the page opening ("new-page"); no crash, close or disconnect event fired first.
+- Memory at each death: machine 77-85 % free, pressure level 1.
+- The last lines before the deaths: "the Malpais prewarm did not run: Cannot read properties of null (reading 'dispose')" on all 4 pages. On 2 Veil pages, also `system "Player.update" threw: TypeError: Cannot read properties of undefined (reading 'at')`.
+- Chrome's total MB grew between rows in session 1, from 7,555 to 11,346. I did not check whether that is real growth or shared memory counted more than once.
+- Every graded grip number passed on every page that finished. Worst left palm 0.0226-0.0299 m (bar 0.0425). Click to first swing 0.386-0.417 s of game time (bar 0.45).
+
+Chrome sessions (seconds): Tier 0 boot 10; first hour 769 / 755; D3 (A100 + A101) 755; A101 at 9fddcb43 459; A101 at the head 460. Total about 53 minutes.
+
 ## Milestone 4 wave 11 final check (Dec 7 2026)
 
 Measured at **05a4c9eb**, the head of `r5/m4`. I used a clean detached worktree on port 5300. It had 0 changed files at the start and end of every session. I removed it through git afterwards. I edited no code and committed nothing. The Node rows ran first. Chrome then ran one session at a time from 13:23 to 15:16 UTC, about 113 minutes in all. The commits since wave 10:
