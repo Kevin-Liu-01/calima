@@ -553,7 +553,8 @@ function beardMass(ctx) {
   // the lower edge's hang factor per column, smoothed across its neighbours so no clump ends in a one-column point
   let hangK = [];
   for (let c = 0; c <= NC; c++) { const e = beardEdge(mix(a0, a1, c / NC) * DEG); hangK.push(e.len * e.tongue); }
-  for (let pass = 0; pass < 3; pass++) hangK = hangK.map((h, c) => (hangK[Math.max(0, c - 1)] + 2 * h + hangK[Math.min(NC, c + 1)]) / 4);
+  // (at f3329953 the clumps varied by under 2 mm and the lower edge read as a straight cut: about 5 mm now, less smoothed)
+  for (let pass = 0; pass < 2; pass++) hangK = hangK.map((h, c) => (hangK[Math.max(0, c - 1)] + 2 * h + hangK[Math.min(NC, c + 1)]) / 4);
   // each column's span, its jaw line smoothed across its neighbours (the raw span steps from column to column at the jaw's
   // sides, and its steps hung as jagged shards in profile)
   let spans = [];
@@ -604,7 +605,7 @@ function beardMass(ctx) {
     const yChin = spans[Math.round(NC / 2)].yLow - 0.03, yEar = Math.max(spans[0].yLow, spans[NC].yLow) - 0.004;
     // (the hang held low across the whole chin and only then rising: tapered from the middle out it read as a narrow goatee
     //  with shoulders beside it from the front)
-    const yTipT = mix(yChin, yEar, Math.pow(smooth(0.04, 1.0, qa), 1.15)) - 0.009 * (hangK[c] - 0.85) * (1 - 0.6 * qa);
+    const yTipT = mix(yChin, yEar, Math.pow(smooth(0.04, 1.0, qa), 1.15)) - 0.024 * (hangK[c] - 0.85) * (1 - 0.6 * qa);
     const Lh = Math.max(0.005, last[1] - yTipT);
     const lkT = beardLock(az, sp.yLow - 0.01);
     const bulge = 0.0009 * (lkT.ridge - 0.7) * edge;
@@ -1714,8 +1715,9 @@ function beard(t, o) {
   //  open edge thins out the same way)
   const e = t.edge();
   // (M4 w9: over 11 mm the long end edge by the ear read as a bald brown patch in profile: 7 mm)
-  if (e && e.d < 0.008) {
-    const k = 1 - smooth(0.0015, 0.007, e.d + 0.002 * (noise3(t.X * 260, t.Y * 260, t.Z * 260) - 0.5));
+  // (at f3329953 its end on the neck still showed as an upright line in profile: 11 mm)
+  if (e && e.d < 0.012) {
+    const k = 1 - smooth(0.0015, 0.011, e.d + 0.002 * (noise3(t.X * 260, t.Y * 260, t.Z * 260) - 0.5));
     const hairy = noise3(t.X * 2600, t.Y * 900, t.Z * 2600) > mix(0.45, 0.8, k);
     // (M4 w9 eye round) the mass's edge goes to the grey of the hair painted on the skin above it (his hair paint), not to
     // bare brown skin, so the white beard runs into a grey stubble ramp and from that into the cheek
