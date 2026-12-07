@@ -24,7 +24,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGLB } from '../../../lib/glb.mjs';
-import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, flagSet, seatOnGround, seatedFlag, flagRim, rng, rod } from './kit.mjs';
+import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, flagSet, seatOnGround, seatedFlag, flagRim, drawnHeightAt, rng, rod } from './kit.mjs';
 import { HUT, drystoneRing, band, netFrame, jar, bench, billets } from './hut.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
@@ -286,7 +286,7 @@ function fold(T) {
     w.dispose();
   }
   // the floor the goats keep: trampled mud, droppings, a heap of hay against the wall by the trough
-  foldFloor(B, g, r, R);
+  foldFloor(B, g, r, R, (lx, lz) => drawnHeightAt(x + lx * cg + lz * sg, z - lx * sg + lz * cg) - gc);
   dung(B, R, g, [[0.8, 0.4], [-1.2, -0.6], [0.2, -1.6], [-0.4, 1.3], [1.6, -0.9], [-1.9, 0.6], [1.1, 1.5], [-0.9, -1.9], [2.1, 0.3]]);
   hayPile(B, R, g, -1.3, -r + 1.0, 1.0);
   mergeInto(T, B, place(x, gc, z, gate));

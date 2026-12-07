@@ -216,7 +216,7 @@ export function hearth(B, R, g, { r = 0.66 } = {}) {
  * The goat fold's floor inside its wall (radius r, the gate at +z): trampled mud, darker and wetter by the gate and the
  * trough, scuffed paler where the goats lie, a little straw about. ~200 triangles.
  */
-export function foldFloor(B, g, r, R = Math.random) {
+export function foldFloor(B, g, r, R = Math.random, gTop = g) {
   /* (M4 w8 eye round: "the fold's floor is one flat, tilted brown plane with a hard shadow wedge") the floor the goats
    * keep: a finer grid with a relief of its own (hoof pocks 3-5 cm deep at about 0.25 m, ruts along the wall where they
    * walk round, a wet low spot at the gate and the trough), mud wet-dark and dry-pale in patches, straw trodden in, and
@@ -237,10 +237,11 @@ export function foldFloor(B, g, r, R = Math.random) {
       c.multiplyScalar(0.78 + 0.34 * n2);
       // the relief: pocks and the rut; the edge row tucked under the grass, the middle a little dished
       const pock = (vnoise3(x * 4.1 + 2, 1.5, z * 4.1) - 0.5) * 0.08 + (n2 - 0.5) * 0.03;
-      // (first film at 5151c0e6: the drawn ground, a straight line between its grid points, stood up to 8 cm over the
-      // true ground here and poked through the floor as a green triangle) the floor stands 0.1 m over it
-      const lift = j === NR ? -0.02 : 0.1 + (j === 0 ? 0 : pock) - 0.04 * rut - 0.02 * (1 - v);
-      row.push({ x, y: g(x, z) + lift, z, c });
+      // (films at 5151c0e6 and 58745dd2: the drawn ground, straight lines between its grid points, stood up to 9 cm over
+      // the true ground here and showed through the floor as a green band) the floor is laid on the higher of the two
+      // grounds (gTop), at least 1.5 cm over it; the edge row sits on it at the wall's foot, under the grass tufts
+      const lift = j === NR ? 0.005 : Math.max(0.015, 0.05 + (j === 0 ? 0 : pock) - 0.03 * rut);
+      row.push({ x, y: Math.max(g(x, z), gTop(x, z)) + lift, z, c });
     }
     rows.push(row);
   }

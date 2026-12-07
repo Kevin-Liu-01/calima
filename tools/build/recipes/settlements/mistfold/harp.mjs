@@ -32,6 +32,7 @@ import { writeGLB } from '../../../lib/glb.mjs';
 import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rod, rng, vnoise3 } from './kit.mjs';
 import { HARP_FRAME, WINCHES, HARP_CABLES } from '../../../../../src/world/sites/fogharp-layout.js';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
+import { grid } from './life.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 export const LANE = 'settlements';
@@ -149,6 +150,29 @@ function mast(B, along, groundY, R) {
     // turned with the footing under it (turned with the span, its corners stuck out past the footing's corners)
     B.put(KIND.stone, cap, { matrix: M(cc.x, cc.y, cc.z, F.yaw), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(along + 5, 1.1) });
     cap.dispose();
+    // (M4 w8 eye round, film at 58745dd2: the east plinth still read as a block hanging on the slope) the builders'
+    // spoil, banked against it and grown over: a skirt of earth from 0.9 m under the top course down to the slope
+    // 2.4 m out, so on the downhill side the plinth stands in a bank, not on a corner of grass. ~150 triangles.
+    const yTop = groundY + PLINTH_UP - 0.2, cxW = wc.x + HARP_ORIGIN.x, czW = wc.z + HARP_ORIGIN.z, hf = 2.6 + 0.04;
+    const NA = 32, rows = [];
+    const grassy = new THREE.Color(0x4c5a35), bare = new THREE.Color(0x5a4c39);
+    for (let j = 0; j <= 3; j++) {
+      const v = j / 3, row = [];
+      for (let i = 0; i <= NA; i++) {
+        const a = (i / NA) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        const sq = hf / Math.max(Math.abs(ca), Math.abs(sa));          // the footing's square edge, in its own frame
+        const lx = ca * (sq + 2.4 * v), lz = sa * (sq + 2.4 * v);
+        const x = cxW + lx * Math.cos(F.yaw) + lz * Math.sin(F.yaw), z = czW - lx * Math.sin(F.yaw) + lz * Math.cos(F.yaw);
+        const gy = heightAt(x, z), n = vnoise3(x * 0.9, 3.5, z * 0.9);
+        const top = Math.max(gy - 0.05, yTop - 0.9 - 0.25 * n);
+        // a bank's profile: full at the wall, falling fast, easing out onto the slope
+        const y = j === 3 ? gy - 0.06 : gy - 0.05 + (top - gy + 0.05) * Math.pow(1 - v, 1.7);
+        const c = bare.clone().lerp(grassy, Math.min(1, 0.35 + 0.65 * v + 0.3 * (n - 0.5))).multiplyScalar(0.85 + 0.3 * n);
+        row.push({ x: x - HARP_ORIGIN.x, y: y - HARP_ORIGIN.y, z: z - HARP_ORIGIN.z, c });
+      }
+      rows.push(row);
+    }
+    grid(B, KIND.earth, rows);
   }
   // (M4 w8 eye round: "the right mast's stone block hangs in the air") the slope round a plinth is not clean grass:
   // stones fallen or left from the building lie round its foot, half sunk, more on its downhill side, so the plinth

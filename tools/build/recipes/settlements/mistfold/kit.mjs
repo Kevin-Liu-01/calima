@@ -13,6 +13,17 @@
  */
 import { THREE, Bucket, rng } from '../../../lib/hs.mjs';
 import { vnoise3, fbm3 } from '../../../landmarks/recipes/lib/rock.mjs';
+import { heightAt } from '../../../../../src/world/island/recipe.js';
+import { GRID } from '../../../../../src/world/island/bake.js';
+
+/** The ground as the game draws it: straight lines between grid points GRID.step apart (src/world/island/bake.js). In a
+ *  hollow it stands up to ~9 cm over the true ground (heightAt), so a thin floor laid on heightAt shows green through. */
+const gridNode = (i, j) => Math.fround(heightAt(Math.fround(i * GRID.step - GRID.half), Math.fround(j * GRID.step - GRID.half)));
+export function drawnHeightAt(x, z) {
+  const fx = (x + GRID.half) / GRID.step, fz = (z + GRID.half) / GRID.step, i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
+  const a = gridNode(i, j) + (gridNode(i + 1, j) - gridNode(i, j)) * tx, b = gridNode(i, j + 1) + (gridNode(i + 1, j + 1) - gridNode(i, j + 1)) * tx;
+  return a + (b - a) * tz;
+}
 
 /** What each fragment is (the shader's switch). */
 export const KIND = Object.freeze({
