@@ -267,9 +267,10 @@ export const FOG_WARN = Object.freeze({
   // (0.55) so the warning stays the brightest of the three in fog
   // (forest fix round, Dec 7) hostile back to wave 7's lift 0.72 and ring 0.55: at 2861b9b0 (lift 0.8, ring 0.7) it read
   // as a pale pink dot (#F7BED8, 1.27x the fog round it; 1.41x at wave 7). Calm gain 0.9 (0.8): at 0.8 it read as a tan
-  // dot; a bone light must be near its full brightness to read as bone-gold, not khaki
+  // dot; a bone light must be near its full brightness to read as bone-gold, not khaki. (step 2) 0.85: at 0.9, filmed at
+  // 3ea0ee5e, its hottest pixel was brighter than the hostile one's (214 against 203 on a fog of 161)
   hostile: Object.freeze({ lift: 0.72, ring: 0.55, gain: 1.0, over: 1.0, haze: 0.3 }),
-  calm: Object.freeze({ lift: 0.0, gain: 0.9, over: 1.0, haze: 0.3 }),
+  calm: Object.freeze({ lift: 0.0, gain: 0.85, over: 1.0, haze: 0.3 }),
   // wary the same way, darker still (about 0.72 of white): at fd8f29c6 the chartreuse added to the new grey-white fog
   // read 14 deg off its token (2 deg at 71328f6c in the old violet fog)
   // (forest fix round, Dec 6) lift 0.45 (0.25), gain 0.78 (0.85): at 8486e151 the chartreuse stood out of the fog more than

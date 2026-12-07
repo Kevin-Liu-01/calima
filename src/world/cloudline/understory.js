@@ -269,7 +269,7 @@ export function herbGeometry({ seed = 4 } = {}) {
 // laurel's own shade and roots keep its foot bare, and at 0.9 m the ferns hid the trunks' feet in F70 at 629977f6). Tree
 // heather shrubs need light: they grow only in the gaps between crowns, 3 m or more from any trunk (2.2 m cells, 7 %).
 export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, heatherShare: 0.2, trunkKeep: 1.7, shrubKeep: 2.6, clumpKeep: 2.4, herbKeep: 0.9,
-  loneTryArea: 9, loneKeep: 1.5, edgeReach: 6.5, openReach: 10, edgeTryArea: 11,
+  loneTryArea: 9, loneKeep: 1.5, edgeReach: 6.5, openReach: 14, edgeTryArea: 9,
   clumpTryArea: 7, fernsPerClump: [3, 11], clumpR: [0.6, 2.4], herbTryArea: 22, herbsPerPatch: [4, 14], herbR: [0.4, 1.6] });
 
 /** smooth value noise 0-1 (the damp and dry of the floor) */
@@ -281,11 +281,10 @@ function vnoise(x, z) {
 }
 
 /**
- * The edge's plants in the open (see understoryPlaces): fern beds (clumps of 4-12), single tree heather shrubs and herb
- * patches, on the Cloudline's ground in the band inside a tree clearing (./forest.js clearingAt) where no crown is
+ * The edge's plants in the open (see understoryPlaces): fern beds (clumps of 4-12) and single tree heather shrubs, on the Cloudline's ground in the band inside a tree clearing (./forest.js clearingAt) where no crown is
  * overhead, within `openReach` m of a laurel trunk, off the low plants' clearings (plantClearingAt). Denser near the trees (the chance falls from 1 to 0.25 over `openReach`).
  */
-function edgeSpill(seed, ferns, heather, herbs, floorOk, rec) {
+function edgeSpill(seed, ferns, heather, floorOk, rec) {
   const R = rng(seed);
   const W = BOX.x1 - BOX.x0, D = BOX.z1 - BOX.z0;
   const open = (px, pz) => {
@@ -303,7 +302,9 @@ function edgeSpill(seed, ferns, heather, herbs, floorOk, rec) {
     const cx = BOX.x0 + R() * W, cz = BOX.z0 + R() * D, r1 = R(), r2 = R(), r3 = R(), kind = R();
     const o = open(cx, cz);
     if (!o || r1 > o.near) continue;
-    if (kind < 0.62) {
+    // (step 2, after the film at 3ea0ee5e: leafy herbs in the noon sun mirrored it and read as white paper scraps on
+    // F72-laurel's slope) the open edge grows fern beds and shrubs only
+    if (kind < 0.85) {
       // a fern bed
       const k = 4 + Math.floor(r2 * 9), rr = 0.7 + 1.6 * r3;
       for (let i = 0; i < k; i++) {
@@ -312,19 +313,10 @@ function edgeSpill(seed, ferns, heather, herbs, floorOk, rec) {
         if (!q) continue;
         ferns.push(rec(px, q.g, pz, yaw, (0.8 + 0.6 * rs) * (1 - 0.35 * (rr > 0 ? d / rr : 0)) * 1.1));
       }
-    } else if (kind < 0.8) {
+    } else {
       // a tree heather shrub, 2.6 m or more off a trunk
       if (trunkNear({ x: cx, z: cz }, UNDERSTORY.shrubKeep)) continue;
       heather.push(rec(cx, o.g, cz, r2 * Math.PI * 2, 0.7 + 0.35 * r3));
-    } else {
-      // a patch of herbs
-      const k = 4 + Math.floor(r2 * 8), rr = 0.5 + 1.2 * r3;
-      for (let i = 0; i < k; i++) {
-        const a = R() * Math.PI * 2, d = rr * Math.sqrt(R()), yaw = R() * Math.PI * 2, rs = R();
-        const px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d, q = open(px, pz);
-        if (!q) continue;
-        herbs.push(rec(px, q.g, pz, yaw, 0.75 + 0.5 * rs));
-      }
     }
   }
 }
@@ -414,10 +406,10 @@ export function understoryPlaces() {
   clumps(UNDERSTORY.seed + 2, UNDERSTORY.herbTryArea, UNDERSTORY.herbsPerPatch, UNDERSTORY.herbR, 0.7, 1.3, [0.1, 0.6], herbs, 0, UNDERSTORY.herbKeep);
   // (fix round, Dec 7) THE FOREST'S EDGE IN THE OPEN. At 2861b9b0 F72-laurel's slope between hut 6 and the first row
   // of laurels was a bare tan dune: only lone ferns grew outside the canopy, and none inside the 10.6 m round a hut.
-  // A forest's edge is crowded: fern beds, a few tree heather shrubs and leafy herbs spill out of it into the light,
-  // thickest by the trees and thinning out over `openReach` m. They are added last, from their own seed, so nothing
+  // A forest's edge is crowded: fern beds and a few tree heather shrubs spill out of it into the light, thickest by the
+  // trees and thinning out over `openReach` m. They are added last, from their own seed, so nothing
   // already placed moves or changes shape (F70's and F96's plants stay as they were).
-  edgeSpill(UNDERSTORY.seed + 5, ferns, heather, herbs, floorOk, rec);
+  edgeSpill(UNDERSTORY.seed + 5, ferns, heather, floorOk, rec);
   _places = Object.freeze({ ferns: Object.freeze(ferns), herbs: Object.freeze(herbs), heather: Object.freeze(heather) });
   return _places;
 }

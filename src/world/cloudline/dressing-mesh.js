@@ -250,7 +250,8 @@ function buildSeep(ground) {
     return g;
   };
   // the wet bank: dark, glossy soil, fading out at its outer edge
-  const bankGeo = make(SEEP.bank * 0.6, true, 'bank');
+  // (step 2) the whole bank width (0.6 of it before): the dark wet band is what reads as a stream from far off
+  const bankGeo = make(SEEP.bank, true, 'bank');
   const bankMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.016, 0.014, 0.011), roughness: 0.38, metalness: 0, vertexColors: true,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   bankMat.name = 'cloudline-seep-bank';
@@ -285,13 +286,14 @@ float calFoamK;`)
   calStreak = sN(q) * 0.55 + sN(q * vec2(2.3, 2.9) + 7.0) * 0.3 + sN(q * vec2(6.1, 5.3) + 3.0) * 0.15;
   // (fix round, Dec 7) white only where the vertex foam says (below the bed's stones, the lip, under the fall), broken
   // by the running streaks; between, dark glassy water that mirrors the fog
-  calFoamK = clamp(smoothstep(0.35, 0.8, vFoam * (0.55 + 0.75 * calStreak)), 0.0, 1.0) * (1.0 - 0.5 * smoothstep(0.8, 1.0, abs(vSeepUv.x)));
+  // (step 2, after the film at 3ea0ee5e: still a white dotted line from 20-30 m) the white is smaller and greyer
+  calFoamK = clamp(smoothstep(0.5, 0.95, vFoam * (0.5 + 0.7 * calStreak)), 0.0, 1.0) * (1.0 - 0.5 * smoothstep(0.8, 1.0, abs(vSeepUv.x)));
   // the fall's sheet (foam 1) is white water all over, broken only a little (at 3e761a81 it read as a white outline)
   calFoamK = max(calFoamK, step(0.97, vFoam) * (0.75 + 0.25 * calStreak));
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.5, 0.54, 0.56), calFoamK);
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.36, 0.39, 0.4), calFoamK);
   diffuseColor.a *= mix(0.82, 1.0, calFoamK) * (1.0 - 0.5 * smoothstep(0.85, 1.0, abs(vSeepUv.x)));
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.07, 0.6, calFoamK);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.2, 0.6, calFoamK);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   float hx = dFdx(calStreak), hy = dFdy(calStreak);
@@ -301,7 +303,7 @@ float calFoamK;`)
   normal = normalize(abs(det) * normal - sign(det) * 0.35 * (hx * r1 + hy * r2));
 }`);
   };
-  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-5';
+  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-6';
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.name = 'cloudline-seep-water'; water.renderOrder = 2; water.receiveShadow = true; water.raycast = () => {};
   const t0 = performance.now();
