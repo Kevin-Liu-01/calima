@@ -524,11 +524,12 @@ function beardMass(ctx) {
   for (let a = 0; a <= 110; a += 1) { if (spanAt(a * DEG)) a1 = a; else if (a > 30) break; }
   for (let a = 0; a >= -110; a -= 1) { if (spanAt(a * DEG)) a0 = a; else if (a < -30) break; }
   BEARD.a0 = a0 * DEG; BEARD.a1 = a1 * DEG;
-  // the five wisps: lower-edge clumps in the front half, spread out (one each side of the chin, one under it, two at the jaw)
+  // the four wisps: lower-edge clumps at the front, two each side of the chin, none at its middle (one there read as a
+  // pointed goatee) and none at the jaw's sides (there they hung below the shorter side clumps as a flap in profile)
   {
     const ids = [];
-    for (let a = -60; a <= 60; a += 0.5) { const e = beardEdge(a * DEG); if (!ids.includes(e.id)) ids.push(e.id); }
-    BEARD.wisps = ids.length >= 6 ? [0.12, 0.3, 0.52, 0.7, 0.88].map((f) => ids[Math.round(f * (ids.length - 1))]) : [];
+    for (let a = -40; a <= 40; a += 0.5) { const e = beardEdge(a * DEG); if (!ids.includes(e.id)) ids.push(e.id); }
+    BEARD.wisps = ids.length >= 4 ? [0.12, 0.36, 0.64, 0.88].map((f) => ids[Math.round(f * (ids.length - 1))]) : [];
   }
   const NC = 84, NF = 9, NR = NF + 4;
   const cols = [], tips = [];
@@ -576,7 +577,7 @@ function beardMass(ctx) {
     const rs = surf(az * 0.85, sp.yLow - 0.02);
     const near = V.add(last, V.add([0, -0.006, 0], V.mul(lastN, -0.009)));
     const deepR = rs ? V.add(rs.p, V.mul(rs.d, 0.0008)) : near;
-    const wSide = smooth(32, 55, Math.abs(az / DEG));
+    const wSide = smooth(48, 72, Math.abs(az / DEG));
     const root = outside(V.add(V.mul(deepR, 1 - wSide), V.mul(near, wSide)), 0.0008);
     // a wisp is a thinner clump: its underside closer to its top
     const midK = e.wisp ? 0.3 : 0.5;
@@ -617,7 +618,7 @@ function moustacheMass(ctx) {
     // (its lower edge over the lip uneven: soft clumps 3-4 mm apart, a shade shorter at the parting)
     const yEnd = mouthY - 0.005 - 0.015 * smooth(0.4, 1, ak) - 0.004 * noise3(k * 9, 2.2, 0.7) - 0.0025 * Math.pow(Math.abs(Math.sin(k * 7.5 + noise3(k * 3, 0.4, 0.4))), 0.6) + 0.002 * (1 - smooth(0, 0.15, ak));
     // the locks run out and down from the parting: a ridge every ~6 mm across the wing
-    const lp = ak * 5.5 + 0.5 * noise3(k * 4, 0.3, 5.1), lf = lp - Math.floor(lp);
+    const lp = ak * 6.5 + 0.6 * noise3(k * 4, 0.3, 5.1), lf = lp - Math.floor(lp);
     const ridge = 0.75 + 0.25 * Math.pow(Math.sin(Math.PI * lf), 0.7);
     const pts = [];
     for (let r = 0; r <= MR; r++) {
@@ -1659,9 +1660,10 @@ function moustache(t, o) {
   // a strand's line: out and down at about 40 deg from the parting
   const q = dy * 0.75 - ax * 0.66, along = dy * 0.66 + ax * 0.75;
   const qw = q + 0.0015 * (noise3(q * 80, along * 90, 3.1) - 0.5);
-  const strand = noise3(qw * 420, along * 45, 2.4), lp = qw / 0.007 + 1.2 * noise3(q * 70, along * 40, 7.3);
+  const strand = noise3(qw * 650, along * 45, 2.4), lp = qw / 0.0045 + 1.2 * noise3(q * 70, along * 40, 7.3);
+  const own = hash1(Math.floor(lp) * 1.9 + (t.X > 0 ? 11 : 0));
   const fr = lp - Math.floor(lp), part = 1 - smooth(0, 0.2, Math.min(fr, 1 - fr));
-  let v = 0.91 + 0.05 * smooth(0.2, 0.9, strand) - 0.035 * part * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9)) - 0.08 * (1 - smooth(0.002, 0.008, ax));
+  let v = 0.9 + 0.05 * smooth(0.2, 0.9, strand) + 0.06 * (own - 0.5) - 0.035 * part * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9)) - 0.08 * (1 - smooth(0.002, 0.008, ax));
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   over(o, [190, 172, 130], 0.1);
   over(o, [168, 162, 152], 0.2 * (1 - smooth(0.0, 0.006, dy)));
