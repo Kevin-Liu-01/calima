@@ -80,7 +80,12 @@ export const KIT_CLEAR = {
   // (M4 w0g, R-M4-32) the lance's middle stays within MID_MAX (m) of her upper back (row A100 reads it from spine_03 moved
   // MID_BACK m back, bar 0.30). At a sprint her clothes pushed it out to 0.305 m on one Starter page in six. A push that
   // would take it past MID_MAX is scaled back, as long as her clothes stay at least SAFE away (the stow row's bar is 0.004)
-  MID_MAX: 0.265, MID_BACK: 0.13,
+  MID_MAX: 0.27, MID_BACK: 0.13,
+  // (R-M4-36) MID_MAX 0.27 (was 0.265): A100's line is now 0.28 m on the page. In Node the Starter's sprint reads at most
+  // 0.254 m, so the pull-in never starts there; at 0.265 it started at a sprint, and the bow's and quiver's pushes that
+  // made room for it carried into the next roll (rung 1: the quiver 1.3 mm from her clothes, bar 4 mm)
+  // off a sprint, the share of the pull-in let go each frame (0.1: about nine tenths gone in 22 frames, 0.37 s)
+  MID_BACK_K: 0.1,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -829,12 +834,19 @@ export class KitClear {
   _midCap(b, busy, an) {
     const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L);
     this.midF = 0;
+    if (L && busy[li]) this._midAcc?.set(0, 0, 0);   // (in her hand or on its way: its pushes start again when it is back)
     if (!L || busy[li] || !b?.spine3 || !b?.upArmL || !b?.upArmR || !b?.pelvis || !b?.neck1 || !this.kit.socket?.parent) return;
     // (M4 w0g, R-M4-36) only at a sprint on her feet, where A100 failed: in a climb over a ledge the pull-in brought the
     // lance 1.4 mm from her coat (bar 4 mm) and the coat's hem 6.8 mm into her leg (bar 3 mm), and in a roll it tipped her
     // trunk past 120 deg (rung 4). Off a sprint the lance hangs where its own pushes put it, as before cd4dcabd
-    const pl = this.kit.player;
-    if (!pl?.sprinting || pl.dodging || pl.mantling || pl.sliding || pl.grounded === false || pl.crouching || (an?._srW ?? 0) > 0.02) return;
+    // Off a sprint, the pull-in it still carries is let go a little each frame (MID_BACK_K of it, less if her clothes or
+    // the bow or quiver would come nearer): left in place, the lance pulled in at a sprint stayed in for the next roll and
+    // crowded the quiver to 1.3 mm from her clothes (rung 1, bar 4 mm)
+    const pl = this.kit.player, acc = this._midAcc || (this._midAcc = new THREE.Vector3());
+    if (!pl?.sprinting || pl.dodging || pl.mantling || pl.sliding || pl.grounded === false || pl.crouching || (an?._srW ?? 0) > 0.02) {
+      if (acc.lengthSq() > 1e-10) this._midLetGo(L, acc);
+      return;
+    }
     fresh(b.spine3.bone, this.stamp); fresh(b.upArmL.bone, this.stamp); fresh(b.upArmR.bone, this.stamp);
     const over = (this.mid = this._midToBack(L, b)) - KIT_CLEAR.MID_MAX;
     if (over <= 0) return;
@@ -854,7 +866,25 @@ export class KitClear {
       let g = this._nearest(L, KIT_CLEAR.RANGE); if (g < 0) g = KIT_CLEAR.RANGE;
       let ok = g >= Math.min(KIT_CLEAR.SAFE, g00);
       for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
-      if (ok) { this.midF = k; this.mid = this._midToBack(L, b); return; }
+      if (ok) { this.midF = k; this.mid = this._midToBack(L, b); acc.add(_mT0.sub(L.tr).negate()); return; }
+    }
+    L.tr.copy(_mT0); this._apply(L);
+  }
+
+  /** (M4 w0g, R-M4-36) Let go of part of the pull-in `acc` still carries (see _midCap), by halves if that brings her clothes,
+   * the bow or the quiver nearer than they are now (and than SAFE). */
+  _midLetGo(L, acc) {
+    _mT0.copy(L.tr);
+    const P = this.pairs || [], g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
+    let g00 = this._nearest(L, KIT_CLEAR.RANGE); if (g00 < 0) g00 = KIT_CLEAR.RANGE;
+    let k = KIT_CLEAR.MID_BACK_K;
+    for (let t = 0; t < 3; t++, k *= 0.5) {
+      L.tr.copy(_mT0).addScaledVector(acc, -k);
+      this._apply(L);
+      let g = this._nearest(L, KIT_CLEAR.RANGE); if (g < 0) g = KIT_CLEAR.RANGE;
+      let ok = g >= Math.min(KIT_CLEAR.SAFE, g00);
+      for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
+      if (ok) { acc.multiplyScalar(1 - k); if (acc.lengthSq() < 1e-10) acc.set(0, 0, 0); return; }
     }
     L.tr.copy(_mT0); this._apply(L);
   }
