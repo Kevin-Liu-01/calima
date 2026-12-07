@@ -173,7 +173,7 @@ function fineZ() {
     for (const j of J) for (const z of [j - w, j, j + w]) if (z > z0 && z < z1) zs.push(z);
   }
   for (const e of END_BLOCKS) for (const z of [e - 0.03, e + 0.03]) if (z > z0 && z < z1) zs.push(z);
-  for (const g of GULLIES) for (const f of [-0.75, -0.4, 0, 0.4, 0.75]) { const z = g.z + f * g.half; if (z > z0 && z < z1) zs.push(z); }
+  for (const g of GULLIES) for (const f of [-1.5, -0.75, -0.4, 0, 0.4, 0.75, 1.5]) { const z = g.z + f * g.half; if (z > z0 && z < z1) zs.push(z); }
   zs.sort((a, b) => a - b);
   const out = [];
   for (const z of zs) if (!out.length || z - out[out.length - 1] > 0.05) out.push(z);
@@ -222,7 +222,8 @@ function column(z) {
   // the line the end comes down on, so the end is a ragged slope of broken blocks (flat-topped blocks read as a stepped
   // pyramid at 47c94bf2)
   let yTop = yTop0 - 0.5 * vnoise(z * 0.9, 1, 5);
-  { const { p, g } = gullyAt(z); if (p > 0) yTop -= g.notch * Math.sqrt(p); }
+  // the notch over each gully is a V, twice as wide as the gully (a flat-bottomed notch read as battlements at bdb274f5)
+  for (const g of GULLIES) { const t = Math.abs(z - g.z) / (2 * g.half); if (t < 1) yTop -= g.notch * (1 - t) * (1 - t * 0.5); }
   const blk = endBlock(z);
   if (blk) yTop -= ((0.3 + 1.8 * hash(blk.i, 1, 143)) + 0.6 * vnoise(z * 1.3, 3, 147)) * Math.min(1, endK * 2);
   yTop = Math.max(FOOT_Y, yTop);

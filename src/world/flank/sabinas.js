@@ -182,9 +182,9 @@ function crownMass(c, L, W, Hh, dir, seed) {
     const a = _v.x, sd = _v.z;
     let up = _v.y;
     const n = 0.55 * vnoise3(_v.x * 2.2, _v.y * 2.2, _v.z * 2.2, seed) + 0.45 * vnoise3(_v.x * 5.5, _v.y * 5.5, _v.z * 5.5, seed + 9);
-    const r = 0.7 + 0.55 * n + 0.06 * (hash(key(_v.x) * 7 + key(_v.y), key(_v.z), seed) - 0.5);
-    const lee = a > 0 ? 1 : 0.55;
-    if (up < 0) up *= 0.35;
+    const r = 0.55 + 0.85 * n + 0.08 * (hash(key(_v.x) * 7 + key(_v.y), key(_v.z), seed) - 0.5);
+    const lee = a > 0 ? 1 : 0.6;
+    if (up < 0) up *= 0.6;
     const ua = a * L * lee * r, us = sd * W * r * (0.7 + 0.3 * (a + 1) / 2), uy = up * Hh * r * (0.6 + 0.5 * (a + 1) / 2) + a * Hh * 0.3;
     const w = new THREE.Vector3().addScaledVector(ax, ua).addScaledVector(side, us);
     p.setXYZ(i, c.x + w.x, c.y + uy, c.z + w.z);
@@ -236,14 +236,15 @@ export function sabinaParts(t, ground = heightAt) {
     tips.push(b);
   }
   tips.push(trunk.getPointAt(1), trunk.getPointAt(0.8));
-  // the crown: one wind-sheared mass over the trunk's downwind half, and one or two smaller ones lower along it
+  // the crown: wind-sheared masses all along the trunk's downwind half, hugging it (one flat mass held up on a bare
+  // trunk read as a mushroom at bdb274f5): the largest at its end, smaller ones lower along it
   const cl = t.crown.length, cw = t.crown.width;
-  const top = trunk.getPointAt(0.72).addScaledVector(up, 0.35 + 0.25 * t.height / 3).addScaledVector(D, cl * 0.12);
-  crown.push(crownMass(top, cl * 0.55, cw * 0.5, 0.55 + 0.3 * t.height / 3, d, s));
-  const extra = 1 + (H(12) < 0.6 ? 1 : 0);
-  for (let i = 0; i < extra; i++) {
-    const q = trunk.getPointAt(0.38 + 0.2 * i + 0.1 * H(13 + i)).addScaledVector(up, 0.2).addScaledVector(side, (H(14 + i) - 0.5) * cw * 0.5);
-    crown.push(crownMass(q, cl * 0.28, cw * 0.32, 0.4, d, s + 31 + i));
+  const nm = 3 + (H(12) < 0.5 ? 1 : 0);
+  for (let i = 0; i < nm; i++) {
+    const u = 0.95 - (0.5 * i) / (nm - 1);
+    const big = 1 - 0.45 * (i / (nm - 1));
+    const q = trunk.getPointAt(u).addScaledVector(up, 0.15 * big).addScaledVector(side, (H(14 + i) - 0.5) * cw * 0.35);
+    crown.push(crownMass(q, cl * 0.36 * big, cw * 0.42 * big, (0.75 + 0.3 * t.height / 3) * big, d, s + 31 * i));
   }
   // the branch tips poke into the masses (they are drawn as wood; their ends are inside the crown)
   void tips;
@@ -290,7 +291,7 @@ float sbN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
   float v = vSbUv.y * 9.0 + vSbUv.x * 0.9;
   float fis = smoothstep(0.62, 0.85, sbN(vec2(v, vSbUv.x * 1.6)));
   float grain = sbN(vec2(v * 3.0, vSbUv.x * 6.0));
-  vec3 silver = vec3(0.24, 0.225, 0.205) * (0.85 + 0.3 * grain);
+  vec3 silver = vec3(0.17, 0.155, 0.14) * (0.85 + 0.3 * grain);
   vec3 red = vec3(0.16, 0.07, 0.035);
   diffuseColor.rgb = mix(silver, red, fis * 0.85);
 }`);
