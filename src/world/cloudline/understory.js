@@ -140,7 +140,9 @@ export function heatherGeometry({ seed = 5, height = 2.6 } = {}) {
   }
   // the fringe: needle tufts standing out of every plume, pointing up and out (the plume's outline reads as fine
   // needles, not as a smooth lump): each a thin blade of two triangles
-  const tufts = Math.min(2200, Math.floor((HEATHER_BUDGET.triangles - P.length / 9) / 2) - 20);
+  // (eye round, Dec 7) the small shrub under the laurels takes 700 tufts (2,200): eight times as many shrubs grow now, and
+  // at 1.8 m tall its fringe reads the same from a few metres off
+  const tufts = Math.min(big ? 2200 : 700, Math.floor((HEATHER_BUDGET.triangles - P.length / 9) / 2) - 20);
   for (let i = 0; i < tufts; i++) {
     const L = plumes[Math.floor(R() * plumes.length)];
     const d = norm([R() * 2 - 1, R() * 2 - 0.6, R() * 2 - 1]);

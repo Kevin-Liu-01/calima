@@ -152,7 +152,12 @@ vec3 calW;`)
   calCol *= mix(vec3(1.0), mix(vec3(0.86, 0.9, 0.96), vec3(1.12, 0.96, 0.82), calAge), w.x);
   calCol *= 0.86 + 0.28 * calN2(calP * 2.6 + 1.0);
   diffuseColor.rgb = calCol;
-  calFn = texture(calFloorN, vec3(uvL, 0.0)) * w.x + texture(calFloorN, vec3(uvS, 1.0)) * w.y + texture(calFloorN, vec3(uvM, 2.0)) * w.z;
+  // (eye round, frame cost) a layer's relief is read only where it shows
+  calFn = vec4(0.0);
+  if (w.x > 0.02) calFn += texture(calFloorN, vec3(uvL, 0.0)) * w.x;
+  if (w.y > 0.02) calFn += texture(calFloorN, vec3(uvS, 1.0)) * w.y;
+  if (w.z > 0.02) calFn += texture(calFloorN, vec3(uvM, 2.0)) * w.z;
+  calFn /= max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 1e-3);
   // the edge: where the canopy ends (and at the window's rim) the leaves thin out one by one: the litter's own height
   // decides which leaves still lie there, so the edge is scattered leaves on the grass, not a cut line (forest fix
   // round, Dec 6: at 508d62b6 F72-laurel showed a hard edge from the brown floor into the green slope)
@@ -187,7 +192,7 @@ roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROU
   normal = normalize(calTx * calT.x + calTz * calT.y + calNv * sqrt(max(0.0, 1.0 - dot(calT, calT))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-floor-8';
+  m.customProgramCacheKey = () => 'cal-cloudline-floor-9';
   return m;
 }
 
