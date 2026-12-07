@@ -224,8 +224,8 @@ const BALLS = [['pelvis', 0.13], ['spine1', 0.13], ['spine2', 0.14], ['spine3', 
 /* (R-M4-20, Dec 6: four more bars.
  *  - jointStepDeg: the most any joint turns in one 60 Hz step (its own turn against its parent), through the roll and
  *    the JOINT_AFTER steps after it. Bar: <= JOINT_BAR (no pose jump).
- *  - lowGapM: from k LOW_K[0] to LOW_K[1], the most her lowest point (body and outfit; not the kit, not the loose cloth
- *    panels, LOOSE) stood over the ground. Bar: <= LOW_BAR (she lies on the ground, she does not float on her kit).
+ *  - lowGapM: from k LOW_K[0] to LOW_K[1], the most her lowest point (body and outfit, and the kit packed on her back
+ *    (R-M4-30); not the loose cloth panels, LOOSE) stood over the ground. Bar: <= LOW_BAR (she lies on the ground, she does not float on her kit).
  *  - kitOffBackM: the most a kit point that lies on her back when she stands (within KIT_OFF_BAR of her trunk then)
  *    stood off her trunk in the roll; kitSplayM: the most any kit point moved further off her trunk than it stands.
  *    Both bars: <= KIT_OFF_BAR (bow, lance and quiver stay packed; they do not splay).
@@ -358,7 +358,11 @@ for (const name of ONLY) {
       if (k >= LOW_K[0] - 1e-9 && k <= LOW_K[1] + 1e-9) {
         let bl = Infinity, bm = null, bi = 0;
         bodyPts(3, (v, m, i2) => { if (v.y < bl && !LOOSE.test(boneOf(m, i2))) { bl = v.y; bm = m; bi = i2; } });
-        if (bl - gy > S.low) { S.low = bl - gy; S.lowAt = +k.toFixed(3); S.lowWho = whoOf(bm, bi); }
+        // (R-M4-30: the kit packed on her back counts as part of her back for this line: lying on her bow or lance is
+        //  lying on her back)
+        let kl2 = Infinity, kp = 0; kitPts(2, (v, pc) => { if (v.y < kl2) { kl2 = v.y; kp = pc; } });
+        if (kl2 < bl) { bl = kl2; bm = null; bi = kp; }
+        if (bl - gy > S.low) { S.low = bl - gy; S.lowAt = +k.toFixed(3); S.lowWho = bm ? whoOf(bm, bi) : `kit ${bi & PIECE.lance ? 'lance' : bi & PIECE.bow ? 'bow' : 'quiver'}`; }
       }
       // (R-M4-20: the kit stays packed on her back)
       if (KIT_REST && k >= 0.05) {
