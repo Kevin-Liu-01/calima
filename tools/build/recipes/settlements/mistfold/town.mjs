@@ -28,7 +28,7 @@ import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, flagSet,
 import { HUT, drystoneRing, band, netFrame, jar, bench, billets } from './hut.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
-import { cutWall, cutSteps, paths, baskets, terrace, fields } from './works.mjs';
+import { cutWall, cutSteps, paths, baskets, terrace, fields, pathSurfaceAt } from './works.mjs';
 import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
 import { COUNTER, BRAZIER } from '../../../../../src/world/blockout/places.js';
 import { CISTERN as CISTERN_SPOT, offsetOn } from '../../../../../src/world/settlements/brazier-spots.js';
@@ -134,7 +134,10 @@ function hutGround(T, h, idx) {
       const fg = flagGeo(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), 0.07, idx * 5 + k * 2.7 + 300, { sides: 11 });
       // (fix round, Dec 6 check: "flat floating plates") seated: each top corner 1 cm over the ground under it, the foot
       // 7 cm into it, so the flag follows the slope with no edge standing off the grass
-      const sf = seatOnGround(fg, M(x, 0, zc, (R() - 0.5) * 0.4), (lx, lz) => gDoor(lz, lx), { proud: 0.01, depth: 0.07 });
+      // (M4 w8: where the street's strip lies over the door's ground, the flag sits on the strip, not under it: a flag
+      // under the strip showed only its corners, as dark chips, F77)
+      const onPath = (lx, lz) => { const g = gDoor(lz, lx), y = pathSurfaceAt(h.x + lx * cy + lz * sy, h.z - lx * sy + lz * cy) - h.floor; return Math.max(g, y); };
+      const sf = seatOnGround(fg, M(x, 0, zc, (R() - 0.5) * 0.4), onPath, { proud: 0.01, depth: 0.07 });
       D.put(KIND.flag, sf, { surf: 'bisque', tone: FLAG_TONE[(idx + k) % FLAG_TONE.length], wear: 0.3, colorFn: flagSet(idx + k + 700, 0.95) });
       fg.dispose(); sf.dispose();
     }

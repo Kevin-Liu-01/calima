@@ -58,7 +58,11 @@ export const FRAMES = Object.freeze([
   {
     id: 'F72-look', subject: 'Mistfold across the ravine: the twelve finished huts, four net frames and the goat fold (wave 2 look)', in: 'M4', hour: 12.0, weather: 'trade',
     at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -28, fov: 55 }, state: { pose: 'idle', hud: false },
-    look: look(),
+    // (M4 w8, Dec 7: "a brown V near the lens cuts F72-look's top-left corner": one of the sky's bird flocks
+    // (src/world/environment.js, the flock over (140, -170), 113-127 m up) flies its loop 4-16 m from this lens, at its
+    // own height, so a bird crossed the corner 2-5 m away, one wing filling it. This frame hides the flocks; the flock's
+    // loop is the sky's to move)
+    look: look({ birds: false }),
     subjects: [
       { name: 'the finished hut (hut-1)', kind: 'object', object: `mistfold-hut-${HUT_ID}`, minPx: 30, visible: 0.3 },
       { name: 'the 12 huts (>= 10 countable)', kind: 'shapes', min: 10, minPx: 30, shapes: hutShapes },
@@ -211,6 +215,10 @@ const staging = {
       }
       window.__mistfoldLook = { stats: L.stats, folded: g.folded, hut: L.hut && { id: L.hut.id, x: L.hut.x, y: L.hut.y, z: L.hut.z, yaw: L.hut.yaw }, huts: L.huts.map((h) => ({ id: h.id, y: h.y, s: h.s, roof: h.roof })) };
     } catch (e) { api.standIn(`the finished hut and Harp did not build: ${String(e?.message || e).slice(0, 200)}`); }
+    if (want.birds === false && C.environment?.birds) {
+      const b = C.environment.birds, v = b.visible;
+      b.visible = false; api.undo(() => { b.visible = v; });
+    }
     if (want.hideHer && C.player?.model) {
       const m = C.player.model, v = m.visible;
       m.visible = false; api.undo(() => { m.visible = v; });

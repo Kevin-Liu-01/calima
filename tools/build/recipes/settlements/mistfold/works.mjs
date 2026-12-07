@@ -17,7 +17,7 @@
  * Engine frame (x east, z = minus north), metres. Everything here is in world coordinates; town.mjs moves it to the
  * town's origin.
  */
-import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, rng, rod, vnoise3, fbm3 } from './kit.mjs';
+import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, seatOnGround, rng, rod, vnoise3, fbm3 } from './kit.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { CUT, cutRadius } from '../../../../../src/world/settlements/mistfold-ground.js';
 import { TERRACE, HUT_KIT, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
@@ -206,17 +206,59 @@ function putGrid(B, kind, rows, surf = 'rubber', skip = null) {
  * lighter in its middle with grass at its edges, flat stones bedded in it, and on each side an edge of earth and
  * stones going down to the slope wherever the path stands over it. Returns the number of stones laid.
  */
+const ACROSS = [-1, -0.82, -0.45, 0, 0.45, 0.82, 1];
+/** A point on path piece s at t along it (0..1) and o across it (-1..1 of its half width): the deck's line + 0.08 m. */
+const pathTop = (s, t, o) => {
+  const ax = s.a[0], az = s.a[2], bx = s.b[0], bz = s.b[2], L = Math.hypot(bx - ax, bz - az) || 1;
+  const nx = -(bz - az) / L, nz = (bx - ax) / L;
+  const x = ax + (bx - ax) * t + nx * o * PATH_HALF_M, z = az + (bz - az) * t + nz * o * PATH_HALF_M;
+  return { x, z, y: s.a[1] + (s.b[1] - s.a[1]) * t + 0.08, nx, nz };
+};
+/** The rows of a path piece's strip (t of each row) and the strip's height at (t, o) on a node. */
+const stripRows = (s) => {
+  const L = Math.hypot(s.b[0] - s.a[0], s.b[2] - s.a[2]);
+  const n = Math.max(1, Math.ceil(L / 1.3));
+  return { L, n, t: (k) => -0.15 / L + (k / n) * (1 + 0.3 / L) };
+};
+const stripY = (s, t, o) => {
+  const p = pathTop(s, t, o);
+  return p.y - 0.035 * (1 - o * o) + 0.02 * (vnoise3(p.x * 2, 1, p.z * 2) - 0.5);
+};
+
+/**
+ * The path strips' top at (x, z): the highest strip over that point, read between its nodes as the drawn strip is
+ * (-Infinity where no strip is). (M4 w8, Dec 7: "small dark triangle chips on the path near Tavo", F77: a flag laid at
+ * one strip's height poked through a neighbouring piece's strip, or a door flag on the hill through the street's strip,
+ * as dark corners. Every flag is now seated on this.)
+ */
+export function pathSurfaceAt(x, z) {
+  let best = -Infinity;
+  for (const s of MISTFOLD_PATHS) {
+    const ax = s.a[0], az = s.a[2], dx = s.b[0] - ax, dz = s.b[2] - az, L2 = dx * dx + dz * dz;
+    if (L2 <= 0) continue;
+    const Lp = Math.sqrt(L2);
+    const t = ((x - ax) * dx + (z - az) * dz) / L2;
+    const o = ((x - ax) * (-dz / Lp) + (z - az) * (dx / Lp)) / PATH_HALF_M;
+    const R = stripRows(s);
+    if (t < R.t(0) || t > R.t(R.n) || o < -1 || o > 1) continue;
+    const f = (t - R.t(0)) / (R.t(1) - R.t(0)), k = Math.min(R.n - 1, Math.floor(f)), ft = f - k;
+    let c = 0;
+    while (c < ACROSS.length - 2 && o > ACROSS[c + 1]) c++;
+    const fo = (o - ACROSS[c]) / (ACROSS[c + 1] - ACROSS[c]);
+    const t0 = R.t(k), t1 = R.t(k + 1);
+    const y00 = stripY(s, t0, ACROSS[c]), y01 = stripY(s, t0, ACROSS[c + 1]), y10 = stripY(s, t1, ACROSS[c]), y11 = stripY(s, t1, ACROSS[c + 1]);
+    // the strip's two triangles per square (putGrid: a b c and a c d, a = (k, c), b = (k, c+1), c = (k+1, c+1), d = (k+1, c))
+    const y = fo >= ft ? y00 + (y01 - y00) * fo + (y11 - y01) * ft : y00 + (y10 - y00) * ft + (y11 - y10) * fo;
+    if (y > best) best = y;
+  }
+  return best;
+}
+
 export function paths(B) {
   const R = rng(4471);
   const earthLt = C(0x6e5c47), earth = C(PAL.earth), grass = C(PAL.sod[2]), grassDk = C(PAL.sod[0]);
-  const ACROSS = [-1, -0.82, -0.45, 0, 0.45, 0.82, 1];
   let stones = 0;
-  const top = (s, t, o) => {
-    const ax = s.a[0], az = s.a[2], bx = s.b[0], bz = s.b[2], L = Math.hypot(bx - ax, bz - az) || 1;
-    const nx = -(bz - az) / L, nz = (bx - ax) / L;
-    const x = ax + (bx - ax) * t + nx * o * PATH_HALF_M, z = az + (bz - az) * t + nz * o * PATH_HALF_M;
-    return { x, z, y: s.a[1] + (s.b[1] - s.a[1]) * t + 0.08, nx, nz };
-  };
+  const top = pathTop;
   const colourAt = (x, z, o) => {
     const n = vnoise3(x * 1.3, 0.7, z * 1.3), n2 = vnoise3(x * 4.1, 5.5, z * 4.1);
     const worn = 1 - smoothstep(0.35, 0.9, Math.abs(o) + 0.25 * (n - 0.5));
@@ -236,7 +278,7 @@ export function paths(B) {
       for (const o of ACROSS) {
         const p = top(s, t, o);
         // a soft camber: the middle a few cm lower (worn), the edges grown over
-        const y = p.y - 0.035 * (1 - o * o) + 0.02 * (vnoise3(p.x * 2, 1, p.z * 2) - 0.5);
+        const y = stripY(s, t, o);
         row.push({ x: p.x, y, z: p.z, c: colourAt(p.x, p.z, o) });
       }
       rows.push(row);
@@ -267,8 +309,11 @@ export function paths(B) {
       // dusted toward the path's own brown
       // (fix round: 7 sides, not 9, so the town has room for its fields, R-M4-15)
       const sg = flagGeo(sz, sz * (0.6 + 0.3 * R()), 0.06, stones * 3.1 + 17, { sides: 7 });
-      B.put(KIND.flag, sg, { matrix: M(p.x, p.y - 0.055, p.z, R() * Math.PI), surf: 'rubber', tone: [0x5a5248, 0x544d44, 0x625a4e, 0x4e483f][stones & 3], wear: 0.3, colorFn: stoneShade(stones + 900, 1.0) });
-      sg.dispose();
+      // (M4 w8: seated on the highest strip under each of its corners, 1 cm proud, so no corner dips under the path or
+      // a neighbouring piece and shows as a dark chip; the tones a little nearer the path's brown)
+      const sf = seatOnGround(sg, M(p.x, 0, p.z, R() * Math.PI), (wx, wz) => { const y = pathSurfaceAt(wx, wz); return Number.isFinite(y) ? y : p.y - 0.035; }, { proud: 0.01, depth: 0.06 });
+      B.put(KIND.flag, sf, { surf: 'rubber', tone: [0x5e5447, 0x584f44, 0x655a4c, 0x52493e][stones & 3], wear: 0.3, colorFn: stoneShade(stones + 900, 1.0) });
+      sg.dispose(); sf.dispose();
       stones++;
     }
   }

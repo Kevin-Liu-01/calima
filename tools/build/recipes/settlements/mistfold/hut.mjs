@@ -51,7 +51,8 @@ export const ROOFS = Object.freeze(['a', 'b', 'c']);
 /** Each roof's seed and noise offset. */
 // (p: each roof's own profile, 1 a straight cone, 2 a round dome: a little steeper or fuller, so no two read alike)
 // (courses: how many courses of sods from the eave to the smoke hole; p the profile)
-const ROOF_VARIANTS = Object.freeze({ a: { seed: 4127, o: 0, courses: 6, p: 1.2 }, b: { seed: 9151, o: 17.3, courses: 7, p: 1.3 }, c: { seed: 2203, o: 41.9, courses: 6, p: 1.12 } });
+// (M4 w8: each a little straighter, 1.1 / 1.2 / 1.05, was 1.2 / 1.3 / 1.12: from above the fuller ones read as domes)
+const ROOF_VARIANTS = Object.freeze({ a: { seed: 4127, o: 0, courses: 6, p: 1.1 }, b: { seed: 9151, o: 17.3, courses: 7, p: 1.2 }, c: { seed: 2203, o: 41.9, courses: 6, p: 1.05 } });
 
 export const rWall = (y) => HUT.r - (HUT.r - HUT.rTop) * Math.min(1, Math.max(0, y / HUT.wall));
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -270,10 +271,13 @@ function courseAt(C, k, u, a, V) {
   const { i, e } = sodOf(c, a, Math.max(0.3, D.r));
   const s = c.sods[i];
   // the joint between two sods of a course: a groove 1.5 cm deep, 2.4 cm wide (none on the eave's own row)
-  const jw = (1 - smoothstep(0.004, 0.02, e)) * (k === 0 ? smoothstep(0, 0.1, u) : 1);
+  // (the far roof's joint is 6 cm wide, about a pixel from across the ravine, so each sod reads as its own patch)
+  const jw = (1 - (V.far ? smoothstep(0.02, 0.06, e) : smoothstep(0.004, 0.02, e))) * (k === 0 ? smoothstep(0, 0.1, u) : 1);
   // (the far roof, 40 m and more: from F72's lens each course's step and its shade drew the roofs as coiled baskets;
   // the far roof's steps are half as tall, so from across the ravine the sods' patchwork reads, not the rings)
-  let off = courseOff(k, u, V.far ? s.A * 0.5 : s.A) - 0.015 * jw;
+  // (M4 w8, Dec 7: at half height the courses vanished and the roofs read as smooth domes from F72's lens; the far roof
+  // now has its joints, so its steps can be 0.8 of the near one's without reading as one coiled ring)
+  let off = courseOff(k, u, V.far ? s.A * 0.8 : s.A) - (V.far ? 0.02 : 0.015) * jw;
   off += 0.006 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
   const top = t > 0.93 ? 1 - smoothstep(0.93, 1, t) : 1;   // flat under the collar
   off *= top;
@@ -365,7 +369,7 @@ function sodRoof(B, R, V) {
     c.lerp(jointC, s.nose * 0.16);
     // the shade just under the next course's nose, and the joint between two sods
     c.lerp(jointC, (s.under || 0) * 0.18);
-    c.lerp(jointC, s.joint * 0.4);
+    c.lerp(jointC, s.joint * (V.far ? 0.55 : 0.4));
     let k = 0.92 + 0.1 * n2;
     if (s.t > 0.93) k *= 0.85;                // smoke-darkened at the collar
     return c.multiplyScalar(k);
@@ -387,7 +391,7 @@ function sodRoof(B, R, V) {
   // (the far hut, V.far: the same roof drawn coarse for 40 m and more: 40 lip columns, course columns 0.32 m apart,
   // no joint grooves, no collar stones, no grass blades, plain weight stones; the course noses darker so the courses
   // still read from across the ravine)
-  const NL = V.far ? 40 : NS;
+  const NL = V.far ? 32 : NS;
   const angle = (i) => (i === NL ? 0 : (i / NL) * TAU);
   /** A grid of rows (each row the same count of {x, y, z, c}, the last column the first again) as one turf mesh. */
   const putGrid = (rows) => {
@@ -434,9 +438,11 @@ function sodRoof(B, R, V) {
       const us = V.far ? (k === 0 ? [0, 0.5, 1.0, 1.1] : k === Cc.K - 1 ? [0, NOSE_U, 0.5, 1.0] : [0, NOSE_U, 0.5, 1.0, 1.1])
         : k === 0 ? [0, 0.35, 0.65, 0.92, 1.0, 1.1] : k === Cc.K - 1 ? [0, NOSE_U, ROUND_U, 0.35, 0.65, 0.85, 1.0] : [0, NOSE_U, ROUND_U, 0.35, 0.65, 0.92, 1.0, 1.1];
       const rMid = domeAt((k + 0.5) * Cc.dt, V.p).r;
-      const nU = Math.max(V.far ? 12 : 24, Math.ceil((TAU * rMid) / (V.far ? 0.32 : 0.105)));
-      const dl = 0.012 / rMid;
-      const jc = V.far ? [] : c.joints.flatMap((J) => [wrapA(J - dl), wrapA(J + dl)]);
+      // (M4 w8: the far roof keeps its joints too, two columns 4 cm each side of each joint, and its other columns go
+      // 0.58 m apart to pay for them: a sod is 0.8-0.9 m long, so most keep one column of their own)
+      const nU = Math.max(V.far ? 10 : 24, Math.ceil((TAU * rMid) / (V.far ? 0.58 : 0.105)));
+      const dl = (V.far ? 0.04 : 0.012) / rMid;
+      const jc = c.joints.flatMap((J) => [wrapA(J - dl), wrapA(J + dl)]);
       const angs = [...jc];
       for (let i = 0; i < nU; i++) { const a = (i / nU) * TAU; if (!jc.some((q) => Math.abs(turn(q, a)) < dl * 1.5)) angs.push(a); }
       angs.sort((x, y) => x - y);
@@ -444,7 +450,10 @@ function sodRoof(B, R, V) {
       const rows = us.map((u) => angs.map((a) => {
         const q = courseAt(Cc, k, u, a, V);
         let col = grass(a, q);
-        if (k > 0 && u <= NOSE_U) col = (V.far ? col.clone().multiplyScalar(0.96) : lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(col, 0.45));
+        // (M4 w8) far off, each course a shade off the one below it (the courses read as laid rows from above) and its
+        // nose a little darker; never a dark ring: the joints break every course into sods
+        if (V.far) col = col.clone().multiplyScalar(k % 2 ? 0.93 : 1.04);
+        if (k > 0 && u <= NOSE_U) col = (V.far ? col.clone().lerp(jointC, 0.22) : lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(col, 0.45));
         if (u > 1) col = col.clone().lerp(jointC, 0.5);
         return { x: Math.sin(a) * q.r, y: q.y, z: Math.cos(a) * q.r, c: col };
       }));
@@ -452,6 +461,37 @@ function sodRoof(B, R, V) {
     }
   }
 
+  // THE CROWN (M4 w8, Dec 7: "from above the roofs read as round domes, no ridge"): the top sods are laid as a thick
+  // roll round the smoke hole, a ridge of turf 0.12-0.16 m proud of the roof, broken into five or six rolled sods with a
+  // dip where two meet. From above it is the roof's ridge: a dark ring under its lip, its top lit, the collar inside it.
+  {
+    const nA = V.far ? 20 : 72, nT = V.far ? 5 : 9;
+    const t0 = 0.9, D0 = domeAt(t0, V.p);
+    const ends = [];
+    for (let q = 0, a = 0.4 + 0.3 * hash01(V.seed, 5); q < 6; q++) { ends.push(a); a += TAU / 6 * (0.8 + 0.4 * hash01(V.seed + q, 9)); }
+    const rows = [];
+    for (let j = 0; j <= nT; j++) {
+      // the roll's section: from its foot on the downhill side (j 0), over its top, to its foot by the collar (j nT)
+      const th = Math.PI * (j / nT);
+      const row = [];
+      for (let i = 0; i <= nA; i++) {
+        const a = i === nA ? 0 : (i / nA) * TAU;
+        let dip = 1;
+        for (const e of ends) dip = Math.min(dip, smoothstep(0.0, 0.16, Math.abs(turn(e, a)) * D0.r));
+        const hgt = (0.12 + 0.04 * vnoise3(Math.sin(a) * 4 + V.o, 2.2, Math.cos(a) * 4)) * (0.55 + 0.45 * dip);
+        const wid = 0.2 + 0.03 * vnoise3(Math.sin(a) * 6 + V.o, 7.1, Math.cos(a) * 6);
+        const rr = D0.r + 0.02 + wid * Math.cos(th) * 0.9 - 0.04;
+        const base = domeAt(Math.min(1, t0 + (0.08 * (1 - Math.cos(th)) / 2)), V.p);
+        const y = base.y + (V.far ? 0.004 : 0) + hgt * Math.sin(th) + 0.01;
+        const g0 = grass(a, { t: 0.97, shade: hash01(Math.floor(a * 6 / TAU) + V.seed, 3), patch: 0.5, nose: 0, under: 0, joint: 0 });
+        // lit on top, the dark cut earth under its downhill lip
+        const col = j === 0 ? earthDk.clone().lerp(g0, 0.3) : j === 1 ? g0.clone().lerp(jointC, 0.35) : g0.clone().lerp(wet, 0.25).multiplyScalar(0.9 + 0.12 * Math.sin(th));
+        row.push({ x: Math.sin(a) * rr, y, z: Math.cos(a) * rr, c: col });
+      }
+      rows.push(row);
+    }
+    putGrid(rows);
+  }
   // the smoke hole's collar: a ring of stones, dark inside
   {
     const top = domeAt(1);
@@ -487,7 +527,7 @@ function sodRoof(B, R, V) {
       const slope = Math.atan2(s.nr, s.ny);
       // a rounded field cobble (a squashed, dented ball), not a cut slab: flat dark slabs read as holes in the roof
       // (second film at c8447823); grey wet basalt with no moss on it, half sunk in the turf
-      const sg = new THREE.IcosahedronGeometry(1, V.far ? 0 : 1);
+      const sg = V.far ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 1);   // (M4 w8: far, 8 faces: 12 fewer a stone pays for the far roof's joints)
       const pp = sg.attributes.position;
       for (let q = 0; q < pp.count; q++) {
         const x = pp.getX(q), y = pp.getY(q), z = pp.getZ(q);

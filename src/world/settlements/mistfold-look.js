@@ -8,6 +8,7 @@ import { MISTFOLD_LOOK } from './mistfold-files.js';
 import { HUT_LOOKS, TOWN_ORIGIN, hutYaw } from './mistfold-huts.js';
 import { MISTFOLD_PATHS, PATH_HALF_M } from './mistfold-paths.js';
 import { BASKETS, cableAt } from './mistfold-baskets.js';
+import { buildMistfoldSkin } from './mistfold-skin.js';
 
 export { hutYaw };
 
@@ -315,7 +316,7 @@ async function loadKit(L, rel) {
  * @param {{ huts?: 'all' | string[] | null, hut?: string, town?: boolean, harp?: boolean, parent?: THREE.Object3D }} [opts]
  *   `hut: 'hut-1'` (the old one-hut call) is the same as `huts: ['hut-1']`.
  */
-export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null, brazier = town } = {}) {
+export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null, brazier = town, skin = town } = {}) {
   const t0 = performance.now();
   const L = ctx.assets?.loader;
   if (!L) throw new Error('mistfold-look: ctx.assets.loader missing');
@@ -417,6 +418,16 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
     g.updateMatrixWorld(true);
     group.add(g);
     out.town = { group: g, origin: o };
+    // (M4 w8) the town's worn ground over the island's grass: trodden lines, bare earth by the doors, long grass by the
+    // walls, stones (./mistfold-skin.js). One draw, counted on its own (it is not in town.glb's 60,000)
+    if (skin) {
+      out.skin = buildMistfoldSkin({ terrain: ctx.terrain, environment: null });
+      group.add(out.skin.mesh);
+      stats.draws++;
+      stats.skinTriangles = out.skin.triangles;
+      stats.skinLines = out.skin.lines;
+      ctx.environment?.registerMaterial?.(out.skin.material);
+    }
   }
   if (harp) {
     const K = await loadKit(L, MISTFOLD_LOOK.harp);
@@ -463,6 +474,7 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
   out.dispose = () => {
     out.brazier?.dispose();
     out.smoke?.dispose();
+    out.skin?.dispose();
     out.brazierMat?.dispose();
     depth.dispose();
     group.removeFromParent();
