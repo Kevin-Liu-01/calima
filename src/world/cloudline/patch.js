@@ -142,7 +142,7 @@ float calM;
   // the moss sits in the bark's hollows first (the scan's height)
   calM = clamp(calM * (1.25 - 0.5 * calBa.a), 0.0, 1.0);
   // the floor's moss, as dark as the floor's (FLOOR_LOOK.moss; x0.55-0.7 at 5f1f8996 read lime-green at noon)
-  vec3 calMoss = calDec(texture(calFloorA, vec3(vCalUv * ${v2(BARK.tile.map((t) => t / 0.35))}, 2.0)).rgb) * ${v3(FLOOR_LOOK.moss)};
+  vec3 calMoss = calDec(texture(calFloorA, vec3(vCalUv * ${v2(BARK.tile.map((t) => t / 0.35))}, 2.0)).rgb) * ${v3(FLOOR_LOOK.moss.map((c, i) => c * MOSS.lift[i]))};
   diffuseColor.rgb = mix(diffuseColor.rgb, calMoss * vColor.rgb, calM);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(calBn.b * 0.95, 0.9, calM);`)
@@ -264,7 +264,10 @@ function understoryMaterial(kind) {
   m.name = `cloudline-${kind}`;
   // (step 2) the low herbs (20-30 cm) are drawn after the forest floor, as the rocks are (./dressing-mesh.js AFTER_FLOOR
   // says why), in one pass for both faces
-  if (kind === 'herb') Object.assign(m, { transparent: true, opacity: 1, depthWrite: true, forceSinglePass: true });
+  // (eye round, Dec 7) the ferns and the heather too: at 780d831c the floor's leaves, pulled toward the lens by its
+  // polygon offset, covered the ferns' lower half or more on F72-laurel's and F96's slopes, seen at a low angle from
+  // 15-35 m, and wave 7's ferns there had gone
+  Object.assign(m, { transparent: true, opacity: 1, depthWrite: true }, leafy ? { forceSinglePass: true } : {});
   if (kind === 'heather') {
     // the needles: a fine speckle of light and dark and a matching relief, in the plant's own frame (5 cm grain)
     m.onBeforeCompile = function (s) {
@@ -474,7 +477,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   if (understory) {
     const P = understoryPlaces();
     const pick = (list0) => (extent === 'patch' ? list0.filter((t) => Math.hypot(t.x - PATCH.x, t.z - PATCH.z) < PATCH.r + 12) : list0);
-    under.push(nearInstanced(heatherGeometry({ seed: 5, height: 1.8 }), understoryMaterial('heather'), pick(P.heather), 70, ground, 'understory-heather'));
+    under.push(nearInstanced(heatherGeometry({ seed: 5, height: 1.8 }), understoryMaterial('heather'), pick(P.heather), 55, ground, 'understory-heather'));
+    // (eye round, Dec 7) to 55 m (70): eight times as many shrubs now grow in the gaps, and past 50 m the fog has them
     // (floor dressing) two fern shapes, so neighbours in a clump differ, to 38 m (45 m held twice as many ferns now
     // that they grow in clumps; past 35 m the fog has them); the low herbs to 26 m
     const fernsA = pick(P.ferns).filter((_, i) => i % 2 === 0), fernsB = pick(P.ferns).filter((_, i) => i % 2 === 1);
@@ -488,7 +492,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   // (its own child of the scene, so the frame-cost tools report it apart from the trees)
   const floor = understory ? buildForestFloor(ctx, tex) : null;
   // the floor's dressing (./dressing-mesh.js): scanned rocks, roots, fallen wood and moss cushions (its own scene child)
-  const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2 }) : null;
+  const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2, ridges: geo.footRidges }) : null;
 
   const update = () => {
     if (!ctx.camera) return;

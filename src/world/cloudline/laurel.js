@@ -70,7 +70,10 @@ export const LAUREL_COLOURS = Object.freeze({
 // covered the whole north half of every trunk and the trunks read as smooth green tubes; now it grows in patches)
 // (forest fix round, Dec 6: north 0.75 -> 0.55, amount 0.85 -> 0.7: at 8486e151 the moss still covered most of the trunks F70
 // faces, and hid the new bark's cracks)
-export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 0.55, up: 0.3, low: 0.3, noise: 0.95, edge0: 0.36, edge1: 0.62, amount: 0.7 });
+// (eye round, Dec 7: north 0.55 -> 0.7, low 0.3 -> 0.42, amount 0.7 -> 0.8, and the trunk's moss `lift` x1.3 brighter than
+// the floor's: at 780d831c the eye judge saw no moss on the trunks' north faces in F70; it now climbs from the foot up
+// the north side in patches, and reads green against the grey bark in the dusk fog)
+export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 0.7, up: 0.3, low: 0.42, noise: 0.95, edge0: 0.36, edge1: 0.62, amount: 0.8, lift: [1.25, 1.35, 1.15] });
 
 /* ------------------------------------------------------------------ maths */
 function rng(seed) {
@@ -269,11 +272,14 @@ export function laurelGeometry({ seed = 11 } = {}) {
    * dome at 1.45 m, and between two stems that dome stood as a smooth round hump, mossy on top: F70's 'blob'. At
    * 5f1f8996, closing at 1.05 m, a smaller hump still showed between twin stems; at 508d62b6, closing at 0.82 m, a
    * smooth mossy hump still showed between twin stems in F70. Now it closes by 0.61 m, inside the stems.) */
+  let footRidges = [];
   {
     const ridges = [];
     for (const a of stemAz) ridges.push(a - 0.45 - R() * 0.2, a + 0.45 + R() * 0.2);
     // and a smaller one between each pair of stems
     for (let i = 0; i < stemAz.length; i++) ridges.push(stemAz[i] + Math.PI / stemAz.length + (R() - 0.5) * 0.3);
+    // the surface roots (./dressing.js) grow out of these ridges: { a (rad, in the tree's own frame), main (a ridge beside a stem) }
+    footRidges = ridges.map((a, i) => ({ a: +a.toFixed(4), main: i < stemAz.length * 2 }));
     const SIDES = 36, YS = [-1.5, -0.9, -0.55, -0.25, 0.0, 0.12, 0.22, 0.31, 0.39, 0.46, 0.52, 0.56, 0.59, 0.61];
     const rCore = LAUREL.trunkR * (stems === 2 ? 0.84 : 0.93);
     const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -409,7 +415,7 @@ export function laurelGeometry({ seed = 11 } = {}) {
   for (let i = 0; i < position.length; i += 3) r2 = Math.max(r2, (position[i] - centre[0]) ** 2 + (position[i + 1] - centre[1]) ** 2 + (position[i + 2] - centre[2]) ** 2);
   return {
     position, normal, color, uv: uvA, bark, bakeColor, woodVerts, tris: position.length / 9, woodTris: woodVerts / 3, centre, radius: Math.sqrt(r2), height: hi[1],
-    clumps: clumps.length, cards,
+    clumps: clumps.length, cards, footRidges,
     low: { position: new Float32Array(LP), normal: new Float32Array(LN), tris: LP.length / 9 },
   };
 }

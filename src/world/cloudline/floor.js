@@ -31,7 +31,8 @@ export const FLOOR = Object.freeze({ window: 90, step: 8, lift: 0.015 });
  */
 // (forest fix round, Dec 6) moss [0.24, 0.25, 0.13] (it was [0.22, 0.27, 0.19]): an olive moss, not a blue-green one, so the
 // cool fog does not turn it teal
-export const FLOOR_LOOK = Object.freeze({ litter: [1.55, 1.6, 1.68], soil: [2.0, 2.0, 2.0], soilGrey: 0.35, moss: [0.24, 0.25, 0.13], relief: 1.0 });
+// (eye round, Dec 7) litter 1.55 -> 1.38: in F72-laurel's noon sun the slope read as an over-bright sandy dune
+export const FLOOR_LOOK = Object.freeze({ litter: [1.38, 1.4, 1.46], soil: [2.0, 2.0, 2.0], soilGrey: 0.35, moss: [0.24, 0.25, 0.13], relief: 1.0 });
 /**
  * Where each layer lies (eye round, Dec 6): fallen leaves cover most of the floor (about 70 %); soil shows in small
  * patches (about a metre across, about 10 %); moss grows in patches 1-2 m across (about 20 %; 2-3 m patches read as
@@ -58,7 +59,17 @@ export const FLOOR_ROUGH = Object.freeze({ litter: 0.8, soil: 0.85, moss: 0.97 }
  */
 // (step 1b) leafStart 0.2 -> 0.1, washAlpha 0.78 -> 0.68, humus 0.85 -> 0.7: at step 1 the leaves had gone from F72-laurel's slope and the
 // humus read as a pale tan sheet at noon
-export const FLOOR_EDGE = Object.freeze({ wash: 0.45, washAlpha: 0.68, leafStart: 0.1, humus: 0.7 });
+// (eye round, Dec 7) humus 0.7 -> 0.58: the edge's pale tan sheet in F72-laurel
+export const FLOOR_EDGE = Object.freeze({ wash: 0.45, washAlpha: 0.68, leafStart: 0.1, humus: 0.58 });
+
+/**
+ * THE FLOOR CHANGES WITH THE GROUND (eye round, Dec 7: at 780d831c it read as "one even, unbroken texture" of leaves).
+ * Each node knows how hollow the ground is (`aWet`, from the drawn ground's own heights). In the hollows the floor is
+ * damp: darker, the soil showing wet and black, moss creeping in; on the ridges and steep bulges the leaves are thin and
+ * the bare soil shows through in long patches; and bare-soil and moss patches of 3-6 m (`patch`) break the sheet.
+ * `span` m of hollow is full; `dark` how dark the dampest hollow is; `brightness` [low, high] of the slow light and dark.
+ */
+export const FLOOR_WET = Object.freeze({ span: 0.35, dark: 0.55, patch: 0.17, brightness: [0.66, 1.18] });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** How much the floor at (x, z) is under a crown, 0-1 (the nearest laurel or tree heather trunk within 9 m). Full to
@@ -91,13 +102,14 @@ function floorMaterial(tex) {
   m.onBeforeCompile = function (s) {
     Object.assign(s.uniforms, { calFloorA: { value: tex?.floorA ?? null }, calFloorN: { value: tex?.floorN ?? null } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aFloor;\nvarying float vCalF;\nvarying vec3 vCalW;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalF = aFloor;\nvCalW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float aFloor;\nattribute float aWet;\nvarying float vCalF;\nvarying float vCalWet;\nvarying vec3 vCalW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalF = aFloor;\nvCalWet = aWet;\nvCalW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray calFloorA;
 uniform highp sampler2DArray calFloorN;
 varying float vCalF;
+varying float vCalWet;
 varying vec3 vCalW;
 vec3 calDec(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 float calH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -113,11 +125,14 @@ vec3 calW;`)
   vec2 uvL = calP / ${f(T.litter)}, uvS = calP / ${f(T.soil)}, uvM = calP / ${f(T.moss)};
   vec4 aL = texture(calFloorA, vec3(uvL, 0.0)), aS = texture(calFloorA, vec3(uvS, 1.0)), aM = texture(calFloorA, vec3(uvM, 2.0));
   // where each layer lies (FLOOR_MIX): soil in small patches through the leaves, moss in patches
-  float calSoilK = smoothstep(${f(FLOOR_MIX.soil[0])}, ${f(FLOOR_MIX.soil[1])}, calN2(calP * 0.55 + 4.0) * 0.6 + calN2(calP * 1.9) * 0.4);
+  // (eye round) the ground's shape: hollows damp, ridges dry; and big patches (3-6 m) of bare soil and of moss
+  float calHol = smoothstep(0.05, 0.8, vCalWet), calRid = smoothstep(-0.1, -0.7, vCalWet);
+  float calBig = calN2(calP * ${f(FLOOR_WET.patch)} + 13.0);
+  float calSoilK = smoothstep(${f(FLOOR_MIX.soil[0])}, ${f(FLOOR_MIX.soil[1])}, calN2(calP * 0.55 + 4.0) * 0.6 + calN2(calP * 1.9) * 0.4 + 0.45 * calRid + 0.5 * smoothstep(0.62, 0.8, calBig) + 0.3 * calHol);
   // the moss's noise is warped (ragged tongues, not ovals) and has a fine part (its edge breaks up into tufts)
   vec2 calQ = calP * 0.75 + 1.6 * vec2(calN2(calP * 0.6 + 3.1), calN2(calP * 0.6 + 8.7));
   float calMn = calN2(calQ) * 0.5 + calN2(calP * 2.4) * 0.3 + calN2(calP * 7.0) * 0.2;
-  float calMossK = smoothstep(${f(FLOOR_MIX.moss[0])}, ${f(FLOOR_MIX.moss[1])}, calMn);
+  float calMossK = smoothstep(${f(FLOOR_MIX.moss[0])}, ${f(FLOOR_MIX.moss[1])}, calMn + 0.25 * calHol + 0.35 * smoothstep(0.7, 0.85, 1.0 - calBig) - 0.15 * calRid);
   // height blend: each layer's weight plus its scanned height, the highest by a margin wins; fallen leaves lie on the
   // moss too (their height counts for more there)
   float wL = (1.0 - calSoilK) * (1.0 - calMossK) + aL.a * (0.35 + ${f(FLOOR_MIX.litterOnMoss)} * calMossK);
@@ -130,7 +145,9 @@ vec3 calW;`)
   calSo = mix(calSo, vec3(dot(calSo, vec3(0.2126, 0.7152, 0.0722))), ${f(FLOOR_LOOK.soilGrey)});
   vec3 calCol = calDec(aL.rgb) * ${v3(FLOOR_LOOK.litter)} * w.x + calSo * ${v3(FLOOR_LOOK.soil)} * w.y + calDec(aM.rgb) * ${v3(FLOOR_LOOK.moss)} * w.z;
   // light and dark over the floor: damp hollows over metres, and drifts of older (greyer) and newer (redder) leaves
-  calCol *= 0.82 + 0.36 * calN2(calP * 0.3 + 7.0);
+  calCol *= ${f(FLOOR_WET.brightness[0])} + ${f(FLOOR_WET.brightness[1] - FLOOR_WET.brightness[0])} * calN2(calP * 0.3 + 7.0);
+  // the damp hollows: darker, and the soil there wet and nearly black
+  calCol *= mix(1.0, ${f(FLOOR_WET.dark)}, calHol * (0.6 + 0.4 * w.y));
   float calAge = calN2(calP * 0.9 + 2.0);
   calCol *= mix(vec3(1.0), mix(vec3(0.86, 0.9, 0.96), vec3(1.12, 0.96, 0.82), calAge), w.x);
   calCol *= 0.86 + 0.28 * calN2(calP * 2.6 + 1.0);
@@ -170,7 +187,7 @@ roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROU
   normal = normalize(calTx * calT.x + calTz * calT.y + calNv * sqrt(max(0.0, 1.0 - dot(calT, calT))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-floor-7';
+  m.customProgramCacheKey = () => 'cal-cloudline-floor-8';
   return m;
 }
 
@@ -184,7 +201,7 @@ export function buildForestFloor(ctx, tex = null) {
   const half = hg ? hg.half : 0;
   const N = Math.ceil(FLOOR.window / step) + 1;   // nodes per side
   const node = (ix, iz) => (hg && ix >= 0 && iz >= 0 && ix < hg.n && iz < hg.n ? hg.H[iz * hg.n + ix] : (T?.getHeight ? T.getHeight(ix * step - half, iz * step - half) : 0));
-  const pos = new Float32Array(N * N * 3), nrm = new Float32Array(N * N * 3), w = new Float32Array(N * N);
+  const pos = new Float32Array(N * N * 3), nrm = new Float32Array(N * N * 3), w = new Float32Array(N * N), wet = new Float32Array(N * N);
   const idx = [];
   for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
     // the ground's own diagonals (terrain.js _chunkGeo): (a, b, d) and (b, c, d), a = (x0, z0), b = (x0, z1), c = (x1, z1), d = (x1, z0)
@@ -192,8 +209,8 @@ export function buildForestFloor(ctx, tex = null) {
     idx.push(a, b, d, b, c, d);
   }
   const g = new THREE.BufferGeometry();
-  const pa = new THREE.BufferAttribute(pos, 3), na = new THREE.BufferAttribute(nrm, 3), wa = new THREE.BufferAttribute(w, 1);
-  g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('aFloor', wa);
+  const pa = new THREE.BufferAttribute(pos, 3), na = new THREE.BufferAttribute(nrm, 3), wa = new THREE.BufferAttribute(w, 1), we = new THREE.BufferAttribute(wet, 1);
+  g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('aFloor', wa); g.setAttribute('aWet', we);
   g.setIndex(idx);
   const mat = floorMaterial(tex);
   const mesh = new THREE.Mesh(g, mat);
@@ -217,9 +234,13 @@ export function buildForestFloor(ctx, tex = null) {
       nrm[k * 3] = -hx / l; nrm[k * 3 + 1] = (2 * step) / l; nrm[k * 3 + 2] = -hz / l;
       const rim = 1 - smooth(FLOOR.window / 2 - 10, FLOOR.window / 2 - 1, Math.max(Math.abs(X - mx), Math.abs(Z - mz)));
       w[k] = floorWeight(X, Z) * rim;
+      // (eye round) how hollow the ground is here: the mean of the ground two nodes round, less its own height (-1 a
+      // ridge, +1 a hollow; FLOOR_WET.span m of hollow is full)
+      const lap = (node(i0 + i + 2, j0 + j) + node(i0 + i - 2, j0 + j) + node(i0 + i, j0 + j + 2) + node(i0 + i, j0 + j - 2)) / 4 - y;
+      wet[k] = Math.max(-1, Math.min(1, lap / FLOOR_WET.span));
       any += w[k] > 0 ? 1 : 0;
     }
-    pa.needsUpdate = true; na.needsUpdate = true; wa.needsUpdate = true;
+    pa.needsUpdate = true; na.needsUpdate = true; wa.needsUpdate = true; we.needsUpdate = true;
     g.computeBoundingSphere();
     mesh.visible = any > 0;
     cx = x; cz = z;

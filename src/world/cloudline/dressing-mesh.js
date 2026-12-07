@@ -11,12 +11,14 @@
  *   - the wood and moss near the lens (roots, fallen branches and logs, moss cushions): ONE mesh rebuilt when the lens
  *     has moved WOOD_STEP_M, everything within WOOD_R_M (1 draw). Scanned bark on the wood; the floor's moss on the
  *     cushions and on the tops of logs and roots.
+ *   - the seep (./seep.js): its water and its dark wet bank (2 draws, built once).
  * Nothing casts a shadow (small, low things; the post's ambient occlusion darkens where they meet the ground); all take
  * the sun's shadow.
  */
 import * as THREE from 'three';
 import { ROCKS, ROCK_FILES, FLOOR_LAYERS } from './materials.js';
 import { rockPlaces, dressingGeometry, dressingBuffers, ROCK_LOOK } from './dressing.js';
+import { seepPath, seepFallIndex, seepRocks, SEEP } from './seep.js';
 
 export const ROCK_NEAR_M = 14;
 export const ROCK_FAR_M = 42;
@@ -66,8 +68,9 @@ function rockMaterial(tex, layer, look) {
   m.onBeforeCompile = function (s) {
     Object.assign(s.uniforms, { calRockA: { value: tex.rockA }, calRockN: { value: tex.rockN }, calFloorA: { value: tex.floorA }, calLayer: { value: layer } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vCalUv;\nvarying vec3 vCalW;\nvarying vec3 vCalN;')
+      .replace('#include <common>', '#include <common>\nattribute float aWet;\nvarying float vCalWet;\nvarying vec2 vCalUv;\nvarying vec3 vCalW;\nvarying vec3 vCalN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+vCalWet = aWet;
 {
   vec4 calP = vec4(transformed, 1.0);
   vec3 calN = objectNormal;
@@ -85,6 +88,7 @@ uniform highp sampler2DArray calRockA;
 uniform highp sampler2DArray calRockN;
 uniform highp sampler2DArray calFloorA;
 uniform float calLayer;
+varying float vCalWet;
 varying vec2 vCalUv;
 varying vec3 vCalW;
 varying vec3 vCalN;
@@ -103,17 +107,19 @@ float calRm;`)
   vec3 calNw = normalize(vCalN);
   // moss on the faces that look up (and a little more on the north side), broken by a noise, in the hollows first
   float calS = 0.95 * calNw.y + 0.35 * max(0.0, -calNw.z) + 0.9 * (calN3(vCalW * 2.2) - 0.5) + 0.25 * (1.0 - calRa.a);
-  calRm = smoothstep(0.42, 0.7, calS);
+  calRm = smoothstep(0.42, 0.7, calS) * (1.0 - 0.65 * vCalWet);
+  // (eye round) a rock by the seep's water is wet: darker and glossy, its moss only on its top
+  calC *= mix(1.0, 0.5, vCalWet);
   diffuseColor.rgb = mix(calC, calMossCol(vCalW, calNw), calRm);
 }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(max(calRn.b, 0.55), 0.95, calRm);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(max(calRn.b, 0.55), 0.16, vCalWet), 0.95, calRm);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 calT = (calRn.rg * 2.0 - 1.0) * ${f(ROCK_LOOK.relief)} * (1.0 - 0.6 * calRm) * smoothstep(40.0, 6.0, length(vViewPosition));
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-rock-2';
+  m.customProgramCacheKey = () => 'cal-cloudline-rock-3';
   return m;
 }
 
@@ -153,14 +159,14 @@ float calWm;`)
   vec3 calMo = calMossCol(vCalW, calNw) * (vCalM > 0.99 ? 0.9 + 0.35 * calN3(vCalW * 9.0) : 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb * calBark, calMo * min(vec3(1.0), vColor.rgb * 1.2), calWm);
 }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(calBn.b * 0.95, 0.96, calWm);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(max(calBn.b, 0.88), 0.96, calWm);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 calT = (calBn.rg * 2.0 - 1.0) * ${f(look.bark.relief)} * (1.0 - calWm) * smoothstep(25.0, 6.0, length(vViewPosition));
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-dressing-wood-2';
+  m.customProgramCacheKey = () => 'cal-cloudline-dressing-wood-3';
   return m;
 }
 
@@ -177,11 +183,127 @@ async function loadRocks(loadKTX2) {
 }
 
 /**
+ * THE SEEP ON THE PAGE (./seep.js; eye round, Dec 7): the stream's water as one ribbon laid on the drawn ground (a fast,
+ * glossy, streaked surface, white where it churns), its fall a sheet dropping SEEP.drop m from a lip of wet rock, and a
+ * dark wet bank either side. Two draws, both after the forest floor. Built once (the stream does not move).
+ */
+function buildSeep(ground) {
+  const P = seepPath(), fi = seepFallIndex();
+  const rows = [];   // { x, y, z, sx, sz (unit across), w, along, foam }
+  let along = 0;
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i], q = P[Math.min(P.length - 1, i + 1)], b = P[Math.max(0, i - 1)];
+    const dx = q.x - b.x, dz = q.z - b.z, l = Math.hypot(dx, dz) || 1;
+    if (i > 0) along += Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z);
+    const g = ground(p.x, p.z);
+    // over the lip: the last 2 m before the fall run out level onto the rock shelf, reaching SEEP.drop over the pool
+    let y = g + 0.04, foam = 0.25;
+    if (i > fi - 5 && i <= fi) {
+      const t = (i - (fi - 5)) / 5, gf = ground(P[fi].x, P[fi].z);
+      y = Math.max(y, gf + SEEP.drop * t + 0.04 * (1 - t));
+    }
+    if (i > fi) foam = Math.max(0.25, 1 - (along - rows[fi].along) / 2.5);
+    rows.push({ x: p.x, y, z: p.z, sx: -dz / l, sz: dx / l, w: p.w * (i > fi && i < fi + 5 ? 1.5 : 1), along, foam });
+    // the fall: a sheet straight down from the lip to the ground just past it
+    if (i === fi) {
+      const fx = p.x + (dx / l) * 0.18, fz = p.z + (dz / l) * 0.18;
+      rows.push({ x: fx, y: ground(fx, fz) + 0.06, z: fz, sx: -dz / l, sz: dx / l, w: p.w * 1.2, along: along + SEEP.drop, foam: 0.85, sheet: 1 });
+      along += SEEP.drop;
+    }
+  }
+  const make = (widen, alphaEdge, kind) => {
+    const pos = [], col = [], uv = [], foam = [], idx = [];
+    rows.forEach((r, k) => {
+      const w = r.w + widen;
+      const n = alphaEdge ? 4 : 2;   // across: the bank has an inner and outer edge each side
+      for (let j = 0; j < n; j++) {
+        const u = alphaEdge ? [-1, -r.w / w, r.w / w, 1][j] : (j === 0 ? -1 : 1);
+        const x = r.x + r.sx * w * u, z = r.z + r.sz * w * u;
+        const yy = kind === 'water' ? r.y : Math.max(ground(x, z), r.y - 0.03) + 0.02;
+        pos.push(x, yy, z);
+        const a = alphaEdge ? (Math.abs(u) > 0.999 ? 0 : 0.9) : 1;
+        col.push(1, 1, 1, a);
+        uv.push(u, r.along); foam.push(r.foam);
+      }
+      if (k > 0) {
+        const n2 = alphaEdge ? 4 : 2, a0 = (k - 1) * n2, b0 = k * n2;
+        for (let j = 0; j < n2 - 1; j++) idx.push(a0 + j, b0 + j, a0 + j + 1, a0 + j + 1, b0 + j, b0 + j + 1);
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    g.setAttribute('aSeepUv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aFoam', new THREE.Float32BufferAttribute(foam, 1));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    return g;
+  };
+  // the wet bank: dark, glossy soil, fading out at its outer edge
+  const bankGeo = make(SEEP.bank, true, 'bank');
+  const bankMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.016, 0.014, 0.011), roughness: 0.38, metalness: 0, vertexColors: true,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  bankMat.name = 'cloudline-seep-bank';
+  const bank = new THREE.Mesh(bankGeo, bankMat);
+  bank.name = 'cloudline-seep-bank'; bank.renderOrder = 1; bank.receiveShadow = true; bank.raycast = () => {};
+  // the water: glossy, streaked along its run, white where it churns (the fall and the 2.5 m below it)
+  const waterGeo = make(0, false, 'water');
+  const waterMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.02, 0.026, 0.03), roughness: 0.07, metalness: 0, vertexColors: true,
+    transparent: true, opacity: 1, depthWrite: true, side: THREE.DoubleSide });
+  waterMat.name = 'cloudline-seep-water';
+  const uTime = { value: 0 };
+  waterMat.onBeforeCompile = function (sh) {
+    sh.uniforms.calTime = uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aSeepUv;\nattribute float aFoam;\nvarying vec2 vSeepUv;\nvarying float vFoam;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeepUv = aSeepUv; vFoam = aFoam;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float calTime;
+varying vec2 vSeepUv;
+varying float vFoam;
+float sH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float sN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sH(i), sH(i + vec2(1, 0)), f.x), mix(sH(i + vec2(0, 1)), sH(i + vec2(1, 1)), f.x), f.y); }
+float calStreak;
+float calFoamK;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // streaks that run down the stream (long along it, narrow across), and the white of churning water
+  vec2 q = vec2(vSeepUv.x * 5.0, vSeepUv.y * 1.3 - calTime * 1.6);
+  calStreak = sN(q) * 0.6 + sN(q * vec2(2.3, 2.9) + 7.0) * 0.4;
+  float edge = smoothstep(0.55, 1.0, abs(vSeepUv.x));
+  calFoamK = clamp(smoothstep(0.45, 0.85, calStreak + vFoam * 0.75 + edge * 0.25) * (0.35 + 0.65 * vFoam), 0.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.42, 0.45, 0.46), calFoamK);
+  diffuseColor.a *= mix(0.82, 1.0, calFoamK) * (1.0 - 0.5 * smoothstep(0.85, 1.0, abs(vSeepUv.x)));
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.07, 0.6, calFoamK);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  float hx = dFdx(calStreak), hy = dFdy(calStreak);
+  vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+  vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+  float det = dot(dpx, r1);
+  normal = normalize(abs(det) * normal - sign(det) * 0.35 * (hx * r1 + hy * r2));
+}`);
+  };
+  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-1';
+  const water = new THREE.Mesh(waterGeo, waterMat);
+  water.name = 'cloudline-seep-water'; water.renderOrder = 2; water.receiveShadow = true; water.raycast = () => {};
+  const t0 = performance.now();
+  return {
+    meshes: [bank, water], materials: [bankMat, waterMat], geos: [bankGeo, waterGeo],
+    update() { uTime.value = (performance.now() - t0) / 1000; },
+  };
+}
+
+/**
  * @param {object} ctx  the game's context (scene, terrain)
  * @param {object} tex  the forest's textures (patch.js loadForestTextures: barkA, barkN, floorA)
  * @param {{ shared: string, bark: object, floorMoss: number[] }} look  GLSL helpers and the bark's and moss's look (patch.js)
  */
-export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
+export async function buildDressing(ctx, tex, look, { loadKTX2 = null, ridges = null } = {}) {
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   const group = new THREE.Group();
   group.name = 'cloudline-dressing';
@@ -190,7 +312,7 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
 
   /* ---- the rocks ---- */
   const R = await loadRocks(loadKTX2);
-  const places = rockPlaces();
+  const places = [...rockPlaces(), ...seepRocks()];
   const rockSets = [];   // per kind: { near, far, mats: Float32Array, xz }
   if (R) {
     stats.rockFiles = true;
@@ -201,7 +323,7 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
       const mesh = R.meshes.find((m) => m.id === kind.id);
       if (!mesh) return;
       const list = places.filter((r) => r.kind === ki);
-      const mats = new Float32Array(list.length * 16), xz = new Float32Array(list.length * 2);
+      const mats = new Float32Array(list.length * 16), xz = new Float32Array(list.length * 2), wets = new Float32Array(list.length);
       list.forEach((r, i) => {
         const k = r.len / Math.max(mesh.size[0], mesh.size[2]);
         const h = mesh.size[1] * k * r.yStretch;
@@ -214,7 +336,7 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
         e.set(r.tiltX * 0.5, r.yaw, r.tiltZ * 0.5, 'YXZ'); q.setFromEuler(e).premultiply(qs);
         sc.set(k * r.xStretch, k * r.yStretch, k);
         m4.compose(p, q, sc).toArray(mats, i * 16);
-        xz[i * 2] = r.x; xz[i * 2 + 1] = r.z;
+        xz[i * 2] = r.x; xz[i * 2 + 1] = r.z; wets[i] = r.wet || 0;
       });
       const mat = rockMaterial({ ...tex, rockA: R.rockA, rockN: R.rockN }, kind.layer, look);
       materials.push(mat);
@@ -225,6 +347,7 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
         g.setAttribute('uv', new THREE.BufferAttribute(l.uv, 2));
         g.setIndex(new THREE.BufferAttribute(l.index, 1));
         g.computeBoundingSphere();
+        g.setAttribute('aWet', new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1).setUsage(THREE.DynamicDrawUsage));
         const im = new THREE.InstancedMesh(g, mat, list.length);
         im.name = `cloudline-rock-${kind.id}-${li ? 'far' : 'near'}`;
         im.frustumCulled = false; im.count = 0; im.castShadow = false; im.receiveShadow = true;
@@ -233,7 +356,7 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
         own.push(g);
         return im;
       });
-      rockSets.push({ lods, mats, xz, n: list.length });
+      rockSets.push({ lods, mats, xz, wets, n: list.length });
       stats.rocks += list.length;
     });
   }
@@ -244,15 +367,17 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
     const n2 = ROCK_NEAR_M * ROCK_NEAR_M, f2 = ROCK_FAR_M * ROCK_FAR_M;
     for (const S of rockSets) {
       const an = S.lods[0].instanceMatrix.array, af = S.lods[1].instanceMatrix.array;
+      const wn = S.lods[0].geometry.getAttribute('aWet'), wf = S.lods[1].geometry.getAttribute('aWet');
       let cn = 0, cf = 0;
       for (let i = 0; i < S.n; i++) {
         const dx = S.xz[i * 2] - cam.x, dz = S.xz[i * 2 + 1] - cam.z, d2 = dx * dx + dz * dz;
         if (d2 > f2) continue;
-        if (d2 < n2) an.set(S.mats.subarray(i * 16, i * 16 + 16), (cn++) * 16);
-        else af.set(S.mats.subarray(i * 16, i * 16 + 16), (cf++) * 16);
+        if (d2 < n2) { wn.array[cn] = S.wets[i]; an.set(S.mats.subarray(i * 16, i * 16 + 16), (cn++) * 16); }
+        else { wf.array[cf] = S.wets[i]; af.set(S.mats.subarray(i * 16, i * 16 + 16), (cf++) * 16); }
       }
       S.lods[0].count = cn; S.lods[1].count = cf;
       S.lods[0].instanceMatrix.needsUpdate = true; S.lods[1].instanceMatrix.needsUpdate = true;
+      wn.needsUpdate = true; wf.needsUpdate = true;
     }
   };
 
@@ -277,7 +402,7 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
     if (Math.hypot(cam.x - wx, cam.z - wz) < WOOD_STEP_M) return;
     wx = cam.x; wz = cam.z;
     const t0 = performance.now();
-    dressingGeometry(cam.x, cam.z, WOOD_R_M, ground, buf);
+    dressingGeometry(cam.x, cam.z, WOOD_R_M, ground, buf, ridges);
     g.setDrawRange(0, buf.tris * 3);
     for (const a of Object.values(attrs)) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, buf.verts * a.itemSize); a.needsUpdate = true; }
     ia.clearUpdateRanges?.(); ia.addUpdateRange?.(0, buf.tris * 3); ia.needsUpdate = true;
@@ -285,7 +410,12 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
     stats.woodTris = buf.tris; stats.builds++; stats.buildMs = Math.round(performance.now() - t0);
   };
 
-  const update = (cam) => { if (!cam) return; updateRocks(cam); updateWood(cam); };
+  /* ---- the seep: its water and wet bank ---- */
+  const seep = buildSeep(ground);
+  for (const m of seep.meshes) group.add(m);
+  materials.push(...seep.materials); own.push(...seep.geos);
+
+  const update = (cam) => { if (!cam) return; updateRocks(cam); updateWood(cam); seep.update(); };
   return {
     group, update, materials, stats,
     dispose() { group.removeFromParent(); for (const o of own) o.dispose(); for (const m of materials) m.dispose(); },

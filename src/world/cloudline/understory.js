@@ -27,7 +27,8 @@ export const UNDERSTORY_COLOURS = Object.freeze({
   heatherStem: [0.11, 0.085, 0.065],    // red-brown, shredding bark
   heather: [0.035, 0.06, 0.03],          // dark olive needle leaves
   heatherTip: [0.07, 0.1, 0.04],         // the new shoots, lighter
-  fern: [0.06, 0.13, 0.03],              // a fresher green than the laurel, so the floor reads apart from the crowns
+  // (eye round, Dec 7) a little lighter (0.06, 0.13, 0.03): in F70's dusk fog the ferns were faint
+  fern: [0.075, 0.155, 0.036],           // a fresher green than the laurel, so the floor reads apart from the crowns
   fernBase: [0.035, 0.06, 0.02],
   herb: [0.07, 0.12, 0.035],            // a soft mid green, broad leaves
   herbBase: [0.03, 0.05, 0.02],
@@ -265,7 +266,8 @@ export function herbGeometry({ seed = 4 } = {}) {
 // the biggest in the middle; the herb carpets (`herbs`) the same way, smaller and denser. Ferns keep 1.5 m off a trunk (the
 // laurel's own shade and roots keep its foot bare, and at 0.9 m the ferns hid the trunks' feet in F70 at 629977f6). Tree
 // heather shrubs need light: they grow only in the gaps between crowns, 3 m or more from any trunk (2.2 m cells, 7 %).
-export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, heatherShare: 0.07, trunkKeep: 1.7, shrubKeep: 3.0, clumpKeep: 2.4, herbKeep: 0.9,
+export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, heatherShare: 0.2, trunkKeep: 1.7, shrubKeep: 2.6, clumpKeep: 2.4, herbKeep: 0.9,
+  loneTryArea: 9, loneKeep: 1.5,
   clumpTryArea: 7, fernsPerClump: [3, 11], clumpR: [0.6, 2.4], herbTryArea: 22, herbsPerPatch: [4, 14], herbR: [0.4, 1.6] });
 
 /** smooth value noise 0-1 (the damp and dry of the floor) */
@@ -332,6 +334,23 @@ export function understoryPlaces() {
       }
     }
   };
+  // (eye round, Dec 7) LONE FERNS BETWEEN THE CLUMPS: at 780d831c the clumps alone left the ground near every lens bare
+  // (no fern within 18 m in F72-laurel's or F96's view; wave 7's one-a-cell ferns had shown there). Now single ferns,
+  // and now and then a pair, stand anywhere on the floor at random points (no grid), more where it is damp, 1.5 m off a
+  // trunk.
+  {
+    const R = rng(UNDERSTORY.seed + 3);
+    const W = BOX.x1 - BOX.x0, D = BOX.z1 - BOX.z0;
+    const tries = Math.round((W * D) / UNDERSTORY.loneTryArea);
+    for (let n = 0; n < tries; n++) {
+      const px = BOX.x0 + R() * W, pz = BOX.z0 + R() * D, r1 = R(), r2 = R(), r3 = R();
+      const wet = vnoise(px * 0.05 + 9, pz * 0.05 - 3);
+      if (r1 > 0.3 + 0.7 * wet) continue;
+      const y = floorOk(px, pz);
+      if (y == null || trunkNear({ x: px, z: pz }, UNDERSTORY.loneKeep)) continue;
+      ferns.push(rec(px, y, pz, r2 * Math.PI * 2, 0.85 + 0.65 * r3));
+    }
+  }
   clumps(UNDERSTORY.seed + 1, UNDERSTORY.clumpTryArea, UNDERSTORY.fernsPerClump, UNDERSTORY.clumpR, 0.6, 1.45, [0.15, 0.75], ferns, UNDERSTORY.clumpKeep, UNDERSTORY.trunkKeep);
   clumps(UNDERSTORY.seed + 2, UNDERSTORY.herbTryArea, UNDERSTORY.herbsPerPatch, UNDERSTORY.herbR, 0.7, 1.3, [0.1, 0.6], herbs, 0, UNDERSTORY.herbKeep);
   _places = Object.freeze({ ferns: Object.freeze(ferns), herbs: Object.freeze(herbs), heather: Object.freeze(heather) });

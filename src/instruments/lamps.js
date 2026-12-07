@@ -262,14 +262,17 @@ export const FOG_WARN = Object.freeze({
   // (forest fix round, Dec 6) lift 0.72 (0.88) and ring 0.55 (0.66), calm gain 0.72 (0.78), and the hot core half as wide:
   // at 508d62b6 the hostile lamp read as a light pink dot (1.61x the fog round it, calm 1.28x). Now it is magenta with
   // a small pale core, and the calm lamp steps down with it so the warning stays the easier lamp to see.
-  hostile: Object.freeze({ lift: 0.72, ring: 0.55, gain: 1.0, over: 1.0, haze: 0.3 }),
-  calm: Object.freeze({ lift: 0.0, gain: 0.72, over: 1.0, haze: 0.3 }),
+  // (forest eye round, Dec 7) calm gain 0.9 (0.72): at 780d831c the calm lamp read as a muddy tan dot, darker than the fog
+  // round it; hostile lift 0.8 (0.72) and ring 0.64 (0.55) so the warning stays the brightest of the three in fog
+  hostile: Object.freeze({ lift: 0.8, ring: 0.64, gain: 1.0, over: 1.0, haze: 0.3 }),
+  calm: Object.freeze({ lift: 0.0, gain: 0.9, over: 1.0, haze: 0.3 }),
   // wary the same way, darker still (about 0.72 of white): at fd8f29c6 the chartreuse added to the new grey-white fog
   // read 14 deg off its token (2 deg at 71328f6c in the old violet fog)
   // (forest fix round, Dec 6) lift 0.45 (0.25), gain 0.78 (0.85): at 8486e151 the chartreuse stood out of the fog more than
   // the hostile magenta did (colour difference 69 against 48; 57 against 48 at lift 0.35); the warning must be the
   // easiest lamp to see
-  wary: Object.freeze({ lift: 0.45, gain: 0.78, over: 1.0, haze: 0.3 }),
+  // (forest eye round, Dec 7) gain 0.86 (0.78): at 780d831c the wary dot was only 3 % brighter than the fog
+  wary: Object.freeze({ lift: 0.45, gain: 0.86, over: 1.0, haze: 0.3 }),
 });
 /**
  * THE FACE SITS ON THE HULL. The drum's face lies within a fraction of a millimetre of the hull round it, so whether

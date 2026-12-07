@@ -28,17 +28,24 @@ export const DRESSING = Object.freeze({
   /** one try at a rock cluster per this many m2 of the search box (about a third land on the forest's ground; at 95 m2,
    * step 1, only 8 rocks lay within 40 m of F70's lens and none in its view: the floor still read bare) */
   rockTryArea: 24,
+  /** one try at a boulder (1.6-3.4 m, half sunk) per this many m2 */
+  boulderTryArea: 55,
+  /** a boulder keeps this far (m) off a trunk, plus 0.42 of its length (it sits between the laurels, not against one) */
+  boulderTrunkKeep: 0.9,
   /** one try at a fallen branch per this many m2; a log per logTryArea */
   branchTryArea: 26, logTryArea: 330,
   /** a rock keeps this far (m) off a trunk, plus half its own length */
   rockTrunkKeep: 1.2,
   /** the roots a laurel shows: count, length (m at tree scale 1), radius at the foot (m) */
   // (step 1b) thicker: at r 0.06-0.11 m the roots read as thin dark lines on the leaves in F70 and F96
-  roots: Object.freeze({ min: 3, max: 5, len: [0.9, 2.4], r: [0.09, 0.16] }),
+  // (eye round, Dec 7) one root out of each ridge of the trunk's foot (./laurel.js footRidges), longer and thicker at
+  // the foot: len 1.2-2.8 m (0.9-2.4), r 0.11-0.18 m (0.09-0.16)
+  roots: Object.freeze({ min: 3, max: 5, len: [1.2, 2.8], r: [0.11, 0.18] }),
 });
 /** The rocks' look on the page: the scans' warm desert colour turned most of the way to a cold wet grey (basalt). */
 // (step 4) gain 0.5 -> 0.62: at 71e1c756 the few rocks that showed in F70 were as dark as the leaf floor round them
-export const ROCK_LOOK = Object.freeze({ grey: 0.82, tint: [0.92, 0.96, 1.0], gain: 0.62, relief: 1.2 });
+// (eye round, Dec 7) gain 0.62 -> 0.85, grey 0.82 -> 0.7: in F72-laurel's noon light the rocks were black dots that read as holes
+export const ROCK_LOOK = Object.freeze({ grey: 0.7, tint: [0.92, 0.96, 1.0], gain: 0.85, relief: 1.2 });
 /** The dressing's colours (linear multipliers on the scanned bark; the moss is the floor's). Dead wood is greyer. */
 // (step 1b) roots and fallen branches lighter: at step 1 they were near black on the dark leaves
 export const DRESSING_COLOURS = Object.freeze({ root: [0.62, 0.6, 0.56], branch: [1.25, 1.2, 1.1], log: [0.8, 0.77, 0.7], moss: [1, 1, 1] });
@@ -112,6 +119,33 @@ export function rockPlaces() {
         yaw: +yaw.toFixed(3), tiltX: +tx.toFixed(3), tiltZ: +tz.toFixed(3), sink: +sink.toFixed(3), moss: +moss.toFixed(3) }));
     }
   }
+  // (eye round, Dec 7) BOULDERS: at 780d831c almost every rock was a small stone (median 0.65 m) and the frames showed
+  // moss lumps and black dots. A second, sparser pass lays real boulders, 1.6-3.4 m long, squat and half sunk into the
+  // slope (40-55 % of their height under it), each with a few stones fallen at its downhill foot. More where the ground
+  // is stony, at random points.
+  const B = rng(DRESSING.seed + 211);
+  const btries = Math.round((W * D) / DRESSING.boulderTryArea);
+  for (let n = 0; n < btries; n++) {
+    const cx = BOX.x0 + B() * W, cz = BOX.z0 + B() * D, r1 = B(), r2 = B(), r3 = B();
+    const stony = vnoise(cx * 0.035 + 11, cz * 0.035 - 7);
+    if (r1 > 0.35 + 0.65 * stony) continue;
+    if (!forestFloor(cx, cz)) continue;
+    const len = 1.6 + 1.8 * Math.pow(r2, 1.3);
+    if (clearingAt(cx, cz) || trunkNear({ x: cx, z: cz }, DRESSING.boulderTrunkKeep + len * 0.42)) continue;
+    const y = heightAt(cx, cz);
+    const rec = (x, z, y, kind, len, ys, xs, yaw, tx, tz, sink, moss) => Object.freeze({ x: +x.toFixed(2), z: +z.toFixed(2), y: +y.toFixed(2), kind, len: +len.toFixed(3),
+      yStretch: +ys.toFixed(3), xStretch: +xs.toFixed(3), yaw: +yaw.toFixed(3), tiltX: +tx.toFixed(3), tiltZ: +tz.toFixed(3), sink: +sink.toFixed(3), moss: +moss.toFixed(3) });
+    out.push(rec(cx, cz, y, r3 < 0.5 ? 0 : 1, len, 0.7 + 0.35 * B(), 0.85 + 0.3 * B(), B() * Math.PI * 2, (B() - 0.5) * 0.4, (B() - 0.5) * 0.4, 0.4 + 0.15 * B(), 0.5 + 0.5 * B()));
+    // stones at its downhill foot
+    const [ddx, ddz] = downhill(cx, cz);
+    const k = 2 + Math.floor(B() * 4);
+    for (let i = 0; i < k; i++) {
+      const a = Math.atan2(ddz, ddx) + (B() - 0.5) * 2.2, d = len * (0.55 + 0.5 * B());
+      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, l = len * (0.12 + 0.22 * B());
+      if (clearingAt(x, z) || trunkNear({ x, z }, DRESSING.rockTrunkKeep + l * 0.5)) continue;
+      out.push(rec(x, z, heightAt(x, z), B() < 0.5 ? 0 : 1, l, 0.8 + 0.5 * B(), 0.8 + 0.4 * B(), B() * Math.PI * 2, (B() - 0.5) * 0.5, (B() - 0.5) * 0.5, 0.2 + 0.2 * B(), 0.3 + 0.6 * B()));
+    }
+  }
   _rocks = Object.freeze(out);
   return _rocks;
 }
@@ -155,7 +189,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
  * A tube along `pts` (centre points), radius per point, `sides` round; capped at the start if `cap`. Bark texture
  * positions in tiles round and along. Returns false when the buffers are full.
  */
-function tube(o, pts, radii, sides, col, mossK, cap = false) {
+function tube(o, pts, radii, sides, col, mossK, cap = false, flat = 1) {
   const n = pts.length;
   if (o.verts + n * (sides + 1) + 2 > o.maxVerts || o.tris + (n - 1) * sides * 2 + sides > o.maxTris) { o.full = true; return false; }
   const base = o.verts;
@@ -170,11 +204,15 @@ function tube(o, pts, radii, sides, col, mossK, cap = false) {
     const r = radii[i];
     for (let k = 0; k <= sides; k++) {
       const a = (k / sides) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-      const nx = u[0] * c + w[0] * s, ny = u[1] * c + w[1] * s, nz = u[2] * c + w[2] * s;
+      // (eye round) a section flattened by `flat` along w (w is the up side of a lying tube)
+      const ox = u[0] * c + w[0] * s * flat, oy = u[1] * c + w[1] * s * flat, oz = u[2] * c + w[2] * s * flat;
+      const [nx, ny, nz] = norm([u[0] * c + w[0] * s / flat, u[1] * c + w[1] * s / flat, u[2] * c + w[2] * s / flat]);
       const v = o.verts++;
-      o.position[v * 3] = p[0] + nx * r; o.position[v * 3 + 1] = p[1] + ny * r; o.position[v * 3 + 2] = p[2] + nz * r;
+      o.position[v * 3] = p[0] + ox * r; o.position[v * 3 + 1] = p[1] + oy * r; o.position[v * 3 + 2] = p[2] + oz * r;
       o.normal[v * 3] = nx; o.normal[v * 3 + 1] = ny; o.normal[v * 3 + 2] = nz;
-      o.color[v * 3] = col[0]; o.color[v * 3 + 1] = col[1]; o.color[v * 3 + 2] = col[2];
+      // darker underneath and where it meets the ground (the sky does not reach there)
+      const ao = 0.55 + 0.45 * Math.min(1, Math.max(0, 0.5 + 0.7 * ny));
+      o.color[v * 3] = col[0] * ao; o.color[v * 3 + 1] = col[1] * ao; o.color[v * 3 + 2] = col[2] * ao;
       // (step 5) the bark at its real size, as on the trunks (at 2.5x its cracks were too fine to read: roots looked smooth)
       o.uv[v * 2] = (k / sides) * (2 * Math.PI * Math.max(r, 0.02)) / BARK.tile[0]; o.uv[v * 2 + 1] = along / BARK.tile[1];
       o.moss[v] = mossK;
@@ -235,40 +273,75 @@ function cushion(o, x, y, z, r, h, seed, tx = 0, tz = 0) {
   return true;
 }
 
-/** One laurel's surface roots (and the moss cushions between them), on the drawn ground. */
-function treeRoots(o, t, index, ground) {
+/**
+ * One laurel's surface roots (eye round, Dec 7: at 780d831c they read as flat pale ribbons lying apart from the trunks,
+ * "like torn plastic", and the trunks stopped at the ground with no flare). Each root now GROWS OUT OF THE TRUNK'S FOOT:
+ * it starts inside the stems about a metre up, at one of the foot's ridges (./laurel.js footRidges, turned by the tree's
+ * own yaw), swells out and curves down to the ground (so every trunk stands on a flared, rooted foot on every side, the
+ * uphill side too, where the laurel's own foot is buried in the slope), then runs along the ground half sunk into it,
+ * tapering to a point where it dives in. Round in section (a little flattened), 8 sides, the trunk's own bark, darker
+ * underneath; the longest run downhill. Now and then a root forks once. Moss cushions sit sunk in the crooks.
+ * `ridges` [{ a, main }] in the tree's own frame; without them, five evenly round the foot.
+ */
+function treeRoots(o, t, index, ground, ridges) {
   const R = rng(DRESSING.seed * 31 + index * 7919);
   const sc = t.height / LAUREL.height;
   const C = DRESSING.roots;
-  const n = C.min + Math.floor(R() * (C.max - C.min + 1));
   const [dx, dz] = downhill(t.x, t.z);
   const down = Math.atan2(dz, dx);
-  const a0 = R() * Math.PI * 2;
-  for (let i = 0; i < n; i++) {
-    // spread round the foot, but the longest run downhill (a root on a slope reaches out downhill)
-    let a = a0 + (i / n) * Math.PI * 2 + (R() - 0.5) * 0.7;
+  const list = ridges && ridges.length ? ridges : Array.from({ length: 5 }, (_, i) => ({ a: (i / 5) * Math.PI * 2, main: true }));
+  const yaw = t.yaw ?? 0;
+  // the flare: offset from the tree's middle (m at scale 1), height over the ground there, radius against the root's own
+  const FLARE = [[0.04, 1.0, 1.3], [0.18, 0.72, 1.3], [0.34, 0.42, 1.18], [0.52, 0.2, 1.02], [0.72, 0.08, 0.9]];
+  list.forEach((rd, ri) => {
+    // the ridge's angle in the world: a point (cos a, sin a) of the tree's own frame turned by yaw about +Y lies at a - yaw
+    let a = rd.a - yaw + (R() - 0.5) * 0.2;
     const dd = Math.cos(a - down);
-    const len = (C.len[0] + (C.len[1] - C.len[0]) * R()) * sc * (0.75 + 0.45 * Math.max(0, dd));
-    const r0 = (C.r[0] + (C.r[1] - C.r[0]) * R()) * sc;
+    const main = rd.main !== false;
+    const len = (C.len[0] + (C.len[1] - C.len[0]) * R()) * sc * (0.7 + 0.55 * Math.max(0, dd)) * (main ? 1 : 0.55);
+    const r0 = (C.r[0] + (C.r[1] - C.r[0]) * R()) * sc * (main ? 1 : 0.7);
     const pts = [], radii = [];
-    const SEG = 6, start = 0.28 * sc;
-    let x = t.x + Math.cos(a) * start, z = t.z + Math.sin(a) * start;
-    for (let k = 0; k <= SEG; k++) {
+    for (const [off, h, rk] of FLARE) {
+      const x = t.x + Math.cos(a) * off * sc, z = t.z + Math.sin(a) * off * sc;
+      pts.push([x, ground(x, z) + h * sc, z]); radii.push(r0 * rk);
+    }
+    // along the ground: half sunk, tapering to a point, wandering a little, diving in at its end
+    const SEG = 6, f0 = FLARE[FLARE.length - 1][0] * sc;
+    let x = pts[pts.length - 1][0], z = pts[pts.length - 1][2];
+    for (let k = 1; k <= SEG; k++) {
       const f = k / SEG;
-      if (k > 0) { a += (R() - 0.5) * 0.5; const st = len / SEG; x += Math.cos(a) * st; z += Math.sin(a) * st; }
-      const r = r0 * (1 - 0.72 * f);
-      // it leaves the foot standing a little proud of the ground, runs along it, and dives in at its end
-      const lift = r * (0.85 - 1.7 * f * f) + (k === 0 ? 0.08 * sc : 0);
-      pts.push([x, ground(x, z) + lift, z]); radii.push(r);
+      a += (R() - 0.5) * 0.45;
+      const st = (len - f0 * 0.5) / SEG;
+      x += Math.cos(a) * st; z += Math.sin(a) * st;
+      const r = r0 * (0.9 - 0.8 * f) + 0.01 * sc;
+      pts.push([x, ground(x, z) + r * (0.35 - 1.3 * f * f), z]); radii.push(r);
     }
-    if (!tube(o, pts, radii, 6, DRESSING_COLOURS.root, 0.15, false)) return;
-    // a moss cushion in the crook between two roots, now and then
-    if (R() < 0.45) {
-      const b = a0 + ((i + 0.5) / n) * Math.PI * 2, d = 0.45 * sc + 0.35 * R();
-      const cx = t.x + Math.cos(b) * d, cz = t.z + Math.sin(b) * d;
-      cushion(o, cx, ground(cx, cz) - 0.02, cz, (0.12 + 0.14 * R()) * sc, 0.08 + 0.07 * R(), index + i);
+    if (!tube(o, pts, radii, 8, DRESSING_COLOURS.root, 0.3, false, 0.8)) return;
+    // a fork now and then, out of the root's middle, the same way
+    if (main && R() < 0.45) {
+      const k0 = FLARE.length + 1 + Math.floor(R() * 2);
+      const p0 = pts[k0];
+      let b = a + (R() < 0.5 ? -1 : 1) * (0.5 + 0.4 * R());
+      const fp = [[p0[0], p0[1] - radii[k0] * 0.3, p0[2]]], fr = [radii[k0] * 0.7];
+      let fx = p0[0], fz = p0[2];
+      const fl = len * (0.3 + 0.25 * R());
+      for (let k = 1; k <= 4; k++) {
+        const f = k / 4;
+        b += (R() - 0.5) * 0.4; fx += Math.cos(b) * fl / 4; fz += Math.sin(b) * fl / 4;
+        const r = radii[k0] * 0.7 * (1 - 0.75 * f) + 0.006;
+        fp.push([fx, ground(fx, fz) + r * (0.3 - 1.3 * f * f), fz]); fr.push(r);
+      }
+      if (!tube(o, fp, fr, 6, DRESSING_COLOURS.root, 0.2, false, 0.8)) return;
     }
-  }
+    // a moss cushion sunk in the crook beside a main root, now and then (flat, low, half in the ground: at 780d831c
+    // round cushions read as green blobs floating on the leaves)
+    if (main && R() < 0.35) {
+      const bb = a + 0.35 + 0.2 * R(), d = (0.6 + 0.4 * R()) * sc;
+      const cx = t.x + Math.cos(bb) * d, cz = t.z + Math.sin(bb) * d;
+      const h = 0.06 + 0.04 * R();
+      cushion(o, cx, ground(cx, cz) - h * 0.45, cz, (0.16 + 0.14 * R()) * sc, h, index * 13 + ri);
+    }
+  });
 }
 
 /** A fallen branch: a crooked stick lying on the ground with two to four twigs. */
@@ -325,13 +398,13 @@ function log(o, f, ground) {
  * (step 3) No cushion sits on a rock any more: at 389881d1 they read as flat green plates with striped sides, and the
  * rock's own page already lays the floor's moss on its faces that look up.
  */
-export function dressingGeometry(cx, cz, radius, ground, o) {
+export function dressingGeometry(cx, cz, radius, ground, o, ridges = null) {
   o.verts = 0; o.tris = 0; o.full = false;
   const r2 = radius * radius;
   FOREST.trees.forEach((t, i) => {
     if (t.species !== 'laurel' || o.full) return;
     if ((t.x - cx) ** 2 + (t.z - cz) ** 2 > r2) return;
-    treeRoots(o, t, i, ground);
+    treeRoots(o, t, i, ground, ridges);
   });
   for (const f of fallenPlaces()) {
     if (o.full) break;
