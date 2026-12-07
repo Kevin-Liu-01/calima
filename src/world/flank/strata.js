@@ -51,7 +51,8 @@ export const ALONG = Object.freeze({
   // each rock's lens drawn in a colour of its own against the band: basalt holds pale ash, ash holds dark scoria, scoria
   // holds pale tuff, tuff holds red-brown scoria (multipliers on the band's colour, order STRATA_SCANS.ids)
   lens: 0.3,
-  lensTint: Object.freeze([[2.3, 2.15, 1.95], [0.42, 0.37, 0.36], [1.8, 1.65, 1.45], [0.62, 0.45, 0.38]]),
+  // (at 65b6559f the tuff's red-brown lenses, 18 m by 1.8 m, read as more red stripes: shorter and taller now, and grey-brown)
+  lensTint: Object.freeze([[2.1, 2.0, 1.85], [0.48, 0.44, 0.43], [1.7, 1.6, 1.45], [0.62, 0.56, 0.52]]),
 });
 /**
  * THE WALL'S TOP IS DARK (fix round after the wave 8 check: in F82-sea the wall's pale top band and the headland behind
@@ -168,7 +169,7 @@ vec4 flTri(float L, float tile, vec3 p, vec3 w, out vec4 nX, out vec4 nY, out ve
     float vs = flNz(vec2(vFlW.z * 0.75, vFlW.y * 0.045) + L * 1.7) * smoothstep(0.35, 0.75, flNz(vec2(vFlW.z * 0.04, 3.0 + L)));
     tint *= 1.0 - ${f(ALONG.varnish)} * smoothstep(0.5, 0.82, vs);
     // lenses of another rock: long thin patches, their edges broken by the scan's own height
-    float ln = flNz(vec2(vFlW.z * 0.055, vFlW.y * 0.55) + L * 13.0) * 0.8 + flNz(vec2(vFlW.z * 0.3, vFlW.y * 1.4) + L * 2.0) * 0.2 + (flAc.a - 0.5) * 0.12;
+    float ln = flNz(vec2(vFlW.z * 0.1, vFlW.y * 0.32) + L * 13.0) * 0.8 + flNz(vec2(vFlW.z * 0.35, vFlW.y * 0.9) + L * 2.0) * 0.2 + (flAc.a - 0.5) * 0.12;
     float lk = smoothstep(${f(0.72 - ALONG.lens * 0.3)}, ${f(0.76 - ALONG.lens * 0.3)}, ln);
     vec3 lt = L < 0.5 ? ${g3(ALONG.lensTint[0])} : L < 1.5 ? ${g3(ALONG.lensTint[1])} : L < 2.5 ? ${g3(ALONG.lensTint[2])} : ${g3(ALONG.lensTint[3])};
     tint = mix(tint, lt, lk);
@@ -195,7 +196,7 @@ roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * 
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-strata-6';
+  m.customProgramCacheKey = () => 'cal-flank-strata-7';
   return m;
 }
 
