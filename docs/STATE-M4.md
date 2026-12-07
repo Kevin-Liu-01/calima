@@ -2,6 +2,127 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 7 final check (Dec 6-7 2026)
+
+Measured at **70515a8c**, the head of `r5/m4`, in a clean detached worktree on port 5300. The worktree had 0 changed
+files at the start and at the end of every session, and was removed afterwards through git. No code was edited, and
+nothing was committed or pushed. Node rows ran first, and alongside the Tier 0 boot and the filmed frames. No Node work
+ran during the timed runs. Chrome ran one session at a time through slot1, 22:28 to 00:20 UTC, about 112 minutes in
+all. Raw frames are deleted; small JPGs, contact sheets, clips, run reports and the gate logs are kept.
+
+| session | seconds |
+|---|---|
+| Tier 0 boot | 51 (whole step) |
+| frames: look, Tavo, roll rung 1 (32) / roll rung 4 (16) | 213 / 123 |
+| clips: click draw from holstered (7 lenses) | 85 |
+| page roll rows (stand, jog) | 17 |
+| kept stack B / A2 / A1 (29 / 25 / 26 rows) | 809 / 216 / 322 |
+| Starter weapon rows / rung 4 weapon rows | 523 / 523 |
+| A101@pan-1, 5 fresh pages | 215 |
+| steep raise, 5 fresh pages | 104 |
+| frame costs (`attrib.mjs --probe d1`: F70, F96, F72-laurel) | 187 |
+| first hour, runs 1 / 2 | 788 / 848 |
+| hour two, chained | 1,125 |
+| hour three leg 7 (`--blockout`, handoff from this hour two) | 204 |
+| A101@pan-4 and A102@pan-4, 5 fresh pages each | 396 |
+
+### The five answers
+
+**(a) Wave 0 does not exit.** The line that held it at wave 6, the lance click from holstered (R-M4-19), now passes
+every Node clause. Three exit lines pass (the kept stack, the first hour, hour two). Two fail: the rung lines and the D3
+rows. A101 failed once on a page in each outfit, and the roll's rework broke two Node rows that passed at wave 6.
+
+| exit line | result | numbers at 70515a8c |
+|---|---|---|
+| Kept stack holds | **PASS** | 80 of 80: A1 26/26 (`A9-perf-budget` PASS: 133 draws, 59.9 fps median, GPU 11.32 ms; load 2.29 at the start of A1), A2 25/25, B 21/21 action rows. The 8 visual rows (V1, V2, V3, V4, V13, V21, V49, V-traversal) judged by eye: each shows its subject; no arm or hand behind the head; in V4's second lens the draw hand sits at the cheek, outside the wrap. |
+| First hour, 2 chained runs, every frame over 50 ms named | **PASS** | Run 1: 28/28, 80,725 frames in 11.4 min, 2 over 33 ms (34.6 ms at `cross`, leg 1: the game's frame code ran 8.7 ms and nothing loaded; the other 25.9 ms was the browser. 33.4 ms at `plumb-2`, leg 2), 0 over 50 ms, lowest hp 73. Run 2: 28/28, 87,017 frames in 12.4 min, 0 over 33 ms, max 25.7 ms, lowest hp 84. `A-late-programs` PASS in every leg. Both runs count for the row. R-M4-8 holds (no frame over 100 ms). |
+| Hour two 27/27, chained | **PASS** | 27/27 (10/10, 6/6, 11/11). Worst frame per leg 18.4 / 24.9 / 25.6 ms; 0 over 33 ms. Lowest beat hp 103. `A-late-programs` PASS in all 3 legs. |
+| Rung rows pass | **FAIL** | Page, one session at rung 4: 10 of 10. Fresh pages (R-M4-9): A102@pan-4 5 of 5; **A101@pan-4 4 of 5** (page 1: light-2 left palm 0.052 m off the haft, bar 0.05; the other pages 0.035-0.048 m, two past the R-M4-6b margin line 0.0425). Node rung row: rungs 2-4 PASS (rung 4 C1 deepest 0.0028 m, bar 0.003); **rung 1 FAIL**: stow gap 0.0036 m (bow, roll step 15; bar 0.004; it was 0.0041 at wave 6). |
+| D3 rows pass, or a ruling asked | **FAIL** | Lance click from holstered, Node (R-M4-19): **PASS** every clause (table below). **A101@pan-1 FAIL on the Starter session page**: light-2 left palm 0.051 m off the haft (bar 0.05; 0.043 m at 508d62b6). On 5 of 5 fresh pages it passes (worst 0.030 / 0.042 / 0.036 / 0.041 / 0.041 m). Steep raise 5 of 5 fresh pages (worst arm step 0.047-0.050 m; bar 0.06; margin line 0.051). Clicks to the first swing on the pages 0.402-0.449 s (bar 0.45); heavy draws from holstered 0.42-0.459 s (not graded). Handling bench 50 clauses in 16 of 26 cases (wave 6: 60 in 19); gaff loop 8 in 4 of 6 (unchanged); gaff bench 19/19. |
+
+Lance click from holstered, Node handling bench (`--only click,clickJog,clickSprint,clickHeld,clickHeldJog`):
+
+| clause | idle | jog | sprint |
+|---|---|---|---|
+| wrist step, bar 0.08 m (jog and sprint against her chest) | 0.0653 | 0.068 | 0.078 |
+| click to first swing, bar 0.45 s | 0.417 | 0.417 | 0.417 |
+| right wrist path to the first swing, against her chest (aim at most 1.2 m) | 0.894 m | 1.050 m | 1.189 m |
+| fastest wrist step / average step on that path | 1.52 | 1.55 | 1.52 |
+| elbow swing, bar 25 deg a step | 19.4 | 19.2 | 22.6 |
+| hip lead, bar at least 0.040 s | 0.083 | 0.067 | 0.15 |
+| behind-head and head-plane steps | 0 | 0 | 0 |
+
+With the lance in hand (`clickHeld`, `clickHeldJog`) the click reaches the first swing in 0.017 s (bar 0.35). The draw
+path is not near-even: its fastest step is still about 1.5 times its average, the eased-path ratio that R-M4-19 names.
+
+**(b) The roll does not read as a tight shoulder roll in every frame.** 32 frames (rung 1 and rung 4, side-on and
+three-quarter, k 0.10-0.62), all filmed and judged. k 0.10: a low lunge. k 0.20: folded forward and head down, the kit
+still on her back. **k 0.28: head down with both hands up; the bow and lance point straight down to the ground in front
+of her (side) or lie out on the ground beside her (three-quarter). k 0.32: upside down with one boot pointing at the
+sky. k 0.36: on her back with her legs in the air**, lower than at wave 6 but not curled: no knees-to-chest ball. Rung 4
+adds a dark coat panel standing straight up at k 0.20 and k 0.32. k 0.44-0.62: rising, reads right. Closer than wave 6
+at k 0.36 (less float), the same at k 0.28-0.32.
+
+| R-M4-20 clause (Node roll row) | rung 1 | rung 2 | rung 3 | rung 4 |
+|---|---|---|---|---|
+| left shoulder touches first (5 rolls each) | 5/5 | **0/5** | 5/5 | 5/5 |
+| lowest point, k 0.26-0.38 (bar 0.06 m) | **0.082-0.099** | 0.045-0.051 | **0.083-0.108** | **0.082-0.106** |
+| kit off her back (bar 0.15 m) | **0.28-0.29** | **0.32-0.35** | **0.24-0.37** | **0.28-0.36** |
+| most a joint turns in a step (bar 25 deg) | **28.8-30.6** | **24.6-36.7** | **28.9-33.4** | **28.8-34.9** |
+
+Kept roll-row clauses: **19 of 20**: rung 3 sprint, head 0.023 m under her hips with both feet off, at k 0.347 (bar
+<= 0). Roll kit row 16 of 16 (kit at most 0.0382 m under, bar 0.05; trunk tilt at most 119.6 deg, bar 120). Page roll
+rows (stand, jog) PASS, but **nothing touches within 0.03 m on the page**: the back of the left shoulder is lowest at
+0.078 m at k 0.28, and the kit lifts her 0.174 m (stand) and 0.182 m (jog) at k 0.28 (0.128 / 0.125 m at 508d62b6).
+
+**(c) F70 no longer looks cheap.** By eye: crowns of dark laurel sprays with sky between them, trunks with scanned bark,
+a floor of real fallen leaves, cool grey-blue fog; no beige-pink wash, no flat leaf cards. It is bare: an even slope
+with one fern, and no rocks, roots, moss or water (the frame's written target asks for tree heather, ferns, a small
+waterfall and wet rock). Staging: 9 of 39 trunks seen (8 needed); the 9th sits exactly on its 40 % line. Frame costs
+(`attrib.mjs --probe d1`; load 8.6 when the run started, so these may read high): laurel patch 2.5 ms in F70, **3.45 ms
+in F96 (bar 3.6)**, 2.95 ms in F72-laurel; whole frames F70 10.3 ms, F96 11.3 ms, F72-laurel 13.1 ms (cap 14).
+
+F96 (R-M4-21): **PASS**. Read off each lamp's disc against the fog in the box round the Plumb: calm 1.08x, wary 1.12x,
+**hostile 1.41x** (hue 333 deg, 0 deg off #FF2D8C). By eye the hostile lamp is the easiest of the three to see, a pink
+disc; the calm lamp is a dull tan disc. `lamp-read.mjs` reports the calm lamp at 1.27x, but its calm blob is the white
+tag on the drum's top, not the lamp.
+
+**(d) Tavo is not at Brea's level, and no second Fogcatcher started.** FP1 PASS (face texel density 0.969 of Brea's,
+outfit 0.739, 28,331 triangles, 3 draws, 5 torso layers), FP2 PASS (nearest face salt-porter-2 at 8.57 mm, line 5.62),
+R-M4-23 PASS (own textures 5.24 MB, bar 6.5; shared atlas 4.19 MB; six people 35.65 MB, line 40). By eye, fixed since
+wave 6: bushy grey brows, curly wool on the sheepskin, no dark slash on the shoulder, no pale patch above the ear, a
+woven border, patches and folds on the robe. Still plainer than Brea: the beard reads as a block of white strips like
+shredded paper, and the moustache as a flat band. No code for a second Fogcatcher exists.
+
+**(e) Mistfold is not finished by eye.** Town 59,625 triangles in its shipped file (R-M4-15: at most 60,000; PASS).
+Mistfold Node tests 18/18. F72-look's subject check passes (12 of 12 huts, the net frames, the goat fold, the basket,
+6 laurels). By eye: close up (F72-hutbrea, F77) the roofs read as laid turf in courses, a big step from wave 6. From
+above (F72-look) the twelve roofs still read as round grassy domes, the grass round the town is a smooth even green
+with faint stripes, and a brown V shape near the lens cuts the top-left corner. In F72-laurel the leaf floor ends in a
+ragged edge on smooth pale green. Small dark triangle chips still lie on the path in F77-quarter and F77-profile.
+
+### Each fix, re-run
+
+- **Roll (7c8a2232): the roll-kit claim holds; the roll is still a tumble.** Roll kit 16/16 as reported. The two kept
+  rows the lane named as broken are still broken at the head (roll row rung 3 sprint, 0.023 m; rung row rung 1 stow,
+  0.0036 m).
+- **Lance (d3b10472, 47d016e0): every R-M4-19 click clause holds in Node**, as reported. Refuted: "one even path".
+  The fastest wrist step is 1.52-1.55 times the average. By eye, from behind and from her right, the right hand reaches
+  the shaft at her shoulder and swings the lance out to her right side, then down to her waist, and the left hand
+  joins. At a jog the blade passes in front of her face.
+- **Forest (8486e151-ca0900ac): holds.** F96 laurels 3.45 ms (lane: 3.5); F70 9 trunks with the 9th on the line.
+- **Tavo (70515a8c): numbers hold** (FP1, FP2, R-M4-23 as reported). The beard is still below Brea's level.
+- **Mistfold (cb039789-6d01b5e5): the Node rows hold.** From above, the roofs still do not read as laid turf.
+
+### Gates (all at 70515a8c)
+
+| row | result | numbers |
+|---|---|---|
+| Tier 0 | PASS, 10 of 10 | Build 4.92 MB of code. Name lint 0 hits. Licences 446 files against 46 rows. Asset budgets 0 over a cap. Texture ledger 152.33 of 175 MB. First load 55.67 of 60 MB. Imports 0 broken. Tests 743 pass, 0 fail. Boot 4.5 s, 0 errors. |
+| Freeze (`row0.mjs`) | ran, 0 errors | |
+| Hour three leg 7 on the page (`--blockout`) | 3 of 7 | walk-north PASS on grey 141.6 s of 156; fog-edge PASS on grey 7.6 s of 30; mistfold PASS on grey 10.6 s of 30; netter-whistle, tavo-harp, nesra, brazier-mistfold not built. hp 115 throughout. `A-late-programs` PASS. |
+| Frames | 48 of 48 filmed, every subject check PASS | F02, F03, F05 closer than the 2026-11-14 refilm and the same as wave 6; F48 the same as wave 6 (studio stand-in light). |
+
 ## Milestone 4 wave 6 final check (Dec 6 2026)
 
 Measured at **7e5d6d64**, the head of `r5/m4`, in a clean detached worktree on port 5300. The worktree had 0 changed
