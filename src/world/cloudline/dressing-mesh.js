@@ -287,13 +287,15 @@ float calFoamK;`)
   // (fix round, Dec 7) white only where the vertex foam says (below the bed's stones, the lip, under the fall), broken
   // by the running streaks; between, dark glassy water that mirrors the fog
   // (step 2, after the film at 3ea0ee5e: still a white dotted line from 20-30 m) the white is smaller and greyer
+  // (step 3, after the film at f8c62cf3: at a low angle the glassy water mirrored the bright fog and the noon sun, so it
+  // still read as a pale line with glints) the water's surface is broken (roughness 0.42), so it reads as a dark wet run
   calFoamK = clamp(smoothstep(0.5, 0.95, vFoam * (0.5 + 0.7 * calStreak)), 0.0, 1.0) * (1.0 - 0.5 * smoothstep(0.8, 1.0, abs(vSeepUv.x)));
   // the fall's sheet (foam 1) is white water all over, broken only a little (at 3e761a81 it read as a white outline)
   calFoamK = max(calFoamK, step(0.97, vFoam) * (0.75 + 0.25 * calStreak));
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.36, 0.39, 0.4), calFoamK);
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.3, 0.33, 0.34), calFoamK);
   diffuseColor.a *= mix(0.82, 1.0, calFoamK) * (1.0 - 0.5 * smoothstep(0.85, 1.0, abs(vSeepUv.x)));
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.2, 0.6, calFoamK);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.42, 0.7, calFoamK);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   float hx = dFdx(calStreak), hy = dFdy(calStreak);
@@ -303,7 +305,7 @@ float calFoamK;`)
   normal = normalize(abs(det) * normal - sign(det) * 0.35 * (hx * r1 + hy * r2));
 }`);
   };
-  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-6';
+  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-7';
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.name = 'cloudline-seep-water'; water.renderOrder = 2; water.receiveShadow = true; water.raycast = () => {};
   const t0 = performance.now();

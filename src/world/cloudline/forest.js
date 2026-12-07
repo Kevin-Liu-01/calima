@@ -113,13 +113,13 @@ export function clearingAt(x, z) {
  * WHERE LOW PLANTS MAY NOT GROW (wave 2 look, fix round, Dec 7). A tree keeps CLEAR_M (8 m) off a hut, but a fern or a
  * shrub at the forest's edge does not need that much room: at 2861b9b0 the slope between hut 6 and the first laurels
  * (F72-laurel's view) was a bare tan dune because the whole 10.6 m disc round the hut was a clearing. Low plants keep
- * a smaller margin: 3.5 m off a hut's wall, 1.5 m off a net frame, the goat fold, a winch or a basket end, 2 m off the
- * cistern, 1.2 m off the street, a path or a trail deck. The Harp's open span, the landing fields and the benchmarks keep
+ * a smaller margin: 2 m off a hut's wall (3.5 m at 3ea0ee5e left F72-laurel's middle slope bare), 1.5 m off a net
+ * frame, the goat fold, a winch or a basket end, 2 m off the cistern, 1.2 m off the street, a path or a trail deck. The Harp's open span, the landing fields and the benchmarks keep
  * the trees' margins (F71's and F73's views stay as they were).
  */
 export const PLANT_CLEARINGS = Object.freeze((() => {
   const discs = [], segs = [];
-  for (const h of HUTS) discs.push({ id: h.id, x: h.x, z: h.z, r: h.r + 3.5 });
+  for (const h of HUTS) discs.push({ id: h.id, x: h.x, z: h.z, r: h.r + 2 });
   for (const n of NETS) discs.push({ id: n.id, x: n.x, z: n.z, r: n.w / 2 + 1.5 });
   discs.push({ id: 'goat-fold', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r + 1.5 });
   discs.push({ id: 'cistern', x: CISTERN.x, z: CISTERN.z, r: CISTERN.r + 2 });
