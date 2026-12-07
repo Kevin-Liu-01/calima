@@ -631,7 +631,8 @@ function moustacheMass(ctx) {
       // thickest in the middle of each wing and of its fall; thin at the parting, at the root and at the drooping ends
       const body = Math.pow(Math.sin(Math.PI * Math.min(1, v * 0.85 + 0.12)), 0.8);
       const wing = (0.45 + 0.55 * smooth(0.0, 0.22, ak)) * (1 - 0.45 * smooth(0.8, 1, ak));
-      const th = (0.0015 + 0.0048 * body * wing) * ridge;
+      // (at d35a2e8c it read as a thick pale roll: a little slimmer)
+      const th = (0.0013 + 0.0038 * body * wing) * ridge;
       pts.push(outside(V.add(V.add(s.p, V.mul(n, th)), [0, -0.0015 * v * v, 0]), 0.0012 + 0.7 * th));
     }
     mcols.push(pts);
@@ -1629,6 +1630,13 @@ function beard(t, o) {
     const hang = Math.max(0.004, T.yLow - T.yTip);
     kt = smooth(0.35, 1.0, (T.yLow - t.Y) / hang) * smooth(-0.85, -0.2, -Math.abs(t.ny + 0.2));
     v -= kt * (0.16 * (1 - smooth(0.3, 0.75, strand)) + 0.04);
+  }
+  // (M4 w9: at d35a2e8c the moustache sat on the beard as a separate pale roll) the beard just under the moustache's edge is
+  // in its shade, so the moustache has a shadow line and lies over the beard
+  {
+    const ak = Math.min(1, Math.abs(az) / (36 * 1.28 * Math.PI / 180));
+    const yEnd = BEARD.mouthY - 0.006 - 0.015 * smooth(0.4, 1, ak);
+    v *= 1 - 0.16 * (1 - smooth(0.6, 1, ak)) * smooth(yEnd - 0.009, yEnd - 0.001, t.Y) * (1 - smooth(yEnd + 0.002, yEnd + 0.006, t.Y));
   }
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   // ivory round the mouth (pipe and broth), greyer up at the roots by the skin
