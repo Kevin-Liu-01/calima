@@ -490,8 +490,9 @@ export function buildWallRock(kit, ground, bandHex) {
     if (b - a >= 4 || hash(i, 30, 181) < 0.3) continue;
     const z = a + (b - a) * (0.3 + 0.4 * hash(i, 31, 183)), c = column(z);
     if (!c.blk || c.yTop < FOOT_Y + 1.5) continue;
-    const r = 0.6 + 0.9 * hash(i, 32, 185), x = faceX(c.x0, c.yTop, STRATA.length - 1) + r * 0.9;
-    put(i * 13 + 5, x, c.yTop + r * 0.25, z, r, 0.7);
+    // (0.6-1.5 m round blocks at f606c100 read as a row of eggs along the wall's north end in F82-sea: smaller, flat slabs)
+    const r = 0.3 + 0.4 * hash(i, 32, 185), x = faceX(c.x0, c.yTop, STRATA.length - 1) + r * 0.9;
+    put(i * 13 + 5, x, c.yTop + r * 0.1, z, r, 0.4);
   }
   return { columns: cols.length, triangles, talus };
 }
