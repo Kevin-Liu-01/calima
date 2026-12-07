@@ -2,6 +2,69 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 9 final check (Dec 7 2026)
+
+Measured at **4188c31c**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start
+and end of every session; removed through git afterwards). No code was edited and nothing was committed. Node rows ran
+first; Chrome ran one session at a time from 07:09 UTC. The commits since wave 8 are cd4dcabd (`kitClear.js`: the
+stowed lance is pulled in toward her back past 0.265 m), d664cfe3 (gate rows only), 724cedbf (the side roll, switched
+OFF) and 4188c31c (`melee.js`: the lance's stow and draw waits).
+
+### The two answers
+
+**(a) Wave 0 does not exit: 2 of 5 exit lines pass (the kept stack, the D3 rows).** The weapon rows now pass on all
+42 pages run, but cd4dcabd breaks the rung 4 Node row and the rung 4 roll-kit row, and first-hour run 1 fails.
+
+| exit line | result | numbers at 4188c31c |
+|---|---|---|
+| Kept stack holds | **PASS** | 80 of 80 (see Gates). |
+| First hour, 2 chained runs (re-run: `melee.js` and `kitClear.js` changed) | **FAIL** | Run 1 (load 1.5 at start): 28/28 beats, but **death 1 at climb, lowest hp 6** (HR8 FAIL), and one **158.3 ms frame** at 215.5 s (climb), named: first use of `r5-peg-hull` (481.5 ms and 144.8 ms; `A-late-programs` FAIL, 2 linked in leg 1). Run 2 (load 2.3): 28/28, lowest hp 51, 0 over 33 ms, max 33.3 ms, `A-late-programs` PASS. |
+| Hour two 27/27, chained | **PASS** on beats | 27/27 (10/10, 6/6, 11/11), lowest hp 46, `A-late-programs` PASS every leg. Worst frame per leg 18.4 / 33.7 / 50.2 ms; leg 6 has 2 frames over 50 ms (50.2, 50.1), cause "unattributed". |
+| Rung rows pass | **FAIL** | Node rung row, rung 4: **stow 0.0014 m** (the lance, while she climbs over a ledge; bar 0.004) and **C1 0.0068 m** (a coat hem in her leg; bar 0.003). Rungs 1-3 PASS (stow 0.0041 / 0.0065 / 0.0063 m). Bisected in Node on clean trees: at 815fd03e rung 4 passes (stow 0.0055 m, C1 0.0028 m); at cd4dcabd and every commit after it, it fails with the same numbers. So the A100 fix (cd4dcabd) causes it. Pages: the rung 4 weapon session 10 of 10; `A-stow-clearance` 10 of 10 fresh pages (5 Starter, 5 Veil), worst gap 0.088-0.111 m. |
+| D3 rows pass | **PASS** | A101: 5 of 5 fresh Starter pages and 5 of 5 fresh Veil pages, plus both session pages (12 of 12); worst left palm 0.0228-0.0250 m (bar 0.0425). A100: 5 of 5 Starter and 5 of 5 Veil fresh pages, plus both session pages; sprint 0.245-0.265 m, worst leg 0.286 m (dodge; bar 0.30). Lance click in Node (R-M4-19): 0.383 s idle/jog/sprint, 0.017 s with the lance in hand; 0 failing clauses. |
+
+Weapon rows, one page each (10 rows: A100-A107, A-stow-clearance, A16): Starter 10 of 10, rung 4 10 of 10.
+
+**(b) The roll does not read as a side shoulder roll in any mid frame.** The side roll (724cedbf) is committed switched
+OFF, so the roll is the wave 8 roll. 32 frames filmed and judged (rungs 1 and 4, side-on and three-quarter,
+k 0.10-0.62): the same as wave 8. k 0.28: head down, the bow and lance pointing into the ground. k 0.32-0.36: upside
+down with a boot in the air, then on her back with her legs up. Rung 4 adds a dark coat panel standing up at
+k 0.28-0.32. k 0.44-0.62: rising, reads right.
+
+| R-M4-20 / R-M4-30 clause (Node roll row, 5 rolls a rung) | rung 1 | rung 4 |
+|---|---|---|
+| left shoulder touches first | 5/5 | 5/5 |
+| lowest point, k 0.26-0.38 (bar 0.06 m) | **0.073-0.106** | **0.071-0.101** |
+| kit off her back (bar 0.15 m) | **0.29-0.36** | **0.28-0.36** |
+| most a joint turns in a step (bar 25 deg) | **31.0-32.6** | **32.6-33.1** |
+
+Kept roll clauses (R-M4-28): roll row 0 of 5 fail on every rung. **Roll-kit FAILS on rung 4: 2 of 4** (jog trunk tilt
+121.2 deg, sprint 120.3 deg, bar 120); rungs 1-3 0 of 4 fail (kit at most 0.0361 m under, bar 0.05). Bisected in Node:
+at 815fd03e rung 4 passes (tilt at most 118.9 deg); at cd4dcabd and 724cedbf it fails with the same numbers. Page roll rows (stand, jog) PASS: kit 0.0332 / 0.0346 m under, body 0.0001 /
+0.0055 m under; the back of the left shoulder touches first.
+
+### Gates (all at 4188c31c)
+
+| row | result | numbers |
+|---|---|---|
+| Tier 0 | PASS, 10 of 10 | First load 55.7 of 60 MB. Imports 0 broken. Tests 747 pass, 0 fail. Boot 3.6 s, 0 errors. |
+| Kept stack | **PASS, 80 of 80** | B 21 of 21 action rows + 8 visual rows judged by eye (each shows its subject; no hand behind her head; in V4's second lens the draw hand is at the cheek, outside the wrap). A2 25 of 25. A1 25 of 25 graded; `A9-perf-budget` PENDING in the session (load 5.05: 133 draws, 59.9 fps, GPU 10.61 ms reported only); run alone on a quiet box (load 2.23): PASS, 133 draws, 59.9 fps, GPU 11.36 ms. |
+| Weapon rows, Starter / rung 4 session pages | PASS, 10 of 10 / 10 of 10 | |
+| Fresh pages | PASS, 30 of 30 | A101 10, A100 10, A-stow-clearance 10 |
+
+Chrome sessions (seconds): Tier 0 47; roll frames rung 1 / rung 4 116 / 124; weapon rows Starter / rung 4 522 / 523;
+fresh A101 + A100 pages 705 (the A-stow-clearance copies did not fit the 840 s session budget and ran in their own
+session, 497); page roll rows 17; kept stack B / A2 / A1 807 / 216 / 322; first hour 964 / 750; hour two 1,127; A9
+alone 12. About 113 minutes in all.
+
+### Each fix, re-run
+
+- **A100 (cd4dcabd): the row passes, but it breaks two other rows.** A100 12 of 12 pages. Rung 4 Node rung row
+  (stow 0.0014 m, C1 0.0068 m) and rung 4 roll-kit (tilt 121.2 deg) fail from this commit on.
+- **A101 (4188c31c): passes.** 12 of 12 pages, the bow back in her hand every time.
+- **A-stow-clearance (R-M4-32): passes on 12 of 12 pages.** The cause of wave 8's 0.040 m was not found by this check.
+- **Side roll (724cedbf): switched off; the roll is unchanged.** R-M4-20/R-M4-30 fail on all 20 Node rolls.
+
 ## Milestone 4 wave 8 final check (Dec 7 2026)
 
 Measured at **92bbfc82**, the head of `r5/m4`, in a clean detached worktree on port 5300. The worktree had 0 changed
