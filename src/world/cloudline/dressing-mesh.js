@@ -206,6 +206,7 @@ function buildSeep(ground) {
       y = Math.max(y, gf + SEEP.drop * t + 0.04 * (1 - t));
     }
     if (i > fi) foam = Math.max(0.7, 1 - (along - rows[fi].along) / 2.5);
+    if (i === fi) foam = 1;
     rows.push({ x: p.x, y, z: p.z, sx: -dz / l, sz: dx / l, w: p.w * (i > fi && i < fi + 5 ? 1.5 : 1), along, foam });
     // the fall: a sheet straight down from the lip to the ground just past it
     if (i === fi) {
@@ -279,6 +280,8 @@ float calFoamK;`)
   calStreak = sN(q) * 0.55 + sN(q * vec2(2.3, 2.9) + 7.0) * 0.3 + sN(q * vec2(6.1, 5.3) + 3.0) * 0.15;
   float calPatch = sN(vec2(vSeepUv.y * 0.55, 3.7));
   calFoamK = clamp(smoothstep(0.55, 0.85, calStreak * 0.75 + vFoam * 0.35 + 0.3 * calPatch), 0.0, 1.0) * (1.0 - 0.6 * smoothstep(0.7, 1.0, abs(vSeepUv.x)));
+  // the fall's sheet (foam 1) is white water all over, broken only a little (at 3e761a81 it read as a white outline)
+  calFoamK = max(calFoamK, step(0.97, vFoam) * (0.75 + 0.25 * calStreak));
   diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.56, 0.6, 0.62), calFoamK);
   diffuseColor.a *= mix(0.82, 1.0, calFoamK) * (1.0 - 0.5 * smoothstep(0.85, 1.0, abs(vSeepUv.x)));
 }`)
@@ -292,7 +295,7 @@ float calFoamK;`)
   normal = normalize(abs(det) * normal - sign(det) * 0.35 * (hx * r1 + hy * r2));
 }`);
   };
-  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-3';
+  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-4';
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.name = 'cloudline-seep-water'; water.renderOrder = 2; water.receiveShadow = true; water.raycast = () => {};
   const t0 = performance.now();
