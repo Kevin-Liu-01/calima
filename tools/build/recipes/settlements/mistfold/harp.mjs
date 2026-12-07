@@ -51,8 +51,9 @@ const CHORD_LO = HARP_FRAME.beamY - 0.8, CHORD_HI = HARP_FRAME.beamY + 1.0, HALF
 const P = (a, y, c) => new THREE.Vector3(U.x * a + W.x * c, y - HARP_ORIGIN.y, U.z * a + W.z * c);
 // (M4 w8 fix round: "the Harp in F73-look is a thin orange truss") old weathered bronze, darker and browner than the
 // town's small bronze (bright, it read orange against the grass), and its members thicker (see mast, beam)
-const BR = { surf: 'bronze', tone: 0x76593a, wear: 0.5 };
-const BRD = { surf: 'bronze', tone: 0x5a4430, wear: 0.5 };
+// (film at 005bd58d: 0x76593a still read rust-red in the afternoon light) a duller, greener old bronze
+const BR = { surf: 'bronze', tone: 0x625840, wear: 0.5 };
+const BRD = { surf: 'bronze', tone: 0x4a4231, wear: 0.5 };
 
 /** A flat box from a to b (its long axis), `w` across (along `side`), `t` thick. */
 function bar(B, kind, a, b, w, t, side, opts) {
@@ -101,8 +102,9 @@ const dressedShade = (seed, base, inv, half, ground) => (p, n, k) => {
   const ex = half[0] - Math.abs(q.x), ey = half[1] - Math.abs(q.y), ez = half[2] - Math.abs(q.z);
   // the nearest edge of the face this point lies on (its two in-face distances)
   const face = Math.abs(n.y) > 0.7 ? Math.min(ex, ez) : Math.min(ey, Math.abs(n.x) > Math.abs(n.z) ? ez : ex);
-  let c = base * (0.86 + 0.2 * vnoise3(p.x * 6 + seed, p.y * 6, p.z * 6 - seed));
-  c *= face < 0.06 ? 1.08 : 0.97;                                           // drafted margin, pecked middle
+  // (film at 005bd58d: the faces still read smooth) stronger mottling and a clearer margin
+  let c = base * (0.8 + 0.32 * vnoise3(p.x * 6 + seed, p.y * 6, p.z * 6 - seed));
+  c *= face < 0.06 ? 1.12 : 0.93;                                           // drafted margin, pecked middle
   const h = p.y - ground(p.x, p.z);
   c *= 0.66 + 0.34 * Math.min(1, Math.max(0, (h - 0.02) / 0.3));            // damp from the ground up
   if (n.y < 0.5) {
