@@ -345,7 +345,9 @@ try {
     const fresh = FRESH === 'all' || (FRESH === 'extra' && g.__extra);
     let rebootS = null, reset = null;
     try {
-      if (fresh && rowNo > 0) { rebootS = await reboot(); log(`${g.id}: fresh page (${rebootS} s)`); }
+      /* (M4 w0g eye round: after --clips-first the boot page has been used by the clips, so the first row's page is fresh too;
+       *  before, copy #1 of a repeated row ran on the used page and could not count as a fresh page) */
+      if (fresh && (rowNo > 0 || (args.includes('--clips-first') && clipIds.length > 0))) { rebootS = await reboot(); log(`${g.id}: fresh page (${rebootS} s)`); }
       reset = await page.evaluate(RESET_HERO);
       if (!reset.clean) log(`${g.id}: hero not clean after the reset (${JSON.stringify(reset)})`);
     } catch (e) { log(`${g.id}: reset failed: ${String(e?.message || e).slice(0, 200)}`); }
