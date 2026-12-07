@@ -274,11 +274,12 @@ float calFoamK;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   // streaks that run down the stream (long along it, narrow across), and the white of churning water
-  vec2 q = vec2(vSeepUv.x * 5.0, vSeepUv.y * 1.3 - calTime * 1.6);
-  calStreak = sN(q) * 0.6 + sN(q * vec2(2.3, 2.9) + 7.0) * 0.4;
-  float edge = smoothstep(0.55, 1.0, abs(vSeepUv.x));
-  calFoamK = clamp(smoothstep(0.5, 0.95, calStreak * 0.8 + vFoam * 0.6 + edge * 0.2), 0.0, 1.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.72, 0.75, 0.76), calFoamK);
+  // (step 4) the white comes in broken patches with dark glassy water between (a continuous white band read as a wire)
+  vec2 q = vec2(vSeepUv.x * 3.0, vSeepUv.y * 0.9 - calTime * 1.6);
+  calStreak = sN(q) * 0.55 + sN(q * vec2(2.3, 2.9) + 7.0) * 0.3 + sN(q * vec2(6.1, 5.3) + 3.0) * 0.15;
+  float calPatch = sN(vec2(vSeepUv.y * 0.55, 3.7));
+  calFoamK = clamp(smoothstep(0.55, 0.85, calStreak * 0.75 + vFoam * 0.35 + 0.3 * calPatch), 0.0, 1.0) * (1.0 - 0.6 * smoothstep(0.7, 1.0, abs(vSeepUv.x)));
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.56, 0.6, 0.62), calFoamK);
   diffuseColor.a *= mix(0.82, 1.0, calFoamK) * (1.0 - 0.5 * smoothstep(0.85, 1.0, abs(vSeepUv.x)));
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.07, 0.6, calFoamK);')
@@ -291,7 +292,7 @@ float calFoamK;`)
   normal = normalize(abs(det) * normal - sign(det) * 0.35 * (hx * r1 + hy * r2));
 }`);
   };
-  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-2';
+  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-3';
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.name = 'cloudline-seep-water'; water.renderOrder = 2; water.receiveShadow = true; water.raycast = () => {};
   const t0 = performance.now();

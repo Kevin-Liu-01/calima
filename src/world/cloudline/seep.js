@@ -24,7 +24,8 @@ export const SEEP = Object.freeze({
   /** how far the stream runs (m) and its step (m) */
   length: 30, step: 0.5,
   /** half width of the water (m), narrow at the spring */
-  halfWidth: Object.freeze([0.16, 0.34]),
+  // (step 4) 0.3-0.55 m (0.16-0.34): narrower, it read as a white line, like a wire, in F96 and F72-laurel
+  halfWidth: Object.freeze([0.3, 0.55]),
   /** the fall's height (m): the lip stands this far over the pool */
   drop: 1.15,
   /** the dark wet bank either side of the water (m past its edge) */
