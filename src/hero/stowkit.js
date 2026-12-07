@@ -55,11 +55,12 @@ export const LANCE_ROLL_PRESS = 0.09;
  *  toward her right). She rolls along her LEFT side, over her left hip; laid from her right shoulder to her left hip,
  *  the lance's lower end stuck out past that hip and held her 0.2-0.4 m off the ground as she came up. Swung, the lance
  *  (and the bow laid along it) hangs straight down the right half of her back, off the side she rolls on. Only with
- *  shoulderRoll.js SIDE_ROLL on (work in progress, off) */
-export const LANCE_ROLL_SWING = -0.6;
+ *  shoulderRoll.js SIDE_ROLL on (work in progress, off). (R-M4-30 step 2: -0.6 -> -0.2 and LANCE_ROLL_LIFT 0.2 -> 0.1:
+ *  at -0.6 the lance stood 0.43-0.54 m off her back; at -0.2, 0.27-0.30 m; Node roll row, rungs 1 and 4) */
+export const LANCE_ROLL_SWING = -0.2;
 /** (R-M4-30) ...and slid up her back toward her shoulders while she rolls (m, at the ride's weight), so its lower end
  *  stays on her back, not below her seat */
-export const LANCE_ROLL_LIFT = 0.2;
+export const LANCE_ROLL_LIFT = 0.1;
 /** (R-M4-20) ...and the quiver in toward her hip (m; it hangs 0.08 m off its first seat, QUIVER_SEAT). (M4 w0g, R-M4-28:
  *  0.12 -> 0.1: at 0.12 the Starter's back panel came 3.1 mm from its foot in the roll; at 0.1, 5.7 mm) */
 export const QUIVER_ROLL_PRESS = 0.1;

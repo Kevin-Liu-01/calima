@@ -122,8 +122,11 @@ export const ROLL2 = {
  * rows: in Node (roll-row.mjs, rungs 1-4) her lowest point is then 0.03-0.05 m (R-M4-20 bar 0.06) and her head stays
  * over her hips while both feet are off, but the kit goes 0.07-0.09 m under the ground (bar 0.05), the lance stands
  * 0.3-0.45 m off her back (bar 0.15) and her right thigh turns 46-65 deg in a step at k 0.245 (bar 25).
+ * (Step 2, Dec 7, lance swing -0.2, lift 0.1, rungs 1 and 4: kit 0.056-0.072 m under, kit 0.27-0.30 m off her back
+ * (the bow as much as the lance), her right calf 46-68 deg in one step at k 0.245, the quiver 0.003 m from her calf in
+ * the crouch roll at k 0.45, her left shoulder NOT first on rungs 2 and 3. A Node tool switches it on with SIDE_ROLL=1.)
  */
-export const SIDE_ROLL = false;
+export const SIDE_ROLL = false || (typeof process !== 'undefined' && process.env?.SIDE_ROLL === '1');   // (SIDE_ROLL=1: on in a Node tool run only)
 const SIDE_KEYS = {
   poses: { 0.2: { side: 23, twist: 45 }, 0.28: { side: 23, twist: 45 }, 0.36: { side: 23, twist: 45 }, 0.44: { side: 15, twist: 25 } },
   lead: { twist: [[0, 0], [0.1, 15]] }, rise: { twist: [[0.52, 5], [0.6, 0]] }, stepR: [0.0, 0.15],
