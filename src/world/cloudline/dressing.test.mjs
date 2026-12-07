@@ -37,7 +37,7 @@ test('no grid: the rocks\' and the fallen wood\'s positions show no common spaci
 test('the dressing near the F70 lens: roots, fallen wood and cushions, every number finite, within its buffers', () => {
   const o = dressingBuffers();
   const t0 = performance.now();
-  dressingGeometry(236, -246, 36, heightAt, o, [[1.36, 0.53, 0.75], [0.67, 0.64, 1.21]]);
+  dressingGeometry(236, -246, 36, heightAt, o);
   const ms = performance.now() - t0;
   console.log(`# F70: ${o.verts} vertices, ${o.tris} triangles in ${ms.toFixed(1)} ms; full ${o.full}`);
   assert.ok(!o.full && o.tris > 5000 && o.tris < 120000);

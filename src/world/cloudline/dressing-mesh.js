@@ -22,6 +22,8 @@ export const ROCK_NEAR_M = 14;
 export const ROCK_FAR_M = 42;
 export const WOOD_R_M = 36;
 export const WOOD_STEP_M = 8;
+/** How far a rock turns to lie along the slope (0 stands upright, 1 lies flat on it). */
+const ROCK_SLOPE_FIT = 0.7;
 
 /**
  * (step 2) Drawn AFTER the forest floor: the floor (./floor.js) is a blended layer pulled toward the lens by a polygon
@@ -190,12 +192,11 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
   const R = await loadRocks(loadKTX2);
   const places = rockPlaces();
   const rockSets = [];   // per kind: { near, far, mats: Float32Array, xz }
-  let sizes = null;
   if (R) {
     stats.rockFiles = true;
     own.push(R.rockA, R.rockN);
-    sizes = ROCKS.map((k) => R.meshes.find((m) => m.id === k.id)?.size || [1, 0.6, 1]);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const up = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), qs = new THREE.Quaternion(), qI = new THREE.Quaternion();
     ROCKS.forEach((kind, ki) => {
       const mesh = R.meshes.find((m) => m.id === kind.id);
       if (!mesh) return;
@@ -204,12 +205,13 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
       list.forEach((r, i) => {
         const k = r.len / Math.max(mesh.size[0], mesh.size[2]);
         const h = mesh.size[1] * k * r.yStretch;
-        // sunk on the lowest ground under it, so its downhill side does not stand off the slope
-        const half = r.len * 0.4;
-        let lo = ground(r.x, r.z);
-        for (let a = 0; a < 6; a++) lo = Math.min(lo, ground(r.x + Math.cos(a) * half, r.z + Math.sin(a) * half));
-        p.set(r.x, lo - r.sink * h, r.z);
-        e.set(r.tiltX, r.yaw, r.tiltZ, 'YXZ'); q.setFromEuler(e);
+        // (step 3) set on the ground under its middle and turned most of the way to lie along the slope. At 389881d1
+        // it sat on the LOWEST ground under it: on F70's 30 deg slope that buried all but its top.
+        const d = Math.max(0.25, r.len * 0.5);
+        up.set(ground(r.x - d, r.z) - ground(r.x + d, r.z), 2 * d, ground(r.x, r.z - d) - ground(r.x, r.z + d)).normalize();
+        qs.setFromUnitVectors(Y, up); qs.slerp(qI, 1 - ROCK_SLOPE_FIT);
+        p.set(r.x, ground(r.x, r.z) - r.sink * h, r.z);
+        e.set(r.tiltX * 0.5, r.yaw, r.tiltZ * 0.5, 'YXZ'); q.setFromEuler(e).premultiply(qs);
         sc.set(k * r.xStretch, k * r.yStretch, k);
         m4.compose(p, q, sc).toArray(mats, i * 16);
         xz[i * 2] = r.x; xz[i * 2 + 1] = r.z;
@@ -275,7 +277,7 @@ export async function buildDressing(ctx, tex, look, { loadKTX2 = null } = {}) {
     if (Math.hypot(cam.x - wx, cam.z - wz) < WOOD_STEP_M) return;
     wx = cam.x; wz = cam.z;
     const t0 = performance.now();
-    dressingGeometry(cam.x, cam.z, WOOD_R_M, ground, buf, sizes);
+    dressingGeometry(cam.x, cam.z, WOOD_R_M, ground, buf);
     g.setDrawRange(0, buf.tris * 3);
     for (const a of Object.values(attrs)) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, buf.verts * a.itemSize); a.needsUpdate = true; }
     ia.clearUpdateRanges?.(); ia.addUpdateRange?.(0, buf.tris * 3); ia.needsUpdate = true;

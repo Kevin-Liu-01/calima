@@ -315,18 +315,13 @@ function log(o, f, ground) {
   }
 }
 
-/** The rock's height (m) above the ground once sunk, for the moss cushion on its top. ROCK_SIZE: the meshes' [x, y, z]. */
-export function rockTop(rk, size) {
-  const k = rk.len / Math.max(size[0], size[2]);
-  return size[1] * k * rk.yStretch * (1 - rk.sink);
-}
-
 /**
  * Fill `o` with the dressing within `radius` m of (cx, cz): roots of every laurel, the fallen wood, the moss cushions
- * (between roots, on logs, on rock tops). `ground(x, z)` is the drawn ground. `rockSizes`: the rock meshes' sizes (the
- * page reads them from the mesh file); without them no cushion goes on a rock. Returns `o` (o.verts, o.tris set).
+ * (between roots and on logs). `ground(x, z)` is the drawn ground. Returns `o` (o.verts, o.tris set).
+ * (step 3) No cushion sits on a rock any more: at 389881d1 they read as flat green plates with striped sides, and the
+ * rock's own page already lays the floor's moss on its faces that look up.
  */
-export function dressingGeometry(cx, cz, radius, ground, o, rockSizes = null) {
+export function dressingGeometry(cx, cz, radius, ground, o) {
   o.verts = 0; o.tris = 0; o.full = false;
   const r2 = radius * radius;
   FOREST.trees.forEach((t, i) => {
@@ -338,15 +333,6 @@ export function dressingGeometry(cx, cz, radius, ground, o, rockSizes = null) {
     if (o.full) break;
     if ((f.x - cx) ** 2 + (f.z - cz) ** 2 > r2) continue;
     if (f.kind === 'log') log(o, f, ground); else branch(o, f, ground);
-  }
-  if (rockSizes) {
-    rockPlaces().forEach((rk, i) => {
-      if (o.full || rk.moss < 0.6 || rk.len < 0.6) return;
-      if ((rk.x - cx) ** 2 + (rk.z - cz) ** 2 > r2) return;
-      const top = rockTop(rk, rockSizes[rk.kind]);
-      const g = ground(rk.x, rk.z) - 0.04;
-      cushion(o, rk.x, g + top * 0.9, rk.z, rk.len * (0.16 + 0.12 * rk.moss), Math.max(0.04, top * 0.16), i * 13, rk.tiltX * 0.6, rk.tiltZ * 0.6);
-    });
   }
   return o;
 }
