@@ -39,6 +39,8 @@ import * as THREE from 'three';
  */
 export const KIT_CLEAR = {
   TARGET: 0.015, BOW: 0.006, HYS: 0.004, BOW_HYS: 0.001, BOW_SHIFT: 1.0, RANGE: 0.035, RELAX: 1.5,
+  // (R-M4-37) CAND: how far past the gap's reach a cloth point stays on a piece's list for the frame (m; _nearest)
+  CAND: 0.03,
   ZONE: 0.3, FIELD: 0.015, GROUP: 0.05, SLACK: 0.05,
   MAX_TURN: 0.24, LEVER: 0.15, SHIFT: 0.25, MAX_SHIFT: 0.08, NEAR: 0.002, WATCH: 0.012,
   // (M4 w0d) the kit keeps off itself: the lance's line no nearer the bow's line than LANCE_BOW, nor the quiver's than
@@ -116,7 +118,7 @@ function segDist(p, a, b) {
   t = t < 0 ? 0 : t > 1 ? 1 : t;
   return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t, p.z - a.z - dz * t);
 }
-const _Ki = new THREE.Matrix4(), _KiS = new THREE.Matrix4();
+const _Ki = new THREE.Matrix4(), _KiS = new THREE.Matrix4(), _cM = new THREE.Matrix4();
 // (the cell and its 26 neighbours)
 const _NB = [], _NBy = [], _NBz = [];
 for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { _NB.push(a); _NBy.push(b); _NBz.push(c); }
@@ -544,7 +546,7 @@ export class KitClear {
       X.st.copy(O.st); X.tr.copy(O.tr); X.gap = O.gap;
       if (O.applied) { X.applied = O.applied; X.appliedT = O.appliedT; }
     }
-    this.slots = B.slots; this._slotKey = B._slotKey; this.pieces = pieces;
+    this.slots = B.slots; this._slotKey = B._slotKey; this.pieces = pieces; this._kA = null;
     this.row = row;
     this.ok = pieces.length > 0;
     // (M4 w0d) the pairs of pieces that keep apart: [one, other, gap (m)]
@@ -600,7 +602,7 @@ export class KitClear {
           const lt = L.tr.length();
           if (lt > KIT_CLEAR.MAX_SHIFT) L.tr.multiplyScalar(KIT_CLEAR.MAX_SHIFT / lt);
           this._apply(L);
-          let lg = this._nearest(L, KIT_CLEAR.RANGE);
+          let lg = this._nearest(L, KIT_CLEAR.RANGE, true);
           if (lg < 0) lg = KIT_CLEAR.RANGE;
           if (lg < L.target && lg < lg0) { L.tr.copy(_trS); this._apply(L); L.gap = lg0; }
           bad = false;
@@ -640,71 +642,133 @@ export class KitClear {
    * The nearest cloth point to piece X this stamp, within `range` (m): the kit point and the cloth point (world) into
    * `_r` and `_o`. Returns the gap, or -1 if nothing is that near.
    */
-  _nearest(X, range) {
+  _nearest(X, range, gapOnly = false) {
     const Ks = this._K(X.sockSlot);
     _KiS.fromArray(Ks); _Ki.copy(_KiS).invert();
     const I = _Ki.elements, sc = X.sc, half = X.cell * sc * 0.87;
     let best = range, found = false, bk = -1;
     _nc = 0;
     const jC = X.jC, jR = X.jR, gC = X.gC, gR = X.gR, mV = X.mV, mB = X.mB, mW = X.mW, kV = X.kV, fD = X.fD, bS = X.bS, bK = X.bK;
-    for (let j = 0; j < X.nj; j++) {
-      const K = this._K(X.jSlot[j]);
-      // the joint's sphere into the piece's space: far from the piece's box, the joint's groups are all skipped
-      let x = jC[j * 3], y = jC[j * 3 + 1], z = jC[j * 3 + 2];
-      let wx = K[0] * x + K[4] * y + K[8] * z + K[12], wy = K[1] * x + K[5] * y + K[9] * z + K[13], wz = K[2] * x + K[6] * y + K[10] * z + K[14];
-      let ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12], uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13], uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
-      const tw = X.target + KIT_CLEAR.WATCH, lim = best > tw ? best : tw;
-      const jm = (jR[j] + KIT_CLEAR.SLACK + lim) / sc;
-      const lx = X.lo.x - jm, ly = X.lo.y - jm, lz = X.lo.z - jm, hx = X.lo.x + (X.nx - 1) * X.cell + jm, hy = X.lo.y + (X.ny - 1) * X.cell + jm, hz = X.lo.z + (X.nz - 1) * X.cell + jm;
-      if (ux < lx || uy < ly || uz < lz || ux > hx || uy > hy || uz > hz) continue;
-      for (let g = X.jS[j]; g < X.jS[j + 1]; g++) {
-        x = gC[g * 3]; y = gC[g * 3 + 1]; z = gC[g * 3 + 2];
-        wx = K[0] * x + K[4] * y + K[8] * z + K[12]; wy = K[1] * x + K[5] * y + K[9] * z + K[13]; wz = K[2] * x + K[6] * y + K[10] * z + K[14];
-        ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12]; uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13]; uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
-        let d0 = this._field(X, ux, uy, uz);
-        // (M4 w0d) a group whose centre lies outside the field may still have points near the piece (the field reaches
-        // RANGE + 2 cells past the piece; a group reaches gR + SLACK past its centre): it was skipped. Now its centre's
-        // distance outside the field's box, plus that reach, bounds it from below. (Rung 3's skirt on her left thigh came
-        // within 2 mm of the lance's butt unseen.)
-        if (d0 === Infinity) {
-          const ox = Math.max(X.lo.x - ux, ux - (X.lo.x + (X.nx - 1) * X.cell), 0), oy = Math.max(X.lo.y - uy, uy - (X.lo.y + (X.ny - 1) * X.cell), 0), oz = Math.max(X.lo.z - uz, uz - (X.lo.z + (X.nz - 1) * X.cell), 0);
-          d0 = (Math.max(ox, oy, oz) + X.cell * 0.5) * sc + KIT_CLEAR.RANGE + KIT_CLEAR.FIELD;
+    const st = this.stamp, wS = X._wS || (X._wS = new Int32Array(X.nm).fill(-1)), wP = X._wP || (X._wP = new Float64Array(X.nm * 3));
+    const tw = X.target + KIT_CLEAR.WATCH, L = range > tw ? range : tw, LM = L + KIT_CLEAR.CAND;
+    // (R-M4-37) gapOnly: a look that wants only the gap (a try, not a push: the contacts are not read after it), so a
+    // point is read exactly only if it can come nearer than the gap found so far, not every point within TARGET + WATCH
+    const tp = gapOnly ? 0 : tw;
+    if (!this._kA || this._kA.length < this.slots.length) { this._kA = new Int32Array(this.slots.length + 64).fill(-1); this._kE = new Float64Array((this.slots.length + 64) * 16); }
+    const kA = this._kA, kE = this._kE;
+    const bx0 = X.lo.x, by0 = X.lo.y, bz0 = X.lo.z, bx1 = bx0 + (X.nx - 1) * X.cell, by1 = by0 + (X.ny - 1) * X.cell, bz1 = bz0 + (X.nz - 1) * X.cell;
+    // (R-M4-37) The list of cloth points that may matter. Each look used to go through all of her clothes near the piece
+    // (5,000-6,000 points for the bow and the lance), and a frame makes up to 100 looks per piece (the pushes, the tries
+    // in _unwedge and _offLegs), so the check took 15-78 ms in some frames on the page. Now the first look in a frame
+    // keeps a list of every cloth point that could come within L + CAND of the piece (a sure lower bound on its distance,
+    // from the field), and a later look whose piece moved less than CAND since then (the most any of its points moved)
+    // goes through that list only, in the same order. A point left off the list is at
+    // least L away, so it could not change the answer: the result is the same as the full look.
+    let cand = false, Dm = 0;
+    if (X._cSt === st && X._cL === L) {
+      _cM.fromArray(X._cI).multiply(_KiS);
+      const M = _cM.elements;
+      let D = 0;
+      for (let k = 0; k < X.nk; k++) {
+        const x = kV[k * 3], y = kV[k * 3 + 1], z = kV[k * 3 + 2];
+        const dx = M[0] * x + M[4] * y + M[8] * z + M[12] - x, dy = M[1] * x + M[5] * y + M[9] * z + M[13] - y, dz = M[2] * x + M[6] * y + M[10] * z + M[14] - z, e = dx * dx + dy * dy + dz * dz;
+        if (e > D) D = e;
+      }
+      Dm = Math.sqrt(D) * sc;
+      cand = Dm < KIT_CLEAR.CAND - 1e-6;
+    }
+    let cl = null, clb = null, cn = 0;
+    if (!cand) {
+      // (a full look: the list is made again at this place)
+      cl = X._cl || (X._cl = new Int32Array(X.nm)); clb = X._clb || (X._clb = new Float64Array(X.nm));
+      X._cSt = st; X._cL = L; X._cI = X._cI || new Float64Array(16); X._cI.set(I);
+    }
+    // the point m: where it is now (kept a frame: the looks move only the kit, never her clothes), and its gap
+    const look = (m, list, ev) => {
+      let px, py, pz;
+      if (wS[m] === st) { px = wP[m * 3]; py = wP[m * 3 + 1]; pz = wP[m * 3 + 2]; }
+      else {
+        const vx = mV[m * 3], vy = mV[m * 3 + 1], vz = mV[m * 3 + 2];
+        px = 0; py = 0; pz = 0;
+        for (let q = 0; q < 4; q++) {
+          const s = mB[m * 4 + q];
+          if (s < 0) continue;
+          // (the joint's K, copied once a frame into one flat array: no call per point)
+          if (kA[s] !== st) { const E = this._K(s); for (let e = 0; e < 16; e++) kE[s * 16 + e] = E[e]; kA[s] = st; }
+          const w = mW[m * 4 + q], o = s * 16;
+          px += w * (kE[o] * vx + kE[o + 4] * vy + kE[o + 8] * vz + kE[o + 12]);
+          py += w * (kE[o + 1] * vx + kE[o + 5] * vy + kE[o + 9] * vz + kE[o + 13]);
+          pz += w * (kE[o + 2] * vx + kE[o + 6] * vy + kE[o + 10] * vz + kE[o + 14]);
         }
-        if (d0 > gR[g] + KIT_CLEAR.SLACK + lim + half) continue;
-        for (let m = X.gS[g]; m < X.gS[g + 1]; m++) {
-          const vx = mV[m * 3], vy = mV[m * 3 + 1], vz = mV[m * 3 + 2];
-          let px = 0, py = 0, pz = 0;
-          for (let q = 0; q < 4; q++) {
-            const s = mB[m * 4 + q];
-            if (s < 0) continue;
-            const w = mW[m * 4 + q], E = this._K(s);
-            px += w * (E[0] * vx + E[4] * vy + E[8] * vz + E[12]);
-            py += w * (E[1] * vx + E[5] * vy + E[9] * vz + E[13]);
-            pz += w * (E[2] * vx + E[6] * vy + E[10] * vz + E[14]);
-          }
-          ux = I[0] * px + I[4] * py + I[8] * pz + I[12]; uy = I[1] * px + I[5] * py + I[9] * pz + I[13]; uz = I[2] * px + I[6] * py + I[10] * pz + I[14];
-          const a0 = Math.round((ux - X.lo.x) / X.cell), b0 = Math.round((uy - X.lo.y) / X.cell), c0 = Math.round((uz - X.lo.z) / X.cell);
-          if (a0 < 0 || b0 < 0 || c0 < 0 || a0 >= X.nx || b0 >= X.ny || c0 >= X.nz) continue;
-          if (fD[a0 + X.nx * (b0 + X.ny * c0)] > (best > tw ? best : tw) + half) continue;
-          // exact: every kit point binned in this cell and its 26 neighbours' (all those within one cell of the cloth)
-          const a1 = Math.floor((ux - X.lo.x) / X.cell), b1 = Math.floor((uy - X.lo.y) / X.cell), c1 = Math.floor((uz - X.lo.z) / X.cell);
-          let dm = Infinity, km = -1;
-          for (let e = 0; e < 27; e++) {
-            const a = a1 + _NB[e], b = b1 + _NBy[e], c = c1 + _NBz[e];
-            if (a < 0 || b < 0 || c < 0 || a >= X.nx || b >= X.ny || c >= X.nz) continue;
-            const id = a + X.nx * (b + X.ny * c);
-            for (let t = bS[id], t1 = bS[id + 1]; t < t1; t++) {
-              const k = bK[t];
-              const dx = kV[k * 3] - ux, dy = kV[k * 3 + 1] - uy, dz = kV[k * 3 + 2] - uz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * sc;
-              if (d < dm) { dm = d; km = k; }
-            }
-          }
-          if (km < 0) continue;
-          if (dm < best) { best = dm; found = true; bk = km; this._bm = m; _o.set(px, py, pz); }
-          // (cloth a little past TARGET goes in too: the push may not bring the piece nearer it than TARGET)
-          if (dm < X.target + KIT_CLEAR.WATCH) this._add(X, Ks, dm, km, m, px, py, pz);
+        wS[m] = st; wP[m * 3] = px; wP[m * 3 + 1] = py; wP[m * 3 + 2] = pz;
+      }
+      const ux = I[0] * px + I[4] * py + I[8] * pz + I[12], uy = I[1] * px + I[5] * py + I[9] * pz + I[13], uz = I[2] * px + I[6] * py + I[10] * pz + I[14];
+      const a0 = Math.round((ux - bx0) / X.cell), b0 = Math.round((uy - by0) / X.cell), c0 = Math.round((uz - bz0) / X.cell);
+      const out = a0 < 0 || b0 < 0 || c0 < 0 || a0 >= X.nx || b0 >= X.ny || c0 >= X.nz;
+      if (list) {
+        // its sure lower bound: outside the field's box, the box's margin (no kit point is nearer its faces) and how far
+        // outside; inside, the field at the nearest cell centre less half a cell's diagonal (no field there: the margin)
+        let lb;
+        if (out) lb = (Math.max(bx0 - ux, ux - bx1, by0 - uy, uy - by1, bz0 - uz, uz - bz1, 0)) * sc + KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD;
+        else { const f = fD[a0 + X.nx * (b0 + X.ny * c0)]; lb = f === Infinity ? KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD : f - half; }
+        if (lb < LM) { clb[cn] = lb; cl[cn++] = m; }
+      }
+      if (out || !ev) return;
+      if (fD[a0 + X.nx * (b0 + X.ny * c0)] > (best > tp ? best : tp) + half) return;
+      // exact: every kit point binned in this cell and its 26 neighbours' (all those within one cell of the cloth)
+      const a1 = Math.floor((ux - bx0) / X.cell), b1 = Math.floor((uy - by0) / X.cell), c1 = Math.floor((uz - bz0) / X.cell);
+      let dm = Infinity, km = -1;
+      for (let e = 0; e < 27; e++) {
+        const a = a1 + _NB[e], b = b1 + _NBy[e], c = c1 + _NBz[e];
+        if (a < 0 || b < 0 || c < 0 || a >= X.nx || b >= X.ny || c >= X.nz) continue;
+        const id = a + X.nx * (b + X.ny * c);
+        for (let t = bS[id], t1 = bS[id + 1]; t < t1; t++) {
+          const k = bK[t];
+          const dx = kV[k * 3] - ux, dy = kV[k * 3 + 1] - uy, dz = kV[k * 3 + 2] - uz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * sc;
+          if (d < dm) { dm = d; km = k; }
         }
       }
+      if (km < 0) return;
+      if (dm < best) { best = dm; found = true; bk = km; this._bm = m; _o.set(px, py, pz); }
+      // (cloth a little past TARGET goes in too: the push may not bring the piece nearer it than TARGET)
+      if (!gapOnly && dm < tw) this._add(X, Ks, dm, km, m, px, py, pz);
+    };
+    if (cand) {
+      // (a point whose lower bound, less the most the piece moved, is past the gap found so far cannot change it)
+      const cl2 = X._cl, lb2 = X._clb, n = X._cn;
+      for (let i = 0; i < n; i++) if (lb2[i] - Dm < (best > tp ? best : tp)) look(cl2[i], false, true);
+    } else {
+      for (let j = 0; j < X.nj; j++) {
+        const K = this._K(X.jSlot[j]);
+        // the joint's sphere into the piece's space: far from the piece's box, the joint's groups are all skipped
+        let x = jC[j * 3], y = jC[j * 3 + 1], z = jC[j * 3 + 2];
+        let wx = K[0] * x + K[4] * y + K[8] * z + K[12], wy = K[1] * x + K[5] * y + K[9] * z + K[13], wz = K[2] * x + K[6] * y + K[10] * z + K[14];
+        let ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12], uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13], uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
+        // (the list reaches L + CAND: a joint or group is skipped only past that; the gap is still read only within lim)
+        const jm = (jR[j] + KIT_CLEAR.SLACK + LM) / sc;
+        if (ux < bx0 - jm || uy < by0 - jm || uz < bz0 - jm || ux > bx1 + jm || uy > by1 + jm || uz > bz1 + jm) continue;
+        const lim0 = best > tw ? best : tw, jm0 = (jR[j] + KIT_CLEAR.SLACK + lim0) / sc;
+        const jIn = !(ux < bx0 - jm0 || uy < by0 - jm0 || uz < bz0 - jm0 || ux > bx1 + jm0 || uy > by1 + jm0 || uz > bz1 + jm0);
+        for (let g = X.jS[j]; g < X.jS[j + 1]; g++) {
+          x = gC[g * 3]; y = gC[g * 3 + 1]; z = gC[g * 3 + 2];
+          wx = K[0] * x + K[4] * y + K[8] * z + K[12]; wy = K[1] * x + K[5] * y + K[9] * z + K[13]; wz = K[2] * x + K[6] * y + K[10] * z + K[14];
+          ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12]; uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13]; uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
+          let d0 = this._field(X, ux, uy, uz);
+          // (M4 w0d) a group whose centre lies outside the field may still have points near the piece (the field reaches
+          // RANGE + 2 cells past the piece; a group reaches gR + SLACK past its centre): it was skipped. Now its centre's
+          // distance outside the field's box, plus that reach, bounds it from below. (Rung 3's skirt on her left thigh came
+          // within 2 mm of the lance's butt unseen.)
+          if (d0 === Infinity) {
+            const ox = Math.max(bx0 - ux, ux - bx1, 0), oy = Math.max(by0 - uy, uy - by1, 0), oz = Math.max(bz0 - uz, uz - bz1, 0);
+            d0 = (Math.max(ox, oy, oz) + X.cell * 0.5) * sc + KIT_CLEAR.RANGE + KIT_CLEAR.FIELD;
+          }
+          if (d0 > gR[g] + KIT_CLEAR.SLACK + LM + half) continue;
+          // (read now only if the full look would have read it: the same tests, at the gap found so far)
+          const lim = best > tw ? best : tw, ev = jIn && !(d0 > gR[g] + KIT_CLEAR.SLACK + lim + half);
+          for (let m = X.gS[g]; m < X.gS[g + 1]; m++) look(m, true, ev);
+        }
+      }
+      X._cn = cn;
     }
     X.gap = best;
     if (!found) return -1;
@@ -852,7 +916,7 @@ export class KitClear {
     if (over <= 0) return;
     _mT0.copy(L.tr);
     const P = this.pairs || [], g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
-    let g00 = this._nearest(L, KIT_CLEAR.RANGE); if (g00 < 0) g00 = KIT_CLEAR.RANGE;
+    let g00 = this._nearest(L, KIT_CLEAR.RANGE, true); if (g00 < 0) g00 = KIT_CLEAR.RANGE;
     // (the way in, from the middle to the point on her back, in the socket's parent's frame)
     this._midToBack(L, b);
     this.kit.socket.parent.getWorldQuaternion(_q).invert();
@@ -863,7 +927,7 @@ export class KitClear {
       const lt = L.tr.length();
       if (lt > KIT_CLEAR.MAX_SHIFT) L.tr.multiplyScalar(KIT_CLEAR.MAX_SHIFT / lt);
       this._apply(L);
-      let g = this._nearest(L, KIT_CLEAR.RANGE); if (g < 0) g = KIT_CLEAR.RANGE;
+      let g = this._nearest(L, KIT_CLEAR.RANGE, true); if (g < 0) g = KIT_CLEAR.RANGE;
       let ok = g >= Math.min(KIT_CLEAR.SAFE, g00);
       for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
       if (ok) { this.midF = k; this.mid = this._midToBack(L, b); acc.add(_mT0.sub(L.tr).negate()); return; }
@@ -876,12 +940,12 @@ export class KitClear {
   _midLetGo(L, acc) {
     _mT0.copy(L.tr);
     const P = this.pairs || [], g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
-    let g00 = this._nearest(L, KIT_CLEAR.RANGE); if (g00 < 0) g00 = KIT_CLEAR.RANGE;
+    let g00 = this._nearest(L, KIT_CLEAR.RANGE, true); if (g00 < 0) g00 = KIT_CLEAR.RANGE;
     let k = KIT_CLEAR.MID_BACK_K;
     for (let t = 0; t < 3; t++, k *= 0.5) {
       L.tr.copy(_mT0).addScaledVector(acc, -k);
       this._apply(L);
-      let g = this._nearest(L, KIT_CLEAR.RANGE); if (g < 0) g = KIT_CLEAR.RANGE;
+      let g = this._nearest(L, KIT_CLEAR.RANGE, true); if (g < 0) g = KIT_CLEAR.RANGE;
       let ok = g >= Math.min(KIT_CLEAR.SAFE, g00);
       for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
       if (ok) { acc.multiplyScalar(1 - k); if (acc.lengthSq() < 1e-10) acc.set(0, 0, 0); return; }
@@ -908,7 +972,7 @@ export class KitClear {
     const k = KIT_CLEAR.STEP_MAX / move;
     X.st.copy(_sF).addScaledVector(_eD, k); X.tr.copy(_tF).addScaledVector(_eT, k);
     this._apply(X);
-    let g2 = this._nearest(X, KIT_CLEAR.RANGE);
+    let g2 = this._nearest(X, KIT_CLEAR.RANGE, true);
     if (g2 < 0) g2 = KIT_CLEAR.RANGE;
     if (g2 >= KIT_CLEAR.SAFE) return g2;
     X.st.copy(_eS); X.tr.copy(_eQ);
@@ -933,7 +997,7 @@ export class KitClear {
         if (turn) { X.st.setComponent(ax, X.st.getComponent(ax) + sg * k * (X.bit === 1 ? KIT_CLEAR.WEDGE_TURN_LANCE : KIT_CLEAR.WEDGE_TURN)); if (X.st.length() > (X.bit === 1 ? KIT_CLEAR.LANCE_TURN : KIT_CLEAR.MAX_TURN)) continue; }
         else { X.tr.setComponent(ax, X.tr.getComponent(ax) + sg * k * KIT_CLEAR.WEDGE_STEP); if (X.tr.length() > KIT_CLEAR.MAX_SHIFT) continue; }
         this._apply(X);
-        let g2 = this._nearest(X, KIT_CLEAR.RANGE);
+        let g2 = this._nearest(X, KIT_CLEAR.RANGE, true);
         if (g2 < 0) g2 = KIT_CLEAR.RANGE;
         if (KitClear.debug) KitClear.debug('wedge', d, +g2.toFixed(4));
         if (g2 > best + 1e-4) { best = g2; bi = d; _uB.copy(X.tr); _uR.copy(X.st); }
@@ -992,7 +1056,7 @@ export class KitClear {
         this._apply(X);
         const g2 = this._legGap(X, b);
         if (!(g2 > best + 1e-4)) continue;
-        let c2 = this._nearest(X, KIT_CLEAR.RANGE);
+        let c2 = this._nearest(X, KIT_CLEAR.RANGE, true);
         if (c2 < 0) c2 = KIT_CLEAR.RANGE;
         if (c2 < floor) continue;
         best = g2; bi = d; bc = c2; _uB.copy(X.tr); _uR.copy(X.st);
@@ -1040,7 +1104,7 @@ export class KitClear {
       if (this._sink(X, an) <= lim) lo = t; else hi = t;
     }
     X.st.copy(_fS).lerp(_fS2, lo); X.tr.copy(_fT).lerp(_fT2, lo); this._apply(X);
-    const g = this._nearest(X, KIT_CLEAR.RANGE);
+    const g = this._nearest(X, KIT_CLEAR.RANGE, true);
     if (KitClear.debug) KitClear.debug('floor', X.name, +lo.toFixed(3));
     return g < 0 ? KIT_CLEAR.RANGE : g;
   }
