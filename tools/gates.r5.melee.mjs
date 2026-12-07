@@ -10,6 +10,7 @@
 import { CANON_SPEEDS } from './gate-speeds.mjs';
 import { HERO, ROSTER, FAIL_CARD, staged, stagedSetup } from './gate-roster.mjs';
 import { PLACES, placed, placedSetup } from './gate-places.mjs';
+import { a101ClickBad } from './gates/rung4/a101-click.mjs';
 
 
 const STAGE = `standAt(p, 'openGround'); `;
@@ -466,6 +467,7 @@ export const GATES = [
       if (!an?.debugMelee) return { pass: null, detail: 'SKIP: no animator.debugMelee' };
       ${FREEZE} ${STAGE} ${AIMLOCK} ${SWING} ${READY}
       const M = C.combat.melee;
+      const a101ClickBad = ${a101ClickBad.toString()};
       const rows = [];
       const bad = [];
 
@@ -486,7 +488,8 @@ export const GATES = [
           { const tq = performance.now(); while (performance.now() - tq < (keys.length ? 1400 : 300)) await frame(); }
           const out = [];
           const t0 = performance.now();
-          const g0 = C.engine.wallTime;
+          /* (R-M4-38: the game's own clock, engine.simTime, counted from the click) */
+          const g0 = C.engine.simTime;
           C.input.mouse.buttons |= 1;
           let released = false, seen = false, firstSwingT = null, firstSwingG = null, heavy = null;
           while (performance.now() - t0 < 4000) {
@@ -504,7 +507,7 @@ export const GATES = [
             }
             out.push({ t, stance: d.stance, phase: d.phase, k: M._phaseEnd > 1e-4 ? M._t / M._phaseEnd : 0,
               carryB: d.carryBlend, done: d.handoverDone, gfn: d.gripFracNow, gf, held: d.held });
-            if (d.stance === 'swing') { if (firstSwingT == null) { firstSwingT = t; firstSwingG = C.engine.wallTime - g0; } if (heavy == null || M.phase === 'strike') heavy = !!M.heavy; seen = true; }
+            if (d.stance === 'swing') { if (firstSwingT == null) { firstSwingT = t; firstSwingG = C.engine.simTime - g0; } if (heavy == null || M.phase === 'strike') heavy = !!M.heavy; seen = true; }
             if (seen && !M.active && M.stance !== 'swing') break;
           }
           C.input.mouse.buttons &= ~1;
@@ -544,12 +547,9 @@ export const GATES = [
                 + (r.heavy ? 'heavy' : 'light') + ' played');
             }
             /* (R-M4-19: a click from holstered is drawn by the right hand, click to the first swing frame <= 0.45 s; was
-             *  the 0.25-0.35 s of R5's left-hand draw) */
-            if (kind === 'click' && r.drawFrameMs != null && r.drawFrameMs <= 25
-              && !(r.clickToFirstSwingS <= 0.45)) {
-              bad.push(tag + ': the click took ' + r.clickToFirstSwingS + ' s to reach the first swing frame at '
-                + r.drawFrameMs + ' ms frames (R-M4-19: at most 0.45 s)');
-            }
+             *  the 0.25-0.35 s of R5's left-hand draw. R-M4-38: counted in GAME time, the game's own clock since the
+             *  click, so a slow page does not fail it; frames over 50 ms are graded on their own line) */
+            if (kind === 'click') { const cb = a101ClickBad(r, tag); if (cb) bad.push(cb); }
           }
         }
         C.state = prevState;
