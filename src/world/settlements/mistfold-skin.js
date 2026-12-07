@@ -133,7 +133,7 @@ export function buildMistfoldSkin({ terrain = null, environment = null } = {}) {
   };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.name = 'CAL.mistfold-skin';
-  m.customProgramCacheKey = () => 'CAL.mistfold-skin.2';
+  m.customProgramCacheKey = () => 'CAL.mistfold-skin.3';
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U);
     shader.vertexShader = shader.vertexShader
@@ -169,7 +169,7 @@ float skSeg(vec2 p, vec4 s) { vec2 a = s.xy, b = s.zw, d = b - a; float t = clam
   float tex = smoothstep(0.3, 0.7, n3) * 0.6 + n4 * 0.4;
   vec3 c = tint * mix(0.7, 1.14, crop) * (0.84 + 0.32 * tex) * mix(vec3(1.0), vec3(1.1, 1.05, 0.78), crop * 0.6);
   float a = (0.5 + 0.2 * abs(n2 - 0.5)) * mix(0.25, 1.0, farK);
-  float tuss = 0.0, worn = 0.0, stoneA = 0.0, near = 0.0;
+  float tuss = 0.0, worn = 0.0, stoneA = 0.0, near = 0.0, inFold = 0.0;
   // the huts: long grass in a ring at the wall's foot, bare earth in a fan before the door
   for (int i = 0; i < 12; i++) {
     vec4 h = uSkHuts[i];
@@ -190,6 +190,10 @@ float skSeg(vec2 p, vec4 s) { vec2 a = s.xy, b = s.zw, d = b - a; float t = clam
     tuss = max(tuss, ring * (1.0 - smoothstep(0.8, 0.95, cos(ang))));
     // inside the fold the goats leave no grass: trampled mud
     worn = max(worn, (1.0 - smoothstep(uSkFold.z - 0.6, uSkFold.z - 0.1, r)) * 0.9);
+    // (M4 w8 eye round, films at 58745dd2 and e5fad07d: pulled toward the lens, this layer drew its pale trodden green
+    // over the fold's own floor, a green band across the mud) inside the wall's foot the town piece's floor is the
+    // ground: this layer leaves it alone
+    inFold = 1.0 - smoothstep(uSkFold.z - 0.5, uSkFold.z - 0.25, r);
   }
   // the trodden lines: about 0.9 m wide, wandering a little, grass breaking in at their edges
   for (int i = 0; i < ${MAX_LINES}; i++) {
@@ -229,7 +233,7 @@ float skSeg(vec2 p, vec4 s) { vec2 a = s.xy, b = s.zw, d = b - a; float t = clam
   }
   // the box's edge fades out
   float edge = min(min(p.x - uSkBox.x, uSkBox.z - p.x), min(p.y - uSkBox.y, uSkBox.w - p.y));
-  a *= smoothstep(0.0, ${B.fade.toFixed(1)}, edge);
+  a *= smoothstep(0.0, ${B.fade.toFixed(1)}, edge) * (1.0 - inFold);
   diffuseColor.rgb = c;
   diffuseColor.a = a;
 }`);
