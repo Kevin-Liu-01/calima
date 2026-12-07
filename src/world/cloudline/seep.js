@@ -18,9 +18,9 @@ import { trunkNear } from './forest.js';
 import { heightAt } from '../island/recipe.js';
 
 export const SEEP = Object.freeze({
-  spring: Object.freeze({ x: 240.6, z: -229.6 }),
+  spring: Object.freeze({ x: 239.6, z: -233.4 }),
   /** the lip: the path's point nearest this one */
-  fall: Object.freeze({ x: 246.4, z: -236.6 }),
+  fall: Object.freeze({ x: 246.0, z: -240.3 }),
   /** how far the stream runs (m) and its step (m) */
   length: 30, step: 0.5,
   /** half width of the water (m), narrow at the spring */

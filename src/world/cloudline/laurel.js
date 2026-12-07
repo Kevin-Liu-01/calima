@@ -70,10 +70,11 @@ export const LAUREL_COLOURS = Object.freeze({
 // covered the whole north half of every trunk and the trunks read as smooth green tubes; now it grows in patches)
 // (forest fix round, Dec 6: north 0.75 -> 0.55, amount 0.85 -> 0.7: at 8486e151 the moss still covered most of the trunks F70
 // faces, and hid the new bark's cracks)
-// (eye round, Dec 7: north 0.55 -> 0.7, low 0.3 -> 0.42, amount 0.7 -> 0.8, and the trunk's moss `lift` x1.3 brighter than
+// (eye round, Dec 7: north 0.55 -> 0.62, low 0.3 -> 0.36, amount 0.7 -> 0.75, and the trunk's moss `lift` x1.2 brighter than
 // the floor's: at 780d831c the eye judge saw no moss on the trunks' north faces in F70; it now climbs from the foot up
-// the north side in patches, and reads green against the grey bark in the dusk fog)
-export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 0.7, up: 0.3, low: 0.42, noise: 0.95, edge0: 0.36, edge1: 0.62, amount: 0.8, lift: [1.25, 1.35, 1.15] });
+// the north side in patches, and reads green against the grey bark in the dusk fog; at 0.7 / 0.42 / 0.8 / x1.3, the
+// film at f7701a15, the trunks facing F70 read as smooth green tubes again)
+export const MOSS = Object.freeze({ colour: [0.05, 0.088, 0.03], north: 0.62, up: 0.3, low: 0.36, noise: 0.95, edge0: 0.36, edge1: 0.62, amount: 0.75, lift: [1.15, 1.22, 1.08] });
 
 /* ------------------------------------------------------------------ maths */
 function rng(seed) {

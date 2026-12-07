@@ -154,7 +154,8 @@ float calWm;`)
   calBark = mix(calBark, calL * ${v3(look.bark.tint)}, ${f(look.bark.grey)}) * ${f(look.bark.gain)};
   vec3 calNw = normalize(vCalN);
   // a cushion (aMoss 1) is all moss; wood carries moss on its top, as much as aMoss says, broken by a noise
-  float calS = vCalM * (0.6 + 0.9 * calNw.y) + 0.7 * (calN3(vCalW * 3.1) - 0.5);
+  // (eye round) roots and logs (aMoss 0.2-0.55) also carry the trunks' moss on their north faces
+  float calS = vCalM * (0.6 + 0.9 * calNw.y) + step(0.15, vCalM) * 0.5 * max(0.0, -calNw.z) + 0.7 * (calN3(vCalW * 3.1) - 0.5);
   calWm = vCalM > 0.99 ? 1.0 : smoothstep(0.38, 0.72, calS);
   vec3 calMo = calMossCol(vCalW, calNw) * (vCalM > 0.99 ? 0.9 + 0.35 * calN3(vCalW * 9.0) : 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb * calBark, calMo * min(vec3(1.0), vColor.rgb * 1.2), calWm);
@@ -166,7 +167,7 @@ float calWm;`)
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-dressing-wood-3';
+  m.customProgramCacheKey = () => 'cal-cloudline-dressing-wood-4';
   return m;
 }
 

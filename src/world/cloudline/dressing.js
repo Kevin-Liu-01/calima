@@ -40,7 +40,7 @@ export const DRESSING = Object.freeze({
   // (step 1b) thicker: at r 0.06-0.11 m the roots read as thin dark lines on the leaves in F70 and F96
   // (eye round, Dec 7) one root out of each ridge of the trunk's foot (./laurel.js footRidges), longer and thicker at
   // the foot: len 1.2-2.8 m (0.9-2.4), r 0.11-0.18 m (0.09-0.16)
-  roots: Object.freeze({ min: 3, max: 5, len: [1.2, 2.8], r: [0.11, 0.18] }),
+  roots: Object.freeze({ min: 3, max: 5, len: [1.2, 2.8], r: [0.09, 0.15] }),
 });
 /** The rocks' look on the page: the scans' warm desert colour turned most of the way to a cold wet grey (basalt). */
 // (step 4) gain 0.5 -> 0.62: at 71e1c756 the few rocks that showed in F70 were as dark as the leaf floor round them
@@ -292,7 +292,10 @@ function treeRoots(o, t, index, ground, ridges) {
   const list = ridges && ridges.length ? ridges : Array.from({ length: 5 }, (_, i) => ({ a: (i / 5) * Math.PI * 2, main: true }));
   const yaw = t.yaw ?? 0;
   // the flare: offset from the tree's middle (m at scale 1), height over the ground there, radius against the root's own
-  const FLARE = [[0.04, 1.0, 1.3], [0.18, 0.72, 1.3], [0.34, 0.42, 1.18], [0.52, 0.2, 1.02], [0.72, 0.08, 0.9]];
+  // (step 2, after the film at f7701a15: started at the tree's middle a metre up, the roots of one tree met in a grey
+  // pillar between its stems and read as a stump) they now start at the foot's own surface, half a metre up, and lean
+  // against it on the way down
+  const FLARE = [[0.2, 0.55, 1.1], [0.36, 0.32, 1.05], [0.54, 0.14, 0.95], [0.76, 0.05, 0.86]];
   list.forEach((rd, ri) => {
     // the ridge's angle in the world: a point (cos a, sin a) of the tree's own frame turned by yaw about +Y lies at a - yaw
     let a = rd.a - yaw + (R() - 0.5) * 0.2;
@@ -333,14 +336,7 @@ function treeRoots(o, t, index, ground, ridges) {
       }
       if (!tube(o, fp, fr, 6, DRESSING_COLOURS.root, 0.2, false, 0.8)) return;
     }
-    // a moss cushion sunk in the crook beside a main root, now and then (flat, low, half in the ground: at 780d831c
-    // round cushions read as green blobs floating on the leaves)
-    if (main && R() < 0.35) {
-      const bb = a + 0.35 + 0.2 * R(), d = (0.6 + 0.4 * R()) * sc;
-      const cx = t.x + Math.cos(bb) * d, cz = t.z + Math.sin(bb) * d;
-      const h = 0.06 + 0.04 * R();
-      cushion(o, cx, ground(cx, cz) - h * 0.45, cz, (0.16 + 0.14 * R()) * sc, h, index * 13 + ri);
-    }
+    // (step 2) no moss cushion in the crooks: at f7701a15 they read as green blobs on stalks over the leaves
   });
 }
 
@@ -385,11 +381,7 @@ function log(o, f, ground) {
   if (!tube(o, pts, radii, 8, DRESSING_COLOURS.log, 0.55, true)) return;
   // the far end broken too (a tube's cap is at its start: draw the end as a short stub turned round)
   tube(o, [pts[SEG], pts[SEG - 1]], [radii[SEG], radii[SEG - 1]], 8, DRESSING_COLOURS.log, 0.55, true);
-  const n = 1 + Math.floor(R() * 2);
-  for (let i = 0; i < n; i++) {
-    const k = 1 + Math.floor(R() * (SEG - 1)), p = pts[k];
-    cushion(o, p[0], p[1] + radii[k] * 0.75, p[2], radii[k] * (1.0 + 0.6 * R()), radii[k] * 0.45, f.seed % 997 + i);
-  }
+  // (eye round, step 2) no cushions on the logs: round moss mounds read as blobs; the log's top carries the moss itself
 }
 
 /**
