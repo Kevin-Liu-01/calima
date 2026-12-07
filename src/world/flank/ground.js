@@ -11,18 +11,27 @@
  * so it never ends on a line. One draw. Nothing is emissive.
  */
 import * as THREE from 'three';
-import { GROUND_SCANS } from './materials.js';
-import { WALL, WALL_Z0, WALL_Z1, FOOT_Y, END_M } from '../sites/pinned-layout.js';
+import { GROUND_SCANS, SHADE_TINT_GLSL } from './materials.js';
+import { WALL, WALL_Z0, WALL_Z1, FOOT_Y, TOP_Y, END_M } from '../sites/pinned-layout.js';
+import { GULLIES } from '../blockout/wall-rock.js';
 
 /** The window (engine m): from the sea side of the bench to just under the wall's top. */
 export const BENCH = Object.freeze({ x: [-345, -205], z: [-205, -25], lift: 0.015, edge: 14 });
+/**
+ * THE SLOPE OVER THE WALL (eye round at 21066b1c: "the mountain behind still shows wood-grain swirls"). The same kind of
+ * window laid on the slope behind and above the wall's top, as far up as F82 and F83 see it closely: broken ash and
+ * cinder with stony patches, no streaks along the slope.
+ */
+export const SLOPE = Object.freeze({ x: [-232, -60], z: [-260, 30], lift: 0.03, edge: 24 });
 /**
  * The look: each layer's colour multiplier (linear) and how much of its hue is kept, the scree's band along the foot
  * (m out from the face) and the dust at the foot.
  */
 // (eye round 1, 139aa98b: the grit's own brown read as red clay in the low sun; basalt grit is a dark grey-brown, so
 // half its colour is taken out and it is cooled a little)
-export const BENCH_LOOK = Object.freeze({ grit: [0.62, 0.63, 0.7], scree: [0.85, 0.86, 0.9], sat: 0.35, screeOut: [3, 11], relief: 1.0, rough: 0.9 });
+// (eye round at 21066b1c: "a bare flat red plane". Greyer (sat 0.22), with broad pale ash drifts and dark cinder patches
+// over tens of metres, and a scree fan below each gully.)
+export const BENCH_LOOK = Object.freeze({ grit: [0.62, 0.63, 0.7], scree: [0.85, 0.86, 0.9], sat: 0.22, screeOut: [3, 11], relief: 1.0, rough: 0.9, ash: [0.3, 0.28, 0.25], cinder: [0.035, 0.032, 0.03] });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const f = (v) => Number(v).toFixed(4);
@@ -47,10 +56,17 @@ export function screeWeight(x, z) {
   const off = Math.abs(z - zc);
   const out = fx - x;   // m out from the face (west)
   const reach = BENCH_LOOK.screeOut[1] * (1 + 0.8 * endK);
-  return (1 - smooth(BENCH_LOOK.screeOut[0], reach, out)) * (1 - smooth(4, 16, off)) * (out > -3 ? 1 : 0);
+  let w = (1 - smooth(BENCH_LOOK.screeOut[0], reach, out)) * (1 - smooth(4, 16, off)) * (out > -3 ? 1 : 0);
+  // a fan of scree below each rain gully (the gully brings the rock down): a half-cone 10-20 m out
+  for (const g of GULLIES) {
+    const len = 10 + 10 * ((Math.sin(g.z * 12.9898) * 43758.5453) % 1 + 1) % 1;
+    const r = Math.hypot(out / len, (z - g.z) / (0.35 * len + g.half));
+    if (out > -3 && r < 1) w = Math.max(w, 1 - smooth(0.55, 1, r));
+  }
+  return w;
 }
 
-function benchMaterial(tex) {
+function benchMaterial(tex, slope = false) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.name = 'flank-bench';
@@ -76,8 +92,8 @@ float fgS;`)
 {
   vec2 p = vFgW.xz;
   // two copies of each scan at sizes that do not line up, so no repeat reads from the bench
-  vec4 g1 = texture(fgA, vec3(p / ${f(T.grit)}, 0.0)), g2 = texture(fgA, vec3(p / ${f(T.grit * 2.7)} + 0.31, 0.0));
-  vec4 s1 = texture(fgA, vec3(p / ${f(T.scree)}, 1.0)), s2 = texture(fgA, vec3(p / ${f(T.scree * 2.3)} + 0.57, 1.0));
+  vec4 g1 = texture(fgA, vec3(p / ${f(T.grit * (slope ? 3 : 1))}, 0.0)), g2 = texture(fgA, vec3(p / ${f(T.grit * 2.7 * (slope ? 3 : 1))} + 0.31, 0.0));
+  vec4 s1 = texture(fgA, vec3(p / ${f(T.scree * (slope ? 3 : 1))}, 1.0)), s2 = texture(fgA, vec3(p / ${f(T.scree * 2.3 * (slope ? 3 : 1))} + 0.57, 1.0));
   vec4 gA = mix(g1, g2, 0.45), sA = mix(s1, s2, 0.4);
   // scree: along the foot (aBench.y), ragged at its edge, the stones' own height deciding which lie on top
   float n = fgNz(p * 0.21) * 0.6 + fgNz(p * 0.9) * 0.4;
@@ -88,6 +104,11 @@ float fgS;`)
   // light and dark over metres: damp and dry patches, finer drifts of paler dust
   c *= 0.8 + 0.4 * fgNz(p * 0.06 + 5.0);
   c = mix(c, c * vec3(1.12, 1.06, 0.98) + 0.02, smoothstep(0.62, 0.8, fgNz(p * 0.35 + 9.0)) * (1.0 - sk) * 0.6);
+  // broad drifts of pale ash and patches of dark cinder (tens of metres), broken at their edges by the scan's own height
+  float ashK = smoothstep(0.56, 0.74, fgNz(p * 0.022 + 2.0) * 0.75 + fgNz(p * 0.09) * 0.25 + (gA.a - 0.5) * 0.2) * (1.0 - sk);
+  float cinK = smoothstep(0.6, 0.78, fgNz(p * 0.03 + 17.0) * 0.7 + fgNz(p * 0.13 + 3.0) * 0.3 - (gA.a - 0.5) * 0.2) * (1.0 - ashK);
+  c = mix(c, ${v3(BENCH_LOOK.ash)} * (0.8 + 0.4 * gA.a), ashK * ${slope ? '0.75' : '0.6'});
+  c = mix(c, ${v3(BENCH_LOOK.cinder)} * (0.7 + 0.6 * gA.a), cinK * 0.7);
   diffuseColor.rgb = c;
   fgNc = mix(texture(fgN, vec3(p / ${f(T.grit)}, 0.0)), texture(fgN, vec3(p / ${f(T.scree)}, 1.0)), sk);
   // the edge of the window: ragged and soft
@@ -96,6 +117,8 @@ float fgS;`)
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+${SHADE_TINT_GLSL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 t = (fgNc.rg * 2.0 - 1.0) * ${f(BENCH_LOOK.relief)} * smoothstep(90.0, 10.0, length(vViewPosition));
@@ -105,7 +128,7 @@ roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-bench-3';
+  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-1' : 'cal-flank-bench-4');
   return m;
 }
 
@@ -113,25 +136,27 @@ roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
  * @param {object} ctx  the game's context (terrain with `_hg` { n, step, half, H } or `getHeight`)
  * @param {{ groundA: THREE.Texture, groundN: THREE.Texture }} tex
  */
-export function buildBenchGround(ctx, tex) {
+export function buildBenchGround(ctx, tex, { slope = false } = {}) {
+  const W = slope ? SLOPE : BENCH;
   const T = ctx.terrain, hg = T?._hg || null;
   const step = hg ? hg.step : 1.94, half = hg ? hg.half : 0;
   const node = (ix, iz) => (hg && ix >= 0 && iz >= 0 && ix < hg.n && iz < hg.n ? hg.H[iz * hg.n + ix] : (T?.getHeight ? T.getHeight(ix * step - half, iz * step - half) : 0));
-  const i0 = Math.floor((BENCH.x[0] + half) / step), i1 = Math.ceil((BENCH.x[1] + half) / step);
-  const j0 = Math.floor((BENCH.z[0] + half) / step), j1 = Math.ceil((BENCH.z[1] + half) / step);
+  const i0 = Math.floor((W.x[0] + half) / step), i1 = Math.ceil((W.x[1] + half) / step);
+  const j0 = Math.floor((W.z[0] + half) / step), j1 = Math.ceil((W.z[1] + half) / step);
   const NX = i1 - i0 + 1, NZ = j1 - j0 + 1;
   const pos = new Float32Array(NX * NZ * 3), nrm = new Float32Array(NX * NZ * 3), k = new Float32Array(NX * NZ * 2);
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const q = j * NX + i, X = (i0 + i) * step - half, Z = (j0 + j) * step - half, y = node(i0 + i, j0 + j);
-    pos[q * 3] = X; pos[q * 3 + 1] = y + BENCH.lift; pos[q * 3 + 2] = Z;
+    pos[q * 3] = X; pos[q * 3 + 1] = y + W.lift; pos[q * 3 + 2] = Z;
     const hx = node(i0 + i + 1, j0 + j) - node(i0 + i - 1, j0 + j), hz = node(i0 + i, j0 + j + 1) - node(i0 + i, j0 + j - 1);
     const l = Math.hypot(hx, 2 * step, hz);
     nrm[q * 3] = -hx / l; nrm[q * 3 + 1] = (2 * step) / l; nrm[q * 3 + 2] = -hz / l;
     // the window's edge (none on the wall's own face: the layer stops where the ground climbs past the wall's foot)
-    const rim = Math.min(X - BENCH.x[0], BENCH.x[1] - X, Z - BENCH.z[0], BENCH.z[1] - Z) / BENCH.edge;
-    const up = 1 - smooth(FOOT_Y + 1, FOOT_Y + 6, y);
+    const rim = Math.min(X - W.x[0], W.x[1] - X, Z - W.z[0], W.z[1] - Z) / W.edge;
+    // the bench: up to the wall's foot; the slope: from over the wall's top (2 m under it, so no seam shows at its back)
+    const up = slope ? smooth(TOP_Y - 2, TOP_Y + 3, y) : 1 - smooth(FOOT_Y + 1, FOOT_Y + 6, y);
     k[q * 2] = Math.max(0, Math.min(1, rim)) * up;
-    k[q * 2 + 1] = screeWeight(X, Z);
+    k[q * 2 + 1] = slope ? 0 : screeWeight(X, Z);
   }
   const idx = [];
   for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
@@ -145,9 +170,9 @@ export function buildBenchGround(ctx, tex) {
   g.setAttribute('aBench', new THREE.BufferAttribute(k, 2));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const mat = benchMaterial(tex);
+  const mat = benchMaterial(tex, slope);
   const mesh = new THREE.Mesh(g, mat);
-  mesh.name = 'flank-bench';
+  mesh.name = slope ? 'flank-slope' : 'flank-bench';
   mesh.receiveShadow = true; mesh.castShadow = false;
   mesh.renderOrder = -1;
   mesh.raycast = () => {};

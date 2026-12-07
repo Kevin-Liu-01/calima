@@ -24,8 +24,13 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ANCHORS, ANCHOR_DISC_R, RELIEF, BATTER, FOOT_Y, wallColumnAt } from '../sites/pinned-layout.js';
 
-/** The head's numbers (m). The disc is ANCHOR_DISC_R (1.5) in radius. */
-export const HEAD = Object.freeze({ back: 0.15, rimH: 0.27, faceH: 0.2, boss: 0.36, bossH: 0.46, bolts: 12, boltR: 1.16, ribs: 6, eyeR: 0.19, eyeTube: 0.065 });
+/**
+ * The head's numbers (m). The disc is ANCHOR_DISC_R (1.5) in radius. (Eye round at 21066b1c: "flat olive dinner plates
+ * with orange smears and dashed painted lines; no relief, no cast depth". The rim now stands 0.4 m proud with a rounded
+ * lip, the face inside it is a shallow dish, the boss stands 0.36 m above the face, and the bolts and ribs are big enough
+ * to cast their own small shadows.)
+ */
+export const HEAD = Object.freeze({ back: 0.15, plate: 0.1, rimH: 0.4, rimIn: 1.22, faceH: 0.18, boss: 0.42, bossH: 0.6, bolts: 12, boltR: 1.0, boltS: 0.12, boltH: 0.16, ribs: 6, ribW: 0.15, ribH: 0.13, eyeR: 0.2, eyeTube: 0.075 });
 /** The cable (m): its thickness, how far out from the plain face it runs down the wall, how deep it lies in the ground. */
 export const CABLE = Object.freeze({ r: 0.065, out: Math.max(...RELIEF) + 0.25, sink: 0.035, wander: 0.9, step: 0.6 });
 
@@ -33,35 +38,38 @@ const _up = new THREE.Vector3(0, 1, 0);
 
 /** The head as one geometry, in its own frame: the disc lies in x-y, its face looks along +z, its back at z = 0. */
 export function anchorHeadGeometry() {
-  const R = ANCHOR_DISC_R, parts = [];
-  // the plate, rim, face and boss as one turned profile (r, z)
-  const prof = [[0, 0], [R, 0], [R, 0.2], [R - 0.03, HEAD.rimH], [R - 0.12, HEAD.rimH - 0.01], [R - 0.17, HEAD.faceH],
-    [1.0, HEAD.faceH + 0.015], [0.6, HEAD.faceH + 0.03], [HEAD.boss + 0.05, HEAD.faceH + 0.035], [HEAD.boss, HEAD.faceH + 0.09],
-    [HEAD.boss - 0.03, HEAD.bossH - 0.03], [HEAD.boss - 0.08, HEAD.bossH], [0, HEAD.bossH]];
-  const lathe = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(r, z)), 40);
+  const R = ANCHOR_DISC_R, H = HEAD, parts = [];
+  // the plate, the rim (a rounded lip), the dished face and the boss with its collar, as one turned profile (r, z)
+  const prof = [[0, 0], [R, 0], [R + 0.01, H.plate], [R, H.rimH - 0.1], [R - 0.04, H.rimH - 0.03], [R - 0.1, H.rimH],
+    [R - 0.17, H.rimH - 0.02], [R - 0.24, H.rimH - 0.1], [H.rimIn, H.faceH + 0.04], [H.rimIn - 0.08, H.faceH],
+    [0.9, H.faceH - 0.02], [0.62, H.faceH], [H.boss + 0.12, H.faceH + 0.03], [H.boss + 0.1, H.faceH + 0.09],
+    [H.boss + 0.02, H.faceH + 0.11], [H.boss, H.faceH + 0.2], [H.boss - 0.02, H.bossH - 0.1], [H.boss - 0.08, H.bossH - 0.03],
+    [H.boss - 0.18, H.bossH], [0, H.bossH + 0.01]];
+  const lathe = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(r, z)), 48);
   lathe.rotateX(Math.PI / 2);   // the lathe turns round y and its height runs up y: lay it along +z
   parts.push(lathe);
-  // six radial ribs on the face
-  for (let i = 0; i < HEAD.ribs; i++) {
-    const a = (i / HEAD.ribs) * Math.PI * 2 + Math.PI / 6;
-    const b = new THREE.BoxGeometry(R - 0.2 - HEAD.boss, 0.09, 0.07);
-    b.translate(HEAD.boss + (R - 0.2 - HEAD.boss) / 2, 0, HEAD.faceH + 0.05);
+  // six radial ribs across the dish, from the boss's collar to the rim's inner slope, rounded on top
+  for (let i = 0; i < H.ribs; i++) {
+    const a = (i / H.ribs) * Math.PI * 2, L = H.rimIn - H.boss - 0.08;   // 0, 60 .. 300 deg: none runs down through the eye
+    const b = new THREE.CylinderGeometry(H.ribW / 2, H.ribW / 2, L, 8, 1);
+    b.rotateZ(Math.PI / 2); b.scale(1, 1, (2 * H.ribH) / H.ribW);
+    b.translate(H.boss + 0.06 + L / 2, 0, H.faceH);
     b.rotateZ(a);
     parts.push(b);
   }
-  // twelve bolt heads (hexagonal) on a ring, each with a washer
-  for (let i = 0; i < HEAD.bolts; i++) {
-    const a = (i / HEAD.bolts) * Math.PI * 2;
-    const x = HEAD.boltR * Math.cos(a), y = HEAD.boltR * Math.sin(a);
-    const washer = new THREE.CylinderGeometry(0.1, 0.1, 0.025, 12); washer.rotateX(Math.PI / 2); washer.translate(x, y, HEAD.faceH + 0.02);
-    const bolt = new THREE.CylinderGeometry(0.065, 0.065, 0.07, 6); bolt.rotateX(Math.PI / 2); bolt.rotateZ(a); bolt.translate(x, y, HEAD.faceH + 0.065);
+  // twelve bolt heads (hexagonal, a chamfered top) on a ring, each on a washer, between the ribs
+  for (let i = 0; i < H.bolts; i++) {
+    const a = ((i + 0.5) / H.bolts) * Math.PI * 2;   // half a step off the ribs
+    const x = H.boltR * Math.cos(a), y = H.boltR * Math.sin(a);
+    const washer = new THREE.CylinderGeometry(H.boltS + 0.05, H.boltS + 0.06, 0.035, 14); washer.rotateX(Math.PI / 2); washer.translate(x, y, H.faceH + 0.017);
+    const bolt = new THREE.CylinderGeometry(H.boltS * 0.8, H.boltS, H.boltH, 6); bolt.rotateX(Math.PI / 2); bolt.rotateZ(a + 0.3 * Math.sin(i * 2.7)); bolt.translate(x, y, H.faceH + 0.035 + H.boltH / 2);
     parts.push(washer, bolt);
   }
-  // the cast eye under the boss (a ring standing out from the face, opening down the wall)
-  const eye = new THREE.TorusGeometry(HEAD.eyeR, HEAD.eyeTube, 8, 18);
-  eye.rotateY(Math.PI / 2); eye.translate(0, -HEAD.boss - 0.12, HEAD.faceH + 0.12);
+  // the cast eye under the boss (a ring standing out from the face, opening down the wall) on its lug
+  const eye = new THREE.TorusGeometry(H.eyeR, H.eyeTube, 8, 18);
+  eye.rotateY(Math.PI / 2); eye.translate(0, -H.boss - 0.14, H.faceH + 0.14);
   parts.push(eye);
-  const lug = new THREE.BoxGeometry(0.16, 0.24, 0.16); lug.translate(0, -HEAD.boss + 0.02, HEAD.faceH + 0.1);
+  const lug = new THREE.BoxGeometry(0.2, 0.28, 0.2); lug.translate(0, -H.boss + 0.02, H.faceH + 0.1);
   parts.push(lug);
   // merge (positions and normals only), then shift so the back is 0.15 m behind the data's centre
   let n = 0;
@@ -83,7 +91,7 @@ export function anchorHeadGeometry() {
 }
 
 /** Where the head's eye is in its own frame (the cable starts here). */
-export const EYE_LOCAL = Object.freeze({ x: 0, y: -HEAD.boss - 0.12 - HEAD.eyeR, z: HEAD.faceH + 0.12 - HEAD.back });
+export const EYE_LOCAL = Object.freeze({ x: 0, y: -HEAD.boss - 0.14 - HEAD.eyeR, z: HEAD.faceH + 0.14 - HEAD.back });
 
 /** The head's placement: centre at the data's centre, face along the wall's normal, 'up' as near world up as it goes. */
 export function headMatrix(a) {
@@ -156,9 +164,10 @@ export function bronzeMaterial() {
   m.name = 'flank-bronze';
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aRope;\nvarying float vRope;\nvarying vec3 vBrW;\nvarying vec3 vBrN;\nvarying vec2 vBrUv;')
+      .replace('#include <common>', '#include <common>\nattribute float aRope;\nvarying float vRope;\nvarying vec3 vBrW;\nvarying vec3 vBrN;\nvarying vec2 vBrUv;\nvarying vec3 vBrL;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vRope = aRope;
+vBrL = position;
 #ifdef USE_INSTANCING
 vBrW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 vBrN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
@@ -173,6 +182,7 @@ varying float vRope;
 varying vec3 vBrW;
 varying vec3 vBrN;
 varying vec2 vBrUv;
+varying vec3 vBrL;
 float brH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float brN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
   return mix(mix(brH(i), brH(i + vec2(1, 0)), q.x), mix(brH(i + vec2(0, 1)), brH(i + vec2(1, 1)), q.x), q.y); }
@@ -185,28 +195,47 @@ float brV;`)
   float streak = brN(vec2(p.x * 7.0, p.y * 0.6)) * 0.65 + brN(vec2(p.x * 19.0, p.y * 1.4)) * 0.35;
   float pch = brN(p * 1.7 + 3.0) * 0.6 + brN(p * 5.3) * 0.4;
   float top = smoothstep(0.1, 0.7, nW.y);
-  // (eye round 2, 3ed839b6: the heads read as bright orange shields; old bronze on a sea cliff is mostly green and dark)
-  float v = clamp(0.6 * top + 0.8 * smoothstep(0.4, 0.8, streak) + 0.7 * smoothstep(0.35, 0.75, pch) + 0.05, 0.0, 1.0);
+  // THE HEAD (eye round at 21066b1c: "orange smears on flat plates"): dark bronze on everything that stands up (rim,
+  // ribs, bolts, boss), rubbed lighter on their edges; verdigris only where water sits and runs: in the dish's trough
+  // inside the rim, round each bolt's foot and the boss's collar, and in short streaks running down from the bolts
+  vec3 L3 = vBrL + vec3(0.0, 0.0, ${HEAD.back.toFixed(3)});
+  float r = length(L3.xy), z = L3.z;
+  float dish = 1.0 - smoothstep(${(HEAD.faceH + 0.03).toFixed(3)}, ${(HEAD.faceH + 0.09).toFixed(3)}, z);
+  float trough = dish * smoothstep(0.85, 1.12, r) * (1.0 - smoothstep(1.2, 1.3, r));
+  float collar = dish * (1.0 - smoothstep(0.5, 0.66, r));
+  float ang = atan(L3.y, L3.x) * ${(HEAD.bolts / (2 * Math.PI)).toFixed(4)};
+  float da = abs(fract(ang) - 0.5) * ${(2 * Math.PI * HEAD.boltR / HEAD.bolts).toFixed(4)};
+  float dbolt = length(vec2(da, r - ${HEAD.boltR.toFixed(3)}));
+  float boltFoot = dish * smoothstep(0.24, 0.13, dbolt);
+  float run = dish * smoothstep(0.12, 0.02, da) * step(0.0, -L3.y) * smoothstep(0.55, 0.0, ${HEAD.boltR.toFixed(3)} - r) * smoothstep(0.35, 0.6, brN(vec2(ang * 3.0, r * 6.0)));
+  float headV = clamp(0.9 * trough + 0.8 * collar + 0.9 * boltFoot + 0.6 * run + 0.25 * smoothstep(0.55, 0.85, pch) * dish, 0.0, 1.0);
+  // how much a part stands up from the dish (rim lip, boss, bolt heads, rib tops): rubbed bronze catches the light
+  float proud = smoothstep(${(HEAD.faceH + 0.08).toFixed(3)}, ${(HEAD.faceH + 0.16).toFixed(3)}, z);
+  float v = headV;
   // the cable: verdigris in the rope's grooves and over its top; the lay's three strands
   float lay = fract(vBrUv.y * 3.0 + vBrUv.x / 0.42);
   float groove = 1.0 - smoothstep(0.0, 0.18, min(lay, 1.0 - lay));
   float onGround = smoothstep(1.5, 0.3, vBrW.y - 0.0);
   v = mix(v, clamp(0.35 + 0.5 * groove + 0.3 * top + 0.3 * smoothstep(0.55, 0.8, pch) - 0.3 * onGround, 0.0, 1.0), vRope);
   brV = v;
-  vec3 bronze = vec3(0.13, 0.075, 0.035);
-  vec3 dark = vec3(0.05, 0.035, 0.025);
-  vec3 verd = vec3(0.12, 0.26, 0.2);
-  vec3 c = mix(bronze, dark, 0.45 * brN(p * 3.1 + 7.0));
-  c = mix(c, verd * (0.8 + 0.35 * pch), v);
+  vec3 bronze = vec3(0.075, 0.05, 0.03);
+  vec3 dark = vec3(0.03, 0.024, 0.02);
+  vec3 verd = vec3(0.16, 0.3, 0.25);
+  vec3 c = mix(bronze, dark, 0.5 * brN(p * 3.1 + 7.0) * (1.0 - proud * (1.0 - vRope)));
+  // rubbed edges on the proud parts: a little lighter, warmer bronze
+  c = mix(c, vec3(0.12, 0.08, 0.045), 0.5 * proud * (1.0 - vRope) * smoothstep(0.4, 0.8, brN(p * 9.0)));
+  // the dish's deep corner against the rim and round the boss stays dark (no light gets in)
+  c *= 1.0 - 0.45 * (1.0 - vRope) * dish * max(smoothstep(1.05, 1.2, r), smoothstep(0.66, 0.5, r));
+  c = mix(c, verd * (0.75 + 0.4 * pch), v);
   c *= mix(1.0, 0.55 + 0.45 * smoothstep(0.1, 0.5, min(lay, 1.0 - lay) * 2.0), vRope);
   // dust and grit on the cable where it lies on the bench
   c = mix(c, vec3(0.07, 0.06, 0.055), vRope * onGround * 0.7);
   diffuseColor.rgb = c;
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.5, 0.92, brV);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.4, 0.0, brV);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.42, 0.92, brV);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.6, 0.0, brV);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-bronze-3';
+  m.customProgramCacheKey = () => 'cal-flank-bronze-4';
   return m;
 }
 

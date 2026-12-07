@@ -20,6 +20,7 @@ import { heightAt } from '../island/recipe.js';
 import { ANCHORS, wallColumnAt } from '../sites/pinned-layout.js';
 import { LINES, TRIPODS } from '../sites/muster-layout.js';
 import { TRAILS } from '../blockout/trails.js';
+import { SHADE_TINT_GLSL } from './materials.js';
 
 /** DF4: the lean's bearing (deg; 225 = toward the south-west) and how far a tree may turn from it. */
 export const LEAN = Object.freeze({ bearing: 225, spread: 10, bar: 15 });
@@ -118,7 +119,7 @@ function limb(points, r0, r1, seed, radial = 7) {
     for (let j = 0; j <= radial; j++) {
       const a = (j / radial) * Math.PI * 2;
       // fluted: juniper wood twists into ridges
-      const flute = 1 + 0.13 * Math.sin(a * 3 + t * len * 1.4 + seed);
+      const flute = 1 + 0.2 * Math.sin(a * 4 + t * len * 2.6 + seed);
       const cx = Math.cos(a), sy = Math.sin(a);
       const n = new THREE.Vector3().addScaledVector(N, cx).addScaledVector(B, sy).normalize();
       pos.push(p.x + n.x * r * flute, p.y + n.y * r * flute, p.z + n.z * r * flute);
@@ -157,44 +158,6 @@ function clump(c, size, dir, seed) {
   return g;
 }
 
-/** Smooth 3-D value noise, 0..1. */
-function vnoise3(x, y, z, s) {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
-  const fx = x - ix, fy = y - iy, fz = z - iz, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
-  const h = (a, b, c) => hash(a * 73 + c * 1913, b, s);
-  const l = (a, b, t) => a + (b - a) * t;
-  return l(l(l(h(ix, iy, iz), h(ix + 1, iy, iz), u), l(h(ix, iy + 1, iz), h(ix + 1, iy + 1, iz), u), v),
-    l(l(h(ix, iy, iz + 1), h(ix + 1, iy, iz + 1), u), l(h(ix, iy + 1, iz + 1), h(ix + 1, iy + 1, iz + 1), u), v), w);
-}
-
-/**
- * A wind-sheared crown mass (the film at 73b10a54: lumps on sticks read as broccoli): one bumpy mass along the lean,
- * low and thin on the windward end, highest and fullest at the downwind end, flat underneath; its surface broken by two
- * sizes of noise so its outline is ragged, not round.
- */
-function crownMass(c, L, W, Hh, dir, seed) {
-  const g = new THREE.IcosahedronGeometry(1, 3);
-  const p = g.attributes.position, shade = new Float32Array(p.count);
-  const ax = new THREE.Vector3(dir.x, 0, dir.z).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
-  const key = (x) => Math.round(x * 1000);
-  for (let i = 0; i < p.count; i++) {
-    _v.fromBufferAttribute(p, i);
-    const a = _v.x, sd = _v.z;
-    let up = _v.y;
-    const n = 0.55 * vnoise3(_v.x * 2.2, _v.y * 2.2, _v.z * 2.2, seed) + 0.45 * vnoise3(_v.x * 5.5, _v.y * 5.5, _v.z * 5.5, seed + 9);
-    const r = 0.55 + 0.85 * n + 0.08 * (hash(key(_v.x) * 7 + key(_v.y), key(_v.z), seed) - 0.5);
-    const lee = a > 0 ? 1 : 0.6;
-    if (up < 0) up *= 0.6;
-    const ua = a * L * lee * r, us = sd * W * r * (0.7 + 0.3 * (a + 1) / 2), uy = up * Hh * r * (0.6 + 0.5 * (a + 1) / 2) + a * Hh * 0.3;
-    const w = new THREE.Vector3().addScaledVector(ax, ua).addScaledVector(side, us);
-    p.setXYZ(i, c.x + w.x, c.y + uy, c.z + w.z);
-    shade[i] = Math.max(0, Math.min(1, 0.45 + 0.55 * _v.y)) * (0.75 + 0.25 * n);
-  }
-  g.deleteAttribute('uv');
-  g.setAttribute('aShade', new THREE.BufferAttribute(shade, 1));
-  return g;
-}
-
 /** One tree's wood and crown geometries. */
 export function sabinaParts(t, ground = heightAt) {
   const d = dirOf(t.lean), up = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(d.x, 0, d.z);
@@ -221,33 +184,36 @@ export function sabinaParts(t, ground = heightAt) {
       base.clone().add(off).addScaledVector(up, rise * 0.2).addScaledVector(D, t.length * 0.7).addScaledVector(side, (H(8) - 0.5) * 2.4)];
     wood.push(limb(Q, r0 * 0.6, 0.04, s + 5, 6));
   }
-  // branches off the trunk, streaming along the lean; the crown's clumps sit on their ends and along the trunk's end
+  // branches off the trunk, streaming along the lean. (Eye round at 21066b1c: "low-poly olive lumps on pink tube
+  // trunks; mossy rocks or cabbages, not wind-bent junipers". The crown is now many small sprays of scale leaves on
+  // these branches, with sky between them, all on the downwind side; the twisted silver trunk shows under and through.)
   const crown = [];
-  const nb = 4 + Math.floor(H(9) * 3);
-  const tips = [];
+  const nb = 6 + Math.floor(H(9) * 4);
+  const pts = [];   // where sprays grow: along each branch's outer half and the trunk's downwind end
   for (let i = 0; i < nb; i++) {
-    const u = 0.35 + 0.6 * (i / Math.max(1, nb - 1));
+    const u = 0.3 + 0.68 * (i / Math.max(1, nb - 1));
     const a = trunk.getPointAt(u);
     const sd = (H(20 + i) - 0.5) * 2;
-    const L = (0.9 + 1.2 * H(30 + i)) * (0.6 + 0.4 * t.length / 7);
-    const b = a.clone().addScaledVector(D, L * 0.85).addScaledVector(side, sd * L * 0.6).addScaledVector(up, (0.15 + 0.35 * H(40 + i)) * L);
-    const m = a.clone().lerp(b, 0.5).addScaledVector(up, 0.12 * L);
-    wood.push(limb([a, m, b], 0.07 * (1 - u * 0.4), 0.025, s + i * 11, 5));
-    tips.push(b);
+    const L = (0.9 + 1.4 * H(30 + i)) * (0.6 + 0.4 * t.length / 7);
+    const b = a.clone().addScaledVector(D, L * 0.85).addScaledVector(side, sd * L * 0.55).addScaledVector(up, (0.1 + 0.4 * H(40 + i)) * L);
+    const m = a.clone().lerp(b, 0.5).addScaledVector(up, 0.15 * L).addScaledVector(side, (H(45 + i) - 0.5) * 0.3 * L);
+    wood.push(limb([a, m, b], 0.075 * (1 - u * 0.4), 0.022, s + i * 11, 5));
+    const br = new THREE.CatmullRomCurve3([a, m, b]);
+    for (let q = 0; q < 3; q++) pts.push({ p: br.getPointAt(0.45 + 0.55 * (q / 2)), w: 0.75 + 0.25 * q / 2, k: i * 3 + q });
   }
-  tips.push(trunk.getPointAt(1), trunk.getPointAt(0.8));
-  // the crown: wind-sheared masses all along the trunk's downwind half, hugging it (one flat mass held up on a bare
-  // trunk read as a mushroom at bdb274f5): the largest at its end, smaller ones lower along it
-  const cl = t.crown.length, cw = t.crown.width;
-  const nm = 3 + (H(12) < 0.5 ? 1 : 0);
-  for (let i = 0; i < nm; i++) {
-    const u = 0.95 - (0.5 * i) / (nm - 1);
-    const big = 1 - 0.45 * (i / (nm - 1));
-    const q = trunk.getPointAt(u).addScaledVector(up, 0.15 * big).addScaledVector(side, (H(14 + i) - 0.5) * cw * 0.35);
-    crown.push(crownMass(q, cl * 0.36 * big, cw * 0.42 * big, (0.75 + 0.3 * t.height / 3) * big, d, s + 31 * i));
+  for (let q = 0; q < 4; q++) pts.push({ p: trunk.getPointAt(0.7 + 0.1 * q), w: 1, k: 90 + q });
+  // each point: a tuft of two to four sprays, flat and long along the wind, held up a little off the wood
+  const size = (t.crown.width / 3.2) * (0.8 + 0.4 * t.height / 3.6);
+  for (const { p, w, k } of pts) {
+    const nTuft = 1 + Math.floor(H(200 + k) * 3);
+    for (let j = 0; j < nTuft; j++) {
+      if (H(300 + k * 5 + j) < 0.25) continue;   // gaps
+      const sz = size * w * (0.42 + 0.45 * H(400 + k * 5 + j));
+      const q = p.clone().addScaledVector(D, (H(500 + k * 5 + j) - 0.2) * 0.9 * sz * 2)
+        .addScaledVector(side, (H(600 + k * 5 + j) - 0.5) * 1.6 * sz).addScaledVector(up, (0.1 + 0.5 * H(700 + k * 5 + j)) * sz);
+      crown.push(clump(q, { l: sz * 1.35, w: sz * 0.95, h: sz * 0.5 }, d, s + k * 13 + j));
+    }
   }
-  // the branch tips poke into the masses (they are drawn as wood; their ends are inside the crown)
-  void tips;
   return { wood, crown };
 }
 
@@ -280,7 +246,8 @@ function woodMaterial() {
   m.name = 'flank-sabina-wood';
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSbUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSbUv = uv;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+${SHADE_TINT_GLSL}`).replace('#include <common>', `#include <common>
 varying vec2 vSbUv;
 float sbH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float sbN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
@@ -288,15 +255,17 @@ float sbN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   // twisted fissures: lines round the stem that wind slowly along it
-  float v = vSbUv.y * 9.0 + vSbUv.x * 0.9;
+  float v = vSbUv.y * 9.0 + vSbUv.x * 2.2;
   float fis = smoothstep(0.62, 0.85, sbN(vec2(v, vSbUv.x * 1.6)));
   float grain = sbN(vec2(v * 3.0, vSbUv.x * 6.0));
-  vec3 silver = vec3(0.17, 0.155, 0.14) * (0.85 + 0.3 * grain);
-  vec3 red = vec3(0.16, 0.07, 0.035);
-  diffuseColor.rgb = mix(silver, red, fis * 0.85);
+  // weathered juniper wood is silver-grey (0.17 grey read pink in the golden light at 21066b1c), the fissures a
+  // dull red-brown, thin
+  vec3 silver = vec3(0.34, 0.33, 0.315) * (0.8 + 0.35 * grain);
+  vec3 red = vec3(0.17, 0.1, 0.06);
+  diffuseColor.rgb = mix(silver, red, fis * 0.6);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-sabina-wood-2';
+  m.customProgramCacheKey = () => 'cal-flank-sabina-wood-3';
   return m;
 }
 
@@ -319,12 +288,12 @@ float scN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f)
   // sprays of scale leaves: clusters a hand across, gaps of dark between them
   float n = scN(vSbW * 4.5) * 0.55 + scN(vSbW * 11.0) * 0.3 + scN(vSbW * 1.3) * 0.15;
   float spray = smoothstep(0.35, 0.7, n);
-  vec3 deep = vec3(0.01, 0.02, 0.014), leaf = vec3(0.026, 0.05, 0.028), tip = vec3(0.05, 0.075, 0.034);
+  vec3 deep = vec3(0.014, 0.024, 0.016), leaf = vec3(0.04, 0.068, 0.036), tip = vec3(0.09, 0.115, 0.048);
   vec3 c = mix(deep, mix(leaf, tip, smoothstep(0.6, 0.9, n)), spray);
   diffuseColor.rgb = c * (0.55 + 0.45 * vSbS);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-sabina-crown-2';
+  m.customProgramCacheKey = () => 'cal-flank-sabina-crown-3';
   return m;
 }
 

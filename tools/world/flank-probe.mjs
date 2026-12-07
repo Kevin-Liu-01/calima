@@ -10,11 +10,18 @@
  *        strata   the wall from 200 m (DF1: >= 5 bands distinguishable at 200 m): the lens 200 m out along the wall's
  *                 outward normal from the middle of its face (z -112, 28.5 m up), FOV 46, aimed at that point; an ID
  *                 render of the six band meshes marks the wall's pixels; per row, the mean L* of the graded frame over
- *                 the middle half of the wall's width there. Smoothed over 3 rows; a BAND EDGE is a row where the mean
- *                 of the 3 rows above and the 3 below differ by >= 3 L*, edges at least 4 rows apart; bands = edges + 1
- *                 (rock-page's strata() rule, on the wall). A crop for the eye.
- *        light    DF7 on the wall in F82's own lens: the wall's pixels (ID render), sorted by L*; the brightest 30 % are
- *                 LIT, the darkest 20 % SHADE; each one's hue (of its mean a*, b*). Warm on the lit strata: lit hue
+ *                 the middle half of the wall's width there. Smoothed over 3 rows; a row is an edge CANDIDATE where the
+ *                 mean of the 3 rows above and the 3 below differ by >= 3 L*. (Eye round at 21066b1c: one slow change
+ *                 fired a candidate every 4 rows, so 3 real changes were counted as 7 edges.) Candidates of the same
+ *                 sign with at most 6 rows between them are ONE edge (its size: the largest difference in the run);
+ *                 bands = edges + 1. `contrast`: the median size of the edges (L*). A crop for the eye.
+ *        light    DF7 on the wall in the frame's own lens. SHADE is now real shadow (eye round at 21066b1c: "the
+ *                 shade pixels measured are the dark basalt band, not cast shadow"): the frame is drawn a second time
+ *                 with every directional light (the sun and its shadow cascades) at 0; a wall pixel is in SHADE where
+ *                 the sun adds under 25 % of its light (its linear luminance without the sun is >= 0.75 of it with), and
+ *                 LIT where the sun gives over 60 % of it. Each one's hue (of its mean a*, b*); their shares of the
+ *                 wall. The same on the Flank's ground (bench, stones, scrub, sabinas: `ground`). (Before: the darkest
+ *                 20 % and brightest 30 % of the wall by L*, kept as `byL` for comparison.) Warm on the lit strata: lit hue
  *                 20-75 deg. The shade by the rule the Pans' frames are graded by (the M1a round 2 ruling, docs/STATE.md:
  *                 "shade hue within 15 deg of the crop's own shade hue, measured by the same rule; never cobalt"):
  *                 within 15 deg of KEY's dusk crop's shade hue (41.1 deg, darkest 20 % of its ground box, measured in
@@ -86,30 +93,57 @@ function jpeg(col, w, h, x0, y0, x1, y1, scale = 1) {
 }
 function bands(C) { const out = []; for (let k = 1; k <= 6; k++) { const m = C.scene.getObjectByName(`blockout-strata${k}`); if (m) out.push(m); } return out; }
 
-/** DF7: lit and shade hue of the wall in the current lens. */
-function light(E, C) {
+/** All directional lights at 0 (the sun and its cascades); returns undo. */
+function sunOff(C) {
+  const saved = [];
+  C.scene.traverse((o) => { if (o.isDirectionalLight && o.intensity > 0) { saved.push([o, o.intensity]); o.intensity = 0; } });
+  return () => { for (const [o, i] of saved) o.intensity = i; };
+}
+const linY = (r, g, b) => 0.2126 * LUT[r] + 0.7152 * LUT[g] + 0.0722 * LUT[b];
+function hueStats(px) {
+  if (!px.length) return null;
+  let L = 0, A = 0, B = 0; for (const p of px) { L += p[0]; A += p[1]; B += p[2]; }
+  L /= px.length; A /= px.length; B /= px.length;
+  return { L: r1(L), a: r1(A), b: r1(B), hue: r1(hueOf(A, B)), C: r1(Math.hypot(A, B)) };
+}
+
+/** DF7: lit and shade hue in the current lens, shade by the sun's share of each pixel's light. */
+function light(E, C, groundNames) {
   const [w, h] = size(E);
-  const col = new Uint8Array(w * h * 4);
+  const col = new Uint8Array(w * h * 4), dark = new Uint8Array(w * h * 4);
   E.render(0); readCanvas(E, col);
+  const undo = sunOff(C);
+  try { E.render(0); readCanvas(E, dark); } finally { undo(); E.render(0); }
   const id = idRender(E, C, bands(C));
-  const px = [];
-  for (let i = 0; i < w * h; i++) if (id[i * 4] > 128) px.push(lab(col[i * 4], col[i * 4 + 1], col[i * 4 + 2]));
-  if (!px.length) return { error: 'no wall pixels' };
-  px.sort((p, q) => p[0] - q[0]);
-  const mean = (a) => { let L = 0, A = 0, B = 0; for (const p of a) { L += p[0]; A += p[1]; B += p[2]; } return [L / a.length, A / a.length, B / a.length]; };
-  const shade = px.slice(0, Math.max(1, Math.floor(px.length * 0.2))), lit = px.slice(Math.floor(px.length * 0.7));
-  const [Ls, As, Bs] = mean(shade), [Ll, Al, Bl] = mean(lit);
-  const cobalt = shade.filter((q) => { const hh = hueOf(q[1], q[2]); return hh >= 200 && hh <= 260 && Math.hypot(q[1], q[2]) >= 8; }).length / shade.length;
-  const hs = hueOf(As, Bs), hl = hueOf(Al, Bl);
-  return {
-    wallPx: px.length, wallShare: r1((100 * px.length) / (w * h)),
-    lit: { L: r1(Ll), a: r1(Al), b: r1(Bl), hue: r1(hl), C: r1(Math.hypot(Al, Bl)) },
-    shade: { L: r1(Ls), a: r1(As), b: r1(Bs), hue: r1(hs), C: r1(Math.hypot(As, Bs)) },
-    cobaltShare: r1(cobalt * 100),
-    warmLit: hl >= 20 && hl <= 75, shadeOffCropDeg: r1(Math.abs(((hs - KEY_DUSK_SHADE_HUE + 540) % 360) - 180)),
-    literalVioletRose: hs >= 300 || hs <= 20,
-    pass: hl >= 20 && hl <= 75 && Math.abs(((hs - KEY_DUSK_SHADE_HUE + 540) % 360) - 180) <= 15 && cobalt < 0.01,
+  const gm = []; for (const n of groundNames) { const o = C.scene.getObjectByName(n); if (o) gm.push(o); }
+  const gid = gm.length ? idRender(E, C, gm) : null;
+  const sets = { wall: { lit: [], shade: [], all: [] }, ground: { lit: [], shade: [], all: [] } };
+  for (let i = 0; i < w * h; i++) {
+    const k = id[i * 4] > 128 ? 'wall' : gid && gid[i * 4] > 128 ? 'ground' : null;
+    if (!k) continue;
+    const o = i * 4, y1 = linY(col[o], col[o + 1], col[o + 2]), y0 = linY(dark[o], dark[o + 1], dark[o + 2]);
+    const p = lab(col[o], col[o + 1], col[o + 2]);
+    sets[k].all.push(p);
+    const share = y1 > 1e-4 ? y0 / y1 : 1;
+    if (share >= 0.75) sets[k].shade.push(p); else if (share <= 0.4) sets[k].lit.push(p);
+  }
+  const W = sets.wall;
+  if (!W.all.length) return { error: 'no wall pixels' };
+  const grade = (S) => {
+    const lit = hueStats(S.lit), shade = hueStats(S.shade);
+    const cob = S.shade.filter((q) => { const hh = hueOf(q[1], q[2]); return hh >= 200 && hh <= 260 && Math.hypot(q[1], q[2]) >= 8; }).length / Math.max(1, S.shade.length);
+    return { px: S.all.length, litPct: r1((100 * S.lit.length) / S.all.length), shadePct: r1((100 * S.shade.length) / S.all.length), lit, shade, cobaltShare: r1(cob * 100),
+      shadeOffCropDeg: shade ? r1(Math.abs(((shade.hue - KEY_DUSK_SHADE_HUE + 540) % 360) - 180)) : null,
+      literalVioletRose: shade ? shade.hue >= 300 || shade.hue <= 20 : null,
+      litMinusShadeHueDeg: lit && shade ? r1(((lit.hue - shade.hue + 540) % 360) - 180) : null };
   };
+  // the old rule, for comparison: darkest 20 % and brightest 30 % of the wall by L*
+  const byLsorted = W.all.slice().sort((p, q) => p[0] - q[0]);
+  const byL = { shade: hueStats(byLsorted.slice(0, Math.max(1, Math.floor(byLsorted.length * 0.2)))), lit: hueStats(byLsorted.slice(Math.floor(byLsorted.length * 0.7))) };
+  const wall = grade(W), ground = grade(sets.ground);
+  const minShadePct = 1;
+  const pass = !!(wall.lit && wall.shade && wall.lit.hue >= 20 && wall.lit.hue <= 75 && wall.shadeOffCropDeg <= 15 && wall.cobaltShare < 1 && wall.shadePct >= minShadePct);
+  return { wallShare: r1((100 * W.all.length) / (w * h)), wall, ground, byL, rule: 'lit hue 20-75; shade (sun under 25 % of the light) within 15 deg of KEY dusk 41.1; < 1 % cobalt; shade >= 1 % of the wall', pass };
 }
 
 /** DF1: the wall's bands counted from 200 m. */
@@ -142,14 +176,23 @@ async function strata200(E, C) {
     if (k) prof.push({ y, L: s / k });
   }
   const S = prof.map((p, i) => { let a = 0, k = 0; for (let j = i - 1; j <= i + 1; j++) if (j >= 0 && j < prof.length) { a += prof[j].L; k++; } return a / k; });
-  let edges = 0, last = -1e9;
-  const at = [];
+  const cand = [];
   for (let i = 3; i + 3 < S.length; i++) {
     const a = (S[i - 1] + S[i - 2] + S[i - 3]) / 3, b = (S[i + 1] + S[i + 2] + S[i + 3]) / 3;
-    if (Math.abs(a - b) >= 3 && i - last >= 4) { edges++; last = i; at.push({ row: prof[i].y, dL: r1(b - a) }); }
+    if (Math.abs(a - b) >= 3) cand.push({ i, d: b - a });
   }
+  // one edge per run of same-sign candidates no more than 6 rows apart
+  const at = [];
+  for (const c of cand) {
+    const e = at[at.length - 1];
+    if (e && Math.sign(e.dL) === Math.sign(c.d) && c.i - e.lastI <= 6) { if (Math.abs(c.d) > Math.abs(e.dL)) { e.dL = c.d; e.row = prof[c.i].y; } e.lastI = c.i; e.rows++; }
+    else at.push({ row: prof[c.i].y, dL: c.d, lastI: c.i, rows: 1 });
+  }
+  const edges = at.length;
+  const sizes = at.map((e) => Math.abs(e.dL)).sort((p, q) => p - q);
+  for (const e of at) { e.dL = r1(e.dL); delete e.lastI; }
   return {
-    bands: prof.length ? edges + 1 : 0, rowsPx: prof.length, edges: at, pass: edges + 1 >= 5,
+    bands: prof.length ? edges + 1 : 0, rowsPx: prof.length, edges: at, candidates: cand.length, contrast: sizes.length ? r1(sizes[sizes.length >> 1]) : null, pass: edges + 1 >= 5,
     Lrange: prof.length ? [r1(Math.min(...S)), r1(Math.max(...S))] : null,
     profile: S.filter((_, i) => i % 2 === 0).map(r1),
     crop: top > 0 ? jpeg(col, w, h, left - 30, bot - 20, right + 30, top + 20) : null,
@@ -193,15 +236,16 @@ export async function probe(frame) {
   const info = E.renderer.info;
   const out = { id: frame?.id, look: window.__flankLookStats ?? null, drawn: { calls: info?.render?.calls ?? null, triangles: info?.render?.triangles ?? null } };
   try {
-    if (frame?.id === 'F82') {
+    const GROUND = ['flank-bench', 'flank-stones', 'flank-scrub', 'flank-outcrops', 'flank-boulders', 'flank-sabina-wood', 'flank-sabina-crowns'];
+    if (frame?.id === 'F82' || frame?.id === 'F82-sea') {
       const M = await import('/tools/perf/rock-page.mjs');
       const L = await M.layers(E, C);
       delete L.map;
       out.layers = L;
-      out.light = light(E, C);
-      out.strata = await strata200(E, C);
+      out.light = light(E, C, GROUND);
+      if (frame.id === 'F82') out.strata = await strata200(E, C);
     }
-    if (frame?.id === 'F83') { out.light = light(E, C); out.heads = heads(E, C); }
+    if (frame?.id === 'F83') { out.light = light(E, C, GROUND); out.heads = heads(E, C); }
   } catch (e) { out.error = String(e?.stack || e).slice(0, 500); }
   return out;
 }

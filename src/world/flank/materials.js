@@ -53,3 +53,12 @@ export const GROUND_SCANS = Object.freeze({
 export const BAND_LAYER = Object.freeze([0, 1, 2, 3, 0, 1]);
 
 export const FLANK_FILES = Object.freeze([STRATA_SCANS.files.a, STRATA_SCANS.files.n, GROUND_SCANS.files.a, GROUND_SCANS.files.n]);
+
+/**
+ * SHADE AT GOLDEN HOUR (DF7; eye round at 21066b1c: "shade and light are the same rust-brown"). The Flank's rock, ground
+ * and wood take the sky's light in their shade through this tint: red kept, green held back, blue lifted, so a face the
+ * sun does not reach turns rose and cool while the sunlit faces stay warm. Only the sky's share of the light (three's
+ * indirect diffuse) is tinted, so a sunlit face hardly changes. Given as a GLSL line for `#include <lights_fragment_end>`.
+ */
+export const SHADE_TINT = Object.freeze([1.0, 0.84, 1.2]);
+export const SHADE_TINT_GLSL = `reflectedLight.indirectDiffuse *= vec3(${SHADE_TINT.map((v) => v.toFixed(3)).join(', ')});`;

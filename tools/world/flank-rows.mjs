@@ -7,6 +7,10 @@
  *   DF1 outline   the wall's outline seen from the west (its top edge, which comes down to the foot at both ends): the
  *                 share of its length in straight vertical runs over 3 m (a run: consecutive steps steeper than 75 deg
  *                 that keep within 0.3 m of one z). Bar: <= 30 %.
+ *   DF1 beds      (added at the eye round after 21066b1c, "dead-parallel stripes of the same thickness") each band's
+ *                 drawn thickness along the wall where it stands at full height (top over 38 m), every 0.5 m: its
+ *                 thickest over its thinnest. Bar (set after a first look at the new numbers): at least 4 of the 6
+ *                 bands vary by 1.5 times or more.
  *   DF2 rocks     basalt, tuff, scoria and ash each drawn as a band of its own.
  *   DF3 anchors   12 records; each a 3.0 m +-0.1 disc as data and as mesh; the mesh's disc (its rim's middle) within
  *                 0.1 m of the data's centre; the cable starts at the head's eye (within 0.3 m of the disc's rim) and
@@ -22,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { heightAt } from '../../src/world/island/recipe.js';
 import { ANCHORS, ANCHOR_COUNT } from '../../src/world/sites/pinned-layout.js';
-import { topLine } from '../../src/world/blockout/wall-rock.js';
+import { topLine, drawnColumn } from '../../src/world/blockout/wall-rock.js';
 import { FLANK_FILES, BAND_LAYER, STRATA_SCANS } from '../../src/world/flank/materials.js';
 import { anchorHeadGeometry, headMatrix, cablePoints, HEAD, bronzeMaterial } from '../../src/world/flank/anchors.js';
 import { SABINAS, LEAN, cover } from '../../src/world/flank/sabinas.js';
@@ -48,6 +52,19 @@ const row = (id, name, pass, numbers) => rows.push({ id, name, pass: !!pass, num
   close();
   const pct = (100 * vertical) / total;
   row('DF1-outline', 'straight vertical runs over 3 m in the wall\'s outline (bar <= 30 %)', pct <= 30, { outlineM: r2(total), verticalM: r2(vertical), pct: r2(pct), tallestRunM: r2(longest) });
+}
+
+/* DF1: the beds thicken and thin */
+{
+  const mn = [], mx = [];
+  for (let z = -175; z <= -55; z += 0.5) {
+    const c = drawnColumn(z);
+    if (c.yTop < 38) continue;
+    c.cuts.forEach((v, k) => { const t = (k + 1 < c.cuts.length ? Math.min(c.cuts[k + 1], c.yTop) : c.yTop) - v; mn[k] = Math.min(mn[k] ?? 1e9, t); mx[k] = Math.max(mx[k] ?? 0, t); });
+  }
+  const ratio = mx.map((v, k) => r2(v / Math.max(0.01, mn[k])));
+  row('DF1-beds', 'the bands thicken and thin along the wall (>= 4 of 6 bands vary 1.5 times or more)', ratio.filter((v) => v >= 1.5).length >= 4,
+    { thinnestM: mn.map(r2), thickestM: mx.map(r2), ratio });
 }
 
 /* DF2: four rocks */

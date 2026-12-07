@@ -29,7 +29,7 @@ function distToSeg(px, pz, ax, az, bx, bz) {
   const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0;
   return Math.hypot(ax + dx * t - px, az + dz * t - pz);
 }
-function clear(x, z, r) {
+export function benchClear(x, z, r) {
   for (const a of ANCHORS) { const c = wallColumnAt(a.z); if (distToSeg(x, z, c ? c.x0 : a.x, a.z, a.seaEnd.x, a.seaEnd.z) < 1.0 + 0.8 * r) return false; }
   for (const t of TRAILS) for (let i = 1; i < t.pts.length; i++) if (distToSeg(x, z, t.pts[i - 1][0], t.pts[i - 1][2], t.pts[i][0], t.pts[i][2]) < 2.5 + r) return false;
   for (const L of LINES) if (distToSeg(x, z, L.pegs[0].x, L.pegs[0].z, L.pegs[L.pegs.length - 1].x, L.pegs[L.pegs.length - 1].z) < 3 + r) return false;
@@ -48,7 +48,7 @@ export const BOULDERS = Object.freeze((() => {
   for (let c = 0, tries = 0; c < FIELD.clusters && tries < 3000; tries++) {
     const cx = FIELD.x[0] + (FIELD.x[1] - FIELD.x[0]) * hash(tries, 1, FIELD.seed);
     const cz = FIELD.z[0] + (FIELD.z[1] - FIELD.z[0]) * hash(tries, 2, FIELD.seed);
-    if (!clear(cx, cz, 1)) continue;
+    if (!benchClear(cx, cz, 1)) continue;
     c++;
     const n = 2 + Math.floor(4 * hash(tries, 3, FIELD.seed));
     for (let i = 0; i < n; i++) {
@@ -56,7 +56,7 @@ export const BOULDERS = Object.freeze((() => {
       const r = (i === 0 ? 0.7 + 0.9 * hash(s, 4) : 0.25 + 0.55 * hash(s, 5));
       const a = hash(s, 6) * Math.PI * 2, d = i === 0 ? 0 : 0.8 + 2.2 * hash(s, 7);
       const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      if (!clear(x, z, r)) continue;
+      if (!benchClear(x, z, r)) continue;
       out.push(Object.freeze({ x: R2(x), z: R2(z), r: R2(r), flat: R2(0.5 + 0.3 * hash(s, 8)), yaw: R2(hash(s, 9) * 6.28), shape: Math.floor(hash(s, 10) * 4), sink: R2(r * (0.25 + 0.2 * hash(s, 11))) }));
     }
   }

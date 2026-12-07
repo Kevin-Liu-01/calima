@@ -53,14 +53,26 @@ const ROW_M = 0.42, COL_M = 0.45;
 /** Joint grooves: this wide each side of the joint line (m) and this deep (m). */
 const GROOVE = Object.freeze({ basalt: [0.15, 0.32], tuff: [0.2, 0.22] });
 
-/** The joint lines along z of a jointed band (basalt columns 1.1-2.5 m wide, tuff blocks 3.5-6.5 m). */
+/**
+ * The joint lines along z of a jointed band. (Eye round, 21066b1c: "the bottom band is the same column pattern all the
+ * way along" and "the cream band repeats one block shape": even joints read as tiles.) Basalt: columns 0.8-3 m wide,
+ * but only inside a few COLONNADE stretches (colonnade(z) near 1); between them the basalt is massive and blocky and its
+ * joints barely show. Tuff: few joints, 7-20 m apart (TUFF_JOINTS: each slants and runs only part of the band's height).
+ */
 function jointLines(k) {
-  const [a, b] = ROCK[k] === 'basalt' ? [1.1, 2.5] : [3.5, 6.5];
+  const [a, b] = ROCK[k] === 'basalt' ? [0.8, 3.0] : [7, 20];
   const out = []; let z = WALL_Z0 - 3, i = 0;
-  while (z < WALL_Z1 + 3) { out.push(z); z += a + (b - a) * hash(i++, k, 7); }
+  while (z < WALL_Z1 + 3) { out.push(z); const u = hash(i++, k, 7); z += a + (b - a) * u * u; }
   return out;
 }
-const JOINTS = ROCK.map((r, k) => (r === 'basalt' || r === 'tuff' ? jointLines(k) : null));
+const JOINTS = ROCK.map((r, k) => (r === 'basalt' ? jointLines(k) : null));
+/** How much of a column pattern shows at z in basalt band k (0: massive rock, 1: clear columns). */
+const colonnade = (z, k) => smooth(0.5, 0.68, vnoise(z / 17 + 3 * k, 0.5, 301 + k));
+/** Tuff joints: { z, slope (dz per m up), ya, yb (0..1 of the band), depth }. */
+const TUFF_JOINTS = Object.freeze(ROCK.map((r, k) => (r !== 'tuff' ? null : jointLines(k).map((z, i) => {
+  const ya = 0.45 * hash(i, k, 311), yb = ya + 0.35 + 0.6 * hash(i, k, 313);
+  return Object.freeze({ z, slope: (hash(i, k, 315) - 0.5) * 0.7, ya, yb: Math.min(1.05, yb), depth: 0.1 + 0.18 * hash(i, k, 317) });
+}))));
 
 /**
  * GULLIES (R-M4-29, the film at 73b10a54: from the bench the wall still read as an even layer cake). Rain has cut
@@ -72,8 +84,8 @@ const JOINTS = ROCK.map((r, k) => (r === 'basalt' || r === 'tuff' ? jointLines(k
 export const GULLIES = Object.freeze((() => {
   const out = [];
   const zs = ANCHORS.map((a) => a.z).sort((p, q) => p - q);
-  const mids = zs.slice(1).map((z, i) => (z + zs[i]) / 2).filter((_, i) => hash(i, 4, 201) < 0.6);
-  for (let z = WALL_Z0 + 6; z < WALL_Z1 - 4; z += 6 + 8 * hash(Math.round(z * 10), 1, 203)) if (z < zs[0] - 2.5 || z > zs[zs.length - 1] + 2.5) mids.push(z);
+  const mids = zs.slice(1).map((z, i) => (z + zs[i]) / 2).filter((_, i) => hash(i, 4, 201) < 0.38);   // (0.6 at 21066b1c: a gully every 5-10 m read as even vertical seams)
+  for (let z = WALL_Z0 + 6; z < WALL_Z1 - 4; z += 9 + 16 * hash(Math.round(z * 10), 1, 203)) if (z < zs[0] - 2.5 || z > zs[zs.length - 1] + 2.5) mids.push(z);
   mids.sort((p, q) => p - q).forEach((z, i) => {
     const inAnchors = z > zs[0] && z < zs[zs.length - 1];
     out.push(Object.freeze({ z, half: inAnchors ? 0.7 + 0.25 * hash(i, 2, 205) : 0.8 + 0.6 * hash(i, 2, 205), depth: 0.7 + 0.9 * hash(i, 3, 207), notch: 0.4 + 1.1 * hash(i, 5, 209) }));
@@ -109,17 +121,28 @@ function surface(k, z, y) {
   if (rock === 'basalt') {
     const { j, u, e } = between(JOINTS[k], z);
     const [gw, gd] = GROOVE.basalt;
+    const col = colonnade(z, k);
     const broken = hash(j, k, 2) < 0.3, yb = b0 + (0.25 + 0.55 * hash(j, k, 3)) * (b1 - b0);
-    d = (hash(j, k, 1) - 0.5) * 0.36 + 0.09 * (1 - (2 * u - 1) ** 2) - gd * Math.max(0, 1 - e / gw) + 0.05 * (vnoise(z * 1.7, y * 1.7, 11 + k) - 0.5);
-    if (broken && y > yb) d -= 0.22 + 0.12 * hash(j, k, 5);
-    m = (0.8 + 0.32 * hash(j, k, 4)) * (0.5 + 0.5 * Math.min(1, e / gw)) * (broken && y > yb ? 0.86 : 1);
-    warm = (hash(j, k, 6) - 0.5) * 0.06;
+    // columns where `col` is high; massive blocky rock elsewhere (big lumps and a few rough horizontal cracks)
+    const cols = (hash(j, k, 1) - 0.5) * 0.36 + 0.09 * (1 - (2 * u - 1) ** 2) - gd * Math.max(0, 1 - e / gw) - (broken && y > yb ? 0.22 + 0.12 * hash(j, k, 5) : 0);
+    const crack = Math.max(0, 1 - Math.abs(y - (b0 + (b1 - b0) * (0.3 + 0.4 * vnoise(z * 0.07, k, 321)))) / 0.12) * smooth(0.45, 0.6, vnoise(z * 0.2, k, 323));
+    const mass = 0.34 * (fbm(z * 0.22, y * 0.3, 325 + k) - 0.5) - 0.18 * crack;
+    d = col * cols + (1 - col) * mass + 0.05 * (vnoise(z * 1.7, y * 1.7, 11 + k) - 0.5);
+    const mc = (0.8 + 0.32 * hash(j, k, 4)) * (0.5 + 0.5 * Math.min(1, e / gw)) * (broken && y > yb ? 0.86 : 1);
+    const mm = (0.82 + 0.3 * fbm(z * 0.1, y * 0.25, 327 + k)) * (1 - 0.45 * crack);
+    m = col * mc + (1 - col) * mm;
+    warm = (hash(j, k, 6) - 0.5) * 0.06 * col;
   } else if (rock === 'ash') {
     const g = smooth(0.58, 0.82, vnoise(z * 0.3 + 13 * k, 0.5, 21 + k));
     // beds of uneven thickness that pinch and swell along the wall (not a regular rib)
     const bed = 2 * vnoise(z * 0.04, y * 0.75, 3 + k) - 1;
     d = -0.55 * g * (0.45 + 0.55 * (1 - tt)) + 0.05 * bed + 0.22 * (fbm(z * 0.6, y * 0.6, 31 + k) - 0.5) + 0.1 * (vnoise(z * 1.6, y * 1.6, 37 + k) - 0.5);
     m = (0.84 + 0.26 * fbm(z * 0.12, y * 0.2, 41 + k)) * (1 - 0.36 * g) * (1 + 0.06 * bed);
+    // thin dark partings between the ash's beds (two or three a band, wandering a little up and down along the wall)
+    const ph = (y - b0 + 0.5 * (vnoise(z * 0.05, k, 331) - 0.5)) / (0.9 + 0.5 * vnoise(z * 0.03, k, 333));
+    const parting = Math.max(0, 1 - Math.abs(ph - Math.round(ph)) / 0.09) * smooth(0.3, 0.55, vnoise(z * 0.09, Math.round(ph), 335 + k));
+    m *= 1 - 0.4 * parting;
+    d -= 0.06 * parting;
     warm = 0.05 * (fbm(z * 0.08, y * 0.3, 45 + k) - 0.5);
   } else if (rock === 'scoria') {
     const n1 = fbm(z * 0.45, y * 0.55, 51), n2 = vnoise(z * 1.4, y * 1.4, 53);
@@ -127,10 +150,17 @@ function surface(k, z, y) {
     m = 0.7 + 0.5 * n1;
     warm = 0.08 * (n1 - 0.5);
   } else {
-    const { j, e } = between(JOINTS[k], z);
-    const [gw, gd] = GROOVE.tuff;
-    d = (hash(j, k, 1) - 0.5) * 0.2 - gd * Math.max(0, 1 - e / gw) + 0.2 * (fbm(z * 0.35, y * 0.35, 61) - 0.5);
-    m = (0.86 + 0.2 * fbm(z * 0.15, y * 0.15, 63)) * (0.6 + 0.4 * Math.min(1, e / gw)) * (1 + 0.1 * (hash(j, k, 4) - 0.5));
+    // few joints, slanting, each running only part of the band's height (even blocks read as tiles at 21066b1c)
+    let groove = 0, jd = 0;
+    for (const J of TUFF_JOINTS[k]) {
+      const zj = J.z + J.slope * (y - b0);
+      if (Math.abs(z - zj) > 0.6) continue;
+      const span = smooth(J.ya - 0.05, J.ya + 0.05, tt) * (1 - smooth(J.yb - 0.05, J.yb + 0.05, tt));
+      const g = Math.max(0, 1 - Math.abs(z - zj) / 0.35) * span;
+      if (g > groove) { groove = g; jd = J.depth; }
+    }
+    d = 0.3 * (fbm(z * 0.18, y * 0.22, 61) - 0.5) + 0.12 * (fbm(z * 0.7, y * 0.7, 62) - 0.5) - jd * groove;
+    m = (0.84 + 0.26 * fbm(z * 0.09, y * 0.12, 63)) * (1 - 0.4 * groove);
     // flat round each disc: the disc's back sits on the plain face (0.15 m in from its centre)
     let damp = 1;
     for (const a of ANCHORS) { const dd = Math.hypot(z - a.z, y - a.y); if (dd < a.r + 1.4) damp = Math.min(damp, smooth(a.r + 0.15, a.r + 1.3, dd)); }
@@ -143,7 +173,7 @@ function surface(k, z, y) {
       let k01 = p * smooth(FOOT_Y + 2, FOOT_Y + 8, y);
       if (k === 3) for (const a of ANCHORS) { const dd = Math.hypot(z - a.z, y - a.y); if (dd < a.r + 1.2) k01 *= smooth(a.r + 0.6, a.r + 1.2, dd); }
       d -= g.depth * k01 * (0.75 + 0.25 * vnoise(z * 2, y * 0.4, 211));
-      m *= 1 - 0.3 * k01;
+      m *= 1 - 0.2 * k01;
     }
   }
   // streaks running down the face (all bands), broad patches
@@ -173,6 +203,11 @@ function fineZ() {
     for (const j of J) for (const z of [j - w, j, j + w]) if (z > z0 && z < z1) zs.push(z);
   }
   for (const e of END_BLOCKS) for (const z of [e - 0.03, e + 0.03]) if (z > z0 && z < z1) zs.push(z);
+  for (let k = 0; k < ROCK.length; k++) for (const J of TUFF_JOINTS[k] ?? []) {
+    const reach = Math.abs(J.slope) * (STRATA[k][1] - STRATA[k][0]) + 0.5;
+    for (let z = J.z - reach; z <= J.z + reach; z += 0.2) if (z > z0 && z < z1) zs.push(z);
+  }
+  for (const B of TOP_BLOCKS) for (const f of [-RISER_M, 0, RISER_M]) { const z = B.a + f; if (z > z0 && z < z1) zs.push(z); }
   for (const g of GULLIES) for (const f of [-1.5, -0.75, -0.4, 0, 0.4, 0.75, 1.5]) { const z = g.z + f * g.half; if (z > z0 && z < z1) zs.push(z); }
   zs.sort((a, b) => a - b);
   const out = [];
@@ -204,30 +239,80 @@ function endBlock(z) {
   return null;
 }
 /**
- * A band boundary is not a clean line: it wanders up and down by up to 0.3 m over a few metres (0.06 m at the discs'
- * band's edges, so every disc keeps rock of its own band round it).
+ * THE BANDS' DRAWN EDGES (eye round, 21066b1c: "dead-parallel stripes ... of the same thickness across the whole wall").
+ * The wall's data (pinned-layout.js WALL: cuts every 2.5 m) is unchanged; the drawn boundaries move a lot further from
+ * it: the whole stack of beds dips along the wall (DIP m per m) and rolls up and down over 30-50 m (one shared term),
+ * and each boundary has its own term on top, so beds thicken, thin and (outside the discs' stretch) pinch out to a
+ * thin seam. Inside the discs' stretch every band keeps at least 2 m, and the discs' band holds every disc (its lower
+ * edge at most 25.75 m, its upper at least 29.35 m: each disc is 26-29 m).
  */
-function cutJitter(k, z) {
-  const amp = k === 3 || k === 4 ? 0.06 : 0.3;
-  return amp * (2 * vnoise(z * 0.7, k, 151) - 1) + 0.4 * amp * (2 * vnoise(z * 2.3, k, 153) - 1);
+const DIP = 0.045;
+const STACK_AMP = 1.6, OWN_AMP = Object.freeze([0, 1.6, 1.6, 1.0, 1.3, 1.8]), OWN_BIAS = Object.freeze([0, 0.2, -0.2, -0.9, 1.0, 0.4]);
+const STRETCH = Object.freeze([Math.min(...ANCHORS.map((a) => a.z)) - 3, Math.max(...ANCHORS.map((a) => a.z)) + 3]);
+const n11 = (v) => 2 * v - 1;
+function drawnCuts(z, data) {
+  const stack = STACK_AMP * n11(0.7 * vnoise(z / 46, 0.5, 151) + 0.3 * vnoise(z / 19, 1.5, 151)) + DIP * (z + 112.5);
+  const c = data.map((v, k) => (k === 0 ? v : v + stack + OWN_BIAS[k] + OWN_AMP[k] * n11(0.65 * vnoise(z / 31 + 7 * k, k, 153) + 0.35 * vnoise(z / 11 + 3 * k, k, 155)) + 0.07 * n11(vnoise(z * 2.3, k, 157))));
+  // how strictly the discs' rules hold here: 1 inside the stretch, fading to 0 over 8 m beyond it
+  const inS = 1 - smooth(0, 8, Math.max(STRETCH[0] - z, z - STRETCH[1], 0));
+  const minT = 0.25 + 1.75 * inS;
+  if (inS > 0) {
+    c[3] = c[3] + Math.max(0, c[3] - 25.75) * -inS;
+    c[4] = c[4] + Math.max(0, 29.35 - c[4]) * inS;
+    for (let k = 2; k >= 1; k--) c[k] = Math.min(c[k], c[k + 1] - minT);
+  }
+  for (let k = 1; k < c.length; k++) c[k] = Math.max(c[k], c[k - 1] + minT);
+  return c;
+}
+
+/**
+ * THE TOP EDGE (eye round, 21066b1c: "a top edge of regular round bumps, like a pie crust"): broken ledges. The top runs
+ * in blocks 2.5-8 m long, each dropped by its own 0.1-1.3 m under the wall's line, with a short sloping riser between
+ * neighbours; on about half the blocks the top metre stands out as a dark cap of harder rock, 0.5-1.3 m proud of the face,
+ * so its underside is in shadow.
+ */
+const TOP_BLOCKS = (() => {
+  const out = []; let z = WALL_Z0 - 4, i = 0;
+  while (z < WALL_Z1 + 4) {
+    const len = 2.5 + 5.5 * hash(i, 1, 341);
+    out.push(Object.freeze({ a: z, b: z + len, drop: 0.1 + 1.2 * hash(i, 2, 343) ** 2, cap: hash(i, 3, 345) < 0.55 ? 0.5 + 0.8 * hash(i, 4, 347) : 0, i }));
+    z += len; i++;
+  }
+  return out;
+})();
+const RISER_M = 0.6;
+function topBlock(z) {
+  let lo = 0, hi = TOP_BLOCKS.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (TOP_BLOCKS[m].a <= z) lo = m; else hi = m; }
+  return TOP_BLOCKS[lo];
+}
+/** The top's drop under the wall's line at z, and how far the cap stands out there (m). */
+function topAt(z) {
+  const B = topBlock(z), i = B.i;
+  const prev = TOP_BLOCKS[i - 1], next = TOP_BLOCKS[i + 1];
+  let drop = B.drop, cap = B.cap;
+  if (next && z > B.b - RISER_M) { const t = smooth(B.b - RISER_M, B.b + RISER_M, z); drop += (next.drop - B.drop) * t * 0.5; cap *= 1 - t; }
+  if (prev && z < B.a + RISER_M) { const t = 1 - smooth(B.a - RISER_M, B.a + RISER_M, z); drop += (prev.drop - B.drop) * t * 0.5; cap *= 1 - t; }
+  return { drop: drop + 0.1 * vnoise(z * 3.1, 2, 349), cap };
 }
 
 /** One fine column: its interpolated wall data and the ragged top. */
 function column(z) {
   const x0 = along(z, (c) => c.x0), yBottom = along(z, (c) => c.yBottom), xBack = along(z, (c) => c.xBack);
   const yTop0 = Math.max(FOOT_Y, along(z, (c) => c.yTop));
-  const cuts = STRATA.map((_, k) => along(z, (c) => c.cuts[k]) + (k ? cutJitter(k, z) : 0));
+  const cuts = drawnCuts(z, STRATA.map((_, k) => along(z, (c) => c.cuts[k])));
   const endK = endness(z);
   // the top: small notches everywhere (up to 0.5 m); at the ends each block is bitten down by its own 0.3-2.1 m below
   // the line the end comes down on, so the end is a ragged slope of broken blocks (flat-topped blocks read as a stepped
   // pyramid at 47c94bf2)
-  let yTop = yTop0 - 0.5 * vnoise(z * 0.9, 1, 5);
+  const top = topAt(z);
+  let yTop = yTop0 - top.drop;
   // the notch over each gully is a V, twice as wide as the gully (a flat-bottomed notch read as battlements at bdb274f5)
   for (const g of GULLIES) { const t = Math.abs(z - g.z) / (2 * g.half); if (t < 1) yTop -= g.notch * (1 - t) * (1 - t * 0.5); }
   const blk = endBlock(z);
   if (blk) yTop -= ((0.3 + 1.8 * hash(blk.i, 1, 143)) + 0.6 * vnoise(z * 1.3, 3, 147)) * Math.min(1, endK * 2);
   yTop = Math.max(FOOT_Y, yTop);
-  return { z, x0, yBottom, xBack, yTop, cuts, endK, blk };
+  return { z, x0, yBottom, xBack, yTop, cuts, endK, blk, cap: top.cap * (1 - endK) };
 }
 
 /**
@@ -235,6 +320,7 @@ function column(z) {
  * ends the top comes down to the foot, so this is the whole outline against what stands behind it). For the DF1 outline
  * count (tools/world/flank-rows.mjs).
  */
+export function drawnColumn(z) { const c = column(z); return { z, yTop: c.yTop, cuts: c.cuts.slice(), cap: c.cap }; }
 export function topLine() { return fineZ().map((z) => { const c = column(z); return { z, y: c.yTop }; }); }
 
 /* ------------------------------------------------------------------------------------------- colour ---- */
@@ -285,15 +371,24 @@ export function buildWallRock(kit, ground, bandHex) {
     let d = s.d * (1 + 0.6 * c.endK) + c.endK * 0.7 * (fbm(c.z * 0.5, y * 0.5, 71) - 0.5);
     if (c.blk) d -= c.endK * 0.9 * hash(c.blk.i, 2, 145);   // some end blocks sit further back: broken, not cut
     d = Math.min(d, OUT_MAX[k]);
+    // the cap: the top metre of the topmost band stands out over the face (no cable runs this high), its underside a
+    // steep slope back in, so a line of shadow runs under it; dark, harder rock
+    let capK = 0;
+    if (c.cap > 0 && bandHi(c, k) >= c.yTop - 1e-6) {
+      const below = c.yTop - y;
+      capK = smooth(1.5, 0.75, below);
+      d += c.cap * capK * (0.85 + 0.3 * vnoise(c.z * 1.3, 4, 351));
+    }
     const x = faceX(c.x0, y, k) - d;
     let col = tone(base[k], s.m * (1 - 0.1 * c.endK), s.warm);
+    if (capK > 0) col = mix(col, tone(base[0], 0.85 + 0.2 * vnoise(c.z * 0.6, y * 2, 353), 0), 0.8 * capK);
     // the band above washes down over the top of this one in streaks (so a boundary is not a clean painted line)
     if (k + 1 < nb) {
       const below = Math.min(c.cuts[k + 1], c.yTop) - y;
       if (below >= 0 && below < 1.6) col = mix(col, tone(base[k + 1], 0.8, 0), 0.45 * (1 - below / 1.6) * smooth(0.35, 0.75, vnoise(c.z * 0.9, k, 161)));
     }
     // pale dust at the foot and over the ends
-    col = mix(col, DUST, Math.max(0.75 * (1 - smooth(FOOT_Y + 0.2, FOOT_Y + 2.6, y)), 0.45 * c.endK));
+    col = mix(col, DUST, Math.max(0.6 * (1 - smooth(FOOT_Y + 0.1, FOOT_Y + 1.4, y)), 0.45 * c.endK));
     return { x, col, out: RELIEF[k] + d };
   }
 

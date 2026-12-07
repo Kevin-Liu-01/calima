@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { STRATA_SCANS, BAND_LAYER } from './materials.js';
+import { STRATA_SCANS, BAND_LAYER, SHADE_TINT_GLSL } from './materials.js';
 
 /**
  * The look's numbers (eye rounds of this wave):
@@ -28,7 +28,12 @@ import { STRATA_SCANS, BAND_LAYER } from './materials.js';
  *   fineMix   how much the small copy of the scan counts against the large one
  *   rough     roughness at least (dry rock is matte)
  */
-export const STRATA_LOOK = Object.freeze({ detail: 1.0, hue: 0.3, cracks: 0.45, relief: 1.1, fineMix: 0.4, rough: 0.82 });
+export const STRATA_LOOK = Object.freeze({ detail: 1.0, hue: 0.18, cracks: 0.45, relief: 1.1, fineMix: 0.4, rough: 0.82 });
+/**
+ * Each rock's lightness against its band colour (eye round at 21066b1c: neighbouring bands were only 3-6 L* apart, so the
+ * wall read as one rust-brown): basalt darker, ash and tuff paler, scoria as it is. Order: STRATA_SCANS.ids.
+ */
+export const ROCK_GAIN = Object.freeze({ basalt: 0.62, ash: 1.35, scoria: 0.95, tuff: 1.3 });
 /** The talus draws the scan of the band each rock fell from: it has no band, so it draws basalt and ash by a noise. */
 const TALUS_LAYERS = Object.freeze([0, 1]);
 
@@ -50,6 +55,7 @@ export function strataMaterial(tex, layer) {
       flA: { value: tex.strataA }, flN: { value: tex.strataN },
       flLayer: { value: new THREE.Vector2(L0, L1) }, flTile: { value: new THREE.Vector2(tileOf(L0), tileOf(L1)) },
       flMix: { value: layer < 0 ? 1 : 0 },
+      flGain: { value: new THREE.Vector4(...ids.map((id) => ROCK_GAIN[id])) },
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFlW;\nvarying vec3 vFlN;')
@@ -68,6 +74,7 @@ uniform highp sampler2DArray flN;
 uniform vec2 flLayer;
 uniform vec2 flTile;
 uniform float flMix;
+uniform vec4 flGain;
 varying vec3 vFlW;
 varying vec3 vFlN;
 vec3 flDec(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -116,7 +123,12 @@ vec4 flTri(float L, float tile, vec3 p, vec3 w, out vec4 nX, out vec4 nY, out ve
   // cracks and hollows (the scan's low parts) darker
   d *= mix(1.0 - ${f(STRATA_LOOK.cracks)}, 1.0, smoothstep(0.08, 0.55, flAc.a));
   diffuseColor.rgb *= clamp(d, 0.0, 2.2);
+  // the rock's own lightness (talus: 0.85, between its two)
+  float gain = flMix > 0.5 ? 0.85 : (L < 0.5 ? flGain.x : L < 1.5 ? flGain.y : L < 2.5 ? flGain.z : flGain.w);
+  diffuseColor.rgb *= gain;
 }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+${SHADE_TINT_GLSL}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * flW3.y + flNc[2].b * flW3.z);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -130,7 +142,7 @@ roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * 
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-strata-2';
+  m.customProgramCacheKey = () => 'cal-flank-strata-3';
   return m;
 }
 

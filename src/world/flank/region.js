@@ -12,6 +12,8 @@
  *   bench     the bench's own ground in front of the wall (./ground.js)
  *   sabinas   the wind-bent junipers on the bench (./sabinas.js)
  *   boulders  loose fallen rock on the bench (./boulders.js)
+ *   litter    small stones and scree fans, bedrock outcrops and low scrub on the bench (./litter.js)
+ *   slope     the slope over the wall's top in broken ash and cinder (./ground.js SLOPE)
  *
  * stats.residentBytes: every geometry array this look keeps (once each) and the four textures as the GPU holds them
  * (DF11: <= 18 MB resident).
@@ -23,6 +25,7 @@ import { buildAnchors } from './anchors.js';
 import { buildBenchGround } from './ground.js';
 import { buildSabinas } from './sabinas.js';
 import { buildBoulders } from './boulders.js';
+import { buildLitter } from './litter.js';
 
 /** GPU bytes of a KTX2 texture as transcoded (about 1 byte a texel for the block formats; the mips add a third). */
 function texBytes(size, layers, bpp = 1) { return Math.round(size * size * layers * bpp * 4 / 3); }
@@ -68,14 +71,14 @@ function foldTriangles(mesh, pick) {
  * @param {{ blockout?: object | null, strata?: boolean, anchors?: boolean, bench?: boolean }} [opts]
  *   blockout: the built grey blockout with area D (built here, area D only, if not given)
  */
-export async function buildFlankLook(ctx, { blockout = null, strata = true, anchors = true, bench = true, sabinas = true, boulders = true } = {}) {
+export async function buildFlankLook(ctx, { blockout = null, strata = true, anchors = true, bench = true, sabinas = true, boulders = true, litter = true, slope = true } = {}) {
   const t0 = performance.now();
   let B = blockout, ownB = false;
   if (!B) { B = await (await import('../blockout/index.js')).buildBlockout(ctx, { areas: ['D'], forest: false }); ownB = true; }
   const tex = await loadFlankTextures();
   const group = new THREE.Group(); group.name = 'flank-look';
   const undo = [];
-  const out = { group, strata: null, anchors: null, bench: null, sabinas: null, boulders: null };
+  const out = { group, strata: null, anchors: null, bench: null, sabinas: null, boulders: null, litter: null, slope: null };
   if (strata) { out.strata = dressStrata(B, tex); undo.push(() => out.strata.undo()); }
   if (anchors) {
     out.anchors = buildAnchors(ctx);
@@ -88,6 +91,8 @@ export async function buildFlankLook(ctx, { blockout = null, strata = true, anch
   if (bench) { out.bench = buildBenchGround(ctx, tex); group.add(out.bench.mesh); }
   if (sabinas) { out.sabinas = buildSabinas(ctx); group.add(out.sabinas.group); }
   if (boulders) { out.boulders = buildBoulders(ctx, tex); group.add(out.boulders.mesh); }
+  if (litter) { out.litter = buildLitter(ctx, tex); group.add(out.litter.group); }
+  if (slope) { out.slope = buildBenchGround(ctx, tex, { slope: true }); group.add(out.slope.mesh); }
   const mats = [];
   group.traverse((o) => { if (o.material) mats.push(o.material); });
   for (const s of out.strata?.materials ?? []) mats.push(s);
@@ -99,16 +104,18 @@ export async function buildFlankLook(ctx, { blockout = null, strata = true, anch
   if (out.bench) geoBytes += out.bench.stats.bytes;
   if (out.sabinas) geoBytes += out.sabinas.stats.bytes;
   if (out.boulders) geoBytes += out.boulders.stats.bytes;
+  if (out.litter) geoBytes += out.litter.stats.bytes;
+  if (out.slope) geoBytes += out.slope.stats.bytes;
   const stats = {
     scanned: tex.scanned, buildMs: Math.round(performance.now() - t0),
-    strata: out.strata?.stats ?? null, anchors: out.anchors?.stats ?? null, bench: out.bench?.stats ?? null, sabinas: out.sabinas?.stats ?? null, boulders: out.boulders?.stats ?? null,
+    strata: out.strata?.stats ?? null, anchors: out.anchors?.stats ?? null, bench: out.bench?.stats ?? null, sabinas: out.sabinas?.stats ?? null, boulders: out.boulders?.stats ?? null, litter: out.litter?.stats ?? null, slope: out.slope?.stats ?? null,
     geometryBytes: geoBytes, textureBytes: tex.gpuBytes, residentBytes: geoBytes + tex.gpuBytes,
   };
   const L = {
     ...out, stats, blockout: B,
     dispose() {
       while (undo.length) undo.pop()();
-      out.anchors?.dispose(); out.bench?.dispose(); out.sabinas?.dispose(); out.boulders?.dispose();
+      out.anchors?.dispose(); out.bench?.dispose(); out.sabinas?.dispose(); out.boulders?.dispose(); out.litter?.dispose(); out.slope?.dispose();
       group.removeFromParent();
       for (const t of tex.own) t.dispose();
       if (ownB) B.dispose();
