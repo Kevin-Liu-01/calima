@@ -62,6 +62,7 @@ import { SCAR_FLIGHT_BUDGET } from '../../../src/game/hour2/plan.js';
 import { causeOf } from '../../perf/region-hitch-cause.mjs';
 import { whyNotCounted, guardUnchained, writeOnStop } from './run-counts.mjs';
 import { armLateCheck, gradeLate, lateLine } from './late-check.mjs';
+import { installParts, frameCause, preloadFrames } from './frame-cause.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -953,6 +954,9 @@ function installHitch() {
     const cur = snap();
     if (H.last && playing && H.was) {
       const d = t - H.last;
+      // (M4 w0g, R-M4-35) the parts inside her update that took the time (frame-cause.mjs installParts), kept with each
+      // frame over 33 ms: at 4188c31c leg 6's 50.1 and 50.2 ms frames were Player.update (42.5-51.6 ms), named no further
+      const parts = window.__fc ? window.__fc.take(d > 33.4 && !H.pause && !H.skip) : null;
       if (H.pause || H.skip) { if (!H.pause) H.skip = false; } else {
         H.n++; if (d > H.max) H.max = d; if (d > 33.4) H.over33++;
         if (d > 50) H.over50++;
@@ -961,7 +965,7 @@ function installHitch() {
             const p = C.player?.position, gl = {};
             for (const k in cur) { const dn = cur[k][0] - prev[k][0], dm = cur[k][1] - prev[k][1]; if (dn) gl[k] = [dn, Math.round(dm * 10) / 10]; }
             H.list.push({ ms: +d.toFixed(1), t: Math.round(t), d: +d.toFixed(1), gl, sim: +(C.engine?.simTime ?? 0).toFixed(2), x: +(p?.x ?? 0).toFixed(0), z: +(p?.z ?? 0).toFixed(0), travels: C.hour2?.walkLine?.stats?.walked ?? 0, flight: C.player?.flight ?? null,
-              programs: C.renderer?.info?.programs?.length ?? C.engine?.renderer?.info?.programs?.length ?? null });
+              programs: C.renderer?.info?.programs?.length ?? C.engine?.renderer?.info?.programs?.length ?? null, parts });
           }
         }
       }
@@ -1049,6 +1053,7 @@ async function runLeg(leg, startRec, startName) {
     page.on('console', (m) => { if (m.type() === 'error') L.console.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => L.console.push(`pageerror: ${String(e).slice(0, 300)}`));
     await page.evaluateOnNewDocument(installHitch);
+    await page.evaluateOnNewDocument(installParts);
     await page.evaluateOnNewDocument(installReached);
     const rec = { ...startRec, savedAt: Date.now() };
     await boot(page, rec);
@@ -1217,6 +1222,21 @@ try {
   report.chromeSeconds = report.legs.reduce((s, l) => s + (l.chromeSeconds || 0), 0);
   for (const w of legWindows) w.to ||= new Date().toISOString();
   report.latePrograms = gradeLate({ dir: lateArm.dir, legs: legWindows });
+  // (M4 w0g, R-M4-35: R-M4-16 holds for hour two) every frame over 50 ms named in plain words: the preload's record of the
+  // same frame (its page clock `t` and length) and the parts timed inside her update (frame-cause.mjs)
+  try {
+    const recs = preloadFrames(lateArm.dir);
+    let unnamed = 0;
+    for (const l of report.legs) for (const f of l.hitch?.list || []) {
+      if (!(f.ms > 50)) continue;
+      const rec = recs.find((r) => Math.abs((r.t ?? -1e9) - f.t) <= 2 && Math.abs((r.d ?? 0) - f.ms) <= 1.05) ?? null;
+      f.named = frameCause({ ms: f.ms, rec, parts: f.parts ?? null });
+      f.named.sys = rec?.sys ?? null;
+      if (f.named.cause === 'unknown') unnamed++;
+      log(`leg ${l.leg} frame ${f.ms} ms (sim ${f.sim} s): ${f.named.words}`);
+    }
+    report.frames50 = { unnamed };
+  } catch (e) { report.frames50 = { error: String(e?.message || e).slice(0, 200) }; }
   writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
   stopGuard.done();
   log(`report: ${path.join(runDir, 'report.json')} (${report.counts ? 'counts for the row' : `does NOT count: ${report.countsWhy.join('; ')}`})`);

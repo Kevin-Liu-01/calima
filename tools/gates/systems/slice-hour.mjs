@@ -885,7 +885,16 @@ async function beat(page, K, s) {
           return f;
         };
         if ((await clearPegs('before the approach'))?.why === 'died') return { ok: false, why: 'died' };
-        let r0 = await walkTo(page, K, ap, 1.5);
+        // (M4 w0g, R-M4-34) the walk to the steps stops when a Peg turns on her within 18 m, and she puts it out first, as a
+        // player does. At 4188c31c run 1 she was spotted on the line, ran for the steps with 91 hp and an empty gourd, and
+        // the Pegs that followed her shot her down on the way (hp 91 -> 0, 'approach to the steps: died'); the walk never
+        // looked back at them
+        const PEG_THREAT = { kind: 'peg', r: 18 };
+        let r0 = await walkTo(page, K, ap, 1.5, { threat: PEG_THREAT });
+        for (let i = 0; i < 4 && r0.why === 'threat'; i++) {
+          if ((await clearPegs(`on the approach (${r0.threat?.state ?? '?'} at ${r0.threat?.d ?? '?'} m)`))?.why === 'died') return { ok: false, why: 'died' };
+          r0 = await walkTo(page, K, ap, 1.5, { threat: i < 3 ? PEG_THREAT : null });
+        }
         // M1b exit fix: stuck on the straight line (edd1c95 run 1: 31.1 m short, after the Peg line's kiting left her
         // elsewhere), the rest of the way on the nav grid, as a player picks a way round
         if (!r0.ok && /stuck|timed out/.test(String(r0.why ?? ''))) r0 = { ...(await walkPath(page, K, ap, 1.5, { maxS: 90 })), retried: r0.why };
