@@ -20,7 +20,7 @@
 import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, seatOnGround, seatedFlag, flagRim, rng, rod, vnoise3, fbm3 } from './kit.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { CUT, cutRadius } from '../../../../../src/world/settlements/mistfold-ground.js';
-import { TERRACE, HUT_KIT, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
+import { TERRACE, HUT_KIT, FOLD_LOOK, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
 import { drystoneRing } from './hut.mjs';
 import { MISTFOLD_PATHS, PATH_HALF_M } from '../../../../../src/world/settlements/mistfold-paths.js';
 import { BASKETS, cableAt, CAR, CAR_DROP_M, TROLLEY, hangerOf } from '../../../../../src/world/settlements/mistfold-baskets.js';
@@ -37,7 +37,10 @@ const BUILT_OVER = (() => {
   out.push({ x: w3.x + Math.sin(h) * 3.4, z: w3.z + Math.cos(h) * 3.4, ux: Math.cos(h), uz: -Math.sin(h), hu: 2.75, hv: 0.7 });
   return out;
 })();
-const builtOver = (x, z) => BUILT_OVER.some((b) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.ux + dz * b.uz) < b.hu && Math.abs(-dx * b.uz + dz * b.ux) < b.hv; });
+// (M4 w8 eye round, film at 49e564fc: two ways up run straight through the goat fold, and their built path showed
+// inside its wall as a tilted brown plane with green edges across the goats' floor) the fold's ring: no path in it
+const builtOver = (x, z) => Math.hypot(x - FOLD_LOOK.x, z - FOLD_LOOK.z) < FOLD_LOOK.r + 0.1
+  || BUILT_OVER.some((b) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.ux + dz * b.uz) < b.hu && Math.abs(-dx * b.uz + dz * b.ux) < b.hv; });
 const overBuilt = (a, b, c) => builtOver((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3);
 
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
