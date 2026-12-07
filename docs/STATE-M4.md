@@ -2,6 +2,57 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 11 final check (Dec 7 2026)
+
+Measured at **05a4c9eb**, the head of `r5/m4`. I used a clean detached worktree on port 5300. It had 0 changed files at the start and end of every session. I removed it through git afterwards. I edited no code and committed nothing. The Node rows ran first. Chrome then ran one session at a time from 13:23 to 15:16 UTC, about 113 minutes in all. The commits since wave 10:
+- e34241c7: A101's click clause is timed on the game's own clock (R-M4-38). Only a gate tool changed.
+- 76096f37: the kit's cloth check reads far fewer cloth points a frame (R-M4-37).
+- 05a4c9eb: in a roll, the quiver is packed 0.11 m in toward her hip (was 0.1).
+
+### The two answers
+
+**(a) Wave 0 does not exit as the line is written. 4 of 5 exit lines pass. The first hour fails: run 1 lost a beat.** The slow frames are fixed: no first-hour or hour-two run has a frame over 50 ms.
+
+| exit line | result | numbers at 05a4c9eb |
+|---|---|---|
+| Kept stack holds | **PASS** | 80 of 80. B: 21 of 21 action rows, plus 8 visual rows judged by eye. A2: 25 of 25. A1: 26 of 26, including `A9-perf-budget` in the session (quiet box, load 2.72): 133 draws, 59.9 fps, GPU 11.37 ms. A9 alone (load 2.16): PASS, 59.9 fps, GPU 11.18 ms. |
+| First hour, 2 chained runs | **FAIL** | **Run 1: FAIL**, 21 of 28 beats. Leg 2 beat `seal-1` failed: "not built: fail-soft: the Screed cut 3 walls (wall-1, wall-2, wall-3)". Leg 3 did not run. That run's frames were fine: 1 over 33 ms, 0 over 50 ms, worst 41.4 ms at the cross. The game's own code took 9 ms of that frame; the other 32.4 ms was the browser. Lowest hp 61. **Run 2: PASS**, 28 of 28, 0 frames over 33 ms, worst 25.1 ms, lowest hp 70. **Run 3** (an extra run, not part of the line): **PASS**, 28 of 28, 1 over 33 ms, 0 over 50 ms, worst 42 ms at the cross (the browser again, not the game), lowest hp 85. Every leg of every run: 0 shaders built in play. |
+| Hour two 27/27, chained | **PASS** | 27 of 27 (10/10, 6/6, 11/11). Worst frame per leg 18.5 / 24.1 / 33.2 ms. 0 over 50 ms. Lowest hp 91. 0 shaders built in play. |
+| Rung rows pass | **PASS** | Node rung row, rungs 1-4 all pass. Smallest stow gap per rung: **0.0041** / 0.0065 / 0.0063 / 0.0058 m (bar 0.004). Rung 1's smallest is now the bow (the quiver is 0.0079 m). Rung 4 passes every graded row, C1 included. Roll-kit: 0 of 4 rolls fail on every rung. Rung 4's sprint roll leans 119.7 deg (bar 120). Weapon rows, one page each: Starter 10 of 10, rung 4 10 of 10. |
+| D3 rows pass | **PASS** | **A101:** Starter 5 of 5 fresh pages. Veil 4 of 5 in the main session; page 5 crashed before it was graded ("Protocol error (Runtime.evaluate): Target closed"). A re-run of 2 Veil pages: 2 of 2 pass. So 6 of 6 graded Veil pages pass. Every click from holstered took 0.385-0.416 s of game time (bar 0.45). Worst left palm 0.0255 m (bar 0.0425). **A100:** 10 of 10 fresh pages. Sprint 0.251-0.270 m. Dodge in the strap frame 0.256-0.263 m. Node lance click: 0.383 s at idle, jog and sprint, 0.017 s with the lance in hand, 0 failing clauses. |
+
+**(b) No.** The side roll is still switched OFF (`SIDE_ROLL` false), so the roll is the old roll. I filmed no roll frames. The Node roll row with the side roll off: 0 of 5 rolls fail the kept clauses on any rung. R-M4-20 fails 5 of 5 on every rung:
+
+| R-M4-20 clause (Node roll row, 5 rolls) | rung 1 | rung 2 | rung 3 | rung 4 |
+|---|---|---|---|---|
+| left shoulder touches first | yes | **no** | yes | yes |
+| most a joint turns in one step (bar 25 deg) | **30.7-32.6** | **24.6-34.8** | **30.2-31.4** | **32.6-32.9** |
+| kit off her back (bar 0.15 m) | **0.33-0.35** | **0.32-0.34** | **0.24-0.36** | **0.28-0.36** |
+
+Page roll rows: stand and jog both PASS.
+
+### Lane claims checked
+
+- **Kit lane, "no frame over 50 ms in the first hour (twice) or hour two": confirmed.** 3 first-hour runs and 1 hour-two run, 0 frames over 50 ms. No slow frame named the kit check.
+- **Kit lane, "rung 1 quiver 0.0079 m; smallest gaps 0.0041 / 0.0065 / 0.0063 / 0.0058 m": confirmed**, the same numbers. The rung 1 margin is 0.1 mm.
+- **Kit lane, "rung 4 sprint roll leans 119.7 deg": confirmed** (bar 120).
+- **Kit lane, "kit check worst 4.4 ms in Node": not checked.** My timing hook read 0 ms per call, so it was not on the path the row uses. I have no number.
+- **Kit lane, "first hour passes twice": not held.** My run 1 lost the `seal-1` beat (the Screed cut her 3 walls). This beat failed the same way in earlier waves too. It is a game beat, not a frame.
+- **A101 lane, "5 of 5 on each outfit": confirmed, with a crash.** A fresh Veil page closed mid-row ("Target closed"). This is the second such crash in two sessions (the lane's was on a Starter page). Re-run pages passed.
+- **A101 lane, "a slow page is covered only by the Node test": now seen on real pages, but not on a graded clause.** On fresh pages the ungraded "hold" cases ran at 52.6 ms frames (Starter page 3: 1.046 s real time, 0.462 s game time) and 125 ms frames (Veil page 2: 2.306 s real time, 0.493 s game time). Every graded click ran at 15.7-17.1 ms frames.
+- **Roll lane, "side roll still off, no commits": confirmed.** `shoulderRoll.js` last changed at 2d2ff480. I did not re-run the side-roll-on numbers.
+
+### Gates (all at 05a4c9eb)
+
+| row | result | numbers |
+|---|---|---|
+| Tier 0 | **PASS, 10 of 10** | `node-test` 753 pass, 0 fail. First load 55.71 of 60 MB. 0 broken imports. Boot 3.6 s, 0 errors. |
+| Kept stack | PASS, 80 of 80 | The 8 visual rows were judged by eye. Each shows its subject. No hand is behind her head. In V4's second lens the draw hand is at the cheek, outside the wrap. |
+| Weapon rows, session pages | PASS | Starter 10 of 10, rung 4 10 of 10. |
+| Fresh pages | 21 of 22 graded pass, 1 crash | A101: 11 of 11 graded (plus 1 crash). A100: 10 of 10. |
+
+Chrome sessions (seconds): Tier 0 46; Starter weapon rows 522; rung 4 weapon rows 522; fresh pages 715; page roll rows 17; kept stack B / A2 / A1 810 / 219 / 323; first hour 777 / 744 / 810; hour two 1,129; A9 alone 12; A101 Veil re-run 97.
+
 ## Milestone 4 wave 10 final check (Dec 7 2026)
 
 Measured at **01d18670**, the head of `r5/m4`. I used a clean detached worktree on port 5300. It had 0 changed files at the start and end of every session, and I removed it through git afterwards. No code was edited and nothing was committed. Node rows ran first. Chrome then ran one session at a time from 10:16 to 11:57 UTC, about 98 minutes in all. The commits since wave 9:
