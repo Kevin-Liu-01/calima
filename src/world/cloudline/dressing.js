@@ -37,10 +37,11 @@ export const DRESSING = Object.freeze({
   roots: Object.freeze({ min: 3, max: 5, len: [0.9, 2.4], r: [0.09, 0.16] }),
 });
 /** The rocks' look on the page: the scans' warm desert colour turned most of the way to a cold wet grey (basalt). */
-export const ROCK_LOOK = Object.freeze({ grey: 0.82, tint: [0.92, 0.96, 1.0], gain: 0.5, relief: 1.2 });
+// (step 4) gain 0.5 -> 0.62: at 71e1c756 the few rocks that showed in F70 were as dark as the leaf floor round them
+export const ROCK_LOOK = Object.freeze({ grey: 0.82, tint: [0.92, 0.96, 1.0], gain: 0.62, relief: 1.2 });
 /** The dressing's colours (linear multipliers on the scanned bark; the moss is the floor's). Dead wood is greyer. */
 // (step 1b) roots and fallen branches lighter: at step 1 they were near black on the dark leaves
-export const DRESSING_COLOURS = Object.freeze({ root: [0.95, 0.92, 0.85], branch: [1.25, 1.2, 1.1], log: [0.8, 0.77, 0.7], moss: [1, 1, 1] });
+export const DRESSING_COLOURS = Object.freeze({ root: [0.62, 0.6, 0.56], branch: [1.25, 1.2, 1.1], log: [0.8, 0.77, 0.7], moss: [1, 1, 1] });
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -96,7 +97,8 @@ export function rockPlaces() {
     const spread = 0.7 + 2.0 * r3;
     // most clusters are small stones round one middling rock; now and then a big boulder
     // (step 2) bigger and taller: at 0bbc4059 most rocks stood 8-15 cm out of the ground and moss cushions hid them
-    const big = 0.45 + 1.35 * Math.pow(r4, 1.8);
+    // (step 4) bigger again (0.45-1.8 m, most under 0.7): at 71e1c756 a rock 10 m off read as a pebble in F70
+    const big = 0.6 + 1.5 * Math.pow(r4, 1.4);
     for (let i = 0; i < k; i++) {
       const a = R() * Math.PI * 2, d = i === 0 ? 0 : spread * (0.35 + 0.65 * Math.sqrt(R()));
       const len = i === 0 ? big : big * (0.3 + 0.45 * R());
@@ -220,8 +222,9 @@ function cushion(o, x, y, z, r, h, seed, tx = 0, tz = 0) {
     ly += lx * tx + lz * tz;
     const v = o.verts++;
     o.position[v * 3] = x + lx; o.position[v * 3 + 1] = y + ly; o.position[v * 3 + 2] = z + lz;
-    // the mound's normal: the ellipsoid's, flattened toward up (a cushion is lit mostly from above)
-    const nn = norm([p[0] / r * h, p[1] + 0.6, p[2] / r * h]);
+    // the mound's own normal (step 4: it was bent toward up, so the moss on its steep sides was read from above and
+    // showed as vertical stripes in F70 at 71e1c756)
+    const nn = norm([p[0] * h, p[1] * r, p[2] * h]);
     o.normal[v * 3] = nn[0]; o.normal[v * 3 + 1] = nn[1]; o.normal[v * 3 + 2] = nn[2];
     const sh = 0.7 + 0.3 * Math.max(0, p[1]);
     o.color[v * 3] = sh; o.color[v * 3 + 1] = sh; o.color[v * 3 + 2] = sh;
@@ -254,15 +257,15 @@ function treeRoots(o, t, index, ground) {
       if (k > 0) { a += (R() - 0.5) * 0.5; const st = len / SEG; x += Math.cos(a) * st; z += Math.sin(a) * st; }
       const r = r0 * (1 - 0.72 * f);
       // it leaves the foot standing a little proud of the ground, runs along it, and dives in at its end
-      const lift = r * (0.7 - 1.6 * f * f) + (k === 0 ? 0.08 * sc : 0);
+      const lift = r * (0.85 - 1.7 * f * f) + (k === 0 ? 0.08 * sc : 0);
       pts.push([x, ground(x, z) + lift, z]); radii.push(r);
     }
-    if (!tube(o, pts, radii, 5, DRESSING_COLOURS.root, 0.15, false)) return;
+    if (!tube(o, pts, radii, 6, DRESSING_COLOURS.root, 0.15, false)) return;
     // a moss cushion in the crook between two roots, now and then
     if (R() < 0.45) {
       const b = a0 + ((i + 0.5) / n) * Math.PI * 2, d = 0.45 * sc + 0.35 * R();
       const cx = t.x + Math.cos(b) * d, cz = t.z + Math.sin(b) * d;
-      cushion(o, cx, ground(cx, cz) - 0.03, cz, (0.18 + 0.22 * R()) * sc, 0.07 + 0.06 * R(), index + i);
+      cushion(o, cx, ground(cx, cz) - 0.02, cz, (0.12 + 0.14 * R()) * sc, 0.08 + 0.07 * R(), index + i);
     }
   }
 }
