@@ -721,18 +721,29 @@ export const GATES = [
             while (!(M.phase === 'recover' && M._t / M._phaseEnd > 0.15) && performance.now() - tq < 3000) await frame(); }
           C.input.mouse.buttons |= 4;
           let both = 0, n = 0, bowInHandAt = null;
+          /* (M4 w0g, R-M4-31: what the page did in the window: its frames, the game's own clock, programs linked in it,
+           *  and when each step of the hand-over happened, so a late bow says why) */
+          const progs0 = C.engine?.renderer?.info?.programs?.length ?? null, sim0 = C.engine?.simTime ?? null;
+          const fms = [], steps = []; let simAtBow = null, lastKey = '', tPrev = performance.now();
           const t0 = performance.now();
           while (performance.now() - t0 < 1200) {
             await frame(); n++;
+            const tn = performance.now(); fms.push(tn - tPrev); tPrev = tn;
             const sp = M.lance?.group?.parent?.name || '';
             const bw = C.combat?.bow?.group?.parent?.name || '';
             if (/hand_r/.test(sp) && /hand_l/.test(bw)) both++;
-            if (bowInHandAt == null && /hand_l/.test(bw)) bowInHandAt = +((performance.now() - t0) / 1000).toFixed(3);
+            if (bowInHandAt == null && /hand_l/.test(bw)) { bowInHandAt = +((tn - t0) / 1000).toFixed(3); simAtBow = sim0 == null ? null : +(C.engine.simTime - sim0).toFixed(3); }
+            const key = M.stance + '/' + (p.aiming ? 'aim' : 'noaim') + '/' + (C.combat?.weaponDrawn ? 'drawn' : '-') + '/' + (an?._bp?.mode ?? '') + (an?._bp?.owner ?? '') + '/' + (C.combat?.reticleOnPerson ? 'person' : '');
+            if (key !== lastKey) { steps.push(((tn - t0) / 1000).toFixed(2) + ' ' + key); lastKey = key; }
           }
+          const fsort = fms.slice().sort((u, v) => v - u);
           C.input.mouse.buttons &= ~4;
           C.input.keys.clear(); p.velocity.set(0, 0, 0);
           const r = { label, frames: n, framesBothInHand: both, bowInHandAfterAimS: bowInHandAt,
-            lanceAtEnd: M.lance?.group?.parent?.name || null };
+            lanceAtEnd: M.lance?.group?.parent?.name || null,
+            gameClockAtBowS: simAtBow, gameClockInWindowS: sim0 == null ? null : +(C.engine.simTime - sim0).toFixed(3),
+            longestFramesMs: fsort.slice(0, 4).map((x) => +x.toFixed(1)), framesOver50ms: fms.filter((x) => x > 50).length,
+            programsLinkedInWindow: progs0 == null ? null : (C.engine.renderer.info.programs.length - progs0), steps };
           bothRows.push(r);
           if (both > 0) bad.push('aim after a swing (' + label + '): the bow and the lance were BOTH in her hands on ' + both + ' of ' + n + ' frames — ruling R8');
           if (bowInHandAt == null) bad.push('aim after a swing (' + label + '): the bow never came into her hand within 1.2 s — aim must still win');
@@ -3061,7 +3072,8 @@ export const GATES = [
               /* the heel: the foot joint to the ball, 0.04 */
               const ball = fo.bone.children.find((x) => x.isBone);
               if (ball) { an._charOf(ball, c); d = Math.min(d, capsule(w, b, c, 0.04)); }
-              if (d < r.legGap) { r.legGap = d; r.legGapPiece = name; }
+              /* (M4 w0g, R-M4-32: the state at the closest sample, so a near miss says what the kit was doing) */
+              if (d < r.legGap) { r.legGap = d; r.legGapPiece = name; r.at = { bowSeq: an._bp ? an._bp.mode + '/' + an._bp.owner : null, hidden: kit.hidden | 0, stance: C.combat?.melee?.stance, drawn: !!C.combat?.weaponDrawn, dodging: !!p.dodging, rideW: +(kit._rideW || 0).toFixed(3), push: kit.clear?.info ? { bow: +(kit.clear.info.bow || 0).toFixed(3), lance: +(kit.clear.info.lance || 0).toFixed(3), quiver: +(kit.clear.info.quiver || 0).toFixed(3) } : null }; }
             }
           }
         }
