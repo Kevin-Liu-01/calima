@@ -803,7 +803,7 @@ export class KitClear {
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
     if (this.pairs?.length) this._keepApart(busyL);
-    this._midCap(b, busyL);
+    this._midCap(b, busyL, an);
   }
 
   /** (M4 w0g, R-M4-32) How far the lance's middle is from her upper back (m, her own frame's units, as row A100 reads it). */
@@ -826,10 +826,15 @@ export class KitClear {
    * MAX_SHIFT in all), and by less (halves) if her clothes would then be nearer than SAFE, or the bow or the quiver nearer
    * than its pair gap (or than it already is).
    */
-  _midCap(b, busy) {
+  _midCap(b, busy, an) {
     const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L);
     this.midF = 0;
     if (!L || busy[li] || !b?.spine3 || !b?.upArmL || !b?.upArmR || !b?.pelvis || !b?.neck1 || !this.kit.socket?.parent) return;
+    // (M4 w0g, R-M4-36) only at a sprint on her feet, where A100 failed: in a climb over a ledge the pull-in brought the
+    // lance 1.4 mm from her coat (bar 4 mm) and the coat's hem 6.8 mm into her leg (bar 3 mm), and in a roll it tipped her
+    // trunk past 120 deg (rung 4). Off a sprint the lance hangs where its own pushes put it, as before cd4dcabd
+    const pl = this.kit.player;
+    if (!pl?.sprinting || pl.dodging || pl.mantling || pl.sliding || pl.grounded === false || pl.crouching || (an?._srW ?? 0) > 0.02) return;
     fresh(b.spine3.bone, this.stamp); fresh(b.upArmL.bone, this.stamp); fresh(b.upArmR.bone, this.stamp);
     const over = (this.mid = this._midToBack(L, b)) - KIT_CLEAR.MID_MAX;
     if (over <= 0) return;
