@@ -105,9 +105,11 @@ export const FRAMES = Object.freeze([
     // (first films: 4.6 m off, the trough's ends were out of the safe area; straight down the barranco it read as a box
     // on a crest; from its west side a pipe crossed the lens) from its east side, 5 m along the floor and 2 m down it
     // (eye round: at eye height, looking level, the slope stood up like a wall and the paths across it read as ribbons
-    // in the air) the lens stands 3 m up and looks down 12 deg, so the slope reads as a slope and the trough's ledge shows
-    at: { en: [183.21, 230.43] }, bearing: 284,
-    camera: { mode: 'eye', eye: 3.0, pitch: -12, fov: 62 }, state: { pose: 'idle', hud: false, hideKit: true },
+    // in the air; from 3 m up at 5151c0e6 a pipe still crossed the lens) she stands up the slope beside winch 3's pad
+    // and looks down the barranco at the trough on its ledge, Mistfold beyond it (two lenses filmed at 5151c0e6; this
+    // one read best)
+    at: { en: [179.76, 226.52] }, bearing: 341,
+    camera: { mode: 'eye', eye: 1.7, pitch: -30, fov: 62 }, state: { pose: 'idle', hud: false, hideKit: true },
     look: look({ hideHer: true }),
     subjects: [
       { name: 'the trough', kind: 'shapes', min: 1, minPx: 60, visible: 0.4, shapes: [{ id: 'trough', kind: 'cylinder', x: 177.99, z: -231.75, r: 2.4, h: 0.6, y0: 90.2 }] },
@@ -115,17 +117,6 @@ export const FRAMES = Object.freeze([
     ],
     ref: { written: 'the brief: the Harp combs water out of the cloud into a trough; before the quest it is out of tune and dry: a dry trough, damp stains, the pipes running down to it' },
     note: 'M4 w8 look (area B): the Harp\'s water works',
-  },
-  {
-    id: 'F73-troughb', subject: 'TRIAL: the trough from up the slope, beside winch 3, looking down the barranco', in: 'M4', hour: 15.0, weather: 'trade',
-    at: { en: [179.76, 226.52] }, bearing: 341,
-    camera: { mode: 'eye', eye: 1.7, pitch: -30, fov: 62 }, state: { pose: 'idle', hud: false, hideKit: true },
-    look: look({ hideHer: true }),
-    subjects: [
-      { name: 'the trough', kind: 'shapes', min: 1, minPx: 60, visible: 0.4, shapes: [{ id: 'trough', kind: 'cylinder', x: 177.99, z: -231.75, r: 2.4, h: 0.6, y0: 90.2 }] },
-    ],
-    ref: { written: 'trial lens' },
-    note: 'trial',
   },
   ...TURN.map(([id, yawRel, what]) => ({
     id, subject: `the finished hut, close turntable, ${what}`, in: 'M4', hour: 15.5, weather: 'trade',

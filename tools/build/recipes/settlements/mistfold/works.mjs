@@ -24,6 +24,21 @@ import { TERRACE, HUT_KIT, builtGround } from '../../../../../src/world/settleme
 import { drystoneRing } from './hut.mjs';
 import { MISTFOLD_PATHS, PATH_HALF_M } from '../../../../../src/world/settlements/mistfold-paths.js';
 import { BASKETS, cableAt, CAR, CAR_DROP_M, TROLLEY, hangerOf } from '../../../../../src/world/settlements/mistfold-baskets.js';
+import { WINCHES } from '../../../../../src/world/sites/fogharp-layout.js';
+
+/**
+ * (M4 w8 eye round: "a green ground triangle pokes through the trough", F73-trough) Where a path runs over a Harp winch's
+ * pad or the Harp's trough (harp.mjs), the built stone is the path there: the strip leaves out its triangles over them.
+ * Each place is a box in its own frame: centre, the axis it runs along, and half sizes (m).
+ */
+const BUILT_OVER = (() => {
+  const out = WINCHES.map((w) => ({ x: w.x, z: w.z, ux: Math.cos(w.heading), uz: -Math.sin(w.heading), hu: 1.5, hv: 1.5 }));
+  const w3 = WINCHES[2], h = w3.heading;
+  out.push({ x: w3.x + Math.sin(h) * 3.4, z: w3.z + Math.cos(h) * 3.4, ux: Math.cos(h), uz: -Math.sin(h), hu: 2.75, hv: 0.7 });
+  return out;
+})();
+const builtOver = (x, z) => BUILT_OVER.some((b) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.ux + dz * b.uz) < b.hu && Math.abs(-dx * b.uz + dz * b.ux) < b.hv; });
+const overBuilt = (a, b, c) => builtOver((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3);
 
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const C = (h) => new THREE.Color(h);
@@ -258,7 +273,9 @@ export function pathSurfaceAt(x, z) {
 
 export function paths(B) {
   const R = rng(4471);
-  const earthLt = C(0x6e5c47), earth = C(PAL.earth), grass = C(PAL.sod[2]), grassDk = C(PAL.sod[0]);
+  // (M4 w8 eye round: the path's grassy edges were the sod's yellower green, so each strip showed as a pale band on the
+// island's darker grass, "a pale square patch" in F73-winch) the edges take the ground's own green
+const earthLt = C(0x6e5c47), earth = C(PAL.earth), grass = C(0x415a37), grassDk = C(0x34482c);
   let stones = 0;
   const top = pathTop;
   const colourAt = (x, z, o) => {
@@ -285,7 +302,7 @@ export function paths(B) {
       }
       rows.push(row);
     }
-    putGrid(B, KIND.earth, rows);
+    putGrid(B, KIND.earth, rows, 'rubber', overBuilt);
     // the edges down to the slope: earth with stones in it, where the strip stands over the ground
     for (const side of [-1, 1]) {
       const erow = [], brow = [];
@@ -298,7 +315,7 @@ export function paths(B) {
         erow.push({ x: p.x, y: p.y - 0.01, z: p.z, c: colourAt(p.x, p.z, side) });
         brow.push({ x: ex, y: Math.min(p.y - 0.12, g - 0.15), z: ez, c });
       }
-      putGrid(B, KIND.earth, side > 0 ? [erow, brow] : [brow, erow]);
+      putGrid(B, KIND.earth, side > 0 ? [erow, brow] : [brow, erow], 'rubber', overBuilt);
     }
     // flat stones bedded in the path, one every 1.2-2 m, here and there two: rounded flags set almost flush (1.5 cm
     // proud), trodden and dusty (wave 6 F77: angular slabs of dark mossy basalt read as dark shards on the ground)
@@ -311,6 +328,7 @@ export function paths(B) {
       const t = d / L, o = (R() - 0.5) * 1.1;
       const p = top(s, t, o);
       const sz = 0.34 + 0.3 * R();
+      if (builtOver(p.x, p.z)) { R(); R(); continue; }
       const surf = (wx, wz) => { const y = pathSurfaceAt(wx, wz); return Number.isFinite(y) ? y : p.y - 0.035; };
       const sf = seatedFlag(sz, sz * (0.6 + 0.3 * R()), stones * 3.1 + 17, p.x, p.z, R() * Math.PI, surf, { sides: 6, proud: 0.03, sink: 0.025 });
       B.put(KIND.flag, sf, { surf: 'rubber', tone: [0x4a443b, 0x464037, 0x514a40, 0x413b34][stones & 3], wear: 0.3, colorFn: flagRim(stones + 900, 1.0) });

@@ -83,6 +83,13 @@ function footing(B, R, { cx, cz, half, yTop, seed, tone = PAL.basaltDressed, len
     const c = local(cx, (yTop + y0) / 2, cz);
     B.put(KIND.dark, core, { matrix: M(c.x, c.y, c.z, yaw), surf: 'bisque', tone: PAL.core, wear: 0 });
     core.dispose();
+    // (M4 w8 eye round: between the footing's top course and the slabs on it the dark core showed as a black band)
+    // its top is a packed fill of rubble and earth, flush with the top course
+    const fill = new THREE.BoxGeometry(half * 2 - 0.35, 0.06, half * 2 - 0.35);
+    const fc = local(cx, yTop - 0.04, cz);
+    // (kind flag: packed and trodden; the footing rows read stone kind as the footing's own courses)
+    B.put(KIND.flag, fill, { matrix: M(fc.x, fc.y, fc.z, yaw), surf: 'bisque', tone: 0x4a463e, wear: 0.3, colorFn: stoneShade(seed + 71, 0.9) });
+    fill.dispose();
   }
   let laid = 0;
   for (let side = 0; side < 4; side++) {

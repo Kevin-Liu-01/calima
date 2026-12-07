@@ -237,7 +237,9 @@ export function foldFloor(B, g, r, R = Math.random) {
       c.multiplyScalar(0.78 + 0.34 * n2);
       // the relief: pocks and the rut; the edge row tucked under the grass, the middle a little dished
       const pock = (vnoise3(x * 4.1 + 2, 1.5, z * 4.1) - 0.5) * 0.08 + (n2 - 0.5) * 0.03;
-      const lift = j === NR ? -0.02 : 0.035 + (j === 0 ? 0 : pock) - 0.04 * rut - 0.02 * (1 - v);
+      // (first film at 5151c0e6: the drawn ground, a straight line between its grid points, stood up to 8 cm over the
+      // true ground here and poked through the floor as a green triangle) the floor stands 0.1 m over it
+      const lift = j === NR ? -0.02 : 0.1 + (j === 0 ? 0 : pock) - 0.04 * rut - 0.02 * (1 - v);
       row.push({ x, y: g(x, z) + lift, z, c });
     }
     rows.push(row);

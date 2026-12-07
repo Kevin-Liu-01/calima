@@ -46,6 +46,17 @@ test('MF10/MF11: the town piece is one draw, inside its budgets', () => {
   for (const m of json.materials) assert.ok(!(m.emissiveFactor || []).some((v) => v > 0), `${m.name} glows`);
 });
 
+// (M4 w8 eye round: the blind judge counted the town's worn-ground layer, built in the game, against R-M4-15's 60,000
+// with the town file: 61,677. They now fit together.)
+test('R-M4-15: the town file and its worn-ground layer fit the town\'s 60,000 triangles together', async () => {
+  const g = inspectGlb(glb('town.glb'));
+  const { buildMistfoldSkin } = await import('../../../../../src/world/settlements/mistfold-skin.js');
+  const sk = buildMistfoldSkin();
+  console.log(`# town ${g.triangles} + ground layer ${sk.triangles} = ${g.triangles + sk.triangles} of ${TOWN_BUDGET.triangles}`);
+  assert.ok(g.triangles + sk.triangles <= TOWN_BUDGET.triangles, `town ${g.triangles} + ground layer ${sk.triangles} > ${TOWN_BUDGET.triangles}`);
+  sk.dispose();
+});
+
 test('MF10/MF11: the Harp is two draws (frame, cables), inside its budgets, with nothing glowing (MF2: 0 emissive)', () => {
   const b = glb('harp.glb'), g = inspectGlb(b), { json } = readGlbChunks(b);
   assert.equal(g.draws, HARP_BUDGET.draws);

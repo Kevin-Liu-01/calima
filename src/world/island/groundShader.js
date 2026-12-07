@@ -828,11 +828,13 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       float gNear = 1.0 - smoothstep(30.0, 70.0, dCam), gBlade = 1.0 - smoothstep(5.0, 18.0, dCam);
       float gPatch = gP.r * 0.6 + gP.g * 0.4;
       vec3 gc = col * (0.86 + 0.28 * gP.g);
-      gc = mix(gc, gc * vec3(1.24, 1.12, 0.6), smoothstep(0.55, 0.82, gPatch) * 0.55);   // drier, yellower
-      gc = mix(gc, gc * vec3(0.74, 0.9, 0.86), smoothstep(0.42, 0.18, gPatch) * 0.5);    // lusher, bluer
-      float gTus = smoothstep(0.3, 0.78, gP.b * 0.55 + gP.a * 0.45);
-      gc *= mix(1.0, 0.7 + 0.5 * gTus, gNear);                                          // tussocks and the dark between
-      gc *= mix(1.0, 0.78 + 0.44 * (gF.g * 0.5 + gF.b * 0.5), gBlade);                  // blades
+      // (first film at 5151c0e6: near the lens the grain hardly showed: the noise sits mostly in 0.35-0.65, so the
+      // ramps are narrower and the shading stronger)
+      gc = mix(gc, gc * vec3(1.24, 1.12, 0.6), smoothstep(0.5, 0.68, gPatch) * 0.6);    // drier, yellower
+      gc = mix(gc, gc * vec3(0.72, 0.88, 0.84), smoothstep(0.46, 0.32, gPatch) * 0.55); // lusher, bluer
+      float gTus = smoothstep(0.38, 0.66, gP.b * 0.55 + gP.a * 0.45);
+      gc *= mix(1.0, 0.58 + 0.66 * gTus, gNear);                                        // tussocks and the dark between
+      gc *= mix(1.0, 0.62 + 0.76 * smoothstep(0.3, 0.7, gF.g * 0.5 + gF.b * 0.5), gBlade); // blades
       float gTip = smoothstep(0.7, 0.92, gF.a * 0.5 + gTus * 0.5) * gNear;
       gc = mix(gc, vec3(0.2, 0.18, 0.09) * (0.8 + 0.4 * gF.b), gTip * 0.35);             // dry tips
       col = mix(col, gc, tkG);
@@ -849,8 +851,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   /* -- rills: every real slope is scored down its fall line (gullies on the ring, wash on the
    *    knolls); from 300 m a smooth tinted hill is what reads as CG, a scored one does not -- */
   float rillK = smoothstep(0.16, 0.55, slope) * (1.0 - wSalt) * (1.0 - 0.55 * hk);
-  // (M4 w8 eye round, settlements: on the grass the long fall-line streaks read as wood grain; a quarter is kept)
-  rillK *= 1.0 - 0.75 * tkG;
+  // (M4 w8 eye round, settlements: on the grass the long fall-line streaks read as wood grain; a tenth is kept)
+  rillK *= 1.0 - 0.9 * tkG;
   #ifdef CAL_P_NORILL
   rillK = 0.0;
   #endif
