@@ -95,13 +95,14 @@ export function rockPlaces() {
     const k = 1 + Math.floor(Math.pow(r2, 1.6) * 6.5);
     const spread = 0.7 + 2.0 * r3;
     // most clusters are small stones round one middling rock; now and then a big boulder
-    const big = 0.3 + 1.2 * Math.pow(r4, 2.2);
+    // (step 2) bigger and taller: at 0bbc4059 most rocks stood 8-15 cm out of the ground and moss cushions hid them
+    const big = 0.45 + 1.35 * Math.pow(r4, 1.8);
     for (let i = 0; i < k; i++) {
       const a = R() * Math.PI * 2, d = i === 0 ? 0 : spread * (0.35 + 0.65 * Math.sqrt(R()));
-      const len = i === 0 ? big : big * (0.22 + 0.5 * R());
+      const len = i === 0 ? big : big * (0.3 + 0.45 * R());
       const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      const yaw = R() * Math.PI * 2, tx = (R() - 0.5) * 0.5, tz = (R() - 0.5) * 0.5, ys = 0.55 + 0.55 * R(), xs = 0.8 + 0.4 * R();
-      const sink = 0.18 + 0.3 * R(), moss = 0.35 + 0.65 * R(), kind = R() < 0.55 ? 0 : 1;
+      const yaw = R() * Math.PI * 2, tx = (R() - 0.5) * 0.5, tz = (R() - 0.5) * 0.5, ys = 0.85 + 0.7 * R(), xs = 0.8 + 0.4 * R();
+      const sink = 0.12 + 0.22 * R(), moss = 0.35 + 0.65 * R(), kind = R() < 0.45 ? 0 : 1;
       if (clearingAt(x, z) || trunkNear({ x, z }, DRESSING.rockTrunkKeep + len * 0.5)) continue;
       const y = heightAt(x, z);
       if (y < FOREST_BAND.min || y > FOREST_BAND.max) continue;
@@ -340,11 +341,11 @@ export function dressingGeometry(cx, cz, radius, ground, o, rockSizes = null) {
   }
   if (rockSizes) {
     rockPlaces().forEach((rk, i) => {
-      if (o.full || rk.moss < 0.45 || rk.len < 0.35) return;
+      if (o.full || rk.moss < 0.6 || rk.len < 0.6) return;
       if ((rk.x - cx) ** 2 + (rk.z - cz) ** 2 > r2) return;
       const top = rockTop(rk, rockSizes[rk.kind]);
       const g = ground(rk.x, rk.z) - 0.04;
-      cushion(o, rk.x, g + top * 0.88, rk.z, rk.len * (0.22 + 0.16 * rk.moss), Math.max(0.04, top * 0.22), i * 13, rk.tiltX * 0.6, rk.tiltZ * 0.6);
+      cushion(o, rk.x, g + top * 0.9, rk.z, rk.len * (0.16 + 0.12 * rk.moss), Math.max(0.04, top * 0.16), i * 13, rk.tiltX * 0.6, rk.tiltZ * 0.6);
     });
   }
   return o;

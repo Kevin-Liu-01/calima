@@ -196,8 +196,9 @@ normal *= faceDirection;   // the card's bent normal as it is, on both faces
 vec3 calV = normalize(vViewPosition);
 normal = normalize(normal - 2.0 * min(dot(normal, calV), 0.0) * calV);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{
-  vec2 calT = (calLn.rg * 2.0 - 1.0) * ${f(LEAF_LOOK.relief)} * smoothstep(40.0, 10.0, length(vViewPosition));
+// (step 2) the leaf's own fold and tilt only within 30 m (it faded out by 40 m, but every far leaf still paid for it)
+if (length(vViewPosition) < 30.0) {
+  vec2 calT = (calLn.rg * 2.0 - 1.0) * ${f(LEAF_LOOK.relief)} * smoothstep(30.0, 10.0, length(vViewPosition));
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
   normal = normalize(normal - 2.0 * min(dot(normal, calV), 0.0) * calV);
 }`)
@@ -258,8 +259,12 @@ if (calFogA.w > 0.0) { reflectedLight.directDiffuse *= ${f(FAR_SHADE)}; reflecte
 
 /** The understory's material: vertex colours, both faces for the fern; the heather's plumes get a fine needle texture. */
 function understoryMaterial(kind) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'fern' ? 0.7 : 0.85, metalness: 0, side: kind === 'fern' ? THREE.DoubleSide : THREE.FrontSide });
+  const leafy = kind === 'fern' || kind === 'herb';
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: leafy ? 0.7 : 0.85, metalness: 0, side: leafy ? THREE.DoubleSide : THREE.FrontSide });
   m.name = `cloudline-${kind}`;
+  // (step 2) the low herbs (20-30 cm) are drawn after the forest floor, as the rocks are (./dressing-mesh.js AFTER_FLOOR
+  // says why), in one pass for both faces
+  if (kind === 'herb') Object.assign(m, { transparent: true, opacity: 1, depthWrite: true, forceSinglePass: true });
   if (kind === 'heather') {
     // the needles: a fine speckle of light and dark and a matching relief, in the plant's own frame (5 cm grain)
     m.onBeforeCompile = function (s) {
@@ -375,9 +380,10 @@ async function loadForestTextures(atlas) {
  * @param {{ blockout?: { forest?: ImpostorForest } | null, near?: number, far?: number, parent?: THREE.Object3D,
  *   extent?: 'forest' | 'patch', understory?: boolean }} [opts]
  */
-// near 28 / far 36 (32 / 40 at 5f1f8996, where F96's laurels cost 3.6 ms, on their 3.6 ms bar; 40 / 48 at a726973c):
+// near 26 / far 34 (step 2 of the floor dressing: 28 / 36 at 0bbc4059, where F96's laurels cost 3.4 ms, over their 3.2 ms
+// line) (32 / 40 at 5f1f8996, where F96's laurels cost 3.6 ms, on their 3.6 ms bar; 40 / 48 at a726973c):
 // past 30 m the bank's fog takes most of a tree, and the impostor is far cheaper
-export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 36, parent = null, extent = 'forest', understory = true } = {}) {
+export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   const geo = laurelGeometry({ seed: PATCH_SEED });
@@ -412,8 +418,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
   addBark(forest.band.material, 'cal-laurel-wood-band-2', tex, forest.band.material.onBeforeCompile);
   const lp = forest.parts[0];
   lp.solid.material.dispose(); lp.band.material.dispose();
-  lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-2');
-  lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-2');
+  lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-3');
+  lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-3');
   // A ray (three's Raycaster: the frame subject check, any pick) meets a leaf card only where the card draws a leaf
   // (atlas alpha >= 0.5, as the shader cuts it). Without this a ray through the gaps between leaves stopped on the
   // card's empty corners, so trunks behind a crown counted as hidden when the frame shows them.
@@ -463,6 +469,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
   }
   // the understory near the lens: shrubs to 70 m (1.8 m tall: at 2.6 m one shrub 11 m off hid two trunks whole in F70), ferns to 45 m
   const under = [];
+  const underGroup = new THREE.Group();
+  underGroup.name = 'cloudline-understory';
   if (understory) {
     const P = understoryPlaces();
     const pick = (list0) => (extent === 'patch' ? list0.filter((t) => Math.hypot(t.x - PATCH.x, t.z - PATCH.z) < PATCH.r + 12) : list0);
@@ -472,8 +480,9 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
     const fernsA = pick(P.ferns).filter((_, i) => i % 2 === 0), fernsB = pick(P.ferns).filter((_, i) => i % 2 === 1);
     under.push(nearInstanced(fernGeometry({ seed: 3 }), understoryMaterial('fern'), fernsA, 38, ground, 'understory-fern'));
     under.push(nearInstanced(fernGeometry({ seed: 8 }), understoryMaterial('fern'), fernsB, 38, ground, 'understory-fern-b'));
-    under.push(nearInstanced(herbGeometry({ seed: 4 }), understoryMaterial('fern'), pick(P.herbs), 26, ground, 'understory-herb'));
-    for (const u of under) forest.group.add(u.mesh);
+    under.push(nearInstanced(herbGeometry({ seed: 4 }), understoryMaterial('herb'), pick(P.herbs), 26, ground, 'understory-herb'));
+    // its own scene child (step 2), so the frame-cost tools report the trees and the plants under them apart
+    for (const u of under) underGroup.add(u.mesh);
   }
   // the forest floor under the crowns near the lens (./floor.js): fallen leaves, dark soil and moss, not the bare slope
   // (its own child of the scene, so the frame-cost tools report it apart from the trees)
@@ -513,6 +522,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
   (parent || ctx.scene)?.add(forest.group);
   if (floor) (parent || ctx.scene)?.add(floor.mesh);
   if (dressing) (parent || ctx.scene)?.add(dressing.group);
+  if (under.length) (parent || ctx.scene)?.add(underGroup);
   const stats = {
     trees: trees.length, heathers: hList.length, triangles: geo.tris, woodTriangles: wood.tris, leafCards: geo.cards, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
     scanned: tex.scanned,
@@ -524,6 +534,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 28, far = 
     group: forest.group, forest, heathers, shadow, trees: list, stats, update,
     dispose() {
       forest.group.removeFromParent();
+      underGroup.removeFromParent();
       if (ctx.game?.systems) { const i = ctx.game.systems.indexOf(system); if (i >= 0) ctx.game.systems.splice(i, 1); }
       for (const u of undo.reverse()) u();
       forest.dispose(); lowGeo.dispose(); lowMat.dispose(); shadow.dispose();

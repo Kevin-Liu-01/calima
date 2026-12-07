@@ -23,6 +23,15 @@ export const ROCK_FAR_M = 42;
 export const WOOD_R_M = 36;
 export const WOOD_STEP_M = 8;
 
+/**
+ * (step 2) Drawn AFTER the forest floor: the floor (./floor.js) is a blended layer pulled toward the lens by a polygon
+ * offset, and at the low angle F70 looks along the slope that offset is several centimetres, so the floor's leaves were
+ * drawn over every rock, cushion and root less than a hand's height out of the ground (at 0bbc4059 no rock showed in
+ * F70 at all). These materials are opaque in look (opacity 1, depth written) but go in the blended pass, after the
+ * floor (its renderOrder is -1): where they stand above the ground they win the depth test and cover the floor.
+ */
+const AFTER_FLOOR = Object.freeze({ transparent: true, opacity: 1, depthWrite: true });
+
 const f = (v) => v.toFixed(4);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
 
@@ -50,7 +59,7 @@ vec3 calMossCol(vec3 w, vec3 n) {
 
 /** The rock's material: scan colour graded to wet basalt, its relief and roughness, moss on the faces that look up. */
 function rockMaterial(tex, layer, look) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...AFTER_FLOOR });
   m.name = 'cloudline-rock';
   m.onBeforeCompile = function (s) {
     Object.assign(s.uniforms, { calRockA: { value: tex.rockA }, calRockN: { value: tex.rockN }, calFloorA: { value: tex.floorA }, calLayer: { value: layer } });
@@ -108,7 +117,7 @@ float calRm;`)
 
 /** The wood and moss: scanned bark on roots, branches and logs (vertex colour a multiplier), moss where aMoss says. */
 function woodMaterial(tex, look) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, ...AFTER_FLOOR });
   m.name = 'cloudline-dressing-wood';
   m.onBeforeCompile = function (s) {
     Object.assign(s.uniforms, { calBarkA: { value: tex.barkA }, calBarkN: { value: tex.barkN }, calFloorA: { value: tex.floorA } });
