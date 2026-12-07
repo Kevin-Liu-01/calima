@@ -78,7 +78,8 @@ export const FRAMES = Object.freeze([
     id: 'F73-look', subject: 'the Fog Harp, whole, finished, Brea at its foot (wave 2 look)', in: 'M4', hour: 15.0, weather: 'trade',
     at: { en: [176, 225] }, bearing: Math.round(HARP_FRAME.bearing - 90),
     camera: { mode: 'orbit', yawRel: 0, dist: 58, height: 24, target: { fwd: 0, side: 0, up: 11 }, fov: 55 }, state: { pose: 'idle', hud: false },
-    look: look(),
+    // (M4 w8: the same flock flies its loop 3-20 m over the barranco: a bird crossed F73-trough's sky 3 m off)
+    look: look({ birds: false }),
     subjects: [
       { name: 'Brea', kind: 'hero', minPx: 20 },
       { name: 'the finished Harp', kind: 'object', object: 'mistfold-harp', minPx: 300, visible: 0.5 },
@@ -96,7 +97,7 @@ export const FRAMES = Object.freeze([
     at: { en: [172.34, 227.7] }, bearing: 70,
     // (first films: at pitch +6 and -16 the winch, 3.6 m under the eye on the slope, was under the frame) looking down at it
     camera: { mode: 'eye', eye: 1.7, pitch: -34, fov: 60 }, state: { pose: 'idle', hud: false, hideKit: true },
-    look: look({ hideHer: true }),
+    look: look({ hideHer: true, birds: false }),
     subjects: [{ name: 'winch 3', kind: 'shapes', min: 1, minPx: 120, visible: 0.4, shapes: winchShapes.filter((w) => w.id === 'winch-3') }],
     ref: { written: 'the brief: a winch at the Harp\'s foot, a bronze drum on laurel trestles with a bar she pumps; the water runs down the cable to a drip collar and into a stone basin; the keepers\' tally board, a grease pot, a spare coil, a number stone' },
     note: 'M4 w8 look (area B): the Harp\'s kit close',
@@ -104,10 +105,10 @@ export const FRAMES = Object.freeze([
   {
     id: 'F73-trough', subject: 'the Fog Harp from its trough: pipes from the basins, the cables going up into the fog', in: 'M4', hour: 15.0, weather: 'trade',
     // (first films: 4.6 m off, the trough's ends were out of the safe area; straight down the barranco it read as a box
-    // on a crest) from the side, 5 m along the floor and 2 m down it
-    at: { en: [175.12, 236.3] }, bearing: 148,
+    // on a crest; from its west side a pipe crossed the lens) from its east side, 5 m along the floor and 2 m down it
+    at: { en: [183.21, 230.43] }, bearing: 284,
     camera: { mode: 'eye', eye: 1.7, pitch: 4, fov: 62 }, state: { pose: 'idle', hud: false, hideKit: true },
-    look: look({ hideHer: true }),
+    look: look({ hideHer: true, birds: false }),
     subjects: [
       { name: 'the trough', kind: 'shapes', min: 1, minPx: 60, visible: 0.4, shapes: [{ id: 'trough', kind: 'cylinder', x: 177.99, z: -231.75, r: 2.4, h: 0.6, y0: 90.2 }] },
       { name: 'winch 3', kind: 'shapes', min: 1, minPx: 40, shapes: winchShapes.filter((w) => w.id === 'winch-3') },
