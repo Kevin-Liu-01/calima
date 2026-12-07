@@ -175,7 +175,8 @@ export function fernGeometry({ seed = 3 } = {}) {
   const P = [], N = [], C = [];
   const tri = (a, b, c, n, ca, cb, cc) => { P.push(...a, ...b, ...c); N.push(...n, ...n, ...n); C.push(...ca, ...cb, ...cc); };
   const fronds = 7 + Math.floor(R() * 3);
-  const SEG = 14;
+  // (floor dressing) 10 steps a frond (14 before): ferns grow in clumps now, about twice as many near the lens
+  const SEG = 10;
   for (let f = 0; f < fronds; f++) {
     const az = (f / fronds) * Math.PI * 2 + (R() - 0.5) * 0.5;
     const len = 0.75 + R() * 0.45;
@@ -264,8 +265,8 @@ export function herbGeometry({ seed = 4 } = {}) {
 // the biggest in the middle; the herb carpets (`herbs`) the same way, smaller and denser. Ferns keep 1.5 m off a trunk (the
 // laurel's own shade and roots keep its foot bare, and at 0.9 m the ferns hid the trunks' feet in F70 at 629977f6). Tree
 // heather shrubs need light: they grow only in the gaps between crowns, 3 m or more from any trunk (2.2 m cells, 7 %).
-export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, heatherShare: 0.07, trunkKeep: 1.5, shrubKeep: 3.0,
-  clumpTryArea: 16, fernsPerClump: [3, 11], clumpR: [0.6, 2.4], herbTryArea: 22, herbsPerPatch: [4, 14], herbR: [0.4, 1.6] });
+export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, heatherShare: 0.07, trunkKeep: 1.7, shrubKeep: 3.0, clumpKeep: 2.4, herbKeep: 0.9,
+  clumpTryArea: 7, fernsPerClump: [3, 11], clumpR: [0.6, 2.4], herbTryArea: 22, herbsPerPatch: [4, 14], herbR: [0.4, 1.6] });
 
 /** smooth value noise 0-1 (the damp and dry of the floor) */
 function vnoise(x, z) {
@@ -308,7 +309,7 @@ export function understoryPlaces() {
     }
   }
   // clumps (ferns) and patches (herbs), each at a random point
-  const clumps = (seed, tryArea, per, rad, sMin, sMax, wetBias, list) => {
+  const clumps = (seed, tryArea, per, rad, sMin, sMax, wetBias, list, centreKeep, memberKeep) => {
     const R = rng(seed);
     const W = BOX.x1 - BOX.x0, D = BOX.z1 - BOX.z0;
     const tries = Math.round((W * D) / tryArea);
@@ -317,20 +318,22 @@ export function understoryPlaces() {
       const wet = vnoise(cx * 0.05 + seed % 17, cz * 0.05 - 3);
       if (r1 > wetBias[0] + wetBias[1] * wet) continue;
       if (floorOk(cx, cz) == null) continue;
+      // a clump grows in the light between trunks: its middle 2.4 m or more off any trunk
+      if (centreKeep > 0 && trunkNear({ x: cx, z: cz }, centreKeep)) continue;
       const k = per[0] + Math.floor(r2 * (per[1] - per[0] + 1)), rr = rad[0] + (rad[1] - rad[0]) * r3;
       for (let i = 0; i < k; i++) {
         const a = R() * Math.PI * 2, d = i === 0 ? 0 : rr * Math.sqrt(R()), yaw = R() * Math.PI * 2, rs = R();
         const px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
         const y = floorOk(px, pz);
-        if (y == null || trunkNear({ x: px, z: pz }, UNDERSTORY.trunkKeep)) continue;
+        if (y == null || trunkNear({ x: px, z: pz }, memberKeep)) continue;
         // the biggest in the middle of the clump, smaller toward its edge
         const edge = rr > 0 ? d / rr : 0;
         list.push(rec(px, y, pz, yaw, sMin + (sMax - sMin) * (0.35 + 0.65 * rs) * (1 - 0.45 * edge)));
       }
     }
   };
-  clumps(UNDERSTORY.seed + 1, UNDERSTORY.clumpTryArea, UNDERSTORY.fernsPerClump, UNDERSTORY.clumpR, 0.6, 1.45, [0.05, 0.75], ferns);
-  clumps(UNDERSTORY.seed + 2, UNDERSTORY.herbTryArea, UNDERSTORY.herbsPerPatch, UNDERSTORY.herbR, 0.7, 1.3, [0.1, 0.6], herbs);
+  clumps(UNDERSTORY.seed + 1, UNDERSTORY.clumpTryArea, UNDERSTORY.fernsPerClump, UNDERSTORY.clumpR, 0.6, 1.45, [0.15, 0.75], ferns, UNDERSTORY.clumpKeep, UNDERSTORY.trunkKeep);
+  clumps(UNDERSTORY.seed + 2, UNDERSTORY.herbTryArea, UNDERSTORY.herbsPerPatch, UNDERSTORY.herbR, 0.7, 1.3, [0.1, 0.6], herbs, 0, UNDERSTORY.herbKeep);
   _places = Object.freeze({ ferns: Object.freeze(ferns), herbs: Object.freeze(herbs), heather: Object.freeze(heather) });
   return _places;
 }

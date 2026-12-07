@@ -10,7 +10,7 @@ import { heightAt } from '../island/recipe.js';
 
 test('rocks: hundreds of them, in clusters, none on a clearing or against a trunk', () => {
   const R = rockPlaces();
-  assert.ok(R.length > 200 && R.length < 2000, `${R.length} rocks`);
+  assert.ok(R.length > 800 && R.length < 4000, `${R.length} rocks`);
   for (const r of R) {
     assert.equal(clearingAt(r.x, r.z), null);
     assert.equal(trunkNear(r, 1.0), null, `rock at ${r.x}, ${r.z} within 1 m of a trunk`);

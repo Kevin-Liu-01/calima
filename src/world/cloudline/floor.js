@@ -56,7 +56,9 @@ export const FLOOR_ROUGH = Object.freeze({ litter: 0.8, soil: 0.85, moss: 0.97 }
  * leaves comes in (it is at most `washAlpha` thick over the ground), `leafStart` the crown weight where fallen leaves begin,
  * `humus` its brightness against the soil scan.
  */
-export const FLOOR_EDGE = Object.freeze({ wash: 0.45, washAlpha: 0.78, leafStart: 0.2, humus: 0.85 });
+// (step 1b) leafStart 0.2 -> 0.1, washAlpha 0.78 -> 0.68, humus 0.85 -> 0.7: at step 1 the leaves had gone from F72-laurel's slope and the
+// humus read as a pale tan sheet at noon
+export const FLOOR_EDGE = Object.freeze({ wash: 0.45, washAlpha: 0.68, leafStart: 0.1, humus: 0.7 });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** How much the floor at (x, z) is under a crown, 0-1 (the nearest laurel or tree heather trunk within 9 m). Full to

@@ -25,19 +25,22 @@ import { BARK } from './materials.js';
 
 export const DRESSING = Object.freeze({
   seed: 7307,
-  /** one try at a rock cluster per this many m2 of the search box (about a third land on the forest's ground) */
-  rockTryArea: 95,
+  /** one try at a rock cluster per this many m2 of the search box (about a third land on the forest's ground; at 95 m2,
+   * step 1, only 8 rocks lay within 40 m of F70's lens and none in its view: the floor still read bare) */
+  rockTryArea: 24,
   /** one try at a fallen branch per this many m2; a log per logTryArea */
   branchTryArea: 26, logTryArea: 330,
   /** a rock keeps this far (m) off a trunk, plus half its own length */
   rockTrunkKeep: 1.2,
   /** the roots a laurel shows: count, length (m at tree scale 1), radius at the foot (m) */
-  roots: Object.freeze({ min: 3, max: 5, len: [0.9, 2.6], r: [0.06, 0.11] }),
+  // (step 1b) thicker: at r 0.06-0.11 m the roots read as thin dark lines on the leaves in F70 and F96
+  roots: Object.freeze({ min: 3, max: 5, len: [0.9, 2.4], r: [0.09, 0.16] }),
 });
 /** The rocks' look on the page: the scans' warm desert colour turned most of the way to a cold wet grey (basalt). */
-export const ROCK_LOOK = Object.freeze({ grey: 0.82, tint: [0.92, 0.96, 1.0], gain: 0.62, relief: 1.2 });
+export const ROCK_LOOK = Object.freeze({ grey: 0.82, tint: [0.92, 0.96, 1.0], gain: 0.5, relief: 1.2 });
 /** The dressing's colours (linear multipliers on the scanned bark; the moss is the floor's). Dead wood is greyer. */
-export const DRESSING_COLOURS = Object.freeze({ root: [0.7, 0.68, 0.62], branch: [0.92, 0.9, 0.86], log: [0.62, 0.6, 0.55], moss: [1, 1, 1] });
+// (step 1b) roots and fallen branches lighter: at step 1 they were near black on the dark leaves
+export const DRESSING_COLOURS = Object.freeze({ root: [0.95, 0.92, 0.85], branch: [1.25, 1.2, 1.1], log: [0.8, 0.77, 0.7], moss: [1, 1, 1] });
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -87,11 +90,12 @@ export function rockPlaces() {
     const r1 = R(), r2 = R(), r3 = R(), r4 = R();
     // stony ground comes in patches tens of metres across
     const stony = vnoise(cx * 0.035 + 11, cz * 0.035 - 7);
-    if (r1 > 0.15 + 0.85 * stony * stony) continue;
+    if (r1 > 0.3 + 0.7 * stony) continue;
     if (!forestFloor(cx, cz)) continue;
     const k = 1 + Math.floor(Math.pow(r2, 1.6) * 6.5);
     const spread = 0.7 + 2.0 * r3;
-    const big = 0.45 + 1.05 * Math.pow(r4, 1.4);
+    // most clusters are small stones round one middling rock; now and then a big boulder
+    const big = 0.3 + 1.2 * Math.pow(r4, 2.2);
     for (let i = 0; i < k; i++) {
       const a = R() * Math.PI * 2, d = i === 0 ? 0 : spread * (0.35 + 0.65 * Math.sqrt(R()));
       const len = i === 0 ? big : big * (0.22 + 0.5 * R());
@@ -124,8 +128,9 @@ export function fallenPlaces() {
     if (trunkNear({ x, z }, log ? 1.6 : 0.6)) continue;
     let yaw = r2 * Math.PI * 2;
     if (log) { const [dx, dz] = downhill(x, z); yaw = Math.atan2(dz, dx) + Math.PI / 2 + (r3 - 0.5) * 0.9; }   // across the slope, mostly
-    const len = log ? 2.4 + 2.6 * r4 : 0.9 + 2.6 * Math.pow(r4, 1.3);
-    const r = log ? 0.11 + 0.11 * r3 : 0.022 + 0.04 * r3;
+    // (step 1b) branches 0.5-2.2 m (to 3.5 m at step 1, where long thin ones read as cracks across the slope in F96)
+    const len = log ? 2.4 + 2.6 * r4 : 0.5 + 1.7 * Math.pow(r4, 1.6);
+    const r = log ? 0.11 + 0.11 * r3 : 0.025 + 0.035 * r3;
     out.push(Object.freeze({ kind: log ? 'log' : 'branch', x: +x.toFixed(2), z: +z.toFixed(2), yaw: +yaw.toFixed(3), len: +len.toFixed(2), r: +r.toFixed(3), seed }));
   }
   _fallen = Object.freeze(out);
@@ -248,7 +253,7 @@ function treeRoots(o, t, index, ground) {
       if (k > 0) { a += (R() - 0.5) * 0.5; const st = len / SEG; x += Math.cos(a) * st; z += Math.sin(a) * st; }
       const r = r0 * (1 - 0.72 * f);
       // it leaves the foot standing a little proud of the ground, runs along it, and dives in at its end
-      const lift = r * (0.55 - 1.5 * f * f) + (k === 0 ? 0.06 * sc : 0);
+      const lift = r * (0.7 - 1.6 * f * f) + (k === 0 ? 0.08 * sc : 0);
       pts.push([x, ground(x, z) + lift, z]); radii.push(r);
     }
     if (!tube(o, pts, radii, 5, DRESSING_COLOURS.root, 0.15, false)) return;
@@ -273,15 +278,16 @@ function branch(o, f, ground) {
     pts.push([x, ground(x, z) + r * 0.55, z]); radii.push(r); at.push(a);
   }
   if (!tube(o, pts, radii, 5, DRESSING_COLOURS.branch, 0.05, true)) return;
-  const twigs = 2 + Math.floor(R() * 3);
+  const twigs = 3 + Math.floor(R() * 3);
   for (let i = 0; i < twigs; i++) {
     const k = 1 + Math.floor(R() * (SEG - 1)), side = R() < 0.5 ? -1 : 1;
-    const b = at[k] + side * (0.45 + 0.5 * R()), L = f.len * (0.15 + 0.2 * R()), up = R() < 0.3 ? 0.5 : 0.08;
+    // a twig lies on the ground too, one in three lifting a hand's breadth at its tip (at step 1 a twig held level off a
+    // steep slope stood up out of it like a stick in F70)
+    const b = at[k] + side * (0.45 + 0.5 * R()), L = f.len * (0.2 + 0.25 * R()), lift = R() < 0.35 ? 0.1 : 0;
     const p0 = pts[k], tp = [], tr = [];
     for (let j = 0; j <= 3; j++) {
       const s = (j / 3) * L, tx = p0[0] + Math.cos(b) * s, tz = p0[2] + Math.sin(b) * s;
-      const g = ground(tx, tz) + radii[k] * 0.4;
-      tp.push([tx, Math.max(g, p0[1] + s * up * (j / 3)), tz]); tr.push(radii[k] * 0.45 * (1 - 0.6 * (j / 3)));
+      tp.push([tx, ground(tx, tz) + radii[k] * 0.45 + lift * (j / 3) * (j / 3), tz]); tr.push(radii[k] * 0.5 * (1 - 0.6 * (j / 3)));
     }
     if (!tube(o, tp, tr, 4, DRESSING_COLOURS.branch, 0.05, false)) return;
   }

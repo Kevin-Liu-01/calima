@@ -38,8 +38,15 @@ function parseRocks(buf) {
 }
 
 /** The moss both materials share: the floor's scanned moss (layer 2), read flat in world x, z. */
+// (step 1b) read three ways and blended by the face's normal (a cushion's steep sides read the scan stretched into
+// stripes when it was read from above only)
 const MOSS_GLSL = (look) => `
-vec3 calMossCol(vec3 w) { return calDec(texture(calFloorA, vec3(w.xz / ${f(FLOOR_LAYERS.tile.moss)}, 2.0)).rgb) * ${v3(look.floorMoss)}; }`;
+vec3 calMossCol(vec3 w, vec3 n) {
+  vec3 b = pow(abs(n), vec3(4.0)); b /= b.x + b.y + b.z;
+  float t = ${f(FLOOR_LAYERS.tile.moss)};
+  vec3 c = texture(calFloorA, vec3(w.zy / t, 2.0)).rgb * b.x + texture(calFloorA, vec3(w.xz / t, 2.0)).rgb * b.y + texture(calFloorA, vec3(w.xy / t, 2.0)).rgb * b.z;
+  return calDec(c) * ${v3(look.floorMoss)};
+}`;
 
 /** The rock's material: scan colour graded to wet basalt, its relief and roughness, moss on the faces that look up. */
 function rockMaterial(tex, layer, look) {
@@ -86,7 +93,7 @@ float calRm;`)
   // moss on the faces that look up (and a little more on the north side), broken by a noise, in the hollows first
   float calS = 0.95 * calNw.y + 0.35 * max(0.0, -calNw.z) + 0.9 * (calN3(vCalW * 2.2) - 0.5) + 0.25 * (1.0 - calRa.a);
   calRm = smoothstep(0.42, 0.7, calS);
-  diffuseColor.rgb = mix(calC, calMossCol(vCalW), calRm);
+  diffuseColor.rgb = mix(calC, calMossCol(vCalW, calNw), calRm);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(max(calRn.b, 0.55), 0.95, calRm);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -95,7 +102,7 @@ float calRm;`)
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-rock-1';
+  m.customProgramCacheKey = () => 'cal-cloudline-rock-2';
   return m;
 }
 
@@ -132,7 +139,7 @@ float calWm;`)
   // a cushion (aMoss 1) is all moss; wood carries moss on its top, as much as aMoss says, broken by a noise
   float calS = vCalM * (0.6 + 0.9 * calNw.y) + 0.7 * (calN3(vCalW * 3.1) - 0.5);
   calWm = vCalM > 0.99 ? 1.0 : smoothstep(0.38, 0.72, calS);
-  vec3 calMo = calMossCol(vCalW) * (vCalM > 0.99 ? 0.9 + 0.35 * calN3(vCalW * 9.0) : 1.0);
+  vec3 calMo = calMossCol(vCalW, calNw) * (vCalM > 0.99 ? 0.9 + 0.35 * calN3(vCalW * 9.0) : 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb * calBark, calMo * min(vec3(1.0), vColor.rgb * 1.2), calWm);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(calBn.b * 0.95, 0.96, calWm);`)
@@ -142,7 +149,7 @@ float calWm;`)
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-dressing-wood-1';
+  m.customProgramCacheKey = () => 'cal-cloudline-dressing-wood-2';
   return m;
 }
 
