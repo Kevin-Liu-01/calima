@@ -157,6 +157,44 @@ function clump(c, size, dir, seed) {
   return g;
 }
 
+/** Smooth 3-D value noise, 0..1. */
+function vnoise3(x, y, z, s) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+  const h = (a, b, c) => hash(a * 73 + c * 1913, b, s);
+  const l = (a, b, t) => a + (b - a) * t;
+  return l(l(l(h(ix, iy, iz), h(ix + 1, iy, iz), u), l(h(ix, iy + 1, iz), h(ix + 1, iy + 1, iz), u), v),
+    l(l(h(ix, iy, iz + 1), h(ix + 1, iy, iz + 1), u), l(h(ix, iy + 1, iz + 1), h(ix + 1, iy + 1, iz + 1), u), v), w);
+}
+
+/**
+ * A wind-sheared crown mass (the film at 73b10a54: lumps on sticks read as broccoli): one bumpy mass along the lean,
+ * low and thin on the windward end, highest and fullest at the downwind end, flat underneath; its surface broken by two
+ * sizes of noise so its outline is ragged, not round.
+ */
+function crownMass(c, L, W, Hh, dir, seed) {
+  const g = new THREE.IcosahedronGeometry(1, 3);
+  const p = g.attributes.position, shade = new Float32Array(p.count);
+  const ax = new THREE.Vector3(dir.x, 0, dir.z).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
+  const key = (x) => Math.round(x * 1000);
+  for (let i = 0; i < p.count; i++) {
+    _v.fromBufferAttribute(p, i);
+    const a = _v.x, sd = _v.z;
+    let up = _v.y;
+    const n = 0.55 * vnoise3(_v.x * 2.2, _v.y * 2.2, _v.z * 2.2, seed) + 0.45 * vnoise3(_v.x * 5.5, _v.y * 5.5, _v.z * 5.5, seed + 9);
+    const r = 0.7 + 0.55 * n + 0.06 * (hash(key(_v.x) * 7 + key(_v.y), key(_v.z), seed) - 0.5);
+    const lee = a > 0 ? 1 : 0.55;
+    if (up < 0) up *= 0.35;
+    const ua = a * L * lee * r, us = sd * W * r * (0.7 + 0.3 * (a + 1) / 2), uy = up * Hh * r * (0.6 + 0.5 * (a + 1) / 2) + a * Hh * 0.3;
+    const w = new THREE.Vector3().addScaledVector(ax, ua).addScaledVector(side, us);
+    p.setXYZ(i, c.x + w.x, c.y + uy, c.z + w.z);
+    shade[i] = Math.max(0, Math.min(1, 0.45 + 0.55 * _v.y)) * (0.75 + 0.25 * n);
+  }
+  g.deleteAttribute('uv');
+  g.setAttribute('aShade', new THREE.BufferAttribute(shade, 1));
+  return g;
+}
+
 /** One tree's wood and crown geometries. */
 export function sabinaParts(t, ground = heightAt) {
   const d = dirOf(t.lean), up = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(d.x, 0, d.z);
@@ -198,22 +236,17 @@ export function sabinaParts(t, ground = heightAt) {
     tips.push(b);
   }
   tips.push(trunk.getPointAt(1), trunk.getPointAt(0.8));
+  // the crown: one wind-sheared mass over the trunk's downwind half, and one or two smaller ones lower along it
   const cl = t.crown.length, cw = t.crown.width;
-  // each tip carries a spray of three or four small lumps (one round lump per tip read as a puffball at 3ed839b6)
-  tips.forEach((p, i) => {
-    const k = 0.55 + 0.45 * H(50 + i), nsub = 3 + (H(55 + i) < 0.5 ? 1 : 0);
-    for (let j = 0; j < nsub; j++) {
-      const q = p.clone().addScaledVector(up, 0.2 + 0.35 * H(80 + i * 7 + j)).addScaledVector(D, (H(90 + i * 7 + j) - 0.3) * cl * 0.3)
-        .addScaledVector(side, (H(100 + i * 7 + j) - 0.5) * cw * 0.45);
-      const kk = k * (0.55 + 0.45 * H(110 + i * 7 + j));
-      crown.push(clump(q, { l: cl * 0.16 * kk, w: cw * 0.2 * kk, h: 0.25 + 0.3 * kk }, d, s + i * 7 + j));
-    }
-  });
-  // a few more low lumps filling the crown's downwind half
-  for (let i = 0; i < 4; i++) {
-    const p = trunk.getPointAt(0.55 + 0.4 * H(60 + i)).addScaledVector(side, (H(70 + i) - 0.5) * cw * 0.6).addScaledVector(up, 0.2);
-    crown.push(clump(p, { l: cl * 0.15, w: cw * 0.18, h: 0.3 }, d, s + 40 + i));
+  const top = trunk.getPointAt(0.72).addScaledVector(up, 0.35 + 0.25 * t.height / 3).addScaledVector(D, cl * 0.12);
+  crown.push(crownMass(top, cl * 0.55, cw * 0.5, 0.55 + 0.3 * t.height / 3, d, s));
+  const extra = 1 + (H(12) < 0.6 ? 1 : 0);
+  for (let i = 0; i < extra; i++) {
+    const q = trunk.getPointAt(0.38 + 0.2 * i + 0.1 * H(13 + i)).addScaledVector(up, 0.2).addScaledVector(side, (H(14 + i) - 0.5) * cw * 0.5);
+    crown.push(crownMass(q, cl * 0.28, cw * 0.32, 0.4, d, s + 31 + i));
   }
+  // the branch tips poke into the masses (they are drawn as wood; their ends are inside the crown)
+  void tips;
   return { wood, crown };
 }
 
@@ -257,12 +290,12 @@ float sbN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
   float v = vSbUv.y * 9.0 + vSbUv.x * 0.9;
   float fis = smoothstep(0.62, 0.85, sbN(vec2(v, vSbUv.x * 1.6)));
   float grain = sbN(vec2(v * 3.0, vSbUv.x * 6.0));
-  vec3 silver = vec3(0.36, 0.34, 0.31) * (0.85 + 0.3 * grain);
+  vec3 silver = vec3(0.24, 0.225, 0.205) * (0.85 + 0.3 * grain);
   vec3 red = vec3(0.16, 0.07, 0.035);
   diffuseColor.rgb = mix(silver, red, fis * 0.85);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-sabina-wood-1';
+  m.customProgramCacheKey = () => 'cal-flank-sabina-wood-2';
   return m;
 }
 

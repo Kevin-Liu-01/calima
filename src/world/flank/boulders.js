@@ -7,7 +7,7 @@
  *   BOULDERS                      the boulders as data (place, size, turn)
  *   buildBoulders(ctx, tex)  ->  { mesh, stats, dispose() }      one instanced draw
  *
- * None lies on a cable's line (1.4 m clear), a trail, the Muster's lines or tripods, or in front of F82's or F83's lens.
+ * None lies on a cable's line (1 m and most of its own size clear), a trail, the Muster's lines or tripods, or in front of F82's or F83's lens.
  */
 import * as THREE from 'three';
 import { heightAt } from '../island/recipe.js';
@@ -16,7 +16,7 @@ import { LINES, TRIPODS } from '../sites/muster-layout.js';
 import { TRAILS } from '../blockout/trails.js';
 import { strataMaterial } from './strata.js';
 
-export const FIELD = Object.freeze({ x: [-350, -240], z: [-205, -30], clusters: 34, seed: 73 });
+export const FIELD = Object.freeze({ x: [-350, -240], z: [-205, -30], clusters: 46, seed: 73 });
 
 const hash = (a, b, s = 0) => {
   let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(s | 0, 1274126177)) | 0;
@@ -30,7 +30,7 @@ function distToSeg(px, pz, ax, az, bx, bz) {
   return Math.hypot(ax + dx * t - px, az + dz * t - pz);
 }
 function clear(x, z, r) {
-  for (const a of ANCHORS) { const c = wallColumnAt(a.z); if (distToSeg(x, z, c ? c.x0 : a.x, a.z, a.seaEnd.x, a.seaEnd.z) < 1.4 + r) return false; }
+  for (const a of ANCHORS) { const c = wallColumnAt(a.z); if (distToSeg(x, z, c ? c.x0 : a.x, a.z, a.seaEnd.x, a.seaEnd.z) < 1.0 + 0.8 * r) return false; }
   for (const t of TRAILS) for (let i = 1; i < t.pts.length; i++) if (distToSeg(x, z, t.pts[i - 1][0], t.pts[i - 1][2], t.pts[i][0], t.pts[i][2]) < 2.5 + r) return false;
   for (const L of LINES) if (distToSeg(x, z, L.pegs[0].x, L.pegs[0].z, L.pegs[L.pegs.length - 1].x, L.pegs[L.pegs.length - 1].z) < 3 + r) return false;
   for (const t of TRIPODS) if (Math.hypot(x - t.x, z - t.z) < 3 + r) return false;

@@ -62,6 +62,34 @@ function jointLines(k) {
 }
 const JOINTS = ROCK.map((r, k) => (r === 'basalt' || r === 'tuff' ? jointLines(k) : null));
 
+/**
+ * GULLIES (R-M4-29, the film at 73b10a54: from the bench the wall still read as an even layer cake). Rain has cut
+ * channels down the face: each gully is a groove 1.4-2.6 m wide, 0.7-1.6 m deep at the top, fading out a few metres
+ * above the foot, with a notch in the top edge over it. Inside the anchors' stretch (z -142.5 to -82.5) a gully runs
+ * only half-way between two discs, and fades to nothing within 0.6 m of a disc's rim in the discs' band, so every disc
+ * still sits on the plain face. A gully only cuts IN, so no rock comes nearer a cable.
+ */
+export const GULLIES = Object.freeze((() => {
+  const out = [];
+  const zs = ANCHORS.map((a) => a.z).sort((p, q) => p - q);
+  const mids = zs.slice(1).map((z, i) => (z + zs[i]) / 2).filter((_, i) => hash(i, 4, 201) < 0.6);
+  for (let z = WALL_Z0 + 6; z < WALL_Z1 - 4; z += 6 + 8 * hash(Math.round(z * 10), 1, 203)) if (z < zs[0] - 2.5 || z > zs[zs.length - 1] + 2.5) mids.push(z);
+  mids.sort((p, q) => p - q).forEach((z, i) => {
+    const inAnchors = z > zs[0] && z < zs[zs.length - 1];
+    out.push(Object.freeze({ z, half: inAnchors ? 0.7 + 0.25 * hash(i, 2, 205) : 0.8 + 0.6 * hash(i, 2, 205), depth: 0.7 + 0.9 * hash(i, 3, 207), notch: 0.4 + 1.1 * hash(i, 5, 209) }));
+  });
+  return out;
+})());
+/** How much of the nearest gully is at z (0..1, its cross-section) and that gully. */
+function gullyAt(z) {
+  let best = 0, g0 = null;
+  for (const g of GULLIES) {
+    const t = Math.abs(z - g.z) / g.half;
+    if (t < 1) { const p = (1 - t * t) ** 2; if (p > best) { best = p; g0 = g; } }
+  }
+  return { p: best, g: g0 };
+}
+
 /** Where z falls between two joints: the column's index, its place across (0..1) and the distance to the nearer joint. */
 function between(J, z) {
   let lo = 0, hi = J.length - 1;
@@ -108,6 +136,16 @@ function surface(k, z, y) {
     for (const a of ANCHORS) { const dd = Math.hypot(z - a.z, y - a.y); if (dd < a.r + 1.4) damp = Math.min(damp, smooth(a.r + 0.15, a.r + 1.3, dd)); }
     d *= damp;
   }
+  // the gullies: cut in, deepest high up, fading out 2-8 m over the foot; darker inside (damp, and in shade)
+  {
+    const { p, g } = gullyAt(z);
+    if (p > 0) {
+      let k01 = p * smooth(FOOT_Y + 2, FOOT_Y + 8, y);
+      if (k === 3) for (const a of ANCHORS) { const dd = Math.hypot(z - a.z, y - a.y); if (dd < a.r + 1.2) k01 *= smooth(a.r + 0.6, a.r + 1.2, dd); }
+      d -= g.depth * k01 * (0.75 + 0.25 * vnoise(z * 2, y * 0.4, 211));
+      m *= 1 - 0.3 * k01;
+    }
+  }
   // streaks running down the face (all bands), broad patches
   const s = vnoise(z * 0.75 + 5, y * 0.06, 81);
   m *= 1 - 0.24 * Math.max(0, s - 0.55) / 0.45;
@@ -135,6 +173,7 @@ function fineZ() {
     for (const j of J) for (const z of [j - w, j, j + w]) if (z > z0 && z < z1) zs.push(z);
   }
   for (const e of END_BLOCKS) for (const z of [e - 0.03, e + 0.03]) if (z > z0 && z < z1) zs.push(z);
+  for (const g of GULLIES) for (const f of [-0.75, -0.4, 0, 0.4, 0.75]) { const z = g.z + f * g.half; if (z > z0 && z < z1) zs.push(z); }
   zs.sort((a, b) => a - b);
   const out = [];
   for (const z of zs) if (!out.length || z - out[out.length - 1] > 0.05) out.push(z);
@@ -183,11 +222,19 @@ function column(z) {
   // the line the end comes down on, so the end is a ragged slope of broken blocks (flat-topped blocks read as a stepped
   // pyramid at 47c94bf2)
   let yTop = yTop0 - 0.5 * vnoise(z * 0.9, 1, 5);
+  { const { p, g } = gullyAt(z); if (p > 0) yTop -= g.notch * Math.sqrt(p); }
   const blk = endBlock(z);
   if (blk) yTop -= ((0.3 + 1.8 * hash(blk.i, 1, 143)) + 0.6 * vnoise(z * 1.3, 3, 147)) * Math.min(1, endK * 2);
   yTop = Math.max(FOOT_Y, yTop);
   return { z, x0, yBottom, xBack, yTop, cuts, endK, blk };
 }
+
+/**
+ * The wall's drawn top edge as seen from the west: [{ z, y }] along every fine column, from one end to the other (at the
+ * ends the top comes down to the foot, so this is the whole outline against what stands behind it). For the DF1 outline
+ * count (tools/world/flank-rows.mjs).
+ */
+export function topLine() { return fineZ().map((z) => { const c = column(z); return { z, y: c.yTop }; }); }
 
 /* ------------------------------------------------------------------------------------------- colour ---- */
 const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
