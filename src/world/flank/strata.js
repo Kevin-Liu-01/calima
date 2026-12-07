@@ -59,7 +59,7 @@ export const ALONG = Object.freeze({
  * it were 4.3 L* apart, bar 6, so they read as one layer). Rock varnish is darkest where water runs off the top: the top
  * metres of the wall (from `from` to `to` m up) are darkened by up to `dark`. Not on the ledges above the wall.
  */
-export const CAP_VARNISH = Object.freeze({ from: 36, to: 40, dark: 0.58 });   // (dark 0.42 from 37 m at 2c5519f9: 5.1 L*)
+export const CAP_VARNISH = Object.freeze({ from: 36, to: 40, dark: 0.7 });   // (0.58 at f959f554: 5.4 L*)   // (dark 0.42 from 37 m at 2c5519f9: 5.1 L*)
 /** The talus draws the scan of the band each rock fell from: it has no band, so it draws basalt and ash by a noise. */
 const TALUS_LAYERS = Object.freeze([0, 1]);
 

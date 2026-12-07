@@ -105,12 +105,20 @@ vec2 fgG;
 vec3 fgNflat;
 vec3 fgNswell;
 // the swells' height at p (0-1) and its slope (per m)
-float fgHt(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS.weights[0])} + fgNz(p * ${f(SWELLS.scales[1])} + 7.0) * ${f(SWELLS.weights[1])} + fgNz(p * ${f(SWELLS.scales[2])} + 1.0) * ${f(SWELLS.weights[2])}; }`)
+float fgHt2(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS.weights[0])} + fgNz(p * ${f(SWELLS.scales[1])} + 7.0) * ${f(SWELLS.weights[1])}; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec2 p = vFgW.xz;
-  float hb = fgHt(p);
-  fgG = vec2(fgHt(p + vec2(0.35, 0.0)) - fgHt(p - vec2(0.35, 0.0)), fgHt(p + vec2(0.0, 0.35)) - fgHt(p - vec2(0.0, 0.35))) / 0.7 * ${f(SWELLS.amp)};
+  // (frame cost at f959f554: the swells' slope by four more samples of the height cost about 1 ms in F82; now the two big
+  // swells' slope is read from the screen's own derivatives, and the smallest swell only colours)
+  float h2 = fgHt2(p);
+  float hb = h2 + fgNz(p * ${f(SWELLS.scales[2])} + 1.0) * ${f(SWELLS.weights[2])};
+  {
+    vec2 dpx = dFdx(p), dpy = dFdy(p);
+    float dhx = dFdx(h2), dhy = dFdy(h2), det = dpx.x * dpy.y - dpx.y * dpy.x;
+    fgG = abs(det) > 1e-8 ? vec2(dhx * dpy.y - dhy * dpx.y, dpx.x * dhy - dpy.x * dhx) / det * ${f(SWELLS.amp)} : vec2(0.0);
+    fgG = clamp(fgG, vec2(-0.6), vec2(0.6));
+  }
   // two copies of each scan at sizes that do not line up, so no repeat reads from the bench
   vec4 g1 = texture(fgA, vec3(p / ${f(T.grit * (slope ? 3 : 1))}, 0.0)), g2 = texture(fgA, vec3(p / ${f(T.grit * 2.7 * (slope ? 3 : 1))} + 0.31, 0.0));
   vec4 s1 = texture(fgA, vec3(p / ${f(T.scree * (slope ? 3 : 1))}, 1.0)), s2 = texture(fgA, vec3(p / ${f(T.scree * 2.3 * (slope ? 3 : 1))} + 0.57, 1.0));
@@ -168,7 +176,7 @@ ${GROUND_LIGHT_GLSL}
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-5' : 'cal-flank-bench-8');
+  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-6' : 'cal-flank-bench-9');
   return m;
 }
 
