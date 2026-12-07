@@ -186,6 +186,13 @@ function courses(V) {
   const dt = COURSE_END / K;
   const list = [];
   let phase = R() * TAU;
+  // (M4 w8 eye round: "the roof rings are perfectly even: tiered cakes, coiled beehives") each course its own width
+  // (0.7-1.35 of the mean, the widths still filling the roof), and each course tilted a little round the roof (one
+  // side higher), so no two courses run parallel; drawn from their own stream so the joints and sods stay as they were
+  const Rw = rng(V.seed + 211);
+  const wide = Array.from({ length: K }, () => 0.7 + 0.65 * Rw());
+  const wSum = wide.reduce((x, y) => x + y, 0);
+  let tAcc = 0;
   for (let k = 0; k < K; k++) {
     const tm = (k + 0.5) * dt;
     const circ = TAU * domeAt(tm, V.p).r;
@@ -209,7 +216,17 @@ function courses(V) {
     // more (0.46 of a course, was 0.32), so a course's edge breaks at every joint like laid bricks, not one level ring;
     // and each sod is its own patch of turf: greener, drier or browner than its neighbours (`patch`)
     const sods = joints.map((J, i) => ({ A: 0.05 + 0.02 * R(), lift: (R() - 0.5) * 0.46, id: R(), shade: R(), patch: hash01(J * 13.7 + V.seed, k * 3.1 + i) }));
-    list.push({ k, t0: k * dt, joints, sods });
+    // (M4 w8 eye round) about one sod in four sags between its rafters (its middle down 2-3.5 cm, its nose drooping),
+    // about one in eight has its nose lifted (curled up as it dried); from a stream of their own
+    for (const sd of sods) {
+      const q = Rw();
+      sd.sag = q < 0.26 ? 0.55 + 0.45 * Rw() : 0;
+      sd.curl = q > 0.88 ? 0.6 + 0.4 * Rw() : 0;
+      sd.lift += sd.sag ? -0.12 * sd.sag : sd.curl ? 0.1 : 0;
+    }
+    const t0 = k === 0 ? 0 : tAcc;
+    tAcc += (COURSE_END * wide[k]) / wSum;
+    list.push({ k, t0, joints, sods, tilt: (Rw() - 0.5) * 0.7, tiltA: Rw() * TAU });
   }
   const out = { K, dt, list };
   COURSES.set(V, out);
@@ -229,9 +246,9 @@ function sodOf(c, a, r) {
 /** The lower edge of course k (k >= 1) at angle a, in t: its mean, a slow wander round the roof, and the sod's own lift. */
 function courseEdge(C, k, a, V) {
   const c = C.list[k];
-  const wander = (fbm3(Math.sin(a) * 1.6 + k * 3.1 + V.o, k * 0.7, Math.cos(a) * 1.6, 2) - 0.5) * 1.25;
+  const wander = (fbm3(Math.sin(a) * 1.6 + k * 3.1 + V.o, k * 0.7, Math.cos(a) * 1.6, 2) - 0.5) * 1.6;
   const s = c.sods[sodOf(c, a, 1).i];
-  return c.t0 + C.dt * (wander + s.lift);
+  return c.t0 + C.dt * (wander + s.lift + c.tilt * Math.cos(a - c.tiltA));
 }
 
 /**
@@ -278,6 +295,9 @@ function courseAt(C, k, u, a, V) {
   // (M4 w8, Dec 7: at half height the courses vanished and the roofs read as smooth domes from F72's lens; the far roof
   // now has its joints, so its steps can be 0.8 of the near one's without reading as one coiled ring)
   let off = courseOff(k, u, V.far ? s.A * 0.8 : s.A) - (V.far ? 0.02 : 0.015) * jw;
+  // (M4 w8 eye round) a sagging sod dips in its middle, away from its joints and its ends; a curled one lifts its nose
+  if (s.sag) off -= 0.035 * s.sag * smoothstep(0.05, 0.3, e) * Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+  if (s.curl && k > 0) off += 0.035 * s.curl * (1 - smoothstep(0, 0.25, u)) * smoothstep(0.03, 0.2, e);
   off += 0.006 * (vnoise3(sa * 23 + o, t * 30, ca * 23) - 0.5);
   const top = t > 0.93 ? 1 - smoothstep(0.93, 1, t) : 1;   // flat under the collar
   off *= top;
@@ -356,9 +376,13 @@ function sodRoof(B, R, V) {
     // one in eight browner where the turf has thinned; the rest a shade off their neighbours. The patchwork, not the
     // courses' lines, is what reads from above
     const pk = s.patch ?? 0.5;
-    if (pk > 0.75) c.lerp(dry, 0.18 + 0.4 * (pk - 0.75)).lerp(straw, 0.05);
-    else if (pk < 0.2) c.lerp(wet, 0.35).multiplyScalar(0.9);
-    else if (pk < 0.32) c.lerp(earth, 0.14);
+    // (M4 w8 eye round: "patch in different grass") the patches are stronger: dry straw-grey sods, deep wet green ones,
+    // thin brown ones, and a few re-laid with a paler, younger turf
+    if (pk > 0.8) c.lerp(dry, 0.35 + 0.6 * (pk - 0.8)).lerp(straw, 0.12);
+    else if (pk > 0.72) c.lerp(dry, 0.22);
+    else if (pk < 0.16) c.lerp(wet, 0.5).multiplyScalar(0.82);
+    else if (pk < 0.27) c.lerp(earth, 0.26);
+    else if (pk > 0.6 && pk < 0.66) c.lerp(mid, 0.4).multiplyScalar(1.12);
     // drier toward the top: the long grass there is paler, with straw-coloured seed heads
     const dryT = smoothstep(0.5, 0.92, s.t) * (0.55 + 0.45 * n2);
     c.lerp(dry, dryT * 0.45).lerp(straw, dryT * 0.22);
@@ -452,7 +476,8 @@ function sodRoof(B, R, V) {
         let col = grass(a, q);
         // (M4 w8) far off, each course a shade off the one below it (the courses read as laid rows from above) and its
         // nose a little darker; never a dark ring: the joints break every course into sods
-        if (V.far) col = col.clone().multiplyScalar(k % 2 ? 0.93 : 1.04);
+        // (M4 w8 eye round: alternate courses a shade apart drew rings from above; each sod its own shade instead)
+        if (V.far) col = col.clone().multiplyScalar(0.92 + 0.14 * q.shade);
         if (k > 0 && u <= NOSE_U) col = (V.far ? col.clone().lerp(jointC, 0.22) : lipColour(u === 0 ? 'earthDk' : 'earth', a, q, col).lerp(col, 0.45));
         if (u > 1) col = col.clone().lerp(jointC, 0.5);
         return { x: Math.sin(a) * q.r, y: q.y, z: Math.cos(a) * q.r, c: col };

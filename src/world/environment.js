@@ -2507,7 +2507,11 @@ export class Environment {
   _buildBirds() {
     const flocks = [
       { c: [-70, 92, 55], r: 78, n: 11, s: 0.9 },
-      { c: [140, 120, -170], r: 130, n: 8, s: 1.6 },
+      // (M4 w8 eye round, settlements, the smallest change: this flock flew a 130 m loop at 113-127 m over the
+      // Cloudline, through the hill west of Mistfold and 3-4 m from F72-look's and the Harp's lenses, so one wing
+      // filled a corner of the frame. Its loop is now east of the town over the barranco's mouth: every bird at least
+      // 37 m over the ground under it and 55 m from Mistfold, the Harp and their frames)
+      { c: [300, 150, -210], r: 50, n: 8, s: 1.6 },
     ];
     const pos = [];
     const bird = [];

@@ -216,23 +216,54 @@ export function hearth(B, R, g, { r = 0.66 } = {}) {
  * The goat fold's floor inside its wall (radius r, the gate at +z): trampled mud, darker and wetter by the gate and the
  * trough, scuffed paler where the goats lie, a little straw about. ~200 triangles.
  */
-export function foldFloor(B, g, r) {
-  const NA = 24, NR = 4, rows = [];
-  const straw = C(0x8a7d4e);
+export function foldFloor(B, g, r, R = Math.random) {
+  /* (M4 w8 eye round: "the fold's floor is one flat, tilted brown plane with a hard shadow wedge") the floor the goats
+   * keep: a finer grid with a relief of its own (hoof pocks 3-5 cm deep at about 0.25 m, ruts along the wall where they
+   * walk round, a wet low spot at the gate and the trough), mud wet-dark and dry-pale in patches, straw trodden in, and
+   * a fringe of grass the goats cannot reach at the wall's foot (tufts of blades). ~380 + ~290 triangles. */
+  const NA = 32, NR = 6, rows = [];
+  const straw = C(0x8a7d4e), dry = C(0x5a4b38);
   for (let j = 0; j <= NR; j++) {
     const v = j / NR, row = [];
     for (let i = 0; i <= NA; i++) {
       const a = (i / NA) * Math.PI * 2, rr = Math.max(0.001, (r - 0.32) * v);
       const x = Math.sin(a) * rr, z = Math.cos(a) * rr;
-      const n1 = vnoise3(x * 1.7 + 11, 0.5, z * 1.7), n2 = vnoise3(x * 5.3, 2.5, z * 5.3 + 7);
+      const n1 = vnoise3(x * 1.7 + 11, 0.5, z * 1.7), n2 = vnoise3(x * 5.3, 2.5, z * 5.3 + 7), n3 = vnoise3(x * 3.9 + 4, 8.5, z * 3.9);
       const gate = smoothstep(0.4, 1, z / r), trough = smoothstep(0.5, 1, -z / r);
-      const c = MUD.clone().lerp(DUST, smoothstep(0.45, 0.8, n1) * 0.7).lerp(MUD_WET, Math.max(gate, trough) * 0.7).lerp(straw, smoothstep(0.72, 0.9, n2) * 0.45).lerp(GRASS_DK, smoothstep(0.75, 1, v) * smoothstep(0.55, 0.8, n1) * 0.6);
-      c.multiplyScalar(0.85 + 0.25 * n2);
-      row.push({ x, y: g(x, z) + (j === NR ? -0.01 : 0.03), z, c });
+      const wet = Math.max(gate, trough) * 0.8 + smoothstep(0.6, 0.85, n1) * 0.4;
+      const rut = smoothstep(0.62, 0.8, v) * (1 - smoothstep(0.86, 1, v));      // the goats' round along the wall
+      const c = MUD.clone().lerp(dry, smoothstep(0.35, 0.7, n3) * 0.75 * (1 - wet)).lerp(DUST, smoothstep(0.55, 0.8, n1) * 0.4 * (1 - wet))
+        .lerp(MUD_WET, Math.min(1, wet) * 0.85).lerp(straw, smoothstep(0.74, 0.9, n2) * 0.5).lerp(GRASS_DK, smoothstep(0.88, 1, v) * smoothstep(0.45, 0.75, n1) * 0.7);
+      c.multiplyScalar(0.78 + 0.34 * n2);
+      // the relief: pocks and the rut; the edge row tucked under the grass, the middle a little dished
+      const pock = (vnoise3(x * 4.1 + 2, 1.5, z * 4.1) - 0.5) * 0.08 + (n2 - 0.5) * 0.03;
+      const lift = j === NR ? -0.02 : 0.035 + (j === 0 ? 0 : pock) - 0.04 * rut - 0.02 * (1 - v);
+      row.push({ x, y: g(x, z) + lift, z, c });
     }
     rows.push(row);
   }
-  return grid(B, KIND.earth, rows);
+  const t = grid(B, KIND.earth, rows);
+  // the grass at the wall's foot inside, and round its foot outside where the goats cannot crop it: tufts of blades
+  const tris = [];
+  const tuft = (cx, cz, k) => {
+    const gy = g(cx, cz) - 0.01;
+    for (let b = 0; b < 3; b++) {
+      const ang = R() * Math.PI * 2, lean = 0.05 + 0.08 * R(), L = (0.12 + 0.14 * R()) * k, w = 0.012 + 0.008 * R();
+      const ex = cx + Math.cos(ang) * lean, ez = cz + Math.sin(ang) * lean;
+      tris.push(cx - Math.sin(ang) * w, gy, cz + Math.cos(ang) * w, cx + Math.sin(ang) * w, gy, cz - Math.cos(ang) * w, ex, gy + L, ez);
+    }
+  };
+  for (let k = 0; k < 30; k++) {
+    const a = (k / 30) * Math.PI * 2 + 0.1 * R();
+    if (Math.cos(a) > 0.9) continue;                // not in the gate
+    const rin = r - 0.42 - 0.12 * R(), rout = r + 0.45 + 0.2 * R();
+    tuft(Math.sin(a) * rin, Math.cos(a) * rin, 0.8);
+    if (k % 2 === 0) tuft(Math.sin(a + 0.1) * rout, Math.cos(a + 0.1) * rout, 1.1);
+  }
+  const bg = twoSided(tris);
+  B.put(KIND.blade, bg, { surf: 'rubber', tone: 0x5d6a3e, wear: 0, colorFn: () => 0.7 + 0.45 * R() });
+  bg.dispose();
+  return t + tris.length / 9 * 2;
 }
 
 /** Goat droppings: a few small clusters of dark pellets on the floor, at local (x, z) spots. ~15 triangles a pellet. */

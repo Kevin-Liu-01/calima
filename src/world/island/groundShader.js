@@ -807,15 +807,37 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   /* (M2 wave 2) the Holds' blockout tint gives way to their ground; the crater's bedding is never drawn on them */
   float tk0 = vTint.a * (1.0 - hold);
   float tkR = 0.0;
+  float tkG = 0.0;   // how much of this pixel is the tint's GRASS (a green tint): the Cloudline's slopes
   if (tk0 > 0.004) {
     float g = clamp(dot(col, vec3(0.33)) / 0.02, 0.55, 1.5);
     /* (M4 w2 look, settlements, the smallest change: under the tint the black sand's ripples, its normals and its
      * shade, showed through as wavy stripes over the Cloudline's grass, Mistfold's F72-fold, -hutbrea, -cistern and F77;
      * the tint now keeps little of either, and the rock's relief where rock is; its occlusion below too) */
     tkR = tk0 * (1.0 - 0.6 * wRock);
-    g = mix(g, 1.0, 0.8 * tkR);
+    tkG = tkR * smoothstep(0.0, 0.04, vTint.g - max(vTint.r, vTint.b));
+    /* (M4 w8 eye round, settlements, the smallest change: the eye judge read the grass as "wood grain": the sand's
+     * ripples still showed at a fifth of their shade. Under grass none of the sand shows now, and the grass has a
+     * grain of its own: patches 2-4 m (drier and yellower, or lusher and bluer), tussocks 0.5-1 m, blades near the
+     * lens, and pale dry tips on the tussocks. Two noise reads, only where the tint is green) */
+    g = mix(g, 1.0, max(0.8 * tkR, tkG));
     col = mix(col, vTint.rgb * g * (0.82 + 0.36 * macA), tkR);
-    pert *= 1.0 - 0.85 * tkR;
+    pert *= 1.0 - max(0.85 * tkR, tkG);
+    if (tkG > 0.004) {
+      vec4 gP = gNoiseT(xz * 0.031);            // cells 4, 2, 1, 0.5 m
+      vec4 gF = gNoiseT(xz * 0.29 + 0.37);      // cells 0.43, 0.22, 0.11, 0.05 m
+      float gNear = 1.0 - smoothstep(30.0, 70.0, dCam), gBlade = 1.0 - smoothstep(5.0, 18.0, dCam);
+      float gPatch = gP.r * 0.6 + gP.g * 0.4;
+      vec3 gc = col * (0.86 + 0.28 * gP.g);
+      gc = mix(gc, gc * vec3(1.24, 1.12, 0.6), smoothstep(0.55, 0.82, gPatch) * 0.55);   // drier, yellower
+      gc = mix(gc, gc * vec3(0.74, 0.9, 0.86), smoothstep(0.42, 0.18, gPatch) * 0.5);    // lusher, bluer
+      float gTus = smoothstep(0.3, 0.78, gP.b * 0.55 + gP.a * 0.45);
+      gc *= mix(1.0, 0.7 + 0.5 * gTus, gNear);                                          // tussocks and the dark between
+      gc *= mix(1.0, 0.78 + 0.44 * (gF.g * 0.5 + gF.b * 0.5), gBlade);                  // blades
+      float gTip = smoothstep(0.7, 0.92, gF.a * 0.5 + gTus * 0.5) * gNear;
+      gc = mix(gc, vec3(0.2, 0.18, 0.09) * (0.8 + 0.4 * gF.b), gTip * 0.35);             // dry tips
+      col = mix(col, gc, tkG);
+      pert += vec3(gP.b - 0.5, 0.0, gP.a - 0.5) * 0.3 * tkG * gNear;                     // tussocks catch the light
+    }
   }
 
   /* M1.1a: the strata are drawn live in the far field too (FAR_COLOR): a top-down bake at 1 m a texel cannot
@@ -827,6 +849,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   /* -- rills: every real slope is scored down its fall line (gullies on the ring, wash on the
    *    knolls); from 300 m a smooth tinted hill is what reads as CG, a scored one does not -- */
   float rillK = smoothstep(0.16, 0.55, slope) * (1.0 - wSalt) * (1.0 - 0.55 * hk);
+  // (M4 w8 eye round, settlements: on the grass the long fall-line streaks read as wood grain; a quarter is kept)
+  rillK *= 1.0 - 0.75 * tkG;
   #ifdef CAL_P_NORILL
   rillK = 0.0;
   #endif

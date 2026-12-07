@@ -17,7 +17,7 @@
  * Engine frame (x east, z = minus north), metres. Everything here is in world coordinates; town.mjs moves it to the
  * town's origin.
  */
-import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, seatOnGround, rng, rod, vnoise3, fbm3 } from './kit.mjs';
+import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, seatOnGround, seatedFlag, flagRim, rng, rod, vnoise3, fbm3 } from './kit.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { CUT, cutRadius } from '../../../../../src/world/settlements/mistfold-ground.js';
 import { TERRACE, HUT_KIT, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
@@ -206,7 +206,9 @@ function putGrid(B, kind, rows, surf = 'rubber', skip = null) {
  * lighter in its middle with grass at its edges, flat stones bedded in it, and on each side an edge of earth and
  * stones going down to the slope wherever the path stands over it. Returns the number of stones laid.
  */
-const ACROSS = [-1, -0.82, -0.45, 0, 0.45, 0.82, 1];
+// (M4 w8 eye round: five across, not seven, so the town's ground layer fits R-M4-15's 60,000 with the town; the camber
+// still shows)
+const ACROSS = [-1, -0.62, 0, 0.62, 1];
 /** A point on path piece s at t along it (0..1) and o across it (-1..1 of its half width): the deck's line + 0.08 m. */
 const pathTop = (s, t, o) => {
   const ax = s.a[0], az = s.a[2], bx = s.b[0], bz = s.b[2], L = Math.hypot(bx - ax, bz - az) || 1;
@@ -301,19 +303,18 @@ export function paths(B) {
     // flat stones bedded in the path, one every 1.2-2 m, here and there two: rounded flags set almost flush (1.5 cm
     // proud), trodden and dusty (wave 6 F77: angular slabs of dark mossy basalt read as dark shards on the ground)
     // (eye round, Dec 6: one every 1.9-3.0 m, so the rounder flags fit the town's 60,000 triangles)
-    for (let d = R() * 1.9; d < L; d += 1.9 + R() * 1.1) {
-      const t = d / L, o = (R() - 0.5) * 1.2;
+    // (M4 w8 eye round: "pale, flat, hard-edged flagstones lie on the path like paper") each stone is SET IN the path:
+    // its top 3 cm proud and a little domed, a rim of packed dark soil round it going 2.5 cm under the strip, so it
+    // shows its thickness and no paper edge; darker tones, nearer the trodden earth; a little fewer of them (one every
+    // 2.4-3.8 m) and six-sided, which pays for the town's ground layer (R-M4-15)
+    for (let d = R() * 2.4; d < L; d += 2.4 + R() * 1.4) {
+      const t = d / L, o = (R() - 0.5) * 1.1;
       const p = top(s, t, o);
-      const sz = 0.32 + 0.3 * R();
-      // (eye round, Dec 6: "flat, sharp-cornered grey-blue plates") rounder outlines (9 sides), set 0.5 cm proud, and
-      // dusted toward the path's own brown
-      // (fix round: 7 sides, not 9, so the town has room for its fields, R-M4-15)
-      const sg = flagGeo(sz, sz * (0.6 + 0.3 * R()), 0.06, stones * 3.1 + 17, { sides: 7 });
-      // (M4 w8: seated on the highest strip under each of its corners, 1 cm proud, so no corner dips under the path or
-      // a neighbouring piece and shows as a dark chip; the tones a little nearer the path's brown)
-      const sf = seatOnGround(sg, M(p.x, 0, p.z, R() * Math.PI), (wx, wz) => { const y = pathSurfaceAt(wx, wz); return Number.isFinite(y) ? y : p.y - 0.035; }, { proud: 0.01, depth: 0.06 });
-      B.put(KIND.flag, sf, { surf: 'rubber', tone: [0x5e5447, 0x584f44, 0x655a4c, 0x52493e][stones & 3], wear: 0.3, colorFn: stoneShade(stones + 900, 1.0) });
-      sg.dispose(); sf.dispose();
+      const sz = 0.34 + 0.3 * R();
+      const surf = (wx, wz) => { const y = pathSurfaceAt(wx, wz); return Number.isFinite(y) ? y : p.y - 0.035; };
+      const sf = seatedFlag(sz, sz * (0.6 + 0.3 * R()), stones * 3.1 + 17, p.x, p.z, R() * Math.PI, surf, { sides: 6, proud: 0.03, sink: 0.025 });
+      B.put(KIND.flag, sf, { surf: 'rubber', tone: [0x4a443b, 0x464037, 0x514a40, 0x413b34][stones & 3], wear: 0.3, colorFn: flagRim(stones + 900, 1.0) });
+      sf.dispose();
       stones++;
     }
   }
@@ -340,14 +341,15 @@ export function baskets(B) {
     wire(B, V(A.x, A.y, A.z), V(Bp.x, Bp.y, Bp.z), 0.0175);
     wire(B, V(A.x, A.y - 0.35, A.z), V(Bp.x, Bp.y - 0.35, Bp.z), 0.01, PAL.rope);
     for (const [e, c, out] of [[bk.a, A, -1], [bk.b, Bp, 1]]) {
-      // the landing: big flat stones on the ground
+      // the landing: big flat stones set in the ground
+      // (M4 w8 eye round: "a pale square patch lies by the basin": each was a level slab, half sunk and half standing
+      // off the slope) each follows the slope now, set in with a dark soil rim (kit.mjs seatedFlag), darker
       for (let k = 0; k < 5; k++) {
         const ox = (R() - 0.5) * 2.2, oz = (R() - 0.5) * 2.2;
         const x = e.x + ux * ox + px * oz, z = e.z + uz * ox + pz * oz;
-        const fg = stoneGeo(0.9 + 0.4 * R(), 0.7 + 0.3 * R(), 0.12, k * 4.3 + e.x, { pillow: 0.01, chamfer: 0.03, jag: 0.03 });
-        fg.rotateX(-Math.PI / 2);
-        B.put(KIND.stone, fg, { matrix: M(x, heightAt(x, z) + 0.02, z, R() * Math.PI), surf: 'rubber', tone: PAL.basalt[k % PAL.basalt.length], wear: 0.3, colorFn: stoneShade(k + 1300, 0.9) });
-        fg.dispose();
+        const sf = seatedFlag(0.9 + 0.4 * R(), 0.7 + 0.3 * R(), k * 4.3 + e.x, x, z, R() * Math.PI, heightAt, { sides: 7, proud: 0.04, sink: 0.03 });
+        B.put(KIND.flag, sf, { surf: 'rubber', tone: [0x4a443b, 0x464037, 0x514a40, 0x413b34][k & 3], wear: 0.3, colorFn: flagRim(k + 1300, 0.9) });
+        sf.dispose();
       }
       // the A-frame astride the cable, 0.5 m back from the landing's middle: two laurel legs each side, a cross beam
       const bx = e.x + ux * out * 0.5, bz = e.z + uz * out * 0.5, topY = c.y + 0.45;

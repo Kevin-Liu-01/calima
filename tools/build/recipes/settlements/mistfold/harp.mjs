@@ -143,6 +143,27 @@ function mast(B, along, groundY, R) {
     B.put(KIND.stone, cap, { matrix: M(cc.x, cc.y, cc.z, F.yaw), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(along + 5, 1.1) });
     cap.dispose();
   }
+  // (M4 w8 eye round: "the right mast's stone block hangs in the air") the slope round a plinth is not clean grass:
+  // stones fallen or left from the building lie round its foot, half sunk, more on its downhill side, so the plinth
+  // stands IN the slope
+  {
+    const wc = P(along, 0, 0), cx = wc.x + HARP_ORIGIN.x, cz = wc.z + HARP_ORIGIN.z;
+    // (their own random stream, so the rest of the Harp is laid as before)
+    const Rr = rng(611 + Math.round(along));
+    // (past 4.2 m from the mast, so the footing rows do not read them as its courses; each lies along the slope, its
+    // lower third in the ground)
+    for (let k = 0; k < 11; k++) {
+      const a = Rr() * Math.PI * 2, d = 4.4 + 1.6 * Math.sqrt(Rr());
+      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, gy = heightAt(x, z);
+      const gx = (heightAt(x + 0.5, z) - heightAt(x - 0.5, z)), gz = (heightAt(x, z + 0.5) - heightAt(x, z - 0.5));
+      const down = Math.atan2(-gx, -gz), pitch = Math.atan(Math.hypot(gx, gz));
+      const sz = 0.35 + 0.45 * Rr();
+      const g = stoneGeo(sz * 1.3, sz * 0.6, sz, 600 + along + k * 2.3, { pillow: 0.04, chamfer: 0.07, jag: 0.06 });
+      const c = new THREE.Vector3(x - HARP_ORIGIN.x, gy - HARP_ORIGIN.y + sz * 0.06, z - HARP_ORIGIN.z);
+      B.put(KIND.stone, g, { matrix: M(c.x, c.y, c.z, down + (Rr() - 0.5) * 0.6, pitch, (Rr() - 0.5) * 0.2), surf: 'bisque', tone: PAL.basalt[k % 6], wear: 0.6, colorFn: stoneShade(600 + k, 0.85) });
+      g.dispose();
+    }
+  }
   // the legs, each with its bronze shoe bolted to the plinth
   for (const [sa, sc] of C) {
     rod(B, KIND.bronze, corner(y0, sa, sc), corner(y1, sa, sc), 0.12, 0.09, { ...BR, sides: 8 });
@@ -297,27 +318,30 @@ function winch(B, w, R) {
   for (const s of [-1, 1]) bar(B, KIND.bronze, at(s * 0.64, 1.0, 0), at(s * 0.74, 1.0, -0.7), 0.07, 0.035, side, BR);
   rod(B, KIND.timber, at(-0.8, 1.0, -0.7), at(0.8, 1.0, -0.7), 0.035, 0.035, { ...timber, tone: PAL.laurelSilver, sides: 8 });
   for (const s of [-0.36, 0.36]) rod(B, KIND.felt, at(s - 0.12, 1.0, -0.7), at(s + 0.12, 1.0, -0.7), 0.043, 0.043, { surf: 'rubber', tone: 0x3e3329, wear: 0.2, sides: 8 });
-  // the pitch dial on the left trestle, facing her: a white enamel face with a bronze rim, 12 ticks and a pointer
+  // the pitch gauge on the left trestle, facing her
+  // (M4 w8 eye round: a round white face with a rim and twelve ticks read as a wall clock) a Survey gauge: a bronze
+  // housing with a half-round enamel window, seven ticks on its arc (the middle one long: the note), a bronze needle
   {
-    const c = at(-0.58, 0.75, -0.3);
+    const c = at(-0.58, 0.78, -0.3);
     const m = new THREE.Matrix4().makeBasis(ax, new THREE.Vector3(0, 1, 0), f.clone().negate()).setPosition(c);
-    const face = new THREE.CylinderGeometry(0.15, 0.15, 0.02, 16);
-    face.rotateX(Math.PI / 2);
-    B.put(KIND.enamel, face, { matrix: m, surf: 'glaze', tone: PAL.enamel, wear: 0.1 });
+    const box = new THREE.BoxGeometry(0.3, 0.2, 0.05);
+    box.translate(0, 0.02, -0.01);
+    B.put(KIND.bronze, box, { matrix: m, surf: 'bronze', tone: PAL.bronzeDk, wear: 0.6 });
+    box.dispose();
+    const face = new THREE.CircleGeometry(0.115, 10, 0, Math.PI);
+    face.translate(0, -0.04, 0.016);
+    B.put(KIND.enamel, face, { matrix: m, surf: 'glaze', tone: 0xd8d2c0, wear: 0.4 });
     face.dispose();
-    const rim = new THREE.TorusGeometry(0.155, 0.015, 4, 16);
-    B.put(KIND.bronze, rim, { matrix: m, ...BRD });
-    rim.dispose();
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2, tl = k % 3 === 0 ? 0.05 : 0.03;
-      const g = new THREE.BoxGeometry(0.008, tl, 0.006);
-      g.translate(0, 0.14 - tl / 2, 0.013); g.rotateZ(a);
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 6 - 0.5) * Math.PI * 0.8, tl = k === 3 ? 0.05 : 0.028;
+      const g = new THREE.PlaneGeometry(0.008, tl);
+      g.translate(0, 0.1 - tl / 2, 0.018); g.rotateZ(a); g.translate(0, -0.04, 0);
       B.put(KIND.ink, g, { matrix: m, surf: 'glaze', tone: PAL.ink, wear: 0 });
       g.dispose();
     }
-    const ptr = new THREE.BoxGeometry(0.012, 0.11, 0.008);
-    ptr.translate(0, 0.05, 0.02); ptr.rotateZ(0.7 + w.x);
-    B.put(KIND.bronze, ptr, { matrix: m, ...BRD });
+    const ptr = new THREE.PlaneGeometry(0.01, 0.095);
+    ptr.translate(0, 0.045, 0.02); ptr.rotateZ(0.9 * (((w.pitch - w.target) / 600) > 1 ? 1 : ((w.pitch - w.target) / 600) < -1 ? -1 : (w.pitch - w.target) / 600)); ptr.translate(0, -0.04, 0);
+    B.put(KIND.ink, ptr, { matrix: m, surf: 'glaze', tone: 0x2a2016, wear: 0 });
     ptr.dispose();
   }
   return winchLife(B, w, R, at, yaw, f, ax);
@@ -343,13 +367,14 @@ function winchLife(B, w, R, at, yaw, f, ax) {
   // the drip collar: a bronze cone round the cable, wide end up, 2.4 m over the pad; a spout down to the basin
   {
     const c = at(0, 2.4, 0);
-    // (first film at cfd585dc: a 0.65 m white disc read as a plate stuck on the cable) a bronze cup 0.4 m across, its
-    // rim a thin white band with one black tick
-    const pts = [new THREE.Vector2(0.1, -0.1), new THREE.Vector2(0.12, -0.06), new THREE.Vector2(0.19, 0.04), new THREE.Vector2(0.2, 0.08)];
-    const g = new THREE.LatheGeometry(pts, 14);
-    B.put(KIND.bronze, g, { matrix: M(c.x, c.y, c.z), ...BRD });
+    // (first film at cfd585dc: a 0.65 m white disc read as a plate stuck on the cable) a bronze cup 0.4 m across
+    // (M4 w8 eye round: its thin white rim still read as a white funnel) all old bronze now, green where the water runs,
+    // a rolled lip, and a clamp ring round the cable over it
+    const pts = [new THREE.Vector2(0.1, -0.1), new THREE.Vector2(0.12, -0.06), new THREE.Vector2(0.18, 0.03), new THREE.Vector2(0.2, 0.07), new THREE.Vector2(0.185, 0.085)];
+    const g = new THREE.LatheGeometry(pts, 12);
+    B.put(KIND.bronze, g, { matrix: M(c.x, c.y, c.z), surf: 'bronze', tone: PAL.patina, wear: 0.6 });
     g.dispose();
-    rod(B, KIND.enamel, at(0, 2.465, 0), at(0, 2.5, 0), 0.205, 0.205, { surf: 'glaze', tone: PAL.enamel, wear: 0.3, sides: 14 });
+    rod(B, KIND.bronze, at(0, 2.52, 0), at(0, 2.6, 0), 0.115, 0.115, { ...BRD, sides: 8 });
     rod(B, KIND.bronze, at(sd * 0.17, 2.4, 0), at(sd * 1.0, 0.75, 0.95), 0.035, 0.03, { ...BRD, sides: 6 });
   }
   // the basin: one dressed block hollowed out, on the pad by the drum, dark and damp inside, a damp streak down its lip
@@ -451,7 +476,9 @@ function cables(B, R) {
     const w = WINCHES.find((x) => x.id === cb.winch);
     const top = new THREE.Vector3(cb.x - HARP_ORIGIN.x, CHORD_LO - HARP_ORIGIN.y, cb.z - HARP_ORIGIN.z);
     const foot = new THREE.Vector3(cb.x - HARP_ORIGIN.x, w.y + 1.2 - HARP_ORIGIN.y, cb.z - HARP_ORIGIN.z);
-    const L = top.y - foot.y, n = Math.max(4, Math.round(L / 1.0));
+    // (M4 w8 eye round: 3.5 m segments, not 1 m: the cable is straight, its lay is drawn in the shader, and the 3,000
+    // triangles this saves pay for the trough's kerb and the stones round the masts' feet)
+    const L = top.y - foot.y, n = Math.max(4, Math.round(L / 3.5));
     // the wire rope (its lay is drawn in the shader from the normal's angle and the height)
     for (let k = 0; k < n; k++) rod(B, KIND.cable, foot.clone().lerp(top, k / n), foot.clone().lerp(top, (k + 1) / n), 0.09, 0.09, { surf: 'bronze', tone: PAL.bronze, wear: 0.3, sides: 8 });
     // the clamp under the beam and the fairlead over the drum
@@ -524,7 +551,7 @@ function waterWorks(B, R, basins) {
   // each its own length and height, 0.55 m deep; under it, on the downhill side, courses of rough field stones down to
   // the ground, laid only where a stone stands out of the slope
   const body = 0.55;
-  put(0, 0, L, deep - 0.32, 0.9, 701, top - 0.32);              // the floor, 0.32 m under the lip, down into the ground
+  put(0, 0, L, deep - 0.23, 0.9, 701, top - 0.23);              // the floor, 0.23 m under the lip, down into the ground
   for (const sz of [-1, 1]) {
     let x = -L / 2;
     for (const [len, dy] of [[1.55, 0.0], [1.8, 0.025], [L - 3.35, -0.015]]) {
@@ -560,11 +587,37 @@ function waterWorks(B, R, basins) {
       yT -= ch; c++;
     }
   }
+  // (M4 w8 eye round: "set the trough into a cut ledge") on its uphill side a kerb of big rough field stones holds the
+  // slope back 0.5 m behind it: each stone's top at the ground 0.3 m further up the slope, its foot 0.25 m into the
+  // ground in front of it, so the trough reads as sitting on a ledge cut into the slope, not on the grass
+  {
+    let x = -L / 2 - 0.4, kk = 0;
+    while (x < L / 2 + 0.4) {
+      const len = Math.min(L / 2 + 0.45 - x, 0.6 + 0.3 * R());
+      if (len < 0.25) break;
+      const mx = x + len / 2, lz = -0.92 - 0.06 * R();
+      const gx = tx + ax.x * mx + f.x * lz, gz = tz + ax.z * mx + f.z * lz;
+      const gUp = heightAt(gx - f.x * 0.3, gz - f.z * 0.3), gHere = heightAt(gx, gz);
+      // its foot under the lowest ground along its face and in front of it
+      let gLow = gHere;
+      for (const e of [-0.5, 0.5]) for (const o of [0, 0.25]) gLow = Math.min(gLow, heightAt(gx + ax.x * e * len + f.x * o, gz + ax.z * e * len + f.z * o));
+      const yTop = Math.max(gUp + 0.05, gHere + 0.12), yBot = Math.min(gLow, top - 0.1) - 0.3, hh = yTop - yBot;
+      const g = stoneGeo(len - 0.04, hh, 0.36, 830 + kk * 3.7, { pillow: 0.04, chamfer: 0.06, jag: 0.05 });
+      const c = local(gx, yBot + hh / 2, gz);
+      // its face toward the trough (stoneGeo's +z is its face: the trough is down the slope, +f)
+      B.put(KIND.stone, g, { matrix: M(c.x, c.y, c.z, yaw, -0.08 + (R() - 0.5) * 0.06, (R() - 0.5) * 0.05), surf: 'bisque', tone: PAL.basalt[kk % 4], wear: 0.5, colorFn: stoneShade(830 + kk, 0.9) });
+      g.dispose();
+      x += len; kk++;
+    }
+  }
   // the dry, dark floor inside, and the pale lime line on the inside of the lip where the water stood
   {
     const d = new THREE.PlaneGeometry(L - 0.3, 0.58);
     d.rotateX(-Math.PI / 2);
-    const c = local(tx, top - 0.31, tz);
+    // (M4 w8 eye round: "a green ground triangle pokes through the trough": the floor lay 4 cm over the highest ground
+    // under it, and the drawn ground, a straight line between its grid points, stands up to 4 cm over the true ground in
+    // the barranco's V) the floor is 0.13 m over that ground
+    const c = local(tx, top - 0.22, tz);
     B.put(KIND.dark, d, { matrix: M(c.x, c.y, c.z, yaw), surf: 'rubber', tone: 0x2c312b, wear: 0 });
     d.dispose();
     for (const sz of [-1, 1]) {
@@ -599,7 +652,8 @@ function waterWorks(B, R, basins) {
     for (let k = 2; k < n; k += 2) {
       const p = pts[k], gyk = heightAt(p.x + HARP_ORIGIN.x, p.z + HARP_ORIGIN.z) - HARP_ORIGIN.y;
       rod(B, KIND.timber, new THREE.Vector3(p.x, gyk - 0.2, p.z), new THREE.Vector3(p.x, p.y + 0.06, p.z), 0.04, 0.035, { surf: 'bisque', tone: PAL.laurelSilver, wear: 0.5, sides: 5 });
-      rod(B, KIND.enamel, p.clone().add(new THREE.Vector3(0, -0.07, 0)), p.clone().add(new THREE.Vector3(0, 0.07, 0)), 0.058, 0.058, { surf: 'glaze', tone: PAL.enamel, wear: 0.2, sides: 6 });
+      // (M4 w8 eye round: a white band at each post read as "a pipe on a white post") a dark bronze clamp
+      rod(B, KIND.bronze, p.clone().add(new THREE.Vector3(0, -0.05, 0)), p.clone().add(new THREE.Vector3(0, 0.05, 0)), 0.065, 0.065, { ...BRD, sides: 6 });
     }
     pipeM += D;
   }

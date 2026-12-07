@@ -24,7 +24,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGLB } from '../../../lib/glb.mjs';
-import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, flagSet, seatOnGround, rng, rod } from './kit.mjs';
+import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, flagSet, seatOnGround, seatedFlag, flagRim, rng, rod } from './kit.mjs';
 import { HUT, drystoneRing, band, netFrame, jar, bench, billets } from './hut.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
@@ -131,15 +131,15 @@ function hutGround(T, h, idx) {
       // (rounded flags, dusty, set nearly flush: the cut slabs read as pale concrete octagons, wave 6 F72-hutbrea)
       // (eye round, Dec 6: "a clean grey hexagon", "flat sharp-cornered plates") rounder, sunk to 1 cm proud of the mud,
       // and close to the ground's colour (dusty brown-grey, the shader's flag dust over it)
-      const fg = flagGeo(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), 0.07, idx * 5 + k * 2.7 + 300, { sides: 11 });
-      // (fix round, Dec 6 check: "flat floating plates") seated: each top corner 1 cm over the ground under it, the foot
-      // 7 cm into it, so the flag follows the slope with no edge standing off the grass
+      // (fix round, Dec 6 check: "flat floating plates") seated on the ground under it, following the slope
       // (M4 w8: where the street's strip lies over the door's ground, the flag sits on the strip, not under it: a flag
       // under the strip showed only its corners, as dark chips, F77)
+      // (M4 w8 eye round: "pale paper cut-outs") set IN the ground: its top 3.5 cm proud, a rim of packed dark soil
+      // round it going 3 cm under (kit.mjs seatedFlag), and darker
       const onPath = (lx, lz) => { const g = gDoor(lz, lx), y = pathSurfaceAt(h.x + lx * cy + lz * sy, h.z - lx * sy + lz * cy) - h.floor; return Math.max(g, y); };
-      const sf = seatOnGround(fg, M(x, 0, zc, (R() - 0.5) * 0.4), onPath, { proud: 0.01, depth: 0.07 });
-      D.put(KIND.flag, sf, { surf: 'bisque', tone: FLAG_TONE[(idx + k) % FLAG_TONE.length], wear: 0.3, colorFn: flagSet(idx + k + 700, 0.95) });
-      fg.dispose(); sf.dispose();
+      const sf = seatedFlag(0.75 + 0.15 * R(), 0.55 + 0.1 * R(), idx * 5 + k * 2.7 + 300, x, zc, (R() - 0.5) * 0.4, (lx, lz) => onPath(lx, lz), { sides: 8, proud: 0.035, sink: 0.03 });
+      D.put(KIND.flag, sf, { surf: 'bisque', tone: FLAG_TONE[(idx + k) % FLAG_TONE.length], wear: 0.3, colorFn: flagRim(idx + k + 700, 0.82) });
+      sf.dispose();
     }
   }
   // the things by the door, each on the ground under it (a bench is left out where its ends' ground differs by > 0.3 m)
@@ -286,8 +286,8 @@ function fold(T) {
     w.dispose();
   }
   // the floor the goats keep: trampled mud, droppings, a heap of hay against the wall by the trough
-  foldFloor(B, g, r);
-  dung(B, R, g, [[0.8, 0.4], [-1.2, -0.6], [0.2, -1.6], [-0.4, 1.3], [1.6, -0.9], [-1.9, 0.6]]);
+  foldFloor(B, g, r, R);
+  dung(B, R, g, [[0.8, 0.4], [-1.2, -0.6], [0.2, -1.6], [-0.4, 1.3], [1.6, -0.9], [-1.9, 0.6], [1.1, 1.5], [-0.9, -1.9], [2.1, 0.3]]);
   hayPile(B, R, g, -1.3, -r + 1.0, 1.0);
   mergeInto(T, B, place(x, gc, z, gate));
 }

@@ -197,6 +197,46 @@ export function flagGeo(L, W, T, seed, { sides = 8 } = {}) {
   return g;
 }
 
+/**
+ * A path or door stone SET IN the ground (M4 w8 eye round: "pale, flat, hard-edged flagstones lie on the path like
+ * paper"). Its top is a little domed and stands `proud` m over the ground under it; round it a bevelled rim falls to
+ * `sink` m under the ground, so the stone shows its thickness, has no thin paper edge, and seems to go down into the
+ * soil. No underside. The outline is flagGeo's (each corner pushed in or out by its own amount). `x, z, yaw` place it
+ * in the frame of `ground(x, z)`, which gives the ground's height there. The faces are flat-shaded, so the rim's steep
+ * faces take flagRim's soil shade. 3 triangles a side (6 sides: 18).
+ */
+export function seatedFlag(L, W, seed, x, z, yaw, ground, { sides = 6, proud = 0.03, sink = 0.025, rim = 0.8 } = {}) {
+  const ring = [];
+  const kSpan = sides > 8 ? 0.2 : 0.36;
+  for (let i = 0; i < sides; i++) {
+    const a = ((i + 0.5 * (hash01(i * 2.9 + seed, seed * 0.7) - 0.5)) / sides) * Math.PI * 2, k = 1.04 - kSpan + kSpan * hash01(i * 1.37 + seed, seed * 0.13);
+    ring.push([Math.cos(a) * k * L / 2, Math.sin(a) * k * W / 2]);
+  }
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const pt = (lx, lz, lift) => { const wx = x + lx * cy + lz * sy, wz = z - lx * sy + lz * cy; return [wx, ground(wx, wz) + lift, wz]; };
+  const dome = Math.min(0.008, proud * 0.3);
+  const c = pt(0, 0, proud + dome);
+  const inner = ring.map(([a, b]) => pt(a * rim, b * rim, proud));
+  const outer = ring.map(([a, b]) => pt(a, b, -sink));
+  const pos = [];
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    pos.push(...c, ...inner[j], ...inner[i]);                       // the top
+    pos.push(...inner[i], ...inner[j], ...outer[j]);               // the rim, down into the soil
+    pos.push(...inner[i], ...outer[j], ...outer[i]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A seatedFlag's shading: stoneShade on its top; its rim dark, as wet soil packed round a stone's edge. */
+export const flagRim = (seed, base = 1) => {
+  const s = stoneShade(seed, base);
+  return (p, n, k) => (n.y < 0.8 ? 0.42 : s(p, n, k));
+};
+
 /** Stone shading in the vertex colour: each stone its own tone, its top lit, its underside dark (the void under it). */
 export const stoneShade = (seed, base = 1) => (p, n, k) => {
   let c = base * (0.86 + 0.26 * vnoise3(p.x * 3.3 + seed, p.y * 3.3, p.z * 3.3 - seed));
