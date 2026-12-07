@@ -93,8 +93,10 @@ export const ROLL2 = {
    *  where her root will be at k]). Each stays where it was set down in the world. Each foot leaves and meets the ground
    *  over 3 or more steps, so its turn never jumps) */
   plantL: [[0, 1], [0.02, 1], [0.035, 0], [0.075, 0], [0.095, 1], [0.22, 1], [0.27, 0], [0.39, 0], [0.45, 1], [0.56, 1], [0.58, 0], [0.62, 0], [0.65, 1], [1, 1]],
-  plantR: [[0, 1], [0.085, 1], [0.11, 0], [0.17, 0], [0.2, 1], [0.33, 1], [0.37, 0], [0.39, 0], [0.45, 1], [0.49, 1], [0.51, 0], [0.55, 0], [0.58, 1], [1, 1]],
-  stepL: [0.1, 0.0], stepK: 0.04, stepAt: 0.18, stepR: [-0.12, -0.3], stepRK: 0.12, stepRAt: 0.28, landL: [0.14, 0.1], landR: [-0.12, -0.1], landK: 0.38, landAt: 0.5,
+  plantR: [[0, 1], [0.085, 1], [0.11, 0], [0.17, 0], [0.2, 1], [0.35, 1], [0.385, 0], [0.39, 0], [0.45, 1], [0.49, 1], [0.51, 0], [0.55, 0], [0.58, 1], [1, 1]],
+  /* (M4 w0g, R-M4-28: her right foot plants to 0.35 (not 0.33) and steps back 0.2 m (not 0.3): stepping back 0.3 m it
+   *  rose off the ground at k 0.33, and with both feet off, her head was 0.023 m under her hips in rung 3's sprint roll) */
+  stepL: [0.1, 0.0], stepK: 0.04, stepAt: 0.18, stepR: [-0.12, -0.2], stepRK: 0.12, stepRAt: 0.28, landL: [0.14, 0.1], landR: [-0.12, -0.1], landK: 0.38, landAt: 0.5,
   reR: [-0.12, -0.02, 0.5, 0.66],
   reL: [0.12, 0.06, 0.57, 0.85],
   /* (how the pose comes in at the roll's start and goes out at its end, k: in over in0-in1, out over out0-out1; and how

@@ -84,6 +84,11 @@ const FREE_RE = /^(cl_|dyn_|coat_)/;   // (cloth that swings far: the sims' part
  * ZONE), and in a jog it swings back to 2 mm of the lance's butt. Cloth on a leg is looked at out to LEG_ZONE (m).
  */
 const LEG_RE = /^(thigh_|calf_)/, LEG_ZONE = 0.6;
+/**
+ * (M4 w0g, R-M4-28) ... and cloth on her feet (her shoes) out to FOOT_ZONE (m): in a roll's tuck her right foot folds up
+ * under the quiver, and the Starter's shoe toe came 3.9 mm from it unseen (standing, her shoes are 0.8-0.9 m off it).
+ */
+const FOOT_RE = /^(foot_|ball_)/, FOOT_ZONE = 1.0;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _r = new THREE.Vector3(), _n = new THREE.Vector3(), _o = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _sp0 = new THREE.Vector3(), _sp1 = new THREE.Vector3();
@@ -414,7 +419,7 @@ export class KitClear {
       const m = cloth[mi], V = this._verts(m);
       if (!V) continue;
       const { vb, si, sw, count } = V, used = this._used(m);
-      const bn = m.skeleton.bones, isArm = bn.map((x) => ARM_RE.test(x?.name || '')), isFree = bn.map((x) => FREE_RE.test(x?.name || '')), isLeg = bn.map((x) => LEG_RE.test(x?.name || ''));
+      const bn = m.skeleton.bones, isArm = bn.map((x) => ARM_RE.test(x?.name || '')), isFree = bn.map((x) => FREE_RE.test(x?.name || '')), isLeg = bn.map((x) => LEG_RE.test(x?.name || '')), isFoot = bn.map((x) => FOOT_RE.test(x?.name || ''));
       const bslot = bslots[mi] = new Int32Array(bn.length).fill(-1);
       for (let i = 0; i < count; i++) {
         if (++n % STEP === 0) { yield; if (m.parent === null) return; placePieces(); }
@@ -439,6 +444,7 @@ export class KitClear {
           let keep;
           if (isFree[bb]) keep = true;
           else if (isLeg[bb]) keep = within(t, LEG_ZONE, px, py, pz);
+          else if (isFoot[bb]) keep = within(t, FOOT_ZONE, px, py, pz);
           else { const r = t.rides[bn[bb]?.name || '']; keep = within(t, r !== undefined && wb >= 0.95 ? r : (t.K.D.zone ?? KIT_CLEAR.ZONE), px, py, pz); }
           if (!keep) continue;
           if (at < 0) {

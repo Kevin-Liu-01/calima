@@ -50,8 +50,9 @@ export const BOW_ROLL = { turn: 1.3, shift: [0, -0.06, -0.04] };
 export const QUIVER_ROLL = 0.2;
 /** (R-M4-20) how far the lance is packed in toward her back while she rolls (m, at the ride's weight; see _pressLance) */
 export const LANCE_ROLL_PRESS = 0.09;
-/** (R-M4-20) ...and the quiver in toward her hip (m; it hangs 0.08 m off its first seat, QUIVER_SEAT) */
-export const QUIVER_ROLL_PRESS = 0.12;
+/** (R-M4-20) ...and the quiver in toward her hip (m; it hangs 0.08 m off its first seat, QUIVER_SEAT). (M4 w0g, R-M4-28:
+ *  0.12 -> 0.1: at 0.12 the Starter's back panel came 3.1 mm from its foot in the roll; at 0.1, 5.7 mm) */
+export const QUIVER_ROLL_PRESS = 0.1;
 const QUIVER_SOCKET_PARENT = 'pelvis';
 const QUIVER_HOLD = 1.0;              // how much of the pelvis's turn the strap takes out at full speed
 const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qId = new THREE.Quaternion();
