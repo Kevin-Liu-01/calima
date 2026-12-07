@@ -267,7 +267,7 @@ export function herbGeometry({ seed = 4 } = {}) {
 // laurel's own shade and roots keep its foot bare, and at 0.9 m the ferns hid the trunks' feet in F70 at 629977f6). Tree
 // heather shrubs need light: they grow only in the gaps between crowns, 3 m or more from any trunk (2.2 m cells, 7 %).
 export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, heatherShare: 0.2, trunkKeep: 1.7, shrubKeep: 2.6, clumpKeep: 2.4, herbKeep: 0.9,
-  loneTryArea: 9, loneKeep: 1.5,
+  loneTryArea: 9, loneKeep: 1.5, edgeReach: 6.5,
   clumpTryArea: 7, fernsPerClump: [3, 11], clumpR: [0.6, 2.4], herbTryArea: 22, herbsPerPatch: [4, 14], herbR: [0.4, 1.6] });
 
 /** smooth value noise 0-1 (the damp and dry of the floor) */
@@ -346,9 +346,17 @@ export function understoryPlaces() {
       const px = BOX.x0 + R() * W, pz = BOX.z0 + R() * D, r1 = R(), r2 = R(), r3 = R();
       const wet = vnoise(px * 0.05 + 9, pz * 0.05 - 3);
       if (r1 > 0.3 + 0.7 * wet) continue;
-      const y = floorOk(px, pz);
-      if (y == null || trunkNear({ x: px, z: pz }, UNDERSTORY.loneKeep)) continue;
-      ferns.push(rec(px, y, pz, r2 * Math.PI * 2, 0.85 + 0.65 * r3));
+      // under the canopy, or (eye round, Dec 7) in the light along the forest's edge, within `edgeReach` m of a trunk:
+      // ferns crowd a forest's edge, and F72-laurel's slope below the first row of laurels read as a bare sandy dune
+      let y = floorOk(px, pz), edge = false;
+      if (y == null) {
+        const g = heightAt(px, pz);
+        if (g < FOREST_BAND.min || g > FOREST_BAND.max || !isCloudline(px, pz) || clearingAt(px, pz)) continue;
+        if (!trunkNear({ x: px, z: pz }, UNDERSTORY.edgeReach)) continue;
+        y = g; edge = true;
+      }
+      if (trunkNear({ x: px, z: pz }, UNDERSTORY.loneKeep)) continue;
+      ferns.push(rec(px, y, pz, r2 * Math.PI * 2, (0.85 + 0.65 * r3) * (edge ? 1.1 : 1)));
     }
   }
   clumps(UNDERSTORY.seed + 1, UNDERSTORY.clumpTryArea, UNDERSTORY.fernsPerClump, UNDERSTORY.clumpR, 0.6, 1.45, [0.15, 0.75], ferns, UNDERSTORY.clumpKeep, UNDERSTORY.trunkKeep);
