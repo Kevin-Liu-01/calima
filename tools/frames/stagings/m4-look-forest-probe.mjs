@@ -31,35 +31,63 @@ export async function probe(frame) {
   };
 
   if (frame.id === 'F70') {
-    let patch;
-    try { patch = await import('/src/world/cloudline/patch.js'); } catch (e) { return { ...out, error: `patch.js: ${e.message}` }; }
+    // (fix round, Dec 7) THE SUBJECT CHECK'S OWN TEST, SAMPLE BY SAMPLE. As tools/frames/subject-page.mjs: the same 21
+    // samples (subject-math.mjs shapeSamples on the staging's shape), the same safe area, the same tolerance
+    // (max(0.3, 2 r)), the same occluders (visible, opaque, depth-writing, front-sided meshes outside the terrain's chunks)
+    // and the ground marched. Each sample lists EVERY hit in front of it (not only the first), so the probe can say how
+    // many samples a trunk would win back if one thing were gone.
+    let patch, SM;
+    try { patch = await import('/src/world/cloudline/patch.js'); SM = await import('/tools/frames/subject-math.mjs'); } catch (e) { return { ...out, error: `import: ${e.message}` }; }
     const at = frame.at?.en ? { x: frame.at.en[0], z: -frame.at.en[1] } : { x: cam.position.x, z: cam.position.z };
     const trees = patch.patchTrees().filter((t) => Math.hypot(t.x - at.x, t.z - at.z) < 25);
-    const c = cam.position, rows = [];
+    const ground = (x, z) => C.terrain.getHeight(x, z);
     cam.updateMatrixWorld();
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    const e = cam.matrixWorld.elements, tanY = Math.tan((cam.fov * Math.PI) / 360);
+    const L = { pos: [e[12], e[13], e[14]], fwd: [-e[8], -e[9], -e[10]], right: [e[0], e[1], e[2]], up: [e[4], e[5], e[6]], tanY, tanX: tanY * cam.aspect, W, H };
+    const T = C.terrain?.group || null;
+    const inT = (o) => { for (let q = o; q; q = q.parent) if (q === T) return true; return false; };
+    const occ = [];
+    C.scene.traverseVisible((o) => {
+      if (!(o.isMesh || o.isInstancedMesh)) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      if (ms.some((m) => !m || m.visible === false || m.colorWrite === false || (m.transparent && (m.opacity ?? 1) < 0.9) || m.depthWrite === false || m.side === THREE.BackSide)) return;
+      if (T && inT(o)) return;
+      occ.push(o);
+    });
+    const O = new THREE.Vector3(...L.pos), D = new THREE.Vector3(), m4 = new THREE.Matrix4(), ip = new THREE.Vector3();
+    const rows = [];
     for (const t of trees) {
-      const r = Math.max(0.35, t.trunkR * 1.4), h = 0.35 * t.height;
+      const r = Math.max(0.35, t.trunkR * 1.4), tol = Math.max(0.3, r * 2);
+      const pts = SM.shapeSamples({ id: t.id, kind: 'cylinder', x: t.x, z: t.z, r, h: 0.35 * t.height, y0: t.y }, ground, L);
       let nIn = 0, nClear = 0;
-      const by = {};
-      for (let i = 0; i < 7; i++) for (let k = -1; k <= 1; k++) {
-        const p = new THREE.Vector3(t.x, t.y + h * (i + 0.5) / 7, t.z).addScaledVector(right, k * 0.6 * r);
-        const s = p.clone().project(cam);
-        if (s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1) continue;
+      const solo = {}, samples = [];
+      for (const p of pts) {
+        const s = SM.project(L, p);
+        if (!SM.inSafe(L, s)) continue;
         nIn++;
-        const d = p.distanceTo(c), dir = p.clone().sub(c).normalize();
-        const hit = firstHit(c, dir, d);
-        if (!hit || hit.distance >= d - r * 1.2) { nClear++; continue; }
-        const L = label(hit.object);
-        by[L] = (by[L] || 0) + 1;
+        const hit = [];
+        if (SM.groundBlocks(ground, L.pos, p, tol)) hit.push('ground');
+        D.set(p[0] - L.pos[0], p[1] - L.pos[1], p[2] - L.pos[2]);
+        const d = D.length(); D.divideScalar(d);
+        rc.set(O, D); rc.near = 0.3; rc.far = Math.max(0.3, d - tol);
+        for (const h of rc.intersectObjects(occ, false)) {
+          let k = label(h.object);
+          if (h.object.isInstancedMesh && h.instanceId != null) { h.object.getMatrixAt(h.instanceId, m4); ip.setFromMatrixPosition(m4); k += ` #(${ip.x.toFixed(1)},${ip.z.toFixed(1)})`; }
+          else if (/dressing-wood/.test(k)) k += ` @(${h.point.x.toFixed(1)},${h.point.z.toFixed(1)})`;
+          if (!hit.includes(k)) hit.push(k);
+        }
+        if (!hit.length) { nClear++; continue; }
+        if (hit.length === 1) solo[hit[0]] = (solo[hit[0]] || 0) + 1;
+        samples.push({ y: +(p[1] - t.y).toFixed(2), hit });
       }
-      if (nIn) rows.push({ id: t.id, dist: +Math.hypot(t.x - c.x, t.z - c.z).toFixed(1), inLens: nIn, clear: nClear, share: +(nClear / nIn).toFixed(3), hiddenBy: by });
+      if (nIn) rows.push({ id: t.id, dist: +Math.hypot(t.x - L.pos[0], t.z - L.pos[2]).toFixed(1), inLens: nIn, clear: nClear, share: +(nClear / nIn).toFixed(3),
+        need: Math.max(0, Math.ceil(0.4 * nIn - 1e-9) - nClear), soloBlockers: solo, samples });
     }
     rows.sort((a, b) => b.share - a.share);
     out.trunks = rows;
   }
 
-  if (frame.id.startsWith('F96')) {
+  if (frame.id.startsWith('F96') && globalThis.__forestProbeF96) {
     const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
     const regions = { corner: [0.89, 0.03, 0.99, 0.25], gap: [0.59, 0.33, 0.65, 0.40] };
     const buf = new Uint8Array(bw * bh * 4);

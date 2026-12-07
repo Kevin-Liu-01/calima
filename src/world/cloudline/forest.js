@@ -109,6 +109,38 @@ export function clearingAt(x, z) {
   return null;
 }
 
+/**
+ * WHERE LOW PLANTS MAY NOT GROW (wave 2 look, fix round, Dec 7). A tree keeps CLEAR_M (8 m) off a hut, but a fern or a
+ * shrub at the forest's edge does not need that much room: at 2861b9b0 the slope between hut 6 and the first laurels
+ * (F72-laurel's view) was a bare tan dune because the whole 10.6 m disc round the hut was a clearing. Low plants keep
+ * a smaller margin: 3.5 m off a hut's wall, 1.5 m off a net frame, the goat fold, a winch or a basket end, 2 m off the
+ * cistern, 1.2 m off the street, a path or a trail deck. The Harp's open span, the landing fields and the benchmarks keep
+ * the trees' margins (F71's and F73's views stay as they were).
+ */
+export const PLANT_CLEARINGS = Object.freeze((() => {
+  const discs = [], segs = [];
+  for (const h of HUTS) discs.push({ id: h.id, x: h.x, z: h.z, r: h.r + 3.5 });
+  for (const n of NETS) discs.push({ id: n.id, x: n.x, z: n.z, r: n.w / 2 + 1.5 });
+  discs.push({ id: 'goat-fold', x: GOAT_FOLD.x, z: GOAT_FOLD.z, r: GOAT_FOLD.r + 1.5 });
+  discs.push({ id: 'cistern', x: CISTERN.x, z: CISTERN.z, r: CISTERN.r + 2 });
+  for (const w of WINCHES) discs.push({ id: w.id, x: w.x, z: w.z, r: 3 });
+  for (const b of BASKETS) for (const e of [b.a, b.b]) discs.push({ id: `${b.id}-end`, x: e.x, z: e.z, r: 3 });
+  for (const f of LANDING_FIELDS) discs.push({ id: f.id, x: f.x, z: f.z, r: f.r + 4.5 });
+  for (const [id, b] of Object.entries(BENCHMARKS)) discs.push({ id, x: b.x, z: b.z, r: id === 'B8' ? B8_CLEAR_M : CLEAR_M + 4 });
+  segs.push({ id: 'street', a: [STREET.x0, STREET.z], b: [STREET.x1, STREET.z], r: STREET.half + 1.2 });
+  segs.push({ id: 'harp-frame', a: [HARP_FRAME.west.x, HARP_FRAME.west.z], b: [HARP_FRAME.east.x, HARP_FRAME.east.z], r: HARP_CLEAR_M });
+  for (const p of PATHS) for (let i = 1; i < p.pts.length; i++) segs.push({ id: p.id, a: p.pts[i - 1], b: p.pts[i], r: 1.2 });
+  for (const t of TRAILS) for (let i = 1; i < t.pts.length; i++) segs.push({ id: t.id, a: [t.pts[i - 1][0], t.pts[i - 1][2]], b: [t.pts[i][0], t.pts[i][2]], r: TRAIL_HALF_M + 0.3 });
+  return { discs: Object.freeze(discs.map(Object.freeze)), segs: Object.freeze(segs.map(Object.freeze)) };
+})());
+
+/** Is (x, z) kept clear of low plants (the reason, or null)? */
+export function plantClearingAt(x, z) {
+  for (const d of PLANT_CLEARINGS.discs) if ((x - d.x) ** 2 + (z - d.z) ** 2 < d.r * d.r) return d.id;
+  for (const s of PLANT_CLEARINGS.segs) if (segD2(x, z, s.a[0], s.a[1], s.b[0], s.b[1]) < s.r * s.r) return s.id;
+  return null;
+}
+
 function seed() {
   const rnd = rng(FOREST_SEED);
   const trees = [];

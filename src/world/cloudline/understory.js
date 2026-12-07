@@ -18,7 +18,7 @@
  * Every geometry: { position, normal, color, tris, height }, non-indexed triangles, counter-clockwise from outside
  * (the fern's from above), local space, root at the origin, +Y up. Colours linear.
  */
-import { FOREST, FOREST_BAND, BOX, isCloudline, clearingAt, trunkNear, canopyTopAt } from './forest.js';
+import { FOREST, FOREST_BAND, BOX, isCloudline, clearingAt, plantClearingAt, trunkNear, canopyTopAt } from './forest.js';
 import { heightAt } from '../island/recipe.js';
 
 export const HEATHER_BUDGET = Object.freeze({ triangles: 6000 });
@@ -269,7 +269,7 @@ export function herbGeometry({ seed = 4 } = {}) {
 // laurel's own shade and roots keep its foot bare, and at 0.9 m the ferns hid the trunks' feet in F70 at 629977f6). Tree
 // heather shrubs need light: they grow only in the gaps between crowns, 3 m or more from any trunk (2.2 m cells, 7 %).
 export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, heatherShare: 0.2, trunkKeep: 1.7, shrubKeep: 2.6, clumpKeep: 2.4, herbKeep: 0.9,
-  loneTryArea: 9, loneKeep: 1.5, edgeReach: 6.5,
+  loneTryArea: 9, loneKeep: 1.5, edgeReach: 6.5, openReach: 10, edgeTryArea: 11,
   clumpTryArea: 7, fernsPerClump: [3, 11], clumpR: [0.6, 2.4], herbTryArea: 22, herbsPerPatch: [4, 14], herbR: [0.4, 1.6] });
 
 /** smooth value noise 0-1 (the damp and dry of the floor) */
@@ -278,6 +278,55 @@ function vnoise(x, z) {
   const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
   const a = h(i, j), b = h(i + 1, j), c = h(i, j + 1), d = h(i + 1, j + 1);
   return a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv;
+}
+
+/**
+ * The edge's plants in the open (see understoryPlaces): fern beds (clumps of 4-12), single tree heather shrubs and herb
+ * patches, on the Cloudline's ground in the band inside a tree clearing (./forest.js clearingAt) where no crown is
+ * overhead, within `openReach` m of a laurel trunk, off the low plants' clearings (plantClearingAt). Denser near the trees (the chance falls from 1 to 0.25 over `openReach`).
+ */
+function edgeSpill(seed, ferns, heather, herbs, floorOk, rec) {
+  const R = rng(seed);
+  const W = BOX.x1 - BOX.x0, D = BOX.z1 - BOX.z0;
+  const open = (px, pz) => {
+    const g = heightAt(px, pz);
+    if (g < FOREST_BAND.min || g > FOREST_BAND.max || !isCloudline(px, pz) || plantClearingAt(px, pz)) return null;
+    // only on the trees' clearings (the town's and the trails' margins); open gaps inside the forest keep the lone
+    // ferns and shrubs they had
+    if (!clearingAt(px, pz) || floorOk(px, pz) != null) return null;
+    const t = trunkNear({ x: px, z: pz }, UNDERSTORY.openReach);
+    if (!t || Math.hypot(t.x - px, t.z - pz) < UNDERSTORY.loneKeep) return null;
+    return { g, near: 1 - 0.75 * (Math.hypot(t.x - px, t.z - pz) / UNDERSTORY.openReach) };
+  };
+  const tries = Math.round((W * D) / UNDERSTORY.edgeTryArea);
+  for (let n = 0; n < tries; n++) {
+    const cx = BOX.x0 + R() * W, cz = BOX.z0 + R() * D, r1 = R(), r2 = R(), r3 = R(), kind = R();
+    const o = open(cx, cz);
+    if (!o || r1 > o.near) continue;
+    if (kind < 0.62) {
+      // a fern bed
+      const k = 4 + Math.floor(r2 * 9), rr = 0.7 + 1.6 * r3;
+      for (let i = 0; i < k; i++) {
+        const a = R() * Math.PI * 2, d = i === 0 ? 0 : rr * Math.sqrt(R()), yaw = R() * Math.PI * 2, rs = R();
+        const px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d, q = open(px, pz);
+        if (!q) continue;
+        ferns.push(rec(px, q.g, pz, yaw, (0.8 + 0.6 * rs) * (1 - 0.35 * (rr > 0 ? d / rr : 0)) * 1.1));
+      }
+    } else if (kind < 0.8) {
+      // a tree heather shrub, 2.6 m or more off a trunk
+      if (trunkNear({ x: cx, z: cz }, UNDERSTORY.shrubKeep)) continue;
+      heather.push(rec(cx, o.g, cz, r2 * Math.PI * 2, 0.7 + 0.35 * r3));
+    } else {
+      // a patch of herbs
+      const k = 4 + Math.floor(r2 * 8), rr = 0.5 + 1.2 * r3;
+      for (let i = 0; i < k; i++) {
+        const a = R() * Math.PI * 2, d = rr * Math.sqrt(R()), yaw = R() * Math.PI * 2, rs = R();
+        const px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d, q = open(px, pz);
+        if (!q) continue;
+        herbs.push(rec(px, q.g, pz, yaw, 0.75 + 0.5 * rs));
+      }
+    }
+  }
 }
 
 let _places = null;
@@ -363,6 +412,12 @@ export function understoryPlaces() {
   }
   clumps(UNDERSTORY.seed + 1, UNDERSTORY.clumpTryArea, UNDERSTORY.fernsPerClump, UNDERSTORY.clumpR, 0.6, 1.45, [0.15, 0.75], ferns, UNDERSTORY.clumpKeep, UNDERSTORY.trunkKeep);
   clumps(UNDERSTORY.seed + 2, UNDERSTORY.herbTryArea, UNDERSTORY.herbsPerPatch, UNDERSTORY.herbR, 0.7, 1.3, [0.1, 0.6], herbs, 0, UNDERSTORY.herbKeep);
+  // (fix round, Dec 7) THE FOREST'S EDGE IN THE OPEN. At 2861b9b0 F72-laurel's slope between hut 6 and the first row
+  // of laurels was a bare tan dune: only lone ferns grew outside the canopy, and none inside the 10.6 m round a hut.
+  // A forest's edge is crowded: fern beds, a few tree heather shrubs and leafy herbs spill out of it into the light,
+  // thickest by the trees and thinning out over `openReach` m. They are added last, from their own seed, so nothing
+  // already placed moves or changes shape (F70's and F96's plants stay as they were).
+  edgeSpill(UNDERSTORY.seed + 5, ferns, heather, herbs, floorOk, rec);
   _places = Object.freeze({ ferns: Object.freeze(ferns), herbs: Object.freeze(herbs), heather: Object.freeze(heather) });
   return _places;
 }

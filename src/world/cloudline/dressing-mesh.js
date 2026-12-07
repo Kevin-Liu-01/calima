@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { ROCKS, ROCK_FILES, FLOOR_LAYERS } from './materials.js';
 import { rockPlaces, dressingGeometry, dressingBuffers, ROCK_LOOK } from './dressing.js';
-import { seepPath, seepFallIndex, seepRocks, SEEP } from './seep.js';
+import { seepPath, seepFallIndex, seepRocks, seepFoamAt, SEEP } from './seep.js';
 
 export const ROCK_NEAR_M = 14;
 export const ROCK_FAR_M = 42;
@@ -107,7 +107,9 @@ float calRm;`)
   vec3 calNw = normalize(vCalN);
   // moss on the faces that look up (and a little more on the north side), broken by a noise, in the hollows first
   float calS = 0.95 * calNw.y + 0.35 * max(0.0, -calNw.z) + 0.9 * (calN3(vCalW * 2.2) - 0.5) + 0.25 * (1.0 - calRa.a);
-  calRm = smoothstep(0.42, 0.7, calS) * (1.0 - 0.65 * vCalWet);
+  // (fix round, Dec 7) less of it (0.42-0.7 before): at 2861b9b0 the rocks on F96's slope wore olive moss over most of
+  // their tops and read as moss lumps on the green floor, not as rock
+  calRm = smoothstep(0.56, 0.86, calS) * (1.0 - 0.65 * vCalWet);
   // (eye round) a rock by the seep's water is wet: darker and glossy, its moss only on its top
   calC *= mix(1.0, 0.5, vCalWet);
   diffuseColor.rgb = mix(calC, calMossCol(vCalW, calNw), calRm);
@@ -119,7 +121,7 @@ float calRm;`)
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-rock-3';
+  m.customProgramCacheKey = () => 'cal-cloudline-rock-4';
   return m;
 }
 
@@ -200,12 +202,14 @@ function buildSeep(ground) {
     // over the lip: the last 2 m before the fall run out level onto the rock shelf, reaching SEEP.drop over the pool
     // (step 3) white water all the way down: on a 40-45 deg slope the stream is one long cascade (at f23b44d3 a dark,
     // smooth stream read as a grey log lying down the slope)
-    let y = g + 0.04, foam = 0.7;
+    // (fix round, Dec 7) dark glassy water, white only below the bed's stones (seep.js seepFoamAt), at the lip and in
+    // the 2.5 m under the fall: white all the way down read as a white wire from 10-30 m (F96, F72-laurel at 2861b9b0)
+    let y = g + 0.03, foam = 0;
     if (i > fi - 5 && i <= fi) {
       const t = (i - (fi - 5)) / 5, gf = ground(P[fi].x, P[fi].z);
-      y = Math.max(y, gf + SEEP.drop * t + 0.04 * (1 - t));
+      y = Math.max(y, gf + SEEP.drop * t + 0.03 * (1 - t));
     }
-    if (i > fi) foam = Math.max(0.7, 1 - (along - rows[fi].along) / 2.5);
+    if (i > fi) foam = Math.max(0, 1 - (along - rows[fi].along) / 2.5);
     if (i === fi) foam = 1;
     rows.push({ x: p.x, y, z: p.z, sx: -dz / l, sz: dx / l, w: p.w * (i > fi && i < fi + 5 ? 1.5 : 1), along, foam });
     // the fall: a sheet straight down from the lip to the ground just past it
@@ -219,18 +223,19 @@ function buildSeep(ground) {
     const pos = [], col = [], uv = [], foam = [], idx = [];
     rows.forEach((r, k) => {
       const w = r.w + widen;
-      const n = alphaEdge ? 4 : 2;   // across: the bank has an inner and outer edge each side
+      // across: the bank has an inner and outer edge each side; the water five columns (its white lies in streaks)
+      const U = alphaEdge ? [-1, -r.w / w, r.w / w, 1] : [-1, -0.5, 0, 0.5, 1], n = U.length;
       for (let j = 0; j < n; j++) {
-        const u = alphaEdge ? [-1, -r.w / w, r.w / w, 1][j] : (j === 0 ? -1 : 1);
+        const u = U[j];
         const x = r.x + r.sx * w * u, z = r.z + r.sz * w * u;
         const yy = kind === 'water' ? r.y : Math.max(ground(x, z), r.y - 0.03) + 0.02;
         pos.push(x, yy, z);
         const a = alphaEdge ? (Math.abs(u) > 0.999 ? 0 : 0.9) : 1;
         col.push(1, 1, 1, a);
-        uv.push(u, r.along); foam.push(r.foam);
+        uv.push(u, r.along); foam.push(kind === 'water' && !r.sheet ? Math.max(r.foam, seepFoamAt(r.along, u * r.w)) : r.foam);
       }
       if (k > 0) {
-        const n2 = alphaEdge ? 4 : 2, a0 = (k - 1) * n2, b0 = k * n2;
+        const n2 = n, a0 = (k - 1) * n2, b0 = k * n2;
         for (let j = 0; j < n2 - 1; j++) idx.push(a0 + j, b0 + j, a0 + j + 1, a0 + j + 1, b0 + j, b0 + j + 1);
       }
     });
@@ -278,11 +283,12 @@ float calFoamK;`)
   // (step 4) the white comes in broken patches with dark glassy water between (a continuous white band read as a wire)
   vec2 q = vec2(vSeepUv.x * 3.0, vSeepUv.y * 0.9 - calTime * 1.6);
   calStreak = sN(q) * 0.55 + sN(q * vec2(2.3, 2.9) + 7.0) * 0.3 + sN(q * vec2(6.1, 5.3) + 3.0) * 0.15;
-  float calPatch = sN(vec2(vSeepUv.y * 0.55, 3.7));
-  calFoamK = clamp(smoothstep(0.55, 0.85, calStreak * 0.75 + vFoam * 0.35 + 0.3 * calPatch), 0.0, 1.0) * (1.0 - 0.6 * smoothstep(0.7, 1.0, abs(vSeepUv.x)));
+  // (fix round, Dec 7) white only where the vertex foam says (below the bed's stones, the lip, under the fall), broken
+  // by the running streaks; between, dark glassy water that mirrors the fog
+  calFoamK = clamp(smoothstep(0.35, 0.8, vFoam * (0.55 + 0.75 * calStreak)), 0.0, 1.0) * (1.0 - 0.5 * smoothstep(0.8, 1.0, abs(vSeepUv.x)));
   // the fall's sheet (foam 1) is white water all over, broken only a little (at 3e761a81 it read as a white outline)
   calFoamK = max(calFoamK, step(0.97, vFoam) * (0.75 + 0.25 * calStreak));
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.56, 0.6, 0.62), calFoamK);
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * calStreak), vec3(0.5, 0.54, 0.56), calFoamK);
   diffuseColor.a *= mix(0.82, 1.0, calFoamK) * (1.0 - 0.5 * smoothstep(0.85, 1.0, abs(vSeepUv.x)));
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.07, 0.6, calFoamK);')
@@ -295,7 +301,7 @@ float calFoamK;`)
   normal = normalize(abs(det) * normal - sign(det) * 0.35 * (hx * r1 + hy * r2));
 }`);
   };
-  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-4';
+  waterMat.customProgramCacheKey = () => 'cal-cloudline-seep-water-5';
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.name = 'cloudline-seep-water'; water.renderOrder = 2; water.receiveShadow = true; water.raycast = () => {};
   const t0 = performance.now();

@@ -11,7 +11,8 @@
  *
  *   seepPath()   the stream's centre line, a point every SEEP.step m: [{ x, z, w (half width, m), fall (1 on the lip) }]
  *   seepRocks()  the wet rocks along it: the lip boulder under the fall, a boulder each side of it, stones on both banks
- *                ({ x, z, kind, len, ... } as ./dressing.js rockPlaces, with `wet` 1)
+ *                and low stones in the bed ({ x, z, kind, len, ... } as ./dressing.js rockPlaces, with `wet` 1)
+ *   seepBedStones()  the stones in the bed alone; seepFoamAt(along, across) how white the water is (below each stone)
  *   seepWetAt(x, z)  how wet the ground is at (x, z), 0-1 (the dark bank either side of the water)
  */
 import { trunkNear } from './forest.js';
@@ -29,7 +30,10 @@ export const SEEP = Object.freeze({
   /** the fall's height (m): the lip stands this far over the pool */
   drop: 1.15,
   /** the dark wet bank either side of the water (m past its edge) */
-  bank: 0.7,
+  // (fix round, Dec 7) 1.0 m (0.7): a wider dark wet band is what reads as a stream from 20-30 m (F72-laurel)
+  bank: 1.0,
+  /** stones in the stream bed: one try every `bedStep` m along it, each `bedShare` likely, `bedLen` m long */
+  bedStep: 0.55, bedShare: 0.8, bedLen: Object.freeze([0.16, 0.46]),
   /** how far a trunk pushes the stream aside (m) */
   trunkKeep: 1.1,
 });
@@ -113,8 +117,60 @@ export function seepRocks() {
     if (trunkNear({ x, z }, 0.9)) continue;
     out.push(rec(x, z, R() < 0.5 ? 0 : 1, 0.25 + 0.5 * R(), 0.7 + 0.4 * R(), 0.3 + 0.15 * R(), 0.2 + 0.5 * R()));
   }
+  // (fix round, Dec 7) STONES IN THE BED. At 2861b9b0 the stream was a smooth strip of water on the leaves, and from
+  // 10-30 m it read as a thin white wire (F96) or a white dotted line (F72-laurel). A mountain stream on a steep slope
+  // runs over and between stones: low wet stones stand out of the water all the way down, and the water turns white
+  // just below each one (seepFoamAt). Their own seed, so the rocks above do not move.
+  out.push(...seepBedStones());
   _rocks = Object.freeze(out);
   return _rocks;
+}
+
+let _bed = null;
+/** The stones in the stream bed (rockPlaces records, `wet` 1, `bed` 1, and `along` / `across` in the stream's frame). */
+export function seepBedStones() {
+  if (_bed) return _bed;
+  const P = seepPath(), fi = seepFallIndex(), R = rng(5519);
+  const out = [];
+  let along = 0;
+  const alongAt = [0];
+  for (let i = 1; i < P.length; i++) alongAt.push((along += Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z)));
+  const total = alongAt[alongAt.length - 1];
+  for (let s = 0.8; s < total - 0.5; s += SEEP.bedStep * (0.7 + 0.6 * R())) {
+    const r1 = R(), r2 = R(), r3 = R(), r4 = R(), r5 = R();
+    if (r1 > SEEP.bedShare) continue;
+    let i = 1; while (i < alongAt.length - 1 && alongAt[i] < s) i++;
+    if (Math.abs(i - fi) < 2) continue;                 // the lip and its pool keep their own rocks
+    const a = P[i - 1], b = P[i], t = (s - alongAt[i - 1]) / Math.max(1e-6, alongAt[i] - alongAt[i - 1]);
+    const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, w = a.w + (b.w - a.w) * t;
+    const across = (r2 * 2 - 1) * w * 0.75, len = SEEP.bedLen[0] + (SEEP.bedLen[1] - SEEP.bedLen[0]) * Math.pow(r3, 1.3);
+    const x = a.x + dx * t + (-dz / l) * across, z = a.z + dz * t + (dx / l) * across;
+    if (trunkNear({ x, z }, 0.7)) continue;
+    out.push(Object.freeze({ x: +x.toFixed(2), z: +z.toFixed(2), y: +heightAt(x, z).toFixed(2), kind: r4 < 0.5 ? 0 : 1, len: +len.toFixed(3),
+      yStretch: +(0.55 + 0.3 * r5).toFixed(3), xStretch: +(0.8 + 0.4 * R()).toFixed(3), yaw: +(R() * Math.PI * 2).toFixed(3),
+      tiltX: +((R() - 0.5) * 0.3).toFixed(3), tiltZ: +((R() - 0.5) * 0.3).toFixed(3), sink: +(0.35 + 0.15 * R()).toFixed(3), moss: 0.1, wet: 1, bed: 1,
+      along: +s.toFixed(3), across: +across.toFixed(3) }));
+  }
+  _bed = Object.freeze(out);
+  return _bed;
+}
+
+/**
+ * How white the water is at `along` m down the stream and `across` m from its middle (0-1): white just below a bed
+ * stone (to 0.9 m downstream, as wide as the stone), a little white just above it (the water piling up), else 0.
+ */
+export function seepFoamAt(along, across) {
+  let f = 0;
+  for (const b of seepBedStones()) {
+    const ds = along - b.along;
+    if (ds < -0.3 || ds > 1.1) continue;
+    const half = b.len * 0.5 + 0.06, dx = Math.abs(across - b.across);
+    if (dx > half * 1.6) continue;
+    const side = 1 - Math.max(0, dx - half * 0.6) / (half * 1.0);
+    const run = ds < 0 ? 0.45 * (1 + ds / 0.3) : 1 - ds / 1.1;
+    f = Math.max(f, Math.max(0, side) * Math.max(0, run));
+  }
+  return Math.min(1, f);
 }
 
 /** How wet the ground is at (x, z): 1 at the water's edge, 0 at SEEP.bank past it (a coarse search: Node and setup only). */
