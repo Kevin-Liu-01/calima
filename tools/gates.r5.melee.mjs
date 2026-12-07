@@ -733,8 +733,8 @@ export const GATES = [
             const bw = C.combat?.bow?.group?.parent?.name || '';
             if (/hand_r/.test(sp) && /hand_l/.test(bw)) both++;
             if (bowInHandAt == null && /hand_l/.test(bw)) { bowInHandAt = +((tn - t0) / 1000).toFixed(3); simAtBow = sim0 == null ? null : +(C.engine.simTime - sim0).toFixed(3); }
-            const key = M.stance + '/' + (p.aiming ? 'aim' : 'noaim') + '/' + (C.combat?.weaponDrawn ? 'drawn' : '-') + '/' + (an?._bp?.mode ?? '') + (an?._bp?.owner ?? '') + '/' + (C.combat?.reticleOnPerson ? 'person' : '');
-            if (key !== lastKey) { steps.push(((tn - t0) / 1000).toFixed(2) + ' ' + key); lastKey = key; }
+            const key = M.stance + '/' + (p.aiming ? 'aim' : 'noaim') + '/' + (C.combat?.weaponDrawn ? 'drawn' : '-') + '/' + (an?._bp?.mode ?? '') + (an?._bp?.owner ?? '') + '/' + (C.combat?.reticleOnPerson ? 'person' : '') + '/' + (M.layer?.needsTake ? 'take' : '') + (M.layer?.needsGrab ? 'grab' : '');
+            if (key !== lastKey && steps.length < 40) { steps.push(((tn - t0) / 1000).toFixed(2) + ' ' + key); lastKey = key; }
           }
           const fsort = fms.slice().sort((u, v) => v - u);
           C.input.mouse.buttons &= ~4;

@@ -836,6 +836,7 @@ export class Melee {
     }
     this._drawDur = dur;
     this.stance = 'draw';
+    this._takeWait = 0; this._grabHold = 0;   // (R-M4-31: the waits are counted per draw, see _waitForHand)
     this._drawLunged = false;
     return this._drawDur - this._drawT;
   }
@@ -862,6 +863,7 @@ export class Melee {
     this._drawT = this.stance === 'draw'
       ? Math.max(0, this._holsterDur * (1 - this._drawT / this._drawDur)) : 0;
     this.stance = 'holster';
+    this._takeWait = 0; this._grabHold = 0;   // (R-M4-31: the waits are counted per stow, see _waitForHand)
     this._readyT = 0;
     this._queued = null;
   }
@@ -887,7 +889,7 @@ export class Melee {
        * (meleeLayer `needsTake`), so the haft leaves its keeper in the fist, not 0.02-0.07 m from it */
       const lay0 = this.layer;
       const takeWait = !!(lay0?.ok && lay0.needsTake) && (this._takeWait || 0) < TAKE_WAIT_MAX;
-      if (takeWait) this._takeWait = (this._takeWait || 0) + stanceDt; else if (!lay0?.needsTake) this._takeWait = 0;
+      if (takeWait) this._takeWait = (this._takeWait || 0) + stanceDt;
       // (M1a weapons round 2, the brief's roll rule: "the owner keeps the weapon ... the sequence resumes at its present
       //  phase on landing": once the left fist has the haft, the draw holds its phase through a roll)
       const rollHold = !!p?.dodging && !!(lay0?.ok && lay0.lanceOwner && lay0.lanceOwner() !== 'carry');
@@ -953,7 +955,7 @@ export class Melee {
       // (M1a weapons round 2: at the seat the clock waits, bounded, for the left fist with the haft on its line)
       const lay1 = this.layer;
       const seatWait = !!(lay1?.ok && lay1.needsTake) && (this._takeWait || 0) < SEAT_WAIT_MAX;
-      if (seatWait) this._takeWait = (this._takeWait || 0) + stanceDt; else if (!lay1?.needsTake) this._takeWait = 0;
+      if (seatWait) this._takeWait = (this._takeWait || 0) + stanceDt;
       const rollHold1 = !!p?.dodging && !!(lay1?.ok && lay1.lanceOwner && lay1.lanceOwner() === 'handL');
       if (!seatWait && !rollHold1) this._drawT += stanceDt;
       const HT = this._holsterDur || HOLSTER_T;
@@ -1008,7 +1010,11 @@ export class Melee {
    */
   _waitForHand(dt) {
     const lay = this.layer;
-    if (!lay || !lay.ok || !lay.needsGrab) { this._grabHold = 0; return false; }
+    /* (M4 w0g, R-M4-31: the wait is counted over the whole draw or stow, not over one stretch of `needsGrab`. Reset each
+     *  time the flag dropped, a flag that came and went made the wait endless: every return parked the clock at 0.75 and
+     *  ran its last quarter again. On a fresh page the aim's stow took 1.18 s instead of 0.5 s, and the bow was not in her
+     *  hand within A101's 1.2 s. The same for `_takeWait`, now reset only when a draw or a stow starts) */
+    if (!lay || !lay.ok || !lay.needsGrab) return false;
     this._grabHold = (this._grabHold || 0) + dt;
     if (this._grabHold >= GRAB_HOLD_MAX) return false;
     return true;
