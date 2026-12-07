@@ -75,7 +75,7 @@ if (args.includes('--extra-first')) rows = [...rows.filter((g) => g.__extra), ..
  * timeout is 600 s and took 177-178 s at dee526d; with the timeout as the need, A16 and A17 never started at 6448b3d).
  * Seconds measured in the page, with headroom; a row not named here needs min(its timeout, 90 s). A row that overruns is
  * still cut by its own timeout, and the watchdog still ends the session at the budget + 45 s. */
-const EXPECT_S = { 'A-sweep-wind': 30, 'A-draw-elbow-level': 190, 'A16-draw-anchor': 110, 'A107-draw-arm-path': 60, 'A104-melee-self-clear': 60, 'A105-melee-while-moving': 60, 'A32-draw-ramp': 45, 'A17-draw-beats': 20, 'V-traversal': 60, 'A-stow-clearance': 200 };
+const EXPECT_S = { 'A101-lance-grip': 40, 'A-sweep-wind': 30, 'A-draw-elbow-level': 190, 'A16-draw-anchor': 110, 'A107-draw-arm-path': 60, 'A104-melee-self-clear': 60, 'A105-melee-while-moving': 60, 'A32-draw-ramp': 45, 'A17-draw-beats': 20, 'V-traversal': 60, 'A-stow-clearance': 200 };
 const set = loadFrameSet();
 const frameIds = (flag('--frames') || '').split(',').filter(Boolean);
 const frames = set.frames.filter((f) => frameIds.includes(f.id));
@@ -340,7 +340,7 @@ try {
     current = g.id;
     // (a row starts only if its own timeout, and a fresh page's boot, still fit in the budget: at 6448b3d rows begun
     //  inside it ran to their timeouts and took the session 243 s past the 15-minute cap)
-    const need = Math.min((g.timeout ?? 90000) / 1000, EXPECT_S[g.id] ?? (g.id.startsWith('A-sweep-') ? 20 : 90)) + ((FRESH === 'all' || (FRESH === 'extra' && g.__extra)) ? 60 : 0);
+    const need = Math.min((g.timeout ?? 90000) / 1000, (EXPECT_S[g.id] ?? EXPECT_S[g.id.replace(/[@#].*$/, '')]) ?? (g.id.startsWith('A-sweep-') ? 20 : 90)) + ((FRESH === 'all' || (FRESH === 'extra' && g.__extra)) ? 60 : 0);
     if (over() || (Date.now() - t0) / 1000 + need > BUDGET_S) { out.rows.push({ id: g.id, status: 'NOT-RUN', why: 'budget' }); continue; }
     const fresh = FRESH === 'all' || (FRESH === 'extra' && g.__extra);
     let rebootS = null, reset = null;
