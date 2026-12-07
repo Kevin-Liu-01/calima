@@ -518,9 +518,46 @@ function waterWorks(B, R, basins) {
     B.put(KIND.flag, g, { matrix: M(c.x, c.y, c.z, yaw), surf: 'bisque', tone, wear: 0.4, colorFn: stoneShade(seed, 1.05) });
     g.dispose();
   };
+  // (first film at 6676be0f: one tall block a side read as a plain grey box) the trough is three dressed blocks a side,
+  // each its own length and height, 0.55 m deep; under it, on the downhill side, courses of rough field stones down to
+  // the ground, laid only where a stone stands out of the slope
+  const body = 0.55;
   put(0, 0, L, deep - 0.32, 0.9, 701, top - 0.32);              // the floor, 0.32 m under the lip, down into the ground
-  for (const sz of [-1, 1]) { put(-L / 4, sz * 0.38, L / 2 - 0.02, deep, 0.16, 710 + sz, top); put(L / 4, sz * 0.38, L / 2 - 0.02, deep, 0.16, 712 + sz, top + 0.02); }
-  for (const sx of [-1, 1]) put(sx * (L / 2 - 0.08), 0, 0.16, deep, 0.62, 720 + sx, top);
+  for (const sz of [-1, 1]) {
+    let x = -L / 2;
+    for (const [len, dy] of [[1.55, 0.0], [1.8, 0.025], [L - 3.35, -0.015]]) {
+      put(x + len / 2, sz * 0.38, len - 0.02, body, 0.17, 710 + sz * 3 + x, top + dy);
+      x += len;
+    }
+  }
+  for (const sx of [-1, 1]) put(sx * (L / 2 - 0.08), 0, 0.16, body, 0.6, 720 + sx, top);
+  {
+    const rough = (lx, lz, Lx, Ly, Lz, seed, yTop) => {
+      const g = stoneGeo(Lx, Ly, Lz, seed, { pillow: 0.03, chamfer: 0.05, jag: 0.04 });
+      const c = local(tx + ax.x * lx + f.x * lz, yTop - Ly / 2, tz + ax.z * lx + f.z * lz);
+      B.put(KIND.flag, g, { matrix: M(c.x, c.y, c.z, yaw, (R() - 0.5) * 0.04, (R() - 0.5) * 0.05), surf: 'bisque', tone: PAL.basalt[Math.floor(R() * 4)], wear: 0.5, colorFn: stoneShade(seed, 0.95) });
+      g.dispose();
+    };
+    let yT = top - body, c = 0;
+    while (yT > gLo - 0.25 && c < 6) {
+      const ch = 0.26 + 0.1 * R();
+      for (const [lz0, along] of [[0.42, true], [-0.42, true], [0, false]]) {
+        if (along) {
+          let x = -L / 2 + (c % 2 ? 0.35 : 0) - 0.05;
+          while (x < L / 2) {
+            const len = Math.min(L / 2 + 0.05 - x, 0.55 + 0.35 * R());
+            const gx = tx + ax.x * (x + len / 2) + f.x * lz0 * 1.1, gz = tz + ax.z * (x + len / 2) + f.z * lz0 * 1.1;
+            if (yT > heightAt(gx, gz) - 0.1 && len > 0.2) rough(x + len / 2, lz0, len - 0.03, ch, 0.24, 760 + c * 17 + x * 3 + lz0, yT);
+            x += len;
+          }
+        } else for (const sx of [-1, 1]) {
+          const gx = tx + ax.x * sx * L / 2, gz = tz + ax.z * sx * L / 2;
+          if (yT > heightAt(gx, gz) - 0.1) rough(sx * (L / 2 - 0.1), 0, 0.24, ch, 0.66, 790 + c * 5 + sx, yT);
+        }
+      }
+      yT -= ch; c++;
+    }
+  }
   // the dry, dark floor inside, and the pale lime line on the inside of the lip where the water stood
   {
     const d = new THREE.PlaneGeometry(L - 0.3, 0.58);
