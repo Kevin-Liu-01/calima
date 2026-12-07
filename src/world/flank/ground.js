@@ -11,7 +11,7 @@
  * so it never ends on a line. One draw. Nothing is emissive.
  */
 import * as THREE from 'three';
-import { GROUND_SCANS, SHADE_TINT_GLSL } from './materials.js';
+import { GROUND_SCANS } from './materials.js';
 import { WALL, WALL_Z0, WALL_Z1, FOOT_Y, TOP_Y, END_M } from '../sites/pinned-layout.js';
 import { GULLIES } from '../blockout/wall-rock.js';
 
@@ -31,7 +31,7 @@ export const SLOPE = Object.freeze({ x: [-232, -60], z: [-260, 30], lift: 0.03, 
 // half its colour is taken out and it is cooled a little)
 // (eye round at 21066b1c: "a bare flat red plane". Greyer (sat 0.22), with broad pale ash drifts and dark cinder patches
 // over tens of metres, and a scree fan below each gully.)
-export const BENCH_LOOK = Object.freeze({ grit: [0.62, 0.63, 0.7], scree: [0.85, 0.86, 0.9], sat: 0.22, screeOut: [3, 11], relief: 1.0, rough: 0.9, ash: [0.3, 0.28, 0.25], cinder: [0.035, 0.032, 0.03] });
+export const BENCH_LOOK = Object.freeze({ grit: [0.55, 0.58, 0.66], scree: [0.85, 0.86, 0.9], sat: 0.12, screeOut: [3, 11], relief: 1.0, rough: 0.9, ash: [0.3, 0.28, 0.25], cinder: [0.035, 0.032, 0.03] });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const f = (v) => Number(v).toFixed(4);
@@ -117,8 +117,8 @@ float fgS;`)
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-${SHADE_TINT_GLSL}`)
+      // (the rose shade tint is NOT on the ground: at d42aaf31 the sky lights most of the bench, so the tint turned the
+      // whole bench pink)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 t = (fgNc.rg * 2.0 - 1.0) * ${f(BENCH_LOOK.relief)} * smoothstep(90.0, 10.0, length(vViewPosition));
@@ -128,7 +128,7 @@ ${SHADE_TINT_GLSL}`)
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-1' : 'cal-flank-bench-4');
+  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-2' : 'cal-flank-bench-5');
   return m;
 }
 

@@ -23,7 +23,8 @@ import { benchClear } from './boulders.js';
 import { strataMaterial } from './strata.js';
 import { SHADE_TINT_GLSL } from './materials.js';
 
-export const LITTER = Object.freeze({ x: [-345, -212], z: [-205, -30], stones: 2600, outcrops: 14, scrub: 420, seed: 91 });
+// (eye round at d42aaf31: 2,600 stones and 420 cushions were lost on the bench from every lens: more, and bigger)
+export const LITTER = Object.freeze({ x: [-345, -212], z: [-205, -30], stones: 6500, outcrops: 22, scrub: 1100, seed: 91 });
 
 const hash = (a, b, s = 0) => {
   let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(s | 0, 1274126177)) | 0;
@@ -49,7 +50,7 @@ function outFromWall(x, z) {
  * along the foot, and patches over the rest of the bench.
  */
 export function stoneDensity(x, z) {
-  let d = 0.12 + 0.25 * Math.max(0, vnoise(x * 0.05, z * 0.05, 7) - 0.45) / 0.55;
+  let d = 0.25 + 0.45 * Math.max(0, vnoise(x * 0.05, z * 0.05, 7) - 0.4) / 0.6;
   const out = outFromWall(x, z);
   if (out != null && out > -1) {
     d = Math.max(d, 0.7 * Math.max(0, 1 - out / 7));
@@ -77,15 +78,15 @@ function scatter(n, seed, keep, r) {
   return out;
 }
 
-export const STONES = Object.freeze(scatter(LITTER.stones, LITTER.seed, (x, z) => stoneDensity(x, z), (i) => 0.08 + 0.32 * hash(i, 4, LITTER.seed) ** 2.2)
+export const STONES = Object.freeze(scatter(LITTER.stones, LITTER.seed, (x, z) => stoneDensity(x, z), (i) => 0.1 + 0.5 * hash(i, 4, LITTER.seed) ** 2)
   .map((s) => Object.freeze({ x: R2(s.x), z: R2(s.z), r: R2(s.r), yaw: R2(hash(s.i, 5, 93) * 6.28) })));
 export const OUTCROPS = Object.freeze(scatter(LITTER.outcrops, LITTER.seed + 7, (x, z) => { const o = outFromWall(x, z); return o != null && o < 12 ? 0.1 : 0.6; }, (i) => 1.2 + 1.6 * hash(i, 4, 97))
   .map((s) => Object.freeze({ x: R2(s.x), z: R2(s.z), r: R2(s.r), h: R2(0.3 + 0.8 * hash(s.i, 6, 99)), yaw: R2((25 + 40 * hash(s.i, 5, 98)) * Math.PI / 180) })));
 export const SCRUB = Object.freeze(scatter(LITTER.scrub, LITTER.seed + 13, (x, z) => {
   const o = outFromWall(x, z);
   if (o != null && o < 5) return 0;
-  return 0.15 + 0.85 * Math.max(0, vnoise(x * 0.07, z * 0.07, 11) - 0.35) / 0.65;
-}, (i) => 0.3 + 0.8 * hash(i, 4, 103) ** 1.5).map((s) => Object.freeze({ x: R2(s.x), z: R2(s.z), r: R2(s.r), yaw: R2(hash(s.i, 5, 104) * 6.28) })));
+  return 0.3 + 0.7 * Math.max(0, vnoise(x * 0.07, z * 0.07, 11) - 0.3) / 0.7;
+}, (i) => 0.45 + 1.0 * hash(i, 4, 103) ** 1.5).map((s) => Object.freeze({ x: R2(s.x), z: R2(s.z), r: R2(s.r), yaw: R2(hash(s.i, 5, 104) * 6.28) })));
 
 /** A lumpy faceted ball (rock or cushion), its bottom flat. */
 function lump(detail, seed, flatTop = 1) {

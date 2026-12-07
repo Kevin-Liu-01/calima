@@ -33,7 +33,7 @@ export const STRATA_LOOK = Object.freeze({ detail: 1.0, hue: 0.18, cracks: 0.45,
  * Each rock's lightness against its band colour (eye round at 21066b1c: neighbouring bands were only 3-6 L* apart, so the
  * wall read as one rust-brown): basalt darker, ash and tuff paler, scoria as it is. Order: STRATA_SCANS.ids.
  */
-export const ROCK_GAIN = Object.freeze({ basalt: 0.62, ash: 1.35, scoria: 0.95, tuff: 1.3 });
+export const ROCK_GAIN = Object.freeze({ basalt: 0.5, ash: 1.5, scoria: 0.9, tuff: 1.45 });   // (0.62 / 1.35 / 0.95 / 1.3 at d42aaf31: neighbours still only 4.8 L* apart at 200 m)
 /** The talus draws the scan of the band each rock fell from: it has no band, so it draws basalt and ash by a noise. */
 const TALUS_LAYERS = Object.freeze([0, 1]);
 

@@ -476,10 +476,12 @@ export function buildWallRock(kit, ground, bandHex) {
     for (let i = 0; i < 46; i++) {
       n++;
       const z = za + (zb - za) * hash(n, 20, 171), c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
-      const out = 0.3 + 6 * hash(n, 21, 173) ** 1.3, high = c.endK * Math.max(0, 1 - out / 7) * Math.min(4, (c.yTop - FOOT_Y) * 0.35);
-      const r = 0.5 + 1.3 * hash(n, 22, 175) * (0.5 + 0.5 * c.endK);
+      // (eye round at d42aaf31: big round rocks stacked high on the face read as eggs stuck to the wall's end in F82-sea:
+      // smaller, flatter, lower, lying on the ground)
+      const out = 0.3 + 6 * hash(n, 21, 173) ** 1.3, high = c.endK * Math.max(0, 1 - out / 7) * Math.min(1.5, (c.yTop - FOOT_Y) * 0.12);
+      const r = 0.35 + 0.75 * hash(n, 22, 175) * (0.5 + 0.5 * c.endK);
       const x = xf - out;
-      put(n, x, ground(x, z) - 0.35 * r + high, z, r, 0.55);
+      put(n, x, ground(x, z) - 0.35 * r + high, z, r, 0.42);
     }
   }
   // loose blocks on the ends' broken steps (one on most steps)
