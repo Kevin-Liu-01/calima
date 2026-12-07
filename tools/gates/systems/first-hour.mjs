@@ -1333,7 +1333,7 @@ async function volley(page, K, stage, maxS = 8, opts = {}) {
       // the near one. At ddc31c1 the far seal was tried first from beside it and the arrows met the near ram (the near
       // seal's hit, or once it was off, nothing). No clear line: the volley ends and the drive steps to a stand
       const near = S.side >= 0 ? 'sealR' : 'sealL', far = near === 'sealR' ? 'sealL' : 'sealR';
-      const G = await page.evaluate((i) => window.__sealGeom(i), S.i);
+      // (M4 w0g R-M4-40) the seal lines and the sturdy check asked at once (below), not one after the other
       // (da66735 probes 6-8: far, far, near in the stall and the near one's second arrow held through the back-off, where
       // its chest came between them: three fail-soft. Now near, near, far in the stall: the far seal's line only opens
       // as it backs off, so its second arrow goes in the back-off)
@@ -1344,7 +1344,8 @@ async function volley(page, K, stage, maxS = 8, opts = {}) {
       if (!wanted.length) { await sleep(120); continue; }
       // (seal round) sturdy lines first (sealSturdy: its body does not close them as it turns or backs off); one that is
       // not sturdy only in a stall with more than STALL_SURE s left, or when the drive found no sturdy stand (opts.loose)
-      const SD = await page.evaluate((i, ps) => Object.fromEntries(ps.map((p) => [p, window.__sealSturdy(i, p)])), S.i, wanted);
+      const [G, SD] = await Promise.all([page.evaluate((i) => window.__sealGeom(i), S.i),
+        page.evaluate((i, ps) => Object.fromEntries(ps.map((p) => [p, window.__sealSturdy(i, p)])), S.i, wanted)]);
       const clearOf = wanted.filter((p) => (G?.[p]?.margin ?? 0) >= SEAL_MARGIN);
       const shaky = (p) => !SD[p]?.sturdy && !opts.loose && !(S.stallLeft != null && S.stallLeft > STALL_SURE);
       const order = [...clearOf.filter((p) => SD[p]?.sturdy), ...clearOf.filter((p) => !SD[p]?.sturdy && !shaky(p))];
@@ -1374,12 +1375,14 @@ async function volley(page, K, stage, maxS = 8, opts = {}) {
       // (M3 fix wave) never loosed across a change of its motion: at 3e576c6 chained run 3 an arrow solved on a stalled
       // Screed (missM 0.019) left as the stall ended and it began to back off at 1.2 m/s, and met its hull 0.71 m from the
       // seal; the next, loosed in the back-off, met nothing. Held drawn until the change is past, then solved again
+      // (M4 w0g R-M4-40) the edge check, the seal lines and its motion asked at once: one wait on the page, not three
+      // (M4 wave 0) `mo`: its motion as the arrow leaves: the phase, the time in it, and what is left of a back-off
+      const moNow = (i) => { const m = window.__CTX__.machines.list[i], b = m?.brain; return b ? [b.phase, +(b.phaseT ?? 0).toFixed(2), +(m.fightRules?.backT ?? 0).toFixed(2)] : null; };
+      const geomNow = (i) => window.__sealGeom(i);
+      let [edge, G2, mo] = await Promise.all([page.evaluate(screedEdge, S.i), page.evaluate(geomNow, S.i), page.evaluate(moNow, S.i)]);
       let held = 0;
-      for (; held < 12 && (await page.evaluate(screedEdge, S.i)); held++) await sleep(100);
-      if (held) sol = await page.evaluate(SH.solveShot, S.i, part, 0.12);
-      const G2 = await page.evaluate((i) => window.__sealGeom(i), S.i);
-      // (M4 wave 0) its motion as the arrow leaves: the phase, the time in it, and what is left of a back-off
-      const mo = await page.evaluate((i) => { const m = window.__CTX__.machines.list[i], b = m?.brain; return b ? [b.phase, +(b.phaseT ?? 0).toFixed(2), +(m.fightRules?.backT ?? 0).toFixed(2)] : null; }, S.i);
+      for (; held < 12 && edge; held++) { await sleep(100); edge = await page.evaluate(screedEdge, S.i); }
+      if (held) [sol, G2, mo] = await Promise.all([page.evaluate(SH.solveShot, S.i, part, 0.12), page.evaluate(geomNow, S.i), page.evaluate(moNow, S.i)]);
       const rec = { mo, t: +((Date.now() - t0) / 1000).toFixed(1), part, phase: S.phase, d: +S.d.toFixed(1), side: +S.side.toFixed(1), hitsBefore: S.hits, first: sol?.first ?? null, missM: sol?.missM ?? null, ds: sol?.ds ?? null,
         mNock: G2?.[part]?.mNock ?? null, mLens: G2?.[part]?.mLens ?? null, heldS: held / 10, stallLeft: S.stallLeft,
         sturdy: SD[part] ? `${SD[part].clear}/${SD[part].n}${SD[part].block ? ` ${SD[part].block.name}` : ''}` : null };
@@ -1392,6 +1395,15 @@ async function volley(page, K, stage, maxS = 8, opts = {}) {
       }
       drawing = false;
       shots.push(rec);
+      // (M4 w0g R-M4-40) THE NEXT ARROW AT ONCE. The game nocks for 0.42 s after every loose and starts the draw only on
+      // the frame the nock lands, and only if the button is down then. Before, the button went down after three more
+      // waits on the page (the Screed's state, its seal lines, the sturdy check). On a slow page that came after the nock
+      // had landed, and each arrow lost 0.2-0.3 s. In every one of the 4 first-hour runs where seal-1 failed (8277f57 r1,
+      // 39298a3c, 2861b9b0, 05a4c9eb run 1) the second arrow left 2.4-2.6 s into the volley, not 2.0-2.2: the third was
+      // ready inside the 0.45 s before the 3.0 s stall ends, was held through the change (screedEdge) and then met its
+      // body or nothing in the back-off. In the runs that kept the 1.0 s pace (third arrow 2.9-3.2 s) seal-1 never
+      // failed. So the button goes down again now; the choice of seal runs while the arrow is nocked and drawn
+      if (rec.fired) await draw();
     }
   } finally {
     if (drawing) { try { await K.mouse('right', false); } catch { /* */ } await sleep(30); }
