@@ -57,8 +57,11 @@ const clickHook = async function world(f, api) {
       else if (st.asked > 0 && st.n === st.asked + 1) C.input.mouse.buttons &= ~1;
     }
     const r = up0.call(this, dt, t);
-    if (st.asked > 0 && st.n - st.asked >= stopAt) {
-      st.done = true; st.after = st.n - st.asked; st.stance = C.combat?.melee?.stance ?? null;
+    /* (eye round: the stop counts the game's time since the click, not animator calls. On the page an idle frame's call
+     *  can carry more than 1/60 s, so "12 steps" landed 0.4-0.6 s after the click, in the swing, and was filmed as the draw) */
+    if (st.asked > 0 && dt > 0) st.since = (st.since || 0) + dt;
+    if (st.asked > 0 && (st.since || 0) >= stopAt / 60 - 1e-4) {
+      st.done = true; st.after = st.n - st.asked; st.afterS = +(st.since || 0).toFixed(3); st.stance = C.combat?.melee?.stance ?? null;
       E.requestTimeScale('clkfilm', 0);
     }
     return r;
