@@ -15,8 +15,11 @@
  *                 (rock-page's strata() rule, on the wall). A crop for the eye.
  *        light    DF7 on the wall in F82's own lens: the wall's pixels (ID render), sorted by L*; the brightest 30 % are
  *                 LIT, the darkest 20 % SHADE; each one's hue (of its mean a*, b*). Warm on the lit strata: lit hue
- *                 20-75 deg. Violet-rose in shade: shade hue 300-360 or 0-20 deg (the band the Pans' golden frames
- *                 hold), and never cobalt (under 1 % of shade pixels at 200-260 deg with C* >= 8).
+ *                 20-75 deg. The shade by the rule the Pans' frames are graded by (the M1a round 2 ruling, docs/STATE.md:
+ *                 "shade hue within 15 deg of the crop's own shade hue, measured by the same rule; never cobalt"):
+ *                 within 15 deg of KEY's dusk crop's shade hue (41.1 deg, darkest 20 % of its ground box, measured in
+ *                 Node), and under 1 % of shade pixels at 200-260 deg with C* >= 8. `literalVioletRose` also says
+ *                 whether the shade hue is in 300-20 deg (the bible's words), for the record.
  *   F83  heads    DF3 "all 12 countable": the frame drawn with every mesh black and the anchor heads white (so the wall and
  *                 anything in front still hide them); for each anchor, the white pixels inside its disc's projected
  *                 circle over the circle's area. COUNTABLE when >= 50 % of its disc shows and that is >= 30 px.
@@ -34,6 +37,8 @@ function lab(r, g, b) {
   return [116 * fq(Y) - 16, 500 * (fq(X) - fq(Y)), 200 * (fq(Y) - fq(Z))];
 }
 const hueOf = (a, b) => { const h = (Math.atan2(b, a) * 180) / Math.PI; return h < 0 ? h + 360 : h; };
+/** KEY's dusk crop's shade hue (deg), by the same rule (darkest 20 % of its ground box [0, 0.45, 1, 1], the figure cut out). */
+const KEY_DUSK_SHADE_HUE = 41.1;
 const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -101,7 +106,9 @@ function light(E, C) {
     lit: { L: r1(Ll), a: r1(Al), b: r1(Bl), hue: r1(hl), C: r1(Math.hypot(Al, Bl)) },
     shade: { L: r1(Ls), a: r1(As), b: r1(Bs), hue: r1(hs), C: r1(Math.hypot(As, Bs)) },
     cobaltShare: r1(cobalt * 100),
-    warmLit: hl >= 20 && hl <= 75, violetRoseShade: hs >= 300 || hs <= 20, pass: hl >= 20 && hl <= 75 && (hs >= 300 || hs <= 20) && cobalt < 0.01,
+    warmLit: hl >= 20 && hl <= 75, shadeOffCropDeg: r1(Math.abs(((hs - KEY_DUSK_SHADE_HUE + 540) % 360) - 180)),
+    literalVioletRose: hs >= 300 || hs <= 20,
+    pass: hl >= 20 && hl <= 75 && Math.abs(((hs - KEY_DUSK_SHADE_HUE + 540) % 360) - 180) <= 15 && cobalt < 0.01,
   };
 }
 
