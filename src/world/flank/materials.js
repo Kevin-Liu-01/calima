@@ -34,7 +34,9 @@ export const STRATA_SCANS = Object.freeze({
    * and reads as wallpaper from the bench. Each rock is drawn twice: at `tile` (the blocks and beds) and at
    * `tile * fine` (grain near the lens), the two mixed so neither repeat lines up.
    */
-  tile: Object.freeze({ basalt: 7.5, ash: 6.0, scoria: 4.5, tuff: 8.5 }),
+  // scoria 14 (4.5 at 3ed839b6: its pebbles were too small to read from the bench, a smooth dark-red band; drawn large
+  // they read as clinker)
+  tile: Object.freeze({ basalt: 7.5, ash: 6.0, scoria: 14, tuff: 8.5 }),
   fine: 0.31,
   files: Object.freeze({ a: 'textures/flank/strata_a.ktx2', n: 'textures/flank/strata_n.ktx2' }),
 });

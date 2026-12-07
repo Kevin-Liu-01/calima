@@ -152,7 +152,7 @@ function tube(points, r, radial = 5) {
  * and in patches; the rope's three strands on the cables (aRope 1).
  */
 export function bronzeMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.55 });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.35 });
   m.name = 'flank-bronze';
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
@@ -185,27 +185,28 @@ float brV;`)
   float streak = brN(vec2(p.x * 7.0, p.y * 0.6)) * 0.65 + brN(vec2(p.x * 19.0, p.y * 1.4)) * 0.35;
   float pch = brN(p * 1.7 + 3.0) * 0.6 + brN(p * 5.3) * 0.4;
   float top = smoothstep(0.1, 0.7, nW.y);
-  float v = clamp(0.55 * top + 0.75 * smoothstep(0.5, 0.85, streak) + 0.6 * smoothstep(0.45, 0.8, pch) - 0.25, 0.0, 1.0);
+  // (eye round 2, 3ed839b6: the heads read as bright orange shields; old bronze on a sea cliff is mostly green and dark)
+  float v = clamp(0.6 * top + 0.8 * smoothstep(0.4, 0.8, streak) + 0.7 * smoothstep(0.35, 0.75, pch) + 0.05, 0.0, 1.0);
   // the cable: verdigris in the rope's grooves and over its top; the lay's three strands
   float lay = fract(vBrUv.y * 3.0 + vBrUv.x / 0.42);
   float groove = 1.0 - smoothstep(0.0, 0.18, min(lay, 1.0 - lay));
   float onGround = smoothstep(1.5, 0.3, vBrW.y - 0.0);
   v = mix(v, clamp(0.35 + 0.5 * groove + 0.3 * top + 0.3 * smoothstep(0.55, 0.8, pch) - 0.3 * onGround, 0.0, 1.0), vRope);
   brV = v;
-  vec3 bronze = vec3(0.30, 0.17, 0.075);
-  vec3 dark = vec3(0.11, 0.075, 0.05);
-  vec3 verd = vec3(0.22, 0.42, 0.34);
+  vec3 bronze = vec3(0.13, 0.075, 0.035);
+  vec3 dark = vec3(0.05, 0.035, 0.025);
+  vec3 verd = vec3(0.12, 0.26, 0.2);
   vec3 c = mix(bronze, dark, 0.45 * brN(p * 3.1 + 7.0));
   c = mix(c, verd * (0.8 + 0.35 * pch), v);
   c *= mix(1.0, 0.55 + 0.45 * smoothstep(0.1, 0.5, min(lay, 1.0 - lay) * 2.0), vRope);
   // dust and grit on the cable where it lies on the bench
-  c = mix(c, vec3(0.2, 0.17, 0.14), vRope * onGround * 0.55);
+  c = mix(c, vec3(0.07, 0.06, 0.055), vRope * onGround * 0.7);
   diffuseColor.rgb = c;
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.5, 0.92, brV);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.6, 0.0, brV);');
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.4, 0.0, brV);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-bronze-2';
+  m.customProgramCacheKey = () => 'cal-flank-bronze-3';
   return m;
 }
 

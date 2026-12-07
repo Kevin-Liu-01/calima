@@ -22,7 +22,7 @@ export const BENCH = Object.freeze({ x: [-345, -205], z: [-205, -25], lift: 0.01
  */
 // (eye round 1, 139aa98b: the grit's own brown read as red clay in the low sun; basalt grit is a dark grey-brown, so
 // half its colour is taken out and it is cooled a little)
-export const BENCH_LOOK = Object.freeze({ grit: [0.78, 0.78, 0.84], scree: [0.95, 0.95, 0.98], sat: 0.5, screeOut: [3, 11], relief: 1.0, rough: 0.9 });
+export const BENCH_LOOK = Object.freeze({ grit: [0.62, 0.63, 0.7], scree: [0.85, 0.86, 0.9], sat: 0.35, screeOut: [3, 11], relief: 1.0, rough: 0.9 });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const f = (v) => Number(v).toFixed(4);
@@ -105,7 +105,7 @@ roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-bench-2';
+  m.customProgramCacheKey = () => 'cal-flank-bench-3';
   return m;
 }
 

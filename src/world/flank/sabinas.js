@@ -80,7 +80,7 @@ export const SABINAS = Object.freeze((() => {
     const size = 0.65 + 0.7 * hash(s, 4);
     out.push(Object.freeze({
       id: `sabina-${String(out.length + 1).padStart(2, '0')}`, x: R2(c.x), y: R2(heightAt(c.x, c.z)), z: R2(c.z),
-      lean: R2(LEAN.bearing + turn), over: R2(0.55 + 0.4 * hash(s, 5)), length: R2(3.2 + 3.6 * size), height: R2(1.4 + 1.5 * size),
+      lean: R2(LEAN.bearing + turn), over: R2(0.35 + 0.45 * hash(s, 5)), length: R2(3.2 + 3.6 * size), height: R2(1.8 + 1.8 * size),
       crown: Object.freeze({ length: R2(2.6 + 3.2 * size), width: R2(1.6 + 1.6 * size) }), seed: s, yields: 'juniper',
     }));
   }
@@ -140,12 +140,12 @@ function limb(points, r0, r1, seed, radial = 7) {
 
 /** One foliage clump: a lumpy flattened ball, stretched along the lean; its colour darker underneath (aShade). */
 function clump(c, size, dir, seed) {
-  const g = new THREE.IcosahedronGeometry(1, 2);
+  const g = new THREE.IcosahedronGeometry(1, 1);
   const p = g.attributes.position, shade = new Float32Array(p.count);
   const ax = new THREE.Vector3(dir.x, 0, dir.z).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
   for (let i = 0; i < p.count; i++) {
     _v.fromBufferAttribute(p, i);
-    const n = 0.78 + 0.3 * hash(Math.round(_v.x * 9 + 40), Math.round(_v.y * 9 + 40) * 97 + Math.round(_v.z * 9 + 40), seed);
+    const n = 0.62 + 0.55 * hash(Math.round(_v.x * 9 + 40), Math.round(_v.y * 9 + 40) * 97 + Math.round(_v.z * 9 + 40), seed);
     const ux = _v.x * size.l * n, uy = _v.y * size.h * n * (_v.y < 0 ? 0.55 : 1), uz = _v.z * size.w * n;
     const w = new THREE.Vector3().addScaledVector(ax, ux).addScaledVector(side, uz);
     p.setXYZ(i, c.x + w.x, c.y + uy, c.z + w.z);
@@ -199,14 +199,20 @@ export function sabinaParts(t, ground = heightAt) {
   }
   tips.push(trunk.getPointAt(1), trunk.getPointAt(0.8));
   const cl = t.crown.length, cw = t.crown.width;
+  // each tip carries a spray of three or four small lumps (one round lump per tip read as a puffball at 3ed839b6)
   tips.forEach((p, i) => {
-    const k = 0.55 + 0.45 * H(50 + i);
-    crown.push(clump(p.clone().addScaledVector(up, 0.25).addScaledVector(D, 0.3), { l: cl * 0.22 * k, w: cw * 0.28 * k, h: 0.35 + 0.35 * k }, d, s + i));
+    const k = 0.55 + 0.45 * H(50 + i), nsub = 3 + (H(55 + i) < 0.5 ? 1 : 0);
+    for (let j = 0; j < nsub; j++) {
+      const q = p.clone().addScaledVector(up, 0.2 + 0.35 * H(80 + i * 7 + j)).addScaledVector(D, (H(90 + i * 7 + j) - 0.3) * cl * 0.3)
+        .addScaledVector(side, (H(100 + i * 7 + j) - 0.5) * cw * 0.45);
+      const kk = k * (0.55 + 0.45 * H(110 + i * 7 + j));
+      crown.push(clump(q, { l: cl * 0.16 * kk, w: cw * 0.2 * kk, h: 0.25 + 0.3 * kk }, d, s + i * 7 + j));
+    }
   });
-  // a few more low clumps filling the crown's leeward half
-  for (let i = 0; i < 3; i++) {
-    const p = trunk.getPointAt(0.55 + 0.4 * H(60 + i)).addScaledVector(side, (H(70 + i) - 0.5) * cw * 0.6).addScaledVector(up, 0.15);
-    crown.push(clump(p, { l: cl * 0.2, w: cw * 0.25, h: 0.4 }, d, s + 40 + i));
+  // a few more low lumps filling the crown's downwind half
+  for (let i = 0; i < 4; i++) {
+    const p = trunk.getPointAt(0.55 + 0.4 * H(60 + i)).addScaledVector(side, (H(70 + i) - 0.5) * cw * 0.6).addScaledVector(up, 0.2);
+    crown.push(clump(p, { l: cl * 0.15, w: cw * 0.18, h: 0.3 }, d, s + 40 + i));
   }
   return { wood, crown };
 }
@@ -279,12 +285,12 @@ float scN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f)
   // sprays of scale leaves: clusters a hand across, gaps of dark between them
   float n = scN(vSbW * 4.5) * 0.55 + scN(vSbW * 11.0) * 0.3 + scN(vSbW * 1.3) * 0.15;
   float spray = smoothstep(0.35, 0.7, n);
-  vec3 deep = vec3(0.018, 0.028, 0.014), leaf = vec3(0.055, 0.075, 0.03), tip = vec3(0.09, 0.105, 0.04);
+  vec3 deep = vec3(0.01, 0.02, 0.014), leaf = vec3(0.026, 0.05, 0.028), tip = vec3(0.05, 0.075, 0.034);
   vec3 c = mix(deep, mix(leaf, tip, smoothstep(0.6, 0.9, n)), spray);
   diffuseColor.rgb = c * (0.55 + 0.45 * vSbS);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-sabina-crown-1';
+  m.customProgramCacheKey = () => 'cal-flank-sabina-crown-2';
   return m;
 }
 

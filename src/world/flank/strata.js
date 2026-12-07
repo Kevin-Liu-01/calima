@@ -53,7 +53,14 @@ export function strataMaterial(tex, layer) {
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFlW;\nvarying vec3 vFlN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvFlN = mat3(modelMatrix) * objectNormal;');
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+vFlW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+vFlN = mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal;
+#else
+vFlW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vFlN = mat3(modelMatrix) * objectNormal;
+#endif`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray flA;
