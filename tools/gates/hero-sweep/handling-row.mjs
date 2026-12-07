@@ -369,6 +369,17 @@ export function gradeCase(kind, L, meta = {}) {
       inSwingMaxM: overSwing > -9 ? r3(overSwing) : null, inAimMaxM: overAim > -9 ? r3(overAim) : null };
     if (behind || plane) fail(`W6 ${behind} behind-head and ${plane} head-plane steps`);
     if (overN) fail(`W6 a hand, forearm or grip ${overH.toFixed(3)} m above its shoulder joint on ${overN} side-steps (t ${overAt?.t})`);
+    /* (M4 w0g, REPORTED ONLY, not graded: the blade in front of her face through a draw, before the first swing step. The
+     *  bench's `bladeFaceLat` is how far the nearest blade point in front of her face is from her face's forward line (m);
+     *  under 0.20 m it crosses her face. The orchestrator's eye: at a jog the click's draw swung the blade across her face) */
+    { let lo = null, at = null, n20 = 0;
+      for (const r of L) {
+        if (r.swing) break;
+        if (r.bladeFaceLat == null) continue;
+        if (lo == null || r.bladeFaceLat < lo) { lo = r.bladeFaceLat; at = r3(r.t); }
+        if (r.bladeFaceLat < 0.20) n20++;
+      }
+      out.W6.bladeFaceMinM = lo == null ? null : r3(lo); out.W6.bladeFaceAt = at; out.W6.bladeFaceStepsUnder020 = n20; }
   }
   // ---- W7 times (s): request to ready; the swaps to the other weapon ready
   {

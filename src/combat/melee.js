@@ -302,7 +302,10 @@ const DRAW_T_ASK = 0.46;
  * (eye round, page check: 0.42 -> 0.40. On the page at f6234838 the click took 0.442 / 0.450 / 0.454 s to the first swing
  *  frame at idle / jog / sprint, a frame more than Node, so the sprint was over 0.45. At 0.40 Node reads 0.417 s. 0.41 and
  *  0.405 round to the same swing frame but close the fingers in one step at the take, so 0.40) */
-const DRAW_T_CLICK = 0.40;
+/* (M4 w0g, R-M4-25: 0.40 -> 0.38. The page's clicks read 0.40-0.449 s to the first swing frame (bar 0.45; the ruling asks
+ *  for at most 0.43 s), up to two frames over Node's. At 0.38 Node reads 0.383 s; the wrist steps stay under 0.08 m
+ *  because each leg of the draw now runs at even speed for longer (meleeLayer `RD_RAMP` 0.2 -> 0.15)) */
+const DRAW_T_CLICK = 0.38;
 /* M1a weapons fix round 1 (W7): 0.40 -> 0.36. At 0.40 the draw read 0.417 s to the guard (the hand-over's step past the
  * clock: band 0.30-0.40) and swap 1 to 2 0.683 (the bow's stow releases at 0.283, its turn held to W3's 10 deg a step;
  * band 0.45-0.65) */

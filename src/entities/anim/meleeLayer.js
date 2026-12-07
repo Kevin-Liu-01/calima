@@ -445,12 +445,19 @@ const BEATS = [
   },
   {
     id: 'light-2', clip: [0.10, 0.62], mirror: true, clipW: 0.16,
-    retArc: [0.03, 0, 0.10],
+    /* (M4 w0g, A101: the return bows 0.14 m forward, was 0.10. Near k 0.7-0.8 of the recover the haft swept past her head and
+     *  chest so close that her left fist, on the haft, would have been at her head: the head guard pulled the fist off the
+     *  haft for a frame (the page's 0.051-0.052 m; Node 0.044 m in 1 of 24 runs). Over 72 Node runs the worst left palm is now
+     *  0.033 m (0.044 m before) and the haft never comes nearer her head, neck and spine than 0.132 m (0.128 m before)) */
+    retArc: [0.03, 0, 0.14],
     /* fix round 1: a SWEEP CROSSING HER FRONT, the blade 33 deg to her right at contact
      * and the shoulders turned through it (it read as light-1 again at -8 deg) */
     cock: { hand: [-0.30, 1.26, -0.04], shaft: [0.62, 0.18, 0.763], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.42, yaw: 0.30, py: 0.24, pitch: 0.06, roll: 0.04, dz: -0.04 },
     contact: { hand: [-0.25, 1.21, 0.50], shaft: [-0.55, 0.0, 0.835], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.22, yaw: -0.27, py: -0.30, pitch: 0.22, roll: 0.06, dz: 0.06 },
-    follow: { hand: [-0.35, 1.09, 0.33], shaft: [-0.73, -0.46, 0.39], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.35, yaw: -0.32, py: -0.42, pitch: 0.18, roll: 0.06, dz: 0.05 },
+    /* (M4 w0g, A101: her shoulders turn further with the sweep, -0.32 -> -0.40 rad, so her left shoulder comes forward
+     *  toward the haft as it trails past her right hip: in Node the left arm's spare reach along the haft at its worst
+     *  went 0.044 -> 0.059 m, the worst left palm 0.038 -> 0.032 m) */
+    follow: { hand: [-0.35, 1.09, 0.33], shaft: [-0.73, -0.46, 0.39], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.35, yaw: -0.40, py: -0.42, pitch: 0.18, roll: 0.06, dz: 0.05 },
   },
   {
     id: 'light-3', clip: [0.05, 0.80], mirror: false, clipW: 0.20,
@@ -538,6 +545,15 @@ const SWING_BELLY_PALM = 0.038;
  *  tries, and the forearm's clearance of her belly it keeps (A104's bar is 0.10) */
 const LP_FINAL_TOL = 0.03, LP_FINAL_STEP = 0.03, LP_FINAL_N = 14, LP_FINAL_FORE = 0.115;
 const _lpTry = new Float64Array(LP_FINAL_N);
+/** M4 w0g (A101, R-M4-24): when the left hand cannot reach the haft even at its closest place to the right fist, the right fist
+ *  brings the haft toward her left shoulder, in steps of this much (m), at most this many steps; the right forearm keeps at
+ *  least this much room from her spine (A104's bar is 0.10) */
+const LRI_STEP = 0.015, LRI_N = 5, LRI_FORE = 0.115;
+/** ...it starts once the palm is this far off the haft and stops once it is this close (m; seated it reads 0.021) */
+const LRI_TOL = 0.025;
+const _lriD = new THREE.Vector3(), _lriP = new THREE.Vector3(), _lriH0 = new THREE.Vector3(), _lriG = new THREE.Vector3();
+const _lriS = new THREE.Vector3(), _lriE = new THREE.Vector3(), _lriA = new THREE.Vector3(), _lriPole = new THREE.Vector3();
+const _lriQ = new THREE.Quaternion(), _lriX = new THREE.Vector3(), _lriY = new THREE.Vector3();
 /** M2 wave 0 (W6): the share of a stow's clock through which the guard's elbow bar still holds on the move */
 const HOLSTER_ELBOW_K = 0.06;
 const _ucC = new THREE.Vector3(), _ucW = new THREE.Vector3(), _ucV = new THREE.Vector3(), _ucP = new THREE.Vector3(), _ucQ = new THREE.Quaternion();
@@ -1096,7 +1112,7 @@ const RD_SWEEP = [-0.86, 0.26, 0.44];
 const RD_FORE = [0.81, -0.535, -0.25];
 const RD_POLE = [-0.75, -0.40, -0.50];      // the elbow on the reach and the pull out: out to her right, back and down
 const RD_POLE_DOWN = 0.60;                  // ...tipped down at least this much (the y of the unit pole)
-const RD_RAMP = 0.2;
+const RD_RAMP = 0.15;   // (M4 w0g, R-M4-25: 0.2 -> 0.15 with the click's draw 0.40 -> 0.38 s: the worst wrist step 0.078 -> 0.075 m)
 const RD_SWIVEL = 0.31;     // rad (18 deg): the most the draw's elbow turns round the shoulder-wrist line in a step, on the drawn pose
 const RD_POLE_STEP = 0.30;   // rad: the most the draw's elbow pole turns in a step (W11's bar is 25 deg)                        // each leg's speed ramps (share of the leg): even speed between
 /** (eye round) the left arm is the draw's from its first step: its weight comes in over RD_LEFT_IN of the draw, and its
@@ -5988,6 +6004,16 @@ export class MeleeLayer {
    * is, the closest such place is kept, and if that is no better the arm goes back as it was. Nothing allocates.
    */
   _leftPalmFinal() {
+    const D = this._dbg;
+    D.lpRightIn = 0;
+    if (!this._held || !(this._lhOnW >= 0.9) || !this._knuckleL || D.stance !== 'swing') { this._leftPalmPlace(); return; }
+    const foreMin = Math.min(this._leftForeGap(), LP_FINAL_FORE);
+    this._leftPalmPlace();
+    if (this._lhOnW >= 0.9 && this._leftPalmGap() > LRI_TOL) this._lpRightIn(foreMin);
+  }
+
+  /** (`_leftPalmFinal`'s first part: the left hand seated again at places along the haft) */
+  _leftPalmPlace() {
     const D = this._dbg, an = this.an, b = an.b;
     D.lpFinal = 0;
     if (!this._held || !(this._lhOnW >= 0.9) || !this._knuckleL || !b.upArmL || !b.loArmL || !b.handL) return;
@@ -6018,6 +6044,88 @@ export class MeleeLayer {
     for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
     if (best != null) { this._seatLeft(this._lhOnW, this._lhArmW, best, 0); D.lpFinal = -1; }
     D.lpFinalPost = this._leftPalmGap();
+  }
+
+  /**
+   * M4 w0g (A101, R-M4-24): THE RIGHT FIST BRINGS THE HAFT TO THE LEFT HAND. Why the left palm came 0.051-0.052 m off the
+   * haft on some pages: in light-2's recover the step-in still carries her (melee.js's speed floor, about 1.15 m/s), so her
+   * stance sinks and her left shoulder sits lower and further back, while the haft trails out past her right hip. Her left
+   * arm then cannot reach the haft anywhere it may hold it: it is already at the closest place to the right fist
+   * (`LH_ON_MIN`), and the most it could reach along the haft was 0.06-0.08 m from the fist. The Node bench never saw it
+   * because it stood her still through the step-in (it now moves her as the page does: 0.025-0.040 m there before this).
+   * The main fix is the pose: light-2's follow-through turns her shoulders further (`BEATS`), which brings the left shoulder
+   * to the haft. This is the backstop for what is left: the right fist moves the haft (its direction kept) straight toward
+   * her left shoulder, 0.015 m at a time, until the left palm is back on it; a try is used only if the haft stays as clear
+   * of her head, spine and hair as it was (or as the swing's late seat keeps it), her right forearm stays clear of her spine
+   * and her left forearm clear of her belly. Nothing allocates.
+   */
+  _lpRightIn(foreMin) {
+    const D = this._dbg, an = this.an, b = an.b;
+    if (!b.upArmR || !b.loArmR || !b.handR || !b.pelvis || !b.neck1) return;
+    const arms = this._lriArms || (this._lriArms = [b.clavL, b.upArmL, b.loArmL, b.handL, b.upArmR, b.loArmR, b.handR].filter(Boolean));
+    const keep = this._lriKeep || (this._lriKeep = arms.map(() => new THREE.Quaternion()));
+    for (let k = 0; k < arms.length; k++) keep[k].copy(arms[k].bone.quaternion);
+    const g0 = this._leftPalmGap(), s0 = this._lhSOn ?? this._lhOnWant;
+    /* (the haft's room from her bones, her skull and her hair, as it is now or the line the swing's late seat keeps) */
+    this._clearDeficit();
+    const a0 = Math.min(this._shaftGap(), SWING_SEAT_CLEAR), hr0 = Math.min(D.hairClearGuard ?? 9, HAIR_CLEAR);
+    const sk0 = Math.min(D.skullGap ?? 9, SKULL_CLEAR), r0 = Math.min(this._rightForeGap(), LRI_FORE);
+    /* (the way to move: from the left hand's place on the haft straight to her left shoulder; less what the arm can reach) */
+    this._gripChar(_lriP); this._shaftChar(_lriA);
+    an._charOf(b.upArmL.bone, _lriD);
+    _lriD.sub(_lriP.addScaledVector(_lriA, Math.max(s0, LH_ON_MIN)));
+    const L = Math.max(0, _lriD.length() - (an._lenUpL + an._lenLoL) * LH_REACH_K) + LRI_STEP;
+    if (_lriD.lengthSq() < 1e-6) return;
+    _lriD.normalize();
+    an._charOf(b.handR.bone, _lriH0);
+    an._liveW(b.handR.bone, _lriQ);
+    /* (the elbow keeps the bend it has: the pole is the elbow's own side of the shoulder -> wrist line) */
+    an._charOf(b.upArmR.bone, _lriS); an._charOf(b.loArmR.bone, _lriE);
+    _lriA.subVectors(_lriH0, _lriS).normalize();
+    _lriPole.subVectors(_lriE, _lriS);
+    _lriPole.addScaledVector(_lriA, -_lriPole.dot(_lriA));
+    if (_lriPole.lengthSq() < 1e-8) return;
+    _lriPole.normalize();
+    let bestM = 0, bestG = g0;
+    for (let i = 1; i <= LRI_N; i++) {
+      const m = Math.min(L, LRI_STEP * i);
+      this._lriTry(m, s0);
+      const g = this._leftPalmGap();
+      if (this._leftHeadBad() || this._leftForeGap() < foreMin - 1e-4 || this._rightForeGap() < r0 - 1e-4) continue;
+      this._clearDeficit();
+      if (this._shaftGap() < a0 - 1e-4 || (D.hairClearGuard ?? 9) < hr0 - 1e-4 || (D.skullGap ?? 9) < sk0 - 1e-4) continue;
+      if (g < bestG - 1e-4) { bestG = g; bestM = m; }
+      if (g <= LRI_TOL || m >= L) break;
+    }
+    if (bestM > 0) { this._lriTry(bestM, s0); D.lpRightIn = bestM; } else this._lriRestore();
+    D.lpFinalPost = this._leftPalmGap();
+  }
+
+  /** (`_lpRightIn`: both arms back as they were) */
+  _lriRestore() {
+    const arms = this._lriArms, keep = this._lriKeep;
+    for (let k = 0; k < arms.length; k++) arms[k].bone.quaternion.copy(keep[k]);
+  }
+
+  /** (`_lpRightIn`: one try, the right fist `m` metres toward her left shoulder, its turn kept, and the left hand seated) */
+  _lriTry(m, s0) {
+    const an = this.an, b = an.b;
+    this._lriRestore();
+    _lriG.copy(_lriH0).addScaledVector(_lriD, m);
+    an._ikArm('r', _lriG, _lriPole, 1, null);
+    an.space.setCharQ(b.handR, _lriQ);
+    this._seatLeft(this._lhOnW, this._lhArmW, s0, 0);
+  }
+
+  /** The right forearm's distance to her pelvis -> neck axis, on the live bones (char; A104's `forearmToSpine`). */
+  _rightForeGap() {
+    const an = this.an, b = an.b;
+    an._charOf(b.loArmR.bone, _lriX);
+    an._charOf(b.handR.bone, _lriY);
+    an._charOf(b.pelvis.bone, _lbA);
+    an._charOf(b.neck1.bone, _lbB);
+    segSegN(_lriX, _lriY, _lbA, _lbB);
+    return _sgNum[0];
   }
 
   /** The left knuckle line's centre against the live haft (char); the number A101 reads. */

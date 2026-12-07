@@ -293,6 +293,7 @@ function kitInit() {
 
 /* ---- the step record */
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _inv = new THREE.Matrix4(), _sp = new THREE.Matrix4();
+const _sk0 = new THREE.Vector3(), _sk1 = new THREE.Vector3();   // (M4 w0g: the blade-in-front-of-her-face read)
 const ch = (bone, off = null) => { if (off) { bone.updateWorldMatrix(true, false); _v.copy(off).applyMatrix4(bone.matrixWorld); } else bone.getWorldPosition(_v); return _v.applyMatrix4(_inv).toArray(); };
 const chW = (w) => _v.copy(w).applyMatrix4(_inv).toArray();
 const toSp = (c) => _v.fromArray(c).applyMatrix4(model.matrixWorld).applyMatrix4(_sp).toArray();
@@ -390,6 +391,22 @@ function record(t) {
   r.lanceOwner = ml?._held ? (lHold ? 'both' : 'handR') : lHold && lanceHeldVis ? 'handL' : 'carry';
   if (NEW && typeof ml?.lanceOwner === 'function') r.lanceOwner = ml.lanceOwner();
   r.stance = mel.stance; r.swing = !!mel.active;
+  /* (M4 w0g, reported only: does the BLADE pass in front of her face? The skull's centre and its forward line (char), and
+   *  the blade (the haft's last 0.35 m) sampled at 5 points: of the points in front of her face (0 to 0.6 m out along its
+   *  line, and no lower than her chin), how far the nearest is from that line. null: no blade point in front of her face) */
+  r.bladeFaceLat = null;
+  if (typeof an.skull === 'function' && r.lanceVis !== 'none') {
+    const HR = an.skull(_sk0, _sk1), F = _sk1, chin = _sk0.y - (HR?.y ?? 0.12);
+    const L = Math.hypot(r.lanceTip[0] - r.lanceButt[0], r.lanceTip[1] - r.lanceButt[1], r.lanceTip[2] - r.lanceButt[2]) || 1;
+    for (let q = 0; q <= 4; q++) {
+      const f = 1 - (0.35 / L) * (q / 4);
+      const P = [0, 1, 2].map((i) => r.lanceButt[i] + (r.lanceTip[i] - r.lanceButt[i]) * f);
+      const v = [P[0] - _sk0.x, P[1] - _sk0.y, P[2] - _sk0.z], fw = v[0] * F.x + v[1] * F.y + v[2] * F.z;
+      if (!(fw > 0 && fw < 0.6) || P[1] < chin) continue;
+      const lat = Math.hypot(v[0] - fw * F.x, v[1] - fw * F.y, v[2] - fw * F.z);
+      if (r.bladeFaceLat == null || lat < r.bladeFaceLat) r.bladeFaceLat = +lat.toFixed(4);
+    }
+  }
   // (M2 fix wave 2, reported only: the lance layer's weight, the carry's u and hold, the stance clock)
   r.mlW = ml ? +(ml.w ?? 0).toFixed(4) : null; r.lcU = ml?._lc?.on ? +ml._lc.u.toFixed(4) : null; r.lcHold = ml?._lc?.on ? +ml._lc.hold.toFixed(4) : null;
   r.drawK = ml?._stDrawK != null ? +ml._stDrawK.toFixed(4) : null;

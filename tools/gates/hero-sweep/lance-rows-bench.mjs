@@ -32,7 +32,15 @@ const { an, model } = R, M = R.melee;
 const sweep = buildSweep(R, THREE);
 const round = (v, n = 4) => (typeof v === 'number' ? +v.toFixed(n) : v);
 
-const fwd = (s) => { const p = R.player; p.velocity.set(Math.sin(p.heading) * s, 0, Math.cos(p.heading) * s); p.moveSpeed = s; };
+const fwd = (s) => { const p = R.player; p.velocity.set(Math.sin(p.heading) * s, 0, Math.cos(p.heading) * s); p.moveSpeed = s; R._fwd = true; };
+/* (M4 w0g, R-M4-24: as player.js does on the page, her speed is what she covered and, with no key held, her speed falls
+ *  toward 0 at 5.5/s; melee.js's step-in floor still carries her. Without this the bench stood her still through every
+ *  swing's step-in, and the light-2 recover's left palm read 0.023 m here where the page read up to 0.052 m.
+ *  --still turns it off) */
+const STILL = args.includes('--still');
+const pageMove = (RR, dt) => { const p = RR.player; if (STILL) return;
+  if (!RR._fwd) { const f = Math.min(1, 5.5 * dt); p.velocity.x -= p.velocity.x * f; p.velocity.z -= p.velocity.z * f; }
+  RR._fwd = false; p.moveSpeed = Math.hypot(p.velocity.x, p.velocity.z); };
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s / 4294967296; }; }
 
 function oneRun(n) {
@@ -41,7 +49,7 @@ function oneRun(n) {
   // (the page at 30 and 17 frames a second runs 2 and 4 a frame: the layer's per-frame budgets go by the drawn frame, and the
   // row reads once a frame): runs 0, 3, ... are 1, runs 1, 4, ... are 2, runs 2, 5, ... are 4
   const SUB = [1, 2, 4][n % 3], info = R.ctx.renderer.info.render;
-  const one = () => { if (!n) { step(R); return; } const dt = (1 - 0.06 * rand()) / 60; if (rand() < 0.12) { step(R, dt / 2); const f = info.frame; step(R, dt / 2); info.frame = f; } else step(R, dt); };
+  const one = () => { if (!n) { step(R, 1 / 60, pageMove); return; } const dt = (1 - 0.06 * rand()) / 60; if (rand() < 0.12) { step(R, dt / 2, pageMove); const f = info.frame; step(R, dt / 2, pageMove); info.frame = f; } else step(R, dt, pageMove); };
   const st = (hook) => { const f = info.frame; for (let i = 0; i < SUB; i++) { hook?.(); one(); info.frame = f; } info.frame = f + 1; };
   reset(R);
   for (let i = 0; i < (n * 11) % 37; i++) st();
@@ -53,7 +61,7 @@ function oneRun(n) {
       st(); const d = an.debugMelee(); if (!d) break;
       out.push({ stance: d.stance, phase: d.phase, beat: d.beat, w: d.w, k: M._phaseEnd > 1e-4 ? M._t / M._phaseEnd : 0, lp: d.leftPalmToHaft,
         toSpine: d.forearmToSpine, toSpineL: d.forearmToSpineL, clear: d.shaftClear, hair: d.hairClear, elbow: d.elbowOverHead, ahead: d.bladeAhead, lhOn: an.melee._lhSOn,
-        want: an.melee._lhOnWant, lack: an.melee._lhReachLack, shaft: d.shaft, hand: d.handChar, handL: an._charOf(an.b.handL.bone, new THREE.Vector3()).toArray().map((x) => round(x, 3)) });
+        want: an.melee._lhOnWant, lack: an.melee._lhReachLack, far: an.melee._lhSFar, lpd: [d.lpFinalPre, d.lpFinalPost, d.lpRightIn, d.lpFinal, d.lhPalmErr, d.lhReseat, d.swingSeatLate, d.swingBellyClear], shaft: d.shaft, hand: d.handChar, handL: an._charOf(an.b.handL.bone, new THREE.Vector3()).toArray().map((x) => round(x, 3)) });
       if (M.stance === 'swing') seen = true;
       if (seen && !M.active) break;
     }
@@ -94,14 +102,15 @@ function oneRun(n) {
     if (sw < 45) bad.push(`A101 ${label}: the haft swept ${sw.toFixed(1)} deg`);
     const live = s.filter((x) => (x.w ?? 0) > 0.3);
     const on = live.filter((x) => typeof x.lp === 'number' && x.lp <= 0.05);
-    rows.push(`${label}: sweep ${sw.toFixed(1)} | palm ${at(two, 'lp', (v) => v ?? 9)} | spine ${at(live, 'toSpine', (v) => -(v ?? 9))} | spineL ${on.length ? at(on, 'toSpineL', (v) => -(v ?? 9)) : '-'} | haft ${at(live, 'clear', (v) => -(v ?? 9))} | hair ${at(live, 'hair', (v) => -(v ?? 9))} | ahead ${at(held, 'ahead', (v) => -(v ?? 9))}`);
+    const farMin = Math.min(...two.map((x) => x.far ?? 9));   // (M4 w0g: the left arm's spare reach along the haft, at its least)
+    rows.push(`${label}: farMin ${farMin.toFixed(3)} | sweep ${sw.toFixed(1)} | palm ${at(two, 'lp', (v) => v ?? 9)} | spine ${at(live, 'toSpine', (v) => -(v ?? 9))} | spineL ${on.length ? at(on, 'toSpineL', (v) => -(v ?? 9)) : '-'} | haft ${at(live, 'clear', (v) => -(v ?? 9))} | hair ${at(live, 'hair', (v) => -(v ?? 9))} | ahead ${at(held, 'ahead', (v) => -(v ?? 9))}`);
     if (!(lp <= 0.05)) bad.push(`A101 ${label}: left palm ${lp.toFixed(3)}`);
     if (Math.min(...held.map((x) => x.ahead ?? 9)) < 0.35) bad.push(`A101 ${label}: blade ahead`);
     if (Math.min(...live.map((x) => x.toSpine ?? 9)) < 0.10) bad.push(`A104 ${label}: forearm to spine`);
     if (on.length && Math.min(...on.map((x) => x.toSpineL ?? 9)) < 0.10) bad.push(`A104 ${label}: left forearm to spine`);
     if (Math.min(...live.map((x) => x.clear ?? 9)) < 0.12) bad.push(`A104 ${label}: haft`);
     if (Math.min(...live.map((x) => x.hair ?? 9)) < 0.06) bad.push(`A104 ${label}: hair`);
-    if (TRACE === label) for (const x of s) quiet('   ', x.stance, x.phase, x.k.toFixed(2), 'palm', x.lp, 'want', round(x.want, 3), 'on', round(x.lhOn, 3), 'lack', round(x.lack, 3), 'shaft', x.shaft?.map((v) => round(v, 2)).join(','), 'R', x.hand?.map((v) => round(v, 2)).join(','), 'L', x.handL.join(','), 'spL', round(x.toSpineL, 3));
+    if (TRACE === label) for (const x of s) quiet('   ', x.stance, x.phase, x.k.toFixed(2), 'palm', x.lp, 'want', round(x.want, 3), 'on', round(x.lhOn, 3), 'lack', round(x.lack, 3), 'far', round(x.far, 3), 'lpFinal pre/post/rightIn/place, palmErr, reseat, seatLate, belly', (x.lpd || []).map((v) => round(v, 3)).join('/'), 'shaft', x.shaft?.map((v) => round(v, 2)).join(','), 'R', x.hand?.map((v) => round(v, 2)).join(','), 'L', x.handL.join(','), 'spL', round(x.toSpineL, 3));
   });
   /* A102's four arcs: each swing's yaw sweep, contact pitch, the fist's height span and height at contact, apart from every
    * other swing's in at least one (20 deg, 20 deg, 0.12 m, 0.10 m) */
@@ -149,10 +158,12 @@ function oneRun(n) {
   return { bad, rows };
 }
 let total = 0;
-for (let n = 0; n < RUNS; n++) {
+/* (M4 w0g: --from k runs the runs k .. k + RUNS - 1, each with its own step pattern) */
+const FROM = Number(flag('--from', 0));
+for (let n = FROM; n < FROM + RUNS; n++) {
   const r = oneRun(n); total += r.bad.length;
   quiet(`run ${n}: ${r.bad.length ? 'FAIL ' + r.bad.join('; ') : 'PASS'}`);
-  if (n === 0 || args.includes('--all')) for (const s of r.rows) quiet('   ' + s);
+  if (n === FROM || args.includes('--all')) for (const s of r.rows) quiet('   ' + s);
 }
 quiet(`lance rows: ${total} failing clauses in ${RUNS} runs`);
 process.exit(0);
