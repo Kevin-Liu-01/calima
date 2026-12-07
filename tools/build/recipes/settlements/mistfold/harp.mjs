@@ -343,12 +343,14 @@ function winchLife(B, w, R, at, yaw, f, ax) {
   // the drip collar: a bronze cone round the cable, wide end up, 2.4 m over the pad; a spout down to the basin
   {
     const c = at(0, 2.4, 0);
-    const pts = [new THREE.Vector2(0.1, -0.12), new THREE.Vector2(0.13, -0.08), new THREE.Vector2(0.3, 0.06), new THREE.Vector2(0.32, 0.1)];
+    // (first film at cfd585dc: a 0.65 m white disc read as a plate stuck on the cable) a bronze cup 0.4 m across, its
+    // rim a thin white band with one black tick
+    const pts = [new THREE.Vector2(0.1, -0.1), new THREE.Vector2(0.12, -0.06), new THREE.Vector2(0.19, 0.04), new THREE.Vector2(0.2, 0.08)];
     const g = new THREE.LatheGeometry(pts, 14);
     B.put(KIND.bronze, g, { matrix: M(c.x, c.y, c.z), ...BRD });
     g.dispose();
-    rod(B, KIND.enamel, at(0, 2.38, 0), at(0, 2.5, 0), 0.325, 0.325, { surf: 'glaze', tone: PAL.enamel, wear: 0.2, sides: 14 });
-    rod(B, KIND.bronze, at(sd * 0.28, 2.38, 0), at(sd * 1.0, 0.75, 0.95), 0.04, 0.035, { ...BRD, sides: 6 });
+    rod(B, KIND.enamel, at(0, 2.465, 0), at(0, 2.5, 0), 0.205, 0.205, { surf: 'glaze', tone: PAL.enamel, wear: 0.3, sides: 14 });
+    rod(B, KIND.bronze, at(sd * 0.17, 2.4, 0), at(sd * 1.0, 0.75, 0.95), 0.035, 0.03, { ...BRD, sides: 6 });
   }
   // the basin: one dressed block hollowed out, on the pad by the drum, dark and damp inside, a damp streak down its lip
   const bc = at(sd * 1.0, 0.0, 0.95);

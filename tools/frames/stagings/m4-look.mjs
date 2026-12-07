@@ -103,9 +103,10 @@ export const FRAMES = Object.freeze([
   },
   {
     id: 'F73-trough', subject: 'the Fog Harp from its trough: pipes from the basins, the cables going up into the fog', in: 'M4', hour: 15.0, weather: 'trade',
-    // (first film: 4.6 m off, the trough's ends were out of the safe area) 6 m down the barranco from it
-    at: { en: [181.51, 236.6] }, bearing: 216,
-    camera: { mode: 'eye', eye: 1.7, pitch: 10, fov: 62 }, state: { pose: 'idle', hud: false, hideKit: true },
+    // (first films: 4.6 m off, the trough's ends were out of the safe area; straight down the barranco it read as a box
+    // on a crest) from the side, 5 m along the floor and 2 m down it
+    at: { en: [175.12, 236.3] }, bearing: 148,
+    camera: { mode: 'eye', eye: 1.7, pitch: 4, fov: 62 }, state: { pose: 'idle', hud: false, hideKit: true },
     look: look({ hideHer: true }),
     subjects: [
       { name: 'the trough', kind: 'shapes', min: 1, minPx: 60, visible: 0.4, shapes: [{ id: 'trough', kind: 'cylinder', x: 177.99, z: -231.75, r: 2.4, h: 0.6, y0: 90.2 }] },
