@@ -172,4 +172,22 @@ const blockout = {
     window.__blockoutStats = B.stats;
   },
 };
-export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, blockout])));
+/**
+ * F82 and F83 (M4 wave 2 look, area D): the grey blockout, then the Flank's look over it (src/world/flank/region.js):
+ * the wall's bands in the scanned rocks, the twelve bronze anchor heads and their cables, the bench's ground. The band
+ * meshes keep their names (blockout-strata1..6), so F82's subject check is unchanged.
+ */
+const flankLook = {
+  async world(f, api) {
+    const C = api.C;
+    let B, L;
+    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
+    api.undo(() => B.dispose());
+    try { L = await (await import('/src/world/flank/region.js')).buildFlankLook(C, { blockout: B }); } catch (e) { api.standIn(`the Flank's look did not build: ${String(e?.message || e).slice(0, 160)}`); }
+    if (L) { api.undo(() => L.dispose()); if (!L.stats.scanned) api.standIn('a Flank texture did not load: flat stand-in'); }
+    try { C.engine.compileAsDrawn?.(B.group, C.camera, C.scene); if (L) C.engine.compileAsDrawn?.(L.group, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
+    window.__blockoutStats = B.stats;
+    window.__flankLookStats = L?.stats ?? null;
+  },
+};
+export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, f.id === 'F82' || f.id === 'F83' ? flankLook : blockout])));

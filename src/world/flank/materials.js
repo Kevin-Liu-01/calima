@@ -1,0 +1,53 @@
+/**
+ * THE DROWNED FLANK'S SCANNED MATERIALS (Milestone 4 wave 2 look, area D: DF1, DF2, DF11). Pure data: Node reads it
+ * (Tier 0's shipped ledger takes FLANK_FILES as a deferred set, tools/tier0/budgets.json; tools/world/flank-rows.mjs)
+ * and so does the page (./strata.js, ./ground.js).
+ *
+ * Six CC0 photo-scanned materials from Poly Haven, each with a row in public/LICENSES.json (its page, the SHA-256 of every
+ * file downloaded), packed by tools/build/recipes/flank/flank-materials.mjs into four KTX2 files:
+ *   strata_a   the wall's four rocks, an array of four layers (STRATA_SCANS.ids): RGB colour (sRGB), A height   ETC1S
+ *   strata_n   the same four: RG the normal's x and y (+u, +v; z rebuilt), B roughness, A 1                     UASTC
+ *   ground_a   the bench in front of the wall, two layers (GROUND_SCANS.ids): RGB colour, A height             ETC1S
+ *   ground_n   the same two: RG normal, B roughness, A 1                                                         UASTC
+ * Textures are made for flipY = false (row 0 is v 0).
+ *
+ * Which scan is which rock (the bible's four Flank rocks, DF2):
+ *   basalt   "Dark Rock": dark, broken into blocks by cracks           bands 1 and 5
+ *   ash      "Cliff Side": thin beds, flaking                          bands 2 and 6
+ *   scoria   "Red Laterite Soil Stones": red-brown grit and clinker    band 3
+ *   tuff     "Rock Face 03": pale, broken face                         band 4 (the anchors' band)
+ *   grit     "Rock Ground 02": stony ground with grit                  the bench
+ *   scree    "Gray Rocks": loose broken rock                           the scree at the wall's foot
+ * Each band's own colour comes from the wall's vertex colour (the blockout's muted band colours); the scan gives the
+ * detail: its light and dark around its own mean, and a little of its own hue.
+ *
+ * The files are fetched only when the Flank's look is built (never at boot): FLANK_FILES is the deferred set.
+ */
+export const STRATA_SCANS = Object.freeze({
+  /** the colour file's size; the normal file is nSize (relief reads from the bench at half the size: DF11's memory) */
+  size: 1024,
+  nSize: 512,
+  /** layer order in the arrays */
+  ids: Object.freeze(['basalt', 'ash', 'scoria', 'tuff']),
+  /**
+   * Metres of wall one tile covers. The scans are 1.8-2.7 m in life; drawn at that size a 25 m face repeats it ten times
+   * and reads as wallpaper from the bench. Each rock is drawn twice: at `tile` (the blocks and beds) and at
+   * `tile * fine` (grain near the lens), the two mixed so neither repeat lines up.
+   */
+  tile: Object.freeze({ basalt: 7.5, ash: 6.0, scoria: 4.5, tuff: 8.5 }),
+  fine: 0.31,
+  files: Object.freeze({ a: 'textures/flank/strata_a.ktx2', n: 'textures/flank/strata_n.ktx2' }),
+});
+
+export const GROUND_SCANS = Object.freeze({
+  size: 512,
+  nSize: 512,
+  ids: Object.freeze(['grit', 'scree']),
+  tile: Object.freeze({ grit: 3.2, scree: 2.4 }),
+  files: Object.freeze({ a: 'textures/flank/ground_a.ktx2', n: 'textures/flank/ground_n.ktx2' }),
+});
+
+/** Which scan layer each of the wall's six bands (bottom to top) draws. */
+export const BAND_LAYER = Object.freeze([0, 1, 2, 3, 0, 1]);
+
+export const FLANK_FILES = Object.freeze([STRATA_SCANS.files.a, STRATA_SCANS.files.n, GROUND_SCANS.files.a, GROUND_SCANS.files.n]);

@@ -233,6 +233,46 @@
       "licence": "project-original"
     },
     {
+      "id": "flank-ground",
+      "paths": [
+        "public/textures/flank/ground_*.ktx2"
+      ],
+      "title": "The Drowned Flank's bench ground (KTX2 arrays: grit, scree) from two CC0 scans",
+      "author": "Poly Haven authors (Rob Tuytel, Dimitrios Savva); packed by the CALIMA project",
+      "source_url": "https://polyhaven.com/a/rock_ground_02",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "derived_from": [
+        "polyhaven-rock-ground-02",
+        "polyhaven-gray-rocks"
+      ],
+      "retrieved": "2026-12-06",
+      "modified": "scaled to 512 x 512, normal green turned over (+v), packed into two-layer arrays and encoded by tools/build/recipes/flank/flank-materials.mjs",
+      "attribution": null
+    },
+    {
+      "id": "flank-strata",
+      "paths": [
+        "public/textures/flank/strata_*.ktx2"
+      ],
+      "title": "The Drowned Flank's wall rocks (KTX2 arrays: basalt, ash, scoria, tuff) from four CC0 scans",
+      "author": "Poly Haven authors (Amal Kumar, James Ray Cock, Dario Barresi, Jenelle van Heerden, Rico Cilliers); packed by the CALIMA project",
+      "source_url": "https://polyhaven.com/a/dark_rock",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "derived_from": [
+        "polyhaven-dark-rock",
+        "polyhaven-cliff-side",
+        "polyhaven-red-laterite-soil-stones",
+        "polyhaven-rock-face-03"
+      ],
+      "retrieved": "2026-12-06",
+      "modified": "scaled to 1024 x 1024, normal green turned over (+v), packed into four-layer arrays and encoded by tools/build/recipes/flank/flank-materials.mjs",
+      "attribution": null
+    },
+    {
       "id": "font-chakra-petch",
       "paths": [
         "public/fonts/ChakraPetch-Regular.woff2",
@@ -670,22 +710,41 @@
       "attribution": null
     },
     {
-      "id": "polyhaven-japanese-camphor-bark",
+      "id": "polyhaven-cliff-side",
       "paths": [
-        "downloads/ph-japanese_camphor_bark/**"
+        "downloads/ph-cliff_side/**"
       ],
-      "title": "Japanese Camphor Bark (Poly Haven scanned texture, 1k): fine bark cut by narrow up-and-down cracks",
-      "author": "Charlotte Baglioni (Poly Haven)",
-      "source_url": "https://polyhaven.com/a/japanese_camphor_bark",
+      "title": "Cliff Side (Poly Haven scanned texture, 1k): thin-bedded cliff rock (the ash bands)",
+      "author": "James Ray Cock, Dario Barresi, Jenelle van Heerden (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/cliff_side",
       "licence": "CC0-1.0",
       "licence_text": null,
       "licence_url": "https://polyhaven.com/license",
-      "archive_sha256": "100c1c052c9b0305c4d95bcb845a2bdc44cd261946aac16146319e2f5fcb4fbc",
-      "archive_bytes": 1058720,
-      "archive_name": "japanese_camphor_bark_diff_1k.jpg",
-      "archive_note": "Scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip; each file's MD5 matched the Poly Haven files API); the asset page states CC0 (read 2026-12-06). SHA-256 of each: japanese_camphor_bark_diff_1k.jpg 100c1c052c9b0305c4d95bcb845a2bdc44cd261946aac16146319e2f5fcb4fbc (1058720 B); japanese_camphor_bark_nor_gl_1k.jpg 633567973b9d79ce54c33c50632771f80eb794904f367b584f7b21c1ad8a34d5 (1283697 B); japanese_camphor_bark_rough_1k.jpg bd8f3d6fce26a70b857340e5f76da2211da80f5b3d0be2b9fef64e0072c09289 (527928 B); japanese_camphor_bark_disp_1k.jpg 3eb5173523127128178947e9b9d10e466f5d6d0fc8876aeb2ec4e7bdfc771a8e (641813 B)",
+      "archive_sha256": "5c6858541108fc34e5726ecf4d8d942d6301155c489e7341619260f2909570c5",
+      "archive_bytes": 859756,
+      "archive_name": "cliff_side_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: cliff_side_diff_1k.jpg 5c6858541108fc34e5726ecf4d8d942d6301155c489e7341619260f2909570c5 (859756 B); cliff_side_disp_1k.jpg ea5b276f7ecc84e0f8052229499d0db2af56907e26a66768509047fdff3507bd (210785 B); cliff_side_nor_gl_1k.jpg 28583860810a7d6d8ffddeaaff463408fc580338fd5a92c67b058207e75375a3 (1007837 B); cliff_side_rough_1k.jpg 9d62079c5fc52d1a0dc659d2ad7f807e489dea18b5cb1a130bcea276fdc9f550 (422579 B)",
       "retrieved": "2026-12-06",
-      "modified": "none (source row; re-packed by tools/build/recipes/plants/cloudline-materials.mjs)",
+      "modified": "none (source row; re-packed by tools/build/recipes/flank/flank-materials.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "polyhaven-dark-rock",
+      "paths": [
+        "downloads/ph-dark_rock/**"
+      ],
+      "title": "Dark Rock (Poly Haven scanned texture, 1k): dark fractured rock (the basalt bands)",
+      "author": "Amal Kumar (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/dark_rock",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "7e1148b1749b2200de463b943d4c8994bb24467c96418aa3c283bf65c30e7300",
+      "archive_bytes": 533128,
+      "archive_name": "dark_rock_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: dark_rock_diff_1k.jpg 7e1148b1749b2200de463b943d4c8994bb24467c96418aa3c283bf65c30e7300 (533128 B); dark_rock_disp_1k.jpg 47e219b1000b09f27151c1a79c6b1fa01a7a7aa126e0cb449756eff7857300f3 (232629 B); dark_rock_nor_gl_1k.jpg 0693d68d1a01b07389c7db22f56f9519ef572135bc2c1e59afbcdb6f52130fcc (1006770 B); dark_rock_rough_1k.jpg 7a029c1eaba573aff8f977803ee9c78df201dfb80ab51741fb7359f18ae1f94b (585646 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/flank/flank-materials.mjs)",
       "attribution": null
     },
     {
@@ -708,6 +767,44 @@
       "attribution": null
     },
     {
+      "id": "polyhaven-gray-rocks",
+      "paths": [
+        "downloads/ph-gray_rocks/**"
+      ],
+      "title": "Gray Rocks (Poly Haven scanned texture, 1k): loose broken rock (scree at the wall foot)",
+      "author": "Dimitrios Savva (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/gray_rocks",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "4c3b6fada26a9b564ca110ad47bca5921eceefc611d970159ce559c3c50728a0",
+      "archive_bytes": 1014209,
+      "archive_name": "gray_rocks_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: gray_rocks_diff_1k.jpg 4c3b6fada26a9b564ca110ad47bca5921eceefc611d970159ce559c3c50728a0 (1014209 B); gray_rocks_disp_1k.jpg 926e87cfcc3697bb5af9372d1506332e3cd04f42c78e9bcebd1e72692520d124 (399894 B); gray_rocks_nor_gl_1k.jpg 1922b18e09a95bb782794163117ea47d62771dd59501085cc95ab10081107a9d (1266242 B); gray_rocks_rough_1k.jpg 438c97f61f31233f61c3558a73ce3a70dae410a5baddc0503582da3d3da57573 (552373 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/flank/flank-materials.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "polyhaven-japanese-camphor-bark",
+      "paths": [
+        "downloads/ph-japanese_camphor_bark/**"
+      ],
+      "title": "Japanese Camphor Bark (Poly Haven scanned texture, 1k): fine bark cut by narrow up-and-down cracks",
+      "author": "Charlotte Baglioni (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/japanese_camphor_bark",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "100c1c052c9b0305c4d95bcb845a2bdc44cd261946aac16146319e2f5fcb4fbc",
+      "archive_bytes": 1058720,
+      "archive_name": "japanese_camphor_bark_diff_1k.jpg",
+      "archive_note": "Scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip; each file's MD5 matched the Poly Haven files API); the asset page states CC0 (read 2026-12-06). SHA-256 of each: japanese_camphor_bark_diff_1k.jpg 100c1c052c9b0305c4d95bcb845a2bdc44cd261946aac16146319e2f5fcb4fbc (1058720 B); japanese_camphor_bark_nor_gl_1k.jpg 633567973b9d79ce54c33c50632771f80eb794904f367b584f7b21c1ad8a34d5 (1283697 B); japanese_camphor_bark_rough_1k.jpg bd8f3d6fce26a70b857340e5f76da2211da80f5b3d0be2b9fef64e0072c09289 (527928 B); japanese_camphor_bark_disp_1k.jpg 3eb5173523127128178947e9b9d10e466f5d6d0fc8876aeb2ec4e7bdfc771a8e (641813 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/plants/cloudline-materials.mjs)",
+      "attribution": null
+    },
+    {
       "id": "polyhaven-mud-forest",
       "paths": [
         "downloads/ph-mud_forest/**"
@@ -724,6 +821,63 @@
       "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: mud_forest_diff_1k.jpg 6b874ef298dd06671624032311e0dd1456251a92e396883852bf5ec75cd099eb (952076 B); mud_forest_nor_gl_1k.jpg 7ccce706a05d804ecf961c4c6be2ab5f496e717e05b13bd87fa086c9e082c3cf (1480930 B); mud_forest_rough_1k.jpg 311356ce27ac527a429184145a5939c015b6f1671886e6f6370591cb03331861 (251645 B); mud_forest_disp_1k.jpg ac2c11f92ec85a0206f60816659bcb385f8d7b33d0c032b9679f735f5de536c4 (521145 B)",
       "retrieved": "2026-12-06",
       "modified": "none (source row; re-packed by tools/build/recipes/plants/cloudline-materials.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "polyhaven-red-laterite-soil-stones",
+      "paths": [
+        "downloads/ph-red_laterite_soil_stones/**"
+      ],
+      "title": "Red Laterite Soil Stones (Poly Haven scanned texture, 1k): red granular soil with stones (the scoria band)",
+      "author": "Amal Kumar (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/red_laterite_soil_stones",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "949cd648409b30e2267d89066965605d22dba4ce73d601673e155046c41e1219",
+      "archive_bytes": 906764,
+      "archive_name": "red_laterite_soil_stones_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: red_laterite_soil_stones_diff_1k.jpg 949cd648409b30e2267d89066965605d22dba4ce73d601673e155046c41e1219 (906764 B); red_laterite_soil_stones_disp_1k.jpg 3b6fda4fa6bbdde6e89bb2b73c644fd2fa906cb8d67b9119cf06b7ace10b9759 (686915 B); red_laterite_soil_stones_nor_gl_1k.jpg 05500e4daf8ce2d67ffaf1e5394453979cad016462c5aca917f2323b2b7cd11f (1494933 B); red_laterite_soil_stones_rough_1k.jpg caa50edfe98d3104bae1d03416f37f34ec90f537cf0d81d1cbe3812b379190f3 (722823 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/flank/flank-materials.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "polyhaven-rock-face-03",
+      "paths": [
+        "downloads/ph-rock_face_03/**"
+      ],
+      "title": "Rock Face 03 (Poly Haven scanned texture, 1k): pale broken rock face (the tuff band)",
+      "author": "Dario Barresi, Rico Cilliers (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/rock_face_03",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "ea48e0e47ad42c8bd312476178b1248ec66f0eb19156a26a1c222f2a40caaf2d",
+      "archive_bytes": 927082,
+      "archive_name": "rock_face_03_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: rock_face_03_diff_1k.jpg ea48e0e47ad42c8bd312476178b1248ec66f0eb19156a26a1c222f2a40caaf2d (927082 B); rock_face_03_disp_1k.jpg fb053bfd46cef976da9cfee67f045367469cddd69469dcacd67d3fca4bd41545 (264231 B); rock_face_03_nor_gl_1k.jpg c6423169583f31715cf0636954bad524e806848a5f2861fcea6794275f726ff0 (1146788 B); rock_face_03_rough_1k.jpg 9e3d9a2fd75244892e7acb6bab2eaed1279299510a7970672c0ee27ff1c19fea (638904 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/flank/flank-materials.mjs)",
+      "attribution": null
+    },
+    {
+      "id": "polyhaven-rock-ground-02",
+      "paths": [
+        "downloads/ph-rock_ground_02/**"
+      ],
+      "title": "Rock Ground 02 (Poly Haven scanned texture, 1k): stony ground with grit (the bench)",
+      "author": "Rob Tuytel (Poly Haven)",
+      "source_url": "https://polyhaven.com/a/rock_ground_02",
+      "licence": "CC0-1.0",
+      "licence_text": null,
+      "licence_url": "https://polyhaven.com/license",
+      "archive_sha256": "b3ea55a57b73f89de3ee43cc37f074b3a9fb8bca7301776139be0c5469564a11",
+      "archive_bytes": 872985,
+      "archive_name": "rock_ground_02_diff_1k.jpg",
+      "archive_note": "Photo-scanned texture; four 1k JPG maps fetched one by one from dl.polyhaven.org (not a zip); the asset page states CC0 (read 2026-12-06). SHA-256 of each: rock_ground_02_diff_1k.jpg b3ea55a57b73f89de3ee43cc37f074b3a9fb8bca7301776139be0c5469564a11 (872985 B); rock_ground_02_disp_1k.jpg e51cce83a9da1f3e7e4e2de344130d0d5500bb1f74196bd0bb71161647080906 (320770 B); rock_ground_02_nor_gl_1k.jpg 2dbdc55716072d03d409dbd1f9ee9517d1210d2463e26e92bb0a12b81738e564 (1380865 B); rock_ground_02_rough_1k.jpg 4cdb996e0c06e5dcbbf003a821187f72006a2d2c883c456ad484fd9d54ea6b2e (529845 B)",
+      "retrieved": "2026-12-06",
+      "modified": "none (source row; re-packed by tools/build/recipes/flank/flank-materials.mjs)",
       "attribution": null
     },
     {
