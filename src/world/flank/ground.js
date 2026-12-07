@@ -44,7 +44,7 @@ export const BENCH_LOOK = Object.freeze({ grit: [0.55, 0.58, 0.66], scree: [0.85
 // bench, so tilting the surface toward the sun changed little. The sky's light is brightest toward the low sun, so the
 // sky's share now follows the swells too: a face turned toward the sun takes more of it, a face turned away less, by
 // `skyTurn` per unit of turn, kept between skyClamp.)
-export const SWELLS = Object.freeze({ amp: 1.7, scales: [0.09, 0.27, 0.8], weights: [0.6, 0.3, 0.1], far: 260, skyTurn: 3.0, skyClamp: [0.55, 1.45] });
+export const SWELLS = Object.freeze({ amp: 1.7, scales: [0.09, 0.27, 0.8], weights: [0.6, 0.3, 0.1], far: 260, skyTurn: 4.0, skyClamp: [0.5, 1.5] });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const f = (v) => Number(v).toFixed(4);
@@ -168,7 +168,7 @@ ${GROUND_LIGHT_GLSL}
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-4' : 'cal-flank-bench-7');
+  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-5' : 'cal-flank-bench-8');
   return m;
 }
 

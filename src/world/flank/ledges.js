@@ -24,11 +24,11 @@ import { BAND_LAYER } from './materials.js';
  * The lines of steps, low to high: the contour each stands on (m), its rock (a band's index: 0 basalt, 1 ash, 3 tuff, as
  * the wall's bands), its tallest face (m), the noise seed of its stretches and gaps.
  */
+// (four lines of 5-7.5 m faces at 2c5519f9 read from F82 as thin smudges on the slope, 150-250 m off: two tiers of
+// 12-17 m faces now, each a cliff band of its own, the lower one pale tuff, the upper one pale ash)
 export const LEDGES = Object.freeze([
-  { h: 66, band: 4, tall: 6.5, seed: 3 },
-  { h: 86, band: 3, tall: 5.0, seed: 11 },
-  { h: 112, band: 5, tall: 7.5, seed: 19 },
-  { h: 140, band: 0, tall: 6.0, seed: 29 },
+  { h: 62, band: 3, tall: 13, seed: 3 },
+  { h: 106, band: 5, tall: 17, seed: 19 },
 ].map(Object.freeze));
 /** Where along the Flank (engine z, m) and how far apart the columns are (m). */
 export const LEDGE_Z = Object.freeze([-205, -30]);
@@ -91,7 +91,7 @@ export function ledgeColumns(ground = heightAt) {
       const xf = contourEast(ground, z, L.h);
       if (xf == null) { cols.push(null); continue; }
       // stretches and gaps along the line, 15-60 m
-      const env = smooth(0.38, 0.62, vnoise(z / 24, 0.5, L.seed)) * (0.55 + 0.45 * vnoise(z / 7, 1.5, L.seed + 1));
+      const env = smooth(0.26, 0.5, vnoise(z / 26, 0.5, L.seed)) * (0.6 + 0.4 * vnoise(z / 8, 1.5, L.seed + 1));
       let tall = L.tall * env;
       const xt0 = contourEast(ground, z, L.h + tall, xf) ?? xf + tall;
       // clear of every trail (the face's foot, its top and the ledge's back)
@@ -175,7 +175,7 @@ export function buildLedges(ctx, tex) {
     g.computeVertexNormals(); g.computeBoundingSphere();
     const m = strataMaterial(tex, layer, { capDark: false });
     const mesh = new THREE.Mesh(g, m);
-    mesh.name = `flank-ledges-${layer}`; mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.name = `flank-ledges-${layer}`; mesh.castShadow = false; mesh.receiveShadow = true;
     group.add(mesh); meshes.push(mesh); materials.push(m);
     bytes += acc.P.length * 4 * 3 + acc.I.length * 4;   // position, normal, colour; index
     triangles += acc.I.length / 3;
