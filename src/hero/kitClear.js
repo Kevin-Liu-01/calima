@@ -77,6 +77,10 @@ export const KIT_CLEAR = {
   // ground in one step (rung 3 standing roll: 0.003 m under before the push, 0.051 after; the roll-kit row's bar is 0.05).
   // FLOOR_PTS: about how many of the piece's points are read for it
   FLOOR: 0.035, FLOOR_PTS: 1200,
+  // (M4 w0g, R-M4-32) the lance's middle stays within MID_MAX (m) of her upper back (row A100 reads it from spine_03 moved
+  // MID_BACK m back, bar 0.30). At a sprint her clothes pushed it out to 0.305 m on one Starter page in six. A push that
+  // would take it past MID_MAX is scaled back, as long as her clothes stay at least SAFE away (the stow row's bar is 0.004)
+  MID_MAX: 0.265, MID_BACK: 0.13,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -97,6 +101,7 @@ const FOOT_RE = /^(foot_|ball_)/, FOOT_ZONE = 1.0;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _r = new THREE.Vector3(), _n = new THREE.Vector3(), _o = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _sp0 = new THREE.Vector3(), _sp1 = new THREE.Vector3();
+const _mc = new THREE.Vector3(), _mS = new THREE.Vector3(), _mL = new THREE.Vector3(), _mR = new THREE.Vector3(), _mU = new THREE.Vector3(), _mF = new THREE.Vector3(), _mS0 = new THREE.Vector3(), _mT0 = new THREE.Vector3();
 const _fS = new THREE.Vector3(), _fT = new THREE.Vector3(), _fS2 = new THREE.Vector3(), _fT2 = new THREE.Vector3();
 const _lgA = new THREE.Vector3(), _lgB = new THREE.Vector3(), _lgC = new THREE.Vector3(), _lgP = new THREE.Vector3();
 /** the distance from p to the segment a-b */
@@ -798,6 +803,55 @@ export class KitClear {
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
     if (this.pairs?.length) this._keepApart(busyL);
+    this._midCap(b, busyL);
+  }
+
+  /** (M4 w0g, R-M4-32) How far the lance's middle is from her upper back (m, her own frame's units, as row A100 reads it). */
+  _midToBack(L, b) {
+    this._lineW(L, _la, _lb);
+    _mc.addVectors(_la, _lb).multiplyScalar(0.5);
+    _mS.setFromMatrixPosition(b.spine3.bone.matrixWorld);
+    _mL.setFromMatrixPosition(b.upArmL.bone.matrixWorld).sub(_mR.setFromMatrixPosition(b.upArmR.bone.matrixWorld));
+    _mL.y = 0; _mL.normalize();
+    _mU.subVectors(_sp1, _sp0).normalize();
+    _mF.crossVectors(_mL, _mU).normalize();
+    _mS.addScaledVector(_mF, -KIT_CLEAR.MID_BACK * this._ms);
+    return _mc.distanceTo(_mS) / this._ms;
+  }
+
+  /**
+   * (M4 w0g, R-M4-32) The lance's middle no more than MID_MAX from her upper back. At a sprint she leans into the run and
+   * the lance, even with no push at all, hangs up to 0.28 m off (Node, the Starter); her clothes' pushes took it to 0.305 m
+   * on a page. Past MID_MAX the lance slides straight in toward her back by what is over (its strap's slack, within
+   * MAX_SHIFT in all), and by less (halves) if her clothes would then be nearer than SAFE, or the bow or the quiver nearer
+   * than its pair gap (or than it already is).
+   */
+  _midCap(b, busy) {
+    const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L);
+    this.midF = 0;
+    if (!L || busy[li] || !b?.spine3 || !b?.upArmL || !b?.upArmR || !b?.pelvis || !b?.neck1 || !this.kit.socket?.parent) return;
+    fresh(b.spine3.bone, this.stamp); fresh(b.upArmL.bone, this.stamp); fresh(b.upArmR.bone, this.stamp);
+    const over = (this.mid = this._midToBack(L, b)) - KIT_CLEAR.MID_MAX;
+    if (over <= 0) return;
+    _mT0.copy(L.tr);
+    const P = this.pairs || [], g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
+    let g00 = this._nearest(L, KIT_CLEAR.RANGE); if (g00 < 0) g00 = KIT_CLEAR.RANGE;
+    // (the way in, from the middle to the point on her back, in the socket's parent's frame)
+    this._midToBack(L, b);
+    this.kit.socket.parent.getWorldQuaternion(_q).invert();
+    _mU.subVectors(_mS, _mc).normalize().applyQuaternion(_q);
+    let k = 1;
+    for (let t = 0; t < 4; t++, k *= 0.5) {
+      L.tr.copy(_mT0).addScaledVector(_mU, (over + 0.002) * k * this._ms);
+      const lt = L.tr.length();
+      if (lt > KIT_CLEAR.MAX_SHIFT) L.tr.multiplyScalar(KIT_CLEAR.MAX_SHIFT / lt);
+      this._apply(L);
+      let g = this._nearest(L, KIT_CLEAR.RANGE); if (g < 0) g = KIT_CLEAR.RANGE;
+      let ok = g >= Math.min(KIT_CLEAR.SAFE, g00);
+      for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
+      if (ok) { this.midF = k; this.mid = this._midToBack(L, b); return; }
+    }
+    L.tr.copy(_mT0); this._apply(L);
   }
 
   /**
