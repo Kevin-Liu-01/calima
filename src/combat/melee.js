@@ -941,6 +941,10 @@ export class Melee {
           this._readyT = Math.max(this._readyT, READY_HOLD);
           this._drawLunged = false;
           if (this._queued) { const q = this._queued; this._queued = null; this._fire(q.heavy); }
+          /* (M4 w0g eye round, R-M4-25: a press still held fires on this frame too. `_hold` runs before this in `update`,
+           *  so a held click from holstered swung one frame after the guard came up: Node 0.400 s against 0.383 s for a
+           *  quick click; the page's held sprint click read 0.439 s against the 0.43 s bar) */
+          else if (this._charging && !this.active) this._hold();
           // (M1a weapons fix 1: a stow asked after the take runs now, from the guard)
           if (this._holsterQ) { const h = this._holsterQ; this._holsterQ = null; this.holsterLance(h.fast, h.calm); }
         }

@@ -394,6 +394,8 @@ const STANCE_STEP_MAX = 0.10;
 const STANCE_IN_RATE = 16;
 /** in the guard, the locomotion's weight under which she stands (her legs load into the stance) */
 const GUARD_STAND_W = 0.25;
+/** M4 w0g eye round: how much less of a beat's stance loads while the step-in carries her (see `_stance`) */
+const STEP_CARRY_CUT = 0.5;
 const STANCE = {
   ready: { thighL: -0.54, thighR: 0.16, calfL: 0.72, calfR: 0.34, footL: -0.17, footR: -0.30, abd: 0.15, dx: 0.0, dy: -0.115 },
   /* fix round 1 (V47: "four different actions", the body doing the work): light-1 is
@@ -430,7 +432,10 @@ const BEATS = [
     id: 'light-1', clip: [0.10, 0.62], mirror: false, clipW: 0.16,
     /* M1.3d: the press's cock is the chamber a held press grows into the heavy from, so both hands are at
      * their sockets in it (the left on `grip2`: it was 0.12 m short of it, and the heavy's windup started there) */
-    cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.51, 0.53, 0.678], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
+    /* (M4 w0g eye round, A101's sweep: the haft points a little higher at the cock (y 0.53 -> 0.58) and a little lower in the
+     *  follow-through (y -0.29 -> -0.36). On a page at 15 frames a second the row's frames missed the top of the short
+     *  cock and light-1's sweep read 45.0-47.5 deg against a 45 deg bar. Node, 24 runs: least sweep 48.9 deg) */
+    cock: { hand: [-0.29, 1.24, -0.24], shaft: [0.50, 0.58, 0.643], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.5425, yaw: -0.46, py: -0.34, pitch: 0.02, roll: 0.05, dz: -0.07 },
     /* fix round 1: a LEVEL THRUST, the front arm long and the hips driven over the lead foot */
     /* (M4 R-M4-9, A102: the thrust goes in 0.10 m lower, at her belt. Its fist at contact stood only 0.01-0.13 m from the
      *  heavy's (the arcs differ by 0.10 m there) and its yaw sweep 20-23 deg from the heavy's (20), so on some pages they read
@@ -441,7 +446,7 @@ const BEATS = [
      *  So the two thrusts now point apart: light-1 goes straight ahead, the heavy 4 deg further to her left (below). In
      *  Node their sweeps are now 37 deg apart (-32.9 and +3.9; were -29.4 and -7.5)) */
     contact: { hand: [-0.12, 1.00, 0.45], shaft: [0.0, 0.05, 0.999], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.34, yaw: -0.42, py: 0.08, pitch: 0.45, roll: -0.04, dz: 0.22 },
-    follow: { hand: [-0.13, 0.97, 0.46], shaft: [0.16, -0.29, 0.943], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
+    follow: { hand: [-0.13, 0.97, 0.46], shaft: [0.16, -0.36, 0.919], lh: [0.2, 0.95, 0.2], lhW: 1, lhOn: 0.36, yaw: -0.42, py: 0.06, pitch: 0.42, roll: -0.06, dz: 0.20 },
   },
   {
     id: 'light-2', clip: [0.10, 0.62], mirror: true, clipW: 0.16,
@@ -2546,7 +2551,14 @@ export class MeleeLayer {
      * to this beat's: nothing through the cock's opening, full at the contact, gone
      * by the end of the recover. Round 4 scaled one key by an envelope, so the
      * knees straightened at the top of every swing and bent again for the strike. */
-    const want = live ? w * this._stanceW * (1 - 0.8 * tall) * (1 - (an._crouchW || 0)) * (1 - (an._dodgeW || 0)) : 0;
+    /* (M4 w0g eye round: while the step-in CARRIES her through a standing swing (her speed 0.25-1.0 m/s and up), the beat's
+     *  stance loads at STEP_CARRY_CUT less. The lock and the step lead put her feet up to 1 m apart under a moving body, and
+     *  the conform then dropped her hips 0.28 m and her rear knee to 0.22 m off the ground: by eye a kneeling, crossed-leg
+     *  sink. Node, a click from holstered with the page's movement: lowest hips 0.578 -> 0.652 m, lowest knee 0.220 ->
+     *  0.316 m (a swing thrown standing still reads 0.35 m). A102's pinned beats do not move, so they are untouched) */
+    const pv = this.ctx.player?.moveSpeed ?? 0;
+    this._carryCut = stance === 'swing' ? damp(this._carryCut || 0, smoothstep(pv, 0.25, 1.0), 12, dt) : 0;
+    const want = live ? w * this._stanceW * (1 - 0.8 * tall) * (1 - (an._crouchW || 0)) * (1 - (an._dodgeW || 0)) * (stance === 'swing' ? 1 - STEP_CARRY_CUT * this._carryCut : 1) : 0;
     /* (M1.3d: the legs load on the hips' clock, `legU`, ahead of the trunk's) */
     const mixT = stance === 'swing' ? (beat.sinkFirst ? STANCE_SINK(u.legU) : STANCE_ENV(u.legU)) : 0;
     /* THE KEY OUTLIVES THE SWING BY AS LONG AS THE UNWIND TAKES: the rate limit
