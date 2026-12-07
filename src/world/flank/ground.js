@@ -40,7 +40,11 @@ export const BENCH_LOOK = Object.freeze({ grit: [0.55, 0.58, 0.66], scree: [0.85
  * Pale ash lies in the dips and dark wind-cleaned grit on the crests. Only the light moves: the ground she walks on is
  * the island's own, unchanged. `far`: the swells fade out by this distance from the lens (m).
  */
-export const SWELLS = Object.freeze({ amp: 1.1, scales: [0.09, 0.27, 0.8], weights: [0.6, 0.3, 0.1], far: 260 });
+// (at 2cdd9456, amp 1.1, the swells did not show: the probe found the sun gives over 60 % of the light on only 0.2 % of the
+// bench, so tilting the surface toward the sun changed little. The sky's light is brightest toward the low sun, so the
+// sky's share now follows the swells too: a face turned toward the sun takes more of it, a face turned away less, by
+// `skyTurn` per unit of turn, kept between skyClamp.)
+export const SWELLS = Object.freeze({ amp: 1.7, scales: [0.09, 0.27, 0.8], weights: [0.6, 0.3, 0.1], far: 260, skyTurn: 3.0, skyClamp: [0.55, 1.45] });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const f = (v) => Number(v).toFixed(4);
@@ -98,6 +102,8 @@ float fgNz(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q
 vec4 fgNc;
 float fgS;
 vec2 fgG;
+vec3 fgNflat;
+vec3 fgNswell;
 // the swells' height at p (0-1) and its slope (per m)
 float fgHt(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS.weights[0])} + fgNz(p * ${f(SWELLS.scales[1])} + 7.0) * ${f(SWELLS.weights[1])} + fgNz(p * ${f(SWELLS.scales[2])} + 1.0) * ${f(SWELLS.weights[2])}; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -125,8 +131,8 @@ float fgHt(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS.
   c = mix(c, ${v3(BENCH_LOOK.cinder)} * (0.7 + 0.6 * gA.a), cinK * 0.7);
   // the swells: pale fine ash settled in the dips, the crests' grit swept dark by the wind
   float dip = smoothstep(0.46, 0.3, hb + (gA.a - 0.5) * 0.12), crest = smoothstep(0.58, 0.74, hb);
-  c = mix(c, ${v3(BENCH_LOOK.ash)} * (0.85 + 0.3 * gA.a), dip * (1.0 - sk) * 0.55);
-  c *= 1.0 - 0.3 * crest * (1.0 - sk);
+  c = mix(c, ${v3(BENCH_LOOK.ash)} * (0.85 + 0.3 * gA.a), dip * (1.0 - sk) * 0.7);
+  c *= 1.0 - 0.35 * crest * (1.0 - sk);
   diffuseColor.rgb = c;
   fgNc = mix(texture(fgN, vec3(p / ${f(T.grit)}, 0.0)), texture(fgN, vec3(p / ${f(T.scree)}, 1.0)), sk);
   // the edge of the window: ragged and soft
@@ -138,21 +144,31 @@ roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
       // (the rose shade tint of the rock is NOT on the ground: at d42aaf31 the sky lights most of the bench, so the tint
       // turned the whole bench pink; the ground takes its own gentler one, GROUND_LIGHT_GLSL)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-${GROUND_LIGHT_GLSL}`)
+${GROUND_LIGHT_GLSL}
+#if NUM_DIR_LIGHTS > 0
+{
+  // the sky's light follows the swells: brighter on faces turned toward the sun's side of the sky
+  vec3 sd = directionalLights[0].direction;
+  float turn = dot(fgNswell, sd) - dot(fgNflat, sd);
+  reflectedLight.indirectDiffuse *= clamp(1.0 + ${f(SWELLS.skyTurn)} * turn, ${f(SWELLS.skyClamp[0])}, ${f(SWELLS.skyClamp[1])});
+}
+#endif`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 t = (fgNc.rg * 2.0 - 1.0) * ${f(BENCH_LOOK.relief)} * smoothstep(90.0, 10.0, length(vViewPosition));
   vec3 nv = normal;
+  fgNflat = nv;
   vec3 tx = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz), tz = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
   tx = normalize(tx - nv * dot(tx, nv)); tz = normalize(tz - nv * dot(tz, nv));
   // the swells tilt the surface first (their slope, fading out far from the lens)
   vec2 sg = fgG * smoothstep(${f(SWELLS.far)}, ${f(SWELLS.far * 0.3)}, length(vViewPosition));
   nv = normalize(nv - tx * sg.x - tz * sg.y);
+  fgNswell = nv;
   tx = normalize(tx - nv * dot(tx, nv)); tz = normalize(tz - nv * dot(tz, nv));
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-3' : 'cal-flank-bench-6');
+  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-4' : 'cal-flank-bench-7');
   return m;
 }
 

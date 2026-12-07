@@ -152,7 +152,9 @@ export function buildLedges(ctx, tex) {
         });
         for (let i = 0; i + 1 < run.length; i++) for (let r = 0; r + 1 < R; r++) {
           const a = b0 + i * R + r, b = a + R;
-          acc.I.push(a, a + 1, b, b, a + 1, b + 1);
+          // wound so the face's front looks west, down the slope (at 2cdd9456 it looked east: from F82 only its back
+          // showed, as thin black slivers)
+          acc.I.push(a, b, a + 1, a + 1, b, b + 1);
         }
         faces++;
       }
@@ -171,7 +173,7 @@ export function buildLedges(ctx, tex) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(acc.C, 3));
     g.setIndex(acc.I);
     g.computeVertexNormals(); g.computeBoundingSphere();
-    const m = strataMaterial(tex, layer);
+    const m = strataMaterial(tex, layer, { capDark: false });
     const mesh = new THREE.Mesh(g, m);
     mesh.name = `flank-ledges-${layer}`; mesh.castShadow = true; mesh.receiveShadow = true;
     group.add(mesh); meshes.push(mesh); materials.push(m);

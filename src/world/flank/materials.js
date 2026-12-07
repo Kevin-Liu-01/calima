@@ -69,8 +69,9 @@ export const FLANK_FILES = Object.freeze([STRATA_SCANS.files.a, STRATA_SCANS.fil
  */
 export const SHADE_TINT = Object.freeze([0.8, 0.62, 0.9]);
 export const FLANK_LIGHT = Object.freeze({
-  sun: Object.freeze([1.5, 1.42, 1.0]),
-  ground: Object.freeze({ sun: Object.freeze([1.45, 1.38, 1.0]), sky: Object.freeze([0.78, 0.7, 0.86]) }),
+  // (1.5, 1.42, 1.0 at 2cdd9456: the pale bands glowed orange, as if lit from inside)
+  sun: Object.freeze([1.28, 1.22, 0.96]),
+  ground: Object.freeze({ sun: Object.freeze([1.4, 1.34, 1.0]), sky: Object.freeze([0.8, 0.76, 0.86]) }),
 });
 const g3 = (c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 export const SHADE_TINT_GLSL = `reflectedLight.indirectDiffuse *= ${g3(SHADE_TINT)};

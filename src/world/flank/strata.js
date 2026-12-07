@@ -44,10 +44,16 @@ export const ROCK_GAIN = Object.freeze({ basalt: 0.5, ash: 1.5, scoria: 0.9, tuf
  * others. Order of each list: STRATA_SCANS.ids. The talus keeps one look.
  */
 export const ALONG = Object.freeze({
-  cool: Object.freeze([[0.82, 0.88, 1.0], [0.88, 0.9, 0.95], [0.74, 0.6, 0.72], [1.06, 1.04, 0.94]]),
-  warm: Object.freeze([[1.3, 0.98, 0.72], [1.18, 1.02, 0.72], [1.22, 0.86, 0.66], [1.22, 0.98, 0.72]]),
+  cool: Object.freeze([[0.82, 0.88, 1.0], [0.88, 0.9, 0.95], [0.78, 0.68, 0.76], [1.06, 1.04, 0.94]]),
+  warm: Object.freeze([[1.3, 0.98, 0.72], [1.18, 1.02, 0.72], [1.1, 0.88, 0.74], [1.22, 0.98, 0.72]]),
   light: [0.66, 1.3], fine: [0.12, 0.78], cracks: [0.25, 0.62], varnish: 0.42,
 });
+/**
+ * THE WALL'S TOP IS DARK (fix round after the wave 8 check: in F82-sea the wall's pale top band and the headland behind
+ * it were 4.3 L* apart, bar 6, so they read as one layer). Rock varnish is darkest where water runs off the top: the top
+ * metres of the wall (from `from` to `to` m up) are darkened by up to `dark`. Not on the ledges above the wall.
+ */
+export const CAP_VARNISH = Object.freeze({ from: 37, to: 40.5, dark: 0.42 });
 /** The talus draws the scan of the band each rock fell from: it has no band, so it draws basalt and ash by a noise. */
 const TALUS_LAYERS = Object.freeze([0, 1]);
 
@@ -58,7 +64,7 @@ const g3 = (c) => `vec3(${c.map(f).join(', ')})`;
  * The strata material for one scan layer (0..3; -1: the talus, two layers by a noise).
  * @param {{ strataA: THREE.Texture, strataN: THREE.Texture }} tex
  */
-export function strataMaterial(tex, layer) {
+export function strataMaterial(tex, layer, { capDark = true } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0 });
   m.name = layer < 0 ? 'flank-talus' : `flank-strata-${STRATA_SCANS.ids[layer]}`;
   const T = STRATA_SCANS.tile, ids = STRATA_SCANS.ids;
@@ -71,6 +77,7 @@ export function strataMaterial(tex, layer) {
       flLayer: { value: new THREE.Vector2(L0, L1) }, flTile: { value: new THREE.Vector2(tileOf(L0), tileOf(L1)) },
       flMix: { value: layer < 0 ? 1 : 0 },
       flGain: { value: new THREE.Vector4(...ids.map((id) => ROCK_GAIN[id])) },
+      flCap: { value: capDark && layer >= 0 ? CAP_VARNISH.dark : 0 },
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFlW;\nvarying vec3 vFlN;')
@@ -90,6 +97,7 @@ uniform vec2 flLayer;
 uniform vec2 flTile;
 uniform float flMix;
 uniform vec4 flGain;
+uniform float flCap;
 varying vec3 vFlW;
 varying vec3 vFlN;
 vec3 flDec(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -159,6 +167,8 @@ vec4 flTri(float L, float tile, vec3 p, vec3 w, out vec4 nX, out vec4 nY, out ve
   // the rock's own lightness (talus: 0.85, between its two)
   float gain = flMix > 0.5 ? 0.85 : (L < 0.5 ? flGain.x : L < 1.5 ? flGain.y : L < 2.5 ? flGain.z : flGain.w);
   diffuseColor.rgb *= gain;
+  // the wall's top metres darkened by rock varnish (CAP_VARNISH)
+  diffuseColor.rgb *= 1.0 - flCap * smoothstep(${f(CAP_VARNISH.from)}, ${f(CAP_VARNISH.to)}, vFlW.y) * (0.75 + 0.5 * flNz(vec2(vFlW.z * 0.3, 1.0)));
 }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${SHADE_TINT_GLSL}`)
@@ -175,7 +185,7 @@ roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * 
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-strata-4';
+  m.customProgramCacheKey = () => 'cal-flank-strata-5';
   return m;
 }
 
