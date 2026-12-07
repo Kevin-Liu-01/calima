@@ -80,6 +80,10 @@ for (const id of IDS) {
   // 12 px and 5 % of the box are the candidates. The lamp is the candidate with the most colour (a lamp's lens is
   // tinted even when calm: bone-gold), the larger one on a tie. The old rule (the largest strong-colour blob, else the
   // largest of the brightest) is kept only as the fallback when no round blob is found, and the output says which.
+  // (forest fix round, Dec 7) two higher levels, 0.27 and 0.35: at 3ea0ee5e the calm and hostile lamps (1600 px frames)
+  // joined their glow and the drum's rim at every level up to 0.2, so no round blob was the lamp and the tool measured
+  // a patch of the Plumb's body (1.14x, "wary"). LAMP_DEBUG=1 prints every round candidate.
+  // (the level list below)
   const medC = [0, 1, 2].map((k) => { const a = new Float32Array(bw * bh); for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) a[y * bw + x] = px(x0 + x, y0 + y)[k]; a.sort(); return a[Math.floor(a.length / 2)]; });
   const Dd = new Float32Array(bw * bh);
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const c = px(x0 + x, y0 + y); Dd[y * bw + x] = Math.hypot(c[0] - medC[0], c[1] - medC[1], c[2] - medC[2]); }
@@ -112,12 +116,12 @@ for (const id of IDS) {
     return { fill: mem2.length / (Math.PI * (rmax + 0.5) ** 2), elong: Math.sqrt(l1 / l2), chroma: ch2 };
   };
   let best = null, found = null, cand = 0;
-  for (const thr of [0.04, 0.06, 0.08, 0.11, 0.15, 0.2]) {
+  for (const thr of [0.04, 0.06, 0.08, 0.11, 0.15, 0.2, 0.27, 0.35]) {
     for (const b of blobsAt(Dd, thr)) {
       if (b.length < 12 || b.length > bw * bh * 0.05) continue;
       const sh = shape(b);
       if (sh.fill < 0.45 || sh.elong > 2.2) continue;
-      cand++;
+      cand++; if (process.env.LAMP_DEBUG) { let sx2 = 0, sy2 = 0; for (const j of b) { sx2 += j % bw; sy2 += (j / bw) | 0; } console.error(id, "cand thr", thr, "at", Math.round(x0 + sx2 / b.length), Math.round(y0 + sy2 / b.length), "px", b.length, "fill", sh.fill.toFixed(2), "elong", sh.elong.toFixed(2), "chroma", sh.chroma.toFixed(3)); }
       if (!best || sh.chroma > best.sh.chroma + 0.01 || (Math.abs(sh.chroma - best.sh.chroma) <= 0.01 && b.length > best.b.length)) best = { b, sh, thr };
     }
   }
