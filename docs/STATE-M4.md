@@ -2,6 +2,58 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 10 final check (Dec 7 2026)
+
+Measured at **01d18670**, the head of `r5/m4`. I used a clean detached worktree on port 5300. It had 0 changed files at the start and end of every session, and I removed it through git afterwards. No code was edited and nothing was committed. Node rows ran first. Chrome then ran one session at a time from 10:16 to 11:57 UTC, about 98 minutes in all. The commits since wave 9:
+- ad54c0a5, 01d18670: the lance pull-in works only at a sprint on her feet, and starts at 0.27 m.
+- 6575ef8f, 7b1588f1: rows only.
+- 2d2ff480: the side roll, still switched OFF.
+- 09314463: see-through wreck shaders are now built during the warm-up.
+- 2f0ea739: runners only.
+
+### The two answers
+
+**(a) Wave 0 does not exit. 2 of 5 exit lines pass: the kept stack and hour two.**
+
+| exit line | result | numbers at 01d18670 |
+|---|---|---|
+| Kept stack holds | **PASS** | 80 of 80. B: 21 of 21 action rows, plus 8 visual rows judged by eye. A2: 25 of 25. A1: 25 of 25 graded. `A9-perf-budget` was PENDING in the session (load 4.16). Run alone on a quiet box (load 2.33): PASS, 133 draws, 59.9 fps, GPU 10.91 ms. |
+| First hour, 2 chained runs (R-M4-34) | **FAIL** | **Run 1: PASS** (load 2.41). 28/28 beats, lowest hp 36. 2 frames over 33 ms and 0 over 50 ms; worst 41.9 ms. That frame was a key event outside the game's frame (`onkeydown` 31 ms). The other slow frame was 41.6 ms at `plumb-2`: `HeroStowKit.clearCloth` 33.6 ms. **Run 2: FAIL** on C5 (load 2.05). 28/28 beats, lowest hp 63. 4 frames over 33 ms and **1 over 50 ms: 50.1 ms at `plumb-2`, leg 2**. It is named: `Player.update` 44 ms, `HeroRig.update` 35.2 ms, `HeroStowKit.clearCloth` 35.1 ms. The frame before it was 41.3 ms, with `clearCloth` 36 ms. `A-late-programs` PASS in every leg of both runs: 0 shaders built in play. |
+| Hour two 27/27, chained (R-M4-35) | **PASS** | 27/27 (10/10, 6/6, 11/11). Worst frame per leg 18.3 / 25.8 / 33.2 ms. 0 frames over 50 ms, 0 unnamed. Lowest hp 91. `A-late-programs` PASS in every leg. |
+| Rung rows pass | **FAIL** | Node rung row, rung 1: **stow 0.0037 m** (bar 0.004): the quiver during the roll, step 24. Rungs 2-4 PASS: stow 0.0065 / 0.0063 / 0.0055 m. Rung 4 passes every graded row, including C1 (hem 0.0028 m deep, bar 0.003). Roll-kit: 0 of 4 rolls fail on every rung; worst trunk tilt on rung 4 is 118.9 deg (bar 119). Weapon rows, one page each: Starter 10 of 10, rung 4 10 of 10. |
+| D3 rows pass | **FAIL** | **A101: 9 of 10 fresh pages.** The Veil passed 5 of 5. Starter page 3 failed one clause: "from holstered, idle click: 0.569 s to the first swing frame at 24.8 ms frames" (R-M4-19 bar 0.45 s). That page's longest frames were 28.9 / 21.2 / 20.7 ms, with 0 over 50 ms and 0 shaders linked. The bow came back to her hand within 0.713 s. **A100: 10 of 10 fresh pages** (5 Starter, 5 Veil). Sprint 0.253-0.270 m. Dodge in the strap frame 0.256-0.261 m. A101 and A100 also passed on both session pages. Node lance click: 0.383 s at idle, jog and sprint; 0.017 s with the lance already in hand; 0 failing clauses. |
+
+**(b) No.** The side roll is still switched OFF (`SIDE_ROLL` false), so the roll is the wave 8 and wave 9 roll. No frames were filmed. The Node roll row, side roll off, 0 of 5 rolls failing the kept clauses on every rung:
+
+| R-M4-20 clause (Node roll row, 5 rolls per rung) | rung 1 | rung 4 |
+|---|---|---|
+| left shoulder touches first | 5/5 | 5/5 |
+| lowest point, k 0.26-0.38 (bar 0.06 m) | -0.003 to -0.002 (pass) | -0.003 (pass) |
+| kit off her back (bar 0.15 m) | **0.28-0.36** | **0.28-0.36** |
+| most a joint turns in one step (bar 25 deg) | **32.5-33.9** | **32.6-33.5** |
+
+Page roll rows: stand and jog both PASS. Kit 0.0331 / 0.0348 m under the ground. On the stand page the back of her left shoulder touches first. On the jog page, no first touch was recorded (`firstTouch` was empty).
+
+### Lane claims checked
+
+- **"The A100 dodge leg reads over 0.30 m while the row says PASS": refuted.** Since M2 fix wave 3 (ruling 4), the kept-stack RESTATED patch grades the dodge leg's four geometric clauses in the strap frame. The upright-frame `midMax` is reported but not graded. On 10 fresh pages the strap reading was 0.256-0.261 m and the upright reading 0.326-0.356 m.
+- **"Rung 1 Node row fails by 0.3 mm": confirmed.** 0.0037 m, the quiver in the roll at step 24.
+- **"A101 failed on 2 of 5 rung 4 pages": not reproduced.** The Veil passed 5 of 5 here. The one failure was on a Starter page, and it was the click-time clause during slow frames, not a late bow.
+- **"The first hour passes twice at 2f0ea739": not held at 01d18670.** Run 2 has a 50.1 ms frame. The late-shader fix (09314463) holds: 0 shaders built in play in any leg.
+- **"`clearCloth` is the slow code": confirmed.** It took 33.6, 36.0 and 35.1 ms in the three slowest first-hour frames that ran game code.
+- **Roll lane (side roll off): confirmed.** The kept roll clauses fail 0 of 5 on every rung. Roll-kit fails 0 of 4 on every rung.
+
+### Gates (all at 01d18670)
+
+| row | result | numbers |
+|---|---|---|
+| Tier 0 | **9 of 10 in the session** | `node-test` 746 pass, 1 fail. The failing test was `src/world/impostors/impostors.test.mjs` ("the view grid"), run while the Node rows were running. Re-run alone: 747 pass, 0 fail. First load 55.7 of 60 MB. 0 broken imports. Boot 3.5 s, 0 errors. |
+| Kept stack | PASS, 80 of 80 | The 8 visual rows were judged by eye. Each shows its subject. No hand is behind her head. In V4's second lens the draw hand sits at the cheek, outside the wrap. |
+| Weapon rows, session pages | PASS | Starter 10 of 10, rung 4 10 of 10. |
+| Fresh pages | 19 of 20 | A101: 9 of 10. A100: 10 of 10. |
+
+Chrome sessions (seconds): Tier 0 47; Starter weapon rows 523; rung 4 weapon rows 522; fresh pages 717; page roll rows 17; kept stack B / A2 / A1 810 / 215 / 324; first hour 815 / 758; hour two 1,126; A9 alone 12.
+
 ## Milestone 4 wave 9 final check (Dec 7 2026)
 
 Measured at **4188c31c**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start
