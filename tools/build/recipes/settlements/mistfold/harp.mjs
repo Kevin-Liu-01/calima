@@ -185,8 +185,9 @@ function mast(B, along, groundY, R) {
     for (let k = 0; k * 0.1 <= L; k++) {
       const y = yA + k * 0.1, len = k % 10 === 0 ? 0.24 : k % 5 === 0 ? 0.16 : 0.08;
       const p = P(along, y, sc * (half(y) + 0.045)).add(side.clone().multiplyScalar(-0.13 + len / 2));
-      const g = new THREE.BoxGeometry(len, k % 10 === 0 ? 0.03 : 0.018, 0.008);
-      const m = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(p);
+      // (M4 w8: a painted mark is flat: one quad, not a box; the 10,000 triangles this saves pay for the water works)
+      const g = new THREE.PlaneGeometry(len, k % 10 === 0 ? 0.03 : 0.018);
+      const m = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(p);   // 2.5 mm proud of the enamel
       B.put(KIND.ink, g, { matrix: m, surf: 'glaze', tone: PAL.ink, wear: 0 });
       g.dispose();
     }
@@ -220,8 +221,8 @@ function beam(B) {
     for (let k = 0; a0 + 2 + k * 0.5 <= a1 - 2; k++) {
       const a = a0 + 2 + k * 0.5, len = k % 10 === 0 ? 0.34 : k % 2 === 0 ? 0.2 : 0.11;
       const p = P(a, ym - 0.19 + len / 2, c * (HALF_TOP + 0.055));
-      const g = new THREE.BoxGeometry(k % 10 === 0 ? 0.05 : 0.03, len, 0.008);
-      const m = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(p);
+      const g = new THREE.PlaneGeometry(k % 10 === 0 ? 0.05 : 0.03, len);
+      const m = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(p);   // 2.5 mm proud of the enamel
       B.put(KIND.ink, g, { matrix: m, surf: 'glaze', tone: PAL.ink, wear: 0 });
       g.dispose();
     }
@@ -319,6 +320,127 @@ function winch(B, w, R) {
     B.put(KIND.bronze, ptr, { matrix: m, ...BRD });
     ptr.dispose();
   }
+  return winchLife(B, w, R, at, yaw, f, ax);
+}
+
+/**
+ * THE WATER AND THE WORK AT A WINCH (M4 w8, R-M4-29: "the Fog Harp's kit, at the level of the Pan Houses"). The brief's
+ * Harp combs water out of the cloud "into a trough": the water runs down each cable to a bronze drip collar 2.4 m over
+ * the pad, which spouts it into a stone basin on the pad's side; from each basin a bronze pipe runs down the slope to
+ * the long trough on the barranco's floor by winch 3. Before the quest the Harp is out of tune and the works are dry:
+ * dark damp stains, no water (MF8: water in the troughs comes with `water-returns`).
+ * And what the people who keep it leave there: a tally board with notched marks on the right trestle, a coil of spare
+ * cable, a grease pot with its stick, a pair of wooden wedges, a number stone at the pad's corner (an enamel plate with
+ * the winch's own count of ticks), the pad worn dark and smooth where feet stand at the bar.
+ * Returns where the basin's outlet is (world) and which side of the pad it is on.
+ */
+function winchLife(B, w, R, at, yaw, f, ax) {
+  const toWorld = (v) => new THREE.Vector3(v.x + HARP_ORIGIN.x, v.y + HARP_ORIGIN.y, v.z + HARP_ORIGIN.z);
+  const w3 = WINCHES[2];
+  // the basin's side: toward winch 3 along the span (winch 3 itself: the +ax side)
+  const toMid = (w3.x - w.x) * ax.x + (w3.z - w.z) * ax.z;
+  const sd = w.id === w3.id ? 1 : Math.sign(toMid) || 1;
+  // the drip collar: a bronze cone round the cable, wide end up, 2.4 m over the pad; a spout down to the basin
+  {
+    const c = at(0, 2.4, 0);
+    const pts = [new THREE.Vector2(0.1, -0.12), new THREE.Vector2(0.13, -0.08), new THREE.Vector2(0.3, 0.06), new THREE.Vector2(0.32, 0.1)];
+    const g = new THREE.LatheGeometry(pts, 14);
+    B.put(KIND.bronze, g, { matrix: M(c.x, c.y, c.z), ...BRD });
+    g.dispose();
+    rod(B, KIND.enamel, at(0, 2.38, 0), at(0, 2.5, 0), 0.325, 0.325, { surf: 'glaze', tone: PAL.enamel, wear: 0.2, sides: 14 });
+    rod(B, KIND.bronze, at(sd * 0.28, 2.38, 0), at(sd * 1.0, 0.75, 0.95), 0.04, 0.035, { ...BRD, sides: 6 });
+  }
+  // the basin: one dressed block hollowed out, on the pad by the drum, dark and damp inside, a damp streak down its lip
+  const bc = at(sd * 1.0, 0.0, 0.95);
+  {
+    const g = stoneGeo(0.75, 0.42, 0.6, w.x + 3.3, { pillow: 0.01, chamfer: 0.03, jag: 0.015, worn: false });
+    // (kind flag: a dressed, worn block standing on the pad; the footing rows read stone kind as footing courses)
+    B.put(KIND.flag, g, { matrix: M(bc.x, bc.y + 0.21, bc.z, yaw), surf: 'bisque', tone: PAL.basaltDressed, wear: 0.4, colorFn: stoneShade(w.x + 33, 1.08) });
+    g.dispose();
+    const d = new THREE.PlaneGeometry(0.58, 0.44);
+    d.rotateX(-Math.PI / 2);
+    B.put(KIND.dark, d, { matrix: M(bc.x, bc.y + 0.425, bc.z, yaw), surf: 'rubber', tone: 0x232a26, wear: 0 });
+    d.dispose();
+  }
+  // the outlet: a short bronze spout out of the basin's foot on the downhill side, where the pipe starts
+  const out = at(sd * 1.45, 0.12, 0.95);
+  rod(B, KIND.bronze, at(sd * 1.3, 0.12, 0.95), out, 0.05, 0.05, { ...BRD, sides: 6 });
+  // the tally board on the right trestle: a laurel board with rows of cut notches, its cord over the cap tie
+  {
+    const c = at(0.62, 0.72, 0.1);
+    const g = new THREE.BoxGeometry(0.04, 0.46, 0.3);
+    B.put(KIND.timber, g, { matrix: M(c.x, c.y, c.z, yaw), surf: 'bisque', tone: PAL.laurelSilver, wear: 0.6 });
+    g.dispose();
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 3 + ((w.x * 7 + r * 3) % 5 | 0); k++) {
+      const n = new THREE.PlaneGeometry(0.012, 0.05);
+      n.rotateY(Math.PI / 2);
+      const q = at(0.645, 0.9 - r * 0.1, -0.11 + k * 0.035);
+      B.put(KIND.ink, n, { matrix: M(q.x, q.y, q.z, yaw), surf: 'rubber', tone: 0x2a2219, wear: 0 });
+      n.dispose();
+    }
+    rod(B, KIND.rope, at(0.64, 0.95, 0.1), at(0.6, 1.12, 0.02), 0.008, 0.008, { surf: 'rubber', tone: PAL.rope, wear: 0.2, sides: 4 });
+  }
+  // a coil of spare cable on the pad behind the drum (three loose turns, not ruled rings)
+  {
+    const c = at(-sd * 0.85, 0.06, 0.9);
+    for (let k = 0; k < 3; k++) {
+      const g = new THREE.TorusGeometry(0.3 - k * 0.03, 0.025, 4, 16);
+      g.rotateX(Math.PI / 2);
+      B.put(KIND.bronze, g, { matrix: M(c.x + (R() - 0.5) * 0.04, c.y + k * 0.045, c.z + (R() - 0.5) * 0.04, R() * 3, (R() - 0.5) * 0.12), surf: 'bronze', tone: PAL.bronzeDk, wear: 0.3 });
+      g.dispose();
+    }
+  }
+  // the grease pot and its stick, by the left trestle's foot
+  {
+    const c = at(-0.85, 0.0, -0.35);
+    const pts = [new THREE.Vector2(0.0, 0), new THREE.Vector2(0.09, 0), new THREE.Vector2(0.11, 0.08), new THREE.Vector2(0.09, 0.16), new THREE.Vector2(0.085, 0.16)];
+    const g = new THREE.LatheGeometry(pts, 10);
+    B.put(KIND.earth, g, { matrix: M(c.x, c.y, c.z), surf: 'bisque', tone: PAL.clay, wear: 0.5 });
+    g.dispose();
+    const top = new THREE.CircleGeometry(0.085, 10);
+    top.rotateX(-Math.PI / 2);
+    B.put(KIND.dark, top, { matrix: M(c.x, c.y + 0.14, c.z), surf: 'rubber', tone: 0x1f1a14, wear: 0 });
+    top.dispose();
+    rod(B, KIND.timber, at(-0.85, 0.1, -0.35), at(-0.78, 0.36, -0.3), 0.012, 0.01, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.4, sides: 4 });
+  }
+  // two wedges by the right trestle's sole (to hold the drum when a cable is changed)
+  for (let k = 0; k < 2; k++) {
+    const c = at(0.82 + k * 0.12, 0.04, -0.55 + k * 0.1);
+    const g = new THREE.CylinderGeometry(0.0, 0.07, 0.26, 3);
+    g.rotateZ(Math.PI / 2);
+    B.put(KIND.timber, g, { matrix: M(c.x, c.y, c.z, yaw + R() * 0.6), surf: 'bisque', tone: PAL.laurel, wear: 0.5 });
+    g.dispose();
+  }
+  // the pad worn where she stands at the bar: a darker, smoother patch (the stone polished by feet)
+  {
+    const c = at(0, 0.012, -1.0);
+    const g = new THREE.CircleGeometry(0.55, 14);
+    g.rotateX(-Math.PI / 2);
+    g.scale(1.4, 1, 0.8);
+    B.put(KIND.flag, g, { matrix: M(c.x, c.y, c.z, yaw), surf: 'rubber', tone: 0x3b3a36, wear: 0.1 });
+    g.dispose();
+  }
+  // the number stone at the pad's front corner: a small upright with an enamel plate of the winch's ticks
+  {
+    const n = Number(w.id.slice(6));
+    const c = at(-sd * 1.6, 0.0, -1.6);
+    const g = stoneGeo(0.32, 0.6, 0.22, w.x + 77, { pillow: 0.02, chamfer: 0.03, jag: 0.03 });
+    B.put(KIND.flag, g, { matrix: M(c.x, c.y + 0.2, c.z, yaw), surf: 'bisque', tone: PAL.basalt[n % 4], wear: 0.5, colorFn: stoneShade(n + 450, 0.95) });
+    g.dispose();
+    const pl = at(-sd * 1.6, 0.36, -1.72);
+    const pg = new THREE.PlaneGeometry(0.22, 0.14);
+    pg.rotateY(Math.PI);
+    B.put(KIND.enamel, pg, { matrix: M(pl.x, pl.y, pl.z, yaw), surf: 'glaze', tone: PAL.enamel, wear: 0.2 });
+    pg.dispose();
+    for (let k = 0; k < n; k++) {
+      const tk = new THREE.PlaneGeometry(0.014, 0.09);
+      tk.rotateY(Math.PI);
+      const q = at(-sd * 1.6 + (k - (n - 1) / 2) * 0.03 * -1, 0.36, -1.723);
+      B.put(KIND.ink, tk, { matrix: M(q.x, q.y, q.z, yaw), surf: 'glaze', tone: PAL.ink, wear: 0 });
+      tk.dispose();
+    }
+  }
+  return { id: w.id, out: toWorld(out), sd };
 }
 
 /* ------------------------------------------------------------------ the cables and stays */
@@ -366,6 +488,85 @@ function stayAnchors(B, anchors) {
   }
 }
 
+/* ------------------------------------------------------------------ the trough and the pipes */
+/**
+ * The trough on the barranco's floor, 3.4 m behind winch 3 (across the span): dressed blocks, 5 m long along the span,
+ * hollow, dry before the quest (dark damp floor, pale lime on its lip where water stood). Each basin's pipe runs down the
+ * slope to it, 0.3 m over the ground, on a laurel post every 2.5 m, a white enamel band at each post. Returns its place.
+ */
+function waterWorks(B, R, basins) {
+  const w3 = WINCHES[2], h = w3.heading;
+  const f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), ax = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
+  const tx = w3.x + f.x * 3.4, tz = w3.z + f.z * 3.4;
+  const L = 5.0;
+  const ends = [-1, 1].map((e) => ({ x: tx + ax.x * e * L / 2, z: tz + ax.z * e * L / 2 }));
+  // the floor falls 0.6 m a metre down the barranco here: the trough stands level, set 0.35 m into the ground on its
+  // uphill side, and its blocks go down to 0.25 m under the lowest ground on its downhill side
+  const under = [];
+  for (let i = 0; i <= 10; i++) for (const c of [-0.62, -0.3, 0, 0.3, 0.62]) { const a = -L / 2 - 0.15 + (L + 0.3) * i / 10; under.push(heightAt(tx + ax.x * a + f.x * c, tz + ax.z * a + f.z * c)); }
+  const gHi = Math.max(...under), gLo = Math.min(...under);
+  const top = gHi + 0.35, deep = top - (gLo - 0.25);
+  const yaw = Math.atan2(f.x, f.z);
+  const local = (x, y, z) => new THREE.Vector3(x - HARP_ORIGIN.x, y - HARP_ORIGIN.y, z - HARP_ORIGIN.z);
+  // the trough: a floor slab, two long side blocks per side, two end blocks; set 0.25 m into the ground
+  // one dressed block: (lx along the span, lz across), its size, its top at world height yTop (stoneGeo's x runs along ax)
+  const put = (lx, lz, Lx, Ly, Lz, seed, yTop, tone = PAL.basaltDressed) => {
+    const g = stoneGeo(Lx, Ly, Lz, seed, { pillow: 0.008, chamfer: 0.03, jag: 0.012, worn: false });
+    const c = local(tx + ax.x * lx + f.x * lz, yTop - Ly / 2, tz + ax.z * lx + f.z * lz);
+    // (kind flag: dressed, worn by water; the Node footing rows read stone kind within 4.2 m of a winch as its footing,
+    // and the trough is not a footing: its blocks go 0.25 m under the lowest ground of their own footprint)
+    B.put(KIND.flag, g, { matrix: M(c.x, c.y, c.z, yaw), surf: 'bisque', tone, wear: 0.4, colorFn: stoneShade(seed, 1.05) });
+    g.dispose();
+  };
+  put(0, 0, L, deep - 0.32, 0.9, 701, top - 0.32);              // the floor, 0.32 m under the lip, down into the ground
+  for (const sz of [-1, 1]) { put(-L / 4, sz * 0.38, L / 2 - 0.02, deep, 0.16, 710 + sz, top); put(L / 4, sz * 0.38, L / 2 - 0.02, deep, 0.16, 712 + sz, top + 0.02); }
+  for (const sx of [-1, 1]) put(sx * (L / 2 - 0.08), 0, 0.16, deep, 0.62, 720 + sx, top);
+  // the dry, dark floor inside, and the pale lime line on the inside of the lip where the water stood
+  {
+    const d = new THREE.PlaneGeometry(L - 0.3, 0.58);
+    d.rotateX(-Math.PI / 2);
+    const c = local(tx, top - 0.31, tz);
+    B.put(KIND.dark, d, { matrix: M(c.x, c.y, c.z, yaw), surf: 'rubber', tone: 0x2c312b, wear: 0 });
+    d.dispose();
+    for (const sz of [-1, 1]) {
+      const g = new THREE.PlaneGeometry(L - 0.34, 0.06);
+      const c2 = local(tx + f.x * sz * 0.295, 0, tz + f.z * sz * 0.295);
+      B.put(KIND.enamel, g, { matrix: M(c2.x, top - HARP_ORIGIN.y - 0.08, c2.z, yaw + (sz > 0 ? Math.PI : 0)), surf: 'bisque', tone: 0xb9b5a4, wear: 0.4 });
+      g.dispose();
+    }
+  }
+  // the pipes: each basin's outlet down to the trough's nearer end
+  let pipeM = 0;
+  for (const b of basins) {
+    const e = ends.reduce((p, q) => (Math.hypot(q.x - b.out.x, q.z - b.out.z) < Math.hypot(p.x - b.out.x, p.z - b.out.z) ? q : p));
+    const ex = e.x - ax.x * Math.sign((e.x - tx) * ax.x + (e.z - tz) * ax.z) * 0.1, ez = e.z - ax.z * Math.sign((e.x - tx) * ax.x + (e.z - tz) * ax.z) * 0.1;
+    // its way: straight back from the outlet past the pad's footing (2.6 m behind the winch's line), then along the
+    // slope to the trough's end; 0.3 m over the ground, never under the trough's lip (water runs down to it)
+    const back = 2.6 - 0.95;
+    const way = [[b.out.x, b.out.z], [b.out.x + f.x * back, b.out.z + f.z * back], [ex, ez]];
+    const pts = [local(b.out.x, b.out.y, b.out.z)];
+    let D = 0;
+    for (let l = 0; l < 2; l++) {
+      const [x0, z0] = way[l], [x1, z1] = way[l + 1], Dl = Math.hypot(x1 - x0, z1 - z0), nl = Math.max(1, Math.ceil(Dl / 1.25));
+      for (let k = 1; k <= nl; k++) {
+        const u = k / nl, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u;
+        const y = l === 1 && k === nl ? top + 0.05 : Math.max(heightAt(x, z) + 0.3, top + 0.05);
+        pts.push(local(x, y, z));
+      }
+      D += Dl;
+    }
+    const n = pts.length - 1;
+    for (let k = 0; k < n; k++) rod(B, KIND.bronze, pts[k], pts[k + 1], 0.05, 0.05, { ...BRD, sides: 6 });
+    for (let k = 2; k < n; k += 2) {
+      const p = pts[k], gyk = heightAt(p.x + HARP_ORIGIN.x, p.z + HARP_ORIGIN.z) - HARP_ORIGIN.y;
+      rod(B, KIND.timber, new THREE.Vector3(p.x, gyk - 0.2, p.z), new THREE.Vector3(p.x, p.y + 0.06, p.z), 0.04, 0.035, { surf: 'bisque', tone: PAL.laurelSilver, wear: 0.5, sides: 5 });
+      rod(B, KIND.enamel, p.clone().add(new THREE.Vector3(0, -0.07, 0)), p.clone().add(new THREE.Vector3(0, 0.07, 0)), 0.058, 0.058, { surf: 'glaze', tone: PAL.enamel, wear: 0.2, sides: 6 });
+    }
+    pipeM += D;
+  }
+  return { x: tx, z: tz, top, length: L, pipes: basins.length, pipeM: Math.round(pipeM * 10) / 10 };
+}
+
 /* ------------------------------------------------------------------ the Harp */
 export function buildHarp() {
   const R = rng(9203);
@@ -374,12 +575,13 @@ export function buildHarp() {
   mast(frame, 0, HARP_FRAME.west.y, R);
   mast(frame, SPAN, HARP_FRAME.east.y, R);
   beam(frame);
-  for (const w of WINCHES) winch(frame, w, R);
+  const basins = WINCHES.map((w) => winch(frame, w, R));
   const anchors = cables(lines, R);
   stayAnchors(frame, anchors);
+  const trough = waterWorks(frame, R, basins);
   // heights over the origin's ground are carried in v (the shader's damp at the foot reads them only for stone)
   for (const B of [frame, lines]) if (B.labels.length !== B.pos.length / 3) throw new Error(`${B.name}: kind bytes do not match vertices`);
-  return { frame, lines };
+  return { frame, lines, trough };
 }
 
 export async function build({ out = ROOT } = {}) {

@@ -28,7 +28,7 @@ import { MISTFOLD_PATHS } from './mistfold-paths.js';
 /** The box the layer covers (engine x, z), and the fade at its edge (m). */
 export const SKIN_BOX = Object.freeze({ x0: 172, x1: 246, z0: -282, z1: -228, fade: 7 });
 
-const MAX_LINES = 24;
+const MAX_LINES = 32;
 
 /** The trodden lines: from each door (1.3 m out) to the nearest built path, to the fold's gate, to each net frame. */
 export function skinLines() {
@@ -52,6 +52,15 @@ export function skinLines() {
   const gx = FOLD_LOOK.x + Math.sin(FOLD_LOOK.gate) * (FOLD_LOOK.r + 0.8), gz = FOLD_LOOK.z + Math.cos(FOLD_LOOK.gate) * (FOLD_LOOK.r + 0.8);
   const qg = near(gx, gz);
   if (qg && qg.d > 0.8) lines.push([gx, gz, qg.x, qg.z]);
+  // and from door to door between near neighbours (people go next door more than anywhere)
+  const doors = HUT_LOOKS.map((h) => { const r = 2.6 * h.s + 1.3; return [h.x + Math.sin(h.yaw) * r, h.z + Math.cos(h.yaw) * r]; });
+  const seen = new Set();
+  doors.forEach((a, i) => {
+    let j = -1, dj = 13;
+    doors.forEach((b, k) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (k !== i && d < dj) { dj = d; j = k; } });
+    const key = [Math.min(i, j), Math.max(i, j)].join('-');
+    if (j >= 0 && !seen.has(key)) { seen.add(key); lines.push([a[0], a[1], doors[j][0], doors[j][1]]); }
+  });
   for (const n of NET_LOOKS) {
     const q = near(n.x, n.z);
     if (q && q.d > 1.5 && q.d < 25) lines.push([n.x, n.z, q.x, q.z]);
@@ -124,7 +133,7 @@ export function buildMistfoldSkin({ terrain = null, environment = null } = {}) {
   };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.name = 'CAL.mistfold-skin';
-  m.customProgramCacheKey = () => 'CAL.mistfold-skin.1';
+  m.customProgramCacheKey = () => 'CAL.mistfold-skin.2';
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U);
     shader.vertexShader = shader.vertexShader
@@ -149,12 +158,17 @@ float skSeg(vec2 p, vec4 s) { vec2 a = s.xy, b = s.zw, d = b - a; float t = clam
 {
   vec2 p = vSkW.xz;
   vec3 tint = vSkTint;
+  // near the lens the island's own grass grain shows and the painted stones and tussocks step back (painted, they read
+  // as flat discs and smears close up: the first film); from 20-35 m on, all of it
+  float dCam = length(vViewPosition);
+  float farK = smoothstep(8.0, 30.0, dCam);
   vec3 earth = vec3(0.105, 0.075, 0.048), earthLt = vec3(0.16, 0.12, 0.08), stone = vec3(0.13, 0.13, 0.12);
   float n1 = skN(p * 0.17), n2 = skN(p * 0.9 + 3.1), n3 = skN(p * 3.3 + 7.7), n4 = skN(p * 9.0 + 1.3);
   // the patches over all of it: cropped short and paler, left longer and darker, and the tussocks' grain
   float crop = smoothstep(0.35, 0.75, n1);
-  vec3 c = tint * mix(0.78, 1.1, crop) * (0.9 + 0.2 * n2) * mix(vec3(1.0), vec3(1.08, 1.04, 0.82), crop * 0.5);
-  float a = 0.38 + 0.12 * abs(n2 - 0.5);
+  float tex = smoothstep(0.3, 0.7, n3) * 0.6 + n4 * 0.4;
+  vec3 c = tint * mix(0.7, 1.14, crop) * (0.84 + 0.32 * tex) * mix(vec3(1.0), vec3(1.1, 1.05, 0.78), crop * 0.6);
+  float a = (0.5 + 0.2 * abs(n2 - 0.5)) * mix(0.25, 1.0, farK);
   float tuss = 0.0, worn = 0.0, stoneA = 0.0, near = 0.0;
   // the huts: long grass in a ring at the wall's foot, bare earth in a fan before the door
   for (int i = 0; i < 12; i++) {
@@ -187,9 +201,10 @@ float skSeg(vec2 p, vec4 s) { vec2 a = s.xy, b = s.zw, d = b - a; float t = clam
   }
   // long grass: dark rough clumps with pale dry tips
   float clump = smoothstep(0.35, 0.7, n3 * 0.65 + n4 * 0.35);
-  vec3 longG = tint * mix(vec3(0.55, 0.56, 0.42), vec3(1.05, 1.0, 0.62), smoothstep(0.62, 0.9, n4) * clump);
+  vec3 longG = tint * mix(vec3(0.42, 0.45, 0.3), vec3(1.15, 1.08, 0.6), smoothstep(0.55, 0.85, n4) * clump);
+  tuss *= mix(0.3, 1.0, farK);
   c = mix(c, longG, tuss);
-  a = mix(a, 0.6 + 0.35 * clump, tuss);
+  a = mix(a, 0.7 + 0.28 * clump, tuss);
   // worn ground: earth where it is bare through, trodden pale grass round it
   float bare = smoothstep(0.35, 0.75, worn * (0.75 + 0.5 * n3));
   vec3 trod = mix(tint * vec3(1.05, 1.0, 0.75), mix(earth, earthLt, n2), bare);
@@ -204,11 +219,11 @@ float skSeg(vec2 p, vec4 s) { vec2 a = s.xy, b = s.zw, d = b - a; float t = clam
     float rad = (0.08 + 0.11 * skH(ci + 11.0)) / 1.3;
     vec2 dd = cf - cen;
     float ds = length(dd * vec2(1.0, 1.0 + 0.5 * skH(ci + 7.0)));
-    stoneA = keep * (1.0 - smoothstep(rad * 0.8, rad, ds));
+    stoneA = keep * (1.0 - smoothstep(rad * 0.8, rad, ds)) * smoothstep(20.0, 35.0, dCam);
     float lit = 0.75 + 0.45 * clamp(dot(normalize(dd + 1e-4), vec2(-0.6, 0.8)) * (ds / rad), -1.0, 1.0);
     c = mix(c, stone * lit * (0.85 + 0.3 * skH(ci + 13.0)), stoneA);
     // its shadow on the grass beside it
-    float sh = keep * (1.0 - smoothstep(rad, rad * 1.5, length(dd - vec2(0.03, -0.03)))) * (1.0 - stoneA);
+    float sh = keep * (1.0 - smoothstep(rad, rad * 1.5, length(dd - vec2(0.03, -0.03)))) * (1.0 - stoneA) * smoothstep(20.0, 35.0, dCam);
     c *= 1.0 - 0.35 * sh;
     a = max(a, stoneA);
   }

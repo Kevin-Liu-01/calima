@@ -89,6 +89,29 @@ export const FRAMES = Object.freeze([
     ref: { written: 'the frame at the ruled 60 m +-2, its cables countable, five winches or their footings in view; a built collector, never a stone gate or a tree. Wave 2: bronze lattice masts and beam, white graduated bands, five bronze cables, five winches' },
     note: 'M4 wave 2 look (area B): the Harp finished; the forest, paths and huts stay grey',
   },
+  // (M4 w8, R-M4-29: the Harp's kit close, the brief's section 5) the winch where she will work, and the trough the
+  // Harp's water runs to; Brea hidden at the lens's foot in each
+  {
+    id: 'F73-winch', subject: 'a Fog Harp winch close: drum, bar, drip collar, basin, tally board', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [172.34, 227.7] }, bearing: 70,
+    camera: { mode: 'eye', eye: 1.7, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ hideHer: true }),
+    subjects: [{ name: 'winch 3', kind: 'shapes', min: 1, minPx: 120, visible: 0.4, shapes: winchShapes.filter((w) => w.id === 'winch-3') }],
+    ref: { written: 'the brief: a winch at the Harp\'s foot, a bronze drum on laurel trestles with a bar she pumps; the water runs down the cable to a drip collar and into a stone basin; the keepers\' tally board, a grease pot, a spare coil, a number stone' },
+    note: 'M4 w8 look (area B): the Harp\'s kit close',
+  },
+  {
+    id: 'F73-trough', subject: 'the Fog Harp from its trough: pipes from the basins, the cables going up into the fog', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [181.37, 233.0] }, bearing: 233,
+    camera: { mode: 'eye', eye: 1.7, pitch: 14, fov: 62 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ hideHer: true }),
+    subjects: [
+      { name: 'the trough', kind: 'shapes', min: 1, minPx: 60, visible: 0.4, shapes: [{ id: 'trough', kind: 'cylinder', x: 177.99, z: -231.75, r: 2.4, h: 0.6, y0: 90.2 }] },
+      { name: 'winch 3', kind: 'shapes', min: 1, minPx: 40, shapes: winchShapes.filter((w) => w.id === 'winch-3') },
+    ],
+    ref: { written: 'the brief: the Harp combs water out of the cloud into a trough; before the quest it is out of tune and dry: a dry trough, damp stains, the pipes running down to it' },
+    note: 'M4 w8 look (area B): the Harp\'s water works',
+  },
   ...TURN.map(([id, yawRel, what]) => ({
     id, subject: `the finished hut, close turntable, ${what}`, in: 'M4', hour: 15.5, weather: 'trade',
     // (minPx is the subject's height in pixels; `visible` the share of its own pixels not hidden by anything else)
