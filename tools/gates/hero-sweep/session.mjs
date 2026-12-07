@@ -347,7 +347,10 @@ try {
     try {
       /* (M4 w0g eye round: after --clips-first the boot page has been used by the clips, so the first row's page is fresh too;
        *  before, copy #1 of a repeated row ran on the used page and could not count as a fresh page) */
-      if (fresh && (rowNo > 0 || (args.includes('--clips-first') && clipIds.length > 0))) { rebootS = await reboot(); log(`${g.id}: fresh page (${rebootS} s)`); }
+      /* (M4 w8 fix: a copy of a repeated row (id#n) always gets a new page, copy #1 too: the boot page has drawn the frames
+       *  and, under --clips-first, the clips, so copy #1 on it was not a fresh page. The checker counted it as one at 2861b9b0) */
+      const repeat = /#\d+$/.test(g.id);
+      if (fresh && (rowNo > 0 || repeat || frames.length > 0 || (args.includes('--clips-first') && clipIds.length > 0))) { rebootS = await reboot(); log(`${g.id}: fresh page (${rebootS} s)`); }
       reset = await page.evaluate(RESET_HERO);
       if (!reset.clean) log(`${g.id}: hero not clean after the reset (${JSON.stringify(reset)})`);
     } catch (e) { log(`${g.id}: reset failed: ${String(e?.message || e).slice(0, 200)}`); }

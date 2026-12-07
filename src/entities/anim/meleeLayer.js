@@ -1125,7 +1125,10 @@ const RD_POLE_STEP = 0.30;   // rad: the most the draw's elbow pole turns in a s
  *  wrist goes from where the run had it (riding her chest) to its seat on the guard's haft at an even speed, arriving at
  *  RD_LEFT_END. Left to the run until 0.30, a sprint's arm swing and the run-arm clamp kicked it 0.13-0.15 m in a step */
 const RD_LEFT_IN = 0.18, RD_LEFT_END = 0.86;
-const RD_RUN_HIP = 0.4, RD_RUN_HIP_OUT = 6, RD_RUN_HIP_K = 0.35;    // the hips' share of the draw's turn at a run, and how fast it eases out after (1/s)
+/* (M4 w8 fix: RD_RUN_HIP_K 0.35 -> 0.30, the hips finish their turn sooner in the draw. At a jog the hips led the
+ *  shoulders by 0.050 s, only 0.010 s over the 0.040 s bar; now 0.083 s (sprint 0.167, idle 0.083). Nothing else in the
+ *  click cases moved: wrist steps 0.075 / 0.071 / 0.075 m, click to first swing 0.383 s) */
+const RD_RUN_HIP = 0.4, RD_RUN_HIP_OUT = 6, RD_RUN_HIP_K = 0.30;    // the hips' share of the draw's turn at a run, and how fast it eases out after (1/s)
 const RD_LH_SLIDE = 0.03;                    // m a step: the left fist's place along the haft, while it closes on it
 const RD_SEAT = [0.70, 1.00];               // ...and its fist closes on the haft over this part, once the haft is in front
 const _rdQ = new THREE.Quaternion(), _rdQi = new THREE.Quaternion(), _rdQ2 = new THREE.Quaternion();
