@@ -20,7 +20,9 @@ export const BENCH = Object.freeze({ x: [-345, -205], z: [-205, -25], lift: 0.01
  * The look: each layer's colour multiplier (linear) and how much of its hue is kept, the scree's band along the foot
  * (m out from the face) and the dust at the foot.
  */
-export const BENCH_LOOK = Object.freeze({ grit: [0.95, 0.9, 0.86], scree: [1.05, 1.0, 0.95], screeOut: [3, 11], relief: 1.0, rough: 0.9 });
+// (eye round 1, 139aa98b: the grit's own brown read as red clay in the low sun; basalt grit is a dark grey-brown, so
+// half its colour is taken out and it is cooled a little)
+export const BENCH_LOOK = Object.freeze({ grit: [0.78, 0.78, 0.84], scree: [0.95, 0.95, 0.98], sat: 0.5, screeOut: [3, 11], relief: 1.0, rough: 0.9 });
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const f = (v) => Number(v).toFixed(4);
@@ -82,6 +84,7 @@ float fgS;`)
   float sk = smoothstep(0.35, 0.65, vFgK.y * 1.1 + (n - 0.5) * 0.7 + (sA.a - gA.a) * 0.45);
   fgS = sk;
   vec3 c = mix(fgDec(gA.rgb) * ${v3(BENCH_LOOK.grit)}, fgDec(sA.rgb) * ${v3(BENCH_LOOK.scree)}, sk);
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${f(BENCH_LOOK.sat)});
   // light and dark over metres: damp and dry patches, finer drifts of paler dust
   c *= 0.8 + 0.4 * fgNz(p * 0.06 + 5.0);
   c = mix(c, c * vec3(1.12, 1.06, 0.98) + 0.02, smoothstep(0.62, 0.8, fgNz(p * 0.35 + 9.0)) * (1.0 - sk) * 0.6);
@@ -102,7 +105,7 @@ roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-bench-1';
+  m.customProgramCacheKey = () => 'cal-flank-bench-2';
   return m;
 }
 

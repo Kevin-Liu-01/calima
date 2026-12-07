@@ -17,6 +17,9 @@
  *                 LIT, the darkest 20 % SHADE; each one's hue (of its mean a*, b*). Warm on the lit strata: lit hue
  *                 20-75 deg. Violet-rose in shade: shade hue 300-360 or 0-20 deg (the band the Pans' golden frames
  *                 hold), and never cobalt (under 1 % of shade pixels at 200-260 deg with C* >= 8).
+ *   F83  heads    DF3 "all 12 countable": the frame drawn with every mesh black and the anchor heads white (so the wall and
+ *                 anything in front still hide them); for each anchor, the white pixels inside its disc's projected
+ *                 circle over the circle's area. COUNTABLE when >= 50 % of its disc shows and that is >= 30 px.
  *   both stats    the look's own count (window.__flankLookStats: geometry and texture bytes, triangles), and the
  *                 renderer's draws and triangles for the frame as drawn.
  */
@@ -146,6 +149,37 @@ async function strata200(E, C) {
   };
 }
 
+/** DF3: each anchor head's share of its disc that shows in the current lens. */
+function heads(E, C) {
+  const [w, h] = size(E);
+  const H = C.scene.getObjectByName('flank-anchor-heads');
+  if (!H) return { error: 'no anchor heads' };
+  const black = new T.MeshBasicMaterial({ color: 0x000000 }), white = new T.MeshBasicMaterial({ color: 0xffffff });
+  const swapped = [];
+  C.scene.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints) && o.visible) { swapped.push([o, o.material]); o.material = o === H ? white : black; } });
+  const S = C.scene, prev = { bg: S.background, fog: S.fog };
+  const buf = new Uint8Array(w * h * 4);
+  try { S.background = new T.Color(0); S.fog = null; E.renderer.setRenderTarget(null); E.renderer.render(S, E.camera); readCanvas(E, buf); }
+  finally { for (const [o, m] of swapped) o.material = m; S.background = prev.bg; S.fog = prev.fog; black.dispose(); white.dispose(); }
+  const cam = E.camera, m = new T.Matrix4(), p = new T.Vector3(), q = new T.Vector3();
+  const rows = [];
+  for (let i = 0; i < H.count; i++) {
+    H.getMatrixAt(i, m);
+    p.setFromMatrixPosition(m);
+    const c = p.clone().project(cam);
+    // the disc's radius on screen: project a point 1.5 m along the head's own x
+    q.set(1.5, 0, 0).applyMatrix4(m).project(cam);
+    const cx = (c.x * 0.5 + 0.5) * w, cy = (c.y * 0.5 + 0.5) * h, rp = Math.hypot((q.x - c.x) * 0.5 * w, (q.y - c.y) * 0.5 * h);
+    let all = 0, on = 0;
+    for (let y = Math.floor(cy - rp); y <= Math.ceil(cy + rp); y++) for (let x = Math.floor(cx - rp); x <= Math.ceil(cx + rp); x++) {
+      if (x < 0 || y < 0 || x >= w || y >= h || (x - cx) ** 2 + (y - cy) ** 2 > rp * rp) continue;
+      all++; if (buf[(y * w + x) * 4] > 128) on++;
+    }
+    rows.push({ i, px: on, share: all ? r1((100 * on) / all) : 0, countable: all > 0 && on / all >= 0.5 && on >= 30 });
+  }
+  return { countable: rows.filter((r) => r.countable).length, rows, pass: rows.filter((r) => r.countable).length === 12 };
+}
+
 export async function probe(frame) {
   const C = window.__CTX__, E = C?.engine;
   if (!E) return { error: 'no engine' };
@@ -160,7 +194,7 @@ export async function probe(frame) {
       out.light = light(E, C);
       out.strata = await strata200(E, C);
     }
-    if (frame?.id === 'F83') out.light = light(E, C);
+    if (frame?.id === 'F83') { out.light = light(E, C); out.heads = heads(E, C); }
   } catch (e) { out.error = String(e?.stack || e).slice(0, 500); }
   return out;
 }
