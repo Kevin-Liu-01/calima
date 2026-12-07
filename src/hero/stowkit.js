@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { bindPart, releasePart, boneIndex } from './parts.js';
 import { LanceCarry } from './carry.js';
 import { KitClear } from './kitClear.js';
+import { SIDE_ROLL } from '../entities/anim/shoulderRoll.js';
 
 /** Piece bits of the kit's `_piece` attribute (armory M1a round 2: 32 the ring charm and its neck cord, its own checklist slot). */
 export const PIECE = { lance: 1, bow: 2, quiver: 4, bracer: 8, alidade: 16, charm: 32 };
@@ -50,6 +51,15 @@ export const BOW_ROLL = { turn: 1.3, shift: [0, -0.06, -0.04] };
 export const QUIVER_ROLL = 0.2;
 /** (R-M4-20) how far the lance is packed in toward her back while she rolls (m, at the ride's weight; see _pressLance) */
 export const LANCE_ROLL_PRESS = 0.09;
+/** (R-M4-30) ...and swung about her right shoulder while she rolls (rad, at the ride's weight; minus: its lower end
+ *  toward her right). She rolls along her LEFT side, over her left hip; laid from her right shoulder to her left hip,
+ *  the lance's lower end stuck out past that hip and held her 0.2-0.4 m off the ground as she came up. Swung, the lance
+ *  (and the bow laid along it) hangs straight down the right half of her back, off the side she rolls on. Only with
+ *  shoulderRoll.js SIDE_ROLL on (work in progress, off) */
+export const LANCE_ROLL_SWING = -0.6;
+/** (R-M4-30) ...and slid up her back toward her shoulders while she rolls (m, at the ride's weight), so its lower end
+ *  stays on her back, not below her seat */
+export const LANCE_ROLL_LIFT = 0.2;
 /** (R-M4-20) ...and the quiver in toward her hip (m; it hangs 0.08 m off its first seat, QUIVER_SEAT). (M4 w0g, R-M4-28:
  *  0.12 -> 0.1: at 0.12 the Starter's back panel came 3.1 mm from its foot in the roll; at 0.1, 5.7 mm) */
 export const QUIVER_ROLL_PRESS = 0.1;
@@ -612,8 +622,12 @@ export class HeroStowKit {
     if (!c || !e?.W) return;
     const me = this.player.model.matrixWorld.elements, sc = (me[0] * me[0] + me[1] * me[1] + me[2] * me[2]) ** 0.5 || 1;
     an._liveW(e.bone, _qA);
-    _vA.set(0, 0, 1).applyQuaternion(_qB.copy(e.W).invert()).applyQuaternion(_qA).multiplyScalar(LANCE_ROLL_PRESS * this._rideW / sc);
+    _vA.set(0, 0, 1).applyQuaternion(_qB.copy(e.W).invert()).applyQuaternion(_qA);
+    // (R-M4-30: the swing about her back's own forward line, the lower end (butt) about the upper (tip))
+    if (SIDE_ROLL) { _qS.setFromAxisAngle(_vA, LANCE_ROLL_SWING * this._rideW); c.butt.sub(c.tip).applyQuaternion(_qS).add(c.tip); }
+    _vA.multiplyScalar(LANCE_ROLL_PRESS * this._rideW / sc);
     c.butt.add(_vA); c.tip.add(_vA);
+    if (SIDE_ROLL) { _vA.set(0, 1, 0).applyQuaternion(_qB).applyQuaternion(_qA).multiplyScalar(LANCE_ROLL_LIFT * this._rideW / sc); c.butt.add(_vA); c.tip.add(_vA); }
     c._pose();
   }
 

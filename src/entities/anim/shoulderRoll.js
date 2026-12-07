@@ -113,6 +113,26 @@ export const ROLL2 = {
   /* (how much a leg off the ground keeps its knee up (0..1, see _srKneeUp): off, her knees come to her chest) */
   kneeUp: [[0, 0], [1, 0]],
 };
+/**
+ * R-M4-30, WORK IN PROGRESS (off): THE SIDE SHOULDER ROLL. Switched on, she goes down onto her left shoulder and rolls
+ * along her LEFT side (left shoulder, left back ribs, left hip), so the kit on her back and right side stays up: her trunk
+ * turns about SIDE_AXLE (see there) instead of the lance's line, her right shoulder comes 45 deg forward, her right foot
+ * pushes from under her hips (so a foot is down while her head is under her hips), and the lance (with the bow laid along
+ * it) swings down the right half of her back (stowkit.js LANCE_ROLL_SWING, LANCE_ROLL_LIFT). Off until it passes the roll
+ * rows: in Node (roll-row.mjs, rungs 1-4) her lowest point is then 0.03-0.05 m (R-M4-20 bar 0.06) and her head stays
+ * over her hips while both feet are off, but the kit goes 0.07-0.09 m under the ground (bar 0.05), the lance stands
+ * 0.3-0.45 m off her back (bar 0.15) and her right thigh turns 46-65 deg in a step at k 0.245 (bar 25).
+ */
+export const SIDE_ROLL = false;
+const SIDE_KEYS = {
+  poses: { 0.2: { side: 23, twist: 45 }, 0.28: { side: 23, twist: 45 }, 0.36: { side: 23, twist: 45 }, 0.44: { side: 15, twist: 25 } },
+  lead: { twist: [[0, 0], [0.1, 15]] }, rise: { twist: [[0.52, 5], [0.6, 0]] }, stepR: [0.0, 0.15],
+};
+if (SIDE_ROLL) {
+  for (const k in SIDE_KEYS.poses) Object.assign(ROLL_POSES[k], SIDE_KEYS.poses[k]);
+  Object.assign(ROLL_LEAD, SIDE_KEYS.lead); Object.assign(ROLL_RISE, SIDE_KEYS.rise);
+  ROLL2.stepR = SIDE_KEYS.stepR;
+}
 /** (build ROLL2's posed channels from ROLL_LEAD, ROLL_POSES and ROLL_RISE: called once here, and again by a tool that
  *  changes the poses) */
 export function buildRoll() {
@@ -184,6 +204,12 @@ const TWIST_UP_K = [0.26, 0.31];
 /** (R-M4-20: the roll's axle, k: tipped onto it from `pre` to `a0`, turning about it from `a0` to `a1`, back on the keys
  *  by `a2`; see _srAxle) */
 const AXLE = { pre: 0.1, a0: 0.2, a1: 0.44, a2: 0.52 };
+/** (R-M4-30: THE SIDE ROLL'S AXLE. She rolls along her LEFT side: the back of her left shoulder, then her left back ribs,
+ *  then her left hip meet the ground, so the kit on her back and right side stays up. The line she turns about is square
+ *  to those three (their outward lines in her frame: up-left, left-back, down-left-back), so it runs from her left hip's
+ *  front down... in her frame [0.66, -0.39, 0.66] (left, a little down, ahead). Her keys hold it level and across the way
+ *  she rolls: trunk leaned 23 deg to her right (`side`), right shoulder 45 deg forward (`twist`)) */
+const SIDE_AXLE = new THREE.Vector3(0.66, -0.39, 0.66).normalize();
 /** (R-M4-20: the most a joint turns on its parent in a 60 Hz step in the roll, deg, and how long after it (s) the cap holds:
  *  see _srLimit) */
 const JOINT_STEP = 24, LIMIT_AFTER = 0.4;
@@ -456,7 +482,7 @@ export class ShoulderRoll {
    */
   _srAxle(k, S, tw2, kit) {
     if (k <= AXLE.pre || k >= AXLE.a2) return;
-    const dB = this._srLanceDir(kit);
+    const dB = SIDE_ROLL ? SIDE_AXLE : this._srLanceDir(kit);
     const ka = Math.min(k, AXLE.a0);
     _xA.setFromAxisAngle(_X, keyAt(S.wheel, ka) * D);
     _xB.setFromAxisAngle(_Z, keyAt(S.side, ka) * D); _xA.multiply(_xB);
