@@ -94,8 +94,8 @@ export const FRAMES = Object.freeze([
   {
     id: 'F73-winch', subject: 'a Fog Harp winch close: drum, bar, drip collar, basin, tally board', in: 'M4', hour: 15.0, weather: 'trade',
     at: { en: [172.34, 227.7] }, bearing: 70,
-    // (first film: at pitch +6 the winch, 2.5 m under the eye, was under the frame) looking down at it
-    camera: { mode: 'eye', eye: 1.7, pitch: -16, fov: 60 }, state: { pose: 'idle', hud: false, hideKit: true },
+    // (first films: at pitch +6 and -16 the winch, 3.6 m under the eye on the slope, was under the frame) looking down at it
+    camera: { mode: 'eye', eye: 1.7, pitch: -34, fov: 60 }, state: { pose: 'idle', hud: false, hideKit: true },
     look: look({ hideHer: true }),
     subjects: [{ name: 'winch 3', kind: 'shapes', min: 1, minPx: 120, visible: 0.4, shapes: winchShapes.filter((w) => w.id === 'winch-3') }],
     ref: { written: 'the brief: a winch at the Harp\'s foot, a bronze drum on laurel trestles with a bar she pumps; the water runs down the cable to a drip collar and into a stone basin; the keepers\' tally board, a grease pot, a spare coil, a number stone' },
