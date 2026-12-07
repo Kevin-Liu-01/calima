@@ -3,9 +3,9 @@
  *
  * A click from holstered: the right hand draws the lance and goes straight into the first swing. Each frame clicks
  * (the left button for one step, as a quick click), then stops the world a set number of steps later:
- *   F49-clk-<gait>-<view>-<n>   gait idle | jog; view side (her left side) | back (from behind); n = steps after the
- *                               click at 60 per second: 06, 12, 18, 24 (0.10, 0.20, 0.30, 0.40 s; the first swing
- *                               starts about 0.38 s after the click)
+ *   F49-clk<gait><view><n>   gait idle | jog; view side (her left side) | back (from behind); n = a, b, c, d: 6, 12,
+ *                            18 and 24 steps after the click at 60 a second (0.10, 0.20, 0.30, 0.40 s; the first swing
+ *                            starts about 0.38 s after the click). Ids are letters only (frameset.mjs: Fnn-kind).
  * Laid side by side, the four of one gait and view make a contact sheet of the draw.
  * The bars these show: the blade goes round the outside, never across the front of her face; never an arm or a
  * hand behind her head; the weapon held properly.
@@ -18,15 +18,14 @@ const LENS = {
 };
 const PLACE = { hour: 13.0, weather: 'trade', at: { en: [-309.9, -271.9] }, bearing: 315 };
 const SCENE = [{ name: 'Brea', kind: 'hero', minPx: 250 }];
-const STEPS = [6, 12, 18, 24];
+const STEPS = { a: 6, b: 12, c: 18, d: 24 };
 
 export const frames = [];
 for (const gait of ['idle', 'jog']) {
   for (const view of ['side', 'back']) {
-    for (const n of STEPS) {
-      const nn = String(n).padStart(2, '0');
+    for (const [kk, n] of Object.entries(STEPS)) {
       frames.push({
-        id: `F49-clk-${gait}-${view}-${nn}`,
+        id: `F49-clk${gait}${view}${kk}`,
         subject: `the click draw ${gait === 'jog' ? 'at a jog' : 'standing'}, ${n} steps after the click, ${view === 'side' ? 'side-on' : 'from behind'}`,
         in: 'M4', ...PLACE,
         camera: gait === 'jog' ? { ...LENS[view], lensAfterPose: true } : LENS[view],
@@ -44,8 +43,8 @@ export const STAGED = Object.fromEntries(frames.map((f) => [f.id, f.state.pose =
 /* One hook for all (serialised on its own: everything it reads is inside it). */
 const clickHook = async function world(f, api) {
   const C = api.C, p = C.player, an = p.animator, E = C.engine;
-  const jog = /-jog-/.test(f.id);
-  const stopAt = Number(f.id.slice(-2));
+  const jog = /^F49-clkjog/.test(f.id);
+  const stopAt = { a: 6, b: 12, c: 18, d: 24 }[f.id.slice(-1)];
   const st = { n: 0, asked: -1, done: false, after: null, stance: null };
   const up0 = an.update;
   an.update = function (dt, t) {
