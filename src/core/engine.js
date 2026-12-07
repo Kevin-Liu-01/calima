@@ -2523,6 +2523,8 @@ export class Engine {
       // object with no light under it is shown for the compile only (a light shown would compile every program for one
       // more light), then hidden again
       if (scene === this.scene) this._compileHidden(scene, camera);
+      // (M4 w0g, R-M4-34) and each machine hull's shader in the see-through form a wreck takes as it fades
+      if (scene === this.scene) this._keepFadePrograms(scene, camera);
       if (this._warmExtras.length && scene === this.scene) {
         const g = new THREE.Group();
         for (const m of this._warmExtras) g.add(m);
@@ -2555,6 +2557,43 @@ export class Engine {
     this.warmUpTexturesUploaded = textures;
     this.warmUpGeometriesUploaded = geometries;
     return { ms: this.warmUpMs, programs: this.warmUpPrograms, textures, geometries };
+  }
+
+  /**
+   * (M4 w0g, R-M4-34) THE WRECK'S FADE. A machine's wreck dissolves some time after it falls (src/entities/machines/ai/
+   * sites.js _fadeMaterials): every material it has turns see-through, and a see-through material is a different shader.
+   * At 4188c31c the first Peg wreck that faded in view built two of them in play (its hull, skinned, and its rack, not):
+   * first uses 481.5 and 144.8 ms, one 158.3 ms frame at the climb (first-hour run 1, leg 1). Here every instrument
+   * hull's shader in the scene is also built in its see-through form, once a shader: a keeper (keepPrograms) of each,
+   * made while the material is see-through for a moment and the mesh shown for the compile only. Returns how many.
+   */
+  _keepFadePrograms(scene, camera) {
+    if (typeof this.keepPrograms !== 'function') return 0;
+    const seen = this._fadeKept || (this._fadeKept = new Set());
+    const props = this.renderer?.properties;
+    const pick = [];
+    scene.traverse((o) => {
+      if (!o.isMesh || Array.isArray(o.material)) return;
+      const m = o.material;
+      if (!m?.userData?.instrumentHull || m.transparent) return;
+      const prog = props?.get?.(m)?.currentProgram?.cacheKey ?? m.uuid;
+      const key = `${o.isSkinnedMesh ? 'skin' : 'rigid'}|${prog}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      pick.push(o);
+    });
+    if (!pick.length) return 0;
+    const was = pick.map((o) => [o.visible, o.material.transparent, o.material.depthWrite]);
+    try {
+      for (const o of pick) { o.visible = true; o.material.transparent = true; o.material.depthWrite = false; }
+      this.keepPrograms(pick, { camera, scene });
+    } catch (err) {
+      console.warn('[CAL] wreck-fade warm-up skipped:', err?.message || err);
+    } finally {
+      pick.forEach((o, i) => { o.visible = was[i][0]; o.material.transparent = was[i][1]; o.material.depthWrite = was[i][2]; });
+    }
+    this.fadeKept = (this.fadeKept || 0) + pick.length;
+    return pick.length;
   }
 
   /**
