@@ -72,6 +72,11 @@ export const KIT_CLEAR = {
   // (see `update`), BOW_WEDGE_K of the quiver's steps
   BOW_WEDGE: 0.0055, BOW_WEDGE_K: 0.1,
   LEG: 0.06, LEG_LOW: 0.06, LEG_CALF: 0.05, LEG_HEEL: 0.04, LEG_TRIES: 8, LEG_STEP: 0.25,
+  // (M4 w8, R-M4-28) while she rolls, no push takes a piece deeper under the ground than FLOOR (m), or deeper than it
+  // was before the push if the pose already put it there. Pushed off her boots, the quiver went 0.048 m further into the
+  // ground in one step (rung 3 standing roll: 0.003 m under before the push, 0.051 after; the roll-kit row's bar is 0.05).
+  // FLOOR_PTS: about how many of the piece's points are read for it
+  FLOOR: 0.035, FLOOR_PTS: 1200,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -92,6 +97,7 @@ const FOOT_RE = /^(foot_|ball_)/, FOOT_ZONE = 1.0;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _r = new THREE.Vector3(), _n = new THREE.Vector3(), _o = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _sp0 = new THREE.Vector3(), _sp1 = new THREE.Vector3();
+const _fS = new THREE.Vector3(), _fT = new THREE.Vector3(), _fS2 = new THREE.Vector3(), _fT2 = new THREE.Vector3();
 const _lgA = new THREE.Vector3(), _lgB = new THREE.Vector3(), _lgC = new THREE.Vector3(), _lgP = new THREE.Vector3();
 /** the distance from p to the segment a-b */
 function segDist(p, a, b) {
@@ -752,6 +758,9 @@ export class KitClear {
       const busy = (kit.hidden & X.bit) !== 0 || (X.bit === 2 ? armed || (an?._bp?.mode ?? 0) !== 0 : X.bit === 1 ? !!an?.melee?._lc?.on : false);
       busyL[i] = busy;
       this._apply(X);
+      // (M4 w8: in a roll, how deep the piece is before this frame's pushes, and the push it had; see FLOOR)
+      const d0 = rolling && !busy ? this._sink(X, an) : 0;
+      if (rolling && !busy) { _fS.copy(X.st); _fT.copy(X.tr); }
       if (busy) { this._report(X, 1); continue; }
       let g = this._nearest(X, KIT_CLEAR.RANGE);
       if (g >= 0 && g < X.target) {
@@ -785,6 +794,7 @@ export class KitClear {
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
       } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
       if (rolling && X.foot?.length) { const g3 = this._offLegs(X, b, g < 0 ? KIT_CLEAR.RANGE : g); if (g3 != null) g = g3; }
+      if (rolling) { const g4 = this._floor(X, an, d0); if (g4 != null) g = g4; }
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
     if (this.pairs?.length) this._keepApart(busyL);
@@ -905,6 +915,45 @@ export class KitClear {
     this._apply(X);
     if (KitClear.debug) KitClear.debug('legs', X.name, +gl.toFixed(4), +gc.toFixed(4));
     return moved ? gc : null;
+  }
+
+  /**
+   * (M4 w8, R-M4-28) How far piece X's lowest point is under the ground (m; minus: over it), read at about FLOOR_PTS of its
+   * points. The ground is the terrain's height under each point, or flat at her feet without a terrain (as the roll's
+   * ground pass reads it).
+   */
+  _sink(X, an) {
+    const K = this._K(X.sockSlot), V = X.kV, n = X.nk, p = this.kit.player, T = an?.ctx?.terrain;
+    const st = Math.max(1, Math.floor(n / KIT_CLEAR.FLOOR_PTS)) * 3, gy0 = p.position.y;
+    let worst = -Infinity;
+    for (let j = 0; j < n * 3; j += st) {
+      const x = V[j], y = V[j + 1], z = V[j + 2];
+      const wx = K[0] * x + K[4] * y + K[8] * z + K[12], wy = K[1] * x + K[5] * y + K[9] * z + K[13], wz = K[2] * x + K[6] * y + K[10] * z + K[14];
+      const d = (T?.getHeight ? T.getHeight(wx, wz) : gy0) - wy;
+      if (d > worst) worst = d;
+    }
+    return worst;
+  }
+
+  /**
+   * (M4 w8, R-M4-28) In a roll: if this frame's pushes took piece X deeper under the ground than FLOOR (and deeper than
+   * `d0`, where it was before them), the push is taken back toward the one it had (_fS, _fT) just as far as keeps it
+   * there (halving, 6 times). Returns its gap to her clothes after, or null if nothing changed.
+   */
+  _floor(X, an, d0) {
+    const lim = Math.max(KIT_CLEAR.FLOOR, d0 + 1e-4);
+    if (this._sink(X, an) <= lim) return null;
+    _fS2.copy(X.st); _fT2.copy(X.tr);
+    let lo = 0, hi = 1;
+    for (let it = 0; it < 6; it++) {
+      const t = (lo + hi) / 2;
+      X.st.copy(_fS).lerp(_fS2, t); X.tr.copy(_fT).lerp(_fT2, t); this._apply(X);
+      if (this._sink(X, an) <= lim) lo = t; else hi = t;
+    }
+    X.st.copy(_fS).lerp(_fS2, lo); X.tr.copy(_fT).lerp(_fT2, lo); this._apply(X);
+    const g = this._nearest(X, KIT_CLEAR.RANGE);
+    if (KitClear.debug) KitClear.debug('floor', X.name, +lo.toFixed(3));
+    return g < 0 ? KIT_CLEAR.RANGE : g;
   }
 
   /** (M4 w0d) While the new set is built: every piece holds the push it has (posed again on her this frame). */

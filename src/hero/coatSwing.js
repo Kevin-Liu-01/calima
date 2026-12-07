@@ -61,6 +61,18 @@ const GROUND_R = 4;
 /** (M4 w0g fix round) how many times further the kit hold may turn a panel in one frame while she rolls (see _kitHold). At
  *  1, the rung 4 coat's right panel went 0.10-0.14 m into the ground at k 0.39 (roll row, a walk and a run) */
 const ROLL_TURN = 8;
+/** (M4 w8, the roll lane, R-M4-28: while she lies on the ground in a roll (k ROLL_GROUND: in, full, full, out) the
+ *  thigh's floors give way so the ground (the wide capsule, GROUND_R) can turn a panel up off it: the out angle's floor
+ *  all of it, the back angle's ROLL_FLOOR_P of it. Held at the floors, rung 4's right panel lay 0.06-0.14 m in the
+ *  ground under her seat at k 0.39 (the roll-kit row's bar is 0.05). More of the back angle (0.3) turned it up into the
+ *  quiver (2.5 mm; the stow row's bar is 4 mm)) */
+const ROLL_GROUND = [0.28, 0.32, 0.42, 0.46], ROLL_FLOOR_P = 0.2;
+const groundWin = (k) => {
+  const G = ROLL_GROUND;
+  if (k <= G[0] || k >= G[3]) return 0;
+  const t = k < G[1] ? (k - G[0]) / (G[1] - G[0]) : k > G[2] ? (G[3] - k) / (G[3] - G[2]) : 1;
+  return t * t * (3 - 2 * t);
+};
 /** the kit's capsules in the panel's frame this frame: [ax, ay, az, bx, by, bz, r] each, at most KIT_MAX */
 const KIT_MAX = 64, _CAP = new Float64Array(KIT_MAX * 7), _capOn = new Uint8Array(KIT_MAX);
 /** the three turns (the hang joint and its two steps' shares): 3x3 each, row-major */
@@ -436,7 +448,9 @@ export class CoatSwing {
     let g = this._kitGap(J, p, q, nCap, gap0);
     const p0 = p, q0 = q;
     let bestG = g, bp = p, bq = q;
-    const pLo = Math.min(p, Math.max(0, J.pushP * COAT_KIT.FLOOR)), qLo = Math.min(q, Math.max(0, J.pushQ * COAT_KIT.FLOOR)), QC2 = COAT_KIT.Q_COST * COAT_KIT.Q_COST, qHi = C.Q_MAX + COAT_KIT.Q_OVER;
+    // (M4 w8: in a roll, on the ground, the floors give way to it; see ROLL_GROUND)
+    const an = this.player.animator, rk = an?._srK, rg = an?._srW > 0 && rk != null ? Math.min(1, an._srW) * groundWin(rk) : 0;
+    const pLo = Math.min(p, Math.max(0, J.pushP * COAT_KIT.FLOOR * (1 - ROLL_FLOOR_P * rg))), qLo = Math.min(q, Math.max(0, J.pushQ * COAT_KIT.FLOOR * (1 - rg))), QC2 = COAT_KIT.Q_COST * COAT_KIT.Q_COST, qHi = C.Q_MAX + COAT_KIT.Q_OVER;
     for (let it = 0; it < COAT_KIT.KIT_ITER && g < gap0; it++) {
       // the nearest contact's rate of change with each angle: n . (d pos / d angle), from its vertex's own shares
       const jac = this._kitJac(J, p, q);
