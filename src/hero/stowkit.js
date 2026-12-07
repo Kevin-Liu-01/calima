@@ -62,8 +62,10 @@ export const LANCE_ROLL_SWING = -0.2;
  *  stays on her back, not below her seat */
 export const LANCE_ROLL_LIFT = 0.1;
 /** (R-M4-20) ...and the quiver in toward her hip (m; it hangs 0.08 m off its first seat, QUIVER_SEAT). (M4 w0g, R-M4-28:
- *  0.12 -> 0.1: at 0.12 the Starter's back panel came 3.1 mm from its foot in the roll; at 0.1, 5.7 mm) */
-export const QUIVER_ROLL_PRESS = 0.1;
+ *  0.12 -> 0.1: at 0.12 the Starter's back panel came 3.1 mm from its foot in the roll; at 0.1, 5.7 mm). (M4 w0g,
+ *  R-M4-37: 0.1 -> 0.11: at 0.1 the rung 1 rung row's quiver came 3.7 mm from her clothes at roll step 24 (bar 4 mm);
+ *  at 0.11, 7.9 mm. Rung 1 in Node: 0.105 gives 6.8 mm, 0.115 gives 4.2 mm, so the gap jumps with this number) */
+export const QUIVER_ROLL_PRESS = 0.11;
 const QUIVER_SOCKET_PARENT = 'pelvis';
 const QUIVER_HOLD = 1.0;              // how much of the pelvis's turn the strap takes out at full speed
 const _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qId = new THREE.Quaternion();
