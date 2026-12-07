@@ -28,6 +28,7 @@ import { stageFrame, unstageFrame } from '../../frames/page.mjs';
 import { RUNS, SLOTS, REVIEW, assertOutsideRepo } from '../../frames/paths.mjs';
 import { slotTurn, leaveSlotQueue } from '../../chrome-slot.mjs';
 import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '../../chrome-profile.mjs';
+import { isPageDeath, makeDeathLog } from './page-death.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -219,7 +220,29 @@ const stamp = utc().replace(/[-:]/g, '');
 const runDir = path.join(RUNS, `${stamp}-${commit}-${LABEL}-partial`);
 const clipDir = path.join(REVIEW, 'clips', stamp + (flag('--clip-tag') ? '-' + flag('--clip-tag') : ''));
 assertOutsideRepo(runDir, REPO); assertOutsideRepo(clipDir, REPO);
-const out = { commit, tree: REPO, port: PORT, startedAt: utc(), rows: [], frames: [], clips: [], console: [], errors: [] };
+const out = { commit, tree: REPO, port: PORT, startedAt: utc(), rows: [], frames: [], clips: [], console: [], errors: [], deaths: [] };
+/* (M4 w0g R-M4-40) a page that dies mid-row ("Target closed", twice in wave 11, cause not caught) now leaves a record:
+ * page-death.mjs keeps the page's last console lines, the row and step, crash/close/disconnect events and memory */
+const D = makeDeathLog();
+// Chrome's memory: the browser process and every process under it (renderer, GPU), in MB
+const chromeMB = () => {
+  try {
+    const pid = browser?.process()?.pid; if (!pid) return null;
+    const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,rss='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number));
+    const tree = new Set([pid]);
+    for (let grew = true; grew;) { grew = false; for (const [p, pp] of rows) if (tree.has(pp) && !tree.has(p)) { tree.add(p); grew = true; } }
+    return Math.round(rows.filter(([p]) => tree.has(p)).reduce((a, r) => a + (r[2] || 0), 0) / 1024);
+  } catch { return null; }
+};
+const died = (row, e) => {
+  const msg = String(e?.message || e);
+  if (!isPageDeath(msg)) return null;
+  const m = memory();
+  const death = D.report(msg, { browserConnected: !!browser?.isConnected?.(), memoryNow: { free: m.free, level: m.level, chromeMB: chromeMB() } });
+  out.deaths.push({ id: row, ...death });
+  log(`${row}: PAGE DIED at step ${death.step} (${death.stepS} s into it): ${JSON.stringify({ events: death.events.map((x) => x.kind), lastLine: death.lastLines.at(-1)?.text ?? null, memory: death.memoryNow })}`);
+  return death;
+};
 
 if (await portOpen(PORT)) { console.error(`port ${PORT} is in use`); process.exit(3); }
 if (!(await takeSlot())) { console.error('SLOT-NOT-AVAILABLE'); process.exit(4); }
@@ -260,8 +283,18 @@ try {
   };
   await page.evaluateOnNewDocument(WS_STUB);
   let current = 'boot';
-  page.on('console', (m) => { if (m.type() === 'error') out.console.push({ at: current, text: m.text().slice(0, 300) }); });
-  page.on('pageerror', (e) => out.console.push({ at: current, text: 'pageerror: ' + String(e).slice(0, 300) }));
+  // every page's console and its life (R-M4-40): errors into out.console as before; every line, crash, close and
+  // disconnect into the death log
+  const watch = (pg, b) => {
+    D.page();
+    pg.on('console', (m) => { D.line(m.type(), m.text()); if (m.type() === 'error') out.console.push({ at: current, text: m.text().slice(0, 300) }); });
+    pg.on('pageerror', (e) => { D.line('pageerror', String(e)); out.console.push({ at: current, text: 'pageerror: ' + String(e).slice(0, 300) }); });
+    pg.on('error', (e) => D.event('crash', String(e?.message || e)));
+    pg.on('close', () => D.event('close'));
+    b.on('disconnected', () => { if (browser === b) D.event('disconnected'); });
+  };
+  D.at('boot', 'boot');
+  watch(page, browser);
   await page.goto(`http://127.0.0.1:${PORT}/?shot=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction('window.__READY__ === true', { timeout: 240000, polling: 500 });
   await sleep(6000);
@@ -326,8 +359,7 @@ try {
     { const ob = browser; browser = null; try { await withTimeout(ob.close(), 10000, 'browser close'); } catch { try { ob.process()?.kill('SIGKILL'); } catch { /* */ } } }
     const L = await launch(); browser = L.b; const np = L.pg;
     await np.evaluateOnNewDocument(WS_STUB);
-    np.on('console', (m) => { if (m.type() === 'error') out.console.push({ at: current, text: m.text().slice(0, 300) }); });
-    np.on('pageerror', (e) => out.console.push({ at: current, text: 'pageerror: ' + String(e).slice(0, 300) }));
+    watch(np, L.b);
     await np.goto(`http://127.0.0.1:${PORT}/?shot=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await np.bringToFront();
     await np.waitForFunction('window.__READY__ === true', { timeout: 240000, polling: 500 });
@@ -344,6 +376,7 @@ try {
     if (over() || (Date.now() - t0) / 1000 + need > BUDGET_S) { out.rows.push({ id: g.id, status: 'NOT-RUN', why: 'budget' }); continue; }
     const fresh = FRESH === 'all' || (FRESH === 'extra' && g.__extra);
     let rebootS = null, reset = null;
+    D.at(g.id, 'fresh page and reset');
     try {
       /* (M4 w0g eye round: after --clips-first the boot page has been used by the clips, so the first row's page is fresh too;
        *  before, copy #1 of a repeated row ran on the used page and could not count as a fresh page) */
@@ -353,9 +386,12 @@ try {
       if (fresh && (rowNo > 0 || repeat || frames.length > 0 || (args.includes('--clips-first') && clipIds.length > 0))) { rebootS = await reboot(); log(`${g.id}: fresh page (${rebootS} s)`); }
       reset = await page.evaluate(RESET_HERO);
       if (!reset.clean) log(`${g.id}: hero not clean after the reset (${JSON.stringify(reset)})`);
-    } catch (e) { log(`${g.id}: reset failed: ${String(e?.message || e).slice(0, 200)}`); }
+    } catch (e) { log(`${g.id}: reset failed: ${String(e?.message || e).slice(0, 200)}`); died(g.id, e); }
     rowNo++;
+    D.at(g.id, 'pulse');
     const pulseAtStart = await pulse(500);
+    // (R-M4-40) the memory at each row's start, so a page that dies in the row has a reading from just before
+    { const m = memory(); let heapMB = null; try { heapMB = +(((await withTimeout(page.metrics(), 3000, 'metrics')).JSHeapUsedSize || 0) / 1048576).toFixed(1); } catch { /* */ } D.memory({ free: m.free, level: m.level, heapMB, chromeMB: chromeMB() }); }
     log(`${g.id}: page pulse ${JSON.stringify(pulseAtStart)}`);
     /* (M4 w0c) a page that draws no frames cannot run a row that waits on them: the row is not run, and says why, at once
      * (instead of hanging to its timeout and reporting nothing) */
@@ -369,6 +405,7 @@ try {
       /* M1a r3: a visual row is filmed as gates.mjs films it (its setup, its settle, one screenshot), into the run
        * dir as <id>.png, for the lane to look at; it is not graded here */
       try {
+        D.at(g.id, 'film');
         if (g.setup) await withTimeout(page.evaluate(g.setup), g.timeout ?? 90000, 'setup');
         await sleep(g.settle ?? 1500);
         const shot = await page.screenshot({ type: 'png' });
@@ -376,13 +413,15 @@ try {
         writeFileSync(path.join(runDir, `${g.id}.png`), png);
         const st = await page.evaluate(() => { const p = window.__CTX__.player; return { aiming: !!p.aiming, crouching: !!p.crouching, sprinting: !!p.sprinting, mantling: !!p.mantling, speed: +Math.hypot(p.velocity.x, p.velocity.z).toFixed(2), headY: +((p.animator?.b?.head?.bone?.getWorldPosition?.(p.position.clone())?.y ?? 0) - p.position.y).toFixed(3) }; });
         out.rows.push({ id: g.id, status: 'VISUAL', seconds: Math.round((Date.now() - r0) / 1000), freshPage: !!rebootS, file: `${g.id}.png`, state: st });
-      } catch (e) { out.rows.push({ id: g.id, status: 'ERROR', error: String(e?.message || e).slice(0, 400) }); }
+      } catch (e) { out.rows.push({ id: g.id, status: 'ERROR', error: String(e?.message || e).slice(0, 400), death: died(g.id, e) ?? undefined }); }
       log(`${g.id} filmed`);
       continue;
     }
     try {
+      D.at(g.id, 'setup');
       if (g.setup) await withTimeout(page.evaluate(g.setup), g.timeout ?? 90000, 'setup');
       await sleep(g.settle ?? 400);
+      D.at(g.id, 'assert');
       let res = await raceTimeout(page.evaluate(g.assert), g.timeout ?? 90000, () => ({ pass: false, detail: 'timeout' }));
       /* (M1a regfix 3: a row cut by its timeout reports where it was, when it marks its progress in window.__rowProg;
        *  M4 w0c: and whether the page was still drawing then) */
@@ -392,7 +431,7 @@ try {
         log(`${g.id}: TIMEOUT at ${JSON.stringify(at)}; page pulse then ${JSON.stringify(res.detail.pulse)}`);
       }
       out.rows.push({ id: g.id, status: res?.pass === true ? 'PASS' : res?.pass === null ? 'PENDING' : 'FAIL', seconds: Math.round((Date.now() - r0) / 1000), freshPage: !!rebootS, rebootS, reset, pulse: pulseAtStart, detail: res?.detail });
-    } catch (e) { out.rows.push({ id: g.id, status: 'ERROR', error: String(e?.message || e).slice(0, 400) }); }
+    } catch (e) { out.rows.push({ id: g.id, status: 'ERROR', error: String(e?.message || e).slice(0, 400), death: died(g.id, e) ?? undefined }); }
     const last = out.rows[out.rows.length - 1];
     /* (M1a regfix 3: written after every row, so a session the watchdog ends keeps every row it finished; at c0dab09 a
      *  fresh tab hung on its first row and the watchdog's run.json was all that was left) */
@@ -522,6 +561,7 @@ try {
   out.chromeSeconds = Math.round((Date.now() - t0) / 1000);
 } catch (e) {
   out.errors.push(String(e?.stack || e).slice(0, 800));
+  died('session', e);
 } finally {
   if (watchdog) clearTimeout(watchdog);
   await teardown();
