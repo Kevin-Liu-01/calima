@@ -288,6 +288,17 @@ try {
   const watch = (pg, b) => {
     D.page();
     pg.on('console', (m) => { D.line(m.type(), m.text()); if (m.type() === 'error') out.console.push({ at: current, text: m.text().slice(0, 300) }); });
+    /* (M4 w0g) a system that threw ('[CAL] system "X" threw') logs its Error as an argument: its text carries the message
+     * only, so its STACK is read from the argument and kept in the death log and out.errors (wave 12's "Player.update
+     * threw ... reading 'at'" had no stack on the pages that died) */
+    pg.on('console', (m) => {
+      if (!/\] system ".*" threw/.test(m.text())) return;
+      const h = m.args()[1];
+      h?.evaluate((e) => String((e && e.stack) || e)).then((st) => {
+        D.line('stack', st.slice(0, 1500));
+        out.errors.push({ at: current, system: (m.text().match(/system "([^"]+)"/) || [])[1] || null, stack: st.slice(0, 1500) });
+      }).catch(() => {});
+    });
     pg.on('pageerror', (e) => { D.line('pageerror', String(e)); out.console.push({ at: current, text: 'pageerror: ' + String(e).slice(0, 300) }); });
     pg.on('error', (e) => D.event('crash', String(e?.message || e)));
     pg.on('close', () => D.event('close'));
