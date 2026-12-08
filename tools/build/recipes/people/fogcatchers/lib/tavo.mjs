@@ -820,6 +820,68 @@ function browCards(ctx) {
 }
 
 /**
+ * (M4 w15) Hair over his beard, so it reads as hair and not as carved plaster next to Brea. The mass stays as the body (the
+ * w7 cards ALONE read as paper strips); over it lie strand cards on the near hair draw (the people's strand atlas: single
+ * hairs cut by a dithered alpha, two-sided), each its own value and tint:
+ *   - a fringe along the lower edge: cards from 1.5 cm up the outside down past the mass's tip by 5-12 mm (the wisps
+ *     longer), so the outline is a row of hair ends, broken and uneven, and not one smooth edge;
+ *   - a shell over the outside: short cards lying 1-2 mm off it, down the flow, overlapping, so its surface breaks up into
+ *     strands and soft edges in the light;
+ *   - a few stray hairs standing a little off at the sides.
+ * Rigid on the head, as the mass (the jaw follows in the face rig, src/world/npc/people/face.js).
+ */
+function beardCards(ctx) {
+  const G = beardMass.grid, { J } = ctx;
+  if (!G) return emptyGeo();
+  const sk = P.rigid(J.Head), R = rand(7715), A = PEOPLE_ATLAS;
+  const cellW = A.beard[2] / A.beardCells;
+  const NC = G.cols.length - 1, NF = G.NF;
+  const out = [];
+  const tint = () => { const k = R(); return [mix(1.03, 0.97, k), 1, mix(0.95, 1.02, k)]; };
+  const card = (pts, nrm, wd, shade, warm) => {
+    const K = pts.length, sd = [];
+    for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
+    const u0 = A.beard[0] + Math.floor(R() * A.beardCells) * cellW;
+    // root a shade darker (in the beard's own shade), the ends paler
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.35 * t), win: [u0, A.beard[1], cellW, A.beard[3]], W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.86, 1.02, t), warm), skin: sk }));
+  };
+  const off = (p, n, d) => V.add(p, V.mul(n, d));
+  const nOf = (col, r) => { const a = col.pts[Math.max(0, r - 1)], b = col.pts[Math.min(col.pts.length - 1, r + 1)]; const t = V.norm(V.sub(b, a)); const o = V.norm([col.pts[r][0], 0, col.pts[r][2] - G.cz]); return V.norm(V.sub(o, V.mul(t, V.dot(o, t)))); };
+  // the fringe: every 2 columns (about 6 mm apart at the chin), each card 8-11 mm wide, so they overlap
+  for (let c = 1; c < NC; c += 2) {
+    const col = G.cols[Math.min(NC, c + (R() < 0.5 ? 0 : 1))], qa = Math.abs(col.az) / Math.max(Math.abs(G.cols[0].az), Math.abs(G.cols[NC].az));
+    if (qa > 0.93) continue;
+    const e = beardEdge(col.az);
+    const ext = (e.wisp ? 0.011 : 0.005) + 0.006 * R();
+    const rows = [NF - 3, NF - 2, NF - 1, NF, NF + 1];
+    const pts = [], nrm = [];
+    for (const r of rows) { const n = nOf(col, r); pts.push(off(col.pts[r], n, 0.0012 + 0.0006 * R())); nrm.push(n); }
+    const last = pts[pts.length - 1], dirT = V.norm(V.sub(last, pts[pts.length - 2]));
+    pts.push(V.add(last, V.mul(dirT, ext))); nrm.push(nrm[nrm.length - 1]);
+    card(pts, nrm, mix(0.008, 0.011, R()) * mix(1, 0.7, qa), mix(0.8, 1.0, R()), tint());
+  }
+  // the shell: short cards over the outside, down the flow, each starting at its own height
+  for (let k = 0; k < 64; k++) {
+    const c = Math.round(mix(2, NC - 2, (k + R()) / 64)), col = G.cols[c];
+    const qa = Math.abs(col.az) / Math.max(Math.abs(G.cols[0].az), Math.abs(G.cols[NC].az));
+    const r0 = 1 + Math.floor(R() * (NF - 4)), r1 = Math.min(NF, r0 + 3);
+    const pts = [], nrm = [];
+    for (let r = r0; r <= r1; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, mix(0.0009, 0.0018, (r - r0) / 3) + 0.0004 * R())); nrm.push(n); }
+    card(pts, nrm, mix(0.006, 0.009, R()) * mix(1, 0.75, qa), mix(0.78, 1.0, R()), tint());
+  }
+  // a few stray hairs at the sides, standing a little off the mass
+  for (let k = 0; k < 6; k++) {
+    const c = k < 3 ? Math.round(mix(4, 14, R())) : Math.round(mix(NC - 14, NC - 4, R())), col = G.cols[c];
+    const r0 = 2 + Math.floor(R() * 3), pts = [], nrm = [];
+    for (let r = r0; r <= r0 + 3; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, 0.0015 + 0.0012 * (r - r0))); nrm.push(n); }
+    card(pts, nrm, 0.004, mix(0.9, 1.02, R()), tint());
+  }
+  const g = joinC(out);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards, ${g.idx.length / 3} tris`);
+  return g;
+}
+
+/**
  * A sheepskin's cut edge, ragged (M4 w7): the hide is cut by hand, so its lowest row is eaten back unevenly (up to most of a
  * row) on a slow and a quick wave; the row above follows a little. P.capelet's grid: (rows + 1) x (seg + 1), the last column
  * the first again.
@@ -1434,6 +1496,8 @@ export const TAVO_OUTFIT = {
     // (M4 w9, R-M4-27) one modelled mass with its detail in it, and the moustache a shaped mass of its own; no strand cards
     ctx.add(beardMass(ctx), { dye: FOG.beard, noHide: true, slot: 'beard' });
     ctx.add(moustacheMass(ctx), { dye: FOG.beard, noHide: true, slot: 'moustache' });
+    // (M4 w15) hair over the mass: a fringe of hair ends along its lower edge and a shell of strands over it (beardCards)
+    ctx.addHair(beardCards(ctx));
     // (M4 w7) the brows in strand cards on the near hair draw; the modelled brow hairs of w6 (tubes, read as a white bar) are gone
     ctx.addHair(browCards(ctx));
     // (M4 w5 look) twine wound round his right hand
