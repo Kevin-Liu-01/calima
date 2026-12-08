@@ -10,7 +10,7 @@
 import { CANON_SPEEDS } from './gate-speeds.mjs';
 import { HERO, ROSTER, FAIL_CARD, staged, stagedSetup } from './gate-roster.mjs';
 import { PLACES, placed, placedSetup } from './gate-places.mjs';
-import { a101ClickBad } from './gates/rung4/a101-click.mjs';
+import { a101ClickBad, a101Release } from './gates/rung4/a101-click.mjs';
 
 
 const STAGE = `standAt(p, 'openGround'); `;
@@ -468,6 +468,7 @@ export const GATES = [
       ${FREEZE} ${STAGE} ${AIMLOCK} ${SWING} ${READY}
       const M = C.combat.melee;
       const a101ClickBad = ${a101ClickBad.toString()};
+      const a101Release = ${a101Release.toString()};
       const rows = [];
       const bad = [];
 
@@ -495,7 +496,8 @@ export const GATES = [
           while (performance.now() - t0 < 4000) {
             await frame();
             const t = (performance.now() - t0) / 1000;
-            if (!released && t * 1000 >= holdMs) { C.input.mouse.buttons &= ~1; released = true; }
+            /* (R-M4-42: let go after holdMs of GAME time, as the game counts a heavy's charge) */
+            if (!released && a101Release(holdMs, C.engine.simTime - g0)) { C.input.mouse.buttons &= ~1; released = true; }
             const d = an.debugMelee();
             if (!d) break;
             let gf = null;

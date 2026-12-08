@@ -19,3 +19,14 @@ export function a101ClickBad(r, tag) {
   }
   return null;
 }
+
+/**
+ * A101's hold cases (R-M4-42): the button is let go once it has been held `holdMs` of GAME time (engine.simTime since
+ * the press), not real time. The game turns a held press into a heavy after `MELEE.heavy.chargeTime` (0.28 s) of game
+ * time, so on a slow page a 420 ms real-time hold could be under 0.28 s of game time and play a light (wave 12: Starter
+ * sprint and jog holds, 0.715 / 0.957 s real time, a light played). The click (60 ms) is let go the same way.
+ * Pure and self-contained: A101 pastes its source into the page.
+ */
+export function a101Release(holdMs, heldGameS) {
+  return typeof heldGameS === 'number' && heldGameS * 1000 >= holdMs;
+}
