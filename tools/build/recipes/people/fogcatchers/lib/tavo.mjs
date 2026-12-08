@@ -309,16 +309,22 @@ export function oldFace() {
     const zFront = ez - 0.06;
     const deep = (T) => {
       if (T.Z < zFront || T.nz < 0.05 || T.X < x0 - 0.006 || T.X > x1 + 0.006 || T.Y < y0 - 0.006 || T.Y > y1 + 0.006) return;
-      let best = 0, dk = 0, dp = 0;
+      // (M4 w15: next to Brea, close up, the lines read as painted charcoal strokes, the bags under the eyes as dark stripes.)
+      // A crease is a soft shade with no hard core, about half as dark, and the skin rolled over it just above catches the
+      // light (a faint lighter band), so each reads as a fold in the skin and not as a line drawn on it
+      let best = 0, dk = 0, dp = 0, lift = 0;
       for (const s of lines) {
         const ax = s.b[0] - s.a[0], ay = s.b[1] - s.a[1], px = T.X - s.a[0], py = T.Y - s.a[1];
         const t = clamp((px * ax + py * ay) / (ax * ax + ay * ay));
-        const d = Math.hypot(px - ax * t, py - ay * t);
-        let k = 1 - smooth(s.w * 0.25, s.w, d);
+        const ox = px - ax * t, oy = py - ay * t, d = Math.hypot(ox, oy);
+        const brk = s.broken ? 1 - s.broken * smooth(0.55, 0.75, noise3(T.X * 90, T.Y * 90, 4.1)) : 1;
+        if (oy > 0) lift = Math.max(lift, brk * smooth(s.w * 0.5, s.w * 1.1, d) * (1 - smooth(s.w * 1.4, s.w * 2.6, d)) * Math.min(1, s.dark * 3));
+        let k = 1 - smooth(0, s.w * 1.15, d);
+        k = k * k * (3 - 2 * k) * brk;
         if (k <= 0) continue;
-        if (s.broken) k *= 1 - s.broken * smooth(0.55, 0.75, noise3(T.X * 90, T.Y * 90, 4.1));
-        if (k > best) { best = k; dk = s.dark; dp = s.depth; }
+        if (k > best) { best = k; dk = s.dark * 0.55; dp = s.depth; }
       }
+      if (lift > 0) { const g = 1 + 0.07 * lift * (1 - best); T.r *= g; T.g *= g; T.b *= g; T.h += 0.0002 * lift; }
       if (best <= 0) return;
       const f = 1 - best * dk;
       T.r *= f; T.g *= f; T.b *= f; T.h -= best * dp; T.ao *= 1 - best * dk * 0.6;
