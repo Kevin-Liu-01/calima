@@ -77,6 +77,12 @@ const FROM = flag('--from');
 // careful start, restIfLow; never the row)
 const START_HP = flag('--start-hp') != null ? Number(flag('--start-hp')) : null;
 const START_GOURD = flag('--start-gourd') != null ? Number(flag('--start-gourd')) : null;
+// (M4 w14, R-M4-48) --cpu-throttle N: the slow page. Chrome's CPU throttling (CDP Emulation.setCPUThrottlingRate, rate N,
+// e.g. 4) is set on legs 2 and 3 once the page has booted and CONTINUE is pressed, for the whole leg. A probe of the
+// slow-page half of R-M4-44 (seal-1 shot times on a slow page), on a quiet machine; never the row (the report says
+// `cpuThrottle` per leg). Leg 1 (slice-hour.mjs, its own launch) is not throttled.
+const CPU_THROTTLE = flag('--cpu-throttle') != null ? Number(flag('--cpu-throttle')) : null;
+if (CPU_THROTTLE != null && !(CPU_THROTTLE >= 1 && CPU_THROTTLE <= 20)) throw new Error('--cpu-throttle wants a rate from 1 to 20');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[first-hour ${new Date().toISOString().slice(11, 19)}]`, ...a);
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
@@ -1759,6 +1765,11 @@ async function runLeg(leg, startRec = null) {
     await page.evaluateOnNewDocument(`window.__sealSturdy = (mi, part, stand = null) => (${sealSturdy.toString()})(mi, part, stand, ${STURDY_ROT}, ${STURDY_BACK});`);
     const K = SH.keys(page);
     const rec = await boot(page, leg, startRec);
+    if (CPU_THROTTLE != null) {
+      const cdp = await page.createCDPSession();
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
+      L.cpuThrottle = CPU_THROTTLE; log(`leg ${leg}: CPU throttled ${CPU_THROTTLE}x (R-M4-48)`);
+    }
     const tPlay = Date.now();
     await page.evaluate(() => { window.__hitchBeat = 'continued'; });
     const T = () => +((Date.now() - tPlay) / 1000).toFixed(1);
