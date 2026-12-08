@@ -2,6 +2,34 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 14 final check (Dec 8 2026)
+
+Measured at **ed58cb1c**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end of every session; removed through git afterwards). No code was edited and nothing was committed. Node checks ran first, then one Chrome session at a time from 06:20 to 07:17 UTC. Each session waited for a 1-minute load under 3 (A9 alone: under 2.5). Game code changed since wave 13 (ed58cb1c `src/hero/carry.js`, the stowed lance after a climb), so the kept stack and the first hour were re-run.
+
+### Results
+
+| line | result | numbers |
+|---|---|---|
+| Tier 0 | **PASS** | 10 of 10. 771 tests pass, 0 fail. First load 55.71 of 60 MB. 0 broken imports. Boot 4.7 s, 0 errors. |
+| Kept stack | **PASS** | 80 of 80. B: 21 of 21 action rows, plus 8 visual rows judged by eye. A (second half): 25 of 25. A (first half): 25 of 25 graded; `A9-perf-budget` was PENDING there (load 3.66). A9 alone (load 2.34): PASS, 59.9 fps, scene GPU 11.12 ms, 133 draws. |
+| First hour, once, chained | **PASS** | 28/28 (14/14, 8/8, 6/6), "counts for the row". 3 frames over 33 ms (34.6, 41.7 at the cross; 33.5 at the topple), 0 over 50 ms; the game's own code took 9.1-15.1 ms of each, the rest was the browser. Legs 2 and 3 worst 24.9 / 24.3 ms. Lowest hp 73. `A-late-programs` PASS in every leg (0 linked). |
+| Test Chrome memory, 5 fresh pages | **FLAT** | RSS per page 2757 / 2593 / 2636 / 2537 / 2759 MB; footprint 2411 / 2288 / 2301 / 2212 / 2474 MB. By type steady: browser 220-225, GPU 478-481, utility 284-286, renderer 1551-1772 MB. Every close left 0 processes; strays 2 (18 MB) on every page. Wave 13's tool at f77cbbf3 grew 3482 to 5191 MB. |
+| A100 on those 5 pages | **PASS** | 5 of 5 (3 Starter, 2 Veil), 0 failing clauses, 0 deaths, 0 console errors. Sprint lance middle 0.255-0.269 m (bar 0.30). |
+
+### Seal-1 (quiet machine)
+
+Shots at 1.1 / 2.0 / 2.9 / 4.6 s, draw 1.00 / 0.76 / 0.76 / 1.00, all from `sealDraw` (`drawReady` true), all 4 hit. The slow-page half (4x CPU throttle, R-M4-48) was not re-run here.
+
+### Visual rows
+
+V-traversal, steps panel: the stowed lance lies on her back beside the quiver and bow, as at 05a4c9eb and in the hero lane's frame at ed58cb1c. At a5aa95e1 it hung in the air behind her. Closer than wave 13. Ledge climb and cinder slide panels: the same as wave 13. The other 7 visual rows each show their subject. No hand is behind her head. In V4 the draw hand is at the cheek, outside the wrap.
+
+### Not re-run
+
+A101 (D3), the rung rows, hour two, the 4x throttle seal test, and a page row for stowed-piece gaps (none exists yet).
+
+Chrome sessions (seconds): Tier 0 boot 12; kept B 828; kept A first half 325; kept A second half 217; memory/A100 128; first hour 852; A9 alone 12. About 40 minutes in all. No session was over the 15-minute cap.
+
 ## Milestone 4 wave 13 final check (Dec 8 2026)
 
 Measured at **a5aa95e1**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end of every session; removed through git afterwards). No code was edited and nothing was committed. Node rows ran first, then one Chrome session at a time from 04:15 to 06:05 UTC. Each session waited for a 1-minute load under 3 (A9 alone: under 2.5). Game code changed since wave 12 (2f7b9fa2 `malpais-region.js`, f77cbbf3 `kitClear.js`), so the kept stack, hour two and the rung rows were re-run.
