@@ -293,6 +293,7 @@ export class LanceCarry {
     // every number is a number (NaN: not measured this frame), so no field ever holds a boxed double
     this.out = { deg: 0, alpha: 0, beta: 0, slide: 0, tipBehindHeadPlane: 0, headGap: 0, armGap: NaN, camGap: NaN, tailGap: NaN, feasible: true, active: false, mode: 'strap' };
     this._freeT = Infinity;               // s since the free (climb) search last ran
+    this._ofB = new THREE.Vector3(); this._ofT = new THREE.Vector3(); this._ofOn = false;   // (M4 w14) the off-climb ease's offset
     this.butt = new THREE.Vector3(); this.tip = new THREE.Vector3();   // last solved (char space)
   }
 
@@ -408,7 +409,7 @@ export class LanceCarry {
     if (this._climb && this.out.active) {
       // the climb: the free search round the folded trunk (see the header)
       const feas = this._updateFree(an, headR, dt);
-      this._freeT = 0;
+      this._freeT = 0; this._ofOn = false;
       this._report(armOn, feas, 'free');
       this._pose();
       return;
@@ -538,8 +539,15 @@ export class LanceCarry {
       // free search left it back onto the strapped carry
       this._freeT += dt;
       const e2 = 1 - Math.exp(-10 * (dt < 0.05 ? dt : 0.05));   // (only off a climb)
-      bt.x += (_bT.x - bt.x) * e2; bt.y += (_bT.y - bt.y) * e2; bt.z += (_bT.z - bt.z) * e2;
-      tp.x += (_tT.x - tp.x) * e2; tp.y += (_tT.y - tp.y) * e2; tp.z += (_tT.z - tp.z) * e2;
+      /* (M4 w14) the ease shrinks the lance's OFFSET from the strapped carry, and the carry moves with her. Before, the
+       * pose itself eased in character space toward the carry while she stood up out of the climb, so her back left
+       * the lance behind: 0.27-0.41 m off her for the 0.45 s after a climb (Node, stow-gap.mjs), filmed as the lance
+       * standing in the air on top of the steps (V-traversal at a5aa95e1) */
+      const oB = this._ofB, oT = this._ofT, k = 1 - e2;
+      if (!this._ofOn) { this._ofOn = true; oB.subVectors(bt, _bT); oT.subVectors(tp, _tT); }
+      oB.x *= k; oB.y *= k; oB.z *= k; oT.x *= k; oT.y *= k; oT.z *= k;
+      bt.x = _bT.x + oB.x; bt.y = _bT.y + oB.y; bt.z = _bT.z + oB.z;
+      tp.x = _tT.x + oT.x; tp.y = _tT.y + oT.y; tp.z = _tT.z + oT.z;
       this._relen(bt, tp);
       const db = (bt.x - _bT.x) ** 2 + (bt.y - _bT.y) ** 2 + (bt.z - _bT.z) ** 2, dtp = (tp.x - _tT.x) ** 2 + (tp.y - _tT.y) ** 2 + (tp.z - _tT.z) ** 2;
       if (db + dtp < 1e-4) this._freeT = Infinity;
