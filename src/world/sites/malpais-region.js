@@ -352,7 +352,9 @@ export class MalpaisRegion {
       const [tA, tN] = await texP;
       if (!live()) throw new CancelBuild();
       if (!dry && (!tA || !tN)) throw new Error('the Malpais layers did not load');
-      held.textures.push(tA, tN);
+      // (M4 w0g) a dry build has no textures (null, null): keep only real ones, or _dispose read null.dispose and the
+      // prewarm failed on every page ("the Malpais prewarm did not run: ... (reading 'dispose')")
+      for (const t of [tA, tN]) if (t) held.textures.push(t);
       malU.tMalA.value = tA; malU.tMalN.value = tN;
       step('fetch', now() - tf);
       ST.textures = held.textures.length;
@@ -466,7 +468,7 @@ export class MalpaisRegion {
     for (const t of H.tiles || []) t.mesh.dispose?.();
     for (const g of H.geos) g.dispose();
     for (const m of H.mats) m.dispose();
-    for (const t of H.textures) t.dispose();
+    for (const t of H.textures) t?.dispose?.();
   }
 
   /** Paired-readback switches (the term's and the rock's own cost: MP4, MP10). */
