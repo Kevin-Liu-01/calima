@@ -118,4 +118,15 @@ export const CLIPS = {
     js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(1.0); C.input.mouse.buttons |= 1; await w(0.1); C.input.mouse.buttons &= ~1; await w(0.9); C.input.keys.delete('ShiftLeft'); C.input.keys.delete('KeyW');` },
   hLightsSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 3.0, h: 1.15, look: 1.0, fov: 44 },
     js: `${RESET} mel.drawLance(30); await w(1.0); for (let i = 0; i < 3; i++) { C.input.mouse.buttons |= 1; await w(0.08); C.input.mouse.buttons &= ~1; await w(0.85); } C.input.mouse.buttons |= 1; await w(0.9); C.input.mouse.buttons &= ~1; await w(1.4);` },
+  /* M4 w15 (hero-anim): the grab and the put-away from her back, close enough to read the hand on the grip, the weapon
+   *  clearing her head, wrap and shoulders, and the cloth. Bow out (key 1), held, put back (the timer); lance out (key 2),
+   *  held, put back (B). Side (her left) and three-quarter back (her left rear) */
+  hBowGrabSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 1.9, h: 1.3, look: 1.15, fov: 44 },
+    js: `${RESET} await w(0.2); ${K1} await w(1.0); C.combat._holsterT = 0.001; await w(1.0);` },
+  hBowGrab3qb: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 135, d: 1.9, h: 1.4, look: 1.15, fov: 44 },
+    js: `${RESET} await w(0.2); ${K1} await w(1.0); C.combat._holsterT = 0.001; await w(1.0);` },
+  hLanceGrabSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 2.2, h: 1.3, look: 1.1, fov: 44 },
+    js: `${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);` },
+  hLanceGrab3qb: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 135, d: 2.2, h: 1.4, look: 1.1, fov: 44 },
+    js: `${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);` },
 };
