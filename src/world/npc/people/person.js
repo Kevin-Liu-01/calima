@@ -109,6 +109,8 @@ export class Person {
     const sk = this.meshes.Skin_L0;
     this.face = sk?.geometry.userData.faceRig && sys.faces ? sys.faces.add(new Face(sk, { seed, director: sys.faces, name: this.id })) : null;
     if (this.face) this.face.person = this;
+    // (M4 w15) a beard on the hair draw and the outfit follows the jaw (face.js installJawFollow)
+    if (this.face) { const fl = [this.meshes.Hair_L0, this.meshes.Outfit_L0].filter((m) => m?.geometry.userData.jawFollow && m.morphTargetInfluences); if (fl.length) this.face.followers = fl; }
     this.tier = -1;
     this.fromTier = -1;
     this.fadeT = 0;

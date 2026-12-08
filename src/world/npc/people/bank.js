@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { disposeObjectTree } from '../../../core/assets.js';
 import { installCloth } from '../../../hero/clothShader.js';
 import { applySkinLook } from '../../../hero/skinLook.js';
-import { installFaceGeometry } from './face.js';
+import { installFaceGeometry, installJawFollow } from './face.js';
 import { PEOPLE_DIRS } from './ids.js';
+
+/** (M4 w15) the people whose beard follows the jaw (installJawFollow): only they pay for the morph on hair and outfit */
+const JAW_FOLLOW = new Set(['tavo']);
 
 /**
  * CALIMA · the NPC bank (settlements; R56; plan §4.1, §4.4, gates A-npc-atlas-resident, A-npc-dispose).
@@ -259,6 +262,12 @@ export class NpcBank {
       e.scene = gltf.scene;
       // M1.5f: the face rig on the near skin, once per archetype (every person of it shares the geometry)
       gltf.scene.traverse((o) => { if (o.isSkinnedMesh && o.name === 'Skin_L0') installFaceGeometry(o, ex.r5Paint?.layout?.eyePatch); });
+      // (M4 w15) a beard follows the jaw: its mass on the near outfit and its strand cards on the near hair draw
+      if (JAW_FOLLOW.has(id)) {
+        let rec = null;
+        gltf.scene.traverse((o) => { if (o.isSkinnedMesh && o.name === 'Skin_L0') rec = o.geometry.userData.faceRig || null; });
+        if (rec) gltf.scene.traverse((o) => { if (o.isSkinnedMesh && (o.name === 'Hair_L0' || o.name === 'Outfit_L0')) installJawFollow(o, rec); });
+      }
       gltf.scene.traverse((o) => {
         if (o.isSkinnedMesh && /^Skin_/.test(o.name) && !e.skinMat) e.skinMat = o.material;
         if (o.isSkinnedMesh && o.name === 'Outfit_L0' && !e.outfitMat) e.outfitMat = o.material;

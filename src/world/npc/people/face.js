@@ -392,7 +392,77 @@ export function buildFaceRig(P0, index, eye, head) {
     targets, eyes: eyes.map((E) => ({ c: [E.c[0] + x0, E.c[1], E.c[2]], R: E.R, pole: E.pole, axis: E.axis, prof: E.prof, n: E.list.length })), lids,
     mouth: { ...mouth, cavity: { ...mouth.cavity, c: [mouth.cavity.c[0] + x0, mouth.cavity.c[1], mouth.cavity.c[2]] } },
     stats: { n, eyeGapMm: +(gap * 1000).toFixed(2), K: +K.toFixed(3), x0Mm: +(x0 * 1000).toFixed(2) },
+    // (M4 w15) the jaw in the rig's own frame (x not re-centred), for what hangs from it on other meshes (jawFollowWeight)
+    jaw: { x0, K, sy, sz, hinge: [x0, hinge[1], hinge[2]], menton, gonion, bl, bL, slitY: ySlit(xc) },
   };
+}
+
+/**
+ * (M4 w15) How much a point on another mesh (a beard) follows the jaw: 1 under the lower lip and on the chin, down to the
+ * hair's ends below it; 0 at and above the mouth's line, behind the jaw's angle and on the throat behind the chin. `p` in
+ * the rig's frame (bind metres, x not re-centred). Pure (Node checks it on the GLB).
+ */
+export function jawFollowWeight(J, p) {
+  const K = J.K, x = p[0] - J.x0, y = p[1], z = p[2];
+  if (Math.abs(x) > 0.085 * K || y > J.slitY || y < J.sy - 0.13 * K || z < J.gonion[1] - 0.006 * K) return 0;
+  let w = 1 - smooth(-0.014 * K, 0, y - J.slitY);
+  w *= smooth(J.gonion[1] - 0.006 * K, J.gonion[1] + 0.022 * K, z);
+  // behind the chin's front, hair under the mandible's border lies on the throat, which stays
+  const under = (J.bl[1] * (y - J.menton[0]) - J.bl[0] * (z - J.menton[1])) / J.bL;
+  const front = smooth(J.menton[1] - 0.03 * K, J.menton[1] - 0.005 * K, z);
+  w *= Math.max(front, 1 - smooth(0, 0.04 * K, under));
+  return w > 0.001 ? w : 0;
+}
+/** The jaw opened `ang` rad (chin down and back, about +x through the hinge): a point's offset (rig frame), weighted. */
+export function jawFollowDelta(J, p, ang, w) {
+  const y = p[1] - J.hinge[1], z = p[2] - J.hinge[2], c = Math.cos(ang), s = Math.sin(ang);
+  return [0, w * (y * c - z * s - y), w * (y * s + z * c - z)];
+}
+/** The follow target's angle (the AA shape's jaw); the other shapes' jaw angles as shares of it (5.5, 2.5, 3.5, 1 deg). */
+export const JAW_FOLLOW_DEG = 5.5;
+const JAW_SHARE = [1, 2.5 / 5.5, 3.5 / 5.5, 1 / 5.5];
+
+/**
+ * (M4 w15) Put the jaw's follow on another near mesh of the same person (Tavo's beard: its mass on the outfit, its strand
+ * cards on the hair draw), as one relative morph target ('jawFollow', the jaw open JAW_FOLLOW_DEG) on the vertices rigid on
+ * the Head joint that jawFollowWeight takes. The Face drives it from its mouth shapes. `rec` the skin's faceRig record.
+ * Returns the count of vertices that follow (0: nothing installed).
+ */
+export function installJawFollow(mesh, rec) {
+  const geo = mesh.geometry;
+  if (geo.userData.jawFollow !== undefined) return geo.userData.jawFollow;
+  geo.userData.jawFollow = 0;
+  const J = rec?.jaw, bones = mesh.skeleton?.bones || [];
+  const hi = bones.findIndex((b) => b.name === 'Head');
+  if (!J || !rec.headM || hi < 0 || geo.morphAttributes?.position?.length) return 0;
+  const pos = geo.getAttribute('position'), si = geo.getAttribute('skinIndex'), sw = geo.getAttribute('skinWeight');
+  if (!si || !sw) return 0;
+  // this mesh's position to the rig's frame: P = s x (skin's head map)^-1 x (this mesh's head map) x pos
+  const Mf = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[hi], mesh.bindMatrix);
+  const C = new THREE.Matrix4().copy(rec.headM).invert().multiply(Mf);
+  const back = new THREE.Matrix3().setFromMatrix4(C.clone().invert());
+  const n = pos.count, a = new Float32Array(n * 3), v = new THREE.Vector3(), d = new THREE.Vector3();
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    let hw = 0;
+    for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === hi) hw += sw.getComponent(i, k);
+    if (hw < 0.5) continue;
+    v.fromBufferAttribute(pos, i).applyMatrix4(C).multiplyScalar(rec.s);
+    const p = [v.x, v.y, v.z], w = jawFollowWeight(J, p);
+    if (!w) continue;
+    const q = jawFollowDelta(J, p, JAW_FOLLOW_DEG * D2R, w);
+    d.set(q[0], q[1], q[2]).applyMatrix3(back).multiplyScalar(1 / rec.s);
+    a[i * 3] = d.x; a[i * 3 + 1] = d.y; a[i * 3 + 2] = d.z;
+    count++;
+  }
+  if (count < 20) return 0;
+  const attr = new THREE.BufferAttribute(a, 3);
+  attr.name = 'jawFollow';
+  geo.morphAttributes.position = [attr];
+  geo.morphTargetsRelative = true;
+  mesh.updateMorphTargets();
+  geo.userData.jawFollow = count;
+  return count;
 }
 
 /* ================================================================ text cadence */
@@ -522,6 +592,8 @@ export function installFaceGeometry(mesh, eyePatch) {
     lids: rig.lids, mouth: { ...rig.mouth, cavityHead: toHead(rig.mouth.cavity.c) },
     axes: { x: dirHead([1, 0, 0]), y: dirHead([0, 1, 0]), z: dirHead([0, 0, 1]) },
     stats: rig.stats,
+    // (M4 w15) for installJawFollow: the jaw in the rig's frame, and this skin's map to the Head joint's frame
+    jaw: rig.jaw, headM: _m.clone(),
   };
   geo.userData.faceRig = rec;
   mesh.updateMorphTargets();
@@ -651,6 +723,7 @@ export class Face {
   rest() {
     const I = this.inf;
     for (let k = 0; k < I.length; k++) I[k] = 0;
+    if (this.followers) for (const f of this.followers) f.morphTargetInfluences[0] = 0;
     if (this.cavity) this.cavity.visible = false;
   }
 
@@ -736,6 +809,8 @@ export class Face {
     const M = this.mouth;
     for (let j = 0; j < 4; j++) M[j] += (sh[j] - M[j]) * km;
     I[T.jawAA] = M[0]; I[T.lipEE] = M[1]; I[T.lipOO] = M[2]; I[T.lipFV] = M[3];
+    // (M4 w15) a beard on another mesh follows the jaw (installJawFollow)
+    if (this.followers) { const j = M[0] * JAW_SHARE[0] + M[1] * JAW_SHARE[1] + M[2] * JAW_SHARE[2] + M[3] * JAW_SHARE[3]; for (const f of this.followers) f.morphTargetInfluences[0] = j; }
     this.speaking = speaking;
     if (this.cavity) this.cavity.visible = !!this.speech || M[0] + M[1] + M[2] > 0.02;
   }
