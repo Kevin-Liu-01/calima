@@ -433,14 +433,17 @@ export class KitClear {
     const inv = new Map();   // slot -> that joint's frame from the world, this step
     let n = 0, stampInv = -1;
     const bslots = [];       // a mesh's joints' slots, by joint index (-1: none yet)
-    for (let mi = 0; mi < cloth.length; mi++) {
+    meshes: for (let mi = 0; mi < cloth.length; mi++) {
       const m = cloth[mi], V = this._verts(m);
       if (!V) continue;
       const { vb, si, sw, count } = V, used = this._used(m);
       const bn = m.skeleton.bones, isArm = bn.map((x) => ARM_RE.test(x?.name || '')), isFree = bn.map((x) => FREE_RE.test(x?.name || '')), isLeg = bn.map((x) => LEG_RE.test(x?.name || '')), isFoot = bn.map((x) => FOOT_RE.test(x?.name || ''));
       const bslot = bslots[mi] = new Int32Array(bn.length).fill(-1);
       for (let i = 0; i < count; i++) {
-        if (++n % STEP === 0) { yield; if (m.parent === null) return; placePieces(); }
+        // (M4 w0g) the job runs over frames: if this cloth mesh lost its parent or its skeleton changed while it waited,
+        // this set is stale, so the job ends (the next frame starts it again). Before, a skin index past the old joint
+        // table gave slot undefined and _K threw ("Player.update threw ... reading 'at'", wave 12 and w0g, Veil pages)
+        if (++n % STEP === 0) { yield; if (m.parent === null || m.skeleton?.bones !== bn || bn.length !== bslot.length) return; placePieces(); }
         if (!used[i]) continue;
         let wa = 0, wb = -1, bb = 0;
         for (let c = 0; c < 4; c++) { const w = sw[i * 4 + c], x = si[i * 4 + c]; if (isArm[x]) wa += w; if (w > wb) { wb = w; bb = x; } }
@@ -453,6 +456,7 @@ export class KitClear {
           if (!(w > 0)) continue;
           const x = si[i * 4 + c];
           let k = bslot[x]; if (k < 0) k = bslot[x] = this._slot(m, x, B);
+          if (k === undefined) continue meshes;   // (M4 w0g) a joint its skeleton does not have: the mesh is skipped, not thrown on
           const E = this._K(k, B.slots);
           px += w * (E[0] * vx + E[4] * vy + E[8] * vz + E[12]); py += w * (E[1] * vx + E[5] * vy + E[9] * vz + E[13]); pz += w * (E[2] * vx + E[6] * vy + E[10] * vz + E[14]);
         }
