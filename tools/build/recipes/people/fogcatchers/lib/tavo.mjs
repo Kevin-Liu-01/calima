@@ -855,10 +855,11 @@ function beardCards(ctx) {
     const ext = (e.wisp ? 0.011 : 0.005) + 0.006 * R();
     const rows = [NF - 3, NF - 2, NF - 1, NF, NF + 1];
     const pts = [], nrm = [];
-    for (const r of rows) { const n = nOf(col, r); pts.push(off(col.pts[r], n, 0.0012 + 0.0006 * R())); nrm.push(n); }
+    // (at 256db8a5 each card's root showed as a flat white flake on the mass: the root starts under the surface and comes out)
+    rows.forEach((r, q) => { const n = nOf(col, r); pts.push(off(col.pts[r], n, q === 0 ? -0.0012 : 0.0009 + 0.0005 * R())); nrm.push(n); });
     const last = pts[pts.length - 1], dirT = V.norm(V.sub(last, pts[pts.length - 2]));
     pts.push(V.add(last, V.mul(dirT, ext))); nrm.push(nrm[nrm.length - 1]);
-    card(pts, nrm, mix(0.008, 0.011, R()) * mix(1, 0.7, qa), mix(0.8, 1.0, R()), tint());
+    card(pts, nrm, mix(0.007, 0.01, R()) * mix(1, 0.7, qa), mix(0.62, 0.8, R()), tint());
   }
   // the shell: short cards over the outside, down the flow, each starting at its own height
   for (let k = 0; k < 64; k++) {
@@ -866,15 +867,15 @@ function beardCards(ctx) {
     const qa = Math.abs(col.az) / Math.max(Math.abs(G.cols[0].az), Math.abs(G.cols[NC].az));
     const r0 = 1 + Math.floor(R() * (NF - 4)), r1 = Math.min(NF, r0 + 3);
     const pts = [], nrm = [];
-    for (let r = r0; r <= r1; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, mix(0.0009, 0.0018, (r - r0) / 3) + 0.0004 * R())); nrm.push(n); }
-    card(pts, nrm, mix(0.006, 0.009, R()) * mix(1, 0.75, qa), mix(0.78, 1.0, R()), tint());
+    for (let r = r0; r <= r1; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, mix(-0.0012, 0.0011, Math.min(1, (r - r0) / 2)) + 0.0003 * R())); nrm.push(n); }
+    card(pts, nrm, mix(0.004, 0.006, R()) * mix(1, 0.75, qa), mix(0.6, 0.78, R()), tint());
   }
   // a few stray hairs at the sides, standing a little off the mass
   for (let k = 0; k < 6; k++) {
     const c = k < 3 ? Math.round(mix(4, 14, R())) : Math.round(mix(NC - 14, NC - 4, R())), col = G.cols[c];
     const r0 = 2 + Math.floor(R() * 3), pts = [], nrm = [];
-    for (let r = r0; r <= r0 + 3; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, 0.0015 + 0.0012 * (r - r0))); nrm.push(n); }
-    card(pts, nrm, 0.004, mix(0.9, 1.02, R()), tint());
+    for (let r = r0; r <= r0 + 3; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, r === r0 ? -0.001 : 0.0008 + 0.0012 * (r - r0))); nrm.push(n); }
+    card(pts, nrm, 0.003, mix(0.7, 0.82, R()), tint());
   }
   const g = joinC(out);
   if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards, ${g.idx.length / 3} tris`);
