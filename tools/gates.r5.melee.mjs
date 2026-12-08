@@ -11,6 +11,7 @@ import { CANON_SPEEDS } from './gate-speeds.mjs';
 import { HERO, ROSTER, FAIL_CARD, staged, stagedSetup } from './gate-roster.mjs';
 import { PLACES, placed, placedSetup } from './gate-places.mjs';
 import { a101ClickBad, a101Release } from './gates/rung4/a101-click.mjs';
+import { aimWindowBad } from './gates/hero-sweep/aim-window.mjs';
 
 
 const STAGE = `standAt(p, 'openGround'); `;
@@ -468,6 +469,7 @@ export const GATES = [
       ${FREEZE} ${STAGE} ${AIMLOCK} ${SWING} ${READY}
       const M = C.combat.melee;
       const a101ClickBad = ${a101ClickBad.toString()};
+      const aimWindowBad = ${aimWindowBad.toString()};
       const a101Release = ${a101Release.toString()};
       const rows = [];
       const bad = [];
@@ -728,9 +730,17 @@ export const GATES = [
           const progs0 = C.engine?.renderer?.info?.programs?.length ?? null, sim0 = C.engine?.simTime ?? null;
           const fms = [], steps = []; let simAtBow = null, lastKey = '', tPrev = performance.now();
           const t0 = performance.now();
-          while (performance.now() - t0 < 1200) {
+          /* (M4 w14, R-M4-46: the window is 1.2 s of GAME time; real time is only a 10 s safety cap. Every slow frame
+           *  (> 200 ms) says what the renderer did in it: programs linked and textures made, the first-use costs) */
+          const ri = C.engine?.renderer?.info; const slow = [];
+          let pr = ri?.programs?.length ?? null, tx = ri?.memory?.textures ?? null;
+          while ((sim0 != null ? C.engine.simTime - sim0 < 1.2 : performance.now() - t0 < 1200) && performance.now() - t0 < 10000) {
             await frame(); n++;
-            const tn = performance.now(); fms.push(tn - tPrev); tPrev = tn;
+            const tn = performance.now(); fms.push(tn - tPrev);
+            { const pr1 = ri?.programs?.length ?? null, tx1 = ri?.memory?.textures ?? null;
+              if (tn - tPrev > 200 && slow.length < 6) slow.push({ ms: +(tn - tPrev).toFixed(1), atS: +((tPrev - t0) / 1000).toFixed(3), frame: n, programsLinked: pr1 == null ? null : pr1 - pr, texturesMade: tx1 == null ? null : tx1 - tx, key: lastKey });
+              pr = pr1; tx = tx1; }
+            tPrev = tn;
             const sp = M.lance?.group?.parent?.name || '';
             const bw = C.combat?.bow?.group?.parent?.name || '';
             if (/hand_r/.test(sp) && /hand_l/.test(bw)) both++;
@@ -745,10 +755,10 @@ export const GATES = [
             lanceAtEnd: M.lance?.group?.parent?.name || null,
             gameClockAtBowS: simAtBow, gameClockInWindowS: sim0 == null ? null : +(C.engine.simTime - sim0).toFixed(3),
             longestFramesMs: fsort.slice(0, 4).map((x) => +x.toFixed(1)), framesOver50ms: fms.filter((x) => x > 50).length,
-            programsLinkedInWindow: progs0 == null ? null : (C.engine.renderer.info.programs.length - progs0), steps };
+            programsLinkedInWindow: progs0 == null ? null : (C.engine.renderer.info.programs.length - progs0), slowFrames: slow,
+            realWindowS: +((performance.now() - t0) / 1000).toFixed(3), steps };
           bothRows.push(r);
-          if (both > 0) bad.push('aim after a swing (' + label + '): the bow and the lance were BOTH in her hands on ' + both + ' of ' + n + ' frames — ruling R8');
-          if (bowInHandAt == null) bad.push('aim after a swing (' + label + '): the bow never came into her hand within 1.2 s — aim must still win');
+          for (const x of aimWindowBad(r, label)) bad.push(x);
           for (let i = 0; i < 30; i++) await frame();
         }
         C.state = prevState;
