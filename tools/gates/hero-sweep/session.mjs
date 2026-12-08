@@ -19,7 +19,7 @@
 import puppeteer from 'puppeteer';
 import sharp from 'sharp';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,7 +28,7 @@ import { stageFrame, unstageFrame } from '../../frames/page.mjs';
 import { RUNS, SLOTS, REVIEW, assertOutsideRepo } from '../../frames/paths.mjs';
 import { slotTurn, leaveSlotQueue } from '../../chrome-slot.mjs';
 import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '../../chrome-profile.mjs';
-import { isPageDeath, makeDeathLog } from './page-death.mjs';
+import { isPageDeath, makeDeathLog, memGuardKill } from './page-death.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -224,6 +224,7 @@ const out = { commit, tree: REPO, port: PORT, startedAt: utc(), rows: [], frames
 /* (M4 w0g R-M4-40) a page that dies mid-row ("Target closed", twice in wave 11, cause not caught) now leaves a record:
  * page-death.mjs keeps the page's last console lines, the row and step, crash/close/disconnect events and memory */
 const D = makeDeathLog();
+const MEM_GUARD_LOG = path.join(SLOTS, '..', 'orch', 'logs', 'mem-guard.log');
 // Chrome's memory: the browser process and every process under it (renderer, GPU), in MB
 const chromeMB = () => {
   try {
@@ -238,7 +239,12 @@ const died = (row, e) => {
   const msg = String(e?.message || e);
   if (!isPageDeath(msg)) return null;
   const m = memory();
-  const death = D.report(msg, { browserConnected: !!browser?.isConnected?.(), memoryNow: { free: m.free, level: m.level, chromeMB: chromeMB() } });
+  // (M4 w0g) the orchestrator's mem-guard kills every gate Chrome under 30 % free memory: every death so far was it
+  let guard = null;
+  try { guard = memGuardKill(readFileSync(MEM_GUARD_LOG, 'utf8').slice(-20000)); } catch { /* no guard log */ }
+  if (!guard) { const t = Date.now(); while (Date.now() - t < 16000 && !guard) { try { execFileSync('sleep', ['2']); guard = memGuardKill(readFileSync(MEM_GUARD_LOG, 'utf8').slice(-20000)); } catch { break; } } }
+  const death = D.report(msg, { browserConnected: !!browser?.isConnected?.(), memoryNow: { free: m.free, level: m.level, chromeMB: chromeMB() }, memGuard: guard });
+  if (guard) death.cause = `the orchestrator's mem-guard killed the gate Chromes (free memory under 30 %): "${guard.line}"`;
   out.deaths.push({ id: row, ...death });
   log(`${row}: PAGE DIED at step ${death.step} (${death.stepS} s into it): ${JSON.stringify({ events: death.events.map((x) => x.kind), lastLine: death.lastLines.at(-1)?.text ?? null, memory: death.memoryNow })}`);
   return death;

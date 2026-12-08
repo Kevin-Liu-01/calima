@@ -64,3 +64,24 @@ export function deathCause(events = [], browserConnected = null) {
   if (has('close')) return 'the page was closed';
   return 'unknown: the page stopped answering with no crash, close or disconnect event';
 }
+
+/**
+ * (M4 w0g) THE CAUSE OF EVERY DEATH SO FAR. All 4 wave 12 deaths and all 3 w0g deaths happened in the same second as a
+ * line "KILLED gate Chromes (lvl=2 free=28-32 ...)" in the orchestrator's mem-guard log: the machine-wide guard kills
+ * every "Chrome for Testing" when the machine's free memory falls under 30 % (it read 28-32 %). So "the whole browser
+ * ended" was the guard, not a crash. This finds such a line within `windowS` seconds of `when` in the log's text (its
+ * times are local HH:MM:SS, no date), so a death names it.
+ */
+export function memGuardKill(logText, when = new Date(), windowS = 20) {
+  const sec = (h, m, s) => h * 3600 + m * 60 + s;
+  const now = sec(when.getHours(), when.getMinutes(), when.getSeconds());
+  const lines = String(logText || '').split('\n').filter((l) => /KILLED gate Chromes/.test(l));
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = /^(\d\d):(\d\d):(\d\d) (.*)$/.exec(lines[i].trim());
+    if (!m) continue;
+    let d = Math.abs(now - sec(+m[1], +m[2], +m[3]));
+    if (d > 43200) d = 86400 - d;
+    if (d <= windowS) return { line: lines[i].trim(), offS: d };
+  }
+  return null;
+}

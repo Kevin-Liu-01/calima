@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isPageDeath, makeDeathLog, deathCause } from './page-death.mjs';
+import { isPageDeath, makeDeathLog, deathCause, memGuardKill } from './page-death.mjs';
 
 test('page death: the wave 11 error counts as a dead page; a row failure does not', () => {
   assert.equal(isPageDeath('Protocol error (Runtime.evaluate): Target closed'), true);
@@ -51,4 +51,12 @@ test('(M4 w0g) the death names its cause', () => {
   assert.match(deathCause([{ kind: 'new-page' }], false), /whole browser ended/);
   assert.match(deathCause([{ kind: 'close' }], true), /page was closed/);
   assert.match(deathCause([{ kind: 'new-page' }], true), /^unknown/);
+});
+
+test('(M4 w0g) a death in the same seconds as a mem-guard kill names the guard', () => {
+  const log = '19:21:10 KILLED gate Chromes (lvl=2 free=29 swapfree=773)\n19:30:00 released slot1\n19:33:32 KILLED gate Chromes (lvl=2 free=29 swapfree=882)\n';
+  const at = (h, m, s) => { const d = new Date(2026, 11, 7, h, m, s); return d; };
+  assert.match(memGuardKill(log, at(19, 33, 33)).line, /19:33:32 KILLED .*free=29/);
+  assert.equal(memGuardKill(log, at(19, 35, 0)), null);
+  assert.equal(memGuardKill('', at(19, 33, 33)), null);
 });
