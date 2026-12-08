@@ -205,8 +205,7 @@ let vite = null, browser = null, profile = null;
 async function teardown() {
   // (M4 w0c: a browser that does not close in 10 s is killed, so the slot is never held by a hung close)
   if (browser) {
-    const b = browser;
-    try { await withTimeout(b.close(), 10000, 'browser close'); } catch { try { b.process()?.kill('SIGKILL'); } catch { /* */ } }
+    await closeBrowser(browser);
   }
   browser = null;
   if (vite) { try { process.kill(-vite.pid, 'SIGTERM'); } catch { /* */ } vite = null; }
@@ -220,20 +219,65 @@ const stamp = utc().replace(/[-:]/g, '');
 const runDir = path.join(RUNS, `${stamp}-${commit}-${LABEL}-partial`);
 const clipDir = path.join(REVIEW, 'clips', stamp + (flag('--clip-tag') ? '-' + flag('--clip-tag') : ''));
 assertOutsideRepo(runDir, REPO); assertOutsideRepo(clipDir, REPO);
-const out = { commit, tree: REPO, port: PORT, startedAt: utc(), rows: [], frames: [], clips: [], console: [], errors: [], deaths: [] };
+const out = { commit, tree: REPO, port: PORT, startedAt: utc(), rows: [], frames: [], clips: [], console: [], errors: [], deaths: [], closes: [], chromeMemory: [] };
 /* (M4 w0g R-M4-40) a page that dies mid-row ("Target closed", twice in wave 11, cause not caught) now leaves a record:
  * page-death.mjs keeps the page's last console lines, the row and step, crash/close/disconnect events and memory */
 const D = makeDeathLog();
 const MEM_GUARD_LOG = path.join(SLOTS, '..', 'orch', 'logs', 'mem-guard.log');
 // Chrome's memory: the browser process and every process under it (renderer, GPU), in MB
+const psRows = () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,rss=,command='], { encoding: 'utf8', maxBuffer: 1 << 26 }).trim().split('\n')
+  .map((l) => { const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l); return m ? [+m[1], +m[2], +m[3], m[4]] : null; }).filter(Boolean);
+const treeOf = (pid, rows) => {
+  const tree = new Set([pid]);
+  for (let grew = true; grew;) { grew = false; for (const [p, pp] of rows) if (tree.has(pp) && !tree.has(p)) { tree.add(p); grew = true; } }
+  return tree;
+};
 const chromeMB = () => {
   try {
     const pid = browser?.process()?.pid; if (!pid) return null;
-    const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,rss='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number));
-    const tree = new Set([pid]);
-    for (let grew = true; grew;) { grew = false; for (const [p, pp] of rows) if (tree.has(pp) && !tree.has(p)) { tree.add(p); grew = true; } }
+    const rows = psRows(), tree = treeOf(pid, rows);
     return Math.round(rows.filter(([p]) => tree.has(p)).reduce((a, r) => a + (r[2] || 0), 0) / 1024);
   } catch { return null; }
+};
+/* M4 w14 (task 1, "test Chrome memory grows from page to page although each page is a new browser"): the full reading.
+ * `rssMB` is what chromeMB() always summed: the RSS of every process in the tree. RSS counts a shared page once in EVERY
+ * process that maps it (the GPU process and the renderer share the canvas, textures and IOSurfaces), so it overstates.
+ * `footprintMB` is macOS's own `footprint` over the same pids (Activity Monitor's "Memory"; shared memory counted once).
+ * `byType` splits the RSS by process type. `strays` are Chrome for Testing processes NOT under this browser: a browser
+ * that was closed but left processes alive, or another lane's Chrome. */
+const chromeMem = () => {
+  try {
+    const rows = psRows(), pid = browser?.process()?.pid;
+    const tree = pid ? treeOf(pid, rows) : new Set();
+    const mine = rows.filter(([p]) => tree.has(p));
+    const byType = {};
+    for (const [, , rss, cmd] of mine) { const t = /--type=([\w-]+)/.exec(cmd)?.[1] || 'browser'; byType[t] = (byType[t] || 0) + Math.round(rss / 1024); }
+    const cft = rows.filter(([p, , , cmd]) => !tree.has(p) && /Chrome for Testing|chrome-headless-shell/.test(cmd));
+    let footprintMB = null;
+    if (mine.length) {
+      try {
+        const o = execFileSync('footprint', ['--noCategories', '-f', 'bytes', ...mine.flatMap(([p]) => ['-p', String(p)])], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'] });
+        const m = /Summary Footprint:\s*(\d+)\s*B/.exec(o) || /phys_footprint:\s*(\d+)\s*B/.exec(o);
+        if (m) footprintMB = Math.round(+m[1] / 1048576);
+      } catch { /* footprint not allowed or slow */ }
+    }
+    return { procs: mine.length, rssMB: Math.round(mine.reduce((a, r) => a + r[2], 0) / 1024), footprintMB, byType,
+      strays: { n: cft.length, rssMB: Math.round(cft.reduce((a, r) => a + r[2], 0) / 1024) } };
+  } catch (e) { return { error: String(e?.message || e).slice(0, 120) }; }
+};
+/* M4 w14: close a browser and make sure EVERY process it had is gone. browser.close() returns when the browser process
+ * answers, not when its GPU process and renderers have exited; any still alive 5 s later are killed. The browser's own
+ * profile directory goes with it, so the next page's browser starts on a new, empty profile (no cache carried over). */
+const closeBrowser = async (b) => {
+  if (!b) return { left: 0, killed: 0 };
+  let pids = [];
+  try { const pid = b.process()?.pid; if (pid) pids = [...treeOf(pid, psRows())]; } catch { /* */ }
+  try { await withTimeout(b.close(), 10000, 'browser close'); } catch { try { b.process()?.kill('SIGKILL'); } catch { /* */ } }
+  const alive = () => pids.filter((p) => { try { process.kill(p, 0); return true; } catch { return false; } });
+  const w0 = Date.now(); let left = alive();
+  while (left.length && Date.now() - w0 < 5000) { await sleep(250); left = alive(); }
+  for (const p of left) { try { process.kill(p, 'SIGKILL'); } catch { /* */ } }
+  return { procs: pids.length, left: left.length, killed: left.length, waitMs: Date.now() - w0 };
 };
 const died = (row, e) => {
   const msg = String(e?.message || e);
@@ -259,7 +303,6 @@ try {
   for (let i = 0; i < 240 && !(await portOpen(PORT)); i++) await sleep(250);
   if (!(await portOpen(PORT))) throw new Error(`vite did not open port ${PORT}`);
   installProfileCleanup();
-  profile = profileDir(PORT);
   const vp = set.viewport || { width: 1600, height: 900, dpr: 1.25 };
   let page = null;
   t0 = Date.now();
@@ -273,6 +316,9 @@ try {
    * are slice-hour's own against a hidden tab). The protocol timeout is 330 s, so a row's own timeout (300 s for the
    * stow row) ends it, not a protocol error. */
   const launch = async () => {
+    /* (M4 w14) each browser its own new profile; the last one's is removed (closeBrowser has already ended it) */
+    if (profile) { try { disposeProfile(profile); } catch { /* */ } }
+    profile = profileDir(PORT);
     const b = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 330000,
       args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${vp.width},${vp.height + 40}`,
         '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
@@ -373,7 +419,7 @@ try {
   const reboot = async () => {
     const b0 = Date.now();
     // (M4 w0c) a new BROWSER, not a new tab: the old one is closed first (bounded at 10 s), so only one Chrome is up
-    { const ob = browser; browser = null; try { await withTimeout(ob.close(), 10000, 'browser close'); } catch { try { ob.process()?.kill('SIGKILL'); } catch { /* */ } } }
+    { const ob = browser; browser = null; const c = await closeBrowser(ob); out.closes.push(c); if (c.left) log(`fresh page: ${c.left} of the old browser's ${c.procs} processes were still alive 5 s after close; killed`); }
     const L = await launch(); browser = L.b; const np = L.pg;
     await np.evaluateOnNewDocument(WS_STUB);
     watch(np, L.b);
@@ -408,7 +454,9 @@ try {
     D.at(g.id, 'pulse');
     const pulseAtStart = await pulse(500);
     // (R-M4-40) the memory at each row's start, so a page that dies in the row has a reading from just before
-    { const m = memory(); let heapMB = null; try { heapMB = +(((await withTimeout(page.metrics(), 3000, 'metrics')).JSHeapUsedSize || 0) / 1048576).toFixed(1); } catch { /* */ } D.memory({ free: m.free, level: m.level, heapMB, chromeMB: chromeMB() }); }
+    { const m = memory(); let heapMB = null; try { heapMB = +(((await withTimeout(page.metrics(), 3000, 'metrics')).JSHeapUsedSize || 0) / 1048576).toFixed(1); } catch { /* */ } const cm = chromeMem(); D.memory({ free: m.free, level: m.level, heapMB, chromeMB: cm.rssMB ?? chromeMB() });
+      out.chromeMemory.push({ row: g.id, page: rowNo, s: Math.round((Date.now() - t0) / 1000), free: m.free, level: m.level, heapMB, ...cm });
+      log(`${g.id}: chrome memory ${JSON.stringify({ free: m.free, heapMB, ...cm })}`); }
     log(`${g.id}: page pulse ${JSON.stringify(pulseAtStart)}`);
     /* (M4 w0c) a page that draws no frames cannot run a row that waits on them: the row is not run, and says why, at once
      * (instead of hanging to its timeout and reporting nothing) */
