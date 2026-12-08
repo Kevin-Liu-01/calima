@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isPageDeath, makeDeathLog } from './page-death.mjs';
+import { isPageDeath, makeDeathLog, deathCause } from './page-death.mjs';
 
 test('page death: the wave 11 error counts as a dead page; a row failure does not', () => {
   assert.equal(isPageDeath('Protocol error (Runtime.evaluate): Target closed'), true);
@@ -32,4 +32,23 @@ test('page death: the report says the row, the step, the last lines of THIS page
   assert.equal(r.lastLines.at(-1).type, 'error');
   assert.deepEqual(r.events.map((e) => e.kind), ['new-page', 'crash']);
   assert.equal(r.memory.at(-1).chromeMB, 1890);
+});
+
+test('(M4 w0g) a repeated line is counted, not kept again, so the lines before a death survive the WebGL spam', () => {
+  const D = makeDeathLog({ now: () => 0 });
+  D.page(); D.at('A101', 'assert');
+  D.line('warn', 'a thrown system');
+  for (let i = 0; i < 100; i++) D.line('warn', 'GL_INVALID_OPERATION');
+  D.line('warn', 'prewarm');
+  const r = D.report('Target closed', { browserConnected: false });
+  assert.deepEqual(r.lastLines.map((l) => l.text), ['a thrown system', 'GL_INVALID_OPERATION', 'prewarm']);
+  assert.equal(r.lastLines[1].repeats, 100);
+  assert.match(r.cause, /whole browser ended/);
+});
+
+test('(M4 w0g) the death names its cause', () => {
+  assert.match(deathCause([{ kind: 'crash' }], true), /page crashed/);
+  assert.match(deathCause([{ kind: 'new-page' }], false), /whole browser ended/);
+  assert.match(deathCause([{ kind: 'close' }], true), /page was closed/);
+  assert.match(deathCause([{ kind: 'new-page' }], true), /^unknown/);
 });

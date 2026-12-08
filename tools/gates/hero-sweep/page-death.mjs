@@ -26,7 +26,13 @@ export function makeDeathLog({ keep = 40, now = Date.now } = {}) {
     /** a new page (a fresh browser): its lines are told apart by page number */
     page() { pageNo++; events.push({ s: s(), page: pageNo, kind: 'new-page' }); return pageNo; },
     /** one console line the page printed (type: log, warning, error, pageerror...) */
-    line(type, text) { lines.push({ s: s(), page: pageNo, row, type, text: String(text ?? '').slice(0, 240) }); if (lines.length > keep) lines.shift(); },
+    // (M4 w0g) a line the same as the one before is counted on it, not kept again: in wave 12 the WebGL warning filled
+    // all 15 kept lines of every dead page, so the lines that mattered were pushed out
+    line(type, text) {
+      const t = String(text ?? '').slice(0, 240), L = lines[lines.length - 1];
+      if (L && L.page === pageNo && L.type === type && L.text === t) { L.repeats = (L.repeats || 1) + 1; L.lastS = s(); return; }
+      lines.push({ s: s(), page: pageNo, row, type, text: t }); if (lines.length > keep) lines.shift();
+    },
     /** a page or browser event: 'crash' (page 'error'), 'close', 'disconnected' */
     event(kind, text = null) { events.push({ s: s(), page: pageNo, row, step, kind, text: text == null ? null : String(text).slice(0, 240) }); if (events.length > 60) events.splice(1, 1); },
     /** where the session is: the row, and the step in it (reset, pulse, setup, assert, ...) */
@@ -35,12 +41,26 @@ export function makeDeathLog({ keep = 40, now = Date.now } = {}) {
     memory(m) { mem.push({ s: s(), page: pageNo, row, ...m }); if (mem.length > 8) mem.shift(); },
     /** the record for a row that died: the error, where it was, for how long, the last lines, events and memory */
     report(error, extra = {}) {
+      const ev = events.filter((e) => e.page === pageNo);
       return {
+        cause: deathCause(ev, extra.browserConnected),
         error: String(error ?? '').slice(0, 300), row, step, stepS: +((now() - stepAt) / 1000).toFixed(1), s: s(), page: pageNo,
         lastLines: lines.filter((l) => l.page === pageNo).slice(-15),
-        events: events.filter((e) => e.page === pageNo).slice(-10),
+        events: ev.slice(-10),
         memory: mem.slice(-3), ...extra,
       };
     },
   };
+}
+
+/**
+ * (M4 w0g, R-M4-43: "a page that dies must leave a deaths entry naming its cause") The cause in plain words, from the
+ * page's events and whether its browser was still connected when the row failed.
+ */
+export function deathCause(events = [], browserConnected = null) {
+  const has = (k) => events.some((e) => e.kind === k);
+  if (has('crash')) return 'the page crashed (its renderer process ended)';
+  if (browserConnected === false || has('disconnected')) return 'the whole browser ended (Chrome\'s own process went away, not only the page)';
+  if (has('close')) return 'the page was closed';
+  return 'unknown: the page stopped answering with no crash, close or disconnect event';
 }
