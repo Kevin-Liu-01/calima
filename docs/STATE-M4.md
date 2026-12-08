@@ -2,6 +2,46 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 13 final check (Dec 8 2026)
+
+Measured at **a5aa95e1**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end of every session; removed through git afterwards). No code was edited and nothing was committed. Node rows ran first, then one Chrome session at a time from 04:15 to 06:05 UTC. Each session waited for a 1-minute load under 3 (A9 alone: under 2.5). Game code changed since wave 12 (2f7b9fa2 `malpais-region.js`, f77cbbf3 `kitClear.js`), so the kept stack, hour two and the rung rows were re-run.
+
+### Does wave 0 exit?
+
+**Yes. All 5 exit lines pass at a5aa95e1.**
+
+| exit line | result | numbers |
+|---|---|---|
+| Kept stack holds | **PASS** | 80 of 80. B: 21 of 21 action rows, plus 8 visual rows judged by eye. A2: 25 of 25. A1: 25 of 25 graded in the session; `A9-perf-budget` was PENDING there (load 3.53). A9 alone (load 2.11): PASS, 59.9 fps, scene GPU 11.17 ms, 133 draws. |
+| First hour, 2 chained runs (R-M4-45: each its own session) | **PASS** | Run 1 (load 2.82 at start): 28/28, 1 frame over 33 ms, 0 over 50 ms, worst 33.8 ms (leg 1, the cross), lowest hp 75, 900 s of Chrome. Run 2 (load 2.76): 28/28, 1 over 33 ms, 0 over 50 ms, worst 41.4 ms (leg 1, the cross), lowest hp 80, 750 s. `A-late-programs` PASS in every leg. Both "count for the row". |
+| Hour two 27/27, chained | **PASS** | 27/27 (10/10, 6/6, 11/11). Worst frame per leg 18.7 / 25.0 / 33.5 ms. 0 over 50 ms, 0 unnamed. Lowest hp 103. 1,124 s of Chrome. |
+| Rung rows pass | **PASS** | Node rung row, rungs 1-4 PASS. Smallest stow gap 0.0041 / 0.0065 / 0.0063 / 0.0058 m (bar 0.004), the same as wave 11. Rung 4 passes every graded row. Roll-kit: 0 of 4 rolls fail on every rung. Weapon rows, one page each: Starter 10 of 10, rung 4 10 of 10. |
+| D3 rows (R-M4-43, quiet machine) | **PASS** | Load 2.94 at the start of the session. **A101: 10 of 10 fresh pages** (5 Starter, 5 Veil), 0 deaths. **A100: 9 of 9 in the session**; the 10th page (Veil #5) was not run ("budget": the session ran out of time). It ran alone in a second session (load 2.20): PASS. So A100 is 10 of 10. |
+
+Tier 0: PASS, 10 of 10. 766 tests pass, 0 fail. First load 55.71 of 60 MB. 0 broken imports. Boot 3.5 s, 0 errors.
+
+### D3 numbers (R-M4-42 holds in game time)
+
+- A101 click to first swing, game time: 0.385-0.439 s on the 30 graded clicks (bar 0.45). One Veil page had a slow click frame: 1.556 s real time for 0.439 s of game time; it passed.
+- Every hold played a heavy (30 of 30) and every click a light (30 of 30).
+- Hold cases (not graded on the 0.45 bar): 0.385-0.461 s game time.
+- Worst left palm to haft: 0.0207-0.0314 m (bar 0.0425).
+- A100: sprint 0.254-0.270 m; dodge in the strap frame 0.257-0.288 m.
+- Node lance click: 0.383 s at idle, jog and sprint; 0.017 s with the lance in hand; 0 failing clauses.
+- The session's load rose to 62 by its end; no page died. The memory guard logged no kill from 04:12 to 06:06 UTC. The lowest free memory in its telemetry was 30 %, during the A1 session.
+
+### R-M4-44, seal-1
+
+- Both chained runs fired every seal-1 shot from `sealDraw` (`drawReady` true on all 9 shots).
+- Shot times: run 1 1.1 / 2.0 / 3.0 / 4.6 s (a 5th arrow at 6.7 s, after the stall); run 2 1.1 / 2.0 / 2.9 / 4.7 s. Draw at release 1.00 / 0.76 / 0.76 / 1.00 and 1.00 / 0.75 / 0.75 / 1.00. Every seal-1 arrow hit.
+- The machine was quiet, so neither page was slow. **The slow-page half of R-M4-44 is still not shown in Chrome.**
+
+### Visual rows
+
+The 8 kept visual rows each show their subject. No hand is behind her head. In V4's second lens the draw hand is at the cheek, outside the wrap, and the bow arm is clear of the chest. V-traversal, steps panel: the lance stands upright and apart from her back; at 05a4c9eb it leaned on her back. The row is not graded on this, but it is a look regression to check (see backlog).
+
+Chrome sessions (seconds): Tier 0 46; D3 696; first hour 901 / 751; kept B / A2 / A1 811 / 218 / 325; hour two 1,127; Starter weapon rows 527; rung 4 weapon rows 527; A100 Veil #5 34; A9 alone 12. About 83 minutes in all. Hour two (1,127 s) and first-hour run 1 (901 s) are at or over the 15-minute cap.
+
 ## Milestone 4 wave 12 final check (Dec 7 2026)
 
 Measured at **a401e2b5**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end). One A101 test run used a second clean worktree at 9fddcb43. I removed both through git afterwards. I edited no code and committed nothing. Commits since wave 11: 9fddcb43 (the first-hour runner's seal volley) and a401e2b5 (the page-death recorder in `session.mjs`). No game code changed.
