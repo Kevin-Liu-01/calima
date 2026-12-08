@@ -28,3 +28,64 @@ export const screedEdge = async (i, rules = null) => {
   return (b.phase === 'stall' && R.stallS - b.phaseT < 0.45) || backT > FIGHT.backS - 0.4 || (backT > 0 && backT < 0.45)
     || (b.phase === 'walk' && backT <= 0 && b.phaseT < 0.45);
 };
+
+/**
+ * in-page (M4 w0g R-M4-44): DRAW TO THE MARK ON THE GAME'S OWN DRAW STRENGTH. The seal volley used to decide when to
+ * loose by calling solveShot again and again until the draw it read was 0.75. Each call waits 8 frames to read the
+ * Screed's motion and then 2-3 frames per aim step, so on a slow page the arrow left 0.2-0.5 s after the bow reached
+ * 0.75 and the third arrow slipped past the stall. Now one wait on the page: every frame it reads
+ * combat.drawStrength (a number the game already keeps), flies the game's own arrow (arrows.predict, the same step and
+ * hull sweep as solveShot) at the draw the arrow will be loosed at, and nudges the look onto the seal. It returns on
+ * the first frame the draw is at `fire` with the flight on the seal (within `tol` m), or at `maxMs`.
+ * The Screed's motion is read over the frames it waits anyway (its root, as solveShot does).
+ * Returns { first, missM, ds, dsAim, frames, ms, ready } (ready: drawn to `fire` and on the seal), or null.
+ */
+export const sealDraw = async (mi, part, fire = 0.75, maxMs = 1600, tol = 0.03, tolDeg = 0.12) => {
+  const C = window.__CTX__, cb = C.combat, m = C.machines.list[mi], E = C.engine;
+  if (!m || m.alive === false || !cb) return null;
+  const w = (m.weakPoints || []).find((q) => q.name === part);
+  if (!w?.obj) return null;
+  const V = C.camera.position.constructor;
+  const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const want = `weak:${part}`, t0 = performance.now();
+  const def = cb.ammoDefs[cb.activeWeapon?.activeAmmo ?? 'hunter'] ?? cb.ammoDefs.hunter;
+  const drawTime = Math.max(0.2, cb.activeWeapon?.drawTime ?? 0.7);
+  const hist = [], sp = new V(), dir = new V();
+  let goal = null, r = null, frames = 0, ds = 0, dsAim = fire;
+  for (;;) {
+    await raf(); frames++;
+    hist.push({ s: E.simTime, st: E.steps || 0, x: m.position.x, z: m.position.z });
+    if (hist.length > 9) hist.shift();
+    ds = cb.drawStrength ?? 0;
+    const a = hist[0], b = hist[hist.length - 1], span = b.s - a.s;
+    const ride = span > 0.02 ? { x: (b.x - a.x) / span, y: 0, z: (b.z - a.z) / span } : { x: 0, y: 0, z: 0 };
+    const dts = [];
+    for (let i = 1; i < hist.length; i++) if (hist[i].st > 0 && hist[i].s > hist[i - 1].s) dts.push((hist[i].s - hist[i - 1].s) / hist[i].st);
+    dts.sort((p, q) => p - q);
+    const dt = dts.length ? dts[dts.length >> 1] : 1 / 60;
+    const fr = hist.length > 1 ? span / (hist.length - 1) : 1 / 60, lat = 2 * fr;
+    // the draw the arrow leaves at: the mark (or more, if it is past it), plus the frames until the release lands
+    dsAim = Math.min(1, Math.max(fire, ds) + (ds > 0 && ds < 1 ? lat / drawTime : 0));
+    const aim = w.obj.getWorldPosition(new V());
+    const at = new V(aim.x + ride.x * lat, aim.y, aim.z + ride.z * lat);
+    cb._updateAimPoint();
+    cb.bow.getNockWorld(dsAim, sp);
+    const speed = cb._computeShot(def, dsAim, sp, dir);
+    const q = cb.arrows.predict(sp, dir, speed, { dt, maxT: 1.6, ride, aim: at });
+    r = { miss: new V(q.dx, q.dy, q.dz), d: q.d, first: q.hit ? (q.machine === m ? q.hit : q.hit === 'ground' ? 'ground' : `other:${q.machine?.kind ?? '?'}`) : null };
+    const ms = performance.now() - t0;
+    const out = (ready) => ({ first: r.first, missM: +r.d.toFixed(3), ds: +ds.toFixed(2), dsAim: +dsAim.toFixed(2), frames, ms: Math.round(ms), ready });
+    if (ds >= fire && r.first === want && r.d < tol) return out(true);
+    if (ms > maxMs) return out(false);
+    if (r.d >= tol * 0.5) {
+      // one aim step: the goal the look is put on moves by the miss (solveShot's step). The first goal is the point on
+      // the look as it is now, at the seal's distance (the look the choice of seal already solved), so it is kept
+      if (!goal) {
+        const cp = C.camera.getWorldPosition(new V()), cd = C.camera.getWorldDirection(new V());
+        goal = cp.clone().add(cd.multiplyScalar(aim.distanceTo(cp)));
+      }
+      goal.sub(r.miss);
+      await window.__aimPoint(goal.x, goal.y, goal.z, tolDeg);
+    }
+  }
+};

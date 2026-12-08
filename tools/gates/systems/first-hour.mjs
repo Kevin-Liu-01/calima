@@ -48,7 +48,7 @@ import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '..
 import { takeMachineSlot, releaseMachineSlot } from '../../chrome-slot.mjs';
 import { fixture } from './first-hour-fixtures.mjs';
 import * as SH from './slice-hour.mjs';
-import { screedEdge } from './first-hour-drivers.mjs';
+import { screedEdge, sealDraw } from './first-hour-drivers.mjs';
 import { whyNotCounted, guardUnchained, writeOnStop } from './run-counts.mjs';
 import { armLateCheck, childExec, gradeLate, lateLine } from './late-check.mjs';
 import { installParts, nameCauses, preloadFrames } from './frame-cause.mjs';
@@ -1368,10 +1368,13 @@ async function volley(page, K, stage, maxS = 8, opts = {}) {
       await draw();
       // (M3 fix wave) loosed at three-quarter draw (a quick shot at 6-9 m; solveShot flies the arrow at the draw it has):
       // nock 0.42 s + draw 0.65 s held the cadence to 1.2-1.3 s, two arrows and a third at the stall's edge
-      while (Date.now() - td < 1600) {
-        if (sol && sol.ds >= DRAW_FIRE && sol.missM < 0.02 && Date.now() - td > 300) break;   // drawn and on it already
-        sol = await page.evaluate(SH.solveShot, S.i, part, 0.12); if (!sol || (sol.ds >= DRAW_FIRE && Date.now() - td > 300)) break;
-      }
+      // (M4 w0g R-M4-44) WHEN TO LOOSE, FROM THE GAME'S OWN DRAW STRENGTH. This waited on solveShot again and again until
+      // the draw it read was 0.75; each call waits 8 frames and more, so on a slow page the arrow left 0.2-0.5 s late
+      // and the third arrow slipped past the stall. Now one wait on the page (sealDraw): each frame it reads
+      // combat.drawStrength, flies the game's arrow at that draw and steps the look onto the seal, and it returns on the
+      // first frame the bow is at 0.75 with the flight on the seal
+      const dw = await page.evaluate(sealDraw, S.i, part, DRAW_FIRE, Math.max(250, 1600 - (Date.now() - td)), 0.03, 0.12);
+      sol = dw;
       // (M3 fix wave) never loosed across a change of its motion: at 3e576c6 chained run 3 an arrow solved on a stalled
       // Screed (missM 0.019) left as the stall ended and it began to back off at 1.2 m/s, and met its hull 0.71 m from the
       // seal; the next, loosed in the back-off, met nothing. Held drawn until the change is past, then solved again
@@ -1384,7 +1387,7 @@ async function volley(page, K, stage, maxS = 8, opts = {}) {
       for (; held < 12 && edge; held++) { await sleep(100); edge = await page.evaluate(screedEdge, S.i); }
       if (held) [sol, G2, mo] = await Promise.all([page.evaluate(SH.solveShot, S.i, part, 0.12), page.evaluate(geomNow, S.i), page.evaluate(moNow, S.i)]);
       const rec = { mo, t: +((Date.now() - t0) / 1000).toFixed(1), part, phase: S.phase, d: +S.d.toFixed(1), side: +S.side.toFixed(1), hitsBefore: S.hits, first: sol?.first ?? null, missM: sol?.missM ?? null, ds: sol?.ds ?? null,
-        mNock: G2?.[part]?.mNock ?? null, mLens: G2?.[part]?.mLens ?? null, heldS: held / 10, stallLeft: S.stallLeft,
+        mNock: G2?.[part]?.mNock ?? null, mLens: G2?.[part]?.mLens ?? null, heldS: held / 10, stallLeft: S.stallLeft, drawMs: dw?.ms ?? null, drawReady: dw?.ready ?? null, dsAim: dw?.dsAim ?? null,
         sturdy: SD[part] ? `${SD[part].clear}/${SD[part].n}${SD[part].block ? ` ${SD[part].block.name}` : ''}` : null };
       if (sol && sol.first === `weak:${part}` && (G2?.[part]?.margin ?? 0) >= SEAL_MARGIN) { await K.mouse('left', false); rec.fired = true; FIRED.push({ part, at: Date.now() }); await sleep(100); }
       else {

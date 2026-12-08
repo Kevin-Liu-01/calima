@@ -8,6 +8,10 @@
 //  2. seal-1, the seal hold (first-hour-drivers.mjs screedEdge): the game's own Screed rules (ScreedBrain, ScreedFight)
 //     run a real charge into a wall, the stall, the back-off and the walk that follows, at 60 steps a second. An arrow
 //     must be held in the first 0.45 s of that walk. The check as it stood before the fix (the control) lets it go there.
+//  3. seal-1, the volley's pace (R-M4-44, first-hour-drivers.mjs sealDraw): a fake page with the game's bow timing
+//     (nock 0.42 s, draw 0.7 s, drawn in real time) at 60 fps and at a slow page's 25 fps. Three arrows are drawn and
+//     loosed as the volley does it. With sealDraw (the loose decided from combat.drawStrength) they leave about 1.0 / 2.0 /
+//     3.0 s in; with the old wait (solveShot again until it reads 0.75: the control) the slow page falls behind.
 //
 // Browser-free: node --test tools/gates/systems/first-hour-drivers.test.mjs
 import { test } from 'node:test';
@@ -16,7 +20,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as RULES from '../../../src/instruments/kinds/screed-rules.js';
-import { screedEdge } from './first-hour-drivers.mjs';
+import { screedEdge, sealDraw } from './first-hour-drivers.mjs';
+import { Vector3 } from 'three';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // slice-hour.mjs reads --port when it is imported (its own runner's guard); a lane port that nothing listens on here
@@ -180,4 +185,113 @@ test('seal-1 hold: the back-off is held only at its two ends, so her line is not
   // and the stall's last 0.45 s is held
   const stall = rows.filter((r) => r.phase === 'stall');
   assert.ok(stall.filter((r) => RULES.SCREED_RULES.stallS - r.phaseT < 0.45).every((r) => r.held));
+});
+
+/* ------------------------------------------------------------ 3. the volley's pace (R-M4-44) */
+
+/**
+ * A fake page: the bow as combat.js draws it (nock 0.42 s after a loose, then the draw 0..1 over 0.7 s of real time,
+ * the frame the nock lands is not a draw frame), a seal 8 m ahead, the look a point the camera is turned to, and the
+ * arrow's flight a straight line to that point dropped by gravity at the arrow's speed (combat._computeShot's
+ * 56 m/s * (0.55 + 0.45 * draw)). Frames tick every `frameMs` of real time.
+ */
+function fakeBowPage(frameMs) {
+  const CAM = new Vector3(0, 1.6, 0), SEAL = new Vector3(0.4, 1.3, 8);
+  const bow = { lmb: false, nockT: 0, drawing: false, ds: 0, shots: [] };
+  const look = new Vector3(0, 1.6, 8);
+  let q = [];
+  const t0 = performance.now();
+  const m = { alive: true, position: new Vector3(0, 0, 9.6), weakPoints: [{ name: 'sealR', obj: { getWorldPosition: (v) => v.copy(SEAL) } }] };
+  const E = { simTime: 0, steps: 1 };
+  const speedAt = (ds) => 56 * (0.55 + 0.45 * ds);
+  const landing = (L, speed) => { const tf = CAM.distanceTo(L) / speed; return L.clone().setY(L.y - 0.5 * 9.8 * tf * tf); };
+  const cb = {
+    get drawStrength() { return bow.ds; },
+    activeWeapon: { drawTime: 0.7, activeAmmo: 'hunter' }, ammoDefs: { hunter: { projectile: 'arrow', speed: 56, drawScaled: true } },
+    _updateAimPoint() {}, bow: { getNockWorld: (ds, v) => v.copy(CAM) },
+    _computeShot: (def, ds, sp, dir) => { dir.subVectors(look, sp).normalize(); return speedAt(ds); },
+    arrows: { predict: (sp, dir, speed, { aim }) => { const L = landing(look, speed), d = L.clone().sub(aim); return { dx: d.x, dy: d.y, dz: d.z, d: d.length(), hit: d.length() < 0.266 ? 'weak:sealR' : null, machine: m }; } },
+  };
+  const tick = setInterval(() => {
+    const dt = frameMs / 1000;
+    E.simTime += dt;
+    if (bow.nockT > 0) bow.nockT = Math.max(0, bow.nockT - dt);
+    else if (bow.lmb) { if (!bow.drawing) { bow.drawing = true; bow.ds = 0; } else bow.ds = Math.min(1, bow.ds + dt / 0.7); }
+    const run = q; q = []; for (const f of run) f();
+  }, frameMs);
+  const raf = () => new Promise((r) => q.push(r));
+  const camera = { position: CAM, getWorldPosition: (v) => v.copy(CAM), getWorldDirection: (v) => v.subVectors(look, CAM).normalize() };
+  const win = {
+    __CTX__: { combat: cb, machines: { list: [m] }, engine: E, camera },
+    // the look turned onto the point over two frames, as slice-hour.mjs aimPoint does it
+    __aimPoint: async (x, y, z) => { look.set(x, y, z); await raf(); await raf(); return { err: 0 }; },
+  };
+  const press = () => { bow.lmb = true; };
+  const loose = () => {
+    // what combat.js does on the frame LMB is let go: the arrow leaves at the draw it has, the next is nocked
+    const L = landing(look, speedAt(bow.ds));
+    bow.shots.push({ t: (performance.now() - t0) / 1000, ds: bow.ds, missM: L.distanceTo(SEAL) });
+    bow.lmb = false; bow.drawing = false; bow.ds = 0; bow.nockT = 0.42;
+  };
+  // the old solveShot's cost: 8 frames read the Screed's motion, then aim steps of 3 frames (aimPoint's 2 and a predict),
+  // the look solved for the draw it reads at the end
+  const solveShot = async (steps = 3) => {
+    for (let i = 0; i < 8; i++) await raf();
+    for (let i = 0; i < steps; i++) { await raf(); await raf(); await raf(); }
+    const sp = speedAt(bow.ds), tf = CAM.distanceTo(SEAL) / sp;
+    look.copy(SEAL).setY(SEAL.y + 0.5 * 9.8 * tf * tf);
+    return { first: 'weak:sealR', ds: bow.ds, missM: 0.005 };
+  };
+  return { win, raf, bow, press, loose, solveShot, stop: () => clearInterval(tick) };
+}
+
+/** three arrows as the volley draws them: the button down at once after each loose, the seal chosen with solveShot
+ * while the arrow is nocked, then the loose decided by `how` ('draw': sealDraw; 'solve': the old solveShot wait) */
+async function volleyPace(frameMs, how) {
+  const P = fakeBowPage(frameMs);
+  const prev = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  globalThis.window = P.win; globalThis.requestAnimationFrame = (f) => { P.raf().then(f); };
+  try {
+    P.press();
+    const td0 = performance.now();
+    for (let k = 0; k < 3; k++) {
+      const td = k === 0 ? td0 : performance.now();
+      await P.solveShot();   // the choice of seal (unchanged)
+      if (how === 'draw') {
+        const dw = await sealDraw(0, 'sealR', 0.75, Math.max(250, 1600 - (performance.now() - td)), 0.03);
+        assert.ok(dw && dw.first === 'weak:sealR', `sealDraw on the seal: ${JSON.stringify(dw)}`);
+      } else {
+        let sol = null;
+        while (performance.now() - td < 1600) { sol = await P.solveShot(); if (sol.ds >= 0.75 && performance.now() - td > 300) break; }
+      }
+      P.loose(); P.press();
+    }
+    return P.bow.shots;
+  } finally { P.stop(); globalThis.window = prev; globalThis.requestAnimationFrame = prevRaf; }
+}
+
+const fmt = (shots) => shots.map((s) => `${s.t.toFixed(2)} s (draw ${s.ds.toFixed(2)}, ${s.missM.toFixed(3)} m off)`).join(' / ');
+
+test('seal volley pace (R-M4-44): loosed on the game\'s own draw strength, three arrows about 1.0 / 2.0 / 3.0 s in, at 60 fps and at 25 fps', async () => {
+  for (const fms of [1000 / 60, 40]) {
+    const shots = await volleyPace(fms, 'draw');
+    console.log(`  sealDraw, ${(1000 / fms).toFixed(0)} fps: ${fmt(shots)}`);
+    assert.equal(shots.length, 3);
+    // nock 0.42 s + draw to 0.75 (0.525 s) = 0.945 s an arrow, plus up to two frames each
+    shots.forEach((s, i) => {
+      assert.ok(s.t <= (i + 1) * 1.0 + 0.12, `arrow ${i + 1} at ${s.t.toFixed(2)} s`);
+      // the first arrow needs no nock here (the bow is raised with it on the string), so on a slow page the bow is past
+      // the mark by the time the seal is chosen; the next two are nocked and drawn while the seal is chosen
+      assert.ok(s.ds >= 0.75 && (i === 0 || s.ds < 0.9), `arrow ${i + 1} loosed at draw ${s.ds.toFixed(2)}`);
+      if (i) assert.ok(s.t - shots[i - 1].t < 1.1, `arrow ${i + 1} ${(s.t - shots[i - 1].t).toFixed(2)} s after the one before`);
+      assert.ok(s.missM < 0.1, `arrow ${i + 1} ${s.missM.toFixed(3)} m off the seal`);
+    });
+    assert.ok(shots[2].t < 3.1, `the third arrow at ${shots[2].t.toFixed(2)} s, inside a 3 s stall begun as the first was drawn`);
+  }
+});
+
+test('seal volley pace, the control: the old wait on solveShot falls behind on a slow page (25 fps)', async () => {
+  const shots = await volleyPace(40, 'solve');
+  console.log(`  old solveShot wait, 25 fps: ${fmt(shots)}`);
+  assert.ok(shots[2].t > 3.3, `the third arrow at ${shots[2].t.toFixed(2)} s`);
 });
