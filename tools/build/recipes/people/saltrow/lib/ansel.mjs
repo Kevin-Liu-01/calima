@@ -243,9 +243,10 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     return Math.max(own * edge, kh);
   };
   // the nape line behind the ear: 12 mm under her eyes just behind the ear, 46 mm under them at the back
+  // (M4 w19: filmed at 0f8a7252 this edge read as one hard grey line: 11 mm soft, broken along the hair's own upward strokes)
   function napeK(X, Y, Z) {
-    const yN = mix(ey - 0.012, ey - 0.046, smooth(-0.04, -0.08, Z)) + 0.004 * (noise3(X * 160, Y * 40, Z * 160) - 0.5);
-    return smooth(yN - 0.003, yN + 0.004, Y);
+    const yN = mix(ey - 0.012, ey - 0.046, smooth(-0.04, -0.08, Z)) + 0.004 * (noise3(X * 160, Y * 40, Z * 160) - 0.5) + 0.004 * (noise3(X * 900, Y * 70, Z * 900) - 0.5);
+    return smooth(yN - 0.006, yN + 0.005, Y);
   }
   // the strands combed back, and up behind the ear toward the bun: long along the way they are combed, fine across it
   const combed = (T) => {
@@ -403,7 +404,9 @@ export function hairCards({ J, wrapped }) {
         if (pts.length < 3) continue;
         const n = pts.length, sd = [];
         for (let q = 0; q < n; q++) { const tv = norm3(sub3(pts[Math.min(n - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(norm3(cross3(nrm[q], tv))); }
-        const wd = wisp ? mix(0.0012, 0.0018, R()) : mix(0.0018, 0.0032, R());
+        // (a card's 16 texels across: at 2-3 mm wide, filmed at 925244dc, the close lens took a smaller mip whose thin hairs fell
+        //  under the alpha cut and the cards vanished; 3.8-6.5 mm, a lock of hairs, keeps a texel to a screen pixel there)
+        const wd = wisp ? mix(0.0022, 0.0032, R()) : mix(0.0038, 0.0065, R());
         // her grey: each card its own value (a few the old dark hairs), warmer or cooler; under the hem and on the underside of
         // the nape (facing down) in the hair's shade
         const dark = R() < 0.14;

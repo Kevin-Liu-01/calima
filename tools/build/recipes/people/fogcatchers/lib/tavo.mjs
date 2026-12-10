@@ -1362,8 +1362,9 @@ function beardCards(ctx) {
       pts.push(off(p0, n, mix(-0.0012, 0.0011, Math.min(1, (r - r0) / 2)) + 0.0003 * R())); nrm.push(n);
     }
     // (wave 19: on the cheeks, where the beard turns from the face's light, the shell's tips were the other pale flecks at
-    //  0f8a7252: a shell card there at up to 0.8 of its value)
-    card(pts, nrm, mix(0.0022, 0.0058, Math.pow(R(), 1.3)) * mix(1, 0.75, qa), mix(0.5, 0.6, R()) * mix(1, 0.8, smooth(0.45, 0.8, qa)), tint(), true);
+    //  0f8a7252: a shell card there at up to 0.8 of its value; filmed at 925244dc a few short pale chips were left on the front
+    //  under the lip: every shell card 0.46-0.55, was 0.5-0.6)
+    card(pts, nrm, mix(0.0022, 0.0058, Math.pow(R(), 1.3)) * mix(1, 0.75, qa), mix(0.46, 0.55, R()) * mix(1, 0.8, smooth(0.45, 0.8, qa)), tint(), true);
     shellN++;
   }
   beardCards.shell = shellN;

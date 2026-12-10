@@ -22,12 +22,12 @@ const NORMAL_K = 0.25;
 /** Paint the cells into the atlas buffers (the kit's: base RGBA, normal RGB, ORM RGB, W x W). */
 export function paintCombedHair(buf, { W = COMBED.W } = {}) {
   const [x0, y0, w, h] = COMBED.rect;
-  // fine single hairs, apart (the skin's painted hair shows between them), a few to a lock, ragged at both ends so no card
-  // shows a straight root line or an even tip line
+  // a lock of fine hairs a cell, close (two texels a hair, so a card seen from a metre, on the next mip, keeps its hairs over
+  // the alpha cut), gathered into a few smaller locks, ragged at both ends so no card shows a straight root or tip line
   paintStrandFringe(buf, {
-    rect: COMBED.rect, W, seed: 53, cells: COMBED.cells, strands: 15, tip: [0.0, 0.25], gather: 0.12, gatherPow: 1.2, stagger: 0.5,
-    rootRag: 0.45, wave: [0.5, 70], width: [1.1, 1.6], flyaways: 3, rough: 0.8, spread: 0.2, rootBand: 0, rootShade: 0.86,
-    cellFill: 0.9, subLocks: 3, pepper: 0.22, pepperValue: 0.6,
+    rect: COMBED.rect, W, seed: 53, cells: COMBED.cells, strands: 18, tip: [0.0, 0.2], gather: 0.12, gatherPow: 1.2, stagger: 0.5,
+    rootRag: 0.35, wave: [0.5, 70], width: [1.7, 2.5], flyaways: 3, rough: 0.8, spread: 0.2, rootBand: 0, rootShade: 0.86,
+    cellFill: 0.94, subLocks: 3, pepper: 0.2, pepperValue: 0.6,
   });
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
     const o = (y * W + x) * 3;
