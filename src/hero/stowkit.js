@@ -821,7 +821,48 @@ export class HeroStowKit {
       SC.a.copy(this.carry.butt).applyMatrix4(m);
       SC.b.copy(this.carry.tip).applyMatrix4(m);
     }
+    this._lanceCap(an);
     this._staveCaps(an);
+  }
+
+  /**
+   * (M4 w16 stow fix round, the blind judge's FIX LIST 1) The stowed lance for the cloth, where she stands THIS frame.
+   * The cloth runs inside the animator, before the kit, and read `_stowCap` as the last frame left it, in world metres:
+   * at a sprint (6.8 m/s) she has run 0.11 m on by then, so the wrap's tail was kept off a lance a hand behind the real
+   * one and lay 0.047-0.06 m from the real shaft (Node rung4/a100.mjs sprint tails 0.0576 at acdb3a7a, bar 0.06; the
+   * cloth kept it 0.17 m off the old one). So just before the cloth reads its capsules (propCaps.js setPropPre, the
+   * `stowLance` slot) the moved lance is carried along by how far her model has moved since (its world position only;
+   * the spring chains read `_stowCap`, kept the same). Only the move: standing still the capsule is the one the cloth met
+   * before, to the bit (carried in spine_02's or her model's frame, the bench's turn to F16's heading after its reset
+   * turned the first frame's capsule with her, and the tail in the lance draw at F16 went another way, into 0.063 of her
+   * face from the side lens at 0.25 s, tail-side.test.mjs, bar 0.05; at acdb3a7a 0.021).
+   */
+  _lanceCap(an) {
+    const SC = an._stowCap;
+    if (!SC) return;
+    if (this._lcAn !== an) {
+      this._lcAn = an;
+      this._lcP = new THREE.Vector3(); this._lcD = new THREE.Vector3(); this._lcOn = false;
+      setPropPre(an, 'stowLance', () => this._lanceCapNow(an));
+    }
+    const model = this.player.model;
+    if (!SC.on || !model) { if (this._lcOn) { this._lcOn = false; clearPropCap(an, 'stowLance'); } return; }
+    this._lcP.setFromMatrixPosition(model.matrixWorld);
+    this._lcOn = true;
+    setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
+  }
+
+  /** (the cloth's call, before it reads the slots: last frame's lance, moved as far as her model has moved since) */
+  _lanceCapNow(an) {
+    if (!this._lcOn) return;
+    const SC = an._stowCap, model = this.player.model;
+    if (!SC || !SC.on || !model) return;
+    model.updateWorldMatrix(true, false);
+    const d = this._lcD.setFromMatrixPosition(model.matrixWorld).sub(this._lcP);
+    if (d.lengthSq() < 1e-16) return;
+    this._lcP.add(d);
+    SC.a.add(d); SC.b.add(d);
+    setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
   }
 
   /**

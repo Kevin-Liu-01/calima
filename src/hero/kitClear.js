@@ -146,7 +146,7 @@ const _X6 = new Float64Array(6), _A6 = new Float64Array((NC + NK) * 6), _S6 = ne
 // (M4 w0d: the kit's own lines, world: two ends of each, and the nearest points between two of them)
 const _la = new THREE.Vector3(), _lb = new THREE.Vector3(), _ma = new THREE.Vector3(), _mb = new THREE.Vector3();
 const _sF = new THREE.Vector3(), _tF = new THREE.Vector3(), _eD = new THREE.Vector3(), _eT = new THREE.Vector3(), _eS = new THREE.Vector3(), _eQ = new THREE.Vector3(), _eP = new THREE.Vector3(), _eA = new THREE.Vector3(), _eB = new THREE.Vector3();
-const _trS = new THREE.Vector3(), _pp = new THREE.Vector3(), _pq = new THREE.Vector3(), _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _d3 = new THREE.Vector3();
+const _trS = new THREE.Vector3(), _trE = new THREE.Vector3(), _pp = new THREE.Vector3(), _pq = new THREE.Vector3(), _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _d3 = new THREE.Vector3();
 
 /**
  * The nearest points of segments AB and CD: into `p` (on AB) and `q` (on CD). Returns the distance between them.
@@ -629,7 +629,20 @@ export class KitClear {
           this._apply(L);
           let lg = this._nearest(L, KIT_CLEAR.RANGE, true);
           if (lg < 0) lg = KIT_CLEAR.RANGE;
-          if (lg < L.target && lg < lg0) { L.tr.copy(_trS); this._apply(L); L.gap = lg0; }
+          if (lg < L.target && lg < lg0) {
+            // (M4 w16 stow fix round: as much of the step as her clothes allow, not none. On her back at a sprint her
+            //  back panel took the whole step back and the quiver's line stayed 0.041 m off the lance's, Node
+            //  rung4/a100.mjs sprint, bar 0.045)
+            _trE.copy(L.tr); let lo = 0, hi = 1;
+            for (let k = 0; k < 5; k++) {
+              const m = (lo + hi) / 2;
+              L.tr.copy(_trS).lerp(_trE, m); this._apply(L);
+              let g = this._nearest(L, KIT_CLEAR.RANGE, true); if (g < 0) g = KIT_CLEAR.RANGE;
+              if (g >= Math.min(L.target, lg0)) lo = m; else hi = m;
+            }
+            L.tr.copy(_trS).lerp(_trE, lo); this._apply(L);
+            if (lo === 0) L.gap = lg0;
+          }
           bad = false;
           for (let i = 0; i < P.length; i++) { gp[i] = this._pairGap(P[i][0], P[i][1]); if (gp[i] < P[i][2]) bad = true; }
           if (!bad) return;
@@ -638,12 +651,19 @@ export class KitClear {
     }
     const N = this.pieces.length, S0 = this._ks0 || (this._ks0 = this.pieces.map(() => [new THREE.Vector3(), new THREE.Vector3()]));
     for (let k = 0; k < N; k++) { S0[k][0].copy(this.pieces[k].st); S0[k][1].copy(this.pieces[k].tr); }
+    // (M4 w16 stow fix round: ...and the quiver's strap's pull to her hip, _seatQuiver. Its pull is not a push, so this
+    //  never let it go: with the lance against her back panel at a sprint (its step out taken back) the quiver's line
+    //  stayed 0.030 m off the lance's, Node rung4/a100.mjs sprint f161, bar 0.045)
+    const Q = this.pieces.find((x) => x.bit === 4), qi = this.pieces.indexOf(Q), Pl = this.kit._qPull;
+    const qOn = !!(Q && Pl && !busy[qi] && Pl.lengthSq() > 1e-14);
+    if (qOn) (this._kq0 || (this._kq0 = new THREE.Vector3())).copy(Pl);
     const at = (f) => {
       for (let k = 0; k < N; k++) {
         if (busy[k] || k === li) continue;          // (the lance's own push already keeps the gaps: _push's rows)
         const X = this.pieces[k];
         X.st.copy(S0[k][0]).multiplyScalar(f); X.tr.copy(S0[k][1]).multiplyScalar(f); this._apply(X);
       }
+      if (qOn) { Pl.copy(this._kq0).multiplyScalar(f); this.kit._solveQuiver(0); this._dirty(Q); }
     };
     at(0);
     for (let i = 0; i < P.length; i++) g0[i] = Math.min(P[i][2], this._pairGap(P[i][0], P[i][1]));
