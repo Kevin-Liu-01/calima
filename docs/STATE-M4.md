@@ -2,6 +2,41 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 15 final check (Dec 10 2026)
+
+Measured at **c7fd98e2**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end of every session; removed through git afterwards). No code was edited and nothing was committed. The handling bench ran in Node first, then one Chrome session at a time from 08:54 to 09:48 UTC. Each session waited for a 1-minute load under 3 (A9 alone: under 2.5), memory at least 50 % free, pressure level 1, and slot1 not held by the memory guard. Game code changed since wave 14 (`carryStow.js`, the cloth `propCaps.js` / `rig.js` / `solver.js`, `secondaryMotion.js`, `orokit.js`, `stowkit.js`, the people `bank.js` / `face.js` / `index.js` / `person.js`, and Tavo's GLB and hair atlas), so everything below was re-run.
+
+### Results
+
+| line | result | numbers |
+|---|---|---|
+| Tier 0 | **PASS** | 10 of 10. 791 tests pass, 0 fail (145 files). First load 55.72 of 60 MB. 0 broken imports. Boot 3.7 s, 0 errors. |
+| Kept stack (official runner, 80 rows) | **PASS** | 80 of 80. B: 21 of 21 action rows, plus 8 visual rows judged by eye. A (first half): 26 of 26, including `A9-perf-budget` in the session (load 2.82: 59.9 fps, scene GPU 13.62 ms, 133 draws). A (second half): 25 of 25. A9 alone (R-M4-51; load 2.17 at the start): PASS, 59.9 fps, scene GPU 10.48 ms, 133 draws. |
+| A101, 5 fresh pages per outfit | **PASS** | 10 of 10 (5 Starter, 5 Veil), 0 deaths, 0 console errors. Click to first swing 0.385-0.409 s game time on 30 clicks (bar 0.45); holds 0.385-0.417 s. Every hold played a heavy and every click a light (60 of 60). Worst left palm to haft 0.0238-0.0250 m per page (bar 0.0425). Draw frames 15.8-16.8 ms. |
+| A100, 5 fresh pages per outfit | **PASS** | 10 of 10 (5 Starter, 5 Veil), 0 deaths, 0 console errors. Sprint lance middle 0.242-0.270 m (bar 0.30). Dodge in the strap frame 0.255-0.259 m. Chrome RSS per page 2586-2749 MB, flat; every close left 0 processes. |
+| First hour, once, chained | **PASS** | 28/28 (14/14, 8/8, 6/6), "counts for the row". 100,029 frames in 14.15 min, 0 over 33 ms, 0 over 50 ms, worst 33.1 ms. Lowest hp 54 (leg 1). `A-late-programs` PASS in every leg (0 linked). 955 s of Chrome: **over the 15-minute cap**. |
+| Seal-1 (quiet machine) | as before | Shots at 1.1 / 2.0 / 3.0 / 4.6 s, draw 1.00 / 0.76 / 0.76 / 1.00, all `drawReady` true, all 4 hit, both seals off. |
+| Handling bench (Node, at c7fd98e2) | 48 + 9 fail | Bow and lance: 48 failing clauses in 16 of 26 cases. Gaff in the loop: 9 in 4 of 6. The same counts as the bench lane's 651b4190. |
+| Stow gap (Node, R-M4-53) | bars PASS, seat todo | Every piece inside its bar (bow 0.07, quiver 0.15, lance 0.17 m). The lance seated within 0.05 m: todo, 158 mm at climb f61. |
+
+### Before and after film (looked at by eye; before f96f9fe5, after c7fd98e2, same clips and lenses)
+
+- `hBowGrabSide`, tails at 0.37-0.70 s: **worse**. Before, the tails streamed well ahead of her face. Now one tail lies across her cheek, under her eye (f34) and over her mouth (f37). The Node `tail-side` test passes at this head, so the bench and the page disagree.
+- `hBowGrabSide`, put-away 1.43-1.87 s: **same**. The tails blow back; the bow's upper limb passes in front of her chest at 1.53 s in both.
+- `hBowGrab3qb`: **same**. The quiver hangs about a hand off her right hip and the stowed lance stands off her back in both.
+- `hLanceGrabSide`, tails at 0.47-0.70 s: **better**. Before, they flew across her face; now they stay behind her ear and neck.
+- `hLanceGrab3qb`: **same**. After the put-away the lance and quiver stand off her back and right side.
+- `hLanceGrabHead` / `hLanceGrabTop` (new, no before): from the side the stowed bow seems to cross her face at 0.73-1.17 s; from above it passes beside the left of her head.
+- Tavo (before 6d916c36; face frames at 48f5543a, hands and village at 979e8970): face **better** (the beard and moustache are hair with broken edges; still flaky up close); profile **better**; hands **better**, but the F77-hands lens also changed at 35e7eb2d; village **same**.
+- No hand or arm is behind her head in any frame looked at. The 8 kept visual rows each show their subject; in V4's second lens the draw hand is at the cheek, outside the wrap. V-traversal looks the same as wave 14.
+- No comparison against the 2026-11-14 refilm: these clips are not in that frame set.
+
+### Not re-run
+
+Hour two, the rung rows and weapon-row pages, the 4x throttle seal test. Tavo's jaw follow is Node-only.
+
+Chrome sessions (seconds): Tier 0 boot 10 (57 with Node); kept B 810; kept A first half 325; kept A second half 219; A101 443; A100 245; first hour 955; A9 alone 12. About 50 minutes in all. The first hour was over the 15-minute cap.
+
 ## Milestone 4 wave 14 final check (Dec 8 2026)
 
 Measured at **ed58cb1c**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end of every session; removed through git afterwards). No code was edited and nothing was committed. Node checks ran first, then one Chrome session at a time from 06:20 to 07:17 UTC. Each session waited for a 1-minute load under 3 (A9 alone: under 2.5). Game code changed since wave 13 (ed58cb1c `src/hero/carry.js`, the stowed lance after a climb), so the kept stack and the first hour were re-run.
