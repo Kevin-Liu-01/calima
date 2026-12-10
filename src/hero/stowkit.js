@@ -864,6 +864,7 @@ export class HeroStowKit {
     if (this._lcAn !== an) {
       this._lcAn = an;
       this._lcP = new THREE.Vector3(); this._lcD = new THREE.Vector3(); this._lcOn = false;
+      this._lcA = new THREE.Vector3(); this._lcB = new THREE.Vector3();
       setPropPre(an, 'stowLance', () => this._lanceCapNow(an));
     }
     const model = this.player.model;
@@ -875,8 +876,28 @@ export class HeroStowKit {
 
   /** (the cloth's call, before it reads the slots: last frame's lance, moved as far as her model has moved since) */
   _lanceCapNow(an) {
-    if (!this._lcOn) return;
     const SC = an._stowCap, model = this.player.model;
+    // (M4 w17, R-M4-60: with the lance NOT on her back the slot is what the cloth read before 8e1eef0f, `_stowCap` as it
+    //  stands now: the HELD haft, written there by the melee layer (meleeLayer.js "The held haft is a capsule in the
+    //  spring solver"), or nothing. Once this slot had been set the cloth stopped reading `_stowCap` (cloth/rig.js), so
+    //  in the guard the wrap's tail was no longer kept off the held haft by it, drifted in, and the haft's hair guard
+    //  (hairClear 0.07) turned the haft up off the tail: Node lance-rows-bench guard after a sprint, the tip 0.054-1.134 m
+    //  over the next 1.5 s at 47b1a0d2 (0.488-0.502 at 19ec5b7f); A101 ready-guard tip 0.563-0.834 m on 3 of 10 pages)
+    if (!this._lcOn) {
+      if (SC && SC.on) setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
+      // (M4 w17, A104 "holster: the haft came within 0.008 m of the ponytail", rung 4 page at 47b1a0d2: on the one frame
+      //  the holster ends the lance is in neither place, out of her hand and not yet laid on her back (the kit lays it
+      //  after the cloth), so the cloth met nothing and the wrap's tail stood where the lance lands; Node lance-rows-bench
+      //  run 3, holster aim: the tail's end 0.007-0.015 m from the haft on that frame, 0.11 m and more the frame after.
+      //  On that frame the cloth meets the lance where the carry last laid it, in her model's frame)
+      else if (model && this.carry && this.player.ctx?.combat?.melee?.stance === 'holstered' && this.carry.butt.lengthSq() > 1e-8) {
+        model.updateWorldMatrix(true, false);
+        this._lcA.copy(this.carry.butt).applyMatrix4(model.matrixWorld);
+        this._lcB.copy(this.carry.tip).applyMatrix4(model.matrixWorld);
+        setPropCap(an, 'stowLance', this._lcA, this._lcB, SC?.r || 0.11);
+      } else clearPropCap(an, 'stowLance');
+      return;
+    }
     if (!SC || !SC.on || !model) return;
     // (not in a roll: there her trunk turns over about her shoulder and the lance goes round with it, not along her
     //  root's travel; carried by the root it pressed the long coat's skirt into her legs, rung 4 row C1 roll 5.9 mm, bar 3,
