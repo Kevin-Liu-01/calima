@@ -152,4 +152,28 @@ export const CLIPS = {
    *  The kit stays granted in the page: film it last */
   hbGaffJog: { sim: true, frame: 'F15', pose: 'idle', lens: { a: -90, d: 2.6, h: 1.2, look: 1.05, fov: 44 },
     js: `${RESET} await p.hero?.grantOroKit?.({ gaff: true, windwall: false, pots: 0 }); C.input.keys.add('KeyW'); await w(0.6); ${K1} await w(1.2); C.quickslots.select(3); await w(1.3); ${K1} await w(1.4); C.input.keys.delete('KeyW');` },
+  /* ---- (M4 w15 bench fix round) the blind judge's FIX LIST, a SECOND LENS on each motion the first lens judged from one
+   *  side only, so the face window's numbers can be checked against the film (handling-bench lanceFaceLat / bowFaceLat /
+   *  tailFaceLat) */
+  // hcStowFront / hcStowTop: the bow's asked stow (key 1, then key 2: swap12's first half) from her front and from above
+  // behind her: does the upper tip pass in front of her face (hSwapNear 1.30 s, a profile lens) or 0.6 m out to her left?
+  hcStowFront: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 0, d: 2.4, h: 1.5, look: 1.35, fov: 44 },
+    js: `${RESET} ${K1} await w(1.0); ${K2} await w(1.2);` },
+  hcStowTop: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 180, d: 1.1, h: 2.75, look: 1.4, fov: 50 },
+    js: `${RESET} ${K1} await w(1.0); ${K2} await w(1.2);` },
+  // hcWalkDrawFront / hcWalkDrawTop: the lance drawn at a walk (lanceDrawWalk; hbWalkDraws 1.07 s) from her front and from
+  // above behind her: the shaft's path past her head, and the wrap's tails
+  hcWalkDrawFront: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 0, d: 2.6, h: 1.5, look: 1.3, fov: 44 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.8); ${K2} await w(1.3); C.input.keys.delete('AltLeft'); C.input.keys.delete('KeyW');` },
+  hcWalkDrawTop: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 1.1, h: 2.75, look: 1.4, fov: 50 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.8); ${K2} await w(1.3); C.input.keys.delete('AltLeft'); C.input.keys.delete('KeyW');` },
+  // hcLanceJogHead: the lance drawn and held at a jog, close on her face from her front-left (heldLanceRun's tails 0.022 m)
+  hcLanceJogHead: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 35, d: 1.4, h: 1.6, look: 1.45, fov: 40 },
+    js: `${RESET} C.input.keys.add('KeyW'); await w(0.6); ${K2} await w(2.6); C.input.keys.delete('KeyW');` },
+  // hcCrouchBowFront: the bow drawn crouched and held (bowUnstowCrouch: the stave 0.064 m off her face's middle line)
+  hcCrouchBowFront: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 0, d: 2.0, h: 0.95, look: 0.8, fov: 44 },
+    js: `${RESET} p.setCrouch(true); await w(0.6); ${K1} await w(1.4); p.setCrouch(false); await w(0.2);` },
+  // hcAimHip: RMB and LMB together from stowed (rmbFromStowed at the page's lens), close on her left hip and hands
+  hcAimHip: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: 45, d: 1.5, h: 1.05, look: 0.95, fov: 46 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 5; await w(1.6); C.input.mouse.buttons &= ~5; await w(0.4);` },
 };
