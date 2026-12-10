@@ -587,17 +587,19 @@ export class HeroStowKit {
    * (M4 w17, A-stow-clearance) The tube's line (band to foot, as posed now) against her right shin and heel: under
    * QUIVER_LEG_CLEAR, the hanger moves square to the tube, away from the bone, by the shortfall (at most
    * QUIVER_LEG_SHOVE_MAX). Not eased: it holds on every pose the solve ends with, kitClear.js's re-solves included, and the
-   * shin moves smoothly so it does. Not over a long coat (its seat and pad are tuned there), not once a roll's ride
-   * weighs in (the roll's press packs it; its first frames, before that, are read). No allocation.
+   * shin moves smoothly so it does. Not over a long coat (its seat and pad are tuned there), not in a roll (the roll's
+   * press packs it). No allocation.
    */
   _legGuard(an, sock, par) {
     const b = an?.b, ud = this.player.model.userData;
     if (!b?.calfR || !b.footR || !this._quiverFootC || ud.quiverOut > 0 || ud.clothPad > 0) return;
     if (this._rideW > 0.02 || (an._srW ?? 0) > 0.02) return;
-    // (only on the ground at a sprint, crouched or as a roll starts, where her shin swings in under and behind the tube:
-    //  everywhere, it moved the quiver in a jump into the stowed bow, 17 mm, bow-quiver.test.mjs, and on the steps)
+    // (only on the ground at a sprint or crouched, where her shin swings in under and behind the tube: everywhere, it
+    //  moved the quiver in a jump into the stowed bow, 17 mm, bow-quiver.test.mjs, and on the steps. Not in a roll: on
+    //  the Starter page at f40cfa7a it held the quiver through the roll's first frames, before the ride weighs in, and
+    //  her folding calf came 0.006 m from it (A-stow-clearance dodge, bar 0.05; 0.082 at 47b1a0d2))
     const pl = this.player;
-    if (pl.grounded === false || pl.mantling || pl.sliding || pl.climbing || !(pl.sprinting || pl.crouching || pl.dodging)) return;
+    if (pl.grounded === false || pl.dodging || pl.mantling || pl.sliding || pl.climbing || !(pl.sprinting || pl.crouching)) return;
     _mQ.copy(par.matrixWorld).invert();
     const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
     (b.ballR || b.footR).bone.updateWorldMatrix(true, false);
@@ -658,9 +660,12 @@ export class HeroStowKit {
       const d = QUIVER_FLOOR - (_pF.y - gy);
       if (d > 0) want = (d < QUIVER_LIFT_MAX ? d : QUIVER_LIFT_MAX) * (cw > 1 ? 1 : cw);
     }
-    let k = dt * (want > this._qLift ? 24 : 4);
+    let k = dt * (want > this._qLift ? 24 : 10);
     if (!(k > 0)) k = 0; else if (k > 1) k = 1;
     this._qLift += (want - this._qLift) * k;
+    // (none of it carried into a roll: the roll's seat and press were tuned without it, and a crouch walk's lift
+    //  still in it put her calf 0.026 m from the tube, Node stow-legs.mjs --legs --jitter 0.1)
+    if (this.player.dodging) this._qLift = 0;
     if (!(this._qLift > 1e-5)) { this._qLift = 0; return; }
     const e = par.matrixWorld.elements, sc = (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) ** 0.5 || 1;
     _vA.set(0, 1, 0).transformDirection(_mQ.copy(par.matrixWorld).invert());
@@ -807,6 +812,7 @@ export class HeroStowKit {
     let k = dt * (grow ? 24 : 5);
     if (!(k > 0)) k = 0; else if (k > 1) k = 1;
     O.x += (T.x - O.x) * k; O.y += (T.y - O.y) * k; O.z += (T.z - O.z) * k;
+    if (this.player.dodging) O.y = 0;   // (the crouch's lift is not carried into a roll, as the quiver's: _liftQuiver)
     if (O.x * O.x + O.y * O.y + O.z * O.z < 1e-10) return;
     // turn about the strap point: the butt moves by O, the lance keeps its length and still passes the strap
     const s = c.strapS > 0 ? c.strapS : 0.6, len = c.len;

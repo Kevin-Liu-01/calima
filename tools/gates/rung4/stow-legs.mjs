@@ -97,5 +97,12 @@ if (args.includes('--legs')) {
   { const best = legs.crouchWalk = { gap: 9, ground: 9, n: 0 }; for (let i = 0; i < 24; i++) { fwd(SP.crouchWalk); step(R, dt()); }
     for (let i = 0; i < 120; i++) { fwd(SP.crouchWalk); step(R, dt()); read(best, 'crouchWalk'); } }
   p.crouching = false; fwd(0);
+  /* (the page's dodge leg comes 0.4 s after the crouch walk, standing: a standing roll from that state, 0.82 s, read
+   *  through its 0.8 s) */
+  for (let i = 0; i < 24; i++) step(R, dt());
+  { const best = legs.dodge = { gap: 9, ground: 9, n: 0 }, N = Math.round(0.82 * 60); let prog = an.rollProgress(0);
+    p.dodging = true;
+    for (let i = 0; i <= N; i++) { const k = i / N; p.dodgeK = k; const pr = an.rollProgress(k), d = Math.max(0, pr - prog) * 3.4; prog = pr; fwd(d * 60); step(R, dt()); read(best, 'dodge'); }
+    p.dodging = false; p.dodgeK = 1; fwd(0); }
   for (const [k, x] of Object.entries(legs)) console.log(`rung ${RUNG} ${k.padEnd(10)} the kit's lowest 6 % to calf/heel ${x.gap} m (${x.piece}, ${x.leg} ${x.seg}, step ${x.at}, at ${JSON.stringify(x.where)})${/crouch/.test(k) ? `; over the ground ${x.ground} m (${x.groundPiece})` : ''}; bars >= 0.05: ${x.gap >= 0.05 && (!/crouch/.test(k) || x.ground >= 0.05) ? 'PASS' : 'FAIL'}`);
 }
