@@ -104,10 +104,15 @@ export function netMakerHands() {
       // (M4 w15 round 2: at 24c730a4 the hand read as a smooth grey glove beside Brea; the knuckles a pinker red, the creases
       //  over them half again as dark, with their shadow)
       T.r *= 1 + 0.08 * k * back; T.g *= 1 - 0.04 * k * back; T.b *= 1 - 0.05 * k * back;
-      // the creases over the joint: two or three fine dark lines across the finger
-      const cr = Math.abs(Math.sin((ax - knuckleX[i]) / 0.0016 * Math.PI));
-      const line = (1 - smooth(0.0, 0.25, cr)) * (1 - smooth(w * 0.3, w * 0.9, d)) * (0.6 + 0.4 * n);
-      T.r *= 1 - 0.36 * line * hand; T.g *= 1 - 0.4 * line * hand; T.b *= 1 - 0.38 * line * hand; T.h -= 0.0002 * line; T.ao *= 1 - 0.25 * line * hand;
+      // the creases over the joint: three soft dark lines across the finger
+      // (round 2: filmed at 999779ab the old lines, a sine of 1.6 mm period on a sheet of about 1.4 mm a texel, broke into
+      //  rows of red-brown dots like stitches. Now three lines 2.6 mm apart, each about two texels wide, a neutral darker brown)
+      //  (and, as skin wrinkles, broken into short pieces across the finger, the middle line the strongest, on the back of the
+      //  finger more than its sides, the big knuckles' rows fainter so they do not band the whole hand)
+      const mid = 1 - smooth(0.0005, 0.0017, d), outer = 0.6 * (1 - smooth(0.0005, 0.0017, Math.abs(d - 0.0026)));
+      const broken = smooth(0.3, 0.55, noise3(T.X * 150, T.Y * 260 + i * 7, T.Z * 260));
+      const line = Math.max(mid, outer) * (1 - smooth(w * 0.45, w * 0.95, d)) * broken * (0.35 + 0.65 * back) * (i === 0 ? 0.55 : 1);
+      T.r *= 1 - 0.3 * line * hand; T.g *= 1 - 0.31 * line * hand; T.b *= 1 - 0.3 * line * hand; T.h -= 0.0002 * line; T.ao *= 1 - 0.2 * line * hand;
     }
     // calluses: the thumb and the first two fingers' pads (palm side, toward the front, z > -0.06) and the palm's outer edge
     // (M4 w6: paler and greyer, not yellow: at e1699a59 the hand read as a yellowish stock hand)
