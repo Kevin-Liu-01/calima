@@ -21,13 +21,18 @@ function rec(t, o = {}) {
 }
 const fails = (g, re) => g.fails.filter((f) => re.test(f));
 
-test('W11 the lance draw: the guard turn band is 15-40 deg (was 5-10); the bow keeps 5-10', () => {
-  const run = (kind, peak) => {
+test('W11 the lance draw: the standing guard turn band is 15-40 deg (was 5-10); on the move and crouched 5-10; the bow keeps 5-10', () => {
+  const run = (kind, peak, meta = {}) => {
     const L = Array.from({ length: 30 }, (_, i) => rec((i + 1) / 60, { spineYaw: -peak * Math.min(1, i / 20) }));
-    return fails(gradeCase(kind, L), /spine yaw/);
+    return fails(gradeCase(kind, L, meta), /spine yaw/);
   };
   // today's lance draws at c9e2cbe8: standing 34.6, walking 17.7, jogging 21.4, crouched 22.3
-  for (const v of [34.6, 17.7, 21.4, 22.3]) assert.deepEqual(run('lanceDraw', v), [], `lance ${v}`);
+  assert.deepEqual(run('lanceDraw', 34.6), [], 'standing 34.6');
+  // (w15 fix round, the blind judge: the walk, jog and crouch frames do not look right, so those keep 5-10 and fail)
+  assert.equal(run('lanceDraw', 17.7, { moving: true }).length, 1, 'walking 17.7 fails 5-10');
+  assert.equal(run('lanceDraw', 21.4, { moving: true }).length, 1, 'jogging 21.4 fails 5-10');
+  assert.equal(run('lanceDraw', 22.3, { crouch: true }).length, 1, 'crouched 22.3 fails 5-10');
+  assert.deepEqual(run('lanceDraw', 8, { moving: true }), [], 'a moving draw inside 5-10 passes');
   assert.equal(run('lanceDraw', 12).length, 1, 'a lance draw that barely turns into the guard fails');
   assert.equal(run('lanceDraw', 45).length, 1, 'a lance draw that twists past the guard fails');
   assert.deepEqual(run('bowUnstow', 7), []);
@@ -67,7 +72,7 @@ test('W3 a held carry: the weapon hand keeps 0.08 m a step; the free hand is hel
   assert.equal(fails(gradeCase('swap12', L), /a wrist moved/).length, 1);
 });
 
-test('W7 the bow\'s stow: asked 0.30-0.50 s (was 0.30-0.37), timer 0.43-0.63 s (was 0.43-0.50), ruling 2\'s reason', () => {
+test('W7 the bow\'s stow: asked 0.30-0.50 s (was 0.30-0.37, on hold); timer back to 0.43-0.50 s (the w15 re-derivation reverted)', () => {
   // the bow home on her back at step `k`
   const run = (kind, k, meta) => {
     const L = Array.from({ length: 60 }, (_, i) => rec((i + 1) / 60, { bowHome: i >= k }));
@@ -76,7 +81,8 @@ test('W7 the bow\'s stow: asked 0.30-0.50 s (was 0.30-0.37), timer 0.43-0.63 s (
   assert.deepEqual(run('swap12', 28, {}), [], 'swap12 at 72270d40: 0.483 s');
   assert.equal(run('swap12', 31, {}).length, 1, '0.517 s fails');
   assert.deepEqual(run('bowStow', 28, { tempo: 'ask' }), []);
-  assert.deepEqual(run('bowStow', 36, { tempo: 'timer' }), [], '0.617 s passes the calm band');
+  assert.deepEqual(run('bowStow', 29, { tempo: 'timer' }), [], '0.500 s passes the calm band');
+  assert.equal(run('bowStow', 36, { tempo: 'timer' }).length, 1, '0.617 s fails: the w15 re-derivation to 0.63 is reverted');
   assert.equal(run('bowStow', 40, { tempo: 'timer' }).length, 1, 'bowStowTimer at 72270d40: 0.683 s still fails (the dead stop, backlog)');
 });
 

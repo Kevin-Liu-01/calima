@@ -435,7 +435,10 @@ export function gradeCase(kind, L, meta = {}) {
      *  the limb out of her hip): hSwapNear 1.00-1.47 s, the asked stow one smooth motion from the regrip onto her back; hBow
      *  1.57-2.30 s, the calm one. bowStowTimer still fails at 0.683 s: both wrists stop dead for 3 steps between the regrip
      *  and the swing round her hip (R -> D), a real fault in the backlog) */
-    if (kind === 'bowStow') band(w7.bowStowS, meta.tempo === 'timer' ? 0.43 : 0.30, meta.tempo === 'timer' ? 0.63 : 0.50, `bow stow (${meta.tempo})`);
+    /* (M4 w15 bench fix round, the blind judge on the audit: the TIMER band's re-derivation is REVERTED, 0.43-0.63 -> 0.43-0.50.
+     *  R-M4-54 lets a band move only where the film looks right, and the calm stow's own window holds the dead stop above:
+     *  it fails at 0.683 s either way. The asked band (0.30-0.50) is the judge's "on hold": see the face window, W6) */
+    if (kind === 'bowStow') band(w7.bowStowS, meta.tempo === 'timer' ? 0.43 : 0.30, 0.50, `bow stow (${meta.tempo})`);
     if (kind === 'lanceStow') band(w7.lanceStowS, meta.tempo === 'timer' ? 0.50 : 0.30, meta.tempo === 'timer' ? 0.69 : 0.57, `lance stow (${meta.tempo}, ruling 8 band)`);
     if (kind === 'swap12') band(w7.lanceReadyS, 0.45, 0.65, 'swap 1 to 2');
     if (kind === 'swap12' && !meta.w9mid) band(w7.bowStowAskS, 0.30, 0.50, 'bow asked stow (in swap 1 to 2)');
@@ -564,7 +567,15 @@ export function gradeCase(kind, L, meta = {}) {
      *  still fails a draw whose trunk does not turn into the guard (under 15) or twists past it (over 40). The bow keeps
      *  5-10) */
     if (kind === 'bowUnstow' && (sp < 5 || sp > 10)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (band 5-10)`);
-    if (kind === 'lanceDraw' && (sp < 15 || sp > 40)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (the guard's turn, band 15-40)`);
+    /* (M4 w15 bench fix round, the blind judge on the audit: the 15-40 band stands for the STANDING draw only (hbLanceFull
+     *  0.87-1.83 s and hLanceNear: the side-on guard, her left fist on the haft). At a walk, a jog and crouched it is
+     *  REVERTED to 5-10: the frames cited for them do not look right (hbWalkDraws 1.07-1.20 s and hJog 2.47-2.73 s: the
+     *  wrap's tails thrown over her chin and mouth as the shaft passes; hCrouchDraws 3.33-3.43 s: the butt into her near
+     *  thigh, the tip to the ground), so R-M4-54 does not let the band move there yet. Reported as spineYawRule) */
+    const lanceStand = !meta.moving && !meta.crouch;
+    if (kind === 'lanceDraw') out.W11.spineYawRule = lanceStand ? 'R-M4-54 standing guard 15-40' : 'moving or crouched 5-10 (w15 judge)';
+    if (kind === 'lanceDraw' && lanceStand && (sp < 15 || sp > 40)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (the guard's turn, band 15-40)`);
+    if (kind === 'lanceDraw' && !lanceStand && (sp < 5 || sp > 10)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (band 5-10; ${meta.crouch ? 'crouched' : 'on the move'})`);
     // the reach additive wherever the aim weight is over 0.5 (bar 0.5 deg)
     let addAim = 0; for (const r of L) if ((r.aimW ?? 0) > 0.5) addAim = Math.max(addAim, Math.abs(r.reachYaw ?? 0));
     out.W11.additiveUnderAimDeg = r3(addAim);
