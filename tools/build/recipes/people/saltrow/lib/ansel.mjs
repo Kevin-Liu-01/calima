@@ -363,7 +363,7 @@ export function hairCards({ J, wrapped }) {
   let wisps = 0, layers = 0;
   const STEP = 0.004;
   for (const sgn of [1, -1]) {
-    const N = 104;
+    const N = 80;
     for (let k = 0; k < N; k++) {
       const az = sgn * mix(0.5, Math.PI - 0.02, (k + 0.15 + 0.7 * R()) / N);
       // the hem: scanning down from high on the head, the first elevation the cloth leaves bare
@@ -380,7 +380,7 @@ export function hairCards({ J, wrapped }) {
       if (band < 0.0025) continue;
       // (filmed at b75f362a the painted line behind the ear still read as an edge: every place also gets a short hair across it
       //  half the time, rooted under it and lying up into the hair)
-      const nLay = (R() < 0.35 ? 2 : 1), nWisp = R() < 0.5 ? 1 : 0;
+      const nLay = (R() < 0.2 ? 2 : 1), nWisp = R() < 0.45 ? 1 : 0;
       for (let lay = 0; lay < nLay + nWisp; lay++) {
         if (lay > 0 && lay < nLay) layers++;
         const wisp = lay >= nLay || R() < 0.2;
@@ -391,7 +391,9 @@ export function hairCards({ J, wrapped }) {
         // its length: up to under the hem by 3-9 mm, 9-40 mm in all; a wisp 6-13 mm
         const L = wisp ? 0.007 + 0.008 * R() : Math.max(0.009, Math.min(0.04, (hem - el0) * r0 + 0.003 + 0.006 * R()));
         const turn = (R() - 0.5) * 0.5, bend = (R() - 0.5) * 0.3;
-        const K = wisp ? 4 : 5, pts = [], nrm = [];
+        // (the near tier's cap is 30,000 with the shadow proxy: four points a card, three for a short one; a 4 cm card's
+        //  chord between points sinks at most 0.6 mm toward the scalp, under its 0.5-1.3 mm lift)
+        const K = wisp ? 3 : 4, pts = [], nrm = [];
         let a = az, e = el0;
         for (let q = 0; q < K; q++) {
           const t = q / (K - 1);
