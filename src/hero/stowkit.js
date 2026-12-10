@@ -17,11 +17,20 @@ import { bindPart, releasePart, boneIndex } from './parts.js';
 import { LanceCarry } from './carry.js';
 import { KitClear } from './kitClear.js';
 import { SIDE_ROLL } from '../entities/anim/shoulderRoll.js';
-import { setPropCap, clearPropCap, setPropPre, STAVE_N, STAVE_SLOTS } from '../entities/anim/cloth/propCaps.js';
+import { setPropCap, clearPropCap, setPropPre, propCaps, STAVE_N, STAVE_SLOTS } from '../entities/anim/cloth/propCaps.js';
 /** (M4 w15 fix round) the stowed stave's and string's own radii (m) for the wrap's tail (`_staveCaps`); the tail's
  *  particles keep TAIL_PAD more (and their own offset), its drawn strip TAIL_SKIN more (cloth/rig.js `_vertexPass`) */
 const STAVE_R = 0.012, STRING_R = 0.003;
 export const TAIL_PAD = 0.01, TAIL_SKIN = 0.002;
+/** (M4 w18, R-M4-64) the wrap's tail keeps TAIL_LANCE_ADD (m) more off the stowed lance than the kit's capsule (`_stowCap`,
+ *  r 0.11 from its axis): its slot `stowLanceTail` is that much fatter. The kit moves the lance after the cloth by up to a
+ *  few cm (its pushes, the pair gaps, the mid cap), and A100 reads the tail's bones 0.06 m off the shaft's surface: with
+ *  0.11 the tail came 0.068-0.073 m off it on Starter pages in Node (margins.mjs), 0.093-0.116 with this */
+export const TAIL_LANCE_ADD = 0.025;
+/** (M4 w18, R-M4-64, A104) in a lance holster the wrap's tail meets the held haft as a capsule HOLSTER_HAFT_R (m) round
+ *  it, and from HOLSTER_TAIL_K of its time on the place the lance lands, HOLSTER_TAIL_R round the carry's laid line
+ *  (_holsterTailCap; at 0.6 the haft's sweep, still under way, went through the tail on two Starter pages of ten) */
+export const HOLSTER_TAIL_K = 0.85, HOLSTER_TAIL_R = 0.11, HOLSTER_HAFT_R = 0.04;
 
 /** Piece bits of the kit's `_piece` attribute (armory M1a round 2: 32 the ring charm and its neck cord, its own checklist slot). */
 export const PIECE = { lance: 1, bow: 2, quiver: 4, bracer: 8, alidade: 16, charm: 32 };
@@ -996,9 +1005,10 @@ export class HeroStowKit {
       this._lcP = new THREE.Vector3(); this._lcD = new THREE.Vector3(); this._lcOn = false;
       this._lcA = new THREE.Vector3(); this._lcB = new THREE.Vector3(); this._lcL0 = new THREE.Vector3(); this._lcL1 = new THREE.Vector3(); this._lcRB = null;
       setPropPre(an, 'stowLance', () => this._lanceCapNow(an));
+      this._lcTA = new THREE.Vector3(); this._lcTB = new THREE.Vector3();
     }
     const model = this.player.model;
-    if (!SC.on || !model) { if (this._lcOn) { this._lcOn = false; clearPropCap(an, 'stowLance'); } return; }
+    if (!SC.on || !model) { if (this._lcOn) { this._lcOn = false; clearPropCap(an, 'stowLance'); clearPropCap(an, 'stowLanceTail'); } return; }
     this._lcP.setFromMatrixPosition(model.matrixWorld);
     this._lcOn = true;
     // (M4 w17, A100 dodge: ...and its ends in the frame of the bone the lance rides, for a roll, see _lanceCapNow)
@@ -1006,6 +1016,70 @@ export class HeroStowKit {
     this._lcRB = rb || null;
     if (rb) { _mL.copy(rb.matrixWorld).invert(); this._lcL0.copy(SC.a).applyMatrix4(_mL); this._lcL1.copy(SC.b).applyMatrix4(_mL); }
     setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
+    setPropCap(an, 'stowLanceTail', SC.a, SC.b, SC.r + TAIL_LANCE_ADD);
+  }
+
+  /**
+   * (M4 w18, R-M4-64) The wrap's tail's own copy of the stowed lance (propCaps.js `stowLanceTail`): the `stowLance` slot as
+   * it was just set, or over a long coat, where that slot stays where the kit last laid the lance, the lance where it is
+   * this frame: carried by the bone it rides in a roll, by her model's move otherwise (as `stowLance` is off a coat). Over
+   * the coat the tail was kept off a lance a frame behind: A100 "sprint: wrap/knot tail 0.0567 m from the shaft" on one
+   * Veil page of five and "dodge: 0.0582" on the rung 4 weapon page at 90887dfa (bar 0.06); Node margins.mjs --rung 4 over
+   * six pages (other step patterns, gust phases and headings): the dodge -0.008 m, the sprint 0.055 m, 0.092 at the worst
+   * with this copy. Not for the skirt: carried, it pressed the coat's skirt 5.9 mm into her legs (rung 4 row C1, bar 3).
+   */
+  _lanceTailCap(an, coat, rolling) {
+    const SC = an._stowCap, model = this.player.model;
+    if (!coat) { setPropCap(an, 'stowLanceTail', SC.a, SC.b, SC.r + TAIL_LANCE_ADD); return; }
+    if (rolling && this._lcRB) {
+      this._lcRB.updateWorldMatrix(true, false);
+      this._lcTA.copy(this._lcL0).applyMatrix4(this._lcRB.matrixWorld); this._lcTB.copy(this._lcL1).applyMatrix4(this._lcRB.matrixWorld);
+    } else {
+      model.updateWorldMatrix(true, false);
+      this._lcD.setFromMatrixPosition(model.matrixWorld).sub(this._lcP);
+      this._lcTA.copy(SC.a).add(this._lcD); this._lcTB.copy(SC.b).add(this._lcD);
+    }
+    setPropCap(an, 'stowLanceTail', this._lcTA, this._lcTB, SC.r + TAIL_LANCE_ADD);
+  }
+
+  /**
+   * (M4 w18, R-M4-64) True in the last part of a lance holster (from HOLSTER_TAIL_K of its time on). A104 "holster: the
+   * haft within 0.010 m of the ponytail" on a Starter page at 90887dfa (bar 0.02): as the haft comes down onto her back
+   * the wrap's tail lay where it lands, between the haft and her back, and the held haft's thin capsule (0.03 m) only
+   * pressed it onto her back, the body winning; Node margins.mjs, A104 alone, ten Starter pages: 0.014-0.018 m on two,
+   * the tail's last bones under the haft for the last four frames of the holster. So from then the tail is kept off the
+   * place the lance lands (the carry's last laid line, as on the frame the holster ends), and is out of the way before
+   * the haft gets there. With `k0` 0: any part of the holster.
+   */
+  _holsterLate(k0 = HOLSTER_TAIL_K) {
+    const C = this.player.ctx?.combat?.melee;
+    if (!C || C.stance !== 'holster') return false;
+    return C._drawT / (C._holsterDur || 1) >= k0;
+  }
+
+  /**
+   * (M4 w18, R-M4-64, A104) In a lance holster the wrap's tail alone (`stowLanceTail`; the skirt and the hair keep the
+   * `stowLance` slot) meets the held haft fatter, HOLSTER_HAFT_R: it sweeps across her back several cm a frame, and with
+   * the haft's own 0.03 m the tail's end went through it for a frame (Node margins.mjs, A104 alone, two Starter pages of
+   * ten: 0.018 m, bar 0.02; 0.034-0.079 m over fifteen Starter and fifteen Veil pages with 0.04 m, while 0.05 and 0.07
+   * left one page each at 0.023 and 0.019). From HOLSTER_TAIL_K of the holster on, it meets the place the lance lands
+   * instead (see _holsterLate). Not in the draw: a fatter haft there threw the tail up level (tail-shape.test.mjs
+   * lanceDraw 9.7 deg under level, bar 12).
+   */
+  _holsterTailCap(an, model) {
+    if (!this._holsterLate(0)) return;
+    if (this.carry && this._holsterLate() && this.carry.butt.lengthSq() > 1e-8) {
+      model.updateWorldMatrix(true, false);
+      this._lcTA.copy(this.carry.butt).applyMatrix4(model.matrixWorld);
+      this._lcTB.copy(this.carry.tip).applyMatrix4(model.matrixWorld);
+      setPropCap(an, 'stowLanceTail', this._lcTA, this._lcTB, HOLSTER_TAIL_R);
+      return;
+    }
+    const H = propCaps(an).heldLance;
+    H.pre?.();
+    if (!H.on) return;
+    this._lcTA.set(H.a.x, H.a.y, H.a.z); this._lcTB.set(H.b.x, H.b.y, H.b.z);
+    setPropCap(an, 'stowLanceTail', this._lcTA, this._lcTB, Math.max(HOLSTER_HAFT_R, H.r));
   }
 
   /** (the cloth's call, before it reads the slots: last frame's lance, moved as far as her model has moved since) */
@@ -1018,7 +1092,7 @@ export class HeroStowKit {
     //  (hairClear 0.07) turned the haft up off the tail: Node lance-rows-bench guard after a sprint, the tip 0.054-1.134 m
     //  over the next 1.5 s at 47b1a0d2 (0.488-0.502 at 19ec5b7f); A101 ready-guard tip 0.563-0.834 m on 3 of 10 pages)
     if (!this._lcOn) {
-      if (SC && SC.on) setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
+      if (SC && SC.on) { setPropCap(an, 'stowLance', SC.a, SC.b, SC.r); setPropCap(an, 'stowLanceTail', SC.a, SC.b, SC.r + TAIL_LANCE_ADD); }
       // (M4 w17, A104 "holster: the haft came within 0.008 m of the ponytail", rung 4 page at 47b1a0d2: on the one frame
       //  the holster ends the lance is in neither place, out of her hand and not yet laid on her back (the kit lays it
       //  after the cloth), so the cloth met nothing and the wrap's tail stood where the lance lands; Node lance-rows-bench
@@ -1029,10 +1103,13 @@ export class HeroStowKit {
         this._lcA.copy(this.carry.butt).applyMatrix4(model.matrixWorld);
         this._lcB.copy(this.carry.tip).applyMatrix4(model.matrixWorld);
         setPropCap(an, 'stowLance', this._lcA, this._lcB, SC?.r || 0.11);
-      } else clearPropCap(an, 'stowLance');
+        setPropCap(an, 'stowLanceTail', this._lcA, this._lcB, (SC?.r || 0.11) + TAIL_LANCE_ADD);
+      } else { clearPropCap(an, 'stowLance'); clearPropCap(an, 'stowLanceTail'); }
+      if (model) this._holsterTailCap(an, model);
       return;
     }
     if (!SC || !SC.on || !model) return;
+    const ud = model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
     // (not in a roll: there her trunk turns over about her shoulder and the lance goes round with it, not along her
     //  root's travel; carried by the root it pressed the long coat's skirt into her legs, rung 4 row C1 roll 5.9 mm, bar 3,
     //  and the quiver 0.6 mm from her clothes, bar 4. In a roll the cloth meets it as before)
@@ -1040,24 +1117,25 @@ export class HeroStowKit {
     //  in a roll the cloth met the lance where it lay LAST frame, and her trunk turns fast there. Now it meets it carried
     //  by the bone the lance rides (its strap's, spine_02), as that bone stands this frame; not over a long coat, below)
     if (this.player.dodging || (an._srW ?? 0) > 0.02) {
-      const rb = this._lcRB, ud0 = model.userData;
-      if (!rb || ud0.quiverOut > 0 || ud0.clothPad > 0) return;
+      const rb = this._lcRB;
+      if (!rb || coat) { this._lanceTailCap(an, coat, true); return; }
       rb.updateWorldMatrix(true, false);
       SC.a.copy(this._lcL0).applyMatrix4(rb.matrixWorld); SC.b.copy(this._lcL1).applyMatrix4(rb.matrixWorld);
       setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
+      this._lanceTailCap(an, false, true);
       return;
     }
     // (nor over a long coat: there the old layout stays (carry.js STOW_IN off), its skirt's rows were tuned on the capsule
     //  the cloth met before, and the tails keep off that lance at a sprint (Node rung4/a100.mjs --rung 4 at 1910ac23:
     //  sprint tails 0.0746). Carried, the roll that followed a run pressed the skirt 5.9 mm into her legs, rung 4 row C1)
-    const ud = model.userData;
-    if (ud.quiverOut > 0 || ud.clothPad > 0) return;
+    if (coat) { this._lanceTailCap(an, true, false); return; }
     model.updateWorldMatrix(true, false);
     const d = this._lcD.setFromMatrixPosition(model.matrixWorld).sub(this._lcP);
     if (d.lengthSq() < 1e-16) return;
     this._lcP.add(d);
     SC.a.add(d); SC.b.add(d);
     setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
+    setPropCap(an, 'stowLanceTail', SC.a, SC.b, SC.r + TAIL_LANCE_ADD);
   }
 
   /**

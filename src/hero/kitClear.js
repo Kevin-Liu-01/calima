@@ -110,6 +110,11 @@ export const KIT_CLEAR = {
   // 0.05); then the slides and turns are full size (LEG_DEEP_STEP of the WEDGE_* steps), up to LEG_DEEP_TRIES rounds, and
   // may bring her clothes as near as LEG_DEEP_FLOOR (m; the stow row's bar is under it), not only as near as they were
   LEG_DEEP: 0.04, LEG_DEEP_STEP: 1, LEG_DEEP_TRIES: 12, LEG_DEEP_FLOOR: 0.004,
+  // (M4 w18, R-M4-64) on her feet (a sprint, a crouch, a crouch walk) the quiver and the lance keep their feet LEG_WALK (m)
+  // off her calf and heel capsules (row A-stow-clearance's bar is 0.05; R-M4-64 asks 1.5 times it in Node): _legsOnFeet,
+  // by twice a roll's step (LEG_STEP): at 0.08 and a roll's step the crouch walk's worst Starter page was 0.068 (her heel
+  // comes up faster than the short slides go), at 0.09 and 0.5 0.071-0.091 over ten pages
+  LEG_WALK: 0.09, LEG_WALK_STEP: 0.5,
   // (M4 w8, R-M4-28) while she rolls, no push takes a piece deeper under the ground than FLOOR (m), or deeper than it
   // was before the push if the pose already put it there. Pushed off her boots, the quiver went 0.048 m further into the
   // ground in one step (rung 3 standing roll: 0.003 m under before the push, 0.051 after; the roll-kit row's bar is 0.05).
@@ -128,6 +133,11 @@ export const KIT_CLEAR = {
   // (as A100 reads it: lowest to highest vertex, against her up) is kept TILT_LO..TILT_HI deg from upright, 1 deg inside
   // the row's band, by a turn about its strap point (see _tiltBand)
   TILT_LO: 31, TILT_HI: 59,
+  // (M4 w18, R-M4-64) after every other push, her hair's and wrap's tails no nearer the lance's line (as A100 reads it,
+  // less SHAFT_R) than TAIL_KEEP (m; A100's bar is 0.06, R-M4-64 asks 1.5 times it in Node): the lance slides off the
+  // nearest tail by what is missing, at most TAIL_STEP a frame, within MAX_SHIFT in all, its middle no further off her back
+  // than TAIL_MID (A100's bar 0.30), by halves if her clothes, the bow or the quiver would come nearer (see _offTails)
+  TAIL_KEEP: 0.095, TAIL_STEP: 0.03, TAIL_MID: 0.28,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -151,6 +161,8 @@ const _sp0 = new THREE.Vector3(), _sp1 = new THREE.Vector3();
 const _mc = new THREE.Vector3(), _mS = new THREE.Vector3(), _mL = new THREE.Vector3(), _mR = new THREE.Vector3(), _mU = new THREE.Vector3(), _mF = new THREE.Vector3(), _mS0 = new THREE.Vector3(), _mT0 = new THREE.Vector3();
 const _fS = new THREE.Vector3(), _fT = new THREE.Vector3(), _fS2 = new THREE.Vector3(), _fT2 = new THREE.Vector3();
 const _tD = new THREE.Vector3(), _tU = new THREE.Vector3(), _tA = new THREE.Vector3(), _tS0 = new THREE.Vector3();   // (_tiltBand)
+const _tN = new THREE.Vector3();   // (_tailGapW, _offTails)
+const _lgS0 = new THREE.Vector3(), _lgT0 = new THREE.Vector3();   // (_legsOnFeet)
 const _lgA = new THREE.Vector3(), _lgB = new THREE.Vector3(), _lgC = new THREE.Vector3(), _lgP = new THREE.Vector3();
 /** the distance from p to the segment a-b */
 function segDist(p, a, b) {
@@ -1028,6 +1040,8 @@ export class KitClear {
     if (this.pairs?.length) this._keepApart(busyL);
     this._midCap(b, busyL, an);
     if (!coat) this._tiltBand(busyL);
+    this._offTails(busyL, b);
+    if (!rolling) this._legsOnFeet(busyL, b);
     // (last: whatever moved the lance this frame, the bow makes its room)
     if (this.bowLance && !coat) this._bowOffLance(busyL, dt);
   }
@@ -1468,6 +1482,68 @@ export class KitClear {
     this.tiltF = 0;
   }
 
+  /**
+   * (M4 w18, R-M4-64) Her hair's and wrap's tails' nearest segment to the lance's line now (A100's line, world), less
+   * SHAFT_R, in metres; the way from the tail's point to the shaft's into `_tN` (world, unit). 9 with no tails.
+   */
+  _tailGapW(L) {
+    const c = this.kit.carry, T = c?._tailPts, nT = c?._nTail | 0;
+    if (!T || !(nT > 0)) return 9;
+    this._lineW(L, _la, _lb);
+    const M = this.kit.player.model.matrixWorld;
+    let bd = Infinity;
+    for (let i = 0; i < nT; i++) {
+      const k = i * 6;
+      _ma.set(T[k], T[k + 1], T[k + 2]).applyMatrix4(M); _mb.set(T[k + 3], T[k + 4], T[k + 5]).applyMatrix4(M);
+      const d = segSegPts(_la, _lb, _ma, _mb, _o, _r);
+      if (d < bd) { bd = d; _tN.subVectors(_o, _r); }
+    }
+    if (bd > 1e-9) _tN.multiplyScalar(1 / bd); else _tN.set(0, 0, 0);
+    return bd / this._ms - KIT_CLEAR.SHAFT_R;
+  }
+
+  /**
+   * (M4 w18, R-M4-64) THE TAILS KEEP OFF THE LANCE. A100 "sprint: wrap/knot tail 0.0567 m from the shaft" on one Veil page
+   * of five at 90887dfa and "dodge: 0.0582" on the rung 4 weapon page (bar 0.06). The cloth keeps the wrap's tail off the
+   * lance's capsule, but the kit moves the lance after the cloth (the carry's solve, her clothes' pushes, the pair gaps
+   * and the mid cap: Node margins.mjs --stages, rung 4, _keepApart 0.0663 -> 0.0629, _midCap 0.0761 -> 0.0648), and in a
+   * crouch the tail lies on her back under the lance, between it and her back (0.0635 before any of them). Which pages
+   * meet it is the wind's gusts, her heading to the wind and the page's frame rate. So last, if the tails are nearer the
+   * lance's line than TAIL_KEEP, the lance slides straight off the nearest one (its strap's slack, in its push `tr`, which
+   * goes back as the other pushes do) by what is missing, at most TAIL_STEP a frame; by halves if her clothes would come
+   * nearer than they are (and than SAFE, as _midCap and _tiltBand), the bow or the quiver nearer their lines' gaps, its middle further off
+   * her back than TAIL_MID (or than now), or the tails no further. Not while it is in her hand or on its way.
+   */
+  _offTails(busy, b) {
+    const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L);
+    if (!L || busy[li] || (this.kit.hidden & 1) || !this.kit.socket?.parent || !b?.spine3 || !b?.upArmL || !b?.upArmR) return;
+    const g0 = this._tailGapW(L);
+    if (!(g0 < KIT_CLEAR.TAIL_KEEP)) return;
+    let need = KIT_CLEAR.TAIL_KEEP - g0 + 0.002;
+    if (need > KIT_CLEAR.TAIL_STEP) need = KIT_CLEAR.TAIL_STEP;
+    if (_tN.lengthSq() < 0.5) return;
+    fresh(b.spine3.bone, this.stamp); fresh(b.upArmL.bone, this.stamp); fresh(b.upArmR.bone, this.stamp);
+    const mid0 = this._midToBack(L, b), midMax = Math.max(KIT_CLEAR.TAIL_MID, mid0);
+    this.kit.socket.parent.getWorldQuaternion(_q).invert();
+    _tA.copy(_tN).applyQuaternion(_q);
+    _mT0.copy(L.tr);
+    const P = this.pairs || [], gq = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
+    let gc0 = this._nearest(L, KIT_CLEAR.RANGE, true); if (gc0 < 0) gc0 = KIT_CLEAR.RANGE;
+    let k = 1;
+    for (let t = 0; t < 4; t++, k *= 0.5) {
+      L.tr.copy(_mT0).addScaledVector(_tA, need * k * this._ms);
+      const lt = L.tr.length();
+      if (lt > KIT_CLEAR.MAX_SHIFT) L.tr.multiplyScalar(KIT_CLEAR.MAX_SHIFT / lt);
+      this._apply(L);
+      let g = this._nearest(L, KIT_CLEAR.RANGE, true); if (g < 0) g = KIT_CLEAR.RANGE;
+      let ok = g >= Math.min(KIT_CLEAR.SAFE, gc0) - 1e-4 && this._tailGapW(L) > g0 + 1e-4 && this._midToBack(L, b) <= midMax + 1e-4;
+      for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < gq[i] - 1e-4) ok = false;
+      if (ok) { this.tailF = k; return; }
+    }
+    L.tr.copy(_mT0); this._apply(L);
+    this.tailF = 0;
+  }
+
   /** (M4 w0g, R-M4-36) Let go of part of the pull-in `acc` still carries (see _midCap), by halves if that brings her clothes,
    * the bow or the quiver nearer than they are now (and than SAFE). */
   _midLetGo(L, acc) {
@@ -1568,19 +1644,80 @@ export class KitClear {
   }
 
   /**
+   * (M4 w18, R-M4-64) ON HER FEET TOO, the quiver and the lance keep their feet LEG_WALK off her calves and heels (row
+   * A-stow-clearance's sprint, crouch and crouch walk legs, bar 0.05 m: the quiver 0.045 m in a Starter crouch walk at
+   * 90887dfa; Node margins.mjs over ten Starter pages, the quiver at a sprint 0.055-0.084 and the lance's butt in the crouch
+   * walk 0.063-0.072, as her heel kicks up behind her hip and her left calf passes under the butt). After every other push
+   * of the frame, the same short slides and turns as in a roll (_offLegs), kept only if her clothes come no nearer than
+   * they are (or than the piece's TARGET), the kit's own pairs (the lance's line off the bow's and the quiver's) stay at
+   * their gaps or as far as they are (the lance slides out of the quiver's way if it can, _lanceGiveWay), and the lance's
+   * tails no nearer than TAIL_KEEP (or than they are). Not in a roll (the roll's own pass), not while a piece is in her hand or on its way.
+   */
+  _legsOnFeet(busy, b) {
+    if (!(b?.calfL && b?.calfR && b?.footL && b?.footR)) return;
+    const pl = this.kit.player;
+    if (pl.mantling || pl.climbing || pl.riding) return;
+    const P = this.pairs || [];
+    for (let i = 0; i < this.pieces.length; i++) {
+      const X = this.pieces[i];
+      if (X.bit === 2 || busy[i] || (this.kit.hidden & X.bit) || !X.foot?.length) continue;
+      if (this._legGap(X, b) >= KIT_CLEAR.LEG_WALK) continue;
+      const gq = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
+      _uT.copy(X.tr); _uS.copy(X.st);
+      _lgS0.copy(X.tr); _lgT0.copy(X.st);
+      let gc = this._nearest(X, KIT_CLEAR.RANGE, true); if (gc < 0) gc = KIT_CLEAR.RANGE;
+      const tl0 = X.bit === 1 ? Math.min(KIT_CLEAR.TAIL_KEEP, this._tailGapW(X)) : 0;
+      if (this._offLegs(X, b, gc, KIT_CLEAR.LEG_WALK, KIT_CLEAR.LEG_WALK_STEP) == null) continue;
+      let ok = X.bit !== 1 || this._tailGapW(X) >= tl0 - 1e-4;
+      for (let j = 0; ok && j < P.length; j++) if (this._pairGap(P[j][0], P[j][1]) < gq[j] - 1e-4) ok = false;
+      // (the quiver moved off her leg toward the lance: the lance, the outer piece, slides out of its way, as far as her
+      //  clothes (SAFE), its tails (TAIL_KEEP or as near as they are) and its other pair allow)
+      if (!ok && X.bit === 4) ok = this._lanceGiveWay(X, P, gq, busy);
+      if (!ok) { X.tr.copy(_lgS0); X.st.copy(_lgT0); this._apply(X); }
+    }
+  }
+
+  /** (M4 w18) After the quiver Q moved, the lance slides straight off Q's line until every pair is back at its gap `gq`. */
+  _lanceGiveWay(Q, P, gq, busy) {
+    const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L);
+    if (!L || busy[li] || (this.kit.hidden & 1) || !this.kit.socket?.parent) return false;
+    const j = P.findIndex((x) => (x[0] === L && x[1] === Q) || (x[0] === Q && x[1] === L));
+    if (j < 0) return false;
+    const d = this._pairGap(L, Q), need = gq[j] - d;
+    if (!(need > 0)) return true;
+    if (need > KIT_CLEAR.TAIL_STEP) return false;
+    // (the way: from the quiver's line's nearest point to the lance's, _pq -> _pp, left by _pairGap)
+    _tA.subVectors(_pp, _pq); const l = _tA.length(); if (l < 1e-9) return false;
+    _tA.multiplyScalar(1 / l);
+    this.kit.socket.parent.getWorldQuaternion(_q).invert();
+    _tA.applyQuaternion(_q);
+    _mT0.copy(L.tr);
+    let gc0 = this._nearest(L, KIT_CLEAR.RANGE, true); if (gc0 < 0) gc0 = KIT_CLEAR.RANGE;
+    const tl0 = Math.min(KIT_CLEAR.TAIL_KEEP, this._tailGapW(L));
+    L.tr.addScaledVector(_tA, (need + 0.001) * this._ms);
+    if (L.tr.length() > KIT_CLEAR.MAX_SHIFT) { L.tr.copy(_mT0); return false; }
+    this._apply(L);
+    let g = this._nearest(L, KIT_CLEAR.RANGE, true); if (g < 0) g = KIT_CLEAR.RANGE;
+    let ok = g >= Math.min(KIT_CLEAR.SAFE, gc0) - 1e-4 && this._tailGapW(L) >= tl0 - 1e-4;
+    for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < gq[i] - 1e-4) ok = false;
+    if (!ok) { L.tr.copy(_mT0); this._apply(L); }
+    return ok;
+  }
+
+  /**
    * (M4 w0e) While she rolls: piece X moved off her calves and heels until its foot is LEG m off them (see LEG), by short
    * slides and turns along its hanger's three axes (as `_unwedge`), each kept only if it widens the gap to her legs and
    * leaves her clothes no nearer than min(gC, X.target) (`gC` its gap to her clothes now). Returns its gap to her
    * clothes after, or null if it did not move. Only in a roll's frames with a leg that near: at most 12 x LEG_TRIES looks.
    */
-  _offLegs(X, b, gC) {
+  _offLegs(X, b, gC, bar = KIT_CLEAR.LEG, step = KIT_CLEAR.LEG_STEP) {
     let gl = this._legGap(X, b);
-    if (gl >= KIT_CLEAR.LEG) return null;
+    if (gl >= bar) return null;
     const deep = gl < KIT_CLEAR.LEG_DEEP;
     const floor = deep ? Math.min(gC, KIT_CLEAR.LEG_DEEP_FLOOR) : Math.min(gC, X.target);
     _uT.copy(X.tr); _uS.copy(X.st);
-    let k = deep ? KIT_CLEAR.LEG_DEEP_STEP : KIT_CLEAR.LEG_STEP, moved = false, gc = gC;
-    for (let round = 0, nR = deep ? KIT_CLEAR.LEG_DEEP_TRIES : KIT_CLEAR.LEG_TRIES; round < nR && gl < KIT_CLEAR.LEG; round++) {
+    let k = deep ? KIT_CLEAR.LEG_DEEP_STEP : step, moved = false, gc = gC;
+    for (let round = 0, nR = deep ? KIT_CLEAR.LEG_DEEP_TRIES : KIT_CLEAR.LEG_TRIES; round < nR && gl < bar; round++) {
       let best = gl, bi = -1, bc = gc;
       for (let d = 0; d < 12; d++) {
         const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
