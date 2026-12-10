@@ -23,6 +23,12 @@ const CLASSES = {
   // an apron is heavy and tied: the legs move it, the wind hardly does. A cloak is long and hangs from the shoulders
   apron: { k: 62, damp: 0.945, grav: 0.55, air: 0.5, maxAng: 0.55, rootK: 0 },
   cloak: { k: 22, damp: 0.955, grav: 0.7, air: 1.1, maxAng: 0.7, rootK: 0 },
+  // (M4 w17) the cut end of twine wound on a hand (Elder Tavo's `twineEnd`, 13 mm): stiff and light, so it sways a millimetre
+  // or two as the hand starts, stops and turns and settles at once; its bend held to 0.2 rad (2.6 mm at the tip) at most; the
+  // wind hardly moves it. `rel`: its damping is of its speed against its animated rest, not of its speed in the world (with
+  // world damping a walking hand dragged it 4 mm back), and it is solved every tick (see update). Node bench
+  // twine-sway.test.mjs: the tip ranges 1.6 to 5.3 mm over a clip, never more than 2.64 mm off the hand's own carry
+  twine: { k: 5000, damp: 0.8, grav: 0.05, air: 0.1, maxAng: 0.2, rootK: 0, rel: true },
 };
 /** A strip's tail on a head and a wrapped tail behave the same. */
 const klass = (key) => {
@@ -31,6 +37,7 @@ const klass = (key) => {
   if (/medal|bag/.test(key)) return CLASSES.gear;
   if (/^apron/.test(key)) return CLASSES.apron;
   if (/^cloak/.test(key)) return CLASSES.cloak;
+  if (/^twine/.test(key)) return CLASSES.twine;
   return CLASSES.cloth;
 };
 
@@ -57,6 +64,7 @@ export class PersonChains {
       const c = {
         key: row.key, cls: klass(row.key), links, tip, N,
         seg: new Float32Array(N), rest: new Float32Array((N + 1) * 3), pos: new Float32Array((N + 1) * 3), prev: new Float32Array((N + 1) * 3),
+        restLast: new Float32Array((N + 1) * 3), restStep: new Float32Array((N + 1) * 3),
         bindQ: links.map((l) => l.quaternion.clone()), seeded: false, seed: hash(row.key), tipPos: new THREE.Vector3(), hangs: row.parent === 'pelvis' || /^cloak/.test(row.key),
       };
       for (let i = 0; i < N; i++) {
@@ -104,6 +112,7 @@ export class PersonChains {
       c.pos[o] = e[12]; c.pos[o + 1] = e[13]; c.pos[o + 2] = e[14];
     }
     c.prev.set(c.pos);
+    c.restLast.set(c.rest);
     c.seeded = true;
   }
 
@@ -134,6 +143,25 @@ export class PersonChains {
       if (st && c.strand) { this._write(c); continue; }
       this._rest(c);
       if (!c.seeded) this._seed(c);
+      if (c.cls.rel) {
+        // (a `rel` class, a short stiff end: solved every tick, in substeps of at most 1/90 s, never skipped (at 13 mm a
+        //  tick with no step left it pointing where the hand was a frame ago: 1 m/s of hand is 16 mm a frame), its damping
+        //  against the rest's speed over each substep)
+        const sub = Math.max(1, Math.ceil(Math.min(dt, 0.05) * 90)), h = Math.min(dt, 0.05) / sub;
+        if (h > 0) {
+          // (the rest is carried from where it was to where it is now over the substeps: pulled to the tick's end at once,
+          //  and moving at the rest's speed as well, it overshot and rang)
+          const R0 = c.restLast, RS = c.restStep, RN = c.rest, n3 = RN.length;
+          for (let i = 0; i < n3; i++) RS[i] = (RN[i] - R0[i]) / sub;
+          for (let s = 0; s < sub; s++) {
+            for (let i = 0; i < n3; i++) RN[i] = R0[i] + RS[i] * (s + 1);
+            this._step(c, h);
+          }
+          R0.set(RN);
+        }
+        this._write(c);
+        continue;
+      }
       for (let s = 0; s < steps; s++) this._step(c, SUB_DT);
       this._write(c);
     }
@@ -185,7 +213,11 @@ export class PersonChains {
       const depth = i / N;
       const k = cls.k * (1 + cls.rootK * (1 - i / n) * (1 - i / n));
       const x = pos[o], y = pos[o + 1], z = pos[o + 2];
-      const vx = (x - prev[o]) * cls.damp, vy = (y - prev[o + 1]) * cls.damp, vz = (z - prev[o + 2]) * cls.damp;
+      let vx, vy, vz;
+      if (cls.rel) {
+        const rs = c.restStep, rx = rs[o], ry = rs[o + 1], rz = rs[o + 2];
+        vx = rx + (x - prev[o] - rx) * cls.damp; vy = ry + (y - prev[o + 1] - ry) * cls.damp; vz = rz + (z - prev[o + 2] - rz) * cls.damp;
+      } else { vx = (x - prev[o]) * cls.damp; vy = (y - prev[o + 1]) * cls.damp; vz = (z - prev[o + 2]) * cls.damp; }
       let ax = (rest[o] - x) * k, ay = (rest[o + 1] - y) * k - 9.81 * cls.grav, az = (rest[o + 2] - z) * k;
       if (cls.air > 0 && (windX || windZ)) {
         const ux = windX * gust - windZ * fl, uz = windZ * gust + windX * fl;

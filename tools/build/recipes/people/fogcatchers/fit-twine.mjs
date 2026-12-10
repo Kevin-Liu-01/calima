@@ -66,7 +66,7 @@ async function measure(glb, line) {
     //  move is the one that puts its innermost vertex INNER off the skin, along the skin's line through that vertex)
     const cl = pts.map((p) => p.clone().applyMatrix4(M)), O = P.Outfit_L0;
     for (let v = 0; v < O.n; v++) {
-      if (O.dom[v] !== 'hand_r') continue;
+      if (O.dom[v] !== 'hand_r' && !/^dyn_twineEnd/.test(O.dom[v])) continue;
       const x = O.pos[v * 3], y = O.pos[v * 3 + 1], z = O.pos[v * 3 + 2];
       const dr = roll.dist(x, y, z); if (dr < 0.0015) continue;
       const s = patch.signed(x, y, z, 0.05); if (!s || dr < s.d) continue;

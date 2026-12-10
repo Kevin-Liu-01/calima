@@ -563,7 +563,27 @@ export function oldFace() {
         T.h += 0.00012 * body * strand; T.rough = mix(T.rough, 0.72, body);
       }
     };
-    return [weather, crepe, deep, temple, browBody];
+    // (wave 17 fix round: filmed at fb66d13f a grey strip of upright dark strokes showed between his moustache's root and
+    //  his nose: the kit's straight-beard paint (lib/human.mjs beardLayer) lays its moustache band up to the nose in strands
+    //  that run straight down, a mid grey under the white moustache, and only its lower part is under the mass. Here that
+    //  strip is his moustache's roots instead: pale hairs fanning out and down from under the nose as the moustache's own,
+    //  thinning out over 3-6 mm above the mass's top with a broken edge into the skin)
+    const lipY = L.upperLip[1];
+    const lipHair = (T) => {
+      if (T.Z < zFront || T.nz < 0 || Math.abs(T.X) > 0.05 || T.Y < lipY || T.Y > tip[1]) return;
+      const ax = Math.abs(T.X), ak = Math.min(1, ax / 0.045);
+      const up = T.Y - (lipY + 0.012 - 0.01 * Math.pow(ak, 1.6));
+      const reach = 0.003 + 0.003 * noise3(T.X * 300, 1.7, 4.2);
+      const cov = (1 - smooth(reach * 0.35, reach, up)) * (1 - smooth(0.036, 0.05, ax));
+      if (cov <= 0) return;
+      const dy = tip[1] - T.Y, q = dy * 0.75 - ax * 0.66, along = dy * 0.66 + ax * 0.75;
+      const strand = noise3(q * 900, along * 60, 2.4), hairy = smooth(0.25, 0.65, noise3(q * 2400, along * 140, 8.8) + 0.5 * cov - 0.25);
+      const v = (0.8 + 0.14 * smooth(0.3, 0.8, strand)) * mix(0.9, 1, hairy);
+      const k = cov * mix(0.55, 0.95, hairy);
+      T.r = mix(T.r, 178 * v, k); T.g = mix(T.g, 172 * v, k); T.b = mix(T.b, 162 * v, k);
+      T.h += 0.00008 * k * strand;
+    };
+    return [weather, crepe, deep, temple, browBody, lipHair];
   };
 }
 
@@ -803,7 +823,10 @@ function beardEdge(az) {
   // (round 5: the lower edge more uneven: a clump hangs 0.68-1.18 of the line, not 0.8-1.1, and every third one short)
   const len = wisp ? 1.22 + 0.1 * hash1(id + 9) : (id % 3 === 1 ? 0.68 + 0.14 * hash1(id) : 0.8 + 0.38 * hash1(id));
   // a clump's tip is round: longest in its middle, the next clump's tip a little shorter or longer
-  const tongue = wisp ? 0.7 + 0.3 * Math.pow(Math.sin(Math.PI * fr), 0.9) : 0.62 + 0.38 * Math.pow(Math.sin(Math.PI * fr), 1.4);
+  // (wave 17 fix round: filmed at fb66d13f the lower edge read as one smooth hard line: between two clumps the edge rose
+  //  by a third of the hang at most, and the smoothing across columns rounded that off. Now the edge rises to 0.3 of the
+  //  clump's hang between clumps, so each clump ends in its own tip with a notch beside it)
+  const tongue = wisp ? 0.62 + 0.38 * Math.pow(Math.sin(Math.PI * fr), 0.9) : 0.3 + 0.7 * Math.pow(Math.sin(Math.PI * fr), 1.1);
   return { id, fr, len, tongue, wisp };
 }
 
@@ -884,7 +907,8 @@ function beardMass(ctx) {
   // the lower edge's hang factor per column, smoothed once across its neighbours (each clump keeps a soft point of its own)
   let hangK = [];
   for (let c = 0; c <= NC; c++) { const e = beardEdge(mix(a0, a1, c / NC) * DEG); hangK.push(e.len * e.tongue); }
-  hangK = hangK.map((h, c) => (hangK[Math.max(0, c - 1)] + 2 * h + hangK[Math.min(NC, c + 1)]) / 4);
+  // (wave 17 fix round: weighted 1-4-1, not 1-2-1, so the notches between clumps keep their depth)
+  hangK = hangK.map((h, c) => (hangK[Math.max(0, c - 1)] + 4 * h + hangK[Math.min(NC, c + 1)]) / 6);
   // (M4 w9 check at 2861b9b0: in profile the beard was a box hanging off his jaw. Its lower end ran level from the chin to the
   //  ears, and its underside went back to the throat at the tip's own height: a flat bottom.) The jaw's own lower edge, per
   //  bearing: going down the face, the first place the surface turns in under the bone (it steps in more than 1.2 mm per mm).
@@ -938,7 +962,10 @@ function beardMass(ctx) {
       const n = nrmAt(azE, y, s);
       const ax = Math.abs(s.p[0]);
       const ck = beardClump(az, y);
-      const bump = (1 - ck.d * ck.d) * (0.6 + 0.4 * ck.along) - 0.45 * ck.shadow;
+      // (wave 17 fix round: at 1.5 mm across the clumps, filmed at fb66d13f, the beard read flat. The depth comes back in
+      //  the clumps' lengths, not across them: each clump swells toward its own end and the next one starts under it, a
+      //  step that shades across the flow like roof shingles; the swell across a clump (the upright ridges) stays at half)
+      const bump = 0.5 * (1 - ck.d * ck.d) * (0.6 + 0.4 * ck.along) + 0.55 * (0.25 + 0.75 * ck.along) - 0.6 * ck.shadow;
       const sideK = smooth(0.5, 0.9, Math.abs(az) / aMax);
       // it swells by distance from its top (over 6.5 mm under the lip, 12 mm from the cheek's edge), so it grows out of the
       // cheek; (M4 w9 check: "a striped white block") the locks are real clumps now, rounded swells up to 0.7 mm over and
@@ -947,7 +974,7 @@ function beardMass(ctx) {
       const swell = smooth(0, rampM, sp.yTop - y);
       // (wave 17: the clumps' relief 1.5 mm, not 2.4: in the low sun each swell and the valley beside it lit as a light and a
       //  dark upright band)
-      const thick = (edge * mix(0.0002, 0.005 + 0.007 * (1 - smooth(0.0, 0.07, ax)), swell) + edge * 0.0015 * swell * smooth(0.05, 0.45, v) * (bump - 0.45)) * (1 - 0.7 * sideK * smooth(0.5, 1, v));
+      const thick = (edge * mix(0.0002, 0.0055 + 0.0075 * (1 - smooth(0.0, 0.07, ax)), swell) + edge * 0.0022 * swell * smooth(0.05, 0.45, v) * (bump - 0.45)) * (1 - 0.7 * sideK * smooth(0.5, 1, v));
       const q = outside(V.add(V.add(s.p, V.mul(n, thick)), [0, -0.003 * v, 0]), mix(0.001, 0.0012, smooth(0, 0.3, v)) + 0.6 * Math.max(0, thick));
       pts.push(q); last = q; lastN = n; lastS = s;
     }
@@ -1176,7 +1203,8 @@ function beardCards(ctx) {
     // root a shade darker (in the beard's own shade), the ends paler
     // (round 4: filmed at 48f5543a the cards read as hard white paint strokes over the mass: the roots now much darker, in the
     //  mass's shade, so a card comes out of the beard instead of lying on it as a stroke; the value rises along it)
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.6, 1, Math.pow(t, 0.8)), warm), skin: sk }));
+    // (wave 17 fix round: roots at 0.8 of the tip, not 0.6: a darker root drew each card as a dark line down the mass)
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.8, 1, Math.pow(t, 0.8)), warm), skin: sk }));
   };
   const off = (p, n, d) => V.add(p, V.mul(n, d));
   const nOf = (col, r) => { const a = col.pts[Math.max(0, r - 1)], b = col.pts[Math.min(col.pts.length - 1, r + 1)]; const t = V.norm(V.sub(b, a)); const o = V.norm([col.pts[r][0], 0, col.pts[r][2] - G.cz]); return V.norm(V.sub(o, V.mul(t, V.dot(o, t)))); };
@@ -1326,11 +1354,16 @@ function moustacheCards(ctx) {
     const f = (k + 0.2 + 0.6 * R()) / N, kk = f * 2 - 1;
     if (Math.abs(kk) < 0.06) continue;
     const c = Math.round((kk + 1) / 2 * M.MC), col = M.mcols[c];
-    const rows = [0, 2, 4, 6, M.MR];
+    // (wave 17 fix round: filmed at fb66d13f the moustache's top edge carried a row of dark upright ticks: every card's root
+    //  sat on the same row, the mass's top edge, 0.6 mm in, darker than the hair and as wide as the rest of the card, so the
+    //  roots lined up as a row of dark marks. Now each card roots one to three rows down, its root 1.2 mm inside the mass and
+    //  narrowing to a point, in the hair's own value)
+    const r0 = 1 + Math.floor(R() * 3);
+    const rows = [r0, r0 + 2, r0 + 3, M.MR];
     const pts = [], nrm = [];
     rows.forEach((r, q) => {
       const p = col[r], n = V.norm([p[0], 0, p[2] - G.cz]);
-      pts.push(V.add(p, V.mul(n, q === 0 ? -0.0006 : 0.0005 + 0.0004 * R()))); nrm.push(n);
+      pts.push(V.add(p, V.mul(n, q === 0 ? -0.0012 : 0.0005 + 0.0004 * R()))); nrm.push(n);
     });
     const last = pts[pts.length - 1], dirT = V.norm(V.sub(last, pts[pts.length - 2]));
     pts.push(V.add(last, V.mul(dirT, 0.001 + 0.0025 * R()))); nrm.push(nrm[nrm.length - 1]);
@@ -1340,7 +1373,7 @@ function moustacheCards(ctx) {
     const wd = mix(0.0025, 0.0038, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = mix(0.5, 0.66, R());
     const win = [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF, A.beardFine[1], cellF, A.beardFine[3]];
     const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.6, 1, Math.pow(t, 0.8)), warm), skin: sk }));
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.2 + 0.8 * smooth(0, 0.3, t)) * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.86, 1, Math.pow(t, 0.8)), warm), skin: sk }));
   }
   const g = joinC(out);
   if (process.env.R5_NPC_LOG) console.error(`  tavo moustache cards: ${out.length} cards, ${g.idx.length / 3} tris`);
@@ -1586,7 +1619,11 @@ function handTwine(ctx, roll) {
   // side, from past the last turn toward the wrist under the later turns, bending into the first turn (bearing th, radians
   // off the back's middle, toward the thumb positive; f along the span)
   // (out from under the last turn it curls off toward the little finger's side, not straight down the hand like a stick)
-  const TAIL = [[1.13, -0.84], [1.08, -0.76], [1.01, -0.67], [0.92, -0.58], [0.78, -0.5], [0.58, -0.43], [0.35, -0.33], [0.17, -0.2], [0.08, -0.09]];
+  // (wave 17 fix round: filmed at fb66d13f the loose end hung straight down the hand like a stick, and where the cord
+  //  starts it met the first turn at a sharp corner. Now its free end curls: out from under the last turn it runs on toward
+  //  the knuckles, turns toward the little finger's side and hooks back toward the wrist; and its other end bends into the
+  //  first turn along a curve, its last stretch already running round the hand as the turn does)
+  const TAIL = [[0.92, -1.22], [1.04, -1.16], [1.1, -1.02], [1.06, -0.88], [0.92, -0.8], [0.66, -0.74], [0.4, -0.66], [0.2, -0.52], [0.1, -0.3]];
   const NT = TAIL.length;
   const M = NT + N + 1;
   const fit = (i) => (TWINE_FIT.wound?.length === M ? TWINE_FIT.wound[i] : 0);
@@ -1638,7 +1675,21 @@ function handTwine(ctx, roll) {
   const sk = P.rigid(J.hand_r);
   // the cut tip thins a little (the twist opening), the rest is the cord's own width
   const rOf = (i) => TR * (i < NT ? mix(0.72, 1, smooth(0, 0.006, tailLen[i])) : 1);
-  const wound = cordTube(pts, { r: rOf, ring: 5, skin: sk, out });
+  // (wave 17 fix round: the loose end sways. Its free part, from where it comes out from under the last turn to its cut
+  //  tip, rides a short chain of its own on the hand (people/chains.js `twineEnd`: stiff, light, its bend held small, so it
+  //  moves a few millimetres with his hand and never far off it); each point blends from the hand to the chain along it)
+  let skinOf = () => sk;
+  if (ctx.chain) {
+    const free = 4, root = pts[free], tip = pts[0];
+    const [jEnd] = ctx.chain('twineEnd', 'hand_r', [root, tip]);
+    const L0 = tailLen[free] || 0.012;
+    skinOf = (i) => {
+      if (i >= free) return sk;
+      const w = smooth(0, 1, 1 - tailLen[i] / L0) ** 1.2;
+      return () => ({ j: [J.hand_r, jEnd, 0, 0], w: [1 - w, w, 0, 0] });
+    };
+  }
+  const wound = cordTube(pts, { r: rOf, ring: 5, skin: (q, i) => skinOf(i)(q), out, seg: 12 });
   // the end: from the last turn (under the palm) along the palm toward the knuckles, into the roll's middle
   const e0 = pts[pts.length - 1];
   let end;
@@ -1668,32 +1719,40 @@ export function twineRecord() {
  * A cord along `pts` with its frame carried along it (rotation-minimising: no twist where the line turns), one ring of
  * `ring` sides at every point, `r(i)` per point; a cut end at the start (a flat cap), none at the end. uv: around, metres along.
  */
-function cordTube(pts, { r, ring, skin, out }) {
+function cordTube(pts, { r, ring, skin, out, seg = 0 }) {
   const g = emptyGeo(), n = pts.length;
   const tan = pts.map((_, i) => V.norm(V.sub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)])));
+  // the frame carried along the line, and the arc length to each point
+  const S = [], arcs = [0];
   let s = V.norm(V.sub(out[0], V.mul(tan[0], V.dot(out[0], tan[0]))));
-  let arc = 0;
   for (let i = 0; i < n; i++) {
-    if (i) {
-      arc += Math.hypot(...V.sub(pts[i], pts[i - 1]));
-      s = V.norm(V.sub(s, V.mul(tan[i], V.dot(s, tan[i]))));
-    }
-    const b = V.cross(tan[i], s);
-    for (let k = 0; k <= ring; k++) {
-      const a = (k % ring) / ring * Math.PI * 2, nn = V.add(V.mul(s, Math.cos(a)), V.mul(b, Math.sin(a)));
-      const q = V.add(pts[i], V.mul(nn, r(i)));
-      g.pos.push(...q); g.nrm.push(...nn); g.uv.push(k / ring * 0.012, arc);
-      const sk = skin(q); g.jnt.push(...sk.j); g.wgt.push(...sk.w);
-    }
+    if (i) { arcs.push(arcs[i - 1] + Math.hypot(...V.sub(pts[i], pts[i - 1]))); s = V.norm(V.sub(s, V.mul(tan[i], V.dot(s, tan[i])))); }
+    S.push(s);
   }
-  for (let i = 0; i + 1 < n; i++) for (let k = 0; k < ring; k++) {
-    const a = i * (ring + 1) + k, b = a + 1, c = a + ring + 1, d = c + 1;
-    g.idx.push(a, c, b, b, c, d);
+  // (wave 17 fix round: `seg` points to a uv island, the cord's ring repeated where one island ends and the next starts, so
+  //  the sheet packs a few short strips and not one strip as long as the whole cord, half a metre at 2.5x the sheet's density,
+  //  which cost the rest of his outfit about 2 % of its texels)
+  const per = seg > 0 ? seg : n;
+  for (let s0 = 0; s0 < n - 1; s0 += per) {
+    const s1 = Math.min(n - 1, s0 + per), base = g.pos.length / 3;
+    for (let i = s0; i <= s1; i++) {
+      const b = V.cross(tan[i], S[i]);
+      for (let k = 0; k <= ring; k++) {
+        const a = (k % ring) / ring * Math.PI * 2, nn = V.add(V.mul(S[i], Math.cos(a)), V.mul(b, Math.sin(a)));
+        const q = V.add(pts[i], V.mul(nn, r(i)));
+        g.pos.push(...q); g.nrm.push(...nn); g.uv.push(k / ring * 0.012, arcs[i] - arcs[s0]);
+        const sk = skin(q, i); g.jnt.push(...sk.j); g.wgt.push(...sk.w);
+      }
+    }
+    for (let i = 0; i < s1 - s0; i++) for (let k = 0; k < ring; k++) {
+      const a = base + i * (ring + 1) + k, b = a + 1, c = a + ring + 1, d = c + 1;
+      g.idx.push(a, c, b, b, c, d);
+    }
   }
   // the cut end at the loose tip
   const base = g.pos.length / 3;
   g.pos.push(...pts[0]); g.nrm.push(...V.mul(tan[0], -1)); g.uv.push(0.006, 0);
-  { const sk = skin(pts[0]); g.jnt.push(...sk.j); g.wgt.push(...sk.w); }
+  { const sk = skin(pts[0], 0); g.jnt.push(...sk.j); g.wgt.push(...sk.w); }
   for (let k = 0; k < ring; k++) g.idx.push(k, k + 1, base);
   return fixWinding(g);
 }
@@ -1979,7 +2038,8 @@ export const TAVO_OUTFIT = {
     // 2. the robe-vest: its yoke over the shoulders (its top ring at 50 deg, the base of the neck: at 64 the ray from the
     //    chest's middle found his chin first and the yoke's front climbed to his lip, a felt cone over his beard; F77-front
     //    at 91b4bf2e), its body to the waist, its long skirt to mid-calf
-    ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 50, phiFB: 12, phiSide: 16, lift: 0.008 }), { dye: FOG.felt, hide: true, slot: 'robeYoke' });
+    const yokeG = P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 6, seg: 30, phi0: 50, phiFB: 12, phiSide: 16, lift: 0.008 });
+    ctx.add(yokeG, { dye: FOG.felt, hide: true, slot: 'robeYoke' });
     // (M4 w7) bloused over the sash: the felt bags out above it, gathered where the sash holds it
     ctx.add(blouse(P.skirt({ grid: ctx.trunkGrid(), J, y0: 1.39, y1: 0.97, rHem: 0.2, rFloor: 0.15, rMax: 0.27, uv: ctx.rectUV('wool'), rows: 10, seg: 36, amp: 0.006, depth: 0.005, pleats: 9, lift: 0.012, follow: 0.2, cz: -0.012, skin: P.smockSkin(J, { waist: 1.02, follow: 0.2, y1: 0.97 }), hem: 0 }), {}), { dye: FOG.felt, hide: true, slot: 'robe' });
     // (the long skirt is open at the front, where the panel hangs: closed, its A-line stood 6-8 cm in front of the panel's
@@ -2049,6 +2109,37 @@ export const TAVO_OUTFIT = {
         }
         g.idx = idx;
         if (process.env.R5_NPC_LOG) console.error(`  tavo boots: ${cut} triangles of the shafts inside the under-robe not made`);
+      }
+      // (wave 17 fix round: triangles freed under the near tier's 30,000 before any more detail. The trousers stop at
+      //  0.38 m, where the boots start; up to 0.5 m they are inside the under-robe, which hangs to 0.29 m and moves with his
+      //  legs (as the boots' shafts above 0.355 m, cut above), so a trouser triangle wholly under 0.48 m is never seen: not
+      //  made)
+      // (and the shirt's body under the robe: the robe hangs closed all round from 1.39 m, bloused over the sash, so a shirt
+      //  triangle wholly under 1.35 m is never seen; the shirt shows at his collar and between the robe's top and the
+      //  sheepskin. Its sleeves are their own part and stay)
+      {
+        const sh = ctx.partGeo('shirt');
+        if (sh) {
+          const idx = [];
+          let cutS = 0;
+          for (let t = 0; t < sh.idx.length; t += 3) {
+            if ([0, 1, 2].every((k) => sh.pos[sh.idx[t + k] * 3 + 1] < 1.35)) { cutS++; continue; }
+            idx.push(sh.idx[t], sh.idx[t + 1], sh.idx[t + 2]);
+          }
+          sh.idx = idx;
+          if (process.env.R5_NPC_LOG) console.error(`  tavo shirt: ${cutS} triangles under the robe not made`);
+        }
+      }
+      const tr = ctx.partGeo('trousers');
+      if (tr) {
+        const idx = [];
+        let cutT = 0;
+        for (let t = 0; t < tr.idx.length; t += 3) {
+          if ([0, 1, 2].every((k) => tr.pos[tr.idx[t + k] * 3 + 1] < 0.48)) { cutT++; continue; }
+          idx.push(tr.idx[t], tr.idx[t + 1], tr.idx[t + 2]);
+        }
+        tr.idx = idx;
+        if (process.env.R5_NPC_LOG) console.error(`  tavo trousers: ${cutT} triangles inside the under-robe not made`);
       }
     }
     // 3. the embroidered front panel, from the chest to the shin, on two chains below the waist. Keyed 'apron' so the cloth
@@ -2138,6 +2229,29 @@ export const TAVO_OUTFIT = {
       }
       if (process.env.R5_NPC_LOG) console.error(`  tavo shirt: ${cut} triangles of the shirt and sleeves under the sheepskin cut`);
       if (process.env.R5_NPC_LOG) console.error(`  tavo strap: ${moved} vertices under the sheepskin take its skin; ${dropped} triangles under it dropped`);
+      // (wave 17 fix round: filmed at 47b1a0d2 and fb66d13f, a flat pale card (the shirt) and a small green shard (the felt
+      //  yoke) stood out of the sheepskin by his collar. In the bind pose every shirt and yoke vertex lies under the hide, but
+      //  the shirt is skinned to his neck and body and the hide to the skin nearest it, so in his clips the two part and the
+      //  shirt's edge comes out through the wool. Every shirt, sleeve and yoke vertex the hide covers (its nearest hide vertex
+      //  within 3 cm and no more than 15 mm to the side of it, so not the collar band above the hide's neck ring) now takes
+      //  that hide vertex's skin, as the strap under it does, and lies at least 6 mm under it, so the two move as one)
+      let under = 0, pushed = 0;
+      for (const g of [ctx.partGeo('shirt'), ctx.partGeo('sleeves'), yokeG]) {
+        if (!g) continue;
+        for (let i = 0; i < g.pos.length / 3; i++) {
+          const v = [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]];
+          let best = -1, bd = 0.03;
+          for (let j = 0; j < nh; j++) { const d = Math.hypot(v[0] - hideG.pos[j * 3], v[1] - hideG.pos[j * 3 + 1], v[2] - hideG.pos[j * 3 + 2]); if (d < bd) { bd = d; best = j; } }
+          if (best < 0) continue;
+          const h = [hideG.pos[best * 3], hideG.pos[best * 3 + 1], hideG.pos[best * 3 + 2]], n = V.norm([hideG.nrm[best * 3], hideG.nrm[best * 3 + 1], hideG.nrm[best * 3 + 2]]);
+          const dv = V.sub(v, h), sd = V.dot(dv, n), lat = Math.hypot(...V.sub(dv, V.mul(n, sd)));
+          if (lat > 0.015 || sd > 0.004) continue;
+          for (let k = 0; k < 4; k++) { g.jnt[i * 4 + k] = hideG.jnt[best * 4 + k]; g.wgt[i * 4 + k] = hideG.wgt[best * 4 + k]; }
+          under++;
+          if (sd > -0.006) { const q = V.add(v, V.mul(n, -0.006 - sd)); g.pos[i * 3] = q[0]; g.pos[i * 3 + 1] = q[1]; g.pos[i * 3 + 2] = q[2]; pushed++; }
+        }
+      }
+      if (process.env.R5_NPC_LOG) console.error(`  tavo under the sheepskin: ${under} shirt, sleeve and yoke vertices take its skin, ${pushed} of them moved 6 mm under it`);
     }
     ctx.add(hideG, { dye: FOG.fleece, hide: true, slot: 'fleece', lodOnly: true });
     ctx.addHair(fleeceNear(ctx, hideG, { rows: 12, seg: 48 }));
@@ -2568,7 +2682,10 @@ function beard(t, o) {
   scale(o, 0.87 + 0.13 * smooth(-0.6, 0.4, t.ny + 0.35 * t.nz));
   // (at 4.8x the sheet's density a parting 0.8 mm deep read as a hard dark line through the curvature pass: shallow relief)
   // (round 4: the clumps' relief halved: lit from the side, each crown caught the light as a white stripe)
-  o.h += 0.00004 * strand - 0.00005 * part + 0.00006 * crown; o.ao *= 1 - 0.08 * part - 0.08 * kt; o.rough = 0.84; o.metal = 0; o.det = 0;
+  // (wave 17 fix round: depth across the flow, not along it: each clump's end stands over the clump under it, a soft step
+  //  in the relief and a shade in the occlusion; the underside and the hang turned back under the jaw a little deeper)
+  o.h += 0.00004 * strand - 0.00005 * part + 0.00006 * crown + 0.00012 * smooth(0.4, 1, al) - 0.00016 * ck.shadow;
+  o.ao *= (1 - 0.08 * part - 0.08 * kt) * (1 - 0.2 * ck.shadow) * (0.86 + 0.14 * smooth(-0.6, 0.3, t.ny + 0.3 * t.nz)); o.rough = 0.84; o.metal = 0; o.det = 0;
   // (wave 17: filmed at 8d51ac2f the partings under the lip still read as dark upright lines: the sheet's curvature pass
   //  darkens a crease in the relief by up to 42 % and lifts a ridge by up to 35 %, so each clump's crown and parting stood
   //  out as a light and a dark band. On the beard it now darkens a crease by a third of that and lifts a ridge by 40 %)
@@ -2601,7 +2718,8 @@ function moustache(t, o) {
   const qw = q + 0.0015 * (noise3(q * 80, along * 90, 3.1) - 0.5);
   const strand = noise3(qw * 650, along * 45, 2.4), lp = qw / 0.0045 + 1.2 * noise3(q * 70, along * 40, 7.3);
   const own = hash1(Math.floor(lp) * 1.9 + (t.X > 0 ? 11 : 0));
-  const fr = lp - Math.floor(lp), part = 1 - smooth(0, 0.2, Math.min(fr, 1 - fr));
+  // (wave 17 fix round: the partings fade out over the top 6 mm, where they ran into the root as a row of dark ticks)
+  const fr = lp - Math.floor(lp), part = (1 - smooth(0, 0.2, Math.min(fr, 1 - fr))) * smooth(0.0015, 0.0075, dy);
   // (at dea9037e it read close up as one smooth pale mass: each lock its own value over a wider range, strands a little stronger)
   // (round 3: filmed at 68dbd271 it still read as one waxy pale slab: the strands twice as strong, the partings between locks
   //  three times as dark and always there, each lock's value over a wider range, the roots under the nose a darker grey, the
@@ -2611,7 +2729,8 @@ function moustache(t, o) {
   let v = 0.77 + 0.12 * smooth(0.15, 0.9, strand) + 0.05 * (fine - 0.5) + 0.18 * (own - 0.5) - 0.11 * part * (0.55 + 0.45 * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9))) - 0.1 * (1 - smooth(0.002, 0.008, ax));
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   over(o, [190, 172, 130], 0.1);
-  over(o, [132, 126, 118], 0.35 * (1 - smooth(0.0, 0.007, dy)));
+  // (wave 17 fix round: the grey at the root softer and its edge wandering, not a band)
+  over(o, [140, 134, 126], 0.22 * (1 - smooth(0.0, 0.007, dy + 0.0025 * (noise3(t.X * 400, 2.2, 6.1) - 0.5))));
   scale(o, 0.74 + 0.26 * smooth(-0.7, 0.3, t.ny + 0.3 * t.nz));
   o.h += 0.00022 * strand + 0.00006 * fine - 0.00025 * part; o.ao *= 1 - 0.14 * part; o.rough = 0.9; o.metal = 0; o.det = 0;
 }
