@@ -654,7 +654,16 @@ function beardMass(ctx) {
   for (let c = 0; c <= NC; c++) spans.push(spanAt(mix(a0, a1, c / NC) * DEG) || spans[c - 1] || null);
   for (let c = NC - 1; c >= 0; c--) if (!spans[c]) spans[c] = spans[c + 1];
   for (let c = 0; c <= NC; c++) { const yLow = jaws[c] + 0.0015; spans[c] = { yTop: Math.max(spans[c].yTop, yLow + 0.01), yLow }; }
-  for (let pass = 0; pass < 4; pass++) spans = spans.map((q, c) => { const a = spans[Math.max(0, c - 1)], b = spans[Math.min(NC, c + 1)]; return { yTop: (a.yTop + 2 * q.yTop + b.yTop) / 4, yLow: (a.yLow + 2 * q.yLow + b.yLow) / 4 }; });
+  // (round 3: filmed at 68dbd271 the top edge ran as a hard straight line across both cheeks: four passes of this smoothing,
+  //  meant for the lower edge's steps at the jaw's sides, flattened the top's wavering line too. The top is smoothed once; on
+  //  the cheeks it then rises and dips by up to about 3.5 mm on a slow wave of its own, so the line wanders as a real beard's)
+  for (let pass = 0; pass < 4; pass++) spans = spans.map((q, c) => { const a = spans[Math.max(0, c - 1)], b = spans[Math.min(NC, c + 1)]; return { yTop: pass < 1 ? (a.yTop + 2 * q.yTop + b.yTop) / 4 : q.yTop, yLow: (a.yLow + 2 * q.yLow + b.yLow) / 4 }; });
+  for (let c = 0; c <= NC; c++) {
+    const qa = Math.abs(mix(a0, a1, c / NC)) / aMax;
+    const cheek = smooth(0.22, 0.42, qa) * (1 - smooth(0.82, 0.97, qa));
+    const wave = 0.0042 * (noise3(c * 0.17, c < NC / 2 ? 3.3 : 8.1, 1.1) - 0.5) * 2 + 0.0012 * Math.sin(c * 1.9 + 0.7);
+    spans[c].yTop = Math.max(spans[c].yLow + 0.01, spans[c].yTop + cheek * wave);
+  }
   for (let c = 0; c <= NC; c++) {
     const cu = c / NC, az = mix(a0, a1, cu) * DEG;
     const sp = spans[c];
@@ -739,7 +748,8 @@ function moustacheMass(ctx) {
   // the upper lip's landmark; the moustache now ends just over it, so the lower lip shows under it and the mouth's corners
   // show beside it, and only its wing tips droop past the corners into the beard
   const lipY = L.upperLip[1];
-  const MC = 64, MR = 7, mcols = [];
+  // (round 3: 48 columns, was 64: the hair cards over it (moustacheCards) now carry its fine edge)
+  const MC = 48, MR = 7, mcols = [];
   MOUSTACHE.lipY = lipY; MOUSTACHE.span = 27 * DEG;
   for (let c = 0; c <= MC; c++) {
     const k = c / MC * 2 - 1, ak = Math.abs(k), az = k * 27 * DEG;
@@ -784,6 +794,7 @@ function moustacheMass(ctx) {
     at: (u, v) => mcols[Math.round(u * MC)][Math.round(v * MR)],
     out: (p) => V.norm([p[0], 0, p[2] - cz]), uv: (u, v) => { const c = Math.round(u * MC), r = Math.round(v * MR); return [mU[r][c] - mU[r][MC] / 2, mV[c][r]]; }, skin: sk,
   });
+  moustacheMass.grid = { mcols, MC, MR };
   if (process.env.R5_NPC_LOG) console.error(`  tavo moustache: a shaped mass, lower edge at the lip's line ${lipY.toFixed(3)}, ${g.idx.length / 3} tris`);
   return g;
 }
@@ -884,20 +895,52 @@ function beardCards(ctx) {
   };
   const off = (p, n, d) => V.add(p, V.mul(n, d));
   const nOf = (col, r) => { const a = col.pts[Math.max(0, r - 1)], b = col.pts[Math.min(col.pts.length - 1, r + 1)]; const t = V.norm(V.sub(b, a)); const o = V.norm([col.pts[r][0], 0, col.pts[r][2] - G.cz]); return V.norm(V.sub(o, V.mul(t, V.dot(o, t)))); };
-  // the fringe: every 2 columns (about 6 mm apart at the chin), each card 8-11 mm wide, so they overlap
-  for (let c = 1; c < NC; c += 2) {
-    const col = G.cols[Math.min(NC, c + (R() < 0.5 ? 0 : 1))], qa = Math.abs(col.az) / Math.max(Math.abs(G.cols[0].az), Math.abs(G.cols[NC].az));
-    if (qa > 0.93) continue;
-    const e = beardEdge(col.az);
-    const ext = (e.wisp ? 0.011 : 0.005) + 0.006 * R();
-    const rows = [NF - 3, NF - 2, NF - 1, NF, NF + 1];
-    const pts = [], nrm = [];
-    // (at 256db8a5 each card's root showed as a flat white flake on the mass: the root starts under the surface and comes out)
-    rows.forEach((r, q) => { const n = nOf(col, r); pts.push(off(col.pts[r], n, q === 0 ? -0.0012 : 0.0009 + 0.0005 * R())); nrm.push(n); });
-    const last = pts[pts.length - 1], dirT = V.norm(V.sub(last, pts[pts.length - 2]));
-    pts.push(V.add(last, V.mul(dirT, ext))); nrm.push(nrm[nrm.length - 1]);
-    card(pts, nrm, mix(0.007, 0.01, R()) * mix(1, 0.7, qa), mix(0.62, 0.8, R()), tint());
+  // the fringe along the lower edge
+  // (round 3: filmed at 68dbd271 the fringe read as the teeth of a comb: a card every 2 columns, all of BEARD's broad locks,
+  //  8-10 mm wide, straight down, ends 5-11 mm past the tip, so the edge was a row of even pale strips with dark gaps. Now
+  //  fine single hairs (BEARD_FINE), narrower (4-6.5 mm), at uneven places along the edge (no fixed step), each starting at
+  //  its own row, bending a little in toward the chin's middle, its end anywhere from 1 to 14 mm past the tip (the wisps the
+  //  longest, one in six short), and a second, sparser layer a little inside the first, so the ends overlap and the edge
+  //  breaks up into hair instead of a row of strips)
+  const qaOf = (az) => Math.abs(az) / Math.max(Math.abs(G.cols[0].az), Math.abs(G.cols[NC].az));
+  let fringeN = 0;
+  for (const [n, lay] of [[30, 0], [12, 1]]) {
+    for (let k = 0; k < n; k++) {
+      const c = Math.max(1, Math.min(NC - 1, Math.round(mix(1, NC - 1, (k + 0.15 + 0.7 * R()) / n)))), col = G.cols[c], qa = qaOf(col.az);
+      if (qa > 0.93) continue;
+      const e = beardEdge(col.az);
+      const short = R() < 0.17;
+      const ext = short ? 0.001 + 0.002 * R() : (e.wisp ? 0.009 : 0.003) + (lay ? 0.004 : 0.006) * R();
+      const r0 = NF - 3 - Math.floor(R() * 2) - lay;
+      const rows = [r0, r0 + 1, NF - 1, NF, NF + 1].filter((r, i, a) => a.indexOf(r) === i && r <= NF + 1);
+      const pts = [], nrm = [];
+      rows.forEach((r, q) => { const n2 = nOf(col, r); pts.push(off(col.pts[r], n2, q === 0 ? -0.0012 : (lay ? 0.0004 : 0.0008) + 0.0005 * R())); nrm.push(n2); });
+      const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+      // in toward the middle of the chin as it falls (the flow), by up to a fifth of its length, and each its own wander
+      const inward = [-Math.sin(col.az) * (0.12 + 0.1 * R()), 0, -(Math.cos(col.az) - 1) * 0.1];
+      const dirT = V.norm(V.add(V.norm(V.sub(last, prev)), V.add(inward, [(R() - 0.5) * 0.12, 0, (R() - 0.5) * 0.08])));
+      pts.push(V.add(last, V.mul(dirT, ext))); nrm.push(nrm[nrm.length - 1]);
+      card(pts, nrm, mix(0.004, 0.0065, R()) * mix(1, 0.72, qa), mix(0.6, 0.8, R()) * (lay ? 0.92 : 1), tint(), true);
+      fringeN++;
+    }
   }
+  beardCards.fringe = fringeN;
+  // (round 3) the top edge on the cheeks: short fine hairs rooted on the cheek's grey stubble 2-7 mm above the mass's top and
+  // lying down over it, so its top is a soft broken line of hair growing out of the skin and not a cut edge
+  let edgeN = 0;
+  for (let k = 0; k < 36; k++) {
+    const c = Math.round(mix(3, NC - 3, (k + 0.2 + 0.6 * R()) / 36)), col = G.cols[c], qa = qaOf(col.az);
+    if (qa < 0.24 || qa > 0.9) continue;
+    const top = col.pts[0];
+    const s0 = G.surf(col.az, top[1] + 0.002 + 0.005 * R());
+    if (!s0) continue;
+    const n0 = V.norm([s0.d[0], 0, s0.d[2]]);
+    const pts = [off(s0.p, n0, 0.0003)], nrm = [n0];
+    for (const r of [1, 2, 3]) { const n2 = nOf(col, r); pts.push(off(col.pts[r], n2, 0.0006 + 0.0004 * r + 0.0003 * R())); nrm.push(n2); }
+    card(pts, nrm, mix(0.0035, 0.005, R()), mix(0.52, 0.68, R()), tint(), true);
+    edgeN++;
+  }
+  beardCards.edge = edgeN;
   // the shell: short cards over the outside, down the flow, each starting at its own height, of fine single hairs
   // (round 2: thinner over the chin's middle, where the light falls flat on the mass and at 24c730a4 the flakes crowded:
   //  a card within the middle 30 % of the beard's width is kept only half the time)
@@ -921,7 +964,46 @@ function beardCards(ctx) {
     card(pts, nrm, 0.004, mix(0.7, 0.82, R()), tint(), true);
   }
   const g = joinC(out);
-  if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards (${beardCards.shell} in the shell), ${g.idx.length / 3} tris`);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards (${beardCards.fringe} in the fringe, ${beardCards.shell} in the shell, ${beardCards.edge} on the top edge), ${g.idx.length / 3} tris`);
+  return g;
+}
+
+/**
+ * (M4 w15 round 3) Hair over his moustache. Filmed at 68dbd271 it read as one smooth, waxy pale slab: a modelled mass painted
+ * in soft locks, with nothing breaking its surface or its lower edge. Fine single hairs (the atlas's BEARD_FINE) now lie over
+ * it, each rooted just under its surface at the root under the nose and running out and down its wing as its own locks do,
+ * 0.5-1 mm off it, their ends 1-3.5 mm past its lower edge over the lip, so its outline is hair ends and its face is strands
+ * of uneven value, the roots greyer. Rigid on the head, on the near hair draw.
+ */
+function moustacheCards(ctx) {
+  const M = moustacheMass.grid, G = beardMass.grid, { J } = ctx;
+  if (!M || !G) return emptyGeo();
+  const sk = P.rigid(J.Head), R = rand(5521), A = PEOPLE_ATLAS;
+  const cellF = A.beardFine[2] / A.beardFineCells;
+  const out = [];
+  const N = 34;
+  for (let k = 0; k < N; k++) {
+    // across the moustache, both wings, none on the parting under the nose
+    const f = (k + 0.2 + 0.6 * R()) / N, kk = f * 2 - 1;
+    if (Math.abs(kk) < 0.06) continue;
+    const c = Math.round((kk + 1) / 2 * M.MC), col = M.mcols[c];
+    const rows = [0, 2, 4, 6, M.MR];
+    const pts = [], nrm = [];
+    rows.forEach((r, q) => {
+      const p = col[r], n = V.norm([p[0], 0, p[2] - G.cz]);
+      pts.push(V.add(p, V.mul(n, q === 0 ? -0.0006 : 0.0005 + 0.0004 * R()))); nrm.push(n);
+    });
+    const last = pts[pts.length - 1], dirT = V.norm(V.sub(last, pts[pts.length - 2]));
+    pts.push(V.add(last, V.mul(dirT, 0.001 + 0.0025 * R()))); nrm.push(nrm[nrm.length - 1]);
+    const K = pts.length, sd = [];
+    for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
+    const wd = mix(0.003, 0.0045, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = mix(0.58, 0.8, R());
+    const win = [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF, A.beardFine[1], cellF, A.beardFine[3]];
+    const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.3 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.8, 1.02, t), warm), skin: sk }));
+  }
+  const g = joinC(out);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo moustache cards: ${out.length} cards, ${g.idx.length / 3} tris`);
   return g;
 }
 
@@ -1331,7 +1413,9 @@ export const TAVO_OUTFIT = {
     density: { shirt: 0.3, sleeves: 0.9, cuff: 0.9, trousers: 0.3, boots: 0.8, robeYoke: 1.15, robe: 1.1, robeSkirt: 1.05, panel: 1.7, panelHem: 1.0, fleece: 0.6, locks: 0.45, hideEdge: 0.5, underRobe: 0.45, cord: 0.5, beard: 4.8, moustache: 4.8, sash: 1.3, sashEnd: 1.2, sashKnot: 0.9, strap: 1.0, satchel: 1.2, flap: 1.2, horn: 0.8, wood: 0.9, twine: 0.9 },
   },
   parts: [
-    { part: 'Male_Ranger_Body', slot: 'shirt', dye: FOG.wool, target: 2400, shade: 1.0, collar: { y0: 1.44, push: 0.014 }, cutBelow: 0.955 },
+    // (round 3: 2,000, was 2,400: the shirt shows only at the collar and in the sheepskin's opening; the triangles go to the
+    //  hair over his moustache and the top of his beard, under the near tier's 30,000)
+    { part: 'Male_Ranger_Body', slot: 'shirt', dye: FOG.wool, target: 2000, shade: 1.0, collar: { y0: 1.44, push: 0.014 }, cutBelow: 0.955 },
     // sleeves to the wrist (the hand starts at |x| 0.69)
     { part: 'Male_Ranger_Arms', slot: 'sleeves', dye: FOG.wool, target: 1500, cutX: 0.655, dropMat: /Regular/, cuff: FOG.wool },
     { part: 'Male_Ranger_Legs', slot: 'trousers', dye: FOG.trousers, target: 900, shade: 1.1 },
@@ -1542,6 +1626,8 @@ export const TAVO_OUTFIT = {
     ctx.add(moustacheMass(ctx), { dye: FOG.beard, noHide: true, slot: 'moustache' });
     // (M4 w15) hair over the mass: a fringe of hair ends along its lower edge and a shell of strands over it (beardCards)
     ctx.addHair(beardCards(ctx));
+    // (M4 w15 round 3) and fine hairs over the moustache (moustacheCards)
+    ctx.addHair(moustacheCards(ctx));
     // (M4 w7) the brows in strand cards on the near hair draw; the modelled brow hairs of w6 (tubes, read as a white bar) are gone
     ctx.addHair(browCards(ctx));
     // (M4 w5 look) twine wound round his right hand
@@ -1940,12 +2026,16 @@ function moustache(t, o) {
   const own = hash1(Math.floor(lp) * 1.9 + (t.X > 0 ? 11 : 0));
   const fr = lp - Math.floor(lp), part = 1 - smooth(0, 0.2, Math.min(fr, 1 - fr));
   // (at dea9037e it read close up as one smooth pale mass: each lock its own value over a wider range, strands a little stronger)
-  let v = 0.88 + 0.08 * smooth(0.2, 0.9, strand) + 0.12 * (own - 0.5) - 0.035 * part * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9)) - 0.08 * (1 - smooth(0.002, 0.008, ax));
+  // (round 3: filmed at 68dbd271 it still read as one waxy pale slab: the strands twice as strong, the partings between locks
+  //  three times as dark and always there, each lock's value over a wider range, the roots under the nose a darker grey, the
+  //  relief deeper and the surface rougher, so the light breaks on it; the hair cards over it (moustacheCards) do the rest)
+  const fine = noise3(qw * 1900, along * 70, 5.1);
+  let v = 0.84 + 0.14 * smooth(0.15, 0.9, strand) + 0.05 * (fine - 0.5) + 0.2 * (own - 0.5) - 0.11 * part * (0.55 + 0.45 * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9))) - 0.1 * (1 - smooth(0.002, 0.008, ax));
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   over(o, [190, 172, 130], 0.1);
-  over(o, [168, 162, 152], 0.2 * (1 - smooth(0.0, 0.006, dy)));
-  scale(o, 0.78 + 0.22 * smooth(-0.7, 0.3, t.ny + 0.3 * t.nz));
-  o.h += 0.00012 * strand - 0.00012 * part; o.ao *= 1 - 0.06 * part; o.rough = 0.8; o.metal = 0; o.det = 0;
+  over(o, [132, 126, 118], 0.35 * (1 - smooth(0.0, 0.007, dy)));
+  scale(o, 0.74 + 0.26 * smooth(-0.7, 0.3, t.ny + 0.3 * t.nz));
+  o.h += 0.00022 * strand + 0.00006 * fine - 0.00025 * part; o.ao *= 1 - 0.14 * part; o.rough = 0.9; o.metal = 0; o.det = 0;
 }
 function cordP(t, o) { twine(t, o); scale(o, 0.9); }
 
