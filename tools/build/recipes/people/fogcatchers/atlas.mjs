@@ -43,6 +43,18 @@ export const PEOPLE_ATLAS = Object.freeze({
   spareB: [512, 512, 512, 512],
 });
 
+/** (wave 18) how much of the strand painter's lean across a hair the beard, brow and fine-hair cells keep */
+export const HAIR_NORMAL_K = 0.25;
+/** Scale a rect's tangent-space normals' lean toward the card's own face (k 1: as painted; 0: flat). */
+function flattenNormals(buf, [x0, y0, w, h], W, k) {
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    const o = (y * W + x) * 3;
+    const nx = (buf.normal[o] / 255 - 0.5) * 2 * k, ny = (buf.normal[o + 1] / 255 - 0.5) * 2 * k, nz = Math.max(0.05, (buf.normal[o + 2] / 255 - 0.5) * 2);
+    const l = Math.hypot(nx, ny, nz);
+    buf.normal[o] = Math.round((nx / l * 0.5 + 0.5) * 255); buf.normal[o + 1] = Math.round((ny / l * 0.5 + 0.5) * 255); buf.normal[o + 2] = Math.round((nz / l * 0.5 + 0.5) * 255);
+  }
+}
+
 /** Paint the sheet: base RGBA, normal RGB, ORM RGB, W x W. */
 export function paintPeopleAtlas() {
   const A = WRAP_ATLAS, Wp = PEOPLE_ATLAS.W;
@@ -84,7 +96,7 @@ export function paintPeopleAtlas() {
   //  over its whole length, so a card adds lines of hair)
   // (wave 18: filmed at 90887dfa they still read as crusty white chips: the brightest hairs of a cell (spread 0.28) went white
   //  and the dark third (0.68) drew cracks between them. Finer hairs, more of them, their values closer together)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 16, tip: [0.0, 0.3], gather: 0.2, gatherPow: 1.2, stagger: 0.5, rootRag: 0.35, wave: [0.8, 70], width: [1.1, 1.5], flyaways: 2, rough: 0.85, spread: 0.14, rootBand: 0, rootShade: 0.88, cellFill: 0.88, subLocks: 3, pepper: 0.12, pepperValue: 0.8 });
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 16, tip: [0.0, 0.3], gather: 0.2, gatherPow: 1.2, stagger: 0.5, rootRag: 0.35, wave: [0.8, 70], width: [1.1, 1.5], flyaways: 2, rough: 0.85, spread: 0.14, rootBand: 0, rootShade: 0.88, cellFill: 0.88, subLocks: 3, pepper: 0.12, pepperValue: 0.86 });
   // (M4 w15) fine hairs for the short cards that lie over a beard's mass. At 24c730a4 those cards, cut from BEARD's cells,
   // read as white flakes up close: a BEARD cell is one broad lock that fills its cell at the root (cellFill 0.97), so a short
   // card showed a solid pale patch with a jagged end. Here a cell holds a few single hairs, apart, that never join into a
@@ -97,6 +109,13 @@ export function paintPeopleAtlas() {
   // (wave 18: filmed at 90887dfa bright fine streaks remained up close: the cells' brightest hairs (spread 0.18) stood over
   //  the mass's value. Spread 0.1, so no hair in a card is much brighter than its neighbours)
   paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beardFine, W: Wp, seed: 41, cells: PEOPLE_ATLAS.beardFineCells, strands: 10, tip: [0.0, 0.35], gather: 0.15, gatherPow: 1.2, stagger: 0.6, rootRag: 0.7, wave: [1.2, 90], width: [1.3, 1.9], flyaways: 6, rough: 0.88, spread: 0.1, rootBand: 0, rootShade: 0.86, cellFill: 0.8, subLocks: 3, pepper: 0.12, pepperValue: 0.8 });
+  // (wave 18: filmed at 9cd94629 the bright fine streaks over Tavo's beard were still there with the cards 18 % darker: they
+  //  are the light on the strands' normals. The strand painter rounds each hair across (a sheen), steeply: at a hair's edge
+  //  the normal leans up to 58 deg off the card, so under a low side light one edge of every hair faces the light square on
+  //  and shines brighter than the mass under it, which takes the light at its own slant. On the beard's, the brows' and the
+  //  fine-hair cells a hair is now rounded a quarter as much (the lean at most about 22 deg), so a card is lit about as the
+  //  mass it lies on is)
+  for (const r of [PEOPLE_ATLAS.beard, PEOPLE_ATLAS.brow, PEOPLE_ATLAS.beardFine]) flattenNormals(buf, r, Wp, HAIR_NORMAL_K);
   // wool at a sheepskin's cut edge: crimped locks with hooked tips
   paintStrandFringe(buf, { rect: PEOPLE_ATLAS.wool, W: Wp, seed: 37, clumps: 14, strands: 22, tip: [0.15, 0.55], gather: 0.85, wave: [1.2, 50], crimp: [1.1, 7], width: [1.4, 2.2], flyaways: 10, curl: 1, rough: 0.92, spread: 0.12, rootBand: 0.14 });
   paintFleeceTile(buf, { rect: PEOPLE_ATLAS.fleece.rect, period: PEOPLE_ATLAS.fleece.period, W: Wp, seed: 31 });

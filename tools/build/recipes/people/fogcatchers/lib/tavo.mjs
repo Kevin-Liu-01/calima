@@ -554,14 +554,15 @@ export function oldFace() {
         // (wave 18: filmed at 90887dfa the dark hairs (0.62) read as cracks between pale chips: 0.86, and the strands' spread
         //  0.93-1.06 (was 0.86-1.12), so the body is a soft grey with hair in it)
         body *= mix(0.8, 1, strand);
-        const v = mix(0.93, 1.06, strand) * mix(1, 0.86, dark) * (0.95 + 0.1 * noise3(T.X * 160, T.Y * 160, 8.4));
+        // (after film at 9cd94629 the dark hairs still read as blue-grey dashes: 0.93, and a warmer grey)
+        const v = mix(0.93, 1.06, strand) * mix(1, 0.93, dark) * (0.95 + 0.1 * noise3(T.X * 160, T.Y * 160, 8.4));
         // (round 5: filmed at 08a6e8fd the painted base read a little pink: 15 % of his red-brown skin through a warm grey,
         //  and at its soft edges more. The skin under it is first taken toward its own grey, then the brow's cooler grey goes
         //  over it, 95 %)
         const lum = 0.3 * T.r + 0.55 * T.g + 0.15 * T.b, dk = 0.8 * Math.min(1, body * 1.6);
         T.r = mix(T.r, lum, dk); T.g = mix(T.g, lum, dk); T.b = mix(T.b, lum, dk);
         const k = 0.95 * body;
-        T.r = mix(T.r, 136 * v, k); T.g = mix(T.g, 134 * v, k); T.b = mix(T.b, 130 * v, k);
+        T.r = mix(T.r, 139 * v, k); T.g = mix(T.g, 134 * v, k); T.b = mix(T.b, 127 * v, k);
         T.h += 0.00012 * body * strand; T.rough = mix(T.rough, 0.72, body);
       }
     };
@@ -1109,7 +1110,9 @@ const strandCol = (hexStr, shade, warm = [1, 1, 1]) => { const t = strandTint(he
 // (wave 18: filmed at 90887dfa, F77-face, they still read as crusty white chips: the cards' lit hairs came out near white
 //  (#A39E94 at up to 1.02 over a texel up to 236) on a painted body cut by dark cracks (0.62). A softer, darker grey, about
 //  the painted body's own value, so the hairs and the body under them are one soft grey brow and nothing in it goes white)
-const BROW_GREY = '#8E8A84';
+// (wave 18, after film at 9cd94629: softer and greyer, but the cool grey read blue-grey against his golden-lit skin, with
+//  dark dashes in it: a warmer grey)
+const BROW_GREY = '#928B83';
 /**
  * (M4 w16 round 4) His brows as many narrow cards, each two to four fine hairs (the atlas's BROW cells, repainted sparse), that
  * follow the brow: rooted along its line and across its height, lying 0.1-0.5 mm off the skin, combed up and out at the inner
