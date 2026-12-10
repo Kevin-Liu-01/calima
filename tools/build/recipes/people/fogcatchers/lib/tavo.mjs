@@ -1322,7 +1322,10 @@ function beardCards(ctx) {
     const pts = [off(s0.p, n0, 0.0003)], nrm = [n0];
     for (const r of [1, 2, 3]) { const n2 = nOf(col, r); pts.push(off(col.pts[r], n2, 0.0006 + 0.0004 * r + 0.0003 * R())); nrm.push(n2); }
     // (wave 18: after film at e4c36011 a few pale flecks were left on the cheek's side of the beard: 0.42-0.54, was 0.46-0.6)
-    card(pts, nrm, mix(0.003, 0.0045, R()), mix(0.42, 0.54, R()), tint(), true);
+    // (wave 19: filmed at 0f8a7252, F77-face, the last pale flecks lay along the beard's top edge on his lit cheek: short
+    //  cards rooted on the cheek, over skin and not over the mass's shade, 3-4.5 mm wide, so each read as a white chip.
+    //  2-3 mm wide now, and 0.32-0.42)
+    card(pts, nrm, mix(0.002, 0.003, R()), mix(0.32, 0.42, R()), tint(), true);
     edgeN++;
   }
   beardCards.edge = edgeN;
@@ -1351,7 +1354,9 @@ function beardCards(ctx) {
       const n = nOf(G.cols[Math.round(cf)], r);
       pts.push(off(p0, n, mix(-0.0012, 0.0011, Math.min(1, (r - r0) / 2)) + 0.0003 * R())); nrm.push(n);
     }
-    card(pts, nrm, mix(0.0022, 0.0058, Math.pow(R(), 1.3)) * mix(1, 0.75, qa), mix(0.5, 0.6, R()), tint(), true);
+    // (wave 19: on the cheeks, where the beard turns from the face's light, the shell's tips were the other pale flecks at
+    //  0f8a7252: a shell card there at up to 0.8 of its value)
+    card(pts, nrm, mix(0.0022, 0.0058, Math.pow(R(), 1.3)) * mix(1, 0.75, qa), mix(0.5, 0.6, R()) * mix(1, 0.8, smooth(0.45, 0.8, qa)), tint(), true);
     shellN++;
   }
   beardCards.shell = shellN;
@@ -1360,7 +1365,8 @@ function beardCards(ctx) {
     const c = k < 3 ? Math.round(mix(4, 14, R())) : Math.round(mix(NC - 14, NC - 4, R())), col = G.cols[c];
     const r0 = 2 + Math.floor(R() * 3), pts = [], nrm = [];
     for (let r = r0; r <= r0 + 3; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, r === r0 ? -0.001 : 0.0008 + 0.0012 * (r - r0))); nrm.push(n); }
-    card(pts, nrm, 0.003, mix(0.48, 0.58, R()), tint(), true);
+    // (wave 19: a stray stands off the mass and is lit first: 0.38-0.46, was 0.48-0.58)
+    card(pts, nrm, 0.0025, mix(0.38, 0.46, R()), tint(), true);
   }
   const g = joinC(out);
   if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards (${beardCards.fringe} in the fringe, ${beardCards.shell} in the shell, ${beardCards.edge} on the top edge), ${g.idx.length / 3} tris`);
