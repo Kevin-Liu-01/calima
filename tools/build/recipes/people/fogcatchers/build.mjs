@@ -21,9 +21,9 @@ import { readClipPack } from '../../npc/lib/clips.mjs';
 import { preencodeEtc1s } from '../../armor/lib/output.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { TAVO } from './lib/tavo.mjs';
+import { TAVO, twineRecord } from './lib/tavo.mjs';
 import { PEOPLE_ATLAS, buildPeopleAtlas } from './atlas.mjs';
-import { convertGlb, ktxBin } from '../../../pipeline/ktx2.mjs';
+import { convertGlb, ktxBin, readGlb, writeGlb } from '../../../pipeline/ktx2.mjs';
 
 export const LANE = 'people';
 const DIR = 'public/models/people/fogcatchers';
@@ -58,6 +58,15 @@ export async function build({ out = ROOT } = {}) {
     res[a.id] = await buildNpc(a, { file, provenance: { recipe: RECIPE, sources: ['ubc-standard', 'mco-fantasy-standard', 'npc-generated'], licence: 'CC0-1.0' }, log, clipOf });
     if (res[a.id].ownOutfit) res[a.id].etc1s = await preencodeEtc1s(file, [`npc-${a.id}-outfit-base`]);
     res[a.id].ktx2 = await toKtx2(file, `${DIR}/${a.id}.glb`);
+    // (wave 17) the twine's own design in the bind frame, for the Node checks (hands.test.mjs): its centre line, its radius,
+    // the loose end's point count and each point's planned lift off the skin (where it rides over an earlier stretch, and
+    // the loose end's raised tip). Data in the asset's extras only: nothing in the game reads it
+    const tw = a.id === 'tavo' ? twineRecord() : null;
+    if (tw) {
+      const { json, bin } = readGlb(readFileSync(file));
+      json.asset.extras.r5Npc.twine = tw;
+      writeFileSync(file, writeGlb(json, bin));
+    }
   }
   return res;
 }

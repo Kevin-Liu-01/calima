@@ -1525,7 +1525,7 @@ function handTwine(ctx, roll) {
     const t = grid.cast(c[0], c[1] + d[1] * far, c[2] + d[2] * far, 0, -d[1], -d[2], far, 0.0001);
     return t >= 0 ? far - t : null;
   };
-  const turns = 3.5, N = Math.round(turns * (TWINE_FIT.perTurn ?? 20));
+  const turns = 3.5, PER = TWINE_FIT.perTurn ?? 18, N = Math.round(turns * PER);
   const x0 = wrist[0] + (mcp[0] - wrist[0]) * 0.2, x1 = wrist[0] + (mcp[0] - wrist[0]) * 0.52;
   // each angle's radius: the largest over the span (the turns must clear the whole of it), so the thumb's root does not pull
   // a turn out past the ellipse below
@@ -1563,20 +1563,80 @@ function handTwine(ctx, roll) {
   //  ring's outward line, then `move`, per point, a step in the bind frame, so the cord's innermost side lies 0.6 mm off
   //  the skin where that skin comes nearest in any clip). And the cord is thinner, 3.6 mm across, not 4.8: net twine.)
   const TR = TWINE_FIT.r ?? 0.0024;
-  const fit = (i) => (TWINE_FIT.wound?.length === N + 1 ? TWINE_FIT.wound[i] : 0);
-  const pts = [], out = [];
+  // (wave 17: filmed at 47b1a0d2 the turns read as separate stiff rings: three and a half evenly spaced turns, each at the
+  //  same slant, all parallel, one even pale colour, no end of its own. A cord wound round a hand by hand is not that. Now:
+  //  - the turns cross: the second turn runs over the back of the hand slanting one way and the third the other way, the
+  //    same distance up the hand where they pass its middle, so they cross in an X on the back; the others slant a little,
+  //    each its own way, and the gaps between turns are uneven (about 6 to 14 mm);
+  //  - where a later turn passes over an earlier one it rides up over it (lifted by up to one cord's thickness, the lift
+  //    eased along the cord), so they lie on each other and never through;
+  //  - a loose end: the cord's start lies under the turns along the back of the hand and comes out past the last turn
+  //    toward the knuckles, its last 9 mm lifted off the skin and thinning, a cut end;
+  //  - the whole line (end, turns) is one cord, its frame carried along it (no twist where it turns round the hand's sides);
+  //  - painted with its own twist and its own value along it (dirtier and paler stretches), on a sheet slot of its own.
+  //  Fit to his posed skin as before (fit-twine.mjs), each point to lie its lift plus 0.6 mm off the skin.)
+  // where along the hand (0 the span's wrist end x0, 1 its knuckle end x1) each turn passes the back, and its slant (the
+  // share of the span it moves by over its sides): per half turn, eased in between
+  const B = [0.07, 0.17, 0.4, 0.4, 0.42, 0.6, 0.78, 0.86, 0.95], A = [0.05, 0.04, -0.27, -0.2, 0.27, 0.12, -0.08, -0.05, -0.05];
+  const ease = (arr, f) => { const k = Math.max(0, Math.min(arr.length - 1.0001, f)), i = Math.floor(k), t = k - i, e = t * t * (3 - 2 * t); return mix(arr[i], arr[i + 1], e); };
+  const span = x1 - x0;
+  // the loose end, from its cut tip back to where it joins the first turn: along the back of the hand on its little-finger
+  // side, from past the last turn toward the wrist under the later turns, bending into the first turn (bearing th, radians
+  // off the back's middle, toward the thumb positive; f along the span)
+  // (out from under the last turn it curls off toward the little finger's side, not straight down the hand like a stick)
+  const TAIL = [[1.13, -0.84], [1.08, -0.76], [1.01, -0.67], [0.92, -0.58], [0.78, -0.5], [0.58, -0.43], [0.35, -0.33], [0.17, -0.2], [0.08, -0.09]];
+  const NT = TAIL.length;
+  const M = NT + N + 1;
+  const fit = (i) => (TWINE_FIT.wound?.length === M ? TWINE_FIT.wound[i] : 0);
+  const par = [];
+  for (const [f, th] of TAIL) par.push({ x: x0 + span * f, th, tail: true });
   for (let i = 0; i <= N; i++) {
-    const u = i / N, th = u * turns * Math.PI * 2;
-    // the turns cross at a slant: each runs a little toward the knuckles over the back and back toward the wrist under the palm
-    const x = mix(x0, x1, u) + 0.004 * Math.sin(th);
+    const u = i / N, ph = u * turns, th = ph * Math.PI * 2;
+    par.push({ x: x0 + span * (ease(B, ph * 2) + ease(A, ph * 2) * Math.sin(th)), th, tail: false });
+  }
+  // a later stretch of cord rides over an earlier one where they cross (parametric: along the hand, and round it at the
+  // ring's radius), eased along the cord over about a cord's width. By 1.6 radii, not 2: soft twine pulled tight presses
+  // into the turn under it (0.7 mm at the crossing's middle, inside the cords), and the top cord's outside stays within the
+  // twine's ceiling off the skin (hands.test.mjs, 7.5 mm)
+  const need = 1.6 * TR;
+  let lift = par.map(() => 0);
+  for (let i = 0; i < M; i++) for (let j = 0; j < i - 5; j++) {
+    const dth = Math.atan2(Math.sin(par[i].th - par[j].th), Math.cos(par[i].th - par[j].th));
+    const d = Math.hypot(par[i].x - par[j].x, dth * ringAt(par[i].th));
+    if (d < need) lift[i] = Math.max(lift[i], lift[j] + Math.sqrt(need * need - d * d));
+  }
+  for (let pass = 0; pass < 2; pass++) { const l0 = lift.slice(); lift = l0.map((v, i) => Math.max(v, 0.6 * Math.max(l0[Math.max(0, i - 1)], l0[Math.min(M - 1, i + 1)]))); }
+  // the loose end's last 9 mm stand off the skin (it is not pulled down by a turn)
+  const tailLen = []; { let acc = 0; for (let i = 0; i < NT; i++) { tailLen.push(acc); const q = par[i + 1]; acc += Math.hypot(q.x - par[i].x, (q.th - par[i].th) * 0.03); } }
+  for (let i = 0; i < NT; i++) lift[i] += 0.0028 * (1 - smooth(0, 0.009, tailLen[i])) ** 1.5;
+  const pts = [], out = [];
+  for (let i = 0; i < M; i++) {
+    const { x, th } = par[i];
     const c = centreAt(x), r = ringAt(th) + 0.0046 + fit(i);
-    const mv = TWINE_FIT.move?.length === N + 1 ? TWINE_FIT.move[i] : [0, 0, 0];
+    const mv = TWINE_FIT.move?.length === M ? TWINE_FIT.move[i] : [0, 0, 0];
     pts.push([x + mv[0], c[1] + Math.cos(th) * r + mv[1], c[2] + Math.sin(th) * r + mv[2]]);
     out.push([0, Math.cos(th), Math.sin(th)]);
   }
-  handTwine.line = { pts, out, dy, r: TR };
+  // where the fit has drawn a later stretch down closer to an earlier one than `need` (it reads the skin, not the cord under
+  // it), it is set back out along its own outward line until it lies on the earlier stretch; eased along the cord. Rigid on
+  // the hand, so what holds here holds in every pose
+  {
+    let push = pts.map(() => 0);
+    for (let i = 0; i < M; i++) for (let j = 0; j < i - 5; j++) {
+      const d = V.sub(pts[i], pts[j]), o = out[i], b = V.dot(d, o), cc = V.dot(d, d) - need * need;
+      if (cc >= 0) continue;
+      // |d + t o| = need  ->  t = -b + sqrt(b^2 - cc)
+      push[i] = Math.max(push[i], -b + Math.sqrt(b * b - cc));
+    }
+    for (let pass = 0; pass < 2; pass++) { const q0 = push.slice(); push = q0.map((v, i) => Math.max(v, 0.6 * Math.max(q0[Math.max(0, i - 1)], q0[Math.min(M - 1, i + 1)]))); }
+    for (let i = 0; i < M; i++) if (push[i] > 0) pts[i] = V.add(pts[i], V.mul(out[i], push[i] + 0.0001));
+    handTwine.pushed = push.filter((v) => v > 0).length;
+  }
+  handTwine.line = { pts, out, dy, r: TR, lift: lift.map((v) => +v.toFixed(5)), tail: NT };
   const sk = P.rigid(J.hand_r);
-  const wound = P.tube(pts, { r: () => TR, ring: 5, along: N, skin: sk, uv: (u, v) => [u, v], cap: false });
+  // the cut tip thins a little (the twist opening), the rest is the cord's own width
+  const rOf = (i) => TR * (i < NT ? mix(0.72, 1, smooth(0, 0.006, tailLen[i])) : 1);
+  const wound = cordTube(pts, { r: rOf, ring: 5, skin: sk, out });
   // the end: from the last turn (under the palm) along the palm toward the knuckles, into the roll's middle
   const e0 = pts[pts.length - 1];
   let end;
@@ -1584,7 +1644,8 @@ function handTwine(ctx, roll) {
     // the roll's centre in this frame (gripCylinder works in the joints' own frame, as `at` reads them)
     const tgt = [roll.c.x, roll.c.y - dy, roll.c.z];
     const d = V.sub(tgt, e0), L = Math.hypot(...d), dn = V.mul(d, 1 / L);
-    const mid = V.add(V.add(e0, V.mul(dn, L * 0.5)), [0, -0.003, 0]);
+    // (wave 17: 1 mm under the straight line, not 3: from the last turn as it now lies the end stood 7.9 mm off the palm's hollow)
+    const mid = V.add(V.add(e0, V.mul(dn, L * 0.5)), [0, -0.001, 0]);
     handTwine.line.end = [e0, mid, V.add(tgt, V.mul(dn, -roll.r * 0.6))];
     end = P.tube(handTwine.line.end, { r: () => TR, ring: 5, along: 5, skin: sk, uv: (u, v) => [u, v], cap: false });
   } else {
@@ -1592,7 +1653,47 @@ function handTwine(ctx, roll) {
   }
   // (fit-twine.mjs reads the centre line back: R5_TWINE_LINE names a scratch file)
   if (process.env.R5_TWINE_LINE) writeFileSync(process.env.R5_TWINE_LINE, JSON.stringify(handTwine.line));
-  return joinG([wound, end]);
+  return { wound, end };
+}
+/** (wave 17) The hand twine's design as last built, for the asset's extras (build.mjs): bind-frame centre line (mm, the
+ *  skeleton's dy taken off as the joints read it), radius, loose-end points, lift per point (m). */
+export function twineRecord() {
+  const L = handTwine.line;
+  if (!L) return null;
+  return { r: L.r, dy: +L.dy.toFixed(5), tail: L.tail, lift: L.lift, pts: L.pts.map((p) => p.map((v) => +v.toFixed(5))) };
+}
+/**
+ * A cord along `pts` with its frame carried along it (rotation-minimising: no twist where the line turns), one ring of
+ * `ring` sides at every point, `r(i)` per point; a cut end at the start (a flat cap), none at the end. uv: around, metres along.
+ */
+function cordTube(pts, { r, ring, skin, out }) {
+  const g = emptyGeo(), n = pts.length;
+  const tan = pts.map((_, i) => V.norm(V.sub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)])));
+  let s = V.norm(V.sub(out[0], V.mul(tan[0], V.dot(out[0], tan[0]))));
+  let arc = 0;
+  for (let i = 0; i < n; i++) {
+    if (i) {
+      arc += Math.hypot(...V.sub(pts[i], pts[i - 1]));
+      s = V.norm(V.sub(s, V.mul(tan[i], V.dot(s, tan[i]))));
+    }
+    const b = V.cross(tan[i], s);
+    for (let k = 0; k <= ring; k++) {
+      const a = (k % ring) / ring * Math.PI * 2, nn = V.add(V.mul(s, Math.cos(a)), V.mul(b, Math.sin(a)));
+      const q = V.add(pts[i], V.mul(nn, r(i)));
+      g.pos.push(...q); g.nrm.push(...nn); g.uv.push(k / ring * 0.012, arc);
+      const sk = skin(q); g.jnt.push(...sk.j); g.wgt.push(...sk.w);
+    }
+  }
+  for (let i = 0; i + 1 < n; i++) for (let k = 0; k < ring; k++) {
+    const a = i * (ring + 1) + k, b = a + 1, c = a + ring + 1, d = c + 1;
+    g.idx.push(a, c, b, b, c, d);
+  }
+  // the cut end at the loose tip
+  const base = g.pos.length / 3;
+  g.pos.push(...pts[0]); g.nrm.push(...V.mul(tan[0], -1)); g.uv.push(0.006, 0);
+  { const sk = skin(pts[0]); g.jnt.push(...sk.j); g.wgt.push(...sk.w); }
+  for (let k = 0; k < ring; k++) g.idx.push(k, k + 1, base);
+  return fixWinding(g);
 }
 
 /**
@@ -1854,7 +1955,7 @@ export const TAVO_OUTFIT = {
     // (M4 w8: at 990ef5e7 the robe read flat; at 512² the normal map had half the texels of the colour) the normal map at 1024²
     maps: { normal: 1024, orm: 512 },
     // texels where they are seen: the shirt is mostly under the robe; the front panel carries the embroidery
-    density: { shirt: 0.3, sleeves: 0.9, cuff: 0.9, trousers: 0.3, boots: 0.8, robeYoke: 1.15, robe: 1.1, robeSkirt: 1.05, panel: 1.7, panelHem: 1.0, fleece: 0.6, locks: 0.45, hideEdge: 0.5, underRobe: 0.45, cord: 0.5, beard: 4.8, moustache: 4.8, sash: 1.3, sashEnd: 1.2, sashKnot: 0.9, strap: 1.0, satchel: 1.2, flap: 1.2, horn: 0.8, wood: 0.9, twine: 0.9 },
+    density: { shirt: 0.3, sleeves: 0.9, cuff: 0.9, trousers: 0.3, boots: 0.8, robeYoke: 1.15, robe: 1.1, robeSkirt: 1.05, panel: 1.7, panelHem: 1.0, fleece: 0.6, locks: 0.45, hideEdge: 0.5, underRobe: 0.45, cord: 0.5, beard: 4.8, moustache: 4.8, sash: 1.3, sashEnd: 1.2, sashKnot: 0.9, strap: 1.0, satchel: 1.2, flap: 1.2, horn: 0.8, wood: 0.9, twine: 0.9, handTwine: 2.5 },
   },
   parts: [
     // (round 3: 2,000, was 2,400: the shirt shows only at the collar and in the sheepskin's opening; the triangles go to the
@@ -2086,7 +2187,10 @@ export const TAVO_OUTFIT = {
     // nothing); the twine on his palm runs into the roll
     const roll = gripCylinder(BIND.joints, 'r', GRIP_R.roll);
     TAVO.clips.hands = { ...handPose(BIND.joints, 'l', RELAXED_L), ...handPose(BIND.joints, 'r', GRIP_R) };
-    ctx.add(handTwine(ctx, roll), { dye: FOG.twine, noHide: true, slot: 'twine' });
+    // (wave 17) the wound cord on a slot of its own, so its twist and its stretches of value have the texels to show
+    const tw = handTwine(ctx, roll);
+    ctx.add(tw.wound, { dye: FOG.twine, noHide: true, slot: 'handTwine' });
+    ctx.add(tw.end, { dye: FOG.twine, noHide: true, slot: 'twine' });
     ctx.add(twineRoll(ctx, roll), { dye: FOG.twine, noHide: true, slot: 'twine' });
   },
 };
@@ -2563,12 +2667,31 @@ function twine(t, o) {
   o.h += 0.0003 * h; o.rough = 0.9; o.metal = 0; o.det = 0.66;
 }
 
+/**
+ * (wave 17) The twine wound on his hand, on its slot of its own (2.5x the sheet's density, so a 3.6 mm cord is about three
+ * texels round): a two-ply twist (paler ridges at a slant round the cord, a dark groove between), and stretches along it of
+ * their own value: paler where his hand rubs it, greyer and darker where it has picked up dirt, never one even colour.
+ */
+function handTwineP(t, o) {
+  const X = t.X * 1000, Y = t.Y * 1000, Z = t.Z * 1000;
+  // the stretch: slow noise in space (a few cm), so neighbouring turns and stretches differ
+  const st = noise3(X * 0.06 + 3.3, Y * 0.06, Z * 0.06), st2 = noise3(X * 0.21, Y * 0.21 + 7.1, Z * 0.21);
+  const v = 0.92 + 0.16 * (st - 0.5) * 2 + 0.1 * (st2 - 0.5);
+  // the twist: ridges every ~2.5 texels on the island, at a slant
+  const tw = 0.5 + 0.5 * Math.sin((t.y * 1.15 + t.x * 0.8) * 1.6);
+  const k = v * (0.86 + 0.2 * tw);
+  const dirt = smooth(0.6, 0.85, st2) * 0.4;
+  const c = [mix(C.twine[0] * k, 120, dirt * 0.5), mix(C.twine[1] * k, 108, dirt * 0.5), mix(C.twine[2] * k, 88, dirt * 0.5)];
+  put(o, c);
+  o.h += 0.0002 * tw; o.ao *= 0.9 + 0.1 * tw; o.rough = 0.9; o.metal = 0; o.det = 0.5;
+}
+
 function fallback(t, o, pc) { felt(t, o, pc.dyeHex ? dyeRGB(pc.dyeHex, pc.shade ?? 1) : C.felt, 90); fray(t, o, t.edge(), { reach: 0.006 }); }
 
 export const TAVO_PAINTERS = {
   shirt, sleeves, cuff, trousers, boots, robeYoke, robe, robeSkirt, panel, panelHem, fleece, sash, sashEnd: sashEndP, sashKnot,
   underRobe, locks, hideEdge, beard, moustache, cord: cordP,
-  strap, satchel, flap, horn, wood: woodP, twine, default: fallback,
+  strap, satchel, flap, horn, wood: woodP, twine, handTwine: handTwineP, default: fallback,
 };
 TAVO_OUTFIT.sheet.painters = TAVO_PAINTERS;
 TAVO.outfit.def = TAVO_OUTFIT;

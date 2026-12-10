@@ -13,6 +13,8 @@
  *   --radial   the first pass used: per point, metres along its ring's outward line (`wound`)
  * `--measure` only measures. Round 5's table: --radial --iters 4, then the default with --damp 0.7 --inner 0.0006
  * --smooth 10 --iters 8 (cord surface: innermost -1.0 mm, outermost 7.1).
+ * (wave 17) The line now starts with the loose end and carries a lift per point (tavo.mjs handTwine `lift`: where a later
+ * stretch rides over an earlier one, and the loose end's raised tip); each point's target is its lift further off the skin.
  * Deterministic: same GLB, same table.
  */
 import path from 'node:path';
@@ -74,9 +76,12 @@ async function measure(glb, line) {
       const S0 = surf[k] ||= { min: { d: 1e9 }, max: -1e9, byClip: {} };
       S0.max = Math.max(S0.max, s.d);
       const ck = `${c} ${f}`; S0.byClip[ck] = Math.min(S0.byClip[ck] ?? 1e9, s.d);
-      if (s.d < S0.min.d) {
+      // (wave 17: a point's own lift, where its stretch rides over an earlier one or is the loose end's raised tip, is added
+      //  to the target: it lies that much further off the skin)
+      const want = INNER + (line.lift?.[k] ?? 0);
+      if (s.d - (line.lift?.[k] ?? 0) < S0.min.d - (S0.min.lift ?? 0)) {
         const at = new THREE.Vector3(x, y, z), dir = at.clone().sub(new THREE.Vector3(...s.q)).normalize().multiplyScalar(Math.sign(s.d) || 1);
-        S0.min = { d: s.d, move: dir.multiplyScalar(INNER - s.d).transformDirection(Mi).multiplyScalar(Math.abs(INNER - s.d)) };
+        S0.min = { d: s.d, lift: line.lift?.[k] ?? 0, move: dir.multiplyScalar(want - s.d).transformDirection(Mi).multiplyScalar(Math.abs(want - s.d)) };
       }
     }
     end.forEach((p, i) => { const q = p.clone().applyMatrix4(M); const s = patch.signed(q.x, q.y, q.z, 0.06); perEnd[i].push({ skin: s ? s.d : 0.06, roll: roll.dist(q.x, q.y, q.z) }); });
@@ -106,6 +111,7 @@ for (let it = 0; it <= (MEASURE ? 0 : ITERS); it++) {
   console.log(`  end (skin/roll, least over clips, mm): ${m.end.map((e) => `${mm(Math.min(...e.map((q) => q.skin)))}/${mm(Math.min(...e.map((q) => q.roll)))}`).join('  ')}`);
   if (MEASURE || it === ITERS) break;
   const want = B.line.r + GAP;
+  const liftOf = (i) => B.line.lift?.[i] ?? 0;
   if (MODE === 'surface') {
     // (each point moved so its cord's innermost vertex, in the clip where the skin comes nearest, lies INNER off the skin)
     const old = table.move || mins.map(() => [0, 0, 0]);
@@ -125,7 +131,7 @@ for (let it = 0; it <= (MEASURE ? 0 : ITERS); it++) {
     continue;
   }
   const old = table.wound || mins.map(() => 0);
-  const step = mins.map((d, i) => old[i] + (want - d));
+  const step = mins.map((d, i) => old[i] + (want + liftOf(i) - d));
   // smoothed along the line (1-2-1, twice) so the cord does not kink where the flesh under it does
   let s = step;
   for (let k = 0; k < 2; k++) s = s.map((v, i) => (s[Math.max(0, i - 1)] + 2 * v + s[Math.min(s.length - 1, i + 1)]) / 4);
