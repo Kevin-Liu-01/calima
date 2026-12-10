@@ -18,7 +18,11 @@
  *  wrap's tail meets them (cloth/rig.js): in hLanceGrab3qb f36-f56 at f4cbbb85 it lay through the stave and the case. */
 export const STAVE_N = 4;
 export const STAVE_SLOTS = ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4'];
-export const PROP_SLOTS = ['stowLance', 'stowBow', 'heldLance', 'heldBow', ...STAVE_SLOTS, 'stowString', 'stowCase'];
+/** (M4 w18, R-M4-64) `stowLanceTail`: the stowed lance as the wrap's TAIL meets it (cloth/rig.js gives it to the tail in place
+ *  of `stowLance`). The same capsule as `stowLance`, except over a long coat, where `stowLance` stays where the kit last laid
+ *  it (the coat's skirt rows were tuned on that) and this one is where the lance is this frame (stowkit.js _lanceCapNow).
+ *  Next after `stowLance`, whose pre call sets it before the cloth reads it, so every other collider keeps its order */
+export const PROP_SLOTS = ['stowLance', 'stowLanceTail', 'stowBow', 'heldLance', 'heldBow', ...STAVE_SLOTS, 'stowString', 'stowCase'];
 const _slots = new WeakMap();
 
 function makeSlot(name) {

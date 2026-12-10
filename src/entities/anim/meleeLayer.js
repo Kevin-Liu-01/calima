@@ -1,4 +1,4 @@
-import { setPropCap, clearPropCap } from './cloth/propCaps.js';
+import { setPropCap, clearPropCap, setPropPre } from './cloth/propCaps.js';
 import { SOCKETS } from '../../hero/sockets.js';
 import * as THREE from 'three';
 import { ClipLayerSet } from './clipLayer.js';
@@ -4504,6 +4504,18 @@ export class MeleeLayer {
    * `stowLance`, from the carry solve).
    */
   publishPropCap() {
+    // (M4 w18, R-M4-64, A104: and again just before the cloth reads it (propCaps.js setPropPre): the layers after this
+    //  one (the stance's pelvis drop, the hands' last fixes) move the haft on before the cloth runs, and in the holster's
+    //  sweep across her back the wrap's tail met it where it had been; Node margins.mjs, A104 alone, a Starter page:
+    //  0.011 m from the haft, 0.050 with this)
+    //  Only in the holster: in the draw the haft as it stands threw the tail up as her hand takes it off her back
+    //  (tail-shape.test.mjs lanceDrawJog 9.0 deg under level, bar 15), as the w16 note at the tail's cloth tells
+    if (this._capPreAn !== this.an) { this._capPreAn = this.an; setPropPre(this.an, 'heldLance', () => { if (this._dbg.stance === 'holster') this._publishHeldCap(); }); }
+    this._publishHeldCap();
+  }
+
+  /** (the held haft's capsule from the lance's pose as it stands now) */
+  _publishHeldCap() {
     const g = this.lance;
     const out = !!g && (g.parent !== this.socketBone || !!this._lc?.on) && this.lanceOwner() !== 'carry';
     if (!out) { clearPropCap(this.an, 'heldLance'); return; }

@@ -804,7 +804,9 @@ export class BreaCloth {
     const bits = this.bits;
     // (round 3: + the lower back and the thighs: crouched, her back level, the tail falls onto the small of her back, and
     //  in a deep crouch over her hip onto the left thigh (Node sweep with the wrap pass off: 41 crouch frames))
-    const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'thighL', 'thighR', 'neck', 'head', 'upArmL', 'upArmR', 'foreArmR', 'handR', 'foreArmL', 'quiver', 'stowLance', 'stowBow', 'heldLance', 'heldBow', 'stowCase'].reduce((m, k) => m | (bits[k] || 0), 0);
+    // (M4 w18, R-M4-64: the tail meets the stowed lance as `stowLanceTail`, where the lance is this frame even over a long
+    //  coat; see propCaps.js)
+    const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'thighL', 'thighR', 'neck', 'head', 'upArmL', 'upArmR', 'foreArmR', 'handR', 'foreArmL', 'quiver', bits.stowLanceTail ? 'stowLanceTail' : 'stowLance', 'stowBow', 'heldLance', 'heldBow', 'stowCase'].reduce((m, k) => m | (bits[k] || 0), 0);
     // (step 2: 0.028, was 0.020: the strip turned edge-on to the back in a crouch put its edge, 0.045 m off its two
     //  particles, inside the grader's torso)
     const off = TAILC.off;
