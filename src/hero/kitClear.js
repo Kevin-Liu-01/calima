@@ -57,7 +57,11 @@ export const KIT_CLEAR = {
   // SEAT_OUT per second (the roll packs the lance itself, stowkit.js _pressLance)
   SEAT_TO: 0.02, SEAT_STEP: 0.015, SEAT_STEP_UP: 0.035, SEAT_MAX: 0.16, SEAT_LOOK: 0.2, SEAT_OUT: 6,
   // ...nor its shaft nearer her hair's and wrap's tails than SEAT_TAIL (m, less its radius; row A100's bar is 0.06)
-  SEAT_TAIL: 0.075,
+  // (M4 w18 fix round, R-M4-64: 0.075 -> 0.1. The seat drew the shaft in until the tails were 0.075 off it, and a push the
+  //  lance still carried from the sprint before (her legs', _legsOnFeet) held it there in a crouch: A100 Starter page 8
+  //  crouched 0.077 m in Node margins.mjs, 0.128 before 2c4490b6. At 0.1: 0.0963 m at the worst over ten Starter pages,
+  //  0.1301 over ten Veil pages, the row's other clauses unchanged)
+  SEAT_TAIL: 0.1,
   // (M4 w16, R-M4-58) THE QUIVER'S STRAP (_seatQuiver): drawn in to her hip until SEAT_Q off her clothes, at most
   // SEAT_Q_STEP m a frame and SEAT_Q_MAX in all, never nearer her right arm's or leg's line than Q_LIMB (m, axis to axis)
   SEAT_Q: 0.012, SEAT_Q_STEP: 0.01, SEAT_Q_MAX: 0.12, Q_LIMB: 0.10,
@@ -104,7 +108,9 @@ export const KIT_CLEAR = {
   // (M4 w0e fix round) the bow's own short slides and turns when its pushes leave it nearer her clothes than BOW_WEDGE m
   // (see `update`), BOW_WEDGE_K of the quiver's steps
   BOW_WEDGE: 0.0055, BOW_WEDGE_K: 0.1,
-  LEG: 0.06, LEG_LOW: 0.06, LEG_CALF: 0.05, LEG_HEEL: 0.04, LEG_TRIES: 8, LEG_STEP: 0.25,
+  // (M4 w18 fix round, R-M4-64: LEG 0.06 -> 0.09, the roll's own target; A-stow-clearance's dodge on Starter page 6 read
+  //  0.0624 m in Node at c73887fd, margin 0.075)
+  LEG: 0.09, LEG_LOW: 0.06, LEG_CALF: 0.05, LEG_HEEL: 0.04, LEG_TRIES: 8, LEG_STEP: 0.25,
   // (M4 w17 fix round, FIX LIST 5) a piece nearer her legs than LEG_DEEP (m) is caught between her leg and her clothes (the
   // standing roll's first frame on uneven steps: the quiver 0.0199 m from her right calf, Node stow-legs --jitter 0.4, bar
   // 0.05); then the slides and turns are full size (LEG_DEEP_STEP of the WEDGE_* steps), up to LEG_DEEP_TRIES rounds, and
@@ -113,7 +119,10 @@ export const KIT_CLEAR = {
   // (M4 w18, R-M4-64) on her feet (a sprint, a crouch, a crouch walk) the quiver and the lance keep their feet LEG_WALK (m)
   // off her calf and heel capsules (row A-stow-clearance's bar is 0.05; R-M4-64 asks 1.5 times it in Node): _legsOnFeet,
   // by twice a roll's step (LEG_STEP): at 0.08 and a roll's step the crouch walk's worst Starter page was 0.068 (her heel
-  // comes up faster than the short slides go), at 0.09 and 0.5 0.071-0.091 over ten pages
+  // comes up faster than the short slides go), at 0.09 and 0.5 0.071-0.091 over ten pages. (Fix round, not changed: at a
+  // sprint the quiver is at its strap's slack, MAX_SHIFT, and its turn near MAX_TURN. 0.1 lifted the sprint's worst over
+  // twenty Starter pages from 0.067 to 0.0713 m but put the bow's stave 1 mm into the tube, bow-quiver.test.mjs; 0.11
+  // moved the miss to the roll's first frame, 0.0656; full steps left the lance 51 mm off her back, stow-gap, bar 50)
   LEG_WALK: 0.09, LEG_WALK_STEP: 0.5,
   // (M4 w8, R-M4-28) while she rolls, no push takes a piece deeper under the ground than FLOOR (m), or deeper than it
   // was before the push if the pose already put it there. Pushed off her boots, the quiver went 0.048 m further into the
