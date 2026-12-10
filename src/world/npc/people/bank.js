@@ -113,6 +113,70 @@ export class NpcBank {
     return mat;
   }
 
+  /**
+   * (M4 w15 round 2) THE JAW-FOLLOW PROGRAMS, BEFORE PLAY. A person in JAW_FOLLOW (Tavo) carries one morph target on his near
+   * hair draw and near outfit (installJawFollow), and a morph target is a program of its own: three would link the people's
+   * strand program and the cloth program in their morph form the first time he is drawn near, at Mistfold, in play (a late
+   * program, A-late-programs). His GLB is never fetched at boot, so these are stand-ins made the way his own are: a skinned
+   * triangle with one relative position morph and a four-channel vertex colour (as his COLOR_0), a standard material with
+   * the same maps in the same slots (base, normal, roughness and metalness from one ORM, emissive from the base; tiny
+   * textures, a texture's pixels are not part of a program), the same hooks in the same order (this bank's patch, then the
+   * environment's registerMaterial) and the same program keys ('npc-people-1-strands' two-sided with the alpha cut;
+   * 'npc-people-1-cloth' with Brea's cloth hook). The boot's warm-up compiles and draws them (engine.addWarmExtra) and they
+   * are kept for the session, so their programs stay linked; nothing here is in the world.
+   */
+  jawFollowWarmMeshes() {
+    const px = (v, srgb) => { const t = new THREE.DataTexture(new Uint8Array(v), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+    const base = px([200, 198, 194, 255], true), nrm = px([128, 128, 255, 255], false), orm = px([255, 220, 0, 255], false);
+    const mat = (name) => {
+      const m = new THREE.MeshStandardMaterial({ map: base, normalMap: nrm, roughnessMap: orm, metalnessMap: orm, emissiveMap: base, emissive: 0x171717, vertexColors: true });
+      m.name = name;
+      return m;
+    };
+    // as acquireAtlas makes a people's strand atlas (MASK: the alpha cut at 0.5; two-sided after _own)
+    const hair = mat('npc-jaw-warm-strands');
+    hair.alphaTest = 0.5;
+    this._ownWarm(hair, strandAlpha, 'npc-people-1-strands');
+    hair.side = THREE.DoubleSide;
+    // as acquire makes a dress on a sheet of its own (Brea's cloth hook; the tile's repeat is a uniform)
+    const cloth = mat('npc-jaw-warm-cloth');
+    installCloth(cloth, { rep: 100 });
+    this._ownWarm(cloth, cloth.userData.vertexHook);
+    const mesh = (m, name) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0], 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 4));
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+      const d = new THREE.Float32BufferAttribute([0, -0.001, 0, 0, 0, 0, 0, 0, 0], 3);
+      d.name = 'jawFollow';
+      g.morphAttributes.position = [d];
+      g.morphTargetsRelative = true;
+      const o = new THREE.SkinnedMesh(g, m);
+      const bone = new THREE.Bone();
+      o.add(bone);
+      o.bind(new THREE.Skeleton([bone]));
+      o.updateMorphTargets();
+      o.name = name;
+      // as a person's near draws (person.js): no shadow of their own (the Caster casts), shadows received
+      o.castShadow = false; o.receiveShadow = true;
+      o.userData.warmNearCamera = true;
+      return o;
+    };
+    return [mesh(hair, 'warm-jaw-follow-hair'), mesh(cloth, 'warm-jaw-follow-outfit')];
+  }
+
+  /** _own's program for a stand-in that is never drawn in the world: the same patch and registration, not in the fill's list. */
+  _ownWarm(mat, pre = null, key = null) {
+    mat.side = THREE.FrontSide;
+    patch(mat, { value: 1 }, pre, key);
+    this.ctx.environment?.registerMaterial?.(mat);
+    mat.needsUpdate = true;
+    return mat;
+  }
+
   /** The base material at fade `level` (1..FADE_LEVELS-1, `dir` 1 fading in, -1 fading out). */
   fadeOf(base, level, dir) {
     let pool = this.pools.get(base);

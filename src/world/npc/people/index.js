@@ -86,6 +86,9 @@ export class PeopleSystem {
     this.holds.routines.lookout.lines = TEXT.barks?.sets?.find((x) => x.id === 'lookout-holds')?.lines || null;
     // M4 wave 2: the Fogcatchers at Mistfold (./fogcatchers.js): Elder Tavo, streamed with her distance
     this.fogcatchers = new MistfoldPeople(this);
+    // (M4 w15 round 2) the jaw-follow programs (Tavo's beard on his jaw: a morph on his near hair and outfit) linked by the
+    // boot's warm-up, not the first time he is drawn near at Mistfold (bank.js jawFollowWarmMeshes)
+    if (ctx.engine?.addWarmExtra) { try { for (const m of this.bank.jawFollowWarmMeshes()) ctx.engine.addWarmExtra(m); } catch (e) { console.warn('[people] jaw-follow warm-up skipped:', e?.message || e); } }
     this._breaFaceT = 0;
     this.list = [];
     this.archetypes = ARCHETYPE_IDS;
