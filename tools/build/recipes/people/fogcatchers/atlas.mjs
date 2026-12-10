@@ -82,7 +82,9 @@ export function paintPeopleAtlas() {
   // (M4 w16 round 4: at 48f5543a, on Tavo's near-square cards, a cell's 24 hairs read as one dense pale chip. His brow cards
   //  are narrow strips now, and a cell holds a few fine hairs apart (no patch at the root, ends staggered, a third dark grey)
   //  over its whole length, so a card adds lines of hair)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 13, tip: [0.0, 0.3], gather: 0.2, gatherPow: 1.2, stagger: 0.5, rootRag: 0.35, wave: [0.8, 70], width: [1.35, 1.8], flyaways: 2, rough: 0.82, spread: 0.28, rootBand: 0, rootShade: 0.78, cellFill: 0.88, subLocks: 3, pepper: 0.18, pepperValue: 0.68 });
+  // (wave 18: filmed at 90887dfa they still read as crusty white chips: the brightest hairs of a cell (spread 0.28) went white
+  //  and the dark third (0.68) drew cracks between them. Finer hairs, more of them, their values closer together)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 16, tip: [0.0, 0.3], gather: 0.2, gatherPow: 1.2, stagger: 0.5, rootRag: 0.35, wave: [0.8, 70], width: [1.1, 1.5], flyaways: 2, rough: 0.85, spread: 0.14, rootBand: 0, rootShade: 0.88, cellFill: 0.88, subLocks: 3, pepper: 0.12, pepperValue: 0.8 });
   // (M4 w15) fine hairs for the short cards that lie over a beard's mass. At 24c730a4 those cards, cut from BEARD's cells,
   // read as white flakes up close: a BEARD cell is one broad lock that fills its cell at the root (cellFill 0.97), so a short
   // card showed a solid pale patch with a jagged end. Here a cell holds a few single hairs, apart, that never join into a
@@ -92,7 +94,9 @@ export function paintPeopleAtlas() {
   // (wave 17 fix round: filmed at fb66d13f, up close the beard and moustache still showed fine dark upright streaks: a third
   //  of these hairs were dark grey (0.62) with roots at 0.7, so every card over the mass drew a dark line down it. Now one in
   //  eight is a softer grey (0.8), the roots at 0.86, the values closer together)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beardFine, W: Wp, seed: 41, cells: PEOPLE_ATLAS.beardFineCells, strands: 10, tip: [0.0, 0.35], gather: 0.15, gatherPow: 1.2, stagger: 0.6, rootRag: 0.7, wave: [1.2, 90], width: [1.3, 1.9], flyaways: 6, rough: 0.86, spread: 0.18, rootBand: 0, rootShade: 0.86, cellFill: 0.8, subLocks: 3, pepper: 0.12, pepperValue: 0.8 });
+  // (wave 18: filmed at 90887dfa bright fine streaks remained up close: the cells' brightest hairs (spread 0.18) stood over
+  //  the mass's value. Spread 0.1, so no hair in a card is much brighter than its neighbours)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.beardFine, W: Wp, seed: 41, cells: PEOPLE_ATLAS.beardFineCells, strands: 10, tip: [0.0, 0.35], gather: 0.15, gatherPow: 1.2, stagger: 0.6, rootRag: 0.7, wave: [1.2, 90], width: [1.3, 1.9], flyaways: 6, rough: 0.88, spread: 0.1, rootBand: 0, rootShade: 0.86, cellFill: 0.8, subLocks: 3, pepper: 0.12, pepperValue: 0.8 });
   // wool at a sheepskin's cut edge: crimped locks with hooked tips
   paintStrandFringe(buf, { rect: PEOPLE_ATLAS.wool, W: Wp, seed: 37, clumps: 14, strands: 22, tip: [0.15, 0.55], gather: 0.85, wave: [1.2, 50], crimp: [1.1, 7], width: [1.4, 2.2], flyaways: 10, curl: 1, rough: 0.92, spread: 0.12, rootBand: 0.14 });
   paintFleeceTile(buf, { rect: PEOPLE_ATLAS.fleece.rect, period: PEOPLE_ATLAS.fleece.period, W: Wp, seed: 31 });
