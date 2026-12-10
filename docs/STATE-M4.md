@@ -2,6 +2,66 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 17 final check (Dec 10 2026)
+
+Measured at **90887dfa**, the head of `r5/m4`, in a clean detached worktree on port 5300. There were 0 changed files at the start and end of every session, and the worktree was removed through git afterwards. Two comparison worktrees were used, at 47b1a0d2 and a5aa95e1, for the sprint-flap film and three Node rung reads. Both were removed the same way. No code was edited and nothing was committed.
+
+Node ran first, then one Chrome session at a time from 16:34 to 18:33 UTC. Before each session the machine was quiet: 1-minute load under 3 (A9 alone: under 2.5), memory at least 50 % free (72-82 %), pressure level 1, and slot1 not held by the memory guard.
+
+### Does wave 0 exit? Is the head fit to merge?
+
+**No.** The A101 regression (R-M4-60) is fixed: 10 of 10 fresh pages. Tier 0, the kept stack, the first hour (twice) and hour two pass. Three lines still fail: A100 on fresh pages, the rung stow row (R-M4-61), and the weapon rows. No filmed look is worse than at a5aa95e1.
+
+| line | result | numbers at 90887dfa |
+|---|---|---|
+| Tier 0 | **PASS** | 10 of 10 checks. node-test: 816 passed, 0 failed, 1 todo (152 files, all in the parallel pool, 0 run alone). Boot ready in 3.8 s, 0 errors. First load 55.74 of 60 MB. 0 broken imports. Load at start 1.80. |
+| Kept stack (official runner, 80 rows) | **PASS** | 80 of 80. B: 21 of 21 action rows, plus 8 visual rows judged by eye. A, first half: 25 pass; `A9-perf-budget` was PENDING in the session (load 3.51; 59.9 fps, scene GPU 10.84 ms, 133 draws). A, second half: 25 of 25. A9 alone (R-M4-51; load 2.48): PASS, 59.9 fps, scene GPU 9.72 ms, 133 draws. |
+| First hour, run 1, chained | **PASS** | 28/28 (14/14, 8/8, 6/6), "counts for the row". 76,376 frames in 10.84 min, 2 over 33 ms, 0 over 50 ms, worst 34.7 ms (the leg 1 cross; the game's own code took 14.8 ms of it). Lowest hp 70. `A-late-programs` PASS in every leg. Seal-1: 4 arrows at 1.2 / 2.1 / 3.0 / 4.7 s, all drawReady, 4 weak-point hits, both seals off. 755 s of Chrome. |
+| First hour, run 2, chained | **PASS** | 28/28, counts. 84,866 frames in 12.15 min, 2 over 33 ms, 0 over 50 ms, worst 41.7 ms (the leg 1 cross; the game's own code took 11.8 ms). Lowest hp 48. `A-late-programs` PASS. Seal-1: 4 of 4 weak-point hits, both seals off. 836 s of Chrome. |
+| Hour two, chained | **PASS** | 27/27 (10/10, 6/6, 11/11), counts. Worst frame per leg 18.4 / 25.0 / 34.3 ms. 0 over 50 ms. `A-late-programs` PASS. 1,125 s of Chrome, inside R-M4-63's 20 minutes. |
+| D3: A101, 5 fresh pages per outfit | **PASS** | **10 of 10** (Starter 5/5, Veil 5/5). Ready-guard tip 0.491-0.505 m (bar 0.35-0.55); shaft direction y -0.42 on every page. Click to first swing 0.383-0.415 s game time (bar 0.45). Worst left palm to haft 0.0222-0.0258 m. 0 console errors, 0 deaths. |
+| D3: A100, 5 fresh pages per outfit | **FAIL** | **9 of 10** (Starter 5/5, Veil 4/5). Veil #1: "sprint: wrap/knot tail 0.0567 m from the shaft" (bar 0.06). Sprint tails on the other Veil pages 0.083-0.093 m; Starter sprint tails 0.090-0.142. Sprint lance middle at most 0.213 m (Starter) and 0.270 m (Veil), bar 0.30. 0 console errors. |
+| Rung rows (Node `rung4/row.mjs`) | **FAIL** | The stow row (R-M4-61, no penetration, >= 0.5 mm) fails on every rung. Deepest: rung 1 -0.1121 m (lance; bow -0.0813, quiver -0.0467; 3,222 steps with a crossing), rung 2 -0.1302 (3,521), rung 3 -0.1098 (3,016), rung 4 -0.0445 (2,129). These are the fix lane's numbers. Every other graded row on rung 4 passes. Roll-kit: 0 of 4 rolls fail on every rung. |
+| Weapon rows (one page per outfit) | **FAIL** | Starter **8 of 10**: A104 "holster: the haft came within 0.010 m of the ponytail" (bar 0.02); A-stow-clearance "crouchWalk: the quiver comes 0.045 m from a calf/heel capsule" (bar 0.05; sprint 0.084, crouch 0.094, dodge 0.128). Rung 4 **9 of 10**: A100 "dodge: wrap/knot tail 0.0582 m from the shaft" (bar 0.06). A-stow-clearance on rung 4: sprint 0.159, crouch walk 0.097, dodge 0.140, PASS. 0 console errors. |
+
+The A104 and A-stow-clearance results differ from page to page at the same commit. A second Starter page at 90887dfa ran A100, A101, A104 and A-stow-clearance, then a sprint film. All four passed: holster hair 0.050 m; quiver to leg 0.071 at a sprint and 0.083 in a crouch walk. The same four rows at 47b1a0d2 gave A100 dodge tail 0.0343 (FAIL) and A-stow-clearance sprint 0.019, crouch walk 0.033 (FAIL). At a5aa95e1 they gave 4 of 4 pass.
+
+### Film (looked at by eye; same cameras at a5aa95e1, 47b1a0d2 and the head)
+
+- `hClickSprintBack`, `hClickJogBack`, `hClickBack`:
+  - **Better than a5aa95e1.** The quiver rides on her right hip instead of a hand off it, and the lance lies across her back.
+  - **Same as 47b1a0d2.**
+- **The sprint back-flap flare (wave 17 judge and fix lane): not new, and the same as at a5aa95e1.**
+  - In my head film the flap hangs down as at 47b1a0d2. In that session the sprint came after other clips, not after weapon rows.
+  - The lanes' films that show the flap sticking out sideways (f40cfa7a and 90887dfa) ran the sprint after weapon rows on the same page.
+  - I ran A100, A101, A104 and A-stow-clearance (Starter), then the sprint clip, at a5aa95e1, 47b1a0d2 and 90887dfa. The flap sticks out to her left in all three, from about f50 (a5aa95e1, 47b1a0d2) or f70 (head) to the end.
+  - The wave 17 lanes' "fine at 47b1a0d2" compared pages with different histories.
+- `hJog`:
+  - Face **better than a5aa95e1**: at a5aa95e1 a wrap tail lies across her mouth at f153-f155; at the head her face is clear.
+  - The drawn lance's shaft crosses her jaw at f149-f151 at all three commits.
+- `hBowGrabSide` (face clear at f28-f44), `hLanceGrabSide`, `hLanceGrabHead`, `hbWalkDraws`, `hSwapNear`, `hBowGrab3qb`, `hLanceGrab3qb`: **same** as 47b1a0d2.
+  - In the lance three-quarter grab (f45-f65) the blade points low behind her left hip and the butt up at her right shoulder, at both commits.
+- Kept visual rows against a5aa95e1 (wave 13's shots): **same**; the quiver and lance sit closer to her back.
+  - V-traversal: the lance lies on her back in the steps panel instead of standing in the air.
+  - V4's second lens: the draw hand is at the cheek, outside the wrap.
+- Tavo against a5aa95e1 and 47b1a0d2:
+  - Face **better**: the beard ends in uneven clumps instead of a plaster block or even stripes, though some bright fine streaks remain up close. The pale card at the collar is gone.
+  - Hands **better**: one twisted cord with crossing turns.
+  - Profile slightly better. Village the same.
+  - F77 draws 139 calls at all three commits; median frame 16.7 ms (vsync-locked, not a GPU number).
+- No wrap-tail cloth enters her face in any head frame looked at. No hand or arm is behind her head. The kit sits on her back.
+- No comparison against the 2026-11-14 refilm: these clips and frames are not in that set.
+
+### Other Node reads
+
+- `row.mjs` "bars" (a wrist behind the head plane above the shoulders, not graded on rungs 2 and 3) reads 11 steps in the jump on rungs 2 and 3 in the full run at 90887dfa. It read the same at 47b1a0d2 and in the a5aa95e1 full run (wave 13). With `--only jump` it reads 0 at all three commits, so the count depends on the clips before it.
+
+### Not re-run
+
+The 4x throttle seal test. F77 GPU ms.
+
+Chrome sessions (seconds): Tier 0 boot 10; kept B 813; kept A first half 327; kept A second half 221; A9 alone 13; A101 442; A100 245; head film and A-sweep-wind 221; Tavo film 36; Starter weapon rows 524; rung 4 weapon rows 524; first hour run 1 755; first hour run 2 836; hour two 1,125; sprint-flap test 133 at each of three commits. About 108 minutes in all.
+
 ## Milestone 4 wave 16 final check (Dec 10 2026)
 
 Measured at **47b1a0d2**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end of every session; removed through git afterwards). Two comparison worktrees were used, at a5aa95e1 (film only) and 19ec5b7f (A101 only, and Node tests at 19ec5b7f and c7fd98e2), and both were removed the same way. No code was edited and nothing was committed. Node checks ran first. Then one Chrome session ran at a time, from 11:58 to 13:48 UTC, each on a quiet machine: 1-minute load under 3 (A9 alone: under 2.5), memory at least 50 % free (it was 80-81 %), pressure level 1, and slot1 not held by the memory guard.
