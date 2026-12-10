@@ -157,7 +157,13 @@ export const TAILC = { off: 0.028, hard: 0.052, tongueMin: 0.78, air: 0.4, yaw: 
  *  (At 0.8 a metre, filmed at e5a1a715 (hBowGrabSide 0.50-0.60 s), the tails still streamed out to her side at her
  *  throat's height, across her chin from the side lens; Node, a side wind: 0.15 m ahead under the chin at 0.8, 0.06 at
  *  0.25. Cloth bench C2-C11 the same; the trade wind's stream rows 22 ok, 21 at 0.8) */
-export const FACESTOP = { a: 0, h: 0.02, k: 0.25 };
+/*  (M4 w15 fix round, the blind judge's FIX LIST 2: from the side lens one tail still curled across her mouth and chin on
+ *  the bow grab (hBowGrabSide f28-f33 at f4cbbb85). The strands stood out to her side, level with her mouth, at the head
+ *  joint's plane, and the strip is 0.045 m either side of its particles, so as drawn they reached 0.08-0.10 m ahead of
+ *  her ear. Now the plane is 0.045 m BEHIND the head joint (the drawn strip's front edge at her ear line) down to 0.12 m
+ *  under it (her chin), then moves forward 0.25 m a metre. Node, bow and lance draws, winds from her right and behind
+ *  her right: tails as drawn ahead of her ear line, brow to throat, worst 0.096 -> 0.032 m (tail-side.test.mjs)) */
+export const FACESTOP = { a: -0.045, h: 0.12, k: 0.25 };
 /** (cloth round 6) a panel vertex with less weight than this on its chain only marks the panel's top (rung1.mjs hangPanel) */
 const MARK = 0.05;
 /** hangPanel's cylinder centre (bind space z) */

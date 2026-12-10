@@ -278,7 +278,16 @@ function aimStandIn() {
   let dist = 40; if (f.y < -1e-3) dist = Math.min(dist, -_cam.y / f.y);
   R.combat.aimPoint.copy(_cam).addScaledVector(f, dist);
 }
-function tick(speed = 0) { if (speed) fwd(speed); aimStandIn(); step(R); combatStep(1 / 60); }
+/* (M4 w15 fix round: `--wind deg,mps` holds the wind on her: from `deg` round her from her front, + to her RIGHT (90: from
+ *  her right, as F16's trade wind meets her), at `mps` m/s. Default: the bench's own) */
+const WIND = flag('--wind') ? flag('--wind').split(',').map(Number) : null;
+function holdWind() {
+  if (!WIND) return;
+  const h = R.player.heading || 0, d = WIND[0] * Math.PI / 180, sp = WIND[1];
+  const sx = Math.cos(d) * Math.sin(h) - Math.sin(d) * Math.cos(h), sz = Math.cos(d) * Math.cos(h) + Math.sin(d) * Math.sin(h);
+  an.wind.x = -sx * sp; an.wind.z = -sz * sp;
+}
+function tick(speed = 0) { if (speed) fwd(speed); aimStandIn(); holdWind(); step(R); combatStep(1 / 60); }
 
 let KITF = null;
 /* ---- the kit's stowed bow: its top end and its line in spine_02's frame (once, at the first reset's pose) */
@@ -424,6 +433,26 @@ function record(t) {
    *  held lance's whole shaft (21 points, 0.015 m), the held bow's stave tip to tip (13 points, 0.015 m) and every
    *  particle of the wrap's tails as drawn (its cupped strip's half-width 0.045 m). null: nothing in the window) */
   r.lanceFaceLat = null; r.bowFaceLat = null; r.tailFaceLat = null;
+  /* (M4 w15 fix round, the judge's FIX LIST 2: the side lens saw the tails across her mouth and chin while the face window
+   *  above saw none: they stood out to her side, level with her mouth, ahead of her ear. `tailAheadM`: how far the wrap's
+   *  tails as drawn (each particle's own position plus the strip's half-width, 0.045 m) reach ahead of the head joint's
+   *  level frontal plane, anywhere to her side, from 0.06 m over the head joint down to 0.22 m under it (her throat)) */
+  r.tailAheadM = null;
+  if (b.head) {
+    const H = ch(b.head.bone);
+    an.skull(_sk0, _sk1); const Fv = new THREE.Vector3(_sk1.x, 0, _sk1.z).normalize();   // (the skull's level forward, her frame)
+    const CR0 = peekClothRig(an);
+    if (CR0?.pieces) for (const P of CR0.pieces) {
+      if (P.kind !== 'tail') continue;
+      const x = P.x, ro = P.ro;
+      for (let i = 0; i < P.n; i++) {
+        const Q = chW(_v.set(x[i * 3] + (ro ? ro[i * 3] : 0), x[i * 3 + 1] + (ro ? ro[i * 3 + 1] : 0), x[i * 3 + 2] + (ro ? ro[i * 3 + 2] : 0)));
+        const vy = Q[1] - H[1]; if (vy > 0.06 || vy < -0.22) continue;
+        const a = (Q[0] - H[0]) * Fv.x + (Q[2] - H[2]) * Fv.z + 0.045;
+        if (r.tailAheadM == null || a > r.tailAheadM) r.tailAheadM = +a.toFixed(4);
+      }
+    }
+  }
   if (typeof an.skull === 'function') {
     const HR = an.skull(_sk0, _sk1);
     const fx = _sk1.x, fz = _sk1.z, fl = Math.hypot(fx, fz) || 1, Fx = fx / fl, Fz = fz / fl;
