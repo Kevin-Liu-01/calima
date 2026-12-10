@@ -1199,7 +1199,15 @@ function browCards(ctx) {
 // (after film at d942eac3, with the outfit draw hidden: the bright streaks are the fringe's and the strays' cards, lit
 //  full by the low sun over a mass that lies in its own shade and occlusion: cards at lum 111-124 over mass at 62-85 under
 //  them. 0.72 over all, and the fringe and the strays a step under the shell)
-const BEARD_CARD_K = 0.72;
+// (wave 18 fix round, the judge at 1b98a071: a few pale flecks left at his right cheek and the moustache's right wing, and the
+//  beard flatter, one grey mass with less strand detail, after the dimming over all.) Each card now takes the shade the beard
+//  has under it: the mass is darker where it turns from the light that reaches a face (sideways at the cheeks and the
+//  moustache's wings, down under the chin), and a card there is lit by its own normal off the mass, so it came out paler than
+//  the hair under it. A card's value goes with its root's facing, as the mass's own occlusion does (the hair paint's
+//  smooth(-0.6, 0.3, ny + 0.3 nz)): 0.74 of it facing sideways or down, 1.06 facing front; the front a little brighter than
+//  at 1b98a071 (0.78 over all, was 0.72), so the strands there read again
+const BEARD_CARD_K = 0.78;
+const underK = (n) => mix(0.74, 1.06, smooth(-0.2, 0.8, n[1] + 0.6 * n[2]));
 function beardCards(ctx) {
   const G = beardMass.grid, { J } = ctx;
   if (!G) return emptyGeo();
@@ -1224,7 +1232,8 @@ function beardCards(ctx) {
     // (round 4: filmed at 48f5543a the cards read as hard white paint strokes over the mass: the roots now much darker, in the
     //  mass's shade, so a card comes out of the beard instead of lying on it as a stroke; the value rises along it)
     // (wave 17 fix round: roots at 0.8 of the tip, not 0.6: a darker root drew each card as a dark line down the mass)
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * CARD_K * mix(0.8, 1, Math.pow(t, 0.8)), warm), skin: sk }));
+    const uk = underK(nrm[0]);
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * CARD_K * uk * mix(0.8, 1, Math.pow(t, 0.8)), warm), skin: sk }));
   };
   const off = (p, n, d) => V.add(p, V.mul(n, d));
   const nOf = (col, r) => { const a = col.pts[Math.max(0, r - 1)], b = col.pts[Math.min(col.pts.length - 1, r + 1)]; const t = V.norm(V.sub(b, a)); const o = V.norm([col.pts[r][0], 0, col.pts[r][2] - G.cz]); return V.norm(V.sub(o, V.mul(t, V.dot(o, t)))); };
@@ -1254,7 +1263,8 @@ function beardCards(ctx) {
     const { sd, nn } = twist(pts, nrm, a);
     const cellF2 = A.beardFine[2] / A.beardFineCells;
     const win = [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF2, A.beardFine[1], cellF2, A.beardFine[3]];
-    out.push(strandCard(pts, { side: sd, nrm: nn, width: (t) => wd * (1 - 0.5 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * CARD_K * mix(0.76, 1, Math.pow(t, 0.8)), warm), skin: sk }));
+    const uk = underK(nrm[0]);
+    out.push(strandCard(pts, { side: sd, nrm: nn, width: (t) => wd * (1 - 0.5 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * CARD_K * uk * mix(0.76, 1, Math.pow(t, 0.8)), warm), skin: sk }));
   };
   let fringeN = 0, fringeClumps = 0;
   for (const lay of [0, 1]) {
@@ -1395,7 +1405,8 @@ function moustacheCards(ctx) {
     const wd = mix(0.0025, 0.0038, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = mix(0.5, 0.66, R());
     const win = [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF, A.beardFine[1], cellF, A.beardFine[3]];
     const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.2 + 0.8 * smooth(0, 0.3, t)) * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * BEARD_CARD_K * mix(0.86, 1, Math.pow(t, 0.8)), warm), skin: sk }));
+    const uk = underK(nrm[0]);
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.2 + 0.8 * smooth(0, 0.3, t)) * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * BEARD_CARD_K * uk * mix(0.86, 1, Math.pow(t, 0.8)), warm), skin: sk }));
   }
   const g = joinC(out);
   if (process.env.R5_NPC_LOG) console.error(`  tavo moustache cards: ${out.length} cards, ${g.idx.length / 3} tris`);
