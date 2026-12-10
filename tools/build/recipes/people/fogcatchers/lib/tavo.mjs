@@ -236,6 +236,7 @@ function rand(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>
  * then the middle joints, the end joints least), each only on the vertices of its own finger. Runs before the kit makes
  * the normals again (lib/human.mjs `shapeBody`).
  */
+const FILL = 0.3;
 export function knottedKnuckles() {
   return (prim, { mm, joints, dy }) => {
     const Pa = prim.getAttribute('POSITION'), Na = prim.getAttribute('NORMAL'), Ja = prim.getAttribute('JOINTS_0'), Wa = prim.getAttribute('WEIGHTS_0');
@@ -333,8 +334,14 @@ export function knottedKnuckles() {
           // across: a corner past the ellipse (r 1.08) comes in to it; over the end bone's last part a dome closes it
           let lim = 1.08;
           if (seg === 3 && q.t > t0) lim = Math.min(lim, Math.max(0.35, 1.08 * Math.sqrt(Math.max(0, 1 - ((q.t - t0) / L) ** 2))));
-          if (r <= lim) continue;
-          const k = lim / r;
+          // (round 5: the thumb's end is flat across, so clamping alone left a wedge: over its last part its section is now
+          //  filled out to the dome too, not only cut in to it, so it ends round)
+          //  (its pad, toward the middle finger's root, keeps its place: it holds the roll; FILL of the way, as the full fill
+          //  moved the hand's simplified skin so the thumb's pad stood 3.4 mm off the roll)
+          const padW = f === 'thumb' ? (() => { const m = V.sub(at(`middle_01_${s}`), c), pd = V.norm(V.sub(m, V.mul(ax, V.dot(m, ax)))); return V.dot(off, pd) / ol; })() : 0;
+          const fill = f === 'thumb' && seg === 3 && q.t > t0 && r > 0.05 && r < lim && padW < -0.1;
+          if (r <= lim && !fill) continue;
+          const k = fill ? mix(1, lim / r, FILL) : lim / r;
           const nu = uc + du * k * Ru, nv = vc + dv * k * Rv;
           const P0 = V.add(c, V.add(V.mul(ax, q.t), V.add(V.mul(sv, nu), V.mul(cv, nv))));
           pos[q.i * 3] = P0[0]; pos[q.i * 3 + 1] = P0[1]; pos[q.i * 3 + 2] = P0[2];
@@ -576,7 +583,7 @@ export function oldFace() {
  * the band's front 0.4 mm into his neck.) The body's own vertices move along their normals (no triangles added);
  * the kit makes the normals again after, so the shapes catch the light. Fades out under the jaw (the beard's and the face's).
  */
-export function oldNeckShape({ cord = 0.002, groove = 0.0008, apple = 0, notch = 0 } = {}) {
+export function oldNeckShape({ cord = 0.0042, groove = 0.0015, apple = 0, notch = 0 } = {}) {
   const cz0 = -0.026;
   const seg = (px, py, a, b) => {
     const ax = b[0] - a[0], ay = b[1] - a[1], t = clamp(((px - a[0]) * ax + (py - a[1]) * ay) / (ax * ax + ay * ay));
@@ -651,7 +658,9 @@ export function oldNeck() {
       if (dy > 0) lift = Math.max(lift, 0.04 * w * k * smooth(0.0012, 0.0024, dy) * (1 - smooth(0.0024, 0.0045, dy)));
     }
     // the skin just above the collar, in its shade
-    const contact = 1 - smooth(1.488, 1.506, T.Y);
+    // (round 5: filmed at 08a6e8fd this shade, reaching down the chest, showed as a black slit in the shirt's opening under
+    //  the band's front: now it stops at the band's lower edge, and in the opening at the front it is not there at all)
+    const contact = (1 - smooth(1.488, 1.506, T.Y)) * smooth(1.482, 1.492, T.Y) * Math.max(smooth(0.025, 0.04, Math.abs(T.X)), smooth(1.495, 1.5, T.Y));
     dark = Math.max(dark, 0.3 * contact);
     T.ao *= 1 - 0.45 * contact * fade;
     // crepe
@@ -753,7 +762,9 @@ function beardClump(az, y) {
     const off = (r & 1) ? 0.5 : 0, c0 = Math.floor(s / CW - off);
     for (let c = c0 - 1; c <= c0 + 1; c++) {
       const h = hash1(r * 31.7 + c * 7.3), h2 = hash1(r * 13.1 - c * 3.9 + 5), h3 = hash1(r * 5.3 + c * 17.9 + 9);
-      const yt = (r + 0.5 + 0.6 * (h - 0.5)) * CH, Lc = CH * (1.9 + 1.3 * h2), dy = (yt - y) / Lc;
+      // (round 5: 1.3-2.3 rows long, was 1.9-3.2: at 08a6e8fd a clump ran most of the beard's height and the beard read as
+      //  stripes; shorter clumps end and overlap more often, and each end's shade breaks the run across)
+      const yt = (r + 0.5 + 0.6 * (h - 0.5)) * CH, Lc = CH * (1.3 + 1.0 * h2), dy = (yt - y) / Lc;
       if (dy < -0.05 || dy > 1.25) continue;
       const sc = (c + 0.5 + off + 0.35 * (h3 - 0.5)) * CW + 0.0018 * Math.sin(dy * 2.6 + h * 6.3);
       const w = CW * (0.64 + 0.24 * h3) * Math.pow(clamp(1 - dy), 0.6) + 0.0006;
@@ -1082,8 +1093,8 @@ function browCards(ctx) {
       [14, [0.0002, 0.0007], [0.007, 0.0095], [0.0013, 0.0017], [0.8, 0.98], 0.2, [-0.3, 0.85]],
       // (round 5: filmed at 08a6e8fd the brows nearly vanished in profile: every card lay within 0.7 mm of the skin, edge on
       //  from the side. An old man's brow has long wiry hairs that stand out from it: a third layer, rooted in the brow's
-      //  upper half, their tips 2-3 mm off the skin, so the brow has a ragged edge in profile)
-      [9, [0.0004, 0.0028], [0.008, 0.0115], [0.0011, 0.0015], [0.86, 1.02], 0.26, [0, 0.9]],
+      //  upper half, their tips 3-4 mm off the skin, so the brow has a ragged edge in profile)
+      [12, [0.0006, 0.0042], [0.009, 0.013], [0.0011, 0.0015], [0.86, 1.02], 0.26, [0, 0.9]],
     ]) {
       for (let k = 0; k < n; k++) {
         // a little denser over the inner two thirds; the tail thins
@@ -2366,7 +2377,7 @@ function beard(t, o) {
   // (round 4: filmed at 48f5543a, beside the cards, the mass read too bright and too even: a little darker over all, and each
   //  clump's crown lit less, so the light white strands are fewer)
   let v = mix(0.7, 0.88, own) * (0.92 + 0.08 * crown) * (0.95 + 0.06 * (strand - 0.5) + 0.05 * (strand2 - 0.5) + 0.03 * (fine - 0.5));
-  v *= (1 - 0.07 * part) * (1 - 0.14 * ck.shadow);
+  v *= (1 - 0.07 * part) * (1 - 0.19 * ck.shadow);
   const pepper = smooth(0.74, 0.8, noise3(u * 14 + own * 5, al * 1.4, 7.1)) * (0.3 + 0.5 * tint);
   // toward the lower edge the strands part, with the beard's shade between them: a soft tip
   const T = beardTipAt(az);
