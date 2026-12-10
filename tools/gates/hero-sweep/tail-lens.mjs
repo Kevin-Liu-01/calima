@@ -15,8 +15,9 @@
 import * as THREE from 'three';
 import { peekClothRig } from '../../../src/entities/anim/cloth/rig.js';
 
-/** her face: the head's skin more than FACE_FW m ahead of the skull's centre (its ear line), from her chin to her brow */
-export const FACE_FW = -0.01;
+/** her face: the head's skin more than FACE_FW m ahead of the skull's centre (ahead of her ear: at -0.01 the ear counted, and a
+ *  tail hanging behind it at idle read as 6-8 % of her face from the side), from her chin to her brow */
+export const FACE_FW = 0.025;
 const W = 1600, H = 900, CELL = 4, GW = W / CELL, GH = H / CELL;
 const _cam = new THREE.PerspectiveCamera(44, W / H, 0.05, 50);
 const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _f = new THREE.Vector3(), _inv = new THREE.Matrix4();
