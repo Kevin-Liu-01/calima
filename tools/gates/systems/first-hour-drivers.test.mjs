@@ -9,7 +9,7 @@
 //     run a real charge into a wall, the stall, the back-off and the walk that follows, at 60 steps a second. An arrow
 //     must be held in the first 0.45 s of that walk. The check as it stood before the fix (the control) lets it go there.
 //  3. seal-1, the volley's pace (R-M4-44, first-hour-drivers.mjs sealDraw): a fake page with the game's bow timing
-//     (nock 0.42 s, draw 0.7 s, drawn in real time) at 60 fps and at a slow page's 25 fps. Three arrows are drawn and
+//     (nock 0.42 s, draw 0.7 s, on the page's game clock) at 60 fps and at a slow page's 25 fps. Three arrows are drawn and
 //     loosed as the volley does it. With sealDraw (the loose decided from combat.drawStrength) they leave about 1.0 / 2.0 /
 //     3.0 s in; with the old wait (solveShot again until it reads 0.75: the control) the slow page falls behind.
 //
@@ -190,17 +190,23 @@ test('seal-1 hold: the back-off is held only at its two ends, so her line is not
 /* ------------------------------------------------------------ 3. the volley's pace (R-M4-44) */
 
 /**
- * A fake page: the bow as combat.js draws it (nock 0.42 s after a loose, then the draw 0..1 over 0.7 s of real time,
+ * A fake page: the bow as combat.js draws it (nock 0.42 s after a loose, then the draw 0..1 over 0.7 s of game time,
  * the frame the nock lands is not a draw frame), a seal 8 m ahead, the look a point the camera is turned to, and the
  * arrow's flight a straight line to that point dropped by gravity at the arrow's speed (combat._computeShot's
- * 56 m/s * (0.55 + 0.45 * draw)). Frames tick every `frameMs` of real time.
+ * 56 m/s * (0.55 + 0.45 * draw)).
+ * R-M4-62: the page runs on GAME time, not the wall clock. Each frame moves the page's clock (`now`, engine.simTime)
+ * by `frameMs`, and a frame comes only when something waits for one (requestAnimationFrame), as fast as Node can run
+ * it. The driver's own work between frames costs no game time. So the pace read here is the pace of a page at that
+ * frame rate, whatever else the machine is doing (on the wall clock this test failed 3 of 3 times in the full
+ * parallel Tier 0 run from 19ec5b7f on, with the cloth tests beside it, and passed alone).
  */
 function fakeBowPage(frameMs) {
   const CAM = new Vector3(0, 1.6, 0), SEAL = new Vector3(0.4, 1.3, 8);
   const bow = { lmb: false, nockT: 0, drawing: false, ds: 0, shots: [] };
   const look = new Vector3(0, 1.6, 8);
-  let q = [];
-  const t0 = performance.now();
+  let q = [], ticking = false;
+  const clock = { ms: 0 };   // the page's clock in ms: game time
+  const t0 = clock.ms;
   const m = { alive: true, position: new Vector3(0, 0, 9.6), weakPoints: [{ name: 'sealR', obj: { getWorldPosition: (v) => v.copy(SEAL) } }] };
   const E = { simTime: 0, steps: 1 };
   const speedAt = (ds) => 56 * (0.55 + 0.45 * ds);
@@ -212,14 +218,18 @@ function fakeBowPage(frameMs) {
     _computeShot: (def, ds, sp, dir) => { dir.subVectors(look, sp).normalize(); return speedAt(ds); },
     arrows: { predict: (sp, dir, speed, { aim }) => { const L = landing(look, speed), d = L.clone().sub(aim); return { dx: d.x, dy: d.y, dz: d.z, d: d.length(), hit: d.length() < 0.266 ? 'weak:sealR' : null, machine: m }; } },
   };
-  const tick = setInterval(() => {
+  let stopped = false;
+  const tick = () => {
+    ticking = false;
+    if (stopped) return;
     const dt = frameMs / 1000;
-    E.simTime += dt;
+    E.simTime += dt; clock.ms += frameMs;
     if (bow.nockT > 0) bow.nockT = Math.max(0, bow.nockT - dt);
     else if (bow.lmb) { if (!bow.drawing) { bow.drawing = true; bow.ds = 0; } else bow.ds = Math.min(1, bow.ds + dt / 0.7); }
     const run = q; q = []; for (const f of run) f();
-  }, frameMs);
-  const raf = () => new Promise((r) => q.push(r));
+  };
+  // the next frame, once whatever runs now has settled (its promises included) and waits for it
+  const raf = () => new Promise((r) => { q.push(r); if (!ticking) { ticking = true; setImmediate(tick); } });
   const camera = { position: CAM, getWorldPosition: (v) => v.copy(CAM), getWorldDirection: (v) => v.subVectors(look, CAM).normalize() };
   const win = {
     __CTX__: { combat: cb, machines: { list: [m] }, engine: E, camera },
@@ -230,7 +240,7 @@ function fakeBowPage(frameMs) {
   const loose = () => {
     // what combat.js does on the frame LMB is let go: the arrow leaves at the draw it has, the next is nocked
     const L = landing(look, speedAt(bow.ds));
-    bow.shots.push({ t: (performance.now() - t0) / 1000, ds: bow.ds, missM: L.distanceTo(SEAL) });
+    bow.shots.push({ t: (clock.ms - t0) / 1000, ds: bow.ds, missM: L.distanceTo(SEAL) });
     bow.lmb = false; bow.drawing = false; bow.ds = 0; bow.nockT = 0.42;
   };
   // the old solveShot's cost: 8 frames read the Screed's motion, then aim steps of 3 frames (aimPoint's 2 and a predict),
@@ -242,15 +252,17 @@ function fakeBowPage(frameMs) {
     look.copy(SEAL).setY(SEAL.y + 0.5 * 9.8 * tf * tf);
     return { first: 'weak:sealR', ds: bow.ds, missM: 0.005 };
   };
-  return { win, raf, bow, press, loose, solveShot, stop: () => clearInterval(tick) };
+  return { win, raf, bow, press, loose, solveShot, now: () => clock.ms, stop: () => { stopped = true; } };
 }
 
 /** three arrows as the volley draws them: the button down at once after each loose, the seal chosen with solveShot
  * while the arrow is nocked, then the loose decided by `how` ('draw': sealDraw; 'solve': the old solveShot wait) */
 async function volleyPace(frameMs, how) {
   const P = fakeBowPage(frameMs);
-  const prev = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  const prev = globalThis.window, prevRaf = globalThis.requestAnimationFrame, realNow = performance.now;
   globalThis.window = P.win; globalThis.requestAnimationFrame = (f) => { P.raf().then(f); };
+  // sealDraw's bound (maxMs) and the old wait's 1.6 s read performance.now: here that is the page's game clock
+  performance.now = P.now;
   try {
     P.press();
     const td0 = performance.now();
@@ -267,7 +279,7 @@ async function volleyPace(frameMs, how) {
       P.loose(); P.press();
     }
     return P.bow.shots;
-  } finally { P.stop(); globalThis.window = prev; globalThis.requestAnimationFrame = prevRaf; }
+  } finally { P.stop(); globalThis.window = prev; globalThis.requestAnimationFrame = prevRaf; performance.now = realNow; }
 }
 
 const fmt = (shots) => shots.map((s) => `${s.t.toFixed(2)} s (draw ${s.ds.toFixed(2)}, ${s.missM.toFixed(3)} m off)`).join(' / ');
