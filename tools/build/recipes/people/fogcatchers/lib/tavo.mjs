@@ -1311,7 +1311,8 @@ function beardCards(ctx) {
     const n0 = V.norm([s0.d[0], 0, s0.d[2]]);
     const pts = [off(s0.p, n0, 0.0003)], nrm = [n0];
     for (const r of [1, 2, 3]) { const n2 = nOf(col, r); pts.push(off(col.pts[r], n2, 0.0006 + 0.0004 * r + 0.0003 * R())); nrm.push(n2); }
-    card(pts, nrm, mix(0.003, 0.0045, R()), mix(0.46, 0.6, R()), tint(), true);
+    // (wave 18: after film at e4c36011 a few pale flecks were left on the cheek's side of the beard: 0.42-0.54, was 0.46-0.6)
+    card(pts, nrm, mix(0.003, 0.0045, R()), mix(0.42, 0.54, R()), tint(), true);
     edgeN++;
   }
   beardCards.edge = edgeN;

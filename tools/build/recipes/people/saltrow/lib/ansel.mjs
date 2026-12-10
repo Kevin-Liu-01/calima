@@ -62,8 +62,9 @@ export function matronFace({ tone }) {
       add([[e[0] - sx * 0.013, e[1] - 0.0115], [e[0] + sx * 0.002, e[1] - 0.0148], [e[0] + sx * 0.017, e[1] - 0.0112]], 0.0014, 0.0006, 0.2, 0.3);
       add([[e[0] - sx * 0.008, e[1] - 0.02], [e[0] + sx * 0.007, e[1] - 0.0228], [e[0] + sx * 0.021, e[1] - 0.0178]], 0.0018, 0.0006, 0.16, 0.4);
       // crow's feet: a fan of five from the eye's outer corner, of different lengths, broken
-      // (after film at d942eac3: in profile the fan ran halfway to the ear as parallel scratches: shorter, 9-15 mm, fainter)
-      for (const [dyf, ln] of [[0.012, 0.6], [0.006, 0.9], [0, 1], [-0.006, 0.8], [-0.012, 0.5]]) add([[e[0] + sx * 0.021, e[1] + dyf * 0.15], [e[0] + sx * 0.027, e[1] + dyf * 0.55], [e[0] + sx * mix(0.029, 0.035, ln), e[1] + dyf * mix(0.6, 0.95, ln)]], 0.0017, 0.00024, 0.11, 0.5);
+      // (after film at d942eac3: in profile the fan ran halfway to the ear as parallel scratches: shorter, 9-15 mm, fainter;
+      //  at e4c36011, over the kit's own two fans, still a dense patch in profile: 0.07)
+      for (const [dyf, ln] of [[0.012, 0.6], [0.006, 0.9], [0, 1], [-0.006, 0.8], [-0.012, 0.5]]) add([[e[0] + sx * 0.021, e[1] + dyf * 0.15], [e[0] + sx * 0.027, e[1] + dyf * 0.55], [e[0] + sx * mix(0.029, 0.035, ln), e[1] + dyf * mix(0.6, 0.95, ln)]], 0.0017, 0.00024, 0.07, 0.55);
       // the fold from the nose's wing to past the mouth's corner: the cheek settling
       add([[sx * 0.019, tip[1] - 0.002], [sx * 0.028, tip[1] - 0.019], [sx * 0.034, lip[1] - 0.008], [sx * 0.036, lip[1] - 0.019]], 0.0042, 0.0013, 0.26);
       // the marionette fold, short, under the mouth's corner
@@ -279,7 +280,8 @@ export function saltHands() {
     const back = smooth(0.1, 0.5, T.ny), palm = smooth(0.1, 0.5, -T.ny);
     const n = noise3(T.X * 260, T.Y * 260, T.Z * 260);
     // a salt worker's skin: drier and a little rougher; the backs sun-browned, the palms paler
-    T.rough = mix(T.rough, 0.7, 0.5 * hand);
+    // (after film at e4c36011 the back of the hand still shone like polished wood: drier, 0.8)
+    T.rough = mix(T.rough, 0.8, 0.8 * hand);
     { const k = hand * back; T.r *= 1 - 0.02 * k; T.g *= 1 - 0.06 * k; T.b *= 1 - 0.09 * k; }
     { const k = hand * palm * 0.06; T.r += (205 - T.r) * k; T.g += (172 - T.g) * k; T.b += (150 - T.b) * k; }
     // a slow mottle on the backs

@@ -95,8 +95,9 @@ export function paintPeopleAtlas() {
   //  are narrow strips now, and a cell holds a few fine hairs apart (no patch at the root, ends staggered, a third dark grey)
   //  over its whole length, so a card adds lines of hair)
   // (wave 18: filmed at 90887dfa they still read as crusty white chips: the brightest hairs of a cell (spread 0.28) went white
-  //  and the dark third (0.68) drew cracks between them. Finer hairs, more of them, their values closer together)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 16, tip: [0.0, 0.3], gather: 0.2, gatherPow: 1.2, stagger: 0.5, rootRag: 0.35, wave: [0.8, 70], width: [1.1, 1.5], flyaways: 2, rough: 0.85, spread: 0.14, rootBand: 0, rootShade: 0.88, cellFill: 0.88, subLocks: 3, pepper: 0.12, pepperValue: 0.86 });
+  //  and the dark third (0.68) drew cracks between them. Finer hairs, more of them, their values closer together; after film
+  //  at e4c36011 the few dark hairs still read as dashes: one in sixteen, at 0.88)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 16, tip: [0.0, 0.3], gather: 0.2, gatherPow: 1.2, stagger: 0.5, rootRag: 0.35, wave: [0.8, 70], width: [1.1, 1.5], flyaways: 2, rough: 0.85, spread: 0.14, rootBand: 0, rootShade: 0.88, cellFill: 0.88, subLocks: 3, pepper: 0.06, pepperValue: 0.88 });
   // (M4 w15) fine hairs for the short cards that lie over a beard's mass. At 24c730a4 those cards, cut from BEARD's cells,
   // read as white flakes up close: a BEARD cell is one broad lock that fills its cell at the root (cellFill 0.97), so a short
   // card showed a solid pale patch with a jagged end. Here a cell holds a few single hairs, apart, that never join into a
