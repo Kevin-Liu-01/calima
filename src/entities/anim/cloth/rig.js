@@ -153,8 +153,11 @@ export const VPASS = { on: true, iters: 6, margin: 0.004, maxStep: 0.1, reach: 0
 export const TAILC = { off: 0.028, hard: 0.052, tongueMin: 0.78, air: 0.4, yaw: 0.35, cd: 0.4, edge: 0.8, aMax: 20 };
 /** (M4 w15) the tail's facestop (solver.js ClothPiece.facestop): over the chin (the head joint and up, + 2 cm) no strand
  *  in front of the head joint's frontal plane (her face is 0.10-0.12 m in front of it); under it the plane moves forward
- *  0.8 m a metre, so in a following wind the tail still streams over her shoulder. Its knot hangs 0.06-0.12 m behind it. */
-export const FACESTOP = { a: 0, h: 0.02, k: 0.8 };
+ *  0.25 m a metre, so a following wind still lifts the tail over her shoulder. Its knot hangs 0.06-0.12 m behind it.
+ *  (At 0.8 a metre, filmed at e5a1a715 (hBowGrabSide 0.50-0.60 s), the tails still streamed out to her side at her
+ *  throat's height, across her chin from the side lens; Node, a side wind: 0.15 m ahead under the chin at 0.8, 0.06 at
+ *  0.25. Cloth bench C2-C11 the same; the trade wind's stream rows 22 ok, 21 at 0.8) */
+export const FACESTOP = { a: 0, h: 0.02, k: 0.25 };
 /** (cloth round 6) a panel vertex with less weight than this on its chain only marks the panel's top (rung1.mjs hangPanel) */
 const MARK = 0.05;
 /** hangPanel's cylinder centre (bind space z) */
