@@ -766,12 +766,18 @@ function beardClump(az, y) {
     const off = (r & 1) ? 0.5 : 0, c0 = Math.floor(s / CW - off);
     for (let c = c0 - 1; c <= c0 + 1; c++) {
       const h = hash1(r * 31.7 + c * 7.3), h2 = hash1(r * 13.1 - c * 3.9 + 5), h3 = hash1(r * 5.3 + c * 17.9 + 9);
+      const h4 = hash1(r * 7.7 + c * 23.1 + 3), h5 = hash1(r * 19.3 - c * 11.7 + 1);
       // (round 5: 1.3-2.3 rows long, was 1.9-3.2: at 08a6e8fd a clump ran most of the beard's height and the beard read as
       //  stripes; shorter clumps end and overlap more often, and each end's shade breaks the run across)
       const yt = (r + 0.5 + 0.6 * (h - 0.5)) * CH, Lc = CH * (1.3 + 1.0 * h2), dy = (yt - y) / Lc;
       if (dy < -0.05 || dy > 1.25) continue;
-      const sc = (c + 0.5 + off + 0.35 * (h3 - 0.5)) * CW + 0.0018 * Math.sin(dy * 2.6 + h * 6.3);
-      const w = CW * (0.64 + 0.24 * h3) * Math.pow(clamp(1 - dy), 0.6) + 0.0006;
+      // (wave 17: filmed at 47b1a0d2, up close the beard still read as upright stripes: every clump sat within a third of a
+      //  clump of its place on an even grid, every other row straight under the one two rows up, and all hung straight down,
+      //  so their edges lined up into long upright lines. Now a clump sits anywhere within 0.7 of a clump of its place, leans
+      //  its own way as it falls (up to half its width over its length), and is 0.58-1.0 of the step wide, not 0.64-0.88)
+      const lean = (h4 - 0.5) * 2 * 0.5;
+      const sc = (c + 0.5 + off + 0.7 * (h3 - 0.5)) * CW + 0.0018 * Math.sin(dy * 2.6 + h * 6.3) + lean * CW * dy;
+      const w = CW * (0.58 + 0.42 * h5) * Math.pow(clamp(1 - dy), 0.6) + 0.0006;
       const d = Math.abs(s - sc) / w;
       const id = r * 1000 + c;
       cands.push({ yt, d, dy, w, sc, id, Lc });
@@ -1180,28 +1186,67 @@ function beardCards(ctx) {
   //  longest, one in six short), and a second, sparser layer a little inside the first, so the ends overlap and the edge
   //  breaks up into hair instead of a row of strips)
   const qaOf = (az) => Math.abs(az) / Math.max(Math.abs(G.cols[0].az), Math.abs(G.cols[NC].az));
-  let fringeN = 0;
-  for (const [n, lay] of [[30, 0], [12, 1]]) {
-    for (let k = 0; k < n; k++) {
-      const c = Math.max(1, Math.min(NC - 1, Math.round(mix(1, NC - 1, (k + 0.15 + 0.7 * R()) / n)))), col = G.cols[c], qa = qaOf(col.az);
+  // (wave 17: filmed at 47b1a0d2, up close the lower half still read as upright stripes: 42 cards of about one width, each
+  //  hanging straight down on its own, spread evenly along the edge, all starting within two rows of each other, pale with a
+  //  dark root, so pale card and darker mass took turns across the beard. Now the fringe is clumps: 1-3 hairs whose tips
+  //  gather to one point, clumps at uneven gaps along the edge (some close, some apart), each clump its own length (it starts
+  //  anywhere from five rows to two rows over the jaw), its own lean, and its hairs 2-6 mm wide, each turned a little on its
+  //  own line so it catches the light its own way. Values within the mass's own, the roots darker by a quarter, not 40 %)
+  const twist = (pts, nrm, a) => {
+    const K = pts.length, sd = [], nn = [];
+    for (let q = 0; q < K; q++) {
+      const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])), s0 = V.norm(V.cross(nrm[q], tv));
+      sd.push(V.norm(V.add(V.mul(s0, Math.cos(a)), V.mul(nrm[q], Math.sin(a))))); nn.push(V.norm(V.sub(V.mul(nrm[q], Math.cos(a)), V.mul(s0, Math.sin(a)))));
+    }
+    return { sd, nn };
+  };
+  const cardT = (pts, nrm, wd, shade, warm, a = 0) => {
+    const { sd, nn } = twist(pts, nrm, a);
+    const cellF2 = A.beardFine[2] / A.beardFineCells;
+    const win = [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF2, A.beardFine[1], cellF2, A.beardFine[3]];
+    out.push(strandCard(pts, { side: sd, nrm: nn, width: (t) => wd * (1 - 0.5 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.76, 1, Math.pow(t, 0.8)), warm), skin: sk }));
+  };
+  let fringeN = 0, fringeClumps = 0;
+  for (const lay of [0, 1]) {
+    let cf = 1 + (lay ? 2.5 : 0.5) * R();
+    while (cf < NC - 1) {
+      const c = Math.round(cf), col = G.cols[c], qa = qaOf(col.az);
+      // the next clump: 2-8 columns on (about 1-3 cm at the chin), so the gaps are uneven
+      cf += lay ? mix(4, 9, R()) : mix(2.2, 7, Math.pow(R(), 1.3));
       if (qa > 0.93) continue;
       const e = beardEdge(col.az);
-      const short = R() < 0.17;
-      const ext = short ? 0.001 + 0.002 * R() : (e.wisp ? 0.009 : 0.003) + (lay ? 0.004 : 0.006) * R();
-      const r0 = NF - 3 - Math.floor(R() * 2) - lay;
-      const rows = [r0, r0 + 1, NF - 1, NF, NF + 1].filter((r, i, a) => a.indexOf(r) === i && r <= NF + 1);
-      const pts = [], nrm = [];
-      rows.forEach((r, q) => { const n2 = nOf(col, r); pts.push(off(col.pts[r], n2, q === 0 ? -0.0012 : (lay ? 0.0004 : 0.0008) + 0.0005 * R())); nrm.push(n2); });
-      const last = pts[pts.length - 1], prev = pts[pts.length - 2];
-      // in toward the middle of the chin as it falls (the flow), by up to a fifth of its length, and each its own wander
-      const inward = [-Math.sin(col.az) * (0.12 + 0.1 * R()), 0, -(Math.cos(col.az) - 1) * 0.1];
-      const dirT = V.norm(V.add(V.norm(V.sub(last, prev)), V.add(inward, [(R() - 0.5) * 0.12, 0, (R() - 0.5) * 0.08])));
-      pts.push(V.add(last, V.mul(dirT, ext))); nrm.push(nrm[nrm.length - 1]);
-      // (round 4: finer tips: 2.8-4.5 mm, was 4-6.5; values in the mass's range, not above it)
-      card(pts, nrm, mix(0.0028, 0.0045, R()) * mix(1, 0.72, qa), mix(0.52, 0.68, R()) * (lay ? 0.92 : 1), tint(), true);
-      fringeN++;
+      const short = R() < 0.2;
+      const ext = short ? 0.001 + 0.003 * R() : (e.wisp ? 0.008 : 0.002) + (lay ? 0.004 : 0.008) * R();
+      // the clump's own lean as it falls (in toward the chin's middle by the flow, and its own way), and its gathered tip
+      const inward = [-Math.sin(col.az) * (0.1 + 0.14 * R()), 0, -(Math.cos(col.az) - 1) * 0.1];
+      const leanC = [(R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.12];
+      const nT = nOf(col, NF + 1), last = col.pts[NF + 1], prev = col.pts[NF];
+      const dirT = V.norm(V.add(V.norm(V.sub(last, prev)), V.add(inward, leanC)));
+      const tipC = V.add(off(last, nT, lay ? 0.0004 : 0.0009), V.mul(dirT, ext));
+      const nHair = lay ? 1 + (R() < 0.4 ? 1 : 0) : 1 + Math.floor(R() * 3);
+      const shadeC = mix(0.56, 0.68, R()) * (lay ? 0.92 : 1), warmC = tint();
+      for (let h = 0; h < nHair; h++) {
+        // each hair's root a column or two from the clump's middle, its own start row; the hairs meet at the tip
+        const ch = Math.max(1, Math.min(NC - 1, Math.round(c + (h - (nHair - 1) / 2) * mix(0.8, 1.8, R()) + (R() - 0.5)))), colH = G.cols[ch];
+        const r0 = NF - 2 - Math.floor(R() * 4) - lay;
+        const pts = [], nrm = [];
+        for (let r = r0; r <= NF + 1; r++) {
+          // toward the tip the hair is drawn over to the clump's line
+          const k = smooth(r0, NF + 1, r) ** 1.5, n2 = nOf(colH, r);
+          const pH = off(colH.pts[r], n2, r === r0 ? -0.0012 : (lay ? 0.0004 : 0.0008) + 0.0005 * R());
+          const pC = off(col.pts[r], nOf(col, r), (lay ? 0.0004 : 0.0008) + 0.0004 * R());
+          pts.push(V.add(V.mul(pH, 1 - 0.85 * k), V.mul(pC, 0.85 * k))); nrm.push(n2);
+        }
+        pts.push(V.add(tipC, [(R() - 0.5) * 0.0008, (R() - 0.5) * 0.0008, (R() - 0.5) * 0.0008])); nrm.push(nT);
+        // (rows r0..NF+1 and the tip: 3-7 rows; a long one keeps every other row past its root so no card costs over 6 rows)
+        while (pts.length > 6) { pts.splice(1 + ((pts.length - 3) >> 1), 1); nrm.splice(1 + ((nrm.length - 3) >> 1), 1); }
+        cardT(pts, nrm, mix(0.002, 0.0062, Math.pow(R(), 1.4)) * mix(1, 0.75, qa), shadeC * mix(0.95, 1.05, R()), warmC, (R() - 0.5) * 0.9);
+        fringeN++;
+      }
+      fringeClumps++;
     }
   }
+  beardCards.fringeClumps = fringeClumps;
   beardCards.fringe = fringeN;
   // (round 3) the top edge on the cheeks: short fine hairs rooted on the cheek's grey stubble 2-7 mm above the mass's top and
   // lying down over it, so its top is a soft broken line of hair growing out of the skin and not a cut edge
@@ -1235,14 +1280,16 @@ function beardCards(ctx) {
     // (round 5: filmed at 08a6e8fd the beard still read as a row of vertical stripes: every shell card ran straight down its
     //  own column. Now each drifts across the columns as it falls, one way or the other, 0.5-1.6 columns a row, so the cards
     //  cross each other and the clumps under them at a slant)
-    const drift = (R() < 0.5 ? -1 : 1) * mix(0.5, 1.6, R());
+    // (wave 17: at 0.5-1.6 columns a row, filmed at 47b1a0d2, a card crossing its neighbour at the opposite slant read as a
+    //  bright zigzag on the chin: 0.12-0.5 a row, 7-25 deg off the flow)
+    const drift = (R() < 0.5 ? -1 : 1) * mix(0.12, 0.5, R());
     for (let r = r0; r <= r1; r++) {
       const cf = Math.max(0, Math.min(NC, c + drift * (r - r0))), c0 = Math.floor(cf), c1 = Math.min(NC, c0 + 1), f = cf - c0;
       const p0 = V.add(V.mul(G.cols[c0].pts[r], 1 - f), V.mul(G.cols[c1].pts[r], f));
       const n = nOf(G.cols[Math.round(cf)], r);
       pts.push(off(p0, n, mix(-0.0012, 0.0011, Math.min(1, (r - r0) / 2)) + 0.0003 * R())); nrm.push(n);
     }
-    card(pts, nrm, mix(0.0035, 0.0055, R()) * mix(1, 0.75, qa), mix(0.5, 0.64, R()), tint(), true);
+    card(pts, nrm, mix(0.0022, 0.0058, Math.pow(R(), 1.3)) * mix(1, 0.75, qa), mix(0.5, 0.6, R()), tint(), true);
     shellN++;
   }
   beardCards.shell = shellN;
@@ -2380,8 +2427,12 @@ function beard(t, o) {
   const part = smooth(0.8, 1, ck.d), crown = 1 - ck.d * ck.d;
   // (round 4: filmed at 48f5543a, beside the cards, the mass read too bright and too even: a little darker over all, and each
   //  clump's crown lit less, so the light white strands are fewer)
-  let v = mix(0.7, 0.88, own) * (0.92 + 0.08 * crown) * (0.95 + 0.06 * (strand - 0.5) + 0.05 * (strand2 - 0.5) + 0.03 * (fine - 0.5));
-  v *= (1 - 0.07 * part) * (1 - 0.19 * ck.shadow);
+  // (wave 17: filmed at 47b1a0d2 the clumps' own values, 0.70-0.88, side by side read as light and dark upright bands. Now
+  //  0.76-0.85, the broad strand bands half as strong, and a slow mottle across the whole beard (its own, not the clumps'),
+  //  so the light and dark do not take turns clump by clump)
+  const mottle = noise3(s * 48 + 3.1, t.Y * 34, 5.3) - 0.5;
+  let v = mix(0.76, 0.85, own) * (0.93 + 0.07 * crown) * (0.96 + 0.06 * (strand - 0.5) + 0.025 * (strand2 - 0.5) + 0.03 * (fine - 0.5)) * (1 + 0.07 * mottle);
+  v *= (1 - 0.06 * part) * (1 - 0.15 * ck.shadow);
   const pepper = smooth(0.74, 0.8, noise3(u * 14 + own * 5, al * 1.4, 7.1)) * (0.3 + 0.5 * tint);
   // toward the lower edge the strands part, with the beard's shade between them: a soft tip
   const T = beardTipAt(az);
@@ -2400,7 +2451,7 @@ function beard(t, o) {
     v *= 1 - 0.14 * smooth(0.5, 0.9, ak) * smooth(yEnd - 0.009, yEnd - 0.001, t.Y) * (1 - smooth(yEnd + 0.002, yEnd + 0.006, t.Y));
   }
   // a clump's own tint, warm ivory to a cool grey; the dark hairs a mid grey-brown
-  const tc = [mix(214, 186, tint), mix(205, 186, tint), mix(184, 181, tint)];
+  const tk = mix(0.25, 0.75, tint), tc = [mix(214, 186, tk), mix(205, 186, tk), mix(184, 181, tk)];
   put(o, [mix(tc[0] * v, 96, 0.75 * pepper), mix(tc[1] * v, 91, 0.75 * pepper), mix(tc[2] * v, 85, 0.75 * pepper)]);
   // ivory round the mouth (pipe and broth), greyer up at the roots by the skin
   const dm = Math.hypot(t.X, (t.Y - 1.575) * 1.4, Math.max(0, 0.1 - t.Z));
