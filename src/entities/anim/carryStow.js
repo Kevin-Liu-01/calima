@@ -52,6 +52,14 @@ const HELD_BELLY = 0.022;
 const MID_STAVE = new THREE.Vector3(0.45, 0.15, 0.88).normalize();
 /** the trunk's reach additive: spine_02 yaws the left shoulder back this far at the peak of the reach (rad, 7.5 deg) */
 const REACH_YAW = 0.122;
+/** (M4 w15) THE REACH'S TURN through her trunk and shoulder, rad at the reach's peak (REACH_YAW's curve, the unstow only).
+ *  Before, spine_02 alone turned 7.5 deg and the neck took it back: her chest and shoulder line turned 7.1 deg while the
+ *  hand went round her hip (Node, bowUnstow). Now spine_02 keeps that turn (W11 reads its yaw: 7.0 deg standing, 9.6
+ *  walking, band 5-10, so no more fits there), spine_03 adds 9.2 deg on top and the left clavicle goes back 9.2 deg and
+ *  down 4 deg with the arm: the chest turns 16.3 deg and the shoulder line 19.4 standing; the neck takes the trunk's turn
+ *  back (head 0.9 deg, W11's bar 3). The stow keeps its half turn on spine_02 alone (every degree of it turns the stowed
+ *  lance, W4) */
+const REACH_TURN = { s1: 0, s2: 0.122, s3: 0.16, clavBack: 0.16, clavDown: 0.07 };
 const _bpA = new THREE.Vector3(), _bpB = new THREE.Vector3(), _bpC = new THREE.Vector3(), _bpT = new THREE.Vector3();
 const _bpM = new THREE.Matrix4(), _bpN = new THREE.Matrix4(), _bpS = new THREE.Vector3(), _bpQ = new THREE.Quaternion();
 const _bpP = new THREE.Vector3(), _bpD = new THREE.Vector3(), _bpE = new THREE.Vector3(), _bpG = new THREE.Vector3();
@@ -853,7 +861,14 @@ export class CarryStow {
     const aimW = this.aimWeight ?? 0;
     const yaw = this._bowYawAt(T) * (1 - Math.min(1, 2 * aimW)) * (1 - _sm(B.rollK || 0));
     B.yaw = yaw;
-    if (Math.abs(yaw) > 1e-5) { this._rot(b.spine2, Y_AXIS, yaw); if (b.neck1) this._rot(b.neck1, Y_AXIS, -yaw); }
+    if (B.mode === 1 && Math.abs(yaw) > 1e-5) {
+      // (the chest's and the shoulder's shares fade out from a walk to a jog, 2.5-4.5 m/s: her trunk already swings with the
+      //  jog's stride, and on top of it the jog's hand-over wrist step went 0.080 -> 0.081 m, W3's bar 0.08)
+      const f = yaw / REACH_YAW, RT = REACH_TURN, f3 = f * (1 - _sm(clamp(((this.ctx.player?.moveSpeed || 0) - 2.5) / 2, 0, 1)));
+      this._rot(b.spine1, Y_AXIS, RT.s1 * f); this._rot(b.spine2, Y_AXIS, RT.s2 * f); this._rot(b.spine3, Y_AXIS, RT.s3 * f3);
+      if (b.neck1) this._rot(b.neck1, Y_AXIS, -((RT.s1 + RT.s2) * f + RT.s3 * f3));
+      if (b.clavL) { this._rot(b.clavL, Y_AXIS, RT.clavBack * f3); this._rot(b.clavL, Z_AXIS, -RT.clavDown * f3); }
+    } else if (Math.abs(yaw) > 1e-5) { this._rot(b.spine2, Y_AXIS, yaw); if (b.neck1) this._rot(b.neck1, Y_AXIS, -yaw); }
     // (the plans ride spine_02 as it stands now, the reach's turn in it: the keeper on her back turns with it)
     this._bowRide(B);
     const palmOff = this._bowPalmOff();
