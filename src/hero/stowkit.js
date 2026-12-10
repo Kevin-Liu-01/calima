@@ -650,7 +650,9 @@ export class HeroStowKit {
    */
   _liftQuiver(an, sock, par, cw, dt) {
     let want = 0;
-    if (cw > 0.01 && this._quiverFoot && !this.player.dodging) {
+    const pl = this.player;
+    // (crouched on her feet: not in a slide, a roll, a climb or the air)
+    if (cw > 0.01 && this._quiverFoot && pl.crouching && !pl.dodging && !pl.sliding && !pl.mantling && pl.grounded !== false) {
       const e = par.matrixWorld.elements, sc = (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) ** 0.5 || 1;
       _pF.copy(this._quiverFoot).applyQuaternion(sock.quaternion).add(sock.position);
       // (this frame's lift is not in it yet: take the last one back out)
@@ -665,7 +667,7 @@ export class HeroStowKit {
     this._qLift += (want - this._qLift) * k;
     // (none of it carried into a roll: the roll's seat and press were tuned without it, and a crouch walk's lift
     //  still in it put her calf 0.026 m from the tube, Node stow-legs.mjs --legs --jitter 0.1)
-    if (this.player.dodging) this._qLift = 0;
+    if (pl.dodging) this._qLift = 0;
     if (!(this._qLift > 1e-5)) { this._qLift = 0; return; }
     const e = par.matrixWorld.elements, sc = (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) ** 0.5 || 1;
     _vA.set(0, 1, 0).transformDirection(_mQ.copy(par.matrixWorld).invert());
@@ -792,7 +794,9 @@ export class HeroStowKit {
     //  47b1a0d2, bar 0.05; Node stow-legs.mjs --legs --jitter 0.25 read 0.021 at her left calf. Crouched, her trailing
     //  calf comes in UNDER the butt, which leans out behind her, and a level push could not open it: crouched, the push
     //  may lift the butt too, at the crouch's weight (never press it down))
-    let cw = an._crouchW;
+    // (crouched on her feet only: in a slide the lift took the butt up into her belt, rung row stow, slide -0.083 -> -0.139 m)
+    const pl = this.player;
+    let cw = pl.crouching && !pl.sliding && pl.grounded !== false ? an._crouchW : 0;
     if (!(cw > 0)) cw = 0; else if (cw > 1) cw = 1;
     if (QS[0] < clear) {
       // the push, level (never up or down), and never in toward her middle (the butt is out at her left hip)
