@@ -124,6 +124,10 @@ export const KIT_CLEAR = {
   // made room for it carried into the next roll (rung 1: the quiver 1.3 mm from her clothes, bar 4 mm)
   // off a sprint, the share of the pull-in let go each frame (0.1: about nine tenths gone in 22 frames, 0.37 s)
   MID_BACK_K: 0.1,
+  // (M4 w17, A100 "bow-draw: tilt 28.47-28.66 deg" on one Starter page at f40cfa7a, bar 30-60 deg) the stowed lance's line
+  // (as A100 reads it: lowest to highest vertex, against her up) is kept TILT_LO..TILT_HI deg from upright, 1 deg inside
+  // the row's band, by a turn about its strap point (see _tiltBand)
+  TILT_LO: 31, TILT_HI: 59,
 };
 
 const ARM_RE = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
@@ -146,6 +150,7 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _sp0 = new THREE.Vector3(), _sp1 = new THREE.Vector3();
 const _mc = new THREE.Vector3(), _mS = new THREE.Vector3(), _mL = new THREE.Vector3(), _mR = new THREE.Vector3(), _mU = new THREE.Vector3(), _mF = new THREE.Vector3(), _mS0 = new THREE.Vector3(), _mT0 = new THREE.Vector3();
 const _fS = new THREE.Vector3(), _fT = new THREE.Vector3(), _fS2 = new THREE.Vector3(), _fT2 = new THREE.Vector3();
+const _tD = new THREE.Vector3(), _tU = new THREE.Vector3(), _tA = new THREE.Vector3(), _tS0 = new THREE.Vector3();   // (_tiltBand)
 const _lgA = new THREE.Vector3(), _lgB = new THREE.Vector3(), _lgC = new THREE.Vector3(), _lgP = new THREE.Vector3();
 /** the distance from p to the segment a-b */
 function segDist(p, a, b) {
@@ -1022,6 +1027,7 @@ export class KitClear {
     if (!coat) this._seatQuiver(busyL, an, dt); else kit._qPull?.set(0, 0, 0);
     if (this.pairs?.length) this._keepApart(busyL);
     this._midCap(b, busyL, an);
+    if (!coat) this._tiltBand(busyL);
     // (last: whatever moved the lance this frame, the bow makes its room)
     if (this.bowLance && !coat) this._bowOffLance(busyL, dt);
   }
@@ -1404,6 +1410,57 @@ export class KitClear {
       if (ok) { this.midF = k; this.mid = this._midToBack(L, b); acc.add(_mT0.sub(L.tr).negate()); return; }
     }
     L.tr.copy(_mT0); this._apply(L);
+  }
+
+  /**
+   * (M4 w17, A100 "bow-draw: tilt 28.47-28.66 deg", Starter page 3 of 3 at f40cfa7a; 32.7-35.4 on the others, and a flat
+   * 33.3 at c7fd98e2, before the lance lay on her back.) The lance's line, as row A100 reads it (its lowest to its highest
+   * vertex in the kit file, against her up), is kept TILT_LO..TILT_HI deg from upright: past it, the lance is turned about
+   * its strap point (square to her up and to the line) by what is over, at most LANCE_TURN in all, by halves if her
+   * clothes would come nearer than they are now (and than SAFE) or the bow or the quiver nearer their lines' gaps. Its own
+   * pushes, her clothes' and the climb's, turned it up to 0.06 rad (3.4 deg) here (Node, A100's page sequence), and what
+   * was left of that turn into the bow draw set its tilt there. Not while it is in her hand or on its way.
+   */
+  _tiltBand(busy) {
+    const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L);
+    if (!L || busy[li] || !this.kit.socket?.parent || !this.kit.carry) return;
+    this._lineW(L, _la, _lb);
+    _tD.subVectors(_lb, _la);
+    const len = _tD.length();
+    if (!(len > 1e-6)) return;
+    _tD.multiplyScalar(1 / len);
+    // (her up: her model's, in the world)
+    _tU.set(0, 1, 0).transformDirection(this.kit.player.model.matrixWorld);
+    let c = _tD.dot(_tU);
+    const sg = c < 0 ? -1 : 1; c *= sg;
+    const tilt = Math.acos(c > 1 ? 1 : c) * 180 / Math.PI;
+    let need = 0;
+    if (tilt < KIT_CLEAR.TILT_LO) need = (KIT_CLEAR.TILT_LO - tilt) * Math.PI / 180;
+    else if (tilt > KIT_CLEAR.TILT_HI) need = (KIT_CLEAR.TILT_HI - tilt) * Math.PI / 180;
+    if (need === 0) return;
+    // (the turn that takes the line away from her up: about up x line; a minus angle takes it toward her up)
+    _tA.crossVectors(_tU, _tD).multiplyScalar(sg);
+    const al = _tA.length();
+    if (!(al > 1e-6)) return;
+    _tA.multiplyScalar(1 / al);
+    this.kit.socket.parent.getWorldQuaternion(_q).invert();
+    _tA.applyQuaternion(_q);
+    _tS0.copy(L.st);
+    const P = this.pairs || [], g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
+    let g00 = this._nearest(L, KIT_CLEAR.RANGE, true); if (g00 < 0) g00 = KIT_CLEAR.RANGE;
+    let k = 1;
+    for (let t = 0; t < 4; t++, k *= 0.5) {
+      L.st.copy(_tS0).addScaledVector(_tA, need * k);
+      const l = L.st.length();
+      if (l > KIT_CLEAR.LANCE_TURN) L.st.multiplyScalar(KIT_CLEAR.LANCE_TURN / l);
+      this._apply(L);
+      let g = this._nearest(L, KIT_CLEAR.RANGE, true); if (g < 0) g = KIT_CLEAR.RANGE;
+      let ok = g >= Math.min(KIT_CLEAR.SAFE, g00);
+      for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
+      if (ok) { this.tiltF = k; return; }
+    }
+    L.st.copy(_tS0); this._apply(L);
+    this.tiltF = 0;
   }
 
   /** (M4 w0g, R-M4-36) Let go of part of the pull-in `acc` still carries (see _midCap), by halves if that brings her clothes,
