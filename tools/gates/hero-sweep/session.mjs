@@ -160,6 +160,18 @@ const RESET_HERO = async () => {
     // (M1a r3 fix: a frame, or 50 ms if the page draws none: this wait can never hang the session)
     await new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 50); });
   }
+  /* M4 w18 (R-M4-66, the clothkit lane's smallest change): HER BOW AS IF NEVER DRAWN, as the frames' slate does for every
+   * pose but the bow's (tools/frames/page.mjs rest0). The bow path (`_bp`) is built on her first draw and kept for the
+   * page, and with it the cloth's stowed-bow capsule (carryStow.js _bowCapStowed) and the aim's wrist reference: after the
+   * weapon rows (A100's draw) a clip met another bow state than on a fresh page (the sprint clip's back-panel flap, wave 17
+   * final check). A bow frame's own slate raises the bow once after this, as on a fresh page. (After the wait: the bow is away) */
+  try {
+    const an = p.animator;
+    if (an && !cmb?.weaponDrawn) {
+      an._bp = null; an._wrRefOk = false; an._gripE = 0; an._gripH = 0; if ('_qbF' in an) an._qbF = 1;
+      if (an._efS) Object.assign(an._efS, { r: 0, shU: 0, shY: 0, hR: 0, hdF: 0, hD: 0, lo: 0, hi: 0, bh: 0, bd: 0, drop: 0, r52: 1, out: 0, shL: 0 });
+    }
+  } catch { /* */ }
   const o = out();
   const st = cmb?.melee?.stance ?? null;
   return { ...o, stance: st, clean: !o.bow && !o.lance && !o.aiming && !o.crouching && (st == null || st === 'holstered'), ms: Math.round(performance.now() - w0), ammoBefore };

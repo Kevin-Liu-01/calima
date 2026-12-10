@@ -559,7 +559,14 @@ export class BreaCloth {
     for (let r = 1; r < R; r++) for (let c = 0; c < C - 2; c++) cons.push([I(c, r), I(c + 2, r), mat.bendAcross, 0]);
     const S = this.sys, cols = S.colliders, bits = this.bits;
     // (step 2: the upper torso too: in a roll or a climb the chest comes down onto the thighs, over the panels)
-    const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'hips', 'thighL', 'thighR', 'shinL', 'shinR', 'upArmL', 'upArmR', 'foreArmR', 'foreArmL', 'handR', 'quiver', 'stowLance', 'stowBow', 'heldLance', 'heldBow'].reduce((m, k) => m | (bits[k] || 0), 0);
+    /* (M4 w18, R-M4-66) NOT the stowed bow's tube (`stowBow`, carryStow.js _bowCapStowed): it is set only once the bow
+     *  path has been built (`an._bp.kit`), i.e. after her first bow draw of the session, and from then on for good. So the
+     *  panels met a 0.055 m tube round the stowed bow's chord on a page that had drawn the bow (the weapon rows: A100's
+     *  draw) and nothing on a fresh one: the sprint clip after the weapon rows filmed the back panel's left flap standing
+     *  out sideways from f50-f70 at a5aa95e1, 47b1a0d2 and 90887dfa, and hanging down on a fresh page (wave 17 final
+     *  check). The panels now meet the stowed bow the same way whatever she did before: not at all, as on a fresh page
+     *  (where every Node bench and test reads them; the wrap's tail still has it, see the tail's mask) */
+    const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'hips', 'thighL', 'thighR', 'shinL', 'shinR', 'upArmL', 'upArmR', 'foreArmR', 'foreArmL', 'handR', 'quiver', 'stowLance', 'heldLance', 'heldBow'].reduce((m, k) => m | (bits[k] || 0), 0);
     // stand-off: the chord sag across a cell over the thigh, plus 4 mm, plus the particle's own 6 mm
     const off = 0.010;
     const offC = this._offFit(X, pinned, mask, off, root);
