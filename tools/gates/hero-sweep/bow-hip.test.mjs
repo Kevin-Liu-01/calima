@@ -1,12 +1,13 @@
 // (M4 w15) THE BOW IN HER HIP. Filmed at f96f9fe5 (hBowGrabSide / hBowGrab3qb): in the two-hand regrip in front of her
-// hip (phase R) and on the stow's first leg round her hip (phase D) the held bow's lower limb runs back from the fist
+// hip (phase R) and on the stow's first leg round her hip (phase D) the held bow's lower limb ran back from the fist
 // THROUGH her left hip and thigh. The handling bench reports it as `bowThighM`: the nearest point of the lower limb to a
 // thigh's bone line (hip joint to knee). A thigh is about 0.08 m thick from that line, so under 0.08 the limb is inside her.
-// At f96f9fe5: bowUnstow 0.021 (R), bowStowTimer 0.045 (D), swap21 0.019 (R), bowUnstowCrouch 0.008 (R).
-// Two moves were tried and NOT kept (w15): the regrip point 0.06-0.10 m further out clears R (crouch 0.008 -> 0.042-0.062)
-// but D gets worse (0.045 -> 0.023-0.030) and 4-7 more bench clauses fail; the regrip 0.05 m forward is worse in R.
-// D needs its own path change (backlog). So this check is a RATCHET: no case may get worse than the floor below, and the
-// real bar (0.08) is a todo that fails today.
+// At f96f9fe5: bowUnstow 0.021 (R), bowStowTimer 0.045 (D), swap21 0.019 (R), bowUnstowCrouch 0.008 (R); at a walk and a
+// jog 0.017-0.067. Round 1 tried a fixed move of the regrip point (0.06-0.10 m out, 0.05 m forward): one phase cleared,
+// the other got worse. Round 2 (carryStow `_bowThighPush`): the planned bow, and the hand that holds it, is moved out and
+// a little up off her thighs by as much as its lower limb needs, every step of D, R and E (unstow) and R and D (stow), the
+// unstow's swing forward past her hip waits on the bow's turn (at most 0.1 s), and the crouched carry's wrist goes up off
+// her level thigh. The 0.08 bar is now graded on every bow case that draws or stows (the floor below is the ratchet).
 // Browser-free: node --test tools/gates/hero-sweep/bow-hip.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,8 +20,11 @@ import { fileURLToPath } from 'url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** the thigh's own half-thickness: under this the limb is inside her */
 export const BOW_HIP_BAR = 0.08;
-/** the floor each case may not go under (m, f96f9fe5 less 3 mm) */
-const FLOOR = { bowUnstow: 0.018, bowStowTimer: 0.042, swap21: 0.016, bowUnstowCrouch: 0.005 };
+/** the cases graded, and the floor each may not go under (m: as measured at the w15 round-2 commit, less 5 mm) */
+const FLOOR = {
+  bowUnstow: 0.107, bowStowTimer: 0.095, swap21: 0.104, bowUnstowCrouch: 0.084,
+  bowUnstowWalk: 0.113, bowUnstowJog: 0.112, swap12Jog: 0.104, swapGaffToBowJog: 0.098, swapBowToGaffJog: 0.091, key2MidBowStow: 0.094,
+};
 
 function bench() {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'bowhip-'));
@@ -35,7 +39,7 @@ function bench() {
 let C = null;
 const cases = () => (C ||= bench());
 
-test('the held bow\'s lower limb gets no deeper into her hip than at f96f9fe5 (ratchet)', { timeout: 300000 }, () => {
+test('the held bow\'s lower limb gets no deeper into her hip than at the round-2 fix (ratchet)', { timeout: 300000 }, () => {
   const bad = [];
   for (const [k, floor] of Object.entries(FLOOR)) {
     const v = cases()[k]?.bowThighM;
@@ -44,7 +48,7 @@ test('the held bow\'s lower limb gets no deeper into her hip than at f96f9fe5 (r
   assert.deepEqual(bad, []);
 });
 
-test('the held bow\'s lower limb stays outside her hip and thigh (bar 0.08 m)', { timeout: 300000, todo: 'w15: phase R and D still put the limb through her hip; see BACKLOG' }, () => {
+test('the held bow\'s lower limb stays outside her hip and thigh (bar 0.08 m)', { timeout: 300000 }, () => {
   const bad = Object.keys(FLOOR).filter((k) => !(cases()[k]?.bowThighM >= BOW_HIP_BAR)).map((k) => `${k} ${cases()[k]?.bowThighM}`);
   assert.deepEqual(bad, []);
 });

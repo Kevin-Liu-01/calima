@@ -171,6 +171,26 @@ const CARRY_FA = [-0.04, -0.97, 0.24];
 const CARRY_AX_STEP = 6 * Math.PI / 180;
 const _caQ = new THREE.Quaternion(), _caA = new THREE.Vector3(), _caR = new THREE.Quaternion(), _caF = new THREE.Vector3(), _caB = new THREE.Vector3();
 const _rlQ = new THREE.Quaternion(), _rlQ2 = new THREE.Quaternion(), _rlQ3 = new THREE.Quaternion();
+/** M4 w15 (`_bowThighPush`): the held bow's lower limb, riser to lower tip, mesh units (the bench's `bowLowLimb`) */
+const LOW_LIMB = [0, -0.7421, -0.1239];
+/** ...how far it is kept off each thigh's bone line (m: a thigh is ~0.08 m thick, the drawn bow lags the plan a step) */
+const BOW_THIGH_CLEAR = 0.10;
+/** ...and the way the planned bow is moved to clear it (char): out to her left, a little up */
+const BOW_THIGH_OUT = [1, 0.45, 0];
+/** ...the most the unstow's swing past her hip waits on the bow's turn (s) */
+const KP_HOLD_MAX = 0.1;
+/** ...and the regrip's extra clearance at a full jog (m) */
+const BOW_THIGH_MOVE = 0.04;
+const _btTH = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const _btP = new THREE.Vector3(), _btD = new THREE.Vector3(), _btPush = new THREE.Vector3(), _btS = new THREE.Vector3();
+/** the distance from `p` to the segment a-b */
+function _segDist(p, a, b) {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, L2 = abx * abx + aby * aby + abz * abz;
+  let t = L2 > 1e-12 ? ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / L2 : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = p.x - a.x - abx * t, dy = p.y - a.y - aby * t, dz = p.z - a.z - abz * t;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
 /** a quadratic Bezier F -> W -> G at u, into `out` */
 function bez(F, W, G, u, out) {
   const a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, c = u * u;
@@ -485,6 +505,14 @@ export class CarryStow {
      * hand clear the skirt by >= 0.5 cm on all four Pans (A-variant-swap-matrix's
      * held clause) */
     _grip.set(0.275, 0.94 + sw + (this._brNow - 0.5) * 0.012 - 0.30 * this._crouchW, 0.135);
+    /* M4 w15: crouched, her thigh rises level under the carried bow, and the riser and lower limb sat 0.062 m off its bone
+     * line (bowUnstowCrouch at f96f9fe5; a thigh is ~0.08 m thick): the carry's wrist goes out and up off it as far as the
+     * bow, as drawn last step off the wrist, needs (`_bowThighPush`) */
+    const Bc = this._bp;
+    if ((this._crouchW || 0) > 0.01 && Bc?.dwOk && Bc.dqMesh && Bc.dqAt >= (Bc.simT ?? 0) - 0.05) {
+      this._bowThighPush(Bc.dqMesh, _btS.copy(_grip).add(Bc.dwMesh), 1, _btPush);
+      _grip.addScaledVector(_btPush, 2 * this._crouchW);
+    }
     _pole.set(0.85, -0.55, -0.25);
     this._ikArm('l', _grip, _pole, w * 0.92, null);
     this._rot(b.handL, X_AXIS, -0.30 * w);
@@ -927,8 +955,31 @@ export class CarryStow {
           _rvS.addScaledVector(_rvC.set(0, -1, 0).applyQuaternion(B.qGrab), UNSTOW_SLIDE * ks * ks * ks * (ks * (ks * 6 - 15) + 10));
           _rvT.set(LP[0], LP[1], LP[2]).multiplyScalar(B.scale).applyQuaternion(B.q).add(_rvO);   // ...at the carry
           this._bowPointNowPast(_bpA);
+          /* (M4 w15: the swing forward past her hip waits while the bow as the fist drew it last step would put its lower
+           *  limb into her thigh a step on: the bow turns on at its bound and comes round once its limb is out. On the move
+           *  the fist's bow lags the plan's turn, and the grip came 0.3 m forward with the limb still back across her hip:
+           *  0.024-0.046 m off the thigh's line at a jog. At most KP_HOLD_MAX of holds a draw) */
+          let kpU = kp;
+          if (slid) {
+            kpU = Math.min(kp, (B.kpG || 0) + 1.5 * dt / Math.max(1e-3, tD - tGrip - UNSTOW_SLIDE_S));
+            if (!B.quick && kpU > (B.kpG || 0) && B.qDrawn && (B.kpHold || 0) < KP_HOLD_MAX) {
+              const qc = B.qDrawn;
+              bez(_rvS, _bpA, _rvT, _sm(kpU), _btS).sub(_rvC.set(LP[0], LP[1], LP[2]).multiplyScalar(B.scale).applyQuaternion(qc));
+              const gNext = this._bowThighGap(qc, _btS, B.scale);
+              if (gNext < BOW_THIGH_CLEAR) {
+                bez(_rvS, _bpA, _rvT, _sm(B.kpG || 0), _btS).sub(_rvC.set(LP[0], LP[1], LP[2]).multiplyScalar(B.scale).applyQuaternion(qc));
+                if (gNext < this._bowThighGap(qc, _btS, B.scale)) { kpU = B.kpG || 0; B.kpHold = (B.kpHold || 0) + dt; }
+              }
+            }
+            B.kpG = kpU;
+          }
           if (!slid) _rvU.copy(_rvS);
-          else bez(_rvS, _bpA, _rvT, _sm(kp), _rvU);
+          else bez(_rvS, _bpA, _rvT, _sm(kpU), _rvU);
+          // (M4 w15: the lower limb kept off her thighs as it swings round her hip, `_bowThighPush`)
+          if (slid) {
+            _btS.copy(_rvU).sub(_rvC.set(LP[0], LP[1], LP[2]).multiplyScalar(B.scale).applyQuaternion(B.q));
+            _rvU.add(this._bowThighPush(B.q, _btS, B.scale, _btPush));
+          }
           // the palm: the limb's point less the fist's palm-to-axis offset as the fist holds it this step
           _bpP.copy(_rvU).sub(_rvC.copy(GL.axis).sub(palmOff).applyQuaternion(B.hq));
           B.palm.copy(_bpP);
@@ -944,6 +995,8 @@ export class CarryStow {
           B.pose = 'right';
           if (!B.orgROk) { B.orgR.copy(B.org); B.orgROk = true; }
           B.org.lerpVectors(B.orgR, _rvO, _sm(kr / 0.7));                      // the plan's origin (the right drives it)
+          // (M4 w15: off her thighs; on the move a little further, as the right fist's bow lags the plan)
+          B.org.add(this._bowThighPush(B.q, B.org, B.scale, _btPush, B.rHeld ? B.qDrawnR : null, BOW_THIGH_MOVE * clamp(this._moveW || 0, 0, 1)));
           // the fist's two turns: as it let go (reverse) and the one that holds the DRAWN bow on its riser
           if (!B.hqRevOk) { B.hqRev.copy(B.hq); B.hqRevOk = true; }
           // (the plan this step: the right fist drives the bow onto it, a step ahead of the bow it drew last step)
@@ -977,8 +1030,10 @@ export class CarryStow {
           // (the fist that holds the planned bow on its riser: the bow drawn from it is the plan's, turning at its bound)
           this._handForBow(B.q, 1, B.hqWant);
           curl = CURL.closed; rot = 1; w = 1;
-          _bpP.copy(_rvP); B.palm.copy(_bpP);
-          B.org.copy(_rvO);
+          // (M4 w15: off her thighs, the palm with the bow)
+          this._bowThighPush(B.q, _rvO, B.scale, _btPush);
+          _bpP.copy(_rvP).add(_btPush); B.palm.copy(_bpP);
+          B.org.copy(_rvO).add(_btPush);
         }
         B.blendC = 0;
         B.axMiss = _rvC.set(0, 1, 0).applyQuaternion(B.q).angleTo(_rvB);
@@ -1028,9 +1083,11 @@ export class CarryStow {
           if (!B.lOpen) {
             B.pose = 'hand'; B.gripKind = 'norm'; B.hqMode = 'want'; B.s = 1;
             this._handForBow(B.q, 1, B.hqWant);
-            _bpP.copy(_rvP); B.palm.copy(_bpP);
             curl = CURL.closed;
             B.org.copy(_rvP).sub(_bpG.set(0, 0, 0).copy(this._bowSockMesh(1, _bpG)).multiplyScalar(B.scale).applyQuaternion(B.q));
+            // (M4 w15: off her thighs, the palm with the bow)
+            B.org.add(this._bowThighPush(B.q, B.org, B.scale, _btPush));
+            _bpP.copy(_rvP).add(_btPush); B.palm.copy(_bpP);
             if (B.rHeld) { B.lOpen = true; B.hqRevOk = false; B.revPalmOk = false; B.orgROk = false; }
           }
           if (B.lOpen) {
@@ -1038,6 +1095,7 @@ export class CarryStow {
             // the plan holds where the right has it (the right drives it: `_bowRightHand`, from B.q and B.org)
             if (!B.orgROk) { B.orgR.copy(B.orgDrawnR || B.org); B.orgROk = true; }
             B.org.copy(B.orgR);
+            B.org.add(this._bowThighPush(B.q, B.org, B.scale, _btPush, B.rHeld ? B.qDrawnR : null)); // (M4 w15: off her thighs)
             if (!B.hqRevOk) { B.hqRev.copy(B.hq); B.hqRevOk = true; }
             // the reverse fist that holds this bow on its limb (the straightest wrist), and its palm there
             this._handOnStave(_rvC.set(0, 1, 0).applyQuaternion(B.q), -1, _rvQ);
@@ -1083,7 +1141,12 @@ export class CarryStow {
           _rvC.set(0, -1, 0).applyQuaternion(kitQ);
           _rvU.copy(_rvT).addScaledVector(_rvC, KEEPER_SLIDE);                                 // ...0.10 m short
           this._bowPointNowPast(_bpA);
-          if (B.t < tD) bez(B.stowLimb0, _bpA, _rvU, _sm(kd), _rvS);
+          if (B.t < tD) {
+            bez(B.stowLimb0, _bpA, _rvU, _sm(kd), _rvS);
+            // (M4 w15: the lower limb kept off her thighs as it goes round her hip, `_bowThighPush`)
+            _btS.copy(_rvS).sub(_bpG.set(LP[0], LP[1], LP[2]).multiplyScalar(B.scale).applyQuaternion(B.q));
+            _rvS.add(this._bowThighPush(B.q, _btS, B.scale, _btPush, B.qDrawn));
+          }
           else _rvS.copy(_rvU).addScaledVector(_rvC, -KEEPER_SLIDE * ks * ks * ks * (ks * (ks * 6 - 15) + 10));
           _bpP.copy(_rvS).sub(_rvC.copy(GL.axis).sub(palmOff).applyQuaternion(B.hq));
           B.palm.copy(_bpP);
@@ -1268,7 +1331,8 @@ export class CarryStow {
       /* holding: the right fist carries the bow (its frame, `relR`): through D's end on the reverse fist's bow as drawn,
        * through R on the plan (its origin and turn) */
       const qb = B.pose === 'right' ? B.q : (B.qDrawn || B.q);
-      if (stow && B.pose === 'right' && B.orgROk) B.org.copy(B.orgR);
+      // (M4 w15: the stow's plan, off her thighs as the bow turns in the right fist, `_bowThighPush`)
+      if (stow && B.pose === 'right' && B.orgROk) B.org.copy(B.orgR).add(this._bowThighPush(B.q, B.orgR, B.scale, _btPush, B.rHeld ? B.qDrawnR : null));
       _rhQ.copy(qb).multiply(_rvQ.copy(B.relRQ).invert());
       _rhA.copy(B.relRP).applyQuaternion(_rhQ);
       want = _rvU.copy(B.org).sub(_rhA).add(_rvC.copy(mel.palmOffL).applyQuaternion(_rhQ));
@@ -1382,6 +1446,56 @@ export class CarryStow {
     return out.add(_rvC.fromArray(REGRIP_OFF));
   }
 
+  /**
+   * M4 w15 (filmed at f96f9fe5, hBowGrabSide / hBowGrab3qb): in the two-hand regrip in front of her hip and on the stow's
+   * first leg the held bow's lower limb ran back from the fist THROUGH her left hip and thigh (0.008-0.045 m from the
+   * thigh's bone line; a thigh is ~0.08 m thick). This is the push (char m, into `out`) that moves the planned bow (its
+   * origin, and the palm that holds it, with it) out and up off her thighs until the lower limb, riser to lower tip, as
+   * planned at (`q`, `org`, `scl`), is BOW_THIGH_CLEAR off both thighs' bone lines (hip joint to knee). Zero when clear.
+   * Out is always her left (+X: the bow is in or by her left hand, and a limb that crosses behind her to her right
+   * thigh clears it going left as well; pushed toward the thigh it nears, the plan swung 0.28 m across her in a step at a
+   * jog), and up a little, so a crouch's level thigh lifts it over.
+   * `q2` (optional): the bow as drawn, tested as well (the hand that holds it lags the plan's turn on the move).
+   */
+  _bowThighGap(q, org, scl) {
+    const b = this.b;
+    if (!b.thighL || !b.calfL || !b.thighR || !b.calfR) return 9;
+    const TH = _btTH;
+    this._charOf(b.thighL.bone, TH[0]); this._charOf(b.calfL.bone, TH[1]);
+    this._charOf(b.thighR.bone, TH[2]); this._charOf(b.calfR.bone, TH[3]);
+    let best = 9;
+    for (let k = 0; k <= 8; k++) {
+      _btP.set(LOW_LIMB[0], LOW_LIMB[1], LOW_LIMB[2]).multiplyScalar(scl * k / 8).applyQuaternion(q).add(org);
+      best = Math.min(best, _segDist(_btP, TH[0], TH[1]), _segDist(_btP, TH[2], TH[3]));
+    }
+    return best;
+  }
+
+  /** (`_bowThighPush`'s reading: the nearest the planned lower limb comes to either thigh's bone line, m) */
+  _bowThighPush(q, org, scl, out, q2 = null, more = 0) {
+    const CLEAR = BOW_THIGH_CLEAR + more;
+    out.set(0, 0, 0);
+    const b = this.b;
+    if (!b.thighL || !b.calfL || !b.thighR || !b.calfR) return out;
+    const TH = _btTH;
+    this._charOf(b.thighL.bone, TH[0]); this._charOf(b.calfL.bone, TH[1]);
+    this._charOf(b.thighR.bone, TH[2]); this._charOf(b.calfR.bone, TH[3]);
+    for (let it = 0; it < 3; it++) {
+      let best = 9;
+      for (let k = 0; k <= 17; k++) {
+        // (and, given, the bow as the hand that holds it drew it last step: it lags the plan's turn)
+        _btP.set(LOW_LIMB[0], LOW_LIMB[1], LOW_LIMB[2]).multiplyScalar(scl * (k % 9) / 8).applyQuaternion(k < 9 ? q : (q2 || q)).add(org).add(out);
+        for (let s = 0; s < 2; s++) {
+          const d = _segDist(_btP, TH[2 * s], TH[2 * s + 1]);
+          if (d < best) best = d;
+        }
+      }
+      if (best >= CLEAR - 1e-4) break;
+      out.addScaledVector(_btD.fromArray(BOW_THIGH_OUT).normalize(), CLEAR - best);
+    }
+    return out;
+  }
+
   /** M1a weapons round 2: how much the fist is turned to the planned bow at the keeper this step (0..1, `_bowPathLayer`). */
   _bowKeepTurn(T) {
     const B = this._bp, t = B.t;
@@ -1462,7 +1576,7 @@ export class CarryStow {
       B.t = inHand ? phaseEnd(B.T, 'R') : 0;
       if (inHand) { B.qGrab.copy(B.q); B.hqRevOk = false; }
       else { B.hqRevOk = false; B.gripKind = null; }
-      B.rHeld = false; B.rWait = 0; B.lWait = 0; B.orgROk = false; B.revPalmOk = false; B.qDrawnR = null; B.orgDrawnR = null; B.slid = inHand;
+      B.rHeld = false; B.rWait = 0; B.lWait = 0; B.orgROk = false; B.revPalmOk = false; B.qDrawnR = null; B.orgDrawnR = null; B.slid = inHand; B.kpG = 0; B.kpHold = 0;
       if (!inHand) B.curl = Math.min(B.curl, CURL.open + 0.2);
       /* M2 wave 0 (D2, W7 "RMB from stowed to loosable no later than W0's" and W8): an unstow the AIM asked for (RMB with
        * the bow on her back) is the QUICK draw: the right hand takes an arrow from the quiver first, while the left reaches
@@ -1743,6 +1857,10 @@ export class CarryStow {
       mesh.matrixWorld.decompose(_bpS, _bpQ, _bpS2);
       this.model.getWorldQuaternion(_rlQ).invert();
       B.dqMesh.copy(_rlQ.multiply(_bpQ));
+      // (M4 w15: and its origin off the left wrist (char), for the carry's thigh push, `_bowCarryLayer`)
+      if (!B.dwMesh) B.dwMesh = new THREE.Vector3();
+      this.model.worldToLocal(B.dwMesh.setFromMatrixPosition(mesh.matrixWorld));
+      B.dwMesh.sub(this._charOf(this.b.handL.bone, _bpS)); B.dwOk = true;
     }
   }
 
