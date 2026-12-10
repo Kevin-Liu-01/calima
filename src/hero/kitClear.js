@@ -1424,6 +1424,11 @@ export class KitClear {
   _tiltBand(busy) {
     const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L);
     if (!L || busy[li] || !this.kit.socket?.parent || !this.kit.carry) return;
+    // (only on her feet, as A100 reads it: in a climb, a mantle, a slide, a roll or the air the lance goes where the climb's
+    //  search and the roll lay it, and held in this band there the bow stood 89 mm off her on the steps, stow-gap.test.mjs)
+    const pl = this.kit.player;
+    if (pl.mantling || pl.climbing || pl.sliding || pl.dodging || pl.grounded === false || pl.riding) return;
+    if ((pl.animator?._srW ?? 0) > 0.02) return;
     this._lineW(L, _la, _lb);
     _tD.subVectors(_lb, _la);
     const len = _tD.length();
