@@ -21,6 +21,7 @@ import { webp } from '../../lib/human/skin.mjs';
 import { paintClothPanel, paintFrayEnd, WRAP_ATLAS } from '../../lib/human/wrap.mjs';
 import { paintCoilTile, paintCoilFringe, paintLockTile, paintLashes } from '../../lib/human/hair.mjs';
 import { Document } from '@gltf-transform/core';
+import { paintCombedHair } from '../../people/saltrow/lib/combed.mjs';
 
 export const W = 1024;
 export const BLOCK = 768;
@@ -321,6 +322,8 @@ export async function buildHairAtlas(file, { provenance }) {
   paintCoilFringe(buf, { ...A.coilFringe, W: Wh, hair: hairMid });
   paintLockTile(buf, { ...A.lockTile, W: Wh, hair: hairMid });
   paintLashes(buf, { ...A.lashes, W: Wh });
+  // (M4 w19, the people lane's one-line change) straight grey hair for cards in the spare rect (Guild Matron Ansel's temples and nape)
+  paintCombedHair(buf, { W: Wh });
   const doc = new Document();
   doc.createBuffer();
   const tex = async (name, bytes) => doc.createTexture(name).setImage(bytes).setMimeType('image/webp').setURI(`${name}.webp`);

@@ -23,9 +23,15 @@ import { colourZones } from '../../../lib/human/skin.mjs';
 import { cells3, clamp, mix } from '../../../npc/lib/paint-kit.mjs';
 import { handPose } from '../../fogcatchers/lib/tavo-hands.mjs';
 import { knottedKnuckles } from '../../fogcatchers/lib/tavo.mjs';
+import { strandCard, strandTint } from '../../../lib/human/strands.mjs';
+import { rigid } from '../../../npc/lib/pieces.mjs';
+import { join as joinGeo, emptyGeo } from '../../../npc/lib/geo.mjs';
+import { COMBED } from './combed.mjs';
 
 /** The skeleton's joints in the bind frame, kept by her body hook (it runs before the paint) for her hands' lines. */
 const BIND = { joints: null, dy: 0 };
+/** Her painted hair's cover (templeHair), kept by the face paint (it runs before the hair draw) for her strand cards. */
+const HAIR = { cover: null, ey: 0, ez: 0 };
 const log = (m) => { if (process.env.R5_NPC_LOG) console.error(m); };
 
 /**
@@ -211,6 +217,36 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     return y + 0.004 * (noise3(X * 70, Z * 70, 3.3) - 0.5);
   };
   log(`  ansel temple: ear top ${earTop.toFixed(4)}, nape ${(ey - 0.042).toFixed(4)}`);
+  // (M4 w19) how much of the skin here the paint below covers with her hair (0..1; its colour aside), for her strand cards
+  // (hairCards) to root in: the same tests as the paint, in the same order
+  HAIR.ey = ey; HAIR.ez = ez;
+  HAIR.cover = (X, Y, Z) => {
+    if (Y < ey - 0.07 || Y > ey + 0.13 || Math.abs(X) > 0.11) return 0;
+    const kc = kitHair ? kitHair(X, Y, Z) : 0;
+    const earR = Math.hypot((Y - 1.6312) / 0.037, (Z + 0.024) / 0.022);
+    const earK = earR < 1.15 ? smooth(0.0015, 0.0045, Math.abs(X) - (0.0705 + 0.2 * (Z + 0.006))) * (1 - smooth(0.95, 1.15, earR)) : 0;
+    let kh = kc > 0.05 ? smooth(0.3, 0.62, kc + 0.22 * (noise3(X * 600, Y * 600, Z * 600) - 0.5)) : 0;
+    if (Z < -0.034 && Math.abs(X) > 0.02) kh = Math.max(kh, smooth(-0.034, -0.042, Z) * napeK(X, Y, Z));
+    kh *= 1 - earK;
+    if ((Y > ey + 0.02 || (Y > ey + 0.006 && Math.abs(X) > 0.06)) && Z > ez - 0.04 && Z < ez + 0.025) {
+      const hx = 0.056 - 0.3 * Math.max(0, Y - (ey + 0.03));
+      const front = smooth(hx - 0.002, hx + 0.004, Math.abs(X) + 0.003 * (noise3(X * 300, Y * 300, 1.4) - 0.5)) * smooth(ey + 0.022, ey + 0.03, Y);
+      return Math.max(front, kh);
+    }
+    if (Z > ez - 0.012) return 0;
+    const w = smooth(ey - 0.07, ey - 0.04, Y) * (1 - smooth(ez - 0.034, ez - 0.018, Z)) * (Y > ey + 0.022 ? 1 : 1 - smooth(ez - 0.05, ez - 0.03, Z));
+    if (w <= 0) return kh;
+    const onEar = Math.abs(X) > 0.068 && Z > -0.056 && Z < 0.01 && Y < earTop + 0.002;
+    const y0 = hairlineY(X, Z);
+    const own = onEar ? 0 : smooth(y0 - 0.002, y0 + 0.006, Y) * w;
+    const edge = own < 1 ? smooth(0.5, 0.7, noise3(X * 900, Y * 900, Z * 900) + 0.35 * own) : 1;
+    return Math.max(own * edge, kh);
+  };
+  // the nape line behind the ear: 12 mm under her eyes just behind the ear, 46 mm under them at the back
+  function napeK(X, Y, Z) {
+    const yN = mix(ey - 0.012, ey - 0.046, smooth(-0.04, -0.08, Z)) + 0.004 * (noise3(X * 160, Y * 40, Z * 160) - 0.5);
+    return smooth(yN - 0.003, yN + 0.004, Y);
+  }
   // the strands combed back, and up behind the ear toward the bun: long along the way they are combed, fine across it
   const combed = (T) => {
     const arc = Math.atan2(T.X, T.Z) * 0.09, s = T.Y - 0.5 * Math.abs(arc);
@@ -233,10 +269,7 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     let kh = kc > 0.05 ? smooth(0.3, 0.62, kc + 0.22 * (noise3(T.X * 600, T.Y * 600, T.Z * 600) - 0.5)) : 0;
     // (filmed at 55eb451f: behind the ear the kit's line came down in steps, a bite of bare skin between them.) Behind the ear
     // her hair comes down to one soft nape line: 12 mm under her eyes just behind the ear, 46 mm under them at the back
-    if (T.Z < -0.034 && Math.abs(T.X) > 0.02) {
-      const yN = mix(ey - 0.012, ey - 0.046, smooth(-0.04, -0.08, T.Z)) + 0.004 * (noise3(T.X * 160, T.Y * 40, T.Z * 160) - 0.5);
-      kh = Math.max(kh, smooth(-0.034, -0.042, T.Z) * smooth(yN - 0.003, yN + 0.004, T.Y));
-    }
+    if (T.Z < -0.034 && Math.abs(T.X) > 0.02) kh = Math.max(kh, smooth(-0.034, -0.042, T.Z) * napeK(T.X, T.Y, T.Z));
     kh *= 1 - earK;
     if ((T.Y > ey + 0.02 || (T.Y > ey + 0.006 && Math.abs(T.X) > 0.06)) && T.Z > ez - 0.04 && T.Z < ez + 0.025) {
       const pale = Math.max(smooth(100, 125, (T.br + T.bg + T.bb) / 3), smooth(118, 150, (T.r + T.g + T.b) / 3));
@@ -288,6 +321,111 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     T.ao = mix(T.ao, Math.max(T.ao, 0.85), k);
   }
 }
+
+/* ================================================================== her hair, as strands */
+
+/** A small seeded random stream (deterministic). */
+function rand(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/**
+ * (M4 w19: "other characters should get Brea's level of detail"; filmed at 0f8a7252, F20-profile, her hair at the temples and
+ * the nape was paint alone, its lower edge behind the ear a hard grey line.) Strand cards over the painted hair, as Elder
+ * Tavo's beard has over its mass: fine straight grey hairs (the shared hair atlas's combed cells, ./combed.mjs) lying on her
+ * scalp, combed back from the temples and up behind the ears toward the bun, each from its root in the painted hair up under
+ * the wrap's hem, so the hem sits on hair; a few short hairs rooted a little below the painted hairline, so its edge breaks
+ * into single hairs and is no longer one line. Each card its own grey (lighter and darker, a few of the old dark hairs, the
+ * roots in the hair's own shade), rigid on the head with the wrap.
+ *
+ * Placed by direction from the wrap's centre (the kit's woundHeadwrap: its cloth stack gives the bare skin's radius and the
+ * cloth's over it): at each of many places round the back half of the head (azimuth), the hem is the lowest wrapped elevation
+ * and the hairline the lowest elevation the paint still covers with hair (HAIR.cover). A card lies 0.5-1.3 mm off the skin,
+ * and under the wrap never closer than 0.6 mm to the cloth: where the cloth comes down to the skin it ends.
+ */
+const HAIR_GREY = '#6E6A65';
+export function hairCards({ J, wrapped }) {
+  if (!HAIR.cover || !wrapped?.stack) return emptyGeo();
+  const { stack } = wrapped, c = wrapped.center;
+  const sk = rigid(J.Head), R = rand(4517), A = COMBED, cellW = A.rect[2] / A.cells;
+  const dir = (az, el) => [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)];
+  const onSkin = (az, el, lift) => { const d = dir(az, el), r = stack.skinAt(d[0], d[1], d[2]) + lift; return [c[0] + d[0] * r, c[1] + d[1] * r, c[2] + d[2] * r]; };
+  const covered = (az, el) => { const d = dir(az, el); return stack.coveredAt(d[0], d[1], d[2]); };
+  const gapAt = (az, el) => { const d = dir(az, el); return stack.clothAt(d[0], d[1], d[2]) - stack.skinAt(d[0], d[1], d[2]); };
+  const coverAt = (az, el) => { const p = onSkin(az, el, 0); return HAIR.cover(p[0], p[1], p[2]); };
+  const onEar = (p) => Math.hypot((p[1] - 1.6312) / 0.037, (p[2] + 0.024) / 0.022) < 1.25 && Math.abs(p[0]) > 0.064;
+  // the way the hair is combed, in (azimuth, elevation): back from the temples, a little up; behind the ear up toward the bun,
+  // drawing in toward the back's middle; at the middle straight up
+  const flow = (az, el) => {
+    const a = Math.abs(az), up = smooth(1.45, 2.3, a), mid = smooth(2.55, 3.05, a);
+    return norm2([Math.sign(az) * mix(1, 0.32, up) * (1 - mid), mix(0.3, 1, up)]);
+  };
+  const out = [];
+  let wisps = 0, layers = 0;
+  const STEP = 0.004;
+  for (const sgn of [1, -1]) {
+    const N = 104;
+    for (let k = 0; k < N; k++) {
+      const az = sgn * mix(0.5, Math.PI - 0.02, (k + 0.15 + 0.7 * R()) / N);
+      // the hem: scanning down from high on the head, the first elevation the cloth leaves bare
+      let hem = null;
+      for (let el = 0.8; el > -0.8; el -= STEP) if (!covered(az, el)) { hem = el; break; }
+      if (hem === null) continue;
+      // the hairline: the lowest elevation under the hem the paint still covers (gaps of 3 steps closed)
+      let line = hem, miss = 0;
+      for (let el = hem; el > hem - 0.6; el -= STEP) {
+        if (coverAt(az, el) > 0.35) { line = el; miss = 0; } else if (++miss > 3) break;
+      }
+      const r0 = stack.skinAt(...dir(az, hem));
+      const band = (hem - line) * r0;
+      if (band < 0.0025) continue;
+      for (let lay = 0; lay < (R() < 0.35 ? 2 : 1); lay++) {
+        if (lay) layers++;
+        const wisp = R() < 0.2;
+        // the root: in the painted hair, nearer its lower edge than the hem; a wisp up to 4 mm below the painted line
+        const el0 = wisp ? line - (0.0005 + 0.0035 * R()) / r0 : line + (hem - line) * 0.7 * Math.pow(R(), 1.4);
+        const p0 = onSkin(az, el0, 0);
+        if (onEar(p0)) continue;
+        // its length: up to under the hem by 3-9 mm, 9-40 mm in all; a wisp 6-13 mm
+        const L = wisp ? 0.006 + 0.007 * R() : Math.max(0.009, Math.min(0.04, (hem - el0) * r0 + 0.003 + 0.006 * R()));
+        const turn = (R() - 0.5) * 0.5, bend = (R() - 0.5) * 0.3;
+        const K = 5, pts = [], nrm = [];
+        let a = az, e = el0;
+        for (let q = 0; q < K; q++) {
+          const t = q / (K - 1);
+          let lift = mix(0.0005, 0.0013, t) + 0.0002 * R();
+          if (covered(a, e)) { const g = gapAt(a, e) - 0.0006; if (g < 0.0003) break; lift = Math.min(lift, g); }
+          const p = onSkin(a, e, lift);
+          if (q > 0 && onEar(p)) break;
+          pts.push(p); nrm.push(dir(a, e));
+          const f = flow(a, e), ang = turn + bend * t, ca = Math.cos(ang), sa = Math.sin(ang);
+          const u = [f[0] * ca - f[1] * sa, f[0] * sa + f[1] * ca], r = stack.skinAt(...dir(a, e)), st = L / (K - 1);
+          a += (u[0] * st) / (r * Math.max(0.2, Math.cos(e))); e += (u[1] * st) / r;
+        }
+        if (pts.length < 3) continue;
+        const n = pts.length, sd = [];
+        for (let q = 0; q < n; q++) { const tv = norm3(sub3(pts[Math.min(n - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(norm3(cross3(nrm[q], tv))); }
+        const wd = wisp ? mix(0.0012, 0.0018, R()) : mix(0.0018, 0.0032, R());
+        // her grey: each card its own value (a few the old dark hairs), warmer or cooler; under the hem and on the underside of
+        // the nape (facing down) in the hair's shade
+        const dark = R() < 0.14;
+        const shade = (dark ? mix(0.55, 0.7, R()) : mix(0.88, 1.12, R())) * (wisp ? 0.92 : 1);
+        const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03];
+        const facing = mix(0.8, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2));
+        const tint = strandTint(HAIR_GREY);
+        const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
+        out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.4 * t), win: [u0, A.rect[1], cellW, A.rect[3]], W: A.W, skin: sk,
+          col: (t) => { const v = shade * facing * mix(0.84, 1, smooth(0, 0.5, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], 1]; } }));
+        if (wisp) wisps++;
+      }
+    }
+  }
+  const g = out.length ? joinGeo(out) : emptyGeo();
+  hairCards.stats = { cards: out.length, wisps, layers, tris: g.idx.length / 3 };
+  log(`  ansel hair cards: ${out.length} cards (${wisps} wisps under the line, ${layers} second layers), ${g.idx.length / 3} tris`);
+  return g;
+}
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /* ================================================================== her hands */
 
@@ -455,4 +593,6 @@ export const ANSEL = Object.freeze({
   clips: { ...BASE.clips },
   marks: { ...(BASE.marks || {}), layers: [...(BASE.marks?.layers || []), saltHands()], faceLayers: matronFace({ tone: BASE.tone }) },
   shapeBody: keepJoints(),
+  // (M4 w19) her hair at the temples and nape as strand cards on the near hair draw
+  hairCards,
 });

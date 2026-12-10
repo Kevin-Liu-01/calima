@@ -1035,6 +1035,9 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     }
   }
   let hairGeo = join([hairBase, lashGeo]);
+  // (M4 w19, people) a person's own near hair cards on the shared hair atlas (Guild Matron Ansel's grey hair at her temples and
+  // nape): `spec.hairCards({ J, eyes, wrapped })` gives geometry with its own UVs and vertex colours
+  if (spec.hairCards && wrapped && !spec.hairAtlas) hairGeo = join([hairGeo, ...[].concat(spec.hairCards({ J, eyes, wrapped }))]);
   // (M4 w7) a person on a hair atlas of their own people (the Fogcatchers' 1024² sheet: the wrap atlas in its top-left quadrant,
   // their strands and fleece beside it): the wrap's UVs move into that quadrant, and the near hair pieces join
   if (spec.hairAtlas) {
