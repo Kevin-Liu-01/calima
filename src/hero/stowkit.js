@@ -87,6 +87,17 @@ const _W1 = new Float64Array(1);
 const QUIVER_CLEAR = 0.10, QUIVER_SHOVE_MAX = 0.07;
 /** (M4 w16) ...over a long coat, as before (its seat there is the old one: the skirt's row C1 was tuned on this) */
 const QUIVER_CLEAR_COAT = 0.115;
+/** (M4 w17, A-stow-clearance: "sprint: the quiver comes 0.034 m from a calf/heel capsule", Starter page at 47b1a0d2, bar
+ *  0.05 m over a 0.05 m calf and a 0.04 m heel.) Her right shin (calf to foot) and heel (foot to ball) keep
+ *  QUIVER_LEG_CLEAR (the capsule's 0.05, the bar's 0.05, 0.025 spare) plus the bottom ring's reach from the tube's line,
+ *  band to the bottom's middle, read on the pose the solve ends with (kitClear.js's slide, turn
+ *  and pull in it), and the tube is moved square to itself by what is short, at most QUIVER_LEG_SHOVE_MAX, at once: see
+ *  `_legGuard`. (Eased shoves read before kitClear.js's pass lagged a sprinting stride and read the tube 0.08 m off.) */
+const QUIVER_LEG_CLEAR = 0.125, QUIVER_LEG_SHOVE_MAX = 0.12;
+/** (M4 w17, A-stow-clearance: "crouchWalk: the quiver is 0.042 m over the terrain", bar 0.05. Crouched, its foot is kept
+ *  QUIVER_FLOOR over the ground under it (its lowest bind point, the rim, m) by lifting it on its belt, at most
+ *  QUIVER_LIFT_MAX; eased in fast, out slowly) */
+const QUIVER_FLOOR = 0.09, QUIVER_LIFT_MAX = 0.09;
 // (M4 w0c fix round 2) the quiver's seat off the recipe's hang, in her frame (m: x to her left, y up, z ahead)
 // (M4 w0d) 2 cm in, not 4: at 4 cm its top met the stowed lance's butt at a sprint (row A100: 0.038 m, bar 0.045)
 // (M4 w15, R-M4-53) 2 cm further ahead, -0.08 -> -0.06: it hung 0.04-0.05 m off her right hip standing and up to 0.13 m
@@ -109,13 +120,14 @@ export const QUIVER_SEAT_TURN = [-0.35, -0.15];
 /** (M4 w16) ...and in a roll, the seat it had before (the roll's press, QUIVER_ROLL_PRESS, was tuned on it) */
 const QUIVER_ROLL_SEAT = [0.02, 0, -0.06];
 const _vCoat = new THREE.Vector3();
+const _mL = new THREE.Matrix4();   // (M4 w17: the lance's ends into the frame of the bone it rides, _lanceCap)
 /** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
 const _mQ = new THREE.Matrix4();
 const _pA = new THREE.Vector3(), _pB = new THREE.Vector3(), _pC = new THREE.Vector3(), _pT = new THREE.Vector3(), _pF = new THREE.Vector3(), _vB = new THREE.Vector3();
-const _vSeat = new THREE.Vector3(), _pH = new THREE.Vector3();
+const _vSeat = new THREE.Vector3(), _pH = new THREE.Vector3(), _pL0 = new THREE.Vector3(), _pL1 = new THREE.Vector3();
 /** _QS: [gap, push x, push y, lever, tube point x, y, z, push z] of the worst approach this frame. */
-const _QS = new Float64Array(8);
+const _QS = new Float64Array(8), _QL = new Float64Array(8);
 /**
  * The closest approach of segment [a0,a1] (a limb) to [b0,b1] (the tube from its band), into `QS` when it beats the
  * gap held there: the gap, the unit push (limb -> tube), the lever (band to the tube's point) and the tube's point.
@@ -273,7 +285,7 @@ export class HeroStowKit {
     this.bowSocket = null;
     this._qCloth = new THREE.Vector3(); this._qSeat = new THREE.Vector3(QUIVER_SEAT[0], QUIVER_SEAT[1], QUIVER_SEAT[2]); this._qSeatTurn = [QUIVER_SEAT_TURN[0], QUIVER_SEAT_TURN[1]];      // the quiver's slide off her clothes (kitClear.js), its hanger's parent frame
     this._qTurn = new THREE.Vector3();       // ...and its turn about the band (a rotation vector, the pelvis's frame)
-    this._qPull = new THREE.Vector3(); this._qRollW = 0;       // (M4 w16) ...and its strap's pull in to her hip (kitClear.js _seatQuiver; the pelvis's frame, its units)
+    this._qPull = new THREE.Vector3(); this._qRollW = 0; this._qLift = 0;       // (M4 w16) ...and its strap's pull in to her hip (kitClear.js _seatQuiver; the pelvis's frame, its units)
     this._carryFresh = false;                // the carry placed the lance afresh this frame (kitClear.js)
     this.clear = null;
   }
@@ -449,6 +461,20 @@ export class HeroStowKit {
     this._quiverTop = par.worldToLocal(b.clone());
     this._qOff = new THREE.Vector3();
     this._quiverHang = par.worldToLocal(a.lerp(b, this.entry?.extras?.r5StowKit?.stow?.quiver?.hangK ?? 0.65));
+    // (M4 w17, _legGuard: the tube's bottom, the middle of its lowest 6 % (its bind height), and how far that ring
+    //  reaches from it, m: the foot above is one rim point, 0.06 m off the side her shin comes from)
+    {
+      const y0 = pos.getY(lo), cut = y0 + (pos.getY(hi) - y0) * 0.06, c = new THREE.Vector3(), q = new THREE.Vector3(), ring = [];
+      for (let i = 0; i < pos.count; i++) {
+        if ((Math.round(P.getX(i)) & PIECE.quiver) === 0 || pos.getY(i) > cut) continue;
+        m.getVertexPosition(i, q); m.localToWorld(q); ring.push(q.clone()); c.add(q);
+      }
+      c.multiplyScalar(1 / ring.length);
+      let r = 0;
+      for (const v of ring) r = Math.max(r, v.distanceTo(c));
+      this._quiverFootC = par.worldToLocal(c);
+      this._quiverFootR = r;
+    }
     const Qm = model.getWorldQuaternion(new THREE.Quaternion()).invert();
     this._pelvisBindQ = par.getWorldQuaternion(new THREE.Quaternion()).premultiply(Qm);
   }
@@ -550,7 +576,95 @@ export class HeroStowKit {
     // model.userData.quiverOut: the coat's side lies where the Starter's legs-only hang left room); (M4 w0c fix round 2)
     // the seat puts the tube in against her hip and behind her arm, not out in the air beside it
     sock.position.add(_vSeat);
+    // (M4 w17, A-stow-clearance) crouched, the foot kept QUIVER_FLOOR over the ground: lifted on its belt, straight up;
+    // and her right shin and heel kept off the tube, on the pose as it ends
+    this._liftQuiver(an, sock, par, crouch, dt);
+    this._legGuard(an, sock, par);
     sock.updateWorldMatrix(false, false);
+  }
+
+  /**
+   * (M4 w17, A-stow-clearance) The tube's line (band to foot, as posed now) against her right shin and heel: under
+   * QUIVER_LEG_CLEAR, the hanger moves square to the tube, away from the bone, by the shortfall (at most
+   * QUIVER_LEG_SHOVE_MAX). Not eased: it holds on every pose the solve ends with, kitClear.js's re-solves included, and the
+   * shin moves smoothly so it does. Not over a long coat (its seat and pad are tuned there), not once a roll's ride
+   * weighs in (the roll's press packs it; its first frames, before that, are read). No allocation.
+   */
+  _legGuard(an, sock, par) {
+    const b = an?.b, ud = this.player.model.userData;
+    if (!b?.calfR || !b.footR || !this._quiverFootC || ud.quiverOut > 0 || ud.clothPad > 0) return;
+    if (this._rideW > 0.02 || (an._srW ?? 0) > 0.02) return;
+    // (only on the ground at a sprint, crouched or as a roll starts, where her shin swings in under and behind the tube:
+    //  everywhere, it moved the quiver in a jump into the stowed bow, 17 mm, bow-quiver.test.mjs, and on the steps)
+    const pl = this.player;
+    if (pl.grounded === false || pl.mantling || pl.sliding || pl.climbing || !(pl.sprinting || pl.crouching || pl.dodging)) return;
+    _mQ.copy(par.matrixWorld).invert();
+    const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
+    (b.ballR || b.footR).bone.updateWorldMatrix(true, false);
+    _pL0.copy(this._quiverHang).applyQuaternion(sock.quaternion).add(sock.position);   // the band (the hanger's pivot)
+    _pL1.copy(this._quiverFootC).applyQuaternion(sock.quaternion).add(sock.position);   // the bottom's middle
+    _pB.setFromMatrixPosition(b.calfR.bone.matrixWorld).applyMatrix4(_mQ);
+    _pC.setFromMatrixPosition(b.footR.bone.matrixWorld).applyMatrix4(_mQ);
+    const QS = _QL;
+    QS[0] = 9;
+    _segPush(_pB, _pC, _pL0, _pL1, QS);
+    if (b.ballR) { _pA.setFromMatrixPosition(b.ballR.bone.matrixWorld).applyMatrix4(_mQ); _segPush(_pC, _pA, _pL0, _pL1, QS); }
+    const clear = (QUIVER_LEG_CLEAR + this._quiverFootR) / sc;
+    if (!(QS[0] < clear)) return;
+    const cap = QUIVER_LEG_SHOVE_MAX / sc;
+    let cw = an._crouchW;
+    if (!(cw > 0)) cw = 0;
+    if (cw < 0.5) {
+      let m = clear - QS[0];
+      if (m > cap) m = cap;
+      sock.position.x += QS[1] * m; sock.position.y += QS[2] * m; sock.position.z += QS[7] * m;
+      return;
+    }
+    // (crouched, her trailing shin lies near level UNDER the tube's foot (Node crouch walk: the foot 0.03 m over it, axis to
+    //  bone), and the square push went sideways 0.12 m and short: the tube rides up its belt instead, straight up, as far as
+    //  opens the gap, found by halving)
+    _vA.set(0, 1, 0).transformDirection(_mQ);
+    let lo = 0, hi = cap;
+    if (this._legGap(_vA, hi, b) >= clear) for (let i = 0; i < 7; i++) { const u = (lo + hi) / 2; if (this._legGap(_vA, u, b) < clear) lo = u; else hi = u; }
+    sock.position.addScaledVector(_vA, hi);
+  }
+
+  /** (_legGuard) The gap of the tube's line (in _pL0, _pL1), moved `u` along `d`, to her right shin and heel (in _pB, _pC, _pA). */
+  _legGap(d, u, b) {
+    const QS = _QS;
+    QS[0] = 9;
+    _pT.copy(_pL0).addScaledVector(d, u); _pF.copy(_pL1).addScaledVector(d, u);
+    _segPush(_pB, _pC, _pT, _pF, QS);
+    if (b.ballR) _segPush(_pC, _pA, _pT, _pF, QS);
+    return QS[0];
+  }
+
+  /**
+   * (M4 w17, A-stow-clearance: the crouch walk's quiver foot 0.042 m over the terrain on the Starter page at 47b1a0d2, bar
+   * 0.05 m crouched; Node stow-legs.mjs --legs read 0.014 m on flat ground.) Crouched (the weight `cw`), the quiver's
+   * lowest bind point, posed, against the ground under it (the terrain's height there, or her feet's without one): a
+   * shortfall under QUIVER_FLOOR lifts the whole quiver straight up (world up, taken into the pelvis's frame), at most
+   * QUIVER_LIFT_MAX, eased in fast and out slowly, so it rides up its belt rather than dragging. No allocation.
+   */
+  _liftQuiver(an, sock, par, cw, dt) {
+    let want = 0;
+    if (cw > 0.01 && this._quiverFoot && !this.player.dodging) {
+      const e = par.matrixWorld.elements, sc = (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) ** 0.5 || 1;
+      _pF.copy(this._quiverFoot).applyQuaternion(sock.quaternion).add(sock.position);
+      // (this frame's lift is not in it yet: take the last one back out)
+      if (this._qLift > 0) { _vA.set(0, 1, 0).transformDirection(_mQ.copy(par.matrixWorld).invert()); _pF.addScaledVector(_vA, -this._qLift / sc); }
+      _pF.applyMatrix4(par.matrixWorld);
+      const T = an?.ctx?.terrain, gy = T?.getHeight ? T.getHeight(_pF.x, _pF.z) : this.player.position.y;
+      const d = QUIVER_FLOOR - (_pF.y - gy);
+      if (d > 0) want = (d < QUIVER_LIFT_MAX ? d : QUIVER_LIFT_MAX) * (cw > 1 ? 1 : cw);
+    }
+    let k = dt * (want > this._qLift ? 24 : 4);
+    if (!(k > 0)) k = 0; else if (k > 1) k = 1;
+    this._qLift += (want - this._qLift) * k;
+    if (!(this._qLift > 1e-5)) { this._qLift = 0; return; }
+    const e = par.matrixWorld.elements, sc = (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) ** 0.5 || 1;
+    _vA.set(0, 1, 0).transformDirection(_mQ.copy(par.matrixWorld).invert());
+    sock.position.addScaledVector(_vA, this._qLift / sc);
   }
 
   /**
@@ -669,29 +783,35 @@ export class HeroStowKit {
     const clear = (LANCE_LEG_CLEAR + pad) / sc;
     const O = this._lKick, T = _vB;
     T.x = 0; T.y = 0; T.z = 0;
+    // (M4 w17, A-stow-clearance: "crouchWalk: the lance comes 0.020 m from a calf/heel capsule", Starter page at
+    //  47b1a0d2, bar 0.05; Node stow-legs.mjs --legs --jitter 0.25 read 0.021 at her left calf. Crouched, her trailing
+    //  calf comes in UNDER the butt, which leans out behind her, and a level push could not open it: crouched, the push
+    //  may lift the butt too, at the crouch's weight (never press it down))
+    let cw = an._crouchW;
+    if (!(cw > 0)) cw = 0; else if (cw > 1) cw = 1;
     if (QS[0] < clear) {
       // the push, level (never up or down), and never in toward her middle (the butt is out at her left hip)
-      let px = QS[1], pz = QS[7];
+      let px = QS[1], pz = QS[7], py = QS[2] > 0 ? QS[2] * cw : 0;
       if (px * bt.x < 0) px = 0;
-      const pl = (px * px + pz * pz) ** 0.5;
+      const pl = (px * px + py * py + pz * pz) ** 0.5;
       if (pl > 1e-3) {
         let m = (clear - QS[0]) / pl;
         const cap = LANCE_KICK_MAX / sc;
         if (m > cap) m = cap;
-        T.x = px * m; T.z = pz * m;
+        T.x = px * m; T.y = py * m; T.z = pz * m;
       }
     }
     // (R-M4-20: not while she rolls: her knees come up to her chest, and the kick turned the lance's butt out off her back)
-    if (this._rideW > 0) { T.x *= 1 - this._rideW; T.z *= 1 - this._rideW; }
-    const grow = T.x * T.x + T.z * T.z > O.x * O.x + O.z * O.z;
+    if (this._rideW > 0) { T.x *= 1 - this._rideW; T.y *= 1 - this._rideW; T.z *= 1 - this._rideW; }
+    const grow = T.x * T.x + T.y * T.y + T.z * T.z > O.x * O.x + O.y * O.y + O.z * O.z;
     let k = dt * (grow ? 24 : 5);
     if (!(k > 0)) k = 0; else if (k > 1) k = 1;
-    O.x += (T.x - O.x) * k; O.z += (T.z - O.z) * k;
-    if (O.x * O.x + O.z * O.z < 1e-10) return;
+    O.x += (T.x - O.x) * k; O.y += (T.y - O.y) * k; O.z += (T.z - O.z) * k;
+    if (O.x * O.x + O.y * O.y + O.z * O.z < 1e-10) return;
     // turn about the strap point: the butt moves by O, the lance keeps its length and still passes the strap
     const s = c.strapS > 0 ? c.strapS : 0.6, len = c.len;
     _pA.copy(tp).sub(bt).multiplyScalar(s).add(bt);    // the strap point
-    bt.x += O.x; bt.z += O.z;
+    bt.x += O.x; bt.y += O.y; bt.z += O.z;
     _pB.copy(_pA).sub(bt);
     const l = (_pB.x * _pB.x + _pB.y * _pB.y + _pB.z * _pB.z) ** 0.5 || 1;
     _pB.multiplyScalar(len / l);
@@ -864,13 +984,17 @@ export class HeroStowKit {
     if (this._lcAn !== an) {
       this._lcAn = an;
       this._lcP = new THREE.Vector3(); this._lcD = new THREE.Vector3(); this._lcOn = false;
-      this._lcA = new THREE.Vector3(); this._lcB = new THREE.Vector3();
+      this._lcA = new THREE.Vector3(); this._lcB = new THREE.Vector3(); this._lcL0 = new THREE.Vector3(); this._lcL1 = new THREE.Vector3(); this._lcRB = null;
       setPropPre(an, 'stowLance', () => this._lanceCapNow(an));
     }
     const model = this.player.model;
     if (!SC.on || !model) { if (this._lcOn) { this._lcOn = false; clearPropCap(an, 'stowLance'); } return; }
     this._lcP.setFromMatrixPosition(model.matrixWorld);
     this._lcOn = true;
+    // (M4 w17, A100 dodge: ...and its ends in the frame of the bone the lance rides, for a roll, see _lanceCapNow)
+    const rb = this.socket?.parent;
+    this._lcRB = rb || null;
+    if (rb) { _mL.copy(rb.matrixWorld).invert(); this._lcL0.copy(SC.a).applyMatrix4(_mL); this._lcL1.copy(SC.b).applyMatrix4(_mL); }
     setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
   }
 
@@ -902,7 +1026,17 @@ export class HeroStowKit {
     // (not in a roll: there her trunk turns over about her shoulder and the lance goes round with it, not along her
     //  root's travel; carried by the root it pressed the long coat's skirt into her legs, rung 4 row C1 roll 5.9 mm, bar 3,
     //  and the quiver 0.6 mm from her clothes, bar 4. In a roll the cloth meets it as before)
-    if (this.player.dodging || (an._srW ?? 0) > 0.02) return;
+    // (M4 w17, A100 "dodge: wrap/knot tail 0.042-0.049 m from the shaft" on 2 of 11 Starter pages at 47b1a0d2, bar 0.06:
+    //  in a roll the cloth met the lance where it lay LAST frame, and her trunk turns fast there. Now it meets it carried
+    //  by the bone the lance rides (its strap's, spine_02), as that bone stands this frame; not over a long coat, below)
+    if (this.player.dodging || (an._srW ?? 0) > 0.02) {
+      const rb = this._lcRB, ud0 = model.userData;
+      if (!rb || ud0.quiverOut > 0 || ud0.clothPad > 0) return;
+      rb.updateWorldMatrix(true, false);
+      SC.a.copy(this._lcL0).applyMatrix4(rb.matrixWorld); SC.b.copy(this._lcL1).applyMatrix4(rb.matrixWorld);
+      setPropCap(an, 'stowLance', SC.a, SC.b, SC.r);
+      return;
+    }
     // (nor over a long coat: there the old layout stays (carry.js STOW_IN off), its skirt's rows were tuned on the capsule
     //  the cloth met before, and the tails keep off that lance at a sprint (Node rung4/a100.mjs --rung 4 at 1910ac23:
     //  sprint tails 0.0746). Carried, the roll that followed a run pressed the skirt 5.9 mm into her legs, rung 4 row C1)
@@ -984,7 +1118,7 @@ export class HeroStowKit {
     if (this.bowSocket) { this.bowSocket.removeFromParent(); this.bowSocket = null; }
     if (this.bowRide) { this.bowRide.removeFromParent(); this.bowRide = null; }
     this.clear = null;
-    this._quiverHang = null; this._pelvisBindQ = null; this._quiverTop = null; this._quiverFoot = null;
+    this._quiverHang = null; this._pelvisBindQ = null; this._quiverTop = null; this._quiverFoot = null; this._quiverFootC = null;
     this.carry = null;
     return r;
   }
