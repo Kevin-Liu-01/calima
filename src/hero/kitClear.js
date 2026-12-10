@@ -78,6 +78,15 @@ export const KIT_CLEAR = {
   // tuck: each push off one brings it onto the other); it then tries short slides (WEDGE_STEP m) and turns (WEDGE_TURN
   // rad) along its hanger's three axes, up to WEDGE_TRIES rounds (half the step after a round that found nothing), and
   // keeps the one that leaves the widest gap
+  // (M4 w17, R-M4-61) DENSE: each piece's triangles are sampled this often (m) besides its vertices (see _kitPart), and
+  // DENSE_CLOTH her clothes' triangles (see _verts); 0: off. OFF FOR NOW. On (0.01 / 0.012) the stow row on real surfaces
+  // (tools/gates/rung4/row.mjs) read far fewer steps with the kit inside her (rung 1: 190 of them, was 3,296; rung 4: 45,
+  // was 1,764; standing, none), but it pushed the kit further off her than stow-gap.test.mjs allows (the bow 83-102 mm
+  // off her in a climb, bar 70; the lance 60-74 mm in a slide, bar 50), the held bow's limb into her hip in the crouched
+  // unstow (bow-hip.test.mjs 0.070, floor 0.084), and the tail's lowest droop in the lance draw to 9.5 deg (bar 12). Each
+  // half alone broke stow-gap too. The pushes turn a whole piece about its strap, so clearing her belt by a few mm stands
+  // the far end off; that is the next step
+  DENSE: 0, DENSE_CLOTH: 0,
   QUIVER_ZONE: 0.45, WEDGE: 0.009, WEDGE_STEP: 0.008, WEDGE_TURN: 0.05, WEDGE_TRIES: 6,
   // (M4 w0e) the lance tries the same when it is caught (rung 3's skirt on her left thigh and the Starter's back panel
   // closed on its butt from both sides in the new roll: 3.7 mm), with turns of WEDGE_TURN_LANCE rad (about 1 cm at its
@@ -284,8 +293,34 @@ export class KitClear {
       for (const q of wp) { if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
       const pick = [];
       wp.forEach((q, k) => { if (q.y <= y0 + (y1 - y0) * D.low + 1e-6) pick.push(k); });
-      const nk = pick.length, kV = new Float32Array(nk * 3);
+      // (M4 w17, R-M4-61: the piece's SURFACE, not only its vertices. The lance's shaft is long triangles between rings
+      //  and the bow's stave long strips, so her clothes' points found the nearest vertex 5-15 cm off where the surface
+      //  was 1 cm off, and her belt and the Starter's back panel passed through the lance's butt and the bow's lower limb:
+      //  the stow row on real surfaces (tools/gates/rung4/row.mjs, stow-pen.mjs) read the lance 26-33 mm and the bow 16-31
+      //  mm into them standing, rung 1. Every triangle of the piece's part is sampled every DENSE m as well)
+      const pj = new Map(); pick.forEach((k, j) => pj.set(all[k], j));
+      const extra = [];
+      { const ix = km.geometry.index, sp = KIT_CLEAR.DENSE / sc;
+        if (ix && sp > 0) for (let t = 0; t < ix.count; t += 3) {
+          const a = pj.get(ix.getX(t)), b = pj.get(ix.getX(t + 1)), c = pj.get(ix.getX(t + 2));
+          if (a === undefined || b === undefined || c === undefined) continue;
+          const A = bp[pick[a]], Bv = bp[pick[b]], Cv = bp[pick[c]];
+          const n = Math.min(64, Math.ceil(Math.max(A.distanceTo(Bv), Bv.distanceTo(Cv), Cv.distanceTo(A)) / sp));
+          if (n < 2) continue;
+          for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
+            if ((i === 0 && j === 0) || (i === n) || (j === n)) continue;   // (the corners are the vertices)
+            const u = i / n, v = j / n, w = 1 - u - v;
+            extra.push(A.x * w + Bv.x * u + Cv.x * v, A.y * w + Bv.y * u + Cv.y * v, A.z * w + Bv.z * u + Cv.z * v);
+          }
+        } }
+      // (a sample within DENSE / 2 of one already kept is dropped: shared edges are sampled from both sides)
+      const keepX = [];
+      { const h = new Set(), q = KIT_CLEAR.DENSE * 0.5 / sc;
+        for (const k of pick) h.add(`${Math.round(bp[k].x / q)},${Math.round(bp[k].y / q)},${Math.round(bp[k].z / q)}`);
+        for (let e = 0; e < extra.length; e += 3) { const key = `${Math.round(extra[e] / q)},${Math.round(extra[e + 1] / q)},${Math.round(extra[e + 2] / q)}`; if (h.has(key)) continue; h.add(key); keepX.push(extra[e], extra[e + 1], extra[e + 2]); } }
+      const nk = pick.length + keepX.length / 3, kV = new Float32Array(nk * 3);
       pick.forEach((k, j) => { kV[j * 3] = bp[k].x; kV[j * 3 + 1] = bp[k].y; kV[j * 3 + 2] = bp[k].z; });
+      kV.set(keepX, pick.length * 3);
       // the field, in the piece's space: cells of FIELD m out to RANGE + a cell past the piece
       const cell = KIT_CLEAR.FIELD / sc, mar = (KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD) / sc;
       const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
@@ -358,27 +393,75 @@ export class KitClear {
   /**
    * (M4 w0d) A cloth mesh's vertices as plain arrays, kept per geometry (they do not change): bind points `vb`, bind
    * normals `nb`, joints `si` and weights `sw` (4 a vertex).
+   * (M4 w17, R-M4-61) ...and points on its triangles between them, every DENSE_CLOTH m (`count` counts them; the first
+   * `n0` are the vertices, each later one has its triangle's corners in `corner`). Her belt's and the Starter's back
+   * panel's vertices lie 3-5 cm apart, and the bow's stave and the lance's butt passed through the cloth between them
+   * (the stow row on real surfaces read them 16-45 mm in). A point's joints are its corners' (by its barycentric share),
+   * the four heaviest kept.
    */
   _verts(m) {
     const g = m.geometry, c = g.userData._r5kv;
     if (c && c.bind === m.bindMatrix.elements.join()) return c;
     const pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, nrm = g.attributes.normal;
     if (!pos || !si || !sw) return null;
-    const n = pos.count, vb = new Float32Array(n * 3), nb = new Float32Array(n * 3), I = new Uint16Array(n * 4), W = new Float32Array(n * 4);
-    const v = new THREE.Vector3();
-    for (let i = 0; i < n; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix); vb[i * 3] = v.x; vb[i * 3 + 1] = v.y; vb[i * 3 + 2] = v.z;
-      if (nrm) { v.fromBufferAttribute(nrm, i).transformDirection(m.bindMatrix); nb[i * 3] = v.x; nb[i * 3 + 1] = v.y; nb[i * 3 + 2] = v.z; }
+    const n0 = pos.count, v = new THREE.Vector3();
+    const b0 = new Float32Array(n0 * 3), m0 = new Float32Array(n0 * 3);
+    for (let i = 0; i < n0; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix); b0[i * 3] = v.x; b0[i * 3 + 1] = v.y; b0[i * 3 + 2] = v.z;
+      if (nrm) { v.fromBufferAttribute(nrm, i).transformDirection(m.bindMatrix); m0[i * 3] = v.x; m0[i * 3 + 1] = v.y; m0[i * 3 + 2] = v.z; }
+    }
+    // the samples: barycentric (u, v) on triangle (a, b, c), every DENSE_CLOTH along its longest edge, corners excluded
+    const S = [], ix = g.index, sp = KIT_CLEAR.DENSE_CLOTH;
+    if (ix && sp > 0) {
+      const seen = new Set(), q = sp * 0.5;
+      for (let t = 0; t + 2 < ix.count; t += 3) {
+        const a = ix.getX(t), b = ix.getX(t + 1), cc = ix.getX(t + 2);
+        const L = Math.max(Math.hypot(b0[a * 3] - b0[b * 3], b0[a * 3 + 1] - b0[b * 3 + 1], b0[a * 3 + 2] - b0[b * 3 + 2]),
+          Math.hypot(b0[b * 3] - b0[cc * 3], b0[b * 3 + 1] - b0[cc * 3 + 1], b0[b * 3 + 2] - b0[cc * 3 + 2]),
+          Math.hypot(b0[cc * 3] - b0[a * 3], b0[cc * 3 + 1] - b0[a * 3 + 1], b0[cc * 3 + 2] - b0[a * 3 + 2]));
+        const n = Math.min(16, Math.ceil(L / sp));
+        if (n < 2) continue;
+        for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
+          if ((i === 0 && j === 0) || i === n || j === n) continue;
+          const u = i / n, w = j / n, z = 1 - u - w;
+          const x = b0[a * 3] * z + b0[b * 3] * u + b0[cc * 3] * w, y = b0[a * 3 + 1] * z + b0[b * 3 + 1] * u + b0[cc * 3 + 1] * w, zz = b0[a * 3 + 2] * z + b0[b * 3 + 2] * u + b0[cc * 3 + 2] * w;
+          const key = `${Math.round(x / q)},${Math.round(y / q)},${Math.round(zz / q)}`;
+          if (seen.has(key)) continue; seen.add(key);
+          S.push(a, b, cc, z, u, w);
+        }
+      }
+    }
+    const ns = S.length / 6, n = n0 + ns, vb = new Float32Array(n * 3), nb = new Float32Array(n * 3), I = new Uint16Array(n * 4), W = new Float32Array(n * 4), corner = new Int32Array(ns * 3);
+    vb.set(b0); nb.set(m0);
+    for (let i = 0; i < n0; i++) {
       I[i * 4] = si.getX(i); I[i * 4 + 1] = si.getY(i); I[i * 4 + 2] = si.getZ(i); I[i * 4 + 3] = si.getW(i);
       W[i * 4] = sw.getX(i); W[i * 4 + 1] = sw.getY(i); W[i * 4 + 2] = sw.getZ(i); W[i * 4 + 3] = sw.getW(i);
     }
-    return (g.userData._r5kv = { bind: m.bindMatrix.elements.join(), vb, nb, si: I, sw: W, count: n });
+    const jw = new Map();
+    for (let k = 0; k < ns; k++) {
+      const o = k * 6, i = n0 + k, cs = [S[o], S[o + 1], S[o + 2]], bw = [S[o + 3], S[o + 4], S[o + 5]];
+      corner[k * 3] = cs[0]; corner[k * 3 + 1] = cs[1]; corner[k * 3 + 2] = cs[2];
+      let nx = 0, ny = 0, nz = 0;
+      jw.clear();
+      for (let e = 0; e < 3; e++) {
+        const vi = cs[e], f = bw[e];
+        vb[i * 3] += b0[vi * 3] * f; vb[i * 3 + 1] += b0[vi * 3 + 1] * f; vb[i * 3 + 2] += b0[vi * 3 + 2] * f;
+        nx += m0[vi * 3] * f; ny += m0[vi * 3 + 1] * f; nz += m0[vi * 3 + 2] * f;
+        for (let q = 0; q < 4; q++) { const wq = sw.getComponent(vi, q) * f; if (wq > 0) { const jq = si.getComponent(vi, q); jw.set(jq, (jw.get(jq) || 0) + wq); } }
+      }
+      const nl = Math.hypot(nx, ny, nz) || 1; nb[i * 3] = nx / nl; nb[i * 3 + 1] = ny / nl; nb[i * 3 + 2] = nz / nl;
+      const top = [...jw].sort((x, y) => y[1] - x[1]).slice(0, 4); let tw = 0; for (const [, w] of top) tw += w;
+      top.forEach(([j, w], q) => { I[i * 4 + q] = j; W[i * 4 + q] = w / (tw || 1); });
+    }
+    return (g.userData._r5kv = { bind: m.bindMatrix.elements.join(), vb, nb, si: I, sw: W, count: n, n0, corner });
   }
 
   /** Which of a mesh's vertices a drawn triangle uses now (a covered piece's are not drawn: coatSwing.js coverUnder). */
-  _used(m) {
-    const g = m.geometry, ix = g.index, n = g.attributes.position.count, used = new Uint8Array(n);
+  _used(m, V = null) {
+    const g = m.geometry, ix = g.index, n0 = g.attributes.position.count, n = V ? V.count : n0, used = new Uint8Array(n);
     if (!ix) used.fill(1); else { const e = Math.min(ix.count, g.drawRange.start + g.drawRange.count), a = ix.array; for (let t = g.drawRange.start; t < e; t++) used[a[t]] = 1; }
+    // (M4 w17: a point on a triangle is drawn when its three corners are)
+    if (V && V.corner) { const C = V.corner; for (let k = 0; k < n - V.n0; k++) used[V.n0 + k] = (used[C[k * 3]] && used[C[k * 3 + 1]] && used[C[k * 3 + 2]]) ? 1 : 0; }
     return used;
   }
 
@@ -455,7 +538,7 @@ export class KitClear {
     meshes: for (let mi = 0; mi < cloth.length; mi++) {
       const m = cloth[mi], V = this._verts(m);
       if (!V) continue;
-      const { vb, si, sw, count } = V, used = this._used(m);
+      const { vb, si, sw, count } = V, used = this._used(m, V);
       const bn = m.skeleton.bones, isArm = bn.map((x) => ARM_RE.test(x?.name || '')), isFree = bn.map((x) => FREE_RE.test(x?.name || '')), isLeg = bn.map((x) => LEG_RE.test(x?.name || '')), isFoot = bn.map((x) => FOOT_RE.test(x?.name || ''));
       const bslot = bslots[mi] = new Int32Array(bn.length).fill(-1);
       for (let i = 0; i < count; i++) {

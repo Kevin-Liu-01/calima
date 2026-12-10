@@ -22,8 +22,10 @@
  *             Starter's own sash panels, tails and pouches (things that already hang at her sides) on the same steps
  *   hair      does the hair's tail (dyn_hairKnotTail) ever poke out through the hood? (a tail vertex outside the hood's
  *             shell by more than 5 mm where the hood covers that direction). 0 steps
- *   stow      the stowed kit (lance, bow, quiver) against the hood, the coat and the skirts: nearest two vertices >= 4 mm
- *             (every vertex of both on every step)
+ *   stow      (M4 w17, R-M4-61) does the stowed kit (lance, bow, quiver) ever pass INTO her clothes or her body? Signed
+ *             surface distance on real surfaces (stow-pen.mjs: the kit's triangles against her drawn triangles, crossing =
+ *             inside): >= 0.5 mm on every step. It may touch; it may not go in. (Was: nearest two vertices >= 4 mm; that
+ *             vertex gap is still printed, stowVertexGap, not graded.) R4PENDBG=1 prints each step under the bar
  *   kite      the furled kite roll (0.05 m round) against the hood, the coat and the skirts in the open and the fold:
  *             the roll's axis no nearer a vertex than 0.045 m; beside it, how near the roll comes to the Starter's own pieces
  *   bars      the owner's: 0 steps with a wrist behind the head plane above the shoulders or over the head
@@ -220,10 +222,25 @@ function hoodNow() {
 if (process.env.R4DBG) { const at = P.skirt.find((i) => bindP[i].distanceTo(new V3(0.201, 0.777, -0.021)) < 0.004); if (at != null) console.log('VTX', at, [0, 1, 2, 3].map((k) => [bn[si.getComponent(at, k)], +sw.getComponent(at, k).toFixed(3)])); }
 console.log('verts', Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.length])), 'skirt rim', rim.size, 'hair tail', hairTail.length, 'panels', panelV.length, 'sides', sideV.length);
 const out = { verts: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, v.length])), skirtEdges: edges.length, legInner: Object.fromEntries(Object.entries(legInner).map(([k, v]) => [k, +v.r.toFixed(3)])), clips: {} };
+/* ---- (M4 w17, R-M4-61) the stow row on real surfaces: the kit's triangles against her drawn triangles (the rung's pieces as
+ *  the row reads them, the Starter's drawn pieces under a rung, and her drawn skin), nothing that rides her arms. stow-pen.mjs */
+const { makeStowPen } = await import('./stow-pen.mjs');
+const armRe = /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/;
+const armOf = (mesh) => { const b2 = mesh.skeleton.bones.map((x) => x.name), I = mesh.geometry.attributes.skinIndex, Wt = mesh.geometry.attributes.skinWeight; return (i) => { let w = 0; for (let k = 0; k < 4; k++) if (armRe.test(b2[I.getComponent(i, k)] || '')) w += Wt.getComponent(i, k); return w > 0.5; }; };
+const drawnTris = (mesh, keep) => { const ix = mesh.geometry.index, dr = mesh.geometry.drawRange, end = Math.min(ix.count, dr.start + (Number.isFinite(dr.count) ? dr.count : ix.count)), out = []; for (let t = dr.start - (dr.start % 3); t + 2 < end; t += 3) { const a = ix.getX(t), b2 = ix.getX(t + 1), c2 = ix.getX(t + 2); if (keep(a) && keep(b2) && keep(c2)) out.push(a, b2, c2); } return Uint32Array.from(out); };
+const ownSet = new Set([...P.head, ...P.coat, ...P.skirt]);
+const penSurf = [{ name: RUNG === 1 ? 'starter' : `pan-${RUNG}`, mesh: own, tris: drawnTris(own, (i) => ownSet.has(i)) }];
+if (RUNG > 1) { const arm = armOf(starter); penSurf.push({ name: 'starter', mesh: starter, tris: drawnTris(starter, (i) => sDrawn[i] && !arm(i)) }); }
+{ const arm = armOf(skin); penSurf.push({ name: 'skin', mesh: skin, tris: drawnTris(skin, (i) => !arm(i)) }); }
+const pen = makeStowPen({ THREE, kit, kitL, surfaces: penSurf });
+const ownShown = (si, a, b2, c2) => { if (si !== 0) return true; const sh = shownNow(); return !sh || (sh(a) && sh(b2) && sh(c2)); };
+console.log('stow surfaces', penSurf.map((x) => `${x.name} ${x.tris.length / 3} tris`).join(', '), 'kit', Object.fromEntries(Object.keys(kitL).map((k, n) => [k, pen.kTris[n].length / 3])));
+// (R-M4-61's bar: signed surface distance >= 0.5 mm)
+const STOW_PEN_BAR = 0.0005;
 const kite = buildSurveyKite({ furl: 0 });
 (an.space?.root || model).add(kite.group);
 
-function begin() { return { steps: 0, head: { min: -Infinity, bad: 0, at: null }, draw: { min: Infinity, at: null }, face: { min: Infinity }, sk: { bad: 0, deep: -Infinity }, side: { bad: 0, deep: -Infinity }, hair: { bad: 0, out: -Infinity }, stow: { min: Infinity, at: null, by: {} }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, pin: { frames: 0, deep: -Infinity }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null }, rollS: { min: Infinity } }; }
+function begin() { return { steps: 0, head: { min: -Infinity, bad: 0, at: null }, draw: { min: Infinity, at: null }, face: { min: Infinity }, sk: { bad: 0, deep: -Infinity }, side: { bad: 0, deep: -Infinity }, hair: { bad: 0, out: -Infinity }, stow: { min: Infinity, at: null, by: {} }, pen: { min: Infinity, at: null, by: {}, crossSteps: 0 }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, pin: { frames: 0, deep: -Infinity }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null }, rollS: { min: Infinity } }; }
 const scale0 = {};
 let step0 = 0;
 function sample(S, name, { held = null, info = null, drawn = false } = {}) {
@@ -286,7 +303,15 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
         let m2 = G * G; for (const i of list) { wv(kit, i, q); if (!Number.isFinite(q.x)) continue; const gx = Math.floor(q.x / G), gy = Math.floor(q.y / G), gz = Math.floor(q.z / G); for (let a = -1; a <= 1; a++) for (let c2 = -1; c2 <= 1; c2++) for (let e = -1; e <= 1; e++) { const cell = g2.get(key(gx + a, gy + c2, gz + e)); if (cell) for (const p of cell) { const dd = (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2; if (dd < m2) m2 = dd; } } }
         S.stowS = Math.min(S.stowS ?? 1, Math.sqrt(m2)); }
       if ((process.env.R4DBG || process.env.R4STOWDBG) && d < 0.004) { const kp = kit.geometry.attributes.position; console.log('STOW', name, S.steps, k, +d.toFixed(4), P.head.includes(mi) ? 'head' : P.coat.includes(mi) ? 'coat' : 'skirt', JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'bone', (() => { let k0 = 0; for (let q = 1; q < 4; q++) if (sw.getComponent(mi, q) > sw.getComponent(mi, k0)) k0 = q; return bn[si.getComponent(mi, k0)]; })(), 'kitv', ki, JSON.stringify([kp.getX(ki), kp.getY(ki), kp.getZ(ki)].map((v) => +v.toFixed(3))), 'up', +((kp.getY(ki) - kitY[k][0]) / (kitY[k][1] - kitY[k][0])).toFixed(2), 'world', JSON.stringify(model.worldToLocal(wv(kit, ki, new V3())).toArray().map((v) => +v.toFixed(3))), 'herv', JSON.stringify(model.worldToLocal(wv(own, mi, new V3())).toArray().map((v) => +v.toFixed(3))), 'coat', JSON.stringify(R.hero.outfit.coat?.info?.() ?? null)); }
-    } }
+    }
+    // (M4 w17, R-M4-61) the row's bar: no penetration, on real surfaces (stow-pen.mjs)
+    { const skip = held ? [held] : [], pr = pen.measure(skip, ownShown);
+      for (const [k, x] of Object.entries(pr)) {
+        if (x.signed < (S.pen.by[k] ?? Infinity)) S.pen.by[k] = x.signed;
+        if (x.signed < S.pen.min) { S.pen.min = x.signed; S.pen.at = `${k} step ${S.steps}${x.cross ? ` (${x.cross} crossings into ${x.at?.surface})` : ` (${x.at?.surface})`}`; }
+        if (x.cross) S.pen.crossSteps++;
+        if (process.env.R4PENDBG && x.signed < STOW_PEN_BAR) console.log('PEN', name, S.steps, k, +x.signed.toFixed(4), x.cross, JSON.stringify(x.at), x.at ? JSON.stringify(model.worldToLocal(wv(kit, x.at.kitV, new V3())).toArray().map((v) => +v.toFixed(3))) : '', x.at ? (() => { const sf = penSurf.find((q) => q.name === x.at.surface), m = sf.mesh, b3 = m.skeleton.bones.map((q) => q.name), I = m.geometry.attributes.skinIndex, Wt = m.geometry.attributes.skinWeight; let k0 = 0; for (let q = 1; q < 4; q++) if (Wt.getComponent(x.at.herV, q) > Wt.getComponent(x.at.herV, k0)) k0 = q; return b3[I.getComponent(x.at.herV, k0)] + ' ' + JSON.stringify(model.worldToLocal(wv(m, x.at.herV, new V3())).toArray().map((v) => +v.toFixed(3))); })() : '');
+      } } }
   if (step0 % 4 === 0) {
     const sk = setOf(own, P.skirt), deep = inLegs(sk), dp = inLegs(setOf(starter, panelV.filter((_, k) => k % 2 === 0)));
     if (deep > 0.003) S.legs.frames++; S.legs.deep = Math.max(S.legs.deep, deep);
@@ -362,7 +387,7 @@ for (const name of ONLY) {
     CLIPS[name].run(R, () => sample(S, name, { held }));
   }
   const r = (v) => (Number.isFinite(v) ? +v.toFixed(4) : null);
-  out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.stow.min), stowAt: S.stow.at, stowBy: Object.fromEntries(Object.entries(S.stow.by).map(([k, v]) => [k, r(v)])), stowStarter: r(S.stowS ?? null), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min) };
+  out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.pen.min), stowAt: S.pen.at, stowCrossSteps: S.pen.crossSteps, stowBy: Object.fromEntries(Object.entries(S.pen.by).map(([k, v]) => [k, r(v)])), stowVertexGap: r(S.stow.min), stowVertexGapAt: S.stow.at, stowVertexGapBy: Object.fromEntries(Object.entries(S.stow.by).map(([k, v]) => [k, r(v)])), stowStarter: r(S.stowS ?? null), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min) };
   console.log(name.padEnd(12), JSON.stringify(out.clips[name]));
 }
 // C2: standing still, the hem's speed after 2 s (against the thighs it rides)
@@ -382,7 +407,10 @@ out.rows = {
   draw: { pass: !out.clips.draw || out.clips.draw.draw >= Math.min(0, out.clips.draw.drawFaceSkin - 0.006), clearM: out.clips.draw?.draw ?? null, faceSkinClearM: out.clips.draw?.drawFaceSkin ?? null, bar: 'the veil and hood no nearer the draw arm than her own face skin is, less the veil\'s 6 mm' },
   skirtHands: { pass: sum('skirtHand') <= sum('sideHand'), skirtSteps: sum('skirtHand'), skirtDeepest: max('skirtHandDeep'), starterSideSteps: sum('sideHand'), starterSideDeepest: max('sideHandDeep') },
   hair: { pass: !!hair && sum('hairOut') === 0, steps: sum('hairOut'), worstM: max('hairOutM'), read: !!hair },
-  stow: { pass: min('stow') >= 0.004, min: min('stow'), byPiece: Object.fromEntries(['lance', 'bow', 'quiver'].map((k) => [k, Math.min(...c.map((x) => x.stowBy?.[k] ?? Infinity))])) },
+  /* (M4 w17, R-M4-61: was "nearest two vertices >= 4 mm"; now no penetration: the kit may touch her clothes, never pass
+   *  into them or her body. Signed surface distance on real surfaces (stow-pen.mjs), >= 0.5 mm on every step; the old
+   *  vertex gap is printed beside it, not graded) */
+  stow: { pass: min('stow') >= STOW_PEN_BAR, bar: 'no penetration: signed surface distance >= 0.5 mm (the kit\'s triangles against her drawn clothes and skin; negative = passing into her)', min: min('stow'), at: c.reduce((b2, x) => ((x.stow ?? 9) < (b2.stow ?? 9) ? x : b2), c[0])?.stowAt ?? null, crossingSteps: sum('stowCrossSteps'), byPiece: Object.fromEntries(['lance', 'bow', 'quiver'].map((k) => [k, Math.min(...c.map((x) => x.stowBy?.[k] ?? Infinity))])), vertexGapMin: min('stowVertexGap') },
   kite: { pass: !out.clips.kite || out.clips.kite.roll >= 0.045, min: out.clips.kite?.roll ?? null, starterMin: out.clips.kite?.rollStarter ?? null },
   bars: { pass: sum('behind') === 0, steps: sum('behind') },
   C1: { pass: sum('legs') <= sum('panels'), skirtFrames: sum('legs'), skirtDeepest: max('legsDeep'), starterPanelFrames: sum('panels'), starterPanelDeepest: max('panelsDeep') },
