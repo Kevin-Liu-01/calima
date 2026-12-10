@@ -435,8 +435,9 @@ export class BreaCloth {
           if (C.on) { C.r0 = C.r1 = SC.r; setEnds(C, SC.a.x, SC.a.y, SC.a.z, SC.b.x, SC.b.y, SC.b.z, dt); }
           continue;
         }
+        if (s.pre) s.pre();
         C.on = !!s.on;
-        if (C.on) { C.r0 = C.r1 = s.r; setEnds(C, s.a.x, s.a.y, s.a.z, s.b.x, s.b.y, s.b.z, dt); }
+        if (C.on) { C.r0 = C.r1 = s.r; C.ri0 = C.ri1 = s.ri || 0; setEnds(C, s.a.x, s.a.y, s.a.z, s.b.x, s.b.y, s.b.z, dt); }
         continue;
       }
       if (C.kitIdx) {
@@ -777,7 +778,7 @@ export class BreaCloth {
     const bits = this.bits;
     // (round 3: + the lower back and the thighs: crouched, her back level, the tail falls onto the small of her back, and
     //  in a deep crouch over her hip onto the left thigh (Node sweep with the wrap pass off: 41 crouch frames))
-    const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'thighL', 'thighR', 'neck', 'head', 'upArmL', 'upArmR', 'foreArmR', 'handR', 'foreArmL', 'quiver', 'stowLance', 'stowBow', 'heldLance', 'heldBow'].reduce((m, k) => m | (bits[k] || 0), 0);
+    const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'thighL', 'thighR', 'neck', 'head', 'upArmL', 'upArmR', 'foreArmR', 'handR', 'foreArmL', 'quiver', 'stowLance', 'stowBow', 'heldLance', 'heldBow', 'stowCase'].reduce((m, k) => m | (bits[k] || 0), 0);
     // (step 2: 0.028, was 0.020: the strip turned edge-on to the back in a crouch put its edge, 0.045 m off its two
     //  particles, inside the grader's torso)
     const off = TAILC.off;
@@ -1050,7 +1051,11 @@ export class BreaCloth {
       const tail = P.kind === 'tail';
       // (fix round 1: + the four torso segments: crouched from a fresh start the tail's strip went 2.5 mm into her back on
       //  93 of 180 frames of the Node sweep's crouch (tail>torso) with every particle clear)
-      P.vpMask = tail ? ['quiver', 'torso0', 'torso1', 'torso2', 'torso3'].reduce((m, k) => m | (this.bits[k] || 0), 0) : P.mask;
+      // (M4 w15 fix round, FIX LIST 3: + the stowed stave, its string and the windwall's case, at their own surfaces
+      //  (propCaps.js `ri`), for the DRAWN strip only: it lay through them in hLanceGrab3qb f36-f56 at f4cbbb85. Not for
+      //  the particles: held off them as well, the standing tail draped out over the stave, 49 deg off plumb (8 before),
+      //  and never slept (cloth bench C2 idle_stand))
+      P.vpMask = tail ? ['quiver', 'torso0', 'torso1', 'torso2', 'torso3', 'stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString', 'stowCase'].reduce((m, k) => m | (this.bits[k] || 0), 0) : P.mask;
       // (...within TAIL_VP_REACH of the torso's inner surface only: at the full reach (0.06) every frame of the tail lying
       //  on her back was skinned and tested, 0.24 ms of the frame standing in the trade wind; at 0.025 0.09 ms, and the
       //  crouch, sit and climb hold 0 (at 0.02 the crouch's 93 frames came back))
@@ -1147,7 +1152,7 @@ export class BreaCloth {
           for (let c = 0; c < C.length; c++) {
             const K = C[c];
             if (!K.on || !(K.ri0 > 0) || !(P.vpMask & K.bit)) continue;
-            const extra = K.kitIdx ? slack + VPASS.quiver : P.vpReach > 0 ? P.vpReach + VPASS.margin : slack;
+            const extra = K.kitIdx ? slack + VPASS.quiver : P.vpReach > 0 && !K.prop ? P.vpReach + VPASS.margin : slack;
             const reach = pr + (K.cr - (K.r0 > K.r1 ? K.r0 : K.r1)) + (K.ri0 > K.ri1 ? K.ri0 : K.ri1) + extra + 1e-6;
             const ex = K.cx - pcx, ey = K.cy - pcy, ez = K.cz - pcz;
             if (ex * ex + ey * ey + ez * ez > reach * reach) continue;
@@ -1156,7 +1161,7 @@ export class BreaCloth {
           for (let e = 0; e < ne; e++) {
             const c = el[e], K = C[c], bit = 1 << (c & 31);
             const ax = K.a[0], ay = K.a[1], az = K.a[2], dx = K.b[0] - ax, dy = K.b[1] - ay, dz = K.b[2] - az, l2 = dx * dx + dy * dy + dz * dz;
-            const extra = K.kitIdx ? slack + VPASS.quiver : P.vpReach > 0 ? P.vpReach + VPASS.margin : slack;
+            const extra = K.kitIdx ? slack + VPASS.quiver : P.vpReach > 0 && !K.prop ? P.vpReach + VPASS.margin : slack;
             for (let i = 0; i < N; i++) {
               if (!chg[i] || w[i] === 0) continue;
               const px = x[i * 3] + ro[i * 3] - ax, py = x[i * 3 + 1] + ro[i * 3 + 1] - ay, pz = x[i * 3 + 2] + ro[i * 3 + 2] - az;
@@ -1264,6 +1269,8 @@ export class BreaCloth {
         { const cap = VPASS.maxStep, c2 = cap * cap;
           for (let i = 0; i < N; i++) { const a = ro[i * 3], b2 = ro[i * 3 + 1], c = ro[i * 3 + 2], l2 = a * a + b2 * b2 + c * c;
             if (l2 > c2) { const f = cap / Math.sqrt(l2); ro[i * 3] = a * f; ro[i * 3 + 1] = b2 * f; ro[i * 3 + 2] = c * f; } } }
+        // (M4 w15 fix round: the tail's facestop holds for the drawn particles too; solver.js facestopDrawn)
+        if (P.facestop < 1e8) S.facestopDrawn(P);
         this._placeBones(P);
         chg.set(nchg);
         na = scan(false);

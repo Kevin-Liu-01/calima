@@ -1,7 +1,7 @@
 /**
  * CLOTH: THE PROP CAPSULES (the one seam between the weapons lane and the cloth lane).
  *
- * Four fixed slots a prop can occupy while the cloth must keep out of it: the stowed lance shaft, the stowed bow,
+ * Fixed slots a prop can occupy while the cloth must keep out of it: the stowed lance shaft, the stowed bow,
  * the lance in hand and the bow in hand. Each slot is two end points (world metres), a radius, an `on` flag and the
  * two ends' velocities (m/s, world). The weapons lane only CALLS `setPropCap` (and `clearPropCap`); the cloth lane
  * only READS the slots (`propCaps(an)`), once a frame, before its substeps. The velocities are taken here from the
@@ -13,12 +13,17 @@
  * clears it. No allocation after the first call on an animator.
  */
 
-export const PROP_SLOTS = ['stowLance', 'stowBow', 'heldLance', 'heldBow'];
+/** (M4 w15 fix round, the blind judge's FIX LIST 3) the stowed bow's curved stave as STAVE_N capsules along it and its
+ *  string as one thin one (stowkit.js `_staveCaps`), and Oro's rolled windwall's case (orokit.js `_caseCap`). Only the
+ *  wrap's tail meets them (cloth/rig.js): in hLanceGrab3qb f36-f56 at f4cbbb85 it lay through the stave and the case. */
+export const STAVE_N = 4;
+export const STAVE_SLOTS = ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4'];
+export const PROP_SLOTS = ['stowLance', 'stowBow', 'heldLance', 'heldBow', ...STAVE_SLOTS, 'stowString', 'stowCase'];
 const _slots = new WeakMap();
 
 function makeSlot(name) {
   return {
-    name, on: false, r: 0, set: 0,
+    name, on: false, r: 0, ri: 0, set: 0, pre: null,
     a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 0 },
     va: { x: 0, y: 0, z: 0 }, vb: { x: 0, y: 0, z: 0 },
     // (the last call's ends, for the velocities)
@@ -40,9 +45,10 @@ export function propCaps(an) {
 /**
  * Put prop capsule `slot` ('stowLance' | 'stowBow' | 'heldLance' | 'heldBow') at the segment `a`-`b` (any {x,y,z},
  * world metres) with radius `r` (m), on. `a` null turns the slot off. Velocities are the ends' travel since the last
- * call over the animator's sim dt; a slot just turned on starts at rest.
+ * call over the animator's sim dt; a slot just turned on starts at rest. `ri` (M4 w15 fix round): the prop's own surface
+ * radius for the cloth's drawing pass (cloth/rig.js `_vertexPass`, the drawn strip's vertices kept out of it); 0: none.
  */
-export function setPropCap(an, slot, a, b, r) {
+export function setPropCap(an, slot, a, b, r, ri = 0) {
   const PC = propCaps(an), S = PC[slot];
   if (!S) throw new Error(`[cloth] no prop slot "${slot}"`);
   if (!a || !b || !(r > 0)) { S.on = false; S.primed = false; return S; }
@@ -55,7 +61,19 @@ export function setPropCap(an, slot, a, b, r) {
   }
   S.a.x = a.x; S.a.y = a.y; S.a.z = a.z; S.b.x = b.x; S.b.y = b.y; S.b.z = b.z;
   S.pa.x = a.x; S.pa.y = a.y; S.pa.z = a.z; S.pb.x = b.x; S.pb.y = b.y; S.pb.z = b.z;
-  S.r = r; S.on = true; S.primed = true; S.set++;
+  S.r = r; S.ri = ri > 0 ? ri : 0; S.on = true; S.primed = true; S.set++;
+  return S;
+}
+
+/**
+ * (M4 w15 fix round) Give slot `slot` a function the cloth calls just before it reads the slot each frame (cloth/rig.js
+ * `_updateColliders`), so an owner that poses its prop after the animator (the stow kit, Oro's kit: HeroRig.update) can
+ * set it from this frame's pose instead of last frame's. One function may set several slots. null: none.
+ */
+export function setPropPre(an, slot, fn) {
+  const S = propCaps(an)[slot];
+  if (!S) throw new Error(`[cloth] no prop slot "${slot}"`);
+  S.pre = fn || null;
   return S;
 }
 

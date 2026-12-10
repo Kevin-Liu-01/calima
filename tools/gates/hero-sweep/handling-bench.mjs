@@ -133,7 +133,8 @@ const { peekClothRig } = await import(path.join(ROOT, 'src/entities/anim/cloth/r
 
 /* ---- M2 polish (the gaff in the loop): Oro's kit and the held gaff, granted as HeroRig.grantOroKit does (gaff-bench.mjs's
  * setup), only in the gaff-loop cases' processes */
-const GAFF_CASE = /Gaff|key3/.test(CASE || '');
+// (M4 w15 fix round: `--oro` grants Oro's kit (the gaff, the rolled windwall, the pots) in any case, as she wears it at F16)
+const GAFF_CASE = /Gaff|key3/.test(CASE || '') || args.includes('--oro');
 let gaff = null;
 if (GAFF_CASE) {
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
@@ -147,7 +148,8 @@ if (GAFF_CASE) {
   const oro = new HeroOroKit({ model, ctx: R.ctx, get animator() { return an; } });
   oro.entry = { root: (await parse('public/models/armory/kit-oro.glb')).scene };
   oro.attach();
-  oro.owned = { gaff: true, windwall: false, pots: 0 }; oro._apply();
+  oro.owned = { gaff: true, windwall: args.includes('--oro'), pots: 0 }; oro._apply();
+  R.oro = oro;
   const hu = R.hero.update.bind(R.hero);
   R.hero.update = (dt) => { hu(dt); an._oroKit = oro; oro.solve(dt); };
   gaff = ensureGaff(R.ctx);
@@ -333,6 +335,53 @@ function wristAngles(s) {
   const n = h.clone().cross(g).normalize();
   const n2 = n.clone().addScaledVector(f, -n.dot(f)).normalize(), g2 = f.clone().cross(n2);
   return [Math.atan2(h.dot(n2), h.dot(f)) * D, Math.atan2(h.dot(g2), h.dot(f)) * D];
+}
+/* (M4 w15 fix round: the drawn tail and the stowed stave and case, world, for tailBowM / tailCaseM) */
+let _tailM = null, _tailI = null;
+function tailVerts() {
+  if (!_tailM) {
+    model.traverse((o) => { if (!_tailM && o.isSkinnedMesh && /HairWrap/.test(o.name)) _tailM = o; });
+    if (!_tailM) return null;
+    const bn = _tailM.skeleton.bones.map((x) => x.name), si = _tailM.geometry.attributes.skinIndex, sw = _tailM.geometry.attributes.skinWeight;
+    _tailI = [];
+    for (let i = 0; i < si.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^(dyn|cl)_wrapSash/.test(bn[si.getComponent(i, k)] || '')) w += sw.getComponent(i, k); if (w >= 0.3) _tailI.push(i); }
+  }
+  _tailM.updateMatrixWorld(true);
+  return _tailI.map((i) => _tailM.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(_tailM.matrixWorld));
+}
+const segPtV = (q, a, c) => { const abx = c.x - a.x, aby = c.y - a.y, abz = c.z - a.z, l2 = abx * abx + aby * aby + abz * abz || 1e-12;
+  let t = ((q.x - a.x) * abx + (q.y - a.y) * aby + (q.z - a.z) * abz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.hypot(q.x - a.x - abx * t, q.y - a.y - aby * t, q.z - a.z - abz * t); };
+/** The stowed bow's stave as drawn: its vertices less the string's (within 8 mm of the tip-to-tip line), in 16 bins
+ *  along that line, each bin's middle (world) */
+function staveLine() {
+  const km = R.hero.kit.meshes[0], P = km.geometry.getAttribute('_piece'), pos = km.geometry.getAttribute('position');
+  km.updateMatrixWorld(true);
+  const pts = [];
+  for (let i = 0; i < pos.count; i++) if (Math.round(P.getX(i)) & 2) pts.push(km.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(km.matrixWorld));
+  let lo = pts[0], hi = pts[0]; for (const q of pts) { if (q.y < lo.y) lo = q; if (q.y > hi.y) hi = q; }
+  const u = hi.clone().sub(lo), L = u.length(); u.normalize();
+  const bins = Array.from({ length: 16 }, () => [new THREE.Vector3(), 0]);
+  for (const q of pts) { const t = q.clone().sub(lo).dot(u), perp = q.clone().sub(lo).addScaledVector(u, -t).length(); if (perp < 0.008 && t > 0.06 && t < L - 0.06) continue; const b = bins[Math.max(0, Math.min(15, Math.floor(t / L * 16)))]; b[0].add(q); b[1]++; }
+  return bins.filter((b) => b[1]).map((b) => b[0].multiplyScalar(1 / b[1]));
+}
+/** Oro's rolled windwall's case as drawn (its two farthest vertices), world; null if she does not carry it */
+function caseLine() {
+  const o = R.oro; if (!o?.meshes?.[0] || !o.owned?.windwall || (o.held & 2)) return null;
+  const m = o.meshes[0], P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
+  m.updateMatrixWorld(true);
+  const pts = [];
+  for (let i = 0; i < pos.count; i++) if (Math.round(P.getX(i)) & 2) pts.push(m.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(m.matrixWorld));
+  if (pts.length < 8) return null;
+  const c = pts.reduce((s, q) => s.add(q), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+  let a = pts[0], d = -1; for (const q of pts) { const e = q.distanceTo(c); if (e > d) { d = e; a = q; } }
+  let b2 = a; d = -1; for (const q of pts) { const e = q.distanceTo(a); if (e > d) { d = e; b2 = q; } }
+  // (the axis: the middles of the vertices in each end's last 8 % along that longest line)
+  const u = b2.clone().sub(a).normalize(), t = pts.map((q) => q.clone().sub(c).dot(u)), t0 = Math.min(...t), t1 = Math.max(...t), L = t1 - t0;
+  const mid = (lo) => { const s = new THREE.Vector3(); let n = 0; t.forEach((v, k) => { if (lo ? v < t0 + 0.08 * L : v > t1 - 0.08 * L) { s.add(pts[k]); n++; } }); return s.multiplyScalar(1 / n); };
+  const A = mid(true), B = mid(false), AB = B.clone().sub(A), l2 = AB.lengthSq() || 1e-9;
+  const ds = pts.map((q) => { const k = Math.max(0, Math.min(1, q.clone().sub(A).dot(AB) / l2)); return q.clone().sub(A).addScaledVector(AB, -k).length(); }).sort((x, y) => x - y);
+  return [A, B, ds[Math.floor(ds.length / 2)]];
 }
 const DBG = process.env.HB_DBG ? new Function('an', 'ml', 'mel', 'B', 'H', `return (${process.env.HB_DBG});`) : null;
 function record(t) {
@@ -551,6 +600,21 @@ function record(t) {
   r.reachYaw = H && typeof H.bow.yaw === 'number' ? +(H.bow.yaw * D).toFixed(3) : 0;
   // (M2 polish: the gaff's owner and sequence, in the gaff-loop cases)
   if (gaff) { const G = an.gaffInfo(); r.gaffOwner = G.owner; r.gaffMode = G.mode; r.gaffReady = G.owner === 'handR' && G.mode === 0; r.gaffHome = G.owner !== 'handR' && G.mode === 0; }
+  /* (M4 w15 fix round, the blind judge's FIX LIST 3: in hLanceGrab3qb f36-f56 the wrap's tails lay THROUGH the stowed
+   *  bow's stave and the rolled windwall's case on her back. `tailBowM` / `tailCaseM`: the nearest the drawn tail (its
+   *  skinned vertices) comes to the stave's surface (the stave a line through its cross-sections' middles, 0.014 m round)
+   *  and to the case's (its axis through its two ends' middles, its median radius round), m; under 0 is inside. `tailBowIn` / `tailCaseIn`: how many vertices are
+   *  inside. null: the piece is not on her back) */
+  r.tailBowM = null; r.tailBowIn = 0; r.tailCaseM = null; r.tailCaseIn = 0;
+  {
+    const TV = tailVerts(), kit = R.hero.kit;
+    if (TV && !(kit.hidden & 2)) {
+      const S = staveLine();
+      for (const v of TV) { let d = Infinity; for (let k = 0; k + 1 < S.length; k++) d = Math.min(d, segPtV(v, S[k], S[k + 1])); d -= 0.014; if (r.tailBowM == null || d < r.tailBowM) r.tailBowM = +d.toFixed(4); if (d < 0) r.tailBowIn++; }
+    }
+    const CC = TV && caseLine();
+    if (CC) for (const v of TV) { const d = segPtV(v, CC[0], CC[1]) - CC[2]; if (r.tailCaseM == null || d < r.tailCaseM) r.tailCaseM = +d.toFixed(4); if (d < 0) r.tailCaseIn++; }
+  }
   // (a debugging probe: HB_DBG names an expression over an, ml, mel, B (carryStow's sequence), H; its value is kept as r.dbg)
   if (DBG) { try { r.dbg = DBG(an, ml, mel, an._bp, H); } catch (e) { r.dbg = String(e); } }
   return r;

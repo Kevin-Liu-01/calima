@@ -18,11 +18,13 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TAIL_AHEAD_BAR = 0.04;
-/** [case, wind: deg round her from her front (+ to her right), m/s] */
-const RUNS = [['bowUnstow', '90,6'], ['bowUnstow', '135,6'], ['bowUnstow', '90,13'], ['lanceDraw', '90,6'], ['lanceDraw', '135,6'], ['lanceDraw', '180,6']];
+/** [case, wind: deg round her from her front (+ to her right), m/s, with Oro's kit on her (as at F16; its windwall's case
+ *  pushes the drawn tail, tail-kit.test.mjs)] */
+const RUNS = [['bowUnstow', '90,6'], ['bowUnstow', '135,6'], ['bowUnstow', '90,13'], ['lanceDraw', '90,6'], ['lanceDraw', '135,6'], ['lanceDraw', '180,6'],
+  ['bowUnstow', '90,6', 1], ['bowUnstow', '135,6', 1], ['lanceDraw', '90,13', 1], ['lanceDraw', '135,6', 1]];
 
-const run = (cs, wind, out) => new Promise((res) => {
-  const p = spawn(process.execPath, [path.join(HERE, 'handling-bench.mjs'), '--case', cs, '--wind', wind, '--log-to', out], { stdio: 'ignore' });
+const run = (cs, wind, out, oro) => new Promise((res) => {
+  const p = spawn(process.execPath, [path.join(HERE, 'handling-bench.mjs'), '--case', cs, ...(oro ? ['--oro'] : []), '--wind', wind, '--log-to', out], { stdio: 'ignore' });
   p.on('exit', () => res());
 });
 
@@ -30,14 +32,14 @@ test('the wrap tails as drawn stay within 0.04 m ahead of her ear line, brow to 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'tailside-'));
   try {
     const outs = RUNS.map(([cs, w], i) => path.join(tmp, `${i}.json`));
-    await Promise.all(RUNS.map(([cs, w], i) => run(cs, w, outs[i])));
+    await Promise.all(RUNS.map(([cs, w, oro], i) => run(cs, w, outs[i], oro)));
     const bad = [];
-    RUNS.forEach(([cs, w], i) => {
+    RUNS.forEach(([cs, w, oro], i) => {
       const L = JSON.parse(readFileSync(outs[i], 'utf8'));
       let m = -Infinity, at = null;
       for (const r of L) if (r.tailAheadM != null && r.tailAheadM > m) { m = r.tailAheadM; at = r.t; }
       assert.ok(Number.isFinite(m), `${cs} wind ${w}: no tail reading`);
-      if (!(m <= TAIL_AHEAD_BAR)) bad.push(`${cs} wind ${w}: ${m.toFixed(3)} m at ${at} s`);
+      if (!(m <= TAIL_AHEAD_BAR)) bad.push(`${cs}${oro ? ' (Oro kit)' : ''} wind ${w}: ${m.toFixed(3)} m at ${at} s`);
     });
     assert.deepEqual(bad, []);
   } finally { rmSync(tmp, { recursive: true, force: true }); }

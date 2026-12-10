@@ -835,6 +835,28 @@ export class ClothSystem {
     }
   }
 
+  /** (M4 w15 fix round) The facestop on the DRAWN particles (each one plus its drawing offset `ro`, cloth/rig.js
+   *  `_vertexPass`): a push out of the stowed stave or the windwall's case may not carry the drawn tail past the plane
+   *  the particles keep (filmed side lens: across her mouth). Only the offsets move. */
+  facestopDrawn(p) {
+    const r = p.root, ro = p.ro;
+    if (!(p.facestop < 1e8) || !ro) return;
+    qrot(r.iq, 0, 1, 0, _n, 0);
+    if (_n[1] < 0.6) return;
+    qrot(r.iq, p.fwd[0], p.fwd[1], p.fwd[2], _n, 0);
+    const hl = Math.sqrt(_n[0] * _n[0] + _n[2] * _n[2]);
+    if (hl < 1e-3) return;
+    const nx = _n[0] / hl, nz = _n[2] / hl, ox = r.ip[0], oy = r.ip[1], oz = r.ip[2], k = p.restScale || 1;
+    const a = p.facestop * k, hy = p.facestopH * k, sl = p.facestopK;
+    const x = p.x, w = p.w, N = p.n;
+    for (let i = 0; i < N; i++) {
+      if (w[i] === 0) continue;
+      const q = i * 3, hu = oy - (x[q + 1] + ro[q + 1]), d0 = a + (hu > hy ? (hu - hy) * sl : 0), d = (x[q] + ro[q] - ox) * nx + (x[q + 2] + ro[q + 2] - oz) * nz;
+      if (d <= d0) continue;
+      ro[q] -= nx * (d - d0); ro[q + 2] -= nz * (d - d0);
+    }
+  }
+
   /** The hard pass: every free particle out of the inner surfaces of its colliders (see `_stepPiece`); the count pushed. */
   _hard(p, C, pl, pc, KMAX) {
     const x = p.x, w = p.w, N = p.n, hardC = p.hardC, offC = p.offC, pIn = p.pIn;

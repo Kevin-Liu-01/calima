@@ -17,6 +17,11 @@ import { bindPart, releasePart, boneIndex } from './parts.js';
 import { LanceCarry } from './carry.js';
 import { KitClear } from './kitClear.js';
 import { SIDE_ROLL } from '../entities/anim/shoulderRoll.js';
+import { setPropCap, clearPropCap, setPropPre, STAVE_N, STAVE_SLOTS } from '../entities/anim/cloth/propCaps.js';
+/** (M4 w15 fix round) the stowed stave's and string's own radii (m) for the wrap's tail (`_staveCaps`); the tail's
+ *  particles keep TAIL_PAD more (and their own offset), its drawn strip TAIL_SKIN more (cloth/rig.js `_vertexPass`) */
+const STAVE_R = 0.012, STRING_R = 0.003;
+export const TAIL_PAD = 0.01, TAIL_SKIN = 0.002;
 
 /** Piece bits of the kit's `_piece` attribute (armory M1a round 2: 32 the ring charm and its neck cord, its own checklist slot). */
 export const PIECE = { lance: 1, bow: 2, quiver: 4, bracer: 8, alidade: 16, charm: 32 };
@@ -761,6 +766,59 @@ export class HeroStowKit {
       SC.a.copy(this.carry.butt).applyMatrix4(m);
       SC.b.copy(this.carry.tip).applyMatrix4(m);
     }
+    this._staveCaps(an);
+  }
+
+  /**
+   * (M4 w15 fix round, the blind judge's FIX LIST 3) The stowed bow for the wrap's tail (cloth/propCaps.js; cloth/rig.js
+   * gives these to the tail only): its curved stave as STAVE_N capsules through STAVE_N + 1 cross-sections, and its string
+   * tip to tip, read off the kit as drawn, after kitClear has moved it. In hLanceGrab3qb f36-f56 at f4cbbb85 the tail lay
+   * through the stave: the straight `stowBow` capsule (carryStow.js) lies inside the bow's bend and follows the bow path's
+   * estimate of the kit, 0.06-0.14 m off the stave as drawn while the lance is drawn (Node, lanceDraw). Each section is
+   * the middle of the stave's vertices (not the string's: within 8 mm of the tip-to-tip line) within 3 % of its place
+   * along the bow, found once in the kit file; each frame they are skinned (at most 12 a section). Off while the bow is
+   * not on her back. The cloth reads them next frame (as `_stowCap`).
+   */
+  _staveCaps(an) {
+    // (the cloth runs inside the animator, before this: it calls this again just before it reads the slots, propCaps.js
+    //  setPropPre, so it meets the stave where this frame's spine has it, not a frame behind)
+    if (this._stavePreAn !== an) { this._stavePreAn = an; setPropPre(an, STAVE_SLOTS[0], () => this._staveCaps(an)); }
+    const m = this.meshes[0];
+    const on = this.attached && m && !(this.hidden & PIECE.bow);
+    let S = this._stave;
+    if (!on) { if (S?.on) { for (const k of STAVE_SLOTS) clearPropCap(an, k); clearPropCap(an, 'stowString'); S.on = false; } return; }
+    if (!S || S.geo !== m.geometry) {
+      const g = m.geometry, P = g.getAttribute('_piece'), pos = g.getAttribute('position');
+      if (!P) return;
+      const idx = []; for (let i = 0; i < pos.count; i++) if (Math.round(P.getX(i)) & PIECE.bow) idx.push(i);
+      if (idx.length < 16) return;
+      const v = (i) => new THREE.Vector3().fromBufferAttribute(pos, i);
+      let lo = idx[0], hi = idx[0]; for (const i of idx) { if (pos.getY(i) < pos.getY(lo)) lo = i; if (pos.getY(i) > pos.getY(hi)) hi = i; }
+      const A = v(lo), u = v(hi).sub(A), L = u.length(); u.normalize();
+      // (the file's units to metres: the mesh's own scale at bind, times her model's)
+      const sc = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).x || 1;
+      const tOf = idx.map((i) => { const q = v(i).sub(A), t = q.dot(u); return [i, t / L, q.addScaledVector(u, -t).length() * sc]; });
+      const nodes = [];
+      for (let k = 0; k <= STAVE_N; k++) {
+        const c = k / STAVE_N, end = k === 0 || k === STAVE_N;
+        let near = tOf.filter(([, t, perp]) => Math.abs(t - c) < 0.03 && (end || perp > 0.008)).map(([i]) => i);
+        if (!near.length) near = [k === 0 ? lo : hi];
+        const st = Math.max(1, Math.ceil(near.length / 12));
+        nodes.push(near.filter((_, j) => j % st === 0));
+      }
+      S = this._stave = { geo: g, nodes, lo, hi, p: nodes.map(() => new THREE.Vector3()), v: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), on: false };
+    }
+    // (its bones' world matrices now: the bow's socket and its parents; the lance's and the quiver's are not read)
+    if (this.bowSocket) this.bowSocket.updateWorldMatrix(true, false);
+    m.updateMatrixWorld();
+    for (let k = 0; k < S.nodes.length; k++) {
+      const out = S.p[k].set(0, 0, 0), N = S.nodes[k];
+      for (const i of N) out.add(m.getVertexPosition(i, S.v));
+      out.multiplyScalar(1 / N.length).applyMatrix4(m.matrixWorld);
+    }
+    for (let k = 0; k < STAVE_N; k++) setPropCap(an, STAVE_SLOTS[k], S.p[k], S.p[k + 1], STAVE_R + TAIL_PAD, STAVE_R + TAIL_SKIN);
+    setPropCap(an, 'stowString', m.getVertexPosition(S.lo, S.a).applyMatrix4(m.matrixWorld), m.getVertexPosition(S.hi, S.b).applyMatrix4(m.matrixWorld), STRING_R + TAIL_PAD, STRING_R + TAIL_SKIN);
+    S.on = true;
   }
 
   /** The carry solve's last report (gate A-lance-stow), or null. */

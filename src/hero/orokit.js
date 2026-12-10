@@ -24,8 +24,9 @@
  */
 import * as THREE from 'three';
 import { bindPart, releasePart, boneIndex } from './parts.js';
-import { installPieceMask } from './stowkit.js';
+import { installPieceMask, TAIL_PAD, TAIL_SKIN } from './stowkit.js';
 import { adoptWeaponAtlas } from './weaponAtlas.js';
+import { setPropCap, clearPropCap, setPropPre } from '../entities/anim/cloth/propCaps.js';
 
 export const ORO_ROW = { heroOroKit: { url: '/models/armory/kit-oro.glb', targetHeight: 1.72, yaw: 0 } };
 /** Piece bits of the kit's `_piece` attribute (kit-oro.mjs ORO_PIECE). */
@@ -210,6 +211,7 @@ export class HeroOroKit {
    */
   solve(dt = 1 / 60) {
     const G = this._g, sock = this.socket;
+    if (this.attached) this._caseCap();
     if (!this.attached || !G || !sock) return;
     if (!(dt > 0)) dt = 0;
     const model = this.player.model, par = sock.parent;
@@ -405,6 +407,48 @@ export class HeroOroKit {
     let tris = 0;
     for (const m of this.meshes) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
     return { attached: this.attached, tris, owned: { ...this.owned }, held: this.held, hidden: this._bits(), extras: this.entry?.extras?.r5OroKit ?? null };
+  }
+
+  /**
+   * (M4 w15 fix round, the blind judge's FIX LIST 3) The rolled windwall's case on her back as a capsule for the wrap's
+   * tail (cloth/propCaps.js `stowCase`; cloth/rig.js): in hLanceGrab3qb f36-f56 at f4cbbb85 the tail lay through it. Its
+   * two ends' vertices and its radius (the median off its axis; stowkit.js TAIL_PAD and TAIL_SKIN on it) are found once off the skinned case; each frame
+   * the capsule runs between the middles of those ends' vertices. Off while she does not carry it.
+   */
+  _caseCap() {
+    const an = this.player.animator, m = this.meshes[0];
+    if (!an || !m) return;
+    // (the cloth calls this again just before it reads the slot: this frame's pose, not last frame's; stowkit.js _staveCaps)
+    if (this._casePreAn !== an) { this._casePreAn = an; setPropPre(an, 'stowCase', () => this._caseCap()); }
+    const on = this.owned.windwall && !(this.held & ORO_PIECE.windwall);
+    if (!on) { if (this._cc?.on) { clearPropCap(an, 'stowCase'); this._cc.on = false; } return; }
+    let C = this._cc;
+    if (!C || C.mesh !== m) {
+      const P = m.geometry.getAttribute('_piece'), pos = m.geometry.getAttribute('position');
+      if (!P) return;
+      m.updateMatrixWorld(true);
+      const idx = [], pts = [];
+      for (let i = 0; i < pos.count; i++) if (Math.round(P.getX(i)) & ORO_PIECE.windwall) { idx.push(i); pts.push(m.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(m.matrixWorld)); }
+      if (pts.length < 8) return;
+      const c = pts.reduce((s, q) => s.add(q), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+      let a = pts[0], d = -1; for (const q of pts) { const e = q.distanceTo(c); if (e > d) { d = e; a = q; } }
+      let b = a; d = -1; for (const q of pts) { const e = q.distanceTo(a); if (e > d) { d = e; b = q; } }
+      const u = b.clone().sub(a).normalize(), t = pts.map((q) => q.clone().sub(c).dot(u)), t0 = Math.min(...t), t1 = Math.max(...t), L = t1 - t0;
+      // (each end: the vertices in its last 8 % along the longest line, at most 16 of them, whose middle is the cap's)
+      const ends = (lo) => { const o = []; t.forEach((v, k) => { if (lo ? v < t0 + 0.08 * L : v > t1 - 0.08 * L) o.push(k); }); const st = Math.max(1, Math.floor(o.length / 16)); return o.filter((_, j) => j % st === 0); };
+      const ea = ends(true), eb = ends(false), mid = (E) => E.reduce((s, k) => s.add(pts[k]), new THREE.Vector3()).multiplyScalar(1 / E.length);
+      const A = mid(ea), B = mid(eb), AB = B.clone().sub(A), l2 = AB.lengthSq() || 1e-9;
+      const ds = pts.map((q) => { const k = Math.max(0, Math.min(1, q.clone().sub(A).dot(AB) / l2)); return q.clone().sub(A).addScaledVector(AB, -k).length(); }).sort((x, y) => x - y);
+      // (the bones those end vertices hang on, brought up to date before they are read)
+      const si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'), bs = new Set();
+      for (const k of [...ea, ...eb]) for (let c = 0; c < 4; c++) if (sw.getComponent(idx[k], c) > 0) bs.add(m.skeleton.bones[si.getComponent(idx[k], c)]);
+      C = this._cc = { mesh: m, bones: [...bs].filter(Boolean), ea: ea.map((k) => idx[k]), eb: eb.map((k) => idx[k]), r: ds[Math.floor(ds.length / 2)], a: new THREE.Vector3(), b: new THREE.Vector3(), v: new THREE.Vector3(), on: false };
+    }
+    for (const b of C.bones) b.updateWorldMatrix(true, false);
+    const mid = (E, out) => { out.set(0, 0, 0); for (const i of E) out.add(m.getVertexPosition(i, C.v)); return out.multiplyScalar(1 / E.length).applyMatrix4(m.matrixWorld); };
+    mid(C.ea, C.a); mid(C.eb, C.b);
+    setPropCap(an, 'stowCase', C.a, C.b, C.r + TAIL_PAD, C.r + TAIL_SKIN);
+    C.on = true;
   }
 
   dispose() {
