@@ -28,7 +28,7 @@
 import * as P from '../../../npc/lib/pieces.mjs';
 import { sashEnd, apron, strapBuckled, waistTie, frontZ } from '../../../npc/lib/outfits.mjs';
 import { noise3, smooth, bun } from '../../../lib/human/face.mjs';
-import { emptyGeo, recomputeGeoNormals, join as joinC } from '../../../npc/lib/geo.mjs';
+import { emptyGeo, recomputeGeoNormals, join as joinC, blendSkin } from '../../../npc/lib/geo.mjs';
 import { colourZones } from '../../../lib/human/skin.mjs';
 import { fixWinding } from '../../../lib/human/wrap.mjs';
 import { fbm } from '../../../armor/lib/atlas.mjs';
@@ -1677,7 +1677,8 @@ function outsideOnly(g, { rows, seg }) {
  * push goes round the neck: `front` over the front (within 25 deg of it), easing to `side` by 60 deg and on round the back
  * (as the kit's, which cleared there), ramping in up the neck as the kit's does. The line: x 0, z -0.012 (the kit's).
  */
-function collarHug(g, { y0 = 1.44, front = 0.005, side = 0.014, cz = -0.012 } = {}) {
+const jointNeck = (ctx) => ctx.J.neck_01;
+function collarHug(g, { y0 = 1.44, bandY0 = 1.468, front = 0.005, side = 0.014, cz = -0.012, neck = null, follow = 0 } = {}) {
   if (!g) return;
   const n = g.pos.length / 3;
   let moved = 0;
@@ -1687,8 +1688,23 @@ function collarHug(g, { y0 = 1.44, front = 0.005, side = 0.014, cz = -0.012 } = 
     if (k <= 0) continue;
     const dx = x, dz = z - cz, l = Math.hypot(dx, dz) || 1;
     const az = Math.abs(Math.atan2(dx, dz)) * 180 / Math.PI;
-    const d = mix(front, side, smooth(25, 60, az)) * k;
+    // (round 5: filmed at 08a6e8fd the shirt's front just above the leather tab under the band was pulled in with the band,
+    //  9 mm behind where it had been, while the tab (below the ramp) stayed: a black slit opened between the tab's top and
+    //  the shirt. Now only the band itself (from 1.468 m up at the front, 1.484 fully) takes the smaller push; below it the
+    //  shirt keeps the kit's 14 mm, as at 48f5543a, so the tab lies on it)
+    const band = smooth(bandY0, bandY0 + 0.016, y);
+    const d = mix(side, mix(front, side, smooth(25, 60, az)), band) * k;
     g.pos[i * 3] = x + dx / l * d; g.pos[i * 3 + 2] = z + dz / l * d;
+    // (round 5: measured in Node over his clips (collar.test.mjs) the band at the front stood a median 12 mm off his neck,
+    //  2-9 in the bind pose: it rode his collarbones while his neck leaned in the clips. Now the band's top takes `follow`
+    //  of its weight from the neck bone over the front and sides (not round the back, under the sheepskin, where the nape
+    //  comes back over it as his head tips), so it goes where the neck goes; and the front's push is 3 mm, not 5)
+    if (neck != null && follow > 0) {
+      const t = follow * k * band * (1 - smooth(80, 120, az));
+      const a = { j: g.jnt.slice(i * 4, i * 4 + 4), w: g.wgt.slice(i * 4, i * 4 + 4) };
+      const b = blendSkin(a, { j: [neck, 0, 0, 0], w: [1, 0, 0, 0] }, t);
+      for (let c = 0; c < 4; c++) { g.jnt[i * 4 + c] = b.j[c]; g.wgt[i * 4 + c] = b.w[c]; }
+    }
     moved++;
   }
   if (process.env.R5_NPC_LOG) console.error(`  tavo collar hug: ${moved} shirt vertices out (front ${front * 1000} mm, sides and back ${side * 1000} mm)`);
@@ -1716,7 +1732,7 @@ export const TAVO_OUTFIT = {
     { part: 'Male_Ranger_Feet_Boots', slot: 'boots', dye: FOG.boot, target: 1400, shade: 1.2 },
   ],
   pieces(ctx) {
-    collarHug(ctx.partGeo('shirt'));
+    collarHug(ctx.partGeo('shirt'), { neck: jointNeck(ctx), follow: 0.6, front: 0.003 });
     // every helper's pieces take a slot of the sheet, in the order they are added
     const as = (...slots) => { let k = 0; return { ...ctx, add: (g, o = {}) => ctx.add(g, { ...o, slot: o.slot || slots[Math.min(k++, slots.length - 1)] }) }; };
     const J = ctx.J;

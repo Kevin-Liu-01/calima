@@ -43,7 +43,9 @@ export function skinPatch(pos, nrm, idx, keep) {
         const w = closestOnTri(p, a, b, c);
         const q = [a[0] * w[0] + b[0] * w[1] + c[0] * w[2], a[1] * w[0] + b[1] * w[1] + c[1] * w[2], a[2] * w[0] + b[2] * w[1] + c[2] * w[2]];
         const d2 = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
-        if (d2 >= best) continue;
+        // (round 5: written as d2 >= best, a degenerate triangle's NaN slipped through and every later triangle won, however
+        //  far: the neck's patch read -132 mm. NaN fails this test)
+        if (!(d2 < best)) continue;
         best = d2;
         const n = [0, 1, 2].map((k) => nrm[ia * 3 + k] * w[0] + nrm[ib * 3 + k] * w[1] + nrm[ic * 3 + k] * w[2]);
         const s = (p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1] + (p[2] - q[2]) * n[2];
