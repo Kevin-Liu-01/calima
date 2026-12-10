@@ -11,6 +11,8 @@
  * clips filmed at 20261116T004625Z-cloth stand beside the new).
  * The grid cloth is reset on the clip's first pose (its deterministic reset).
  */
+// (M4 w16, the tails lane: the tail probe clips, tp..., clips-tail.mjs)
+import { CLIPS as TAIL_PROBES } from './clips-tail.mjs';
 const G2 = `p.animator.setClothMode?.(2); await w(1 / 60); p.animator.clothReset?.(0);`;
 /** the world's wind at her held at `ms` m/s along its own bearing (environment.windAt scaled), restored by `UNWIND` */
 const WIND = (ms) => `{ const E = C.environment; if (E && !E.__wa0) { E.__wa0 = E.windAt; } if (E) E.windAt = function (x, z, out) { const s = E.__wa0.call(E, x, z, out); const k = s > 1e-3 ? (${ms}) / s : 0; if (out) { out.x *= k; out.z *= k; } return s * k; }; }`;
@@ -46,6 +48,7 @@ const CROWD = (sec, key = '__crowdStats') => `{ const rn = Performance.prototype
     cast: (P?.list || []).filter((q) => q.tier === 0).map((q) => ({ id: q.id, arch: q.archetype || null, strands: q.chains?.strands ? q.chains.strands.info().pieces?.map((x) => x.name) ?? true : null, chains: (q.chains?.chains || []).map((c) => c.key) })) }; }`;
 
 export const CLIPS = {
+  ...TAIL_PROBES,
   // 1. run-stop: a sprint, released (player.js's own deceleration), side lens
   cRunStop: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 'side', d: 3.2, h: 1.0, look: 0.9, fov: 40 }, js: runStop(G2) },
   // 2. a 180 deg turn on the spot in 0.5 s, three-quarter back

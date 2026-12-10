@@ -577,8 +577,10 @@ try {
           return { ok: true };
         });
         if (!simInfo.ok) throw new Error('sim clock: no game frame to drive');
+        // (M4 w16, tails lane: what a sim clip's js returns (a probe's per-step numbers) goes in run.json as clips[].probe)
+        let simRet = null;
         try {
-          await withTimeout(page.evaluate(`(async () => { const C = window.__CTX__, p = C.player, E = C.engine;
+          simRet = await withTimeout(page.evaluate(`(async () => { const C = window.__CTX__, p = C.player, E = C.engine;
             const fr = () => new Promise((r) => requestAnimationFrame(r));
             const w = async (s) => { const n = Math.round(s * 60); for (let i = 0; i < n; i++) { window.__simStep(); await fr(); await window.__simGrab(); } };
             ${d.js} })()`), 240000, 'sim clip');
@@ -587,7 +589,7 @@ try {
         await page.evaluate(unstageFrame);
         const mp4 = path.join(clipDir, `${id}.mp4`), mp4q = path.join(clipDir, `${id}-quarter.mp4`);
         for (const [fps, f] of [[60, mp4], [15, mp4q]]) execFileSync('nice', ['-n', '10', 'ffmpeg', '-loglevel', 'error', '-y', '-framerate', String(fps), '-i', path.join(dir, '%04d.jpg'), '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '18', f]);
-        out.clips.push({ id, ok: true, sim: true, file: mp4, quarter: mp4q, frames: nShot, seconds: +(nShot / 60).toFixed(2), fps: 60, frame: d.frame, lens: lensInfo });
+        out.clips.push({ id, ok: true, sim: true, file: mp4, quarter: mp4q, frames: nShot, seconds: +(nShot / 60).toFixed(2), fps: 60, frame: d.frame, lens: lensInfo, ...(simRet != null ? { probe: simRet } : {}) });
         log(`clip ${id}: ${nShot} sim frames (${(nShot / 60).toFixed(2)} s of sim time) -> ${mp4}`);
         continue;
       }
