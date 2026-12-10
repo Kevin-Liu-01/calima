@@ -19,7 +19,8 @@
 //     heading -2.356 covers 0.46 of it from the side lens at 0.32 s, the page's frames.
 // The second test reads it as the eye does: through the clips' lenses and a half ring of lenses in front of her
 // (tail-lens.mjs LENS_SET), the share of her visible face (ahead of her ear, chin to brow) the tails cover, nearer the lens.
-// Bar: 0.05, at every step, from every lens that sees at least 20 cells of her face.
+// Bar: 0.05, at every step, from every lens that sees at least 20 cells of her face and stands within 135 deg of it.
+// At c7fd98e2: 11 of the 16 runs fail (F16's bowUnstow 0.48 of her face at 0.35 s; lanceDraw 0.636).
 // Browser-free: node --test tools/gates/hero-sweep/tail-side.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

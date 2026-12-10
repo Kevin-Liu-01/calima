@@ -18,6 +18,12 @@ import { peekClothRig } from '../../../src/entities/anim/cloth/rig.js';
 /** her face: the head's skin more than FACE_FW m ahead of the skull's centre (ahead of her ear: at -0.01 the ear counted, and a
  *  tail hanging behind it at idle read as 6-8 % of her face from the side), from her chin to her brow */
 export const FACE_FW = 0.025;
+/** a lens more than this round from her face (deg, level) does not grade it. At F16's heading her head is turned 40 deg to
+ *  her right, so the side lens at her left stands 130-133 deg round from her face through the bow draw (c7fd98e2, Node), and
+ *  it saw the tail across her cheek, jaw and mouth; in the lance's guard her head turns further (138-141 deg) and that
+ *  lens sees the back of her head and a cheek's edge (14-29 cells), past which the tail hangs down her back */
+export const FACE_LENS_DEG = 135;
+let _ang = 0;
 const W = 1600, H = 900, CELL = 4, GW = W / CELL, GH = H / CELL;
 const _cam = new THREE.PerspectiveCamera(44, W / H, 0.05, 50);
 const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _f = new THREE.Vector3(), _inv = new THREE.Matrix4();
@@ -90,6 +96,12 @@ export function faceCover(R, lens, dump = null) {
   model.updateMatrixWorld(true); _inv.copy(model.matrixWorld).invert();
   placeLens(R, lens);
   const HR = an.skull(_c, _f), fl = Math.hypot(_f.x, _f.z) || 1, Fx = _f.x / fl, Fz = _f.z / fl;
+  // (how far round from her face the lens stands, level, deg: past FACE_LENS_DEG it sees the back of her head and the
+  //  edge of a cheek, and a tail hanging down her back reads as over her face)
+  { const w = _v.set(Fx, 0, Fz).transformDirection(model.matrixWorld), hx = _c.clone().applyMatrix4(model.matrixWorld);
+    const dx = _cam.position.x - hx.x, dz = _cam.position.z - hx.z, dl = Math.hypot(dx, dz) || 1;
+    const ang = Math.acos(Math.max(-1, Math.min(1, (w.x * dx + w.z * dz) / (Math.hypot(w.x, w.z) * dl)))) * 180 / Math.PI;
+    _ang = ang; if (ang > FACE_LENS_DEG) return { face: 0, covered: 0, share: 0, ang: +ang.toFixed(1) }; }
   // the head's skin on the image, its nearest surface, and which of it is face
   for (const i of S.headVerts) {
     S.skin.getVertexPosition(i, _v); S.skin.localToWorld(_v);
@@ -112,7 +124,7 @@ export function faceCover(R, lens, dump = null) {
   if (dump) { const img = new Uint8Array(GW * GH); for (let k = 0; k < F.length; k++) img[k] = D[k] < Infinity ? (F[k] ? 2 : 1) : 0;
     for (let t = 0; t < TT.length; t += 3) raster(S.ts, TT[t], TT[t + 1], TT[t + 2], (k, z) => { img[k] = z < D[k] - 0.003 ? (F[k] ? 4 : 3) : img[k]; });
     dump.w = GW; dump.h = GH; dump.img = img; }
-  return { face, covered, share: face ? covered / face : 0 };
+  return { face, covered, share: face ? covered / face : 0, ang: +_ang.toFixed(1) };
 }
 
 /** The lenses the tail is graded from: the handling clips' own (clips-handling.mjs) and a ring round her at head height. */

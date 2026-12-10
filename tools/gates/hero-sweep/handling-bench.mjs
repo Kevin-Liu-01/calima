@@ -495,7 +495,7 @@ function record(t) {
    *  tails as drawn (each particle's own position plus the strip's half-width, 0.045 m) reach ahead of the head joint's
    *  level frontal plane, anywhere to her side, from 0.06 m over the head joint down to 0.22 m under it (her throat)) */
   r.tailAheadM = null;
-  if (TL) { let best = null; for (const [k, L] of Object.entries(TL.LENS_SET)) { const c = TL.faceCover(R, L); if (!best || c.share > best.share) best = { share: +c.share.toFixed(3), lens: k, face: c.face }; } r.faceCover = best; }
+  if (TL) { let best = null; for (const [k, L] of Object.entries(TL.LENS_SET)) { const c = TL.faceCover(R, L); if (!best || c.share > best.share) best = { share: +c.share.toFixed(3), lens: k, face: c.face, ang: c.ang }; } r.faceCover = best; }
   if (b.head) {
     const H = ch(b.head.bone);
     an.skull(_sk0, _sk1); const Fv = new THREE.Vector3(_sk1.x, 0, _sk1.z).normalize();   // (the skull's level forward, her frame)
