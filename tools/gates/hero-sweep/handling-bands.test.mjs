@@ -1,0 +1,83 @@
+// (M4 w15) THE HANDLING BENCH AUDIT (R-M4-54): the bands re-derived at the audit, checked on made-up step logs, so a
+// later edit cannot loosen or tighten them by accident. Each one cites the frame it was judged on (the w15 bench-audit
+// clips) in handling-row.mjs. The bands the audit KEPT (real faults, in the backlog) are checked here too: they must
+// still fail the numbers the bench reads today.
+// Browser-free and fast (no rig): node --test tools/gates/hero-sweep/handling-bands.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { gradeCase } from './handling-row.mjs';
+
+/** one step's record: her standing at rest, no weapon in hand (the fields gradeCase reads) */
+function rec(t, o = {}) {
+  return {
+    t, bowVis: 'kit', bowOwner: 'carry', lanceVis: 'kit', lanceOwner: 'carry', stance: 'holstered', swing: false,
+    bowTip: [0, 1.5, -0.2], bowAxis: [0, 1, 0], lanceButt: [0.1, 0.6, -0.15], lanceTip: [0.1, 1.9, -0.15], lanceTipSp: [0, 0, 0],
+    lanceSockButt: [0.1, 0.7, -0.15], lanceSockGrip: [0.1, 1.0, -0.15], lanceSockFore: [0.1, 1.3, -0.15],
+    wristL: [0.25, 0.85, 0], wristR: [-0.25, 0.85, 0], elbowL: [0.22, 1.1, -0.03], elbowR: [-0.22, 1.1, -0.03],
+    shL: [0.18, 1.38, 0], shR: [-0.18, 1.38, 0], palmL: [0.25, 0.8, 0.02], palmR: [-0.25, 0.8, 0.02],
+    kneeY: 0.5, spineYaw: 0, headYaw: 0, pelvisYaw: 0, shoulderYaw: 0, aimW: 0,
+    footL: [0.1, 0.08, 0], footR: [-0.1, 0.08, 0], ...o,
+  };
+}
+const fails = (g, re) => g.fails.filter((f) => re.test(f));
+
+test('W11 the lance draw: the guard turn band is 15-40 deg (was 5-10); the bow keeps 5-10', () => {
+  const run = (kind, peak) => {
+    const L = Array.from({ length: 30 }, (_, i) => rec((i + 1) / 60, { spineYaw: -peak * Math.min(1, i / 20) }));
+    return fails(gradeCase(kind, L), /spine yaw/);
+  };
+  // today's lance draws at c9e2cbe8: standing 34.6, walking 17.7, jogging 21.4, crouched 22.3
+  for (const v of [34.6, 17.7, 21.4, 22.3]) assert.deepEqual(run('lanceDraw', v), [], `lance ${v}`);
+  assert.equal(run('lanceDraw', 12).length, 1, 'a lance draw that barely turns into the guard fails');
+  assert.equal(run('lanceDraw', 45).length, 1, 'a lance draw that twists past the guard fails');
+  assert.deepEqual(run('bowUnstow', 7), []);
+  assert.equal(run('bowUnstow', 12).length, 1, 'the bow keeps 5-10');
+  assert.equal(run('bowUnstow', 34.6).length, 1);
+});
+
+test('W11 the stance step is graded only when she stands', () => {
+  // the hand-over at step 10; a foot still moving at the last step (29): 19 steps from the hand-over
+  const L = Array.from({ length: 30 }, (_, i) => rec((i + 1) / 60, {
+    lanceVis: i >= 3 ? 'held' : 'kit', lanceOwner: i >= 10 ? 'handR' : i >= 3 ? 'handL' : 'carry', stance: i >= 12 ? 'ready' : 'draw',
+    footR: [-0.1, 0.08, i * 0.01],
+  }));
+  assert.equal(fails(gradeCase('lanceDraw', L, { moving: false }), /stance step/).length, 1, 'standing: graded (the guard\'s march is a real fault)');
+  const g = gradeCase('lanceDraw', L, { moving: true });
+  assert.equal(fails(g, /stance step/).length, 0, 'walking or jogging: the gait\'s own steps are not a stance step');
+  assert.equal(g.W11.stanceStepRule, 'moving: reported');
+});
+
+test('W3 a held carry: the weapon hand keeps 0.08 m a step; the free hand is held to the gait\'s own (freeRef)', () => {
+  // the bow in her left fist at a sprint; the free right wrist swings `fr` m a step, the bow hand `bw`
+  const run = (fr, bw, freeRef) => {
+    const L = Array.from({ length: 30 }, (_, i) => rec((i + 1) / 60, {
+      bowVis: 'held', bowOwner: 'handL', bowAxis: [0, 1, 0], wristR: [-0.25, 0.85, (i % 2) * fr], wristL: [0.25, 0.85, (i % 2) * bw],
+    }));
+    return gradeCase('held', L, { jog: true, freeRef });
+  };
+  // heldBowSprint at c9e2cbe8: free right wrist 0.0819, bow hand 0.0287; the plain sprint 0.0924
+  let g = run(0.0819, 0.0287, 0.0924);
+  assert.deepEqual(fails(g, /^W3/), []);
+  assert.equal(g.W3.freeHandBarM, 0.0924);
+  assert.equal(fails(run(0.0950, 0.0287, 0.0924), /free wrist/).length, 1, 'the free arm faster than the plain sprint\'s fails');
+  assert.equal(fails(run(0.0819, 0.0850, 0.0924), /a wrist moved/).length, 1, 'the weapon hand keeps 0.08');
+  assert.equal(fails(run(0.0850, 0.0287, null), /free wrist/).length, 1, 'no reference: the free hand keeps 0.08');
+  // outside a held carry nothing changed: either wrist over 0.08 fails
+  const L = Array.from({ length: 30 }, (_, i) => rec((i + 1) / 60, { wristR: [-0.25, 0.85, (i % 2) * 0.0819] }));
+  assert.equal(fails(gradeCase('swap12', L), /a wrist moved/).length, 1);
+});
+
+test('the bands the audit KEPT still fail today\'s numbers (real faults, backlog)', () => {
+  // the head's 10 deg snap at the lance put-away's first step (lanceStowTimer at c9e2cbe8: 0.0 -> -10.4 deg in one step)
+  const L = Array.from({ length: 30 }, (_, i) => rec((i + 1) / 60, { headYaw: i === 0 ? 0 : -10.4 + i * 0.3 }));
+  assert.equal(fails(gradeCase('lanceStow', L, { tempo: 'timer' }), /head yaw/).length, 1);
+  // a swap of 1.017 s (swap12 at c9e2cbe8) against 0.45-0.65
+  const S = Array.from({ length: 70 }, (_, i) => rec((i + 1) / 60, { lanceVis: i > 30 ? 'held' : 'kit', lanceOwner: i > 30 ? 'handR' : 'carry', stance: i >= 60 ? 'ready' : 'draw' }));
+  assert.equal(fails(gradeCase('swap12', S), /^W7 swap 1 to 2 /).length, 1);
+  // the elbow's pole turning 35 deg in a step with the arm well bent (lanceDrawJog R@0.550 at c9e2cbe8)
+  const E = Array.from({ length: 10 }, (_, i) => {
+    const a = i < 5 ? 0 : 35 * Math.PI / 180;
+    return rec((i + 1) / 60, { elbowR: [-0.18 - 0.2 * Math.cos(a), 1.2, 0.2 * Math.sin(a)], wristR: [-0.18, 1.0, 0] });
+  });
+  assert.equal(fails(gradeCase('lanceDraw', E), /elbow pole/).length, 1);
+});

@@ -661,7 +661,18 @@ for (let i = 1; i < L.length; i++) for (const k of ['elbowR', 'wristR']) {
   const d = Math.hypot(...[0, 1, 2].map((j) => L[i][k][j] - L[i - 1][k][j]));
   if (d > armStepC.m) armStepC = { m: +d.toFixed(4), at: `${L[i].t.toFixed(3)}s ${k}` };
 }
-const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, jogRef, jogRefHS, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
+/* (M4 w15 bench audit, R-M4-54: a held carry's free hand is graded against the same gait with no weapon out: the click
+ *  cases' lead-ins run that gait (60 steps) and `--no-go` records it with nothing asked. Its fastest wrist step, either
+ *  hand, is `freeRef`) */
+let freeRef = null;
+if (c.kind === 'held' && !NOGO && !inj && !IREF) {
+  const refCase = R.player.sprinting || spd >= SPEEDS.sprint ? 'clickSprint' : 'clickJog';
+  const f = path.join(mkdtempSync(path.join(os.tmpdir(), 'hbref-')), 'ref.json');
+  spawnSync(process.execPath, [SELF, '--case', refCase, '--no-go', '--log-to', f], { stdio: 'ignore' });
+  try { const R0 = JSON.parse(readFileSync(f, 'utf8')); freeRef = 0; for (let i = 1; i < R0.length; i++) for (const k of ['wristL', 'wristR']) freeRef = Math.max(freeRef, Math.hypot(...[0, 1, 2].map((j) => R0[i][k][j] - R0[i - 1][k][j]))); } catch { freeRef = null; }
+  rmSync(path.dirname(f), { recursive: true, force: true });
+}
+const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, moving: spd > 0, freeRef, jogRef, jogRefHS, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
 g.armStepRel = armStep; g.armStepChar = armStepC;
 g.measure = { behind: m.behind, plane: m.plane, overShoulder: m.overShoulder, behindAt: m.behindAt, planeAt: m.planeAt };
 const res = { newHandling: NEW, g };

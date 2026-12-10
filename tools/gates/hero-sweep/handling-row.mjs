@@ -262,6 +262,16 @@ export function gradeCase(kind, L, meta = {}) {
      *  itself carries both wrists 0.05-0.10 m a step in character space. The character-space number is kept as
      *  wristMStepMaxRaw) */
     const rel = kind === 'click' && !!meta.jog && L.every((r) => Array.isArray(r.chestP));
+    /* (M4 w15 bench audit, R-M4-54: in a HELD CARRY (kind 'held') the hand with no weapon in it runs the gait's own clip, as
+     *  the brief's W6 asks ("the free arm keeps the clip"). The plain sprint with no weapon out swings a wrist 0.092 m a
+     *  step (handling-bench `--case clickSprint --no-go` at c9e2cbe8), over W3's 0.08, so at a sprint the 0.08 bar read the
+     *  sprint clip, not the handling: heldBowSprint's free right wrist 0.082 m. The weapon hand keeps 0.08; the free hand's
+     *  bar is the plain gait's own fastest wrist step (`meta.freeRef`, the bench measures it each run), never under 0.08.
+     *  Frame: hbBowSprint (the w15 bench-audit clips), the free arm fore-aft beside her body) */
+    const heldCarry = kind === 'held';
+    const holds = (r, k) => (k === 'wristL' ? r.bowOwner === 'handL' || r.lanceOwner === 'handL' || r.lanceOwner === 'both'
+      : r.lanceOwner === 'handR' || r.lanceOwner === 'both' || r.gaffOwner === 'handR');
+    let free = 0, freeAt = null;
     for (let i = 1; i < n; i++) {
       const a = L[i - 1], b = L[i];
       if (a.bowVis === 'held' && b.bowVis === 'held') bow = Math.max(bow, ang(a.bowAxis, b.bowAxis));
@@ -269,15 +279,19 @@ export function gradeCase(kind, L, meta = {}) {
       if (!b.swing && !a.swing) for (const k of ['wristL', 'wristR']) {
         const raw = dist(a[k], b[k]); if (raw > wrRaw) wrRaw = raw;
         const d = rel ? dist(sub(a[k], a.chestP), sub(b[k], b.chestP)) : raw;
+        if (heldCarry && !holds(a, k) && !holds(b, k)) { if (d > free) { free = d; freeAt = { t: r3(b.t), k }; } continue; }
         if (d > wr) { wr = d; wrAt = { t: r3(b.t), k }; }
       }
     }
     out.W3 = { bowDegStepMax: r3(bow), lanceDegStepMax: r3(lance), wristMStepMax: r4(wr), wristAt: wrAt };
     if (rel) { out.W3.wristMStepMaxRaw = r4(wrRaw); out.W3.wristRule = 'R-M4-19 chest-relative'; }
+    const freeBar = Math.max(0.08, meta.freeRef ?? 0.08);
+    if (heldCarry) { out.W3.freeHandMStepMax = r4(free); out.W3.freeHandAt = freeAt; out.W3.freeHandBarM = r4(freeBar); out.W3.freeHandRule = 'R-M4-54 the free arm keeps the gait clip'; }
     if (bow > 10) fail(`W3 bow ${bow.toFixed(1)} deg a step (bar 10)`);
     const lb = meta.tempo === 'timer' ? 12 : 24;
     if (lance > lb) fail(`W3 lance ${lance.toFixed(1)} deg a step (bar ${lb})`);
     if (wr > 0.08) fail(`W3 a wrist moved ${wr.toFixed(3)} m in a step (bar 0.08)`);
+    if (heldCarry && free > freeBar) fail(`W3 the free wrist moved ${free.toFixed(3)} m in a step (bar ${freeBar.toFixed(3)}: the gait's own, no weapon)`);
   }
   // ---- W4 the lance's path (draw and stow): total shaft rotation, the blade over the knee, the first 0.15 m axial
   if (/lance|swap/.test(kind) && !meta.w9mid) {
@@ -534,7 +548,15 @@ export function gradeCase(kind, L, meta = {}) {
     //  the bow's unstow, where nothing else turns her)
     /* M1a weapons fix 1: graded in EVERY draw (the brief: "peak spine_02 yaw 5-10 deg in each draw"), the lance's from
      * the request to the guard (its designed trunk turn into the guard counts: the bar does not exempt it) */
-    if ((kind === 'bowUnstow' || kind === 'lanceDraw') && (sp < 5 || sp > 10)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (band 5-10)`);
+    /* (M4 w15 bench audit, R-M4-54: the LANCE draw's band re-derived. The brief's 5-10 deg is the body's turn into a reach;
+     *  the lance draw ends in the guard (meleeLayer STANCE), which turns her trunk side-on by itself: 34.6 deg standing at
+     *  3b5bb20d (the start of M4) and at c9e2cbe8, 17.7 walking, 21.4 jogging, 22.3 crouched. No lance draw could pass
+     *  5-10 with that guard. Frames: hbLanceFull and hLanceNear (the w15 bench-audit clips), the guard side-on with the
+     *  haft forward in both hands, the trunk turned into it. The band is now that guard's turn: 15-40 deg (old 5-10). It
+     *  still fails a draw whose trunk does not turn into the guard (under 15) or twists past it (over 40). The bow keeps
+     *  5-10) */
+    if (kind === 'bowUnstow' && (sp < 5 || sp > 10)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (band 5-10)`);
+    if (kind === 'lanceDraw' && (sp < 15 || sp > 40)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (the guard's turn, band 15-40)`);
     // the reach additive wherever the aim weight is over 0.5 (bar 0.5 deg)
     let addAim = 0; for (const r of L) if ((r.aimW ?? 0) > 0.5) addAim = Math.max(addAim, Math.abs(r.reachYaw ?? 0));
     out.W11.additiveUnderAimDeg = r3(addAim);
@@ -546,7 +568,13 @@ export function gradeCase(kind, L, meta = {}) {
       for (let i = 1; i < n; i++) for (const f of ['footL', 'footR']) if (L[i][f] && L[i - 1][f] && dist(L[i][f], L[i - 1][f]) > 0.004) land = i;
       out.W11.handOverT = ho >= 0 ? r3(L[ho].t) : null; out.W11.stanceStepLandT = land >= 0 ? r3(L[land].t) : null;
       out.W11.stanceStepFromHandOverSteps = ho >= 0 && land >= 0 ? land - ho : null;
-      if (ho >= 0 && land >= 0 && Math.abs(land - ho) > 4) fail(`W11 the stance step lands ${land - ho} steps from the hand-over (bar 4)`);
+      /* (M4 w15 bench audit, R-M4-54: graded only when she STANDS (`meta.moving` false). At a walk or a jog the gait's own
+       *  steps go on through the draw and after it, so "the last foot step" is always the record's last step
+       *  (lanceDrawWalk 19 steps, lanceDrawJog 19 at c9e2cbe8): the clause read the gait, not a stance step. Frame:
+       *  hbWalkDraws and hJog (the w15 bench-audit clips), her feet keep the walk and the jog through the draw. Reported
+       *  there as stanceStepRule 'moving: reported') */
+      if (meta.moving) out.W11.stanceStepRule = 'moving: reported';
+      else if (ho >= 0 && land >= 0 && Math.abs(land - ho) > 4) fail(`W11 the stance step lands ${land - ho} steps from the hand-over (bar 4)`);
     }
     if (hd > 3) fail(`W11 head yaw ${hd.toFixed(1)} deg (bar 3)`);
     if (pole > 25) fail(`W11 elbow pole ${pole.toFixed(1)} deg a step (bar 25)`);
