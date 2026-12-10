@@ -54,6 +54,23 @@ export const TAIL_PROBE = `const __RIG = await import('/src/entities/anim/cloth/
 }`;
 export const TAIL_PROBE_END = `return __L;`;
 
+/** (the overlay check) every 3rd tail vertex and the skull's front point projected through the clip's own lens (session.mjs's
+ *  lens math: `a` deg round her from her front at the clip's start, + to her left) on steps k0..k1, as pixels on the
+ *  filmed image: [k, [x, y, ...tail], [x, y] nose]. Laid over the filmed frame k-1 it shows whether the drawn tail is
+ *  where the CPU skin says it is */
+export const TAIL_XY = (L, k0, k1) => `const __XY = []; { const an = p.animator, cam0 = C.camera, V = p.position.constructor;
+  const cam = new cam0.constructor(${L.fov}, innerWidth / innerHeight, 0.05, 100), h = p.heading, ar = ${L.a} * Math.PI / 180;
+  const off = new V(Math.cos(h) * Math.sin(ar) * ${L.d} + Math.sin(h) * Math.cos(ar) * ${L.d}, ${L.h}, -Math.sin(h) * Math.sin(ar) * ${L.d} + Math.cos(h) * Math.cos(ar) * ${L.d});
+  const v = new V(), c = new V(), f = new V(); let k = 0; const s1 = window.__simStep;
+  const px = (w) => { cam.position.copy(p.position).add(off); cam.lookAt(p.position.x, p.position.y + ${L.look}, p.position.z); cam.updateMatrixWorld(true); w.project(cam); return [Math.round((w.x * 0.5 + 0.5) * innerWidth), Math.round((0.5 - w.y * 0.5) * innerHeight)]; };
+  window.__simStep = () => { s1(); k++; if (k < ${k0} || k > ${k1}) return;
+    const CR = __RIG.peekClothRig(an), P = CR?.sys?.pieces?.find((q) => q.kind === 'tail'); if (!P) return;
+    const T = []; for (let j = 0; j < P.verts.length; j += 3) { const vo = P.verts[j]; vo.mesh.getVertexPosition(vo.i, v); vo.mesh.localToWorld(v); T.push(...px(v)); }
+    const HR = an.skull(c, f); c.addScaledVector(f, HR.z).applyMatrix4(an.model.matrixWorld);
+    __XY.push([k, T, px(c), [innerWidth, innerHeight]]); };
+}`;
+export const TAIL_XY_END = `return { probe: __L, xy: __XY };`;
+
 /** the handling clips the probe rides (their page code, frame and lens copied from clips-handling.mjs) */
 const RESET = `const mel = C.combat.melee; mel.aimLock = 0; C.combat._holsterT = 0;`;
 const K1 = `C.quickslots.select(1);`, K2 = `C.quickslots.select(2);`;
@@ -61,6 +78,8 @@ const probe = (js) => `${TAIL_PROBE} ${js} ${TAIL_PROBE_END}`;
 export const CLIPS = {
   tpBowGrabSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 1.9, h: 1.3, look: 1.15, fov: 44 },
     js: probe(`${RESET} await w(0.2); ${K1} await w(1.0); C.combat._holsterT = 0.001; await w(1.0);`) },
+  tpBowGrabSideXY: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 1.9, h: 1.3, look: 1.15, fov: 44 },
+    js: `${TAIL_PROBE} ${TAIL_XY({ a: 90, d: 1.9, h: 1.3, look: 1.15, fov: 44 }, 26, 42)} ${RESET} await w(0.2); ${K1} await w(1.0); C.combat._holsterT = 0.001; await w(1.0); ${TAIL_XY_END}` },
   tpLanceGrabSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 2.2, h: 1.3, look: 1.1, fov: 44 },
     js: probe(`${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);`) },
   tpLanceGrabHead: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 1.1, h: 1.6, look: 1.45, fov: 40 },
