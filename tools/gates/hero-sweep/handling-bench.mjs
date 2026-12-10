@@ -128,6 +128,8 @@ const M = buildSweep(R, THREE);
 const { an, model } = R;
 const NEW = typeof an.handlingInfo === 'function';
 const { SOCKETS } = await import(path.join(ROOT, 'src/hero/sockets.js'));
+// (M4 w15 bench FIX LIST 2: the wrap's tails, the grid cloth's particles, for the face window)
+const { peekClothRig } = await import(path.join(ROOT, 'src/entities/anim/cloth/rig.js'));
 
 /* ---- M2 polish (the gaff in the loop): Oro's kit and the held gaff, granted as HeroRig.grantOroKit does (gaff-bench.mjs's
  * setup), only in the gaff-loop cases' processes */
@@ -405,6 +407,34 @@ function record(t) {
       if (!(fw > 0 && fw < 0.6) || P[1] < chin) continue;
       const lat = Math.hypot(v[0] - fw * F.x, v[1] - fw * F.y, v[2] - fw * F.z);
       if (r.bladeFaceLat == null || lat < r.bladeFaceLat) r.bladeFaceLat = +lat.toFixed(4);
+    }
+  }
+  /* (M4 w15 bench FIX LIST 1-2: THE FACE WINDOW. The w15 bench-audit film showed the lance's shaft crossing her face on
+   *  the draw at a walk and a jog (hbWalkDraws 1.07 s, hJog 2.47-2.50 s), the bow's upper tip sweeping across her face at
+   *  the asked stow (hSwapNear 1.30 s) and the wrap's tails thrown over her mouth and nose (hJog 2.50-2.73 s). The window
+   *  is the box in front of her face: from 0.02 to 0.40 m out along the skull's level forward line, from her chin (the
+   *  skull's centre less its height semi-axis) to 0.06 m over the skull's centre (her brow). Of the points in
+   *  it, `faceLat` is how far the nearest is to the side of the face's middle line (m), its surface radius taken off: the
+   *  held lance's whole shaft (21 points, 0.015 m), the held bow's stave tip to tip (13 points, 0.015 m) and every
+   *  particle of the wrap's tails as drawn (its cupped strip's half-width 0.045 m). null: nothing in the window) */
+  r.lanceFaceLat = null; r.bowFaceLat = null; r.tailFaceLat = null;
+  if (typeof an.skull === 'function') {
+    const HR = an.skull(_sk0, _sk1);
+    const fx = _sk1.x, fz = _sk1.z, fl = Math.hypot(fx, fz) || 1, Fx = fx / fl, Fz = fz / fl;
+    const lo = -(HR?.y ?? 0.10), hi = 0.06;
+    const lat = (P, rad) => {
+      const vx = P[0] - _sk0.x, vy = P[1] - _sk0.y, vz = P[2] - _sk0.z, fw = vx * Fx + vz * Fz;
+      if (!(fw >= 0.02 && fw <= 0.40) || vy < lo || vy > hi) return null;
+      return Math.max(0, Math.abs(vx * Fz - vz * Fx) - rad);
+    };
+    const near = (cur, d) => (d == null ? cur : cur == null || d < cur ? +d.toFixed(4) : cur);
+    if (r.lanceVis === 'held') for (let q = 0; q <= 20; q++) { const f = q / 20; r.lanceFaceLat = near(r.lanceFaceLat, lat([0, 1, 2].map((i) => r.lanceButt[i] + (r.lanceTip[i] - r.lanceButt[i]) * f), 0.015)); }
+    if (held) { mesh.updateWorldMatrix(true, false); for (let q = -6; q <= 6; q++) { const k = q / 6; r.bowFaceLat = near(r.bowFaceLat, lat(chW(_v.set(0, 0.7421 * k, -0.1239 * Math.abs(k)).applyMatrix4(mesh.matrixWorld)), 0.015)); } }
+    const CR = peekClothRig(an);
+    if (CR?.pieces) for (const P of CR.pieces) {
+      if (P.kind !== 'tail') continue;
+      const x = P.x, ro = P.ro;
+      for (let i = 0; i < P.n; i++) r.tailFaceLat = near(r.tailFaceLat, lat(chW(_v.set(x[i * 3] + (ro ? ro[i * 3] : 0), x[i * 3 + 1] + (ro ? ro[i * 3 + 1] : 0), x[i * 3 + 2] + (ro ? ro[i * 3 + 2] : 0))), 0.045));
     }
   }
   // (M2 fix wave 2, reported only: the lance layer's weight, the carry's u and hold, the stance clock)

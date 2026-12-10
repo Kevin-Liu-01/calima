@@ -100,3 +100,22 @@ test('the bands the audit KEPT still fail today\'s numbers (real faults, backlog
   });
   assert.equal(fails(gradeCase('lanceDraw', E), /elbow pole/).length, 1);
 });
+
+test('W6 the face window (w15 fix round, FIX LIST 1-2): the shaft and the stave keep 0.10 m, the wrap\'s tails 0.035 m', () => {
+  const run = (o, n = 20) => gradeCase('lanceDraw', Array.from({ length: n }, (_, i) => rec((i + 1) / 60, o(i))));
+  const f = (g) => fails(g, /in front of her face/);
+  // heldLanceRun at 68dbd271: the tail strip's edge 0.0217 m off her face's middle line; swap21Jog 0.016
+  assert.equal(f(run((i) => ({ tailFaceLat: i === 5 ? 0.0217 : null }))).length, 1, 'the tails over her mouth fail');
+  assert.deepEqual(f(run((i) => ({ tailFaceLat: i === 5 ? 0.0927 : null }))), [], 'lanceDrawWalk 0.0927 passes');
+  // the lance draws: 0.29-0.41 m, pass; a shaft across her face fails; in a swing it is not graded
+  assert.deepEqual(f(run(() => ({ lanceFaceLat: 0.2913 }))), []);
+  assert.equal(f(run((i) => ({ lanceFaceLat: i === 3 ? 0.04 : 0.3 }))).length, 1);
+  assert.deepEqual(f(run((i) => ({ lanceFaceLat: 0.04, swing: true }))), [], 'not graded in a swing');
+  // the bow: graded outside the raised aim only
+  assert.equal(f(run(() => ({ bowFaceLat: 0.05 }))).length, 1);
+  assert.deepEqual(f(run(() => ({ bowFaceLat: 0.05, aimW: 0.9 }))), [], 'the aimed bow is in front of her eye by design');
+  // nothing in the window: nothing graded
+  const g = run(() => ({}));
+  assert.deepEqual(f(g), []); assert.equal(g.W6.tailFaceMinM, null);
+});
+

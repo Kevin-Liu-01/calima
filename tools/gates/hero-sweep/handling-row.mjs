@@ -394,6 +394,22 @@ export function gradeCase(kind, L, meta = {}) {
         if (r.bladeFaceLat < 0.20) n20++;
       }
       out.W6.bladeFaceMinM = lo == null ? null : r3(lo); out.W6.bladeFaceAt = at; out.W6.bladeFaceStepsUnder020 = n20; }
+    /* (M4 w15 bench fix round, the blind judge's FIX LIST 1-2: THE FACE WINDOW, GRADED. handling-bench.mjs `lanceFaceLat`,
+     *  `bowFaceLat`, `tailFaceLat`: of the points in the box in front of her face (0.02-0.40 m out, chin to brow), how far
+     *  the nearest is to the side of the face's middle line, its own radius off (m). The held lance and bow outside a
+     *  swing and outside the raised aim (the aimed bow is in front of her eye by design): at least FACE_PROP_BAR, half her
+     *  head's width (0.083) and a margin, so no shaft or stave passes in front of her face. The wrap's tails (the cupped
+     *  strip's edge), every step: at least FACE_TAIL_BAR, so the strip never covers her eyes (+-0.032), nose or mouth
+     *  (+-0.025). Film: hJog 2.50-2.73 s, the tails over her mouth and nose with the lance out at a jog (the bench:
+     *  heldLanceRun and swap21Jog's lance-held start); hbWalkDraws 1.10-1.20 s) */
+    { const FACE_PROP_BAR = 0.10, FACE_TAIL_BAR = 0.035;
+      const scan = (k, skip) => { let lo = null, at = null, n = 0; for (const r of L) { if (r[k] == null || skip(r)) continue; n++; if (lo == null || r[k] < lo) { lo = r[k]; at = r3(r.t); } } return { lo, at, n }; };
+      const prop = (r) => !!r.swing || (r.aimW ?? 0) > 0.5;
+      const Lw = scan('lanceFaceLat', prop), Bw = scan('bowFaceLat', prop), Tw = scan('tailFaceLat', () => false);
+      Object.assign(out.W6, { lanceFaceMinM: Lw.lo, lanceFaceAt: Lw.at, bowFaceMinM: Bw.lo, bowFaceAt: Bw.at, tailFaceMinM: Tw.lo, tailFaceAt: Tw.at, tailFaceSteps: Tw.n, facePropBarM: FACE_PROP_BAR, faceTailBarM: FACE_TAIL_BAR });
+      if (Lw.lo != null && Lw.lo < FACE_PROP_BAR) fail(`W6 the lance's shaft ${Lw.lo.toFixed(3)} m off her face's middle line in front of her face (t ${Lw.at}; bar ${FACE_PROP_BAR})`);
+      if (Bw.lo != null && Bw.lo < FACE_PROP_BAR) fail(`W6 the bow's stave ${Bw.lo.toFixed(3)} m off her face's middle line in front of her face (t ${Bw.at}; bar ${FACE_PROP_BAR})`);
+      if (Tw.lo != null && Tw.lo < FACE_TAIL_BAR) fail(`W6 the wrap's tail ${Tw.lo.toFixed(3)} m off her face's middle line in front of her face (t ${Tw.at}, ${Tw.n} steps in front of it; bar ${FACE_TAIL_BAR})`); }
   }
   // ---- W7 times (s): request to ready; the swaps to the other weapon ready
   {
