@@ -602,7 +602,7 @@ export function gradeCase(kind, L, meta = {}) {
      *  left side into the guard, the tails hang at her left shoulder, nothing crosses her face; lanceDrawWalk 17.7 deg,
      *  old band 5-10, new 15-40. The jog (only her head filmed, hcLanceJogHead) and the crouch keep 5-10) */
     const lanceStand = (!meta.moving || meta.walk) && !meta.crouch;
-    if (kind === 'lanceDraw') out.W11.spineYawRule = lanceStand ? 'R-M4-54 standing guard 15-40' : 'moving or crouched 5-10 (w15 judge)';
+    if (kind === 'lanceDraw') out.W11.spineYawRule = lanceStand ? 'R-M4-54 standing or walking guard 15-40' : 'jog or crouched 5-10 (w15 judge)';
     if (kind === 'lanceDraw' && lanceStand && (sp < 15 || sp > 40)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (the guard's turn, band 15-40)`);
     if (kind === 'lanceDraw' && !lanceStand && (sp < 5 || sp > 10)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (band 5-10; ${meta.crouch ? 'crouched' : 'on the move'})`);
     // the reach additive wherever the aim weight is over 0.5 (bar 0.5 deg)
