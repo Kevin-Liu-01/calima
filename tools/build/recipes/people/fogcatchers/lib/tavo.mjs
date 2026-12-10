@@ -844,12 +844,15 @@ function beardCards(ctx) {
   const NC = G.cols.length - 1, NF = G.NF;
   const out = [];
   const tint = () => { const k = R(); return [mix(1.03, 0.97, k), 1, mix(0.95, 1.02, k)]; };
-  const card = (pts, nrm, wd, shade, warm) => {
+  // (round 2) the shell and the strays take the atlas's fine single hairs (BEARD_FINE), not BEARD's broad locks: at 24c730a4 a
+  // short card cut from a lock showed its solid root as a white flake on the mass; a fine cell has no patch to show
+  const cellF = A.beardFine[2] / A.beardFineCells;
+  const card = (pts, nrm, wd, shade, warm, fine = false) => {
     const K = pts.length, sd = [];
     for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
-    const u0 = A.beard[0] + Math.floor(R() * A.beardCells) * cellW;
+    const win = fine ? [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF, A.beardFine[1], cellF, A.beardFine[3]] : [A.beard[0] + Math.floor(R() * A.beardCells) * cellW, A.beard[1], cellW, A.beard[3]];
     // root a shade darker (in the beard's own shade), the ends paler
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.35 * t), win: [u0, A.beard[1], cellW, A.beard[3]], W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.86, 1.02, t), warm), skin: sk }));
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.35 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.86, 1.02, t), warm), skin: sk }));
   };
   const off = (p, n, d) => V.add(p, V.mul(n, d));
   const nOf = (col, r) => { const a = col.pts[Math.max(0, r - 1)], b = col.pts[Math.min(col.pts.length - 1, r + 1)]; const t = V.norm(V.sub(b, a)); const o = V.norm([col.pts[r][0], 0, col.pts[r][2] - G.cz]); return V.norm(V.sub(o, V.mul(t, V.dot(o, t)))); };
@@ -867,24 +870,30 @@ function beardCards(ctx) {
     pts.push(V.add(last, V.mul(dirT, ext))); nrm.push(nrm[nrm.length - 1]);
     card(pts, nrm, mix(0.007, 0.01, R()) * mix(1, 0.7, qa), mix(0.62, 0.8, R()), tint());
   }
-  // the shell: short cards over the outside, down the flow, each starting at its own height
+  // the shell: short cards over the outside, down the flow, each starting at its own height, of fine single hairs
+  // (round 2: thinner over the chin's middle, where the light falls flat on the mass and at 24c730a4 the flakes crowded:
+  //  a card within the middle 30 % of the beard's width is kept only half the time)
+  let shellN = 0;
   for (let k = 0; k < 64; k++) {
     const c = Math.round(mix(2, NC - 2, (k + R()) / 64)), col = G.cols[c];
     const qa = Math.abs(col.az) / Math.max(Math.abs(G.cols[0].az), Math.abs(G.cols[NC].az));
     const r0 = 1 + Math.floor(R() * (NF - 4)), r1 = Math.min(NF, r0 + 3);
+    if (qa < 0.3 && R() < 0.5) continue;
     const pts = [], nrm = [];
     for (let r = r0; r <= r1; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, mix(-0.0012, 0.0011, Math.min(1, (r - r0) / 2)) + 0.0003 * R())); nrm.push(n); }
-    card(pts, nrm, mix(0.004, 0.006, R()) * mix(1, 0.75, qa), mix(0.6, 0.78, R()), tint());
+    card(pts, nrm, mix(0.005, 0.007, R()) * mix(1, 0.75, qa), mix(0.6, 0.78, R()), tint(), true);
+    shellN++;
   }
+  beardCards.shell = shellN;
   // a few stray hairs at the sides, standing a little off the mass
   for (let k = 0; k < 6; k++) {
     const c = k < 3 ? Math.round(mix(4, 14, R())) : Math.round(mix(NC - 14, NC - 4, R())), col = G.cols[c];
     const r0 = 2 + Math.floor(R() * 3), pts = [], nrm = [];
     for (let r = r0; r <= r0 + 3; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, r === r0 ? -0.001 : 0.0008 + 0.0012 * (r - r0))); nrm.push(n); }
-    card(pts, nrm, 0.003, mix(0.7, 0.82, R()), tint());
+    card(pts, nrm, 0.004, mix(0.7, 0.82, R()), tint(), true);
   }
   const g = joinC(out);
-  if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards, ${g.idx.length / 3} tris`);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards (${beardCards.shell} in the shell), ${g.idx.length / 3} tris`);
   return g;
 }
 
