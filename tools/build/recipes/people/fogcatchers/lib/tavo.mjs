@@ -36,6 +36,7 @@ import { strandCard, strandTint, srgbLin } from '../../../lib/human/strands.mjs'
 import { PEOPLE_ATLAS } from '../atlas.mjs';
 import { handPose, gripCylinder, RELAXED_L, GRIP_R } from './tavo-hands.mjs';
 import { dyeRGB, hexRGB } from '../../../npc/lib/sheet.mjs';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import {
   cells3, clamp, sstep, mix, over, scale, put, wool, leather, wood, dust, fray, burnish, stitch, ticks, patch, srcLum, srcClass, iron,
 } from '../../../npc/lib/paint-kit.mjs';
@@ -1371,7 +1372,11 @@ function sashCord(ctx, { y = 1.035, xKnot = -0.055 }) {
  *  the roll in the fist), three and a half of them, each a little thicker and crossing the last at a slant, and the end runs
  *  from the last turn under the palm into the roll, so the twine is one line from the hand into the fist.)
  */
+const TWINE_FIT_FILE = new URL('./tavo-twine-fit.json', import.meta.url);
+/** (round 5) The twine's fit to his posed hand (fit-twine.mjs): { r, wound: [metres out per point] }; none: as round 4. */
+const twineFit = () => (existsSync(TWINE_FIT_FILE) ? JSON.parse(readFileSync(TWINE_FIT_FILE, 'utf8')) : {});
 function handTwine(ctx, roll) {
+  const TWINE_FIT = twineFit();
   const { J } = ctx, grid = ctx.grid();
   const { joints, dy } = BIND;
   const at = (n) => { const j = joints.find((q) => q.getName() === n); const w = j.getWorldMatrix(); return [w[12], w[13] - dy, w[14]]; };
@@ -1384,7 +1389,7 @@ function handTwine(ctx, roll) {
     const t = grid.cast(c[0], c[1] + d[1] * far, c[2] + d[2] * far, 0, -d[1], -d[2], far, 0.0001);
     return t >= 0 ? far - t : null;
   };
-  const turns = 3.5, N = Math.round(turns * 20);
+  const turns = 3.5, N = Math.round(turns * (TWINE_FIT.perTurn ?? 20));
   const x0 = wrist[0] + (mcp[0] - wrist[0]) * 0.2, x1 = wrist[0] + (mcp[0] - wrist[0]) * 0.52;
   // each angle's radius: the largest over the span (the turns must clear the whole of it), so the thumb's root does not pull
   // a turn out past the ellipse below
@@ -1415,16 +1420,27 @@ function handTwine(ctx, roll) {
   const GRIP_OUT = GRIP_OUT0.map((_, a) => (GRIP_OUT0[(a + 19) % 20] + 2 * GRIP_OUT0[a] + GRIP_OUT0[(a + 1) % 20]) / 4000);
   for (let a = 0; a < 20; a++) ring[a] += GRIP_OUT[a];
   const ringAt = (th) => { const f = ((th / (Math.PI * 2)) % 1 + 1) % 1 * 20, a = Math.floor(f) % 20, t = f - Math.floor(f); return mix(ring[a], ring[(a + 1) % 20], t); };
-  const pts = [];
+  // (round 5, filmed at 08a6e8fd: the turns stood off both sides of his hand like a loose spring, a median 8 mm off his
+  //  skin, up to 17. Every allowance above is the most over the span, the clips and the ring, so most of the turn stood off
+  //  the flesh it passes. Now each point of the turn is pulled in onto the skin it actually passes, measured in Node on his
+  //  posed GLB over the clips he plays (fit-twine.mjs writes tavo-twine-fit.json: `wound`, per point, metres along its
+  //  ring's outward line, then `move`, per point, a step in the bind frame, so the cord's innermost side lies 0.6 mm off
+  //  the skin where that skin comes nearest in any clip). And the cord is thinner, 3.6 mm across, not 4.8: net twine.)
+  const TR = TWINE_FIT.r ?? 0.0024;
+  const fit = (i) => (TWINE_FIT.wound?.length === N + 1 ? TWINE_FIT.wound[i] : 0);
+  const pts = [], out = [];
   for (let i = 0; i <= N; i++) {
     const u = i / N, th = u * turns * Math.PI * 2;
     // the turns cross at a slant: each runs a little toward the knuckles over the back and back toward the wrist under the palm
     const x = mix(x0, x1, u) + 0.004 * Math.sin(th);
-    const c = centreAt(x), r = ringAt(th) + 0.0046;
-    pts.push([x, c[1] + Math.cos(th) * r, c[2] + Math.sin(th) * r]);
+    const c = centreAt(x), r = ringAt(th) + 0.0046 + fit(i);
+    const mv = TWINE_FIT.move?.length === N + 1 ? TWINE_FIT.move[i] : [0, 0, 0];
+    pts.push([x + mv[0], c[1] + Math.cos(th) * r + mv[1], c[2] + Math.sin(th) * r + mv[2]]);
+    out.push([0, Math.cos(th), Math.sin(th)]);
   }
+  handTwine.line = { pts, out, dy, r: TR };
   const sk = P.rigid(J.hand_r);
-  const wound = P.tube(pts, { r: () => 0.0024, ring: 5, along: N, skin: sk, uv: (u, v) => [u, v], cap: false });
+  const wound = P.tube(pts, { r: () => TR, ring: 5, along: N, skin: sk, uv: (u, v) => [u, v], cap: false });
   // the end: from the last turn (under the palm) along the palm toward the knuckles, into the roll's middle
   const e0 = pts[pts.length - 1];
   let end;
@@ -1433,10 +1449,13 @@ function handTwine(ctx, roll) {
     const tgt = [roll.c.x, roll.c.y - dy, roll.c.z];
     const d = V.sub(tgt, e0), L = Math.hypot(...d), dn = V.mul(d, 1 / L);
     const mid = V.add(V.add(e0, V.mul(dn, L * 0.5)), [0, -0.003, 0]);
-    end = P.tube([e0, mid, V.add(tgt, V.mul(dn, -roll.r * 0.6))], { r: () => 0.0024, ring: 5, along: 5, skin: sk, uv: (u, v) => [u, v], cap: false });
+    handTwine.line.end = [e0, mid, V.add(tgt, V.mul(dn, -roll.r * 0.6))];
+    end = P.tube(handTwine.line.end, { r: () => TR, ring: 5, along: 5, skin: sk, uv: (u, v) => [u, v], cap: false });
   } else {
-    end = P.tube([e0, V.add(e0, [-0.03, -0.004, 0.006])], { r: () => 0.0024, ring: 5, along: 3, skin: sk, uv: (u, v) => [u, v], cap: true });
+    end = P.tube([e0, V.add(e0, [-0.03, -0.004, 0.006])], { r: () => TR, ring: 5, along: 3, skin: sk, uv: (u, v) => [u, v], cap: true });
   }
+  // (fit-twine.mjs reads the centre line back: R5_TWINE_LINE names a scratch file)
+  if (process.env.R5_TWINE_LINE) writeFileSync(process.env.R5_TWINE_LINE, JSON.stringify(handTwine.line));
   return joinG([wound, end]);
 }
 
