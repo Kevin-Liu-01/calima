@@ -942,7 +942,9 @@ function beardCards(ctx) {
     for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
     const win = fine ? [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF, A.beardFine[1], cellF, A.beardFine[3]] : [A.beard[0] + Math.floor(R() * A.beardCells) * cellW, A.beard[1], cellW, A.beard[3]];
     // root a shade darker (in the beard's own shade), the ends paler
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.35 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.86, 1.02, t), warm), skin: sk }));
+    // (round 4: filmed at 48f5543a the cards read as hard white paint strokes over the mass: the roots now much darker, in the
+    //  mass's shade, so a card comes out of the beard instead of lying on it as a stroke; the value rises along it)
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.6, 1, Math.pow(t, 0.8)), warm), skin: sk }));
   };
   const off = (p, n, d) => V.add(p, V.mul(n, d));
   const nOf = (col, r) => { const a = col.pts[Math.max(0, r - 1)], b = col.pts[Math.min(col.pts.length - 1, r + 1)]; const t = V.norm(V.sub(b, a)); const o = V.norm([col.pts[r][0], 0, col.pts[r][2] - G.cz]); return V.norm(V.sub(o, V.mul(t, V.dot(o, t)))); };
@@ -971,7 +973,8 @@ function beardCards(ctx) {
       const inward = [-Math.sin(col.az) * (0.12 + 0.1 * R()), 0, -(Math.cos(col.az) - 1) * 0.1];
       const dirT = V.norm(V.add(V.norm(V.sub(last, prev)), V.add(inward, [(R() - 0.5) * 0.12, 0, (R() - 0.5) * 0.08])));
       pts.push(V.add(last, V.mul(dirT, ext))); nrm.push(nrm[nrm.length - 1]);
-      card(pts, nrm, mix(0.004, 0.0065, R()) * mix(1, 0.72, qa), mix(0.6, 0.8, R()) * (lay ? 0.92 : 1), tint(), true);
+      // (round 4: finer tips: 2.8-4.5 mm, was 4-6.5; values in the mass's range, not above it)
+      card(pts, nrm, mix(0.0028, 0.0045, R()) * mix(1, 0.72, qa), mix(0.52, 0.68, R()) * (lay ? 0.92 : 1), tint(), true);
       fringeN++;
     }
   }
@@ -988,7 +991,7 @@ function beardCards(ctx) {
     const n0 = V.norm([s0.d[0], 0, s0.d[2]]);
     const pts = [off(s0.p, n0, 0.0003)], nrm = [n0];
     for (const r of [1, 2, 3]) { const n2 = nOf(col, r); pts.push(off(col.pts[r], n2, 0.0006 + 0.0004 * r + 0.0003 * R())); nrm.push(n2); }
-    card(pts, nrm, mix(0.0035, 0.005, R()), mix(0.52, 0.68, R()), tint(), true);
+    card(pts, nrm, mix(0.003, 0.0045, R()), mix(0.46, 0.6, R()), tint(), true);
     edgeN++;
   }
   beardCards.edge = edgeN;
@@ -996,14 +999,17 @@ function beardCards(ctx) {
   // (round 2: thinner over the chin's middle, where the light falls flat on the mass and at 24c730a4 the flakes crowded:
   //  a card within the middle 30 % of the beard's width is kept only half the time)
   let shellN = 0;
+  // (round 4: filmed at 48f5543a the shell's cards were the bright, even streaks over the mass: two in three of them now,
+  //  narrower, in the mass's own values)
   for (let k = 0; k < 64; k++) {
     const c = Math.round(mix(2, NC - 2, (k + R()) / 64)), col = G.cols[c];
+    if (R() < 0.34) continue;
     const qa = Math.abs(col.az) / Math.max(Math.abs(G.cols[0].az), Math.abs(G.cols[NC].az));
     const r0 = 1 + Math.floor(R() * (NF - 4)), r1 = Math.min(NF, r0 + 3);
     if (qa < 0.3 && R() < 0.5) continue;
     const pts = [], nrm = [];
     for (let r = r0; r <= r1; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, mix(-0.0012, 0.0011, Math.min(1, (r - r0) / 2)) + 0.0003 * R())); nrm.push(n); }
-    card(pts, nrm, mix(0.005, 0.007, R()) * mix(1, 0.75, qa), mix(0.6, 0.78, R()), tint(), true);
+    card(pts, nrm, mix(0.0035, 0.0055, R()) * mix(1, 0.75, qa), mix(0.5, 0.64, R()), tint(), true);
     shellN++;
   }
   beardCards.shell = shellN;
@@ -1012,7 +1018,7 @@ function beardCards(ctx) {
     const c = k < 3 ? Math.round(mix(4, 14, R())) : Math.round(mix(NC - 14, NC - 4, R())), col = G.cols[c];
     const r0 = 2 + Math.floor(R() * 3), pts = [], nrm = [];
     for (let r = r0; r <= r0 + 3; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, r === r0 ? -0.001 : 0.0008 + 0.0012 * (r - r0))); nrm.push(n); }
-    card(pts, nrm, 0.004, mix(0.7, 0.82, R()), tint(), true);
+    card(pts, nrm, 0.003, mix(0.56, 0.7, R()), tint(), true);
   }
   const g = joinC(out);
   if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards (${beardCards.fringe} in the fringe, ${beardCards.shell} in the shell, ${beardCards.edge} on the top edge), ${g.idx.length / 3} tris`);
@@ -1048,10 +1054,11 @@ function moustacheCards(ctx) {
     pts.push(V.add(last, V.mul(dirT, 0.001 + 0.0025 * R()))); nrm.push(nrm[nrm.length - 1]);
     const K = pts.length, sd = [];
     for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
-    const wd = mix(0.003, 0.0045, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = mix(0.58, 0.8, R());
+    // (round 4: as the beard's cards, darker roots and values in the mass's own range: at 48f5543a they were its white streaks)
+    const wd = mix(0.0025, 0.0038, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = mix(0.5, 0.66, R());
     const win = [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF, A.beardFine[1], cellF, A.beardFine[3]];
     const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.3 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.8, 1.02, t), warm), skin: sk }));
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * mix(0.6, 1, Math.pow(t, 0.8)), warm), skin: sk }));
   }
   const g = joinC(out);
   if (process.env.R5_NPC_LOG) console.error(`  tavo moustache cards: ${out.length} cards, ${g.idx.length / 3} tris`);
@@ -2070,8 +2077,10 @@ function beard(t, o) {
   const strand = noise3(u * 38 + own * 13, al * 0.7, 1.3), strand2 = noise3(u * 14 + own * 7, al * 0.5, 2.9);
   const fine = noise3(s * 1700, t.Y * 40, 4.4);
   const part = smooth(0.8, 1, ck.d), crown = 1 - ck.d * ck.d;
-  let v = mix(0.84, 1.0, own) * (0.86 + 0.14 * crown) * (0.95 + 0.08 * (strand - 0.5) + 0.05 * (strand2 - 0.5) + 0.02 * (fine - 0.5));
-  v *= (1 - 0.1 * part) * (1 - 0.16 * ck.shadow);
+  // (round 4: filmed at 48f5543a, beside the cards, the mass read too bright and too even: a little darker over all, and each
+  //  clump's crown lit less, so the light white strands are fewer)
+  let v = mix(0.7, 0.88, own) * (0.92 + 0.08 * crown) * (0.95 + 0.06 * (strand - 0.5) + 0.05 * (strand2 - 0.5) + 0.03 * (fine - 0.5));
+  v *= (1 - 0.07 * part) * (1 - 0.14 * ck.shadow);
   const pepper = smooth(0.74, 0.8, noise3(u * 14 + own * 5, al * 1.4, 7.1)) * (0.3 + 0.5 * tint);
   // toward the lower edge the strands part, with the beard's shade between them: a soft tip
   const T = beardTipAt(az);
@@ -2095,11 +2104,13 @@ function beard(t, o) {
   // ivory round the mouth (pipe and broth), greyer up at the roots by the skin
   const dm = Math.hypot(t.X, (t.Y - 1.575) * 1.4, Math.max(0, 0.1 - t.Z));
   over(o, [190, 172, 130], 0.1 * (1 - smooth(0.012, 0.034, dm)));
-  over(o, [168, 162, 152], 0.15 * smooth(1.578, 1.6, t.Y));
+  // (round 4: darker roots: the hair near the skin, on the cheeks and in at the jaw, is a mid grey in its own shade)
+  over(o, [132, 127, 119], 0.34 * smooth(1.574, 1.6, t.Y));
   // a lock's underside and the hair that turns back under the jaw are in shade
   scale(o, 0.87 + 0.13 * smooth(-0.6, 0.4, t.ny + 0.35 * t.nz));
   // (at 4.8x the sheet's density a parting 0.8 mm deep read as a hard dark line through the curvature pass: shallow relief)
-  o.h += 0.00005 * strand - 0.0001 * part + 0.00012 * crown; o.ao *= 1 - 0.12 * part - 0.08 * kt; o.rough = 0.8; o.metal = 0; o.det = 0;
+  // (round 4: the clumps' relief halved: lit from the side, each crown caught the light as a white stripe)
+  o.h += 0.00004 * strand - 0.00005 * part + 0.00006 * crown; o.ao *= 1 - 0.08 * part - 0.08 * kt; o.rough = 0.84; o.metal = 0; o.det = 0;
   // (M4 w7 check at 508d62b6: the beard had a hard top edge on the cheek.) Its open edges (the top on the cheek, the ends by
   // the ears) thin out into the skin over about 9 mm: his cheek's brown with white stubble that gets denser toward the beard
   // (not the edge under the jaw, where the hair turns back to the throat: that edge is hair against hair)
@@ -2134,7 +2145,8 @@ function moustache(t, o) {
   //  three times as dark and always there, each lock's value over a wider range, the roots under the nose a darker grey, the
   //  relief deeper and the surface rougher, so the light breaks on it; the hair cards over it (moustacheCards) do the rest)
   const fine = noise3(qw * 1900, along * 70, 5.1);
-  let v = 0.84 + 0.14 * smooth(0.15, 0.9, strand) + 0.05 * (fine - 0.5) + 0.2 * (own - 0.5) - 0.11 * part * (0.55 + 0.45 * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9))) - 0.1 * (1 - smooth(0.002, 0.008, ax));
+  // (round 4: a little darker, as the beard: at 48f5543a it was the brightest thing on his face)
+  let v = 0.77 + 0.12 * smooth(0.15, 0.9, strand) + 0.05 * (fine - 0.5) + 0.18 * (own - 0.5) - 0.11 * part * (0.55 + 0.45 * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9))) - 0.1 * (1 - smooth(0.002, 0.008, ax));
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   over(o, [190, 172, 130], 0.1);
   over(o, [132, 126, 118], 0.35 * (1 - smooth(0.0, 0.007, dy)));
