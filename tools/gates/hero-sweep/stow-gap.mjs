@@ -1,5 +1,6 @@
 /**
- * (M4 w14) STOW GAP: how far each stowed piece (bow, lance, quiver) is off her body and clothes.
+ * (M4 w14) STOW GAP: how far each stowed piece (bow, lance, quiver) is off her body and clothes (M4 w15, R-M4-53: and
+ * only those, not the other stowed pieces).
  *
  * Wave 13's traversal sheet (at a5aa95e1, the steps panel: on top of the 3 m stepped climb) showed the stowed lance
  * standing a hand or more off her back, in the air. This measures it: the shortest distance from any skinned point of the
@@ -53,13 +54,14 @@ export function stowGaps(R) {
     if (/^kit|^stow|^weapon/i.test(part)) return;
     her.push(skinnedPoints(o, 2));
   });
-  // the pieces lie on each other (the lance over the bow), so a piece's gap is to her body, her clothes OR another piece
+  /* (M4 w15, R-M4-53: each piece's gap to HER BODY AND CLOTHES only. Wave 14 also counted the other stowed pieces, so
+   *  a piece lying on another one that stood off her read as seated: the lance on the bow 95 mm off her back) */
   const P = km.geometry.getAttribute('_piece'), NAMES = [['bow', 2], ['lance', 1], ['quiver', 4]];
   const pts = NAMES.map(([, bit]) => (P ? skinnedPoints(km, 1, (i) => (Math.round(P.getX(i)) & bit) !== 0) : new Float32Array(0)));
   const out = {};
   NAMES.forEach(([name], j) => {
     if (!pts[j].length) { out[name] = NaN; return; }
-    const rest = [...her, ...pts.filter((_, q) => q !== j)];
+    const rest = her;
     let n = 0; for (const h of rest) n += h.length;
     const B = new Float32Array(n); let o = 0; for (const h of rest) { B.set(h, o); o += h.length; }
     out[name] = minGap(pts[j], B);

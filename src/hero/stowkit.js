@@ -80,7 +80,11 @@ const _W1 = new Float64Array(1);
 const QUIVER_CLEAR = 0.115, QUIVER_SHOVE_MAX = 0.07;
 // (M4 w0c fix round 2) the quiver's seat off the recipe's hang, in her frame (m: x to her left, y up, z ahead)
 // (M4 w0d) 2 cm in, not 4: at 4 cm its top met the stowed lance's butt at a sprint (row A100: 0.038 m, bar 0.045)
-const QUIVER_SEAT = [0.02, 0, -0.08];
+// (M4 w15, R-M4-53) 2 cm further ahead, -0.08 -> -0.06: it hung 0.04-0.05 m off her right hip standing and up to 0.13 m
+// off her in a jump and 0.125 m crouched (Node, stow-gap.mjs, her body and clothes only); now 0.035-0.047, 0.099 and
+// 0.106. Its line keeps A100's 0.045 m from the lance's (0.092 m and more) and the lance's from the bow's (0.035).
+// Further (0.03, 0, -0.05) put the lance's line 0.02 m from the bow's at a run and a sprint
+const QUIVER_SEAT = [0.02, 0, -0.06];
 /** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
 const _mQ = new THREE.Matrix4();
