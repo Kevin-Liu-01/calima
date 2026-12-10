@@ -93,6 +93,8 @@ const RUNG = +(flag('--rung') ?? 4);
 if (process.env.R4FIT) { const { STOW_FIT } = await import('../../../src/hero/stowkit.js'); Object.assign(STOW_FIT, JSON.parse(process.env.R4FIT)); }
 // (R4NOKITHOLD=1: a probe, the coat's back panels without their hold off the stowed kit, src/hero/coatSwing.js COAT_KIT)
 if (process.env.R4NOKITHOLD) { const { COAT_KIT } = await import('../../../src/hero/coatSwing.js'); COAT_KIT.KIT_ITER = 0; }
+// (R4COATSW='{"DAMP":13}': a probe, the coat's swing constants, src/hero/coatSwing.js COAT_SWING)
+if (process.env.R4COATSW) { const { COAT_SWING } = await import('../../../src/hero/coatSwing.js'); Object.assign(COAT_SWING, JSON.parse(process.env.R4COATSW)); }
 if (process.env.R4COATDBG) { const { CoatSwing } = await import('../../../src/hero/coatSwing.js'); CoatSwing.debug = (...a) => console.log('COATKIT', ...a); }
 const R = await makeBench({ melee: true });
 if (RUNG > 1) {
@@ -398,7 +400,8 @@ model.updateMatrixWorld(true);
 { const a = hoodRigid[0], c = hoodRigid[hoodRigid.length - 1]; scale0.k = wv(own, a, new V3()).distanceTo(wv(own, c, new V3())) / new V3().fromBufferAttribute(pos, a).distanceTo(new V3().fromBufferAttribute(pos, c)); }
 out.scale = +scale0.k.toFixed(4);
 const DRAW = (R2, S2) => { const C = R2.combat, p = R2.player; C.weaponDrawn = 'bow'; p.aiming = true; for (let i = 0; i < 50; i++) step(R2); for (let i = 0; i < 40; i++) { C.drawStrength = i / 40; step(R2); S2(true); } for (let i = 0; i < 40; i++) { C.drawStrength = 1; step(R2); S2(true); } C.drawStrength = 0; p.aiming = false; C.weaponDrawn = false; for (let i = 0; i < 40; i++) step(R2); };
-const ONLY = ALONE ? [] : flag('--only') ? flag('--only').split(',') : ALL_CLIPS;
+// (--chain --only none: no clip, C2 alone on the fresh bench)
+const ONLY = ALONE ? [] : flag('--only') ? flag('--only').split(',').filter((n) => ALL_CLIPS.includes(n)) : ALL_CLIPS;
 if (ALONE) for (const [name, clip] of aloneClips) { out.clips[name] = clip; console.log(name.padEnd(12), JSON.stringify(clip)); }
 out.alone = ALONE;
 for (const name of ONLY) {
@@ -429,10 +432,18 @@ for (const name of ONLY) {
 {
   reset(R); for (let i = 0; i < 120; i++) step(R);
   const hem = P.skirt.filter((i) => bindP[i].y < 0.56), hemS = hem.filter((_, k) => k % 3 === 0);
-  const sideOf = (i) => (bindP[i].x > 0 ? 0 : 1);
+  /* (M4 w18, clothkit) the thigh a hem point rides is its own side's: the side of the coat joints it is skinned to
+   *  (coat_l / coat_r and their steps), not the side of her middle it lies on. The back vent's edges overlap: the left
+   *  back panel's edge lies 7 mm right of her middle (bind -0.007, 0.527, -0.159; coat_l 0.95) and was read against her
+   *  right thigh, which moves in the idle's weight shift as her left does not: that one point was the step's fastest in
+   *  most steps (Node, rung 4, a fresh bench). R4C2SIDE=x: by the old rule (the side of her middle), to compare */
+  const sideOf = process.env.R4C2SIDE === 'x' ? (i) => (bindP[i].x > 0 ? 0 : 1) : (i) => { const l = weightOf(i, /^(coat_l|thigh_l)/), r = weightOf(i, /^(coat_r|thigh_r)/); return l > r ? 0 : r > l ? 1 : (bindP[i].x > 0 ? 0 : 1); };
   const thighM = () => ['thigh_l', 'thigh_r'].map((q) => own.skeleton.bones[bn.indexOf(q)].matrixWorld.clone());
   let prevT = thighM(), prev = setOf(own, hem, 3), mx = 0, sum = 0, n = 0;
-  for (let k = 0; k < 120; k++) { step(R); model.updateMatrixWorld(true); const cur = setOf(own, hem, 3); let v = 0; const T = thighM(); cur.forEach((p, i) => { const s = sideOf(hemS[i]), q = prev[i].clone().applyMatrix4(prevT[s].clone().invert()).applyMatrix4(T[s]); v = Math.max(v, p.distanceTo(q) * 60); }); prevT = T; mx = Math.max(mx, v); sum += v; n++; prev = cur; }
+  // (R4C2DBG=1: each step's fastest hem point, and where on the hem it is; R4C2N: steps read, default 120)
+  const C2N = +(process.env.R4C2N ?? 120); let prevP = own.skeleton.bones[bn.indexOf('pelvis')].matrixWorld.clone();
+  for (let k = 0; k < C2N; k++) { step(R); model.updateMatrixWorld(true); const cur = setOf(own, hem, 3); let v = 0, at = -1; const T = thighM(); cur.forEach((p, i) => { const s = sideOf(hemS[i]), q = prev[i].clone().applyMatrix4(prevT[s].clone().invert()).applyMatrix4(T[s]); const u = p.distanceTo(q) * 60; if (u > v) { v = u; at = hemS[i]; } }); if (process.env.R4C2DBG) { const pb = own.skeleton.bones[bn.indexOf('pelvis')].matrixWorld, j = hemS.indexOf(at); const q2 = j >= 0 ? prev[j].clone().applyMatrix4(prevP.clone().invert()).applyMatrix4(pb) : null; const w2 = j >= 0 ? cur[j].distanceTo(prev[j]) * 60 : 0; console.log('C2REL', k, 'pelvis', q2 ? +(cur[j].distanceTo(q2) * 60).toFixed(4) : null, 'world', +w2.toFixed(4)); }
+  if (process.env.R4C2DBG) console.log('C2STEP', k, +v.toFixed(4), at >= 0 ? bindP[at].toArray().map((x) => +x.toFixed(3)).join(',') : '', [0, 1, 2, 3].map((j) => bn[si.getComponent(at, j)] + ':' + sw.getComponent(at, j).toFixed(2)).join(' ')); prevT = T; prevP = own.skeleton.bones[bn.indexOf('pelvis')].matrixWorld.clone(); mx = Math.max(mx, v); sum += v; n++; prev = cur; }
   out.C2 = { maxMS: +mx.toFixed(4), meanMS: +(sum / n).toFixed(4), hemVerts: hem.length };
   console.log('C2', JSON.stringify(out.C2));
 }
