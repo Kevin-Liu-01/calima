@@ -101,11 +101,13 @@ export function netMakerHands() {
       const k = (1 - smooth(w * 0.35, w, d)) * hand;
       if (k <= 0) continue;
       T.h += (i === 0 ? 0.0011 : 0.0008) * k * back;
-      T.r *= 1 + 0.07 * k * back; T.g *= 1 - 0.04 * k * back; T.b *= 1 - 0.03 * k * back;
+      // (M4 w15 round 2: at 24c730a4 the hand read as a smooth grey glove beside Brea; the knuckles a pinker red, the creases
+      //  over them half again as dark, with their shadow)
+      T.r *= 1 + 0.08 * k * back; T.g *= 1 - 0.04 * k * back; T.b *= 1 - 0.05 * k * back;
       // the creases over the joint: two or three fine dark lines across the finger
       const cr = Math.abs(Math.sin((ax - knuckleX[i]) / 0.0016 * Math.PI));
       const line = (1 - smooth(0.0, 0.25, cr)) * (1 - smooth(w * 0.3, w * 0.9, d)) * (0.6 + 0.4 * n);
-      T.r *= 1 - 0.24 * line * hand; T.g *= 1 - 0.26 * line * hand; T.b *= 1 - 0.24 * line * hand; T.h -= 0.0002 * line;
+      T.r *= 1 - 0.36 * line * hand; T.g *= 1 - 0.4 * line * hand; T.b *= 1 - 0.38 * line * hand; T.h -= 0.0002 * line; T.ao *= 1 - 0.25 * line * hand;
     }
     // calluses: the thumb and the first two fingers' pads (palm side, toward the front, z > -0.06) and the palm's outer edge
     // (M4 w6: paler and greyer, not yellow: at e1699a59 the hand read as a yellowish stock hand)
@@ -140,11 +142,22 @@ export function netMakerHands() {
     {
       const k = hand * (0.6 + 0.4 * back);
       T.r *= 1 - 0.04 * k; T.g *= 1 - 0.07 * k; T.b *= 1 - 0.08 * k;
-      const l = 0.3 * T.r + 0.59 * T.g + 0.11 * T.b, d = 0.34 * hand;
-      T.r = mix(T.r, l * 1.1, d) * (1 - 0.05 * hand); T.g = mix(T.g, l * 0.97, d) * (1 - 0.05 * hand); T.b = mix(T.b, l * 0.9, d) * (1 - 0.05 * hand);
+      // (M4 w15 round 2: at 24c730a4 the sheet's hand was an olive grey, 115/96/75 against his face's 94/74/58, and filmed as a
+      //  thin grey glove. Half the grey of w8, a little darker, and the warmth back toward his face's red-brown, the backs more)
+      const l = 0.3 * T.r + 0.59 * T.g + 0.11 * T.b, d = 0.16 * hand;
+      T.r = mix(T.r, l * 1.1, d) * (1 - 0.08 * hand); T.g = mix(T.g, l * 0.97, d) * (1 - 0.08 * hand); T.b = mix(T.b, l * 0.9, d) * (1 - 0.08 * hand);
+      const wk = hand * (0.5 + 0.5 * back);
+      T.r *= 1 + 0.06 * wk; T.g *= 1 - 0.01 * wk; T.b *= 1 - 0.06 * wk;
       const mot = noise3(T.X * 160, T.Y * 160, T.Z * 160);
-      const m = back * hand * 0.08 * (mot - 0.5);
+      const m = back * hand * 0.1 * (mot - 0.5);
       T.r *= 1 + m; T.g *= 1 + m * 1.3; T.b *= 1 + m * 1.4;
+    }
+    // (M4 w15 round 2) the fingers apart: each finger's sides, where it meets the next (in the bind frame the fingers lie along
+    // X, side by side in Z, so a side faces +-Z), a shade darker and redder (the shadow and the blood between the fingers), so a
+    // hand at rest reads as four fingers and not a mitten
+    if (ax > 0.785) {
+      const sd = smooth(0.35, 0.8, Math.abs(T.nz)) * smooth(0.785, 0.805, ax) * hand;
+      T.r *= 1 - 0.07 * sd; T.g *= 1 - 0.15 * sd; T.b *= 1 - 0.15 * sd; T.ao *= 1 - 0.3 * sd;
     }
     if (!H) return;
     const L = H[Math.sign(T.X)];
@@ -166,23 +179,33 @@ export function netMakerHands() {
       if (vein > 0) { T.h += 0.0006 * vein; T.r *= 1 - 0.13 * vein; T.g *= 1 - 0.08 * vein; T.b *= 1 + 0.03 * vein; }
     }
     // nails: on the back of each finger's end, pale and ridged lengthwise, the free edge yellowed
-    if (back > 0.15) {
+    // (M4 w15 round 2: at 24c730a4 each nail was a narrow chalk-white stripe, 3-4 texels of a 25-texel finger, brighter than
+    //  anything on him and with no fold round it. Now the plate is his own skin lifted and pinked (the flesh under it shows), as
+    //  wide as the fingertip's top (it no longer fades out where the tip curves away), a paler half-moon at its root, a darker
+    //  fold of skin round its root and sides, and a little sheen)
+    if (back > 0.02) {
+      const backN = smooth(-0.05, 0.3, T.ny);
       for (const nl of L.nails) {
         const len = Math.hypot(nl.d[0], nl.d[2]) || 0.02, dir = [nl.d[0] / len, nl.d[2] / len];
         const rel = [T.X - nl.e[0], T.Z - nl.e[2]];
         const a = rel[0] * dir[0] + rel[1] * dir[1], b = rel[0] * -dir[1] + rel[1] * dir[0];
-        const L0 = len * 0.25, L1 = len * 0.95, hw = 0.0052;
-        if (a < L0 - 0.002 || a > L1 + 0.002 || Math.abs(b) > hw + 0.002) continue;
-        const k = (1 - smooth(hw * 0.75, hw, Math.abs(b))) * smooth(L0 - 0.001, L0 + 0.0015, a) * (1 - smooth(L1 - 0.0015, L1, a)) * back;
+        const L0 = len * 0.25, L1 = len * 0.95, hw = 0.0063;
+        if (a < L0 - 0.003 || a > L1 + 0.002 || Math.abs(b) > hw + 0.0025) continue;
+        const k = (1 - smooth(hw * 0.78, hw, Math.abs(b))) * smooth(L0 - 0.0008, L0 + 0.0012, a) * (1 - smooth(L1 - 0.0012, L1, a)) * backN;
+        // the fold of skin round the root and the sides, a soft darker band just outside the plate
+        const fold = Math.max(
+          (1 - smooth(0, 0.0013, Math.abs(a - (L0 - 0.0006)))) * (1 - smooth(hw * 0.8, hw + 0.001, Math.abs(b))),
+          (1 - smooth(0, 0.0009, Math.abs(Math.abs(b) - hw * 0.98))) * smooth(L0 - 0.001, L0 + 0.002, a) * (1 - smooth(L1 - 0.003, L1, a)),
+        ) * backN * hand;
+        if (fold > 0) { T.r *= 1 - 0.22 * fold; T.g *= 1 - 0.28 * fold; T.b *= 1 - 0.26 * fold; T.ao *= 1 - 0.2 * fold; }
         if (k <= 0) continue;
         const ridges = 0.5 + 0.5 * Math.sin(b / 0.0009 * Math.PI);
-        const free = smooth(L1 - 0.004, L1 - 0.0015, a);
-        const col = [mix(206, 214, free) * (0.94 + 0.06 * ridges), mix(182, 196, free) * (0.94 + 0.06 * ridges), mix(170, 160, free) * (0.94 + 0.06 * ridges)];
-        T.r = mix(T.r, col[0], 0.75 * k); T.g = mix(T.g, col[1], 0.75 * k); T.b = mix(T.b, col[2], 0.75 * k);
-        // the nail's edge: a fine dark line where the skin folds over it
-        const rim = (1 - smooth(0, 0.0007, Math.abs(Math.abs(b) - hw * 0.85))) * k;
-        T.r *= 1 - 0.25 * rim; T.g *= 1 - 0.27 * rim; T.b *= 1 - 0.27 * rim;
-        T.h += 0.00025 * k; T.rough = mix(T.rough, 0.45, k);
+        const free = smooth(L1 - 0.004, L1 - 0.0015, a), moon = (1 - smooth(L0 + 0.001, L0 + 0.0035, a)) * (1 - smooth(hw * 0.3, hw * 0.75, Math.abs(b)));
+        const rd = 0.95 + 0.05 * ridges;
+        const plate = [Math.min(235, T.r * 1.22 + 16), Math.min(225, T.g * 1.1 + 12), Math.min(220, T.b * 1.14 + 14)];
+        const col = [mix(mix(plate[0], plate[0] + 14, moon), 206, free) * rd, mix(mix(plate[1], plate[1] + 16, moon), 192, free) * rd, mix(mix(plate[2], plate[2] + 16, moon), 168, free) * rd];
+        T.r = mix(T.r, col[0], 0.85 * k); T.g = mix(T.g, col[1], 0.85 * k); T.b = mix(T.b, col[2], 0.85 * k);
+        T.h += 0.0003 * k; T.rough = mix(T.rough, 0.38, k);
       }
     }
   };
