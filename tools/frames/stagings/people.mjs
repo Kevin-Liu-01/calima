@@ -15,6 +15,11 @@
  *
  * The world hook builds the grey blockout and the finished Mistfold over it (the m4-look lane's own calls), then for the
  * turntable stands Tavo where she stands, turned the way she faces. Each hook is serialised on its own.
+ *
+ * (M4 wave 18, "other characters should get Brea's level of detail") Guild Matron Ansel, the person a New Game sees most
+ * after her own face (the first quest's giver: the pan, "tell Ansel", the return), gets the same close lenses at Saltrow's
+ * rest spot, where F20 films her beside Brea: F20-front, F20-face, F20-profile, F20-hands (no Mistfold built; the island
+ * as the game stands it). Ansel's idle is the fold-armed stand, so F20-hands films her right hand on her left arm.
  */
 export const lane = 'people';
 
@@ -30,7 +35,7 @@ const turn = (id, yawRel, what, cam, bars = { minPx: 200, inLens: 0.5, visible: 
   note: 'M4 wave 2 (area C): Tavo first, alone',
 });
 
-export const FRAMES = Object.freeze([
+const FRAME_LIST = [
   {
     id: 'F77', subject: 'Elder Tavo beside Brea at 3 m', in: 'M4', hour: 17.5, weather: 'trade', at: AT, bearing: BEARING,
     camera: { mode: 'orbit', yawRel: 0, dist: 4.0, height: 1.7, target: { fwd: 0, side: 1.5, up: 1.05 }, fov: 42 },
@@ -63,7 +68,28 @@ export const FRAMES = Object.freeze([
   //  the head there), the lens is aimed at its height and looks from his right, a little in front, at the back of the hand:
   //  the knuckles, the nails and the tendons)
   { ...turn('F77-hands', -70, 'his right hand at his side', { dist: 0.55, height: 0.95, target: { fwd: 0, side: 0, up: 0.9 }, fov: 30 }, { minPx: 400, inLens: 0.015, visible: 0.5 }), look: { ...look, hideHer: true, tavo: true, centreHand: true } },
-]);
+];
+
+/** (wave 18) Ansel's close lenses, at Saltrow's rest spot (F20's place), 15:30 */
+const anselLook = { mistfold: false, hideHer: true, person: 'guild-matron', personId: 'ansel-turn', clip: 'Idle_FoldArms_Loop' };
+const anselTurn = (id, yawRel, what, cam, bars = { minPx: 200, inLens: 0.5, visible: 0.6 }, look = {}) => ({
+  id, subject: `Guild Matron Ansel, close: ${what}`, in: 'M4', hour: 15.5, weather: 'trade', at: 'rest', bearing: 200,
+  camera: { mode: 'orbit', yawRel, ...cam }, state: { pose: 'idle', hud: false, hideKit: true },
+  look: { ...anselLook, ...look },
+  subjects: [{ name: 'Guild Matron Ansel', kind: 'object', object: 'person-ansel-turn', ...bars }],
+  ref: { written: 'Guild Matron Ansel (written target): a woman in her sixties, the Pan Houses\' salt-white linen wrap over grey hair, an oatmeal robe-vest over a salt-white shirt, an orchil band; her face, hair and hands at the level of detail of Elder Tavo (F77-face, F77-profile, F77-hands): skin that folds, brows of hair, hands with knuckles and nails.' },
+  note: 'M4 wave 18 (people): the next person after Tavo to Brea\'s level',
+});
+FRAME_LIST.push(
+  anselTurn('F20-front', 0, 'from the front', { dist: 3.0, height: 1.3, target: { fwd: 0, side: 0, up: 0.92 }, fov: 40 }),
+  anselTurn('F20-face', 20, 'her face', { dist: 1.0, height: 1.55, target: { fwd: 0, side: 0, up: 1.52 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }, { centreHead: true }),
+  anselTurn('F20-profile', 90, 'her face in profile', { dist: 1.0, height: 1.55, target: { fwd: 0, side: 0, up: 1.52 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }, { centreHead: true }),
+  // her arms are folded: her right hand lies on her left upper arm, its back to the front and a little to her left; the lens
+  // looks at it from in front, a little from her left
+  anselTurn('F20-hands', 25, 'her right hand on her folded arm', { dist: 0.55, height: 1.25, target: { fwd: 0, side: 0, up: 1.2 }, fov: 30 }, { minPx: 300, inLens: 0.015, visible: 0.4 }, { centreHand: true }),
+);
+
+export const FRAMES = Object.freeze(FRAME_LIST);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
 
@@ -74,7 +100,8 @@ const staging = {
     let B;
     try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
     api.undo(() => B.dispose());
-    try {
+    // (wave 18) Ansel's lenses stand in the island as the game stands it, not in Mistfold
+    if (want.mistfold !== false) try {
       const M = await import('/src/world/settlements/mistfold-look.js');
       const L = await M.buildMistfoldLook(C, { huts: want.huts ?? [], town: want.town !== false, harp: !!want.harp });
       api.undo(() => L.dispose());
@@ -91,16 +118,17 @@ const staging = {
       const m = C.player.model, v = m.visible;
       m.visible = false; api.undo(() => { m.visible = v; });
     }
-    if (want.tavo) {
+    if (want.tavo || want.person) {
       try {
         const b = (api.bearing * Math.PI) / 180, yaw = Math.atan2(Math.sin(b), -Math.cos(b));
-        const q = await C.people.spawn('tavo', { x: api.rec.x, z: api.rec.z, yaw, seed: 7, id: 'tavo-turn' });
+        const who = want.person || 'tavo';
+        const q = await C.people.spawn(who, { x: api.rec.x, z: api.rec.z, yaw, seed: 7, id: want.personId || 'tavo-turn' });
         q.setPosition?.(api.rec.x, api.rec.z);
         q.yaw = yaw; q.group.rotation.y = yaw; q.look = false;
         // he stands where she stands (the lens orbits her place): his body collider would push her hidden body 0.9 m off it and
         // the lens with her (F77-face at 3b7ee743 filmed the street past his shoulder). The frame takes his collider away
         if (q.colliderId >= 0) { try { C.collision?.unregister(q.colliderId); } catch (e) { /* gone */ } q.colliderId = -1; q.collider = null; }
-        q.play('Idle_Loop', { fade: 0, offset: 0.25 });
+        q.play(want.clip || 'Idle_Loop', { fade: 0, offset: 0.25 });
         api.undo(() => { try { C.people.despawn(q); } catch (e) { /* gone */ } });
         const T = (window.__tavoTurn = { x: q.group.position.x, y: q.group.position.y, z: q.group.position.z, yaw });
         // let the clip and his stoop play a moment, then read where his head and hands are (and put the head on the mark)
@@ -124,7 +152,7 @@ const staging = {
           T.handShift = { x: +(api.rec.x - c.x).toFixed(3), z: +(api.rec.z - c.z).toFixed(3), up };
         }
         T.head = at(q.head); T.handR = at(q.bones?.hand_r); T.handL = at(q.bones?.hand_l);
-      } catch (e) { api.standIn(`Tavo did not stand: ${String(e?.message || e).slice(0, 160)}`); }
+      } catch (e) { api.standIn(`${want.person || 'Tavo'} did not stand: ${String(e?.message || e).slice(0, 160)}`); }
     }
     try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
   },
