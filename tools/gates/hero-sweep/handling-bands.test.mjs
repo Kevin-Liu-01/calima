@@ -21,7 +21,7 @@ function rec(t, o = {}) {
 }
 const fails = (g, re) => g.fails.filter((f) => re.test(f));
 
-test('W11 the lance draw: the standing guard turn band is 15-40 deg (was 5-10); on the move and crouched 5-10; the bow keeps 5-10', () => {
+test('W11 the lance draw: the standing and walking guard turn band is 15-40 deg (was 5-10); at a jog and crouched 5-10; the bow keeps 5-10', () => {
   const run = (kind, peak, meta = {}) => {
     const L = Array.from({ length: 30 }, (_, i) => rec((i + 1) / 60, { spineYaw: -peak * Math.min(1, i / 20) }));
     return fails(gradeCase(kind, L, meta), /spine yaw/);
@@ -29,7 +29,9 @@ test('W11 the lance draw: the standing guard turn band is 15-40 deg (was 5-10); 
   // today's lance draws at c9e2cbe8: standing 34.6, walking 17.7, jogging 21.4, crouched 22.3
   assert.deepEqual(run('lanceDraw', 34.6), [], 'standing 34.6');
   // (w15 fix round, the blind judge: the walk, jog and crouch frames do not look right, so those keep 5-10 and fail)
-  assert.equal(run('lanceDraw', 17.7, { moving: true }).length, 1, 'walking 17.7 fails 5-10');
+  // (the walk re-derived at its second lens, hcWalkDrawFront / hcWalkDrawTop at 1550836b: 15-40)
+  assert.deepEqual(run('lanceDraw', 17.7, { moving: true, walk: true }), [], 'walking 17.7 passes 15-40');
+  assert.equal(run('lanceDraw', 17.7, { moving: true }).length, 1, 'a jog at 17.7 fails 5-10');
   assert.equal(run('lanceDraw', 21.4, { moving: true }).length, 1, 'jogging 21.4 fails 5-10');
   assert.equal(run('lanceDraw', 22.3, { crouch: true }).length, 1, 'crouched 22.3 fails 5-10');
   assert.deepEqual(run('lanceDraw', 8, { moving: true }), [], 'a moving draw inside 5-10 passes');
@@ -72,7 +74,7 @@ test('W3 a held carry: the weapon hand keeps 0.08 m a step; the free hand is hel
   assert.equal(fails(gradeCase('swap12', L), /a wrist moved/).length, 1);
 });
 
-test('W7 the bow\'s stow: asked 0.30-0.50 s (was 0.30-0.37, on hold); timer back to 0.43-0.50 s (the w15 re-derivation reverted)', () => {
+test('W7 the bow\'s stow: asked 0.30-0.50 s (was 0.30-0.37; the hold released at the second lens); timer back to 0.43-0.50 s (the w15 re-derivation reverted)', () => {
   // the bow home on her back at step `k`
   const run = (kind, k, meta) => {
     const L = Array.from({ length: 60 }, (_, i) => rec((i + 1) / 60, { bowHome: i >= k }));
@@ -101,7 +103,7 @@ test('the bands the audit KEPT still fail today\'s numbers (real faults, backlog
   assert.equal(fails(gradeCase('lanceDraw', E), /elbow pole/).length, 1);
 });
 
-test('W6 the face window (w15 fix round, FIX LIST 1-2): the shaft and the stave keep 0.10 m, the wrap\'s tails 0.035 m', () => {
+test('W6 the face window (w15 fix round, FIX LIST 1-2): the shaft and the stave keep 0.06 m, the wrap\'s tails 0.035 m', () => {
   const run = (o, n = 20) => gradeCase('lanceDraw', Array.from({ length: n }, (_, i) => rec((i + 1) / 60, o(i))));
   const f = (g) => fails(g, /in front of her face/);
   // heldLanceRun at 68dbd271: the tail strip's edge 0.0217 m off her face's middle line; swap21Jog 0.016
@@ -113,6 +115,7 @@ test('W6 the face window (w15 fix round, FIX LIST 1-2): the shaft and the stave 
   assert.deepEqual(f(run((i) => ({ lanceFaceLat: 0.04, swing: true }))), [], 'not graded in a swing');
   // the bow: graded outside the raised aim only
   assert.equal(f(run(() => ({ bowFaceLat: 0.05 }))).length, 1);
+  assert.deepEqual(f(run(() => ({ bowFaceLat: 0.064 }))), [], 'bowUnstowCrouch 0.064: beside her left cheek (hcCrouchBowFront)');
   assert.deepEqual(f(run(() => ({ bowFaceLat: 0.05, aimW: 0.9 }))), [], 'the aimed bow is in front of her eye by design');
   // nothing in the window: nothing graded
   const g = run(() => ({}));

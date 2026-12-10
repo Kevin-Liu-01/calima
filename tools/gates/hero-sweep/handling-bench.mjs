@@ -708,7 +708,7 @@ if (c.kind === 'held' && !NOGO && !inj && !IREF) {
   try { const R0 = JSON.parse(readFileSync(f, 'utf8')); freeRef = 0; for (let i = 1; i < R0.length; i++) for (const k of ['wristL', 'wristR']) freeRef = Math.max(freeRef, Math.hypot(...[0, 1, 2].map((j) => R0[i][k][j] - R0[i - 1][k][j]))); } catch { freeRef = null; }
   rmSync(path.dirname(f), { recursive: true, force: true });
 }
-const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, moving: spd > 0, crouch: /Crouch$/.test(CASE || ''), freeRef, jogRef, jogRefHS, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
+const g = gradeCase(c.kind, L, { tempo: c.tempo, jog: !!c.jog, moving: spd > 0, walk: spd > 0 && spd <= SPEEDS.walk, crouch: /Crouch$/.test(CASE || ''), freeRef, jogRef, jogRefHS, w9: c.w9 ?? null, name: CASE, lanceR: { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r } });
 g.armStepRel = armStep; g.armStepChar = armStepC;
 g.measure = { behind: m.behind, plane: m.plane, overShoulder: m.overShoulder, behindAt: m.behindAt, planeAt: m.planeAt };
 const res = { newHandling: NEW, g };

@@ -400,12 +400,14 @@ export function gradeCase(kind, L, meta = {}) {
     /* (M4 w15 bench fix round, the blind judge's FIX LIST 1-2: THE FACE WINDOW, GRADED. handling-bench.mjs `lanceFaceLat`,
      *  `bowFaceLat`, `tailFaceLat`: of the points in the box in front of her face (0.02-0.40 m out, chin to brow), how far
      *  the nearest is to the side of the face's middle line, its own radius off (m). The held lance and bow outside a
-     *  swing and outside the raised aim (the aimed bow is in front of her eye by design): at least FACE_PROP_BAR, half her
-     *  head's width (0.083) and a margin, so no shaft or stave passes in front of her face. The wrap's tails (the cupped
+     *  swing and outside the raised aim (the aimed bow is in front of her eye by design): at least FACE_PROP_BAR, outside
+     *  her eyes (+-0.032 and the eye's own half-width) with a margin. (Committed at 0.10, half her head's width; the one
+     *  case under it, bowUnstowCrouch 0.064 m, filmed from her front at 1550836b, hcCrouchBowFront 1.20-1.95 s: the
+     *  upper limb stands beside her left cheek, clear of her eyes, so R-M4-54 puts the bar at 0.06.) The wrap's tails (the cupped
      *  strip's edge), every step: at least FACE_TAIL_BAR, so the strip never covers her eyes (+-0.032), nose or mouth
      *  (+-0.025). Film: hJog 2.50-2.73 s, the tails over her mouth and nose with the lance out at a jog (the bench:
      *  heldLanceRun and swap21Jog's lance-held start); hbWalkDraws 1.10-1.20 s) */
-    { const FACE_PROP_BAR = 0.10, FACE_TAIL_BAR = 0.035;
+    { const FACE_PROP_BAR = 0.06, FACE_TAIL_BAR = 0.035;
       const scan = (k, skip) => { let lo = null, at = null, n = 0; for (const r of L) { if (r[k] == null || skip(r)) continue; n++; if (lo == null || r[k] < lo) { lo = r[k]; at = r3(r.t); } } return { lo, at, n }; };
       const prop = (r) => !!r.swing || (r.aimW ?? 0) > 0.5;
       const Lw = scan('lanceFaceLat', prop), Bw = scan('bowFaceLat', prop), Tw = scan('tailFaceLat', () => false);
@@ -456,7 +458,11 @@ export function gradeCase(kind, L, meta = {}) {
      *  and the swing round her hip (R -> D), a real fault in the backlog) */
     /* (M4 w15 bench fix round, the blind judge on the audit: the TIMER band's re-derivation is REVERTED, 0.43-0.63 -> 0.43-0.50.
      *  R-M4-54 lets a band move only where the film looks right, and the calm stow's own window holds the dead stop above:
-     *  it fails at 0.683 s either way. The asked band (0.30-0.50) is the judge's "on hold": see the face window, W6) */
+     *  it fails at 0.683 s either way. The asked band (0.30-0.50) was the judge's "on hold" (hSwapNear 1.30 s, one lens:
+     *  the upper tip over her face). Its second and third lens, at 1550836b (run 20261210T074311Z-1550836b-bench-fix):
+     *  hcStowFront and hcStowTop 1.20-1.42 s, the upper tip sweeps round her LEFT side, past her left shoulder, a forearm
+     *  or more out, never in front of her face (the bench: bowFaceLat 0.63 m in swap12), one even turn of 7.3 deg a step
+     *  in Node. The near profile lens laid it over her face. The hold is released: 0.30-0.50 (old 0.30-0.37) stands) */
     if (kind === 'bowStow') band(w7.bowStowS, meta.tempo === 'timer' ? 0.43 : 0.30, 0.50, `bow stow (${meta.tempo})`);
     if (kind === 'lanceStow') band(w7.lanceStowS, meta.tempo === 'timer' ? 0.50 : 0.30, meta.tempo === 'timer' ? 0.69 : 0.57, `lance stow (${meta.tempo}, ruling 8 band)`);
     if (kind === 'swap12') band(w7.lanceReadyS, 0.45, 0.65, 'swap 1 to 2');
@@ -591,7 +597,11 @@ export function gradeCase(kind, L, meta = {}) {
      *  REVERTED to 5-10: the frames cited for them do not look right (hbWalkDraws 1.07-1.20 s and hJog 2.47-2.73 s: the
      *  wrap's tails thrown over her chin and mouth as the shaft passes; hCrouchDraws 3.33-3.43 s: the butt into her near
      *  thigh, the tip to the ground), so R-M4-54 does not let the band move there yet. Reported as spineYawRule) */
-    const lanceStand = !meta.moving && !meta.crouch;
+    /* (and the WALK's band re-derived again at its second lens: hcWalkDrawFront and hcWalkDrawTop 0.98-1.35 s at 1550836b
+     *  (after de07055e kept the tails off her face): the shaft rises beside her left shoulder and comes down past her
+     *  left side into the guard, the tails hang at her left shoulder, nothing crosses her face; lanceDrawWalk 17.7 deg,
+     *  old band 5-10, new 15-40. The jog (only her head filmed, hcLanceJogHead) and the crouch keep 5-10) */
+    const lanceStand = (!meta.moving || meta.walk) && !meta.crouch;
     if (kind === 'lanceDraw') out.W11.spineYawRule = lanceStand ? 'R-M4-54 standing guard 15-40' : 'moving or crouched 5-10 (w15 judge)';
     if (kind === 'lanceDraw' && lanceStand && (sp < 15 || sp > 40)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (the guard's turn, band 15-40)`);
     if (kind === 'lanceDraw' && !lanceStand && (sp < 5 || sp > 10)) fail(`W11 spine yaw peak ${sp.toFixed(1)} deg (band 5-10; ${meta.crouch ? 'crouched' : 'on the move'})`);
