@@ -261,20 +261,20 @@ async function volleyPace(frameMs, how) {
   const P = fakeBowPage(frameMs);
   const prev = globalThis.window, prevRaf = globalThis.requestAnimationFrame, realNow = performance.now;
   globalThis.window = P.win; globalThis.requestAnimationFrame = (f) => { P.raf().then(f); };
-  // sealDraw's bound (maxMs) and the old wait's 1.6 s read performance.now: here that is the page's game clock
+  // sealDraw's bound (maxMs) reads performance.now: here that is the page's game clock, as P.now() is below
   performance.now = P.now;
   try {
     P.press();
-    const td0 = performance.now();
+    const td0 = P.now();
     for (let k = 0; k < 3; k++) {
-      const td = k === 0 ? td0 : performance.now();
+      const td = k === 0 ? td0 : P.now();
       await P.solveShot();   // the choice of seal (unchanged)
       if (how === 'draw') {
-        const dw = await sealDraw(0, 'sealR', 0.75, Math.max(250, 1600 - (performance.now() - td)), 0.03);
+        const dw = await sealDraw(0, 'sealR', 0.75, Math.max(250, 1600 - (P.now() - td)), 0.03);
         assert.ok(dw && dw.first === 'weak:sealR', `sealDraw on the seal: ${JSON.stringify(dw)}`);
       } else {
         let sol = null;
-        while (performance.now() - td < 1600) { sol = await P.solveShot(); if (sol.ds >= 0.75 && performance.now() - td > 300) break; }
+        while (P.now() - td < 1600) { sol = await P.solveShot(); if (sol.ds >= 0.75 && P.now() - td > 300) break; }
       }
       P.loose(); P.press();
     }

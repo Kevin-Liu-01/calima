@@ -7,12 +7,13 @@
  *   node tools/tier0/run.mjs --port 5270          ... the boot on that port instead
  *        [--slot-wait <s>] [--who <name>]         (Chrome slot protocol: see boot.mjs; default wait 1200 s)
  *        [--tree <dir>] [--json <file>] [--no-build]
- *   node tools/tier0/run.mjs --no-boot            the Node checks only (about 15 s); NOT a merge result: the
+ *   node tools/tier0/run.mjs --no-boot            the Node checks only (about 60 s); NOT a merge result: the
  *                                                 verdict line says so and the exit code is 2 when nothing failed
  *   npm run tier0
  *
  * Checks, in order: build · name lint · licence manifest · asset budgets · resident-texture ledger ·
- * shipped-size ledger · import graph · node --test · boot. No frame timing at this tier. A commit that builds
+ * shipped-size ledger · import graph · node --test (the parallel pool, then every test file that reads the wall clock
+ * alone, one at a time: tools/tier0/clock.mjs, R-M4-62) · boot. No frame timing at this tier. A commit that builds
  * but throws at boot FAILS Tier 0. A boot the machine guard or the Chrome slot did not allow is PENDING (never
  * PASS); a merge waits for it.
  * Statuses: PASS · FAIL · PENDING (could not be judged here; never counted as PASS) · SKIP (not run, with why).
