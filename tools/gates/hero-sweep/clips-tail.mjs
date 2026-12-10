@@ -71,6 +71,23 @@ export const TAIL_XY = (L, k0, k1) => `const __XY = []; { const an = p.animator,
 }`;
 export const TAIL_XY_END = `return { probe: __L, xy: __XY };`;
 
+/** (the shape check) steps k0..k1: every tail particle as drawn and every 2nd tail vertex, in her frame from the head joint
+ *  along the skull's level forward ([ahead, side (+ her left), height] mm), the head joint over her feet, the skull's
+ *  forward's height (its pitch), her position, and which of the tail's colliders are on */
+export const TAIL_SHAPE = (k0, k1) => `const __SH = []; { const an = p.animator, model = an.model, V = model.position.constructor, M4 = model.matrixWorld.constructor;
+  const inv = new M4(), H = new V(), c = new V(), f = new V(), Q = new V(); let k = 0; const s2 = window.__simStep;
+  window.__simStep = () => { s2(); k++; if (k < ${k0} || k > ${k1}) return;
+    model.updateMatrixWorld(true); inv.copy(model.matrixWorld).invert(); an.b.head.bone.getWorldPosition(H); H.applyMatrix4(inv);
+    an.skull(c, f); const fl = Math.hypot(f.x, f.z) || 1, Fx = f.x / fl, Fz = f.z / fl;
+    const CR = __RIG.peekClothRig(an), P = CR?.sys?.pieces?.find((q) => q.kind === 'tail'); if (!P) return;
+    const rel = (q) => { q.applyMatrix4(inv); const dx = q.x - H.x, dy = q.y - H.y, dz = q.z - H.z; return [Math.round((dx * Fx + dz * Fz) * 1000), Math.round((dx * Fz - dz * Fx) * 1000), Math.round(dy * 1000)]; };
+    const pt = []; for (let i = 0; i < P.n; i++) pt.push(rel(Q.set(P.x[i * 3] + P.ro[i * 3], P.x[i * 3 + 1] + P.ro[i * 3 + 1], P.x[i * 3 + 2] + P.ro[i * 3 + 2])));
+    const vt = []; for (let j = 0; j < P.verts.length; j += 2) { const vo = P.verts[j]; vo.mesh.getVertexPosition(vo.i, Q); vo.mesh.localToWorld(Q); vt.push(rel(Q)); }
+    const on = CR.sys.colliders.filter((K) => K.on && (K.bit & P.mask)).map((K) => K.name);
+    __SH.push({ k, H: [H.x, H.y, H.z].map((x) => +x.toFixed(4)), fy: +f.y.toFixed(3), pos: [p.position.x, p.position.y, p.position.z].map((x) => +x.toFixed(3)), on, pt, vt }); };
+}`;
+export const TAIL_SHAPE_END = `return { probe: __L, shape: __SH };`;
+
 /** the handling clips the probe rides (their page code, frame and lens copied from clips-handling.mjs) */
 const RESET = `const mel = C.combat.melee; mel.aimLock = 0; C.combat._holsterT = 0;`;
 const K1 = `C.quickslots.select(1);`, K2 = `C.quickslots.select(2);`;
@@ -80,6 +97,8 @@ export const CLIPS = {
     js: probe(`${RESET} await w(0.2); ${K1} await w(1.0); C.combat._holsterT = 0.001; await w(1.0);`) },
   tpBowGrabSideXY: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 1.9, h: 1.3, look: 1.15, fov: 44 },
     js: `${TAIL_PROBE} ${TAIL_XY({ a: 90, d: 1.9, h: 1.3, look: 1.15, fov: 44 }, 26, 42)} ${RESET} await w(0.2); ${K1} await w(1.0); C.combat._holsterT = 0.001; await w(1.0); ${TAIL_XY_END}` },
+  tpBowGrabSideShape: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 1.9, h: 1.3, look: 1.15, fov: 44 },
+    js: `${TAIL_PROBE} ${TAIL_SHAPE(1, 60)} ${RESET} await w(0.2); ${K1} await w(1.0); C.combat._holsterT = 0.001; await w(1.0); ${TAIL_SHAPE_END}` },
   tpLanceGrabSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 2.2, h: 1.3, look: 1.1, fov: 44 },
     js: probe(`${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);`) },
   tpLanceGrabHead: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 1.1, h: 1.6, look: 1.45, fov: 40 },
