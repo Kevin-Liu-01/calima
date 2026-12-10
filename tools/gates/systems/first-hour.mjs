@@ -1324,8 +1324,10 @@ const STALL_SURE = 1.3;
 const bodyHull = (first) => !!first && !/^weak:/.test(first) && !/^other:/.test(first) && first !== 'ground';
 async function volley(page, K, stage, maxS = 8, opts = {}) {
   const t0 = Date.now(), shots = [];
-  let blocked = null, drawing = false, td = 0, needStand = false, needWhy = null;
-  const draw = async () => { if (drawing) return; await K.up('ShiftLeft'); await sleep(30); await K.down('ShiftLeft'); await sleep(30); await K.mouse('left', true); drawing = true; td = Date.now(); };
+  let blocked = null, drawing = false, tdSim = null, needStand = false, needWhy = null;
+  // (M4 w17 R-M4-62) the game time the draw began, asked of the page as the button goes down and not waited on here
+  // (sealDraw's bound counts game time from it, not the wall clock)
+  const draw = async () => { if (drawing) return; await K.up('ShiftLeft'); await sleep(30); await K.down('ShiftLeft'); await sleep(30); await K.mouse('left', true); drawing = true; tdSim = page.evaluate(() => window.__CTX__.engine.simTime).catch(() => null); };
   await K.mouse('right', true); await sleep(200);
   try {
     while ((Date.now() - t0) / 1000 < maxS) {
@@ -1379,7 +1381,9 @@ async function volley(page, K, stage, maxS = 8, opts = {}) {
       // and the third arrow slipped past the stall. Now one wait on the page (sealDraw): each frame it reads
       // combat.drawStrength, flies the game's arrow at that draw and steps the look onto the seal, and it returns on the
       // first frame the bow is at 0.75 with the flight on the seal
-      const dw = await page.evaluate(sealDraw, S.i, part, DRAW_FIRE, Math.max(250, 1600 - (Date.now() - td)), 0.03, 0.12);
+      // (M4 w17 R-M4-62) 1.6 s of GAME time from the draw's start, and at least 0.25 s from now (it was 1.6 s of the wall
+      // clock, so a page that stalled could end the draw before the bow reached the mark)
+      const dw = await page.evaluate(sealDraw, S.i, part, DRAW_FIRE, 1600, 0.03, 0.12, await tdSim, 250);
       sol = dw;
       // (M3 fix wave) never loosed across a change of its motion: at 3e576c6 chained run 3 an arrow solved on a stalled
       // Screed (missM 0.019) left as the stall ended and it began to back off at 1.2 m/s, and met its hull 0.71 m from the

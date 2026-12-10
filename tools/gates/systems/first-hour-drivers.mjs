@@ -38,16 +38,26 @@ export const screedEdge = async (i, rules = null) => {
  * hull sweep as solveShot) at the draw the arrow will be loosed at, and nudges the look onto the seal. It returns on
  * the first frame the draw is at `fire` with the flight on the seal (within `tol` m), or at `maxMs`.
  * The Screed's motion is read over the frames it waits anyway (its root, as solveShot does).
- * Returns { first, missM, ds, dsAim, frames, ms, ready } (ready: drawn to `fire` and on the seal), or null.
+ * (M4 w17, R-M4-62) THE BOUND IS GAME TIME. `maxMs` counts the page's engine.simTime from `sinceS` (the game time the
+ * draw began; the time of this call when not given), and the wait is at least `minMs` of game time from this call.
+ * It was the wall clock (performance.now): a page that stalled (a slow frame, the machine busy) used the 1.6 s up
+ * while the bow was still short of the mark, and the draw ended early. A page whose game time does not move at all (it
+ * is frozen) still returns, after `wallCapMs` of the wall clock (`stalled: true`).
+ * Returns { first, missM, ds, dsAim, frames, ms (game), wallMs, ready, stalled } (ready: drawn to `fire` and on the
+ * seal), or null.
  */
-export const sealDraw = async (mi, part, fire = 0.75, maxMs = 1600, tol = 0.03, tolDeg = 0.12) => {
+export const sealDraw = async (mi, part, fire = 0.75, maxMs = 1600, tol = 0.03, tolDeg = 0.12, sinceS = null, minMs = 0, wallCapMs = 10000) => {
   const C = window.__CTX__, cb = C.combat, m = C.machines.list[mi], E = C.engine;
   if (!m || m.alive === false || !cb) return null;
   const w = (m.weakPoints || []).find((q) => q.name === part);
   if (!w?.obj) return null;
   const V = C.camera.position.constructor;
   const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
-  const want = `weak:${part}`, t0 = performance.now();
+  // the wall clock only for the frozen-page cap: the page's own (window.performance is performance in a browser)
+  const wall = window.performance || performance;
+  const want = `weak:${part}`, w0 = wall.now(), s0 = E.simTime;
+  const since = typeof sinceS === 'number' && Number.isFinite(sinceS) && sinceS <= s0 ? sinceS : s0;
+  const endS = Math.max(since + maxMs / 1000, s0 + minMs / 1000);
   const def = cb.ammoDefs[cb.activeWeapon?.activeAmmo ?? 'hunter'] ?? cb.ammoDefs.hunter;
   const drawTime = Math.max(0.2, cb.activeWeapon?.drawTime ?? 0.7);
   const hist = [], sp = new V(), dir = new V();
@@ -73,10 +83,10 @@ export const sealDraw = async (mi, part, fire = 0.75, maxMs = 1600, tol = 0.03, 
     const speed = cb._computeShot(def, dsAim, sp, dir);
     const q = cb.arrows.predict(sp, dir, speed, { dt, maxT: 1.6, ride, aim: at });
     r = { miss: new V(q.dx, q.dy, q.dz), d: q.d, first: q.hit ? (q.machine === m ? q.hit : q.hit === 'ground' ? 'ground' : `other:${q.machine?.kind ?? '?'}`) : null };
-    const ms = performance.now() - t0;
-    const out = (ready) => ({ first: r.first, missM: +r.d.toFixed(3), ds: +ds.toFixed(2), dsAim: +dsAim.toFixed(2), frames, ms: Math.round(ms), ready });
+    const wallMs = wall.now() - w0, stalled = wallMs > wallCapMs;
+    const out = (ready) => ({ first: r.first, missM: +r.d.toFixed(3), ds: +ds.toFixed(2), dsAim: +dsAim.toFixed(2), frames, ms: Math.round((E.simTime - s0) * 1000), wallMs: Math.round(wallMs), ready, stalled });
     if (ds >= fire && r.first === want && r.d < tol) return out(true);
-    if (ms > maxMs) return out(false);
+    if (E.simTime > endS || stalled) return out(false);
     if (r.d >= tol * 0.5) {
       // one aim step: the goal the look is put on moves by the miss (solveShot's step). The first goal is the point on
       // the look as it is now, at the seal's distance (the look the choice of seal already solved), so it is kept

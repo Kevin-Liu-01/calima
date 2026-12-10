@@ -199,13 +199,17 @@ test('seal-1 hold: the back-off is held only at its two ends, so her line is not
  * it. The driver's own work between frames costs no game time. So the pace read here is the pace of a page at that
  * frame rate, whatever else the machine is doing (on the wall clock this test failed 3 of 3 times in the full
  * parallel Tier 0 run from 19ec5b7f on, with the cloth tests beside it, and passed alone).
+ * (M4 w17) `wallPerFrameMs`: the page's own wall clock (window.performance.now) moves this much each frame (frameMs
+ * when not given), so a page that stalls on the wall clock while its game time runs on can be faked, and `frozen`: its
+ * game time does not move at all. Neither is the process's clock, which nothing here swaps.
  */
-function fakeBowPage(frameMs) {
+function fakeBowPage(frameMs, { wallPerFrameMs = frameMs, frozen = false } = {}) {
   const CAM = new Vector3(0, 1.6, 0), SEAL = new Vector3(0.4, 1.3, 8);
   const bow = { lmb: false, nockT: 0, drawing: false, ds: 0, shots: [] };
   const look = new Vector3(0, 1.6, 8);
   let q = [], ticking = false;
   const clock = { ms: 0 };   // the page's clock in ms: game time
+  const wall = { ms: 0 };    // the page's wall clock in ms (window.performance.now)
   const t0 = clock.ms;
   const m = { alive: true, position: new Vector3(0, 0, 9.6), weakPoints: [{ name: 'sealR', obj: { getWorldPosition: (v) => v.copy(SEAL) } }] };
   const E = { simTime: 0, steps: 1 };
@@ -222,8 +226,8 @@ function fakeBowPage(frameMs) {
   const tick = () => {
     ticking = false;
     if (stopped) return;
-    const dt = frameMs / 1000;
-    E.simTime += dt; clock.ms += frameMs;
+    const dt = frozen ? 0 : frameMs / 1000;
+    E.simTime += dt; clock.ms += dt * 1000; wall.ms += wallPerFrameMs;
     if (bow.nockT > 0) bow.nockT = Math.max(0, bow.nockT - dt);
     else if (bow.lmb) { if (!bow.drawing) { bow.drawing = true; bow.ds = 0; } else bow.ds = Math.min(1, bow.ds + dt / 0.7); }
     const run = q; q = []; for (const f of run) f();
@@ -233,6 +237,7 @@ function fakeBowPage(frameMs) {
   const camera = { position: CAM, getWorldPosition: (v) => v.copy(CAM), getWorldDirection: (v) => v.subVectors(look, CAM).normalize() };
   const win = {
     __CTX__: { combat: cb, machines: { list: [m] }, engine: E, camera },
+    performance: { now: () => wall.ms },
     // the look turned onto the point over two frames, as slice-hour.mjs aimPoint does it
     __aimPoint: async (x, y, z) => { look.set(x, y, z); await raf(); await raf(); return { err: 0 }; },
   };
@@ -252,17 +257,17 @@ function fakeBowPage(frameMs) {
     look.copy(SEAL).setY(SEAL.y + 0.5 * 9.8 * tf * tf);
     return { first: 'weak:sealR', ds: bow.ds, missM: 0.005 };
   };
-  return { win, raf, bow, press, loose, solveShot, now: () => clock.ms, stop: () => { stopped = true; } };
+  return { win, raf, bow, press, loose, solveShot, E, now: () => clock.ms, wallNow: () => wall.ms, stop: () => { stopped = true; } };
 }
 
 /** three arrows as the volley draws them: the button down at once after each loose, the seal chosen with solveShot
  * while the arrow is nocked, then the loose decided by `how` ('draw': sealDraw; 'solve': the old solveShot wait) */
 async function volleyPace(frameMs, how) {
   const P = fakeBowPage(frameMs);
-  const prev = globalThis.window, prevRaf = globalThis.requestAnimationFrame, realNow = performance.now;
+  const prev = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
   globalThis.window = P.win; globalThis.requestAnimationFrame = (f) => { P.raf().then(f); };
-  // sealDraw's bound (maxMs) reads performance.now: here that is the page's game clock, as P.now() is below
-  performance.now = P.now;
+  // (M4 w17) sealDraw's bound is the page's game time (engine.simTime), as the runner passes it: 1.6 s from the draw's
+  // start, at least 0.25 s from the call. Nothing here swaps the process's clock any more
   try {
     P.press();
     const td0 = P.now();
@@ -270,7 +275,7 @@ async function volleyPace(frameMs, how) {
       const td = k === 0 ? td0 : P.now();
       await P.solveShot();   // the choice of seal (unchanged)
       if (how === 'draw') {
-        const dw = await sealDraw(0, 'sealR', 0.75, Math.max(250, 1600 - (P.now() - td)), 0.03);
+        const dw = await sealDraw(0, 'sealR', 0.75, 1600, 0.03, 0.12, td / 1000, 250);
         assert.ok(dw && dw.first === 'weak:sealR', `sealDraw on the seal: ${JSON.stringify(dw)}`);
       } else {
         let sol = null;
@@ -279,7 +284,18 @@ async function volleyPace(frameMs, how) {
       P.loose(); P.press();
     }
     return P.bow.shots;
-  } finally { P.stop(); globalThis.window = prev; globalThis.requestAnimationFrame = prevRaf; performance.now = realNow; }
+  } finally { P.stop(); globalThis.window = prev; globalThis.requestAnimationFrame = prevRaf; }
+}
+
+/** one sealDraw from a fresh press on a fake page (see fakeBowPage's options) */
+async function oneDraw(frameMs, opts) {
+  const P = fakeBowPage(frameMs, opts);
+  const prev = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  globalThis.window = P.win; globalThis.requestAnimationFrame = (f) => { P.raf().then(f); };
+  try {
+    P.press();
+    return await sealDraw(0, 'sealR', 0.75, 1600, 0.03, 0.12, P.E.simTime, 250);
+  } finally { P.stop(); globalThis.window = prev; globalThis.requestAnimationFrame = prevRaf; }
 }
 
 const fmt = (shots) => shots.map((s) => `${s.t.toFixed(2)} s (draw ${s.ds.toFixed(2)}, ${s.missM.toFixed(3)} m off)`).join(' / ');
@@ -306,4 +322,25 @@ test('seal volley pace, the control: the old wait on solveShot falls behind on a
   const shots = await volleyPace(40, 'solve');
   console.log(`  old solveShot wait, 25 fps: ${fmt(shots)}`);
   assert.ok(shots[2].t > 3.3, `the third arrow at ${shots[2].t.toFixed(2)} s`);
+});
+
+test('sealDraw on a page that stalls (M4 w17, R-M4-62): its bound is game time, so the draw is not ended early', async () => {
+  // 60 fps of game time, but each frame takes 250 ms of the page's wall clock (a page held up by a busy machine)
+  const dw = await oneDraw(1000 / 60, { wallPerFrameMs: 250 });
+  console.log(`  stalled page: ${JSON.stringify(dw)}`);
+  assert.ok(dw.ready, `drawn to the mark and on the seal: ${JSON.stringify(dw)}`);
+  assert.ok(dw.ds >= 0.75, `draw ${dw.ds}`);
+  assert.ok(dw.ms >= 500 && dw.ms <= 700, `${dw.ms} ms of game time (nock-free draw to 0.75: 525 ms)`);
+  // the control: the wall clock passed 1.6 s long before the bow was at the mark, so the old wall-clock bound
+  // (performance.now() - t0 > 1600) had ended this draw unready
+  assert.ok(dw.wallMs > 1600 * 4, `${dw.wallMs} ms of the page's wall clock`);
+  assert.equal(dw.stalled, false);
+});
+
+test('sealDraw on a frozen page (M4 w17): game time does not move, and it still returns, unready, at its wall-clock cap', async () => {
+  const dw = await oneDraw(1000 / 60, { wallPerFrameMs: 250, frozen: true });
+  assert.equal(dw.ready, false);
+  assert.equal(dw.stalled, true);
+  assert.equal(dw.ms, 0);
+  assert.ok(dw.wallMs > 10000 && dw.wallMs <= 10250, `${dw.wallMs} ms`);
 });
