@@ -79,7 +79,10 @@ export function paintPeopleAtlas() {
   // (M4 w8: at 990ef5e7 they read as salmon-pink scratches: too few hairs, so the skin showed through and took them pink)
   // (M4 w7 check at 508d62b6: they read as white scratch marks: a few bright strands in a thin column. Now twice the hairs
   //  filling the cell, a third of them dark grey, gathering into two small tufts)
-  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 24, tip: [0.0, 0.3], gather: 0.35, wave: [1.6, 60], width: [1.1, 1.6], flyaways: 8, rough: 0.82, spread: 0.35, rootBand: 0, rootShade: 0.72, cellFill: 0.92, subLocks: 2, pepper: 0.35, pepperValue: 0.5 });
+  // (M4 w16 round 4: at 48f5543a, on Tavo's near-square cards, a cell's 24 hairs read as one dense pale chip. His brow cards
+  //  are narrow strips now, and a cell holds a few fine hairs apart (no patch at the root, ends staggered, a third dark grey)
+  //  over its whole length, so a card adds lines of hair)
+  paintStrandFringe(buf, { rect: PEOPLE_ATLAS.brow, W: Wp, seed: 23, cells: PEOPLE_ATLAS.browCells, strands: 13, tip: [0.0, 0.3], gather: 0.2, gatherPow: 1.2, stagger: 0.5, rootRag: 0.35, wave: [0.8, 70], width: [1.35, 1.8], flyaways: 2, rough: 0.82, spread: 0.28, rootBand: 0, rootShade: 0.78, cellFill: 0.88, subLocks: 3, pepper: 0.18, pepperValue: 0.68 });
   // (M4 w15) fine hairs for the short cards that lie over a beard's mass. At 24c730a4 those cards, cut from BEARD's cells,
   // read as white flakes up close: a BEARD cell is one broad lock that fills its cell at the root (cellFill 0.97), so a short
   // card showed a solid pale patch with a jagged end. Here a cell holds a few single hairs, apart, that never join into a

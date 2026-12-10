@@ -424,7 +424,38 @@ export function oldFace() {
       T.h += 0.00015 * strand * k; T.rough = mix(T.rough, 0.75, k);
       T.ao = mix(T.ao, Math.max(T.ao, 0.85), k);
     };
-    return [weather, crepe, deep, temple];
+    // (M4 w16 round 4) the brow's own body under its cards: a soft grey along each brow (the kit's brow mass is off for him,
+    // TAVO.brow: it lifts his hair grey to a pale pink band on his red-brown skin), with fine hair streaks combed the brow's
+    // way and dark and light hairs in it, thinning at its edges and its tail, so the skin between the cards is brow, not bare
+    const browBody = (T) => {
+      const B = BROWS.b;
+      if (!B || T.Z < zFront || T.nz < 0.05 || T.Y < browY - 0.03 || T.Y > browY + 0.03) return;
+      for (const side of [1, -1]) {
+        const b = B[side], xi = side > 0 ? b.x0 : b.x1, xo = side > 0 ? b.x1 : b.x0;
+        const xa = Math.min(xi, xo), xb = Math.max(xi, xo);
+        if (T.X < xa - 0.004 || T.X > xb + 0.004) continue;
+        const xc = Math.max(xa, Math.min(xb, T.X)), f = (xc - xi) / (xo - xi);
+        const { y, half } = b.line(xc);
+        const hh = half * mix(1, 0.45, smooth(0.6, 1, f)) * 1.05;
+        const dy = T.Y - y;
+        const edgeN = 0.25 * (noise3(T.X * 700, T.Y * 700, 2.2) - 0.5);
+        let body = (1 - smooth(hh * 0.45, hh * 1.15, Math.abs(dy) * (1 + edgeN))) * (1 - smooth(0, 0.0035, Math.max(xa - T.X, T.X - xb)));
+        if (body <= 0) continue;
+        // the comb: up and out at the inner end, along the brow in the middle, out and down at the tail
+        const ang = mix(1.05, 0.12, smooth(0.04, 0.45, f)) - 0.32 * smooth(0.65, 1, f) - 0.2 * Math.max(0, dy / hh);
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const along = side * T.X * ca + T.Y * sa, across = -side * T.X * sa + T.Y * ca;
+        const hairN = noise3(across * 5200, along * 380, 6.1), hairN2 = noise3(across * 2100, along * 160, 3.7);
+        const strand = smooth(0.35, 0.75, hairN);
+        const dark = smooth(0.62, 0.72, hairN2);
+        body *= mix(0.7, 1, strand);
+        const v = mix(0.86, 1.12, strand) * mix(1, 0.62, dark) * (0.92 + 0.16 * noise3(T.X * 160, T.Y * 160, 8.4));
+        const k = 0.85 * body;
+        T.r = mix(T.r, 146 * v, k); T.g = mix(T.g, 141 * v, k); T.b = mix(T.b, 133 * v, k);
+        T.h += 0.00012 * body * strand; T.rough = mix(T.rough, 0.72, body);
+      }
+    };
+    return [weather, crepe, deep, temple, browBody];
   };
 }
 
@@ -815,39 +846,56 @@ const strandCol = (hexStr, shade, warm = [1, 1, 1]) => { const t = strandTint(he
  * sparse in the texture, so the skin shows between them (no bar).
  */
 // (at dea9037e they read in the light as a darker blue-grey jagged band: a lighter, warmer grey)
-const BROW_GREY = '#BDB8AE';
+// (M4 w16 round 4: filmed at 48f5543a, close up, they read as crumbly white chips like plaster: near-square cards 5-7.5 mm
+//  wide, each a dense patch of hairs, at random slants, all near white in the light. A mid grey now, darker than the beard,
+//  and each card's value its own, so the brow has dark and light hairs in it)
+const BROW_GREY = '#A39E94';
+/**
+ * (M4 w16 round 4) His brows as many narrow cards, each two to four fine hairs (the atlas's BROW cells, repainted sparse), that
+ * follow the brow: rooted along its line and across its height, lying 0.1-0.5 mm off the skin, combed up and out at the inner
+ * end, out along the brow in the middle and out and down at the tail; three layers (a dense, dark under-layer, a middle layer
+ * a little lighter, a few longer light hairs on top that droop at their tips); the root of each card a shade darker than its
+ * tip. The painted brow under them (TAVO.brow) is the soft grey body they sit in.
+ */
+/** the brows' lines (the kit's, browK applied), kept by browCards for the brow's painted body (oldFace browBody) */
+const BROWS = { b: null };
 function browCards(ctx) {
   const { brows, J } = ctx, grid = ctx.grid();
   if (!brows) return emptyGeo();
+  BROWS.b = brows;
   const sk = P.rigid(J.Head);
-  const R = rand(9312);
+  const R = rand(9313);
   const A = PEOPLE_ATLAS;
   const out = [];
   const zAt = (x, y) => { const t = grid.cast(x, y, 0.25, 0, 0, -1, 0.2, 0.0001); return t >= 0 ? 0.25 - t : null; };
+  const cellW = A.brow[2] / A.browCells;
   for (const side of [1, -1]) {
     const b = brows[side], xi = side > 0 ? b.x0 : b.x1, xo = side > 0 ? b.x1 : b.x0;
-    // (M4 w8: at 990ef5e7 they read as salmon-pink scratches: more hairs, so less skin shows between them, in a cooler grey-white)
-    // (M4 w7 check at 508d62b6: still white scratch marks, a few bright lines lying flat.) Three layers, greyer and mixed: a
-    // close, dense under-layer of short darker hairs (the brow's body), a fuller middle layer, and a few long wiry white hairs
-    // that stand off and curl, each in its own direction, as an old man's brows grow
-    // (M4 w9 check at 2861b9b0: "spiky grey tufts": bright hairs standing off the skin, each in its own direction.) Softer: the
-    // hairs lie closer to the skin and mostly one way (up and out at the inner end, out and down at the outer), a denser and
-    // darker body, and only two longer hairs a brow, a little brighter
-    for (const [n, lift, len, wdR, shade, jit] of [[20, [0.0002, 0.0006], [0.005, 0.0075], [0.006, 0.0075], [0.62, 0.76], 0.22], [14, [0.0003, 0.001], [0.006, 0.009], [0.005, 0.0065], [0.72, 0.86], 0.3], [2, [0.0007, 0.0016], [0.009, 0.012], [0.003, 0.0035], [0.82, 0.9], 0.45]]) {
+    // [cards, lift (root, tip) m, length m, width m, shade, slant jitter rad, place across the brow (-1 low .. 1 high)]
+    for (const [n, lift, len, wdR, shade, jit, acr] of [
+      [12, [0.0001, 0.0004], [0.0055, 0.0075], [0.002, 0.0026], [0.72, 0.88], 0.14, [-0.6, 0.7]],
+      [14, [0.0002, 0.0007], [0.007, 0.0095], [0.0013, 0.0017], [0.8, 0.98], 0.2, [-0.3, 0.85]],
+    ]) {
       for (let k = 0; k < n; k++) {
-        const f = (k + 0.25 + 0.5 * R()) / n, x = mix(xi, xo, f);
+        // a little denser over the inner two thirds; the tail thins
+        const f = Math.pow((k + 0.2 + 0.6 * R()) / n, 1.12), x = mix(xi, xo, f);
         const { y, half } = b.line(x);
-        const y0 = y - half * (0.55 - 0.4 * R());
+        const hh = half * mix(1, 0.45, smooth(0.6, 1, f));
+        const v = mix(acr[0], acr[1], R());
+        const y0 = y + v * hh * 0.85;
         const z0 = zAt(x, y0);
         if (z0 === null) continue;
-        const ang = mix(1.0, -0.3, f) + (R() - 0.5) * jit;
-        const shadeK = mix(shade[0], shade[1], R());
-        const L = mix(len[0], len[1], R()), K = 5;
+        // the brow's comb: up and out at the inner end, out along it in the middle, out and down at the tail; the hairs of the
+        // top rows lie down a little onto the rest, the low ones up
+        const base = mix(1.05, 0.12, smooth(0.04, 0.45, f)) - 0.32 * smooth(0.65, 1, f);
+        const ang = base + (v > 0 ? -0.3 * v : 0.12 * -v) + (R() - 0.5) * jit;
+        const L = mix(len[0], len[1], R()) * mix(0.75, 1, smooth(0, 0.2, f)) * mix(1, 0.72, smooth(0.8, 1, f));
         const dir = [side * Math.cos(ang), Math.sin(ang)];
-        const pts = [], nrm = [], sd = [];
+        const K = 4, pts = [], nrm = [], sd = [];
         for (let q = 0; q < K; q++) {
           const t = q / (K - 1);
-          const px = x + dir[0] * L * t, py = y0 + dir[1] * L * t - 0.0015 * t * t * (lift[1] > 0.002 ? 1 : 0.3);
+          // the longer top hairs droop toward their tips
+          const px = x + dir[0] * L * t, py = y0 + dir[1] * L * t - (lift[1] > 0.0006 ? 0.0012 : 0.0004) * t * t;
           const z = zAt(px, py) ?? z0;
           const zx = (zAt(px + 0.002, py) ?? z) - (zAt(px - 0.002, py) ?? z), zy = (zAt(px, py + 0.002) ?? z) - (zAt(px, py - 0.002) ?? z);
           const nn = V.norm([-zx / 0.004, -zy / 0.004, 1]);
@@ -855,8 +903,10 @@ function browCards(ctx) {
           nrm.push(nn);
         }
         for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
-        const wd = mix(wdR[0], wdR[1], R()), cellW = A.brow[2] / A.browCells, ww = cellW, u0 = A.brow[0] + Math.floor(R() * A.browCells) * cellW;
-        out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.3 * t), win: [u0, A.brow[1], ww, A.brow[3]], W: A.W, col: (t) => strandCol(BROW_GREY, shadeK * mix(0.85, 1, t), [0.98, 1, 1.03]), skin: sk }));
+        const wd = mix(wdR[0], wdR[1], R()), u0 = A.brow[0] + Math.floor(R() * A.browCells) * cellW;
+        const shadeK = mix(shade[0], shade[1], R());
+        const warm = R() < 0.5 ? [1.02, 1, 0.97] : [0.97, 0.99, 1.02];
+        out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.35 * t), win: [u0, A.brow[1], cellW, A.brow[3]], W: A.W, col: (t) => strandCol(BROW_GREY, shadeK * mix(0.8, 1, t), warm), skin: sk }));
       }
     }
   }
@@ -1358,7 +1408,8 @@ export const TAVO = {
   // (M4 w7 check at 508d62b6: with almost no painted body under them the card hairs read as scratches on bare skin: a soft
   //  grey body now, in the darker hair paint, so the brow has a shape and shade of its own under the hairs)
   // (M4 w9 check: the card hairs still read as spiky tufts: a fuller soft body under them)
-  brow: { mass: 0.24, strokes: 240, width: 0.0003, length: [0.004, 0.0075] },
+  // (M4 w16 round 4: the kit's mass lifts his hair grey 1.9x, a pale pink band under the cards: off; oldFace paints the body)
+  brow: { mass: 0, strokes: 240, width: 0.0003, length: [0.004, 0.0075] },
   marks: { layers: [netMakerHands()], faceLayers: oldFace() },
   shapeBody: knottedKnuckles(),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
