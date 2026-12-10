@@ -546,6 +546,63 @@ export function oldFace() {
 }
 
 /**
+ * (M4 w16 round 4) An old man's neck, painted (height and shade on the skin sheet). Filmed at 48f5543a it read as a smooth
+ * tube from the beard to the collar. Now: the two long neck muscles as cords from behind each ear down and in to the notch
+ * over the breastbone, each a soft lit ridge with a shaded groove either side; the windpipe's bump at the front; three
+ * loose creases across the front, wavering, a little lighter just above each; fine crepe all over; and the skin just above
+ * the shirt's collar in its shade (the band sits on the neck, so the neck darkens where it meets it). Bind frame of the build
+ * (the collar's band at about 1.485-1.5 m at the front, the chin at 1.55).
+ */
+export function oldNeck() {
+  const cz0 = -0.026;
+  const seg = (px, py, a, b) => {
+    const ax = b[0] - a[0], ay = b[1] - a[1], t = clamp(((px - a[0]) * ax + (py - a[1]) * ay) / (ax * ax + ay * ay));
+    return Math.hypot(px - (a[0] + ax * t), py - (a[1] + ay * t));
+  };
+  return (T) => {
+    if (T.Y < 1.47 || T.Y > 1.565 || Math.abs(T.X) > 0.075) return;
+    const az = Math.atan2(T.X, T.Z - cz0), aa = Math.abs(az);
+    if (aa > 2.0) return;
+    // under the beard and the jaw the face's own paint holds
+    const fade = 1 - smooth(1.535, 1.56, T.Y);
+    if (fade <= 0) return;
+    let dark = 0, lift = 0, h = 0;
+    // the cords, seen across the neck's front and sides (X, Y): behind the ear to the notch
+    for (const s of [1, -1]) {
+      const d = seg(T.X, T.Y, [s * 0.05, 1.56], [s * 0.012, 1.478]);
+      const crest = 1 - smooth(0, 0.0075, d), groove = smooth(0.006, 0.0095, d) * (1 - smooth(0.0095, 0.015, d));
+      const side = smooth(0.15, 0.5, aa) * (1 - smooth(1.6, 1.95, aa));
+      lift = Math.max(lift, crest * side * 0.06); dark = Math.max(dark, groove * side * 0.12);
+      h += (0.00045 * crest - 0.00025 * groove) * side;
+    }
+    // the windpipe's bump and the hollow over the notch
+    const front = 1 - smooth(0.25, 0.55, aa);
+    const apple = Math.exp(-((T.X / 0.011) ** 2 + ((T.Y - 1.517) / 0.012) ** 2));
+    h += 0.0006 * apple * front; lift = Math.max(lift, 0.05 * apple * front);
+    const notch = Math.exp(-((T.X / 0.012) ** 2 + ((T.Y - 1.486) / 0.008) ** 2));
+    h -= 0.0004 * notch * front; dark = Math.max(dark, 0.14 * notch * front);
+    // three loose creases across the front, wavering, a little lighter just above each
+    for (const [y, k] of [[1.499, 0.8], [1.512, 1], [1.527, 0.7]]) {
+      const yy = y + 0.0022 * Math.sin(az * 3.1 + y * 900) + 0.0015 * (noise3(T.X * 120, y * 50, 3.3) - 0.5);
+      const dy = T.Y - yy, w = 1 - smooth(0.95, 1.5, aa);
+      const c = (1 - smooth(0, 0.0016, Math.abs(dy))) * w * k * smooth(0.45, 0.65, noise3(T.X * 160, y * 70, 7.7) + 0.2);
+      dark = Math.max(dark, 0.16 * c); h -= 0.00018 * c;
+      if (dy > 0) lift = Math.max(lift, 0.04 * w * k * smooth(0.0012, 0.0024, dy) * (1 - smooth(0.0024, 0.0045, dy)));
+    }
+    // the skin just above the collar, in its shade
+    const contact = 1 - smooth(1.488, 1.506, T.Y);
+    dark = Math.max(dark, 0.3 * contact);
+    T.ao *= 1 - 0.45 * contact * fade;
+    // crepe
+    h += 0.00016 * (noise3(T.X * 700, T.Y * 1100, T.Z * 700) - 0.5);
+    const g = (1 + lift * fade) * (1 - dark * fade);
+    T.r *= g; T.g *= g; T.b *= g * (1 - 0.02 * dark * fade);
+    T.h += h * fade;
+    T.rough = mix(T.rough, 0.7, 0.4 * fade);
+  };
+}
+
+/**
  * A lock: a tapered, flattened tube along `pts` (wide along `side`, thin along the normal), 4 sides, open at the root
  * (sunk in what it grows from) and closed to a point at the tip. 4 x (pts - 1) x 2 triangles.
  */
@@ -1503,7 +1560,7 @@ export const TAVO = {
   // (M4 w9 check: the card hairs still read as spiky tufts: a fuller soft body under them)
   // (M4 w16 round 4: the kit's mass lifts his hair grey 1.9x, a pale pink band under the cards: off; oldFace paints the body)
   brow: { mass: 0, strokes: 240, width: 0.0003, length: [0.004, 0.0075] },
-  marks: { layers: [netMakerHands()], faceLayers: oldFace() },
+  marks: { layers: [netMakerHands(), oldNeck()], faceLayers: oldFace() },
   shapeBody: knottedKnuckles(),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
   faceK: 1.1,
@@ -1592,6 +1649,32 @@ function outsideOnly(g, { rows, seg }) {
 }
 
 /** The front panel's folds (its geometry, P.hangingSheet's wave with seed 3, and its paint share them). */
+/**
+ * (M4 w16 round 4) His shirt's collar on his own neck. The kit's collar option pushes a collar a flat distance out from a line
+ * through the neck (14 mm for the people's ranger shirt), made for a superhero's neck: on his old neck the leather band stood
+ * a finger's width off it at the front, where it shows under his beard. Filmed in steps: at a flat 5 or 8 mm it went into the
+ * neck at the sides (his head tipped back and turned by his posture and the idle clip; the neck's skin under the band is
+ * hidden, so Node has little skin there to read), and fitted bin by bin to the bind neck it went in at the sides too. So the
+ * push goes round the neck: `front` over the front (within 25 deg of it), easing to `side` by 60 deg and on round the back
+ * (as the kit's, which cleared there), ramping in up the neck as the kit's does. The line: x 0, z -0.012 (the kit's).
+ */
+function collarHug(g, { y0 = 1.44, front = 0.005, side = 0.014, cz = -0.012 } = {}) {
+  if (!g) return;
+  const n = g.pos.length / 3;
+  let moved = 0;
+  for (let i = 0; i < n; i++) {
+    const x = g.pos[i * 3], y = g.pos[i * 3 + 1], z = g.pos[i * 3 + 2];
+    const k = smooth(y0, y0 + 0.035, y);
+    if (k <= 0) continue;
+    const dx = x, dz = z - cz, l = Math.hypot(dx, dz) || 1;
+    const az = Math.abs(Math.atan2(dx, dz)) * 180 / Math.PI;
+    const d = mix(front, side, smooth(25, 60, az)) * k;
+    g.pos[i * 3] = x + dx / l * d; g.pos[i * 3 + 2] = z + dz / l * d;
+    moved++;
+  }
+  if (process.env.R5_NPC_LOG) console.error(`  tavo collar hug: ${moved} shirt vertices out (front ${front * 1000} mm, sides and back ${side * 1000} mm)`);
+}
+
 const PANEL_FOLD = { amp: 0.011, n: 2.6, seed: 3, y0: 1.36, y1: 0.47, wTop: 0.125, wBot: 0.17 };
 export const TAVO_OUTFIT = {
   sheet: {
@@ -1604,13 +1687,17 @@ export const TAVO_OUTFIT = {
   parts: [
     // (round 3: 2,000, was 2,400: the shirt shows only at the collar and in the sheepskin's opening; the triangles go to the
     //  hair over his moustache and the top of his beard, under the near tier's 30,000)
-    { part: 'Male_Ranger_Body', slot: 'shirt', dye: FOG.wool, target: 2000, shade: 1.0, collar: { y0: 1.44, push: 0.014 }, cutBelow: 0.955 },
+    // (round 4: filmed at 48f5543a the shirt's leather collar band floated off his neck, a finger's width out all round: the kit
+    //  stands a collar a flat 14 mm off the neck. At a flat 5-8 mm it went into the neck at the sides. collarHug (pieces) now
+    //  pushes it 5 mm at the front, 14 at the sides and back)
+    { part: 'Male_Ranger_Body', slot: 'shirt', dye: FOG.wool, target: 2000, shade: 1.0, cutBelow: 0.955 },
     // sleeves to the wrist (the hand starts at |x| 0.69)
     { part: 'Male_Ranger_Arms', slot: 'sleeves', dye: FOG.wool, target: 1500, cutX: 0.655, dropMat: /Regular/, cuff: FOG.wool },
     { part: 'Male_Ranger_Legs', slot: 'trousers', dye: FOG.trousers, target: 900, shade: 1.1 },
     { part: 'Male_Ranger_Feet_Boots', slot: 'boots', dye: FOG.boot, target: 1400, shade: 1.2 },
   ],
   pieces(ctx) {
+    collarHug(ctx.partGeo('shirt'));
     // every helper's pieces take a slot of the sheet, in the order they are added
     const as = (...slots) => { let k = 0; return { ...ctx, add: (g, o = {}) => ctx.add(g, { ...o, slot: o.slot || slots[Math.min(k++, slots.length - 1)] }) }; };
     const J = ctx.J;
