@@ -1196,7 +1196,10 @@ function browCards(ctx) {
  * Rigid on the head, as the mass (the jaw follows in the face rig, src/world/npc/people/face.js).
  */
 /** (wave 18) the beard's and moustache's strand cards against their old values (see beardCards) */
-const BEARD_CARD_K = 0.82;
+// (after film at d942eac3, with the outfit draw hidden: the bright streaks are the fringe's and the strays' cards, lit
+//  full by the low sun over a mass that lies in its own shade and occlusion: cards at lum 111-124 over mass at 62-85 under
+//  them. 0.72 over all, and the fringe and the strays a step under the shell)
+const BEARD_CARD_K = 0.72;
 function beardCards(ctx) {
   const G = beardMass.grid, { J } = ctx;
   if (!G) return emptyGeo();
@@ -1271,7 +1274,7 @@ function beardCards(ctx) {
       const dirT = V.norm(V.add(V.norm(V.sub(last, prev)), V.add(inward, leanC)));
       const tipC = V.add(off(last, nT, lay ? 0.0004 : 0.0009), V.mul(dirT, ext));
       const nHair = lay ? 1 + (R() < 0.4 ? 1 : 0) : 1 + Math.floor(R() * 3);
-      const shadeC = mix(0.56, 0.68, R()) * (lay ? 0.92 : 1), warmC = tint();
+      const shadeC = mix(0.48, 0.58, R()) * (lay ? 0.92 : 1), warmC = tint();
       for (let h = 0; h < nHair; h++) {
         // each hair's root a column or two from the clump's middle, its own start row; the hairs meet at the tip
         const ch = Math.max(1, Math.min(NC - 1, Math.round(c + (h - (nHair - 1) / 2) * mix(0.8, 1.8, R()) + (R() - 0.5)))), colH = G.cols[ch];
@@ -1287,7 +1290,8 @@ function beardCards(ctx) {
         pts.push(V.add(tipC, [(R() - 0.5) * 0.0008, (R() - 0.5) * 0.0008, (R() - 0.5) * 0.0008])); nrm.push(nT);
         // (rows r0..NF+1 and the tip: 3-7 rows; a long one keeps every other row past its root so no card costs over 6 rows)
         while (pts.length > 6) { pts.splice(1 + ((pts.length - 3) >> 1), 1); nrm.splice(1 + ((nrm.length - 3) >> 1), 1); }
-        cardT(pts, nrm, mix(0.002, 0.0062, Math.pow(R(), 1.4)) * mix(1, 0.75, qa), shadeC * mix(0.95, 1.05, R()), warmC, (R() - 0.5) * 0.9);
+        // (wave 18: each hair turned at most 0.2 rad on its line, was 0.45: turned toward the low sun a hair lit square on)
+        cardT(pts, nrm, mix(0.002, 0.0062, Math.pow(R(), 1.4)) * mix(1, 0.75, qa), shadeC * mix(0.95, 1.05, R()), warmC, (R() - 0.5) * 0.4);
         fringeN++;
       }
       fringeClumps++;
@@ -1345,7 +1349,7 @@ function beardCards(ctx) {
     const c = k < 3 ? Math.round(mix(4, 14, R())) : Math.round(mix(NC - 14, NC - 4, R())), col = G.cols[c];
     const r0 = 2 + Math.floor(R() * 3), pts = [], nrm = [];
     for (let r = r0; r <= r0 + 3; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, r === r0 ? -0.001 : 0.0008 + 0.0012 * (r - r0))); nrm.push(n); }
-    card(pts, nrm, 0.003, mix(0.56, 0.7, R()), tint(), true);
+    card(pts, nrm, 0.003, mix(0.48, 0.58, R()), tint(), true);
   }
   const g = joinC(out);
   if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards (${beardCards.fringe} in the fringe, ${beardCards.shell} in the shell, ${beardCards.edge} on the top edge), ${g.idx.length / 3} tris`);
@@ -1893,7 +1897,9 @@ export const TAVO = {
   //  grey body now, in the darker hair paint, so the brow has a shape and shade of its own under the hairs)
   // (M4 w9 check: the card hairs still read as spiky tufts: a fuller soft body under them)
   // (M4 w16 round 4: the kit's mass lifts his hair grey 1.9x, a pale pink band under the cards: off; oldFace paints the body)
-  brow: { mass: 0, strokes: 240, width: 0.0003, length: [0.004, 0.0075] },
+  // (wave 18: filmed at d942eac3 these painted strokes, in his dark hair paint, read as blue-grey dashes in the brow against
+  //  his golden-lit skin: 100, finer; the painted body and the cards carry the brow)
+  brow: { mass: 0, strokes: 100, width: 0.00024, length: [0.004, 0.0075] },
   marks: { layers: [netMakerHands(), oldNeck()], faceLayers: oldFace() },
   // (round 5: and his neck's cords and windpipe in the mesh, oldNeckShape)
   shapeBody: ((knuckles, neck) => (prim, o) => { knuckles(prim, o); neck(prim, o); })(knottedKnuckles(), oldNeckShape()),
