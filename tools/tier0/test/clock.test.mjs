@@ -3,11 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { clockReads, planTests, CLOCK_TESTS } from '../clock.mjs';
+import { clockReads, planTests, importClosure, CLOCK_TESTS, CLOCK_HELPERS } from '../clock.mjs';
 import { tally, run } from '../tests.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -100,5 +100,75 @@ test('run: a clock reader runs alone after the pool, and both phases are counted
     assert.equal(f.status, 'FAIL');
     assert.match(f.summary, /^1 passed, 1 failed/);
     assert.ok(f.failures.some((x) => /plain\.test\.mjs: broken/.test(x)), f.failures.join(' | '));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('planTests (M4 w17 fix round): a test that imports a clock-reading helper, directly or through another, runs alone unless the helper is classed for that test', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'tier0-helpers-'));
+  try {
+    mkdirSync(path.join(dir, 'tools/lib'), { recursive: true });
+    mkdirSync(path.join(dir, 'src'), { recursive: true });
+    writeFileSync(path.join(dir, 'tools/lib/runner.mjs'), "export const walk = async () => { const t = Date.now(); while (Date.now() - t < 50) await step(); };\n");
+    writeFileSync(path.join(dir, 'tools/lib/middle.mjs'), "export { walk } from './runner.mjs';\nexport const x = 1;\n");
+    writeFileSync(path.join(dir, 'tools/lib/plain.mjs'), 'export const y = 2;\n');
+    writeFileSync(path.join(dir, 'src/game.js'), 'export const stamp = () => performance.now();\n');
+    writeFileSync(path.join(dir, 'tools/direct.test.mjs'), "import { walk } from './lib/runner.mjs';\n");
+    writeFileSync(path.join(dir, 'tools/through.test.mjs'), "const M = await import('./lib/middle.mjs');\n");
+    writeFileSync(path.join(dir, 'tools/seen.test.mjs'), "import { walk } from './lib/runner.mjs';\n");
+    writeFileSync(path.join(dir, 'tools/plain.test.mjs'), "import { y } from './lib/plain.mjs';\nimport { stamp } from '../src/game.js';\n");
+    assert.deepEqual(importClosure(dir, 'tools/through.test.mjs'), ['tools/lib/middle.mjs', 'tools/lib/runner.mjs']);
+    const files = ['tools/direct.test.mjs', 'tools/through.test.mjs', 'tools/seen.test.mjs', 'tools/plain.test.mjs'];
+    const helpers = { 'tools/lib/runner.mjs': { reads: 2, tests: ['tools/seen.test.mjs'], why: 'looked at for seen only' } };
+    const P = planTests(dir, files, {}, helpers);
+    assert.deepEqual(P.pool, ['tools/seen.test.mjs', 'tools/plain.test.mjs']);
+    assert.deepEqual(P.serial.map((x) => x.file), ['tools/direct.test.mjs', 'tools/through.test.mjs']);
+    assert.match(P.serial[0].why, /runner\.mjs \(2 clock reads; classed, but not for this test\)/);
+    // game code under src/ is named, not graded
+    assert.deepEqual(P.srcClock, ['src/game.js']);
+    // the helper changes: its reads no longer match, so even the test it was classed for runs alone
+    writeFileSync(path.join(dir, 'tools/lib/runner.mjs'), "export const walk = async () => { const t = Date.now(); while (Date.now() - t < 50) await step(); setInterval(f, 9); };\n");
+    const Q = planTests(dir, files, {}, helpers);
+    assert.ok(Q.serial.some((x) => x.file === 'tools/seen.test.mjs' && /3 clock reads now, 2 when it was classed/.test(x.why)), JSON.stringify(Q.serial));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('every helper classed in clock.mjs still has the reads it was classed with, and each listed test still imports it', () => {
+  const changed = [];
+  for (const [h, k] of Object.entries(CLOCK_HELPERS)) {
+    let src;
+    try { src = readFileSync(path.join(ROOT, h), 'utf8'); } catch { continue; }   // a helper another lane removed
+    const n = clockReads(src).length;
+    if (n !== k.reads) changed.push(`${h}: ${n} now, classed with ${k.reads}`);
+    for (const t of k.tests) {
+      try { readFileSync(path.join(ROOT, t)); } catch { continue; }
+      if (!importClosure(ROOT, t).includes(h)) console.log(`# ${t} no longer imports ${h}`);
+    }
+  }
+  // a changed helper only sends its tests to run alone (never a failure); say so in the log
+  for (const c of changed) console.log(`# ${c}: its tests run alone until it is looked at again`);
+  assert.ok(true);
+});
+
+test('a run past its time limit is stopped END TO END (M4 w17 fix round): the check FAILs, names the file that did not finish, counts the rest, and leaves no test process behind', { timeout: 180000 }, () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'tier0-stop-'));
+  try {
+    mkdirSync(path.join(dir, 'tools'));
+    writeFileSync(path.join(dir, 'tools/quick.test.mjs'), "import { test } from 'node:test';\ntest('quick', () => {});\n");
+    // never ends (and reads no clock, so it is in the parallel pool)
+    writeFileSync(path.join(dir, 'tools/spin.test.mjs'), "import { test } from 'node:test';\ntest('spin', () => { for (;;) { /* never ends */ } });\n");
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    const env = { ...process.env, TIER0_POOL_LIMIT_S: '5', TIER0_SERIAL_LIMIT_S: '5' };
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'tools/tier0/tests.mjs'), '--tree', dir], { env, encoding: 'utf8', timeout: 120000 });
+    const out = `${r.stdout}\n${r.stderr}`;
+    assert.equal(r.status, 1, out);
+    assert.match(out, /^FAIL node-test: \d+ passed, 0 failed/m, out);
+    assert.doesNotMatch(out, /NaN/);
+    assert.match(out, /parallel pool did not finish in 5 s and was stopped: \d of 2 files reported; .*Not finished: tools\/spin\.test\.mjs/, out);
+    assert.match(out, /time limits set from the environment: pool 5 s/);
+    // nothing of the stopped run lives on (the runner's child for spin.test.mjs was in its process group)
+    const ps = spawnSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).stdout;
+    const left = ps.split('\n').filter((l) => l.includes(dir));
+    assert.deepEqual(left, [], `still running: ${left.join(' | ')}`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

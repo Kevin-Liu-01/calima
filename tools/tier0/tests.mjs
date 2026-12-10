@@ -11,16 +11,19 @@
  * tests beside it, and passed alone). The counts come from node's own numbers through tools/tier0/lib/reporter.mjs,
  * not from TAP text: a pool killed by the old 60 s limit (it takes ~60 s now) printed "NaN passed, NaN failed".
  */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { listFiles } from './lib/files.mjs';
 import { planTests } from './clock.mjs';
 
 const REPORTER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib/reporter.mjs');
-/** the pool's limit and the serial phase's: generous (the pool took 57-61 s at 79df8cf1); a run past it FAILs by name */
-export const POOL_LIMIT_S = 900;
-export const SERIAL_LIMIT_S = 900;
+/** the pool's limit and the serial phase's: generous (the pool took 57-61 s at 79df8cf1); a run past it FAILs by name.
+ * (M4 w17 fix round) TIER0_POOL_LIMIT_S / TIER0_SERIAL_LIMIT_S set them (a stopped run can be forced end to end) */
+const limitFromEnv = (/** @type {string} */ k, /** @type {number} */ d) => { const v = Number(process.env[k]); return Number.isFinite(v) && v > 0 ? v : d; };
+export const POOL_LIMIT_S = limitFromEnv('TIER0_POOL_LIMIT_S', 900);
+export const SERIAL_LIMIT_S = limitFromEnv('TIER0_SERIAL_LIMIT_S', 900);
 
 /**
  * Reads the reporter's JSON lines. Counts come from node's whole-run summary; when there is none (the run was
@@ -54,6 +57,9 @@ export function tally(out) {
 }
 
 /**
+ * One `node --test` run. (M4 w17 fix round) Spawned in its own process group: past `limitS` the WHOLE group is
+ * killed, node's test runner and the child process it runs each test file in (spawnSync's timeout killed only the
+ * runner, so its children could live on). The files that gave no summary are named.
  * @param {string} root @param {string[]} files @param {{ serial?: boolean, limitS: number }} o
  */
 function nodeTest(root, files, { serial = false, limitS }) {
@@ -63,11 +69,33 @@ function nodeTest(root, files, { serial = false, limitS }) {
   // sees its parent's test context
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const r = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: limitS * 1000, killSignal: 'SIGKILL', maxBuffer: 64 << 20 });
-  const T = tally(r.stdout || '');
-  const ms = Date.now() - t0;
-  const killed = !!(r.error && /ETIMEDOUT/.test(String(r.error))) || (r.signal != null && !T.complete);
-  return { ...T, ms, status: r.status, signal: r.signal, killed, stderr: r.stderr || '', files: files.length };
+  return new Promise((resolve) => {
+    const ch = spawn(process.execPath, args, { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '', timedOut = false, spawnErr = null;
+    ch.stdout.setEncoding('utf8').on('data', (d) => { stdout += d; });
+    ch.stderr.setEncoding('utf8').on('data', (d) => { stderr = (stderr + d).slice(-20000); });
+    const kill = () => { try { process.kill(-/** @type {number} */ (ch.pid), 'SIGKILL'); } catch { try { ch.kill('SIGKILL'); } catch { /* gone */ } } };
+    const timer = setTimeout(() => { timedOut = true; kill(); }, limitS * 1000);
+    // Tier 0 itself stopped (Ctrl-C, a kill, its own exit): the test runs go with it (in their own group, a Ctrl-C at
+    // the terminal no longer reaches them by itself)
+    const onExit = () => kill();
+    const onSig = (/** @type {NodeJS.Signals} */ sig) => { kill(); process.exit(sig === 'SIGINT' ? 130 : 143); };
+    process.once('exit', onExit); process.once('SIGINT', onSig); process.once('SIGTERM', onSig);
+    ch.on('error', (e) => { spawnErr = e; });
+    ch.on('close', (status, signal) => {
+      clearTimeout(timer);
+      process.removeListener('exit', onExit); process.removeListener('SIGINT', onSig); process.removeListener('SIGTERM', onSig);
+      const T = tally(stdout);
+      const ms = Date.now() - t0;
+      const killed = timedOut || (signal != null && !T.complete);
+      // node names files by their real path (a temp dir under /var is /private/var on macOS)
+      const real = (/** @type {string} */ f) => { try { return realpathSync(f); } catch { return f; } };
+      const abs = (/** @type {string} */ f) => real(path.resolve(root, f));
+      const done = new Set(T.perFile.map((p) => real(p.file)));
+      const unfinished = files.filter((f) => !done.has(abs(f)));
+      resolve({ ...T, ms, status, signal, killed, unfinished: killed ? unfinished : [], stderr: stderr + (spawnErr ? `\n${spawnErr}` : ''), files: files.length });
+    });
+  });
 }
 
 /**
@@ -80,14 +108,17 @@ export async function run({ root }) {
   if (!files.length) return { id: 'node-test', status: 'FAIL', summary: 'no *.test.mjs files found', failures: ['no tests'], ms: Date.now() - t0 };
   const plan = planTests(root, files);
   const phases = [];
-  if (plan.pool.length) phases.push({ name: 'pool', ...nodeTest(root, plan.pool, { limitS: POOL_LIMIT_S }) });
-  if (plan.serial.length) phases.push({ name: 'alone', ...nodeTest(root, plan.serial.map((s) => s.file), { serial: true, limitS: SERIAL_LIMIT_S }) });
+  if (plan.pool.length) phases.push({ name: 'pool', ...(await nodeTest(root, plan.pool, { limitS: POOL_LIMIT_S })) });
+  if (plan.serial.length) phases.push({ name: 'alone', ...(await nodeTest(root, plan.serial.map((s) => s.file), { serial: true, limitS: SERIAL_LIMIT_S })) });
 
   const sum = (/** @type {'passed'|'failed'|'cancelled'|'todo'|'skipped'} */ k) => phases.reduce((a, p) => a + p.counts[k], 0);
   const failures = [];
   for (const p of phases) {
     failures.push(...p.failures.map((f) => (p.name === 'alone' ? `[alone] ${f}` : f)));
-    if (p.killed) failures.push(`the ${p.name === 'pool' ? 'parallel pool' : 'files run alone'} did not finish in ${p.name === 'pool' ? POOL_LIMIT_S : SERIAL_LIMIT_S} s and was stopped: ${p.filesDone} of ${p.files} files reported; the counts are those that did`);
+    if (p.killed) {
+      const left = p.unfinished.map((f) => path.relative(root, path.resolve(root, f)));
+      failures.push(`the ${p.name === 'pool' ? 'parallel pool' : 'files run alone'} did not finish in ${p.name === 'pool' ? POOL_LIMIT_S : SERIAL_LIMIT_S} s and was stopped: ${p.filesDone} of ${p.files} files reported; the counts are those that did. Not finished: ${left.slice(0, 12).join(', ')}${left.length > 12 ? `, and ${left.length - 12} more` : ''}`);
+    }
     else if (p.status !== 0 && !p.failures.length && !p.counts.cancelled) failures.push(`node --test (${p.name}) exited ${p.status ?? p.signal}: ${(p.stderr || '').slice(-400)}`);
     else if (!p.complete) failures.push(`node --test (${p.name}) gave no summary (exit ${p.status ?? p.signal}): ${(p.stderr || '').slice(-400)}`);
   }
@@ -105,7 +136,9 @@ export async function run({ root }) {
   ];
   for (const p of phases) notes.push(...p.todos.map((t) => `todo, failing as marked (not counted as a failure): ${t}`));
   const slow = phases.flatMap((p) => p.perFile).sort((a, b) => b.ms - a.ms).slice(0, 5);
-  if (slow.length) notes.push(`slowest files: ${slow.map((s) => `${path.relative(root, s.file)} ${(s.ms / 1000).toFixed(1)} s`).join(', ')}`);
+  const realRoot = (() => { try { return realpathSync(root); } catch { return root; } })();
+  if (slow.length) notes.push(`slowest files: ${slow.map((s) => `${path.relative(realRoot, s.file)} ${(s.ms / 1000).toFixed(1)} s`).join(', ')}`);
+  if (POOL_LIMIT_S !== 900 || SERIAL_LIMIT_S !== 900) notes.push(`time limits set from the environment: pool ${POOL_LIMIT_S} s, alone ${SERIAL_LIMIT_S} s (default 900)`);
   return {
     id: 'node-test',
     status: ok ? 'PASS' : 'FAIL',
