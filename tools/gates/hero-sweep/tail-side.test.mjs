@@ -87,6 +87,7 @@ test('the wrap tails cover at most 0.05 of her face through any lens in front of
       const L = JSON.parse(readFileSync(outs[i], 'utf8'));
       let m = null;
       for (const r of L) { const c = r.faceCover; assert.ok(c, `${cs}: no lens reading`); if (c.face >= 20 && (!m || c.share > m.share)) m = { ...c, t: r.t }; }
+      if (process.env.TAIL_LENS_LOG) console.log(`lens ${cs}${oro ? ' (Oro kit)' : ''} wind ${w} heading ${hd}: max ${m ? m.share : 0}${m ? ` from ${m.lens} at ${m.t} s` : ''}`);
       if (m && m.share > FACE_COVER_BAR) bad.push(`${cs}${oro ? ' (Oro kit)' : ''} wind ${w} heading ${hd}: ${m.share} of her face from ${m.lens} at ${m.t} s`);
     });
     assert.deepEqual(bad, []);
