@@ -7,7 +7,7 @@
 // Measured: 48f5543a front median 20.9 mm (fails); 08a6e8fd 12.1 (fails: 2-9 mm in the bind pose, but the band rode his
 // collarbones while his neck leaned in the clips).
 // The band: outfit vertices at his collar's top (1.4925-1.53 m in the recipe's frame, 1.535-1.5725 in the GLB's bind
-// frame, 0.0425 higher), within 45 mm of the neck's skin and outside it in the bind pose, not on the Head bone (his beard
+// frame, 0.0425 higher), within 45 mm of the neck's skin and not 3 mm under it in the bind pose, not on the Head bone (his beard
 // and moustache hang over the band's front and ride the head and jaw).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,8 +43,9 @@ test('his shirt\'s collar band lies on his neck at the front and close round it,
     if (p[1] < 1.535 || p[1] > 1.5725 || domOf(D, i) === 'Head') continue;
     const s = bindPatch.signed(p[0], p[1], p[2], 0.045);
     if (!s) continue;
-    // (a vertex already under the neck's skin in the bind pose is a hidden inner face of the clothes, not the band)
-    if (s.d < 0) { hidden++; continue; }
+    // (a vertex already 3 mm or more under the neck's skin in the bind pose is a hidden inner edge of the clothes, not the
+    //  band: 14 of them at 08a6e8fd, round the sides and back at 1.536 m, 1.6-28 mm in)
+    if (s.d < -0.003) { hidden++; continue; }
     const az = Math.abs(Math.atan2(p[0], p[2] + 0.012)) * 180 / Math.PI;   // (round the neck's line, x 0, z -0.012)
     band.push({ i, az, sector: az < 25 ? 'front' : az < 120 ? 'side' : 'back' });
   }

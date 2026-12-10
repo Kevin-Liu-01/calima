@@ -353,11 +353,20 @@ export function knottedKnuckles() {
       const ix = prim.getIndices().getArray();
       for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = wid[ix[t + e]], b = wid[ix[t + (e + 1) % 3]]; nb[a].add(b); nb[b].add(a); }
       const fingerB = new Set(names.map((n, k) => (/^(index|middle|ring|pinky)_0[23]_[lr]$/.test(n) ? k : -1)).filter((k) => k >= 0));
+      // (round 5: filmed at 08a6e8fd the thumb's tip still came to a wedge: its end bone was left out of this pass. Its back
+      //  and sides now relax too, the pad kept: the pad faces from the thumb's line toward the middle finger's root)
+      const thumbPad = {};
+      for (const s of ['l', 'r']) {
+        const a = at(`thumb_02_${s}`), b = at(`thumb_03_${s}`), m = at(`middle_01_${s}`), ax = V.norm(V.sub(b, a)), to = V.sub(m, a);
+        thumbPad[idx(`thumb_03_${s}`)] = V.norm(V.sub(to, V.mul(ax, V.dot(to, ax))));
+      }
       const movable = new Set(), first = new Int32Array(weld.size).fill(-1);
       for (let i = 0; i < Pa.getCount(); i++) {
         if (first[wid[i]] < 0) first[wid[i]] = i;
         Ja.getElement(i, j4); Wa.getElement(i, w4);
         let top = 0; for (let k = 1; k < 4; k++) if (w4[k] > w4[top]) top = k;
+        const pad = thumbPad[j4[top]];
+        if (pad) { if (nrm[i * 3] * pad[0] + nrm[i * 3 + 1] * pad[1] + nrm[i * 3 + 2] * pad[2] > 0.25) continue; movable.add(wid[i]); continue; }
         if (!fingerB.has(j4[top])) continue;
         // the back and the upper sides only (the hand palm down in the bind frame): the pads and their sides keep the grip
         if (nrm[i * 3 + 1] < 0.1) continue;
@@ -537,8 +546,13 @@ export function oldFace() {
         const dark = smooth(0.62, 0.72, hairN2);
         body *= mix(0.7, 1, strand);
         const v = mix(0.86, 1.12, strand) * mix(1, 0.62, dark) * (0.92 + 0.16 * noise3(T.X * 160, T.Y * 160, 8.4));
-        const k = 0.85 * body;
-        T.r = mix(T.r, 146 * v, k); T.g = mix(T.g, 141 * v, k); T.b = mix(T.b, 133 * v, k);
+        // (round 5: filmed at 08a6e8fd the painted base read a little pink: 15 % of his red-brown skin through a warm grey,
+        //  and at its soft edges more. The skin under it is first taken toward its own grey, then the brow's cooler grey goes
+        //  over it, 95 %)
+        const lum = 0.3 * T.r + 0.55 * T.g + 0.15 * T.b, dk = 0.8 * Math.min(1, body * 1.6);
+        T.r = mix(T.r, lum, dk); T.g = mix(T.g, lum, dk); T.b = mix(T.b, lum, dk);
+        const k = 0.95 * body;
+        T.r = mix(T.r, 140 * v, k); T.g = mix(T.g, 139 * v, k); T.b = mix(T.b, 135 * v, k);
         T.h += 0.00012 * body * strand; T.rough = mix(T.rough, 0.72, body);
       }
     };
@@ -554,6 +568,52 @@ export function oldFace() {
  * the shirt's collar in its shade (the band sits on the neck, so the neck darkens where it meets it). Bind frame of the build
  * (the collar's band at about 1.485-1.5 m at the front, the chin at 1.55).
  */
+/**
+ * (M4 w16 round 5) His neck's shape in the mesh, not only in paint: filmed at 08a6e8fd the painted cords and windpipe barely
+ * showed at F77-profile (a smooth tube). The same lines as the paint (oldNeck): the two long neck muscles stand out as cords
+ * from behind each ear down and in to the notch, with a shallow groove beside each. (The windpipe's bump and the notch can
+ * go in too, `apple` and `notch`, but they are off: at his front the beard and the collar cover them, and a 2.2 mm bump put
+ * the band's front 0.4 mm into his neck.) The body's own vertices move along their normals (no triangles added);
+ * the kit makes the normals again after, so the shapes catch the light. Fades out under the jaw (the beard's and the face's).
+ */
+export function oldNeckShape({ cord = 0.002, groove = 0.0008, apple = 0, notch = 0 } = {}) {
+  const cz0 = -0.026;
+  const seg = (px, py, a, b) => {
+    const ax = b[0] - a[0], ay = b[1] - a[1], t = clamp(((px - a[0]) * ax + (py - a[1]) * ay) / (ax * ax + ay * ay));
+    return Math.hypot(px - (a[0] + ax * t), py - (a[1] + ay * t));
+  };
+  return (prim) => {
+    const Pa = prim.getAttribute('POSITION'), Na = prim.getAttribute('NORMAL');
+    const pos = Float32Array.from(Pa.getArray()), nrm = Na.getArray();
+    let moved = 0;
+    for (let i = 0; i < Pa.getCount(); i++) {
+      const X = pos[i * 3], Y = pos[i * 3 + 1], Z = pos[i * 3 + 2];
+      if (Y < 1.465 || Y > 1.565 || Math.abs(X) > 0.075) continue;
+      const aa = Math.abs(Math.atan2(X, Z - cz0));
+      if (aa > 2.0) continue;
+      const fade = (1 - smooth(1.53, 1.556, Y)) * smooth(1.465, 1.478, Y);
+      if (fade <= 0) continue;
+      let h = 0;
+      for (const sd of [1, -1]) {
+        const d = seg(X, Y, [sd * 0.05, 1.56], [sd * 0.012, 1.478]);
+        const crest = Math.exp(-((d / 0.0055) ** 2)), gr = Math.exp(-(((d - 0.0105) / 0.003) ** 2));
+        const side = smooth(0.15, 0.5, aa) * (1 - smooth(1.6, 1.95, aa));
+        h += (cord * crest - groove * gr) * side;
+      }
+      const front = 1 - smooth(0.25, 0.55, aa);
+      h += apple * front * Math.exp(-((X / 0.011) ** 2 + ((Y - 1.517) / 0.012) ** 2));
+      h -= notch * front * Math.exp(-((X / 0.012) ** 2 + ((Y - 1.486) / 0.008) ** 2));
+      h *= fade;
+      if (Math.abs(h) < 1e-5) continue;
+      for (let c = 0; c < 3; c++) pos[i * 3 + c] += nrm[i * 3 + c] * h;
+      moved++;
+    }
+    Pa.setArray(pos);
+    oldNeckShape.moved = moved;
+    if (process.env.R5_NPC_LOG) console.error(`  tavo neck shape: ${moved} body vertices moved (cords ${cord * 1000} mm, windpipe ${apple * 1000} mm)`);
+  };
+}
+
 export function oldNeck() {
   const cz0 = -0.026;
   const seg = (px, py, a, b) => {
@@ -719,7 +779,8 @@ function beardEdge(az) {
   const ph = s / 0.021 + 0.6 * noise3(s * 20, 1.1, 8.8);
   const id = Math.floor(ph), fr = ph - id;
   const wisp = BEARD.wisps.includes(id);
-  const len = wisp ? 1.22 + 0.1 * hash1(id + 9) : 0.8 + 0.3 * hash1(id);
+  // (round 5: the lower edge more uneven: a clump hangs 0.68-1.18 of the line, not 0.8-1.1, and every third one short)
+  const len = wisp ? 1.22 + 0.1 * hash1(id + 9) : (id % 3 === 1 ? 0.68 + 0.14 * hash1(id) : 0.8 + 0.38 * hash1(id));
   // a clump's tip is round: longest in its middle, the next clump's tip a little shorter or longer
   const tongue = wisp ? 0.7 + 0.3 * Math.pow(Math.sin(Math.PI * fr), 0.9) : 0.62 + 0.38 * Math.pow(Math.sin(Math.PI * fr), 1.4);
   return { id, fr, len, tongue, wisp };
@@ -1019,6 +1080,10 @@ function browCards(ctx) {
     for (const [n, lift, len, wdR, shade, jit, acr] of [
       [12, [0.0001, 0.0004], [0.0055, 0.0075], [0.002, 0.0026], [0.72, 0.88], 0.14, [-0.6, 0.7]],
       [14, [0.0002, 0.0007], [0.007, 0.0095], [0.0013, 0.0017], [0.8, 0.98], 0.2, [-0.3, 0.85]],
+      // (round 5: filmed at 08a6e8fd the brows nearly vanished in profile: every card lay within 0.7 mm of the skin, edge on
+      //  from the side. An old man's brow has long wiry hairs that stand out from it: a third layer, rooted in the brow's
+      //  upper half, their tips 2-3 mm off the skin, so the brow has a ragged edge in profile)
+      [9, [0.0004, 0.0028], [0.008, 0.0115], [0.0011, 0.0015], [0.86, 1.02], 0.26, [0, 0.9]],
     ]) {
       for (let k = 0; k < n; k++) {
         // a little denser over the inner two thirds; the tail thins
@@ -1039,7 +1104,7 @@ function browCards(ctx) {
         for (let q = 0; q < K; q++) {
           const t = q / (K - 1);
           // the longer top hairs droop toward their tips
-          const px = x + dir[0] * L * t, py = y0 + dir[1] * L * t - (lift[1] > 0.0006 ? 0.0012 : 0.0004) * t * t;
+          const px = x + dir[0] * L * t, py = y0 + dir[1] * L * t - (lift[1] > 0.0006 ? 0.0012 : 0.0004) * t * t - (lift[1] > 0.002 ? 0.0012 : 0) * t * t;
           const z = zAt(px, py) ?? z0;
           const zx = (zAt(px + 0.002, py) ?? z) - (zAt(px - 0.002, py) ?? z), zy = (zAt(px, py + 0.002) ?? z) - (zAt(px, py - 0.002) ?? z);
           const nn = V.norm([-zx / 0.004, -zy / 0.004, 1]);
@@ -1152,7 +1217,16 @@ function beardCards(ctx) {
     const r0 = 1 + Math.floor(R() * (NF - 4)), r1 = Math.min(NF, r0 + 3);
     if (qa < 0.3 && R() < 0.5) continue;
     const pts = [], nrm = [];
-    for (let r = r0; r <= r1; r++) { const n = nOf(col, r); pts.push(off(col.pts[r], n, mix(-0.0012, 0.0011, Math.min(1, (r - r0) / 2)) + 0.0003 * R())); nrm.push(n); }
+    // (round 5: filmed at 08a6e8fd the beard still read as a row of vertical stripes: every shell card ran straight down its
+    //  own column. Now each drifts across the columns as it falls, one way or the other, 0.5-1.6 columns a row, so the cards
+    //  cross each other and the clumps under them at a slant)
+    const drift = (R() < 0.5 ? -1 : 1) * mix(0.5, 1.6, R());
+    for (let r = r0; r <= r1; r++) {
+      const cf = Math.max(0, Math.min(NC, c + drift * (r - r0))), c0 = Math.floor(cf), c1 = Math.min(NC, c0 + 1), f = cf - c0;
+      const p0 = V.add(V.mul(G.cols[c0].pts[r], 1 - f), V.mul(G.cols[c1].pts[r], f));
+      const n = nOf(G.cols[Math.round(cf)], r);
+      pts.push(off(p0, n, mix(-0.0012, 0.0011, Math.min(1, (r - r0) / 2)) + 0.0003 * R())); nrm.push(n);
+    }
     card(pts, nrm, mix(0.0035, 0.0055, R()) * mix(1, 0.75, qa), mix(0.5, 0.64, R()), tint(), true);
     shellN++;
   }
@@ -1580,7 +1654,8 @@ export const TAVO = {
   // (M4 w16 round 4: the kit's mass lifts his hair grey 1.9x, a pale pink band under the cards: off; oldFace paints the body)
   brow: { mass: 0, strokes: 240, width: 0.0003, length: [0.004, 0.0075] },
   marks: { layers: [netMakerHands(), oldNeck()], faceLayers: oldFace() },
-  shapeBody: knottedKnuckles(),
+  // (round 5: and his neck's cords and windpipe in the mesh, oldNeckShape)
+  shapeBody: ((knuckles, neck) => (prim, o) => { knuckles(prim, o); neck(prim, o); })(knottedKnuckles(), oldNeckShape()),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
   faceK: 1.1,
   // an old man's build: thin arms and legs, the trunk a little narrower
@@ -2280,7 +2355,10 @@ function beard(t, o) {
   // rounded across (lit down its middle, darker at its sides), its strands running down it and drawing together into its
   // point; a soft shade under the point of the clump above; a few dark grey hairs through the white (salt and pepper)
   const own = hash1(ck.id * 0.731 + 0.7), tint = hash1(ck.id * 0.597 + 2.3);
-  const u = ck.u, al = ck.along;
+  // (round 5: filmed at 08a6e8fd the beard still read as vertical stripes: every clump's strands ran straight down. Now each
+  //  clump's strands slant its own way, up to about 25 deg, so neighbouring clumps' strands cross where they meet)
+  const skew = 2.2 * (hash1(ck.id * 1.37 + 4.1) - 0.5) * 2;
+  const u = ck.u + skew * ck.along, al = ck.along;
   // (at dea9037e, close up, broad wavy bands of strand read as wood grain: finer and straighter strands down each clump)
   const strand = noise3(u * 38 + own * 13, al * 0.7, 1.3), strand2 = noise3(u * 14 + own * 7, al * 0.5, 2.9);
   const fine = noise3(s * 1700, t.Y * 40, 4.4);
