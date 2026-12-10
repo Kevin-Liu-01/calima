@@ -178,8 +178,11 @@ export const FACESTOP = { a: -0.045, h: 0.12, k: 0.25, side: 1.2, side0: 0.06, s
  *  from the knot and curls out), its ripple (`flut` of the face-on pressure pushed along the sheet's normal as a wave
  *  `flutL` rows long running down it at `flutW` rad/s, growing toward the tip; aero.js), and the held weapons' touch
  *  (`muHeld` their friction, `kickHeld` the share of their push not taken as speed). Node lanceDraw at F16 (wind 6.87 m/s
- *  from her right, heading -2.356): the knot-to-tip line's lowest under level 5.8 / 7.0 deg -> 13.2 / 19.6 */
-export const TAILAIR = { row: 0.35, flut: 0.5, flutL: 4, flutW: 22, muHeld: 0.1, kickHeld: 0.8 };
+ *  from her right, heading -2.356): the knot-to-tip line's lowest under level 5.8 / 7.0 deg -> 12.6 / 19.0, the tip's
+ *  ripple 0.013 / 0.012 -> 0.018 / 0.018 m. (row 0.15, not 0.35: at 0.35 the tail hung nearer the stowed lance and
+ *  kitClear held the lance 55 mm off her back at the steps' f219, stow-gap.test.mjs's bar 50; the stowed kit reads the
+ *  tail, so this is tuned against the kit's tests too) */
+export const TAILAIR = { row: 0.15, flut: 0.5, flutL: 4, flutW: 22, muHeld: 0.1, kickHeld: 0.8 };
 /** (cloth round 6) a panel vertex with less weight than this on its chain only marks the panel's top (rung1.mjs hangPanel) */
 const MARK = 0.05;
 /** hangPanel's cylinder centre (bind space z) */
