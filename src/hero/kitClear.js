@@ -86,6 +86,10 @@ export const KIT_CLEAR = {
   // unstow (bow-hip.test.mjs 0.070, floor 0.084), and the tail's lowest droop in the lance draw to 9.5 deg (bar 12). Each
   // half alone broke stow-gap too. The pushes turn a whole piece about its strap, so clearing her belt by a few mm stands
   // the far end off; that is the next step
+  // (M4 w17 fix round: and on it costs too much for 60 fps. Node tools/gates/rung4/kitclear-cost.mjs over the armoury's
+  // five outfit changes: the bench's median frame 9.4-22.2 ms on (DENSE_CLOTH alone carries most of it), 2.0-5.2 ms off;
+  // the check's own worst frame after setup 23.8-206.8 ms on, 1.7-10.0 off; the kit's half alone 7.9-29.7 ms. The
+  // cloth's half samples every triangle of every near garment each frame. Off until it reads a fixed few points)
   DENSE: 0, DENSE_CLOTH: 0,
   QUIVER_ZONE: 0.45, WEDGE: 0.009, WEDGE_STEP: 0.008, WEDGE_TURN: 0.05, WEDGE_TRIES: 6,
   // (M4 w0e) the lance tries the same when it is caught (rung 3's skirt on her left thigh and the Starter's back panel
@@ -101,6 +105,11 @@ export const KIT_CLEAR = {
   // (see `update`), BOW_WEDGE_K of the quiver's steps
   BOW_WEDGE: 0.0055, BOW_WEDGE_K: 0.1,
   LEG: 0.06, LEG_LOW: 0.06, LEG_CALF: 0.05, LEG_HEEL: 0.04, LEG_TRIES: 8, LEG_STEP: 0.25,
+  // (M4 w17 fix round, FIX LIST 5) a piece nearer her legs than LEG_DEEP (m) is caught between her leg and her clothes (the
+  // standing roll's first frame on uneven steps: the quiver 0.0199 m from her right calf, Node stow-legs --jitter 0.4, bar
+  // 0.05); then the slides and turns are full size (LEG_DEEP_STEP of the WEDGE_* steps), up to LEG_DEEP_TRIES rounds, and
+  // may bring her clothes as near as LEG_DEEP_FLOOR (m; the stow row's bar is under it), not only as near as they were
+  LEG_DEEP: 0.04, LEG_DEEP_STEP: 1, LEG_DEEP_TRIES: 12, LEG_DEEP_FLOOR: 0.004,
   // (M4 w8, R-M4-28) while she rolls, no push takes a piece deeper under the ground than FLOOR (m), or deeper than it
   // was before the push if the pose already put it there. Pushed off her boots, the quiver went 0.048 m further into the
   // ground in one step (rung 3 standing roll: 0.003 m under before the push, 0.051 after; the roll-kit row's bar is 0.05).
@@ -1505,10 +1514,11 @@ export class KitClear {
   _offLegs(X, b, gC) {
     let gl = this._legGap(X, b);
     if (gl >= KIT_CLEAR.LEG) return null;
-    const floor = Math.min(gC, X.target);
+    const deep = gl < KIT_CLEAR.LEG_DEEP;
+    const floor = deep ? Math.min(gC, KIT_CLEAR.LEG_DEEP_FLOOR) : Math.min(gC, X.target);
     _uT.copy(X.tr); _uS.copy(X.st);
-    let k = KIT_CLEAR.LEG_STEP, moved = false, gc = gC;
-    for (let round = 0; round < KIT_CLEAR.LEG_TRIES && gl < KIT_CLEAR.LEG; round++) {
+    let k = deep ? KIT_CLEAR.LEG_DEEP_STEP : KIT_CLEAR.LEG_STEP, moved = false, gc = gC;
+    for (let round = 0, nR = deep ? KIT_CLEAR.LEG_DEEP_TRIES : KIT_CLEAR.LEG_TRIES; round < nR && gl < KIT_CLEAR.LEG; round++) {
       let best = gl, bi = -1, bc = gc;
       for (let d = 0; d < 12; d++) {
         const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
