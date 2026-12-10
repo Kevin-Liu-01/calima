@@ -60,6 +60,9 @@ const REACH_YAW = 0.122;
  *  back (head 0.9 deg, W11's bar 3). The stow keeps its half turn on spine_02 alone (every degree of it turns the stowed
  *  lance, W4) */
 const REACH_TURN = { s1: 0, s2: 0.122, s3: 0.16, clavBack: 0.16, clavDown: 0.07 };
+/** M4 w18 grab: past this shoulder-to-wrist-goal distance (m) the unstow's shoulder keeps its reach share at a jog */
+const REACH_CLAV_D = 0.44;
+const _clvS = new THREE.Vector3();
 const _bpA = new THREE.Vector3(), _bpB = new THREE.Vector3(), _bpC = new THREE.Vector3(), _bpT = new THREE.Vector3();
 const _bpM = new THREE.Matrix4(), _bpN = new THREE.Matrix4(), _bpS = new THREE.Vector3(), _bpQ = new THREE.Quaternion();
 const _bpP = new THREE.Vector3(), _bpD = new THREE.Vector3(), _bpE = new THREE.Vector3(), _bpG = new THREE.Vector3();
@@ -868,6 +871,7 @@ export class CarryStow {
       this._rot(b.spine1, Y_AXIS, RT.s1 * f); this._rot(b.spine2, Y_AXIS, RT.s2 * f); this._rot(b.spine3, Y_AXIS, RT.s3 * f3);
       if (b.neck1) this._rot(b.neck1, Y_AXIS, -((RT.s1 + RT.s2) * f + RT.s3 * f3));
       if (b.clavL) { this._rot(b.clavL, Y_AXIS, RT.clavBack * f3); this._rot(b.clavL, Z_AXIS, -RT.clavDown * f3); }
+      B.clavLeft = f - f3;
     } else if (Math.abs(yaw) > 1e-5) { this._rot(b.spine2, Y_AXIS, yaw); if (b.neck1) this._rot(b.neck1, Y_AXIS, -yaw); }
     // (the plans ride spine_02 as it stands now, the reach's turn in it: the keeper on her back turns with it)
     this._bowRide(B);
@@ -1232,6 +1236,16 @@ export class CarryStow {
     //  release, within WRIST_CAP; its plan comes back to the hand it got, and a bow in it is posed from that fist)
     const capOnL = w >= 0.999 && !(B.rollK > 0) && B.mode === 2 && ((B.pose === 'hand' && B.owner === 'handL') || B.owner !== 'handL');
     let capL = 0;
+    /* (M4 w18 grab, the jog's keeper slide: the reach's shoulder share above fades out at a jog, and at the slide's end the
+     *  palm's plan, low behind her, lies past her arm (shoulder to wrist goal 0.473-0.481 m): the fist stopped short of it,
+     *  0.0140 m off the plan at bowUnstowJog t 0.233 (W1's bar 0.010). Only where the goal is past REACH_CLAV_D does the
+     *  shoulder take back the share the fade left out, so the jog's hand-over, inside that reach, is as it was) */
+    if (B.mode === 1 && b.clavL && (B.clavLeft || 0) > 1e-4) {
+      this._charOf(b.upArmL.bone, _clvS);
+      const kc = B.clavLeft * clamp((_bpT.copy(B.palm).sub(_bpE.copy(palmOff).applyQuaternion(B.hq)).distanceTo(_clvS) - REACH_CLAV_D) / 0.03, 0, 1);
+      if (kc > 1e-4) { this._rot(b.clavL, Y_AXIS, REACH_TURN.clavBack * kc); this._rot(b.clavL, Z_AXIS, -REACH_TURN.clavDown * kc); }
+    }
+    B.clavLeft = 0;
     for (let pass = 0; pass < 2; pass++) {
       _bpT.copy(B.palm).sub(_bpE.copy(palmOff).applyQuaternion(B.hq));
       if (capOnL) capL = this._wristCap('l', _bpT, dt);
