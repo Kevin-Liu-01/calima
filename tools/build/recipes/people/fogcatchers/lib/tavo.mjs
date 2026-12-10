@@ -1209,7 +1209,9 @@ function handTwine(ctx, roll) {
   //  15 mm toward the palm, and the little finger's side by up to 10 mm toward the back: that flesh moves with the thumb and
   //  the fingers. Measured in Node on the posed GLB per twentieth of a turn, the turns go out over it, smoothed round the
   //  turn so they do not kink. (Skinned to the flesh under each ring instead, the turns bunched up over the thumb's root.))
-  const GRIP_OUT0 = [0, 0, 0.5, 2.5, 4.5, 16, 19.5, 18, 9, 1.5, 2, 0.5, 0.5, 3.5, 1, 3, 4.5, 6.5, 12, 2];
+  // (round 4: the twine-in-skin test (hands.test.mjs) found the first turns still 2.2 mm into the thumb's root at
+  //  Idle_Talking_Loop 0.9, where the clip turns the forearm and the root swells most: 1.5-4.5 mm more over it)
+  const GRIP_OUT0 = [0, 0, 0.5, 2.5, 4.5, 17.5, 22.5, 21, 10.5, 1.5, 2, 0.5, 0.5, 3.5, 1, 3, 4.5, 6.5, 12, 2];
   const GRIP_OUT = GRIP_OUT0.map((_, a) => (GRIP_OUT0[(a + 19) % 20] + 2 * GRIP_OUT0[a] + GRIP_OUT0[(a + 1) % 20]) / 4000);
   for (let a = 0; a < 20; a++) ring[a] += GRIP_OUT[a];
   const ringAt = (th) => { const f = ((th / (Math.PI * 2)) % 1 + 1) % 1 * 20, a = Math.floor(f) % 20, t = f - Math.floor(f); return mix(ring[a], ring[(a + 1) % 20], t); };

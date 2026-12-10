@@ -13,9 +13,11 @@ import * as THREE from 'three';
 import { io } from '../../lib/human/face.mjs';
 import { threeTree, readClipPack } from '../../npc/lib/clips.mjs';
 import { gripCylinder, GRIP_R } from './lib/tavo-hands.mjs';
+import { skinPatch } from './lib/skin-depth.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
-const GLB = path.join(REPO, 'public/models/people/fogcatchers/tavo.glb');
+// (TAVO_GLB: a GLB built elsewhere, e.g. into a scratch root, checked before it is shipped)
+const GLB = process.env.TAVO_GLB || path.join(REPO, 'public/models/people/fogcatchers/tavo.glb');
 const report = (name, o) => console.log(`# ${name}: ${JSON.stringify(o)}`);
 const HAND = /^(hand|thumb|index|middle|ring|pinky)_/;
 
@@ -34,7 +36,8 @@ async function rig() {
     const prim = node.getMesh().listPrimitives()[0];
     draws[name] = {
       js: js.map((j) => map.get(j)), names: js.map((j) => j.getName()), ibm: js.map((_, i) => new THREE.Matrix4().fromArray(ibm.getElement(i, new Array(16)))),
-      P: prim.getAttribute('POSITION'), J: prim.getAttribute('JOINTS_0'), W: prim.getAttribute('WEIGHTS_0'),
+      P: prim.getAttribute('POSITION'), N: prim.getAttribute('NORMAL'), J: prim.getAttribute('JOINTS_0'), W: prim.getAttribute('WEIGHTS_0'),
+      idx: prim.getIndices().getArray(),
     };
   }
   return { doc, N, top, bones, clipOf, joints, draws };
@@ -52,15 +55,21 @@ function pose(R, clipName, t) {
   const out = {};
   for (const [name, D] of Object.entries(R.draws)) {
     const M = D.js.map((b, i) => b.matrixWorld.clone().multiply(D.ibm[i]));
-    const n = D.P.getCount(), pos = new Float32Array(n * 3), dom = new Array(n);
-    const p = [0, 0, 0], j = [0, 0, 0, 0], w = [0, 0, 0, 0], v = new THREE.Vector3();
+    const n = D.P.getCount(), pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), dom = new Array(n);
+    const p = [0, 0, 0], q = [0, 0, 0], j = [0, 0, 0, 0], w = [0, 0, 0, 0], v = new THREE.Vector3(), u = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
-      D.P.getElement(i, p); D.J.getElement(i, j); D.W.getElement(i, w);
-      let x = 0, y = 0, z = 0, bw = 0, bj = 0;
-      for (let k = 0; k < 4; k++) { if (!w[k]) continue; v.set(p[0], p[1], p[2]).applyMatrix4(M[j[k]]); x += v.x * w[k]; y += v.y * w[k]; z += v.z * w[k]; if (w[k] > bw) { bw = w[k]; bj = j[k]; } }
-      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; dom[i] = D.names[bj];
+      D.P.getElement(i, p); D.N.getElement(i, q); D.J.getElement(i, j); D.W.getElement(i, w);
+      let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0, bw = 0, bj = 0;
+      for (let k = 0; k < 4; k++) {
+        if (!w[k]) continue;
+        v.set(p[0], p[1], p[2]).applyMatrix4(M[j[k]]); x += v.x * w[k]; y += v.y * w[k]; z += v.z * w[k];
+        u.set(q[0], q[1], q[2]).transformDirection(M[j[k]]); nx += u.x * w[k]; ny += u.y * w[k]; nz += u.z * w[k];
+        if (w[k] > bw) { bw = w[k]; bj = j[k]; }
+      }
+      const l = Math.hypot(nx, ny, nz) || 1;
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; nrm[i * 3] = nx / l; nrm[i * 3 + 1] = ny / l; nrm[i * 3 + 2] = nz / l; dom[i] = D.names[bj];
     }
-    out[name] = { pos, dom, n };
+    out[name] = { pos, nrm, dom, n, idx: D.idx };
   }
   mixer.stopAllAction(); mixer.uncacheRoot(R.top);
   return out;
@@ -131,4 +140,43 @@ test('the roll of twine stays out of his clothes in the clips he plays', async (
   report('roll-clear', { worst, samples: rows.length });
   // (his clothes are a layer of cloth over his thigh: a touch is a touch, not a cut through)
   assert.ok(worst.mm >= -2, `the roll is never more than 2 mm into his clothes (worst ${worst.mm} mm, ${worst.c} ${worst.f})`);
+});
+
+// (M4 w16, round 4) The twine wound on his right hand: filmed at 979e8970 (F77-hands) it still went into the skin on the
+// thumb's side; the round 3 fix counted 24 of about 480 twine vertices behind the skin at the staged idle, the deepest
+// 13.6 mm. The turns are rigid on the hand bone while the flesh at the thumb's root and the little finger's side moves with
+// the thumb and fingers. On the GLB of 48f5543a this measure gives 12.9 mm (the turns through his thumb's root); at 979e8970
+// 2.2 mm, where the twine's end runs from the last turn under his palm toward the roll. Measured here as the signed distance from each twine vertex to the posed skin of his right hand
+// (its nearest point on the hand's triangles, signed by the skin's own normal there), over the four clips he plays.
+test('the twine wound on his right hand lies on his skin, never into it', async () => {
+  const R = await rig();
+  // his right hand and forearm (the turns nearest the wrist lie by the forearm's flesh)
+  const isHand = (b) => (HAND.test(b) || /^lowerarm/.test(b)) && b.endsWith('_r');
+  const rows = [];
+  let worst = { mm: 1e9 }, under = 0, twineN = 0;
+  for (const c of ['Idle_Loop', 'Idle_Talking_Loop', 'Interact', 'Walk_Loop']) for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    const t = f * R.clipOf('M', c).duration;
+    const P = pose(R, c, t), S = P.Skin_L0, O = P.Outfit_L0, roll = rollNow(R);
+    const patch = skinPatch(S.pos, S.nrm, S.idx, (i) => isHand(S.dom[i]));
+    let m = 1e9, n = 0, u = 0;
+    for (let i = 0; i < O.n; i++) {
+      if (O.dom[i] !== 'hand_r') continue;
+      const x = O.pos[i * 3], y = O.pos[i * 3 + 1], z = O.pos[i * 3 + 2];
+      // the roll itself (its surface, under his finger pads) and the twine's end inside it are not the twine on his skin
+      if (roll.dist(x, y, z) < 0.0015) continue;
+      const s = patch.signed(x, y, z, 0.03);
+      if (!s) continue;
+      n++;
+      if (s.d < -0.001) u++;
+      m = Math.min(m, s.d);
+    }
+    twineN = Math.max(twineN, n);
+    rows.push({ c, f, mm: +(m * 1000).toFixed(1), under: u });
+    if (m * 1000 < worst.mm) worst = { c, f, mm: +(m * 1000).toFixed(1), under: u, of: n };
+    under = Math.max(under, u);
+  }
+  report('twine-in-skin', { worst, mostUnder: under, twineVerts: twineN, samples: rows.length });
+  assert.ok(twineN >= 300, `the wound twine is found on his hand (${twineN} vertices)`);
+  // (a turn pulled tight sits on the skin: a millimetre into it is the skin giving, not a cut)
+  assert.ok(worst.mm >= -1, `no twine vertex is more than 1 mm inside his skin (worst ${worst.mm} mm, ${worst.c} ${worst.f}, ${worst.under} of ${worst.of} under)`);
 });
