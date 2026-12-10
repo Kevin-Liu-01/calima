@@ -129,6 +129,12 @@ export const CLIPS = {
     js: `${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);` },
   hLanceGrab3qb: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 135, d: 2.2, h: 1.4, look: 1.1, fov: 44 },
     js: `${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);` },
+  /* M4 w15 fix round (the blind judge's FIX LIST 5): the stowed bow against her head wrap as the lance comes off her back
+   *  (hLanceGrabSide 0.73-1.20 s), close: from her left side at head height, and from above behind her left shoulder */
+  hLanceGrabHead: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 1.1, h: 1.6, look: 1.45, fov: 40 },
+    js: `${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);` },
+  hLanceGrabTop: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 150, d: 0.8, h: 2.5, look: 1.4, fov: 44 },
+    js: `${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);` },
   /* M4 w15 bench audit (R-M4-54): the handling bench's failing cases that no clip films as the bench runs them. Each band
    *  the audit keeps or re-derives cites a frame of these (or of the clips above).
    *  hbLanceFull: her whole body from her front-left: key 2 and 1.2 s in the guard (the bench's lanceDraw: the feet after
