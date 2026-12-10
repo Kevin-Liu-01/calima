@@ -168,7 +168,18 @@ export const TAILC = { off: 0.028, hard: 0.052, tongueMin: 0.78, air: 0.4, yaw: 
  *  her cheek, jaw and mouth (hBowGrabSide f31-f37; the page's probe, run 20261210T095720Z-2818ce81-m4w16-before). Now
  *  the plane's sides slope back (`side` m a metre past `side0` m off her midline, down to `sideH` m under the head joint):
  *  a wedge behind her head. tail-side.test.mjs reads her face through the clips' lenses and a half ring in front of her */
-export const FACESTOP = { a: -0.045, h: 0.12, k: 0.25, side: 1.2, side0: 0.06, sideH: 0.4 };
+/*  (w16 fix round, the judge's FIX LIST 3 and 4) The wedge's sides were vertical: a tail the side wind held against them
+ *  lay level along them at head height, and the side wind's lift halved (C6 from her right at 5.5 m/s 33 -> 17 deg, out of
+ *  its 25-50 band). Now, `sideD` m under the head joint (under her jaw) and lower, they lean out `sideK` m a metre down,
+ *  so the tail slides down them and out under her jaw */
+export const FACESTOP = { a: -0.045, h: 0.12, k: 0.25, side: 1.2, side0: 0.06, sideH: 0.4, sideD: 0.24, sideK: 1.5 };
+/** (M4 w16 fix round, the judge's FIX LIST 3: the lance draw's tail stood out level and straight behind her head, "like a
+ *  board") The tail's air along its length (`row`: the knot's rows take 1 - this of it, the tip's 1 + this; it hangs
+ *  from the knot and curls out), its ripple (`flut` of the face-on pressure pushed along the sheet's normal as a wave
+ *  `flutL` rows long running down it at `flutW` rad/s, growing toward the tip; aero.js), and the held weapons' touch
+ *  (`muHeld` their friction, `kickHeld` the share of their push not taken as speed). Node lanceDraw at F16 (wind 6.87 m/s
+ *  from her right, heading -2.356): the knot-to-tip line's lowest under level 5.8 / 7.0 deg -> 13.2 / 19.6 */
+export const TAILAIR = { row: 0.35, flut: 0.5, flutL: 4, flutW: 22, muHeld: 0.1, kickHeld: 0.8 };
 /** (cloth round 6) a panel vertex with less weight than this on its chain only marks the panel's top (rung1.mjs hangPanel) */
 const MARK = 0.05;
 /** hangPanel's cylinder centre (bind space z) */
@@ -795,8 +806,16 @@ export class BreaCloth {
     P.fwd = fwd; P.stem = stem; P.kind = 'tail'; P.lee = 0; P.sQ = sQ; P.plumbCos = Math.cos(SLEEP_PLUMB.tail * Math.PI / 180);
     P.facestop = FACESTOP.a; P.facestopH = FACESTOP.h; P.facestopK = FACESTOP.k;
     P.facestopS = FACESTOP.side; P.facestopS0 = FACESTOP.side0; P.facestopSH = FACESTOP.sideH;
+    P.facestopSD = FACESTOP.sideD; P.facestopSK = FACESTOP.sideK;
     // (step 2: 0.65 of the air: with the heavier damping the tail stood at 59-60 deg in 5.5 m/s from her front, band 25-50)
     P.airK = 0.65;   // (the head is narrower than the tail's swing: no lee)
+    P.airRow = TAILAIR.row; P.flut = TAILAIR.flut; P.flutL = TAILAIR.flutL; P.flutW = TAILAIR.flutW;
+    // (w16 fix round: the held lance's shaft meets the tail as her hand takes it off her back (Node lanceDraw at F16,
+    //  0.23 s) and threw it up: a quarter second later it stood level behind her head (knot-to-tip line 6-9 deg under level
+    //  at 0.5-0.6 s; with no held-lance collider 18-25). The held weapons are smooth and do not throw it: the strip is put
+    //  out of them, not flung)
+    { const cols = this.sys.colliders; P.muC = new Float64Array(cols.length).fill(mat.mu); P.kickC = new Float64Array(cols.length);
+      for (let c = 0; c < cols.length; c++) if (cols[c].name === 'heldLance' || cols[c].name === 'heldBow') { P.muC[c] = TAILAIR.muHeld; P.kickC[c] = TAILAIR.kickHeld; } }
     P.air = TAILC.air; P.yawS = TAILC.yaw; P.cd = TAILC.cd; P.edge = TAILC.edge; P.aMax = TAILC.aMax;
     // (the tail's strip is 0.09 m wide and cupped about the two particles of a row: its edges stand 0.02 m off them)
     // (step 2: 0.052, was 0.030: the strip's cupped edge, or the strip turned edge-on, still met the grader's torso by

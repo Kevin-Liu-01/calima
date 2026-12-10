@@ -88,6 +88,10 @@ export class ClothPiece {
     const n = C * R;
     this.name = name; this.mat = mat; this.C = C; this.R = R; this.n = n; this.root = root; this.mask = mask;
     this.off = off; this.offC = offPerCollider; this.ground = ground;
+    /** (M4 w16 fix round) a friction per collider (null: the material's `mu` on all) */
+    this.muC = null;
+    /** (M4 w16 fix round) per collider, the share of its push NOT taken as the particle's speed (null: all of it taken) */
+    this.kickC = null;
     this.x = new Float64Array(n * 3); this.xp = new Float64Array(n * 3); this.v = new Float64Array(n * 3);
     this.f = new Float64Array(n * 3); this.nrm = new Float64Array(n * 3);
     this.q0 = new Float64Array(n * 3);         // bind place on the root (root-local, unscaled)
@@ -139,6 +143,9 @@ export class ClothPiece {
      *  c7fd98e2 it streamed 0.35-0.46 m out toward the side lens at her jaw's height and the lens saw it across her cheek,
      *  jaw and mouth (hBowGrabSide f31-f37). A particle outside the wedge goes to its nearest point on it. 0: off */
     this.facestopS = 0; this.facestopS0 = 0; this.facestopSH = 0;
+    /** (w16 fix round) ...and under `facestopSD` m below the root the sides give way `facestopSK` m a metre down (0: a
+     *  vertical face, as at b13e6952) */
+    this.facestopSD = 0; this.facestopSK = 0;
     /** (the flap, round 4) the wind limit's weight, 0-1: on while she stands upright on straight legs (rig.js _unhang) */
     this.aSoft = 0; this.softK = 0;
     /** the share of her travel this piece meets as air, over its material's `air` (round 4; -1: the material's) */
@@ -222,39 +229,38 @@ export class ClothPiece {
   }
 }
 
-/** (M4 w16) the facestop's wedge on one level place (`v` [x, z], moved in place): behind the plane `d0` m along her level
+/** (M4 w16) the facestop's wedge on one place (`v` [x, y, z], moved in place): behind the plane `d0` m along her level
  *  forward `n` from the root (ox, oz), and out at her sides behind the plane sloping back `facestopS` m a metre past
- *  `facestopS0` m to her side, down to `facestopSH` m under the root (`hu`). True when it moved. */
-const _fw = new Float64Array(2);
-function faceWedgeXZ(p, v, ox, oz, nx, nz, d0, hu, k) {
-  const ex = v[0] - ox, ez = v[1] - oz, d = ex * nx + ez * nz;
+ *  `facestopS0` m to her side, down to `facestopSH` m under the root (`hu`). (w16 fix round, the judge's FIX LIST 3 and 4)
+ *  Under `facestopSD` m below the root the sloped sides give way `facestopSK` m a metre down: the wedge's face leans out
+ *  as it goes down, so a tail the wind holds against it slides down and back under her jaw, not level along it. A
+ *  vertical face held it level at head height, straight as a board (hLanceGrabSide f30-f68), and halved its side-wind
+ *  lift. True when it moved. */
+function faceWedgeV(p, v, ox, oy, oz, nx, nz, d0, k) {
+  const ex = v[0] - ox, ez = v[2] - oz, d = ex * nx + ez * nz, hu = oy - v[1];
   const ks = p.facestopS > 0 && hu < p.facestopSH * k ? p.facestopS : 0;
   if (ks > 0) {
     // (her side axis, level: the forward turned a quarter; |l| its distance off her midline)
     const l = ex * nz - ez * nx, al = l < 0 ? -l : l, l0 = p.facestopS0 * k;
     if (al > l0) {
-      // the sloped plane d + ks (|l| - l0) <= d0, its normal n + ks sign(l) s, s = (nz, -nx)
-      const C = d + ks * (al - l0) - d0;
+      // the sloped face d + ks (|l| - l0) - kd (hu - hd)+ <= d0, its normal n + ks sign(l) s (level) and kd up
+      const hd = p.facestopSD * k, kd = hu > hd ? p.facestopSK : 0;
+      const C = d + ks * (al - l0) - kd * (hu - hd) - d0;
       if (C <= 0) return false;
-      const sg = l < 0 ? -1 : 1, gx = nx + ks * sg * nz, gz = nz - ks * sg * nx, g2 = gx * gx + gz * gz;
+      const sg = l < 0 ? -1 : 1, gx = nx + ks * sg * nz, gz = nz - ks * sg * nx, g2 = gx * gx + gz * gz + kd * kd;
       const f = C / g2;
-      v[0] -= gx * f; v[1] -= gz * f;
+      v[0] -= gx * f; v[1] -= kd * f; v[2] -= gz * f;
       // (a place moved in past l0 by it is held by the plane alone)
-      const d2 = (v[0] - ox) * nx + (v[1] - oz) * nz;
-      if (d2 > d0) { v[0] -= nx * (d2 - d0); v[1] -= nz * (d2 - d0); }
+      const d2 = (v[0] - ox) * nx + (v[2] - oz) * nz;
+      if (d2 > d0) { v[0] -= nx * (d2 - d0); v[2] -= nz * (d2 - d0); }
       return true;
     }
   }
   if (d <= d0) return false;
-  v[0] -= nx * (d - d0); v[1] -= nz * (d - d0);
+  v[0] -= nx * (d - d0); v[2] -= nz * (d - d0);
   return true;
 }
-/** the same on particle `q` of `x` */
-function faceWedge(p, x, q, ox, oz, nx, nz, d0, hu, k) {
-  _fw[0] = x[q]; _fw[1] = x[q + 2];
-  if (!faceWedgeXZ(p, _fw, ox, oz, nx, nz, d0, hu, k)) return;
-  x[q] = _fw[0]; x[q + 2] = _fw[1];
-}
+const _fw = new Float64Array(3);
 
 export class ClothSystem {
   constructor() {
@@ -669,7 +675,7 @@ export class ClothSystem {
       const ih2 = 1 / (h * h);
       const ci = p.ci, cr = p.cr, ca = p.ca, ck = p.ck, nc = p.nc, sc = p.restScale;
       for (let a2 = 0; a2 < na; a2++) at(C[act[a2]], f1, h);
-      const mu = mat.mu;
+      const mu = mat.mu, muC = p.muC, kickC = p.kickC;
       const IT = this.iters;
       for (let it = 0; it < IT; it++) {
       for (let c = 0; c < nc; c++) {
@@ -723,7 +729,11 @@ export class ClothSystem {
         for (let a2 = 0; a2 < nk; a2++) {
           const c = pl[o + a2], B = C[c].box;
           if (px < B[0] || px > B[3] || py < B[1] || py > B[4] || pz < B[2] || pz > B[5]) continue;
-          bdy += collideCapsule(C[c], x, xp, i, offC ? offC[c] : p.off, mu, h, _n);
+          const kc = kickC ? kickC[c] : 0, q3 = i * 3, b0 = kc > 0 ? x[q3] : 0, b1 = kc > 0 ? x[q3 + 1] : 0, b2 = kc > 0 ? x[q3 + 2] : 0;
+          const hc = collideCapsule(C[c], x, xp, i, offC ? offC[c] : p.off, muC ? muC[c] : mu, h, _n);
+          // (w16 fix round: `kickC` of this collider's push is not taken as speed: the particle is moved out, not thrown)
+          if (hc > 0 && kc > 0) { xp[q3] += (x[q3] - b0) * kc; xp[q3 + 1] += (x[q3 + 1] - b1) * kc; xp[q3 + 2] += (x[q3 + 2] - b2) * kc; }
+          bdy += hc;
         }
         p.contact[i] = g > 0 || bdy > 0 ? 1 : 0; p.pinch[i] = 0;
         // pinched between a body collider and the ground: the body wins (it went last), the particle stops
@@ -870,7 +880,9 @@ export class ClothSystem {
     for (let i = 0; i < N; i++) {
       if (w[i] === 0) continue;
       const q = i * 3, hu = oy - x[q + 1], d0 = a + (hu > hy ? (hu - hy) * s : 0);
-      faceWedge(p, x, q, ox, oz, nx, nz, d0, hu, k);
+      _fw[0] = x[q]; _fw[1] = x[q + 1]; _fw[2] = x[q + 2];
+      if (!faceWedgeV(p, _fw, ox, oy, oz, nx, nz, d0, k)) continue;
+      x[q] = _fw[0]; x[q + 1] = _fw[1]; x[q + 2] = _fw[2];
     }
   }
 
@@ -892,9 +904,9 @@ export class ClothSystem {
       if (w[i] === 0) continue;
       const q = i * 3, hu = oy - (x[q + 1] + ro[q + 1]), d0 = a + (hu > hy ? (hu - hy) * sl : 0);
       // (the drawn place: the particle plus its offset; only the offset moves)
-      _fw[0] = x[q] + ro[q]; _fw[1] = x[q + 2] + ro[q + 2];
-      if (!faceWedgeXZ(p, _fw, ox, oz, nx, nz, d0, hu, k)) continue;
-      ro[q] = _fw[0] - x[q]; ro[q + 2] = _fw[1] - x[q + 2];
+      _fw[0] = x[q] + ro[q]; _fw[1] = x[q + 1] + ro[q + 1]; _fw[2] = x[q + 2] + ro[q + 2];
+      if (!faceWedgeV(p, _fw, ox, oy, oz, nx, nz, d0, k)) continue;
+      ro[q] = _fw[0] - x[q]; ro[q + 1] = _fw[1] - x[q + 1]; ro[q + 2] = _fw[2] - x[q + 2];
     }
   }
 

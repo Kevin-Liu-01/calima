@@ -145,3 +145,50 @@ export const LENSES = {
  *  Behind her side (past 90 deg) only the edge of her cheek shows, and a tail streaming past it there is the wind's. */
 export const LENS_SET = { ...LENSES };
 for (let a = -90; a <= 90; a += 30) { LENS_SET[`lo${a}`] = { a, d: 1.9, h: 1.3, look: 1.15, fov: 44 }; LENS_SET[`hi${a}`] = { a, d: 1.9, h: 1.6, look: 1.4, fov: 44 }; }
+
+/** (M4 w16 fix round, the judge's FIX LIST 3: in the lance draw the tail stood out level behind her head "like a board"
+ *  from f30 to f68) THE TAIL'S SHAPE, each tongue (column) as drawn (particle plus offset), world up: `droop` deg its knot to
+ *  tip line falls below level (90 hangs, 0 level, < 0 rises), `straight` its knot-to-tip length over its length along the
+ *  strip (1 a board), `back` and `side` m its tip behind and to her left of the skull's centre (level, her skull's
+ *  forward), `up` m its tip over the skull's centre, `knot` [back, side, up] its knot's, `sag` m its middle hangs under the
+ *  knot-to-tip line (by row, not by length). Returns [{ droop, straight, back, side, up, knot, sag }] a tongue. */
+export function tailShape(R) {
+  const { an, model } = R;
+  const CR = peekClothRig(an), out = [];
+  if (!CR?.pieces) return out;
+  model.updateMatrixWorld(true);
+  an.skull(_c, _f);
+  const c = _c.clone().applyMatrix4(model.matrixWorld), f = _f.clone().transformDirection(model.matrixWorld);
+  const fl = Math.hypot(f.x, f.z) || 1, Fx = f.x / fl, Fz = f.z / fl, Lx = Fz, Lz = -Fx;
+  const HL = CR.sys?.colliders?.find((K) => K.name === 'heldLance');
+  for (const P of CR.pieces) {
+    if (P.kind !== 'tail') continue;
+    const x = P.x, ro = P.ro, C = P.C, Rn = Math.round(P.n / C);
+    // (the held lance's shaft: the nearest any drawn particle of the tongue comes to its surface, m; null: no held lance)
+    const held = (col) => {
+      if (!HL || !(HL.r0 > 0)) return null;
+      const A = HL.a, B = HL.b, dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l2 = dx * dx + dy * dy + dz * dz;
+      if (!(l2 > 1e-6)) return null;
+      let m = Infinity;
+      for (let r = 0; r < Rn; r++) { const i = col + r * C, px = at(i, 0) - A[0], py = at(i, 1) - A[1], pz = at(i, 2) - A[2];
+        const t = Math.max(0, Math.min(1, (px * dx + py * dy + pz * dz) / l2)), d = Math.hypot(px - dx * t, py - dy * t, pz - dz * t) - HL.r0;
+        if (d < m) m = d; }
+      return +m.toFixed(3);
+    };
+    const at = (i, k) => x[i * 3 + k] + (ro ? ro[i * 3 + k] : 0);
+    for (let col = 0; col < C; col++) {
+      let len = 0;
+      for (let r = 1; r < Rn; r++) { const i = col + r * C, j = col + (r - 1) * C; len += Math.hypot(at(i, 0) - at(j, 0), at(i, 1) - at(j, 1), at(i, 2) - at(j, 2)); }
+      const a = col, b = col + (Rn - 1) * C;
+      const dx = at(b, 0) - at(a, 0), dy = at(b, 1) - at(a, 1), dz = at(b, 2) - at(a, 2), hz = Math.hypot(dx, dz);
+      const tx = at(b, 0) - c.x, tz = at(b, 2) - c.z, kx = at(a, 0) - c.x, kz = at(a, 2) - c.z;
+      // (the drawn tongue's middle point, for its sag off the knot-to-tip line: m below that line)
+      const mi = col + Math.round((Rn - 1) / 2) * C, ux = (at(mi, 1) - at(a, 1)) - dy * (Math.round((Rn - 1) / 2) / (Rn - 1));
+      out.push({ droop: +(Math.atan2(-dy, hz) * 180 / Math.PI).toFixed(1), straight: +(Math.hypot(dx, dy, dz) / (len || 1)).toFixed(3),
+        back: +(-(tx * Fx + tz * Fz)).toFixed(3), side: +(tx * Lx + tz * Lz).toFixed(3), up: +(at(b, 1) - c.y).toFixed(3),
+        knot: [+(-(kx * Fx + kz * Fz)).toFixed(3), +(kx * Lx + kz * Lz).toFixed(3), +(at(a, 1) - c.y).toFixed(3)], sag: +(-ux).toFixed(3), held: held(col),
+        droopP: +(Math.atan2(-(x[b * 3 + 1] - x[a * 3 + 1]), Math.hypot(x[b * 3] - x[a * 3], x[b * 3 + 2] - x[a * 3 + 2])) * 180 / Math.PI).toFixed(1) });
+    }
+  }
+  return out;
+}

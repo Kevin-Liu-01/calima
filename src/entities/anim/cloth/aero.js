@@ -38,6 +38,8 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
   const lee = P.lee || 0, ux0 = ws > 1e-6 ? wx / ws : 0, uz0 = ws > 1e-6 ? wz / ws : 0, rx = P.root.p[0], rz = P.root.p[2];
   const C = P.C || 1;
   let tx = 0, ty = 0, tz = 0;
+  const airRow = P.airRow || 0, flut = P.flut || 0, flK = (2 * Math.PI) / (P.flutL || 4), flW = P.flutW || 0, R1 = Math.max(1, n / C - 1);
+  let fl = 0;
   for (let i = 0; i < n; i++) {
     const k = i * 3;
     f[k] = 0; f[k + 1] = 0; f[k + 2] = 0;
@@ -70,9 +72,15 @@ export function aeroForces(P, wx, wz, t, wy = 0) {
         if (s2 < sh) sh = s2;
       }
     }
-    const q = 0.5 * RHO * A[i] * u2 * sh * airK;
+    let q = 0.5 * RHO * A[i] * u2 * sh * airK;
+    // (M4 w16 fix round, the tail: `airRow` the knot's rows take 1 - this of the air and the tip's 1 + this, so it hangs
+    //  from the knot and curls out toward the tip, not a straight board level behind her head; `flut` a travelling wave
+    //  of push along the sheet's normal, `flut` of the face-on pressure, `flutL` rows a wave, `flutW` rad/s: a strip
+    //  that streams ripples. 0: off, every other piece)
+    if (airRow !== 0) q *= 1 + airRow * (2 * ((i / C) | 0) / R1 - 1);
+    if (flut !== 0) { const row = (i / C) | 0; fl = flut * Math.sin(row * flK - t * flW + (i % C) * 0.6) * (row / R1); } else fl = 0;
     const ac = c < 0 ? -c : c, dr = cd * (ac + ed * (1 - ac)), li = cl * c;
-    let fx = q * (dr * hx + li * (nx - c * hx)), fy = q * (dr * hy + li * (ny - c * hy)), fz = q * (dr * hz + li * (nz - c * hz));
+    let fx = q * (dr * hx + li * (nx - c * hx) + fl * nx), fy = q * (dr * hy + li * (ny - c * hy) + fl * ny), fz = q * (dr * hz + li * (nz - c * hz) + fl * nz);
     // (fix round 1, aMax: the air's acceleration on a particle is held under `aMax` m/s2 (a material's, 0 = none): a
     //  narrow strip in a strong wind stops taking more once it streams; at 9 m/s the tail's turbulence peaks lifted it
     //  to 83-90 deg from plumb, C6's cap 80)

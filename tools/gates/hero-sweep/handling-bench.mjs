@@ -297,7 +297,8 @@ function tick(speed = 0) { if (speed) fwd(speed); aimStandIn(); holdWind(); step
  * wrap's tails cover from any lens of tail-lens.mjs LENS_SET (share, and the lens). Both off: nothing changes */
 const HEADING = flag('--heading') !== null ? Number(flag('--heading')) : null;
 const LENS_ON = args.includes('--lens');
-const TL = LENS_ON ? await import('./tail-lens.mjs') : null;
+const SHAPE_ON = args.includes('--tail-shape');   // (w16 fix round: `tailShape`, the tail's droop and straightness, tail-lens.mjs)
+const TL = LENS_ON || SHAPE_ON ? await import('./tail-lens.mjs') : null;
 
 let KITF = null;
 /* ---- the kit's stowed bow: its top end and its line in spine_02's frame (once, at the first reset's pose) */
@@ -495,7 +496,8 @@ function record(t) {
    *  tails as drawn (each particle's own position plus the strip's half-width, 0.045 m) reach ahead of the head joint's
    *  level frontal plane, anywhere to her side, from 0.06 m over the head joint down to 0.22 m under it (her throat)) */
   r.tailAheadM = null;
-  if (TL) { let best = null; for (const [k, L] of Object.entries(TL.LENS_SET)) { const c = TL.faceCover(R, L); if (!best || c.share > best.share) best = { share: +c.share.toFixed(3), lens: k, face: c.face, ang: c.ang }; } r.faceCover = best; }
+  if (SHAPE_ON) r.tailShape = TL.tailShape(R);
+  if (LENS_ON) { let best = null; for (const [k, L] of Object.entries(TL.LENS_SET)) { const c = TL.faceCover(R, L); if (!best || c.share > best.share) best = { share: +c.share.toFixed(3), lens: k, face: c.face, ang: c.ang }; } r.faceCover = best; }
   if (b.head) {
     const H = ch(b.head.bone);
     an.skull(_sk0, _sk1); const Fv = new THREE.Vector3(_sk1.x, 0, _sk1.z).normalize();   // (the skull's level forward, her frame)
