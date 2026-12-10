@@ -598,7 +598,9 @@ export function oldNeckShape({ cord = 0.0042, groove = 0.0015, apple = 0, notch 
       if (Y < 1.465 || Y > 1.565 || Math.abs(X) > 0.075) continue;
       const aa = Math.abs(Math.atan2(X, Z - cz0));
       if (aa > 2.0) continue;
-      const fade = (1 - smooth(1.53, 1.556, Y)) * smooth(1.465, 1.478, Y);
+      // (filmed at 1350be27 the cords' lower ends, 4.2 mm out at the collar's base, came through the shirt beside the band as a
+      //  violet patch: they start above the band now)
+      const fade = (1 - smooth(1.53, 1.556, Y)) * smooth(1.497, 1.512, Y);
       if (fade <= 0) continue;
       let h = 0;
       for (const sd of [1, -1]) {
@@ -660,7 +662,9 @@ export function oldNeck() {
     // the skin just above the collar, in its shade
     // (round 5: filmed at 08a6e8fd this shade, reaching down the chest, showed as a black slit in the shirt's opening under
     //  the band's front: now it stops at the band's lower edge, and in the opening at the front it is not there at all)
-    const contact = (1 - smooth(1.488, 1.506, T.Y)) * smooth(1.482, 1.492, T.Y) * Math.max(smooth(0.025, 0.04, Math.abs(T.X)), smooth(1.495, 1.5, T.Y));
+    //  (filmed again at 2142ee2b and 1350be27: a dark notch was left in the band's own front, where its two ends meet over the
+    //  shirt's opening and the skin shows between them: no shade there either, within 25-40 mm of the middle at the front)
+    const contact = (1 - smooth(1.488, 1.506, T.Y)) * smooth(1.482, 1.492, T.Y) * Math.max(smooth(0.025, 0.04, Math.abs(T.X)), smooth(0.6, 0.9, aa));
     dark = Math.max(dark, 0.3 * contact);
     T.ao *= 1 - 0.45 * contact * fade;
     // crepe
