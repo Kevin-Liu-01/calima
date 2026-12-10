@@ -331,8 +331,13 @@ export const UBC_TUNE = {
    * brings the bow shoulder onto the arrow line when the arm cannot carry the grip (rad, 1/s, m spare).
    * `limits`: the verify's shoulder swing, anatomical (upper arm in the chest's bind frame: `back` = -z, its
    * horizontal extension; `up` = +y, its elevation), failures logged, never clamped. */
+  /* (M4 w18, the draw hand at the cheek OUTSIDE her skin: at kOut 0.014 the hand's proxy, 0.035 m round the wrist ->
+   *  middle knuckle line, came 5.1 mm into her own face skin as the hand passed the cheek at draw 0.85 and 3.6 mm at full
+   *  draw (Node draw-face.mjs, rung 1, level; the rung row's drawFaceSkin read -0.0064). 0.024 puts the index knuckle
+   *  1 cm further off the jaw along the skin's normal: the proxy +4.6 mm off her skin (+4.8 to +6.3 at the other pitches),
+   *  the Veil's hood +6.7 mm; the knuckle 0.024 m from the anchor, inside A16 / A32's 0.03) */
   cRig: {
-    jaw: [-0.048, 0.002, -0.012], out: [-1, -0.35, -0.15], kOut: 0.014,
+    jaw: [-0.048, 0.002, -0.012], out: [-1, -0.35, -0.15], kOut: 0.024,
     handL: [1, 0.5, -0.05], handP: [1, 0, 0],
     bowPole: [0.55, -0.8, 0.1], bowL: [-0.75, 0.45, 0.3], bowP: [0.8, -0.3, 0],
     elbowH: -0.01, hookBack: 0.25, kick: 0.09, kickOut: 1.25, qOut: 0.16, qFwd: 0.12, blendOut: 0.1, wrapK: 0.7, bowKeep: 1.0, bowFace: 0.24,
