@@ -2,6 +2,92 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 18 final check (Dec 10 2026)
+
+Measured at **0f8a7252**, the head of `r5/m4`, in a clean detached worktree on port 5300. There were 0 changed files at the start and end of every session, and the worktree was removed through git afterwards. One comparison worktree was used at **a5aa95e1** (wave 0's exit). Its game code (`src/`, `public/`) was unchanged, but the head's measuring and filming tools were copied over it (`tools/gates/rung4/`, `tools/gates/hero-sweep/`, `tools/frames/stagings/people.mjs`). That way the rung rows, the clips and the people frames use the same tool and the same cameras at both commits. It was removed through git afterwards. No code was edited and nothing was committed.
+
+Node ran first. Then one Chrome session ran at a time, from 21:23 to 23:25 UTC. Before each session the machine was quiet: 1-minute load under 3 (A9 alone: under 2.5), memory 72-77 % free, pressure level 1, and slot1 free (the memory guard held only slot2).
+
+### Does wave 0 exit? Is the head fit to merge?
+
+**No, as the lines are written.** Every page line now passes:
+
+- A100, A101, A104 and A-stow-clearance each pass on 5 fresh pages per outfit (40 of 40 pages).
+- The other weapon rows pass (12 of 12).
+- Tier 0, the kept stack (80 of 80), the first hour (twice) and hour two pass.
+- No filmed look is worse than at a5aa95e1.
+
+The rung rows still fail:
+
+- **The stow row (R-M4-61) fails on every rung at the head and at a5aa95e1.** So under R-M4-65 it is not a regression and does not block. It is a Milestone 4 must-fix (deadline wave 19). It is deeper at the head on rungs 1 and 3: -117.3 mm against -98.2 mm.
+- **Three graded rung 4 rows fail with the one-clip-at-a-time tool (R-M4-66): skirtHands, C1 and C2.** They fail with the same numbers at a5aa95e1 when read by the same tool, so the game did not regress here. No ruling covers them yet.
+- With the old chained tool, C1 is a real change: a5aa95e1 passes (2.8 mm, 0 frames) and the head fails (5.9 mm, 1 frame in the roll; bar 3 mm). The margins lane reported this break.
+
+| line | result | numbers at 0f8a7252 |
+|---|---|---|
+| Tier 0 | **PASS** | 10 of 10 checks. node-test: 821 passed, 0 failed, 1 todo (156 files, all in the parallel pool). Boot ready in 3.7 s, 0 errors. First load 55.74 of 60 MB. 0 broken imports. |
+| Kept stack (official runner, 80 rows) | **PASS** | 80 of 80. B: 21 of 21 action rows, plus 8 visual rows judged by eye (each shows its subject; no hand or arm behind her head). A, first half: 26 of 26, including `A9-perf-budget` (load 2.57; 59.9 fps, scene GPU 10.57 ms, 133 draws). A, second half: 25 of 25. A9 alone (R-M4-51; load 2.11): PASS, 59.9 fps, scene GPU 11.51 ms, 133 draws. |
+| First hour, run 1, chained | **PASS** | 28/28 (14/14, 8/8, 6/6), "counts for the row". 85,983 frames in 12.16 min; 1 over 33 ms, 0 over 50 ms. The worst frame was 42.6 ms at the leg 1 cross; a 30 ms keydown task ran outside the game's frame. Lowest hp 73. `A-late-programs` PASS in every leg. Seal-1 and seal-2 PASS. 836 s of Chrome. |
+| First hour, run 2, chained | **PASS** | 28/28, counts. 83,493 frames in 11.89 min; 1 over 33 ms, 0 over 50 ms. The worst frame was 41.2 ms at the leg 1 cross; the game's own code took 13.6 ms of it. Lowest hp 78. `A-late-programs` PASS. 820 s of Chrome. |
+| Hour two, chained | **PASS** | 27/27 (10/10, 6/6, 11/11), counts. Worst frame per leg: 25.5 / 25.4 / **50.0** ms. 0 over 50 ms, but the leg 6 frame sits exactly on the bar. Its named parts: `Player._finishFrame` 18.6 ms, `HeroStowKit.clearCloth` 16 ms, `HeroRig.update` 16 ms; the cause is "unattributed". Lowest hp 91. `A-late-programs` PASS. 1,125 s of Chrome (R-M4-63: up to 20 minutes). |
+| A101, 5 fresh pages per outfit | **PASS** | **10 of 10.** Ready-guard tip 0.491-0.506 m (bar 0.35-0.55). Click to first swing 0.385-0.417 s game time (bar 0.45). Worst left palm to haft 0.0249 m. 0 console errors, 0 deaths. |
+| A100, 5 fresh pages per outfit (R-M4-64) | **PASS** | **10 of 10.** Nearest wrap/knot tail to the stowed shaft, over every leg: Starter 0.1126 m (page 5, sprint), Veil 0.1447 m (bar 0.06; 1.5x is 0.09). Sprint lance middle at most 0.214 m (Starter) and 0.256 m (Veil), bar 0.30. |
+| A104, 5 fresh pages per outfit (R-M4-64) | **PASS** | **10 of 10.** Holster: the haft's nearest approach to her hair is 0.047-0.052 m (Starter) and 0.048-0.053 m (Veil). Bar 0.02; 1.5x is 0.03. |
+| A-stow-clearance, 5 fresh pages per outfit (R-M4-64) | **PASS** | **10 of 10.** Nearest stowed piece to a calf/heel capsule (bar 0.05; 1.5x is 0.075): Starter sprint 0.075-0.082, crouch walk 0.083-0.086, dodge 0.103-0.156, crouch 0.221-0.322. Veil sprint 0.093-0.120, crouch walk 0.095-0.112, dodge 0.115-0.146. |
+| Other weapon rows, one page per outfit | **PASS** | Starter 6 of 6 and Veil 6 of 6: A102, A103, A105, A106, A16, A107. 0 console errors. |
+| Rung rows (Node `rung4/row.mjs`, one clip per process) | **FAIL** | Stow row (R-M4-61, bar +0.5 mm on every step), worst per rung: 1: -117.3 mm (bow, slide; 3,117 steps crossing), 2: -117.3 (3,100), 3: -117.3 (3,085), 4: -40.6 (quiver, 1,720). Idle alone: -32.5 mm on rungs 1-3. Rung 4 also fails skirtHands (163 steps against the Starter's 153), C1 (2 frames, 6.5 mm in the roll and 4.2 mm in the jump; bar 3 mm) and C2 (mean 0.0718 m/s; bar 0.05). Head, draw, hair, kite, bars, C1panels and C3 pass. |
+| Rung rows at a5aa95e1 (same tool, R-M4-65) | stow **FAIL** there too | Stow worst per rung: -98.2 mm (lance; 1,966 steps crossing), -146.8 (quiver; 1,925), -98.2 (1,989), -42.5 (quiver; 1,769). Idle -31.0 mm. Rung 4 skirtHands (163 against 158), C1 (6.5 / 4.2 mm) and C2 (0.0718) fail with the same numbers as at the head. The draw row's face-skin read is -6.4 mm (it is +3.4 mm at the head). |
+| Rung 4 with `--chain` (the old tool) | C1 changes | Head: C1 **FAIL**, 1 frame 5.9 mm (roll); C2 0.0328 and skirtHands pass. a5aa95e1: C1 pass (2.8 mm), C2 and skirtHands pass. The stow row fails at both (-29.5 / -38.5 mm). |
+
+Node margin probe (`hero-sweep/margins.mjs`, one page per process, 10 pages per row and rung) at 0f8a7252:
+
+| row | Starter (rung 1) worst | Veil (rung 4) worst | 1.5x bar |
+|---|---|---|---|
+| A100 tail | 0.0963 | 0.1301 | 0.09: both hold |
+| A104 hair | 0.0338 | 0.0442 | 0.03: both hold |
+| A-stow | **0.0670** (sprint, page 7; page 6 0.0739) | 0.0929 | 0.075: Starter misses on 2 of 10 pages; the bar (0.05) holds on all |
+
+### Film (looked at by eye)
+
+The head and a5aa95e1 were filmed with the same 13 clips and the same cameras. Both films ran no rows before the clips (R-M4-67).
+
+- `hBowGrabSide` **better**: at a5aa95e1 the wrap tails cross her mouth and nose at f28-f40. At the head her face is clear.
+- `hJog` **better**: at a5aa95e1 a tail curls across her face at f151-f155. At the head her face is clear. The drawn lance's shaft crosses her nose and mouth at f149 at both commits. It is drawn in front of her face, not through it.
+- `hLanceGrabHead` **better**: the tail streams behind her neck instead of down the front.
+  - From this lens the stowed bow crosses in front of her jaw at f40-f55 at both commits.
+- `hLanceGrab3qb` **better**: at a5aa95e1 her right fist and the butt are up at her shoulder. At the head her right hand holds the haft near her hip, blade forward and down. The quiver sits on her hip, not a hand off it.
+- `hBowGrab3qb` **better**: the quiver and lance sit on her back and hip, not hanging out.
+- `hClickSprintBack` **better**:
+  - The quiver rides on her right hip.
+  - At f80 the back flap hangs down; at a5aa95e1 it sticks out to her left.
+- `hClickJogBack` **same**: the left flap streams sideways at both commits. The quiver sits closer at the head.
+- `hClickBack`, `hbWalkDraws`, `hSwapNear` **same**.
+- `hDrawAnchorSide`, `hDrawAnchor3q` **same**: the glove is at the corner of her jaw, outside the wrap, at both commits.
+  - In the three-quarter lens at full draw, the bowstring runs up into the top of her head wrap at both commits. These frames cannot show whether it passes in front or goes in.
+- Kept visual rows (V2, V3, V4, V13, V21) against a5aa95e1: **same**; the quiver sits closer to her back.
+- People, same lenses at both commits:
+  - Tavo face **better**: the beard is hair strands, not a plaster block, and the brows are soft grey.
+  - Tavo hands **better**: a cord wound round the hand that holds the roll.
+  - Ansel face **better**: lines, sun spots and greyer brows.
+  - Ansel profile **same, different look**: grey hair combed back where a5aa95e1 had dark coils. Its lower edge at the nape is a hard line.
+  - Ansel hands **same**.
+- In every head frame I looked at:
+  - No cloth enters her face.
+  - No hand or arm is behind her head.
+  - No weapon is held the wrong way.
+  - The kit sits on her back and hip. On film it does not visibly go into her clothes, but the Node stow row says it does, by up to 4-12 cm on some steps.
+- Lane pairs:
+  - Grab fix (da68deab to a92c446d): the lance guard is **better** (right hand at the hip); the jog face and the draw anchor are **same**.
+  - Clothkit fix (a92c446d to c73887fd): the sprint flap is **better**; the jog flap is **same**.
+  - Margins fix (c73887fd to 0f8a7252): **same** by eye. That pair does not meet R-M4-67: the after film ran 12 rows before its clips and the before film ran none.
+- No comparison against the 2026-11-14 refilm: these clips and lenses are not in that set.
+
+### Not re-run
+
+The 4x throttle seal test. F77 GPU ms.
+
+Chrome sessions (seconds): Tier 0 boot 10; A101 443; A100 and A104 630; A-stow-clearance 488; Starter weapon rows 414; Veil weapon rows 414; head film 223; head people frames 62; a5aa95e1 film 232; a5aa95e1 people frames 61; kept B about 810; kept A first half about 330; kept A second half about 220; A9 alone about 15; first hour run 1 836; first hour run 2 820; hour two 1,125. About 119 minutes in all.
+
 ## Milestone 4 wave 17 final check (Dec 10 2026)
 
 Measured at **90887dfa**, the head of `r5/m4`, in a clean detached worktree on port 5300. There were 0 changed files at the start and end of every session, and the worktree was removed through git afterwards. Two comparison worktrees were used, at 47b1a0d2 and a5aa95e1, for the sprint-flap film and three Node rung reads. Both were removed the same way. No code was edited and nothing was committed.
