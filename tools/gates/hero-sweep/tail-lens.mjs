@@ -15,6 +15,8 @@
 import * as THREE from 'three';
 import { peekClothRig } from '../../../src/entities/anim/cloth/rig.js';
 
+/** her face: the head's skin more than FACE_FW m ahead of the skull's centre (its ear line), from her chin to her brow */
+export const FACE_FW = -0.01;
 const W = 1600, H = 900, CELL = 4, GW = W / CELL, GH = H / CELL;
 const _cam = new THREE.PerspectiveCamera(44, W / H, 0.05, 50);
 const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _f = new THREE.Vector3(), _inv = new THREE.Matrix4();
@@ -91,7 +93,7 @@ export function faceCover(R, lens, dump = null) {
   for (const i of S.headVerts) {
     S.skin.getVertexPosition(i, _v); S.skin.localToWorld(_v);
     const w = _v.clone().applyMatrix4(_inv).sub(_c), fw = w.x * Fx + w.z * Fz;
-    S.face[i] = fw > 0.03 && w.y < 0.05 && w.y > -(HR.y + 0.02) ? 1 : 0;
+    S.face[i] = fw > FACE_FW && w.y < 0.05 && w.y > -(HR.y + 0.02) ? 1 : 0;
     toScreen(_v, S.hs, i * 3);
   }
   S.depth.fill(Infinity); S.isFace.fill(0); S.cov.fill(0);
@@ -125,3 +127,8 @@ export const LENSES = {
   walkSide: { a: 90, d: 2.8, h: 1.1, look: 0.9, fov: 44 },     // hbWalkDraws
   jogSide: { a: 90, d: 3.0, h: 1.1, look: 0.95, fov: 42 },     // hJog
 };
+/** The lenses a tail test grades from: the clips' own, and a half ring in front of her (her face shows from -90 to 90 deg
+ *  round her from her front), every 30 deg, 1.9 m out, below her head (1.3 m up, as the side clips) and at it (1.6 m).
+ *  Behind her side (past 90 deg) only the edge of her cheek shows, and a tail streaming past it there is the wind's. */
+export const LENS_SET = { ...LENSES };
+for (let a = -90; a <= 90; a += 30) { LENS_SET[`lo${a}`] = { a, d: 1.9, h: 1.3, look: 1.15, fov: 44 }; LENS_SET[`hi${a}`] = { a, d: 1.9, h: 1.6, look: 1.4, fov: 44 }; }

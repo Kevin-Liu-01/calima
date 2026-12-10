@@ -290,6 +290,14 @@ function holdWind() {
   an.wind.x = -sx * sp; an.wind.z = -sz * sp;
 }
 function tick(speed = 0) { if (speed) fwd(speed); aimStandIn(); holdWind(); step(R); combatStep(1 / 60); }
+/* (M4 w16, the tails lane, R-M4-56) `--heading rad` turns her to that heading after the reset (the wind held by --wind stays
+ * relative to her). The page films F16 at heading -2.356 (bearing 315); Node stood her at heading 0, and the tail's state
+ * after the reset is not the same at every heading (at -2.356 it starts 0.27-0.38 m behind her ear, at 0 0.10-0.18), so
+ * the bow draw's arm carries it to a different place. `--lens` records `faceCover`: the most of her visible face the
+ * wrap's tails cover from any lens of tail-lens.mjs LENS_SET (share, and the lens). Both off: nothing changes */
+const HEADING = flag('--heading') !== null ? Number(flag('--heading')) : null;
+const LENS_ON = args.includes('--lens');
+const TL = LENS_ON ? await import('./tail-lens.mjs') : null;
 
 let KITF = null;
 /* ---- the kit's stowed bow: its top end and its line in spine_02's frame (once, at the first reset's pose) */
@@ -487,6 +495,7 @@ function record(t) {
    *  tails as drawn (each particle's own position plus the strip's half-width, 0.045 m) reach ahead of the head joint's
    *  level frontal plane, anywhere to her side, from 0.06 m over the head joint down to 0.22 m under it (her throat)) */
   r.tailAheadM = null;
+  if (TL) { let best = null; for (const [k, L] of Object.entries(TL.LENS_SET)) { const c = TL.faceCover(R, L); if (!best || c.share > best.share) best = { share: +c.share.toFixed(3), lens: k, face: c.face }; } r.faceCover = best; }
   if (b.head) {
     const H = ch(b.head.bone);
     an.skull(_sk0, _sk1); const Fv = new THREE.Vector3(_sk1.x, 0, _sk1.z).normalize();   // (the skull's level forward, her frame)
@@ -736,7 +745,9 @@ if (CASE === 'aimAfterSwing') {
 /* ---- the one case this process runs */
 const c = CASES[CASE];
 if (!c) { console.log(`@@RESULT ${JSON.stringify({ error: `no case ${CASE}` })}`); process.exit(1); }
-reset(R); emu.holsterT = 0; for (let i = 0; i < 40; i++) tick();
+reset(R); emu.holsterT = 0;
+if (HEADING !== null) R.player.heading = HEADING;
+for (let i = 0; i < 40; i++) tick();
 kitInit();
 c.pre();
 // (the sequence's kit frame as it stands at the request, after the lead-in: a jog's pose is not the reset's)
