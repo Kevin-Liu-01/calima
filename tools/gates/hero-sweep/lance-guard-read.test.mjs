@@ -8,9 +8,8 @@
 //      that lens her forward is the screen's left, so a blade ahead of her and to her left draws beside her left hip.
 //   2. the butt NOT up at her shoulder (canon: "the right hand near the hip with only a short stub of haft behind it"):
 //      the butt at least 0.12 m under her right shoulder's joint. At 90887dfa 0.07 m (butt 1.13 m, shoulder 1.20 in the
-//      guard's crouch): FAILS. Marked todo (reported, not counted) until the guard is lowered: the lowest guard tried
-//      that keeps the left palm on the haft (READY.hand y 1.13, pitch 0.40) reads 0.15 m but adds three handling-bench
-//      clauses (W3 wrist steps 0.098 / 0.083 m, bar 0.08; W1 fingers in the haft), so it is not in.
+//      guard's crouch): FAILED, marked todo. M4 w18 grab fix round: the guard lowered (meleeLayer.js READY, PULL_T):
+//      0.172 / 0.173 m (lanceDraw / swap12), so it counts again.
 // Browser-free: node --test tools/gates/hero-sweep/lance-guard-read.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +43,7 @@ test('the drawn lance is the right way round: blade ahead of her and down, butt 
   assert.deepEqual(bad, []);
 });
 
-test('the guard\'s butt is not up at her right shoulder (>= 0.12 m under its joint)', { todo: 'fails at 90887dfa (0.07 m); the lowered guard is not in (handling-bench W3/W1), see the file head' }, () => {
+test('the guard\'s butt is not up at her right shoulder (>= 0.12 m under its joint)', () => {
   const bad = [];
   for (const [c, r] of Object.entries(R)) { const under = r.shR[1] - r.lanceButt[1]; if (!(under >= 0.12)) bad.push(`${c}: the butt ${under.toFixed(3)} m under her right shoulder (butt ${p3(r.lanceButt)}, shoulder ${p3(r.shR)})`); }
   assert.deepEqual(bad, []);

@@ -325,9 +325,15 @@ const AXIAL_PREFIX = ['spine_', 'neck_', 'head_'];
 /* (M1a weapons round 2, W4's knee clause: the haft now lies on the palm, 0.024 m off the old line, which took the guard's
  *  blade 0.02 m lower, under her knee as her stance settles; the guard's shaft is lifted 2.4 deg: tip 0.43 -> 0.48 m,
  *  inside R2's 0.35-0.55) */
+/* (M4 w18 grab, the blind judge's FIX LIST 1: on film the guard read "upside down": the right fist and the butt up at her
+ *  right shoulder, 0.068 m under its joint (Node lance-guard-read.test.mjs), where the bible has "the right hand near the
+ *  hip with only a short stub of haft behind it". The fist 0.09 m lower (wrist 1.066 -> 0.976 m), the haft 4.5 deg flatter
+ *  so the tip keeps its height (0.478 m; A101's band 0.35-0.55) and the trunk 0.05 rad further over so the left palm
+ *  still reaches lance.fore as her stance settles (at 0.32 it slid 0.008 m off it and its fingers went into the haft):
+ *  the butt 0.172 m under the shoulder (bar 0.12). PULL_T below goes with it) */
 const READY = {
-  hand: [-0.24, 1.21, 0.05], shaft: [0.37, -0.42, 0.828],
-  lh: [0.22, 0.95, 0.20], lhW: 1, lhOn: 0.5425, yaw: -0.50, py: -0.28, pitch: 0.32, roll: 0.02, dz: 0.0,
+  hand: [-0.24, 1.12, 0.05], shaft: [0.37, -0.34, 0.828],
+  lh: [0.22, 0.95, 0.20], lhW: 1, lhOn: 0.5425, yaw: -0.50, py: -0.28, pitch: 0.37, roll: 0.02, dz: 0.0,
 };
 /**
  * Her legs, per beat. Rotations are char-space radians on thigh, calf and
@@ -1049,7 +1055,10 @@ const TAKE_M = 0.05;
 /** ...and how far the right fist bows out to her right on the pull and the stow's guard leg (m at the leg's middle) */
 const PULL_OUT = 0.045;
 /** ...and how long the right fist's pull from the hand-over into the guard takes (s; its own clock from the take) */
-const PULL_T = 0.12, PULL_T_URGENT = 0.07;
+/*  (M4 w18 grab: 0.12 -> 0.135 with the lower guard: on the move the pull's longer way into it threw the left wrist
+ *   0.100 m in a step (swap12Jog) and 0.085 m (lanceDrawWalk), W3's bar 0.08; now 0.079 / 0.077. The click's urgent pull
+ *   is unchanged) */
+const PULL_T = 0.135, PULL_T_URGENT = 0.07;
 /** the left palm's place in the guard (m from the butt; sockets.js lance.fore) */
 const LC_FORE = SOCKETS.lance.fore.p[1];
 /** the pull's and the stow's guard leg's ease: from rest, a short ramp each end (trapezoid, 22 % ramps) */
