@@ -342,6 +342,14 @@ export const UBC_TUNE = {
     bowPole: [0.55, -0.8, 0.1], bowL: [-0.75, 0.45, 0.3], bowP: [0.8, -0.3, 0],
     elbowH: -0.01, hookBack: 0.25, kick: 0.09, kickOut: 1.25, qOut: 0.16, qFwd: 0.12, blendOut: 0.1, wrapK: 0.7, bowKeep: 1.0, bowFace: 0.24,
     loose: [0.95, 0.5],
+    /* (M4 w19, the owner's bar: the string must not pass into the wrap or her face. `cantAim`: the bow's cant at the aim
+     *  (rad about the arrow, the top limb out to her right; the bow's own is 0.22), the bow turned on her fist by the
+     *  difference (`bowRoll()`, combat). At 0.22 the upper string from the jaw corner ran up the side of her head into
+     *  her hair wrap: Node draw-string.mjs, the held full draw 1.8-1.9 mm into the wrap at every pitch and through her
+     *  cheek skin at draw 0.85. At 0.5 the held string is 7.5-8.3 mm off the wrap and 16 mm off her skin; on the way
+     *  in (draw 0.85-0.875) it still grazes the wrap's side by up to 1.5 mm for two steps. 0.55-0.65 clear that graze
+     *  but at the 0.75 down aim the lower string then crosses the wrap's tails) */
+    cantAim: 0.5,
     twistMax: 0.6, twistRate: 14, twistSpare: 0.006,
     limits: { draw: { back: 0.95, up: 0.99 }, bow: { back: 0.75, up: 0.99 } },
   },

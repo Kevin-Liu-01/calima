@@ -3,8 +3,9 @@
  * the bow drawn over 40 steps and held 40, the page's aim point from the lens behind her) on the Starter (rung 1) or a
  * rung's outfit (--rung 2..4), with the same hand proxy the row uses: 0.035 m round the hand's axis (hand_r to
  * middle_01_r) and 0.038 m round the forearm (lowerarm_r to hand_r). `faceSkin` is how far that proxy stays off her own
- * face skin (Head-weighted skin over 1.5 m, in front of the head's bind middle): under 0 is "in" it. Also the wrap (the
- * Starter's head wrap: its Head-weighted vertices over 1.45 m) and, on a rung with a hood, the hood.
+ * face skin (Head-weighted skin over 1.5 m, in front of the head's bind middle): under 0 is "in" it. Also the wrap (her
+ * hair wrap Brea_HairWrap over 1.45 m at bind; the outfit's Head-weighted vertices over 1.45 m, its shadow proxy left
+ * out) and, on a rung with a hood, the hood.
  *
  *   node tools/gates/hero-sweep/draw-face.mjs [--rung 1] [--pitch 0] [--json out.json] [--verbose]
  *
@@ -60,8 +61,15 @@ const bindY = (m) => { const bn = bonesOf(m); const at = (n) => new V3().setFrom
 const faceV = [];
 { const { k, o, bn } = bindY(skin), P = skin.geometry.attributes.position; for (let i = 0; i < P.count; i++) if (headW(skin, i, bn) > 0.3 && P.getY(i) * k + o > 1.5 && P.getZ(i) * k > 0.02) faceV.push(i); }
 // the head pieces drawn over her face: every outfit mesh's Head-weighted vertices over 1.45 m (the Starter's wrap; a rung's hood)
+// (M4 w19: and her own hair wrap's head part, Brea_HairWrap over 1.45 m at bind: the Starter's head wrap is hers, not the
+//  outfit's; until w19 this set held only the outfit's shadow proxy `Caster`, which draws in the shadow pass alone)
 model.traverse((o) => {
-  if (!o.isSkinnedMesh || o === skin || !/^outfit:/.test(o.userData?.heroPart || '')) return;
+  if (!o.isSkinnedMesh || o.name !== 'Brea_HairWrap') return;
+  const { k, o: oo } = bindY(o), P = o.geometry.attributes.position;
+  for (let i = 0; i < P.count; i++) if (P.getY(i) * k + oo > 1.45) wrap.push([o, i]);
+});
+model.traverse((o) => {
+  if (!o.isSkinnedMesh || o === skin || o.name === 'Caster' || !/^outfit:/.test(o.userData?.heroPart || '')) return;
   const bn = bonesOf(o); if (bn.indexOf('Head') < 0 || bn.indexOf('pelvis') < 0) return;
   const { k, o: oo } = bindY(o), P = o.geometry.attributes.position, used = new Uint8Array(P.count), ix = o.geometry.index;
   if (ix) for (let t = 0; t < ix.count; t++) used[ix.getX(t)] = 1; else used.fill(1);

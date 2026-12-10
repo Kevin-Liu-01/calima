@@ -138,6 +138,7 @@ const _simV = new THREE.Vector3();
 const _losDir = new THREE.Vector3();
 const _wq = new THREE.Quaternion();
 const _qDes = new THREE.Quaternion();
+const _qRoll = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const _ray = new THREE.Raycaster();
 const _hand = new THREE.Vector3();
@@ -1244,6 +1245,10 @@ export class Combat {
       _aimDir.normalize();
       _m.lookAt(_zero, _neg.copy(_aimDir).negate(), _up); // basis +Z = aim dir
       _qDes.setFromRotationMatrix(_m);
+      // (M4 w19, hero-anim's smallest change: the aim rig's roll about the arrow, the bow turned on her fist so the
+      // string clears her face and wrap; 0 while the rig is not solving)
+      const roll = this.ctx.player?.animator?.bowRoll?.() || 0;
+      if (roll) _qDes.premultiply(_qRoll.setFromAxisAngle(_aimDir, roll));
     } else {
       // low carry: point the arrow line down and across, off HER heading
       const pl = this.ctx.player;

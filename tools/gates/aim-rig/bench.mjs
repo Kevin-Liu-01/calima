@@ -132,6 +132,9 @@ function placeBow(R) {
   ad.normalize();
   const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), ad.clone().negate(), new THREE.Vector3(0, 1, 0));
   const qd = new THREE.Quaternion().setFromRotationMatrix(m);
+  // (M4 w19: combat turns the aimed bow by the rig's roll about the arrow, through the hand)
+  const roll = an.bowRoll?.() || 0;
+  if (roll) qd.premultiply(new THREE.Quaternion().setFromAxisAngle(ad, roll));
   bow.group.quaternion.copy(wq.invert().multiply(qd));
   bow.group.scale.set(1 / ws.x, 1 / ws.y, 1 / ws.z);
   bow.group.updateWorldMatrix(true, true);

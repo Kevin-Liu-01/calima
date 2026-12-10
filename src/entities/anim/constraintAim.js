@@ -243,8 +243,11 @@ export class ConstraintAim {
     const C = this._cr;
     _up.set(0, 1, 0).addScaledVector(dir, -dir.y).normalize();
     _bx.crossVectors(_up, dir).normalize();
-    return out.copy(dir).multiplyScalar(C.restZ - C.pull * s + C.gZ)
-      .addScaledVector(_up, Math.cos(C.cant) * 0.018 + C.gY).addScaledVector(_bx, -Math.sin(C.cant) * 0.018 + C.gX);
+    let ox = -Math.sin(C.cant) * 0.018 + C.gX, oy = Math.cos(C.cant) * 0.018 + C.gY;
+    // (M4 w19: combat turns the aimed bow by `roll` about the arrow through the hand)
+    const r = C.roll || 0;
+    if (r) { const cr = Math.cos(r), sr = Math.sin(r), x = ox * cr - oy * sr; oy = ox * sr + oy * cr; ox = x; }
+    return out.copy(dir).multiplyScalar(C.restZ - C.pull * s + C.gZ).addScaledVector(_up, oy).addScaledVector(_bx, ox);
   }
 
   /**
@@ -314,6 +317,11 @@ export class ConstraintAim {
     // the bow: the nock's offset from the bow hand (combat._placeInHand, the Sabina's hang), read live
     const bow = cmb?.bow;
     C.cant = bow?.model?.rotation?.z ?? 0.22;
+    /* (M4 w19: the bow turned further on her fist at the aim, about the arrow, to `cRig.cantAim` in all, eased in by the
+     *  rig's weight; combat turns the aimed bow by `bowRoll()` after this pass. At the bow's own cant (0.22 rad) the
+     *  string from the jaw corner ran up her temple into her hair wrap. Turned about the hand, not the model's origin
+     *  0.1 m under it, so the grip stays in the fist; the nock's offset off the hand turns with it) */
+    C.roll = ((R.cantAim ?? C.cant) - C.cant) * e;
     C.gX = bow?.model?.position?.x ?? 0; C.gY = bow?.model?.position?.y ?? -0.1; C.gZ = bow?.model?.position?.z ?? 0;
     C.restZ = bow?.restZ ?? 0.055; C.pull = bow?.pull ?? 0.582;
     C.fullAt = bow?.fullAt ?? 1;                                               // (M1a r3: the string on the jaw from here)
@@ -480,6 +488,8 @@ export class ConstraintAim {
       _up.set(0, 1, 0).addScaledVector(_d, -_d.y).normalize(); _lat.crossVectors(_up, _d).normalize();
       _a.copy(_lat).multiplyScalar(R.bowL[0]).addScaledVector(_up, R.bowL[1]).addScaledVector(_d, R.bowL[2]);
       _b.copy(_d).multiplyScalar(R.bowP[0]).addScaledVector(_lat, R.bowP[1]).addScaledVector(_up, R.bowP[2]);
+      // (M4 w19: the fist turned with the bow's roll, about the arrow, so the grip stays as it was in the hand)
+      if (C.roll) _a.applyAxisAngle(_d, C.roll);
       this._cRigHandQ(C.Ll, C.Pl, _a, _b, _q);
       this._liveW(b.handL.bone, _q2);                                          // (the clip's hand, restored above)
       _Ql.copy(_q2).slerp(_q, e);
@@ -705,6 +715,16 @@ export class ConstraintAim {
     const C = this._cr;
     if (!C || !this.T.cRig || C.w < 0.004) return false;
     return !!out.copy(C.d).transformDirection(this.model.matrixWorld);
+  }
+
+  /**
+   * M4 w19: the roll (rad, about the arrow, through the bow hand) the rig solved this step with, for combat to turn
+   * the aimed bow by (the bow's own cant is under it); 0 while the rig is not solving.
+   */
+  bowRoll() {
+    const C = this._cr;
+    if (!C || !this.T.cRig || C.w < 0.004) return 0;
+    return C.roll || 0;
   }
 
   /** Gate: zero the audit. */
