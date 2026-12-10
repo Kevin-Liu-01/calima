@@ -427,10 +427,18 @@ export function gradeCase(kind, L, meta = {}) {
     if (kind === 'click') band(w7.clickToSwingS, 0, 0.45, 'click to swing');
     // (w7 fix: R-M4-19's other click bar, the lance already in hand: <= 0.35 s to the first swing frame; case clickHeld)
     if (kind === 'clickHeld') band(w7.clickToSwingS, 0, 0.35, 'click to swing, the lance in hand');
-    if (kind === 'bowStow') band(w7.bowStowS, meta.tempo === 'timer' ? 0.43 : 0.30, meta.tempo === 'timer' ? 0.50 : 0.37, `bow stow (${meta.tempo})`);
+    /* (M4 w15 bench audit, R-M4-54: the bow's STOW bands re-derived by ruling 2's own reason. The stow is the unstow's path
+     *  backwards (the two-hand regrip in front of her hip, then round her hip to the keeper, carryStow BOW_STOW_R) at the same
+     *  wrist bound (W3: 0.0772 m a step at its start in swap12), and ruling 2 raised the unstow's top 0.40 -> 0.50 s for
+     *  exactly that path. Asked: 0.30-0.37 -> 0.30-0.50 (swap12 and swap12Jog 0.483 s at 72270d40). Timer (the calm tempo,
+     *  the brief's 0.13 s over the asked band at both ends): 0.43-0.50 -> 0.43-0.63. Frames at 72270d40 (after d6437d36 took
+     *  the limb out of her hip): hSwapNear 1.00-1.47 s, the asked stow one smooth motion from the regrip onto her back; hBow
+     *  1.57-2.30 s, the calm one. bowStowTimer still fails at 0.683 s: both wrists stop dead for 3 steps between the regrip
+     *  and the swing round her hip (R -> D), a real fault in the backlog) */
+    if (kind === 'bowStow') band(w7.bowStowS, meta.tempo === 'timer' ? 0.43 : 0.30, meta.tempo === 'timer' ? 0.63 : 0.50, `bow stow (${meta.tempo})`);
     if (kind === 'lanceStow') band(w7.lanceStowS, meta.tempo === 'timer' ? 0.50 : 0.30, meta.tempo === 'timer' ? 0.69 : 0.57, `lance stow (${meta.tempo}, ruling 8 band)`);
     if (kind === 'swap12') band(w7.lanceReadyS, 0.45, 0.65, 'swap 1 to 2');
-    if (kind === 'swap12' && !meta.w9mid) band(w7.bowStowAskS, 0.30, 0.37, 'bow asked stow (in swap 1 to 2)');
+    if (kind === 'swap12' && !meta.w9mid) band(w7.bowStowAskS, 0.30, 0.50, 'bow asked stow (in swap 1 to 2)');
     if (kind === 'swap21') band(w7.bowReadyS, 0.45, 0.65, 'swap 2 to 1');
     // (M2 briefs KT3: "no swap over 650 ms")
     if (kind === 'swapBG') band(w7.gaffReadyS, 0, 0.65, 'swap bow to gaff');

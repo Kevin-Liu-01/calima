@@ -67,6 +67,19 @@ test('W3 a held carry: the weapon hand keeps 0.08 m a step; the free hand is hel
   assert.equal(fails(gradeCase('swap12', L), /a wrist moved/).length, 1);
 });
 
+test('W7 the bow\'s stow: asked 0.30-0.50 s (was 0.30-0.37), timer 0.43-0.63 s (was 0.43-0.50), ruling 2\'s reason', () => {
+  // the bow home on her back at step `k`
+  const run = (kind, k, meta) => {
+    const L = Array.from({ length: 60 }, (_, i) => rec((i + 1) / 60, { bowHome: i >= k }));
+    return fails(gradeCase(kind, L, meta), /bow (asked )?stow/);
+  };
+  assert.deepEqual(run('swap12', 28, {}), [], 'swap12 at 72270d40: 0.483 s');
+  assert.equal(run('swap12', 31, {}).length, 1, '0.517 s fails');
+  assert.deepEqual(run('bowStow', 28, { tempo: 'ask' }), []);
+  assert.deepEqual(run('bowStow', 36, { tempo: 'timer' }), [], '0.617 s passes the calm band');
+  assert.equal(run('bowStow', 40, { tempo: 'timer' }).length, 1, 'bowStowTimer at 72270d40: 0.683 s still fails (the dead stop, backlog)');
+});
+
 test('the bands the audit KEPT still fail today\'s numbers (real faults, backlog)', () => {
   // the head's 10 deg snap at the lance put-away's first step (lanceStowTimer at c9e2cbe8: 0.0 -> -10.4 deg in one step)
   const L = Array.from({ length: 30 }, (_, i) => rec((i + 1) / 60, { headYaw: i === 0 ? 0 : -10.4 + i * 0.3 }));
