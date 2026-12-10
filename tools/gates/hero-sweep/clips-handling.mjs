@@ -21,6 +21,14 @@ export const CLIPS = {
   // 4. RMB from stowed into a full draw and the loose: the existing draw lens
   hAim: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: -50, d: 2.5, h: 1.35, look: 1.2, fov: 40 },
     js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.4); C.input.mouse.buttons &= ~1; await w(0.5); C.input.mouse.buttons &= ~4; await w(0.4);` },
+  /* 4a. (M4 w18 grab, the blind judge's FIX LIST 4) the draw hand at her cheek, CLOSE: hAim's RMB + a full draw held, the lens
+   *     0.8 m off her face at its height, side-on from her right (the draw hand toward the lens) and three-quarter front from
+   *     her right; the anchor's 1 cm (draw-face.mjs) does not show at hAim's 2.5 m. Read at full draw: the glove outside her
+   *     skin and her wrap, the string in front of the wrap */
+  hDrawAnchorSide: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: -90, d: 0.8, h: 1.58, look: 1.55, fov: 40 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.2);` },
+  hDrawAnchor3q: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: -40, d: 0.8, h: 1.6, look: 1.55, fov: 40 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.2);` },
   /* 4b. (M4 w0f, R-M4-7) RMB from stowed at the steep aim (camera pitch -1.15, the clamp): side-on from her right, the draw
    *     arm toward the lens. The bow comes round her hip to the ready, then rises to the aim; a full draw and the loose */
   hSteepAim: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, aimPitch: -1.15, lens: { a: -90, d: 2.6, h: 1.2, look: 1.1, fov: 44 },
