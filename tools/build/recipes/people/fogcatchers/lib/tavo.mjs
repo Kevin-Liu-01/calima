@@ -2233,9 +2233,14 @@ export const TAVO_OUTFIT = {
       //  yoke) stood out of the sheepskin by his collar. In the bind pose every shirt and yoke vertex lies under the hide, but
       //  the shirt is skinned to his neck and body and the hide to the skin nearest it, so in his clips the two part and the
       //  shirt's edge comes out through the wool. Every shirt, sleeve and yoke vertex the hide covers (its nearest hide vertex
-      //  within 3 cm and no more than 15 mm to the side of it, so not the collar band above the hide's neck ring) now takes
-      //  that hide vertex's skin, as the strap under it does, and lies at least 6 mm under it, so the two move as one)
+      //  within 3 cm) now takes that hide vertex's skin, as the strap under it does, and lies at least 6 mm under it, so the
+      //  two move as one)
       let under = 0, pushed = 0;
+      // (step 3: filmed at 5c479cae the hard swap, every vertex up to 15 mm past the hide's edge and 4 mm over it taking
+      //  the hide's skin, tore the shirt in the collar's opening into flat pale wedges: posed, 834 collar edges stretched
+      //  over 2x (638 at fb66d13f). Blended (full at 6 mm to the side and 2 mm under, none at 20 mm and 6 mm over): 638,
+      //  and the vertices standing out of the fleece over his clips 258 (384 at fb66d13f, 268 at 5c479cae))
+      const LAT0 = 0.006, LAT = 0.02, SD0 = -0.002, SD = 0.006;
       for (const g of [ctx.partGeo('shirt'), ctx.partGeo('sleeves'), yokeG]) {
         if (!g) continue;
         for (let i = 0; i < g.pos.length / 3; i++) {
@@ -2245,10 +2250,20 @@ export const TAVO_OUTFIT = {
           if (best < 0) continue;
           const h = [hideG.pos[best * 3], hideG.pos[best * 3 + 1], hideG.pos[best * 3 + 2]], n = V.norm([hideG.nrm[best * 3], hideG.nrm[best * 3 + 1], hideG.nrm[best * 3 + 2]]);
           const dv = V.sub(v, h), sd = V.dot(dv, n), lat = Math.hypot(...V.sub(dv, V.mul(n, sd)));
-          if (lat > 0.015 || sd > 0.004) continue;
-          for (let k = 0; k < 4; k++) { g.jnt[i * 4 + k] = hideG.jnt[best * 4 + k]; g.wgt[i * 4 + k] = hideG.wgt[best * 4 + k]; }
+          // (how far it takes the hide's skin: all of it well under the hide, none of it past the hide's edge or above it,
+          //  a blend between, so a shirt seen in the collar's opening is not torn from its neighbours)
+          const f = (1 - smooth(LAT0, LAT, lat)) * (1 - smooth(SD0, SD, sd));
+          if (f <= 0.02) continue;
+          const mixW = new Map();
+          for (let k = 0; k < 4; k++) {
+            const a = g.jnt[i * 4 + k], wa = g.wgt[i * 4 + k] * (1 - f), b = hideG.jnt[best * 4 + k], wb = hideG.wgt[best * 4 + k] * f;
+            if (wa > 0) mixW.set(a, (mixW.get(a) || 0) + wa);
+            if (wb > 0) mixW.set(b, (mixW.get(b) || 0) + wb);
+          }
+          const top = [...mixW].sort((x, y) => y[1] - x[1]).slice(0, 4), tw = top.reduce((q, e) => q + e[1], 0);
+          for (let k = 0; k < 4; k++) { g.jnt[i * 4 + k] = top[k] ? top[k][0] : 0; g.wgt[i * 4 + k] = top[k] ? top[k][1] / tw : 0; }
           under++;
-          if (sd > -0.006) { const q = V.add(v, V.mul(n, -0.006 - sd)); g.pos[i * 3] = q[0]; g.pos[i * 3 + 1] = q[1]; g.pos[i * 3 + 2] = q[2]; pushed++; }
+          if (f > 0.5 && sd > -0.006) { const q = V.add(v, V.mul(n, -0.006 - sd)); g.pos[i * 3] = q[0]; g.pos[i * 3 + 1] = q[1]; g.pos[i * 3 + 2] = q[2]; pushed++; }
         }
       }
       if (process.env.R5_NPC_LOG) console.error(`  tavo under the sheepskin: ${under} shirt, sleeve and yoke vertices take its skin, ${pushed} of them moved 6 mm under it`);
