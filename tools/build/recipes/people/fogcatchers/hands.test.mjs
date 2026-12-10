@@ -85,11 +85,13 @@ async function twineOnSkin() {
   const R = await rig();
   // his right hand and forearm (the turns nearest the wrist lie by the forearm's flesh)
   const isHand = (b) => (HAND.test(b) || /^lowerarm/.test(b)) && b.endsWith('_r');
-  const rows = [], all = [], raw = [], self = [];
+  const rows = [], all = [], raw = [], self = [], lessLift = [];
   let worst = { mm: 1e9 }, under = 0, twineN = 0, far = 0;
-  // (wave 17) the twine's own design (build.mjs writes it into the asset's extras): where a stretch rides over an earlier
-  // one, or is the loose end's raised tip, it is planned to lie that much (its `lift`) further off the skin; the ceilings
-  // below read each vertex's height off the skin less its own stretch's lift (the cord it lies on is the floor there)
+  // (wave 17) the twine's own design (build.mjs writes it into the asset's extras): its centre line and radius, posed with
+  // the hand. (Wave 17 fix round, from its blind judge: the ceilings below read each vertex's height off the nearest REAL
+  // surface it lies on, his skin or another stretch of the cord, measured; not off the skin less the lift the builder
+  // planned. A stretch counts as another when its centre-line points are more than 5 points along the cord from the
+  // vertex's own nearest point. The planned-lift reading is printed beside it, not graded)
   const TW = R.N.twine || null;
   const tipD = [];
   for (const c of ['Idle_Loop', 'Idle_Talking_Loop', 'Interact', 'Walk_Loop']) for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
@@ -100,13 +102,28 @@ async function twineOnSkin() {
     const cl = TW ? TW.pts.map((p) => new THREE.Vector3(p[0], p[1] + TW.dy, p[2]).applyMatrix4(M)) : [];
     const nearK = (x, y, z) => { let k = -1, bd = 0.012 ** 2; for (let j = 0; j < cl.length; j++) { const d = (cl[j].x - x) ** 2 + (cl[j].y - y) ** 2 + (cl[j].z - z) ** 2; if (d < bd) { bd = d; k = j; } } return k; };
     const liftAt = (x, y, z) => { const k = nearK(x, y, z); return k < 0 ? 0 : TW.lift[k]; };
+    // the nearest other stretch's surface: its centre-line segments (both ends more than 5 points from k) less the radius
+    const otherCord = (x, y, z) => {
+      const k = nearK(x, y, z);
+      if (k < 0) return 1e9;
+      let best = 1e9;
+      const p = new THREE.Vector3(x, y, z), ab = new THREE.Vector3(), ap = new THREE.Vector3();
+      for (let j = 0; j + 1 < cl.length; j++) {
+        if (Math.abs(j - k) <= 5 || Math.abs(j + 1 - k) <= 5) continue;
+        ab.subVectors(cl[j + 1], cl[j]); ap.subVectors(p, cl[j]);
+        const t = Math.max(0, Math.min(1, ap.dot(ab) / (ab.lengthSq() || 1)));
+        best = Math.min(best, ap.sub(ab.multiplyScalar(t)).length() - TW.r);
+      }
+      return best;
+    };
     // the cord never through itself: centre-line points more than 5 apart along it
     for (let i = 0; i < cl.length; i++) for (let j = 0; j < i - 5; j++) self.push({ c, f, i, j, mm: +(cl[i].distanceTo(cl[j]) * 1000).toFixed(2) });
     // the loose end's cut tip off the skin
     if (cl.length) { const s0 = patch.signed(cl[0].x, cl[0].y, cl[0].z, 0.05); tipD.push(s0 ? s0.d : 0.05); }
     let m = 1e9, n = 0, u = 0;
     for (let i = 0; i < O.n; i++) {
-      if (O.dom[i] !== 'hand_r') continue;
+      // (the loose end's free part rides its own short chain, dyn_twineEnd_01: still the twine)
+      if (O.dom[i] !== 'hand_r' && !/^dyn_twineEnd/.test(O.dom[i])) continue;
       const x = O.pos[i * 3], y = O.pos[i * 3 + 1], z = O.pos[i * 3 + 2];
       // the roll itself (its surface, under his finger pads) and the twine's end inside it are not the twine on his skin;
       // nor is the twine's end where it lies on the roll (nearer the roll than the skin)
@@ -120,8 +137,8 @@ async function twineOnSkin() {
       n++;
       if (s.d < -0.001) u++;
       m = Math.min(m, s.d);
-      const e = s.d - liftAt(x, y, z);
-      all.push(e); raw.push(s.d);
+      const e = TW ? Math.min(s.d, otherCord(x, y, z)) : s.d;
+      all.push(e); raw.push(s.d); if (TW) lessLift.push(s.d - liftAt(x, y, z));
       if (e > (TWINE_HI?.e ?? -1)) TWINE_HI = { e, mm: +(e * 1000).toFixed(1), c, f, point: TW ? nearK(x, y, z) : null };
     }
     twineN = Math.max(twineN, n);
@@ -129,11 +146,12 @@ async function twineOnSkin() {
     if (m * 1000 < worst.mm) worst = { c, f, mm: +(m * 1000).toFixed(1), under: u, of: n };
     under = Math.max(under, u);
   }
-  all.sort((p, q) => p - q); raw.sort((p, q) => p - q);
+  all.sort((p, q) => p - q); raw.sort((p, q) => p - q); lessLift.sort((p, q) => p - q);
   const q = (k, a = all) => +(a[Math.min(a.length - 1, Math.floor(a.length * k))] * 1000).toFixed(1);
   const selfWorst = self.reduce((a, b) => (b.mm < a.mm ? b : a), { mm: 1e9 });
   TWINE = { worst, under, twineN, far, rows, median: q(0.5), p90: q(0.9), max: +(all[all.length - 1] * 1000).toFixed(1), over5: all.filter((d) => d > 0.005).length / rows.length,
-    raw: { median: q(0.5, raw), p90: q(0.9, raw), max: +(raw[raw.length - 1] * 1000).toFixed(1) }, design: !!TW, highest: TWINE_HI && { mm: TWINE_HI.mm, c: TWINE_HI.c, f: TWINE_HI.f, point: TWINE_HI.point }, self: selfWorst, r: TW?.r ?? null,
+    raw: { median: q(0.5, raw), p90: q(0.9, raw), max: +(raw[raw.length - 1] * 1000).toFixed(1) }, design: !!TW,
+    lessLift: lessLift.length ? { median: q(0.5, lessLift), p90: q(0.9, lessLift), max: +(lessLift[lessLift.length - 1] * 1000).toFixed(1) } : null, highest: TWINE_HI && { mm: TWINE_HI.mm, c: TWINE_HI.c, f: TWINE_HI.f, point: TWINE_HI.point }, self: selfWorst, r: TW?.r ?? null,
     tip: tipD.length ? { minMm: +(Math.min(...tipD) * 1000).toFixed(1), maxMm: +(Math.max(...tipD) * 1000).toFixed(1) } : null };
   return TWINE;
 }
@@ -163,11 +181,11 @@ test('the twine wound on his right hand lies on his skin, never into it', async 
 // the floor above held). On 08a6e8fd's GLB this test fails: median 8.0, 90th percentile 13.2, max 17.1 mm.
 test('the twine is wound tight on his hand: it lies close on the skin, never standing off it like a loose spring', async () => {
   const T = await twineOnSkin();
-  report('twine-off-skin', { medianMm: T.median, p90Mm: T.p90, maxMm: T.max, over5PerSample: +T.over5.toFixed(1), offHand: T.far, samples: T.rows.length, lessLift: T.design, rawMm: T.raw, highest: T.highest });
+  report('twine-off-skin', { nearestSurface: T.design, medianMm: T.median, p90Mm: T.p90, maxMm: T.max, over5PerSample: +T.over5.toFixed(1), offHand: T.far, samples: T.rows.length, skinOnlyMm: T.raw, lessPlannedLiftMm: T.lessLift, highest: T.highest });
   assert.equal(T.far, 0, `every twine vertex has his skin within 50 mm (${T.far} have not)`);
-  assert.ok(T.median <= 3, `the twine's vertices lie a median of 3 mm or less off his skin (${T.median} mm)`);
-  assert.ok(T.p90 <= 4.5, `nine in ten of the twine's vertices lie 4.5 mm or less off his skin (${T.p90} mm)`);
-  assert.ok(T.max <= 7.5, `no twine vertex stands more than 7.5 mm off his skin (${T.max} mm)`);
+  assert.ok(T.median <= 3, `the twine's vertices lie a median of 3 mm or less off what they lie on, his skin or the cord under them (${T.median} mm)`);
+  assert.ok(T.p90 <= 4.5, `nine in ten of the twine's vertices lie 4.5 mm or less off what they lie on (${T.p90} mm)`);
+  assert.ok(T.max <= 7.5, `no twine vertex stands more than 7.5 mm off what it lies on (${T.max} mm)`);
 });
 // (wave 17) Filmed at 47b1a0d2 (F77-hands) the twine read as stiff separate rings. It is now one cord whose turns cross
 // (one rides over another in an X on the back of the hand) with a loose end coming out from under them. Where one stretch
