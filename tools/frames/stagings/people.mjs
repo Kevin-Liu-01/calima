@@ -10,7 +10,8 @@
  *   F77-face    his face, 1 m off, a little to his left; he is moved so his head (not his feet) is on the lens's mark,
  *               so the face sits in the middle of the frame however far his stoop carries it forward
  *   F77-profile his face in profile from his left, 1 m off, his head on the mark as in F77-face
- *   F77-hands   his right hand at his side, 0.75 m off: the net-maker's hands
+ *   F77-hands   his right hand at his side, 0.55 m off from his right, the back of the hand and the knuckles; he is moved so
+ *               the hand (not his feet) is on the lens's mark and the lens is aimed at the hand's own height
  *
  * The world hook builds the grey blockout and the finished Mistfold over it (the m4-look lane's own calls), then for the
  * turntable stands Tavo where she stands, turned the way she faces. Each hook is serialised on its own.
@@ -57,7 +58,11 @@ export const FRAMES = Object.freeze([
   { ...turn('F77-profile', 90, 'his face in profile', { dist: 1.0, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }), look: { ...look, hideHer: true, tavo: true, centreHead: true } },
   // (F77-hands at be197ee0: mostly robe, the satchel over the right hand. The satchel now hangs behind the hip; the lens is
   //  closer and aimed at the hand)
-  turn('F77-hands', -35, 'his right hand at his side', { dist: 0.75, height: 1.0, target: { fwd: 0.03, side: -0.27, up: 0.86 }, fov: 32 }, { minPx: 400, inLens: 0.015, visible: 0.5 }),
+  // (M4 w15 round 2: at 24c730a4 the lens framed his hip and robe with only the side of the hand at the top edge, from the
+  //  thumb's side, so the hand read as a thin grey glove. Now the hand itself is put on the mark (centreHand, as F77-face puts
+  //  the head there), the lens is aimed at its height and looks from his right, a little in front, at the back of the hand:
+  //  the knuckles, the nails and the tendons)
+  { ...turn('F77-hands', -70, 'his right hand at his side', { dist: 0.55, height: 0.95, target: { fwd: 0, side: 0, up: 0.9 }, fov: 30 }, { minPx: 400, inLens: 0.015, visible: 0.5 }), look: { ...look, hideHer: true, tavo: true, centreHand: true } },
 ]);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
@@ -105,6 +110,18 @@ const staging = {
         if (want.centreHead && h0) {
           q.group.position.x -= h0.x - api.rec.x; q.group.position.z -= h0.z - api.rec.z; q.group.updateMatrixWorld(true);
           T.shift = { x: +(api.rec.x - h0.x).toFixed(3), z: +(api.rec.z - h0.z).toFixed(3) };
+        }
+        // (M4 w15 round 2) the right hand on the mark: the middle of the back of the hand (from the wrist to the middle finger's
+        // big knuckle) put where the lens orbits, and the lens's aim and height taken from it (the frame's own numbers are a
+        // fallback for a page with no such bones)
+        const hw = q.bones?.hand_r, mk = q.bones?.middle_01_r;
+        if (want.centreHand && hw && mk) {
+          const a = hw.getWorldPosition(new V()), b = mk.getWorldPosition(new V());
+          const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
+          q.group.position.x -= c.x - api.rec.x; q.group.position.z -= c.z - api.rec.z; q.group.updateMatrixWorld(true);
+          const up = +(c.y - T.y).toFixed(3);
+          f.camera = { ...f.camera, target: { fwd: 0, side: 0, up }, height: +(up + 0.07).toFixed(3) };
+          T.handShift = { x: +(api.rec.x - c.x).toFixed(3), z: +(api.rec.z - c.z).toFixed(3), up };
         }
         T.head = at(q.head); T.handR = at(q.bones?.hand_r); T.handL = at(q.bones?.hand_l);
       } catch (e) { api.standIn(`Tavo did not stand: ${String(e?.message || e).slice(0, 160)}`); }
