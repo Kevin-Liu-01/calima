@@ -502,7 +502,10 @@ export class HeroStowKit {
     //  roll or over a long coat)
     {
       const ud = this.player.model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
-      const T = this._qSeatTurn, w = coat ? 0 : 1 - Math.max(this._rideW, an?._srW ?? 0, this._qRollW);
+      // (nor with the lance in her hand: there its own swing (QUIVER_LANCE_SWING, QUIVER_LANCE_ROLL) puts the mouth back
+      //  from her elbow, and on top of this turn it swung the quiver out behind her like a tail, filmed at 9ca80f5d,
+      //  hClickJogBack f56-f96 and hClickBack f24-f60)
+      const T = this._qSeatTurn, w = coat ? 0 : (1 - Math.max(this._rideW, an?._srW ?? 0, this._qRollW)) * (1 - this._quiverSwing);
       if (w > 0.001 && (T[0] || T[1])) {
         if (T[0]) { _vA.set(1, 0, 0).applyQuaternion(_qD.copy(bind).invert()); _axisAngle(_qS, _vA, T[0] * w); sock.quaternion.multiply(_qS); }
         if (T[1]) { _vA.set(0, 0, 1).applyQuaternion(_qD.copy(bind).invert()); _axisAngle(_qS, _vA, T[1] * w); sock.quaternion.multiply(_qS); }
