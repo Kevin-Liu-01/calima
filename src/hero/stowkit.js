@@ -97,7 +97,15 @@ const QUIVER_CLEAR_COAT = 0.115;
 // arm's shove held it a hand off her hip (Node: 47 mm standing, 137 at a run). Now it hangs behind her right hip, its
 // mouth at her belt, where her arm swings past it, and kitClear.js draws it in against her (_seatQuiver). Its top is
 // lower so its line keeps A100's 0.045 m from the lance's (0.05 m and more in Node)
-const QUIVER_SEAT = [0.13, -0.12, -0.05];
+// (M4 w16 stow fix round, the blind judge's FIX LIST 2) [0.13, -0.12, -0.05] -> [0.13, -0.12, 0.02], its hang turned by
+// QUIVER_SEAT_TURN: behind her hip it hung foot back, across the stowed bow's lower limb, the stave behind the tube and the
+// string in front (filmed at b22ab8b6; Node bow-quiver.mjs, at 8e1eef0f: the tube inside the bow on 82 of 90 standing
+// frames). Now it hangs against the side of her right hip, along the bow's lower limb and under it: standing, every
+// fifth of it within 9-39 mm of her (its foot was 69 mm off, 176 at a run), the bow's stave 83 mm clear of the tube
+const QUIVER_SEAT = [0.13, -0.12, 0.02];
+/** (M4 w16 stow fix round) the seat's hang turned about her X and Z (rad, in the pelvis's bind frame as QUIVER_LANCE_SWING
+ *  turns it): its foot forward along her thigh and out along the bow's lower limb (see QUIVER_SEAT) */
+export const QUIVER_SEAT_TURN = [-0.35, -0.15];
 /** (M4 w16) ...and in a roll, the seat it had before (the roll's press, QUIVER_ROLL_PRESS, was tuned on it) */
 const QUIVER_ROLL_SEAT = [0.02, 0, -0.06];
 const _vCoat = new THREE.Vector3();
@@ -263,7 +271,7 @@ export class HeroStowKit {
     this.carry = null;
     this._lKick = new THREE.Vector3();
     this.bowSocket = null;
-    this._qCloth = new THREE.Vector3(); this._qSeat = new THREE.Vector3(QUIVER_SEAT[0], QUIVER_SEAT[1], QUIVER_SEAT[2]);      // the quiver's slide off her clothes (kitClear.js), its hanger's parent frame
+    this._qCloth = new THREE.Vector3(); this._qSeat = new THREE.Vector3(QUIVER_SEAT[0], QUIVER_SEAT[1], QUIVER_SEAT[2]); this._qSeatTurn = [QUIVER_SEAT_TURN[0], QUIVER_SEAT_TURN[1]];      // the quiver's slide off her clothes (kitClear.js), its hanger's parent frame
     this._qTurn = new THREE.Vector3();       // ...and its turn about the band (a rotation vector, the pelvis's frame)
     this._qPull = new THREE.Vector3(); this._qRollW = 0;       // (M4 w16) ...and its strap's pull in to her hip (kitClear.js _seatQuiver; the pelvis's frame, its units)
     this._carryFresh = false;                // the carry placed the lance afresh this frame (kitClear.js)
@@ -489,6 +497,16 @@ export class HeroStowKit {
       _vA.set(0, 0, 1).applyQuaternion(_qD.copy(bind).invert());
       _axisAngle(_qS, _vA, QUIVER_ROLL * this._rideW);
       sock.quaternion.multiply(_qS);
+    }
+    // (M4 w16 stow fix round, FIX LIST 2: the seat's own hang, turned about her X and Z by QUIVER_SEAT_TURN; not in a
+    //  roll or over a long coat)
+    {
+      const ud = this.player.model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
+      const T = this._qSeatTurn, w = coat ? 0 : 1 - Math.max(this._rideW, an?._srW ?? 0, this._qRollW);
+      if (w > 0.001 && (T[0] || T[1])) {
+        if (T[0]) { _vA.set(1, 0, 0).applyQuaternion(_qD.copy(bind).invert()); _axisAngle(_qS, _vA, T[0] * w); sock.quaternion.multiply(_qS); }
+        if (T[1]) { _vA.set(0, 0, 1).applyQuaternion(_qD.copy(bind).invert()); _axisAngle(_qS, _vA, T[1] * w); sock.quaternion.multiply(_qS); }
+      }
     }
     // FIX ROUND 1 (judges: "the quiver into the right sleeve at a sprint, into the shin in the heavy"): her right arm
     // and leg shove the quiver sideways on its belt where they come within QUIVER_CLEAR of it (_pushQuiver)
@@ -861,6 +879,11 @@ export class HeroStowKit {
     //  root's travel; carried by the root it pressed the long coat's skirt into her legs, rung 4 row C1 roll 5.9 mm, bar 3,
     //  and the quiver 0.6 mm from her clothes, bar 4. In a roll the cloth meets it as before)
     if (this.player.dodging || (an._srW ?? 0) > 0.02) return;
+    // (nor over a long coat: there the old layout stays (carry.js STOW_IN off), its skirt's rows were tuned on the capsule
+    //  the cloth met before, and the tails keep off that lance at a sprint (Node rung4/a100.mjs --rung 4 at 1910ac23:
+    //  sprint tails 0.0746). Carried, the roll that followed a run pressed the skirt 5.9 mm into her legs, rung 4 row C1)
+    const ud = model.userData;
+    if (ud.quiverOut > 0 || ud.clothPad > 0) return;
     model.updateWorldMatrix(true, false);
     const d = this._lcD.setFromMatrixPosition(model.matrixWorld).sub(this._lcP);
     if (d.lengthSq() < 1e-16) return;

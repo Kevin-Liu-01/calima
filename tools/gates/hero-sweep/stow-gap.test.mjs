@@ -20,8 +20,11 @@
 //           three climbs 33 (135). Crouched her right thigh comes up under it, and the seat keeps the tube 0.10 m off
 //           her leg's line                                              -> BAR 0.07 m; and under a hand's width (0.08)
 //   bow     idle 19 (19), run 45 (20), crouch 44 (14), climb 57 (53), jump 50 (63), three climbs 62 (55) -> BAR 0.07 m
-// Not in this test: a sprint (Node, the same clips: lance 70, bow 64, quiver 40 mm): she leans into it and her back
+// Not in this test then: a sprint (Node, the same clips: lance 70, bow 64, quiver 40 mm): she leans into it and her back
 // panel and wrap tail push the shaft off. Over a long coat (rung 4) the old layout stays (BACKLOG).
+// (M4 w16 stow fix round, the blind judge's FIX LIST 6) A SPRINT IS IN. The wrap tail no longer pushes the shaft off at a
+// sprint (the cloth meets the lance where she stands this frame, stowkit.js _lanceCap), and the quiver hangs against the
+// side of her hip (FIX LIST 2). Node, the sprint alone, at the commit that brought this: lance 27, bow 33, quiver 23 mm.
 // Browser-free: node --test tools/gates/hero-sweep/stow-gap.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,7 +43,7 @@ async function run() {
   const R = await makeBench({});
   worst = {};
   const look = (clip) => { let k = 0; return () => { if (k++ % 2) return; const g = stowGaps(R); for (const n in g) if (!(g[n] <= (worst[n]?.v ?? -1))) worst[n] = { v: g[n], at: `${clip} f${k}` }; }; };
-  for (const c of ['idle', 'run', 'crouch', 'climb', 'mantle', 'slide', 'jump']) { reset(R); CLIPS[c].run(R, look(c)); }
+  for (const c of ['idle', 'run', 'sprint', 'crouch', 'climb', 'mantle', 'slide', 'jump']) { reset(R); CLIPS[c].run(R, look(c)); }
   // the sheet's steps: three climbs one after another, then standing on top
   reset(R); const S = look('steps');
   for (let i = 0; i < 3; i++) CLIPS.climb.run(R, S);
@@ -48,7 +51,7 @@ async function run() {
   return worst;
 }
 
-test('no stowed piece stands further off her body and clothes than its bar (idle, run, crouch, climb, mantle, slide, jump, three climbs)', { timeout: 600000 }, async () => {
+test('no stowed piece stands further off her body and clothes than its bar (idle, run, sprint, crouch, climb, mantle, slide, jump, three climbs)', { timeout: 600000 }, async () => {
   const W = await run();
   const bad = Object.entries(STOW_GAP_BAR).filter(([n, bar]) => !(W[n]?.v <= bar)).map(([n, bar]) => `${n} ${(W[n]?.v * 1000).toFixed(0)} mm at ${W[n]?.at} (bar ${bar * 1000} mm)`);
   assert.deepEqual(bad, []);

@@ -61,6 +61,10 @@ export const KIT_CLEAR = {
   // (M4 w16, R-M4-58) THE QUIVER'S STRAP (_seatQuiver): drawn in to her hip until SEAT_Q off her clothes, at most
   // SEAT_Q_STEP m a frame and SEAT_Q_MAX in all, never nearer her right arm's or leg's line than Q_LIMB (m, axis to axis)
   SEAT_Q: 0.012, SEAT_Q_STEP: 0.01, SEAT_Q_MAX: 0.12, Q_LIMB: 0.10,
+  // (M4 w16 stow fix round, FIX LIST 2) the bow lies over the quiver (_bowOffLance): the tube's radius Q_R (m, the median
+  // of its vertices off its axis, as the cloth reads it: 0.031) and the room Q_GAP (m) the bow keeps over it, in at most
+  // Q_ROWS rows
+  Q_R: 0.031, Q_GAP: 0.012, Q_ROWS: 4,
   // (M4 w0d) the lance's own MAX_TURN (rad): its slide off the bow uses up its strap's slack (MAX_SHIFT), so in a slide on
   // her back the Starter's back panel held it 3.9 mm off at 0.24
   LANCE_TURN: 0.3,
@@ -146,6 +150,7 @@ const _X6 = new Float64Array(6), _A6 = new Float64Array((NC + NK) * 6), _S6 = ne
 // (M4 w0d: the kit's own lines, world: two ends of each, and the nearest points between two of them)
 const _la = new THREE.Vector3(), _lb = new THREE.Vector3(), _ma = new THREE.Vector3(), _mb = new THREE.Vector3();
 const _sF = new THREE.Vector3(), _tF = new THREE.Vector3(), _eD = new THREE.Vector3(), _eT = new THREE.Vector3(), _eS = new THREE.Vector3(), _eQ = new THREE.Vector3(), _eP = new THREE.Vector3(), _eA = new THREE.Vector3(), _eB = new THREE.Vector3();
+const _qa = new THREE.Vector3(), _qb = new THREE.Vector3(), _qm = new THREE.Vector3(), _qn = new THREE.Vector3(), _qw = new THREE.Vector3();
 const _trS = new THREE.Vector3(), _trE = new THREE.Vector3(), _pp = new THREE.Vector3(), _pq = new THREE.Vector3(), _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _d3 = new THREE.Vector3();
 
 /**
@@ -1142,6 +1147,59 @@ export class KitClear {
       // (a shift, not a turn: the bow's draw and stow read its joint from the grip on, and a turn here carried the held
       //  bow's lower limb 0.062 m from her thigh's line in the crouched unstow, bow-hip.test.mjs, floor 0.084)
       if (need > 0) row(_r, need, false);
+    }
+    // (M4 w16 stow fix round, the blind judge's FIX LIST 2) THE BOW LIES OVER THE QUIVER. With the quiver against her
+    // hip (_seatQuiver) the bow's lower limb crossed it: its stave behind the tube and its string in front, the quiver
+    // inside the bow (filmed at b22ab8b6, hBowGrab3qb f108 and f131, hClickJogBack f0 and f24; Node bow-quiver.mjs: the
+    // tube's axis in the bow's D on 82 of 90 standing frames, the stave 0.012-0.031 m into the tube). Over the tube's
+    // footprint (a bow point within its radius of the tube's axis, seen from outside her), every point of the bow lies
+    // outside it, Q_R + Q_GAP out from the axis (away from her spine's line), unless the whole bow there lies clear under
+    // it. At most Q_ROWS rows, the bow's deepest points; a slide only (a turn here stays in the bow as her hand takes it:
+    // the held bow's lower limb came 0.073-0.079 m from her hip in the unstows, bow-hip.test.mjs, floor 0.08; and lifting
+    // the lower limb over a quiver behind her hip stood the bow 144 mm off her at a run, stow-gap bar 70). The quiver's own
+    // seat (stowkit.js QUIVER_SEAT, QUIVER_SEAT_TURN) keeps it beside the limb; this takes up the few mm left (sprint)
+    {
+      const Q = this.pieces.find((x) => x.bit === 4), qi = this.pieces.indexOf(Q);
+      if (Q && qi >= 0 && !busy[qi] && !(this.kit.hidden & 4) && nr < NC + NK) {
+        this._lineW(Q, _qa, _qb);
+        _qm.addVectors(_qa, _qb).multiplyScalar(0.5);
+        if (out(_qm)) {
+          _qn.copy(_n);
+          const RQ = (KIT_CLEAR.Q_R + KIT_CLEAR.Q_GAP) * ms, kVb = X.kV, nk = X.nk;
+          _qw.subVectors(_qb, _qa);
+          const wl2 = Math.max(1e-12, _qw.lengthSq());
+          let hmin = Infinity, hmax = -Infinity, np = 0;
+          const QP = this._qPts || (this._qPts = new Float64Array(KIT_CLEAR.Q_ROWS * 4));
+          for (let j = 0; j < nk; j += 2) {
+            const ax = kVb[j * 3], ay = kVb[j * 3 + 1], az = kVb[j * 3 + 2];
+            _r.set(Ks[0] * ax + Ks[4] * ay + Ks[8] * az + Ks[12], Ks[1] * ax + Ks[5] * ay + Ks[9] * az + Ks[13], Ks[2] * ax + Ks[6] * ay + Ks[10] * az + Ks[14]);
+            const t = _v.subVectors(_r, _qa).dot(_qw) / wl2;
+            if (t <= 0 || t >= 1) continue;
+            _v.copy(_qa).addScaledVector(_qw, t);
+            _v.subVectors(_r, _v);
+            const h = _v.dot(_qn), lat2 = _v.lengthSq() - h * h;
+            if (lat2 >= RQ * RQ) continue;
+            if (h < hmin) hmin = h;
+            if (h > hmax) hmax = h;
+            const need = RQ - h;
+            if (need <= 0) continue;
+            // (keep the Q_ROWS deepest)
+            let slot = -1;
+            if (np < KIT_CLEAR.Q_ROWS) slot = np++;
+            else { let m = Infinity; for (let i = 0; i < np; i++) if (QP[i * 4 + 3] < m) { m = QP[i * 4 + 3]; slot = i; } if (need <= m) slot = -1; }
+            if (slot >= 0) { QP[slot * 4] = _r.x; QP[slot * 4 + 1] = _r.y; QP[slot * 4 + 2] = _r.z; QP[slot * 4 + 3] = need; }
+          }
+          // (through it, or round it, string out and stave in: lift it over; wholly under it with room: leave it)
+          if (np && hmin < RQ && hmax > -RQ) {
+            for (let i = 0; i < np && nr < NC + NK; i++) {
+              _r.set(QP[i * 4], QP[i * 4 + 1], QP[i * 4 + 2]);
+              _n.copy(_qn);
+              row(_r, QP[i * 4 + 3], false);
+            }
+            this.info.bowQuiver = hmin / ms;
+          } else this.info.bowQuiver = np ? hmin / ms : NaN;
+        }
+      }
     }
     if (!nr) return;
     const x6 = _X6;
