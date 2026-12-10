@@ -4,7 +4,14 @@
  * sweep's clips (idle, run, sprint, crouch, roll, mantle, climb, slide, jump, sit, the lance and the bow drawn and stowed,
  * a full bow draw held) and the Survey Kite's open, glide and fold on the flight law.
  *
- *   node tools/gates/rung4/row.mjs [--rung 1..4] [--only idle,run,...] [--json out.json]
+ *   node tools/gates/rung4/row.mjs [--rung 1..4] [--only idle,run,...] [--json out.json] [--chain] [--jobs N]
+ *
+ * M4 w18 (R-M4-66): EACH CLIP IS GRADED ALONE. A full run starts one Node process per clip (`--only <clip> --child`, at
+ * most --jobs at a time, default 4), each on a fresh bench, and grades the merged clips; the parent reads only C2. Before,
+ * the clips ran one after another on one bench with `reset` between them, and what `reset` does not put back went on into
+ * the next clip: the cloth's stowed-bow capsule (on only after the first bow draw: unstowBow, then every clip after it),
+ * the cloth's and the kit's low-passes, the gait. At 90887dfa the bars row read 11 steps in the jump in the full run and 0
+ * with --only jump. `--chain` runs them on one bench as before (to compare).
  *
  * M4 w0c: --rung reads the stow and kite rows on every rung (rung 1 the Starter alone, read against its own pieces; 2-4
  * the rung's own pieces over it). Only what is drawn this step is read (rung 2's hat sits on her head or on her back), and
@@ -39,6 +46,32 @@
 const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 globalThis.__CALIMA_CLOTH = 2;
+const ALL_CLIPS = ['idle', 'run', 'sprint', 'crouch', 'roll', 'mantle', 'climb', 'slide', 'jump', 'sit', 'unstowLance', 'stowLance', 'unstowBow', 'stowBow', 'alidade', 'draw', 'kite'];
+const CHILD = args.includes('--child');
+/* (M4 w18, R-M4-66) the parent of a full run: each clip in its own process, on a fresh bench (see the header) */
+const ALONE = !CHILD && !args.includes('--chain');
+const aloneClips = ALONE ? await (async () => {
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const self = (await import('node:url')).fileURLToPath(import.meta.url);
+  const want = flag('--only') ? flag('--only').split(',') : ALL_CLIPS, jobs = Math.max(1, +(flag('--jobs') ?? 4));
+  const tmp = mkdtempSync((await import('node:path')).join(os.tmpdir(), 'rung4-row-'));
+  const keep = [];
+  for (let i = 0; i < args.length; i++) { if (['--only', '--json', '--jobs'].includes(args[i])) { i++; continue; } keep.push(args[i]); }
+  const got = {}, logs = {};
+  const one = (name) => new Promise((res, rej) => {
+    const jf = `${tmp}/${name}.json`;
+    const ch = spawn(process.execPath, [self, ...keep, '--only', name, '--json', jf, '--child'], { stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
+    let o = ''; ch.stdout.on('data', (d) => { o += d; }); ch.stderr.on('data', (d) => { o += d; });
+    ch.on('close', (code) => { logs[name] = o; if (code !== 0) return rej(new Error(`rung4-row: clip ${name} exited ${code}\n${o.slice(-2000)}`)); try { got[name] = JSON.parse(readFileSync(jf, 'utf8')).clips[name]; res(); } catch (e) { rej(e); } });
+  });
+  const queue = want.slice(), run = async () => { while (queue.length) await one(queue.shift()); };
+  try { await Promise.all(Array.from({ length: Math.min(jobs, want.length) }, run)); } finally { rmSync(tmp, { recursive: true, force: true }); }
+  // (each child's own lines that are not the clip's summary: R4PENDBG and the other probes print there)
+  for (const name of want) for (const line of (logs[name] || '').split('\n')) if (/^(PEN|STOW|HEADHIT|HEADBAD|DRAWHIT|HANDSK|HAIR|LEG|COATKIT)/.test(line)) console.log(line);
+  return want.map((name) => [name, got[name]]);
+})() : null;
 const { makeBench, step, reset, CLIPS } = await import('../hero-sweep/bench.mjs');
 const { loadDressed, THREE } = await import('../hero-sweep/load.mjs');
 const { createFlightBody, openAt, stepFlight } = await import('../../../src/game/kite/flight.js');
@@ -365,7 +398,9 @@ model.updateMatrixWorld(true);
 { const a = hoodRigid[0], c = hoodRigid[hoodRigid.length - 1]; scale0.k = wv(own, a, new V3()).distanceTo(wv(own, c, new V3())) / new V3().fromBufferAttribute(pos, a).distanceTo(new V3().fromBufferAttribute(pos, c)); }
 out.scale = +scale0.k.toFixed(4);
 const DRAW = (R2, S2) => { const C = R2.combat, p = R2.player; C.weaponDrawn = 'bow'; p.aiming = true; for (let i = 0; i < 50; i++) step(R2); for (let i = 0; i < 40; i++) { C.drawStrength = i / 40; step(R2); S2(true); } for (let i = 0; i < 40; i++) { C.drawStrength = 1; step(R2); S2(true); } C.drawStrength = 0; p.aiming = false; C.weaponDrawn = false; for (let i = 0; i < 40; i++) step(R2); };
-const ONLY = flag('--only') ? flag('--only').split(',') : ['idle', 'run', 'sprint', 'crouch', 'roll', 'mantle', 'climb', 'slide', 'jump', 'sit', 'unstowLance', 'stowLance', 'unstowBow', 'stowBow', 'alidade', 'draw', 'kite'];
+const ONLY = ALONE ? [] : flag('--only') ? flag('--only').split(',') : ALL_CLIPS;
+if (ALONE) for (const [name, clip] of aloneClips) { out.clips[name] = clip; console.log(name.padEnd(12), JSON.stringify(clip)); }
+out.alone = ALONE;
 for (const name of ONLY) {
   reset(R);
   const S = begin();
