@@ -1,0 +1,347 @@
+/**
+ * CALIMA — Guild Matron Ansel to Brea's level of detail (people; M4 wave 18: "other characters should get Brea's level of
+ * detail"). Ansel is the person a New Game sees most after Brea herself: she gives the first quest, rakes the third pan
+ * with her, is told about the Gauge and is where the quest ends. Elder Tavo (../../fogcatchers/lib/tavo.mjs) is the
+ * example; this is the same kind of work on her face, hair and hands, an original design of her own:
+ *
+ *   WHO: a woman of sixty-three who has run the Pan Houses' guild for twenty years and raked salt for twenty before that.
+ *   A broad, settled face; the sun's years round the eyes (she squints into pan glare), soft folds from the nose to the
+ *   mouth, fine lines over the upper lip, sun spots on the cheekbones and temples. Grey hair, straight, combed back hard
+ *   under the guild's salt-white wrap. Dark brows gone salt-and-pepper. A salt worker's hands: dry, the knuckles a little
+ *   thick, short clean nails, the backs sun-browned and spotted.
+ *
+ * She keeps everything else of the archetype (npc/lib/archetypes.mjs 'guild-matron', her dress npc/lib/matron.mjs): her
+ * face's shape (so the M1.5c landmark measure, which takes her to Brea as its yardstick, does not move), her dress, her
+ * clips. What is added is paint on her own skin sheet (no triangle, no texture size, no draw), so her near tier, her
+ * texture memory and Saltrow's frame cost stay where they were.
+ *
+ * Deterministic: no clocks, no Math.random. Bind space: the UBC female pack's (raw metres, +Z front, +X her left).
+ */
+import { ARCHETYPES } from '../../../npc/lib/archetypes.mjs';
+import { noise3, smooth } from '../../../lib/human/face.mjs';
+import { colourZones } from '../../../lib/human/skin.mjs';
+import { cells3, clamp, mix } from '../../../npc/lib/paint-kit.mjs';
+
+/** The skeleton's joints in the bind frame, kept by her body hook (it runs before the paint) for her hands' lines. */
+const BIND = { joints: null, dy: 0 };
+const log = (m) => { if (process.env.R5_NPC_LOG) console.error(m); };
+
+/** Her body hook: moves nothing; keeps the joints for the hand paint. */
+function keepJoints() {
+  return (prim, { joints, dy }) => { BIND.joints = joints; BIND.dy = dy; };
+}
+
+/* ================================================================== her face */
+
+/**
+ * The years as folds in her skin (Tavo's method, M4 w15: a crease is a soft shade with no hard core and the skin just above
+ * it catches a faint lighter band, so it reads as skin folding and not as a line drawn on it), her sun spots, her brows'
+ * grey, and the hair at her temples and nape as straight grey hair combed back under the wrap (the kit paints the hair
+ * under a wrap's hem as tight coils, made for dark curly hair: on grey it read as pink-white noise in profile).
+ */
+export function matronFace({ tone }) {
+  return ({ L, eyes }) => {
+    const ey = (eyes[0][1] + eyes[1][1]) / 2, ez = (eyes[0][2] + eyes[1][2]) / 2;
+    const tip = L.noseTip, lip = L.upperLip, browY = L.brow[1];
+    log(`  ansel face: eyes y ${ey.toFixed(4)} z ${ez.toFixed(4)}; nose tip ${tip.map((v) => v.toFixed(4)).join(' ')}; upper lip ${lip.map((v) => v.toFixed(4)).join(' ')}; brow y ${browY.toFixed(4)}`);
+    const lines = [];
+    const add = (pts, w, depth, dark, broken = 0) => { for (let i = 0; i + 1 < pts.length; i++) lines.push({ a: pts[i], b: pts[i + 1], w, depth, dark, broken }); };
+    // three soft lines across the forehead, broken, the lowest the strongest
+    for (let i = 0; i < 3; i++) {
+      const y = browY + 0.019 + i * 0.0105, wv = (i % 2 ? 1 : -1) * 0.0012;
+      add([[-0.05, y - 0.005], [-0.028, y + wv], [-0.008, y - 0.0008], [0.012, y + 0.001 - wv], [0.03, y - wv], [0.05, y - 0.004]], 0.0022 - i * 0.0002, 0.0007, 0.2 - i * 0.03, 0.45);
+    }
+    for (const sx of [1, -1]) {
+      // the frown: two short upright folds between the brows (she squints into pan glare)
+      add([[sx * 0.0068, browY - 0.003], [sx * 0.0082, browY + 0.007], [sx * 0.0098, browY + 0.015]], 0.0017, 0.0008, 0.24);
+      const e = eyes[sx > 0 ? 0 : 1];
+      // the lid's fold, where the skin above settles over the lid
+      add([[e[0] - sx * 0.016, e[1] + 0.0065], [e[0] - sx * 0.005, e[1] + 0.0102], [e[0] + sx * 0.009, e[1] + 0.0098], [e[0] + sx * 0.02, e[1] + 0.004]], 0.0017, 0.0007, 0.3);
+      // under the eye: the lid's lower fold, then the soft bag's edge
+      add([[e[0] - sx * 0.013, e[1] - 0.0115], [e[0] + sx * 0.002, e[1] - 0.0148], [e[0] + sx * 0.017, e[1] - 0.0112]], 0.0014, 0.0006, 0.2, 0.3);
+      add([[e[0] - sx * 0.008, e[1] - 0.02], [e[0] + sx * 0.007, e[1] - 0.0228], [e[0] + sx * 0.021, e[1] - 0.0178]], 0.0018, 0.0006, 0.16, 0.4);
+      // crow's feet: a fan of five from the eye's outer corner, of different lengths, broken
+      for (const [dyf, ln] of [[0.014, 0.7], [0.007, 0.95], [0, 1], [-0.007, 0.85], [-0.014, 0.6]]) add([[e[0] + sx * 0.021, e[1] + dyf * 0.15], [e[0] + sx * 0.03, e[1] + dyf * 0.6], [e[0] + sx * mix(0.03, 0.04, ln), e[1] + dyf * mix(0.6, 1.05, ln)]], 0.0018, 0.00026, 0.15, 0.5);
+      // the fold from the nose's wing to past the mouth's corner: the cheek settling
+      add([[sx * 0.019, tip[1] - 0.002], [sx * 0.028, tip[1] - 0.019], [sx * 0.034, lip[1] - 0.008], [sx * 0.036, lip[1] - 0.019]], 0.0042, 0.0013, 0.26);
+      // the marionette fold, short, under the mouth's corner
+      add([[sx * 0.027, lip[1] - 0.016], [sx * 0.029, lip[1] - 0.026], [sx * 0.032, lip[1] - 0.036]], 0.003, 0.0008, 0.16, 0.25);
+      // a long soft fall down the cheek under the cheekbone
+      add([[sx * 0.05, ey - 0.03], [sx * 0.053, ey - 0.046], [sx * 0.054, lip[1] - 0.004]], 0.0034, 0.0005, 0.08, 0.5);
+    }
+    // fine upright lines over the upper lip (sun and wind), short, uneven, broken
+    for (let i = 0; i < 8; i++) {
+      const x = (i - 3.5) * 0.0042 + 0.0008 * Math.sin(i * 2.3);
+      if (Math.abs(x) < 0.003) continue;
+      const len = 0.004 + 0.003 * (0.5 + 0.5 * Math.sin(i * 1.7));
+      add([[x, lip[1] + 0.0015], [x + 0.0006 * Math.sign(x), lip[1] + 0.0015 + len]], 0.0009, 0.00018, 0.14, 0.35);
+    }
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+    for (const s of lines) for (const p of [s.a, s.b]) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    const zFront = ez - 0.06;
+    const folds = (T) => {
+      if (T.Z < zFront || T.nz < 0.05 || T.X < x0 - 0.006 || T.X > x1 + 0.006 || T.Y < y0 - 0.006 || T.Y > y1 + 0.006) return;
+      let best = 0, dk = 0, dp = 0, lift = 0;
+      for (const s of lines) {
+        const ax = s.b[0] - s.a[0], ay = s.b[1] - s.a[1], px = T.X - s.a[0], py = T.Y - s.a[1];
+        const t = clamp((px * ax + py * ay) / (ax * ax + ay * ay));
+        const ox = px - ax * t, oy = py - ay * t, d = Math.hypot(ox, oy);
+        if (d > s.w * 3) continue;
+        const brk = s.broken ? 1 - s.broken * smooth(0.55, 0.75, noise3(T.X * 90, T.Y * 90, 6.3)) : 1;
+        if (oy > 0) lift = Math.max(lift, brk * smooth(s.w * 0.5, s.w * 1.1, d) * (1 - smooth(s.w * 1.4, s.w * 2.6, d)) * Math.min(1, s.dark * 3));
+        let k = 1 - smooth(0, s.w * 1.15, d);
+        k = k * k * (3 - 2 * k) * brk;
+        if (k > best) { best = k; dk = s.dark * 0.55; dp = s.depth; }
+      }
+      if (lift > 0) { const g = 1 + 0.06 * lift * (1 - best); T.r *= g; T.g *= g; T.b *= g; T.h += 0.00018 * lift; }
+      if (best <= 0) return;
+      const f = 1 - best * dk;
+      T.r *= f; T.g *= f; T.b *= f; T.h -= best * dp; T.ao *= 1 - best * dk * 0.6;
+    };
+    // fine crepe under the eyes and over the cheeks: the skin's own grain, not lines
+    const crepe = (T) => {
+      if (T.Y < lip[1] - 0.03 || T.Y > browY + 0.06 || Math.abs(T.X) > 0.08 || T.Z < zFront) return;
+      const n = noise3(T.X * 900, T.Y * 1500, T.Z * 900), m = noise3(T.X * 60, T.Y * 60, T.Z * 60 + 2);
+      T.h += (n - 0.5) * 0.00016 * (0.5 + m);
+      T.rough = mix(T.rough, 0.66, 0.25);
+    };
+    // the sun's marks: small soft brown spots on the cheekbones, the temples and the forehead, a few freckles on the nose;
+    // the nose's tip and the cheeks' tops a little redder from the glare
+    const spots = (T) => {
+      if (T.Z < ez - 0.05 || T.nz < 0.1 || T.Y < tip[1] - 0.012 || T.Y > browY + 0.055 || Math.abs(T.X) > 0.075) return;
+      const zone = Math.max(
+        (1 - smooth(0.012, 0.03, Math.hypot(Math.abs(T.X) - 0.045, T.Y - (ey - 0.022)))),
+        (1 - smooth(0.01, 0.026, Math.hypot(Math.abs(T.X) - 0.058, T.Y - (ey + 0.022)))),
+        0.6 * (1 - smooth(0.012, 0.03, Math.hypot(T.X, T.Y - (browY + 0.03)))),
+        0.7 * (1 - smooth(0.006, 0.016, Math.hypot(T.X, T.Y - (tip[1] + 0.016)))),
+      );
+      if (zone <= 0) return;
+      for (const [cell, seed, rMin, rMax, keep, a] of [[0.009, 81, 0.0007, 0.0013, 0.22, 0.2], [0.016, 83, 0.0012, 0.0024, 0.12, 0.17]]) {
+        const c = cells3(T.X, T.Y, T.Z, cell, seed);
+        if (c.id >= keep) continue;
+        const r = mix(rMin, rMax, c.id / keep);
+        const k = (1 - smooth(r * 0.35, r, c.d)) * zone * a * (0.7 + 0.3 * noise3(T.X * 500, T.Y * 500, 2.1));
+        T.r *= 1 - 0.5 * k; T.g *= 1 - 0.62 * k; T.b *= 1 - 0.72 * k;
+      }
+    };
+    const weather = colourZones([
+      { at: [0, tip[1] + 0.003, tip[2] - 0.004], s: [0.013, 0.014, 0.02], gain: [1.06, 0.95, 0.92] },
+      { at: [L.cheekL[0], L.cheekL[1] + 0.008, L.cheekL[2]], s: [0.019, 0.014, 0.022], gain: [1.05, 0.96, 0.94] },
+      { at: [L.cheekR[0], L.cheekR[1] + 0.008, L.cheekR[2]], s: [0.019, 0.014, 0.022], gain: [1.05, 0.96, 0.94] },
+    ]);
+    // her brows: the kit paints dark strokes over a soft mass (spec.brow); here a third of the hairs go grey and the mass
+    // takes a little of her skin's warmth, so the brow is dark hair gone salt-and-pepper, not a drawn line
+    const brows = (T) => {
+      if (T.Z < zFront || T.nz < 0.05 || T.Y < browY - 0.02 || T.Y > browY + 0.025 || Math.abs(T.X) > 0.065 || Math.abs(T.X) < 0.004) return;
+      const dark = 1 - smooth(70, 120, (T.r + T.g + T.b) / 3);
+      if (dark <= 0.05) return;
+      const near = 1 - smooth(0.006, 0.014, Math.abs(T.Y - browY - 0.002));
+      if (near <= 0) return;
+      const hairN = noise3(T.X * 2400, T.Y * 600, 9.1);
+      const grey = smooth(0.58, 0.68, hairN) * near * dark;
+      if (grey > 0) { T.r = mix(T.r, 126, 0.75 * grey); T.g = mix(T.g, 121, 0.75 * grey); T.b = mix(T.b, 116, 0.75 * grey); }
+    };
+    // the hair at her temples, round her ears and at the nape, under the wrap's hem: straight grey hair combed back
+    const tc = hexRGB(tone);
+    const temple = templeHair({ ey, ez, tone: tc });
+    return [weather, crepe, folds, spots, brows, temple];
+  };
+}
+
+const hexRGB = (h) => { const n = parseInt(h.replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+
+/**
+ * Elder Tavo's temple paint (M4 w7) on her head: on the sides and back of the head, above the ears, the kit's coil paint
+ * goes and straight hair combed back takes its place, the scalp's darker skin between the strands, the hairline a soft
+ * broken edge. Her hair is longer and pulled back hard to the bun: the strands run back and a little up, a salt-and-pepper
+ * grey, with a few darker strands in it.
+ */
+function templeHair({ ey, ez, tone }) {
+  // her ear's top, from her eyes (Tavo's 1.671 against his eyes: 13 mm over them, the same on her head)
+  const earTop = ey + 0.013;
+  const hairlineY = (X, Z) => {
+    const front = smooth(0.0, ez - 0.03, Z), back = smooth(-0.045, -0.09, Z);
+    const y = mix(mix(earTop - 0.002, ey + 0.024, front), ey - 0.042, back);
+    return y + 0.004 * (noise3(X * 70, Z * 70, 3.3) - 0.5);
+  };
+  log(`  ansel temple: ear top ${earTop.toFixed(4)}, nape ${(ey - 0.042).toFixed(4)}`);
+  return (T) => {
+    if (T.Y < ey - 0.07 || T.Y > ey + 0.13 || Math.abs(T.X) > 0.11) return;
+    if ((T.Y > ey + 0.02 || (T.Y > ey + 0.006 && Math.abs(T.X) > 0.06)) && T.Z > ez - 0.04 && T.Z < ez + 0.025) {
+      const pale = Math.max(smooth(100, 125, (T.br + T.bg + T.bb) / 3), smooth(118, 150, (T.r + T.g + T.b) / 3));
+      if (pale > 0) { const l = (T.r + T.g + T.b) / 3 / 104; T.r = mix(T.r, tone[0] * Math.min(1, l), pale); T.g = mix(T.g, tone[1] * Math.min(1, l), pale); T.b = mix(T.b, tone[2] * Math.min(1, l), pale); }
+    }
+    if (T.Z > ez - 0.012) return;
+    const w = smooth(ey - 0.07, ey - 0.04, T.Y) * (1 - smooth(ez - 0.034, ez - 0.018, T.Z)) * (T.Y > ey + 0.022 ? 1 : 1 - smooth(ez - 0.05, ez - 0.03, T.Z));
+    if (w <= 0) return;
+    const onEar = Math.abs(T.X) > 0.068 && T.Z > -0.056 && T.Z < 0.01 && T.Y < earTop + 0.002;
+    const n = 0.93 + 0.12 * noise3(T.X * 40, T.Y * 40, T.Z * 40 + 7);
+    T.r = mix(T.r, tone[0] * n, w); T.g = mix(T.g, tone[1] * n, w); T.b = mix(T.b, tone[2] * n, w);
+    if (onEar) return;
+    const y0 = hairlineY(T.X, T.Z);
+    const cov = smooth(y0 - 0.002, y0 + 0.006, T.Y) * w;
+    if (cov <= 0) return;
+    // strands: long along the way they are combed (back, and up behind the ear toward the bun), fine across it
+    const arc = Math.atan2(T.X, T.Z) * 0.09;
+    const s = T.Y - 0.5 * Math.abs(arc);
+    const st = noise3(arc * 70, s * 1700, 5.1), st2 = noise3(arc * 30, s * 600, 8.2), dk = noise3(arc * 40, s * 900, 3.4);
+    const strand = smooth(0.4, 0.68, st) * (0.6 + 0.4 * st2);
+    const edge = cov < 1 ? smooth(0.5, 0.7, noise3(T.X * 900, T.Y * 900, T.Z * 900) + 0.35 * cov) : 1;
+    const k = cov * edge;
+    const scalp = [tone[0] * 0.78, tone[1] * 0.76, tone[2] * 0.76];
+    // a mid grey (a lighter grey went pink-white on Tavo under the kit's form shading), some strands the old dark brown
+    const darkHair = smooth(0.66, 0.74, dk);
+    const grey = [mix(116, 70, darkHair), mix(113, 64, darkHair), mix(108, 59, darkHair)];
+    const c = [mix(scalp[0], grey[0], strand), mix(scalp[1], grey[1], strand), mix(scalp[2], grey[2], strand)];
+    T.r = mix(T.r, c[0], k); T.g = mix(T.g, c[1], k); T.b = mix(T.b, c[2], k);
+    T.h += 0.00015 * strand * k; T.rough = mix(T.rough, 0.72, k);
+    T.ao = mix(T.ao, Math.max(T.ao, 0.85), k);
+  };
+}
+
+/* ================================================================== her hands */
+
+/**
+ * A salt worker's hands, from her own skeleton (Tavo's net-maker's hands as the method; M4 w6, w15): on the back of each
+ * hand faint tendons from the wrist to the big knuckles and a vein or two; over each finger joint three short soft creases,
+ * broken, the big knuckles fainter; each finger's sides a shade darker, so a hand reads as fingers and not a mitten; short
+ * nails, her own skin lifted and pinked, a paler half-moon, a fold of skin round them, a little sheen; the backs a little
+ * sun-darker and spotted, the palms paler and dry, the finger pads dry and a little lined from the salt.
+ */
+export function saltHands() {
+  let H = null;
+  const at = (n) => { const j = BIND.joints.find((q) => q.getName() === n); const w = j.getWorldMatrix(); return [w[12], w[13] - BIND.dy, w[14]]; };
+  const build = () => {
+    const out = {};
+    for (const s of ['l', 'r']) {
+      const W = at(`hand_${s}`), side = Math.sign(W[0]);
+      const fingers = ['index', 'middle', 'ring', 'pinky'].map((f) => ({ k: at(`${f}_01_${s}`), m: at(`${f}_02_${s}`), e: at(`${f}_03_${s}`) }));
+      const thumb = { b: at(`thumb_01_${s}`), m: at(`thumb_02_${s}`), e: at(`thumb_03_${s}`) };
+      // a finger's end, past its last joint, as far again as the last joint is from the one before (times 0.8)
+      const tipOf = (m, e) => [e[0] + (e[0] - m[0]) * 0.8, e[1] + (e[1] - m[1]) * 0.8, e[2] + (e[2] - m[2]) * 0.8];
+      const tendons = fingers.map((f) => ({ a: [mix(W[0], f.k[0], 0.2), mix(W[2], f.k[2], 0.2) * 0.6 + W[2] * 0.4], b: [f.k[0] - side * 0.004, f.k[2]] }));
+      const veins = [];
+      for (const [i, j, q] of [[0, 1, 0.3], [2, 3, 0.7]]) {
+        const mid = [(fingers[i].k[0] + fingers[j].k[0]) / 2 - side * 0.012, (fingers[i].k[2] + fingers[j].k[2]) / 2];
+        const w0 = [W[0] + side * 0.004, W[2] + (q - 0.5) * 0.018];
+        const p1 = [mix(w0[0], mid[0], 0.4), mix(w0[1], mid[1], 0.4) + 0.005 * (q - 0.5)];
+        veins.push([w0, p1], [p1, mid]);
+      }
+      // creases: [joint, along-finger dir (x,z), across half-width, strength]
+      const joints = [];
+      for (const f of fingers) {
+        const d1 = norm2([f.m[0] - f.k[0], f.m[2] - f.k[2]]), d2 = norm2([f.e[0] - f.m[0], f.e[2] - f.m[2]]);
+        joints.push({ c: f.k, d: d1, hw: 0.0075, k: 0.5 }, { c: f.m, d: d1, hw: 0.0062, k: 1 }, { c: f.e, d: d2, hw: 0.0055, k: 0.8 });
+      }
+      { const d = norm2([thumb.e[0] - thumb.m[0], thumb.e[2] - thumb.m[2]]); joints.push({ c: thumb.m, d, hw: 0.0075, k: 0.8 }, { c: thumb.e, d, hw: 0.0065, k: 0.7 }); }
+      const nails = [...fingers.map((f) => ({ e: f.e, t: tipOf(f.m, f.e), hw: 0.0055 })), { e: thumb.e, t: tipOf(thumb.m, thumb.e), hw: 0.0068 }];
+      // the hand's extent along the arm: from a little behind the wrist to past the longest finger's end
+      const reach = Math.max(...nails.map((n) => Math.abs(n.t[0])));
+      out[side] = { W, tendons, veins, joints, nails, x0: Math.abs(W[0]) - 0.012, x1: reach + 0.01, yC: W[1] };
+    }
+    log(`  ansel hands: wrist x ${out[1].W[0].toFixed(3)} y ${out[1].W[1].toFixed(3)}; finger ends to |x| ${out[1].x1.toFixed(3)}`);
+    return out;
+  };
+  return (T) => {
+    if (!BIND.joints) return;
+    if (!H) H = build();
+    const L = H[Math.sign(T.X)];
+    if (!L) return;
+    const ax = Math.abs(T.X);
+    if (ax < L.x0 - 0.02 || ax > L.x1 || Math.abs(T.Y - L.yC) > 0.08) return;
+    const hand = smooth(L.x0 - 0.015, L.x0 + 0.01, ax);
+    if (hand <= 0) return;
+    const back = smooth(0.1, 0.5, T.ny), palm = smooth(0.1, 0.5, -T.ny);
+    const n = noise3(T.X * 260, T.Y * 260, T.Z * 260);
+    // a salt worker's skin: drier and a little rougher; the backs sun-browned, the palms paler
+    T.rough = mix(T.rough, 0.7, 0.5 * hand);
+    { const k = hand * back; T.r *= 1 - 0.02 * k; T.g *= 1 - 0.06 * k; T.b *= 1 - 0.09 * k; }
+    { const k = hand * palm * 0.06; T.r += (205 - T.r) * k; T.g += (172 - T.g) * k; T.b += (150 - T.b) * k; }
+    // a slow mottle on the backs
+    { const m = back * hand * 0.08 * (noise3(T.X * 160, T.Y * 160, T.Z * 160) - 0.5); T.r *= 1 + m; T.g *= 1 + m * 1.3; T.b *= 1 + m * 1.4; }
+    const q = [T.X, T.Z];
+    // creases over each joint: three soft short lines across the finger, the middle the strongest, broken
+    let crease = 0, knob = 0;
+    for (const j of L.joints) {
+      const rx = T.X - j.c[0], rz = T.Z - j.c[2];
+      const a = rx * j.d[0] + rz * j.d[1], b = rx * -j.d[1] + rz * j.d[0];
+      if (Math.abs(a) > 0.006 || Math.abs(b) > j.hw * 1.2) continue;
+      knob = Math.max(knob, (1 - smooth(0.002, 0.0055, Math.abs(a))) * (1 - smooth(j.hw * 0.5, j.hw, Math.abs(b))) * j.k);
+      const mid = 1 - smooth(0.0004, 0.0013, Math.abs(a)), outer = 0.55 * (1 - smooth(0.0004, 0.0013, Math.abs(Math.abs(a) - 0.0022)));
+      const across = 1 - smooth(j.hw * 0.55, j.hw * 0.95, Math.abs(b));
+      const broken = smooth(0.3, 0.55, noise3(T.X * 150 + 3, T.Y * 260, T.Z * 260));
+      crease = Math.max(crease, Math.max(mid, outer) * across * broken * j.k);
+    }
+    if (knob > 0) { const k = knob * back * hand; T.r *= 1 + 0.05 * k; T.g *= 1 - 0.02 * k; T.b *= 1 - 0.03 * k; T.h += 0.0004 * k; }
+    if (crease > 0) { const k = crease * hand * (0.35 + 0.65 * back); T.r *= 1 - 0.26 * k; T.g *= 1 - 0.28 * k; T.b *= 1 - 0.27 * k; T.h -= 0.00018 * k; T.ao *= 1 - 0.18 * k; }
+    // each finger's sides (in the bind frame the fingers lie along X, side by side in Z): a shade darker and redder
+    if (ax > Math.abs(L.joints[0].c[0]) - 0.004) {
+      const sd = smooth(0.35, 0.8, Math.abs(T.nz)) * hand;
+      T.r *= 1 - 0.06 * sd; T.g *= 1 - 0.13 * sd; T.b *= 1 - 0.13 * sd; T.ao *= 1 - 0.25 * sd;
+    }
+    // tendons and veins on the backs, faint (a working hand, not an old man's thin skin)
+    if (back > 0.2) {
+      let td = 1;
+      for (const s of L.tendons) td = Math.min(td, segD(q, s.a, s.b));
+      const ridge = (1 - smooth(0.0012, 0.0036, td)) * back * hand;
+      if (ridge > 0) { T.h += 0.0004 * ridge; T.r *= 1 + 0.025 * ridge; T.g *= 1 + 0.02 * ridge; T.b *= 1 + 0.02 * ridge; }
+      let vd = 1;
+      for (const [a, b] of L.veins) vd = Math.min(vd, segD(q, a, b));
+      const vein = (1 - smooth(0.0009, 0.0024, vd)) * back * hand * (0.6 + 0.4 * n) * 0.7;
+      if (vein > 0) { T.h += 0.0004 * vein; T.r *= 1 - 0.09 * vein; T.g *= 1 - 0.05 * vein; T.b *= 1 + 0.02 * vein; }
+      // sun spots on the backs, few
+      const c = cells3(T.X, T.Y, T.Z, 0.014, 91);
+      if (c.id < 0.2) {
+        const r = 0.0011 + 0.0015 * c.id / 0.2;
+        const k = (1 - smooth(r * 0.4, r, c.d)) * back * hand * 0.22;
+        T.r *= 1 - 0.4 * k; T.g *= 1 - 0.52 * k; T.b *= 1 - 0.62 * k;
+      }
+    }
+    // the finger pads: dry from the salt, fine pale lines across them
+    if (palm > 0.2 && ax > Math.abs(L.joints[1].c[0])) {
+      const g = Math.abs(Math.sin((T.X * 1.6 + T.Z * 0.7) / 0.0036 * Math.PI));
+      const k = (1 - smooth(0, 0.16, g)) * palm * smooth(0.5, 0.72, noise3(T.X * 120, T.Y * 120, T.Z * 120 + 5)) * hand;
+      T.r += (214 - T.r) * 0.2 * k; T.g += (190 - T.g) * 0.2 * k; T.b += (172 - T.b) * 0.2 * k;
+    }
+    // nails: short, from the last joint's middle to the fingertip; her skin lifted and pinked, a paler half-moon at the root,
+    // the free edge short and pale, a fold of skin round the root and the sides, a little sheen
+    if (back > 0.02) {
+      const backN = smooth(-0.05, 0.3, T.ny);
+      for (const nl of L.nails) {
+        const dx = nl.t[0] - nl.e[0], dz = nl.t[2] - nl.e[2], len = Math.hypot(dx, dz) || 0.01, dir = [dx / len, dz / len];
+        const rel = [T.X - nl.e[0], T.Z - nl.e[2]];
+        const a = rel[0] * dir[0] + rel[1] * dir[1], b = rel[0] * -dir[1] + rel[1] * dir[0];
+        const L0 = len * 0.3, L1 = len * 0.98, hw = nl.hw;
+        if (a < L0 - 0.003 || a > L1 + 0.002 || Math.abs(b) > hw + 0.0025) continue;
+        const k = (1 - smooth(hw * 0.78, hw, Math.abs(b))) * smooth(L0 - 0.0008, L0 + 0.0012, a) * (1 - smooth(L1 - 0.0012, L1, a)) * backN;
+        const fold = Math.max(
+          (1 - smooth(0, 0.0012, Math.abs(a - (L0 - 0.0006)))) * (1 - smooth(hw * 0.8, hw + 0.001, Math.abs(b))),
+          (1 - smooth(0, 0.0008, Math.abs(Math.abs(b) - hw * 0.98))) * smooth(L0 - 0.001, L0 + 0.002, a) * (1 - smooth(L1 - 0.003, L1, a)),
+        ) * backN * hand;
+        if (fold > 0) { T.r *= 1 - 0.18 * fold; T.g *= 1 - 0.24 * fold; T.b *= 1 - 0.22 * fold; T.ao *= 1 - 0.18 * fold; }
+        if (k <= 0) continue;
+        const free = smooth(L1 - 0.0026, L1 - 0.0008, a), moon = (1 - smooth(L0 + 0.0008, L0 + 0.003, a)) * (1 - smooth(hw * 0.3, hw * 0.75, Math.abs(b)));
+        const plate = [Math.min(232, T.r * 1.2 + 18), Math.min(212, T.g * 1.08 + 14), Math.min(206, T.b * 1.1 + 16)];
+        const col = [mix(mix(plate[0], plate[0] + 12, moon), 214, free), mix(mix(plate[1], plate[1] + 14, moon), 198, free), mix(mix(plate[2], plate[2] + 14, moon), 182, free)];
+        T.r = mix(T.r, col[0], 0.85 * k); T.g = mix(T.g, col[1], 0.85 * k); T.b = mix(T.b, col[2], 0.85 * k);
+        T.h += 0.00025 * k; T.rough = mix(T.rough, 0.4, k);
+      }
+    }
+  };
+}
+const norm2 = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+const segD = (p, a, b) => { const ax = b[0] - a[0], ay = b[1] - a[1]; const t = clamp(((p[0] - a[0]) * ax + (p[1] - a[1]) * ay) / (ax * ax + ay * ay)); return Math.hypot(p[0] - a[0] - ax * t, p[1] - a[1] - ay * t); };
+
+/* ================================================================== the person */
+
+const BASE = ARCHETYPES.find((a) => a.id === 'guild-matron');
+/**
+ * Ansel: the archetype as it stands, with her own paint. `brow`: the kit's brow strokes for her (dark hair at her age,
+ * finer and denser over a lighter mass, so the brow reads as hair and not as one drawn line).
+ */
+export const ANSEL = Object.freeze({
+  ...BASE,
+  brow: { mass: 0.3, strokes: 420, width: 0.00024, length: [0.0034, 0.0058] },
+  marks: { ...(BASE.marks || {}), layers: [...(BASE.marks?.layers || []), saltHands()], faceLayers: matronFace({ tone: BASE.tone }) },
+  shapeBody: keepJoints(),
+});

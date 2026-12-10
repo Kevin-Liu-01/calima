@@ -22,6 +22,9 @@ import { buildFactionAtlas, buildHairAtlas } from './lib/atlas.mjs';
 import { buildClipPack, readClipPack } from './lib/clips.mjs';
 import { existsSync } from 'node:fs';
 import { preencodeEtc1s } from '../armor/lib/output.mjs';
+// (M4 w18, the people lane's one-line change) Guild Matron Ansel is built from the people lane's spec (her own face, hair and
+// hand paint): tools/build/recipes/people/saltrow/lib/ansel.mjs; tools/build/recipes/people/saltrow/build.mjs ships her
+import { ANSEL } from '../people/saltrow/lib/ansel.mjs';
 
 export const LANE = 'settlements';
 const DIR = 'public/models/npc';
@@ -42,7 +45,8 @@ export async function build({ out = ROOT } = {}) {
   // partial build that skips it
   const packOut = path.join(out, DIR, 'npc-clips.glb'), packShipped = path.join(ROOT, DIR, 'npc-clips.glb');
   let clipOf = null;
-  for (const a of ARCHETYPES) {
+  for (const a0 of ARCHETYPES) {
+    const a = a0.id === ANSEL.id ? ANSEL : a0;
     if (!want(a.id)) continue;
     clipOf ||= await readClipPack(existsSync(packOut) ? packOut : packShipped);
     const t0 = Date.now();
