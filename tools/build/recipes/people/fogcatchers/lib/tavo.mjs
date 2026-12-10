@@ -1204,6 +1204,14 @@ function handTwine(ctx, roll) {
   });
   for (let a = 0; a < 20; a++) ring[a] = Math.max(ell[a] * 0.98, Math.min(ring[a], ell[a] * 1.15));
   if (process.env.R5_NPC_LOG) console.error(`  tavo hand twine: palm x ${x0.toFixed(3)}..${x1.toFixed(3)}, centre y ${centreAt(x0)[1].toFixed(3)} z ${cz.toFixed(3)}, ring radii ${ring.map((r) => (r * 1000).toFixed(0)).join(' ')} mm; knuckle vertices moved ${knottedKnuckles.moved}`);
+  // (round 3, filmed at 48f5543a: on the index side the turns still went into the skin and showed cut ends. In his closed
+  //  grip (tavo-hands.mjs GRIP_R, the same over every clip) the thumb's root swells out of the bind cross-section by up to
+  //  15 mm toward the palm, and the little finger's side by up to 10 mm toward the back: that flesh moves with the thumb and
+  //  the fingers. Measured in Node on the posed GLB per twentieth of a turn, the turns go out over it, smoothed round the
+  //  turn so they do not kink. (Skinned to the flesh under each ring instead, the turns bunched up over the thumb's root.))
+  const GRIP_OUT0 = [0, 0, 0.5, 2.5, 4.5, 16, 19.5, 18, 9, 1.5, 2, 0.5, 0.5, 3.5, 1, 3, 4.5, 6.5, 12, 2];
+  const GRIP_OUT = GRIP_OUT0.map((_, a) => (GRIP_OUT0[(a + 19) % 20] + 2 * GRIP_OUT0[a] + GRIP_OUT0[(a + 1) % 20]) / 4000);
+  for (let a = 0; a < 20; a++) ring[a] += GRIP_OUT[a];
   const ringAt = (th) => { const f = ((th / (Math.PI * 2)) % 1 + 1) % 1 * 20, a = Math.floor(f) % 20, t = f - Math.floor(f); return mix(ring[a], ring[(a + 1) % 20], t); };
   const pts = [];
   for (let i = 0; i <= N; i++) {
@@ -1239,7 +1247,12 @@ function twineRoll(ctx, roll) {
   const { J } = ctx, { dy } = BIND;
   const c = [roll.c.x, roll.c.y - dy, roll.c.z], a = [roll.axis.x, roll.axis.y, roll.axis.z], r = roll.r, h = 0.05;
   // a little fuller in the middle, the ends rounded over (a cop of twine), the turns a ripple round it
-  const prof = [[0.004, -h], [r * 0.72, -h + 0.002], [r * 0.93, -h + 0.008], [r, -h * 0.55], [r * 1.02, 0], [r, h * 0.55], [r * 0.93, h - 0.008], [r * 0.72, h - 0.002], [0.004, h]];
+  // (round 3: filmed at 48f5543a each end, closed to a point on its axis, showed black flecks: its thin triangles there are cut
+  //  flat on the sheet, with dark padding. The cop is wound on a hollow core: each end is a ring round a recessed hole 7 mm
+  //  across, its floor 7 mm in, where the flecks are in shade)
+  const core = r * 0.4;
+  //  (the same nine profile points as before: no more triangles)
+  const prof = [[0.0015, -h + 0.007], [core, -h], [r * 0.72, -h + 0.0015], [r, -h * 0.55], [r * 1.02, 0], [r, h * 0.55], [r * 0.72, h - 0.0015], [core, h], [0.0015, h - 0.007]];
   return P.lathe({ c, axis: a, prof, seg: 12, skin: P.rigid(J.hand_r), uv: (u, v) => ctx.uvOf('rope')([u, v]), ripple: (th, v) => 0.0005 * Math.sin(v * 46) });
 }
 
