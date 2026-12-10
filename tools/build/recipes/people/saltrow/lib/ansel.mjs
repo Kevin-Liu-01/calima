@@ -211,8 +211,18 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     const kc = kitHair ? kitHair(T.X, T.Y, T.Z) : 0;
     // (not on the ear itself: the kit's line round the ear is Brea's ear; hers stands off the side of the head, skin and rim, from
     //  where it leaves the skull: the reshaped ear's own skull line, lib/human/skin-human.mjs reshapeEars)
-    const earK = T.Y > 1.592 && T.Y < 1.684 && T.Z > -0.062 && T.Z < 0.008 ? smooth(0.0015, 0.0045, Math.abs(T.X) - (0.0705 + 0.2 * (T.Z + 0.006))) : 0;
-    const kh = kc > 0.05 ? smooth(0.3, 0.62, kc + 0.22 * (noise3(T.X * 600, T.Y * 600, T.Z * 600) - 0.5)) * (1 - earK) : 0;
+    //  (filmed at 55eb451f a stepped patch of bare skin behind the ear: the skull line there lies inside her head, so the test
+    //  is kept to the ear's own outline, an upright ellipse round it with 4-11 mm to spare: lib/human/skin-human.mjs EAR)
+    const earR = Math.hypot((T.Y - 1.6312) / 0.037, (T.Z + 0.024) / 0.022);
+    const earK = earR < 1.15 ? smooth(0.0015, 0.0045, Math.abs(T.X) - (0.0705 + 0.2 * (T.Z + 0.006))) * (1 - smooth(0.95, 1.15, earR)) : 0;
+    let kh = kc > 0.05 ? smooth(0.3, 0.62, kc + 0.22 * (noise3(T.X * 600, T.Y * 600, T.Z * 600) - 0.5)) : 0;
+    // (filmed at 55eb451f: behind the ear the kit's line came down in steps, a bite of bare skin between them.) Behind the ear
+    // her hair comes down to one soft nape line: 12 mm under her eyes just behind the ear, 46 mm under them at the back
+    if (T.Z < -0.034 && Math.abs(T.X) > 0.02) {
+      const yN = mix(ey - 0.012, ey - 0.046, smooth(-0.04, -0.08, T.Z)) + 0.004 * (noise3(T.X * 160, T.Y * 40, T.Z * 160) - 0.5);
+      kh = Math.max(kh, smooth(-0.034, -0.042, T.Z) * smooth(yN - 0.003, yN + 0.004, T.Y));
+    }
+    kh *= 1 - earK;
     if ((T.Y > ey + 0.02 || (T.Y > ey + 0.006 && Math.abs(T.X) > 0.06)) && T.Z > ez - 0.04 && T.Z < ez + 0.025) {
       const pale = Math.max(smooth(100, 125, (T.br + T.bg + T.bb) / 3), smooth(118, 150, (T.r + T.g + T.b) / 3));
       if (pale > 0) { const l = (T.r + T.g + T.b) / 3 / 104; T.r = mix(T.r, tone[0] * Math.min(1, l), pale); T.g = mix(T.g, tone[1] * Math.min(1, l), pale); T.b = mix(T.b, tone[2] * Math.min(1, l), pale); }
