@@ -835,7 +835,7 @@ export class HeroStowKit {
    * the spring chains read `_stowCap`, kept the same). Only the move: standing still the capsule is the one the cloth met
    * before, to the bit (carried in spine_02's or her model's frame, the bench's turn to F16's heading after its reset
    * turned the first frame's capsule with her, and the tail in the lance draw at F16 went another way, into 0.063 of her
-   * face from the side lens at 0.25 s, tail-side.test.mjs, bar 0.05; at acdb3a7a 0.021).
+   * face from the side lens at 0.25 s, tail-side.test.mjs, bar 0.05; at acdb3a7a 0.021). Not in a roll (see below).
    */
   _lanceCap(an) {
     const SC = an._stowCap;
@@ -857,6 +857,10 @@ export class HeroStowKit {
     if (!this._lcOn) return;
     const SC = an._stowCap, model = this.player.model;
     if (!SC || !SC.on || !model) return;
+    // (not in a roll: there her trunk turns over about her shoulder and the lance goes round with it, not along her
+    //  root's travel; carried by the root it pressed the long coat's skirt into her legs, rung 4 row C1 roll 5.9 mm, bar 3,
+    //  and the quiver 0.6 mm from her clothes, bar 4. In a roll the cloth meets it as before)
+    if (this.player.dodging || (an._srW ?? 0) > 0.02) return;
     model.updateWorldMatrix(true, false);
     const d = this._lcD.setFromMatrixPosition(model.matrixWorld).sub(this._lcP);
     if (d.lengthSq() < 1e-16) return;
