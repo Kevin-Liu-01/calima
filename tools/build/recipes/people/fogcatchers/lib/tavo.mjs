@@ -945,7 +945,9 @@ function beardMass(ctx) {
       // 2 mm down between them, so the surface itself breaks into clumps in the light and along its outline
       const rampM = mix(0.0065, 0.012, smooth(0.024, 0.036, Math.abs(pts.length ? pts[0][0] : s.p[0])));
       const swell = smooth(0, rampM, sp.yTop - y);
-      const thick = (edge * mix(0.0002, 0.005 + 0.007 * (1 - smooth(0.0, 0.07, ax)), swell) + edge * 0.0024 * swell * smooth(0.05, 0.45, v) * (bump - 0.45)) * (1 - 0.7 * sideK * smooth(0.5, 1, v));
+      // (wave 17: the clumps' relief 1.5 mm, not 2.4: in the low sun each swell and the valley beside it lit as a light and a
+      //  dark upright band)
+      const thick = (edge * mix(0.0002, 0.005 + 0.007 * (1 - smooth(0.0, 0.07, ax)), swell) + edge * 0.0015 * swell * smooth(0.05, 0.45, v) * (bump - 0.45)) * (1 - 0.7 * sideK * smooth(0.5, 1, v));
       const q = outside(V.add(V.add(s.p, V.mul(n, thick)), [0, -0.003 * v, 0]), mix(0.001, 0.0012, smooth(0, 0.3, v)) + 0.6 * Math.max(0, thick));
       pts.push(q); last = q; lastN = n; lastS = s;
     }
@@ -2567,6 +2569,10 @@ function beard(t, o) {
   // (at 4.8x the sheet's density a parting 0.8 mm deep read as a hard dark line through the curvature pass: shallow relief)
   // (round 4: the clumps' relief halved: lit from the side, each crown caught the light as a white stripe)
   o.h += 0.00004 * strand - 0.00005 * part + 0.00006 * crown; o.ao *= 1 - 0.08 * part - 0.08 * kt; o.rough = 0.84; o.metal = 0; o.det = 0;
+  // (wave 17: filmed at 8d51ac2f the partings under the lip still read as dark upright lines: the sheet's curvature pass
+  //  darkens a crease in the relief by up to 42 % and lifts a ridge by up to 35 %, so each clump's crown and parting stood
+  //  out as a light and a dark band. On the beard it now darkens a crease by a third of that and lifts a ridge by 40 %)
+  o.crease = 0.33; o.wear = 0.4;
   // (M4 w7 check at 508d62b6: the beard had a hard top edge on the cheek.) Its open edges (the top on the cheek, the ends by
   // the ears) thin out into the skin over about 9 mm: his cheek's brown with white stubble that gets denser toward the beard
   // (not the edge under the jaw, where the hair turns back to the throat: that edge is hair against hair)
