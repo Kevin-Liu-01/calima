@@ -163,7 +163,12 @@ export const TAILC = { off: 0.028, hard: 0.052, tongueMin: 0.78, air: 0.4, yaw: 
  *  her ear. Now the plane is 0.045 m BEHIND the head joint (the drawn strip's front edge at her ear line) down to 0.12 m
  *  under it (her chin), then moves forward 0.25 m a metre. Node, bow and lance draws, winds from her right and behind
  *  her right: tails as drawn ahead of her ear line, brow to throat, worst 0.096 -> 0.032 m (tail-side.test.mjs)) */
-export const FACESTOP = { a: -0.045, h: 0.12, k: 0.25 };
+/*  (M4 w16, R-M4-56: film overrules Node) Behind her ear line is not out of her face: at c7fd98e2 the tail streamed
+ *  0.35-0.46 m out to her left at her jaw's height, behind that line, and the side lens 1.9 m off her left saw it across
+ *  her cheek, jaw and mouth (hBowGrabSide f31-f37; the page's probe, run 20261210T095720Z-2818ce81-m4w16-before). Now
+ *  the plane's sides slope back (`side` m a metre past `side0` m off her midline, down to `sideH` m under the head joint):
+ *  a wedge behind her head. tail-side.test.mjs reads her face through the clips' lenses and a half ring in front of her */
+export const FACESTOP = { a: -0.045, h: 0.12, k: 0.25, side: 1.2, side0: 0.06, sideH: 0.4 };
 /** (cloth round 6) a panel vertex with less weight than this on its chain only marks the panel's top (rung1.mjs hangPanel) */
 const MARK = 0.05;
 /** hangPanel's cylinder centre (bind space z) */
@@ -789,6 +794,7 @@ export class BreaCloth {
     for (let c = 0; c < P.nc; c++) if (P.ck[c] === 1) P.cr[c] *= TAILC.tongueMin;
     P.fwd = fwd; P.stem = stem; P.kind = 'tail'; P.lee = 0; P.sQ = sQ; P.plumbCos = Math.cos(SLEEP_PLUMB.tail * Math.PI / 180);
     P.facestop = FACESTOP.a; P.facestopH = FACESTOP.h; P.facestopK = FACESTOP.k;
+    P.facestopS = FACESTOP.side; P.facestopS0 = FACESTOP.side0; P.facestopSH = FACESTOP.sideH;
     // (step 2: 0.65 of the air: with the heavier damping the tail stood at 59-60 deg in 5.5 m/s from her front, band 25-50)
     P.airK = 0.65;   // (the head is narrower than the tail's swing: no lee)
     P.air = TAILC.air; P.yawS = TAILC.yaw; P.cd = TAILC.cd; P.edge = TAILC.edge; P.aMax = TAILC.aMax;

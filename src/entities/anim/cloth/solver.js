@@ -133,6 +133,12 @@ export class ClothPiece {
      *  the tail as it hangs, and with the wind from her right (the tail in the shaft's path) it carried the strands over
      *  her head and 0.20-0.29 m in front of it (Node, lanceDraw, wind 6 m/s from 90 deg; filmed at F16). 1e9: off */
     this.facestop = 1e9; this.facestopH = 0; this.facestopK = 0;
+    /** (M4 w16, R-M4-56) ...and its SIDES slope back: out to her side more than `facestopS0` m from the root's midline, the
+     *  plane is `facestopS` m further back a metre (a wedge behind her head, its edge at her ear line), down to `facestopSH`
+     *  m under the root. A tail behind her ear line but out to her side lies across her face for a lens at her side: at
+     *  c7fd98e2 it streamed 0.35-0.46 m out toward the side lens at her jaw's height and the lens saw it across her cheek,
+     *  jaw and mouth (hBowGrabSide f31-f37). A particle outside the wedge goes to its nearest point on it. 0: off */
+    this.facestopS = 0; this.facestopS0 = 0; this.facestopSH = 0;
     /** (the flap, round 4) the wind limit's weight, 0-1: on while she stands upright on straight legs (rig.js _unhang) */
     this.aSoft = 0; this.softK = 0;
     /** the share of her travel this piece meets as air, over its material's `air` (round 4; -1: the material's) */
@@ -214,6 +220,40 @@ export class ClothPiece {
       N[k] = nx; N[k + 1] = ny; N[k + 2] = nz;
     }
   }
+}
+
+/** (M4 w16) the facestop's wedge on one level place (`v` [x, z], moved in place): behind the plane `d0` m along her level
+ *  forward `n` from the root (ox, oz), and out at her sides behind the plane sloping back `facestopS` m a metre past
+ *  `facestopS0` m to her side, down to `facestopSH` m under the root (`hu`). True when it moved. */
+const _fw = new Float64Array(2);
+function faceWedgeXZ(p, v, ox, oz, nx, nz, d0, hu, k) {
+  const ex = v[0] - ox, ez = v[1] - oz, d = ex * nx + ez * nz;
+  const ks = p.facestopS > 0 && hu < p.facestopSH * k ? p.facestopS : 0;
+  if (ks > 0) {
+    // (her side axis, level: the forward turned a quarter; |l| its distance off her midline)
+    const l = ex * nz - ez * nx, al = l < 0 ? -l : l, l0 = p.facestopS0 * k;
+    if (al > l0) {
+      // the sloped plane d + ks (|l| - l0) <= d0, its normal n + ks sign(l) s, s = (nz, -nx)
+      const C = d + ks * (al - l0) - d0;
+      if (C <= 0) return false;
+      const sg = l < 0 ? -1 : 1, gx = nx + ks * sg * nz, gz = nz - ks * sg * nx, g2 = gx * gx + gz * gz;
+      const f = C / g2;
+      v[0] -= gx * f; v[1] -= gz * f;
+      // (a place moved in past l0 by it is held by the plane alone)
+      const d2 = (v[0] - ox) * nx + (v[1] - oz) * nz;
+      if (d2 > d0) { v[0] -= nx * (d2 - d0); v[1] -= nz * (d2 - d0); }
+      return true;
+    }
+  }
+  if (d <= d0) return false;
+  v[0] -= nx * (d - d0); v[1] -= nz * (d - d0);
+  return true;
+}
+/** the same on particle `q` of `x` */
+function faceWedge(p, x, q, ox, oz, nx, nz, d0, hu, k) {
+  _fw[0] = x[q]; _fw[1] = x[q + 2];
+  if (!faceWedgeXZ(p, _fw, ox, oz, nx, nz, d0, hu, k)) return;
+  x[q] = _fw[0]; x[q + 2] = _fw[1];
 }
 
 export class ClothSystem {
@@ -829,9 +869,8 @@ export class ClothSystem {
     const x = p.x, w = p.w, N = p.n;
     for (let i = 0; i < N; i++) {
       if (w[i] === 0) continue;
-      const q = i * 3, hu = oy - x[q + 1], d0 = a + (hu > hy ? (hu - hy) * s : 0), d = (x[q] - ox) * nx + (x[q + 2] - oz) * nz;
-      if (d <= d0) continue;
-      x[q] -= nx * (d - d0); x[q + 2] -= nz * (d - d0);
+      const q = i * 3, hu = oy - x[q + 1], d0 = a + (hu > hy ? (hu - hy) * s : 0);
+      faceWedge(p, x, q, ox, oz, nx, nz, d0, hu, k);
     }
   }
 
@@ -851,9 +890,11 @@ export class ClothSystem {
     const x = p.x, w = p.w, N = p.n;
     for (let i = 0; i < N; i++) {
       if (w[i] === 0) continue;
-      const q = i * 3, hu = oy - (x[q + 1] + ro[q + 1]), d0 = a + (hu > hy ? (hu - hy) * sl : 0), d = (x[q] + ro[q] - ox) * nx + (x[q + 2] + ro[q + 2] - oz) * nz;
-      if (d <= d0) continue;
-      ro[q] -= nx * (d - d0); ro[q + 2] -= nz * (d - d0);
+      const q = i * 3, hu = oy - (x[q + 1] + ro[q + 1]), d0 = a + (hu > hy ? (hu - hy) * sl : 0);
+      // (the drawn place: the particle plus its offset; only the offset moves)
+      _fw[0] = x[q] + ro[q]; _fw[1] = x[q + 2] + ro[q + 2];
+      if (!faceWedgeXZ(p, _fw, ox, oz, nx, nz, d0, hu, k)) continue;
+      ro[q] = _fw[0] - x[q]; ro[q + 2] = _fw[1] - x[q + 2];
     }
   }
 
