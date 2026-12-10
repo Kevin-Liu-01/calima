@@ -13,6 +13,15 @@ import {
   _spB, _spC, _spD, _spE, _spMq, _spNum, _spQ, _spQ2, _spQ3, _twA, _twQ, clamp,
 } from './playerCommon.js';
 import { clothRigOf, peekClothRig, setClothMode } from './cloth/rig.js';
+import { propCaps } from './cloth/propCaps.js';
+
+/** M4 w15: the HELD bow and lance keep the spring chains out (the sash ends, the knot tail, the cord): the props' own
+ *  cloth radius (propCaps.js) plus this, for the strip's half-width round its particle line (m) */
+const HELD_KEEP = 0.02;
+/** ...a slot the weapons have not written for this many frames is stale (the aimed bow is placed by combat, not the
+ *  sequence, and its slot keeps its last carry place) and is not a collider */
+const HELD_STALE = 2;
+const HELD_SLOTS = ['heldBow', 'heldLance'];
 
 /** M1a cloth round 3: the knot tail's stand-off over the grader's inner radius of her torso (m): its strip is 4 cm wide
  *  and turned on its chain, so its vertices stand up to 2.5 cm off the particle line. */
@@ -579,6 +588,25 @@ export class SecondaryMotion {
       H.active = true; H.pushes = 0; H.minAxis = Infinity; H.segMin = Infinity; H.ticks++;
     }
     const SC = this._stowCap;
+    /* M4 w15 (filmed at f96f9fe5): the sash ends are spring chains, not cloth, and went through the held bow (the bench:
+     * the sash end's bones 0.016 m off the bow's axis, inside its 0.045 m cloth radius, at the carry and the regrip), and
+     * the knot tail passed 0.017 m off the held lance's surface. The two held props' capsules (cloth/propCaps.js, this
+     * frame's or last frame's) are colliders for every chain the grid cloth does not own: pushed out to the prop's
+     * radius plus HELD_KEEP, twice round, each time put back at its segment length. No allocation after the first. */
+    const HP = this._heldCaps || (this._heldCaps = HELD_SLOTS.map((slot) => ({ slot, a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0, seen: -1, age: 99 })));
+    let hpN = 0;
+    {
+      const PC = propCaps(this);
+      // (each slot's freshness is kept on its own entry; the live ones are listed first, by swapping entries)
+      for (let q = 0; q < HP.length; q++) {
+        const K = HP[q], S = PC[K.slot];
+        if (S.set !== K.seen) { K.seen = S.set; K.age = 0; } else K.age++;
+        if (!S.on || K.age > HELD_STALE) continue;
+        K.a.set(S.a.x, S.a.y, S.a.z); K.b.set(S.b.x, S.b.y, S.b.z); K.r = S.r + HELD_KEEP;
+        if (q !== hpN) { HP[q] = HP[hpN]; HP[hpN] = K; }
+        hpN++;
+      }
+    }
     /* M1a cloth step 1: under `?cloth=2` (cloth/rig.js) Brea's sash panels and the wrap's tail are cloth on the grid
      * solver (src/entities/anim/cloth/), built on the first call; their `dyn_` chains are then driven from it
      * (`clothOwned`) and skipped by the chain loop below. With the flag off this is null and nothing else changes */
@@ -918,6 +946,21 @@ export class SecondaryMotion {
         if (SC.on) {
           for (let it = 0; it < 2; it++) {
             if (!this._pushOutOfCapsule(_spC, SC, null)) break;
+            {
+              const ax = _spC.x - pos[i0], ay = _spC.y - pos[i0 + 1], az = _spC.z - pos[i0 + 2];
+              const a2 = ax * ax + ay * ay + az * az;
+              if (a2 < 1e-12) { _spA.x = _spB.x; _spA.y = _spB.y; _spA.z = _spB.z; } else {
+                const ai = 1 / Math.sqrt(a2);
+                _spA.x = ax * ai; _spA.y = ay * ai; _spA.z = az * ai;
+              }
+            }
+            { const sg = c.seg[j]; _spC.x = pos[i0] + _spA.x * sg; _spC.y = pos[i0 + 1] + _spA.y * sg; _spC.z = pos[i0 + 2] + _spA.z * sg; }
+          }
+        }
+        // M4 w15: the held bow and lance (see `HP` above)
+        for (let q = 0; q < hpN; q++) {
+          for (let it = 0; it < 2; it++) {
+            if (!this._pushOutOfCapsule(_spC, HP[q], null)) break;
             {
               const ax = _spC.x - pos[i0], ay = _spC.y - pos[i0 + 1], az = _spC.z - pos[i0 + 2];
               const a2 = ax * ax + ay * ay + az * az;
