@@ -19,7 +19,7 @@
  * (M4 wave 18, "other characters should get Brea's level of detail") Guild Matron Ansel, the person a New Game sees most
  * after her own face (the first quest's giver: the pan, "tell Ansel", the return), gets the same close lenses at Saltrow's
  * rest spot, where F20 films her beside Brea: F20-front, F20-face, F20-profile, F20-hands (no Mistfold built; the island
- * as the game stands it). Ansel's idle is the fold-armed stand, so F20-hands films her right hand on her left arm.
+ * as the game stands it). F20-hands films her right hand at her side in the cast's plain idle (her own idle folds her arms).
  */
 export const lane = 'people';
 
@@ -84,9 +84,10 @@ FRAME_LIST.push(
   anselTurn('F20-front', 0, 'from the front', { dist: 3.0, height: 1.3, target: { fwd: 0, side: 0, up: 0.92 }, fov: 40 }),
   anselTurn('F20-face', 20, 'her face', { dist: 1.0, height: 1.55, target: { fwd: 0, side: 0, up: 1.52 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }, { centreHead: true }),
   anselTurn('F20-profile', 90, 'her face in profile', { dist: 1.0, height: 1.55, target: { fwd: 0, side: 0, up: 1.52 }, fov: 34 }, { minPx: 400, inLens: 0.08, visible: 0.6 }, { centreHead: true }),
-  // her arms are folded: her right hand lies on her left upper arm, its back to the front and a little to her left; the lens
-  // looks at it from in front, a little from her left
-  anselTurn('F20-hands', 25, 'her right hand on her folded arm', { dist: 0.55, height: 1.25, target: { fwd: 0, side: 0, up: 1.2 }, fov: 30 }, { minPx: 300, inLens: 0.015, visible: 0.4 }, { centreHand: true }),
+  // (filmed at 0be746cb and d942eac3 in her fold-armed idle the hand lay tucked against her arm, and the lens saw her forearm
+  //  and sleeve.) Her right hand at her side in the cast's plain idle, as F77-hands films Tavo's: 0.55 m off from her right,
+  //  a little in front, the back of the hand and the knuckles
+  anselTurn('F20-hands', -70, 'her right hand at her side', { dist: 0.55, height: 0.95, target: { fwd: 0, side: 0, up: 0.9 }, fov: 30 }, { minPx: 400, inLens: 0.015, visible: 0.5 }, { centreHand: true, clip: 'Idle_Loop' }),
 );
 
 export const FRAMES = Object.freeze(FRAME_LIST);

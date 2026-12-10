@@ -49,7 +49,8 @@ export function matronFace({ tone }) {
     // three soft lines across the forehead, broken, the lowest the strongest
     for (let i = 0; i < 3; i++) {
       const y = browY + 0.019 + i * 0.0105, wv = (i % 2 ? 1 : -1) * 0.0012;
-      add([[-0.05, y - 0.005], [-0.028, y + wv], [-0.008, y - 0.0008], [0.012, y + 0.001 - wv], [0.03, y - wv], [0.05, y - 0.004]], 0.0022 - i * 0.0002, 0.0007, 0.2 - i * 0.03, 0.45);
+      // (after film at d942eac3: across the whole forehead to the temples they read as drawn lines; within 42 mm of the middle)
+      add([[-0.042, y - 0.004], [-0.026, y + wv], [-0.008, y - 0.0008], [0.012, y + 0.001 - wv], [0.028, y - wv], [0.042, y - 0.003]], 0.0022 - i * 0.0002, 0.0007, 0.18 - i * 0.03, 0.5);
     }
     for (const sx of [1, -1]) {
       // the frown: two short upright folds between the brows (she squints into pan glare)
@@ -61,7 +62,8 @@ export function matronFace({ tone }) {
       add([[e[0] - sx * 0.013, e[1] - 0.0115], [e[0] + sx * 0.002, e[1] - 0.0148], [e[0] + sx * 0.017, e[1] - 0.0112]], 0.0014, 0.0006, 0.2, 0.3);
       add([[e[0] - sx * 0.008, e[1] - 0.02], [e[0] + sx * 0.007, e[1] - 0.0228], [e[0] + sx * 0.021, e[1] - 0.0178]], 0.0018, 0.0006, 0.16, 0.4);
       // crow's feet: a fan of five from the eye's outer corner, of different lengths, broken
-      for (const [dyf, ln] of [[0.014, 0.7], [0.007, 0.95], [0, 1], [-0.007, 0.85], [-0.014, 0.6]]) add([[e[0] + sx * 0.021, e[1] + dyf * 0.15], [e[0] + sx * 0.03, e[1] + dyf * 0.6], [e[0] + sx * mix(0.03, 0.04, ln), e[1] + dyf * mix(0.6, 1.05, ln)]], 0.0018, 0.00026, 0.15, 0.5);
+      // (after film at d942eac3: in profile the fan ran halfway to the ear as parallel scratches: shorter, 9-15 mm, fainter)
+      for (const [dyf, ln] of [[0.012, 0.6], [0.006, 0.9], [0, 1], [-0.006, 0.8], [-0.012, 0.5]]) add([[e[0] + sx * 0.021, e[1] + dyf * 0.15], [e[0] + sx * 0.027, e[1] + dyf * 0.55], [e[0] + sx * mix(0.029, 0.035, ln), e[1] + dyf * mix(0.6, 0.95, ln)]], 0.0017, 0.00024, 0.11, 0.5);
       // the fold from the nose's wing to past the mouth's corner: the cheek settling
       add([[sx * 0.019, tip[1] - 0.002], [sx * 0.028, tip[1] - 0.019], [sx * 0.034, lip[1] - 0.008], [sx * 0.036, lip[1] - 0.019]], 0.0042, 0.0013, 0.26);
       // the marionette fold, short, under the mouth's corner
@@ -170,6 +172,17 @@ function templeHair({ ey, ez, tone }) {
     if ((T.Y > ey + 0.02 || (T.Y > ey + 0.006 && Math.abs(T.X) > 0.06)) && T.Z > ez - 0.04 && T.Z < ez + 0.025) {
       const pale = Math.max(smooth(100, 125, (T.br + T.bg + T.bb) / 3), smooth(118, 150, (T.r + T.g + T.b) / 3));
       if (pale > 0) { const l = (T.r + T.g + T.b) / 3 / 104; T.r = mix(T.r, tone[0] * Math.min(1, l), pale); T.g = mix(T.g, tone[1] * Math.min(1, l), pale); T.b = mix(T.b, tone[2] * Math.min(1, l), pale); }
+      // (after film at d942eac3: patches of the kit's white coil paint were left at the front of her temples, under the wrap's
+      //  hem.) High on the forehead, under the hem, it is her skin, whatever the kit painted; at the temples' front corners her
+      //  hair: the same combed-back grey, its edge slanting in as it goes up
+      if (T.Y > ey + 0.042) {
+        const k = smooth(ey + 0.042, ey + 0.05, T.Y), n = 0.95 + 0.08 * noise3(T.X * 40, T.Y * 40, 9.9);
+        T.r = mix(T.r, tone[0] * n, k); T.g = mix(T.g, tone[1] * n, k); T.b = mix(T.b, tone[2] * n, k);
+      }
+      const hx = 0.056 - 0.3 * Math.max(0, T.Y - (ey + 0.03));
+      const front = smooth(hx - 0.002, hx + 0.004, Math.abs(T.X) + 0.003 * (noise3(T.X * 300, T.Y * 300, 1.4) - 0.5)) * smooth(ey + 0.022, ey + 0.03, T.Y);
+      if (front > 0) hairOn(T, front, 0.6);
+      return;
     }
     if (T.Z > ez - 0.012) return;
     const w = smooth(ey - 0.07, ey - 0.04, T.Y) * (1 - smooth(ez - 0.034, ez - 0.018, T.Z)) * (T.Y > ey + 0.022 ? 1 : 1 - smooth(ez - 0.05, ez - 0.03, T.Z));
@@ -187,16 +200,28 @@ function templeHair({ ey, ez, tone }) {
     const st = noise3(arc * 70, s * 1700, 5.1), st2 = noise3(arc * 30, s * 600, 8.2), dk = noise3(arc * 40, s * 900, 3.4);
     const strand = smooth(0.4, 0.68, st) * (0.6 + 0.4 * st2);
     const edge = cov < 1 ? smooth(0.5, 0.7, noise3(T.X * 900, T.Y * 900, T.Z * 900) + 0.35 * cov) : 1;
-    const k = cov * edge;
-    const scalp = [tone[0] * 0.78, tone[1] * 0.76, tone[2] * 0.76];
-    // a mid grey (a lighter grey went pink-white on Tavo under the kit's form shading), some strands the old dark brown
-    const darkHair = smooth(0.66, 0.74, dk);
-    const grey = [mix(116, 70, darkHair), mix(113, 64, darkHair), mix(108, 59, darkHair)];
-    const c = [mix(scalp[0], grey[0], strand), mix(scalp[1], grey[1], strand), mix(scalp[2], grey[2], strand)];
-    T.r = mix(T.r, c[0], k); T.g = mix(T.g, c[1], k); T.b = mix(T.b, c[2], k);
-    T.h += 0.00015 * strand * k; T.rough = mix(T.rough, 0.72, k);
-    T.ao = mix(T.ao, Math.max(T.ao, 0.85), k);
+    hairOn(T, cov * edge, mix(0.6, 0.15, cov), { strand, dk });
   };
+  /** her hair over the skin: `scalpK` how much of the scalp shows between the strands (her hair is thick, pulled back hard:
+   *  little shows, more at the hairline's edge); some strands the old dark brown */
+  function hairOn(T, k, scalpK, q = null) {
+    let strand, dk;
+    if (q) ({ strand, dk } = q);
+    else {
+      const s = T.Y + 0.3 * T.Z, st = noise3(T.X * 1700, s * 70, 5.1), st2 = noise3(T.X * 600, s * 30, 8.2);
+      strand = smooth(0.4, 0.68, st) * (0.6 + 0.4 * st2); dk = noise3(T.X * 900, s * 40, 3.4);
+    }
+    const scalp = [tone[0] * 0.78, tone[1] * 0.76, tone[2] * 0.76];
+    // (after film at d942eac3 the strands over bare scalp read as scratched lines in profile: the hair is now one grey with
+    //  lighter and darker strands in it, the scalp only where it thins)
+    const darkHair = smooth(0.66, 0.74, dk);
+    const grey = [mix(mix(98, 122, strand), 72, darkHair), mix(mix(95, 118, strand), 66, darkHair), mix(mix(91, 112, strand), 61, darkHair)];
+    const thin = scalpK * (1 - smooth(0.2, 0.6, strand));
+    const c = [mix(grey[0], scalp[0], thin), mix(grey[1], scalp[1], thin), mix(grey[2], scalp[2], thin)];
+    T.r = mix(T.r, c[0], k); T.g = mix(T.g, c[1], k); T.b = mix(T.b, c[2], k);
+    T.h += 0.00012 * strand * k; T.rough = mix(T.rough, 0.72, k);
+    T.ao = mix(T.ao, Math.max(T.ao, 0.85), k);
+  }
 }
 
 /* ================================================================== her hands */
