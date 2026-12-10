@@ -237,7 +237,14 @@ function rand(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>
  * the normals again (lib/human.mjs `shapeBody`).
  */
 const FILL = 0.3;
-export function knottedKnuckles() {
+/**
+ * (M4 w19) The same hand work for another person (Guild Matron Ansel, ../../saltrow/lib/ansel.mjs): her hands are smaller and
+ * sit nearer the body in the bind frame. `xKnuckle` / `xSlim`: the |X| past which a vertex is in the hand for the swelling /
+ * the slimming; `rK` the knuckles' reach as a share of his; `amp` the swell in game mm (big knuckles, middle joints, end
+ * joints, the thumb's two); `slim` how far the hand's flesh is drawn in; `keep`: hold the joints for his own paint. The
+ * defaults are his, so his hands build as before.
+ */
+export function knottedKnuckles({ xKnuckle = 0.74, xSlim = 0.66, rK = 1, amp = [2.4, 2.2, 1.4, 2.0, 1.3], slim = 0.1, keep = true } = {}) {
   return (prim, { mm, joints, dy }) => {
     const Pa = prim.getAttribute('POSITION'), Na = prim.getAttribute('NORMAL'), Ja = prim.getAttribute('JOINTS_0'), Wa = prim.getAttribute('WEIGHTS_0');
     const pos = Float32Array.from(Pa.getArray()), nrm = Na.getArray();
@@ -247,18 +254,18 @@ export function knottedKnuckles() {
     const K = [];
     for (const s of ['l', 'r']) {
       for (const f of ['index', 'middle', 'ring', 'pinky']) {
-        K.push({ c: at(`${f}_01_${s}`), r: 0.016, a: mm(2.4), back: 0.8, fam: new Set([idx(`${f}_01_${s}`), idx(`hand_${s}`)]) });
-        K.push({ c: at(`${f}_02_${s}`), r: 0.012, a: mm(2.2), back: 0.35, fam: new Set([idx(`${f}_01_${s}`), idx(`${f}_02_${s}`)]) });
-        K.push({ c: at(`${f}_03_${s}`), r: 0.0095, a: mm(1.4), back: 0.35, fam: new Set([idx(`${f}_02_${s}`), idx(`${f}_03_${s}`)]) });
+        K.push({ c: at(`${f}_01_${s}`), r: 0.016 * rK, a: mm(amp[0]), back: 0.8, fam: new Set([idx(`${f}_01_${s}`), idx(`hand_${s}`)]) });
+        K.push({ c: at(`${f}_02_${s}`), r: 0.012 * rK, a: mm(amp[1]), back: 0.35, fam: new Set([idx(`${f}_01_${s}`), idx(`${f}_02_${s}`)]) });
+        K.push({ c: at(`${f}_03_${s}`), r: 0.0095 * rK, a: mm(amp[2]), back: 0.35, fam: new Set([idx(`${f}_02_${s}`), idx(`${f}_03_${s}`)]) });
       }
-      K.push({ c: at(`thumb_02_${s}`), r: 0.013, a: mm(2.0), back: 0.4, fam: new Set([idx(`thumb_01_${s}`), idx(`thumb_02_${s}`)]) });
-      K.push({ c: at(`thumb_03_${s}`), r: 0.01, a: mm(1.3), back: 0.4, fam: new Set([idx(`thumb_02_${s}`), idx(`thumb_03_${s}`)]) });
+      K.push({ c: at(`thumb_02_${s}`), r: 0.013 * rK, a: mm(amp[3]), back: 0.4, fam: new Set([idx(`thumb_01_${s}`), idx(`thumb_02_${s}`)]) });
+      K.push({ c: at(`thumb_03_${s}`), r: 0.01 * rK, a: mm(amp[4]), back: 0.4, fam: new Set([idx(`thumb_02_${s}`), idx(`thumb_03_${s}`)]) });
     }
     const j4 = [0, 0, 0, 0], w4 = [0, 0, 0, 0];
     let moved = 0;
     for (let i = 0; i < Pa.getCount(); i++) {
       const x = pos[i * 3];
-      if (Math.abs(x) < 0.74) continue;
+      if (Math.abs(x) < xKnuckle) continue;
       Ja.getElement(i, j4); Wa.getElement(i, w4);
       let top = 0; for (let k = 1; k < 4; k++) if (w4[k] > w4[top]) top = k;
       const jt = j4[top];
@@ -278,19 +285,19 @@ export function knottedKnuckles() {
     // (M4 w8: at be6c5f8a the hands read blocky and oversized beside Brea's.) Slimmer: each hand's flesh is drawn in by 10 %
     // toward the line from the wrist to the middle knuckle (across the hand and through it, not along it, so the finger joints
     // still bend where the bones do)
-    let slim = 0;
+    let slimN = 0;
     for (const s of ['l', 'r']) {
       const fam = new Set(names.map((n, k) => (n === `hand_${s}` || new RegExp(`^(index|middle|ring|pinky|thumb)_0[123]_${s}$`).test(n) ? k : -1)).filter((k) => k >= 0));
       const w0 = at(`hand_${s}`), m0 = at(`middle_01_${s}`), ax = V.norm(V.sub(m0, w0));
       for (let i = 0; i < Pa.getCount(); i++) {
-        if (Math.abs(pos[i * 3]) < 0.66 || Math.sign(pos[i * 3]) !== Math.sign(w0[0])) continue;
+        if (Math.abs(pos[i * 3]) < xSlim || Math.sign(pos[i * 3]) !== Math.sign(w0[0])) continue;
         Ja.getElement(i, j4); Wa.getElement(i, w4);
         let wh = 0; for (let k = 0; k < 4; k++) if (fam.has(j4[k])) wh += w4[k];
         if (wh <= 0.01) continue;
         const p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], d = V.sub(p, w0), along = V.dot(d, ax);
-        const q = V.add(w0, V.mul(ax, along)), k = 1 - 0.1 * Math.min(1, wh) * smooth(-0.01, 0.025, along);
+        const q = V.add(w0, V.mul(ax, along)), k = 1 - slim * Math.min(1, wh) * smooth(-0.01, 0.025, along);
         for (let c = 0; c < 3; c++) pos[i * 3 + c] = q[c] + (p[c] - q[c]) * k;
-        slim++;
+        slimN++;
       }
     }
     // (M4 w16 round 4: filmed at 979e8970 (F77-hands) his fingertips' corners read blocky: each end bone is a box of about
@@ -396,8 +403,8 @@ export function knottedKnuckles() {
     knottedKnuckles.tips = tips;
     Pa.setArray(pos);
     knottedKnuckles.moved = moved;
-    knottedKnuckles.slim = slim;
-    BIND.joints = joints; BIND.dy = dy;
+    knottedKnuckles.slim = slimN;
+    if (keep) { BIND.joints = joints; BIND.dy = dy; }
   };
 }
 

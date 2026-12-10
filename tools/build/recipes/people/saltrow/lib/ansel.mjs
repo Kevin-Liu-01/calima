@@ -22,6 +22,7 @@ import { noise3, smooth } from '../../../lib/human/face.mjs';
 import { colourZones } from '../../../lib/human/skin.mjs';
 import { cells3, clamp, mix } from '../../../npc/lib/paint-kit.mjs';
 import { handPose } from '../../fogcatchers/lib/tavo-hands.mjs';
+import { knottedKnuckles } from '../../fogcatchers/lib/tavo.mjs';
 
 /** The skeleton's joints in the bind frame, kept by her body hook (it runs before the paint) for her hands' lines. */
 const BIND = { joints: null, dy: 0 };
@@ -40,9 +41,23 @@ const log = (m) => { if (process.env.R5_NPC_LOG) console.error(m); };
 export const FOLD_R = { fingers: { index: [40, 35, 23], middle: [30, 40, 26], ring: [0, 65, 42], pinky: [0, 60, 39] }, spread: { index: 3, ring: -2, pinky: -4 } };
 export const FOLD_L = { fingers: { index: [15, 25, 16], middle: [0, 50, 32], ring: [0, 45, 29], pinky: [10, 30, 20] } };
 
-/** Her body hook: moves nothing; keeps the joints for the hand paint, and writes her fold-armed hands from her own bind. */
+/**
+ * (M4 w19: "other characters should get Brea's level of detail"; filmed at 0f8a7252, F20-hands, her hands were blocky: square
+ * fingertips, no knuckles, one flat value.) Her hands in the mesh, Elder Tavo's method (../../fogcatchers/lib/tavo.mjs
+ * knottedKnuckles) at her size and age: each finger's joints a little thick (a salt raker's, not his knotted net-maker's: about
+ * 0.6 of his swell), the hand's flesh drawn in 6 % (his 10), each finger's end rounded in its own frame and its back relaxed so
+ * the box corners go, the pads kept where they are (her fold-armed fingers rest on them). Her hand is 0.81 of his long, so
+ * the knuckles' reach is 0.82 of his; the hand's start is read from her own wrist and index knuckle (his: 0.74 is his index
+ * knuckle less 80 mm, 0.66 his wrist less 30 mm).
+ */
+export const HANDS = { amp: [1.5, 1.4, 0.9, 1.2, 0.8], slim: 0.06, rK: 0.82 };
+/** Her body hook: her hands' shape (HANDS); keeps the joints for the hand paint, and writes her fold-armed hands from her own bind. */
 function keepJoints() {
-  return (prim, { joints, dy }) => {
+  return (prim, o) => {
+    const { joints, dy } = o;
+    const xOf = (n) => Math.abs(joints.find((q) => q.getName() === n).getWorldMatrix()[12]);
+    knottedKnuckles({ ...HANDS, xKnuckle: xOf('index_01_r') - 0.08, xSlim: xOf('hand_r') - 0.03, keep: false })(prim, o);
+    log(`  ansel hand shape: knuckle vertices moved ${knottedKnuckles.moved}, fingertip vertices rounded ${knottedKnuckles.tips}, slimmed ${knottedKnuckles.slim}`);
     BIND.joints = joints; BIND.dy = dy;
     // (src/world/npc/people/person.js handBy: written over that clip only, eased with its cross-fade)
     ANSEL.clips.handsBy = { Idle_FoldArms_Loop: { ...handPose(joints, 'r', FOLD_R), ...handPose(joints, 'l', FOLD_L) } };
@@ -348,19 +363,25 @@ export function saltHands() {
       const broken = smooth(0.3, 0.55, noise3(T.X * 150 + 3, T.Y * 260, T.Z * 260));
       crease = Math.max(crease, Math.max(mid, outer) * across * broken * j.k);
     }
-    if (knob > 0) { const k = knob * back * hand; T.r *= 1 + 0.05 * k; T.g *= 1 - 0.02 * k; T.b *= 1 - 0.03 * k; T.h += 0.0004 * k; }
-    if (crease > 0) { const k = crease * hand * (0.35 + 0.65 * back); T.r *= 1 - 0.26 * k; T.g *= 1 - 0.28 * k; T.b *= 1 - 0.27 * k; T.h -= 0.00018 * k; T.ao *= 1 - 0.18 * k; }
+    // (wave 19: filmed at 0f8a7252 the knuckles were not there in the light: each joint's knob a little redder and higher, its
+    //  creases a step darker, as Tavo's)
+    if (knob > 0) { const k = knob * back * hand; T.r *= 1 + 0.08 * k; T.g *= 1 - 0.035 * k; T.b *= 1 - 0.05 * k; T.h += 0.0006 * k; }
+    if (crease > 0) { const k = crease * hand * (0.35 + 0.65 * back); T.r *= 1 - 0.31 * k; T.g *= 1 - 0.33 * k; T.b *= 1 - 0.32 * k; T.h -= 0.0002 * k; T.ao *= 1 - 0.22 * k; }
     // each finger's sides (in the bind frame the fingers lie along X, side by side in Z): a shade darker and redder
     if (ax > Math.abs(L.joints[0].c[0]) - 0.004) {
+      // (wave 19: a shade deeper, so the fingers of a hand at rest read apart in the frame's light)
       const sd = smooth(0.35, 0.8, Math.abs(T.nz)) * hand;
-      T.r *= 1 - 0.06 * sd; T.g *= 1 - 0.13 * sd; T.b *= 1 - 0.13 * sd; T.ao *= 1 - 0.25 * sd;
+      T.r *= 1 - 0.08 * sd; T.g *= 1 - 0.16 * sd; T.b *= 1 - 0.16 * sd; T.ao *= 1 - 0.32 * sd;
     }
     // tendons and veins on the backs, faint (a working hand, not an old man's thin skin)
     if (back > 0.2) {
       let td = 1;
       for (const s of L.tendons) td = Math.min(td, segD(q, s.a, s.b));
       const ridge = (1 - smooth(0.0012, 0.0036, td)) * back * hand;
-      if (ridge > 0) { T.h += 0.0004 * ridge; T.r *= 1 + 0.025 * ridge; T.g *= 1 + 0.02 * ridge; T.b *= 1 + 0.02 * ridge; }
+      if (ridge > 0) { T.h += 0.0005 * ridge; T.r *= 1 + 0.03 * ridge; T.g *= 1 + 0.025 * ridge; T.b *= 1 + 0.025 * ridge; }
+      // (wave 19) the soft hollows between the tendons, as Tavo's, shallower
+      const hol = smooth(0.0035, 0.007, td) * (1 - smooth(0.007, 0.011, td)) * back * hand;
+      T.h -= 0.0002 * hol; T.ao *= 1 - 0.1 * hol;
       let vd = 1;
       for (const [a, b] of L.veins) vd = Math.min(vd, segD(q, a, b));
       const vein = (1 - smooth(0.0009, 0.0024, vd)) * back * hand * (0.6 + 0.4 * n) * 0.7;
@@ -378,6 +399,18 @@ export function saltHands() {
       const g = Math.abs(Math.sin((T.X * 1.6 + T.Z * 0.7) / 0.0036 * Math.PI));
       const k = (1 - smooth(0, 0.16, g)) * palm * smooth(0.5, 0.72, noise3(T.X * 120, T.Y * 120, T.Z * 120 + 5)) * hand;
       T.r += (214 - T.r) * 0.2 * k; T.g += (190 - T.g) * 0.2 * k; T.b += (172 - T.b) * 0.2 * k;
+    }
+    // (wave 19) each finger's end, past its last joint: the blood nearer the skin, a little redder and darker toward the tip all
+    // round, so a fingertip reads as a rounded end and not a cut-off box
+    {
+      let tipK = 0;
+      for (const nl of L.nails) {
+        const dx = nl.t[0] - nl.e[0], dz = nl.t[2] - nl.e[2], len = Math.hypot(dx, dz) || 0.01;
+        const a = ((T.X - nl.e[0]) * dx + (T.Z - nl.e[2]) * dz) / len, b = Math.abs(((T.X - nl.e[0]) * -dz + (T.Z - nl.e[2]) * dx) / len);
+        if (b > nl.hw * 1.8 || a < -0.004 || a > len + 0.004) continue;
+        tipK = Math.max(tipK, smooth(-0.002, len, a) * (1 - smooth(nl.hw * 1.3, nl.hw * 1.8, b)));
+      }
+      if (tipK > 0) { const k = tipK * hand; T.r *= 1 + 0.03 * k; T.g *= 1 - 0.07 * k; T.b *= 1 - 0.07 * k; T.ao *= 1 - 0.08 * k; }
     }
     // nails: short, from the last joint's middle to the fingertip; her skin lifted and pinked, a paler half-moon at the root,
     // the free edge short and pale, a fold of skin round the root and the sides, a little sheen
