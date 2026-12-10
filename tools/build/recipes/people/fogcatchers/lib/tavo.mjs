@@ -34,6 +34,7 @@ import { fixWinding } from '../../../lib/human/wrap.mjs';
 import { fbm } from '../../../armor/lib/atlas.mjs';
 import { strandCard, strandTint, srgbLin } from '../../../lib/human/strands.mjs';
 import { PEOPLE_ATLAS } from '../atlas.mjs';
+import { handPose, gripCylinder, RELAXED_L, GRIP_R } from './tavo-hands.mjs';
 import { dyeRGB, hexRGB } from '../../../npc/lib/sheet.mjs';
 import {
   cells3, clamp, sstep, mix, over, scale, put, wool, leather, wood, dust, fray, burnish, stitch, ticks, patch, srcLum, srcClass, iron,
@@ -1159,17 +1160,23 @@ function sashCord(ctx, { y = 1.035, xKnot = -0.055 }) {
 }
 
 /**
- * A twine wound round the palm of his right hand (a net-maker carries his work on him): four turns over the back of the
- * hand and across the palm, between the thumb and the fingers, the loose end hanging from the turns past the fingers.
- * Rigid on the hand; the turns follow the hand's own cross-section.
+ * A twine wound round the palm of his right hand (a net-maker carries his work on him): turns over the back of the hand and
+ * across the palm, between the thumb and the fingers, and from the last turn into the roll of twine his fist holds
+ * (twineRoll). Rigid on the hand; the turns follow the hand's own cross-section.
+ * (M4 w15 round 3: filmed at 68dbd271 the turns showed only as straight pale bars across the back of the hand, their ends cut
+ *  where they went into the skin at its sides, and the loose end hung off past the fingers as a stick. The skin the near tier
+ *  ships is the hand simplified by half, which stands out of the bind mesh's cross-section at the sides by a few millimetres,
+ *  and in his pose the flesh by the knuckles moves with the fingers. Now the turns lie 4.6 mm out from the bind skin, not
+ *  2.6, nearer the wrist (0.2-0.52 of the way to the knuckles, where the hand's flesh moves with the hand alone and clear of
+ *  the roll in the fist), three and a half of them, each a little thicker and crossing the last at a slant, and the end runs
+ *  from the last turn under the palm into the roll, so the twine is one line from the hand into the fist.)
  */
-function handTwine(ctx) {
+function handTwine(ctx, roll) {
   const { J } = ctx, grid = ctx.grid();
   const { joints, dy } = BIND;
   const at = (n) => { const j = joints.find((q) => q.getName() === n); const w = j.getWorldMatrix(); return [w[12], w[13] - dy, w[14]]; };
   const wrist = at('hand_r'), mcp = at('middle_01_r'), idx1 = at('index_01_r'), pky = at('pinky_01_r');
   // the palm's middle line and its cross-section, from outside in (the thumb is clamped out)
-  const axis = V.norm(V.sub(mcp, wrist));
   const cz = (idx1[2] + pky[2]) / 2;
   const centreAt = (x) => { const t = (x - wrist[0]) / (mcp[0] - wrist[0]); return [x, mix(wrist[1], mcp[1], t) - 0.004, cz]; };
   const rAt = (x, th) => {
@@ -1177,15 +1184,16 @@ function handTwine(ctx) {
     const t = grid.cast(c[0], c[1] + d[1] * far, c[2] + d[2] * far, 0, -d[1], -d[2], far, 0.0001);
     return t >= 0 ? far - t : null;
   };
-  const turns = 4, N = turns * 20;
-  const x0 = wrist[0] + (mcp[0] - wrist[0]) * 0.42, x1 = wrist[0] + (mcp[0] - wrist[0]) * 0.8;
-  // each angle's radius: the median over the span, so the thumb's root does not pull a turn out
+  const turns = 3.5, N = Math.round(turns * 20);
+  const x0 = wrist[0] + (mcp[0] - wrist[0]) * 0.2, x1 = wrist[0] + (mcp[0] - wrist[0]) * 0.52;
+  // each angle's radius: the largest over the span (the turns must clear the whole of it), so the thumb's root does not pull
+  // a turn out past the ellipse below
   const ring = [];
   for (let a = 0; a < 20; a++) {
     const th = a / 20 * Math.PI * 2, rs = [];
     for (let k = 0; k <= 4; k++) { const r = rAt(mix(x0, x1, k / 4), th); if (r) rs.push(r); }
     rs.sort((p, q) => p - q);
-    ring.push(rs.length ? rs[Math.floor(rs.length / 2)] : 0.03);
+    ring.push(rs.length ? rs[Math.min(rs.length - 1, Math.floor(rs.length * 0.75))] : 0.03);
   }
   // between the four sides (back, index side, palm, little-finger side) the turn follows the ellipse they make, within 15 %
   // (the thumb's root stands out of the palm toward the index side, and a turn must pass between it and the fingers)
@@ -1194,23 +1202,45 @@ function handTwine(ctx) {
     const A = c >= 0 ? ring[0] : ring[10], B = s >= 0 ? Math.min(ring[5], ring[15] * 1.15) : ring[15];
     return 1 / Math.sqrt((c / A) ** 2 + (s / B) ** 2);
   });
-  for (let a = 0; a < 20; a++) ring[a] = Math.max(ell[a] * 0.95, Math.min(ring[a], ell[a] * 1.15));
+  for (let a = 0; a < 20; a++) ring[a] = Math.max(ell[a] * 0.98, Math.min(ring[a], ell[a] * 1.15));
   if (process.env.R5_NPC_LOG) console.error(`  tavo hand twine: palm x ${x0.toFixed(3)}..${x1.toFixed(3)}, centre y ${centreAt(x0)[1].toFixed(3)} z ${cz.toFixed(3)}, ring radii ${ring.map((r) => (r * 1000).toFixed(0)).join(' ')} mm; knuckle vertices moved ${knottedKnuckles.moved}`);
+  const ringAt = (th) => { const f = ((th / (Math.PI * 2)) % 1 + 1) % 1 * 20, a = Math.floor(f) % 20, t = f - Math.floor(f); return mix(ring[a], ring[(a + 1) % 20], t); };
   const pts = [];
   for (let i = 0; i <= N; i++) {
-    const u = i / N, th = u * turns * Math.PI * 2, a = Math.round(th / (Math.PI * 2) * 20) % 20;
-    const x = mix(x0, x1, u) + 0.002 * Math.sin(th * 0.5);
-    const c = centreAt(x), r = ring[a] + 0.0026;
+    const u = i / N, th = u * turns * Math.PI * 2;
+    // the turns cross at a slant: each runs a little toward the knuckles over the back and back toward the wrist under the palm
+    const x = mix(x0, x1, u) + 0.004 * Math.sin(th);
+    const c = centreAt(x), r = ringAt(th) + 0.0046;
     pts.push([x, c[1] + Math.cos(th) * r, c[2] + Math.sin(th) * r]);
   }
   const sk = P.rigid(J.hand_r);
-  const wound = P.tube(pts, { r: () => 0.0021, ring: 4, along: N, skin: sk, uv: (u, v) => [u, v], cap: false });
-  // the loose end: off the last turn, along the back of the hand and past the fingers
+  const wound = P.tube(pts, { r: () => 0.0024, ring: 5, along: N, skin: sk, uv: (u, v) => [u, v], cap: false });
+  // the end: from the last turn (under the palm) along the palm toward the knuckles, into the roll's middle
   const e0 = pts[pts.length - 1];
-  const ep = [e0, V.add(e0, [-0.03, 0.004, 0.006]), V.add(e0, [-0.065, -0.004, 0.012]), V.add(e0, [-0.095, -0.02, 0.016])];
-  const end = P.tube(ep, { r: (u) => 0.0021 + 0.0012 * smooth(0.9, 1, u), ring: 4, along: 6, skin: sk, uv: (u, v) => [u, v], cap: true });
-  void axis;
+  let end;
+  if (roll) {
+    // the roll's centre in this frame (gripCylinder works in the joints' own frame, as `at` reads them)
+    const tgt = [roll.c.x, roll.c.y - dy, roll.c.z];
+    const d = V.sub(tgt, e0), L = Math.hypot(...d), dn = V.mul(d, 1 / L);
+    const mid = V.add(V.add(e0, V.mul(dn, L * 0.5)), [0, -0.003, 0]);
+    end = P.tube([e0, mid, V.add(tgt, V.mul(dn, -roll.r * 0.6))], { r: () => 0.0024, ring: 5, along: 5, skin: sk, uv: (u, v) => [u, v], cap: false });
+  } else {
+    end = P.tube([e0, V.add(e0, [-0.03, -0.004, 0.006])], { r: () => 0.0024, ring: 5, along: 3, skin: sk, uv: (u, v) => [u, v], cap: true });
+  }
   return joinG([wound, end]);
+}
+
+/**
+ * (M4 w15 round 3) The roll of net twine in his right fist (tavo-hands.mjs GRIP_R): twine wound on itself into a short thick
+ * roll, its ends domed, across his palm at a slant. Rigid on the hand; painted as twine. Its place and size are the grip's,
+ * so his fingers' pads lie on it.
+ */
+function twineRoll(ctx, roll) {
+  const { J } = ctx, { dy } = BIND;
+  const c = [roll.c.x, roll.c.y - dy, roll.c.z], a = [roll.axis.x, roll.axis.y, roll.axis.z], r = roll.r, h = 0.05;
+  // a little fuller in the middle, the ends rounded over (a cop of twine), the turns a ripple round it
+  const prof = [[0.004, -h], [r * 0.72, -h + 0.002], [r * 0.93, -h + 0.008], [r, -h * 0.55], [r * 1.02, 0], [r, h * 0.55], [r * 0.93, h - 0.008], [r * 0.72, h - 0.002], [0.004, h]];
+  return P.lathe({ c, axis: a, prof, seg: 12, skin: P.rigid(J.hand_r), uv: (u, v) => ctx.uvOf('rope')([u, v]), ripple: (th, v) => 0.0005 * Math.sin(v * 46) });
 }
 
 /** A worn hem: the felt's lowest few centimetres eaten back unevenly (lifted up to `amp` m in places). */
@@ -1606,9 +1636,11 @@ export const TAVO_OUTFIT = {
     // the field-book satchel behind his right hip on a strap from his left shoulder (at d361beb1 it hung at the side of his
     // thigh, where his right hand hangs: F77-hands filmed the bag over the hand)
     {
-      const j = J.pelvis, sk = P.rigid(j), c = [-0.245, 0.9, -0.125];
-      ctx.add(P.sack({ c, r: [0.035, 0.105, 0.12], uv: ctx.uvOf('leather'), skin: sk, seg: 10, rows: 8 }), { dye: FOG.leather, slot: 'satchel' });
-      ctx.add(P.sack({ c: [c[0] - 0.012, c[1] + 0.055, c[2] + 0.004], r: [0.03, 0.06, 0.115], uv: ctx.uvOf('leather'), skin: sk, seg: 10, rows: 5 }), { dye: FOG.leather, shade: 0.85, slot: 'flap' });
+      // (M4 w15 round 3: his right fist now holds a roll of twine, and in his idle pose it hangs where the bag's front end was:
+      //  the bag is 7 cm further back and 6 cm shorter, so the fist and the roll stay clear of it)
+      const j = J.pelvis, sk = P.rigid(j), c = [-0.24, 0.9, -0.195];
+      ctx.add(P.sack({ c, r: [0.035, 0.105, 0.09], uv: ctx.uvOf('leather'), skin: sk, seg: 10, rows: 8 }), { dye: FOG.leather, slot: 'satchel' });
+      ctx.add(P.sack({ c: [c[0] - 0.012, c[1] + 0.055, c[2] + 0.004], r: [0.03, 0.06, 0.086], uv: ctx.uvOf('leather'), skin: sk, seg: 10, rows: 5 }), { dye: FOG.leather, shade: 0.85, slot: 'flap' });
       // the goat-horn toggle that shuts it
       ctx.add(P.lathe({ c: [c[0] - 0.045, c[1] + 0.01, c[2]], axis: [0, 0, 1], prof: [[0.002, -0.022], [0.0055, -0.018], [0.0065, 0], [0.0055, 0.018], [0.002, 0.022]], seg: 8, skin: sk, uv: (u, v) => ctx.uvOf('iron')([u, v]) }), { dye: FOG.horn, noHide: true, slot: 'horn' });
     }
@@ -1631,7 +1663,13 @@ export const TAVO_OUTFIT = {
     // (M4 w7) the brows in strand cards on the near hair draw; the modelled brow hairs of w6 (tubes, read as a white bar) are gone
     ctx.addHair(browCards(ctx));
     // (M4 w5 look) twine wound round his right hand
-    ctx.add(handTwine(ctx), { dye: FOG.twine, noHide: true, slot: 'twine' });
+    // (M4 w15 round 3) his hands over every clip (tavo-hands.mjs): the left relaxed and a little open (at 68dbd271 the idle
+    // clip closed it into a pinch round empty air), the right closed round a roll of twine (it lay flat on the satchel holding
+    // nothing); the twine on his palm runs into the roll
+    const roll = gripCylinder(BIND.joints, 'r', GRIP_R.roll);
+    TAVO.clips.hands = { ...handPose(BIND.joints, 'l', RELAXED_L), ...handPose(BIND.joints, 'r', GRIP_R) };
+    ctx.add(handTwine(ctx, roll), { dye: FOG.twine, noHide: true, slot: 'twine' });
+    ctx.add(twineRoll(ctx, roll), { dye: FOG.twine, noHide: true, slot: 'twine' });
   },
 };
 

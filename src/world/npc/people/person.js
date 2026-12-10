@@ -154,6 +154,15 @@ export class Person {
       if (k === 'side' || !this.bones[k]) continue;
       this.armPose.push({ bone: this.bones[k], q: new THREE.Quaternion().fromArray(npc.armPose[k]) });
     }
+    // (M4 w15 round 3) a person's own fingers over every clip (`spec.clips.hands`, local rotations by bone, from the build:
+    // Elder Tavo's left hand relaxed and a little open, his right closed round the roll of twine he carries; the idle clip's
+    // pinch closed both round empty air). Written each update after the clip, as the held arm is; no allocation
+    this.handPose = [];
+    const HP = npc.clips?.hands;
+    if (HP) for (const k of Object.keys(HP)) {
+      if (!this.bones[k]) continue;
+      this.handPose.push({ bone: this.bones[k], q: new THREE.Quaternion().fromArray(HP[k]) });
+    }
     // The overlays (lean, arm swing, held arm, carriage, look) compose onto the clip's value. three's mixer wrote a bone only when
     // the clip's value CHANGED since its last write, so on a constant track an overlay compounded every frame and folded the body
     // over (r2: a porter lying flat in his walk). PosePlayer writes every bone on every update, so each overlay starts clean.
@@ -381,6 +390,7 @@ export class Person {
   /** The walk style's posture (bible §6.2): a lean from the hips and an arm-swing gain, preallocated. */
   _overlay() {
     for (let i = 0; i < this.armPose.length; i++) this.armPose[i].bone.quaternion.copy(this.armPose[i].q);
+    for (let i = 0; i < this.handPose.length; i++) this.handPose[i].bone.quaternion.copy(this.handPose[i].q);
     const k = this.walking ? 1 : 0;
     this.leanK += (k - this.leanK) * 0.08;
     if (this.lean !== 0 && this.spine1) {
