@@ -272,6 +272,34 @@ const ownShown = (si, a, b2, c2) => { if (si !== 0) return true; const sh = show
 console.log('stow surfaces', penSurf.map((x) => `${x.name} ${x.tris.length / 3} tris`).join(', '), 'kit', Object.fromEntries(Object.keys(kitL).map((k, n) => [k, pen.kTris[n].length / 3])));
 // (R-M4-61's bar: signed surface distance >= 0.5 mm)
 const STOW_PEN_BAR = 0.0005;
+/* (M4 w19, R-M4-72) R4PENMAP=1: WHERE the kit crosses her, by piece, her surface and the joint her crossed triangle is
+ *  skinned to (rigid: pelvis, spine, thighs, coat swing joints; cloth: the solver's cl_/dyn_ joints), per clip. Each line:
+ *  PENMAP <clip> <piece> <surface> <joint> <rigid|cloth> steps <n> deep <m> at <step> up <0 foot..1 top of the piece>
+ *  her <her model frame> kit <...> */
+const PENMAP = !!process.env.R4PENMAP, penMap = new Map();
+const _pmV = new V3();
+function penMapAdd(clip, stepN, pairs) {
+  const seenStep = new Set();
+  for (const p of pairs) {
+    const sf = penSurf.find((q) => q.name === p.surface), m = sf.mesh, b3 = m.skeleton.bones.map((q) => q.name), I = m.geometry.attributes.skinIndex, Wt = m.geometry.attributes.skinWeight;
+    let bestW = -1, j = '?'; for (const hv of p.herV) for (let q = 0; q < 4; q++) { const w = Wt.getComponent(hv, q); if (w > bestW) { bestW = w; j = b3[I.getComponent(hv, q)]; } }
+    const key = `${clip} ${p.piece} ${p.surface} ${j}`;
+    let e = penMap.get(key); if (!e) penMap.set(key, (e = { steps: 0, deep: 0, at: 0, up: 0, her: null, kit: null }));
+    if (!seenStep.has(key)) { seenStep.add(key); e.steps++; }
+    if (p.depth > e.deep) {
+      const kp = kit.geometry.attributes.position, ys = p.kitV.map((i) => kp.getY(i)), y = ys.reduce((a, b) => a + b, 0) / 3, [y0, y1] = kitY[p.piece];
+      e.deep = p.depth; e.at = stepN; e.up = (y - y0) / (y1 - y0);
+      e.her = model.worldToLocal(_pmV.set(...p.herC)).toArray().map((v) => +v.toFixed(3)); e.kit = model.worldToLocal(_pmV.set(...p.kitC)).toArray().map((v) => +v.toFixed(3));
+    }
+  }
+}
+function penMapPrint() {
+  for (const [k, e] of [...penMap].sort((a, b) => b[1].deep - a[1].deep)) {
+    const j = k.split(' ')[3], kind = /^(cl_|dyn_)/.test(j) ? 'cloth' : 'rigid';
+    console.log('PENMAP', k, kind, 'steps', e.steps, 'deep', e.deep.toFixed(4), 'at', e.at, 'up', e.up.toFixed(2), 'her', JSON.stringify(e.her), 'kit', JSON.stringify(e.kit));
+  }
+  penMap.clear();
+}
 const kite = buildSurveyKite({ furl: 0 });
 (an.space?.root || model).add(kite.group);
 
@@ -340,7 +368,8 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
       if ((process.env.R4DBG || process.env.R4STOWDBG) && d < 0.004) { const kp = kit.geometry.attributes.position; console.log('STOW', name, S.steps, k, +d.toFixed(4), P.head.includes(mi) ? 'head' : P.coat.includes(mi) ? 'coat' : 'skirt', JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'bone', (() => { let k0 = 0; for (let q = 1; q < 4; q++) if (sw.getComponent(mi, q) > sw.getComponent(mi, k0)) k0 = q; return bn[si.getComponent(mi, k0)]; })(), 'kitv', ki, JSON.stringify([kp.getX(ki), kp.getY(ki), kp.getZ(ki)].map((v) => +v.toFixed(3))), 'up', +((kp.getY(ki) - kitY[k][0]) / (kitY[k][1] - kitY[k][0])).toFixed(2), 'world', JSON.stringify(model.worldToLocal(wv(kit, ki, new V3())).toArray().map((v) => +v.toFixed(3))), 'herv', JSON.stringify(model.worldToLocal(wv(own, mi, new V3())).toArray().map((v) => +v.toFixed(3))), 'coat', JSON.stringify(R.hero.outfit.coat?.info?.() ?? null)); }
     }
     // (M4 w17, R-M4-61) the row's bar: no penetration, on real surfaces (stow-pen.mjs)
-    { const skip = held ? [held] : [], pr = pen.measure(skip, ownShown);
+    { const skip = held ? [held] : [], pairs = PENMAP ? [] : null, pr = pen.measure(skip, ownShown, pairs);
+      if (pairs) penMapAdd(name, S.steps, pairs);
       for (const [k, x] of Object.entries(pr)) {
         if (x.signed < (S.pen.by[k] ?? Infinity)) S.pen.by[k] = x.signed;
         if (x.signed < S.pen.min) { S.pen.min = x.signed; S.pen.at = `${k} step ${S.steps}${x.cross ? ` (${x.cross} crossings into ${x.at?.surface})` : ` (${x.at?.surface})`}`; }
@@ -427,6 +456,7 @@ for (const name of ONLY) {
   const r = (v) => (Number.isFinite(v) ? +v.toFixed(4) : null);
   out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.pen.min), stowAt: S.pen.at, stowCrossSteps: S.pen.crossSteps, stowBy: Object.fromEntries(Object.entries(S.pen.by).map(([k, v]) => [k, r(v)])), stowVertexGap: r(S.stow.min), stowVertexGapAt: S.stow.at, stowVertexGapBy: Object.fromEntries(Object.entries(S.stow.by).map(([k, v]) => [k, r(v)])), stowStarter: r(S.stowS ?? null), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min) };
   console.log(name.padEnd(12), JSON.stringify(out.clips[name]));
+  if (PENMAP) penMapPrint();
 }
 // C2: standing still, the hem's speed after 2 s (against the thighs it rides)
 {
