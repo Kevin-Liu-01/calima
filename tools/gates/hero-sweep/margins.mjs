@@ -16,7 +16,13 @@
  *
  *   node tools/gates/hero-sweep/margins.mjs [--rung 1|4] [--rows A100,A104,STOW] [--runs 6] [--from 0] [--json out.json]
  *        [--stages]   (A100: the tail gap after each kitClear stage, at the worst frame)  [--kdebug]  (kitClear's debug lines)
- *        A104DBG=1    (A104: each holster frame's hair gap, its strand, and the held haft's cloth capsule on or off)
+ *        A104DBG=1    (A104: each holster frame's hair gap, its strand, the holster's share done, the nearest hair bone against
+ *                      the cloth's heldLance and stowLanceTail capsules less their radii, and the held haft's ends and that
+ *                      bone off the place the lance lands)
+ *        A100FR=<leg> with --stages: every frame of that A100 leg, not only its worst.  LFDBG=<leg>: in that A100 leg, the
+ *        lance's and quiver's push (tr) before and after _seatLance, _offTails and _legsOnFeet.  STOWDBG=<leg>: each frame of
+ *        that STOW leg (gap, piece, leg, roll state); with OLDBG=1 also each _offLegs call on the quiver (gap before and
+ *        after, its clothes' gap, its push and turn: at MAX_SHIFT / MAX_TURN it has no slack left)
  *   A fresh page is a fresh process: `--from n --runs 1`, one row a process (R-M4-66: rows run one after another in one
  *   process carry state over, a bow draw's pushes into the next row's lance).
  *
@@ -118,6 +124,8 @@ const legGap = () => {
 
 /* (--stages) the tail gap after each of kitClear's stages this step */
 let stage = null;
+if (process.env.LFDBG) { const P = KitClear.prototype; for (const nm of ['_legsOnFeet', '_offTails', '_seatLance']) { const f = P[nm]; P[nm] = function (...a) { const L = this.pieces.find((x) => x.bit === 1), Q = this.pieces.find((x) => x.bit === 4); const l0 = L?.tr.length(), q0 = Q?.tr.length(); const r = f.apply(this, a); if (globalThis.__lf) quiet('    ', nm, 'L.tr', l0?.toFixed(4), '->', L?.tr.length().toFixed(4), 'Q.tr', q0?.toFixed(4), '->', Q?.tr.length().toFixed(4), 'tailF', this.tailF); return r; }; } }
+if (process.env.OLDBG) { const P = KitClear.prototype, f = P._offLegs, g = P._legGap; P._offLegs = function (X, b, gC, bar, step) { const g0 = g.call(this, X, b); const r = f.call(this, X, b, gC, bar, step); if (globalThis.__ol && X.bit === 4) quiet('     offLegs q', R.t.toFixed(3), 'bar', bar ?? 'LEG', 'gap', g0.toFixed(4), '->', g.call(this, X, b).toFixed(4), 'gC', gC?.toFixed?.(4), 'ret', r == null ? r : r.toFixed(4), 'tr', X.tr.length().toFixed(4), 'st', X.st.length().toFixed(4)); return r; }; }
 if (args.includes('--kdebug')) KitClear.debug = (...a) => { if (a[0] === 'tails' || a[0] === 'legsOnFeet' || a[0] === 'legs') quiet('   kit', R.ctx.renderer.info.render.frame, ...a); };
 if (STAGES) {
   const P = KitClear.prototype;
@@ -159,11 +167,14 @@ function oneRun(n) {
     const rows = {};
     const worst = (label, k, hook) => {
       const r = rows[label] = { tails: 9, at: null, mid: 0, tilt: [90, 0], blade: [9, -9], tip: 9, bow: 9, quiver: 9 };
+      globalThis.__lf = process.env.LFDBG === label;
       for (let i = 0; i < k; i++) {
+        if (globalThis.__lf) quiet('   frame', i);
         if (STAGES) stage = {};
         frame(hook);
         const [t, at] = tails();
         if (t < r.tails) { r.tails = +t.toFixed(4); r.at = at; r.f = i; if (STAGES) r.stages = stage; }
+        if (STAGES && process.env.A100FR === label) quiet(`   ${label} f${i}: ${JSON.stringify(stage)} -> ${+t.toFixed(4)} ${at}`);
         // (the row's other clauses: the middle off her upper back, the tilt, the blade over her right shoulder, the tip right
         //  of her spine, the shaft's axis off the bow's and the quiver's)
         lineOf(1, lb, lt);
@@ -172,7 +183,7 @@ function oneRun(n) {
         r.blade = [Math.min(r.blade[0], +c.blade.toFixed(3)), Math.max(r.blade[1], +c.blade.toFixed(3))]; r.tip = Math.min(r.tip, +c.tip.toFixed(3));
         r.bow = Math.min(r.bow, +c.bow.toFixed(4)); r.quiver = Math.min(r.quiver, +c.quiver.toFixed(4));
       }
-      stage = null;
+      stage = null; globalThis.__lf = false;
       const bad = [];
       if (!(r.mid <= 0.30)) bad.push('mid'); if (!(r.tilt[0] >= 30 && r.tilt[1] <= 60)) bad.push('tilt');
       if (!(r.blade[0] > 0.20 && r.blade[1] <= 0.70)) bad.push('blade'); if (!(r.tip > 0.15)) bad.push('tip');
@@ -213,7 +224,13 @@ function oneRun(n) {
       frame();
       const d = an.debugMelee();
       if (d && (d.hairClear ?? 9) < hair) { hair = d.hairClear; at = { i, stance: d.stance, dk: +(M._drawT / (M._holsterDur || 1)).toFixed(2), strand: d.hairArgmin }; }
-      if (process.env.A104DBG && d) { const PC = globalThis.__propCaps(an); console.log('  a104', i, d.stance, +(d.hairClear ?? 9).toFixed(4), d.hairArgmin, 'held', PC.heldLance.on, 'owner', M.lanceOwner?.(), 'lc', !!M._lc?.on, 'par', M.lance?.parent === M.socketBone); }
+      if (process.env.A104DBG && d) {
+        const PC = globalThis.__propCaps(an), H = PC.heldLance, T = PC.stowLanceTail;
+        // (the nearest hair bone, world, against the cloth's two capsules as the cloth last read them, less their radii)
+        let hb = null; model.traverse((o) => { if (!hb && o.name === d.hairArgmin) hb = o; });
+        const q = hb ? new V3().setFromMatrixPosition(hb.matrixWorld) : null, cap = (S) => (S.on && q ? +(segPt(q, new V3(S.a.x, S.a.y, S.a.z), new V3(S.b.x, S.b.y, S.b.z)) - S.r).toFixed(4) : null);
+        console.log('  a104', i, d.stance, +(d.hairClear ?? 9).toFixed(4), d.hairArgmin, 'dk', +(M._drawT / (M._holsterDur || 1)).toFixed(2), 'held', H.on, cap(H), 'r', H.r, 'tailcap', T.on, cap(T), 'r', T.r, 'land', (() => { const C = kit.carry; if (!C || !(C.butt.lengthSq() > 1e-8)) return null; model.updateMatrixWorld(true); const A = C.butt.clone().applyMatrix4(model.matrixWorld), B = C.tip.clone().applyMatrix4(model.matrixWorld); return [+segPt(new V3(H.a.x, H.a.y, H.a.z), A, B).toFixed(3), +segPt(new V3(H.b.x, H.b.y, H.b.z), A, B).toFixed(3), q ? +segPt(q, A, B).toFixed(3) : null]; })());
+      }
       if (d && d.stance === 'holstered' && i > 30) break;
     }
     out.A104 = { hair: +hair.toFixed(4), at };
@@ -222,7 +239,7 @@ function oneRun(n) {
 
   if (ROWS.includes('STOW')) {
     const legs = {};
-    const take = (tag) => { const r = legGap(); const L = legs[tag] || (legs[tag] = { gap: 9 }); if (r.gap < L.gap) Object.assign(L, r, { gap: +r.gap.toFixed(4) }); };
+    const take = (tag) => { globalThis.__ol = !!process.env.OLDBG; const r = legGap(); if (process.env.STOWDBG === tag) quiet('   ', tag, R.t.toFixed(3), r.gap.toFixed(4), r.piece, r.leg, 'dodging', p.dodging, (p.dodgeK ?? 0).toFixed(2), 'srW', (an._srW ?? 0).toFixed(2)); const L = legs[tag] || (legs[tag] = { gap: 9 }); if (r.gap < L.gap) Object.assign(L, r, { gap: +r.gap.toFixed(4) }); };
     p.sprinting = true; secs(0.8, () => fwd(SPEEDS.sprint));
     secs(4, () => fwd(SPEEDS.sprint), () => take('sprint')); p.sprinting = false; fwd(0); secs(0.3);
     p.crouching = true; secs(0.5); secs(0.6, null, () => take('crouch'));
