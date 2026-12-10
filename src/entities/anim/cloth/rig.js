@@ -98,7 +98,14 @@ const TAIL = { stem: 'dyn_wrapSash', name: 'wrapSash', C: 2, R: 8, wrung: 3, spl
 export const TETHER = { on: false, u: 0.75, slack: 0.02, alpha: 0.02 };
 /** Round 4: the front panels' backstop, m in front of the pelvis root's frontal plane (solver.js ClothPiece.backstop), and
  *  each panel's share of her travel met as air where it is not its material's (solver.js ClothPiece.air; -1: the material's) */
-export const BACKSTOP = { front: 0.0, back: -0.045, backHem: 0.04 };
+export const BACKSTOP = { front: 0.0, back: -0.045, backHem: 0.04, lat: 0.17, latK: 3, latOn: ['panelL'] };
+/*  (M4 w18 fix round, FIX LIST 3) `lat`, `latK`: the front-left panel's backstop holds only between her legs; `lat` m out
+ *  from her middle it gives way, `latK` m back per m further out (solver.js _backstop), so the panel the air of a sprint
+ *  presses back trails round her hip instead of sliding out along the plane to stand straight out at her side (Node, F16's
+ *  wind, heading -2.356, a sprint from 0.67 s on: the hem 0.65 m out to her left on average, at most 0.70, 76 deg off
+ *  plumb; with it 0.38, at most 0.44, 56 deg; the other two panels unchanged). `latOn`: only the front-left. The front-right is short and hangs over the quiver's
+ *  side: let round her right hip, the kit's clearance moved the quiver off it and into the bow (bow-quiver.test.mjs, the
+ *  stave 3 mm into the quiver's tube at a sprint) */
 /** (fix round 1) The most a free column's chord may stand off plumb (deg) for its piece to sleep (solver.js _plumb). */
 export const SLEEP_PLUMB = { panel: 10, tail: 20 };
 export const PANEL_AIR = { panelL: -1, panelR: -1, panelB: -1 };
@@ -562,10 +569,13 @@ export class BreaCloth {
     /* (M4 w18, R-M4-66) NOT the stowed bow's tube (`stowBow`, carryStow.js _bowCapStowed): it is set only once the bow
      *  path has been built (`an._bp.kit`), i.e. after her first bow draw of the session, and from then on for good. So the
      *  panels met a 0.055 m tube round the stowed bow's chord on a page that had drawn the bow (the weapon rows: A100's
-     *  draw) and nothing on a fresh one: the sprint clip after the weapon rows filmed the back panel's left flap standing
-     *  out sideways from f50-f70 at a5aa95e1, 47b1a0d2 and 90887dfa, and hanging down on a fresh page (wave 17 final
-     *  check). The panels now meet the stowed bow the same way whatever she did before: not at all, as on a fresh page
-     *  (where every Node bench and test reads them; the wrap's tail still has it, see the tail's mask) */
+     *  draw) and nothing on a fresh one. The panels now meet the stowed bow the same way whatever she did before: not at
+     *  all, as on a fresh page (where every Node bench and test reads them; the wrap's tail still has it, see the tail's
+     *  mask). (w18 fix round, FIX LIST 2, tried and not taken: a tube from the bow as drawn, on from the page's first frame,
+     *  in its own slot. At 0.045 m round the kit's clearance moved the bow off the panels and into the quiver's tube, 3-13 mm
+     *  at a sprint (bow-quiver.test.mjs); at 0.025-0.035 m round, 0.2-0.75 of the bend in, one shape or another failed
+     *  bow-quiver, tail-shape or tail-side, and the one that passed all three (0.025 m, half the bend) let the back panel's
+     *  right side ride up over the bow's lower limb in F16's wind at a sprint, 93 deg off plumb against 65 without it) */
     const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'hips', 'thighL', 'thighR', 'shinL', 'shinR', 'upArmL', 'upArmR', 'foreArmR', 'foreArmL', 'handR', 'quiver', 'stowLance', 'heldLance', 'heldBow'].reduce((m, k) => m | (bits[k] || 0), 0);
     // stand-off: the chord sag across a cell over the thigh, plus 4 mm, plus the particle's own 6 mm
     const off = 0.010;
@@ -582,7 +592,7 @@ export class BreaCloth {
     P.plumbCos = Math.cos(SLEEP_PLUMB.panel * Math.PI / 180);
     P.edgesLegs = stem !== 'dyn_panelB';   // (the fronts over the thighs: their leg edges every substep, solver.js)
     // (round 4: the fronts never slip between her legs to the back: solver.js ClothPiece.backstop)
-    if (stem !== 'dyn_panelB') P.backstop = BACKSTOP.front;
+    if (stem !== 'dyn_panelB') { P.backstop = BACKSTOP.front; if (BACKSTOP.latOn.includes(name)) { P.backLat = BACKSTOP.lat; P.backLatK = BACKSTOP.latK; } }
     else { P.frontstop = BACKSTOP.back; P.frontstopHem = BACKSTOP.backHem; }
     P.air = PANEL_AIR[name] ?? -1;
     P.aSoft = PANEL_SOFT[name] ?? 0;
