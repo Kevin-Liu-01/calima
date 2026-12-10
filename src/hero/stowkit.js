@@ -82,14 +82,20 @@ const QUIVER_SWING_RATE = 7;           // per second, toward that hold
 
 const _W1 = new Float64Array(1);
 /** Fix round 1: the gap the quiver keeps from her right arm and leg (m, axis to axis), and its largest shove (m). */
-const QUIVER_CLEAR = 0.115, QUIVER_SHOVE_MAX = 0.07;
+// (M4 w16, R-M4-58: 0.115 -> 0.10, with the quiver further in behind her hip (QUIVER_SEAT) her arm passes beside it,
+//  and kitClear.js's seat keeps it at least this far from her arm and leg too, KIT_CLEAR.Q_LIMB)
+const QUIVER_CLEAR = 0.10, QUIVER_SHOVE_MAX = 0.07;
 // (M4 w0c fix round 2) the quiver's seat off the recipe's hang, in her frame (m: x to her left, y up, z ahead)
 // (M4 w0d) 2 cm in, not 4: at 4 cm its top met the stowed lance's butt at a sprint (row A100: 0.038 m, bar 0.045)
 // (M4 w15, R-M4-53) 2 cm further ahead, -0.08 -> -0.06: it hung 0.04-0.05 m off her right hip standing and up to 0.13 m
 // off her in a jump and 0.125 m crouched (Node, stow-gap.mjs, her body and clothes only); now 0.035-0.047, 0.099 and
 // 0.106. Its line keeps A100's 0.045 m from the lance's (0.092 m and more) and the lance's from the bow's (0.035).
 // Further (0.03, 0, -0.05) put the lance's line 0.02 m from the bow's at a run and a sprint
-const QUIVER_SEAT = [0.02, 0, -0.06];
+// (M4 w16, R-M4-58) [0.02, 0, -0.06] -> [0.13, -0.12, -0.05]: off to her right it hung in her right arm's swing, and the
+// arm's shove held it a hand off her hip (Node: 47 mm standing, 137 at a run). Now it hangs behind her right hip, its
+// mouth at her belt, where her arm swings past it, and kitClear.js draws it in against her (_seatQuiver). Its top is
+// lower so its line keeps A100's 0.045 m from the lance's (0.05 m and more in Node)
+const QUIVER_SEAT = [0.13, -0.12, -0.05];
 /** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
 const _mQ = new THREE.Matrix4();
@@ -254,6 +260,7 @@ export class HeroStowKit {
     this.bowSocket = null;
     this._qCloth = new THREE.Vector3(); this._qSeat = new THREE.Vector3(QUIVER_SEAT[0], QUIVER_SEAT[1], QUIVER_SEAT[2]);      // the quiver's slide off her clothes (kitClear.js), its hanger's parent frame
     this._qTurn = new THREE.Vector3();       // ...and its turn about the band (a rotation vector, the pelvis's frame)
+    this._qPull = new THREE.Vector3();       // (M4 w16) ...and its strap's pull in to her hip (kitClear.js _seatQuiver; the pelvis's frame, its units)
     this._carryFresh = false;                // the carry placed the lance afresh this frame (kitClear.js)
     this.clear = null;
   }
@@ -501,6 +508,7 @@ export class HeroStowKit {
     sock.position.copy(h).sub(_vA);
     if (this._qOff) sock.position.add(this._qOff);
     sock.position.add(this._qCloth);        // (M4 w0c fix round: off her clothes, kitClear.js)
+    sock.position.add(this._qPull);         // (M4 w16, R-M4-58: in to her hip, kitClear.js _seatQuiver)
     // (M4 wave 0, D2) over a long coat the quiver hangs this much further out to her right on its belt (metres; the
     // outfit sets model.userData.quiverOut: the coat's side lies where the Starter's legs-only hang left room)
     // (M4 wave 0, D2) over a long coat the quiver hangs quiverOut further out to her right on its belt (the outfit sets
@@ -508,6 +516,39 @@ export class HeroStowKit {
     // the seat puts the tube in against her hip and behind her arm, not out in the air beside it
     sock.position.add(_vSeat);
     sock.updateWorldMatrix(false, false);
+  }
+
+  /**
+   * (M4 w16, R-M4-58) The quiver's tube where it hangs now (its hanger as posed) against her right arm's and leg's lines:
+   * the closest approach, axis to axis (m), as `_pushQuiver` reads them. kitClear.js's seat may not pull the tube nearer
+   * them than KIT_CLEAR.Q_LIMB (or than they already are).
+   */
+  quiverLimbGap(an) {
+    const sock = this.quiverSocket, b = an?.b;
+    if (!sock || !this._quiverTop || !b?.loArmR || !b?.handR) return 9;
+    const par = sock.parent;
+    par.updateWorldMatrix(true, false);
+    _mQ.copy(par.matrixWorld).invert();
+    const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
+    _pT.copy(this._quiverTop).applyQuaternion(sock.quaternion).add(sock.position);
+    _pF.copy(this._quiverFoot).applyQuaternion(sock.quaternion).add(sock.position);
+    const QS = _QS;
+    QS[0] = 9;
+    b.handR.bone.updateWorldMatrix(true, false);
+    _pA.setFromMatrixPosition(b.upArmR.bone.matrixWorld).applyMatrix4(_mQ);
+    _pB.setFromMatrixPosition(b.loArmR.bone.matrixWorld).applyMatrix4(_mQ);
+    _pC.setFromMatrixPosition(b.handR.bone.matrixWorld).applyMatrix4(_mQ);
+    _segPush(_pA, _pB, _pF, _pT, QS);
+    _segPush(_pB, _pC, _pF, _pT, QS);
+    if (b.calfR && b.footR && b.thighR) {
+      b.footR.bone.updateWorldMatrix(true, false);
+      _pA.setFromMatrixPosition(b.thighR.bone.matrixWorld).applyMatrix4(_mQ);
+      _pB.setFromMatrixPosition(b.calfR.bone.matrixWorld).applyMatrix4(_mQ);
+      _pC.setFromMatrixPosition(b.footR.bone.matrixWorld).applyMatrix4(_mQ);
+      _segPush(_pA, _pB, _pF, _pT, QS);
+      _segPush(_pB, _pC, _pF, _pT, QS);
+    }
+    return QS[0] * sc;
   }
 
   /**

@@ -47,6 +47,20 @@ export const KIT_CLEAR = {
   // LANCE_QUIVER (m). Row A100's bars are 0.035 and 0.045; these keep 4-5 mm in hand. A push that would break one is
   // scaled back (see _keepApart), and a push that is worked out also has to keep these gaps (see _kitRows).
   LANCE_BOW: 0.039, LANCE_QUIVER: 0.05,
+  // (M4 w16, R-M4-58) the lance lies on her back UNDER the bow (carry.js STOW_IN): the bow keeps its line LANCE_BOW
+  // outside the shaft's, and every point of its stave and string SHAFT_R + SHAFT_GAP from the shaft's axis (m), by
+  // turning and sliding out on its own strap (_bowOffLance). SHAFT_N: how many points of the shaft are looked at
+  SHAFT_R: 0.0145, SHAFT_GAP: 0.004, SHAFT_N: 24, BOW_STEP: 0.012, BOW_EASE: 0.5,
+  // (M4 w16, R-M4-58) THE STRAP HOLDS THE LANCE ON HER BACK (_seatLance): when her clothes, her legs or the climb's
+  // search leave the shaft more than SEAT_TO off her clothes, it is drawn in toward her back by the rest, at most
+  // SEAT_STEP m a frame and SEAT_MAX in all; it looks SEAT_LOOK far for her clothes. In a roll the seat lets go at
+  // SEAT_OUT per second (the roll packs the lance itself, stowkit.js _pressLance)
+  SEAT_TO: 0.02, SEAT_STEP: 0.015, SEAT_MAX: 0.16, SEAT_LOOK: 0.2, SEAT_OUT: 6,
+  // ...nor its shaft nearer her hair's and wrap's tails than SEAT_TAIL (m, less its radius; row A100's bar is 0.06)
+  SEAT_TAIL: 0.075,
+  // (M4 w16, R-M4-58) THE QUIVER'S STRAP (_seatQuiver): drawn in to her hip until SEAT_Q off her clothes, at most
+  // SEAT_Q_STEP m a frame and SEAT_Q_MAX in all, never nearer her right arm's or leg's line than Q_LIMB (m, axis to axis)
+  SEAT_Q: 0.012, SEAT_Q_STEP: 0.01, SEAT_Q_MAX: 0.12, Q_LIMB: 0.10,
   // (M4 w0d) the lance's own MAX_TURN (rad): its slide off the bow uses up its strap's slack (MAX_SHIFT), so in a slide on
   // her back the Starter's back panel held it 3.9 mm off at 0.24
   LANCE_TURN: 0.3,
@@ -118,7 +132,7 @@ function segDist(p, a, b) {
   t = t < 0 ? 0 : t > 1 ? 1 : t;
   return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t, p.z - a.z - dz * t);
 }
-const _Ki = new THREE.Matrix4(), _KiS = new THREE.Matrix4(), _cM = new THREE.Matrix4();
+const _Ki = new THREE.Matrix4(), _KiS = new THREE.Matrix4(), _cM = new THREE.Matrix4(), _mI = new THREE.Matrix4();
 // (the cell and its 26 neighbours)
 const _NB = [], _NBy = [], _NBz = [];
 for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { _NB.push(a); _NBy.push(b); _NBz.push(c); }
@@ -557,7 +571,10 @@ export class KitClear {
     const by = (nm) => this.pieces.find((x) => x.name === nm) || null;
     const L = by('lance');
     this.pairs = [];
-    if (L && by('bow')) this.pairs.push([L, by('bow'), KIT_CLEAR.LANCE_BOW]);
+    // (M4 w16, R-M4-58: not the bow any more. The lance lies under it, on her back, and the BOW makes the room: it rests
+    //  on the shaft, _bowOffLance. Held as the lance's pair, the shaft was pinched between her back panel and the bow's
+    //  line, and a sprint's panel pushed it out through the string, where the pair then kept it, 70-105 mm off her)
+    this.bowLance = L && by('bow') ? [L, by('bow')] : null;
     if (L && by('quiver')) this.pairs.push([L, by('quiver'), KIT_CLEAR.LANCE_QUIVER]);
   }
 
@@ -875,8 +892,241 @@ export class KitClear {
       if (rolling) { const g4 = this._floor(X, an, d0); if (g4 != null) g = g4; }
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
+    this._seatLance(busyL, an, dt);
+    this._seatQuiver(busyL, an, dt);
     if (this.pairs?.length) this._keepApart(busyL);
     this._midCap(b, busyL, an);
+    // (last: whatever moved the lance this frame, the bow makes its room)
+    if (this.bowLance) this._bowOffLance(busyL, dt);
+  }
+
+  /**
+   * (M4 w16, R-M4-58) THE STRAP HOLDS THE LANCE ON HER BACK. Her clothes' pushes (a sprint's back panel), her legs' kick
+   * (stowkit.js _kickLance: a jump, a crouch) and the climb's search (carry.js) each move the lance off her back, and it
+   * stood up to 164 mm off her clothes (Node, stow-gap.mjs, at c7fd98e2). A strap would draw it back. So after its pushes,
+   * if the shaft is more than SEAT_TO off her clothes it is drawn straight in toward her back (square to the shaft, toward
+   * her spine's line from its middle) by what is over, at most SEAT_STEP a frame (no pop) and SEAT_MAX in all, and never
+   * so far that her clothes come nearer than TARGET or the quiver's line nearer than its pair gap (halves, then nothing).
+   * The draw is kept (`_seat`, her frame) and laid on the carry's fresh pose every frame. Held still while her right hand
+   * reaches for the lance (the reach aims at it where it is); let go at SEAT_OUT per second while she rolls.
+   */
+  _seatLance(busy, an, dt) {
+    const L = this.pieces.find((x) => x.bit === 1), li = this.pieces.indexOf(L), c = this.kit.carry;
+    const S = this._seat || (this._seat = new THREE.Vector3());
+    if (!L || !c || busy[li] || (this.kit.hidden & 1)) { S.set(0, 0, 0); return; }
+    const pl = this.kit.player, model = pl.model;
+    const rolling = !!(pl.dodging || (an?._srW ?? 0) > 0.02);
+    const hold = !!an?.melee?._rd;
+    const ms = this._ms;
+    // the draw it had, on the carry's pose of this frame
+    if (rolling) { let k = dt * KIT_CLEAR.SEAT_OUT; if (k > 1) k = 1; S.multiplyScalar(1 - k); }
+    if (S.lengthSq() > 1e-12) { c.butt.add(S); c.tip.add(S); c._pose(); }
+    if (rolling || hold) return;
+    let g = this._nearest(L, KIT_CLEAR.SEAT_LOOK, true);
+    if (g < 0) g = KIT_CLEAR.SEAT_LOOK;
+    let want = g - KIT_CLEAR.SEAT_TO;
+    // (a draw that now leaves her tails nearer than SEAT_TAIL (they swing) is given back first)
+    const tight = c.tailGapNow() < KIT_CLEAR.SEAT_TAIL;
+    if (tight) want = -KIT_CLEAR.SEAT_STEP;
+    // (nearer than SEAT_TO: only give back what was drawn in, never push out: that is her clothes' pushes' job)
+    if (want < 0 && S.lengthSq() < 1e-12) return;
+    if (want > KIT_CLEAR.SEAT_STEP) want = KIT_CLEAR.SEAT_STEP; else if (want < -KIT_CLEAR.SEAT_STEP) want = -KIT_CLEAR.SEAT_STEP;
+    // the way in, her frame: from the shaft's middle toward her spine's line, square to the shaft
+    _mI.copy(model.matrixWorld).invert();
+    _o.copy(_sp0).applyMatrix4(_mI); _w.copy(_sp1).applyMatrix4(_mI).sub(_o);
+    _v.addVectors(c.butt, c.tip).multiplyScalar(0.5);
+    let t = _n.subVectors(_v, _o).dot(_w) / Math.max(1e-9, _w.lengthSq());
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    _n.copy(_o).addScaledVector(_w, t).sub(_v);
+    _w.subVectors(c.tip, c.butt).normalize();
+    _n.addScaledVector(_w, -_n.dot(_w));
+    if (_n.lengthSq() < 1e-12) return;
+    _n.normalize();
+    // (a give-back goes back along what was drawn, not out from her middle)
+    if (want < 0) { const sl = S.length(); if (sl < 1e-9) return; _n.copy(S).multiplyScalar(1 / sl); want = Math.max(want, -sl); want = -want; _n.negate(); }
+    const P = this.pairs || [], g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
+    let gl = this._nearest(L, KIT_CLEAR.RANGE, true); if (gl < 0) gl = KIT_CLEAR.RANGE;
+    const tl0 = Math.min(KIT_CLEAR.SEAT_TAIL, c.tailGapNow());
+    if (tight) gl = 0;   // (giving back: her clothes are not the limit)
+    _sF.copy(S);
+    for (let k = 1, tries = 0; tries < 3; tries++, k *= 0.5) {
+      _eD.copy(_n).multiplyScalar(want * k / ms);
+      _eT.copy(_sF).add(_eD);
+      if (_eT.length() > KIT_CLEAR.SEAT_MAX / ms) _eT.multiplyScalar(KIT_CLEAR.SEAT_MAX / ms / _eT.length());
+      _eD.subVectors(_eT, S);
+      c.butt.add(_eD); c.tip.add(_eD); c._pose(); this._dirty(L);
+      let g2 = this._nearest(L, KIT_CLEAR.RANGE, true); if (g2 < 0) g2 = KIT_CLEAR.RANGE;
+      let ok = g2 >= Math.min(L.target, gl) - 1e-4 && c.tailGapNow() >= tl0 - 1e-4;
+      for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
+      if (ok) { S.copy(_eT); return; }
+      c.butt.sub(_eD); c.tip.sub(_eD); c._pose(); this._dirty(L);
+    }
+  }
+
+  /**
+   * (M4 w16, R-M4-58) THE QUIVER'S STRAP HOLDS IT TO HER HIP. Her right arm and leg shove the quiver out on its belt
+   * (stowkit.js _pushQuiver) and it hangs from its band while her hip turns under it, so it stood a hand off her right
+   * hip (Node, stow-gap.mjs: 47 mm standing, 137 at a run, 158 in a climb, at c7fd98e2). After its pushes it is drawn in
+   * toward her pelvis (square to the tube, from its middle) until SEAT_Q off her clothes, at most SEAT_Q_STEP a frame
+   * and SEAT_Q_MAX in all; a draw that brings her clothes nearer than TARGET, her arm's or leg's line nearer than
+   * Q_LIMB, or the lance's line nearer than its pair gap is halved, then dropped. Kept as the hanger's pull
+   * (stowkit.js `_qPull`, the pelvis's frame). Let go while she rolls (the roll packs it, QUIVER_ROLL_PRESS).
+   */
+  _seatQuiver(busy, an, dt) {
+    const X = this.pieces.find((x) => x.bit === 4), xi = this.pieces.indexOf(X), kit = this.kit, Pl = kit._qPull;
+    if (!X || !Pl || !kit.quiverSocket) return;
+    const pl = kit.player;
+    if (busy[xi] || pl.dodging || (an?._srW ?? 0) > 0.02 || !an?.b?.pelvis) {
+      if (Pl.lengthSq() > 1e-14) { let k = dt * KIT_CLEAR.SEAT_OUT; if (k > 1) k = 1; Pl.multiplyScalar(1 - k); kit._solveQuiver(0); this._dirty(X); }
+      return;
+    }
+    const sock = X.sock, par = sock.parent;
+    const ps = par.getWorldScale(_w).x || 1;
+    let g = this._nearest(X, KIT_CLEAR.SEAT_LOOK, true);
+    if (g < 0) g = KIT_CLEAR.SEAT_LOOK;
+    let want = g - KIT_CLEAR.SEAT_Q;
+    // (a pull that now leaves the lance's line or her arm's or leg's nearer than they may be is given back first)
+    const P = this.pairs || [];
+    let tight = kit.quiverLimbGap(an) < KIT_CLEAR.Q_LIMB;
+    for (let i = 0; !tight && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < P[i][2]) tight = true;
+    if (tight) want = -KIT_CLEAR.SEAT_Q_STEP;
+    if (want < 0 && Pl.lengthSq() < 1e-14) return;
+    if (want > KIT_CLEAR.SEAT_Q_STEP) want = KIT_CLEAR.SEAT_Q_STEP; else if (want < -KIT_CLEAR.SEAT_Q_STEP) want = -KIT_CLEAR.SEAT_Q_STEP;
+    // the way in, the pelvis's frame: from the tube's middle toward the pelvis's origin, square to the tube
+    const qt = kit._quiverTop, qf = kit._quiverFoot;
+    _o.copy(qt).applyQuaternion(sock.quaternion).add(sock.position);
+    _v.copy(qf).applyQuaternion(sock.quaternion).add(sock.position);
+    _w.subVectors(_o, _v);
+    _n.addVectors(_o, _v).multiplyScalar(-0.5);            // middle -> the pelvis's origin (0, 0, 0)
+    const wl = _w.lengthSq();
+    if (wl < 1e-12) return;
+    _n.addScaledVector(_w, -_n.dot(_w) / wl);
+    if (_n.lengthSq() < 1e-12) return;
+    _n.normalize();
+    if (want < 0) { const pl2 = Pl.length(); _n.copy(Pl).multiplyScalar(-1 / pl2); want = Math.min(-want, pl2); }
+    let gl = this._nearest(X, KIT_CLEAR.RANGE, true); if (gl < 0) gl = KIT_CLEAR.RANGE;
+    const g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
+    const lg0 = Math.min(KIT_CLEAR.Q_LIMB, kit.quiverLimbGap(an));
+    if (tight) gl = 0;   // (giving back: her clothes are not the limit)
+    _sF.copy(Pl);
+    for (let k = 1, tries = 0; tries < 3; tries++, k *= 0.5) {
+      Pl.copy(_sF).addScaledVector(_n, want * k / ps);
+      if (Pl.length() > KIT_CLEAR.SEAT_Q_MAX / ps) Pl.multiplyScalar(KIT_CLEAR.SEAT_Q_MAX / ps / Pl.length());
+      kit._solveQuiver(0); this._dirty(X);
+      let g2 = this._nearest(X, KIT_CLEAR.RANGE, true); if (g2 < 0) g2 = KIT_CLEAR.RANGE;
+      let ok = g2 >= Math.min(X.target, gl) - 1e-4 && kit.quiverLimbGap(an) >= lg0 - 1e-4;
+      for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
+      if (ok) return;
+    }
+    Pl.copy(_sF); kit._solveQuiver(0); this._dirty(X);
+  }
+
+  /** (the lance moved outside `_apply`: its joint's world matrix and its slot's K are stale now) */
+  _dirty(X) {
+    X.sock._r5k = 0;
+    const S = this.slots[X.sockSlot];
+    if (S) S.at = 0;
+  }
+
+  /**
+   * (M4 w16, R-M4-58) THE BOW RESTS ON THE LANCE. The stowed lance lies on her back under the bow (carry.js STOW_IN), so
+   * the bow, not the lance, makes the room where they cross: its line (the one row A100 reads, lowest to highest vertex)
+   * stays LANCE_BOW outside the shaft's line, away from her spine, and no point of its stave or string comes nearer the
+   * shaft's axis than SHAFT_R + SHAFT_GAP. What is missing is one push on the bow, a turn about its upper strap plus a
+   * slide, solved as `_push` solves her clothes' contacts, and kept in its push (the next frames' `_relax` lets it back as
+   * far as her clothes allow, and this takes up what the shaft still asks). Not while a hand is on either piece, or either
+   * is in her hand. The points: SHAFT_N along the shaft, each the nearest point of the bow to it (the bow's own field).
+   */
+  _bowOffLance(busy, dt) {
+    const [L, X] = this.bowLance, li = this.pieces.indexOf(L), bi = this.pieces.indexOf(X);
+    if (this.kit.player?.mantling) this._bowEase = KIT_CLEAR.BOW_EASE; else if (this._bowEase > 0) this._bowEase -= dt;
+    if (li < 0 || bi < 0 || busy[li] || busy[bi] || (this.kit.hidden & 3) || !this.kit.carry) return;
+    const par = X.sock.parent;
+    if (!par || !this._pivotW(X, _eP)) return;
+    const ms = this._ms, A = _A6, S = _S6;
+    let nr = 0;
+    // (outward at a point: away from her spine's line, as a contact with no direction of its own pushes, _dirOf)
+    const out = (q) => {
+      _w.subVectors(_sp1, _sp0);
+      let t = _v.subVectors(q, _sp0).dot(_w) / Math.max(1e-6, _w.lengthSq());
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      _n.subVectors(q, _v.copy(_sp0).addScaledVector(_w, t));
+      const l = _n.length();
+      if (l < 1e-6) return false;
+      _n.multiplyScalar(1 / l);
+      return true;
+    };
+    const row = (r, s) => {
+      if (nr >= NC + NK) return;
+      _v.subVectors(r, _eP).cross(_n);
+      const k = nr * 6;
+      A[k] = _v.x; A[k + 1] = _v.y; A[k + 2] = _v.z;
+      A[k + 3] = _n.x * X.shiftW; A[k + 4] = _n.y * X.shiftW; A[k + 5] = _n.z * X.shiftW;
+      S[nr++] = s;
+    };
+    // the bow's line over the shaft's (not in a climb: row A100 does not read one, and round her folded back the climb's
+    // search puts the shaft where the bow's line could only clear it 50-75 mm off her, Node steps)
+    this._lineW(L, _la, _lb); this._lineW(X, _ma, _mb);
+    segSegPts(_la, _lb, _ma, _mb, _pp, _pq);
+    if (!this.kit.player?.mantling && out(_pq)) {
+      const need = KIT_CLEAR.LANCE_BOW * ms - _v.subVectors(_pq, _pp).dot(_n);
+      if (need > 0) row(_pq, need);
+    }
+    // the stave and the string over the shaft
+    const Ks = this._K(X.sockSlot);
+    _KiS.fromArray(Ks); _Ki.copy(_KiS).invert();
+    const I = _Ki.elements, kV = X.kV, R = (KIT_CLEAR.SHAFT_R + KIT_CLEAR.SHAFT_GAP) * ms, N = KIT_CLEAR.SHAFT_N;
+    let worst = 0, wk = -1;
+    for (let j = 0; j <= N; j++) {
+      _o.copy(_la).lerp(_lb, j / N);
+      const x = _o.x, y = _o.y, z = _o.z;
+      const f = this._field(X, I[0] * x + I[4] * y + I[8] * z + I[12], I[1] * x + I[5] * y + I[9] * z + I[13], I[2] * x + I[6] * y + I[10] * z + I[14]);
+      if (!(f * X.sc < R + X.cell * X.sc) || this._fi < 0) continue;
+      const k = this._fi, ax = kV[k * 3], ay = kV[k * 3 + 1], az = kV[k * 3 + 2];
+      _r.set(Ks[0] * ax + Ks[4] * ay + Ks[8] * az + Ks[12], Ks[1] * ax + Ks[5] * ay + Ks[9] * az + Ks[13], Ks[2] * ax + Ks[6] * ay + Ks[10] * az + Ks[14]);
+      // (the bow's point against the shaft's axis, not this one sample of it)
+      _w.subVectors(_lb, _la);
+      let t = _v.subVectors(_r, _la).dot(_w) / Math.max(1e-9, _w.lengthSq());
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      _o.copy(_la).addScaledVector(_w, t);
+      const d = _r.distanceTo(_o);
+      if (d >= R) continue;
+      if (!out(_r)) continue;
+      const h = _v.subVectors(_r, _o).dot(_n), lat2 = d * d - h * h, need = Math.sqrt(Math.max(0, R * R - lat2)) - h;
+      if (need > worst) { worst = need; wk = k; }
+      if (need > 0) row(_r, need);
+    }
+    if (!nr) return;
+    const x6 = _X6;
+    x6[0] = x6[1] = x6[2] = x6[3] = x6[4] = x6[5] = 0;
+    for (let it = 0; it < 6; it++) {
+      for (let i = 0; i < nr; i++) {
+        const k = i * 6;
+        const lack = S[i] - (A[k] * x6[0] + A[k + 1] * x6[1] + A[k + 2] * x6[2] + A[k + 3] * x6[3] + A[k + 4] * x6[4] + A[k + 5] * x6[5]);
+        if (lack <= 0) continue;
+        const n2 = A[k] * A[k] + A[k + 1] * A[k + 1] + A[k + 2] * A[k + 2] + A[k + 3] * A[k + 3] + A[k + 4] * A[k + 4] + A[k + 5] * A[k + 5];
+        if (n2 < 1e-12) continue;
+        const f = lack / n2;
+        for (let c = 0; c < 6; c++) x6[c] += f * A[k + c];
+      }
+    }
+    // (for BOW_EASE s after a climb, at most BOW_STEP m at any of its points a frame: the chord's row comes back on as the
+    //  climb ends, and the bow then eases out, not jumps. Not otherwise: at a sprint the shaft swings faster than that)
+    let mv = 0;
+    for (let i = 0; i < nr; i++) { const k = i * 6, m = A[k] * x6[0] + A[k + 1] * x6[1] + A[k + 2] * x6[2] + A[k + 3] * x6[3] + A[k + 4] * x6[4] + A[k + 5] * x6[5]; if (m > mv) mv = m; }
+    if (this._bowEase > 0 && mv > KIT_CLEAR.BOW_STEP * ms) { const f = KIT_CLEAR.BOW_STEP * ms / mv; for (let c = 0; c < 6; c++) x6[c] *= f; }
+    par.getWorldQuaternion(_q).invert();
+    _v.set(x6[0], x6[1], x6[2]).applyQuaternion(_q);
+    X.st.add(_v);
+    const l = X.st.length();
+    if (l > KIT_CLEAR.MAX_TURN) X.st.multiplyScalar(KIT_CLEAR.MAX_TURN / l);
+    _w.set(x6[3], x6[4], x6[5]).multiplyScalar(X.shiftW).applyQuaternion(_q);
+    X.tr.add(_w);
+    const lt = X.tr.length();
+    if (lt > KIT_CLEAR.MAX_SHIFT) X.tr.multiplyScalar(KIT_CLEAR.MAX_SHIFT / lt);
+    this._apply(X);
+    this.info.bow = X.st.length();
+    if (KitClear.debug) KitClear.debug('bowOnLance', nr, +worst.toFixed(4), wk);
   }
 
   /** (M4 w0g, R-M4-32) How far the lance's middle is from her upper back (m, her own frame's units, as row A100 reads it). */
@@ -1191,6 +1441,34 @@ export class KitClear {
         a[k] = _v.x; a[k + 1] = _v.y; a[k + 2] = _v.z;
         a[k + 3] = _n.x * X.shiftW; a[k + 4] = _n.y * X.shiftW; a[k + 5] = _n.z * X.shiftW;
         _S6[nr++] = gw - d;
+      }
+    }
+    // (M4 w16, R-M4-58) ...nor its shaft nearer her hair's and wrap's tails than SEAT_TAIL. On her back the shaft lies
+    // under the wrap's tail's swing, and her clothes' push turned it into the tail at a run and a sprint (row A100's
+    // tails clause, Node: 0.046-0.053 m, bar 0.06)
+    if (X.bit === 1 && nr < NC + NK) {
+      const c = this.kit.carry, T = c?._tailPts, nT = c?._nTail | 0;
+      if (T && nT > 0) {
+        this._lineW(X, _la, _lb);
+        const M = this.kit.player.model.matrixWorld;
+        let bd = Infinity;
+        for (let i = 0; i < nT; i++) {
+          const k = i * 6;
+          _ma.set(T[k], T[k + 1], T[k + 2]).applyMatrix4(M); _mb.set(T[k + 3], T[k + 4], T[k + 5]).applyMatrix4(M);
+          const d = segSegPts(_la, _lb, _ma, _mb, _o, _r);
+          if (d < bd) { bd = d; _d1.copy(_o); _v.copy(_r); }
+        }
+        const gw = (KIT_CLEAR.SEAT_TAIL + KIT_CLEAR.SHAFT_R) * this._ms;
+        if (bd < gw + KIT_CLEAR.WATCH && bd > 1e-6) {
+          _n.subVectors(_d1, _v).multiplyScalar(1 / bd);
+          if (this._pivotW(X, _v)) {
+            _v.subVectors(_d1, _v).cross(_n);
+            const a = _A6, k = nr * 6;
+            a[k] = _v.x; a[k + 1] = _v.y; a[k + 2] = _v.z;
+            a[k + 3] = _n.x * X.shiftW; a[k + 4] = _n.y * X.shiftW; a[k + 5] = _n.z * X.shiftW;
+            _S6[nr++] = gw - bd;
+          }
+        }
       }
     }
     const x = _X6;

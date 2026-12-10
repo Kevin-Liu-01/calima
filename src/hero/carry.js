@@ -95,6 +95,16 @@ const WARM_CALLS = 1600;
 /** ...and every this many searches it starts from the whole grid instead of the last answer. */
 const GRID_EVERY = 8;
 
+/**
+ * (M4 w16, R-M4-58) THE LANCE LIES ON HER BACK, UNDER THE BOW. The kit file hangs the lance 0.09 m further out than her
+ * back: OUTSIDE the stowed bow, so it had to clear the bow's string, which bridges the hollow of her lower back 7-9 cm
+ * off it (the stave lies on her back panel at the belt, the tips stand off). Straight and outside that string, the shaft
+ * stood 85-164 mm off her (Node, stow-gap.mjs, at c7fd98e2). Now its strap point sits STOW_IN m nearer her back (along
+ * the trunk frame's back normal): the shaft lies on her back, under the string and under the stave where they cross it
+ * (the bow rests on the shaft: kitClear.js _bowOffLance), 17-25 mm off her at idle.
+ */
+export const STOW_IN = 0.09;
+
 const FREE = {
   step: [0.03, 0.03, 0.03, 1.5 * Math.PI / 180, 10 * Math.PI / 180],
   cap: [0.08, 0.08, 0.08, 6 * Math.PI / 180, 25 * Math.PI / 180],
@@ -105,6 +115,9 @@ const FREE = {
   degLo: 31 * Math.PI / 180, degHi: 59 * Math.PI / 180,      // A100's in-motion band, 1 deg inside
   midBall: 0.28, torsoA: 0.185, torsoB: 0.145, armAxis: 0.09, legAxis: 0.11, butt: 0.03,
   blendOut: 0.45,
+  // (M4 w16, R-M4-58) the shaft lies on her folded back: past the torso's section (e > 1, see _torsoE) each unit costs
+  // seatW, so of the poses that hold the bars the search keeps the one nearest her back (it stood 117-158 mm off her)
+  seatW: 3,
 };
 
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _mi = new THREE.Matrix4();
@@ -277,7 +290,7 @@ export class LanceCarry {
     const s = Math.max(0.2, Math.min(0.8, O.clone().sub(b).dot(d) / this.len));
     this.strapS = s;
     const strap = b.clone().addScaledVector(d, s * this.len).sub(O);
-    this.strapC = new Float64Array([strap.dot(X), strap.dot(U), strap.dot(F)]);
+    this.strapC = new Float64Array([strap.dot(X), strap.dot(U), strap.dot(F) + STOW_IN]);
     // the authored direction in the trunk frame: in-plane tilt alpha toward
     // her RIGHT (-X), and the sagittal share kept as is
     const dU = d.dot(U), dX = d.dot(X), dF = d.dot(F);
@@ -294,6 +307,7 @@ export class LanceCarry {
     this.out = { deg: 0, alpha: 0, beta: 0, slide: 0, tipBehindHeadPlane: 0, headGap: 0, armGap: NaN, camGap: NaN, tailGap: NaN, feasible: true, active: false, mode: 'strap' };
     this._freeT = Infinity;               // s since the free (climb) search last ran
     this._ofB = new THREE.Vector3(); this._ofT = new THREE.Vector3(); this._ofOn = false;   // (M4 w14) the off-climb ease's offset
+    this._rawB = new THREE.Vector3(); this._rawT = new THREE.Vector3();   // (M4 w16) the climb search's own last pose
     this.butt = new THREE.Vector3(); this.tip = new THREE.Vector3();   // last solved (char space)
   }
 
@@ -335,6 +349,14 @@ export class LanceCarry {
   }
 
   pivotS() { return R10.pivot; }
+
+  /** (M4 w16) The hair and wrap tails' nearest segment to the shaft as it is posed now (m, less the shaft's radius; row
+   *  A100's tails clause), from this frame's tail segments (`update`). 9: no tails. */
+  tailGapNow() {
+    if (!(this._nTail > 0)) return 9;
+    this._tailGap(this.butt, this.tip);
+    return _RG[1];
+  }
 
   /**
    * Solve and pose the socket. `an` the PlayerAnimator, `aimW` 0..1 (the
@@ -410,6 +432,7 @@ export class LanceCarry {
       // the climb: the free search round the folded trunk (see the header)
       const feas = this._updateFree(an, headR, dt);
       this._freeT = 0; this._ofOn = false;
+      this._rawB.copy(this.butt); this._rawT.copy(this.tip);
       this._report(armOn, feas, 'free');
       this._pose();
       return;
@@ -544,7 +567,10 @@ export class LanceCarry {
        * the lance behind: 0.27-0.41 m off her for the 0.45 s after a climb (Node, stow-gap.mjs), filmed as the lance
        * standing in the air on top of the steps (V-traversal at a5aa95e1) */
       const oB = this._ofB, oT = this._ofT, k = 1 - e2;
-      if (!this._ofOn) { this._ofOn = true; oB.subVectors(bt, _bT); oT.subVectors(tp, _tT); }
+      /* (M4 w16: from the search's own last pose, `_raw*`, not `butt`/`tip`, which by then also carry what the kit laid
+       *  on after the solve (her clothes' pushes, the legs' kick, kitClear.js's seat), and which the kit lays on again
+       *  this frame: counted twice, the lance jumped 9 cm off her back on the frame the climb ended, Node steps f206) */
+      if (!this._ofOn) { this._ofOn = true; oB.subVectors(this._rawB, _bT); oT.subVectors(this._rawT, _tT); }
       oB.x *= k; oB.y *= k; oB.z *= k; oT.x *= k; oT.y *= k; oT.z *= k;
       bt.x = _bT.x + oB.x; bt.y = _bT.y + oB.y; bt.z = _bT.z + oB.z;
       tp.x = _tT.x + oT.x; tp.y = _tT.y + oT.y; tp.z = _tT.z + oT.z;
@@ -668,6 +694,7 @@ export class LanceCarry {
     const F = FREE;
     this._freePose(p, _bT, _tT);
     let c = this._violFree(_bT, _tT, headR) * 100 + F.centre * Math.abs(p[0]);
+    { const e = this._torsoE(_bT, _tT, F.torsoA, F.torsoB); if (e > 1 && e < 1e8) c += F.seatW * (e - 1); }
     if (p[3] > F.prefDeg) c += F.pref * (p[3] - F.prefDeg);
     for (let k = 0; k < 5; k++) c += F.smooth * Math.abs(p[k] - _fp0[k]) / F.scale[k];
     return c;
