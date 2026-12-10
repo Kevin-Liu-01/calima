@@ -378,17 +378,20 @@ export function hairCards({ J, wrapped }) {
       const r0 = stack.skinAt(...dir(az, hem));
       const band = (hem - line) * r0;
       if (band < 0.0025) continue;
-      for (let lay = 0; lay < (R() < 0.35 ? 2 : 1); lay++) {
-        if (lay) layers++;
-        const wisp = R() < 0.2;
+      // (filmed at b75f362a the painted line behind the ear still read as an edge: every place also gets a short hair across it
+      //  half the time, rooted under it and lying up into the hair)
+      const nLay = (R() < 0.35 ? 2 : 1), nWisp = R() < 0.5 ? 1 : 0;
+      for (let lay = 0; lay < nLay + nWisp; lay++) {
+        if (lay > 0 && lay < nLay) layers++;
+        const wisp = lay >= nLay || R() < 0.2;
         // the root: in the painted hair, nearer its lower edge than the hem; a wisp up to 4 mm below the painted line
-        const el0 = wisp ? line - (0.0005 + 0.0035 * R()) / r0 : line + (hem - line) * 0.7 * Math.pow(R(), 1.4);
+        const el0 = wisp ? line - (0.0005 + 0.0045 * R()) / r0 : line + (hem - line) * 0.7 * Math.pow(R(), 1.4);
         const p0 = onSkin(az, el0, 0);
         if (onEar(p0)) continue;
         // its length: up to under the hem by 3-9 mm, 9-40 mm in all; a wisp 6-13 mm
-        const L = wisp ? 0.006 + 0.007 * R() : Math.max(0.009, Math.min(0.04, (hem - el0) * r0 + 0.003 + 0.006 * R()));
+        const L = wisp ? 0.007 + 0.008 * R() : Math.max(0.009, Math.min(0.04, (hem - el0) * r0 + 0.003 + 0.006 * R()));
         const turn = (R() - 0.5) * 0.5, bend = (R() - 0.5) * 0.3;
-        const K = 5, pts = [], nrm = [];
+        const K = wisp ? 4 : 5, pts = [], nrm = [];
         let a = az, e = el0;
         for (let q = 0; q < K; q++) {
           const t = q / (K - 1);
@@ -407,12 +410,13 @@ export function hairCards({ J, wrapped }) {
         // (a card's 16 texels across: at 2-3 mm wide, filmed at 925244dc, the close lens took a smaller mip whose thin hairs fell
         //  under the alpha cut and the cards vanished; 3.8-6.5 mm, a lock of hairs, keeps a texel to a screen pixel there)
         const wd = wisp ? mix(0.0022, 0.0032, R()) : mix(0.0038, 0.0065, R());
-        // her grey: each card its own value (a few the old dark hairs), warmer or cooler; under the hem and on the underside of
-        // the nape (facing down) in the hair's shade
-        const dark = R() < 0.14;
-        const shade = (dark ? mix(0.55, 0.7, R()) : mix(0.88, 1.12, R())) * (wisp ? 0.92 : 1);
+        // her grey: each card its own value (a few the old dark hairs), warmer or cooler, close to the painted hair's under it
+        // (filmed at b75f362a the dark ones behind the ear read as scratches and the temples' as pale flakes in the sun: fewer
+        //  dark ones, nearer the grey; the temples, which face the light, a shade under the rest)
+        const dark = R() < 0.08;
+        const shade = (dark ? mix(0.7, 0.8, R()) : mix(0.9, 1.08, R())) * (wisp ? 0.95 : 1);
         const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03];
-        const facing = mix(0.8, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2));
+        const facing = mix(0.9, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2)) * mix(0.8, 1, smooth(1.1, 1.6, Math.abs(az)));
         const tint = strandTint(HAIR_GREY);
         const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
         out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.4 * t), win: [u0, A.rect[1], cellW, A.rect[3]], W: A.W, skin: sk,
