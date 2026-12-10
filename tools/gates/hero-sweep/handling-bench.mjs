@@ -259,7 +259,13 @@ const fwd = (speed) => { const p = R.player; p.velocity.set(Math.sin(p.heading) 
  * bench does (aim-rig/bench.mjs step): the pivot 1.45 m over her feet (1.06 crouched), the boom 1.75 m aiming (2.8 not)
  * behind along camYaw at pitch p, the aim point the lens ray's hit on flat ground or 40 m out. Without it the aim point
  * stays where the stand-in leaves it (the origin: her feet), as before, so the case numbers do not change. */
-const PITCH = flag('--pitch') !== null ? Number(flag('--pitch')) : null;
+/* (M4 w15 bench fix round, the blind judge's FIX LIST 3: rmbFromStowed, the quick aim draw, read the held bow's riser
+ *  0.025 m from her left hip joint's line at 0.683 s (aim weight 0.53). Without a lens the stand-in's aim point is HER
+ *  FEET, so the draw swung the bow down through her hip to aim at the ground; with the page's own lens (player.js
+ *  camPitch 0.10 at rest) the same draw keeps it 0.100 m off (--pitch 0.25 / 0 / -0.30: 0.100 each). The case now aims
+ *  where the page's resting lens looks; --pitch still overrides it) */
+const CASE_PITCH = { rmbFromStowed: 0.10 };
+const PITCH = flag('--pitch') !== null ? Number(flag('--pitch')) : (CASE_PITCH[CASE] ?? null);
 const _cam = new THREE.Vector3(), _piv = new THREE.Vector3(), _cd = new THREE.Vector3();
 function aimStandIn() {
   if (PITCH === null || !R.combat.aimPoint) return;

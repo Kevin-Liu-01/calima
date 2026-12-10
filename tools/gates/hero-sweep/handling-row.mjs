@@ -360,6 +360,9 @@ export function gradeCase(kind, L, meta = {}) {
       for (const p of r.bowLowLimb) for (const th of [r.thighL, r.thighR]) { const d = segDist(p, th[0], th[1]); if (best == null || d < best) { best = d; at = { t: r3(r.t), phase: r.bowPhase || '' }; } }
     }
     out.bowThighM = best == null ? null : r3(best); out.bowThighAt = at;
+    /* (M4 w15 bench fix round, the blind judge's FIX LIST 3: GRADED in every case with the bow in her hand. Under 0.08 m
+     *  the limb is inside her thigh (bow-hip.test.mjs BOW_HIP_BAR). At 68dbd271 the bow cases read 0.089-0.125 m) */
+    if (best != null && best < 0.08) fail(`W5 the held bow's lower limb ${best.toFixed(3)} m from her thigh's bone line (t ${at.t}${at.phase ? ' ' + at.phase : ''}; bar 0.08)`);
   }
   // ---- W6 clearance: the head plane and above the shoulder
   {

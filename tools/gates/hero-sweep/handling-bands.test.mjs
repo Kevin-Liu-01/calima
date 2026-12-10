@@ -119,3 +119,15 @@ test('W6 the face window (w15 fix round, FIX LIST 1-2): the shaft and the stave 
   assert.deepEqual(f(g), []); assert.equal(g.W6.tailFaceMinM, null);
 });
 
+test('W5 the held bow\'s lower limb off her thigh: graded at 0.08 m (w15 fix round, FIX LIST 3)', () => {
+  // the left thigh's bone line straight down x 0.1, z 0; the limb point `p`
+  const run = (p) => gradeCase('aim', Array.from({ length: 10 }, (_, i) => rec((i + 1) / 60, {
+    bowVis: 'held', bowOwner: 'handL', bowLowLimb: [p], thighL: [[0.1, 0.9, 0], [0.1, 0.5, 0]], thighR: [[-0.1, 0.9, 0], [-0.1, 0.5, 0]],
+  })));
+  const f = (g) => fails(g, /thigh's bone line/);
+  // rmbFromStowed at 68dbd271 with the page's resting lens: 0.100 m; at the stand-in's old aim point (her feet) 0.025
+  assert.deepEqual(f(run([0.2, 0.85, 0])), [], '0.100 m passes');
+  const g = run([0.125, 0.85, 0]);
+  assert.equal(f(g).length, 1, '0.025 m fails');
+  assert.equal(g.bowThighM, 0.025);
+});

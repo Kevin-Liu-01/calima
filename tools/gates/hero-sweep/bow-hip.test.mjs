@@ -7,7 +7,8 @@
 // the other got worse. Round 2 (carryStow `_bowThighPush`): the planned bow, and the hand that holds it, is moved out and
 // a little up off her thighs by as much as its lower limb needs, every step of D, R and E (unstow) and R and D (stow), the
 // unstow's swing forward past her hip waits on the bow's turn (at most 0.1 s), and the crouched carry's wrist goes up off
-// her level thigh. The 0.08 bar is graded on six cases (standing, crouched, jog; the floor below is the ratchet).
+// her level thigh. The 0.08 bar is graded on seven cases (standing, crouched, jog, the quick aim draw; the floor below
+// is the ratchet).
 // THE SPRING CHAINS AND THE HELD WEAPONS (same bench run, its HB_DBG hook): Brea's sash ends, hair knot tail and alidade
 // cord are spring chains (secondaryMotion.js), not the grid cloth (cloth/rig.js owns the sash panels and the wrap's tail
 // and already keeps them out of the props). Now the held bow and lance (cloth/propCaps.js) are their colliders too. The
@@ -28,7 +29,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** the thigh's own half-thickness: under this the limb is inside her */
 export const BOW_HIP_BAR = 0.08;
 /** the cases graded, and the floor each may not go under (m: as measured at the w15 round-2 commit, less 5 mm) */
-const FLOOR = { bowUnstow: 0.107, bowStowTimer: 0.095, swap21: 0.104, bowUnstowCrouch: 0.084, bowUnstowJog: 0.112, swapGaffToBowJog: 0.098 };
+/* (M4 w15 bench fix round, FIX LIST 3: + rmbFromStowed, the quick aim draw, at the page's resting lens (handling-bench
+ *  CASE_PITCH): 0.100 at 68dbd271. It read 0.025 at the stand-in's old aim point, her feet) */
+const FLOOR = { bowUnstow: 0.107, bowStowTimer: 0.095, swap21: 0.104, bowUnstowCrouch: 0.084, bowUnstowJog: 0.112, swapGaffToBowJog: 0.098, rmbFromStowed: 0.095 };
 /** the chains' cases: these, and the bow cases above */
 const CHAIN_CASES = ['swap12Jog', 'lanceDraw', 'lanceStowAsk', 'swap21Jog'];
 /** a free chain bone's least distance outside the held prop's cloth radius (m) */
