@@ -291,6 +291,92 @@ export function knottedKnuckles() {
         slim++;
       }
     }
+    // (M4 w16 round 4: filmed at 979e8970 (F77-hands) his fingertips' corners read blocky: each end bone is a box of about
+    //  30 vertices, its cross-section a rounded square with corners 10 mm out where its sides are 8-9, and its end a flat cap.)
+    // Each finger's end bone is rounded, in its own frame (along it from the last joint; across it the side and the back): a
+    // vertex further out than an ellipse through the cross-section's sides (and, over the last part, a dome closing it, so the
+    // tip is round) is drawn in to it, softly. No vertex is added or taken away
+    let tips = 0;
+    for (const s of ['l', 'r']) {
+      for (const [f, seg] of ['index', 'middle', 'ring', 'pinky', 'thumb'].flatMap((f) => [[f, 3], [f, 2]])) {
+        if (f === 'thumb' && seg === 2) continue;
+        const jb = idx(`${f}_0${seg}_${s}`), a = at(seg === 3 ? `${f}_02_${s}` : `${f}_01_${s}`), c = at(`${f}_0${seg}_${s}`);
+        const ax = V.norm(V.sub(c, a));
+        const up = Math.abs(ax[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+        const sv = V.norm(V.sub(up, V.mul(ax, V.dot(up, ax)))), cv = V.cross(ax, sv);
+        const vs = [];
+        for (let i = 0; i < Pa.getCount(); i++) {
+          Ja.getElement(i, j4); Wa.getElement(i, w4);
+          let top = 0; for (let k = 1; k < 4; k++) if (w4[k] > w4[top]) top = k;
+          if (j4[top] !== jb) continue;
+          const d = V.sub([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], c);
+          vs.push({ i, t: V.dot(d, ax), u: V.dot(d, sv), v: V.dot(d, cv) });
+        }
+        if (vs.length < 8) continue;
+        // the cross-section's middle and its half-widths, from the shaft (the end bone's first half)
+        const tEnd = Math.max(...vs.map((q) => q.t));
+        const shaft = vs.filter((q) => q.t < tEnd * 0.6);
+        const uc = shaft.reduce((m, q) => m + q.u, 0) / shaft.length, vc = shaft.reduce((m, q) => m + q.v, 0) / shaft.length;
+        const half = (key, other) => {
+          const o = shaft.map((q) => Math.abs(q[other] - (other === 'u' ? uc : vc))), om = Math.max(...o);
+          const sel = shaft.filter((q, k) => o[k] < 0.5 * om).map((q) => Math.abs(q[key] - (key === 'u' ? uc : vc)));
+          return sel.length ? Math.max(...sel) : Math.max(...shaft.map((q) => Math.abs(q[key] - (key === 'u' ? uc : vc))));
+        };
+        const Ru = half('u', 'v'), Rv = half('v', 'u');
+        const L = Math.min(Ru, Rv) * 1.15, t0 = tEnd - L;
+        for (const q of vs) {
+          const du = (q.u - uc) / Ru, dv = (q.v - vc) / Rv, r = Math.hypot(du, dv);
+          // the pad (the palm's side: down in the bind frame) keeps its place, so a closed hand's grip is as it was
+          const off = V.add(V.mul(sv, q.u - uc), V.mul(cv, q.v - vc)), ol = Math.hypot(...off) || 1;
+          if (f !== 'thumb' && -off[1] / ol > 0.35) continue;
+          // across: a corner past the ellipse (r 1.08) comes in to it; over the end bone's last part a dome closes it
+          let lim = 1.08;
+          if (seg === 3 && q.t > t0) lim = Math.min(lim, Math.max(0.35, 1.08 * Math.sqrt(Math.max(0, 1 - ((q.t - t0) / L) ** 2))));
+          if (r <= lim) continue;
+          const k = lim / r;
+          const nu = uc + du * k * Ru, nv = vc + dv * k * Rv;
+          const P0 = V.add(c, V.add(V.mul(ax, q.t), V.add(V.mul(sv, nu), V.mul(cv, nv))));
+          pos[q.i * 3] = P0[0]; pos[q.i * 3 + 1] = P0[1]; pos[q.i * 3 + 2] = P0[2];
+          tips++;
+        }
+      }
+    }
+    // then the backs of the four fingers' two outer bones are relaxed toward their neighbours (two passes, half way; the pads
+    // and their sides kept), so the corners of their boxes round off in silhouette too (welded by place: a seam's copies move
+    // together)
+    {
+      const key = (i) => `${pos[i * 3].toFixed(5)},${pos[i * 3 + 1].toFixed(5)},${pos[i * 3 + 2].toFixed(5)}`;
+      const weld = new Map(), wid = new Int32Array(Pa.getCount());
+      for (let i = 0; i < Pa.getCount(); i++) { const k = key(i); if (!weld.has(k)) weld.set(k, weld.size); wid[i] = weld.get(k); }
+      const nb = Array.from({ length: weld.size }, () => new Set());
+      const ix = prim.getIndices().getArray();
+      for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const a = wid[ix[t + e]], b = wid[ix[t + (e + 1) % 3]]; nb[a].add(b); nb[b].add(a); }
+      const fingerB = new Set(names.map((n, k) => (/^(index|middle|ring|pinky)_0[23]_[lr]$/.test(n) ? k : -1)).filter((k) => k >= 0));
+      const movable = new Set(), first = new Int32Array(weld.size).fill(-1);
+      for (let i = 0; i < Pa.getCount(); i++) {
+        if (first[wid[i]] < 0) first[wid[i]] = i;
+        Ja.getElement(i, j4); Wa.getElement(i, w4);
+        let top = 0; for (let k = 1; k < 4; k++) if (w4[k] > w4[top]) top = k;
+        if (!fingerB.has(j4[top])) continue;
+        // the back and the upper sides only (the hand palm down in the bind frame): the pads and their sides keep the grip
+        if (nrm[i * 3 + 1] < 0.1) continue;
+        movable.add(wid[i]);
+      }
+      const P0 = new Float32Array(weld.size * 3);
+      for (let w = 0; w < weld.size; w++) for (let c = 0; c < 3; c++) P0[w * 3 + c] = pos[first[w] * 3 + c];
+      for (let pass = 0; pass < 2; pass++) {
+        const nx = new Float32Array(P0);
+        for (const w of movable) {
+          const n = nb[w]; if (n.size < 3) continue;
+          const m = [0, 0, 0]; for (const q of n) for (let c = 0; c < 3; c++) m[c] += P0[q * 3 + c] / n.size;
+          for (let c = 0; c < 3; c++) nx[w * 3 + c] = P0[w * 3 + c] + 0.5 * (m[c] - P0[w * 3 + c]);
+        }
+        P0.set(nx);
+      }
+      for (let i = 0; i < Pa.getCount(); i++) if (movable.has(wid[i])) for (let c = 0; c < 3; c++) pos[i * 3 + c] = P0[wid[i] * 3 + c];
+      tips += movable.size;
+    }
+    knottedKnuckles.tips = tips;
     Pa.setArray(pos);
     knottedKnuckles.moved = moved;
     knottedKnuckles.slim = slim;
@@ -1260,7 +1346,7 @@ function handTwine(ctx, roll) {
     return 1 / Math.sqrt((c / A) ** 2 + (s / B) ** 2);
   });
   for (let a = 0; a < 20; a++) ring[a] = Math.max(ell[a] * 0.98, Math.min(ring[a], ell[a] * 1.15));
-  if (process.env.R5_NPC_LOG) console.error(`  tavo hand twine: palm x ${x0.toFixed(3)}..${x1.toFixed(3)}, centre y ${centreAt(x0)[1].toFixed(3)} z ${cz.toFixed(3)}, ring radii ${ring.map((r) => (r * 1000).toFixed(0)).join(' ')} mm; knuckle vertices moved ${knottedKnuckles.moved}`);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo hand twine: palm x ${x0.toFixed(3)}..${x1.toFixed(3)}, centre y ${centreAt(x0)[1].toFixed(3)} z ${cz.toFixed(3)}, ring radii ${ring.map((r) => (r * 1000).toFixed(0)).join(' ')} mm; knuckle vertices moved ${knottedKnuckles.moved}, fingertip vertices rounded ${knottedKnuckles.tips}`);
   // (round 3, filmed at 48f5543a: on the index side the turns still went into the skin and showed cut ends. In his closed
   //  grip (tavo-hands.mjs GRIP_R, the same over every clip) the thumb's root swells out of the bind cross-section by up to
   //  15 mm toward the palm, and the little finger's side by up to 10 mm toward the back: that flesh moves with the thumb and
