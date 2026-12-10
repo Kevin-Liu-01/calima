@@ -2,6 +2,79 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 16 final check (Dec 10 2026)
+
+Measured at **47b1a0d2**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end of every session; removed through git afterwards). Two comparison worktrees were used, at a5aa95e1 (film only) and 19ec5b7f (A101 only, and Node tests at 19ec5b7f and c7fd98e2), and both were removed the same way. No code was edited and nothing was committed. Node checks ran first. Then one Chrome session ran at a time, from 11:58 to 13:48 UTC, each on a quiet machine: 1-minute load under 3 (A9 alone: under 2.5), memory at least 50 % free (it was 80-81 %), pressure level 1, and slot1 not held by the memory guard.
+
+### Does wave 0 exit? Is the head fit to merge?
+
+**No.** The kept stack, the first hour and hour two pass. The D3 rows and the rung rows fail; both passed at a5aa95e1.
+
+| line | result | numbers at 47b1a0d2 |
+|---|---|---|
+| Kept stack (official runner, 80 rows) | **PASS** | 80 of 80. B: 21 of 21 action rows, plus 8 visual rows judged by eye. A, first half: 25 pass, and `A9-perf-budget` was PENDING in the session (load 3.12; 59.9 fps, scene GPU 12.74 ms, 133 draws). A, second half: 25 of 25. A9 alone (R-M4-51; load 1.31): PASS, 59.9 fps, scene GPU 10.94 ms, 133 draws. |
+| First hour, once, chained | **PASS** | 28/28 (14/14, 8/8, 6/6), "counts for the row". 84,546 frames in 11.95 min, 1 over 33 ms, 0 over 50 ms. The worst frame was 41.9 ms at the cross; the game's own code took 14.7 ms of it and the browser the rest. Lowest hp 58. `A-late-programs` PASS in every leg. Seal-1: 4 arrows, 4 weak-point hits, both seals off. 826 s of Chrome. |
+| Hour two, once, chained | **PASS** | 27/27 (10/10, 6/6, 11/11). Worst frame per leg 18.6 / 24.0 / 33.3 ms; 0 over 50 ms. Lowest hp 103. `A-late-programs` PASS. 1,126 s of Chrome: **over the 15-minute cap**. |
+| D3: A101, 5 fresh pages per outfit | **FAIL** | **7 of 10** (Starter 4/5, Veil 3/5), 0 deaths, 0 console errors. All 3 fail on one clause, the ready-guard tip: 0.563 / 0.792 / 0.719 m, bar 0.35-0.55 m. The tip was 0.487-0.505 m on the passing pages. Click to first swing 0.387-0.417 s of game time (bar 0.45). |
+| D3: A100, 5 fresh pages per outfit | **FAIL** | **9 of 10**. Starter #1: "dodge: wrap/knot tail 0.0424 m from the shaft" (bar 0.06). Sprint lance middle 0.208-0.270 m (bar 0.30). |
+| Rung rows (Node `rung4/row.mjs`) | **FAIL** | The stow row fails on rungs 1, 2 and 4. The nearest the kit comes to her clothes, per rung: **1.3 / 1.9** / 4.3 / **2.6** mm (bar 4; at a5aa95e1: 4.1 / 6.5 / 6.3 / 5.8). Rung 1: the quiver 1.3 mm from her right calf in the lance unstow, the lance 2.8 mm from the skirt at the pelvis in a sprint, the quiver 2.3 mm in a roll, the bow 3.3 mm from the back panel in a climb. Rung 4: the quiver 2.6 mm from the coat's right skirt in a climb. Every other graded row on rung 4 passes. Roll-kit: 0 of 4 rolls fail on every rung. |
+| Weapon rows (one page each) | **FAIL** | Starter **7 of 10**: A100 (dodge tail 0.049 m from the shaft), A101 (ready-guard tip 0.834 m), A-stow-clearance (at a sprint the quiver 0.034 m from a calf/heel capsule; in a crouch walk the lance 0.020 m from one, and "the quiver is 0.042 m over the terrain"). Rung 4 **9 of 10**: A104 ("holster: the haft came within 0.008 m of the ponytail"). |
+| Tier 0 | **FAIL** (one test) | 9 of 10 checks pass. Boot 3.7 s, 0 errors. First load 55.73 of 60 MB. 0 broken imports. node-test: 800 pass, **1 fail** (148 files): "seal volley pace (R-M4-44)". It failed in 3 of 3 full runs, including one at load 1.3, and passes alone (9 of 9 in its file, twice). The same full run also fails at 19ec5b7f and passes at c7fd98e2 (791/0). The test is timed by the wall clock, and the code it tests did not change since c7fd98e2. The likely cause is CPU contention from the heavier cloth tests that came in after c7fd98e2. |
+
+### Where the A101 ready-guard failure comes from
+
+- At c7fd98e2 (wave 15): 10 of 10 pages, tip 0.480-0.505 m.
+- At 19ec5b7f (after both tails fix commits and the first two stow commits, before the stow fix round): **10 of 10**, tip 0.474-0.505 m.
+- At 47b1a0d2: **3 of 10 fail** (plus the Starter weapon-row page). On the failing pages the guard's shaft points upward (shaft direction y -0.20 to -0.37, against -0.42 on the passing pages).
+- So the break is in 8e1eef0f, 90d8d066, 9ca80f5d or 47b1a0d2 (the stow fix round). Ten pages per commit does not narrow it further.
+
+### Node checks at 47b1a0d2
+
+- The tail lens (`tail-side.test.mjs`, 16 runs): worst face share 0.045 (bowUnstow, 135 deg wind, jog-side lens). The other 15 runs read 0. Bar 0.05: PASS.
+- Ear line, `tail-face`, `tail-kit`, `tail-shape` (2/2), `bow-hip` (4/4), `bow-quiver` (2/2), `handling-bands` (7/7): PASS.
+- `stow-gap.test.mjs` 3/3 PASS. Per pose, max mm off her body and clothes (bow / lance / quiver):
+  - idle 19 / 17 / 11
+  - run 23 / 28 / 18
+  - sprint 46 / 27 / 29
+  - crouch 42 / 20 / 15
+  - climb 58 / 26 / 20
+  - mantle 29 / 22 / 19
+  - slide 46 / 43 / 19
+  - jump 52 / 36 / 31
+  - three climbs 62 / 31 / 21
+- `rung4/a100.mjs`: PASS on rung 1 and rung 4. Rung 1 sprint: bow 0.0395, quiver 0.0567, tails 0.1112, middle 0.213. Rung 4 sprint: 0.0392, 0.0827, 0.0713, 0.272.
+- Handling bench: bow and lance, 47 failing clauses in 17 of 26 cases. Gaff in the loop: 9 in 4 of 6. Against wave 15:
+  - clickJog gains "W3 a wrist moved 0.080 m in a step (bar 0.08)".
+  - lanceDrawCrouch goes from 9 failing clauses to 8.
+  - swap12Jog goes from 6 to 5.
+- `A-sweep-wind` (page row, in the film session): PASS at 47b1a0d2.
+
+### Film (looked at by eye; head filmed in this check, a5aa95e1 filmed with the same lenses where the clip existed then)
+
+- `hBowGrabSide`: **better**. At c7fd98e2 the tail lies across her mouth, cheek and nose at f31-f37. At the head her face is clear in every frame checked (f28-f44, and every 8th frame f0-f131).
+- `hLanceGrabSide`: face **same** (clear in both). At the head the tail streams level behind her head from f36 to f80, now with ripples. From this lens the drawn lance's shaft crosses in front of her face from f42 on, in both commits.
+- `hLanceGrabHead`: **better**. The tail streams back behind her shoulder instead of down the near side of her neck. In both commits the stowed bow crosses in front of her jaw from this lens at f40.
+- `hJog`: tail **better**. The drawn lance's shaft crosses her face at f149-f151, **the same at a5aa95e1**, so it is not new. At a5aa95e1 the tail crossed her mouth at f153.
+- `hbWalkDraws`: **better**. The lance tip passes close to her nose at f63 in both.
+- `hSwapNear`: **same**. Clear at a5aa95e1, 2818ce81 and the head.
+- `hClickSprintBack`, `hClickJogBack`, `hClickBack`: kit **better** than a5aa95e1 and c7fd98e2. The quiver rides on her right hip, not a hand off it, and the lance lies close across her back. Near the quiver's foot the stowed bow's lower tip passes close to the tube; the frames cannot show whether it touches.
+- `hBowGrab3qb`: kit **better**, grab **same**. After the put-away (f108, f131) the bow's lower limb crosses in front of the top of the quiver from this lens.
+- `hLanceGrab3qb`: **same**. The right hand takes the haft at her hip.
+- V-traversal: steps panel **better** than a5aa95e1 (the lance on her back, not in the air). Ledge climb: the lance lies diagonally across her back. Slide: same. The other 7 visual rows look the same as at a5aa95e1. In V4's second lens the draw hand is at the cheek, outside the wrap.
+- Tavo against a5aa95e1 (people code unchanged since ff8913b3):
+  - Face **better**: hair strands instead of a plaster beard, greyer brows; the beard still reads as vertical stripes up close.
+  - Profile slightly better.
+  - Hands: the lens and pose changed. The hand now holds a roll, and the twine reads as separate stiff rings.
+  - Village the same.
+- No wrap-tail cloth enters her face in any head frame looked at. No hand or arm is behind her head.
+- No comparison against the 2026-11-14 refilm: these clips are not in that frame set.
+
+### Not re-run
+
+The 4x throttle seal test. Tavo's jaw follow (Node only).
+
+Chrome sessions (seconds): Tier 0 boot 10; kept B 811; kept A first half 325; kept A second half 218; A101 441; A100 245; head film and A-sweep-wind 228; Tavo film at the head 48; a5aa95e1 film 113 + 48; first hour 826; hour two 1,126; Starter weapon rows 524; rung 4 weapon rows 524; A9 alone 13; A101 at 19ec5b7f 448. About 99 minutes in all. Hour two was over the 15-minute cap.
+
 ## Milestone 4 wave 15 final check (Dec 10 2026)
 
 Measured at **c7fd98e2**, the head of `r5/m4`, in a clean detached worktree on port 5300 (0 changed files at the start and end of every session; removed through git afterwards). No code was edited and nothing was committed. The handling bench ran in Node first, then one Chrome session at a time from 08:54 to 09:48 UTC. Each session waited for a 1-minute load under 3 (A9 alone: under 2.5), memory at least 50 % free, pressure level 1, and slot1 not held by the memory guard. Game code changed since wave 14 (`carryStow.js`, the cloth `propCaps.js` / `rig.js` / `solver.js`, `secondaryMotion.js`, `orokit.js`, `stowkit.js`, the people `bank.js` / `face.js` / `index.js` / `person.js`, and Tavo's GLB and hair atlas), so everything below was re-run.
