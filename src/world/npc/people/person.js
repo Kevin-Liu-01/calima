@@ -163,6 +163,23 @@ export class Person {
       if (!this.bones[k]) continue;
       this.handPose.push({ bone: this.bones[k], q: new THREE.Quaternion().fromArray(HP[k]) });
     }
+    // (M4 w18) a person's own fingers over one clip (`spec.clips.handsBy`: { clip: { bone: [x, y, z, w] } }, from the build):
+    // Guild Matron Ansel's hands hold her arms in her fold-armed idle (the clip laid them flat on her sleeves, straight fingers
+    // half sunk into the cloth). Eased in and out over the clip's own cross-fade, so the fingers do not snap
+    this.handBy = null;
+    this.handSet = null;
+    this.handOn = false;
+    this.handW = 0;
+    this.handFade = 0.35;
+    const HB = npc.clips?.handsBy;
+    if (HB) {
+      this.handBy = {};
+      for (const c of Object.keys(HB)) {
+        const L = [];
+        for (const k of Object.keys(HB[c])) if (this.bones[k]) L.push({ bone: this.bones[k], q: new THREE.Quaternion().fromArray(HB[c][k]) });
+        if (L.length) this.handBy[c] = L;
+      }
+    }
     // The overlays (lean, arm swing, held arm, carriage, look) compose onto the clip's value. three's mixer wrote a bone only when
     // the clip's value CHANGED since its last write, so on a constant track an overlay compounded every frame and folded the body
     // over (r2: a porter lying flat in his walk). PosePlayer writes every bone on every update, so each overlay starts clean.
@@ -210,6 +227,12 @@ export class Person {
     const was = this.pose.current;
     const a = this.pose.play(clip, { fade, ts, loop, offset });
     if (a === was) return a.duration;
+    if (this.handBy) {
+      const hb = this.handBy[name] || null;
+      if (hb) { if (this.handSet !== hb) this.handW = 0; this.handSet = hb; }
+      this.handOn = !!hb;
+      this.handFade = fade > 0.05 ? fade : 0.05;
+    }
     this.clipCount.add(name);
     this.liftTarget = LIFT[name] ?? 0;
     return a.duration;
@@ -391,6 +414,23 @@ export class Person {
   _overlay() {
     for (let i = 0; i < this.armPose.length; i++) this.armPose[i].bone.quaternion.copy(this.armPose[i].q);
     for (let i = 0; i < this.handPose.length; i++) this.handPose[i].bone.quaternion.copy(this.handPose[i].q);
+    const hs = this.handSet;
+    if (hs) {
+      const st = this._stepNow || 0;
+      let hw = this.handW + (this.handOn ? st : -st) / this.handFade;
+      if (hw >= 1) hw = 1;
+      if (hw <= 0) { hw = 0; if (!this.handOn) this.handSet = null; }
+      this.handW = hw;
+      // toward the clip's own hand by hw (nlerp on the shorter arc, inline)
+      if (hw > 0) for (let i = 0; i < hs.length; i++) {
+        const q = hs[i].bone.quaternion, m = hs[i].q;
+        let mx = m._x, my = m._y, mz = m._z, mw = m._w;
+        if (q._x * mx + q._y * my + q._z * mz + q._w * mw < 0) { mx = -mx; my = -my; mz = -mz; mw = -mw; }
+        const x = q._x + (mx - q._x) * hw, y = q._y + (my - q._y) * hw, z = q._z + (mz - q._z) * hw, w = q._w + (mw - q._w) * hw;
+        const l = Math.sqrt(x * x + y * y + z * z + w * w) || 1;
+        q._x = x / l; q._y = y / l; q._z = z / l; q._w = w / l;
+      }
+    }
     const k = this.walking ? 1 : 0;
     this.leanK += (k - this.leanK) * 0.08;
     if (this.lean !== 0 && this.spine1) {

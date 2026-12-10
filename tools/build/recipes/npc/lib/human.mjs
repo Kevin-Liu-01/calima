@@ -906,7 +906,12 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   if (spec.marks?.carmine) marks.push(carmineLayer());
   // (M4 wave 2) paint layers a person's own recipe brings (Elder Tavo's net-maker's hands)
   if (spec.marks?.layers) marks.push(...spec.marks.layers);
-  if (spec.marks?.faceLayers) marks.push(...spec.marks.faceLayers({ L, eyes }));
+  // (M4 w18, people) `kitHair(X, Y, Z)`: where the kit paints a wrapped head's hair (the hairline's shape and the band under the
+  // hem, without the shell's blur), so a person's own hair paint can cover what the kit's covered (Guild Matron Ansel)
+  if (spec.marks?.faceLayers) {
+    const band = wrapped && !bareHair ? hairBandUnderHem(wrapped.hemGap) : null;
+    marks.push(...spec.marks.faceLayers({ L, eyes, kitHair: wrapped && !bareHair ? (X, Y, Z) => Math.max(hairShape(X, Y, Z), band(X, Y, Z)) : null }));
+  }
   if (spec.marks?.burn) marks.push(burnLayer([{ at: [-0.46, 1.42, 0.02], r: [0.05, 0.035, 0.04] }, { at: [0.52, 1.40, 0.0], r: [0.035, 0.03, 0.04] }, { at: [-0.05, 1.615, 0.058], r: [0.016, 0.013, 0.02] }]));
   // the source's forehead reads olive once the cheek is on tone; the forehead comes back to the same skin
   marks.push(colourZones([{ at: [0, 1.71, 0.075], s: [0.06, 0.032, 0.06], gain: [1.05, 0.93, 0.9] }, { at: [0, L.brow[1], L.brow[2]], s: [0.05, 0.016, 0.03], gain: [1.02, 0.96, 0.94] }]));

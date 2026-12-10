@@ -21,14 +21,32 @@ import { ARCHETYPES } from '../../../npc/lib/archetypes.mjs';
 import { noise3, smooth } from '../../../lib/human/face.mjs';
 import { colourZones } from '../../../lib/human/skin.mjs';
 import { cells3, clamp, mix } from '../../../npc/lib/paint-kit.mjs';
+import { handPose } from '../../fogcatchers/lib/tavo-hands.mjs';
 
 /** The skeleton's joints in the bind frame, kept by her body hook (it runs before the paint) for her hands' lines. */
 const BIND = { joints: null, dy: 0 };
 const log = (m) => { if (process.env.R5_NPC_LOG) console.error(m); };
 
-/** Her body hook: moves nothing; keeps the joints for the hand paint. */
+/**
+ * Her hands in her fold-armed idle (wave 18 judge at 1b98a071, F20-front: "her hands lie flat as paddles on her forearms
+ * instead of holding them"). The clip lays each hand on the other arm's sleeve with straight fingers, half sunk into the cloth.
+ * Each finger now curls round the sleeve, its pads on it: the curls fitted in Node on her posed GLB in that clip (the people's
+ * clip pack; each finger's middle and end bones and its tip against the other arm's skin and sleeve, by the nearest vertex and
+ * its normal), at quarter and three-quarter clip time: her right hand on her left upper arm, every pad 1-4 mm off the cloth,
+ * nothing more than 1.5 mm into it. Her left hand is tucked under her right arm, its palm already in the sleeve: a softer curl.
+ * The thumbs stay as the clip has them (under the arm). Hinge turns about the hand's knuckle line (tavo-hands.mjs handPose);
+ * degrees [knuckle, middle joint, end joint]; `spread` closes the gaps between the fingers a little.
+ */
+export const FOLD_R = { fingers: { index: [40, 35, 23], middle: [30, 40, 26], ring: [0, 65, 42], pinky: [0, 60, 39] }, spread: { index: 3, ring: -2, pinky: -4 } };
+export const FOLD_L = { fingers: { index: [15, 25, 16], middle: [0, 50, 32], ring: [0, 45, 29], pinky: [10, 30, 20] } };
+
+/** Her body hook: moves nothing; keeps the joints for the hand paint, and writes her fold-armed hands from her own bind. */
 function keepJoints() {
-  return (prim, { joints, dy }) => { BIND.joints = joints; BIND.dy = dy; };
+  return (prim, { joints, dy }) => {
+    BIND.joints = joints; BIND.dy = dy;
+    // (src/world/npc/people/person.js handBy: written over that clip only, eased with its cross-fade)
+    ANSEL.clips.handsBy = { Idle_FoldArms_Loop: { ...handPose(joints, 'r', FOLD_R), ...handPose(joints, 'l', FOLD_L) } };
+  };
 }
 
 /* ================================================================== her face */
@@ -40,12 +58,14 @@ function keepJoints() {
  * under a wrap's hem as tight coils, made for dark curly hair: on grey it read as pink-white noise in profile).
  */
 export function matronFace({ tone }) {
-  return ({ L, eyes }) => {
+  return ({ L, eyes, kitHair = null }) => {
     const ey = (eyes[0][1] + eyes[1][1]) / 2, ez = (eyes[0][2] + eyes[1][2]) / 2;
     const tip = L.noseTip, lip = L.upperLip, browY = L.brow[1];
     log(`  ansel face: eyes y ${ey.toFixed(4)} z ${ez.toFixed(4)}; nose tip ${tip.map((v) => v.toFixed(4)).join(' ')}; upper lip ${lip.map((v) => v.toFixed(4)).join(' ')}; brow y ${browY.toFixed(4)}`);
     const lines = [];
-    const add = (pts, w, depth, dark, broken = 0) => { for (let i = 0; i + 1 < pts.length; i++) lines.push({ a: pts[i], b: pts[i + 1], w, depth, dark, broken }); };
+    // `lift`: the faint lighter band of skin above the fold (off for the long folds down the cheek: wave 18's judge, in profile
+    // at 1b98a071 the nose-to-mouth and the marionette folds read as two pale scars; a fold is darker than her skin, never lighter)
+    const add = (pts, w, depth, dark, broken = 0, lift = 1) => { for (let i = 0; i + 1 < pts.length; i++) lines.push({ a: pts[i], b: pts[i + 1], w, depth, dark, broken, lift }); };
     // three soft lines across the forehead, broken, the lowest the strongest
     for (let i = 0; i < 3; i++) {
       const y = browY + 0.019 + i * 0.0105, wv = (i % 2 ? 1 : -1) * 0.0012;
@@ -54,7 +74,10 @@ export function matronFace({ tone }) {
     }
     for (const sx of [1, -1]) {
       // the frown: two short upright folds between the brows (she squints into pan glare)
-      add([[sx * 0.0068, browY - 0.003], [sx * 0.0082, browY + 0.007], [sx * 0.0098, browY + 0.015]], 0.0017, 0.0008, 0.24);
+      // (wave 18 judge at 1b98a071: they read as two dark marks at the middle of her hairline. The brow landmark is the brow
+      //  ridge, 10 mm over her painted brows, and her forehead under the wrap is short: they ran up to the hem. Now between the
+      //  brows' inner ends, 13 mm long, fainter)
+      add([[sx * 0.0052, browY - 0.017], [sx * 0.0066, browY - 0.01], [sx * 0.0086, browY - 0.005]], 0.002, 0.0003, 0.12, 0.45, 0);
       const e = eyes[sx > 0 ? 0 : 1];
       // the lid's fold, where the skin above settles over the lid
       add([[e[0] - sx * 0.016, e[1] + 0.0065], [e[0] - sx * 0.005, e[1] + 0.0102], [e[0] + sx * 0.009, e[1] + 0.0098], [e[0] + sx * 0.02, e[1] + 0.004]], 0.0017, 0.0007, 0.3);
@@ -66,11 +89,14 @@ export function matronFace({ tone }) {
       //  at e4c36011, over the kit's own two fans, still a dense patch in profile: 0.07)
       for (const [dyf, ln] of [[0.012, 0.6], [0.006, 0.9], [0, 1], [-0.006, 0.8], [-0.012, 0.5]]) add([[e[0] + sx * 0.021, e[1] + dyf * 0.15], [e[0] + sx * 0.027, e[1] + dyf * 0.55], [e[0] + sx * mix(0.029, 0.035, ln), e[1] + dyf * mix(0.6, 0.95, ln)]], 0.0017, 0.00024, 0.07, 0.55);
       // the fold from the nose's wing to past the mouth's corner: the cheek settling
-      add([[sx * 0.019, tip[1] - 0.002], [sx * 0.028, tip[1] - 0.019], [sx * 0.034, lip[1] - 0.008], [sx * 0.036, lip[1] - 0.019]], 0.0042, 0.0013, 0.26);
-      // the marionette fold, short, under the mouth's corner
-      add([[sx * 0.027, lip[1] - 0.016], [sx * 0.029, lip[1] - 0.026], [sx * 0.032, lip[1] - 0.036]], 0.003, 0.0008, 0.16, 0.25);
+      // (wave 18 judge at 1b98a071, F20-profile: this fold and the marionette fold read as two pale scars down her cheek. The
+      //  groove cut into the height (1.3 mm) caught the low sun on its far wall as a bright thin line: shallow now, no lighter
+      //  band, and a shade darker, so the fold is a soft shadow)
+      add([[sx * 0.019, tip[1] - 0.002], [sx * 0.028, tip[1] - 0.019], [sx * 0.034, lip[1] - 0.008], [sx * 0.036, lip[1] - 0.019]], 0.0046, 0.00025, 0.3, 0, 0);
+      // the marionette fold, short, under the mouth's corner (judge: the jowl lines read a bit like dirt: fainter)
+      add([[sx * 0.027, lip[1] - 0.016], [sx * 0.029, lip[1] - 0.026], [sx * 0.032, lip[1] - 0.036]], 0.0032, 0.00015, 0.11, 0.25, 0);
       // a long soft fall down the cheek under the cheekbone
-      add([[sx * 0.05, ey - 0.03], [sx * 0.053, ey - 0.046], [sx * 0.054, lip[1] - 0.004]], 0.0034, 0.0005, 0.08, 0.5);
+      add([[sx * 0.05, ey - 0.03], [sx * 0.053, ey - 0.046], [sx * 0.054, lip[1] - 0.004]], 0.0034, 0.0001, 0.08, 0.5, 0);
     }
     // fine upright lines over the upper lip (sun and wind), short, uneven, broken
     for (let i = 0; i < 8; i++) {
@@ -91,7 +117,7 @@ export function matronFace({ tone }) {
         const ox = px - ax * t, oy = py - ay * t, d = Math.hypot(ox, oy);
         if (d > s.w * 3) continue;
         const brk = s.broken ? 1 - s.broken * smooth(0.55, 0.75, noise3(T.X * 90, T.Y * 90, 6.3)) : 1;
-        if (oy > 0) lift = Math.max(lift, brk * smooth(s.w * 0.5, s.w * 1.1, d) * (1 - smooth(s.w * 1.4, s.w * 2.6, d)) * Math.min(1, s.dark * 3));
+        if (oy > 0 && s.lift) lift = Math.max(lift, brk * smooth(s.w * 0.5, s.w * 1.1, d) * (1 - smooth(s.w * 1.4, s.w * 2.6, d)) * Math.min(1, s.dark * 3));
         let k = 1 - smooth(0, s.w * 1.15, d);
         k = k * k * (3 - 2 * k) * brk;
         if (k > best) { best = k; dk = s.dark * 0.55; dp = s.depth; }
@@ -136,7 +162,9 @@ export function matronFace({ tone }) {
     // takes a little of her skin's warmth, so the brow is dark hair gone salt-and-pepper, not a drawn line
     const brows = (T) => {
       if (T.Z < zFront || T.nz < 0.05 || T.Y < browY - 0.02 || T.Y > browY + 0.025 || Math.abs(T.X) > 0.065 || Math.abs(T.X) < 0.004) return;
-      const dark = 1 - smooth(70, 120, (T.r + T.g + T.b) / 3);
+      // a brow hair is a texel the kit's strokes made darker than her own skin under it (wave 18 fix round: "darker than 120" took
+      // her whole forehead up to the hem at her skin's tone, and the grey hairs went over it as a pale stipple)
+      const dark = smooth(0.14, 0.32, 1 - (T.r + T.g + T.b) / Math.max(1, T.br + T.bg + T.bb));
       if (dark <= 0.05) return;
       const near = 1 - smooth(0.006, 0.014, Math.abs(T.Y - browY - 0.002));
       if (near <= 0) return;
@@ -146,7 +174,7 @@ export function matronFace({ tone }) {
     };
     // the hair at her temples, round her ears and at the nape, under the wrap's hem: straight grey hair combed back
     const tc = hexRGB(tone);
-    const temple = templeHair({ ey, ez, tone: tc });
+    const temple = templeHair({ ey, ez, tone: tc, kitHair });
     return [weather, crepe, folds, spots, brows, temple];
   };
 }
@@ -159,7 +187,7 @@ const hexRGB = (h) => { const n = parseInt(h.replace('#', ''), 16); return [(n >
  * broken edge. Her hair is longer and pulled back hard to the bun: the strands run back and a little up, a salt-and-pepper
  * grey, with a few darker strands in it.
  */
-function templeHair({ ey, ez, tone }) {
+function templeHair({ ey, ez, tone, kitHair = null }) {
   // her ear's top, from her eyes (Tavo's 1.671 against his eyes: 13 mm over them, the same on her head)
   const earTop = ey + 0.013;
   const hairlineY = (X, Z) => {
@@ -168,8 +196,23 @@ function templeHair({ ey, ez, tone }) {
     return y + 0.004 * (noise3(X * 70, Z * 70, 3.3) - 0.5);
   };
   log(`  ansel temple: ear top ${earTop.toFixed(4)}, nape ${(ey - 0.042).toFixed(4)}`);
+  // the strands combed back, and up behind the ear toward the bun: long along the way they are combed, fine across it
+  const combed = (T) => {
+    const arc = Math.atan2(T.X, T.Z) * 0.09, s = T.Y - 0.5 * Math.abs(arc);
+    const st = noise3(arc * 70, s * 1700, 5.1), st2 = noise3(arc * 30, s * 600, 8.2), dk = noise3(arc * 40, s * 900, 3.4);
+    return { strand: smooth(0.4, 0.68, st) * (0.6 + 0.4 * st2), dk };
+  };
   return (T) => {
     if (T.Y < ey - 0.07 || T.Y > ey + 0.13 || Math.abs(T.X) > 0.11) return;
+    // (wave 18 judge at 1b98a071, F20-profile: the side of her head from the temple to the ear, under the wrap, was bare skin,
+    //  as if shaved: this layer painted her skin over the kit's coils and its own hair only above a line at the ear's top.)
+    // Everywhere the kit put hair (its hairline: the temples down in front of the ear, over and behind the ear to the nape, and
+    // the band under the wrap's hem) is her hair: grey, combed back. The edge breaks into strands, not a clipper's line.
+    const kc = kitHair ? kitHair(T.X, T.Y, T.Z) : 0;
+    // (not on the ear itself: the kit's line round the ear is Brea's ear; hers stands off the side of the head, skin and rim, from
+    //  where it leaves the skull: the reshaped ear's own skull line, lib/human/skin-human.mjs reshapeEars)
+    const earK = T.Y > 1.592 && T.Y < 1.684 && T.Z > -0.062 && T.Z < 0.008 ? smooth(0.0015, 0.0045, Math.abs(T.X) - (0.0705 + 0.2 * (T.Z + 0.006))) : 0;
+    const kh = kc > 0.05 ? smooth(0.3, 0.62, kc + 0.22 * (noise3(T.X * 600, T.Y * 600, T.Z * 600) - 0.5)) * (1 - earK) : 0;
     if ((T.Y > ey + 0.02 || (T.Y > ey + 0.006 && Math.abs(T.X) > 0.06)) && T.Z > ez - 0.04 && T.Z < ez + 0.025) {
       const pale = Math.max(smooth(100, 125, (T.br + T.bg + T.bb) / 3), smooth(118, 150, (T.r + T.g + T.b) / 3));
       if (pale > 0) { const l = (T.r + T.g + T.b) / 3 / 104; T.r = mix(T.r, tone[0] * Math.min(1, l), pale); T.g = mix(T.g, tone[1] * Math.min(1, l), pale); T.b = mix(T.b, tone[2] * Math.min(1, l), pale); }
@@ -182,26 +225,22 @@ function templeHair({ ey, ez, tone }) {
       }
       const hx = 0.056 - 0.3 * Math.max(0, T.Y - (ey + 0.03));
       const front = smooth(hx - 0.002, hx + 0.004, Math.abs(T.X) + 0.003 * (noise3(T.X * 300, T.Y * 300, 1.4) - 0.5)) * smooth(ey + 0.022, ey + 0.03, T.Y);
-      if (front > 0) hairOn(T, front, 0.6);
+      if (front > 0 || kh > 0) hairOn(T, Math.max(front, kh), 0.6, kh > front ? combed(T) : null);
       return;
     }
     if (T.Z > ez - 0.012) return;
     const w = smooth(ey - 0.07, ey - 0.04, T.Y) * (1 - smooth(ez - 0.034, ez - 0.018, T.Z)) * (T.Y > ey + 0.022 ? 1 : 1 - smooth(ez - 0.05, ez - 0.03, T.Z));
-    if (w <= 0) return;
+    if (w <= 0) { if (kh > 0) hairOn(T, kh, mix(0.6, 0.15, kh), combed(T)); return; }
     const onEar = Math.abs(T.X) > 0.068 && T.Z > -0.056 && T.Z < 0.01 && T.Y < earTop + 0.002;
     const n = 0.93 + 0.12 * noise3(T.X * 40, T.Y * 40, T.Z * 40 + 7);
     T.r = mix(T.r, tone[0] * n, w); T.g = mix(T.g, tone[1] * n, w); T.b = mix(T.b, tone[2] * n, w);
-    if (onEar) return;
+    // (the box round the ear keeps her own hairline off it; the kit's hairline goes round the ear's own outline, so it stands)
     const y0 = hairlineY(T.X, T.Z);
-    const cov = smooth(y0 - 0.002, y0 + 0.006, T.Y) * w;
+    const own = onEar ? 0 : smooth(y0 - 0.002, y0 + 0.006, T.Y) * w;
+    const edge = own < 1 ? smooth(0.5, 0.7, noise3(T.X * 900, T.Y * 900, T.Z * 900) + 0.35 * own) : 1;
+    const cov = Math.max(own * edge, kh);
     if (cov <= 0) return;
-    // strands: long along the way they are combed (back, and up behind the ear toward the bun), fine across it
-    const arc = Math.atan2(T.X, T.Z) * 0.09;
-    const s = T.Y - 0.5 * Math.abs(arc);
-    const st = noise3(arc * 70, s * 1700, 5.1), st2 = noise3(arc * 30, s * 600, 8.2), dk = noise3(arc * 40, s * 900, 3.4);
-    const strand = smooth(0.4, 0.68, st) * (0.6 + 0.4 * st2);
-    const edge = cov < 1 ? smooth(0.5, 0.7, noise3(T.X * 900, T.Y * 900, T.Z * 900) + 0.35 * cov) : 1;
-    hairOn(T, cov * edge, mix(0.6, 0.15, cov), { strand, dk });
+    hairOn(T, cov, mix(0.6, 0.15, cov), combed(T));
   };
   /** her hair over the skin: `scalpK` how much of the scalp shows between the strands (her hair is thick, pulled back hard:
    *  little shows, more at the hairline's edge); some strands the old dark brown */
@@ -369,6 +408,8 @@ const BASE = ARCHETYPES.find((a) => a.id === 'guild-matron');
 export const ANSEL = Object.freeze({
   ...BASE,
   brow: { mass: 0.3, strokes: 420, width: 0.00024, length: [0.0034, 0.0058] },
+  // her own copy of the archetype's clips (the hook adds her fold-armed hands to it; the archetype's stays as it was)
+  clips: { ...BASE.clips },
   marks: { ...(BASE.marks || {}), layers: [...(BASE.marks?.layers || []), saltHands()], faceLayers: matronFace({ tone: BASE.tone }) },
   shapeBody: keepJoints(),
 });
