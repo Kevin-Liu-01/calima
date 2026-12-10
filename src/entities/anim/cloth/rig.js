@@ -151,6 +151,10 @@ export const VPASS = { on: true, iters: 6, margin: 0.004, maxStep: 0.1, reach: 0
  *  this narrow twists to the flow: at 0 a wind from her side met it edge-on and lifted it 2-6 deg at 5.5 m/s), the air's
  *  acceleration held under `aMax` 20 m/s2 (at 9 m/s its turbulence peaks stood it at 83-90 deg from plumb, C6 cap 80) */
 export const TAILC = { off: 0.028, hard: 0.052, tongueMin: 0.78, air: 0.4, yaw: 0.35, cd: 0.4, edge: 0.8, aMax: 20 };
+/** (M4 w15) the tail's facestop (solver.js ClothPiece.facestop): over the chin (the head joint and up, + 2 cm) no strand
+ *  in front of the head joint's frontal plane (her face is 0.10-0.12 m in front of it); under it the plane moves forward
+ *  0.8 m a metre, so in a following wind the tail still streams over her shoulder. Its knot hangs 0.06-0.12 m behind it. */
+export const FACESTOP = { a: 0, h: 0.02, k: 0.8 };
 /** (cloth round 6) a panel vertex with less weight than this on its chain only marks the panel's top (rung1.mjs hangPanel) */
 const MARK = 0.05;
 /** hangPanel's cylinder centre (bind space z) */
@@ -774,6 +778,7 @@ export class BreaCloth {
     // (the tongues' minimum: a little under their bind distance, so the pair never crosses but may close)
     for (let c = 0; c < P.nc; c++) if (P.ck[c] === 1) P.cr[c] *= TAILC.tongueMin;
     P.fwd = fwd; P.stem = stem; P.kind = 'tail'; P.lee = 0; P.sQ = sQ; P.plumbCos = Math.cos(SLEEP_PLUMB.tail * Math.PI / 180);
+    P.facestop = FACESTOP.a; P.facestopH = FACESTOP.h; P.facestopK = FACESTOP.k;
     // (step 2: 0.65 of the air: with the heavier damping the tail stood at 59-60 deg in 5.5 m/s from her front, band 25-50)
     P.airK = 0.65;   // (the head is narrower than the tail's swing: no lee)
     P.air = TAILC.air; P.yawS = TAILC.yaw; P.cd = TAILC.cd; P.edge = TAILC.edge; P.aMax = TAILC.aMax;

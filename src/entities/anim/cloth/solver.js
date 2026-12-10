@@ -127,6 +127,12 @@ export class ClothPiece {
      *  turn, its top row slipped over the hips' capsule, through her side, and the panel hung from her hip, 45-50 deg off
      *  plumb, for good. 1e9: off */
     this.frontstop = 1e9; this.frontstopHem = 0;
+    /** (M4 w15) the FACESTOP: the wrap tail never in front of her face. No free particle stands more than `facestop` m in
+     *  front of the root's frontal plane (the head joint's), level, while it is less than `facestopH` m under the root;
+     *  further down the plane moves forward `facestopK` m a metre. A lance drawn up off her back at 13 m/s sweeps through
+     *  the tail as it hangs, and with the wind from her right (the tail in the shaft's path) it carried the strands over
+     *  her head and 0.20-0.29 m in front of it (Node, lanceDraw, wind 6 m/s from 90 deg; filmed at F16). 1e9: off */
+    this.facestop = 1e9; this.facestopH = 0; this.facestopK = 0;
     /** (the flap, round 4) the wind limit's weight, 0-1: on while she stands upright on straight legs (rig.js _unhang) */
     this.aSoft = 0; this.softK = 0;
     /** the share of her travel this piece meets as air, over its material's `air` (round 4; -1: the material's) */
@@ -686,6 +692,7 @@ export class ClothSystem {
       }
       if (p.backstop > -1e8) this._backstop(p, r);
       if (p.frontstop < 1e8) this._frontstop(p, r);
+      if (p.facestop < 1e8) this._facestop(p, r);
       // ---- the STRAIN LIMIT (round 3): after the colliders, every structural edge back to at most `strain` x its rest.
       //      The colliders have the last word in each pass above, and a thigh or the hips under a panel pushed its
       //      particles apart along the row (C8: edges at 1.38 x rest in 967 of 1440 run frames at 5170040, the across
@@ -805,6 +812,24 @@ export class ClothSystem {
     for (let i = 0; i < N; i++) {
       if (w[i] === 0) continue;
       const q = i * 3, d = (x[q] - ox) * nx + (x[q + 2] - oz) * nz, row = (i / C | 0) - 1, d0 = a + (b - a) * (row < 0 ? 0 : row / R);
+      if (d <= d0) continue;
+      x[q] -= nx * (d - d0); x[q + 2] -= nz * (d - d0);
+    }
+  }
+
+  /** The facestop (see ClothPiece): the tail's particles behind her face's plane, the plane moving forward under the chin. */
+  _facestop(p, r) {
+    qrot(r.iq, 0, 1, 0, _n, 0);
+    if (_n[1] < 0.6) return;
+    qrot(r.iq, p.fwd[0], p.fwd[1], p.fwd[2], _n, 0);
+    const hl = Math.sqrt(_n[0] * _n[0] + _n[2] * _n[2]);
+    if (hl < 1e-3) return;
+    const nx = _n[0] / hl, nz = _n[2] / hl, ox = r.ip[0], oy = r.ip[1], oz = r.ip[2], k = p.restScale || 1;
+    const a = p.facestop * k, hy = p.facestopH * k, s = p.facestopK;
+    const x = p.x, w = p.w, N = p.n;
+    for (let i = 0; i < N; i++) {
+      if (w[i] === 0) continue;
+      const q = i * 3, hu = oy - x[q + 1], d0 = a + (hu > hy ? (hu - hy) * s : 0), d = (x[q] - ox) * nx + (x[q + 2] - oz) * nz;
       if (d <= d0) continue;
       x[q] -= nx * (d - d0); x[q + 2] -= nz * (d - d0);
     }
