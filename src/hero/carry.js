@@ -375,7 +375,10 @@ export class LanceCarry {
     const xu = _X.x * _U.x + _X.y * _U.y + _X.z * _U.z;
     _X.x -= _U.x * xu; _X.y -= _U.y * xu; _X.z -= _U.z * xu; _nrm(_X);
     _F.x = _X.y * _U.z - _X.z * _U.y; _F.y = _X.z * _U.x - _X.x * _U.z; _F.z = _X.x * _U.y - _X.y * _U.x; _nrm(_F);
-    const c0 = this.strapC[0], c1 = this.strapC[1], c2 = this.strapC[2];
+    // (M4 w16: not over a long coat (the outfit's quiverOut / clothPad): there the shaft's lower end lay in the coat's
+    //  skirt, and the skirt's hem never came to rest (rung 4 row C2: 0.93 m/s standing, bar 0.05; C3, skirtHands))
+    const ud = model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
+    const c0 = this.strapC[0], c1 = this.strapC[1], c2 = this.strapC[2] - (coat ? STOW_IN : 0);
     _strap.x = _O.x + _X.x * c0 + _U.x * c1 + _F.x * c2;
     _strap.y = _O.y + _X.y * c0 + _U.y * c1 + _F.y * c2;
     _strap.z = _O.z + _X.z * c0 + _U.z * c1 + _F.z * c2;

@@ -85,6 +85,8 @@ const _W1 = new Float64Array(1);
 // (M4 w16, R-M4-58: 0.115 -> 0.10, with the quiver further in behind her hip (QUIVER_SEAT) her arm passes beside it,
 //  and kitClear.js's seat keeps it at least this far from her arm and leg too, KIT_CLEAR.Q_LIMB)
 const QUIVER_CLEAR = 0.10, QUIVER_SHOVE_MAX = 0.07;
+/** (M4 w16) ...over a long coat, as before (its seat there is the old one: the skirt's row C1 was tuned on this) */
+const QUIVER_CLEAR_COAT = 0.115;
 // (M4 w0c fix round 2) the quiver's seat off the recipe's hang, in her frame (m: x to her left, y up, z ahead)
 // (M4 w0d) 2 cm in, not 4: at 4 cm its top met the stowed lance's butt at a sprint (row A100: 0.038 m, bar 0.045)
 // (M4 w15, R-M4-53) 2 cm further ahead, -0.08 -> -0.06: it hung 0.04-0.05 m off her right hip standing and up to 0.13 m
@@ -96,6 +98,9 @@ const QUIVER_CLEAR = 0.10, QUIVER_SHOVE_MAX = 0.07;
 // mouth at her belt, where her arm swings past it, and kitClear.js draws it in against her (_seatQuiver). Its top is
 // lower so its line keeps A100's 0.045 m from the lance's (0.05 m and more in Node)
 const QUIVER_SEAT = [0.13, -0.12, -0.05];
+/** (M4 w16) ...and in a roll, the seat it had before (the roll's press, QUIVER_ROLL_PRESS, was tuned on it) */
+const QUIVER_ROLL_SEAT = [0.02, 0, -0.06];
+const _vCoat = new THREE.Vector3();
 /** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
 const _mQ = new THREE.Matrix4();
@@ -260,7 +265,7 @@ export class HeroStowKit {
     this.bowSocket = null;
     this._qCloth = new THREE.Vector3(); this._qSeat = new THREE.Vector3(QUIVER_SEAT[0], QUIVER_SEAT[1], QUIVER_SEAT[2]);      // the quiver's slide off her clothes (kitClear.js), its hanger's parent frame
     this._qTurn = new THREE.Vector3();       // ...and its turn about the band (a rotation vector, the pelvis's frame)
-    this._qPull = new THREE.Vector3();       // (M4 w16) ...and its strap's pull in to her hip (kitClear.js _seatQuiver; the pelvis's frame, its units)
+    this._qPull = new THREE.Vector3(); this._qRollW = 0;       // (M4 w16) ...and its strap's pull in to her hip (kitClear.js _seatQuiver; the pelvis's frame, its units)
     this._carryFresh = false;                // the carry placed the lance afresh this frame (kitClear.js)
     this.clear = null;
   }
@@ -490,10 +495,19 @@ export class HeroStowKit {
     // the seat (M4 w0c fix round 2: x to her left, z ahead, metres) and the coat's quiverOut, into the pelvis's frame;
     // the arm's and leg's push reads the tube where it sits with them
     {
-      const out = this.player.model.userData.quiverOut, seat = this._qSeat;
+      const ud = this.player.model.userData, out = ud.quiverOut, coat = out > 0 || ud.clothPad > 0;
+      // (M4 w16: over a long coat, the seat it had before, QUIVER_ROLL_SEAT: kitClear.js does not draw it in there)
+      const seat = coat ? _vCoat.set(QUIVER_ROLL_SEAT[0] + this._qSeat.x - QUIVER_SEAT[0], QUIVER_ROLL_SEAT[1] + this._qSeat.y - QUIVER_SEAT[1], QUIVER_ROLL_SEAT[2] + this._qSeat.z - QUIVER_SEAT[2]) : this._qSeat;
       const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
       // (R-M4-20: while she rolls it is packed in toward her hip, QUIVER_ROLL_PRESS m at the ride's weight)
-      _vSeat.set(seat.x - (out > 0 ? out : 0), seat.y, seat.z + QUIVER_ROLL_PRESS * this._rideW).applyQuaternion(_qD.copy(bind).invert()).multiplyScalar(1 / sc);
+      // (M4 w16, R-M4-58: and from the seat behind her hip back out to the roll's own, QUIVER_ROLL_SEAT, at the roll's
+      //  weight: behind her hip and low, her calves and heels came 0.016-0.039 m from it and it went 0.075 m into the
+      //  ground, Node roll row; the roll's press was tuned on that seat)
+      // (its own weight too, up in 1/12 s as the dodge starts and down in 1/4 s after: the ride's comes in late)
+      this._qRollW = this.player.dodging ? Math.min(1, this._qRollW + dt * 12) : Math.max(0, this._qRollW - dt * 4);
+      let rw = coat ? 0 : Math.max(this._rideW, an?._srW ?? 0, this._qRollW);   // (over a coat it sits on the roll's seat already)
+      const sx = seat.x + (QUIVER_ROLL_SEAT[0] - QUIVER_SEAT[0]) * rw, sy = seat.y + (QUIVER_ROLL_SEAT[1] - QUIVER_SEAT[1]) * rw, sz = seat.z + (QUIVER_ROLL_SEAT[2] - QUIVER_SEAT[2]) * rw;
+      _vSeat.set(sx - (out > 0 ? out : 0), sy, sz + QUIVER_ROLL_PRESS * this._rideW).applyQuaternion(_qD.copy(bind).invert()).multiplyScalar(1 / sc);
     }
     if (an?.b?.loArmR && this._quiverTop) this._pushQuiver(an, sock, h, dt);
     // (M4 w0c fix round: her clothes turn the tube about its band, kitClear.js; a rotation vector in the pelvis's frame)
@@ -565,7 +579,7 @@ export class HeroStowKit {
     _mQ.copy(par.matrixWorld).invert();
     // (the pelvis's frame may carry the armature's scale: the clearance is metres, taken into its units)
     const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
-    const clearL = QUIVER_CLEAR / sc;
+    const ud = this.player.model.userData, clearL = (ud.quiverOut > 0 || ud.clothPad > 0 ? QUIVER_CLEAR_COAT : QUIVER_CLEAR) / sc;
     const b = an.b;
     b.handR.bone.updateWorldMatrix(true, false);       // (the arm's chain, posed this frame)
     _pA.setFromMatrixPosition(b.upArmR.bone.matrixWorld).applyMatrix4(_mQ);

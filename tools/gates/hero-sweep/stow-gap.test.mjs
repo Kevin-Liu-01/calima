@@ -11,15 +11,28 @@
 //           164. kitClear holds its line 0.039 m off the stowed bow's CHORD (the line from the bow's lowest to its highest
 //           vertex, as row A100 reads it), and the chord stands up to 0.10 m off the curved stave: that is what holds the
 //           shaft off her back. A ratchet at 0.17 m until the bow is read as its stave; the 0.05 m seat is a todo.
+// (M4 w16, R-M4-58) THE KIT SITS ON HER BACK. The lance now lies under the bow on her back (carry.js STOW_IN, kitClear.js
+// _seatLance and _bowOffLance) and the quiver hangs behind her right hip, drawn in to her (stowkit.js QUIVER_SEAT,
+// kitClear.js _seatQuiver). This test's own run, max mm, at the commit that brought this block (before, at c7fd98e2):
+//   lance   idle 17 (108), run 27 (83), crouch 21 (129), climb 29 (158), mantle 21 (143), slide 27 (134), jump 37 (156),
+//           three climbs 32 (145)                                       -> BAR 0.05 m, the seat, now a real test
+//   quiver  idle 25 (47), run 27 (137), crouch 63 (105), climb 22 (114), mantle 21 (66), slide 19 (99), jump 31 (102),
+//           three climbs 33 (135). Crouched her right thigh comes up under it, and the seat keeps the tube 0.10 m off
+//           her leg's line                                              -> BAR 0.07 m; and under a hand's width (0.08)
+//   bow     idle 19 (19), run 45 (20), crouch 44 (14), climb 57 (53), jump 50 (63), three climbs 62 (55) -> BAR 0.07 m
+// Not in this test: a sprint (Node, the same clips: lance 70, bow 64, quiver 40 mm): she leans into it and her back
+// panel and wrap tail push the shaft off. Over a long coat (rung 4) the old layout stays (BACKLOG).
 // Browser-free: node --test tools/gates/hero-sweep/stow-gap.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeBench, step, reset, CLIPS } from './bench.mjs';
 import { stowGaps } from './stow-gap.mjs';
 
-export const STOW_GAP_BAR = { bow: 0.07, quiver: 0.15, lance: 0.17 };
-/** The seat the lance should reach (todo below). */
+export const STOW_GAP_BAR = { bow: 0.07, quiver: 0.07, lance: 0.05 };
+/** The seat the lance must reach (the second test reads it on its own). */
 export const LANCE_SEAT = 0.05;
+/** (M4 w16) The quiver against her hip: no hand-wide gap (a hand's width, m). */
+export const QUIVER_HAND = 0.08;
 
 let worst = null;
 async function run() {
@@ -41,7 +54,12 @@ test('no stowed piece stands further off her body and clothes than its bar (idle
   assert.deepEqual(bad, []);
 });
 
-test('the stowed lance lies on her back (within 0.05 m of her body and clothes in every pose)', { todo: 'kitClear and row A100 read the stowed bow as its chord; BACKLOG' }, async () => {
+test('the stowed lance lies on her back (within 0.05 m of her body and clothes in every pose)', { timeout: 600000 }, async () => {
   const W = await run();
   assert.ok(W.lance.v <= LANCE_SEAT, `lance ${(W.lance.v * 1000).toFixed(0)} mm at ${W.lance.at}`);
+});
+
+test('the quiver hangs against her hip: no hand-wide gap in any pose', { timeout: 600000 }, async () => {
+  const W = await run();
+  assert.ok(W.quiver.v < QUIVER_HAND, `quiver ${(W.quiver.v * 1000).toFixed(0)} mm at ${W.quiver.at} (a hand: ${QUIVER_HAND * 1000} mm)`);
 });
