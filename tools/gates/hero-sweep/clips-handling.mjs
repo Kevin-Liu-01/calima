@@ -129,4 +129,27 @@ export const CLIPS = {
     js: `${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);` },
   hLanceGrab3qb: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 135, d: 2.2, h: 1.4, look: 1.1, fov: 44 },
     js: `${RESET} await w(0.2); ${K2} await w(1.0); mel.holsterLance(); await w(1.0);` },
+  /* M4 w15 bench audit (R-M4-54): the handling bench's failing cases that no clip films as the bench runs them. Each band
+   *  the audit keeps or re-derives cites a frame of these (or of the clips above).
+   *  hbLanceFull: her whole body from her front-left: key 2 and 1.2 s in the guard (the bench's lanceDraw: the feet after
+   *  the hand-over), B (lanceStowAsk: the head at the stow's first step), key 2 again, then the guard's own timer
+   *  (lanceStowTimer) */
+  hbLanceFull: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 35, d: 2.9, h: 1.1, look: 0.9, fov: 44 },
+    js: `${RESET} await w(0.2); ${K2} await w(1.6); mel.holsterLance(); await w(1.0); ${K2} await w(1.2); mel._readyT = 1e-4; await w(1.2);` },
+  // hbHeadStow: close on her head and shoulders from her front-left: the lance drawn, then put back (B): the head's turn
+  hbHeadStow: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 30, d: 1.2, h: 1.5, look: 1.4, fov: 40 },
+    js: `${RESET} await w(0.2); ${K2} await w(1.2); mel.holsterLance(); await w(0.8);` },
+  // hbWalkDraws: at a walk (Alt) from her side: key 2 (lanceDrawWalk), B, then key 1 (bowUnstowWalk)
+  hbWalkDraws: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 'side', d: 2.8, h: 1.1, look: 0.9, fov: 44 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.8); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.3); C.input.keys.delete('AltLeft'); C.input.keys.delete('KeyW');` },
+  // hbBowSprint: the bow held at a sprint (heldBowSprint), her right (free) arm toward the lens
+  hbBowSprint: { sim: true, frame: 'F15', pose: 'idle', lens: { a: -90, d: 3.0, h: 1.15, look: 1.0, fov: 44 },
+    js: `${RESET} C.input.keys.add('KeyW'); await w(0.5); ${K1} await w(1.0); C.input.keys.add('ShiftLeft'); for (let i = 0; i < 5; i++) { C.combat.noteCombatAction?.(); await w(0.4); } C.input.keys.delete('ShiftLeft'); C.input.keys.delete('KeyW');` },
+  // hbKey1MidDraw: key 1 nine steps into the lance's draw (key1MidLanceDraw), from her front-left
+  hbKey1MidDraw: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 35, d: 2.2, h: 1.25, look: 1.1, fov: 44 },
+    js: `${RESET} await w(0.2); ${K2} await w(0.15); ${K1} await w(1.7);` },
+  /* hbGaffJog: the gaff in the loop at a jog from her right (swapBowToGaffJog, swapGaffToBowJog): key 1, key 3, key 1.
+   *  The kit stays granted in the page: film it last */
+  hbGaffJog: { sim: true, frame: 'F15', pose: 'idle', lens: { a: -90, d: 2.6, h: 1.2, look: 1.05, fov: 44 },
+    js: `${RESET} await p.hero?.grantOroKit?.({ gaff: true, windwall: false, pots: 0 }); C.input.keys.add('KeyW'); await w(0.6); ${K1} await w(1.2); C.quickslots.select(3); await w(1.3); ${K1} await w(1.4); C.input.keys.delete('KeyW');` },
 };
