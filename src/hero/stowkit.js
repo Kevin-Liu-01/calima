@@ -31,6 +31,17 @@ export const TAIL_LANCE_ADD = 0.025;
  *  it, and from HOLSTER_TAIL_K of its time on the place the lance lands, HOLSTER_TAIL_R round the carry's laid line
  *  (_holsterTailCap; at 0.6 the haft's sweep, still under way, went through the tail on two Starter pages of ten) */
 export const HOLSTER_TAIL_K = 0.85, HOLSTER_TAIL_R = 0.11, HOLSTER_HAFT_R = 0.04;
+/** (M4 w18 fix round, R-M4-64, A104) once the held haft is within HOLSTER_LANE_D (m, either end) of the place it lands, the
+ *  wrap's tail meets one capsule round the middle of the two lines, wide enough to hold both (the haft's radius plus half
+ *  the gap between them), up to HOLSTER_LANE_R: the tail is out of the haft's last sweep onto her back before the haft
+ *  gets there. Since 4b1f2301 (the guard's fist lower) the haft's tip comes onto her back 0.2-0.4 m a drawn frame there,
+ *  and the tail, lying on her back, was caught between it and her back: A104 0.0164 m on Starter page 12 and 0.0241 on
+ *  page 9 (Node margins.mjs, bar 0.02, margin 0.03). A fatter or a faster-growing haft (0.03-0.06 m) moved the miss to
+ *  other pages. With this lane, 40 pages an outfit: 0.0338 m at the worst (Starter) and 0.0438 (Veil). The cap is tight
+ *  both ways: at 0.22 and 0.25 the lane threw the tail up over her face from the head-on lens in a lance stow
+ *  (tail-side.test.mjs lanceStowAsk and swap21, 0.265 of her face, bar 0.05); at 0.18 Starter page 22 read 0.012 m.
+ *  Keeping the lane away from her head lost the pages it is for. (HOLSTER_LANE_D does not bind under this cap.) */
+export const HOLSTER_LANE_D = 0.8, HOLSTER_LANE_R = 0.2;
 
 /** Piece bits of the kit's `_piece` attribute (armory M1a round 2: 32 the ring charm and its neck cord, its own checklist slot). */
 export const PIECE = { lance: 1, bow: 2, quiver: 4, bracer: 8, alidade: 16, charm: 32 };
@@ -134,6 +145,14 @@ const _mL = new THREE.Matrix4();   // (M4 w17: the lance's ends into the frame o
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
 const _mQ = new THREE.Matrix4();
 const _pA = new THREE.Vector3(), _pB = new THREE.Vector3(), _pC = new THREE.Vector3(), _pT = new THREE.Vector3(), _pF = new THREE.Vector3(), _vB = new THREE.Vector3();
+/** the distance from p to the segment a-b (world) */
+function segDistW(p, a, b) {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, l2 = abx * abx + aby * aby + abz * abz;
+  let t = l2 > 1e-12 ? ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / l2 : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = a.x + abx * t - p.x, dy = a.y + aby * t - p.y, dz = a.z + abz * t - p.z;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
 const _vSeat = new THREE.Vector3(), _pH = new THREE.Vector3(), _pL0 = new THREE.Vector3(), _pL1 = new THREE.Vector3();
 /** _QS: [gap, push x, push y, lever, tube point x, y, z, push z] of the worst approach this frame. */
 const _QS = new Float64Array(8), _QL = new Float64Array(8);
@@ -1063,23 +1082,40 @@ export class HeroStowKit {
    * the haft's own 0.03 m the tail's end went through it for a frame (Node margins.mjs, A104 alone, two Starter pages of
    * ten: 0.018 m, bar 0.02; 0.034-0.079 m over fifteen Starter and fifteen Veil pages with 0.04 m, while 0.05 and 0.07
    * left one page each at 0.023 and 0.019). From HOLSTER_TAIL_K of the holster on, it meets the place the lance lands
-   * instead (see _holsterLate). Not in the draw: a fatter haft there threw the tail up level (tail-shape.test.mjs
+   * instead (see _holsterLate), once that capsule holds the haft whole; before that, within HOLSTER_LANE_D of it, one
+   * capsule round both (the fix round). Not in the draw: a fatter haft there threw the tail up level (tail-shape.test.mjs
    * lanceDraw 9.7 deg under level, bar 12).
    */
   _holsterTailCap(an, model) {
     if (!this._holsterLate(0)) return;
-    if (this.carry && this._holsterLate() && this.carry.butt.lengthSq() > 1e-8) {
+    const H = propCaps(an).heldLance;
+    H.pre?.();
+    const rH = Math.max(HOLSTER_HAFT_R, H.r || 0), C = this.carry, laid = !!C && C.butt.lengthSq() > 1e-8;
+    if (laid) {
       model.updateWorldMatrix(true, false);
-      this._lcTA.copy(this.carry.butt).applyMatrix4(model.matrixWorld);
-      this._lcTB.copy(this.carry.tip).applyMatrix4(model.matrixWorld);
+      this._lcTA.copy(C.butt).applyMatrix4(model.matrixWorld);
+      this._lcTB.copy(C.tip).applyMatrix4(model.matrixWorld);
+    }
+    // (the place the lance lands: late in the holster, and only once that capsule holds the held haft whole, so no frame
+    //  lets the tail meet the moving haft thinner than it did the frame before)
+    const hold = HOLSTER_TAIL_R - rH;
+    if (laid && this._holsterLate() && (!H.on || (segDistW(_pH.set(H.a.x, H.a.y, H.a.z), this._lcTA, this._lcTB) <= hold
+      && segDistW(_pH.set(H.b.x, H.b.y, H.b.z), this._lcTA, this._lcTB) <= hold))) {
       setPropCap(an, 'stowLanceTail', this._lcTA, this._lcTB, HOLSTER_TAIL_R);
       return;
     }
-    const H = propCaps(an).heldLance;
-    H.pre?.();
     if (!H.on) return;
+    // (M4 w18 fix round, A104: the corridor from the haft to the place it lands, see HOLSTER_LANE_D)
+    if (laid) {
+      const da = _pH.set(H.a.x, H.a.y, H.a.z).distanceTo(this._lcTA);
+      _pL0.copy(_pH).add(this._lcTA).multiplyScalar(0.5);
+      const db = _pH.set(H.b.x, H.b.y, H.b.z).distanceTo(this._lcTB);
+      _pL1.copy(_pH).add(this._lcTB).multiplyScalar(0.5);
+      const d = Math.max(da, db), rc = rH + 0.5 * d;
+      if (d < HOLSTER_LANE_D && rc <= HOLSTER_LANE_R) { setPropCap(an, 'stowLanceTail', _pL0, _pL1, rc); return; }
+    }
     this._lcTA.set(H.a.x, H.a.y, H.a.z); this._lcTB.set(H.b.x, H.b.y, H.b.z);
-    setPropCap(an, 'stowLanceTail', this._lcTA, this._lcTB, Math.max(HOLSTER_HAFT_R, H.r));
+    setPropCap(an, 'stowLanceTail', this._lcTA, this._lcTB, rH);
   }
 
   /** (the cloth's call, before it reads the slots: last frame's lance, moved as far as her model has moved since) */
