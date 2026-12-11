@@ -605,7 +605,7 @@ for (const name of ONLY) {
    *  back panel's edge lies 7 mm right of her middle (bind -0.007, 0.527, -0.159; coat_l 0.95) and was read against her
    *  right thigh, which moves in the idle's weight shift as her left does not: that one point was the step's fastest in
    *  most steps (Node, rung 4, a fresh bench). R4C2SIDE=x: by the old rule (the side of her middle), to compare */
-  const sideOf = process.env.R4C2SIDE === 'x' ? (i) => (bindP[i].x > 0 ? 0 : 1) : (i) => { const l = weightOf(i, /^(coat_l|thigh_l)/), r = weightOf(i, /^(coat_r|thigh_r)/); return l > r ? 0 : r > l ? 1 : (bindP[i].x > 0 ? 0 : 1); };
+  const sideOf = process.env.R4C2SIDE === 'x' ? (i) => (bindP[i].x > 0 ? 0 : 1) : (i) => { const l = weightOf(i, /^(coat_l|thigh_l|coat_side_l)/), r = weightOf(i, /^(coat_r|thigh_r|coat_side_r)/); return l > r ? 0 : r > l ? 1 : (bindP[i].x > 0 ? 0 : 1); };
   const thighM = () => ['thigh_l', 'thigh_r'].map((q) => own.skeleton.bones[bn.indexOf(q)].matrixWorld.clone());
   let prevT = thighM(), prev = setOf(own, hem, 3), mx = 0, sum = 0, n = 0;
   // (R4C2DBG=1: each step's fastest hem point, and where on the hem it is; R4C2N: steps read, default 120)

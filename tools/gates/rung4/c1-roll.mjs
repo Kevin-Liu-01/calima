@@ -60,8 +60,9 @@ const qP = bindOf('pelvis'), qH = bindOf('Head'), QS = (1.55 - 0.932) / (qH.y - 
 const bindP = (i) => new V3().fromBufferAttribute(pos, i).multiplyScalar(QS).add(QO);
 const skirt = [];
 for (let i = 0; i < pos.count; i++) { if (!used[i]) continue; const y = bindP(i).y; if (weightOf(i, /^(upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_)/) > 0.5) continue; if (weightOf(i, /^Head$/) > 0.2 && y > 1.45) continue; if (weightOf(i, /^(thigh_|coat_)/) > 0.05 && y < 1.04) skirt.push(i); }
-// the piece a skirt point belongs to: its main joint's family (side panel = thigh_l / thigh_r; back panel = coat_l / coat_r)
-const piece = (i) => { const m = main(i); return /^thigh_l|^calf_l/.test(m) ? 'sideL' : /^thigh_r|^calf_r/.test(m) ? 'sideR' : /^coat_l/.test(m) ? 'backL' : /^coat_r/.test(m) ? 'backR' : `other:${m}`; };
+// the piece a skirt point belongs to: its main joint's family (side panel = thigh_l / thigh_r, or coat_side_l / coat_side_r
+// since M4 w23 (src/hero/coatSwing.js COAT_SIDE); back panel = coat_l / coat_r)
+const piece = (i) => { const m = main(i); return /^thigh_l|^calf_l|^coat_side_l/.test(m) ? 'sideL' : /^thigh_r|^calf_r|^coat_side_r/.test(m) ? 'sideR' : /^coat_l/.test(m) ? 'backL' : /^coat_r/.test(m) ? 'backR' : `other:${m}`; };
 const bone = (n) => { let r = null; model.traverse((o) => { if (!r && o.isBone && o.name === n) r = o; }); return r; };
 const wp = (b) => new V3().setFromMatrixPosition(b.matrixWorld);
 const kbn = skin.skeleton.bones.map((x) => x.name), kSi = skin.geometry.attributes.skinIndex, kSw = skin.geometry.attributes.skinWeight;

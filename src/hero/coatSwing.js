@@ -66,6 +66,20 @@ export const COAT_LEGS = { on: true, THIGH: 0.062, SHIN: 0.023, T0: 0.06, T1: 0.
  *  moment; all of it under A0 rad of turn, none past A1 (a crouch or a sit from standing swings the panel as before).
  *  LP: the low-pass on her hips' speed (s). */
 export const COAT_RIDE = { V0: 0.25, V1: 0.7, A0: 0.15, A1: 0.35, LP: 0.15 };
+/** (M4 w23, rung 4 C1, the blind judge's FIX LIST 2: the side panels give way to her legs.) The coat's two side panels
+ *  were skinned to her thighs and moved with them as her trousers do, so nothing kept them out of her OTHER leg or her own
+ *  shin: in the roll her right shin went 12-20 mm into the left side panel's hem (k 0.26-0.29, the right foot pushing
+ *  under her) and 15-18 mm into the right side panel (k 0.37-0.41, its knee folded), and on film the panels stood out
+ *  as stiff boards across her shin (rung4/row.mjs C1, rung4/c1-roll.mjs). Now each side panel hangs on its own joint
+ *  (`coat_side_l` / `coat_side_r`, made here: a child of the thigh at the hip joint), which takes the thigh's share of
+ *  the panel's skin by how far down the thigh a point is (none above SEAT[0] of the way from hip to knee, all below
+ *  SEAT[1]: the seat band stays on the thigh). It rides the thigh, and each frame it turns about the hip joint, by the
+ *  least turn, out of the other leg's thigh and shin and its own shin (capsules GAP m wider than COAT_LEGS reads them),
+ *  never into its own thigh, nor while she rolls into the ground, as cloth pushed by a leg does: every point inside asks
+ *  for its depth, the asks are met together (ITER rounds a frame), at most MAX rad off the thigh. Free of them, it falls
+ *  back onto the thigh at RELAX per second, not in one snap. A point the joint carries less than MAIN of is not read.
+ *  The panel is read at all only when one of the other leg's capsules or its own shin is within its reach. */
+export const COAT_SIDE = { on: true, GAP: 0.007, ITER: 6, RELAX: 5, MAX: 0.9, MAIN: 0.15, SHIN: 0.023, THIGH: 0.062, SEAT: [-0.05, 0.2] };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qJ = new THREE.Quaternion(), _qR = new THREE.Quaternion();
@@ -132,6 +146,18 @@ function segPt0(A, o) {
   return Math.sqrt((ax + dx * t) ** 2 + (ay + dy * t) ** 2 + (az + dz * t) ** 2);
 }
 
+/** (COAT_SIDE) the distance from (x, y, z) to the segment at `o` in `A` ([ax, ay, az, bx, by, bz, ...]); its nearest
+ *  point is left in _SP */
+const _SP = new Float64Array(3);
+/** (COAT_SIDE) the asks of one pass: [ax, ay, az, depth] each, at most SIDE_ASK */
+const SIDE_ASK = 512, _SA = new Float64Array(SIDE_ASK * 4);
+function segPt(A, o, x, y, z) {
+  const dx = A[o + 3] - A[o], dy = A[o + 4] - A[o + 1], dz = A[o + 5] - A[o + 2], l2 = dx * dx + dy * dy + dz * dz;
+  let t = l2 > 1e-12 ? ((x - A[o]) * dx + (y - A[o + 1]) * dy + (z - A[o + 2]) * dz) / l2 : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  _SP[0] = A[o] + dx * t; _SP[1] = A[o + 1] + dy * t; _SP[2] = A[o + 2] + dz * t;
+  return Math.hypot(x - _SP[0], y - _SP[1], z - _SP[2]);
+}
 function smooth01(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
 
 function asinC(x) { return Math.asin(x < -1 ? -1 : x > 1 ? 1 : x); }
@@ -190,6 +216,195 @@ export class CoatSwing {
     this._vLP = 0;
     this.ok = this.joints.length > 0;
     this._kitInit();
+    this._sideInit(entry, hero);
+  }
+
+  /**
+   * (COAT_SIDE) the side panels' joints: once per coat asset, a `coat_side_<s>` joint is added under each thigh of the
+   * asset's own skeleton (at the hip joint, no turn: it changes nothing at bind) and the coat's skin weight on that
+   * thigh is moved onto it (in the asset's geometry, so every later bind of it skins the same). Then the hero gets the
+   * same joints under her thighs and this bound coat is bound again with them. Each panel's points (the ones that joint
+   * carries more than MAIN of) are held in its own frame.
+   */
+  _sideInit(entry, hero) {
+    this.sides = [];
+    const own = this.own;
+    if (!COAT_SIDE.on || !own) return;
+    let src = null;
+    entry.root.traverse((o) => { if (!src && o.isSkinnedMesh) src = o; });
+    if (!src || src.geometry !== own.geometry) return;
+    const g = own.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position;
+    const names = ['thigh_l', 'thigh_r'];
+    // (the asset: its joints and its skin, once)
+    const ud = g.userData;
+    if (!ud.coatSide) {
+      const sb = src.skeleton.bones, add = {};
+      for (const n of names) {
+        const ti = sb.findIndex((b) => b.name === n);
+        if (ti < 0) return;
+        const nb = new THREE.Bone(); nb.name = `coat_side_${n.slice(-1)}`;
+        sb[ti].add(nb);
+        sb.push(nb); src.skeleton.boneInverses.push(src.skeleton.boneInverses[ti].clone());
+        add[n] = [ti, sb.length - 1];
+      }
+      src.skeleton.boneMatrices = null; src.skeleton.init?.();
+      /* (the thigh's weight goes onto the panel's joint by how far down the thigh the vertex is, `t` (0 at the hip joint,
+       *  1 at the knee): none above SEAT[0], all below SEAT[1]. The seat band, which blends the pelvis with the thighs,
+       *  stays on the thigh: moved with the panel, it went 4 mm into the thigh in the roll) */
+      const pv = new THREE.Vector3(), ax = new THREE.Vector3();
+      for (const n of names) {
+        const [ti, ni] = add[n], tb = sb[ti], cb = tb.children.find((c) => /^calf_/.test(c.name));
+        if (!cb) continue;
+        ax.copy(cb.position); const len = ax.length(); ax.normalize();
+        for (let i = 0; i < si.count; i++) {
+          let k0 = -1, free = -1;
+          for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (si.getComponent(i, k) === ti && w > 0) k0 = k; else if (!(w > 0)) free = k; }
+          if (k0 < 0) continue;
+          pv.fromBufferAttribute(pos, i).applyMatrix4(src.bindMatrix).applyMatrix4(src.skeleton.boneInverses[ti]);
+          const t = pv.dot(ax) / len, f = smooth01((t - COAT_SIDE.SEAT[0]) / (COAT_SIDE.SEAT[1] - COAT_SIDE.SEAT[0]));
+          if (f > 0.999 || (free < 0 && f >= 0.5)) si.setComponent(i, k0, ni);
+          else if (f > 0.001 && free >= 0) { const w = sw.getComponent(i, k0); sw.setComponent(i, k0, w * (1 - f)); si.setComponent(i, free, ni); sw.setComponent(i, free, w * f); }
+        }
+      }
+      si.needsUpdate = true; sw.needsUpdate = true;
+      ud.coatSide = add;
+    }
+    // (the hero: the same joints under her thighs; this coat bound again with them)
+    // (the bound skeleton shares the asset's inverse list (parts.js bindPart), which may already hold the new joints')
+    const bones = own.skeleton.bones.slice(), inv = own.skeleton.boneInverses.slice(0, bones.length);
+    for (const n of names) {
+      const [ti, ni] = ud.coatSide[n];
+      const th = hero.get(n);
+      if (!th) return;
+      let hb = hero.get(`coat_side_${n.slice(-1)}`);
+      if (!hb) { hb = new THREE.Bone(); hb.name = `coat_side_${n.slice(-1)}`; th.add(hb); hero.set(hb.name, hb); }
+      while (bones.length <= ni) { bones.push(bones[ti]); inv.push(inv[ti].clone()); }
+      bones[ni] = hb;
+    }
+    if (bones.length !== own.skeleton.bones.length || bones.some((b, i) => b !== own.skeleton.bones[i])) {
+      const old = own.skeleton;
+      own.bind(new THREE.Skeleton(bones, inv), own.bindMatrix);
+      old.dispose();
+    }
+    // (each panel's points in its joint's frame, and the sphere they lie in)
+    const v = new THREE.Vector3();
+    for (let s = 0; s < 2; s++) {
+      const n = names[s], ni = ud.coatSide[n][1], jb = own.skeleton.bones[ni], invJ = own.skeleton.boneInverses[ni];
+      const U = [], F = [];
+      for (let i = 0; i < pos.count; i++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === ni) w += sw.getComponent(i, k);
+        if (w <= COAT_SIDE.MAIN) continue;
+        v.fromBufferAttribute(pos, i).applyMatrix4(own.bindMatrix).applyMatrix4(invJ);
+        U.push(v.x, v.y, v.z); F.push(Math.min(1, w));
+      }
+      if (!U.length) continue;
+      const u = new Float64Array(U), c = new THREE.Vector3();
+      for (let i = 0; i < u.length; i += 3) c.x += u[i], c.y += u[i + 1], c.z += u[i + 2];
+      c.multiplyScalar(3 / u.length);
+      let r = 0;
+      for (let i = 0; i < u.length; i += 3) r = Math.max(r, Math.hypot(u[i] - c.x, u[i + 1] - c.y, u[i + 2] - c.z));
+      this.sides.push({ s, bone: jb, thigh: jb.parent, u, f: new Float64Array(F), c, r, q: new THREE.Quaternion(), turn: 0, pushes: 0 });
+    }
+    // (the legs: [from, to, r] for each panel, the other thigh, the other shin and its own shin)
+    const leg = (n) => hero.get(n);
+    for (const S of this.sides) {
+      const me = S.s ? 'r' : 'l', ot = S.s ? 'l' : 'r';
+      S.caps = [[leg(`thigh_${ot}`), leg(`calf_${ot}`), COAT_SIDE.THIGH], [leg(`calf_${ot}`), leg(`foot_${ot}`), COAT_SIDE.SHIN], [leg(`calf_${me}`), leg(`foot_${me}`), COAT_SIDE.SHIN],
+        [leg(`thigh_${me}`), leg(`calf_${me}`), COAT_SIDE.THIGH]].filter((c) => c[0] && c[1]);
+    }
+  }
+
+  /**
+   * (COAT_SIDE) each side panel this frame: eased back toward its thigh, then turned about the hip joint out of the legs.
+   * After the animator has posed her (outfit.update).
+   */
+  _sideHold(dt) {
+    const C = COAT_SIDE, own = this.own;
+    if (!this.sides?.length || !own) return;
+    own.updateWorldMatrix(true, false);
+    _mL.copy(own.matrixWorld).multiply(own.bindMatrixInverse);
+    const relax = 1 - Math.exp(-C.RELAX * dt), L = COAT_LEGS;
+    for (const S of this.sides) {
+      S.q.slerp(_qR.identity(), relax);
+      S.bone.quaternion.copy(S.q);
+      S.bone.updateWorldMatrix(true, false);
+      // (the legs' capsules, world, trimmed at their ends as COAT_LEGS trims them)
+      const caps = S.capW || (S.capW = new Float64Array(S.caps.length * 7));
+      for (let c = 0; c < S.caps.length; c++) {
+        const [a, b, r] = S.caps[c], o = c * 7;
+        b.updateWorldMatrix(true, false);
+        _v1.setFromMatrixPosition(a.matrixWorld); _v2.setFromMatrixPosition(b.matrixWorld).sub(_v1);
+        caps[o] = _v1.x + _v2.x * L.T0; caps[o + 1] = _v1.y + _v2.y * L.T0; caps[o + 2] = _v1.z + _v2.z * L.T0;
+        caps[o + 3] = _v1.x + _v2.x * L.T1; caps[o + 4] = _v1.y + _v2.y * L.T1; caps[o + 5] = _v1.z + _v2.z * L.T1; caps[o + 6] = r + C.GAP;
+      }
+      // (the ground under her while she rolls, as coatSwing's own ground capsule (_groundCap) reads it: her feet's level)
+      const pl = this.player, gy = pl.animator?._srW > 0.02 && pl.position ? pl.position.y + C.GAP : -Infinity;
+      for (let it = 0; it < C.ITER; it++) {
+        _mT.multiplyMatrices(_mL, S.bone.matrixWorld);
+        const E = _mT.elements, sc = _mT.getMaxScaleOnAxis();
+        // (the panel's sphere against each capsule first; its own thigh, which it lies along, only holds it out of it)
+        _v3.copy(S.c).applyMatrix4(_mT);
+        let any = false;
+        for (let c = 0; c < S.caps.length - 1 && !any; c++) {
+          const o = c * 7;
+          if (segPt(caps, o, _v3.x, _v3.y, _v3.z) < S.r * sc + caps[o + 6]) any = true;
+        }
+        if (!any) break;
+        // (every point inside a capsule asks the turn w for (w x r) . n >= its depth, r its place off the hip joint and n
+        //  the capsule's outward line there: a few passes over those asks, each moving w the least that meets it. A point
+        //  whose outward line runs along r (|r x n| small) no turn about the hip can move; it is left)
+        _v1.setFromMatrixPosition(S.bone.matrixWorld);
+        let wx = 0, wy = 0, wz = 0, n = 0;
+        const A = _SA;
+        const u = S.u;
+        for (let i = 0; i < u.length && n < SIDE_ASK; i += 3) {
+          const x = E[0] * u[i] + E[4] * u[i + 1] + E[8] * u[i + 2] + E[12], y = E[1] * u[i] + E[5] * u[i + 1] + E[9] * u[i + 2] + E[13], z = E[2] * u[i] + E[6] * u[i + 1] + E[10] * u[i + 2] + E[14];
+          for (let c = 0; c < S.caps.length; c++) {
+            const o = c * 7, dist = segPt(caps, o, x, y, z), d = caps[o + 6] - dist;
+            if (!(d > 1e-4) || dist < 1e-6) continue;
+            const nx = (x - _SP[0]) / dist, ny = (y - _SP[1]) / dist, nz = (z - _SP[2]) / dist;
+            const rx = x - _v1.x, ry = y - _v1.y, rz = z - _v1.z, rl = Math.hypot(rx, ry, rz);
+            // (a point the joint carries a share `f` of moves that share of the turn: its ask's lever is that much shorter)
+            const fi = S.f[i / 3], ax = (ry * nz - rz * ny) * fi, ay = (rz * nx - rx * nz) * fi, az = (rx * ny - ry * nx) * fi, al = Math.hypot(ax, ay, az);
+            if (al < 0.3 * rl * fi) continue;
+            const q = n * 4; A[q] = ax; A[q + 1] = ay; A[q + 2] = az; A[q + 3] = d * 1.05; n++;
+          }
+          // (...and, while she rolls, the ground: the panel pushed off her shin is not pushed into it (the roll row's body
+          //  bar is 0.05 m under; the left panel, out 0.4 rad as she lay on her left side, went 0.067 m under))
+          const dg = gy - y;
+          if (dg > 1e-4 && n < SIDE_ASK) {
+            const rx = x - _v1.x, rz = z - _v1.z, fi = S.f[i / 3], ax = -rz * fi, az = rx * fi;
+            if (Math.hypot(ax, az) >= 0.3 * Math.hypot(rx, y - _v1.y, rz) * fi) { const q = n * 4; A[q] = ax; A[q + 1] = 0; A[q + 2] = az; A[q + 3] = dg * 1.05; n++; }
+          }
+        }
+        if (!n) break;
+        for (let pass = 0; pass < 4; pass++) {
+          for (let k = 0; k < n; k++) {
+            const q = k * 4, ax = A[q], ay = A[q + 1], az = A[q + 2], need = A[q + 3] - (ax * wx + ay * wy + az * wz);
+            if (need <= 0) continue;
+            const f = need / (ax * ax + ay * ay + az * az);
+            wx += ax * f; wy += ay * f; wz += az * f;
+          }
+        }
+        _v2.set(wx, wy, wz);
+        const ang = _v2.length();
+        if (ang < 1e-6) break;
+        _v2.multiplyScalar(1 / ang);
+        _q1.setFromAxisAngle(_v2, ang);
+        // (into the thigh's frame: the joint's turn on it)
+        S.thigh.getWorldQuaternion(_q2);
+        _q3.copy(_q2).invert().multiply(_q1).multiply(_q2);
+        S.q.premultiply(_q3).normalize();
+        S.pushes++;
+        S.bone.quaternion.copy(S.q);
+        S.bone.updateWorldMatrix(true, false);
+      }
+      // (never further off the thigh than MAX)
+      const t = 2 * Math.acos(Math.min(1, Math.abs(S.q.w)));
+      if (t > C.MAX) { S.q.slerp(_qR.identity(), 1 - C.MAX / t); S.bone.quaternion.copy(S.q); S.bone.updateWorldMatrix(true, false); }
+      S.turn = Math.min(t, C.MAX);
+    }
   }
 
   /**
@@ -385,6 +600,7 @@ export class CoatSwing {
       this._write(J, J.bone, 1);
       for (const S of J.steps) this._write(J, S.bone, S.k);
     }
+    this._sideHold(dt);
   }
 
   /**
