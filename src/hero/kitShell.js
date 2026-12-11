@@ -39,11 +39,23 @@ export const SHELL = {
   // which pieces keep out of the shell, and each one's weight of a slide against a turn in its push (kitClear's shiftW
   // where not given)
   PIECES: ['lance', 'bow', 'quiver'], SHIFT_W: { lance: 1.0 },
+  // (M4 w19 fix round) without a long coat: the lance and the bow (the quiver hangs off her hip on its own band, seated by
+  //  kitClear._seatQuiver; pushed out of her belt it went into her right thigh, 8 mm standing, Node rung 1)
+  PIECES_BACK: ['lance', 'bow'],
   // only over a long coat (the outfit's quiverOut / clothPad, as kitClear reads it). Not yet under the Starter alone: there
   // the lance's move out of her belt lays the bow (which rests on the lance, kitClear._bowOffLance) further out, and the
   // bow's crouched draw from there takes its lower limb into her hip (bow-hip.test.mjs bowUnstowCrouch 0.065-0.074 m,
   // floor 0.084); the bow's own move breaks bow-unstow-jog and stow-gap (the bow 79-97 mm off her, bar 70)
-  COAT_ONLY: true,
+  // (M4 w19 fix round: off. Under the Starter too, with the belt and waist read as a height field (HEIGHT), the quiver
+  //  left to its own band (PIECES_BACK) and the straps' draws held out of the shell (kitClear _seatLance, _seatQuiver))
+  COAT_ONLY: false,
+  // (M4 w19 fix round, FIX LIST 1) HEIGHT: the joints her belt and waist ride (pelvis, spine_01) are read as a HEIGHT FIELD
+  // of her back, not a signed distance band: in her bind frame (x her left, y up, z ahead), per H_CELL m square of her back,
+  // the furthest-back point of her drawn triangles that face back (face normal's back share over H_FACE). A kit sample over
+  // a cell is short of it by (that point + MARGIN) - (the sample's own depth behind her), read up to H_DEEP m in (the band
+  // read lost the shaft past 3 cm in: a run takes her belt 5 cm into the lance's line) and pushed straight out along her
+  // back. Cheap (one matrix a joint a frame, a look-up a sample) and exact for a rigid back. H_TRIS: triangles a build step.
+  HEIGHT: /^(pelvis|spine_01)$/, H_CELL: 0.01, H_FACE: 0.15, H_DEEP: 0.09, H_TRIS: 96,
 };
 
 const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -129,6 +141,73 @@ class Grid {
     const c01 = D[o + nxy] + (D[o + nxy + 1] - D[o + nxy]) * a, c11 = D[o + nxy + nx] + (D[o + nxy + nx + 1] - D[o + nxy + nx]) * a;
     const c0 = c00 + (c10 - c00) * b, c1 = c01 + (c11 - c01) * b;
     return c0 + (c1 - c0) * g;
+  }
+}
+
+/**
+ * (M4 w19 fix round) One garment's back as a height field on one joint (SHELL.HEIGHT): `tris` corners in the joint's
+ * frame, `L`, `U`, `B` her bind frame's left, up and back in it (unit vectors), `unit` metres per joint unit. Built a few
+ * triangles a step as Grid. `lack(x, y, z, mar)` is how far the point (joint frame) is short of the back + mar (joint units;
+ * 0 clear, or past H_DEEP in, or over no cloth).
+ */
+class HeightGrid {
+  constructor(bone, tris, nrm, unit, L, U, B) {
+    this.bone = bone; this.tris = tris; this.unit = unit; this.height = true;
+    this.L = L; this.U = U; this.B = B;
+    const n = tris.length / 9, cell = SHELL.H_CELL / unit, deep = SHELL.H_DEEP / unit;
+    // (only the triangles that face back)
+    const keep = [];
+    for (let t = 0; t < n; t++) if (nrm[t * 3] * B[0] + nrm[t * 3 + 1] * B[1] + nrm[t * 3 + 2] * B[2] > SHELL.H_FACE) keep.push(t);
+    this.keep = keep;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const t of keep) for (let e = 0; e < 3; e++) {
+      const o = t * 9 + e * 3, x = tris[o], y = tris[o + 1], z = tris[o + 2];
+      const u = x * L[0] + y * L[1] + z * L[2], v = x * U[0] + y * U[1] + z * U[2];
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+      if (x < lo[0]) lo[0] = x; if (y < lo[1]) lo[1] = y; if (z < lo[2]) lo[2] = z; if (x > hi[0]) hi[0] = x; if (y > hi[1]) hi[1] = y; if (z > hi[2]) hi[2] = z;
+    }
+    for (let a = 0; a < 3; a++) { lo[a] -= deep + cell; hi[a] += deep + cell; }
+    this.lo = lo; this.hi = hi; this.cell = cell; this.deep = deep;
+    this.u0 = u0 - cell; this.v0 = v0 - cell;
+    this.nu = keep.length ? Math.ceil((u1 - u0) / cell) + 3 : 1; this.nv = keep.length ? Math.ceil((v1 - v0) / cell) + 3 : 1;
+    this.h = new Float32Array(this.nu * this.nv).fill(-Infinity);
+    this.t = 0; this.n = keep.length; this.done = this.n === 0;
+  }
+
+  step(count = SHELL.H_TRIS) {
+    const T = this.tris, L = this.L, U = this.U, B = this.B, H = this.h, cell = this.cell, nu = this.nu, nv = this.nv, u0 = this.u0, v0 = this.v0;
+    const end = Math.min(this.n, this.t + count);
+    for (let q = this.t; q < end; q++) {
+      const o = this.keep[q] * 9;
+      const ax = T[o], ay = T[o + 1], az = T[o + 2], bx = T[o + 3], by = T[o + 4], bz = T[o + 5], cx = T[o + 6], cy = T[o + 7], cz = T[o + 8];
+      const e = Math.max(Math.hypot(bx - ax, by - ay, bz - az), Math.hypot(cx - bx, cy - by, cz - bz), Math.hypot(ax - cx, ay - cy, az - cz));
+      const m = Math.max(1, Math.min(200, Math.ceil(e / (cell * 0.5))));
+      for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) {
+        const a = i / m, b = j / m, c = 1 - a - b;
+        const x = ax * c + bx * a + cx * b, y = ay * c + by * a + cy * b, z = az * c + bz * a + cz * b;
+        const iu = Math.floor((x * L[0] + y * L[1] + z * L[2] - u0) / cell), iv = Math.floor((x * U[0] + y * U[1] + z * U[2] - v0) / cell);
+        if (iu < 0 || iv < 0 || iu >= nu || iv >= nv) continue;
+        const w = x * B[0] + y * B[1] + z * B[2], id = iu + nu * iv;
+        if (w > H[id]) H[id] = w;
+      }
+    }
+    this.t = end;
+    if (end >= this.n) this.done = true;
+    return this.done;
+  }
+
+  /** how far point (x, y, z) (joint frame) is short of her back + mar (joint units); 0: clear, past H_DEEP in, or no cloth */
+  lack(x, y, z, mar) {
+    const L = this.L, U = this.U, B = this.B, cell = this.cell, nu = this.nu;
+    const fu = (x * L[0] + y * L[1] + z * L[2] - this.u0) / cell, fv = (x * U[0] + y * U[1] + z * U[2] - this.v0) / cell;
+    if (fu < 0 || fv < 0 || fu >= nu - 1 || fv >= this.nv - 1) return 0;
+    const i = fu | 0, j = fv | 0, H = this.h, o = i + nu * j;
+    // (the furthest back of the four cells round it: a sample between two never slips under the higher)
+    let hb = H[o]; if (H[o + 1] > hb) hb = H[o + 1]; if (H[o + nu] > hb) hb = H[o + nu]; if (H[o + nu + 1] > hb) hb = H[o + nu + 1];
+    if (hb === -Infinity) return 0;
+    const lack = hb + mar - (x * B[0] + y * B[1] + z * B[2]);
+    return lack > 0 && lack < this.deep ? lack : 0;
   }
 }
 
@@ -261,7 +340,11 @@ export class KitShell {
           // the joint's units in metres: its frame's scale in the world, her model's scale out
           _mi.multiplyMatrices(m.matrixWorld, m.bindMatrixInverse).multiply(bones[j].matrixWorld);
           const unit = (_w.setFromMatrixScale(_mi).x || 1) / ms;
-          G = new Grid(bones[j], tris, nr, unit);
+          if (SHELL.HEIGHT && SHELL.HEIGHT.test(bones[j].name)) {
+            // (her bind frame's left, up and back, in the joint's frame: the mesh's own axes through boneInverse x bindMatrix)
+            const ax = (x, y, z) => { _w.set(x, y, z).transformDirection(_m); return [_w.x, _w.y, _w.z]; };
+            G = new HeightGrid(bones[j], tris, nr, unit, ax(1, 0, 0), ax(0, 1, 0), ax(0, 0, -1));
+          } else G = new Grid(bones[j], tris, nr, unit);
           cache.set(ck, G);
         }
         out.push({ G, mesh: m, bone: bones[j] });
@@ -289,8 +372,8 @@ export class KitShell {
     for (const e of this.job) {
       if (e.G.done) continue;
       const before = e.G.t;
-      e.G.step(all ? e.G.n : budget);
-      budget -= e.G.t - before;
+      e.G.step(all ? e.G.n : e.G.height ? budget * (SHELL.H_TRIS / SHELL.TRIS) : budget);
+      budget -= e.G.height ? (e.G.t - before) * (SHELL.TRIS / SHELL.H_TRIS) : e.G.t - before;
       if (!e.G.done || budget <= 0) break;
     }
     if (this.job.every((e) => e.G.done)) { this.grids = this.job; this.job = null; }
@@ -326,19 +409,21 @@ export class KitShell {
         const px = M[0] * x + M[4] * y + M[8] * z + M[12], py = M[1] * x + M[5] * y + M[9] * z + M[13], pz = M[2] * x + M[6] * y + M[10] * z + M[14];
         if (px + r < gl[0] || py + r < gl[1] || pz + r < gl[2] || px - r > gh[0] || py - r > gh[1] || pz - r > gh[2]) continue;
         let best = 0, bs = -1;
+        const hg = G.height === true, mJ = MAR / u;
         for (let s = K.cS[c]; s < K.cS[c + 1]; s++) {
           const sx = K.S[s * 3], sy = K.S[s * 3 + 1], sz = K.S[s * 3 + 2];
           const qx = M[0] * sx + M[4] * sy + M[8] * sz + M[12], qy = M[1] * sx + M[5] * sy + M[9] * sz + M[13], qz = M[2] * sx + M[6] * sy + M[10] * sz + M[14];
-          const d = G.read(qx, qy, qz) * u, lack = MAR - d;
+          const lack = hg ? G.lack(qx, qy, qz, mJ) * u : MAR - G.read(qx, qy, qz) * u;
           if (lack > best) { best = lack; bs = s; }
         }
         if (bs < 0) continue;
         if (best > worst) worst = best;
-        // the contact: the sample (world) and the shell's outward slope there (world)
+        // the contact: the sample (world) and the shell's outward slope there (world; a height field's: her back)
         const sx = K.S[bs * 3], sy = K.S[bs * 3 + 1], sz = K.S[bs * 3 + 2];
         const qx = M[0] * sx + M[4] * sy + M[8] * sz + M[12], qy = M[1] * sx + M[5] * sy + M[9] * sz + M[13], qz = M[2] * sx + M[6] * sy + M[10] * sz + M[14];
         const h = G.cell;
-        _v.set(G.read(qx + h, qy, qz) - G.read(qx - h, qy, qz), G.read(qx, qy + h, qz) - G.read(qx, qy - h, qz), G.read(qx, qy, qz + h) - G.read(qx, qy, qz - h));
+        if (hg) _v.set(G.B[0], G.B[1], G.B[2]);
+        else _v.set(G.read(qx + h, qy, qz) - G.read(qx - h, qy, qz), G.read(qx, qy + h, qz) - G.read(qx, qy - h, qz), G.read(qx, qy, qz + h) - G.read(qx, qy, qz - h));
         if (_v.lengthSq() < 1e-12) continue;
         // (into the world: the joint frame's turn)
         _m.copy(inv).invert();
@@ -355,12 +440,19 @@ export class KitShell {
     return nc;
   }
 
+  /** (M4 w19 fix round) piece X's worst lack against the shell now (m; 0: clear or no shell yet), nothing moved */
+  lackOf(X) {
+    if (!this.grids.length) return 0;
+    this._contacts(X);
+    return this.info.lack;
+  }
+
   /** (probes) contact i of the last read: [x, y, z, nx, ny, nz, lack] (world) and its joint */
   dbgC(i) { return [..._CP.slice(i * 7, i * 7 + 7), this._cj?.[i]]; }
 
   /** Move piece X out of the shell (a turn about its strap and a slide, as kitClear's pushes). Returns its worst lack. */
-  solve(X) {
-    if (!this.grids.length || !SHELL.PIECES.includes(X.name)) return 0;
+  solve(X, coat = true) {
+    if (!this.grids.length || !(coat ? SHELL.PIECES : SHELL.PIECES_BACK).includes(X.name)) return 0;
     const C = this.clear, kit = C.kit, sw = SHELL.SHIFT_W[X.name] ?? X.shiftW;
     const par = X.bit === 1 ? kit.socket?.parent : X.sock.parent;
     if (!par || (X.bit === 1 && !kit.carry)) return 0;

@@ -1054,6 +1054,10 @@ export class KitClear {
     const ud = kit.player.model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
     const pw = coat ? this._pairsCoat : this._pairsBack;
     if (pw && this.pairs !== pw) { this.pairs = pw; this._gp = this._g0 = null; }
+    // (M4 w19, R-M4-72) her rigid trunk clothes as surfaces (kitShell.js): built here, before the strap's draw reads them
+    const shOn = KitClear.shell && !rolling && (!SHELL.COAT_ONLY || coat);
+    if (shOn) (this.shell || (this.shell = new KitShell(this, KIT_CLEAR))).tick(row);
+    this._shellOn = shOn && !!this.shell?.grids.length;
     if (!coat) this._seatLance(busyL, an, dt); else this._seat?.set(0, 0, 0);
     if (!coat) this._seatQuiver(busyL, an, dt); else kit._qPull?.set(0, 0, 0);
     if (this.pairs?.length) this._keepApart(busyL);
@@ -1063,14 +1067,9 @@ export class KitClear {
     if (!rolling) this._legsOnFeet(busyL, b);
     // (M4 w19, R-M4-72) her rigid trunk clothes (the belt, the waist, a coat's back) read as surfaces: no piece passes into
     // them (kitShell.js). After the other passes, so none of them draws a piece back in
-    const udS = kit.player.model.userData;
     // (not while she rolls: the roll packs the kit itself and lifts her over it (locomotionDriver.js ROLL_KIT_SINK_*), and a
     //  push out of her belt then took the bow 0.012 m under the ground on rung 4, Node margins.mjs dodge)
-    if (KitClear.shell && !rolling && (!SHELL.COAT_ONLY || udS.quiverOut > 0 || udS.clothPad > 0)) {
-      const sh = this.shell || (this.shell = new KitShell(this, KIT_CLEAR));
-      sh.tick(row);
-      for (let i = 0; i < this.pieces.length; i++) if (!busyL[i]) sh.solve(this.pieces[i]);
-    }
+    if (this._shellOn) for (let i = 0; i < this.pieces.length; i++) if (!busyL[i]) this.shell.solve(this.pieces[i], coat);
     // (last: whatever moved the lance this frame, the bow makes its room)
     if (this.bowLance && !coat) this._bowOffLance(busyL, dt);
   }
@@ -1127,6 +1126,10 @@ export class KitClear {
     const P = this.pairs || [], g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
     let gl = this._nearest(L, KIT_CLEAR.RANGE, true); if (gl < 0) gl = KIT_CLEAR.RANGE;
     const tl0 = Math.min(KIT_CLEAR.SEAT_TAIL, c.tailGapNow());
+    // (M4 w19 fix round, FIX LIST 1) ...nor into her belt: the draw is read against her rigid trunk clothes as surfaces
+    //  (kitShell.js), and takes the shaft no further into them than it is (its vertices are 3-5 cm apart, and the shaft
+    //  went between them: the seat alone drew it 10 mm into her belt standing, Node rung 1)
+    const sh = this._shellOn ? this.shell : null, sl0 = sh ? Math.max(0, sh.lackOf(L)) : 0;
     if (tight) gl = 0;   // (giving back: her clothes are not the limit)
     _sF.copy(S);
     for (let k = 1, tries = 0; tries < 3; tries++, k *= 0.5) {
@@ -1137,6 +1140,7 @@ export class KitClear {
       c.butt.add(_eD); c.tip.add(_eD); c._pose(); this._dirty(L);
       let g2 = this._nearest(L, KIT_CLEAR.RANGE, true); if (g2 < 0) g2 = KIT_CLEAR.RANGE;
       let ok = g2 >= Math.min(L.target, gl) - 1e-4 && c.tailGapNow() >= tl0 - 1e-4;
+      if (ok && sh && want > 0 && sh.lackOf(L) > sl0 + 1e-4) ok = false;
       for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
       if (ok) { S.copy(_eT); return; }
       c.butt.sub(_eD); c.tip.sub(_eD); c._pose(); this._dirty(L);
@@ -1189,6 +1193,8 @@ export class KitClear {
     const g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
     const lg0 = Math.min(KIT_CLEAR.Q_LIMB, kit.quiverLimbGap(an));
     if (tight) gl = 0;   // (giving back: her clothes are not the limit)
+    // (M4 w19 fix round) ...nor into her belt and waist as surfaces (kitShell.js; as _seatLance)
+    const sh = this._shellOn && want > 0 ? this.shell : null, sl0 = sh ? Math.max(0, sh.lackOf(X)) : 0;
     _sF.copy(Pl);
     for (let k = 1, tries = 0; tries < 3; tries++, k *= 0.5) {
       Pl.copy(_sF).addScaledVector(_n, want * k / ps);
@@ -1197,6 +1203,7 @@ export class KitClear {
       let g2 = this._nearest(X, KIT_CLEAR.RANGE, true); if (g2 < 0) g2 = KIT_CLEAR.RANGE;
       let ok = g2 >= Math.min(X.target, gl) - 1e-4 && kit.quiverLimbGap(an) >= lg0 - 1e-4;
       for (let i = 0; ok && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < g0[i] - 1e-4) ok = false;
+      if (ok && sh && sh.lackOf(X) > sl0 + 1e-4) ok = false;
       if (ok) return;
     }
     Pl.copy(_sF); kit._solveQuiver(0); this._dirty(X);

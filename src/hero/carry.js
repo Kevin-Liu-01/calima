@@ -104,6 +104,17 @@ const GRID_EVERY = 8;
  * (the bow rests on the shaft: kitClear.js _bowOffLance), 17-25 mm off her at idle.
  */
 export const STOW_IN = 0.09;
+/**
+ * (M4 w19, R-M4-72) THE LANCE'S LOWER END RIDES OUT OF HER BELT. Lying on her back (STOW_IN), the shaft's lower third
+ * crossed the Starter's rigid belt and waist (stow row on real surfaces, R4PENMAP: 32.5 mm in at idle, 50 mm at a run).
+ * A belt cannot move, so the lance leans: its sagittal share `dF` (the unit direction's forward part, butt to tip) grows
+ * by STOW_LEAN.dF, turning it about its strap point on her upper back so the butt stands out behind the belt line (a loop
+ * on the belt holds it off). Not over a long coat (as STOW_IN). 0 (off): the strap's draw now stays out of her belt as a
+ * surface (kitClear.js _seatLance against kitShell.js), and that alone kept the shaft out standing (Node rung 1: -32.5 ->
+ * +5.7 mm). At 0.08 on top the stow row's shaft was clear at a run too, but the lance stood 57 mm off her after three
+ * climbs (stow-gap.test.mjs, bar 50) and the wrap tail crossed 0.12 of her face in a lance draw (tail-side.test.mjs).
+ */
+export const STOW_LEAN = { dF: 0 };
 
 const FREE = {
   step: [0.03, 0.03, 0.03, 1.5 * Math.PI / 180, 10 * Math.PI / 180],
@@ -295,7 +306,7 @@ export class LanceCarry {
     // her RIGHT (-X), and the sagittal share kept as is
     const dU = d.dot(U), dX = d.dot(X), dF = d.dot(F);
     this.alpha0 = Math.atan2(-dX, dU);
-    this.dF0 = dF;
+    this.dF0 = dF; this._dF = new Float64Array([dF]);   // (this frame's share: dF0 plus STOW_LEAN, in a typed slot)
     this.alpha = this.alpha0; this.beta = 0; this.sl = 0;
     this.k3 = 0.25;                       // spine_03's share of the lateral axis (run)
     this.bounds = R10;                    // (probes / gates read the live bounds)
@@ -314,7 +325,7 @@ export class LanceCarry {
   /** The lance direction for (alpha, beta) into `out` (char space; frame _U _X _F). */
   _dir(alpha, beta, out) {
     // in the back plane, then the authored sagittal share, then beta back
-    _din.copy(_U).multiplyScalar(Math.cos(alpha)).addScaledVector(_X, -Math.sin(alpha)).addScaledVector(_F, this.dF0).normalize();
+    _din.copy(_U).multiplyScalar(Math.cos(alpha)).addScaledVector(_X, -Math.sin(alpha)).addScaledVector(_F, this._dF[0]).normalize();
     out.copy(_din).multiplyScalar(Math.cos(beta)).addScaledVector(_F, -Math.sin(beta)).normalize();
     return out;
   }
@@ -332,7 +343,7 @@ export class LanceCarry {
 
   /** `_place` for the search: (alpha, beta, slide) in `_ARG`, no double crossing a call. Same arithmetic. */
   _placeS(butt, tip) {
-    const alpha = _ARG[0], beta = _ARG[1], sl = _ARG[2], pv = R10.pivot, len = this.len, dF = this.dF0;
+    const alpha = _ARG[0], beta = _ARG[1], sl = _ARG[2], pv = R10.pivot, len = this.len, dF = this._dF[0];
     const ca = Math.cos(alpha), sa = Math.sin(alpha);
     let ix = _U.x * ca - _X.x * sa + _F.x * dF, iy = _U.y * ca - _X.y * sa + _F.y * dF, iz = _U.z * ca - _X.z * sa + _F.z * dF;
     const il = (ix * ix + iy * iy + iz * iz) ** 0.5 || 1;
@@ -379,6 +390,7 @@ export class LanceCarry {
     //  skirt, and the skirt's hem never came to rest (rung 4 row C2: 0.93 m/s standing, bar 0.05; C3, skirtHands))
     const ud = model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
     const c0 = this.strapC[0], c1 = this.strapC[1], c2 = this.strapC[2] - (coat ? STOW_IN : 0);
+    this._dF[0] = this.dF0 + (coat ? 0 : STOW_LEAN.dF);
     _strap.x = _O.x + _X.x * c0 + _U.x * c1 + _F.x * c2;
     _strap.y = _O.y + _X.y * c0 + _U.y * c1 + _F.y * c2;
     _strap.z = _O.z + _X.z * c0 + _U.z * c1 + _F.z * c2;

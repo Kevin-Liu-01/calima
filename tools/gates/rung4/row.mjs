@@ -93,6 +93,12 @@ const RUNG = +(flag('--rung') ?? 4);
 // (R4NOSHELL=1: a probe, the kit without its keep-out of her rigid trunk clothes, src/hero/kitShell.js)
 if (process.env.R4SHELL) { const { SHELL } = await import('../../../src/hero/kitShell.js'); const o = JSON.parse(process.env.R4SHELL); for (const k in o) SHELL[k] = o[k]; }
 if (process.env.R4NOSHELL) { const { KitClear } = await import('../../../src/hero/kitClear.js'); KitClear.shell = false; }
+// (R4LEAN='{"dF":0.1}': a probe, the stowed lance's lean off her belt, src/hero/carry.js STOW_LEAN)
+if (process.env.R4LEAN) { const { STOW_LEAN } = await import('../../../src/hero/carry.js'); Object.assign(STOW_LEAN, JSON.parse(process.env.R4LEAN)); }
+// (R4KC='{"SEAT_MAX":0}': a probe, kitClear's constants, src/hero/kitClear.js KIT_CLEAR)
+if (process.env.R4KC) { const { KIT_CLEAR } = await import('../../../src/hero/kitClear.js'); Object.assign(KIT_CLEAR, JSON.parse(process.env.R4KC)); }
+// (R4NOSTAVE=1: a probe, the back panel without the stowed stave's capsules, src/entities/anim/cloth/rig.js PANEL_STAVE)
+if (process.env.R4NOSTAVE) { const { PANEL_STAVE } = await import('../../../src/entities/anim/cloth/rig.js'); PANEL_STAVE.length = 0; }
 if (process.env.R4FIT) { const { STOW_FIT } = await import('../../../src/hero/stowkit.js'); Object.assign(STOW_FIT, JSON.parse(process.env.R4FIT)); }
 // (R4NOKITHOLD=1: a probe, the coat's back panels without their hold off the stowed kit, src/hero/coatSwing.js COAT_KIT)
 if (process.env.R4NOKITHOLD) { const { COAT_KIT } = await import('../../../src/hero/coatSwing.js'); COAT_KIT.KIT_ITER = 0; }
