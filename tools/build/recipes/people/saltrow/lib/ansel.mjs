@@ -241,46 +241,48 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
   // the nape line behind the ear: 12 mm under her eyes just behind the ear, 46 mm under them at the back
   // (M4 w19: filmed at 0f8a7252 this edge read as one hard grey line: 11 mm soft, broken along the hair's own upward strokes)
   // (M4 w20: filmed at 031e7bc1, F20-profile, it still ended in a hard edge under the ear and at the nape: it now thins out
-  //  over 16 mm, the last of it single broken hairs, see strandEnds)
+  //  over 25 mm, the last of it locks and single hairs, see strandEnds)
   function napeK(X, Y, Z) {
     const yN = mix(ey - 0.012, ey - 0.046, smooth(-0.04, -0.08, Z)) + 0.004 * (noise3(X * 160, Y * 40, Z * 160) - 0.5) + 0.004 * (noise3(X * 900, Y * 70, Z * 900) - 0.5);
-    return strandEnds(X, Y, Z, smooth(yN - 0.011, yN + 0.005, Y));
+    return strandEnds(X, Y, Z, smooth(yN - 0.02, yN + 0.005, Y));
   }
   /**
-   * (M4 w20) Where hair thins out at an edge, it does not fade evenly: single hairs run on past the others, each ending at
-   * its own place, with skin between them. `k` is how far into the hair a point is (0 bare, 1 full); what comes back is the
-   * cover there: full hair from k 0.7 up, under that only the hairs whose own length (a value fine across the strands, slow
-   * along them: they run back, toward the bun) reaches this far out, fewer and fewer toward k 0.
+   * (M4 w20) Where hair thins out at an edge, it does not fade evenly: locks and single hairs run on past the others, each
+   * ending at its own place, with skin between them. `k` is how far into the hair a point is (0 bare, 1 full); what comes back
+   * is the cover there: a hair or lock is there if its own reach (a value made of locks about 2 mm across, single hairs about
+   * 0.5 mm across, and slow patches, all slow along the way the hair runs: back, toward the bun) is over 0.78 - 0.7 k^0.6,
+   * so about two in three reach out to k 0.3, one in three to k 0.15 and one in ten to k 0.05, and the thin hairs out there
+   * let a little more skin through.
+   * (Filmed at cdaf450f the first form, a 5 mm band of half-pixel hairs, still read as a cut edge.)
    */
   function strandEnds(X, Y, Z, k) {
     if (k <= 0 || k >= 0.98) return k;
     const arc = Math.atan2(X, Z) * 0.09, s = Y - 0.5 * Math.abs(arc);
-    // a hair's reach: fine across it (0.5 mm), slow along it (8 mm), and a slower patch so whole little locks stop short
-    const reach = 0.7 * noise3(arc * 120, s * 1900, 6.7) + 0.3 * noise3(arc * 40, s * 260, 2.2);
-    const out = smooth(0.0, 0.7, k);
-    return k >= 0.7 ? k : smooth(1.02 - out, 1.12 - out, reach + 0.25 * out) * Math.max(0.55, k + 0.25);
+    const reach = 0.45 * noise3(arc * 90, s * 520, 6.7) + 0.35 * noise3(arc * 160, s * 1900, 2.2) + 0.2 * noise3(arc * 30, s * 140, 4.4);
+    const need = 0.78 - 0.7 * Math.pow(k, 0.6);
+    return smooth(need - 0.025, need + 0.025, reach) * mix(0.62, 1, k);
   }
   /**
    * (M4 w20) The kit's hairline (its sideburn, the line behind the ear and its nape point) as her hair: soft. At 031e7bc1 it
    * went from bare to full over 3 mm (the kit's 7 mm ramp, cut at 0.3-0.62), so under the ear and down the neck it was a
-   * cut edge in profile. Now the kit's line is also read 7 and 14 mm higher, so her hair thins out over about 16 mm below
-   * it, and the thin part is single hairs of uneven length (strandEnds), not a fading grey.
+   * cut edge in profile. Now the kit's line is also read 9 and 18 mm higher, so her hair thins out over about 2 cm below
+   * it, and the thin part is locks and single hairs of uneven length (strandEnds), not a fading grey.
    */
   /**
    * (M4 w20) Her own hairline (Tavo's method: from the ear's top down behind the ear to the nape). Filmed at 813b8c22 it was
    * still the hard edge under the ear in F20-profile: it went from bare to full over 8 mm and a noise cut at 0.5-0.7 made that
-   * a line. Now it thins out over 16 mm, the last of it single hairs (strandEnds).
+   * a line. Now it thins out over 26 mm, the last of it locks and single hairs (strandEnds).
    */
   function ownLine(X, Y, Z, w, onEar) {
     if (onEar || w <= 0) return 0;
     const y0 = hairlineY(X, Z);
-    return strandEnds(X, Y, Z, smooth(y0 - 0.011, y0 + 0.006, Y) * w);
+    return strandEnds(X, Y, Z, smooth(y0 - 0.02, y0 + 0.006, Y) * w);
   }
   function kitEdge(X, Y, Z) {
     if (!kitHair) return 0;
     const k0 = kitHair(X, Y, Z);
     if (k0 >= 0.95) return 1;
-    const k = Math.max(k0, 0.6 * kitHair(X, Y + 0.007, Z), 0.25 * kitHair(X, Y + 0.014, Z));
+    const k = Math.max(k0, 0.6 * kitHair(X, Y + 0.009, Z), 0.3 * kitHair(X, Y + 0.018, Z));
     if (k < 0.03) return 0;
     return strandEnds(X, Y, Z, smooth(0.08, 0.85, k + 0.12 * (noise3(X * 600, Y * 600, Z * 600) - 0.5)));
   }
