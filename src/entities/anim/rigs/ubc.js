@@ -364,6 +364,17 @@ export const UBC_TUNE = {
      *  wrap's tails at her left shoulder with the lower string, 0.5-0.68 still crossed the hood */
     rollIn: [0.25, 0.79, 0.86, 0.9, 1.0],
     cantHood: [0.8, 0.3, 0.5],
+    /* (M4 w20) `hoodDown`: under a hood at the DOWN aims (weighed in over the arrow's downward share `at`), the bow at
+     *  `cant` rad, her head turned a further `neck` rad on to the arrow at the neck (the anchor and the string go with it,
+     *  constraintAim.js), and on the way in the bow's own `roll` bumps about the arrow (rad, then combat's draw where each
+     *  comes in, is all there, starts to go and is gone) in place of rollIn. At 031e7bc1 (eased back to cantAim 0.5 there)
+     *  the upper string ran through the Veil's hood's side at the 0.5-1.02 down aims (Node draw-string.mjs: 0.8-1.8 mm in,
+     *  80 crossings over the hold, 45-48 steps), and held 3.2 mm off it at 0.35. At the hood's own 0.8 the lower string met
+     *  the wrap's tails behind her left shoulder instead (leant down with the aim, her trunk brings the tails, hanging
+     *  straight down from the back of her head, in under it). No single cant cleared both (0.5-0.9 tried), nor a lower
+     *  anchor within the aim rig's 0.03 m knuckle bar. Turned 0.2 rad: the hood 7.4-13.6 mm off at every down aim (held
+     *  11.2-14.1), the tails 51 mm at 0.75, the wrap 32-37 mm, her skin 18-22 mm */
+    hoodDown: { cant: 0.72, neck: 0.2, at: [0.2, 0.45], roll: [[0.15, 0.7, 0.78, 0.9, 0.98]] },
     twistMax: 0.6, twistRate: 14, twistSpare: 0.006,
     limits: { draw: { back: 0.95, up: 0.99 }, bow: { back: 0.75, up: 0.99 } },
   },

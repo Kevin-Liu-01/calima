@@ -327,7 +327,12 @@ export class ConstraintAim {
      *  leaves past the hood's open side. The hood is the outfit's (outfit.js sets `hairTied` from it). At the down aims
      *  it eases back to cantAim: turned that far there, the lower string met the wrap's tails at her left shoulder */
     let cantTo = R.cantAim ?? C.cant;
-    if (R.cantHood && this.model?.userData?.hairTied) cantTo += (R.cantHood[0] - cantTo) * (1 - smoothstep(-C.d.y, R.cantHood[1], R.cantHood[2]));
+    const hooded = !!(R.cantHood && this.model?.userData?.hairTied);
+    // (the arrow's downward share, eased: 0 at the level and up aims, 1 at the down aims)
+    const hat = R.hoodDown?.at || R.cantHood?.slice(1);
+    C.hoodK = hooded && R.hoodDown ? smoothstep(-C.d.y, hat[0], hat[1]) : 0;
+    if (hooded) cantTo += (R.cantHood[0] - cantTo) * (1 - smoothstep(-C.d.y, R.cantHood[1], R.cantHood[2]));
+    if (C.hoodK) cantTo += ((R.hoodDown.cant ?? cantTo) - cantTo) * C.hoodK;
     C.roll = (cantTo - C.cant) * e;
     C.gX = bow?.model?.position?.x ?? 0; C.gY = bow?.model?.position?.y ?? -0.1; C.gZ = bow?.model?.position?.z ?? 0;
     C.restZ = bow?.restZ ?? 0.055; C.pull = bow?.pull ?? 0.582;
@@ -400,6 +405,12 @@ export class ConstraintAim {
         this._cRigGrip();
       }
       C.twist = tw;
+      /* (M4 w20) UNDER A HOOD AT A DOWN AIM, THE HEAD TURNED ON TO THE ARROW a further `cRig.hoodDown.neck` rad (about the
+       *  aim's up axis, at the neck; the anchor and the string go with it): leant down with the aim, her trunk brings the
+       *  wrap's tails (hanging straight down from the back of her head) in under the lower string, and the hood's side
+       *  stands over the upper string; turned 0.2 rad, both are clear (Node draw-string.mjs, see ubc.js) */
+      const nk = (C.hoodK || 0) * (R.hoodDown?.neck || 0) * e;
+      if (nk && b.neck1) { this._rotL(b.neck1, _up, nk); this._cRigGrip(); }
     }
     C.d.copy(_d); C.hook.copy(_H); C.grip.copy(_G);
     // a grip the bow arm cannot reach yet (the trunk still turning onto a steep aim): the nearest it can, and
@@ -448,12 +459,17 @@ export class ConstraintAim {
      *  nock stays where it is, the bow fist goes round it), so the upper string leans out from her head while the nock
      *  passes her ear. Straight in at cantAim the string passed the wrap's side over her ear 1.3-1.5 mm into it at draw
      *  0.85-0.875 (two steps, every pitch; Node draw-string.mjs), where the held draw clears it by 7.5 mm */
-    const ri = R.rollIn;
-    if (ri && ri[0] && !looseOn && C.hold <= 0) {
-      const k = smoothstep(raw, ri[1], ri[2]) * (1 - smoothstep(raw, ri[3], ri[4])) * e;
-      if (k > 1e-4) {
+    if (!looseOn && C.hold <= 0) {
+      // (M4 w20: under a hood at a down aim the hood's own bumps, `cRig.hoodDown.roll`, in place of rollIn's)
+      const hk = C.hoodK || 0, bumps = R.hoodDown?.roll;
+      let rr = 0;
+      const ri = R.rollIn;
+      if (ri && ri[0]) rr += ri[0] * (1 - hk) * smoothstep(raw, ri[1], ri[2]) * (1 - smoothstep(raw, ri[3], ri[4]));
+      if (hk && bumps) for (const q of bumps) rr += q[0] * hk * smoothstep(raw, q[1], q[2]) * (1 - smoothstep(raw, q[3], q[4]));
+      rr *= e;
+      if (Math.abs(rr) > 1e-4) {
         this._cRigNockOff(_d, sDraw, _a);
-        C.roll += ri[0] * k;
+        C.roll += rr;
         _G.add(_a).sub(this._cRigNockOff(_d, sDraw, _b));
       }
     }

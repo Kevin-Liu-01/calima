@@ -197,6 +197,7 @@ function sample(i, drawS) {
   }
   res.nock = local(L[nockK].p);
   res.top = local(L[L.length - 1].p.y > L[0].p.y ? L[L.length - 1].p : L[0].p);
+  res.bot = local(L[L.length - 1].p.y > L[0].p.y ? L[0].p : L[L.length - 1].p);
   return res;
 }
 reset(R);
@@ -225,7 +226,7 @@ for (const st of full) for (const S of SETS) {
   if (r.clear < h.clear) h.clear = r.clear; h.cross += r.cross;
 }
 const res = { rung: RUNG, pitch: PITCH, skip: SKIP, stations: sKeys.length, parts: SETS.map((S) => `${S.part}:${S.verts.length}v/${S.tris.length}t`), worst, held,
-  fullNock: full.at(-1)?.nock, fullTop: full.at(-1)?.top, cant: +(bow.model.rotation.z).toFixed(3), cantAim: an.T.cRig.cantAim ?? null };
+  fullNock: full.at(-1)?.nock, fullTop: full.at(-1)?.top, fullBot: full.at(-1)?.bot, cant: +(bow.model.rotation.z).toFixed(3), cantAim: an.T.cRig.cantAim ?? null };
 if (args.includes('--verbose')) res.perStep = steps;
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(res, null, 1));
 console.log(`@@RESULT ${JSON.stringify(res)}`);
