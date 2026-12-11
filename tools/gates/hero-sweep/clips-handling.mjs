@@ -199,6 +199,13 @@ export const CLIPS = {
   // a frame and takes over at the sprint, as on a fresh page), then held crouched 3 s: the stowed lance and bow apart
   kVeilCrouchBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.3, h: 1.55, look: 1.0, fov: 46 },
     js: `${RESET} const L = C.player.hero.loadout, was = L.armorId; await L.equipArmor('pan-4'); p.hero.update?.(0); await w(0.4); mel.holsterLance(); await w(1.0); C.input.keys.add('KeyW'); await w(1.67); C.input.keys.add('ShiftLeft'); await w(1.83); C.input.keys.clear(); await w(0.5); p.setCrouch ? p.setCrouch(true) : (p.crouching = true); await w(3.0); p.setCrouch ? p.setCrouch(false) : (p.crouching = false); await w(0.4); await L.equipArmor(was || 'pan-1'); p.hero.update?.(0);` },
+  // (M4 w21 kit lane, the kit lane's two clips in this file: the stowed kit against her clothes from straight behind, the
+  //  weapons left on her back) the Starter at a jog 3.5 s; the Veil put on, stood 4.5 s (her coat's shell is whole some 5 s
+  //  after an outfit goes on) and walked 4 s, then the Starter put back
+  kStarterJogBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
+    js: `${RESET} mel.holsterLance(); await w(0.6); C.input.keys.add('KeyW'); await w(3.5); C.input.keys.clear(); await w(0.6);` },
+  kVeilWalkBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
+    js: `${RESET} const L = C.player.hero.loadout, was = L.armorId; await L.equipArmor('pan-4'); p.hero.update?.(0); await w(0.4); mel.holsterLance(); await w(4.5); C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(4.0); C.input.keys.clear(); await w(0.6); await L.equipArmor(was || 'pan-1'); p.hero.update?.(0);` },
   gWalkBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
     js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
   gWalk3q: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 135, d: 2.2, h: 1.45, look: 1.1, fov: 46 },
