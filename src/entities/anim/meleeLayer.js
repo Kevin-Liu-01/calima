@@ -2284,6 +2284,12 @@ export class MeleeLayer {
       _lh.z += STRIDE_FWD * this._strideW;
       const rise = 1 - (1 - STRIDE_SHAFT_RISE) * this._strideW;
       if (_shaft.y > rise) { _shaft.y = rise; _shaft.normalize(); }
+    } else if ((this._strideW || 0) > 0.01 && stance === 'draw' && this._held && !this._rd && this._rideK > 1e-3) {
+      /* (M4 w21: ...and on the draw's pull the shaft comes down to that rise over the pull (`_rideK`, the pull's t), so the
+       *  guard is arrived at: the cap came in all at once on the guard's second step, the haft's axis 7.8 deg in a step at
+       *  a sprint and 7.9 at a jog, the tip dropping 0.15 m (handling-bench lanceDrawSprint and lanceDrawJog at 7b959960)) */
+      const rise = 1 - (1 - STRIDE_SHAFT_RISE) * this._strideW;
+      if (_shaft.y > rise) { _shaft.y += (rise - _shaft.y) * this._rideK; _shaft.normalize(); }
     }
     /* M1a weapons round 3: while the bow's two-hand regrip has the right hand (carryStow `bowRightBusy`: the stow ahead of a
      * swap to the lance), the right arm is the bow's; the lance, still on her back, waits for the bow's release */
