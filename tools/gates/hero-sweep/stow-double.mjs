@@ -67,6 +67,29 @@ function tailToShaft(a, b, r = 0.03) {
   }
   return m;
 }
+/* (M4 w22: `tailSkin`, the tail as the renderer draws it: the nearest skinned wrap-tail vertex (>= 0.3 of its weight on the
+ *  wrap's sash bones, handling-bench's tailVerts) to the drawn held shaft, less the haft's surface (its widest socket,
+ *  0.0173 m); negative is a drawn vertex inside the haft) */
+let _tM = null, _tI = null;
+function tailSkinToShaft(a, b, r = 0.0173) {
+  if (!_tM) {
+    model.traverse((o) => { if (!_tM && o.isSkinnedMesh && /HairWrap/.test(o.name)) _tM = o; });
+    if (!_tM) return null;
+    const bn = _tM.skeleton.bones.map((x) => x.name), si = _tM.geometry.attributes.skinIndex, sw = _tM.geometry.attributes.skinWeight;
+    _tI = [];
+    for (let i = 0; i < si.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^(dyn|cl)_wrapSash/.test(bn[si.getComponent(i, k)] || '')) w += sw.getComponent(i, k); if (w >= 0.3) _tI.push(i); }
+  }
+  _tM.updateMatrixWorld(true);
+  const q = new THREE.Vector3(), dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
+  let m = Infinity;
+  for (const i of _tI) {
+    _tM.getVertexPosition(i, q).applyMatrix4(_tM.matrixWorld);
+    const px = q.x - a.x, py = q.y - a.y, pz = q.z - a.z, t = Math.max(0, Math.min(1, (px * dx + py * dy + pz * dz) / l2));
+    const d = Math.hypot(px - dx * t, py - dy * t, pz - dz * t) - r;
+    if (d < m) m = d;
+  }
+  return m;
+}
 const SP = { stand: 0, walk: SPEEDS.walk, jog: SPEEDS.jog, sprint: SPEEDS.sprint };
 const fwd = (s) => { const p = R.player; p.velocity.set(Math.sin(p.heading) * s, 0, Math.cos(p.heading) * s); p.moveSpeed = s; };
 const kB = new THREE.Vector3(), kT = new THREE.Vector3(), pB = new THREE.Vector3(), pT = new THREE.Vector3();
@@ -90,7 +113,7 @@ function run(gait) {
   M.holsterLance();
   const rows = [];
   let both = 0, bothFar = 0, worstGap = 0, jumpMax = 0, jumpAt = -1, hadLast = false, lastKit = false, handoff = null;
-  let tailMin = Infinity, tailAt = -1, droopMin = Infinity, droopAt = -1;
+  let tailMin = Infinity, tailAt = -1, droopMin = Infinity, droopAt = -1, skinMin = Infinity, skinAt = -1;
   const sq = new THREE.Quaternion(), sq0 = new THREE.Quaternion(), mq = new THREE.Quaternion();
   for (let i = 0; i < 60; i++) {
     why.kick = why.clear = 0;
@@ -121,20 +144,22 @@ function run(gait) {
     // the tails against the shaft as drawn (the prop while it is drawn, the kit's lance after)
     const th = propOn ? tailToShaft(pB, pT) : kitOn ? tailToShaft(kB, kT) : null;
     if (th !== null && th < tailMin) { tailMin = th; tailAt = i; }
+    const tk = propOn ? tailSkinToShaft(pB, pT) : null;
+    if (tk !== null && tk < skinMin) { skinMin = tk; skinAt = i; }
     const droops = TL.tailShape(R).map((x) => x.droop);
     if (M.stance === 'holstered' && droops.length) { const dm = Math.min(...droops); if (dm < droopMin) { droopMin = dm; droopAt = i; } }
     rows.push({ sAng, tailHaft: th === null ? null : r4(th), droop: droops, ...(WHY ? { ...why } : {}), i, stance: M.stance, lstance: ml._dbg?.stance, lc: !!ml._lc?.on, letGo: !!ml._letGoOn, own: ml.lanceOwner(), kitOn, propOn, gap: r4(gap), jump: jump === null ? null : r4(jump) });
   }
   p.sprinting = false;
   let sMax = 0, sAt = -1; for (const x of rows) if (x.sAng !== null && x.i > 0 && x.sAng > sMax) { sMax = x.sAng; sAt = x.i; }
-  return { gait, tailHaftMin: r4(tailMin), tailHaftAt: tailAt, droopMinAfter: droopMin, droopMinAt: droopAt, handoffTipStep: handoff === null ? null : r4(handoff), spineStepMaxDeg: sMax, spineStepAt: sAt, bothSteps: both, bothApartSteps: bothFar, worstGap: r4(worstGap), soloTipJumpMax: r4(jumpMax), soloTipJumpAt: jumpAt, rows };
+  return { gait, tailHaftMin: r4(tailMin), tailHaftAt: tailAt, tailSkinMin: Number.isFinite(skinMin) ? r4(skinMin) : null, tailSkinAt: skinAt, droopMinAfter: droopMin, droopMinAt: droopAt, handoffTipStep: handoff === null ? null : r4(handoff), spineStepMaxDeg: sMax, spineStepAt: sAt, bothSteps: both, bothApartSteps: bothFar, worstGap: r4(worstGap), soloTipJumpMax: r4(jumpMax), soloTipJumpAt: jumpAt, rows };
 }
 
 const out = {};
 for (const g of GAITS) {
   const r = run(g);
   out[g] = r;
-  console.log(`${g.padEnd(7)} both drawn ${String(r.bothSteps).padStart(2)} steps (${r.bothApartSteps} of them >= 0.01 m apart), farthest ${r.worstGap.toFixed(3)} m; one drawn: the hand-off's tip step ${r.handoffTipStep ?? '-'} m, biggest tip step ${r.soloTipJumpMax.toFixed(3)} m (stow step ${r.soloTipJumpAt}); spine_02's biggest turn in a step ${r.spineStepMaxDeg} deg (stow step ${r.spineStepAt}); tails: nearest the shaft ${r.tailHaftMin} m (step ${r.tailHaftAt}), lowest droop once stowed ${r.droopMinAfter} deg (step ${r.droopMinAt})`);
+  console.log(`${g.padEnd(7)} both drawn ${String(r.bothSteps).padStart(2)} steps (${r.bothApartSteps} of them >= 0.01 m apart), farthest ${r.worstGap.toFixed(3)} m; one drawn: the hand-off's tip step ${r.handoffTipStep ?? '-'} m, biggest tip step ${r.soloTipJumpMax.toFixed(3)} m (stow step ${r.soloTipJumpAt}); spine_02's biggest turn in a step ${r.spineStepMaxDeg} deg (stow step ${r.spineStepAt}); tails: nearest the shaft ${r.tailHaftMin} m (step ${r.tailHaftAt}), lowest droop once stowed ${r.droopMinAfter} deg (step ${r.droopMinAt}); drawn tail vertex to the held haft's surface ${r.tailSkinMin} m (step ${r.tailSkinAt})`);
   if (TRACE === g) for (const x of r.rows) console.log(JSON.stringify(x));
 }
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(out, null, 1));

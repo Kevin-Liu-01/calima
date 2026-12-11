@@ -503,7 +503,12 @@ export class BreaCloth {
         }
         if (s.pre) s.pre();
         C.on = !!s.on;
-        if (C.on) { C.r0 = C.r1 = s.r; C.ri0 = C.ri1 = s.ri || 0; setEnds(C, s.a.x, s.a.y, s.a.z, s.b.x, s.b.y, s.b.z, dt); }
+        /* (M4 w22 grab lane, the smallest change here: the held lance's surface (`ri`, c8e24242) is for the tail's DRAWING
+         *  pass only, `riDraw`, put on just for that pass (_vertexPass's call below). As the solver's inner surface too it
+         *  moved the wrap's particles at the holster (the solver's hard passes read every collider with an `ri` in a piece's
+         *  list, and the held lance is in the tail's): margins.mjs A104, the haft to the nearest wrap strand, rung 4 page 4
+         *  0.0442 -> 0.0415 m, rung 1 page 7 0.0437 -> 0.035 at c8e24242) */
+        if (C.on) { C.r0 = C.r1 = s.r; const ri = s.ri || 0; if (C.name === 'heldLance') { C.riDraw = ri; C.ri0 = C.ri1 = 0; } else C.ri0 = C.ri1 = ri; setEnds(C, s.a.x, s.a.y, s.a.z, s.b.x, s.b.y, s.b.z, dt); }
         continue;
       }
       if (C.kitIdx) {
@@ -1487,7 +1492,13 @@ export class BreaCloth {
     const k3 = pf ? S.clock() : 0;
     this._writeBones();
     const k4 = pf ? S.clock() : 0;
-    if (VPASS.on) this._vertexPass();
+    if (VPASS.on) {
+      // (M4 w22: a collider's drawing-only surface, `riDraw` (the held lance's), on for this pass alone)
+      const CS = S.colliders;
+      for (let c = 0; c < CS.length; c++) if (CS[c].riDraw > 0 && CS[c].on) CS[c].ri0 = CS[c].ri1 = CS[c].riDraw;
+      this._vertexPass();
+      for (let c = 0; c < CS.length; c++) if (CS[c].riDraw > 0) CS[c].ri0 = CS[c].ri1 = 0;
+    }
     if (S.clock) S.ringPut(S.clock() - t0);
     // (a bench's breakdown of the frame, when it hands an object: roots, colliders, solve, bones, sheet pass, chains)
     if (pf) { const k5 = S.clock(); pf.roots = (pf.roots || 0) + k0 - t0; pf.coll = (pf.coll || 0) + k1 - k0; pf.solve = (pf.solve || 0) + k2 - k1; pf.chains = (pf.chains || 0) + k3 - k2; pf.bones = (pf.bones || 0) + k4 - k3; pf.vpass = (pf.vpass || 0) + k5 - k4; pf.n = (pf.n || 0) + 1; }
