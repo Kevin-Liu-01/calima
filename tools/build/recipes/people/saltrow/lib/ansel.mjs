@@ -415,14 +415,18 @@ export function hairCards({ J, wrapped }) {
         // her grey: each card its own value (a few the old dark hairs), warmer or cooler, close to the painted hair's under it
         // (filmed at b75f362a the dark ones behind the ear read as scratches and the temples' as pale flakes in the sun: fewer
         //  dark ones, nearer the grey; the temples, which face the light, a shade under the rest)
+        // (wave 19 fix round, the judge at 1a403b91: up close the temple cards read as pale saw-tooth chips, their tips the
+        //  brightest part of the card and as wide as two thirds of its root, and the dark cards behind the ear as scratches.
+        //  Now a card is brightest at its middle and darker toward its tip, which narrows to a point; the old dark hairs are a
+        //  step nearer the grey (0.8-0.88, was 0.7-0.8); the temples, which face the low sun, under the rest by up to 0.25)
         const dark = R() < 0.08;
-        const shade = (dark ? mix(0.7, 0.8, R()) : mix(0.9, 1.08, R())) * (wisp ? 0.95 : 1);
+        const shade = (dark ? mix(0.8, 0.88, R()) : mix(0.9, 1.04, R())) * (wisp ? 0.95 : 1);
         const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03];
-        const facing = mix(0.9, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2)) * mix(0.8, 1, smooth(1.1, 1.6, Math.abs(az)));
+        const facing = mix(0.9, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2)) * mix(0.75, 1, smooth(1.1, 1.7, Math.abs(az)));
         const tint = strandTint(HAIR_GREY);
         const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
-        out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.4 * t), win: [u0, A.rect[1], cellW, A.rect[3]], W: A.W, skin: sk,
-          col: (t) => { const v = shade * facing * mix(0.84, 1, smooth(0, 0.5, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], 1]; } }));
+        out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.8 * Math.pow(t, 1.3)), win: [u0, A.rect[1], cellW, A.rect[3]], W: A.W, skin: sk,
+          col: (t) => { const v = shade * facing * mix(0.86, 1, smooth(0, 0.4, t)) * mix(1, 0.78, smooth(0.55, 1, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], 1]; } }));
         if (wisp) wisps++;
       }
     }
@@ -585,6 +589,35 @@ export function saltHands() {
     }
   };
 }
+/**
+ * (wave 19 fix round, the judge at 1a403b91, F20-hands: "the whole hand still shines like polished plastic"; the shine is on
+ * her bare forearm above the wrist, which no layer touched: the stock skin's roughness, about 0.5-0.6, and the skin light's
+ * sharp second lobe at half of it.) A salt worker's bare arms are dry: from the shoulder to the wrist the skin's roughness
+ * goes to 0.8, a little uneven (0.76-0.86 on a slow mottle), so the sun lies on the arm as a soft sheen and not a streak. The
+ * hand's own layer (saltHands) takes over at the wrist. Roughness only: her colour is unchanged.
+ */
+export function dryArms() {
+  let S = null;
+  const at = (n) => { const j = BIND.joints.find((q) => q.getName() === n); const w = j.getWorldMatrix(); return [w[12], w[13] - BIND.dy, w[14]]; };
+  const segD3 = (p, a, b) => { const d = sub3(b, a), t = clamp(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2])); return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t, p[2] - a[2] - d[2] * t); };
+  return (T) => {
+    if (!BIND.joints) return;
+    if (!S) {
+      S = {};
+      for (const s of ['l', 'r']) { const u = at(`upperarm_${s}`), l = at(`lowerarm_${s}`), h = at(`hand_${s}`); S[Math.sign(h[0])] = { u, l, h, x0: Math.abs(u[0]) - 0.005 }; }
+      log(`  ansel arms: shoulder |x| ${S[1].x0.toFixed(3)}, wrist |x| ${Math.abs(S[1].h[0]).toFixed(3)}`);
+    }
+    const A = S[Math.sign(T.X)];
+    if (!A || Math.abs(T.X) < A.x0) return;
+    const p = [T.X, T.Y, T.Z], d = Math.min(segD3(p, A.u, A.l), segD3(p, A.l, A.h));
+    if (d > 0.075) return;
+    // into the shoulder over 3 cm; to the wrist and 2 cm past it, where the hand's own layer is already at 0.8
+    const k = smooth(A.x0, A.x0 + 0.03, Math.abs(T.X)) * (1 - smooth(Math.abs(A.h[0]) + 0.005, Math.abs(A.h[0]) + 0.02, Math.abs(T.X))) * (1 - smooth(0.06, 0.075, d));
+    if (k <= 0) return;
+    const n = noise3(T.X * 45, T.Y * 45, T.Z * 45);
+    T.rough = mix(T.rough, 0.76 + 0.1 * n, 0.9 * k);
+  };
+}
 const norm2 = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
 const segD = (p, a, b) => { const ax = b[0] - a[0], ay = b[1] - a[1]; const t = clamp(((p[0] - a[0]) * ax + (p[1] - a[1]) * ay) / (ax * ax + ay * ay)); return Math.hypot(p[0] - a[0] - ax * t, p[1] - a[1] - ay * t); };
 
@@ -600,7 +633,7 @@ export const ANSEL = Object.freeze({
   brow: { mass: 0.3, strokes: 420, width: 0.00024, length: [0.0034, 0.0058] },
   // her own copy of the archetype's clips (the hook adds her fold-armed hands to it; the archetype's stays as it was)
   clips: { ...BASE.clips },
-  marks: { ...(BASE.marks || {}), layers: [...(BASE.marks?.layers || []), saltHands()], faceLayers: matronFace({ tone: BASE.tone }) },
+  marks: { ...(BASE.marks || {}), layers: [...(BASE.marks?.layers || []), dryArms(), saltHands()], faceLayers: matronFace({ tone: BASE.tone }) },
   shapeBody: keepJoints(),
   // (M4 w19) her hair at the temples and nape as strand cards on the near hair draw
   hairCards,
