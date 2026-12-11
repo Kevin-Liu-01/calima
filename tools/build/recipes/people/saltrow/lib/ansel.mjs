@@ -236,10 +236,7 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     const w = smooth(ey - 0.07, ey - 0.04, Y) * (1 - smooth(ez - 0.034, ez - 0.018, Z)) * (Y > ey + 0.022 ? 1 : 1 - smooth(ez - 0.05, ez - 0.03, Z));
     if (w <= 0) return kh;
     const onEar = Math.abs(X) > 0.068 && Z > -0.056 && Z < 0.01 && Y < earTop + 0.002;
-    const y0 = hairlineY(X, Z);
-    const own = onEar ? 0 : smooth(y0 - 0.002, y0 + 0.006, Y) * w;
-    const edge = own < 1 ? smooth(0.5, 0.7, noise3(X * 900, Y * 900, Z * 900) + 0.35 * own) : 1;
-    return Math.max(own * edge, kh);
+    return Math.max(ownLine(X, Y, Z, w, onEar), kh);
   };
   // the nape line behind the ear: 12 mm under her eyes just behind the ear, 46 mm under them at the back
   // (M4 w19: filmed at 0f8a7252 this edge read as one hard grey line: 11 mm soft, broken along the hair's own upward strokes)
@@ -269,6 +266,16 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
    * cut edge in profile. Now the kit's line is also read 7 and 14 mm higher, so her hair thins out over about 16 mm below
    * it, and the thin part is single hairs of uneven length (strandEnds), not a fading grey.
    */
+  /**
+   * (M4 w20) Her own hairline (Tavo's method: from the ear's top down behind the ear to the nape). Filmed at 813b8c22 it was
+   * still the hard edge under the ear in F20-profile: it went from bare to full over 8 mm and a noise cut at 0.5-0.7 made that
+   * a line. Now it thins out over 16 mm, the last of it single hairs (strandEnds).
+   */
+  function ownLine(X, Y, Z, w, onEar) {
+    if (onEar || w <= 0) return 0;
+    const y0 = hairlineY(X, Z);
+    return strandEnds(X, Y, Z, smooth(y0 - 0.011, y0 + 0.006, Y) * w);
+  }
   function kitEdge(X, Y, Z) {
     if (!kitHair) return 0;
     const k0 = kitHair(X, Y, Z);
@@ -322,10 +329,7 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     const n = 0.93 + 0.12 * noise3(T.X * 40, T.Y * 40, T.Z * 40 + 7);
     T.r = mix(T.r, tone[0] * n, w); T.g = mix(T.g, tone[1] * n, w); T.b = mix(T.b, tone[2] * n, w);
     // (the box round the ear keeps her own hairline off it; the kit's hairline goes round the ear's own outline, so it stands)
-    const y0 = hairlineY(T.X, T.Z);
-    const own = onEar ? 0 : smooth(y0 - 0.002, y0 + 0.006, T.Y) * w;
-    const edge = own < 1 ? smooth(0.5, 0.7, noise3(T.X * 900, T.Y * 900, T.Z * 900) + 0.35 * own) : 1;
-    const cov = Math.max(own * edge, kh);
+    const cov = Math.max(ownLine(T.X, T.Y, T.Z, w, onEar), kh);
     if (cov <= 0) return;
     hairOn(T, cov, mix(0.6, 0.15, cov), combed(T));
   };
@@ -387,6 +391,10 @@ export function hairCards({ J, wrapped }) {
     const a = Math.abs(az), up = smooth(1.45, 2.3, a), mid = smooth(2.55, 3.05, a);
     return norm2([Math.sign(az) * mix(1, 0.32, up) * (1 - mid), mix(0.3, 1, up)]);
   };
+  // (M4 w20: filmed at 813b8c22 the short cards came out as dark feathers: a 1 cm card spread the cell's 80 texels of length
+  //  over about 26 screen pixels at the close lens, so it drew from a smaller mip, where the dark between the hairs mixes into
+  //  them. A card shows the cell's tip end, about 3 texels a millimetre along it: the long ones as before)
+  const vSlice = (L) => clamp(L * 3000 / A.rect[3], 0.3, 1);
   const out = [];
   let wisps = 0, layers = 0, falls = 0, strays = 0;
   const STEP = 0.004;
@@ -455,7 +463,7 @@ export function hairCards({ J, wrapped }) {
         const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
         // (M4 w20: a card's root was its widest part, and the short ones across the line rooted on it, so their roots drew the
         //  hard edge seen at 031e7bc1; the root now starts at 40 % and is full only a fifth of the way up)
-        out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.4 + 0.6 * smooth(0, 0.22, t)) * (1 - 0.8 * Math.pow(t, 1.3)), win: [u0, A.rect[1], cellW, A.rect[3]], W: A.W, skin: sk,
+        out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.4 + 0.6 * smooth(0, 0.22, t)) * (1 - 0.8 * Math.pow(t, 1.3)), win: [u0, A.rect[1], cellW, A.rect[3] * vSlice(L)], W: A.W, skin: sk,
           col: (t) => { const v = shade * facing * mix(0.86, 1, smooth(0, 0.4, t)) * mix(1, 0.78, smooth(0.55, 1, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], 1]; } }));
         if (wisp) wisps++;
       }
@@ -464,7 +472,8 @@ export function hairCards({ J, wrapped }) {
       //  short hairs that have slipped the comb: rooted 3-7 mm up in the hair, they fall back and down across the line and end
       //  2-8 mm past it, each narrowing to a point, so the edge is a row of uneven hair ends; each its own grey, a few lighter
       //  at the tip (grey hair's ends let the light through) and a few the old darker hairs
-      if (Math.abs(az) > 1.25 && R() < 0.9) {
+      // (filmed at 813b8c22: in front of the ear, at the temple under the hem, they read as dark slashes: behind the ear only)
+      if (Math.abs(az) > 1.7 && R() < 0.9) {
         const el0 = line + (0.003 + 0.004 * R()) / r0, p0 = onSkin(az, el0, 0);
         if (!onEar(p0) && !covered(az, el0)) {
           const L = 0.007 + 0.007 * R(), back = mix(0.35, 0.8, R()), down = mix(0.6, 0.95, R());
@@ -482,10 +491,11 @@ export function hairCards({ J, wrapped }) {
             const sd = [];
             for (let q = 0; q < 3; q++) { const tv = norm3(sub3(pts[Math.min(2, q + 1)], pts[Math.max(0, q - 1)])); sd.push(norm3(cross3(nrm[q], tv))); }
             const wd = mix(0.0022, 0.0034, R()), dark = R() < 0.1, light = !dark && R() < 0.3;
-            const shade = dark ? mix(0.8, 0.86, R()) : mix(0.88, 1.02, R()), tipK = light ? mix(1.06, 1.14, R()) : mix(0.86, 0.96, R());
+            // (filmed at 813b8c22 they came out darker than the painted hair round them: a step lighter)
+            const shade = dark ? mix(0.88, 0.94, R()) : mix(1.0, 1.12, R()), tipK = light ? mix(1.05, 1.12, R()) : mix(0.92, 1, R());
             const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03], tint = strandTint(HAIR_GREY);
             const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
-            out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.5 + 0.5 * smooth(0, 0.25, t)) * (1 - 0.9 * Math.pow(t, 1.1)), win: [u0, A.rect[1], cellW, A.rect[3]], W: A.W, skin: sk,
+            out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.5 + 0.5 * smooth(0, 0.25, t)) * (1 - 0.9 * Math.pow(t, 1.1)), win: [u0, A.rect[1], cellW, A.rect[3] * vSlice(L)], W: A.W, skin: sk,
               col: (t) => { const v = shade * mix(1, tipK, smooth(0.3, 1, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], 1]; } }));
             falls++;
           }
@@ -510,7 +520,7 @@ export function hairCards({ J, wrapped }) {
             for (let q = 0; q < 3; q++) { const tv = norm3(sub3(pts[Math.min(2, q + 1)], pts[Math.max(0, q - 1)])); sd.push(norm3(cross3(nrm[q], tv))); }
             const wd = mix(0.0016, 0.0022, R()), shade = mix(0.98, 1.1, R()), tint = strandTint(HAIR_GREY);
             const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
-            out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.85 * t), win: [u0, A.rect[1], cellW, A.rect[3]], W: A.W, skin: sk,
+            out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (1 - 0.85 * t), win: [u0, A.rect[1], cellW, A.rect[3] * vSlice(L)], W: A.W, skin: sk,
               col: () => [tint[0] * shade, tint[1] * shade, tint[2] * shade, 1] }));
             strays++;
           }
