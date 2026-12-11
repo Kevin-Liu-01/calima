@@ -50,9 +50,25 @@ import * as THREE from 'three';
  *  angle (rad): in a climb, with the quiver's foot 4 cm into its capsule, one step threw the panel out 0.67 rad and
  *  stretched the cloth at the seat 1.49 times (the bar is 1.46). Deeper than that is the kit's to clear (kitClear.js). */
 export const COAT_KIT = { KIT_GAP: 0.007, KIT_SLICE: 0.1, KIT_ITER: 4, Q_COST: 2.5, Q_OVER: 0.3, FLOOR: 0.85, FAR: 0.04, SKIP: 6, DRIFT: 0.01, TURN: 0.1 };
+/** (M4 w20, rung 4 C1) LEGS: her legs are four more capsules the back panels are held off, after the kit (the same
+ *  hold, _kitHold): each thigh from its hip joint to its knee, each shin from the knee to the ankle, as thick as the
+ *  rung 4 row reads them (row.mjs `legInner`: the skin's 20th percentile less 5 mm, THIGH and SHIN m), less a little
+ *  at each end (T0, T1 of the way along: the panel hangs from the hip joint itself). The thigh's floors keep a panel out
+ *  of the thigh it hangs over as it swings, but not out of the thigh as it bends at the seat (the step joints take a
+ *  third and two thirds of the hang): in a jump's tuck her right thigh went 15 mm into the right back panel's seat band
+ *  (Node, every step), and a crossed leg was read by no floor at all. */
+export const COAT_LEGS = { on: true, THIGH: 0.062, SHIN: 0.023, T0: 0.06, T1: 0.96 };
+/** (M4 w20, rung 4 C2) RIDE: standing, the back panels ride their thighs. In the idle's weight shift the thighs turn a
+ *  few degrees on her hips and the panels hung on from her hips: the hem moved 0.07 m/s on average against the thighs it
+ *  hangs over (rung4/row.mjs C2, bar 0.05). Now, while she stands (her hips slower than V0 m/s; none of it from V1 m/s or
+ *  in a roll), each back panel is turned with its thigh by as much as that thigh has turned on her hips since she came
+ *  to stand (the thigh's turn is followed while she moves and held as she stops), and its floors are the ones of that
+ *  moment; all of it under A0 rad of turn, none past A1 (a crouch or a sit from standing swings the panel as before).
+ *  LP: the low-pass on her hips' speed (s). */
+export const COAT_RIDE = { V0: 0.25, V1: 0.7, A0: 0.15, A1: 0.35, LP: 0.15 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
-const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qJ = new THREE.Quaternion();
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qJ = new THREE.Quaternion(), _qR = new THREE.Quaternion();
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _F = new Float64Array(6);
 const _mH = new THREE.Matrix4(), _mHi = new THREE.Matrix4(), _mT = new THREE.Matrix4(), _mL = new THREE.Matrix4(), _vS = new THREE.Vector3(1, 1, 1);
@@ -116,6 +132,8 @@ function segPt0(A, o) {
   return Math.sqrt((ax + dx * t) ** 2 + (ay + dy * t) ** 2 + (az + dz * t) ** 2);
 }
 
+function smooth01(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+
 function asinC(x) { return Math.asin(x < -1 ? -1 : x > 1 ? 1 : x); }
 
 /** One angle's step: spring-damper toward `target`, never under `floor` or 0, never over `max`. Writes s[0], s[1]. */
@@ -160,11 +178,16 @@ export class CoatSwing {
         axP: new THREE.Vector3(1, 0, 0), axQ: new THREE.Vector3(0, 0, side),
         p0: asinC(-t0.z), q0: asinC(side * t0.x), pf0: asinC(-f0.z), qf0: asinC(side * f0.x),
         P: new Float64Array(2), Q: new Float64Array(2), fP: 0, fQ: 0, pushP: 0, pushQ: 0,
+        // (COAT_RIDE) the thigh's turn on the pelvis as she came to stand and the floors then (followed while she moves);
+        //  this frame's ride weight, and the ride turn in the joint's own frame for each share (the joint 1, its steps 1/3
+        //  and 2/3, as they share the hang): as quaternions (rideJ) and 3x3 row-major (rideM)
+        qRef: null, refP: 0, refQ: 0, rideW: 0, rideJ: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], rideM: new Float64Array(27),
         // the step joints at the same pivot, each turned its share `k` of the hang (the seat band blends through them)
         steps: (J.steps || []).map((S) => ({ bone: hero.get(S.name), k: S.k })).filter((S) => S.bone && S.bone.parent === bone.parent),
       });
     }
     this.primed = false;
+    this._vLP = 0;
     this.ok = this.joints.length > 0;
     this._kitInit();
   }
@@ -314,6 +337,11 @@ export class CoatSwing {
     if (tele) { ax = 0; ay = 0; az = 0; }
     const n = dt > 1 / 120 ? 2 : 1, h = dt / n, lp = dt / (dt + C.LP);
     const nCap = COAT_KIT.KIT_ITER > 0 ? this._kitFrame() : 0;
+    // (COAT_RIDE) how still she stands: her hips' speed over the ground, low-passed; none of it in a roll
+    const CR = COAT_RIDE;
+    this._vLP += ((tele ? this._vLP : Math.hypot(vx, vz)) - this._vLP) * (dt / (dt + CR.LP));
+    let rollW = this.player.animator?._srW; if (!(rollW > 0)) rollW = 0; else if (rollW > 1) rollW = 1;
+    const still = (1 - smooth01((this._vLP - CR.V0) / (CR.V1 - CR.V0))) * (1 - rollW);
     for (const J of this.joints) {
       // the joint's frame now (the pelvis's turn on its bind frame); world vectors into it
       J.pelvis.getWorldQuaternion(_q1);
@@ -329,6 +357,10 @@ export class CoatSwing {
       if (fQ > pushQ) pushQ = fQ;
       if (!(pushP > 0)) pushP = 0;
       if (!(pushQ > 0)) pushQ = 0;
+      // (COAT_RIDE) the thigh's turn on her hips since she came to stand, and how much of it the panel takes; a panel that
+      //  rides its thigh is turned with it already, so its floors are the ones of that moment
+      this._rideOf(J, still, pushP, pushQ);
+      pushP += (J.refP - pushP) * J.rideW; pushQ += (J.refQ - pushQ) * J.rideW;
       J.pushP = pushP; J.pushQ = pushQ;
       // plumb: where down is in this frame
       _v2.set(0, -1, 0).applyQuaternion(_qJ);
@@ -361,10 +393,32 @@ export class CoatSwing {
    */
   _kitFrame() {
     if (!this.kitOk) return 0;
-    const kit = this.player.hero?.kit;
-    if (!kit?.attached) return 0;
-    const caps = this._kitCaps(kit);
-    if (!caps?.length) return 0;
+    if (!this._capW) this._capW = new Float64Array(KIT_MAX * 7);
+    const kit = this.player.hero?.kit, caps = kit?.attached ? this._kitCaps(kit) : null;
+    const n = caps?.length ? this._kitPieces(kit, caps) : 0;
+    return this._legCaps(this._groundCap(n));
+  }
+
+  /** (COAT_LEGS) her thighs and shins as capsules after the `n` already in `this._capW`; returns the new count. */
+  _legCaps(n) {
+    const L = COAT_LEGS, W = this._capW;
+    if (!L.on) return n;
+    for (const J of this.joints) {
+      for (let s = 0; s < 2 && n < KIT_MAX; s++) {
+        const a = s ? J.calf : J.thigh, b = s ? J.foot : J.calf, r = s ? L.SHIN : L.THIGH;
+        b.updateWorldMatrix(true, false);
+        _v1.setFromMatrixPosition(a.matrixWorld); _v2.setFromMatrixPosition(b.matrixWorld).sub(_v1);
+        const o = n * 7;
+        W[o] = _v1.x + _v2.x * L.T0; W[o + 1] = _v1.y + _v2.y * L.T0; W[o + 2] = _v1.z + _v2.z * L.T0;
+        W[o + 3] = _v1.x + _v2.x * L.T1; W[o + 4] = _v1.y + _v2.y * L.T1; W[o + 5] = _v1.z + _v2.z * L.T1; W[o + 6] = r;
+        n++;
+      }
+    }
+    return n;
+  }
+
+  /** The kit pieces' capsules (world) into `this._capW`; returns how many. */
+  _kitPieces(kit, caps) {
     const m = this._capMesh, hid = kit.hidden | 0, pel = this.joints[0].pelvis;
     if (!this._capW) this._capW = new Float64Array(KIT_MAX * 7);
     const W = this._capW;
@@ -379,6 +433,12 @@ export class CoatSwing {
       W[o] = _v1.x; W[o + 1] = _v1.y; W[o + 2] = _v1.z; W[o + 3] = _v2.x; W[o + 4] = _v2.y; W[o + 5] = _v2.z; W[o + 6] = c.r * _mT.getMaxScaleOnAxis();
       n++;
     }
+    return n;
+  }
+
+  /** (M4 w0e) the ground's capsule after the `n` already in `this._capW` while she rolls; returns the new count. */
+  _groundCap(n) {
+    const W = this._capW;
     /* (M4 w0e, the roll: while she rolls the ground is one more capsule, a wide one (GROUND_R) lying under her along her
      *  heading, its top on the ground under her feet, so a panel on the ground side turns up off it instead of hanging
      *  0.07 m into the ground as she sits on her hip) */
@@ -418,7 +478,9 @@ export class CoatSwing {
       let mv = 0;
       const RF = K.ref;
       for (let e = 0; e < nCap * 7; e++) { const d = Math.abs(_CAP[e] - RF[e]); if (d > mv) mv = d; }
-      const close = mv * 1.75 + (Math.abs(J.P[0] - K.refP) + Math.abs(J.Q[0] - K.refQ)) * (K.rmax + 0.1 / sH) + (K.skip + 1) * COAT_KIT.DRIFT / sH;
+      // (COAT_RIDE: and the ride's own turn since then)
+      const dR = 2 * Math.acos(Math.min(1, Math.abs(J.rideJ[0].dot(K.refR))));
+      const close = mv * 1.75 + (Math.abs(J.P[0] - K.refP) + Math.abs(J.Q[0] - K.refQ) + dR) * (K.rmax + 0.1 / sH) + (K.skip + 1) * COAT_KIT.DRIFT / sH;
       if (K.refGap - close > 2 * gap0) { K.skip++; K.skips++; K.moved = 0; return; }
     }
     K.reads++;
@@ -488,6 +550,7 @@ export class CoatSwing {
   _kitRef(K, nCap, gap, J, p = J.P[0], q = J.Q[0]) {
     if (!K.ref) K.ref = new Float64Array(KIT_MAX * 7);
     K.ref.set(_CAP.subarray(0, nCap * 7)); K.refN = nCap; K.refGap = gap; K.refP = p; K.refQ = q; K.skip = 0;
+    (K.refR || (K.refR = new THREE.Quaternion())).copy(J.rideJ[0]);
   }
 
   /** The three turns (the joint's whole hang, and its steps' thirds) for angles p, q, into _R. */
@@ -497,9 +560,13 @@ export class CoatSwing {
       const f = k === 0 ? 1 : k === 1 ? 1 / 3 : 2 / 3, a = p * f, b = q * f, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b) * sd;
       // Rq (about z by sd*b) times Rp (about x by a)
       const o = k * 9;
-      _R[o] = cb; _R[o + 1] = -sb * ca; _R[o + 2] = sb * sa;
-      _R[o + 3] = sb; _R[o + 4] = cb * ca; _R[o + 5] = -cb * sa;
-      _R[o + 6] = 0; _R[o + 7] = sa; _R[o + 8] = ca;
+      const r0 = cb, r1 = -sb * ca, r2 = sb * sa, r3 = sb, r4 = cb * ca, r5 = -cb * sa, r6 = 0, r7 = sa, r8 = ca;
+      // (COAT_RIDE) the share's ride before it: R = M Rq Rp
+      const M = J.rideM;
+      for (let i = 0; i < 3; i++) {
+        const m0 = M[o + i * 3], m1 = M[o + i * 3 + 1], m2 = M[o + i * 3 + 2];
+        _R[o + i * 3] = m0 * r0 + m1 * r3 + m2 * r6; _R[o + i * 3 + 1] = m0 * r1 + m1 * r4 + m2 * r7; _R[o + i * 3 + 2] = m0 * r2 + m1 * r5 + m2 * r8;
+      }
     }
   }
 
@@ -584,14 +651,43 @@ export class CoatSwing {
       if (!wt) continue;
       const f = k === 0 ? 1 : k === 1 ? 1 / 3 : 2 / 3, o = k * 9;
       const rx = _R[o] * X + _R[o + 1] * Y + _R[o + 2] * Z, ry = _R[o + 3] * X + _R[o + 4] * Y + _R[o + 5] * Z, rz = _R[o + 6] * X + _R[o + 7] * Y + _R[o + 8] * Z;
-      // d/dp: about Rq's x axis (its first column); d/dq: about z by sd
+      // d/dp: about R's x axis (its first column); d/dq: about the ride's z (its third column; z with no ride) by sd
       const ax = _R[o], ay = _R[o + 3], az = _R[o + 6];
       const tx = ay * rz - az * ry, ty = az * rx - ax * rz, tz = ax * ry - ay * rx;
       jp += wt * f * (nx * tx + ny * ty + nz * tz);
-      jq += wt * f * sd * (nx * -ry + ny * rx);
+      const M = J.rideM, zx = M[o + 2], zy = M[o + 5], zz = M[o + 8];
+      jq += wt * f * sd * (nx * (zy * rz - zz * ry) + ny * (zz * rx - zx * rz) + nz * (zx * ry - zy * rx));
     }
     _J2[0] = jp; _J2[1] = jq;
     return _J2;
+  }
+
+  /** (COAT_RIDE) the thigh's turn on the pelvis since the reference (J.qRef, followed by 1 - `still` a frame, as the
+   *  floors J.refP, J.refQ), times its weight J.rideW (`still`, less as that turn grows from A0 to A1 rad), taken into
+   *  the joint's own bind frame, and each share's part of it (J.rideJ, J.rideM: the joint all of it, its steps 1/3 and
+   *  2/3, as they share the hang, so the seat band between them and her pelvis bends and does not stretch). */
+  _rideOf(J, still, pushP, pushQ) {
+    J.thigh.getWorldQuaternion(_q2); J.pelvis.getWorldQuaternion(_q3);
+    _q2.premultiply(_q3.invert());
+    const f = 1 - still;
+    if (!J.qRef) { J.qRef = _q2.clone(); J.refP = pushP; J.refQ = pushQ; }
+    else if (f > 0) { J.qRef.slerp(_q2, f); J.refP += (pushP - J.refP) * f; J.refQ += (pushQ - J.refQ) * f; }
+    _q3.copy(J.qRef).invert();
+    _q2.multiply(_q3);
+    if (_q2.w < 0) _q2.set(-_q2.x, -_q2.y, -_q2.z, -_q2.w);
+    const ang = 2 * Math.acos(Math.min(1, _q2.w)), C = COAT_RIDE;
+    const w = still > 0 ? still * (1 - smooth01((ang - C.A0) / (C.A1 - C.A0))) : 0;
+    J.rideW = w;
+    // (in the joint's frame: bindQ^-1 D bindQ, so bindQ * that = D * bindQ)
+    _q3.identity().slerp(_q2, w);
+    _qR.copy(J.bindQ).invert().multiply(_q3).multiply(J.bindQ);
+    for (let k = 0; k < 3; k++) {
+      const q = J.rideJ[k].identity().slerp(_qR, J.kShares ? J.kShares[k] : k === 0 ? 1 : k === 1 ? 1 / 3 : 2 / 3);
+      const x = q.x, y = q.y, z = q.z, ww = q.w, M = J.rideM, o = k * 9;
+      M[o] = 1 - 2 * (y * y + z * z); M[o + 1] = 2 * (x * y - z * ww); M[o + 2] = 2 * (x * z + y * ww);
+      M[o + 3] = 2 * (x * y + z * ww); M[o + 4] = 1 - 2 * (x * x + z * z); M[o + 5] = 2 * (y * z - x * ww);
+      M[o + 6] = 2 * (x * z - y * ww); M[o + 7] = 2 * (y * z + x * ww); M[o + 8] = 1 - 2 * (x * x + y * y);
+    }
   }
 
   _write(J, b, k) {
@@ -599,7 +695,9 @@ export class CoatSwing {
     _q2.set(J.axP.x * sp, J.axP.y * sp, J.axP.z * sp, Math.cos(p * 0.5));
     _q3.set(J.axQ.x * sq, J.axQ.y * sq, J.axQ.z * sq, Math.cos(q * 0.5));
     b.position.copy(J.bindPos);
-    b.quaternion.copy(J.bindQ).multiply(_q3).multiply(_q2);
+    // (COAT_RIDE: the share's ride first, in the joint's bind frame)
+    const ks = Math.abs(k - 1 / 3) < 0.05 ? 1 : Math.abs(k - 2 / 3) < 0.05 ? 2 : 0;
+    b.quaternion.copy(J.bindQ).multiply(J.rideJ[ks]).multiply(_q3).multiply(_q2);
     b.updateMatrix();
     b.matrixWorld.multiplyMatrices(J.pelvis.matrixWorld, b.matrix);
   }
