@@ -4,7 +4,7 @@
  * graded in the page by `tools/gates/aim-rig.mjs`; this bench exists so the rig is right before a browser
  * is spent on it.
  *
- *   node tools/gates/aim-rig/bench.mjs [--cells stand.still.0,crouch.strafeL.sweep6] [--json out.json] [--old]
+ *   node tools/gates/aim-rig/bench.mjs [--cells stand.still.0,crouch.strafeL.sweep6] [--json out.json] [--old] [--hood]
  *
  * `--old` grades the aim as it was before the constraint rig (the rig's switch off).
  *
@@ -45,6 +45,8 @@ async function main() {
   const R = await makeRig(A);
   console.log = log; console.table = table; console.warn = warn;
   if (OLD) R.an.T.cRig = null;
+  // (--hood: the rig as under a hood, the Veil's: its anchor `cRig.jawHood`, M4 w19; the hood's mesh is not here)
+  if (args.includes('--hood')) R.model.userData.hairTied = true;
   const M = buildMeasure(R, THREE);
   R.M = M;
   const want = flag('--cells');

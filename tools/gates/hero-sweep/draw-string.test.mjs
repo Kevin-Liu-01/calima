@@ -9,9 +9,14 @@
 //       the wrap for the tails at a down aim).
 // Fails at 0f8a7252 (the bow at its own 0.22 rad cant): the held string 1.8-1.9 mm into the wrap on every pitch,
 // 10 crossings; through her cheek skin at draw 0.85.
-// Not met yet, tracked as todo with its numbers: (c) on the way in (draw 0.85-0.875, two steps) the string grazes the
-// wrap's side by up to 1.5 mm; (d) the Veil's hood stands 12-13 cm out from her head and the string passes through
-// its side.
+//   (c) on the way in too, the string never crosses her wrap and stays off it (>= 1 mm, every step).
+//   (d) the Veil at the level and up aims: the string never crosses her hood over the whole draw, and the held string
+//       stays >= 5 mm off it.
+// (c) failed at c08418f6: draw 0.85-0.875, two steps, the string 1.3-1.5 mm into the wrap's side over her ear, every
+// pitch (now `cRig.outIn`). (d) failed at c08418f6: the hood stands 12-13 cm out from her head and the string from the
+// jaw corner went up through its side, 1.5-1.8 mm in, 80 crossings over the hold, every pitch (now `cRig.cantHood`).
+// Not met yet, todo with its numbers: (d2) the Veil at the 0.75 down aim (the hood's cant is not used there: at 0.72-1.1
+// the lower string crosses the wrap's tails at her left shoulder, at 0.5-0.68 the upper string still crosses the hood).
 // Browser-free: node --test tools/gates/hero-sweep/draw-string.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,14 +62,27 @@ test('the whole draw: the string never crosses her face skin or the wrap tails',
   assert.deepEqual(bad, []);
 });
 
-test('(c) on the way in the string stays out of the wrap too', { todo: 'draw 0.85-0.875: the string grazes the wrap side by up to 1.5 mm for two steps (cantAim 0.5)', timeout: 1800000 }, () => {
+test('(c) on the way in the string stays out of the wrap too', { timeout: 1800000 }, () => {
   const bad = [];
-  for (const x of runs) { const r = get(x), k = part(r, /^wrap$/), w = r.worst[k]; if (w.crossSteps || w.clear < 0) bad.push(`rung ${x.rung} pitch ${x.pitch}: ${w.crossSteps} steps cross, nearest ${mm(w.clear)} at draw ${w.clearAt?.drawS}`); }
+  for (const x of runs) { const r = get(x), k = part(r, /^wrap$/), w = r.worst[k]; if (w.crossSteps || !(w.clear >= 0.001)) bad.push(`rung ${x.rung} pitch ${x.pitch}: ${w.crossSteps} steps cross, nearest ${mm(w.clear)} at draw ${w.clearAt?.drawS} (bar 1 mm off)`); }
   assert.deepEqual(bad, []);
 });
 
-test('(d) the Veil: the string stays out of her hood', { todo: 'the hood stands 12-13 cm out from her head; the string passes through its side', timeout: 1800000 }, () => {
+const hoodBad = (list) => {
   const bad = [];
-  for (const x of runs.filter((q) => q.rung === 4)) { const r = get(x), k = part(r, /Outfit_pan_4/), w = r.worst[k]; if (w && (w.crossSteps || w.clear < 0)) bad.push(`pitch ${x.pitch}: ${w.crossSteps} steps cross, nearest ${mm(w.clear)}`); }
-  assert.deepEqual(bad, []);
+  for (const x of list) {
+    const r = get(x), k = part(r, /Outfit_pan_4/), w = k && r.worst[k];
+    if (!w) { bad.push(`pitch ${x.pitch}: no hood read`); continue; }
+    if (w.crossSteps) bad.push(`pitch ${x.pitch}: ${w.crossSteps} steps cross, nearest ${mm(w.clear)}`);
+    if (!(r.held[k].clear >= 0.005)) bad.push(`pitch ${x.pitch}: the held string ${mm(r.held[k].clear)} off her hood (bar 5 mm)`);
+  }
+  return bad;
+};
+
+test('(d) the Veil, level and up aims: the string stays out of her hood', { timeout: 1800000 }, () => {
+  assert.deepEqual(hoodBad(runs.filter((q) => q.rung === 4 && q.pitch <= 0)), []);
+});
+
+test('(d2) the Veil, the down aim: the string stays out of her hood', { todo: 'pitch 0.75: the held string 1.4 mm into the hood side, 80 crossings over the hold (as at c08418f6)', timeout: 1800000 }, () => {
+  assert.deepEqual(hoodBad(runs.filter((q) => q.rung === 4 && q.pitch > 0)), []);
 });

@@ -321,7 +321,14 @@ export class ConstraintAim {
      *  rig's weight; combat turns the aimed bow by `bowRoll()` after this pass. At the bow's own cant (0.22 rad) the
      *  string from the jaw corner ran up her temple into her hair wrap. Turned about the hand, not the model's origin
      *  0.1 m under it, so the grip stays in the fist; the nock's offset off the hand turns with it) */
-    C.roll = ((R.cantAim ?? C.cant) - C.cant) * e;
+    /* (M4 w19 fix round, FIX LIST 2) UNDER A HOOD, TURNED FURTHER (`cRig.cantHood`): at cantAim the string from the jaw
+     *  corner ran up through the Veil's hood's side at every pitch (the hood stands 12-13 cm out from her head; Node
+     *  draw-string.mjs, the held string 1.5-1.8 mm into it, 80 crossings over the hold). Turned further, the upper string
+     *  leaves past the hood's open side. The hood is the outfit's (outfit.js sets `hairTied` from it). At the down aims
+     *  it eases back to cantAim: turned that far there, the lower string met the wrap's tails at her left shoulder */
+    let cantTo = R.cantAim ?? C.cant;
+    if (R.cantHood && this.model?.userData?.hairTied) cantTo += (R.cantHood[0] - cantTo) * (1 - smoothstep(-C.d.y, R.cantHood[1], R.cantHood[2]));
+    C.roll = (cantTo - C.cant) * e;
     C.gX = bow?.model?.position?.x ?? 0; C.gY = bow?.model?.position?.y ?? -0.1; C.gZ = bow?.model?.position?.z ?? 0;
     C.restZ = bow?.restZ ?? 0.055; C.pull = bow?.pull ?? 0.582;
     C.fullAt = bow?.fullAt ?? 1;                                               // (M1a r3: the string on the jaw from here)
@@ -435,6 +442,21 @@ export class ConstraintAim {
       }
       C.slide = slide;
       _G.addScaledVector(_d, -slide);
+    }
+    /* (M4 w19 fix round, FIX LIST 3) ON THE WAY IN, THE STRING OUTSIDE HER WRAP (`cRig.outIn`: metres, then combat's draw
+     *  where it comes in, is all there, starts to go and is gone): the bow and the string hand ride the arrow's line out
+     *  from her head, level, and settle onto the anchor at the end of the draw. Straight in along the jaw line, the
+     *  string passed the wrap's side over her ear 1.3-1.5 mm into it at draw 0.85-0.875 (two steps, every pitch; Node
+     *  draw-string.mjs), where the held draw clears it by 7.5 mm. The held draw is unchanged (0 from draw 1) */
+    const oi = R.outIn;
+    if (oi && oi[0] && !looseOn && C.hold <= 0) {
+      const k = smoothstep(raw, oi[1], oi[2]) * (1 - smoothstep(raw, oi[3], oi[4])) * e;
+      if (k > 1e-4) {
+        this._cRigHead();
+        _a.subVectors(_J, _sk); _a.addScaledVector(_d, -_a.dot(_d)); _a.y = 0;
+        const l = _a.length();
+        if (l > 1e-6) _G.addScaledVector(_a, oi[0] * k / l);
+      }
     }
     _N.copy(_G).add(this._cRigNockOff(_d, sDraw, _c));                                  // the nock now
     _T.copy(_N).sub(_hOff);                                                    // the wrist for it
