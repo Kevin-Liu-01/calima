@@ -280,14 +280,39 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     }
     if (Z > ez - 0.012) return 0;
     const w = smooth(ey - 0.07, ey - 0.04, Y) * (1 - smooth(ez - 0.034, ez - 0.018, Z)) * (Y > ey + 0.022 ? 1 : 1 - smooth(ez - 0.05, ez - 0.03, Z));
-    if (w <= 0) return kh;
+    if (w <= 0) return lowLine(X, Y, Z, kh);
     const onEar = Math.abs(X) > 0.068 && Z > -0.056 && Z < 0.01 && Y < earTop + 0.002;
-    return Math.max(ownLine(X, Y, Z, w, onEar), kh);
+    return lowLine(X, Y, Z, Math.max(ownLine(X, Y, Z, w, onEar), kh));
   };
   // the nape line behind the ear: 12 mm under her eyes just behind the ear, 46 mm under them at the back
   // (M4 w19: filmed at 0f8a7252 this edge read as one hard grey line: 11 mm soft, broken along the hair's own upward strokes)
   // (M4 w20: filmed at 031e7bc1, F20-profile, it still ended in a hard edge under the ear and at the nape: it now thins out
   //  over 25 mm, the last of it locks and single hairs, see strandEnds)
+  /**
+   * (M4 w20 fix round, the judge at cf3e8ebb, F20-profile: the edge under the ear "still steps like a stencil". A build-time
+   *  probe of this cover over the back of her head at cf3e8ebb's successor showed why: behind the ear four covers meet (the
+   *  kit's line, the nape line, her own line and the ear's box), each going from bare to full within 5-8 mm, so the edge was
+   *  their outline: a tongue of hair straight down behind the ear, a step, then a ragged line across the nape.) Behind the
+   *  ear, below its top, the hair now has one lower line of its own: at the ear's back a third of the way up the ear, falling
+   *  smoothly to 56 mm under her eyes at the back, wandering 3 mm. From 6 mm under it to 28 mm over it the hair thins out
+   *  evenly (thinOut): about one hair in ten reaches a quarter of the way up, half the hairs half way, nine in ten three
+   *  quarters; nothing below it. Whatever the other covers say, the hair there is no more than this.
+   */
+  function lowLine(X, Y, Z, cov) {
+    if (cov <= 0 || Z > -0.02 || Y > earTop + 0.004) return cov;
+    const back = smooth(-0.02, -0.03, Z);
+    const yL = mix(1.622, ey - 0.056, smooth(-0.05, -0.095, Z)) + 0.003 * (noise3(X * 60, Y * 20, Z * 60 + 5.5) - 0.5);
+    const k = clamp((Y - (yL - 0.006)) / 0.034);
+    return mix(cov, Math.min(cov, thinOut(X, Y, Z, k)), back);
+  }
+  function thinOut(X, Y, Z, k) {
+    if (k <= 0) return 0;
+    if (k >= 1) return 1;
+    const arc = Math.atan2(X, Z) * 0.09, s = Y - 0.5 * Math.abs(arc);
+    const reach = 0.25 * noise3(arc * 90, s * 520, 6.7) + 0.55 * noise3(arc * 220, s * 1900, 2.2) + 0.2 * noise3(arc * 30, s * 140, 4.4);
+    const need = 0.84 - 0.7 * k;
+    return smooth(need - 0.03, need + 0.03, reach) * mix(0.7, 1, k);
+  }
   function napeK(X, Y, Z) {
     const yN = mix(ey - 0.012, ey - 0.046, smooth(-0.04, -0.08, Z)) + 0.004 * (noise3(X * 160, Y * 40, Z * 160) - 0.5) + 0.004 * (noise3(X * 900, Y * 70, Z * 900) - 0.5);
     return strandEnds(X, Y, Z, smooth(yN - 0.02, yN + 0.005, Y));
@@ -389,12 +414,12 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     }
     if (T.Z > ez - 0.012) return;
     const w = smooth(ey - 0.07, ey - 0.04, T.Y) * (1 - smooth(ez - 0.034, ez - 0.018, T.Z)) * (T.Y > ey + 0.022 ? 1 : 1 - smooth(ez - 0.05, ez - 0.03, T.Z));
-    if (w <= 0) { if (kh > 0) hairOn(T, kh, mix(0.6, 0.15, kh), combed(T)); return; }
+    if (w <= 0) { kh = lowLine(T.X, T.Y, T.Z, kh); if (kh > 0) hairOn(T, kh, mix(0.6, 0.15, kh), combed(T)); return; }
     const onEar = Math.abs(T.X) > 0.068 && T.Z > -0.056 && T.Z < 0.01 && T.Y < earTop + 0.002;
     const n = 0.93 + 0.12 * noise3(T.X * 40, T.Y * 40, T.Z * 40 + 7);
     T.r = mix(T.r, tone[0] * n, w); T.g = mix(T.g, tone[1] * n, w); T.b = mix(T.b, tone[2] * n, w);
     // (the box round the ear keeps her own hairline off it; the kit's hairline goes round the ear's own outline, so it stands)
-    const cov = Math.max(ownLine(T.X, T.Y, T.Z, w, onEar), kh);
+    const cov = lowLine(T.X, T.Y, T.Z, Math.max(ownLine(T.X, T.Y, T.Z, w, onEar), kh));
     if (cov <= 0) return;
     hairOn(T, cov, mix(0.6, 0.15, cov), combed(T));
   };
@@ -551,7 +576,7 @@ export function hairCards({ J, wrapped }) {
       //  its hairs drop out one by one, the thinnest first, and the hair thins out into the skin instead of stopping. Its root
       //  comes in at 0.6, so the card's own top edge does not show in the hair. Each its own grey, near the painted hair's.
       if (Math.abs(az) > 1.65) {
-        const nEdge = R() < 0.4 ? 2 : 1;
+        const nEdge = R() < 0.6 ? 2 : 1;
         for (let q2 = 0; q2 < nEdge; q2++) {
           const azJ = az + sgn * (R() - 0.5) * 0.9 * (Math.PI - 0.52) / N;
           const up = 0.004 + 0.006 * R(), el0 = line + up / r0, p0 = onSkin(azJ, el0, 0);
@@ -574,7 +599,7 @@ export function hairCards({ J, wrapped }) {
           const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03], tint = strandTint(HAIR_GREY);
           const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
           out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.6 + 0.4 * smooth(0, 0.2, t)) * (1 - 0.55 * Math.pow(t, 1.2)), win: [u0, A.rect[1], cellW, A.rect[3] * vSlice(L)], W: A.W, skin: sk,
-            col: (t) => { const v = shade * mix(0.94, 1, smooth(0, 0.3, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], mix(0.6, 1, smooth(0, 0.2, t)) * mix(1, 0.2, smooth(cross * 0.8, 1, t))]; } }));
+            col: (t) => { const v = shade * mix(0.94, 1, smooth(0, 0.3, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], mix(0.7, 1, smooth(0, 0.2, t)) * mix(1, 0.2, smooth(cross, 1, t))]; } }));
           falls++;
         }
       }
