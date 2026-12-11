@@ -1116,7 +1116,9 @@ function moustacheMass(ctx) {
   // show beside it, and only its wing tips droop past the corners into the beard
   const lipY = L.upperLip[1];
   // (round 3: 48 columns, was 64: the hair cards over it (moustacheCards) now carry its fine edge)
-  const MC = 48, MR = 7, mcols = [];
+  // (M4 w21: filmed at 23a0b75d, F77-face, it read as one pale smooth roll over the lip, a sausage: 36 columns (the hairs over it
+  //  carry its edge, and their triangles come from here) and flatter, so it is the hair's under-layer, not a rounded body)
+  const MC = 36, MR = 7, mcols = [];
   MOUSTACHE.lipY = lipY; MOUSTACHE.span = 27 * DEG;
   for (let c = 0; c <= MC; c++) {
     const k = c / MC * 2 - 1, ak = Math.abs(k), az = k * 27 * DEG;
@@ -1147,7 +1149,7 @@ function moustacheMass(ctx) {
       // thickest in the middle of each wing and of its fall; thin at the parting, at the root and in the gaps between tips
       const body = Math.pow(Math.sin(Math.PI * Math.min(1, v * 0.85 + 0.12)), 0.8);
       const wing = (0.45 + 0.55 * smooth(0.0, 0.22, ak)) * (1 - 0.45 * smooth(0.8, 1, ak));
-      const th = (0.0011 + 0.0044 * body * wing) * mix(1, 0.45 + 0.55 * tip, smooth(0.45, 1, v));
+      const th = (0.0010 + 0.0030 * body * wing) * mix(1, 0.45 + 0.55 * tip, smooth(0.45, 1, v));
       pts.push(outside(V.add(V.add(s.p, V.mul(n, th)), [0, -0.0012 * v * v, 0]), 0.0012 + 0.7 * th));
     }
     mcols.push(pts);
@@ -1503,7 +1505,10 @@ function moustacheCards(ctx) {
   //  tapering locks with their own points. Each clump its own value (within the mass's own, 0.52-0.62), its hairs within 5 %
   //  of it; a hair's root inside the mass, narrow, its tip narrowing to the clump's point and a step darker over the lip.
   //  Clumps overlap (about 3 mm apart, each 4-6 mm across at its root). None on the parting under the nose
-  const NCL = 15;
+  // (M4 w21: filmed at 23a0b75d, F77-face, the clumps were hard to see on the pale mass: 24 clumps (was 15) now cover it, each
+  //  a step lighter than the darker mass under them (0.6-0.72, was 0.52-0.62), so the moustache reads as hair lying over the
+  //  lip, light strands with shade between them, and its lower edge as hair ends)
+  const NCL = 24;
   let clumps = 0;
   for (let k = 0; k < NCL; k++) {
     const f = (k + 0.2 + 0.6 * R()) / NCL, kk = f * 2 - 1;
@@ -1513,7 +1518,7 @@ function moustacheCards(ctx) {
     const dirC = V.norm(V.sub(colC[M.MR], colC[M.MR - 1]));
     const tipC = V.add(V.add(colC[M.MR], V.mul(nC, 0.0005)), V.mul(dirC, 0.0003 + 0.0009 * R()));
     const nHair = R() < 0.3 ? 2 : 3;
-    const shadeC = mix(0.52, 0.62, R()) * mix(1, 0.86, smooth(0.45, 0.9, Math.abs(kk)));
+    const shadeC = mix(0.6, 0.72, R()) * mix(1, 0.86, smooth(0.45, 0.9, Math.abs(kk)));
     const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
     const r0 = 1 + Math.floor(R() * 2);
     for (let h = 0; h < nHair; h++) {
@@ -2922,13 +2927,16 @@ function moustache(t, o) {
   //  the two wings were two sets of light and dark diagonal stripes meeting in a chevron. The hair clumps over it
   //  (moustacheCards) now carry the locks; here a lock's own value is 0.08 of range and a parting shows only where the locks
   //  part toward the lower edge, the fine strands a little stronger)
-  let v = 0.77 + 0.12 * smooth(0.15, 0.9, strand) + 0.08 * (fine - 0.5) + 0.08 * (own - 0.5) - 0.05 * part * smooth(0.006, 0.013, dy) * (0.55 + 0.45 * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9))) - 0.1 * (1 - smooth(0.002, 0.008, ax));
+  // (M4 w21: filmed at 23a0b75d it read pale and smooth at the front lens, brighter than the beard: the mass is now the hair's
+  //  darker under-layer (0.66, was 0.77), and its fine strands (a hair's width) twice as strong and deeper in the relief, so
+  //  what catches the light is single hairs; the locks' own values stay within 0.08)
+  let v = 0.66 + 0.12 * smooth(0.15, 0.9, strand) + 0.16 * (fine - 0.5) + 0.08 * (own - 0.5) - 0.05 * part * smooth(0.006, 0.013, dy) * (0.55 + 0.45 * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9))) - 0.1 * (1 - smooth(0.002, 0.008, ax));
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   over(o, [190, 172, 130], 0.1);
   // (wave 17 fix round: the grey at the root softer and its edge wandering, not a band)
   over(o, [140, 134, 126], 0.22 * (1 - smooth(0.0, 0.007, dy + 0.0025 * (noise3(t.X * 400, 2.2, 6.1) - 0.5))));
   scale(o, 0.74 + 0.26 * smooth(-0.7, 0.3, t.ny + 0.3 * t.nz));
-  o.h += 0.00022 * strand + 0.00006 * fine - 0.0001 * part; o.ao *= 1 - 0.06 * part; o.rough = 0.9; o.metal = 0; o.det = 0;
+  o.h += 0.00028 * strand + 0.00016 * fine - 0.0001 * part; o.ao *= (1 - 0.06 * part) * (0.9 + 0.1 * fine); o.rough = 0.9; o.metal = 0; o.det = 0;
 }
 function cordP(t, o) { twine(t, o); scale(o, 0.9); }
 
