@@ -561,6 +561,8 @@ function record(t) {
   // (R-M4-19: her chest, spine_03's joint, char: the click's jogging W3 is measured against it)
   r.chestP = ch((b.spine3 || b.spine2).bone);
   r.wristL = ch(b.handL.bone); r.wristR = ch(b.handR.bone); r.elbowL = ch(b.loArmL.bone); r.elbowR = ch(b.loArmR.bone); r.shL = ch(b.upArmL.bone); r.shR = ch(b.upArmR.bone);
+  // (M4 w22: the head joint, char, for elbow-plane.mjs: both elbows in front of the head's frontal plane on the lance draw)
+  r.headJ = ch(b.head.bone); r.stance = mel?.stance ?? null;
   an._liveW(b.handL.bone, _q); r.gripAxL = ml.gripDirLL.clone().applyQuaternion(_q).toArray();
   [r.wristFlexL, r.wristDevL] = wristAngles('L');
   r.kneeY = Math.min(ch(b.calfL.bone)[1], ch(b.calfR.bone)[1]);
