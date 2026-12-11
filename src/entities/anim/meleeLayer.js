@@ -105,6 +105,13 @@ const _lcA = new THREE.Vector3(), _lcB = new THREE.Vector3(), _lcAD = new THREE.
 const LC_ARC_TURN = 0.15;
 /** M2 fix wave 4: the carry's palm goes at most this far a 1/60 s step (W3's bar is 0.08; the wrist rides 0.005-0.01 over the palm) */
 const LC_STEP = 0.072, LC_WRIST_ARM = 0.06;
+/** M4 w22 (grab lane, fix round item 1: A104's holster row, the haft against her hair's and wrap's strands). On the stow's
+ *  last leg (the carry under LC_LAND_U of the way out to the hand-over line) the left fist turns the haft onto her back at
+ *  most LC_LAND_TURN deg a step, not 10.5: at 10.5 the tip swept about 0.25 m a step across her back, and the cloth's
+ *  0.03 m held-lance capsule went past the wrap's tail strands faster than the tail could give way (Node margins.mjs A104,
+ *  rung 1 page 7 at d837cd33: the strand's end bone left 13 mm inside the capsule, 0.0171 m from the haft, bar 0.02; the
+ *  layer's own hair push read that strand 0.14 m off one step before). */
+const LC_LAND_U = 0.3, LC_LAND_TURN = 6;
 /** (the left arm's lengths are known: the rig is built) */
 const b0 = (an) => !!(an.b?.upArmL && an._lenUpL > 0 && an._lenLoL > 0);
 /** Catmull-Rom on knots `K` (Vector3s) in segment `s` at `t`, the end knots repeated, into `out` */
@@ -4446,6 +4453,8 @@ export class MeleeLayer {
   /** M2 fix wave 4: the carried haft's turn a 1/60 s step at most (rad): W3's 24 deg asked, 12 deg on the calm stow (the
    *  guard timer's, melee.js `HOLSTER_T_CALM`: `st.dur` 0.50 s) */
   _lcTurnMax(st) {
+    // (M4 w22 grab lane, fix round item 1, A104: on the stow's landing leg, LC_LAND_TURN; see there)
+    if (this._prevStance === 'holster' && (this._lcPrevU ?? 1) < LC_LAND_U) return LC_LAND_TURN * Math.PI / 180;
     return ((st?.dur ?? 0) >= 0.48 && this._prevStance === 'holster' ? 10.5 : 21) * Math.PI / 180;
   }
 
