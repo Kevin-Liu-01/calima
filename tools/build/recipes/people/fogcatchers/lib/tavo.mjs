@@ -1512,13 +1512,16 @@ function moustacheCards(ctx) {
   let clumps = 0;
   for (let k = 0; k < NCL; k++) {
     const f = (k + 0.2 + 0.6 * R()) / NCL, kk = f * 2 - 1;
-    if (Math.abs(kk) < 0.07) continue;
+    // (M4 w21, second step: filmed at 06f76396 the clumps nearest the parting drew a pale chevron over the middle of the lip,
+    //  and their points a row of pale flecks on the lip's line: none within 0.12 of the parting, those near it darker, and every
+    //  point ends nearer the edge and darker)
+    if (Math.abs(kk) < 0.12) continue;
     const c = Math.round((kk + 1) / 2 * M.MC), colC = M.mcols[c];
     const nC = V.norm([colC[M.MR][0], 0, colC[M.MR][2] - G.cz]);
     const dirC = V.norm(V.sub(colC[M.MR], colC[M.MR - 1]));
-    const tipC = V.add(V.add(colC[M.MR], V.mul(nC, 0.0005)), V.mul(dirC, 0.0003 + 0.0009 * R()));
+    const tipC = V.add(V.add(colC[M.MR], V.mul(nC, 0.0005)), V.mul(dirC, 0.0002 + 0.0006 * R()));
     const nHair = R() < 0.3 ? 2 : 3;
-    const shadeC = mix(0.6, 0.72, R()) * mix(1, 0.86, smooth(0.45, 0.9, Math.abs(kk)));
+    const shadeC = mix(0.6, 0.72, R()) * mix(1, 0.86, smooth(0.45, 0.9, Math.abs(kk))) * mix(0.84, 1, smooth(0.12, 0.35, Math.abs(kk)));
     const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
     const r0 = 1 + Math.floor(R() * 2);
     for (let h = 0; h < nHair; h++) {
@@ -1537,7 +1540,7 @@ function moustacheCards(ctx) {
       const wd = mix(0.0025, 0.0036, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = shadeC * mix(0.95, 1.05, R());
       const win = fineWin(A, R, pts, wd); void cellF;
       const uk = underK(nrm[0]);
-      out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.25 + 0.75 * smooth(0, 0.25, t)) * (1 - 0.6 * Math.pow(t, 1.2)), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * BEARD_CARD_K * uk * mix(0.94, 1, smooth(0, 0.4, t)) * mix(1, 0.82, smooth(0.7, 1, t)), warm), skin: sk }));
+      out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.25 + 0.75 * smooth(0, 0.25, t)) * (1 - 0.6 * Math.pow(t, 1.2)), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * BEARD_CARD_K * uk * mix(0.94, 1, smooth(0, 0.4, t)) * mix(1, 0.72, smooth(0.7, 1, t)), warm), skin: sk }));
     }
     clumps++;
   }
