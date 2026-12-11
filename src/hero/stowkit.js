@@ -140,6 +140,9 @@ export const QUIVER_SEAT_TURN = [-0.35, -0.15];
 /** (M4 w16) ...and in a roll, the seat it had before (the roll's press, QUIVER_ROLL_PRESS, was tuned on it) */
 const QUIVER_ROLL_SEAT = [0.02, 0, -0.06];
 const _vCoat = new THREE.Vector3();
+/** (M4 w22) the quiver's strap over a long coat (_quiverStrap): its width and thickness (m) and its leather */
+const STRAP_W = 0.028, STRAP_T = 0.006, STRAP_COLOR = 0x3b2a1c;
+const _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _sD = new THREE.Vector3(), _sY = new THREE.Vector3(0, 1, 0);
 const _mL = new THREE.Matrix4();   // (M4 w17: the lance's ends into the frame of the bone it rides, _lanceCap)
 /** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
@@ -609,6 +612,40 @@ export class HeroStowKit {
     this._liftQuiver(an, sock, par, crouch, dt);
     this._legGuard(an, sock, par);
     sock.updateWorldMatrix(false, false);
+    this._quiverStrap(sock, par, bind);
+  }
+
+  /**
+   * (M4 w22, kit lane) THE QUIVER'S STRAP, seen. Over a long coat the quiver hangs out on its belt past the coat's side
+   * (quiverOut and the roll's seat, above), a hand off her hip, and from behind nothing held it: it looked as if it floated
+   * (filmed: kVeilWalkBack, kVeilCrouchBack). A leather strap is drawn from the tube's band (the hanger's pivot, as posed
+   * now) in to her belt (where the band sits on the Starter's seat, QUIVER_SEAT, under the coat's side): STRAP_W wide,
+   * STRAP_T thick. Only over a long coat (on the Starter the tube hangs against her hip). A child of the hanger's parent
+   * (the pelvis), set in its frame each frame; one draw, no shadow.
+   */
+  _quiverStrap(sock, par, bind) {
+    const ud = this.player.model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
+    let S = this._qStrap;
+    const on = coat && this.attached && !!this._quiverHang;
+    if (!on) { if (S) S.visible = false; return; }
+    if (!S) {
+      S = this._qStrap = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: STRAP_COLOR, roughness: 0.85, metalness: 0 }));
+      S.name = 'quiverStrap'; S.castShadow = false; S.receiveShadow = true; S.frustumCulled = false; S.matrixAutoUpdate = true;
+      S.userData.heroPart = 'stowkit:strap';
+    }
+    if (S.parent !== par) par.add(S);
+    S.visible = true;
+    const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
+    // the band now (the pelvis's frame): the hanger's pivot as posed
+    _sA.copy(this._quiverHang).applyQuaternion(sock.quaternion).add(sock.position);
+    // her belt: the band on the Starter's seat, turned as the hanger's bind
+    _sB.set(QUIVER_SEAT[0], QUIVER_SEAT[1], QUIVER_SEAT[2]).applyQuaternion(_qD.copy(bind).invert()).multiplyScalar(1 / sc).add(this._quiverHang);
+    _sD.subVectors(_sA, _sB);
+    const L = _sD.length();
+    if (L < 1e-6) { S.visible = false; return; }
+    S.position.addVectors(_sA, _sB).multiplyScalar(0.5);
+    S.quaternion.setFromUnitVectors(_sY, _sD.multiplyScalar(1 / L));
+    S.scale.set(STRAP_W / sc, L, STRAP_T / sc);
   }
 
   /**
@@ -1241,6 +1278,7 @@ export class HeroStowKit {
     if (this.quiverSocket) { this.quiverSocket.removeFromParent(); this.quiverSocket = null; }
     if (this.bowSocket) { this.bowSocket.removeFromParent(); this.bowSocket = null; }
     if (this.bowRide) { this.bowRide.removeFromParent(); this.bowRide = null; }
+    if (this._qStrap) { this._qStrap.removeFromParent(); this._qStrap.geometry.dispose(); this._qStrap.material.dispose(); this._qStrap = null; }
     this.clear = null;
     this._quiverHang = null; this._pelvisBindQ = null; this._quiverTop = null; this._quiverFoot = null; this._quiverFootC = null;
     this.carry = null;
@@ -1256,6 +1294,7 @@ export class HeroStowKit {
   detach() {
     const SC = this.player?.animator?._stowCap;
     if (SC) SC.on = false;                    // fix round 5: no stale lance capsule in the spring solver
+    if (this._qStrap) this._qStrap.visible = false;
     if (!this.attached) return { skeletons: 0 };
     const r = releasePart(this.meshes, this.player);
     this.meshes = [];
