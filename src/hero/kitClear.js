@@ -144,6 +144,10 @@ export const KIT_CLEAR = {
   // (M4 w18 fix round, R-M4-64: LEG 0.06 -> 0.09, the roll's own target; A-stow-clearance's dodge on Starter page 6 read
   //  0.0624 m in Node at c73887fd, margin 0.075)
   LEG: 0.09, LEG_LOW: 0.06, LEG_CALF: 0.05, LEG_HEEL: 0.04, LEG_TRIES: 8, LEG_STEP: 0.25,
+  // (M4 w22, R-M4-82 item 3) in a roll, the lance's shaft kept this far (m) off her calf and heel capsules too (see
+  // _legGap; < 0: off). Node rung4/row.mjs --rung 4 --only roll --three, the shaft at her calves: -46.8 / -43.4 / -35.4 mm ->
+  // 3.8 / 2.3 / 8.5 at 0.012 (at 0.005: 0.7 / -35.4 / -22.5, before the shaft through her calf counted as deep)
+  SHAFT_LEG: 0.012,
   // (M4 w17 fix round, FIX LIST 5) a piece nearer her legs than LEG_DEEP (m) is caught between her leg and her clothes (the
   // standing roll's first frame on uneven steps: the quiver 0.0199 m from her right calf, Node stow-legs --jitter 0.4, bar
   // 0.05); then the slides and turns are full size (LEG_DEEP_STEP of the WEDGE_* steps), up to LEG_DEEP_TRIES rounds, and
@@ -222,6 +226,7 @@ const _tD = new THREE.Vector3(), _tU = new THREE.Vector3(), _tA = new THREE.Vect
 const _tN = new THREE.Vector3();   // (_tailGapW, _offTails)
 const _lgS0 = new THREE.Vector3(), _lgT0 = new THREE.Vector3();   // (_legsOnFeet)
 const _lgA = new THREE.Vector3(), _lgB = new THREE.Vector3(), _lgC = new THREE.Vector3(), _lgP = new THREE.Vector3();
+const _lgS = new THREE.Vector3(), _lgE = new THREE.Vector3(), _lgQ = new THREE.Vector3();   // (_legGap: the shaft)
 /** the distance from p to the segment a-b */
 function segDist(p, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
@@ -1117,6 +1122,7 @@ export class KitClear {
       for (let i = 0; i < this.pieces.length; i++) { const X = this.pieces[i]; X.reach = X.bit === 1 && seatLooks ? KIT_CLEAR.SEAT_TO + Math.max(KIT_CLEAR.SEAT_STEP, KIT_CLEAR.SEAT_STEP_UP) : 0; } }
     // (M4 w0e) in a roll: the pieces also keep off her calves and heels (see LEG)
     const rolling = !!(kit.player?.dodging || (an?._srW ?? 0) > 0.02) && !!(b?.calfL && b?.calfR && b?.footL && b?.footR);
+    this._rolling = rolling;
     const coatNow = (kit.player.model.userData.quiverOut > 0 || kit.player.model.userData.clothPad > 0);
     for (let i = 0; i < this.pieces.length; i++) {
       const X = this.pieces[i];
@@ -1828,11 +1834,26 @@ export class KitClear {
   _legGap(X, b) {
     const K = this._K(X.sockSlot), F = X.foot, ms = this._ms || 1;
     let m = Infinity;
+    // (M4 w22, R-M4-82 item 3: in a roll the lance's whole shaft too, not only its foot: in rung 4's roll tuck her right shin
+    //  came up across the shaft's middle, 35-47 mm into her calf's capsule (Node rung4/row.mjs shaftLeg), unread here. The
+    //  shaft's term is its surface's gap to the capsule less SHAFT_LEG plus LEG, so the pass's bar LEG is met when the shaft
+    //  is SHAFT_LEG clear)
+    const shaft = X.bit === 1 && this._rolling && KIT_CLEAR.SHAFT_LEG >= 0;
+    if (shaft) this._lineW(X, _lgS, _lgE);
+    // (the shaft through her calf's capsule counts as caught deep, as a foot nearer than LEG_DEEP: _offLegs)
+    this._lgDeep = false;
     for (let s = 0; s < 2; s++) {
       const ca = s ? b.calfR : b.calfL, fo = s ? b.footR : b.footL, ba = s ? b.ballR : b.ballL;
       fresh(ca.bone, this.stamp); fresh(fo.bone, this.stamp);
       _lgA.setFromMatrixPosition(ca.bone.matrixWorld); _lgB.setFromMatrixPosition(fo.bone.matrixWorld);
       const heel = !!ba; if (heel) { fresh(ba.bone, this.stamp); _lgC.setFromMatrixPosition(ba.bone.matrixWorld); }
+      if (shaft) {
+        let d = segSegPts(_lgS, _lgE, _lgA, _lgB, _lgP, _lgQ) / ms - KIT_CLEAR.LEG_CALF;
+        if (heel) d = Math.min(d, segSegPts(_lgS, _lgE, _lgB, _lgC, _lgP, _lgQ) / ms - KIT_CLEAR.LEG_HEEL);
+        if (d < KIT_CLEAR.SHAFT_R) this._lgDeep = true;
+        d += KIT_CLEAR.LEG - KIT_CLEAR.SHAFT_R - KIT_CLEAR.SHAFT_LEG;
+        if (d < m) m = d;
+      }
       for (let j = 0; j < F.length; j += 3) {
         const x = F[j], y = F[j + 1], z = F[j + 2];
         _lgP.set(K[0] * x + K[4] * y + K[8] * z + K[12], K[1] * x + K[5] * y + K[9] * z + K[13], K[2] * x + K[6] * y + K[10] * z + K[14]);
@@ -1914,7 +1935,7 @@ export class KitClear {
   _offLegs(X, b, gC, bar = KIT_CLEAR.LEG, step = KIT_CLEAR.LEG_STEP) {
     let gl = this._legGap(X, b);
     if (gl >= bar) return null;
-    const deep = gl < KIT_CLEAR.LEG_DEEP;
+    const deep = gl < KIT_CLEAR.LEG_DEEP || !!this._lgDeep;
     const floor = deep ? Math.min(gC, KIT_CLEAR.LEG_DEEP_FLOOR) : Math.min(gC, X.target);
     _uT.copy(X.tr); _uS.copy(X.st);
     let k = deep ? KIT_CLEAR.LEG_DEEP_STEP : step, moved = false, gc = gC;

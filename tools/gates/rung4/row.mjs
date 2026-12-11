@@ -103,8 +103,10 @@ if (args.includes('--three') && !args.includes('--child')) {
         C2: o.rows.C2 && { meanMS: o.rows.C2.meanMS, maxMS: o.rows.C2.maxMS, pass: o.rows.C2.pass },
         C3: o.rows.C3 && { max: o.rows.C3.max, over: o.rows.C3.over, pass: o.rows.C3.pass },
         rows: Object.fromEntries(Object.entries(o.rows).map(([k, x]) => [k, { pass: x.pass, graded: x.graded }])),
-        clips: Object.fromEntries(Object.entries(o.clips).map(([k, x]) => [k, { stow: x.stow, cross: x.stowCrossSteps }])) };
-      console.log(`run ${name.padEnd(5)} stow ${(s.min * 1000).toFixed(1)} mm (${worstClip}, ${s.at}), ${s.crossingSteps} crossing steps; by piece ${Object.entries(s.byPiece).map(([k, v]) => `${k} ${(v * 1000).toFixed(1)}`).join(', ')}` +
+        clips: Object.fromEntries(Object.entries(o.clips).map(([k, x]) => [k, { stow: x.stow, cross: x.stowCrossSteps, shaftLeg: x.shaftLeg ?? null, shaftLegAt: x.shaftLegAt ?? null }])),
+        // (M4 w22: the shaft at her calves, the least over the clips, and where)
+        shaftLeg: Object.entries(o.clips).reduce((b2, [k, x]) => (x.shaftLeg != null && x.shaftLeg < b2.min ? { min: x.shaftLeg, at: `${k}, ${x.shaftLegAt}` } : b2), { min: Infinity, at: null }) };
+      console.log(`run ${name.padEnd(5)} stow ${(s.min * 1000).toFixed(1)} mm (${worstClip}, ${s.at}), ${s.crossingSteps} crossing steps; by piece ${Object.entries(s.byPiece).map(([k, v]) => `${k} ${(v * 1000).toFixed(1)}`).join(', ')}; shaft at calves ${(runs[name].shaftLeg.min * 1000).toFixed(1)} mm (${runs[name].shaftLeg.at})` +
         (args.includes('--rung') && flag('--rung') !== '4' ? '' : `; C1 ${o.rows.C1.skirtFrames} frames ${(o.rows.C1.skirtDeepest * 1000).toFixed(1)} mm; skirtHands ${o.rows.skirtHands.skirtSteps}/${o.rows.skirtHands.starterSideSteps}; C2 mean ${o.rows.C2.meanMS} m/s ${o.rows.C2.pass ? 'pass' : 'FAIL'}; C3 ${o.rows.C3.max}`));
     }
   } finally { rmSync(tmp, { recursive: true, force: true }); }
@@ -142,7 +144,7 @@ const aloneClips = ALONE ? await (async () => {
   const queue = want.slice(), run = async () => { while (queue.length) await one(queue.shift()); };
   try { await Promise.all(Array.from({ length: Math.min(jobs, want.length) }, run)); } finally { rmSync(tmp, { recursive: true, force: true }); }
   // (each child's own lines that are not the clip's summary: R4PENDBG and the other probes print there)
-  for (const name of want) for (const line of (logs[name] || '').split('\n')) if (/^(PEN|STOW|HEADHIT|HEADBAD|DRAWHIT|HANDSK|HAIR|LEG|COATKIT)/.test(line)) console.log(line);
+  for (const name of want) for (const line of (logs[name] || '').split('\n')) if (/^(PEN|STOW|HEADHIT|HEADBAD|DRAWHIT|HANDSK|HAIR|LEG|COATKIT|CAP)/.test(line)) console.log(line);
   return want.map((name) => [name, got[name]]);
 })() : null;
 const { makeBench, step, reset, CLIPS } = await import('../hero-sweep/bench.mjs');
@@ -184,6 +186,13 @@ if (process.env.R4NOKITHOLD) { const { COAT_KIT } = await import('../../../src/h
 // (R4COATSW='{"DAMP":13}': a probe, the coat's swing constants, src/hero/coatSwing.js COAT_SWING)
 if (process.env.R4COATSW) { const { COAT_SWING } = await import('../../../src/hero/coatSwing.js'); Object.assign(COAT_SWING, JSON.parse(process.env.R4COATSW)); }
 if (process.env.R4COATDBG) { const { CoatSwing } = await import('../../../src/hero/coatSwing.js'); CoatSwing.debug = (...a) => console.log('COATKIT', ...a); }
+// (the least distance between segments a-b and c-d, sampled at 33 points along a-b, each to c-d exactly)
+const segSegD = (a, b, c, d) => { const dx = d.x - c.x, dy = d.y - c.y, dz = d.z - c.z, l2 = Math.max(1e-12, dx * dx + dy * dy + dz * dz); let m = Infinity;
+  for (let i = 0; i <= 32; i++) { const t0 = i / 32, px = a.x + (b.x - a.x) * t0, py = a.y + (b.y - a.y) * t0, pz = a.z + (b.z - a.z) * t0, t = Math.max(0, Math.min(1, ((px - c.x) * dx + (py - c.y) * dy + (pz - c.z) * dz) / l2)); m = Math.min(m, Math.hypot(px - c.x - dx * t, py - c.y - dy * t, pz - c.z - dz * t)); }
+  return m; };
+// (R4CAPDBG's reads: the cloth rig and the prop capsules)
+const { peekClothRig: capRig } = await import('../../../src/entities/anim/cloth/rig.js');
+const { propCaps: capPC } = await import('../../../src/entities/anim/cloth/propCaps.js');
 const R = await makeBench({ melee: true });
 if (RUNG > 1) {
   const A4 = await loadDressed({ outfitFile: flag('--file') ?? path.join(ROOT, `public/models/armory/armor-pan-${RUNG}.glb`) });
@@ -395,7 +404,7 @@ function penMapPrint() {
 const kite = buildSurveyKite({ furl: 0 });
 (an.space?.root || model).add(kite.group);
 
-function begin() { return { steps: 0, head: { min: -Infinity, bad: 0, at: null }, draw: { min: Infinity, at: null }, face: { min: Infinity }, sk: { bad: 0, deep: -Infinity }, side: { bad: 0, deep: -Infinity }, hair: { bad: 0, out: -Infinity }, stow: { min: Infinity, at: null, by: {} }, pen: { min: Infinity, at: null, by: {}, crossSteps: 0 }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, pin: { frames: 0, deep: -Infinity }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null }, rollS: { min: Infinity } }; }
+function begin() { return { steps: 0, head: { min: -Infinity, bad: 0, at: null }, draw: { min: Infinity, at: null }, face: { min: Infinity }, sk: { bad: 0, deep: -Infinity }, side: { bad: 0, deep: -Infinity }, hair: { bad: 0, out: -Infinity }, stow: { min: Infinity, at: null, by: {} }, pen: { min: Infinity, at: null, by: {}, crossSteps: 0 }, legs: { frames: 0, deep: 0 }, panels: { frames: 0, deep: 0 }, pin: { frames: 0, deep: -Infinity }, stretch: { max: 0, over: 0 }, behind: 0, roll: { min: Infinity, at: null }, rollS: { min: Infinity }, shaftLeg: { min: Infinity, at: null, bad: 0 } }; }
 const scale0 = {};
 let step0 = 0;
 function sample(S, name, { held = null, info = null, drawn = false } = {}) {
@@ -459,6 +468,29 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
         S.stowS = Math.min(S.stowS ?? 1, Math.sqrt(m2)); }
       if ((process.env.R4DBG || process.env.R4STOWDBG) && d < 0.004) { const kp = kit.geometry.attributes.position; console.log('STOW', name, S.steps, k, +d.toFixed(4), P.head.includes(mi) ? 'head' : P.coat.includes(mi) ? 'coat' : 'skirt', JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'bone', (() => { let k0 = 0; for (let q = 1; q < 4; q++) if (sw.getComponent(mi, q) > sw.getComponent(mi, k0)) k0 = q; return bn[si.getComponent(mi, k0)]; })(), 'kitv', ki, JSON.stringify([kp.getX(ki), kp.getY(ki), kp.getZ(ki)].map((v) => +v.toFixed(3))), 'up', +((kp.getY(ki) - kitY[k][0]) / (kitY[k][1] - kitY[k][0])).toFixed(2), 'world', JSON.stringify(model.worldToLocal(wv(kit, ki, new V3())).toArray().map((v) => +v.toFixed(3))), 'herv', JSON.stringify(model.worldToLocal(wv(own, mi, new V3())).toArray().map((v) => +v.toFixed(3))), 'coat', JSON.stringify(R.hero.outfit.coat?.info?.() ?? null)); }
     }
+    // (M4 w22, kit lane, R-M4-82 item 3) THE SHAFT AT HER CALVES: the stowed lance's shaft (its drawn line, kitClear._lineW,
+    //  r SHAFT_R 0.0145) against her calf and heel capsules (calf joint to foot joint r 0.05, foot to ball r 0.04, the leg
+    //  rows' capsules). The leg rows (A-stow-clearance, margins.mjs STOW, roll-row kitLegGapM) read only each piece's
+    //  lowest 6 %, its foot; in rung 4's roll tuck the shaft's middle crossed her right calf unread. Read on every step
+    //  the lance is on her back; bar >= 0 (the shaft's surface outside the capsule)
+    if (held !== 'lance' && !(R.hero.kit.hidden & 1)) { const C = R.hero.kit.clear, L = C?.pieces.find((x) => x.bit === 1);
+      if (L) { const a = new V3(), e = new V3(); C._lineW(L, a, e);
+        for (const [sd, ca, fo, ba] of [['l', b.calfL, b.footL, b.ballL], ['r', b.calfR, b.footR, b.ballR]]) {
+          const A = new V3().setFromMatrixPosition(ca.bone.matrixWorld), B = new V3().setFromMatrixPosition(fo.bone.matrixWorld), Cb = ba ? new V3().setFromMatrixPosition(ba.bone.matrixWorld) : null;
+          const dc = segSegD(a, e, A, B) - 0.05 - 0.0145, dh = Cb ? segSegD(a, e, B, Cb) - 0.04 - 0.0145 : 9, d = Math.min(dc, dh);
+          if (d < S.shaftLeg.min) { S.shaftLeg.min = d; S.shaftLeg.at = `${sd} ${dc <= dh ? 'calf' : 'heel'} step ${S.steps}`; }
+          if (d < 0) S.shaftLeg.bad++;
+        } } }
+    // (M4 w22, kit lane) R4CAPDBG=1: a probe, each step: the cloth's stowed-lance capsule (propCaps stowLance) against the
+    //  kit's lance as drawn (kitClear._lineW), the nearest particle of each panel to that drawn shaft (less the capsule's
+    //  radius) and whether the panel's mask has the capsule; R4CAPDBG=<piece name> for one cloth piece only
+    if (process.env.R4CAPDBG) { const C = R.hero.kit.clear, L = C?.pieces.find((x) => x.bit === 1), CR = capRig(an), PC = capPC(an).stowLance;
+      if (L && CR) { const a = new V3(), e = new V3(); C._lineW(L, a, e); const M2 = model.matrixWorld.clone().invert(), loc = (v) => v.clone().applyMatrix4(M2).toArray().map((x) => +x.toFixed(3));
+        const segP = (px, py, pz, A, B) => { const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, l2 = dx * dx + dy * dy + dz * dz, t = Math.max(0, Math.min(1, ((px - A.x) * dx + (py - A.y) * dy + (pz - A.z) * dz) / l2)); return Math.hypot(px - A.x - dx * t, py - A.y - dy * t, pz - A.z - dz * t); };
+        const capA = new V3(PC.a.x, PC.a.y, PC.a.z), capB = new V3(PC.b.x, PC.b.y, PC.b.z), ci = CR.sys.colliders.findIndex((c) => c.name === 'stowLance'), col = CR.sys.colliders[ci];
+        const parts = [];
+        for (const P2 of CR.pieces) { if (P2.kind !== 'panel' || (process.env.R4CAPDBG !== '1' && P2.name !== process.env.R4CAPDBG)) continue; let m = Infinity, mc = Infinity; for (let i = 0; i < P2.n; i++) { const x = P2.x; m = Math.min(m, segP(x[i * 3], x[i * 3 + 1], x[i * 3 + 2], a, e)); mc = Math.min(mc, segP(x[i * 3], x[i * 3 + 1], x[i * 3 + 2], capA, capB)); } parts.push(`${P2.name} drawn ${(m - PC.r).toFixed(3)} cap ${(mc - PC.r).toFixed(3)} mask ${col ? !!(P2.mask & col.bit) : "-"}`); }
+        console.log('CAP', name, S.steps, 'slot', PC.on, 'r', +PC.r.toFixed(3), 'set', PC.set, 'col', col ? !!col.on : null, 'capVsDrawn', +Math.max(segP(capA.x, capA.y, capA.z, a, e), segP(capB.x, capB.y, capB.z, a, e)).toFixed(3), 'drawn', JSON.stringify(loc(a)), JSON.stringify(loc(e)), 'cap', JSON.stringify(loc(capA)), JSON.stringify(loc(capB)), parts.join(' | ')); } }
     // (M4 w17, R-M4-61) the row's bar: no penetration, on real surfaces (stow-pen.mjs)
     { const skip = held ? [held] : [], pairs = PENMAP ? [] : null, pr = pen.measure(skip, ownShown, pairs);
       if (pairs) penMapAdd(name, S.steps, pairs);
@@ -560,7 +592,7 @@ for (const name of ONLY) {
     CLIPS[name].run(R, () => sample(S, name, { held }));
   }
   const r = (v) => (Number.isFinite(v) ? +v.toFixed(4) : null);
-  out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.pen.min), stowAt: S.pen.at, stowCrossSteps: S.pen.crossSteps, stowBy: Object.fromEntries(Object.entries(S.pen.by).map(([k, v]) => [k, r(v)])), stowVertexGap: r(S.stow.min), stowVertexGapAt: S.stow.at, stowVertexGapBy: Object.fromEntries(Object.entries(S.stow.by).map(([k, v]) => [k, r(v)])), stowStarter: r(S.stowS ?? null), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min) };
+  out.clips[name] = { steps: S.steps, head: r(S.head.min), headFace: r(S.head.face), headBad: S.head.bad, headAt: S.head.at, draw: r(S.draw.min), drawFaceSkin: r(S.face.min), skirtHand: S.sk.bad, skirtHandDeep: r(S.sk.deep), sideHand: S.side.bad, sideHandDeep: r(S.side.deep), hairOut: S.hair.bad, hairOutM: r(S.hair.out), stow: r(S.pen.min), stowAt: S.pen.at, stowCrossSteps: S.pen.crossSteps, stowBy: Object.fromEntries(Object.entries(S.pen.by).map(([k, v]) => [k, r(v)])), stowVertexGap: r(S.stow.min), stowVertexGapAt: S.stow.at, stowVertexGapBy: Object.fromEntries(Object.entries(S.stow.by).map(([k, v]) => [k, r(v)])), stowStarter: r(S.stowS ?? null), legs: S.legs.frames, legsDeep: r(S.legs.deep), panels: S.panels.frames, panelsDeep: r(S.panels.deep), panelIn: S.pin.frames, panelInDeep: r(S.pin.deep), stretch: r(S.stretch.max), stretchOver: S.stretch.over, behind: S.behind, roll: r(S.roll.min), rollAt: S.roll.at, rollStarter: r(S.rollS.min), shaftLeg: r(S.shaftLeg.min), shaftLegAt: S.shaftLeg.at, shaftLegSteps: S.shaftLeg.bad };
   console.log(name.padEnd(12), JSON.stringify(out.clips[name]));
   if (PENMAP) penMapPrint();
 }
