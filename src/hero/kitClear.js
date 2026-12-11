@@ -121,8 +121,11 @@ export const KIT_CLEAR = {
   // 0.05); then the slides and turns are full size (LEG_DEEP_STEP of the WEDGE_* steps), up to LEG_DEEP_TRIES rounds, and
   // may bring her clothes as near as LEG_DEEP_FLOOR (m; the stow row's bar is under it), not only as near as they were
   LEG_DEEP: 0.04, LEG_DEEP_STEP: 1, LEG_DEEP_TRIES: 12, LEG_DEEP_FLOOR: 0.004,
-  // (M4 w19 fix round) caught that deep, a piece's slide and turn may reach LEG_DEEP_CAP times MAX_SHIFT and its turn cap
-  LEG_DEEP_CAP: 1.5,
+  // (M4 w19 fix round) caught that deep, a piece's slide may reach LEG_DEEP_CAP times MAX_SHIFT (its turn, LEG_DEEP_CAP_TURN
+  //  times its cap: kept at 1. At 1.5 for both, the Veil-less rung 2's roll put the quiver 167 mm through the left side
+  //  panel at one step (Node rung4/row.mjs, was 32 mm); the slide alone reads 29 mm there. The reading is touchy: slide
+  //  1.3 read 112 mm)
+  LEG_DEEP_CAP: 1.5, LEG_DEEP_CAP_TURN: 1,
   // (M4 w18, R-M4-64) on her feet (a sprint, a crouch, a crouch walk) the quiver and the lance keep their feet LEG_WALK (m)
   // off her calf and heel capsules (row A-stow-clearance's bar is 0.05; R-M4-64 asks 1.5 times it in Node): _legsOnFeet,
   // by twice a roll's step (LEG_STEP): at 0.08 and a roll's step the crouch walk's worst Starter page was 0.068 (her heel
@@ -1790,10 +1793,10 @@ export class KitClear {
     const floor = deep ? Math.min(gC, KIT_CLEAR.LEG_DEEP_FLOOR) : Math.min(gC, X.target);
     _uT.copy(X.tr); _uS.copy(X.st);
     let k = deep ? KIT_CLEAR.LEG_DEEP_STEP : step, moved = false, gc = gC;
-    // (M4 w19 fix round: caught DEEP, the strap's slack and turn may stretch to LEG_DEEP_CAP of their caps. From a crouch
+    // (M4 w19 fix round: caught DEEP, the strap's slack may stretch to LEG_DEEP_CAP of its cap (the turn: LEG_DEEP_CAP_TURN). From a crouch
     //  walk the quiver came into the roll at both caps (MAX_SHIFT, MAX_TURN) 6 mm off her right calf, and its tries
     //  found 21 mm (A-stow-clearance's dodge, bar 0.05; Node margins.mjs Starter page 6 since c08418f6's back panel))
-    const capK = deep ? KIT_CLEAR.LEG_DEEP_CAP : 1, mT = (X.bit === 1 ? KIT_CLEAR.LANCE_TURN : KIT_CLEAR.MAX_TURN) * capK, mS = KIT_CLEAR.MAX_SHIFT * capK;
+    const mT = (X.bit === 1 ? KIT_CLEAR.LANCE_TURN : KIT_CLEAR.MAX_TURN) * (deep ? KIT_CLEAR.LEG_DEEP_CAP_TURN : 1), mS = KIT_CLEAR.MAX_SHIFT * (deep ? KIT_CLEAR.LEG_DEEP_CAP : 1);
     for (let round = 0, nR = deep ? KIT_CLEAR.LEG_DEEP_TRIES : KIT_CLEAR.LEG_TRIES; round < nR && gl < bar; round++) {
       let best = gl, bi = -1, bc = gc;
       for (let d = 0; d < 12; d++) {
