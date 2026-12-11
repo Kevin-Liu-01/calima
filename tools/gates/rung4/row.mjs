@@ -46,6 +46,29 @@
 const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 globalThis.__CALIMA_CLOTH = 2;
+/* (M4 w21 fix round, cloth lane) READ-ONLY clips: never in a full run, only when named with --only (then they count in
+ *  the rows of that run like any clip). walkBack: the gWalkBack film's takes (hero-sweep clips-handling.mjs) at a walk
+ *  (1.5 m/s) on F15's heading: the lance drawn at 0.5 s and holstered at 1.8 s, the bow out at 2.8 s and stowed at 4.0 s,
+ *  to 4.9 s; R4WALKWIND=deg,mps (round her from her front, + from her right) holds a wind, default still air. The rows
+ *  have no walk of their own: this reads the stow row where the back panel lies under the stowed lance in that film */
+const READ_CLIPS = {
+  walkBack: (R2, S2) => {
+    const p = R2.player, an2 = R2.an, W = (process.env.R4WALKWIND || '0,0').split(',').map(Number);
+    p.heading = -2.3562;
+    let held = null;
+    for (let f = 1; f <= 294; f++) {
+      if (f === 30) { R2.melee.drawLance(30); held = 'lance'; }
+      if (f === 108) { R2.melee.holsterLance(); held = null; }
+      if (f === 168) { R2.combat.weaponDrawn = 'bow'; held = 'bow'; }
+      if (f === 240) { R2.combat.weaponDrawn = false; held = null; }
+      const h = p.heading, d = W[0] * Math.PI / 180;
+      an2.wind.x = -(Math.cos(d) * Math.sin(h) - Math.sin(d) * Math.cos(h)) * W[1]; an2.wind.z = -(Math.cos(d) * Math.cos(h) + Math.sin(d) * Math.sin(h)) * W[1];
+      p.velocity.set(Math.sin(h) * 1.5, 0, Math.cos(h) * 1.5); p.moveSpeed = 1.5;
+      step(R2); S2(held);
+    }
+    an2.wind.x = 0; an2.wind.z = 0;
+  },
+};
 const ALL_CLIPS = ['idle', 'run', 'sprint', 'crouch', 'roll', 'mantle', 'climb', 'slide', 'jump', 'sit', 'unstowLance', 'stowLance', 'unstowBow', 'stowBow', 'alidade', 'draw', 'kite'];
 /* (M4 w21, R-M4-77) --three: the rung read THREE times, each a whole run (one clip per process), under three named step
  *  clocks, and graded on the MEDIAN worst stow depth and the MEDIAN number of crossing steps (the single worst value swings
@@ -89,7 +112,7 @@ if (args.includes('--three') && !args.includes('--child')) {
   const median = { stow: med(Object.values(runs).map((x) => x.stow)), crossingSteps: med(Object.values(runs).map((x) => x.crossingSteps)) };
   console.log(`rung ${flag('--rung') ?? 4} three runs: median stow ${(median.stow * 1000).toFixed(1)} mm, median crossing steps ${median.crossingSteps}`);
   // (rung 4, read only, not a verdict: C1's and skirtHands' medians the same way, skirtHands as its margin, skirt less starter)
-  if (Object.values(runs).every((x) => x.C1 && x.skirtHands)) {
+  if ((flag('--rung') ?? '4') === '4' && Object.values(runs).every((x) => x.C1 && x.skirtHands)) {
     median.C1 = { frames: med(Object.values(runs).map((x) => x.C1.frames)), deepest: med(Object.values(runs).map((x) => x.C1.deepest)) };
     median.skirtHandsMargin = med(Object.values(runs).map((x) => x.skirtHands.skirt - x.skirtHands.starter));
     console.log(`  (read only) median C1 ${median.C1.frames} frames ${(median.C1.deepest * 1000).toFixed(1)} mm; median skirtHands skirt less starter ${median.skirtHandsMargin}`);
@@ -511,7 +534,7 @@ model.updateMatrixWorld(true);
 out.scale = +scale0.k.toFixed(4);
 const DRAW = (R2, S2) => { const C = R2.combat, p = R2.player; C.weaponDrawn = 'bow'; p.aiming = true; for (let i = 0; i < 50; i++) step(R2); for (let i = 0; i < 40; i++) { C.drawStrength = i / 40; step(R2); S2(true); } for (let i = 0; i < 40; i++) { C.drawStrength = 1; step(R2); S2(true); } C.drawStrength = 0; p.aiming = false; C.weaponDrawn = false; for (let i = 0; i < 40; i++) step(R2); };
 // (--chain --only none: no clip, C2 alone on the fresh bench)
-const ONLY = ALONE ? [] : flag('--only') ? flag('--only').split(',').filter((n) => ALL_CLIPS.includes(n)) : ALL_CLIPS;
+const ONLY = ALONE ? [] : flag('--only') ? flag('--only').split(',').filter((n) => ALL_CLIPS.includes(n) || READ_CLIPS[n]) : ALL_CLIPS;
 if (ALONE) for (const [name, clip] of aloneClips) { out.clips[name] = clip; console.log(name.padEnd(12), JSON.stringify(clip)); }
 out.alone = ALONE;
 for (const name of ONLY) {
@@ -528,6 +551,8 @@ for (const name of ONLY) {
       s = stepFlight(s, f, { bank: 0, fold: t > 2.5 }, w, 1 / 60); t += 1 / 60;
     }
     for (let i = 0; i < 90; i++) { R.player.grounded = i > 30; an.setKiteFlight('none'); step(R); sample(S, name); }
+  } else if (READ_CLIPS[name]) {
+    READ_CLIPS[name](R, (held) => sample(S, name, { held }));
   } else if (name === 'draw') {
     DRAW(R, (drawn) => sample(S, name, { held: 'bow', drawn }));
   } else {
