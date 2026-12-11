@@ -98,6 +98,8 @@ if (process.env.R4LEAN) { const { STOW_LEAN } = await import('../../../src/hero/
 // (R4KC='{"SEAT_MAX":0}': a probe, kitClear's constants, src/hero/kitClear.js KIT_CLEAR)
 if (process.env.R4KC) { const { KIT_CLEAR } = await import('../../../src/hero/kitClear.js'); Object.assign(KIT_CLEAR, JSON.parse(process.env.R4KC)); }
 // (R4NOSTAVE=1: a probe, the back panel without the stowed stave's capsules, src/entities/anim/cloth/rig.js PANEL_STAVE)
+// (R4STAVE='{"panels":["dyn_panelB"],"slots":["stowStave1","stowStave2"]}': a probe, panels that meet the stowed stave)
+if (process.env.R4STAVE) { const M = await import('../../../src/entities/anim/cloth/rig.js'), o = JSON.parse(process.env.R4STAVE); M.PANEL_STAVE.push(...o.panels); if (o.slots) M.PANEL_STAVE_SLOTS.splice(0, Infinity, ...o.slots); }
 if (process.env.R4NOSTAVE) { const { PANEL_STAVE } = await import('../../../src/entities/anim/cloth/rig.js'); PANEL_STAVE.length = 0; }
 if (process.env.R4FIT) { const { STOW_FIT } = await import('../../../src/hero/stowkit.js'); Object.assign(STOW_FIT, JSON.parse(process.env.R4FIT)); }
 // (R4NOKITHOLD=1: a probe, the coat's back panels without their hold off the stowed kit, src/hero/coatSwing.js COAT_KIT)

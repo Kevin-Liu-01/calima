@@ -150,6 +150,8 @@ export const TAIL_VP_REACH = 0.025;
  *  crouch (Node rung 1), but the bow then rode on the panel: its string 2 mm into the quiver's tube at a sprint
  *  (bow-quiver.test.mjs) and the wrap tail over 0.063 of her face in a lance draw (tail-side.test.mjs, bar 0.05) */
 export const PANEL_STAVE = [];
+/** ...and which of the stave's capsules they meet (propCaps.js STAVE_SLOTS, lowest first, and the string) */
+export const PANEL_STAVE_SLOTS = ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString'];
 /** (the flap, round 2) The stowed lance's radius for the cloth (m). The stow kit's capsule (`an._stowCap`, r 0.11) is the
  *  spring chains' keep-out (the wrap tail and the braid >= 0.06 m off the shaft, A100), not the lance: its haft is
  *  0.014 m (p50 of its vertices off the carry's axis; p95 0.017 along the shaft, 0.044 at the butt and head caps, Node,
@@ -604,7 +606,7 @@ export class BreaCloth {
      *  (stowkit.js _staveCaps, the bow as drawn, on from the page's first frame while the bow is on her back; not the
      *  straight `stowBow` tube above). The stave's lower limb lies over the back panel below her belt, and the panel swung
      *  out through it (stow row, R4PENMAP: 31 mm standing, 49 at a run, rung 1 at c08418f6). Only the back panel (PANEL_STAVE) */
-    const stave = PANEL_STAVE.includes(stem) ? ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString'] : [];
+    const stave = PANEL_STAVE.includes(stem) ? PANEL_STAVE_SLOTS : [];
     const mask = ['torso0', 'torso1', 'torso2', 'torso3', 'hips', 'thighL', 'thighR', 'shinL', 'shinR', 'upArmL', 'upArmR', 'foreArmR', 'foreArmL', 'handR', 'quiver', 'stowLance', 'heldLance', 'heldBow', ...stave].reduce((m, k) => m | (bits[k] || 0), 0);
     // stand-off: the chord sag across a cell over the thigh, plus 4 mm, plus the particle's own 6 mm
     const off = 0.010;
