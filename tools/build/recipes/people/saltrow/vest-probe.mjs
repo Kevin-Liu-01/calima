@@ -44,7 +44,7 @@ export async function rig(glb = GLB) {
     D.UV.getElement(i, uv);
     for (const [k, f] of Object.entries(ISLAND)) if (f(uv[0], uv[1])) { kind[i] = k; break; }
   }
-  const R = { N, top, bones, clipOf, D, kind, hands: N.clips?.handsBy || {} };
+  const R = { N, top, bones, clipOf, D, kind, idx: prim.getIndices()?.getArray() || [], hands: N.clips?.handsBy || {} };
   // (the positions are quantized; the skin's inverse binds carry the scale) the rest pose, skinned, is the bind; above the
   // belt only (the vest's skirt and the shirt's tail are under the girdle): her waist at about 0.62 of her rest height
   const B = skinAll(R);

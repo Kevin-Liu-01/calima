@@ -340,6 +340,16 @@ function bandOn(part, run, surf, skin, { w, lift = 0.0016, rect, tile = 0.3, smo
     const n = s0.n;
     let inw = V.norm(V.cross(n, tan));
     if (V.dot(inw, V.sub(p, center ? center(p) : C)) < 0) inw = V.mul(inw, -1);
+    // (M4 w22 fix round, the blind judge at 8054fc86: "the piping floats in the air like a wire" past her sleeve) the side the
+    // band lies on is the side the cloth is on. The opening's centre (`center`) tells it on the V, but round the armholes the
+    // loop's cloth is on the trunk's side, and the centre put the piping into the armhole: band-air.mjs read one vertex in
+    // every rim point there 9-10 mm off the vest, in the air. The vest's own points near the rim say which side it is (on the
+    // piping only: the 5 cm band down the V keeps the side the centre gives it, as before)
+    if (wk < 0.02) {
+      let side = 0;
+      for (const { p: q } of surf.nearest(p[0], p[1], p[2], 16)) side += V.dot(inw, [q.x - p[0], q.y - p[1], q.z - p[2]]);
+      if (side < -1e-4) inw = V.mul(inw, -1);
+    }
     if (k) acc += V.len(V.sub(p, pv));
     const f = acc / tile, tri = Math.abs((f % 2) - 1);
     const o1 = surfAt(V.add(p, V.mul(inw, wk))), o2 = surfAt(V.add(p, V.mul(inw, wk * 0.48)));
