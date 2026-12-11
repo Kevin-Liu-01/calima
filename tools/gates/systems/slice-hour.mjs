@@ -90,6 +90,12 @@ const SITE_CLOCK = !args.includes('--no-site-clock');
 // --stall-s <s> (default 30): how long the game's page may go with no animation frame before the try counts as stalled
 const SAME_BROWSER = args.includes('--same-browser');
 const STALL_S = Number(flag('--stall-s', 30));
+// (M4 w22, R-M4-84) --shot-trace (or SLICE_SHOT_TRACE=1): every bow shot of fight() also records, read only, the
+// runner's last solve (the nock, the launch line, the aim point, the camera's ray, the game time), the game's own launch
+// as it was loosed (combat's 'arrow-fired': origin, line, speed, aim point; the camera's ray then), that launch flown
+// again with arrows.predict on the solve's step and ride, and the loosed arrow's own flight step by step against the
+// glass where it stands each step (closest approach). Grades nothing; the game is not changed
+const SHOT_TRACE = args.includes('--shot-trace') || process.env.SLICE_SHOT_TRACE === '1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[slice-hour ${new Date().toISOString().slice(11, 19)}]`, ...a);
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
@@ -205,6 +211,57 @@ async function aimPoint(x, y, z, tolDeg = 0.35) {
  * aim point; if something else is met first, the next point along the glass's axis is tried. Only the look moves
  * (camYaw / camPitch, through window.__aimPoint); the shot is still loosed by the LMB.
  */
+/**
+ * in-page (M4 w22, --shot-trace): arm the trace for the next loosed arrow. Hooks (once) combat's 'arrow-fired' and
+ * arrows.fire / arrows._stepFly; on the armed shot records the launch, flies it again with arrows.predict on the last
+ * solve's step and ride (to the solve's aim point, and to the glass's middle now), and follows the loosed arrow step by
+ * step (its tail-to-tip segment) against the glass's middle where it stands that step. Observes only.
+ */
+async function armShotTrace(mi) {
+  const C = window.__CTX__, cb = C.combat, E = C.engine;
+  window.__shotTraceOn = true;
+  const V = C.camera.position.constructor;
+  const a3 = (v) => [+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)];
+  const glass = () => { const m = C.machines.list[window.__shotTraceArm?.mi]; return m?._vialWp?.obj ? m._vialWp.obj.getWorldPosition(new V()) : null; };
+  if (!window.__shotTraceHooked) {
+    window.__shotTraceHooked = true;
+    C.events.on('arrow-fired', (e) => {
+      const A = window.__shotTraceArm; if (!A || A.fire) return;
+      const S = window.__shotTraceSolve, cd = C.camera.getWorldDirection(new V()), g = glass();
+      A.fire = { s: +E.simTime.toFixed(4), steps: E.steps || 0, ds: +(e.drawStrength ?? 0).toFixed(3), nock: e.origin ? a3(e.origin) : null, dir: e.dir ? a3(e.dir) : null,
+        speed: +(e.speed ?? 0).toFixed(3), aimPt: e.aimPoint ? a3(e.aimPoint) : null, near: cb.aimNear ?? null, cam: a3(C.camera.position), camDir: a3(cd),
+        her: a3(C.player.position), heading: +(C.player.heading ?? 0).toFixed(4), glass: g ? a3(g) : null };
+      if (S && e.origin && e.dir) {
+        const ride = { x: S.ride[0], y: S.ride[1], z: S.ride[2] }, m = C.machines.list[A.mi];
+        const fl = (aim) => { const q = cb.arrows.predict(e.origin, e.dir, e.speed, { dt: S.dt, maxT: 1.6, ride, aim }); return { d: +q.d.toFixed(4), off: [q.dx, q.dy, q.dz].map((x) => +x.toFixed(4)), first: q.hit ? (q.machine === m ? q.hit : q.hit === 'ground' ? 'ground' : `other:${q.machine?.kind ?? '?'}`) : null }; };
+        A.refly = { toSolveAim: fl(new V(S.at[0], S.at[1], S.at[2])), toGlassNow: g ? fl(g) : null };
+      }
+    });
+    const fire0 = cb.arrows.fire.bind(cb.arrows);
+    cb.arrows.fire = (...a) => { const r = fire0(...a); const A = window.__shotTraceArm; if (A && !A.arrow) { A.arrow = r; A.track = { steps: 0, minD: Infinity, at: null }; } return r; };
+    const step0 = cb.arrows._stepFly.bind(cb.arrows);
+    cb.arrows._stepFly = (a, dt, ms) => {
+      const A = window.__shotTraceArm, on = A && A.arrow === a && a.mode === 'fly' && A.track.steps < 120;
+      const p0 = on ? a.pos.clone() : null;
+      step0(a, dt, ms);
+      if (on) {
+        const g = glass(); A.track.steps++;
+        if (g) {
+          const p1 = a.mode === 'fly' ? a.pos : (a.group?.position ?? a.pos), d = new V().subVectors(p1, p0), L2 = d.lengthSq();
+          const u = L2 > 1e-12 ? Math.max(0, Math.min(1, new V().subVectors(g, p0).dot(d) / L2)) : 0;
+          const q = p0.clone().addScaledVector(d, u), dd = q.distanceTo(g);
+          if (dd < A.track.minD) { A.track.minD = dd; A.track.at = { step: A.track.steps, dt: +dt.toFixed(5), off: a3(q.sub(g)), glass: a3(g), mode: a.mode }; }
+        }
+      }
+    };
+  }
+  window.__shotTraceArm = { mi, solve: window.__shotTraceSolve ?? null, fire: null, refly: null, arrow: null, track: null };
+  // the record is read after the flight: a getter so the arrow object itself is never sent
+  Object.defineProperty(window, '__shotTraceRec', { configurable: true, get() { const A = window.__shotTraceArm; if (!A) return null;
+    return { solve: A.solve, fire: A.fire, refly: A.refly, track: A.track ? { steps: A.track.steps, minD: Number.isFinite(A.track.minD) ? +A.track.minD.toFixed(4) : null, at: A.track.at } : null }; }, set() {} });
+  return true;
+}
+
 async function solveShot(mi, part, tolDeg) {
   const C = window.__CTX__, cb = C.combat, m = C.machines.list[mi], E = C.engine;
   if (!m || m.alive === false) return null;
@@ -302,7 +359,16 @@ async function solveShot(mi, part, tolDeg) {
     // + the release: the LMB the runner lets go after this solve reaches the game a frame or two later
     const k = E.simTime - t0 + lat, at = { x: aim.x + ride.x * k, y: aim.y + ride.y * k, z: aim.z + ride.z * k };
     const r = cb.arrows.predict(sp, dir, speed, { dt, maxT: 1.6, ride, aim: at });
-    return { miss: new V(r.dx, r.dy, r.dz), d: r.d, first: r.hit ? (r.machine === m ? r.hit : r.hit === 'ground' ? 'ground' : `other:${r.machine?.kind ?? '?'}`) : null, t: r.tAim, at };
+    const first = r.hit ? (r.machine === m ? r.hit : r.hit === 'ground' ? 'ground' : `other:${r.machine?.kind ?? '?'}`) : null;
+    if (window.__shotTraceOn) {
+      // (--shot-trace, read only: the solve the release follows)
+      const a3 = (v) => [+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)], cd = C.camera.getWorldDirection(new V());
+      window.__shotTraceSolve = { s: +E.simTime.toFixed(4), steps: E.steps || 0, ds: +cb.drawStrength.toFixed(3), nock: a3(sp), dir: a3(dir), speed: +speed.toFixed(3),
+        aimPt: a3(cb.aimPoint), near: cb.aimNear ?? null, cam: a3(C.camera.position), camDir: a3(cd), at: [at.x, at.y, at.z].map((x) => +x.toFixed(4)),
+        ride: [ride.x, ride.y, ride.z].map((x) => +(x || 0).toFixed(3)), dt: +dt.toFixed(5), d: +r.d.toFixed(4), first,
+        her: a3(C.player.position), heading: +(C.player.heading ?? 0).toFixed(4) };
+    }
+    return { miss: new V(r.dx, r.dy, r.dz), d: r.d, first, t: r.tAim, at };
   };
   let out = null;
   for (let ai = 0; ai < aims.length; ai++) {
@@ -804,6 +870,7 @@ async function fight(page, K, kind, part, stageDone, { stand = 22, maxS = 100, a
       const hp0 = await page.evaluate((i) => { const m = window.__CTX__.machines.list[i]; return m ? { vial: m._vialHits ?? null, hp: Math.round(m.health) } : null; }, t.i);
       // M1.6j Steady: a fresh breath for every shot (Shift let go and pressed again while aiming: 4 s of no sway)
       await K.up('ShiftLeft'); await sleep(50); await K.down('ShiftLeft'); await sleep(60);
+      if (SHOT_TRACE) await page.evaluate(() => { window.__shotTraceOn = true; });
       let a = await page.evaluate(aimPoint, t.x, t.y, t.z, tolDeg);
       await K.mouse('left', true);
       const tD = Date.now();
@@ -837,6 +904,7 @@ async function fight(page, K, kind, part, stageDone, { stand = 22, maxS = 100, a
       const sw = { st: sol?.steady ?? null, sway: sol?.sway ?? null };
       // M1b round 3: was an arrow loosed, and what did it meet (at 9f8bc85 sixteen vial shots read as hits left the
       // Plumb's health at 190: not one arrow met it anywhere)
+      if (SHOT_TRACE) await page.evaluate(armShotTrace, t.i);
       const loose = await page.evaluate(() => { const C = window.__CTX__;
         if (!window.__shotHook) { window.__shotHook = true; window.__shotEv = [];
           C.events.on('arrow-fired', () => window.__shotEv.push({ n: 'fired' }));
@@ -852,8 +920,9 @@ async function fight(page, K, kind, part, stageDone, { stand = 22, maxS = 100, a
       if (part === 'vial' && hp1 && hp0 && (hp1.down || (hp1.vial ?? 0) > (hp0.vial ?? 0))) { const sp = (await page.evaluate(probe)).p; vialGood = { x: sp.x, z: sp.z }; }
       if (shotPart === 'alert') unawareMiss = 0;
       else if (part === 'vial' && hp1 && hp0 && !hp1.down && (hp1.vial ?? 0) <= (hp0.vial ?? 0) && (t.state === 'patrol' || t.state === 'suspicious' || t.state === 'return')) unawareMiss++;
+      const trace = SHOT_TRACE ? await page.evaluate(() => { const T = window.__shotTraceRec; window.__shotTraceRec = null; window.__shotTraceArm = null; return T ?? null; }) : undefined;
       shots.push({ kind, part, ...(shotPart !== part ? { shotPart } : {}), state: t.state, ammo, d: +t.d.toFixed(1), aimErr: sol?.err ?? a.err, predicted: sol && { first: sol.first, missM: sol.missM, aimIdx: sol.aimIdx, ds: sol.ds, dt: sol.dt, ride: sol.ride, tf: sol.tf }, still, hpBefore: t.hp, down: t.down, steady: sw.st, swayDeg: sw.sway,
-        vialHits: hp1 && hp0 ? [hp0.vial, hp1.down ? 'topple' : hp1.vial] : null, hpAfter: hp1?.hp ?? null, loose });
+        vialHits: hp1 && hp0 ? [hp0.vial, hp1.down ? 'topple' : hp1.vial] : null, hpAfter: hp1?.hp ?? null, loose, ...(trace !== undefined ? { trace } : {}) });
     }
   } finally { await release(); }
 }
