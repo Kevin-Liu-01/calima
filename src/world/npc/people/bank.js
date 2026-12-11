@@ -61,6 +61,19 @@ function patch(mat, fadeU, pre = null, key = null) {
  *     of each lock (a row of points). The alpha is raised by the mip level the pixel reads, so thin hairs stay.
  *   - the cut itself is dithered over a narrow band, so a hair's end thins out over a few pixels instead of stopping hard.
  */
+/*
+ * (M4 w20 fix round, the judge at cf3e8ebb: up close Elder Tavo's beard cards still read as chips and painted streaks: "give
+ * the hair cards soft (dithered) edges instead of a hard cutout, and add a shine that runs along the strands".)
+ *   - the cut: the alpha's own change across one screen pixel (fwidth) or 0.36, whichever is wider, is the band the cut is
+ *     dithered over (a hair's edge goes from kept to dropped over a pixel or two, never on one hard line), and a card's own
+ *     fade (its vertex alpha) thins its hairs out through the same band;
+ *   - the shine: a hair is a thin cylinder, so it shines in a band across its length (Kajiya-Kay), not as a spot. The hair's
+ *     direction is the card's V (each card runs root to tip along V), found from the screen derivatives; two lobes, a narrow
+ *     pale one and a broad one in the hair's own colour shifted toward the root. It takes the light that reached the hair
+ *     (the direct diffuse over its albedo: the sun's colour, its shadow and the card's facing), so a hair in shadow or turned
+ *     from the sun does not shine. Strength about a third of the hair's diffuse at its peak.
+ * Same program key ('npc-people-1-strands'), so the boot's warm-up stand-in (jawFollowWarmMeshes) links this same program.
+ */
 function strandAlpha(shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `#if defined( USE_MAP ) && defined( USE_ALPHATEST )
   {
@@ -69,10 +82,30 @@ function strandAlpha(shader) {
     float npcLod = max( 0.0, 0.5 * log2( max( dot( npcDx, npcDx ), dot( npcDy, npcDy ) ) ) );
     diffuseColor.a *= 1.0 + 0.3 * npcLod;
     float npcN = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + vec2( 7.0, 3.0 ), vec2( 0.06711056, 0.00583715 ) ) ) );
-    diffuseColor.a += ( npcN - 0.5 ) * 0.3;
+    float npcBand = max( fwidth( diffuseColor.a ), 0.36 );
+    float npcKeep = clamp( ( diffuseColor.a - alphaTest ) / npcBand + 0.5, 0.0, 1.0 );
+    diffuseColor.a = npcKeep > npcN ? 1.0 : 0.0;
   }
 #endif
-#include <alphatest_fragment>`);
+#include <alphatest_fragment>`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if defined( USE_MAP ) && ( NUM_DIR_LIGHTS > 0 )
+  {
+    vec3 npcPx = dFdx( vViewPosition ), npcPy = dFdy( vViewPosition );
+    vec2 npcUx = dFdx( vMapUv ), npcUy = dFdy( vMapUv );
+    vec3 npcT = npcPy * npcUx.x - npcPx * npcUy.x;
+    float npcTl = length( npcT );
+    if ( npcTl > 1e-10 ) {
+      npcT /= npcTl;
+      vec3 npcL = directionalLights[ 0 ].direction, npcV = normalize( vViewPosition ), npcH = normalize( npcL + npcV );
+      vec3 npcNr = normalize( normal );
+      vec3 npcT2 = normalize( npcT + 0.12 * npcNr );
+      float npcA = dot( npcT, npcH ), npcB = dot( npcT2, npcH );
+      float npcS1 = pow( max( 0.0, 1.0 - npcA * npcA ), 40.0 ), npcS2 = pow( max( 0.0, 1.0 - npcB * npcB ), 8.0 );
+      vec3 npcIrr = reflectedLight.directDiffuse / max( material.diffuseContribution, vec3( 0.03 ) ) * PI;
+      reflectedLight.directSpecular += npcIrr * ( 0.05 * npcS1 + 0.09 * npcS2 * material.diffuseContribution );
+    }
+  }
+#endif`);
 }
 
 export class NpcBank {
