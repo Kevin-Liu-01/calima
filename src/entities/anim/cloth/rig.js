@@ -154,7 +154,15 @@ export const TAIL_ARM = { names: ['foreArmR'], reach: 0.06, pad: 0.008 };
 /** (M4 w19 fix round, FIX LIST 2) the panels that keep out of the stowed bow's stave and string (see _buildPanel). NONE
  *  YET: with the back panel ('dyn_panelB') the stow row's bow went from -17 to -1.3 mm standing and passed at a run and a
  *  crouch (Node rung 1), but the bow then rode on the panel: its string 2 mm into the quiver's tube at a sprint
- *  (bow-quiver.test.mjs) and the wrap tail over 0.063 of her face in a lance draw (tail-side.test.mjs, bar 0.05) */
+ *  (bow-quiver.test.mjs) and the wrap tail over 0.063 of her face in a lance draw (tail-side.test.mjs, bar 0.05)
+ *  (M4 w21 kit lane) WHY: both owned the one contact. The cloth held the panel inside the stave, and kitClear still pushed
+ *  the bow off the panel's points, so the bow was pushed out onto the quiver (and the tail, which meets the stave, moved
+ *  with it: at 752ff461 tail-shape's lance-draw ripple 0.0149 m, bar 0.016). kitClear now leaves a listed panel's points
+ *  off the bow's list (one owner), and with ['dyn_panelB'] bow-quiver and the tail tests pass. Still off: rung4/row.mjs
+ *  --three with it on, against it off (median worst / crossing steps): rung 1 -54.5 / 371 against -73.0 / 934, but rung 2
+ *  -89.9 / 452 against -87.8 / 885 and rung 3 -105.3 / 419 against -73.0 / 952, the roll's quiver and lance through the
+ *  Starter's front-left panel (one 1/60 s run: -90 and -161 mm at roll step 20). Its capsules turned off in a roll did not
+ *  clear rung 3 */
 export const PANEL_STAVE = [];
 /** ...and which of the stave's capsules they meet (propCaps.js STAVE_SLOTS, lowest first, and the string) */
 export const PANEL_STAVE_SLOTS = ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString'];
