@@ -183,9 +183,14 @@ void RE_Direct_CalSkin( const in IncidentLight directLight, const in vec3 geomet
 		// M0.11: a true dual lobe, the broad one at the map's roughness and a sharp oily one at x0.5 (calLobeW of the energy)
 		PhysicalMaterial m2 = material;
 		m2.roughness = max( material.roughness * 0.5, 0.0525 );
-		spec = mix( spec, BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, m2 ), calLobeW * calLobeK );
+		// (M4 w21, R-M4-80) not on the eyes: the oily lobe is skin's. On the cornea (0.04) it fell to the 0.0525 floor without the
+		// geometry's own roughness (the half of it), and where the sun's mirror point on the dome met a pixel's centre it read
+		// thousands of times the bloom's threshold: the bloom spread that into a milky ball over the iris (Ansel at 23a0b75d)
+		spec = mix( spec, BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, m2 ), calLobeW * calLobeK * ( 1.0 - vCalZone.w ) );
 	}
 	spec *= calAOG * calAOG * mix( 1.0, 0.3, calPasteG ) * calCavG;
+	// (M4 w21) and the eye's sun glint a bright point, never a bloom source: at most the sun's own colour on the cornea
+	spec = min( spec, vec3( mix( 1e6, 1.0, vCalZone.w ) ) );
 	reflectedLight.directSpecular += irradiance * spec;
 	vec3 diffuseIrr = irradiance;
 	#if NUM_DIR_LIGHTS > 0
