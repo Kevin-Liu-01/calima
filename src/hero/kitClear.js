@@ -1119,8 +1119,11 @@ export class KitClear {
     // the room (_bowOffLance), and the lance keeps only its quiver gap
     // (not in a roll: the roll packs the kit itself, stowkit.js BOW_ROLL; there the side is kept as it was and the pairs
     //  as over a coat, else the Veil's roll read the quiver 57 mm into the Starter, Node rung4/row.mjs, was 25)
+    // (and while the bow is off her back, drawn or in her hand, the lance keeps off nothing there: it kept off the stowed
+    //  bow's empty place, its line where the bow would hang, and slid on its strap into her coat, the lance's middle
+    //  0.311 m off her upper back at full draw on one Veil page at ff85599e, bar 0.30)
     const under = coat && (rolling ? !!this._under : this._lanceUnderBow(busyL));
-    const pw = coat && !under ? this._pairsCoat : this._pairsBack;
+    const pw = coat && !under && !(kit.hidden & 2) ? this._pairsCoat : this._pairsBack;
     if (pw && this.pairs !== pw) { this.pairs = pw; this._gp = this._g0 = null; }
     // (M4 w19, R-M4-72) her rigid trunk clothes as surfaces (kitShell.js): built here, before the strap's draw reads them
     const shOn = KitClear.shell && !rolling && (!SHELL.COAT_ONLY || coat);
@@ -2068,7 +2071,8 @@ export class KitClear {
     const bl = this.bowLance;
     if (!bl) return (this._under = false);
     const [L, X] = bl, li = this.pieces.indexOf(L), bi = this.pieces.indexOf(X);
-    if (li < 0 || bi < 0 || busy[li] || busy[bi] || (this.kit.hidden & 3) || !this.kit.carry) return (this._under = false);
+    // (a hand on either, or either out of the kit: the side is kept as it was, to be read again when both hang there)
+    if (li < 0 || bi < 0 || busy[li] || busy[bi] || (this.kit.hidden & 3) || !this.kit.carry) return !!this._under;
     this._lineW(L, _la, _lb); this._lineW(X, _ma, _mb);
     segSegPts(_la, _lb, _ma, _mb, _pp, _pq);
     _w.subVectors(_sp1, _sp0);
