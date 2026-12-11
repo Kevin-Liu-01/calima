@@ -60,7 +60,13 @@ export const KIT_CLEAR = {
   // that could come within its reach + FAR of the piece there; a later full look whose piece moved less than FAR - CAND
   // from that place makes its list from the wide list alone (a point left off it is further than the full look's reach),
   // not from all of her clothes near the kit (5,000-6,000 points). Its answer is the full look's
-  FULL_BUDGET: false, FAR: 0.1,
+  // (M4 w22, R-M4-82: the budget is back on (FULL_BUDGET true; the wide list is off with it). The wide list made every
+  //  frame's first look of each piece read her clothes out to FAR (Node kitclear-walk, rung 2 sprint: the first looks
+  //  1.0 -> 1.7 s of the walk's 2.1 s of looks), and the kit check's median step went 1.45 -> 2.6 ms. What 752ff461 fixed,
+  //  the roll's look past the budget reading 0, is fixed where it was: the roll's leg pass (_offLegs in a roll) is not
+  //  budgeted (this._free), so its tries read the full look (margins.mjs rung 1 page 6 dodge 0.039 -> 0.083; bar 0.05,
+  //  margin 0.075). On her feet the budget holds, as at 23a0b75d)
+  FULL_BUDGET: true, FAR: 0.1,
   ZONE: 0.3, FIELD: 0.015, GROUP: 0.05, SLACK: 0.05,
   MAX_TURN: 0.24, LEVER: 0.15, SHIFT: 0.25, MAX_SHIFT: 0.08, NEAR: 0.002, WATCH: 0.012,
   // (M4 w0d) the kit keeps off itself: the lance's line no nearer the bow's line than LANCE_BOW, nor the quiver's than
@@ -932,7 +938,7 @@ export class KitClear {
       cand = Dm < KIT_CLEAR.CAND - 1e-6;
     }
     let cl = null, clb = null, cn = 0;
-    if (KIT_CLEAR.FULL_BUDGET && !cand && !first && ++X._nF > KIT_CLEAR.FULL_MAX) { this.info.over = (this.info.over | 0) + 1; return 0; }
+    if (KIT_CLEAR.FULL_BUDGET && !this._free && !cand && !first && ++X._nF > KIT_CLEAR.FULL_MAX) { this.info.over = (this.info.over | 0) + 1; return 0; }
     // (M4 w21, R-M4-81: a later full look from the frame's wide list, if the piece is still within FAR - CAND of its place)
     let wide = false, wl = null, wn = 0;
     const far = !KIT_CLEAR.FULL_BUDGET && KIT_CLEAR.FAR > KIT_CLEAR.CAND;
@@ -1099,6 +1105,7 @@ export class KitClear {
     }
     if (!(dt > 0)) dt = 0;
     this.stamp = (this.stamp + 1) & 0x3fffffff;
+    this._free = false;
     // her spine's line (world): a contact with no direction of its own pushes away from it
     const b = an?.b;
     if (b?.pelvis && b?.neck1) { fresh(b.neck1.bone, this.stamp); fresh(b.pelvis.bone, this.stamp); _sp0.setFromMatrixPosition(b.pelvis.bone.matrixWorld); _sp1.setFromMatrixPosition(b.neck1.bone.matrixWorld); }
@@ -1157,7 +1164,8 @@ export class KitClear {
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
       } else if (X.bit === 2 && coatNow && this.bowLance) this._relaxBow(X, dt, g < 0 ? KIT_CLEAR.RANGE : g, busyL);
       else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
-      if (rolling && X.foot?.length) { const g3 = this._offLegs(X, b, g < 0 ? KIT_CLEAR.RANGE : g); if (g3 != null) g = g3; }
+      // (M4 w22: the roll's leg pass is not budgeted: see FULL_BUDGET)
+      if (rolling && X.foot?.length) { this._free = true; const g3 = this._offLegs(X, b, g < 0 ? KIT_CLEAR.RANGE : g); this._free = false; if (g3 != null) g = g3; }
       if (rolling) { const g4 = this._floor(X, an, d0); if (g4 != null) g = g4; }
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
     }
