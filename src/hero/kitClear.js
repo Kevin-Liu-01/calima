@@ -256,6 +256,8 @@ function fresh(o, stamp) {
   o._r5k = stamp;
 }
 
+const _shSt = new THREE.Vector3(), _shTr = new THREE.Vector3();   // (_shellSolve)
+
 export class KitClear {
   /** (probes: called with each near contact, `(piece, gap, push)`) */
   static debug = null;
@@ -755,6 +757,33 @@ export class KitClear {
    * than it is with no push). All three together, because the lance's push can hold it off the bow while it moves it
    * toward the quiver. With no push at all the pieces hang apart (0.054 m and more at a walk, a jog and a sprint).
    */
+  /**
+   * (M4 w20, R-M4-76) The shell's move of piece X (kitShell.js solve), over a long coat not into its pair: if the move
+   * takes X nearer to the other piece of a pair (the lance and the bow, _pairsCoat) than that pair's gap, and nearer than
+   * they were, X stays where it was this frame (the lance; see below). On the Veil's page (A100, 4 of 5 pages at 31ed274b) the shell, once her
+   * coat's grids were in at a sprint, pushed the lance out the bow's side of her back each frame, 4-8 cm, and crouched it
+   * pressed the shaft 0.0275 m from the bow's axis (bar 0.035); _keepApart after it could not take it back off (each try
+   * brought her coat nearer). Not under the Starter's outfits: there the bow makes its room (_bowOffLance).
+   */
+  _shellSolve(X, coat) {
+    // (the lance only: the bow's own move out of her coat stays as it was, else the bow stays in the coat's back, 17-30 mm
+    //  at every clip of the stow row (Node, rung 4); _keepApart after the shell then moves the lance off it)
+    const P = coat && X.bit === 1 ? this.pairs : null;
+    if (!P?.length) { this.shell.solve(X, coat); return; }
+    let any = false;
+    for (let k = 0; k < P.length; k++) if (P[k][0] === X || P[k][1] === X) { any = true; break; }
+    if (!any) { this.shell.solve(X, coat); return; }
+    const g0 = this._shG0 || (this._shG0 = []);
+    for (let k = 0; k < P.length; k++) g0[k] = P[k][0] === X || P[k][1] === X ? this._pairGap(P[k][0], P[k][1]) : 0;
+    _shSt.copy(X.st); _shTr.copy(X.tr);
+    this.shell.solve(X, coat);
+    for (let k = 0; k < P.length; k++) {
+      if (!(P[k][0] === X || P[k][1] === X)) continue;
+      const g = this._pairGap(P[k][0], P[k][1]);
+      if (g < Math.min(P[k][2], g0[k]) - 1e-4) { X.st.copy(_shSt); X.tr.copy(_shTr); this._apply(X); this.info.shellHeld = (this.info.shellHeld | 0) + 1; return; }
+    }
+  }
+
   _keepApart(busy) {
     const P = this.pairs, gp = this._gp || (this._gp = new Float64Array(P.length)), g0 = this._g0 || (this._g0 = new Float64Array(P.length));
     let bad = false;
@@ -1124,7 +1153,7 @@ export class KitClear {
     // them (kitShell.js). After the other passes, so none of them draws a piece back in
     // (not while she rolls: the roll packs the kit itself and lifts her over it (locomotionDriver.js ROLL_KIT_SINK_*), and a
     //  push out of her belt then took the bow 0.012 m under the ground on rung 4, Node margins.mjs dodge)
-    if (this._shellOn) for (let i = 0; i < this.pieces.length; i++) if (!busyL[i]) this.shell.solve(this.pieces[i], coat);
+    if (this._shellOn) for (let i = 0; i < this.pieces.length; i++) if (!busyL[i]) this._shellSolve(this.pieces[i], coat);
     // (M4 w20, R-M4-76: over a long coat the shell moves the bow and the lance out of her coat's back one by one, and
     //  nothing then kept the lance off the bow (its pair, _pairsCoat; _bowOffLance is not run over a coat): A100 on the
     //  Veil read the shaft 0.028 m off the stowed bow crouched and 0.0056 at a run on the page from c9c7430a, bar 0.035.
