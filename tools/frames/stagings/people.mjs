@@ -94,18 +94,18 @@ FRAME_LIST.push(
  * (M4 w21, R-M4-80) the eyes in the sun. At 23a0b75d one F20-face film in four drew Ansel's left eye as a milky ball: there the
  * sun reached that eye (her lid above it lit too), where in the other films her own shadow proxy's brow kept it in shade. These
  * lenses take the face's own shadow away (look.eyeSun: the person's shadow proxy, or Brea's casters, off for the frame), so the
- * sun is on both eyes every time: F20-face-sun, F77-face-sun and F77-breaface-sun at their faces' own lenses. look.eyeTerms
+ * sun is on both eyes every time: F20-facesun, F77-facesun and F77-breafacesun at their faces' own lenses. look.eyeTerms
  * (a probe only) sets the person's skin-look uniforms for the frame (skinLook.js skinLookUniforms), to say which term draws it.
  */
 const sunLens = (base, id, extra = {}) => ({ ...base, id, subject: `${base.subject} (the sun on the eyes: the face's own shadow off)`, look: { ...base.look, eyeSun: true, ...extra }, note: 'M4 w21 (R-M4-80): the eyes in direct sun' });
 const byId = (id) => FRAME_LIST.find((f) => f.id === id);
 FRAME_LIST.push(
-  sunLens(byId('F20-face'), 'F20-face-sun'),
-  sunLens(byId('F20-face'), 'F20-face-sun-t1', { eyeTerms: { calLobeK: 0 } }),
-  sunLens(byId('F20-face'), 'F20-face-sun-t2', { eyeTerms: { calSkinK: 0 } }),
-  sunLens(byId('F20-face'), 'F20-face-sun-t3', { eyeTerms: { calSkyK: 0, calWinK: 0 } }),
-  sunLens(byId('F77-face'), 'F77-face-sun'),
-  sunLens(byId('F77-breaface'), 'F77-breaface-sun'),
+  sunLens(byId('F20-face'), 'F20-facesun'),
+  sunLens(byId('F20-face'), 'F20-facesuna', { eyeTerms: { calLobeK: 0 } }),
+  sunLens(byId('F20-face'), 'F20-facesunb', { eyeTerms: { calSkinK: 0 } }),
+  sunLens(byId('F20-face'), 'F20-facesunc', { eyeTerms: { calSkyK: 0, calWinK: 0 } }),
+  sunLens(byId('F77-face'), 'F77-facesun'),
+  sunLens(byId('F77-breaface'), 'F77-breafacesun'),
 );
 
 export const FRAMES = Object.freeze(FRAME_LIST);
