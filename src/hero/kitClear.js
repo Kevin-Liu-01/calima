@@ -1125,6 +1125,11 @@ export class KitClear {
     // (not while she rolls: the roll packs the kit itself and lifts her over it (locomotionDriver.js ROLL_KIT_SINK_*), and a
     //  push out of her belt then took the bow 0.012 m under the ground on rung 4, Node margins.mjs dodge)
     if (this._shellOn) for (let i = 0; i < this.pieces.length; i++) if (!busyL[i]) this.shell.solve(this.pieces[i], coat);
+    // (M4 w20, R-M4-76: over a long coat the shell moves the bow and the lance out of her coat's back one by one, and
+    //  nothing then kept the lance off the bow (its pair, _pairsCoat; _bowOffLance is not run over a coat): A100 on the
+    //  Veil read the shaft 0.028 m off the stowed bow crouched and 0.0056 at a run on the page from c9c7430a, bar 0.035.
+    //  The pairs are kept again after it: the lance, the outer piece there, slides off the bow, away from her coat)
+    if (this._shellOn && coat && this.pairs?.length) this._keepApart(busyL);
     // (last: whatever moved the lance this frame, the bow makes its room)
     if (this.bowLance && !coat) this._bowOffLance(busyL, dt);
     this._finite();
