@@ -59,8 +59,10 @@ export async function probe(frame) {
   const turn = (yaw, pitch) => { eu.set(pitch * D2R, yaw * D2R, 0, 'YXZ'); qt.setFromEuler(eu); head.quaternion.copy(q0).multiply(qt); };
   const out = { who: who || 'brea', steps: 0, milky: 0, grid: [] };
   const YAW = [], PITCH = [];
-  for (let a = -9; a <= 9; a += 1.5) YAW.push(a);
-  for (let a = -6; a <= 6; a += 1.5) PITCH.push(a);
+  // a lens may name its own grid (look.eyeGrid: { yaw: [from, to, step], pitch: [from, to, step] }, degrees)
+  const G = frame.look?.eyeGrid || { yaw: [-9, 9, 1.5], pitch: [-6, 6, 1.5] };
+  for (let a = G.yaw[0]; a <= G.yaw[1] + 1e-6; a += G.yaw[2]) YAW.push(+a.toFixed(3));
+  for (let a = G.pitch[0]; a <= G.pitch[1] + 1e-6; a += G.pitch[2]) PITCH.push(+a.toFixed(3));
   let worst = null;
   try {
     out.rest = read();

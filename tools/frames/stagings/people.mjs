@@ -106,6 +106,9 @@ FRAME_LIST.push(
   sunLens(byId('F20-face'), 'F20-facesunc', { eyeTerms: { calSkyK: 0, calWinK: 0 } }),
   sunLens(byId('F77-face'), 'F77-facesun'),
   sunLens(byId('F77-breaface'), 'F77-breafacesun'),
+  // (probe only) F20-face with a fine grid for the eyes' probe round the head turn where 06f76396 drew the milky eye
+  // (yaw +1.5, pitch +4.5 there): the coarse grid's whole range in 0.5 deg steps (925 turns)
+  { ...byId('F20-face'), id: 'F20-faceprobe', look: { ...byId('F20-face').look, eyeGrid: { yaw: [-9, 9, 0.5], pitch: [-6, 6, 0.5] } }, note: 'M4 w21 (R-M4-80): the eyes probe\'s fine grid' },
 );
 
 export const FRAMES = Object.freeze(FRAME_LIST);
