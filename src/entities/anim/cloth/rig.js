@@ -145,6 +145,12 @@ export const PANEL_SWING = { panelL: 0, panelR: 1.3, panelB: 0 };
  *  each frame, and in a roll a tail vertex 2 cm clear of ours was 8 mm inside its) */
 /** (fix round 1) The tail's reach in the drawing pass against the torso (m from its inner surface; the quiver keeps VPASS's). */
 export const TAIL_VP_REACH = 0.025;
+/** (M4 w20 draw fix round, FIX LIST 2) The tail's drawn strip against the bow's draw forearm: its strip lies up to 4-5 cm
+ *  off its particles, so the particles held 7.5 cm off the forearm's axis while its edge lay 3.4 cm off it, inside the
+ *  draw-face row's forearm (0.038 m; Node draw-face.mjs, the Starter at pitch -0.55, full draw: -4.5 mm when the tail hung
+ *  on her right). For the tail only: `reach` how near its particles' inner surface its vertices are tested (m, as VPASS),
+ *  `pad` more margin over the forearm's inner radius (0.032 + VPASS.margin + pad = 0.044 m). */
+export const TAIL_ARM = { names: ['foreArmR'], reach: 0.06, pad: 0.008 };
 /** (M4 w19 fix round, FIX LIST 2) the panels that keep out of the stowed bow's stave and string (see _buildPanel). NONE
  *  YET: with the back panel ('dyn_panelB') the stow row's bow went from -17 to -1.3 mm standing and passed at a run and a
  *  crouch (Node rung 1), but the bow then rode on the panel: its string 2 mm into the quiver's tube at a sprint
@@ -1138,6 +1144,9 @@ export class BreaCloth {
       //  on her back was skinned and tested, 0.24 ms of the frame standing in the trade wind; at 0.025 0.09 ms, and the
       //  crouch, sit and climb hold 0 (at 0.02 the crouch's 93 frames came back))
       P.vpReach = tail ? TAIL_VP_REACH : 0;
+      // (M4 w20: and the draw forearm, at its own reach and margin: TAIL_ARM)
+      P.vpArm = tail ? TAIL_ARM.names.reduce((m, k) => m | (this.bits[k] || 0), 0) : 0;
+      P.vpMask |= P.vpArm;
       const mesh = tail ? this.meshes.wrap : this.meshes.outfit;
       const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position;
       const bones = mesh.skeleton.bones, invs = mesh.skeleton.boneInverses, partOf = new Map();
@@ -1182,6 +1191,9 @@ export class BreaCloth {
     const S = this.sys, C = S.colliders, KM = 16, slack = VPASS.reach + VPASS.margin;
     for (const P of this.pieces) {
       const V = P.vp; if (!V || !P.pl || P.asleep) continue;
+      // (M4 w20: the tail against the draw forearm only while she aims (TAIL_ARM): at a run it moved the tail's drawn
+      //  strip and through it the stowed lance, the stow row's run and alidade clips 4-6 mm -> -15 to -17 mm, rung 1)
+      const vpM = P.vpArm && !this.an.ctx?.player?.aiming ? P.vpMask & ~P.vpArm : P.vpMask;
       const x = P.x, w = P.w, N = P.n;
       // (cost: per particle, the colliders whose inner surface it is within `reach` of (a vertex lies at most a few
       //  centimetres off its cell's particles), as a bit mask over the piece's list; a vertex none of whose free corners
@@ -1229,8 +1241,8 @@ export class BreaCloth {
           let ne = 0;
           for (let c = 0; c < C.length; c++) {
             const K = C[c];
-            if (!K.on || !(K.ri0 > 0) || !(P.vpMask & K.bit)) continue;
-            const extra = K.kitIdx ? slack + VPASS.quiver : P.vpReach > 0 && !K.prop ? P.vpReach + VPASS.margin : slack;
+            if (!K.on || !(K.ri0 > 0) || !(vpM & K.bit)) continue;
+            const extra = K.kitIdx ? slack + VPASS.quiver : P.vpArm & K.bit ? TAIL_ARM.reach + VPASS.margin + TAIL_ARM.pad : P.vpReach > 0 && !K.prop ? P.vpReach + VPASS.margin : slack;
             const reach = pr + (K.cr - (K.r0 > K.r1 ? K.r0 : K.r1)) + (K.ri0 > K.ri1 ? K.ri0 : K.ri1) + extra + 1e-6;
             const ex = K.cx - pcx, ey = K.cy - pcy, ez = K.cz - pcz;
             if (ex * ex + ey * ey + ez * ez > reach * reach) continue;
@@ -1239,7 +1251,7 @@ export class BreaCloth {
           for (let e = 0; e < ne; e++) {
             const c = el[e], K = C[c], bit = 1 << (c & 31);
             const ax = K.a[0], ay = K.a[1], az = K.a[2], dx = K.b[0] - ax, dy = K.b[1] - ay, dz = K.b[2] - az, l2 = dx * dx + dy * dy + dz * dz;
-            const extra = K.kitIdx ? slack + VPASS.quiver : P.vpReach > 0 && !K.prop ? P.vpReach + VPASS.margin : slack;
+            const extra = K.kitIdx ? slack + VPASS.quiver : P.vpArm & K.bit ? TAIL_ARM.reach + VPASS.margin + TAIL_ARM.pad : P.vpReach > 0 && !K.prop ? P.vpReach + VPASS.margin : slack;
             for (let i = 0; i < N; i++) {
               if (!chg[i] || w[i] === 0) continue;
               const px = x[i * 3] + ro[i * 3] - ax, py = x[i * 3 + 1] + ro[i * 3 + 1] - ay, pz = x[i * 3 + 2] + ro[i * 3 + 2] - az;
@@ -1298,7 +1310,7 @@ export class BreaCloth {
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             let nx = px - dx * t, ny = py - dy * t, nz = pz - dz * t;
             let d = Math.sqrt(nx * nx + ny * ny + nz * nz);
-            const rr = K.ri0 + (K.ri1 - K.ri0) * t + VPASS.margin + (K.kitIdx ? VPASS.quiver : 0);
+            const rr = K.ri0 + (K.ri1 - K.ri0) * t + VPASS.margin + (K.kitIdx ? VPASS.quiver : P.vpArm & K.bit ? TAIL_ARM.pad : 0);
             if (d >= rr) continue;
             // (a vertex on the far side of the axis from its own heaviest particle (a cell's corner swung 4-8 cm into her
             //  belly by its bone's turn) goes out on the PARTICLE's side: out along its own normal threw the cell's corners
