@@ -394,6 +394,8 @@ const _shB = new THREE.Vector3(), _shT = new THREE.Vector3(), _shM = new THREE.M
 const HANDOVER_SNAP = 0.010;
 /** ...and the haft's radius at the three sockets (m, the handling rows' own: sockets.js r at the prop's scale) */
 const LANCE_R = { butt: SOCKETS.lance.butt.r, grip: SOCKETS.lance.grip.r, fore: SOCKETS.lance.fore.r };
+/** (M4 w21 grab fix round, FIX LIST 3) the held haft's surface for the tail's drawn strip: its widest socket + 2 mm of skin */
+const HELD_TAIL_RI = Math.max(LANCE_R.butt, LANCE_R.grip, LANCE_R.fore) + 0.002;
 /** The left hand never slides closer to the right hand than this (m). */
 const LH_ON_MIN = 0.14;
 /** M1a regressions (W6): the left fist's slide down the haft off her head, a step (m), and the margin its head tests keep
@@ -4618,7 +4620,11 @@ export class MeleeLayer {
     if (!out) { clearPropCap(this.an, 'heldLance'); return; }
     g.updateWorldMatrix(true, false);
     _capA.set(0, 0, 0).applyMatrix4(g.matrixWorld); _capB.set(0, 0, this._localLen).applyMatrix4(g.matrixWorld);
-    setPropCap(this.an, 'heldLance', _capA, _capB, 0.03);
+    /* (M4 w21 grab fix round, FIX LIST 3: with the haft's own surface, `ri`, so the wrap's tail strip as DRAWN keeps out
+     *  of it (cloth/rig.js, the tail's drawing pass): filmed at f99d2c66, gStandSide f124-126 and gSprintBack f118, the
+     *  drawn shaft swept through the tails behind her head on the holster, every tail particle clear of the 0.03 m
+     *  capsule (stow-double.mjs, Node: 0.069 m standing)) */
+    setPropCap(this.an, 'heldLance', _capA, _capB, 0.03, HELD_TAIL_RI);
   }
 
   /** Great-circle interpolation between two unit Vector3 (into `out`). */

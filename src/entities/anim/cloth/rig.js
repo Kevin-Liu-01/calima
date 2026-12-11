@@ -1147,7 +1147,11 @@ export class BreaCloth {
       //  (propCaps.js `ri`), for the DRAWN strip only: it lay through them in hLanceGrab3qb f36-f56 at f4cbbb85. Not for
       //  the particles: held off them as well, the standing tail draped out over the stave, 49 deg off plumb (8 before),
       //  and never slept (cloth bench C2 idle_stand))
-      P.vpMask = tail ? ['quiver', 'torso0', 'torso1', 'torso2', 'torso3', 'stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString', 'stowCase'].reduce((m, k) => m | (this.bits[k] || 0), 0) : P.mask;
+      // (M4 w21 grab fix round, hero-anim, the smallest change here: + the held lance at ITS surface (meleeLayer gives
+      //  `heldLance` its `ri` now), for the tail's drawn strip only: on the holster the shaft swept through the drawn tails
+      //  behind her head with every particle clear, gStandSide f124-126 at f99d2c66. The other pieces as before: their
+      //  drawing pass leaves the held lance out, as it did while the held lance had no `ri`)
+      P.vpMask = tail ? ['quiver', 'torso0', 'torso1', 'torso2', 'torso3', 'stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString', 'stowCase', 'heldLance'].reduce((m, k) => m | (this.bits[k] || 0), 0) : P.mask & ~(this.bits.heldLance || 0);
       // (...within TAIL_VP_REACH of the torso's inner surface only: at the full reach (0.06) every frame of the tail lying
       //  on her back was skinned and tested, 0.24 ms of the frame standing in the trade wind; at 0.025 0.09 ms, and the
       //  crouch, sit and climb hold 0 (at 0.02 the crouch's 93 frames came back))
