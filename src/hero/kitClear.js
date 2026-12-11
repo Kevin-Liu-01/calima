@@ -89,6 +89,8 @@ export const KIT_CLEAR = {
   //  0.064 m, floor 0.084) and the stave 1 mm into the quiver at a sprint (bow-quiver.test.mjs), at a801f634
   SEAT_DEAD: 0,
   SEAT_TO: 0.02, SEAT_STEP: 0.015, SEAT_STEP_UP: 0.035, SEAT_MAX: 0.16, SEAT_LOOK: 0.2, SEAT_OUT: 6,
+  // (M4 w22) the draw stops SEAT_TO short of a cloth point ahead of the shaft within SEAT_AHEAD (m) of its axis (_ahead); 0: off
+  SEAT_AHEAD: 0.03,
   // ...nor its shaft nearer her hair's and wrap's tails than SEAT_TAIL (m, less its radius; row A100's bar is 0.06)
   // (M4 w18 fix round, R-M4-64: 0.075 -> 0.1. The seat drew the shaft in until the tails were 0.075 off it, and a push the
   //  lance still carried from the sprint before (her legs', _legsOnFeet) held it there in a crouch: A100 Starter page 8
@@ -227,6 +229,7 @@ const _tN = new THREE.Vector3();   // (_tailGapW, _offTails)
 const _lgS0 = new THREE.Vector3(), _lgT0 = new THREE.Vector3();   // (_legsOnFeet)
 const _lgA = new THREE.Vector3(), _lgB = new THREE.Vector3(), _lgC = new THREE.Vector3(), _lgP = new THREE.Vector3();
 const _lgS = new THREE.Vector3(), _lgE = new THREE.Vector3(), _lgQ = new THREE.Vector3();   // (_legGap: the shaft)
+const _ahA = new THREE.Vector3(), _ahB = new THREE.Vector3(), _ahU = new THREE.Vector3(), _ahN = new THREE.Vector3();   // (_ahead)
 /** the distance from p to the segment a-b */
 function segDist(p, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
@@ -1259,6 +1262,7 @@ export class KitClear {
     if (rolling) { let k = dt * KIT_CLEAR.SEAT_OUT; if (k > 1) k = 1; S.multiplyScalar(1 - k); }
     if (S.lengthSq() > 1e-12) { c.butt.add(S); c.tip.add(S); c._pose(); }
     if (rolling || hold) return;
+    const climb = !!(pl.mantling || pl.climbing);
     // (M4 w19 fix round, FIX LIST 3: the draw is at most SEAT_STEP_UP a frame, so a gap past SEAT_TO + SEAT_STEP_UP draws
     //  the same as any further one: the look reaches that far (L.reach), not SEAT_LOOK, and reads the frame's list)
     const lk = KIT_CLEAR.SEAT_TO + Math.max(KIT_CLEAR.SEAT_STEP, KIT_CLEAR.SEAT_STEP_UP);
@@ -1270,6 +1274,7 @@ export class KitClear {
     if (tight) want = -KIT_CLEAR.SEAT_STEP;
     // (nearer than SEAT_TO: only give back what was drawn in, never push out: that is her clothes' pushes' job)
     if (want < 0 && S.lengthSq() < 1e-12) return;
+
     // (R-M4-71: within SEAT_DEAD of where it would draw to, it holds: the tries below are three more looks at her clothes)
     if (!tight && Math.abs(want) < KIT_CLEAR.SEAT_DEAD) return;
     // (for BOW_EASE s after a climb, SEAT_STEP_UP a frame: she stands up out of the climb faster than SEAT_STEP draws, and
@@ -1287,6 +1292,11 @@ export class KitClear {
     _n.addScaledVector(_w, -_n.dot(_w));
     if (_n.lengthSq() < 1e-12) return;
     _n.normalize();
+    // (M4 w22, R-M4-82: the draw goes no further than the nearest cloth point AHEAD of the shaft, on its way in (within
+    //  SEAT_AHEAD of its axis, square to the way), less SEAT_TO: her clothes' points are 3-12 cm apart, and a draw that went
+    //  between them read no nearer gap after it. In a climb the seat drew the shaft through the Starter's back panel, which
+    //  hangs off her folded back between the two: rung 2's climb 146 / 80 mm through it, Node rung4/row.mjs)
+    if (want > 0 && KIT_CLEAR.SEAT_AHEAD > 0) { const a = this._ahead(L, _n); if (a < want) want = a; if (want <= 1e-5) return; }
     // (a give-back goes back along what was drawn, not out from her middle)
     if (want < 0) { const sl = S.length(); if (sl < 1e-9) return; _n.copy(S).multiplyScalar(1 / sl); want = Math.max(want, -sl); want = -want; _n.negate(); }
     const P = this.pairs || [], g0 = P.map((x) => Math.min(x[2], this._pairGap(x[0], x[1])));
@@ -1311,6 +1321,34 @@ export class KitClear {
       if (ok) { S.copy(_eT); return; }
       c.butt.sub(_eD); c.tip.sub(_eD); c._pose(); this._dirty(L);
     }
+  }
+
+  /**
+   * (M4 w22) How far (m) the lance L may be drawn along `n` (her frame, unit) before its shaft (r SHAFT_R) comes within
+   * SEAT_TO of a cloth point ahead of it: the frame's list of cloth points near it (_nearest's), each read square to the
+   * shaft, kept if it is ahead (along n) and within SEAT_AHEAD of the axis across the way. Infinity if none.
+   */
+  _ahead(L, n) {
+    const st = this.stamp, wS = this._gSt, wP = this._gP, cl = L._cl, mG = L.mG, ms = this._ms || 1;
+    if (!cl || L._cSt !== st || !wS) return Infinity;
+    this._lineW(L, _ahA, _ahB);
+    _ahN.copy(n).transformDirection(this.kit.player.model.matrixWorld);
+    _ahU.subVectors(_ahB, _ahA); const l2 = Math.max(1e-12, _ahU.lengthSq());
+    const R = (KIT_CLEAR.SHAFT_R + KIT_CLEAR.SEAT_AHEAD) * ms, sk = L.mS;
+    let best = Infinity;
+    for (let i = 0, n0 = L._cn; i < n0; i++) {
+      const m = cl[i]; if (sk && sk[m]) continue;
+      const g = mG[m]; if (wS[g] !== st) continue;
+      const px = wP[g * 3] - _ahA.x, py = wP[g * 3 + 1] - _ahA.y, pz = wP[g * 3 + 2] - _ahA.z;
+      let t = (px * _ahU.x + py * _ahU.y + pz * _ahU.z) / l2; if (t < 0) t = 0; else if (t > 1) t = 1;
+      const dx = px - _ahU.x * t, dy = py - _ahU.y * t, dz = pz - _ahU.z * t, f = dx * _ahN.x + dy * _ahN.y + dz * _ahN.z;
+      if (f <= 0) continue;
+      const lx = dx - _ahN.x * f, ly = dy - _ahN.y * f, lz = dz - _ahN.z * f;
+      if (lx * lx + ly * ly + lz * lz > R * R) continue;
+      const a = f / ms - KIT_CLEAR.SHAFT_R - KIT_CLEAR.SHAFT_GAP;
+      if (a < best) best = a;
+    }
+    return best;
   }
 
   /**
