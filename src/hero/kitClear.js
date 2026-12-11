@@ -23,6 +23,7 @@
  * each is one look-up plus a few exact distances. No allocation per frame (typed arrays and module scratch only).
  */
 import * as THREE from 'three';
+import { KitShell, SHELL } from './kitShell.js';
 
 /**
  * TARGET: the gap kept between the kit and her clothes (m; the row's bar is 0.004). HYS: a push goes back only while the
@@ -238,6 +239,8 @@ export class KitClear {
   static debug = null;
   /** (probes: called before a push with each contact it pushes off, `(piece, gap, cloth joint, cloth mesh, cloth point)`) */
   static contacts = null;
+  /** (M4 w19, R-M4-72) the pieces keep out of her rigid trunk clothes (kitShell.js); false: off (a probe) */
+  static shell = true;
 
   /** `kit` the HeroStowKit (attached). */
   constructor(kit) {
@@ -1051,6 +1054,14 @@ export class KitClear {
     if (!coat) this._tiltBand(busyL);
     this._offTails(busyL, b);
     if (!rolling) this._legsOnFeet(busyL, b);
+    // (M4 w19, R-M4-72) her rigid trunk clothes (the belt, the waist, a coat's back) read as surfaces: no piece passes into
+    // them (kitShell.js). After the other passes, so none of them draws a piece back in
+    const udS = kit.player.model.userData;
+    if (KitClear.shell && (!SHELL.COAT_ONLY || udS.quiverOut > 0 || udS.clothPad > 0)) {
+      const sh = this.shell || (this.shell = new KitShell(this, KIT_CLEAR));
+      sh.tick(row);
+      for (let i = 0; i < this.pieces.length; i++) if (!busyL[i]) sh.solve(this.pieces[i]);
+    }
     // (last: whatever moved the lance this frame, the bow makes its room)
     if (this.bowLance && !coat) this._bowOffLance(busyL, dt);
   }

@@ -90,6 +90,9 @@ const V3 = THREE.Vector3;
 //  are rung 4's: on rungs 1-3 they are printed but not graded)
 const RUNG = +(flag('--rung') ?? 4);
 // (R4FIT='{"bow":{"lo":[0,0,-0.01],"hi":[0,0,0]}}': a probe of where the stowed pieces sit, src/hero/stowkit.js STOW_FIT)
+// (R4NOSHELL=1: a probe, the kit without its keep-out of her rigid trunk clothes, src/hero/kitShell.js)
+if (process.env.R4SHELL) { const { SHELL } = await import('../../../src/hero/kitShell.js'); const o = JSON.parse(process.env.R4SHELL); for (const k in o) SHELL[k] = o[k]; }
+if (process.env.R4NOSHELL) { const { KitClear } = await import('../../../src/hero/kitClear.js'); KitClear.shell = false; }
 if (process.env.R4FIT) { const { STOW_FIT } = await import('../../../src/hero/stowkit.js'); Object.assign(STOW_FIT, JSON.parse(process.env.R4FIT)); }
 // (R4NOKITHOLD=1: a probe, the coat's back panels without their hold off the stowed kit, src/hero/coatSwing.js COAT_KIT)
 if (process.env.R4NOKITHOLD) { const { COAT_KIT } = await import('../../../src/hero/coatSwing.js'); COAT_KIT.KIT_ITER = 0; }
@@ -370,6 +373,8 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
     // (M4 w17, R-M4-61) the row's bar: no penetration, on real surfaces (stow-pen.mjs)
     { const skip = held ? [held] : [], pairs = PENMAP ? [] : null, pr = pen.measure(skip, ownShown, pairs);
       if (pairs) penMapAdd(name, S.steps, pairs);
+      if (process.env.R4SHDBG) { const C = R.hero.kit.clear, sh = C?.shell; if (sh) for (const X of C.pieces) { sh._contacts(X); const q = new V3(); C._lineW(X, q, new V3()); if (process.env.R4SHDBG === '2' && X.name === 'lance') { const n = sh._contacts(X), M2 = model.matrixWorld.clone().invert(); const { _CPdbg } = sh.constructor; for (let i = 0; i < n; i++) { const c = sh.dbgC(i); console.log('PENSHC', S.steps, new V3(c[0], c[1], c[2]).applyMatrix4(M2).toArray().map((v) => +v.toFixed(3)).join(','), 'n', new V3(c[3], c[4], c[5]).transformDirection(M2).toArray().map((v) => +v.toFixed(2)).join(','), 'lack', +c[6].toFixed(4), c[7]); } }
+        console.log('PENSH', name, S.steps, X.name, +sh.info.lack.toFixed(4), 'pen', pr[X.name] ? +pr[X.name].signed.toFixed(4) : null, 'st', +X.st.length().toFixed(3), 'tr', +X.tr.length().toFixed(3), 'grids', sh.grids.length); } }
       for (const [k, x] of Object.entries(pr)) {
         if (x.signed < (S.pen.by[k] ?? Infinity)) S.pen.by[k] = x.signed;
         if (x.signed < S.pen.min) { S.pen.min = x.signed; S.pen.at = `${k} step ${S.steps}${x.cross ? ` (${x.cross} crossings into ${x.at?.surface})` : ` (${x.at?.surface})`}`; }
