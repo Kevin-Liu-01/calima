@@ -204,6 +204,9 @@ function placeInHand(aiming = false) {
     _aimD.normalize();
     _mL.lookAt(_zero, _aimD.clone().negate(), _upY);
     _qd.setFromRotationMatrix(_mL);
+    // (M4 w19: ...turned by the rig's roll about the arrow, through the hand)
+    const roll = an.bowRoll?.() || 0;
+    if (roll) _qd.premultiply(new THREE.Quaternion().setFromAxisAngle(_aimD, roll));
   } else {
     let run = p.moveSpeed / 6; if (!(run > 0)) run = 0; else if (run > 1) run = 1;
     _e.set(0.92, (p.heading || 0) + 0.12 + 0.18 * run, 0.2 - 0.1 * run, 'YXZ');
