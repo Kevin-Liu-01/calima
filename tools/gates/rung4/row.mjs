@@ -76,14 +76,24 @@ if (args.includes('--three') && !args.includes('--child')) {
       runs[name] = { stow: s.min, at: s.at, clip: worstClip, crossingSteps: s.crossingSteps, byPiece: s.byPiece, pass: o.pass,
         C1: o.rows.C1 && { frames: o.rows.C1.skirtFrames, deepest: o.rows.C1.skirtDeepest, pass: o.rows.C1.pass },
         skirtHands: o.rows.skirtHands && { skirt: o.rows.skirtHands.skirtSteps, starter: o.rows.skirtHands.starterSideSteps, pass: o.rows.skirtHands.pass },
+        // (M4 w21 fix round: the cloth judge could not confirm C2 from this record; C2, C3 and each row's verdict kept)
+        C2: o.rows.C2 && { meanMS: o.rows.C2.meanMS, maxMS: o.rows.C2.maxMS, pass: o.rows.C2.pass },
+        C3: o.rows.C3 && { max: o.rows.C3.max, over: o.rows.C3.over, pass: o.rows.C3.pass },
+        rows: Object.fromEntries(Object.entries(o.rows).map(([k, x]) => [k, { pass: x.pass, graded: x.graded }])),
         clips: Object.fromEntries(Object.entries(o.clips).map(([k, x]) => [k, { stow: x.stow, cross: x.stowCrossSteps }])) };
       console.log(`run ${name.padEnd(5)} stow ${(s.min * 1000).toFixed(1)} mm (${worstClip}, ${s.at}), ${s.crossingSteps} crossing steps; by piece ${Object.entries(s.byPiece).map(([k, v]) => `${k} ${(v * 1000).toFixed(1)}`).join(', ')}` +
-        (args.includes('--rung') && flag('--rung') !== '4' ? '' : `; C1 ${o.rows.C1.skirtFrames} frames ${(o.rows.C1.skirtDeepest * 1000).toFixed(1)} mm; skirtHands ${o.rows.skirtHands.skirtSteps}/${o.rows.skirtHands.starterSideSteps}`));
+        (args.includes('--rung') && flag('--rung') !== '4' ? '' : `; C1 ${o.rows.C1.skirtFrames} frames ${(o.rows.C1.skirtDeepest * 1000).toFixed(1)} mm; skirtHands ${o.rows.skirtHands.skirtSteps}/${o.rows.skirtHands.starterSideSteps}; C2 mean ${o.rows.C2.meanMS} m/s ${o.rows.C2.pass ? 'pass' : 'FAIL'}; C3 ${o.rows.C3.max}`));
     }
   } finally { rmSync(tmp, { recursive: true, force: true }); }
   const med = (a) => a.slice().sort((x, y) => x - y)[1];
   const median = { stow: med(Object.values(runs).map((x) => x.stow)), crossingSteps: med(Object.values(runs).map((x) => x.crossingSteps)) };
   console.log(`rung ${flag('--rung') ?? 4} three runs: median stow ${(median.stow * 1000).toFixed(1)} mm, median crossing steps ${median.crossingSteps}`);
+  // (rung 4, read only, not a verdict: C1's and skirtHands' medians the same way, skirtHands as its margin, skirt less starter)
+  if (Object.values(runs).every((x) => x.C1 && x.skirtHands)) {
+    median.C1 = { frames: med(Object.values(runs).map((x) => x.C1.frames)), deepest: med(Object.values(runs).map((x) => x.C1.deepest)) };
+    median.skirtHandsMargin = med(Object.values(runs).map((x) => x.skirtHands.skirt - x.skirtHands.starter));
+    console.log(`  (read only) median C1 ${median.C1.frames} frames ${(median.C1.deepest * 1000).toFixed(1)} mm; median skirtHands skirt less starter ${median.skirtHandsMargin}`);
+  }
   if (flag('--json')) wf(flag('--json'), JSON.stringify({ rung: +(flag('--rung') ?? 4), runs, median }, null, 1));
   process.exit(0);
 }
