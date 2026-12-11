@@ -575,7 +575,9 @@ export function hairCards({ J, wrapped }) {
       //  colour's, which the hair draw's alpha cut reads) falls from full where it crosses the line to a fifth at its end, so
       //  its hairs drop out one by one, the thinnest first, and the hair thins out into the skin instead of stopping. Its root
       //  comes in at 0.6, so the card's own top edge does not show in the hair. Each its own grey, near the painted hair's.
-      if (Math.abs(az) > 1.65) {
+      // (filmed at c1d13fe2 the locks just behind the ear stood out as pale grey-blue streaks over the thinning hair: none in
+      //  the first 2 cm behind the ear, and a step darker, as the thinning hair is with the scalp between its hairs)
+      if (Math.abs(az) > 1.85) {
         const nEdge = R() < 0.6 ? 2 : 1;
         for (let q2 = 0; q2 < nEdge; q2++) {
           const azJ = az + sgn * (R() - 0.5) * 0.9 * (Math.PI - 0.52) / N;
@@ -595,7 +597,7 @@ export function hairCards({ J, wrapped }) {
           if (pts.length < 3) continue;
           const sd = [];
           for (let q = 0; q < 3; q++) { const tv = norm3(sub3(pts[Math.min(2, q + 1)], pts[Math.max(0, q - 1)])); sd.push(norm3(cross3(nrm[q], tv))); }
-          const wd = mix(0.0035, 0.0055, R()), shade = mix(0.94, 1.06, R()), cross = up / L;
+          const wd = mix(0.0035, 0.0055, R()), shade = mix(0.82, 0.92, R()), cross = up / L;
           const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03], tint = strandTint(HAIR_GREY);
           const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
           out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.6 + 0.4 * smooth(0, 0.2, t)) * (1 - 0.55 * Math.pow(t, 1.2)), win: [u0, A.rect[1], cellW, A.rect[3] * vSlice(L)], W: A.W, skin: sk,
