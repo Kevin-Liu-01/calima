@@ -239,7 +239,8 @@ function segDist(p, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
   let t = ((p.x - a.x) * dx + (p.y - a.y) * dy + (p.z - a.z) * dz) / l2;
   t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t, p.z - a.z - dz * t);
+  const ex = p.x - a.x - dx * t, ey = p.y - a.y - dy * t, ez = p.z - a.z - dz * t;
+  return Math.sqrt(ex * ex + ey * ey + ez * ez);
 }
 const _Ki = new THREE.Matrix4(), _KiS = new THREE.Matrix4(), _cM = new THREE.Matrix4(), _mI = new THREE.Matrix4();
 // (the cell and its 26 neighbours)
@@ -1020,18 +1021,20 @@ export class KitClear {
       if (fD[a0 + nx * (b0 + ny * c0)] - cd(ux, uy, uz, a0, b0, c0) > (best > tp ? best : tp)) return;
       // exact: every kit point binned in this cell and its 26 neighbours' (all those within one cell of the cloth)
       const a1 = Math.floor((ux - bx0) / cell), b1 = Math.floor((uy - by0) / cell), c1 = Math.floor((uz - bz0) / cell);
-      let dm = Infinity, km = -1;
+      // (the least square first, its root once: the root and the scale keep the order, so the least gap is the same)
+      let d2m = Infinity, km = -1;
       for (let e = 0; e < 27; e++) {
         const a = a1 + _NB[e], b = b1 + _NBy[e], c = c1 + _NBz[e];
         if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) continue;
         const id = a + nx * (b + ny * c);
         for (let t = bS[id], t1 = bS[id + 1]; t < t1; t++) {
           const k = bK[t];
-          const dx = kV[k * 3] - ux, dy = kV[k * 3 + 1] - uy, dz = kV[k * 3 + 2] - uz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * sc;
-          if (d < dm) { dm = d; km = k; }
+          const dx = kV[k * 3] - ux, dy = kV[k * 3 + 1] - uy, dz = kV[k * 3 + 2] - uz, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < d2m) { d2m = d2; km = k; }
         }
       }
       if (km < 0) return;
+      const dm = Math.sqrt(d2m) * sc;
       if (dm < best) { best = dm; found = true; bk = km; this._bm = m; _o.set(px, py, pz); }
       // (cloth a little past TARGET goes in too: the push may not bring the piece nearer it than TARGET)
       if (!gapOnly && dm < tw) this._add(X, Ks, dm, km, m, px, py, pz);
