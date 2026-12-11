@@ -207,4 +207,18 @@ export const CLIPS = {
     js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
   gSprint3q: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 135, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
     js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  /* M4 w21 (hero-anim, the owner: "weapon grab/unsheathe animations ... need to be improved a lot"): the same four takes
+   *  (key 2, B, key 1, the timer's stow) standing, from straight behind, her left rear three-quarter and her left side; and
+   *  at a walk and a sprint from her left side (the side lens rides her). With gWalk*, gSprint* above: three gaits x three
+   *  lenses. Each 4.6-5.1 s of sim time */
+  gStandBack: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
+    js: `${RESET} await w(0.4); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  gStand3q: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 135, d: 2.2, h: 1.45, look: 1.1, fov: 46 },
+    js: `${RESET} await w(0.4); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  gStandSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 2.4, h: 1.35, look: 1.1, fov: 46 },
+    js: `${RESET} await w(0.4); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  gWalkSide: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 90, d: 2.6, h: 1.35, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  gSprintSide: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 90, d: 3.0, h: 1.35, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
 };
