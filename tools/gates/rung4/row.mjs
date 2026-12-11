@@ -36,7 +36,7 @@
  *   kite      the furled kite roll (0.05 m round) against the hood, the coat and the skirts in the open and the fold:
  *             the roll's axis no nearer a vertex than 0.045 m; beside it, how near the roll comes to the Starter's own pieces
  *   bars      the owner's: 0 steps with a wrist behind the head plane above the shoulders or over the head
- *   C1        the skirts in her legs: frames with a skirt vertex under her leg's skin by more than 3 mm, beside the
+ *   C1        the skirts in her legs: frames (every step) with a skirt vertex under her leg's skin by more than 3 mm, beside the
  *             Starter's own front panels on the same read
  *   C1panels  the Starter's sash panels and tails INSIDE a skirt (cloth through cloth): frames with a panel vertex within
  *             4 cm of a skirt and more than 5 mm on its inner side. 0 frames
@@ -103,6 +103,8 @@ if (process.env.R4STAVE) { const M = await import('../../../src/entities/anim/cl
 if (process.env.R4NOSTAVE) { const { PANEL_STAVE } = await import('../../../src/entities/anim/cloth/rig.js'); PANEL_STAVE.length = 0; }
 // (R4ROLL='{"0.36":{"kneeR":130}}': a probe, the roll's keyed poses, src/entities/anim/shoulderRoll.js ROLL_POSES)
 if (process.env.R4ROLL) { const SR = await import('../../../src/entities/anim/shoulderRoll.js'), o = JSON.parse(process.env.R4ROLL); for (const k in o) Object.assign(SR.ROLL_POSES[k], o[k]); SR.buildRoll(); }
+// (R4ROLL2='{"landR":[-0.1,-0.05]}': a probe, the roll's feet, src/entities/anim/shoulderRoll.js ROLL2)
+if (process.env.R4ROLL2) { const SR = await import('../../../src/entities/anim/shoulderRoll.js'); Object.assign(SR.ROLL2, JSON.parse(process.env.R4ROLL2)); }
 if (process.env.R4FIT) { const { STOW_FIT } = await import('../../../src/hero/stowkit.js'); Object.assign(STOW_FIT, JSON.parse(process.env.R4FIT)); }
 // (R4NOKITHOLD=1: a probe, the coat's back panels without their hold off the stowed kit, src/hero/coatSwing.js COAT_KIT)
 if (process.env.R4NOKITHOLD) { const { COAT_KIT } = await import('../../../src/hero/coatSwing.js'); COAT_KIT.KIT_ITER = 0; }
@@ -237,6 +239,7 @@ for (const [n, L] of Object.entries(legInner)) {
   for (const i of legV) { let w = 0; for (let k = 0; k < 4; k++) if (kbn[kSi.getComponent(i, k)] === n) w += kSw.getComponent(i, k); if (w < 0.9) continue; wv(skin, i, v); const t = v.clone().sub(a).dot(d) / l2; if (t < 0.08 || t > 0.92) continue; ds.push(v.sub(a).addScaledVector(d, -t).length()); }
   ds.sort((x, y) => x - y); L.r = ds.length ? ds[Math.floor(ds.length * 0.2)] - 0.005 : 0.05;
 }
+const C1STEP = +(process.env.R4C1STEP || 1);
 const inLegs = (pts) => { let deep = 0; for (const L of Object.values(legInner)) { const a = wp(L.a), c = wp(L.c), d = new V3().subVectors(c, a), l2 = d.lengthSq(); for (const p of pts) { const t = (p.x - a.x) * d.x / l2 + (p.y - a.y) * d.y / l2 + (p.z - a.z) * d.z / l2; if (t <= 0.04 || t >= 0.96) continue; const q = Math.hypot(p.x - a.x - d.x * t, p.y - a.y - d.y * t, p.z - a.z - d.z * t); deep = Math.max(deep, L.r - q); } } return deep; };
 const segD = (p, a, c, tmp) => { tmp.subVectors(c, a); const l2 = tmp.lengthSq() || 1e-9; let t = ((p.x - a.x) * tmp.x + (p.y - a.y) * tmp.y + (p.z - a.z) * tmp.z) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(p.x - a.x - tmp.x * t, p.y - a.y - tmp.y * t, p.z - a.z - tmp.z * t); };
 const _t = new V3();
@@ -394,12 +397,22 @@ function sample(S, name, { held = null, info = null, drawn = false } = {}) {
         if (x.cross) S.pen.crossSteps++;
         if (process.env.R4PENDBG && x.signed < STOW_PEN_BAR) console.log('PEN', name, S.steps, k, +x.signed.toFixed(4), x.cross, JSON.stringify(x.at), x.at ? JSON.stringify(model.worldToLocal(wv(kit, x.at.kitV, new V3())).toArray().map((v) => +v.toFixed(3))) : '', x.at ? (() => { const sf = penSurf.find((q) => q.name === x.at.surface), m = sf.mesh, b3 = m.skeleton.bones.map((q) => q.name), I = m.geometry.attributes.skinIndex, Wt = m.geometry.attributes.skinWeight; let k0 = 0; for (let q = 1; q < 4; q++) if (Wt.getComponent(x.at.herV, q) > Wt.getComponent(x.at.herV, k0)) k0 = q; return b3[I.getComponent(x.at.herV, k0)] + ' ' + JSON.stringify(model.worldToLocal(wv(m, x.at.herV, new V3())).toArray().map((v) => +v.toFixed(3))); })() : '');
       } } }
-  if (step0 % 4 === 0) {
-    const sk = setOf(own, P.skirt), deep = inLegs(sk), dp = inLegs(setOf(starter, panelV.filter((_, k) => k % 2 === 0)));
+  // (M4 w20 fix round, the cloth judge's fix 6) C1 is read on EVERY step (it was every 4th, with the rest of this block:
+  //  in the roll her shin goes in and out of the coat's side panel within 2-3 steps, so a5aa95e1's 4.8 mm and the head's
+  //  9.5 mm were where the 4-step grid fell). R4C1STEP=4: the old read, for a comparison
+  const c1Now = step0 % C1STEP === 0, every4 = step0 % 4 === 0;
+  const sk = c1Now || every4 ? setOf(own, P.skirt) : null;
+  if (c1Now) { const deep = inLegs(sk), dp = inLegs(setOf(starter, panelV.filter((_, k) => k % 2 === 0)));
     if (deep > 0.003) S.legs.frames++; S.legs.deep = Math.max(S.legs.deep, deep);
+    if (dp > 0.003) S.panels.frames++; S.panels.deep = Math.max(S.panels.deep, dp);
+    if (process.env.R4C1DBG && deep > 0.003) { console.log('LEGC1', name, S.steps, +deep.toFixed(4), 'k', +(R.player.dodgeK ?? -1).toFixed(3));
+      // (and per leg its deepest skirt point: how far along the leg, its bind place, its joints, where it is on her now)
+      for (const [ln, L] of Object.entries(legInner)) { const a = wp(L.a), c = wp(L.c), d = new V3().subVectors(c, a), l2 = d.lengthSq(); let best = null; sk.forEach((p2, k) => { const t = (p2.x - a.x) * d.x / l2 + (p2.y - a.y) * d.y / l2 + (p2.z - a.z) * d.z / l2; if (t <= 0.04 || t >= 0.96) return; const q = Math.hypot(p2.x - a.x - d.x * t, p2.y - a.y - d.y * t, p2.z - a.z - d.z * t); if (L.r - q > 0.003 && (!best || L.r - q > best[0])) best = [L.r - q, t, k]; });
+        if (best) { const mi = P.skirt[best[2]]; console.log('LEGV', ln, +best[0].toFixed(4), 't', +best[1].toFixed(2), JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), [0, 1, 2, 3].map((z) => bn[si.getComponent(mi, z)] + ':' + sw.getComponent(mi, z).toFixed(2)).join(' '), 'herLocal', JSON.stringify(model.worldToLocal(sk[best[2]].clone()).toArray().map((v) => +v.toFixed(3)))); } } } }
+  if (every4) {
+    const deep = inLegs(sk);
     // (R4LEGDBG=1: each sampled step with a skirt point in a leg: the leg, how deep, the point's main joint and bind place)
     if (process.env.R4LEGDBG && deep > 0.003) for (const [ln, L] of Object.entries(legInner)) { const a = wp(L.a), c = wp(L.c), d = new V3().subVectors(c, a), l2 = d.lengthSq(); sk.forEach((p2, k) => { const t = (p2.x - a.x) * d.x / l2 + (p2.y - a.y) * d.y / l2 + (p2.z - a.z) * d.z / l2; if (t <= 0.04 || t >= 0.96) return; const q = Math.hypot(p2.x - a.x - d.x * t, p2.y - a.y - d.y * t, p2.z - a.z - d.z * t); if (L.r - q > 0.003) { const mi = P.skirt[k]; let k0 = 0; for (let z = 1; z < 4; z++) if (sw.getComponent(mi, z) > sw.getComponent(mi, k0)) k0 = z; console.log('LEG', name, S.steps, ln, 'legs', (() => { const o = {}; for (const [n2, L2] of Object.entries(legInner)) for (const [n3, L3] of Object.entries(legInner)) { if (n2 >= n3 || n2.slice(-1) === n3.slice(-1)) continue; const a2 = wp(L2.a), c2 = wp(L2.c), a3 = wp(L3.a), c3 = wp(L3.c); let m = 9; for (let z = 0; z <= 20; z++) { const q2 = a2.clone().lerp(c2, z / 20); m = Math.min(m, segD(q2, a3, c3, new V3())); } o[`${n2}-${n3}`] = +(m - L2.r - L3.r).toFixed(3); } return JSON.stringify(o); })(), +(L.r - q).toFixed(4), 't', +t.toFixed(2), bn[si.getComponent(mi, k0)], JSON.stringify(bindP[mi].toArray().map((v) => +v.toFixed(3))), 'coat', JSON.stringify(R.hero.outfit.coat?.info?.() ?? null)); } }); }
-    if (dp > 0.003) S.panels.frames++; S.panels.deep = Math.max(S.panels.deep, dp);
     // the Starter's panels and tails inside a skirt: a panel point near the skirt (within 4 cm) on the inner side of it
     { let worst = -Infinity; const pvI = panelV.filter((_, k) => k % 3 === 0), pv = setOf(starter, pvI);
       for (const [pk, p] of pv.entries()) {
