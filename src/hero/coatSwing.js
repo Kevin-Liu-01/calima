@@ -77,9 +77,10 @@ export const COAT_RIDE = { V0: 0.25, V1: 0.7, A0: 0.15, A1: 0.35, LP: 0.15 };
  *  least turn, out of the other leg's thigh and shin and its own shin (capsules GAP m wider than COAT_LEGS reads them),
  *  never into its own thigh, nor while she rolls into the ground, as cloth pushed by a leg does: every point inside asks
  *  for its depth, the asks are met together (ITER rounds a frame), at most MAX rad off the thigh. Free of them, it falls
- *  back onto the thigh at RELAX per second, not in one snap. A point the joint carries less than MAIN of is not read.
+ *  back onto the thigh at RELAX per second, not in one snap (at 5 the right panel, pushed out 0.9 rad at k 0.39, still
+ *  stood out across her front at k 0.44 on film, F49-rollfoursidef). A point the joint carries less than MAIN of is not read.
  *  The panel is read at all only when one of the other leg's capsules or its own shin is within its reach. */
-export const COAT_SIDE = { on: true, GAP: 0.007, ITER: 6, RELAX: 5, MAX: 0.9, MAIN: 0.15, SHIN: 0.023, THIGH: 0.062, SEAT: [-0.05, 0.2] };
+export const COAT_SIDE = { on: true, GAP: 0.007, ITER: 6, RELAX: 12, MAX: 0.9, MAIN: 0.15, SHIN: 0.023, THIGH: 0.062, SEAT: [-0.05, 0.2] };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qJ = new THREE.Quaternion(), _qR = new THREE.Quaternion();
