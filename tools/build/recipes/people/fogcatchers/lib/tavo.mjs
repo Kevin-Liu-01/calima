@@ -1519,14 +1519,18 @@ function moustacheCards(ctx) {
     const c = Math.round((kk + 1) / 2 * M.MC), colC = M.mcols[c];
     const nC = V.norm([colC[M.MR][0], 0, colC[M.MR][2] - G.cz]);
     const dirC = V.norm(V.sub(colC[M.MR], colC[M.MR - 1]));
-    const tipC = V.add(V.add(colC[M.MR], V.mul(nC, 0.0005)), V.mul(dirC, 0.0002 + 0.0006 * R()));
+    // (M4 w21 fix round: filmed at a52d9574, F77-face, pages 9 and 13, the points 0.2-0.8 mm past the edge still drew pale ticks
+    //  along the lip's line, a point's last mm against the dark mouth: every point now ends on the mass, 0.4-0.9 mm short of
+    //  its edge, so the outline is the mass's own soft tips and no hair crosses the lip's line)
+    const tipC = V.add(V.add(colC[M.MR], V.mul(nC, 0.0005)), V.mul(dirC, -0.0009 + 0.0005 * R()));
     const nHair = R() < 0.3 ? 2 : 3;
     const shadeC = mix(0.6, 0.72, R()) * mix(1, 0.86, smooth(0.45, 0.9, Math.abs(kk))) * mix(0.84, 1, smooth(0.12, 0.35, Math.abs(kk)));
     const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
     const r0 = 1 + Math.floor(R() * 2);
     for (let h = 0; h < nHair; h++) {
       const ch = Math.max(0, Math.min(M.MC, Math.round(c + (h - (nHair - 1) / 2) * mix(1.2, 2.2, R())))), colH = M.mcols[ch];
-      const rows = [r0, Math.round((r0 + M.MR) / 2), M.MR];
+      // (its last point a row short of the edge, so the hair runs on to its point and does not fold back)
+      const rows = [r0, Math.round((r0 + M.MR - 1) / 2), M.MR - 1];
       const pts = [], nrm = [];
       rows.forEach((r, q) => {
         const t = q / (rows.length - 1), kq = Math.pow(t, 1.5) * 0.85;
@@ -1650,6 +1654,27 @@ function fleeceNear(ctx, g, { rows, seg }) {
  * The hide itself is moved out along its normal in uneven lumps of wool, 3-4 cm across and up to 6 mm high, so the fleece has
  * a lumpy outline and shading; the neck's row stays where it is.
  */
+/**
+ * (M4 w21 fix round) The sheepskin's collar in to his neck at the back. Filmed at a52d9574 (F77-face, and F20 / F77 and their
+ * hands lenses at 23a0b75d and 0ef96bf0) a dark brown patch showed in the fleece behind his neck and read as a hole: the
+ * inside of the collar's back, in the shade of his neck, seen over his shoulder through an 18-30 mm gap between the collar's
+ * edge and his nape (posed in Node over his four clips). Round the back (from 110 deg off the front, full from 150) its top
+ * three rows are drawn in toward the capelet's centre, the edge 11 mm, so the collar sits on his nape and its inside shows
+ * as a thin rim. The front and sides are unchanged.
+ */
+function collarBack(g, { rows, seg }) {
+  const cn = seg + 1, c0 = [0, 1.33, -0.015], pull = [0.011, 0.0065, 0.0025];
+  for (let r = 0; r < Math.min(rows, pull.length); r++) for (let c = 0; c < cn; c++) {
+    const i = r * cn + c, p = [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]];
+    const az = Math.abs(Math.atan2(p[0], p[2] - c0[2])) * 180 / Math.PI;
+    const k = pull[r] * smooth(110, 150, az);
+    if (k <= 0) continue;
+    const d = V.norm(V.sub(p, c0));
+    for (let q = 0; q < 3; q++) g.pos[i * 3 + q] -= d[q] * k;
+  }
+  return g;
+}
+
 function lumpy(g, { rows, seg, amp = 0.006, seed = 3 }) {
   const cn = seg + 1;
   for (let r = 1; r <= rows; r++) for (let c = 0; c < cn; c++) {
@@ -2365,6 +2390,7 @@ export const TAVO_OUTFIT = {
     strapBuckled(asStrap, [[0.13, 1.47, 0.03], [0.1, 1.4, frontZ(ctx, 0.1, 1.4) + 0.02], [-0.02, 1.25, frontZ(ctx, -0.02, 1.25) + 0.024], [-0.15, 1.08, frontZ(ctx, -0.15, 1.08) + 0.02], [-0.21, 1.03, -0.03], [-0.225, 1.0, -0.1]], { width: 0.032, dye: FOG.leather, metal: FOG.horn, metalUV: 'iron', bu: null, along: 14, rivetEnds: false });
     // (M4 w7) its cut edge ragged; near, the fleece is on the shared atlas's curled wool (fleeceNear), the sheet's fleece is the far tiers'
     const hideG = lumpy(raggedEdge(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('wool'), rows: 12, seg: 48, phi0: 56, phiFB: -14, phiSide: 22, lift: 0.016, amp: 0.006, seed: 9 }), { rows: 12, seg: 48 }), { rows: 12, seg: 48, amp: 0.006 });
+    collarBack(hideG, { rows: 12, seg: 48 });
     {
       let moved = 0, dropped = 0;
       const nh = hideG.pos.length / 3, rowOf = (j) => Math.floor(j / 49);
@@ -2913,7 +2939,12 @@ function beard(t, o) {
 function moustache(t, o) {
   const ax = Math.abs(t.X), dy = MOUSTACHE.lipY + 0.016 - t.Y;
   // a strand's line: out and down at about 40 deg from the parting
-  const q = dy * 0.75 - ax * 0.66, along = dy * 0.66 + ax * 0.75;
+  // (M4 w21 fix round: filmed at a52d9574, F77-face, pages 9 and 13, a pale "^" sat over the middle of the lip at every head
+  //  turn. It was here, in the paint: the two wings' strands, each at 40 deg, met on the parting in a point, and a pale strand
+  //  there drew the chevron. Within 7 mm of the parting the strands now turn straight down (cv: 0 on the parting, 1 from
+  //  7 mm out), so the two wings' hairs fall side by side from the parting and never meet in a point)
+  const cv = smooth(0, 0.007, ax);
+  const q = dy * 0.75 * cv - ax * 0.66, along = dy * mix(1, 0.66, cv) + ax * 0.75;
   const qw = q + 0.0015 * (noise3(q * 80, along * 90, 3.1) - 0.5);
   const strand = noise3(qw * 650, along * 45, 2.4), lp = qw / 0.0045 + 1.2 * noise3(q * 70, along * 40, 7.3);
   const own = hash1(Math.floor(lp) * 1.9 + (t.X > 0 ? 11 : 0));
