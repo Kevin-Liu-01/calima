@@ -59,6 +59,10 @@ const _tip = new THREE.Vector3();
 const _butt = new THREE.Vector3();
 const _grip = new THREE.Vector3();
 const _q1 = new THREE.Quaternion();
+/** (M4 w20) the stowed line's first step off the kit: where the kit last drew the lance, and how long that offset takes to go (s;
+ *  see `_liveSocket`) */
+const _sfB = new THREE.Vector3(), _sfT = new THREE.Vector3();
+const SOCK_FADE = 0.06;
 const _q2 = new THREE.Quaternion();
 const _q3 = new THREE.Quaternion();
 const _q4 = new THREE.Quaternion();
@@ -1431,7 +1435,7 @@ export class MeleeLayer {
     /** ...and the kit's stowed bow in `spine_02`'s frame (see `_stowBowInit`). */
     this._bowLA = new THREE.Vector3(); this._bowLB = new THREE.Vector3();
     this._bowLine = this._stowBowInit();
-    this._sockStamp = -1; this._sockRun = 0; this._rdPoleL = new THREE.Vector3(); this._rdPoleRun = -9; this._rdSw = { ok: false, o: new THREE.Vector3() }; this._rdSwH = new THREE.Quaternion();
+    this._sockStamp = -1; this._sockRun = 0; this._sockHidRun = -9; this._sockFadeOn = false; this._sfT0 = 0; this._sfDB = new THREE.Vector3(); this._sfDQ = new THREE.Quaternion(); this._rdPoleL = new THREE.Vector3(); this._rdPoleRun = -9; this._rdSw = { ok: false, o: new THREE.Vector3() }; this._rdSwH = new THREE.Quaternion();
 
     /* -------------------------- the masked clips -------------------------- */
     this.set = null;
@@ -1673,11 +1677,35 @@ export class MeleeLayer {
     }
     const kit = this.ctx.player.hero.kit;
     if ((kit.hidden & 1) && this._sockStamp !== this._sockRun && this.an.skull) {
-      this._sockStamp = this._sockRun;
+      /* (M4 w20, the owner: the grabs "need to be improved a lot"; filmed at 0f8a7252, gSprintBack / gSprint3q f29-f30:
+       *  the stowed lance JUMPED the moment the draw began. The kit draws its lance where its strap's kick off her legs
+       *  and the cloth's push (stowkit.js _kickLance, kitClear.js) put it; the layer's own solve, run fresh here once the
+       *  kit lets go, has neither. Node handling-bench lanceDrawSprint, the draw's first step: 10.1 deg of turn, the
+       *  tip 0.233 m (0.081 m at a walk). Now the first step the kit has let go of it, the line is where the kit last drew
+       *  it, and that offset goes out over SOCK_FADE s, before the hand gets there (the take is 0.117-0.15 s in). Now 1.0-3.8 deg
+       *  and 0.03-0.10 m a step over the first four steps. Held through the reach (0.15 s) or out over 0.09 s, the take
+       *  met a line still turning: W4's first 0.15 m 41-86 deg off the axis at a jog and a sprint, W2 0.031 m at a jog) */
+      const first = this._sockHidRun !== this._sockRun - 1;
+      if (first) { _sfB.copy(c.butt); _sfT.copy(c.tip); }
+      this._sockStamp = this._sockRun; this._sockHidRun = this._sockRun;
       c.update(this.an, 0, false, this._lastDt || 1 / 60, null);
+      if (first && !this._held && c.butt.distanceToSquared(_sfB) < 0.25) {   // (a draw's, not a stow's: in a stow the hand has it)
+        this._sfDB.subVectors(_sfB, c.butt);
+        _sfT.sub(_sfB).normalize(); _b.subVectors(c.tip, c.butt).normalize();
+        this._sfDQ.setFromUnitVectors(_b, _sfT);
+        this._sfT0 = 0; this._sockFadeOn = true;
+      } else if (this._sockFadeOn) {
+        this._sfT0 += this._lastDt || 1 / 60;
+        if (this._sfT0 >= SOCK_FADE) this._sockFadeOn = false;
+      }
     }
     outP.copy(c.butt);
     outD.subVectors(c.tip, c.butt).normalize();
+    if (this._sockFadeOn && (kit.hidden & 1)) {
+      const w = 1 - smoothstep(this._sfT0, 0, SOCK_FADE);
+      outP.addScaledVector(this._sfDB, w);
+      outD.applyQuaternion(_q1.identity().slerp(this._sfDQ, w)).normalize();
+    }
   }
 
   /** The prop on the stowed line (hidden while holstered; see `_settleLance`). */
