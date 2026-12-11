@@ -937,13 +937,19 @@ const BASE = ARCHETYPES.find((a) => a.id === 'guild-matron');
  * Ansel: the archetype as it stands, with her own paint. `brow`: the kit's brow strokes for her (dark hair at her age,
  * finer and denser over a lighter mass, so the brow reads as hair and not as one drawn line).
  */
+// (M4 w22 fix round) her skin's tone at the mid-cheek, her own (the archetype's #8E6547, hue 25 deg, an orange tan, stays for
+// the archetype). With one colour over her whole sheet (oneSkin) her face read orange beside Brea's rose-brown (face skin mean
+// hue 22.6 deg against her 12.9, and more saturated). Now a rose-brown at her own lightness: hue 15 deg, HSV saturation 0.48
+// (as Elder Tavo's, fogcatchers/lib/tavo.mjs TAVO_TONE). Face mean hue 22.6 -> 13.5 deg (Brea 12.9), saturation 0.51 -> 0.49.
+export const ANSEL_TONE = '#955F4E';
 export const ANSEL = Object.freeze({
   ...BASE,
+  tone: ANSEL_TONE,
   brow: { mass: 0.3, strokes: 420, width: 0.00024, length: [0.0034, 0.0058] },
   // her own copy of the archetype's clips (the hook adds her fold-armed hands to it; the archetype's stays as it was)
   clips: { ...BASE.clips },
   // (M4 w22) oneSkin first: the source's olive middle of the face taken to her one tone (../../one-skin.mjs)
-  marks: { ...(BASE.marks || {}), layers: [oneSkin({ tone: BASE.tone }), ...(BASE.marks?.layers || []), dryArms(), saltHands()], faceLayers: matronFace({ tone: BASE.tone, age: BASE.age }) },
+  marks: { ...(BASE.marks || {}), layers: [oneSkin({ tone: ANSEL_TONE }), ...(BASE.marks?.layers || []), dryArms(), saltHands()], faceLayers: matronFace({ tone: ANSEL_TONE, age: BASE.age }) },
   shapeBody: keepJoints(),
   // (M4 w19) her hair at the temples and nape as strand cards on the near hair draw
   hairCards,

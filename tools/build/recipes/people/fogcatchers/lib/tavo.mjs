@@ -503,7 +503,7 @@ export function oldFace() {
       const y = mix(mix(earTop - 0.002, ey + 0.026, front), 1.615, back);
       return y + 0.004 * (noise3(X * 70, Z * 70, 3.3) - 0.5);
     };
-    const toneC = [128, 89, 60];
+    const toneC = hexRGB(TAVO_TONE);
     const temple = (T) => {
       if (T.Y < 1.585 || T.Y > 1.78 || Math.abs(T.X) > 0.11) return;
       // (iteration c: a pale fleck was left at the temple's front, by the wrap's edge, over the brow's outer end) up there the
@@ -2051,11 +2051,18 @@ function blouse(g, { y0 = 1.064, h = 0.11, amp = 0.011, cz = -0.012, seed = 5 })
 
 /* ================================================================== the person */
 
+// (M4 w22 fix round) his skin's tone at the mid-cheek. Was #80593C (hue 26 deg, an orange tan): with one colour over his whole
+// sheet (oneSkin) the face read hot terracotta beside Brea's rose-brown (face skin mean hue 22.3 deg against her 12.9, and more
+// saturated). Now a rose-brown at his own lightness (the same 0.3 R + 0.55 G + 0.15 B as before): hue 15 deg, HSV saturation
+// 0.48 (Brea's #875446 is 13 deg, 0.48; the tone is the mid-cheek, and his face's mean sits about 2 deg under it). Measured on
+// the shipped sheet (blurred 9 px, saturation >= 0.25, the face): mean hue 22.3 -> 13.1 deg (Brea 12.9), saturation 0.54 -> 0.50.
+export const TAVO_TONE = '#845445';
+
 export const TAVO = {
   id: 'tavo', n: 12, rngN: 121, name: 'Elder Tavo', faction: 'fogcatchers', family: 'Ranger', sex: 'M', height: 1.7, age: 74, browK: 1.3,
   // (M4 w8: hairPaint was #C7C1B5; the painted hair above his ears read as a pink-white blotch: the paint lifts a grey head's
   //  hair up to 1.8x with a warm sheen, so a light grey went white and pink over his red-brown skin. A darker grey ends as grey)
-  tone: '#80593C', iris: '#3F3A2F', amber: '#584027', hair: '#CAC5BA', hairPaint: '#7A7772', greyHair: true,
+  tone: TAVO_TONE, iris: '#3F3A2F', amber: '#584027', hair: '#CAC5BA', hairPaint: '#7A7772', greyHair: true,
   // a long narrow face: a high hooked nose that stands well out, a heavy brow, cheeks fallen in under the bone, a narrow
   // jaw, a long chin, the lips rolled in (landmark offsets, game mm; see lib/archetypes.mjs). The hook: a hump on the
   // middle of the bridge and the tip pulled down (at d361beb1 the bridge and tip came forward together, a long straight nose)
@@ -2083,7 +2090,7 @@ export const TAVO = {
   //  his golden-lit skin: 100, finer; the painted body and the cards carry the brow)
   brow: { mass: 0, strokes: 100, width: 0.00024, length: [0.004, 0.0075] },
   // (M4 w22) oneSkin first: the source's olive-yellow and orange patches taken to his one tone (../../one-skin.mjs)
-  marks: { layers: [oneSkin({ tone: '#80593C' }), netMakerHands(), oldNeck()], faceLayers: oldFace() },
+  marks: { layers: [oneSkin({ tone: TAVO_TONE }), netMakerHands(), oldNeck()], faceLayers: oldFace() },
   // (round 5: and his neck's cords and windpipe in the mesh, oldNeckShape)
   shapeBody: ((knuckles, neck) => (prim, o) => { knuckles(prim, o); neck(prim, o); })(knottedKnuckles(), oldNeckShape()),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
