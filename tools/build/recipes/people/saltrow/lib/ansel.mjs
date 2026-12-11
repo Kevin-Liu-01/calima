@@ -593,8 +593,8 @@ export function saltHands() {
  * (wave 19 fix round, the judge at 1a403b91, F20-hands: "the whole hand still shines like polished plastic"; the shine is on
  * her bare forearm above the wrist, which no layer touched: the stock skin's roughness, about 0.5-0.6, and the skin light's
  * sharp second lobe at half of it.) A salt worker's bare arms are dry: from the shoulder to the wrist the skin's roughness
- * goes to 0.8, a little uneven (0.76-0.86 on a slow mottle), so the sun lies on the arm as a soft sheen and not a streak. The
- * hand's own layer (saltHands) takes over at the wrist. Roughness only: her colour is unchanged.
+ * goes to 0.84-0.92 on a slow mottle, and a fine crepe of creases breaks the sun's band on it (height and a little cavity).
+ * The hand's own layer (saltHands) takes over at the wrist. Her colour is unchanged.
  */
 export function dryArms() {
   let S = null;
@@ -615,7 +615,14 @@ export function dryArms() {
     const k = smooth(A.x0, A.x0 + 0.03, Math.abs(T.X)) * (1 - smooth(Math.abs(A.h[0]) + 0.005, Math.abs(A.h[0]) + 0.02, Math.abs(T.X))) * (1 - smooth(0.06, 0.075, d));
     if (k <= 0) return;
     const n = noise3(T.X * 45, T.Y * 45, T.Z * 45);
-    T.rough = mix(T.rough, 0.76 + 0.1 * n, 0.9 * k);
+    // (filmed at 855df4ff, F20-hands: at 0.76-0.86 alone the sheen on her forearm was as before. The sun lies on a smooth
+    //  cylinder as one unbroken band whatever its roughness; older skin breaks it: a fine crepe of creases, mostly across the
+    //  arm, a few millimetres apart (her forearm's skin texels are about 1.8 mm), in the height (the normal map) and a little in the cavities, and drier still)
+    T.rough = mix(T.rough, 0.84 + 0.08 * n, 0.95 * k);
+    const ax = Math.abs(T.X), q = noise3(ax * 320, T.Y * 90, T.Z * 90), f = noise3(ax * 260, T.Y * 260, T.Z * 260 + 3);
+    const crepe = (1 - smooth(0.12, 0.42, Math.abs(q - 0.5) * 2)) * 0.7 + 0.3 * f;
+    T.h += k * (0.00012 * (crepe - 0.5) + 0.00006 * (noise3(T.X * 120, T.Y * 120, T.Z * 120) - 0.5));
+    T.ao *= 1 - 0.05 * k * smooth(0.55, 0.9, crepe);
   };
 }
 const norm2 = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
