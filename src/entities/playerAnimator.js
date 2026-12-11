@@ -1288,7 +1288,10 @@ export class PlayerAnimator {
       // (this runs before the melee layer's update, so on the draw's first step the layer is asked whether it will be one)
       const ml = this.melee, mS = this.ctx.combat?.melee;
       const rd = !!ml?._rd || (meleeIn && this._meleeTrK === 0 && mS.stance === 'draw' && !!ml?._rdWanted?.({ urgent: mS._drawDur < 0.46 }));
-      this._meleeTrK = rd ? Math.min(1, Math.max(0, this._meleeTrK + (meleeIn ? 1 : -1) * dt / 0.15)) : meleeIn ? 1 : 0;
+      /* (M4 w21 grab fix round, hero-anim, the smallest change here: and out of a stance (the stow's end) it lets go over
+       *  0.25 s, not in one step: the gait's trunk came back in one step as melee's stance turned `holstered`, spine_02
+       *  turned 24 deg in that step at a sprint and 17.7 at a jog (stow-double.mjs), the stowed lance with it) */
+      this._meleeTrK = rd ? Math.min(1, Math.max(0, this._meleeTrK + (meleeIn ? 1 : -1) * dt / 0.15)) : meleeIn ? 1 : Math.max(0, this._meleeTrK - dt / 0.25);
       const meleeOn = this._meleeTrK;
       const tw = Math.max(moveW, crouchW) * (1 - aimW) * (1 - dodgeW) * (1 - this._deadW) * (1 - carryW) * (1 - nat) * (1 - meleeOn);
       this._trunkErr = 0;

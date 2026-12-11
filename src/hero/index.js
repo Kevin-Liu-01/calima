@@ -121,7 +121,11 @@ export class HeroRig {
     const sp = this._lanceProp = ml?.lance ?? ml?.lance ?? null;
     // (hero-anim M1.2f fix 1: and while the left hand carries it to or from the back, `_lc`, when the kit's copy is down)
     // (R-M4-19: and while the right hand's draw reaches for it, `_rd`: the kit's copy is down from the click on)
-    if (sp) sp.visible = sp.parent !== ml.socketBone || !!ml._lc?.on || !!ml._rd;
+    /* (M4 w21 grab fix round, the smallest change here, the blind judge's FIX LIST 1: ...but on her back never while the kit's
+     *  own lance is drawn, from melee's `holstered` on: the fist's let-go drew both, 0.03-0.26 m apart, for 10 steps. The
+     *  kit's is drawn from the prop's line and eased onto its own, meleeLayer `stowHandoff`, called after the cloth below) */
+    const kitLance = this.ctx.combat?.melee?.stance === 'holstered' || !this.ctx.combat?.melee?.stance;
+    if (sp) sp.visible = sp.parent !== ml.socketBone || ((!!ml._lc?.on || !!ml._rd) && !kitLance);
     // melee's held prop (lanceStow.js, once merged) loads the GLB itself: point it at the
     // final Shepherd's Lance (plan §1.2, W3 variants go through the same call), give it the atlas
     const HL = this.ctx.combat?.melee?.lance;
@@ -175,6 +179,8 @@ export class HeroRig {
     this.outfit?.update(dt);
     // (M4 w0c fix round) the stowed kit moves out of her clothes' way, now that they have moved (kitClear.js)
     this.kit.clearCloth(this.player.animator, dt);
+    // (M4 w21 grab fix round: the stow's hand-off, drawn from the prop's line; see above)
+    ml?.stowHandoff?.(this.kit, dt);
   }
 
   /** The held lance: `{ group, model, ... }` as bow.js built it (dev / sheets), or null. */

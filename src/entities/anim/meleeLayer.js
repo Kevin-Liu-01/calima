@@ -387,6 +387,9 @@ const ROH_STEP = 0.065;
 const STOW_HO = 0.33, STOW_CARRY = 0.62;
 /** M2 fix wave 2: how long the left fist takes to open off the seated haft at the stow's end (s; W3) */
 const LETGO_T = 0.18;
+/** M4 w21 grab fix round (FIX LIST 1): the stow's hand-off from the held prop to the kit's lance, eased over this long (s) */
+const HANDOFF_T = 0.22;
+const _shB = new THREE.Vector3(), _shT = new THREE.Vector3(), _shM = new THREE.Matrix4(), _shQ = new THREE.Quaternion();
 /** ...and the right fist's take from the left at the hand-over: the butt where the right fist would hold it, within (m) */
 const HANDOVER_SNAP = 0.010;
 /** ...and the haft's radius at the three sockets (m, the handling rows' own: sockets.js r at the prop's scale) */
@@ -3879,6 +3882,9 @@ export class MeleeLayer {
       const hold = 1 - smoothstep(this._letGoT, 0, LETGO_T);
       if (hold <= 1e-3) { this._letGoOn = false; L.hold = 0; L.u = 0; return; }
       this._liveSocket(L.s0, L.d0);
+      // (M4 w21 grab fix round: the fist opens on the lance as it is drawn, the kit's, eased from the seat; `stowHandoff`)
+      const H = this._sh;
+      if (H?.on && H.w > 0) { L.s0.addScaledVector(H.dB, H.w); L.d0.applyQuaternion(_shQ.identity().slerp(H.q, H.w)).normalize(); }
       L.butt.copy(L.s0); L.dir.copy(L.d0); L.pt.copy(L.s0).addScaledVector(L.d0, LC_S); L.c = LC_S;
       L.u = 0; L.hold = hold; L.on = true;
       return;
@@ -4561,6 +4567,48 @@ export class MeleeLayer {
     //  (tail-shape.test.mjs lanceDrawJog 9.0 deg under level, bar 15), as the w16 note at the tail's cloth tells
     if (this._capPreAn !== this.an) { this._capPreAn = this.an; setPropPre(this.an, 'heldLance', () => { if (this._dbg.stance === 'holster') this._publishHeldCap(); }); }
     this._publishHeldCap();
+  }
+
+  /**
+   * M4 w21 grab fix round (the blind judge's FIX LIST 1: TWO LANCES ON HER BACK through the stow's end, gSprintBack f126-136
+   * at f99d2c66). The page drew both: the kit's lance from the step melee's stance is `holstered`, and this layer's prop
+   * while the left fist lets go of it (`_lc.on`, LETGO_T). The two lines are not one: the prop sits on the seat the carry
+   * brought it to (the layer's own solve of the stowed line, run inside the animator), the kit's on its own solve after the
+   * animator and its cloth push (kitClear.js): stow-double.mjs, Node, 0.03 m apart at a stand and 0.17-0.26 m at a sprint,
+   * for 10 steps. hero/index.js now draws the prop only while the kit's lance is down, so one lance is drawn; and here,
+   * called by it after the kit's cloth push, the kit's lance is DRAWN from the prop's last line on the step it comes back,
+   * and eased onto its own over HANDOFF_T (the socket is posed on the eased line; the carry's own butt and tip, which the
+   * cloth, kitClear and the next step's solve read, are left as solved). The opening fist follows the same eased line
+   * (`_leftCarry`). The mirror of the draw's SOCK_FADE. Per frame, no allocation.
+   */
+  stowHandoff(kit, dt = 1 / 60) {
+    const c = kit?.carry, g = this.lance;
+    const H = this._sh || (this._sh = { on: false, t: 0, w: 0, kitWas: true, propWas: false, dB: new THREE.Vector3(), q: new THREE.Quaternion() });
+    if (!c || !g || !kit.attached) { H.on = false; H.w = 0; return; }
+    const kitOn = !(kit.hidden & 1);
+    if (kitOn && !H.kitWas && H.propWas && g.parent === this.socketBone) {
+      // the prop's line as it stands (it rides its socket bone), in her frame: the carry's own
+      const model = this.ctx.player.model;
+      _shM.copy(model.matrixWorld).invert();
+      g.updateWorldMatrix(true, false);
+      _shB.set(0, 0, 0).applyMatrix4(g.matrixWorld).applyMatrix4(_shM);
+      _shT.set(0, 0, this._localLen).applyMatrix4(g.matrixWorld).applyMatrix4(_shM);
+      H.dB.subVectors(_shB, c.butt);
+      _shT.sub(_shB).normalize(); _b.subVectors(c.tip, c.butt).normalize();
+      H.q.setFromUnitVectors(_b, _shT);
+      H.on = true; H.t = 0;
+    }
+    H.kitWas = kitOn; H.propWas = !!g.visible;
+    if (!H.on) { H.w = 0; return; }
+    const w = kitOn ? 1 - smoothstep(H.t, 0, HANDOFF_T) : 0;
+    H.t += dt > 0 ? dt : 0;
+    if (w <= 1e-4) { H.on = false; H.w = 0; return; }
+    H.w = w;
+    _shB.copy(c.butt); _shT.copy(c.tip);
+    _b.subVectors(c.tip, c.butt).applyQuaternion(_shQ.identity().slerp(H.q, w));
+    c.butt.addScaledVector(H.dB, w); c.tip.copy(c.butt).add(_b);
+    c._pose();
+    c.butt.copy(_shB); c.tip.copy(_shT);
   }
 
   /** (the held haft's capsule from the lance's pose as it stands now) */
