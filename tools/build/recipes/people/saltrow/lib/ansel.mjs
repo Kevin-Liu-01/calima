@@ -258,7 +258,8 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
   function strandEnds(X, Y, Z, k) {
     if (k <= 0 || k >= 0.98) return k;
     const arc = Math.atan2(X, Z) * 0.09, s = Y - 0.5 * Math.abs(arc);
-    const reach = 0.45 * noise3(arc * 90, s * 520, 6.7) + 0.35 * noise3(arc * 160, s * 1900, 2.2) + 0.2 * noise3(arc * 30, s * 140, 4.4);
+    // (filmed at bfcc2e7d the 2 mm locks at 0.45 of it ended in square steps under the ear: the single hairs now weigh most)
+    const reach = 0.3 * noise3(arc * 90, s * 520, 6.7) + 0.5 * noise3(arc * 220, s * 1900, 2.2) + 0.2 * noise3(arc * 30, s * 140, 4.4);
     const need = 0.78 - 0.7 * Math.pow(k, 0.6);
     return smooth(need - 0.025, need + 0.025, reach) * mix(0.62, 1, k);
   }
