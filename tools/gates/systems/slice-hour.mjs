@@ -231,6 +231,14 @@ async function armShotTrace(mi) {
       A.fire = { s: +E.simTime.toFixed(4), steps: E.steps || 0, ds: +(e.drawStrength ?? 0).toFixed(3), nock: e.origin ? a3(e.origin) : null, dir: e.dir ? a3(e.dir) : null,
         speed: +(e.speed ?? 0).toFixed(3), aimPt: e.aimPoint ? a3(e.aimPoint) : null, near: cb.aimNear ?? null, cam: a3(C.camera.position), camDir: a3(cd),
         her: a3(C.player.position), heading: +(C.player.heading ?? 0).toFixed(4), glass: g ? a3(g) : null };
+      // (where the nock reads now, in the frame the arrow left, and again from the runner's next animation-frame callback
+      //  (where solveShot reads it): the bow's group shown or not, its scale, its parent, the left hand's joint)
+      const nk = (tag) => { const bw = cb.bow, q = new V(); try { bw.getNockWorld(1, q); } catch { return null; }
+        const sc = new V(); bw.model?.updateWorldMatrix?.(true, false); if (bw.model) sc.setFromMatrixScale(bw.model.matrixWorld);
+        const hb = C.player?.animator?.b?.handL?.bone, hp = hb ? hb.getWorldPosition(new V()) : null;
+        return { tag, nock: a3(q), vis: !!bw.group?.visible, sc: +Math.min(sc.x, sc.y, sc.z).toFixed(3), parent: bw.group?.parent?.name ?? null, handL: hp ? a3(hp) : null, frame: C.renderer?.info?.render?.frame ?? null, s: +E.simTime.toFixed(4) }; };
+      A.fire.nockIn = nk('in-frame');
+      requestAnimationFrame(() => { A.fire.nockRaf = nk('next-raf'); });
       if (S && e.origin && e.dir) {
         const ride = { x: S.ride[0], y: S.ride[1], z: S.ride[2] }, m = C.machines.list[A.mi];
         const fl = (aim) => { const q = cb.arrows.predict(e.origin, e.dir, e.speed, { dt: S.dt, maxT: 1.6, ride, aim }); return { d: +q.d.toFixed(4), off: [q.dx, q.dy, q.dz].map((x) => +x.toFixed(4)), first: q.hit ? (q.machine === m ? q.hit : q.hit === 'ground' ? 'ground' : `other:${q.machine?.kind ?? '?'}`) : null }; };
@@ -366,7 +374,8 @@ async function solveShot(mi, part, tolDeg) {
       window.__shotTraceSolve = { s: +E.simTime.toFixed(4), steps: E.steps || 0, ds: +cb.drawStrength.toFixed(3), nock: a3(sp), dir: a3(dir), speed: +speed.toFixed(3),
         aimPt: a3(cb.aimPoint), near: cb.aimNear ?? null, cam: a3(C.camera.position), camDir: a3(cd), at: [at.x, at.y, at.z].map((x) => +x.toFixed(4)),
         ride: [ride.x, ride.y, ride.z].map((x) => +(x || 0).toFixed(3)), dt: +dt.toFixed(5), d: +r.d.toFixed(4), first,
-        her: a3(C.player.position), heading: +(C.player.heading ?? 0).toFixed(4) };
+        her: a3(C.player.position), heading: +(C.player.heading ?? 0).toFixed(4), frame: C.renderer?.info?.render?.frame ?? null,
+        handL: (() => { const hb = C.player?.animator?.b?.handL?.bone; return hb ? a3(hb.getWorldPosition(new V())) : null; })(), vis: !!cb.bow?.group?.visible };
     }
     return { miss: new V(r.dx, r.dy, r.dz), d: r.d, first, t: r.tAim, at };
   };
