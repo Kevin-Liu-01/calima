@@ -443,19 +443,18 @@ export class ConstraintAim {
       C.slide = slide;
       _G.addScaledVector(_d, -slide);
     }
-    /* (M4 w19 fix round, FIX LIST 3) ON THE WAY IN, THE STRING OUTSIDE HER WRAP (`cRig.outIn`: metres, then combat's draw
-     *  where it comes in, is all there, starts to go and is gone): the bow and the string hand ride the arrow's line out
-     *  from her head, level, and settle onto the anchor at the end of the draw. Straight in along the jaw line, the
-     *  string passed the wrap's side over her ear 1.3-1.5 mm into it at draw 0.85-0.875 (two steps, every pitch; Node
-     *  draw-string.mjs), where the held draw clears it by 7.5 mm. The held draw is unchanged (0 from draw 1) */
-    const oi = R.outIn;
-    if (oi && oi[0] && !looseOn && C.hold <= 0) {
-      const k = smoothstep(raw, oi[1], oi[2]) * (1 - smoothstep(raw, oi[3], oi[4])) * e;
+    /* (M4 w19 fix round, FIX LIST 3) ON THE WAY IN, THE STRING OUTSIDE HER WRAP (`cRig.rollIn`: rad, then combat's draw
+     *  where it comes in, is all there, starts to go and is gone): the bow turned further about the ARROW'S OWN LINE (the
+     *  nock stays where it is, the bow fist goes round it), so the upper string leans out from her head while the nock
+     *  passes her ear. Straight in at cantAim the string passed the wrap's side over her ear 1.3-1.5 mm into it at draw
+     *  0.85-0.875 (two steps, every pitch; Node draw-string.mjs), where the held draw clears it by 7.5 mm */
+    const ri = R.rollIn;
+    if (ri && ri[0] && !looseOn && C.hold <= 0) {
+      const k = smoothstep(raw, ri[1], ri[2]) * (1 - smoothstep(raw, ri[3], ri[4])) * e;
       if (k > 1e-4) {
-        this._cRigHead();
-        _a.subVectors(_J, _sk); _a.addScaledVector(_d, -_a.dot(_d)); _a.y = 0;
-        const l = _a.length();
-        if (l > 1e-6) _G.addScaledVector(_a, oi[0] * k / l);
+        this._cRigNockOff(_d, sDraw, _a);
+        C.roll += ri[0] * k;
+        _G.add(_a).sub(this._cRigNockOff(_d, sDraw, _b));
       }
     }
     _N.copy(_G).add(this._cRigNockOff(_d, sDraw, _c));                                  // the nock now

@@ -350,17 +350,19 @@ export const UBC_TUNE = {
      *  in (draw 0.85-0.875) it still grazes the wrap's side by up to 1.5 mm for two steps. 0.55-0.65 clear that graze
      *  but at the 0.75 down aim the lower string then crosses the wrap's tails) */
     cantAim: 0.5,
-    /* (M4 w19 fix round, FIX LIST 3) `outIn`: on the way into the draw the bow and the string hand ride out from her
-     *  head by up to 0.035 m (level, square to the arrow), out over combat's draw 0.65-0.8, back in over 0.9-1.0: at
-     *  draw 0.85-0.875 the string grazed the wrap's side over her ear by 1.3-1.5 mm (Node draw-string.mjs, every pitch).
-     *  Now 1.8 mm off at worst (the 1.02 down aim), 3.5-8 mm at the others; the held draw as before (0 from draw 1).
-     *  0.006-0.03 m left 0.4-1.7 mm grazes at one pitch or another.
+    /* (M4 w19 fix round, FIX LIST 3) `rollIn`: on the way into the draw the bow turned a further 0.25 rad about the
+     *  arrow's own line (the nock and the string hand stay put, the bow fist goes round them), in over combat's draw
+     *  0.79-0.86, out again over 0.9-1.0: at draw 0.85-0.875 the string grazed the wrap's side over her ear by 1.3-1.5 mm
+     *  (Node draw-string.mjs, every pitch). Now 6.1 mm off at worst over the whole draw (the 1.02 down aim), the tails
+     *  6.5 mm, her skin 5.2 mm. The first try, the bow and the hand riding out from her head (0.035 m), cleared it too,
+     *  but put the knuckle 0.052-0.058 m off the jaw over draw 0.9-1.0 (the page's A32, bar 0.03). An earlier window
+     *  (0.6-0.75) let the lower string cross the wrap's tails at the 0.75 down aim at draw 0.7.
      *  (FIX LIST 2) `cantHood`: under a hood (the Veil) the bow turned to [0] rad at the level and up aims, back to
      *  cantAim over the arrow's downward share [1]-[2]: at 0.5 the string ran up through the hood's side at every pitch
      *  (1.5-1.8 mm in, 80 crossings over the hold); at 0.8 it is 7.6-8 mm off the hood at the level and up aims (3.2 at
      *  the 0.35 down aim), the wrap 23-30 mm, her skin 19-21 mm. Not at the down aims yet: there 0.72-1.1 crossed the
      *  wrap's tails at her left shoulder with the lower string, 0.5-0.68 still crossed the hood */
-    outIn: [0.035, 0.65, 0.8, 0.9, 1.0],
+    rollIn: [0.25, 0.79, 0.86, 0.9, 1.0],
     cantHood: [0.8, 0.3, 0.5],
     twistMax: 0.6, twistRate: 14, twistSpare: 0.006,
     limits: { draw: { back: 0.95, up: 0.99 }, bow: { back: 0.75, up: 0.99 } },
