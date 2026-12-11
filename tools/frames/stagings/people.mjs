@@ -111,6 +111,33 @@ FRAME_LIST.push(
   { ...byId('F20-face'), id: 'F20-faceprobe', look: { ...byId('F20-face').look, eyeGrid: { yaw: [-9, 9, 0.5], pitch: [-6, 6, 0.5] } }, note: 'M4 w21 (R-M4-80): the eyes probe\'s fine grid' },
 );
 
+/*
+ * (M4 w22, "other characters should get Brea's level of detail") Brea at the people's own close lenses, so each of them is
+ * judged beside her at one lens, one place and one light: F20-brea* at Ansel's (Saltrow's rest spot, 15:30), F77-brea* at
+ * Tavo's (Mistfold, 15:30; F77-breaface already films her face there). Her kit is hidden and her head does not follow the
+ * lens (camera.lookAt 'off'). look.breaMark puts the lens where the person's lens stands from the person's head or right
+ * hand: the person is moved so that point is on the mark, but the lens orbits her own place, so the hook reads her head (or
+ * the middle of the back of her right hand) and turns the orbit's yaw, distance and aim so the lens stands at the same
+ * offset from it as from theirs.
+ */
+const breaAt = (base, id, mark) => ({
+  ...base, id, subject: `Brea at the lens of ${base.id} (for side by side)`,
+  camera: { ...base.camera, lookAt: 'off' },
+  look: { mistfold: base.look?.mistfold, huts: base.look?.huts, town: base.look?.town, harp: base.look?.harp, breaMark: mark || null },
+  subjects: [{ name: 'Brea', kind: 'hero', minPx: mark ? 400 : 200, ...(mark === 'hand' ? { inLens: 0.015, visible: 0.5 } : mark ? { inLens: 0.08, visible: 0.6 } : {}) }],
+  ref: { written: `Brea at ${base.id}'s lens: the level of detail the person filmed there is judged against` },
+  note: 'M4 w22 (people): Brea beside the people at their own lenses',
+});
+FRAME_LIST.push(
+  breaAt(byId('F20-front'), 'F20-breafront'),
+  breaAt(byId('F20-face'), 'F20-breaface', 'head'),
+  breaAt(byId('F20-profile'), 'F20-breaprofile', 'head'),
+  breaAt(byId('F20-hands'), 'F20-breahands', 'hand'),
+  breaAt(byId('F77-front'), 'F77-breafront'),
+  breaAt(byId('F77-profile'), 'F77-breaprofile', 'head'),
+  breaAt(byId('F77-hands'), 'F77-breahands', 'hand'),
+);
+
 export const FRAMES = Object.freeze(FRAME_LIST);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
@@ -185,6 +212,25 @@ const staging = {
         const U = want.eyeTerms ? q.meshes?.Skin_L0?.userData?.baseMat?.userData?.calSkinU : null;
         if (U) for (const [k, v] of Object.entries(want.eyeTerms)) { if (!U[k]) continue; const was = U[k].value; U[k].value = v; api.undo(() => { U[k].value = was; }); }
       } catch (e) { api.standIn(`${want.person || 'Tavo'} did not stand: ${String(e?.message || e).slice(0, 160)}`); }
+    }
+    // (M4 w22) Brea's head or right hand as the person's lens's mark: the orbit turned so the lens keeps the person's offset
+    if (want.breaMark && C.player?.animator) {
+      try {
+        await api.sleep(600);
+        const p = C.player, an = p.animator, V = p.position.constructor, R = Math.PI / 180;
+        const H = Math.PI - api.bearing * R, fw = { x: Math.sin(H), z: Math.cos(H) }, lf = { x: Math.cos(H), z: -Math.sin(H) };
+        let c;
+        if (want.breaMark === 'hand') {
+          const a = an.b.handR.bone.getWorldPosition(new V()), b = (an.bones?.middle_01_r || an.b.handR.bone).getWorldPosition(new V());
+          c = new V((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+        } else c = an.b.head.bone.getWorldPosition(new V());
+        const rx = c.x - p.position.x, rz = c.z - p.position.z;
+        const hf = rx * fw.x + rz * fw.z, hl = rx * lf.x + rz * lf.z;
+        const cam = f.camera, t = (cam.yawRel || 0) * R, Lf = hf + Math.cos(t) * cam.dist, Ll = hl + Math.sin(t) * cam.dist;
+        const up = want.breaMark === 'hand' ? +(c.y - p.position.y).toFixed(3) : cam.target.up;
+        f.camera = { ...cam, yawRel: +(Math.atan2(Ll, Lf) / R).toFixed(2), dist: +Math.hypot(Lf, Ll).toFixed(3), target: { fwd: +hf.toFixed(3), side: +hl.toFixed(3), up }, height: want.breaMark === 'hand' ? +(up + 0.07).toFixed(3) : cam.height };
+        window.__breaMark = { mark: want.breaMark, at: { f: +hf.toFixed(3), l: +hl.toFixed(3), y: +(c.y - p.position.y).toFixed(3) }, camera: f.camera };
+      } catch (e) { api.standIn(`Brea's mark: ${String(e?.message || e).slice(0, 160)}`); }
     }
     try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
   },
