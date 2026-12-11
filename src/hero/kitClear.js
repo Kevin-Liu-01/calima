@@ -56,6 +56,8 @@ export const KIT_CLEAR = {
   // search leave the shaft more than SEAT_TO off her clothes, it is drawn in toward her back by the rest, at most
   // SEAT_STEP m a frame and SEAT_MAX in all; it looks SEAT_LOOK far for her clothes. In a roll the seat lets go at
   // SEAT_OUT per second (the roll packs the lance itself, stowkit.js _pressLance)
+  // (M4 w19, R-M4-71) SEAT_DEAD: a draw in (or a give-back) under this (m) is not made: the strap holds where it is
+  SEAT_DEAD: 0.001,
   SEAT_TO: 0.02, SEAT_STEP: 0.015, SEAT_STEP_UP: 0.035, SEAT_MAX: 0.16, SEAT_LOOK: 0.2, SEAT_OUT: 6,
   // ...nor its shaft nearer her hair's and wrap's tails than SEAT_TAIL (m, less its radius; row A100's bar is 0.06)
   // (M4 w18 fix round, R-M4-64: 0.075 -> 0.1. The seat drew the shaft in until the tails were 0.075 off it, and a push the
@@ -129,7 +131,10 @@ export const KIT_CLEAR = {
   // was before the push if the pose already put it there. Pushed off her boots, the quiver went 0.048 m further into the
   // ground in one step (rung 3 standing roll: 0.003 m under before the push, 0.051 after; the roll-kit row's bar is 0.05).
   // FLOOR_PTS: about how many of the piece's points are read for it
-  FLOOR: 0.035, FLOOR_PTS: 1200,
+  // (M4 w19: 0.035 -> 0. The roll now lifts her so the bow and the quiver stay over the ground (locomotionDriver.js
+  //  ROLL_KIT_SINK_BOW/_QUIVER); a push may no longer take them back under it: Node margins.mjs dodge, rung 4, the quiver
+  //  0.0012-0.0057 m under at 0.035, 0.0001 over at 0)
+  FLOOR: 0.0, FLOOR_PTS: 1200,
   // (M4 w0g, R-M4-32) the lance's middle stays within MID_MAX (m) of her upper back (row A100 reads it from spine_03 moved
   // MID_BACK m back, bar 0.30). At a sprint her clothes pushed it out to 0.305 m on one Starter page in six. A push that
   // would take it past MID_MAX is scaled back, as long as her clothes stay at least SAFE away (the stow row's bar is 0.004)
@@ -1057,7 +1062,9 @@ export class KitClear {
     // (M4 w19, R-M4-72) her rigid trunk clothes (the belt, the waist, a coat's back) read as surfaces: no piece passes into
     // them (kitShell.js). After the other passes, so none of them draws a piece back in
     const udS = kit.player.model.userData;
-    if (KitClear.shell && (!SHELL.COAT_ONLY || udS.quiverOut > 0 || udS.clothPad > 0)) {
+    // (not while she rolls: the roll packs the kit itself and lifts her over it (locomotionDriver.js ROLL_KIT_SINK_*), and a
+    //  push out of her belt then took the bow 0.012 m under the ground on rung 4, Node margins.mjs dodge)
+    if (KitClear.shell && !rolling && (!SHELL.COAT_ONLY || udS.quiverOut > 0 || udS.clothPad > 0)) {
       const sh = this.shell || (this.shell = new KitShell(this, KIT_CLEAR));
       sh.tick(row);
       for (let i = 0; i < this.pieces.length; i++) if (!busyL[i]) sh.solve(this.pieces[i]);
@@ -1096,6 +1103,8 @@ export class KitClear {
     if (tight) want = -KIT_CLEAR.SEAT_STEP;
     // (nearer than SEAT_TO: only give back what was drawn in, never push out: that is her clothes' pushes' job)
     if (want < 0 && S.lengthSq() < 1e-12) return;
+    // (R-M4-71: within SEAT_DEAD of where it would draw to, it holds: the tries below are three more looks at her clothes)
+    if (!tight && Math.abs(want) < KIT_CLEAR.SEAT_DEAD) return;
     // (for BOW_EASE s after a climb, SEAT_STEP_UP a frame: she stands up out of the climb faster than SEAT_STEP draws, and
     //  her clothes' pushes from the climb still hold the shaft out: 53 mm off her two frames after it, Node climb f51)
     const st = this._bowEase > 0 ? KIT_CLEAR.SEAT_STEP_UP : KIT_CLEAR.SEAT_STEP;
@@ -1160,6 +1169,7 @@ export class KitClear {
     for (let i = 0; !tight && i < P.length; i++) if (this._pairGap(P[i][0], P[i][1]) < P[i][2]) tight = true;
     if (tight) want = -KIT_CLEAR.SEAT_Q_STEP;
     if (want < 0 && Pl.lengthSq() < 1e-14) return;
+    if (!tight && Math.abs(want) < KIT_CLEAR.SEAT_DEAD) return;
     if (want > KIT_CLEAR.SEAT_Q_STEP) want = KIT_CLEAR.SEAT_Q_STEP; else if (want < -KIT_CLEAR.SEAT_Q_STEP) want = -KIT_CLEAR.SEAT_Q_STEP;
     // the way in, the pelvis's frame: from the tube's middle toward the pelvis's origin, square to the tube
     const qt = kit._quiverTop, qf = kit._quiverFoot;

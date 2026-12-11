@@ -106,6 +106,9 @@ if (RUNG > 1) {
   R.hero.outfit.equip('armorPan4');
   R.hero.loadout.armorId = `pan-${RUNG}`;
 }
+// (M4 w19, R-M4-72) the kit's shell (src/hero/kitShell.js) is built a few triangles a frame on the page, whole some 5 s
+//  after an outfit goes on; here it is built whole before the clips (as it stands on a page after those seconds)
+{ for (let i = 0; i < 3; i++) step(R); const sh = R.hero.kit?.clear?.shell; if (sh) sh.prebuild(R.hero.outfit?.row ?? null); }
 if (process.env.R4PAD) R.model.userData.clothPad = +process.env.R4PAD;   // (a probe: the cloth's thigh pad, m)
 R.M = buildSweep(R, THREE);
 const { an, model } = R, b = an.b;

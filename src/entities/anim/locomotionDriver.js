@@ -53,6 +53,11 @@ const ROLL_KIT_SINK = 0.03, ROLL_KIT_BITS = [1, 2, 4], ROLL_KIT_BINS = 16, ROLL_
 /* (the lance's own sink. It was -0.04 (kept 0.04 m over the ground): the carry's leg kick turned it after the animator,
  *  up to 0.04 m lower. R-M4-20: in a roll the kick is off (stowkit.js _kickLance), so the lance sinks as the rest) */
 const ROLL_KIT_SINK_LANCE = 0.03;
+/* (M4 w19, the kit lane: the stowed bow's own: none. At 0.03 the A-stow-clearance dodge read the bow 0.032-0.035 m under
+ *  the terrain on every page (the page's row reads its lowest vertices; Node margins.mjs the same); a bow does not go into
+ *  the ground, she rolls over it; nor the quiver, which then read 0.028-0.031 m under. The read points are a few of the
+ *  piece's own (ROLL_KIT_BINS x ROLL_KIT_DIRS), so 4 mm over keeps its lowest vertex on the ground, not in it) */
+const ROLL_KIT_SINK_BOW = -0.004, ROLL_KIT_SINK_QUIVER = -0.004;
 const _rkV = new THREE.Vector3(), _rkG = new THREE.Vector3(), _rkC = new THREE.Vector3(), _rkP = new THREE.Vector3();
 const _rkQ = new THREE.Quaternion(), _rkM = new THREE.Matrix4();
 /** [vertex index, piece bit][]: each stowed piece's outer vertices (bind pose), once. R-M4-20: the piece is cut into
@@ -552,7 +557,7 @@ export class LocomotionDriver {
       for (const [i, bit] of pts) {
         if (bit & hide) continue;
         m.getVertexPosition(i, _rkV); m.localToWorld(_rkV); this.model.worldToLocal(_rkV);
-        const d = this._rollGroundY(_rkV, p) - (bit === 1 ? ROLL_KIT_SINK_LANCE : ROLL_KIT_SINK) - _rkV.y;
+        const d = this._rollGroundY(_rkV, p) - (bit === 1 ? ROLL_KIT_SINK_LANCE : bit === 2 ? ROLL_KIT_SINK_BOW : bit === 4 ? ROLL_KIT_SINK_QUIVER : ROLL_KIT_SINK) - _rkV.y;
         if (d > kitNeed) { kitNeed = d; this._rgKitBit = bit; }
       }
       kitNeed *= w;

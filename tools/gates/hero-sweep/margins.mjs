@@ -108,17 +108,20 @@ const W = (e) => new V3().setFromMatrixPosition((e.bone || e).matrixWorld);
 const vv = new V3();
 const legGap = () => {
   model.updateMatrixWorld(true);
-  let best = { gap: 9 };
+  let best = { gap: 9 }, gnd = 9, gndP = null;
   for (const [pc, ids] of Object.entries(low)) {
     if (pc !== 'lance' && (kit.hidden & PIECES[pc])) continue;
     for (const id of ids) {
       km.getVertexPosition(id, vv); km.localToWorld(vv);
+      // (M4 w19: and its height over the terrain, as the page's row reads it (groundGap; graded only crouched))
+      { const gy = R.ctx?.terrain?.getHeight ? R.ctx.terrain.getHeight(vv.x, vv.z) : 0; if (vv.y - gy < gnd) { gnd = vv.y - gy; gndP = pc; } }
       for (const [s, ca, fo, ba] of [['l', b.calfL, b.footL, b.ballL], ['r', b.calfR, b.footR, b.ballR]]) {
         const gc = segPt(vv, W(ca), W(fo)) - 0.05, gh = ba ? segPt(vv, W(fo), W(ba)) - 0.04 : 9, gg = Math.min(gc, gh);
         if (gg < best.gap) best = { gap: gg, piece: pc, leg: s + (gc <= gh ? ' calf' : ' heel'), where: model.worldToLocal(vv.clone()).toArray().map((q) => +q.toFixed(3)) };
       }
     }
   }
+  best.ground = gnd; best.groundPiece = gndP;
   return best;
 };
 
@@ -239,7 +242,7 @@ function oneRun(n) {
 
   if (ROWS.includes('STOW')) {
     const legs = {};
-    const take = (tag) => { globalThis.__ol = !!process.env.OLDBG; const r = legGap(); if (process.env.STOWDBG === tag) quiet('   ', tag, R.t.toFixed(3), r.gap.toFixed(4), r.piece, r.leg, 'dodging', p.dodging, (p.dodgeK ?? 0).toFixed(2), 'srW', (an._srW ?? 0).toFixed(2)); const L = legs[tag] || (legs[tag] = { gap: 9 }); if (r.gap < L.gap) Object.assign(L, r, { gap: +r.gap.toFixed(4) }); };
+    const take = (tag) => { globalThis.__ol = !!process.env.OLDBG; const r = legGap(); if (process.env.STOWDBG === tag) quiet('   ', tag, R.t.toFixed(3), r.gap.toFixed(4), r.piece, r.leg, 'dodging', p.dodging, (p.dodgeK ?? 0).toFixed(2), 'srW', (an._srW ?? 0).toFixed(2)); const L = legs[tag] || (legs[tag] = { gap: 9, ground: 9 }); const gr = L.ground, gp = L.groundPiece; if (r.gap < L.gap) Object.assign(L, r, { gap: +r.gap.toFixed(4) }); if (r.ground < gr) { L.ground = +r.ground.toFixed(4); L.groundPiece = r.groundPiece; } else { L.ground = gr; L.groundPiece = gp; } };
     p.sprinting = true; secs(0.8, () => fwd(SPEEDS.sprint));
     secs(4, () => fwd(SPEEDS.sprint), () => take('sprint')); p.sprinting = false; fwd(0); secs(0.3);
     p.crouching = true; secs(0.5); secs(0.6, null, () => take('crouch'));
@@ -263,7 +266,7 @@ for (let n = FROM; n < FROM + RUNS; n++) {
   const parts = [];
   if (o.A100) parts.push('A100 tails ' + Object.entries(o.A100).map(([k, r]) => `${k} ${r.tails}${r.tails < MARGIN.A100 ? `(${r.at})` : ''}`).join(' ') + ` | other ${JSON.stringify(o.A100ext)}${o.A100other.length ? ' FAIL ' + o.A100other.join(',') : ''}`);
   if (o.A104) parts.push(`A104 holster hair ${o.A104.hair} (${o.A104.at?.stance} dk ${o.A104.at?.dk} ${o.A104.at?.strand})`);
-  if (o.STOW) parts.push('STOW ' + Object.entries(o.STOW).map(([k, r]) => `${k} ${r.gap} ${r.piece}/${r.leg}`).join(' '));
+  if (o.STOW) parts.push('STOW ' + Object.entries(o.STOW).map(([k, r]) => `${k} ${r.gap} ${r.piece}/${r.leg} ground ${r.ground} ${r.groundPiece}`).join(' '));
   quiet(`rung ${RUNG} run ${n} (sub ${o.sub}, t0 ${o.t0}, wind from ${o.windFrom} deg): ${parts.join(' | ')}`);
   if (STAGES && o.A100) for (const [k, r] of Object.entries(o.A100)) if (r.stages) quiet(`   ${k} f${r.f}: ${JSON.stringify(r.stages)} -> ${r.tails}`);
 }

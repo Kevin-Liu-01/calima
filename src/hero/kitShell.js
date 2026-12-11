@@ -33,9 +33,9 @@ import * as THREE from 'three';
  * a frame. NC: contacts a round. STEP_MAX: the most one round moves a contact (m).
  */
 export const SHELL = {
-  CELL: 0.01, BAND: 0.03, MARGIN: 0.004, KIT_STEP: 0.012,
+  CELL: 0.012, BAND: 0.03, MARGIN: 0.004, KIT_STEP: 0.012,
   TRUNK: /^(pelvis|spine_01|spine_02|spine_03)$/, MIN_W: 0.6, UNDER: 0.6, NEAR: 0.22,
-  TRIS: 40, ITERS: 3, NC: 12, STEP_MAX: 0.06,
+  TRIS: 16, ITERS: 3, NC: 12, STEP_MAX: 0.06,
   // which pieces keep out of the shell, and each one's weight of a slide against a turn in its push (kitClear's shiftW
   // where not given)
   PIECES: ['lance', 'bow', 'quiver'], SHIFT_W: { lance: 1.0 },
@@ -45,7 +45,6 @@ export const SHELL = {
   // floor 0.084); the bow's own move breaks bow-unstow-jog and stow-gap (the bow 79-97 mm off her, bar 70)
   COAT_ONLY: true,
 };
-const SKIP_RE = /^(cl_|dyn_|coat_|upperarm_|lowerarm_|hand_|thumb_|index_|middle_|ring_|pinky_|thigh_|calf_|foot_|ball_)/;
 
 const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _p = new THREE.Vector3();
 const _A = new Float64Array(SHELL.NC * 6), _S = new Float64Array(SHELL.NC), _X = new Float64Array(6);
@@ -172,7 +171,7 @@ export class KitShell {
     this.clear = clear; this.L = limits;
     this.grids = [];        // the grids in use (all built)
     this.job = null;        // the next set, while it builds
-    this.row = undefined;
+    this.row = undefined; this._planAt = 0;
     this.kitGeo = null; this.samples = {};
     this.info = { lack: 0, moved: 0 };
   }
@@ -195,23 +194,35 @@ export class KitShell {
       const E = this.clear._K(X.sockSlot);
       for (let c = 0; c < K.nc; c++) { const x = K.cP[c * 3], y = K.cP[c * 3 + 1], z = K.cP[c * 3 + 2]; near.push(E[0] * x + E[4] * y + E[8] * z + E[12], E[1] * x + E[5] * y + E[9] * z + E[13], E[2] * x + E[6] * y + E[10] * z + E[14], K.cR[c] * X.sc * ms); }
     }
-    const NEAR = SHELL.NEAR * ms;
-    const isNear = (x, y, z) => { for (let i = 0; i < near.length; i += 4) { const dx = near[i] - x, dy = near[i + 1] - y, dz = near[i + 2] - z, r = NEAR + near[i + 3]; if (dx * dx + dy * dy + dz * dz < r * r) return true; } return false; };
+    // (as 10 cm voxels, each kit cell's reach out to NEAR marked: one look-up a triangle)
+    const NEAR = SHELL.NEAR * ms, VX = 0.1 * ms, vox = new Set(), vk = (a, b, c) => ((a + 512) * 1024 + (b + 512)) * 1024 + (c + 512);
+    for (let i = 0; i < near.length; i += 4) {
+      const r = NEAR + near[i + 3], x0 = Math.floor((near[i] - r) / VX), x1 = Math.floor((near[i] + r) / VX), y0 = Math.floor((near[i + 1] - r) / VX), y1 = Math.floor((near[i + 1] + r) / VX), z0 = Math.floor((near[i + 2] - r) / VX), z1 = Math.floor((near[i + 2] + r) / VX);
+      for (let a = x0; a <= x1; a++) for (let b = y0; b <= y1; b++) for (let c = z0; c <= z1; c++) vox.add(vk(a, b, c));
+    }
+    const isNear = (x, y, z) => vox.has(vk(Math.floor(x / VX), Math.floor(y / VX), Math.floor(z / VX)));
     const out = [];
     for (const m of meshes) {
       const g = m.geometry, ix = g.index, pos = g.attributes.position, nrm = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
       if (!si || !sw) continue;
-      const bones = m.skeleton.bones, trunk = bones.map((b) => SHELL.TRUNK.test(b?.name || '')), skip = bones.map((b) => SKIP_RE.test(b?.name || ''));
+      const bones = m.skeleton.bones, trunk = bones.map((b) => SHELL.TRUNK.test(b?.name || ''));
       const dr = g.drawRange, end = Math.min(ix.count, dr.start + (Number.isFinite(dr.count) ? dr.count : ix.count));
       const key = `${m.bindMatrix.elements.join()}|${dr.start}|${end}`;
       const cache = g.userData._r5shell || (g.userData._r5shell = new Map());
-      // the vertices: their trunk weight and main trunk joint; bind points
-      const vw = new Float32Array(pos.count), vj = new Int16Array(pos.count).fill(-1), vs = new Float32Array(pos.count);
-      for (let i = 0; i < pos.count; i++) {
-        let wt = 0, ws = 0, bj = -1, bw = 0;
-        for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k), j = si.getComponent(i, k); if (!(w > 0)) continue; if (trunk[j]) { wt += w; if (w > bw) { bw = w; bj = j; } } else if (skip[j]) ws += w; }
-        vw[i] = wt; vj[i] = bj; vs[i] = ws;
+      // the vertices: their trunk weight and main trunk joint (kept on the geometry)
+      let VW = g.userData._r5shellW;
+      if (!VW || VW.n !== pos.count) {
+        const vw = new Float32Array(pos.count), vj = new Int16Array(pos.count).fill(-1);
+        for (let i = 0; i < pos.count; i++) {
+          let wt = 0, bj = -1, bw = 0;
+          for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k), j = si.getComponent(i, k); if (!(w > 0)) continue; if (trunk[j]) { wt += w; if (w > bw) { bw = w; bj = j; } } }
+          vw[i] = wt; vj[i] = bj;
+        }
+        VW = g.userData._r5shellW = { n: pos.count, vw, vj };
       }
+      const { vw, vj } = VW;
+      // (each trunk joint's frame now, to place a triangle's first corner without skinning it)
+      const jM = new Map();
       const byJ = new Map();
       m.updateMatrixWorld(true);
       for (let t = dr.start - (dr.start % 3); t + 2 < end; t += 3) {
@@ -220,8 +231,9 @@ export class KitShell {
         // the triangle's joint: its corners' heaviest trunk joint, by count
         const j = vj[a] === vj[b] || vj[a] === vj[c] ? vj[a] : vj[b] === vj[c] ? vj[b] : vj[a];
         if (j < 0) continue;
-        // near the kit now? (its first corner, skinned)
-        m.getVertexPosition(a, _v).applyMatrix4(m.matrixWorld);
+        // near the kit now? (its first corner, on its main joint)
+        let J = jM.get(j); if (!J) { J = new THREE.Matrix4().multiplyMatrices(m.matrixWorld, m.bindMatrixInverse).multiply(bones[j].matrixWorld).multiply(m.skeleton.boneInverses[j]).multiply(m.bindMatrix); jM.set(j, J); }
+        _v.fromBufferAttribute(pos, a).applyMatrix4(J);
         if (!isNear(_v.x, _v.y, _v.z)) continue;
         let L = byJ.get(j); if (!L) byJ.set(j, (L = [])); L.push(t);
       }
@@ -267,9 +279,12 @@ export class KitShell {
       for (const X of this.clear.pieces) this.samples[X.name] = kitSamples(km, X.bit, X.sc);
       this.row = undefined; this.grids = [];
     }
-    if (row !== this.row) { this.row = row; this.job = this._plan(); if (!this.grids.length) all = true; }
+    if (row !== this.row) { this.row = row; this.job = null; this._planAt = 2; }
+    // (R-M4-71: never all at once on the page. The whole set for the Veil is about 4,900 triangles, 135 ms at once in
+    //  Node: the plan waits two frames after an outfit change (kitClear's own job comes first), then SHELL.TRIS triangles
+    //  a frame, about 0.4 ms, so the shell is whole some 5 s after the coat goes on; until then the last set holds)
+    if (!this.job && this._planAt > 0) { if (--this._planAt > 0 && !all) return; this._planAt = 0; this.job = this._plan(); }
     if (!this.job) return;
-    // (the first set all at once, as kitClear's first build; after an outfit change SHELL.TRIS triangles a frame)
     let budget = all ? Infinity : SHELL.TRIS;
     for (const e of this.job) {
       if (e.G.done) continue;
@@ -280,6 +295,9 @@ export class KitShell {
     }
     if (this.job.every((e) => e.G.done)) { this.grids = this.job; this.job = null; }
   }
+
+  /** (probes and benches) the whole set now, as it stands some seconds after an outfit change on the page */
+  prebuild(row) { this.tick(row, true); }
 
   /** The joint's frame from the world, this frame, into `out`: (mesh.matrixWorld x bindMatrixInverse x bone.matrixWorld)^-1 */
   _inv(e, out) {
