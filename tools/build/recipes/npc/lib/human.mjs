@@ -1231,7 +1231,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   const L1 = { skin: l1.parts[0], outfit: l1.parts[1], err: l1.err };
   const L2 = { skin: l2.parts[0], outfit: l2.parts[1], err: l2.err };
   log(`  LOD1 error ${(l1.err * 1000).toFixed(1)} mm (${tris(L1.skin)} + ${tris(L1.outfit)}), LOD2 ${(l2.err * 1000).toFixed(1)} mm (${tris(L2.skin)} + ${tris(L2.outfit)})`);
-  const caster = await simplifyTo(join([L2.skin, L2.outfit]), 2000, 0.12, 2);
+  // (M4 w19, people lane: a person may ask for a lighter shadow proxy, `casterTris`, to stay under the near tier's cap)
+  const caster = await simplifyTo(join([L2.skin, L2.outfit]), spec.casterTris ?? 2000, 0.12, spec.casterTris ? 1.05 : 2);
 
   // ---- nodes
   const skin = root.listSkins()[0];

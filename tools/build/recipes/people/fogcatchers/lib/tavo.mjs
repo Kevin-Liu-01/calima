@@ -1411,16 +1411,21 @@ function moustacheCards(ctx) {
       const p = col[r], n = V.norm([p[0], 0, p[2] - G.cz]);
       pts.push(V.add(p, V.mul(n, q === 0 ? -0.0012 : 0.0005 + 0.0004 * R()))); nrm.push(n);
     });
+    // (wave 19 fix round, the judge at 1a403b91, F77-face: pale chips were left on his lower lip and the moustache's right
+    //  wing. Up close they are these cards' ends: 1-3.5 mm past the mass's lower edge, over the dark lip, at their brightest.
+    //  Now an end reaches at most 1.2 mm past the edge, its last 40 % a step darker; see the value below)
     const last = pts[pts.length - 1], dirT = V.norm(V.sub(last, pts[pts.length - 2]));
-    pts.push(V.add(last, V.mul(dirT, 0.001 + 0.0025 * R()))); nrm.push(nrm[nrm.length - 1]);
+    pts.push(V.add(last, V.mul(dirT, 0.0003 + 0.0009 * R()))); nrm.push(nrm[nrm.length - 1]);
     const K = pts.length, sd = [];
     for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
     // (round 4: as the beard's cards, darker roots and values in the mass's own range: at 48f5543a they were its white streaks)
-    const wd = mix(0.0025, 0.0038, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = mix(0.5, 0.66, R());
+    // (wave 19 fix round: the outer half of each wing, which turns to the side light, a shade under the middle, as the beard's
+    //  cheek cards; and the root 0.94 of the card, not 0.86: a row of darker roots read as dark saw teeth along the moustache)
+    const wd = mix(0.0025, 0.0038, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = mix(0.5, 0.66, R()) * mix(1, 0.86, smooth(0.45, 0.9, Math.abs(kk)));
     const win = [A.beardFine[0] + Math.floor(R() * A.beardFineCells) * cellF, A.beardFine[1], cellF, A.beardFine[3]];
     const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
     const uk = underK(nrm[0]);
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.2 + 0.8 * smooth(0, 0.3, t)) * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * BEARD_CARD_K * uk * mix(0.86, 1, Math.pow(t, 0.8)), warm), skin: sk }));
+    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.2 + 0.8 * smooth(0, 0.3, t)) * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * BEARD_CARD_K * uk * mix(0.94, 1, smooth(0, 0.4, t)) * mix(1, 0.8, smooth(0.6, 1, t)), warm), skin: sk }));
   }
   const g = joinC(out);
   if (process.env.R5_NPC_LOG) console.error(`  tavo moustache cards: ${out.length} cards, ${g.idx.length / 3} tris`);
@@ -1915,6 +1920,12 @@ export const TAVO = {
   head: { kind: 'wrap', dye: FOG.wrap, lining: FOG.wrapLining, seed: 212, tail: 'right', beard: 'straight' },
   // heavy lids: the skin over each eye hangs 4.2 mm (the kit's age rule gives 3.0 at 74)
   lidDrop: 4.2,
+  // (wave 19 fix round, the judge at 1a403b91: counted as Tier 0 counts a person in models/npc/, near tier plus the shadow
+  //  proxy, he was 30,813 of 30,000 and never graded, his file being in models/people/. His proxy, the one mesh the sun's
+  //  cascades draw for him, at 1,100 triangles, not the kit's 2,000 (the simplifier stops near 1,250 on his pieces; the last
+  //  step is the kit's grid pass): a robed man's outline in a shadow-map texel of several centimetres needs no more, and the
+  //  near tier's own detail stays as it is)
+  casterTris: 1100,
   // (M4 w6) his brows painted as long white hairs over a faint mass (at e1699a59 the kit's soft mass, made for dark brows, lifted
   // a white hair colour to a solid white bar); the long hairs over them are strand cards (browCards, M4 w7)
   // (at ef056334 they still read as a white band: fewer strokes, almost no mass)

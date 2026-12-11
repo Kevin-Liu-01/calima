@@ -13,7 +13,8 @@
     "npc": {
       "about": "Near-tier person (LOD 0 meshes plus any unsuffixed mesh such as a shadow caster). Atlas carriers and the clip pack are not bodies.",
       "prefix": "public/models/npc/",
-      "notBodies": ["public/models/npc/atlas-", "public/models/npc/npc-clips"],
+      "alsoPrefixes": ["public/models/people/"],
+      "notBodies": ["public/models/npc/atlas-", "public/models/npc/npc-clips", "public/models/people/fogcatchers/atlas-"],
       "maxTriangles": 30000,
       "maxDraws": 4
     },

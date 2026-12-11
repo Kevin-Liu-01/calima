@@ -98,7 +98,8 @@ export async function runAssetBudgets({ root, assets }) {
   }
   // people
   for (const [f, g] of A.glbs) {
-    if (!f.startsWith(B.npc.prefix) || B.npc.notBodies.some((/** @type {string} */ p) => f.startsWith(p))) continue;
+    // (M4 w19, people lane: a people's own folder, models/people/<people>/, is graded as models/npc/ is: `alsoPrefixes`)
+    if (![B.npc.prefix, ...(B.npc.alsoPrefixes || [])].some((/** @type {string} */ p) => f.startsWith(p)) || B.npc.notBodies.some((/** @type {string} */ p) => f.startsWith(p))) continue;
     rows.push(`${path.basename(f)}: ${g.triangles} tris / ${B.npc.maxTriangles}, ${g.draws} draws / ${B.npc.maxDraws} (LODs ${Object.keys(g.byLod).sort().join(',')})`);
     if (g.triangles > B.npc.maxTriangles) failures.push(`${f}: near tier ${g.triangles} triangles > ${B.npc.maxTriangles}`);
     if (g.draws > B.npc.maxDraws) failures.push(`${f}: near tier ${g.draws} draws > ${B.npc.maxDraws}`);
