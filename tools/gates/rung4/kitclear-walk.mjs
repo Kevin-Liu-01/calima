@@ -78,9 +78,10 @@ const p = R.player;
 const hd = Math.atan2(TO.x - FROM.x, TO.z - FROM.z), len = Math.hypot(TO.x - FROM.x, TO.z - FROM.z);
 p.position.set(FROM.x, heightAt(FROM.x, FROM.z), FROM.z); p.heading = hd; p.camYaw = hd + Math.PI;
 const go = () => { p.velocity.set(Math.sin(hd) * SPEEDS.sprint, 0, Math.cos(hd) * SPEEDS.sprint); p.moveSpeed = SPEEDS.sprint; p.position.y = heightAt(p.position.x, p.position.z); };
-// (a second's lead-in at the sprint, not timed: the check's first frames build its lists)
+// (a lead-in at the sprint, not timed: the check's first frames build its lists and the shell's grids, and Node compiles
+//  the code (the page has run for minutes by then). --lead s, default 4)
 p.sprinting = true;
-for (let i = 0; i < 60; i++) { go(); step(R); }
+for (let i = 0, n = Math.round(+flag('--lead', 4) * 60); i < n; i++) { go(); step(R); }
 p.position.set(FROM.x, heightAt(FROM.x, FROM.z), FROM.z);
 const rows = [];
 const N = Math.round(SECS * 60);
@@ -106,6 +107,7 @@ const worst = rows.reduce((a, r) => (r.ms > a.ms ? r : a));
 const out = {
   root: ROOT, jitter: flag('--jitter', '0.5'), seed: flag('--jitter-seed', '1'), rung: RUNG, oro: !!R.hero.oro?.attached, steps: rows.length, perFrame: PER, bar: BAR,
   median: ms[ms.length >> 1], p95: ms[Math.floor(ms.length * 0.95)], worst: worst.ms, worstAt: worst,
+  top5: rows.map((r) => r.ms).sort((a, b) => b - a).slice(0, 5),
   over1: rows.filter((r) => r.ms > 1).length, over2: rows.filter((r) => r.ms > 2).length, over5: rows.filter((r) => r.ms > 5).length, over10: rows.filter((r) => r.ms > 10).length,
   nanSteps, nanAt, worstDrawnFrame: +worstFrame.toFixed(3), looksMax: Math.max(...rows.map((r) => r.looks)), legsMsMax: Math.max(...rows.map((r) => r.legs)),
   caps: { LEG_DEEP_CAP: KIT_CLEAR.LEG_DEEP_CAP ?? null, LEG_DEEP_CAP_TURN: KIT_CLEAR.LEG_DEEP_CAP_TURN ?? null },

@@ -42,6 +42,16 @@ export const KIT_CLEAR = {
   TARGET: 0.015, BOW: 0.006, HYS: 0.004, BOW_HYS: 0.001, BOW_SHIFT: 1.0, RANGE: 0.035, RELAX: 1.5,
   // (R-M4-37) CAND: how far past the gap's reach a cloth point stays on a piece's list for the frame (m; _nearest)
   CAND: 0.03,
+  // (M4 w20, R-M4-73) THE LOOKS' BUDGET, per piece and frame. The frame's first look at a piece is a full one (it makes the
+  // list, out to the reach of every look of the frame + CAND); after it at most FULL_MAX more full looks (a try that moved
+  // the piece more than CAND off the list's pose: 0.75-3 ms each in Node, against 0.01-0.05 for a look on the list), and
+  // LOOKS_MAX looks in all. A look past the budget cannot tell, so it reads 0 (touching): every pass then keeps the piece
+  // where it was (a push is taken back, a try is not taken), and goes on next frame. Hour two leg 4 (Node kitclear-walk.mjs,
+  // rung 2 sprint): up to 125 looks a frame, up to 24 of them full; with FULL_MAX 2 the step's median CPU time 2.7-3.5 ->
+  // 1.6-1.8 ms, p95 5.5-7.9 -> 3.1-3.6, steps over 5 ms 57-188 -> 2-8 of 708 (a busy machine, load 10-18).
+  // LOOKS_MAX is off: 48, 64 or 96 with FULL_MAX 1-2 each broke a kit row that sits at its edge (bow-quiver's stave 1-5 mm
+  // into the tube at a sprint, stow-roll-jitter's quiver 0.021-0.046 m off her calf; bar 0.05); so did FULL_MAX 3 alone
+  FULL_MAX: 2, LOOKS_MAX: Infinity,
   ZONE: 0.3, FIELD: 0.015, GROUP: 0.05, SLACK: 0.05,
   MAX_TURN: 0.24, LEVER: 0.15, SHIFT: 0.25, MAX_SHIFT: 0.08, NEAR: 0.002, WATCH: 0.012,
   // (M4 w0d) the kit keeps off itself: the lance's line no nearer the bow's line than LANCE_BOW, nor the quiver's than
@@ -648,6 +658,9 @@ export class KitClear {
       for (const list of groups.values()) { const sl = rec[list[0] + 2]; let L = bySlot.get(sl); if (!L) bySlot.set(sl, (L = [])); L.push(list); }
       const nm = near.length, ng = groups.size, nj = bySlot.size;
       const mV = new Float32Array(nm * 3), mN = new Float32Array(nm * 3), mM = new Int32Array(nm), mB = new Int32Array(nm * 4), mW = new Float32Array(nm * 4);
+      // (M4 w20, R-M4-73: each point's number in the whole set (rec), shared by the pieces: a point near the lance and the
+      //  bow is placed once a frame, not once for each)
+      const mG = new Int32Array(nm);
       const gS = new Int32Array(ng + 1), gC = new Float32Array(ng * 3), gR = new Float32Array(ng);
       const jSlot = new Int32Array(nj), jS = new Int32Array(nj + 1), jC = new Float32Array(nj * 3), jR = new Float32Array(nj);
       let mi = 0, gi = 0, ji = 0;
@@ -671,7 +684,7 @@ export class KitClear {
           for (const r of list) {
             const m = cloth[rec[r]], i = rec[r + 1], V = this._verts(m);
             mV[mi * 3] = V.vb[i * 3]; mV[mi * 3 + 1] = V.vb[i * 3 + 1]; mV[mi * 3 + 2] = V.vb[i * 3 + 2];
-            mN[mi * 3] = V.nb[i * 3]; mN[mi * 3 + 1] = V.nb[i * 3 + 1]; mN[mi * 3 + 2] = V.nb[i * 3 + 2]; mM[mi] = slot;
+            mN[mi * 3] = V.nb[i * 3]; mN[mi * 3 + 1] = V.nb[i * 3 + 1]; mN[mi * 3 + 2] = V.nb[i * 3 + 2]; mM[mi] = slot; mG[mi] = r / 9;
             const bs = bslots[rec[r]];
             for (let k = 0; k < 4; k++) {
               const w = V.sw[i * 4 + k], x = V.si[i * 4 + k];
@@ -689,7 +702,7 @@ export class KitClear {
       pieces.push({
         ...D, target: name === 'bow' ? KIT_CLEAR.BOW : KIT_CLEAR.TARGET, hys: name === 'bow' ? KIT_CLEAR.BOW_HYS : KIT_CLEAR.HYS, shiftW: name === 'bow' ? KIT_CLEAR.BOW_SHIFT : KIT_CLEAR.SHIFT,
         sockSlot: t.sockSlot, sc: K.sc, kV: K.kV, nk: K.nk, lo: K.lo, cell: K.cell, nx: K.nx, ny: K.ny, nz: K.nz, fD: K.fD, fI: K.fI, bS: K.bS, bK: K.bK,
-        mV, mN, mM, mB, mW, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line: K.line, pivotL: K.pivotL, foot: K.foot,
+        mV, mN, mM, mB, mW, mG, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line: K.line, pivotL: K.pivotL, foot: K.foot,
         // the push: the bow's and the lance's turn (rad, in spine_02's frame), the quiver's slide (its parent's units)
         st: new THREE.Vector3(), tr: new THREE.Vector3(), gap: 1,
       });
@@ -703,6 +716,7 @@ export class KitClear {
       if (O.applied) { X.applied = O.applied; X.appliedT = O.appliedT; }
     }
     this.slots = B.slots; this._slotKey = B._slotKey; this.pieces = pieces; this._kA = null;
+    this._gN = rec.length / 9; this._gSt = null;
     this.row = row;
     this.ok = pieces.length > 0;
     // (M4 w0d) the pairs of pieces that keep apart: [one, other, gap (m)]
@@ -826,13 +840,19 @@ export class KitClear {
    * `_r` and `_o`. Returns the gap, or -1 if nothing is that near.
    */
   _nearest(X, range, gapOnly = false) {
+    // (M4 w20, R-M4-73: the looks' budget, FULL_MAX / LOOKS_MAX)
+    const first = X._cSt !== this.stamp;
+    if (X._bSt !== this.stamp) { X._bSt = this.stamp; X._nL = 0; X._nF = 0; }
+    if (!first && ++X._nL > KIT_CLEAR.LOOKS_MAX) { this.info.over = (this.info.over | 0) + 1; return 0; }
     const Ks = this._K(X.sockSlot);
     _KiS.fromArray(Ks); _Ki.copy(_KiS).invert();
     const I = _Ki.elements, sc = X.sc, half = X.cell * sc * 0.87;
     let best = range, found = false, bk = -1;
     _nc = 0;
     const jC = X.jC, jR = X.jR, gC = X.gC, gR = X.gR, mV = X.mV, mB = X.mB, mW = X.mW, kV = X.kV, fD = X.fD, bS = X.bS, bK = X.bK;
-    const st = this.stamp, wS = X._wS || (X._wS = new Int32Array(X.nm).fill(-1)), wP = X._wP || (X._wP = new Float64Array(X.nm * 3));
+    // (M4 w20: where each cloth point is this frame, kept once for all the pieces: wS[g] the frame it was placed, wP its place)
+    if (!this._gSt || this._gSt.length < this._gN) { this._gSt = new Int32Array(this._gN).fill(-1); this._gP = new Float64Array(this._gN * 3); }
+    const st = this.stamp, wS = this._gSt, wP = this._gP, mG = X.mG;
     // (M4 w19 fix round, FIX LIST 3: a full look makes its list out to the piece's longest look of a frame, X.reach, so
     //  the strap's look (_seatLance) reads the same list)
     const tw = X.target + KIT_CLEAR.WATCH, L = range > tw ? range : tw, Lr = L > (X.reach || 0) ? L : X.reach, LM = Lr + KIT_CLEAR.CAND;
@@ -875,6 +895,7 @@ export class KitClear {
       cand = Dm < KIT_CLEAR.CAND - 1e-6;
     }
     let cl = null, clb = null, cn = 0;
+    if (!cand && !first && ++X._nF > KIT_CLEAR.FULL_MAX) { this.info.over = (this.info.over | 0) + 1; return 0; }
     if (!cand) {
       // (a full look: the list is made again at this place)
       cl = X._cl || (X._cl = new Int32Array(X.nm)); clb = X._clb || (X._clb = new Float64Array(X.nm));
@@ -885,7 +906,8 @@ export class KitClear {
     // the point m: where it is now (kept a frame: the looks move only the kit, never her clothes), and its gap
     const look = (m, list, ev) => {
       let px, py, pz;
-      if (wS[m] === st) { px = wP[m * 3]; py = wP[m * 3 + 1]; pz = wP[m * 3 + 2]; }
+      const gm = mG[m];
+      if (wS[gm] === st) { px = wP[gm * 3]; py = wP[gm * 3 + 1]; pz = wP[gm * 3 + 2]; }
       else {
         const vx = mV[m * 3], vy = mV[m * 3 + 1], vz = mV[m * 3 + 2];
         px = 0; py = 0; pz = 0;
@@ -899,7 +921,7 @@ export class KitClear {
           py += w * (kE[o + 1] * vx + kE[o + 5] * vy + kE[o + 9] * vz + kE[o + 13]);
           pz += w * (kE[o + 2] * vx + kE[o + 6] * vy + kE[o + 10] * vz + kE[o + 14]);
         }
-        wS[m] = st; wP[m * 3] = px; wP[m * 3 + 1] = py; wP[m * 3 + 2] = pz;
+        wS[gm] = st; wP[gm * 3] = px; wP[gm * 3 + 1] = py; wP[gm * 3 + 2] = pz;
       }
       const ux = I[0] * px + I[4] * py + I[8] * pz + I[12], uy = I[1] * px + I[5] * py + I[9] * pz + I[13], uz = I[2] * px + I[6] * py + I[10] * pz + I[14];
       const a0 = Math.round((ux - bx0) / X.cell), b0 = Math.round((uy - by0) / X.cell), c0 = Math.round((uz - bz0) / X.cell);
@@ -1696,6 +1718,7 @@ export class KitClear {
     // (the slide is kept in metres along the hanger's parent's own axes, the turn as a rotation vector in that frame: _apply)
     _uT.copy(X.tr); _uS.copy(X.st);
     for (let round = 0; round < KIT_CLEAR.WEDGE_TRIES && g < X.target; round++) {
+      if (X._bSt === this.stamp && X._nL >= KIT_CLEAR.LOOKS_MAX) break;   // (M4 w20: the frame's looks are spent)
       let best = g, bi = -1;
       for (let d = 0; d < 12; d++) {
         const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
@@ -1819,6 +1842,7 @@ export class KitClear {
     //  found 21 mm (A-stow-clearance's dodge, bar 0.05; Node margins.mjs Starter page 6 since c08418f6's back panel))
     const mT = (X.bit === 1 ? KIT_CLEAR.LANCE_TURN : KIT_CLEAR.MAX_TURN) * (deep ? KIT_CLEAR.LEG_DEEP_CAP_TURN : 1), mS = KIT_CLEAR.MAX_SHIFT * (deep ? KIT_CLEAR.LEG_DEEP_CAP : 1);
     for (let round = 0, nR = deep ? KIT_CLEAR.LEG_DEEP_TRIES : KIT_CLEAR.LEG_TRIES; round < nR && gl < bar; round++) {
+      if (X._bSt === this.stamp && X._nL >= KIT_CLEAR.LOOKS_MAX) break;   // (M4 w20: the frame's looks are spent)
       let best = gl, bi = -1, bc = gc;
       for (let d = 0; d < 12; d++) {
         const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
