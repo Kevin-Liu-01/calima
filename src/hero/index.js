@@ -138,7 +138,12 @@ export class HeroRig {
     // bow she wears, so the procedural one is hidden there (its group keeps
     // its transform: melee's free-arm clearance reads it); shown again the
     // moment it is back in her hand. Toggled on change only.
-    const onBack = !!bow && !!cmb._stow && bow.parent === cmb._stow.bone;
+    /* (M4 w21 hero-anim, the smallest change here: under the animator's handling the hand's OWNER says where the bow is
+     *  this step. Read off the parent, which combat moves to the hand only after this runs, the grab step hid the held
+     *  bow's parts while the kit's copy was already down: the bow vanished for one frame as her hand took it, filmed at
+     *  every gait at 7b959960) */
+    const own = this.player.animator?.bowInHand ? this.player.animator.bowInHand() : null;
+    const onBack = !!bow && !!cmb._stow && (own !== null ? !own : bow.parent === cmb._stow.bone);
     if (onBack !== this._bowOnBackHidden) {
       this._bowOnBackHidden = onBack;
       if (onBack) {
