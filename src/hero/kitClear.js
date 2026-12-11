@@ -56,8 +56,10 @@ export const KIT_CLEAR = {
   // search leave the shaft more than SEAT_TO off her clothes, it is drawn in toward her back by the rest, at most
   // SEAT_STEP m a frame and SEAT_MAX in all; it looks SEAT_LOOK far for her clothes. In a roll the seat lets go at
   // SEAT_OUT per second (the roll packs the lance itself, stowkit.js _pressLance)
-  // (M4 w19, R-M4-71) SEAT_DEAD: a draw in (or a give-back) under this (m) is not made: the strap holds where it is
-  SEAT_DEAD: 0.001,
+  // (M4 w19, R-M4-71) SEAT_DEAD: a draw in (or a give-back) under this (m) is not made: the strap holds where it is.
+  //  OFF (0): at 0.001 the held bow's crouched draw took its lower limb into her hip (bow-hip.test.mjs bowUnstowCrouch
+  //  0.064 m, floor 0.084) and the stave 1 mm into the quiver at a sprint (bow-quiver.test.mjs), at a801f634
+  SEAT_DEAD: 0,
   SEAT_TO: 0.02, SEAT_STEP: 0.015, SEAT_STEP_UP: 0.035, SEAT_MAX: 0.16, SEAT_LOOK: 0.2, SEAT_OUT: 6,
   // ...nor its shaft nearer her hair's and wrap's tails than SEAT_TAIL (m, less its radius; row A100's bar is 0.06)
   // (M4 w18 fix round, R-M4-64: 0.075 -> 0.1. The seat drew the shaft in until the tails were 0.075 off it, and a push the
