@@ -27,6 +27,7 @@ import { strandCard, strandTint } from '../../../lib/human/strands.mjs';
 import { rigid } from '../../../npc/lib/pieces.mjs';
 import { join as joinGeo, emptyGeo } from '../../../npc/lib/geo.mjs';
 import { COMBED } from './combed.mjs';
+import { oneSkin } from '../../one-skin.mjs';
 
 /** The skeleton's joints in the bind frame, kept by her body hook (it runs before the paint) for her hands' lines. */
 const BIND = { joints: null, dy: 0 };
@@ -941,7 +942,8 @@ export const ANSEL = Object.freeze({
   brow: { mass: 0.3, strokes: 420, width: 0.00024, length: [0.0034, 0.0058] },
   // her own copy of the archetype's clips (the hook adds her fold-armed hands to it; the archetype's stays as it was)
   clips: { ...BASE.clips },
-  marks: { ...(BASE.marks || {}), layers: [...(BASE.marks?.layers || []), dryArms(), saltHands()], faceLayers: matronFace({ tone: BASE.tone, age: BASE.age }) },
+  // (M4 w22) oneSkin first: the source's olive middle of the face taken to her one tone (../../one-skin.mjs)
+  marks: { ...(BASE.marks || {}), layers: [oneSkin({ tone: BASE.tone }), ...(BASE.marks?.layers || []), dryArms(), saltHands()], faceLayers: matronFace({ tone: BASE.tone, age: BASE.age }) },
   shapeBody: keepJoints(),
   // (M4 w19) her hair at the temples and nape as strand cards on the near hair draw
   hairCards,

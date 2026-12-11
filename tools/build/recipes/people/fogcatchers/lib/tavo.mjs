@@ -26,6 +26,7 @@
  * Deterministic: no clocks, no Math.random. Bind space: the UBC female pack's (lib/human.mjs lowers a man 42.5 mm).
  */
 import * as P from '../../../npc/lib/pieces.mjs';
+import { oneSkin } from '../../one-skin.mjs';
 import { sashEnd, apron, strapBuckled, waistTie, frontZ } from '../../../npc/lib/outfits.mjs';
 import { noise3, smooth, bun } from '../../../lib/human/face.mjs';
 import { emptyGeo, recomputeGeoNormals, join as joinC, blendSkin } from '../../../npc/lib/geo.mjs';
@@ -2081,7 +2082,8 @@ export const TAVO = {
   // (wave 18: filmed at d942eac3 these painted strokes, in his dark hair paint, read as blue-grey dashes in the brow against
   //  his golden-lit skin: 100, finer; the painted body and the cards carry the brow)
   brow: { mass: 0, strokes: 100, width: 0.00024, length: [0.004, 0.0075] },
-  marks: { layers: [netMakerHands(), oldNeck()], faceLayers: oldFace() },
+  // (M4 w22) oneSkin first: the source's olive-yellow and orange patches taken to his one tone (../../one-skin.mjs)
+  marks: { layers: [oneSkin({ tone: '#80593C' }), netMakerHands(), oldNeck()], faceLayers: oldFace() },
   // (round 5: and his neck's cords and windpipe in the mesh, oldNeckShape)
   shapeBody: ((knuckles, neck) => (prim, o) => { knuckles(prim, o); neck(prim, o); })(knottedKnuckles(), oldNeckShape()),
   // his face sheet's share, so his face texels per metre match Brea's (1.27 of hers at 2.3, Oro's; 1.10 at 1.45)
