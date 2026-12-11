@@ -92,9 +92,25 @@ if (PAGE) {
   wear?.();
   const legs = [];
   const go = (sp) => { if (sp) fwd(sp); else { p.velocity.set(0, 0, 0); p.moveSpeed = 0; } };
-  const run = (n, sp, rd = null) => { for (let i = 0; i < n; i++) { go(sp); step(R); if (rd) rd(); } };
+  // (M4 w20 fix round, probes) --trace: each frame's leg, shell grids, the lance's and the bow's pushes and their gap;
+  // --force x,y,z (m, spine_02's frame): added to the lance's slide on the frame the shell takes over (the page's side)
+  const TRACE = args.includes('--trace'), FORCE = flag('--force') ? flag('--force').split(',').map(Number) : null;
+  const PL = () => kit.clear?.pieces?.find((x) => x.bit === 1), PB = () => kit.clear?.pieces?.find((x) => x.bit === 2);
+  let fN = 0, cur = 'pre', had = 0;
+  const hook = () => {
+    const sh = kit.clear?.shell, n = sh?.grids?.length ?? 0;
+    if (FORCE && n && !had) { const L = PL(); if (L) { L.tr.x += FORCE[0]; L.tr.y += FORCE[1]; L.tr.z += FORCE[2]; } }
+    if (n) had = 1;
+    if (TRACE) {
+      const L = PL(), B = PB(); lineOf(1, lb, lt); lineOf(2, ba, bb);
+      const f3 = (v) => v ? [v.x, v.y, v.z].map((u) => +(u * 1000).toFixed(1)).join(',') : '-';
+      console.error(`T ${fN} ${cur} g${n} gap ${((kit.hidden & 2) ? 9 : segSeg(lb, lt, ba, bb)).toFixed(4)} Ltr ${f3(L?.tr)} Lst ${f3(L?.st)} Btr ${f3(B?.tr)} Bst ${f3(B?.st)}`);
+    }
+    fN++;
+  };
+  const run = (n, sp, rd = null) => { for (let i = 0; i < n; i++) { go(sp); step(R); hook(); if (rd) rd(); } };
   const leg = (label, n, sp) => {
-    const L = { label, frames: n, bowMin: 9, bowAt: -1, quMin: 9, tailsMin: 9, midMax: 0, shell: null };
+    const L = { label, frames: n, bowMin: 9, bowAt: -1, quMin: 9, tailsMin: 9, midMax: 0, shell: null }; cur = label;
     let f = 0;
     run(n, sp, () => {
       lineOf(1, lb, lt); lineOf(2, ba, bb); lineOf(4, qa, qb);
@@ -121,7 +137,11 @@ if (PAGE) {
   run(60, SPEEDS.jog); leg('run', 40, SPEEDS.jog);
   p.sprinting = true; run(70, SPEEDS.sprint); leg('sprint', 40, SPEEDS.sprint); p.sprinting = false;
   run(30, 0);
-  p.crouching = true; run(30, 0); leg('crouch', 20, 0); p.crouching = false;
+  // (M4 w20 fix round, judge's FIX LIST 7: the page's 20-frame window had its smallest gap in its last frame on every
+  //  seed, so the crouch is held on, read for CROUCH_HOLD frames more and graded as the crouch: --crouch-hold n, 0 off)
+  p.crouching = true; run(30, 0); leg('crouch', 20, 0);
+  { const nH = +(flag('--crouch-hold') ?? 120); if (nH > 0) leg('crouch-hold', nH, 0); }
+  p.crouching = false;
   run(20, 0);
   R.combat.weaponDrawn = 'bow'; p.aiming = true; p.camYaw = p.heading + Math.PI; run(30, 0);
   for (let i = 0; i < 70; i++) { R.combat.drawStrength = Math.min(1, (i + 1) / 50); go(0); step(R); }

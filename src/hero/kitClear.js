@@ -58,6 +58,9 @@ export const KIT_CLEAR = {
   // LANCE_QUIVER (m). Row A100's bars are 0.035 and 0.045; these keep 4-5 mm in hand. A push that would break one is
   // scaled back (see _keepApart), and a push that is worked out also has to keep these gaps (see _kitRows).
   LANCE_BOW: 0.039, LANCE_QUIVER: 0.05,
+  // (M4 w20 fix round) over a long coat, the lance counts as under the bow (kitClear._lanceUnderBow) once the bow's line
+  // passes this far (m) outside the lance's, and as outside it again this far the other way
+  UNDER_HYS: 0.005,
   // (M4 w16, R-M4-58) the lance lies on her back UNDER the bow (carry.js STOW_IN): the bow keeps its line LANCE_BOW
   // outside the shaft's, and every point of its stave and string SHAFT_R + SHAFT_GAP from the shaft's axis (m), by
   // turning and sliding out on its own strap (_bowOffLance). SHAFT_N: how many points of the shaft are looked at
@@ -1055,6 +1058,7 @@ export class KitClear {
       for (let i = 0; i < this.pieces.length; i++) { const X = this.pieces[i]; X.reach = X.bit === 1 && seatLooks ? KIT_CLEAR.SEAT_TO + Math.max(KIT_CLEAR.SEAT_STEP, KIT_CLEAR.SEAT_STEP_UP) : 0; } }
     // (M4 w0e) in a roll: the pieces also keep off her calves and heels (see LEG)
     const rolling = !!(kit.player?.dodging || (an?._srW ?? 0) > 0.02) && !!(b?.calfL && b?.calfR && b?.footL && b?.footR);
+    const coatNow = (kit.player.model.userData.quiverOut > 0 || kit.player.model.userData.clothPad > 0);
     for (let i = 0; i < this.pieces.length; i++) {
       const X = this.pieces[i];
       // a hand on it (a draw or a stow), or out of the kit in her hand: its push holds still. (Not back to nothing: the
@@ -1099,7 +1103,8 @@ export class KitClear {
         // BOW_WEDGE_K of the quiver's (under 1 mm at its tip), so it does not jump
         else if (X.bit === 2 && g < KIT_CLEAR.BOW_WEDGE) g = this._unwedge(X, g, KIT_CLEAR.BOW_WEDGE_K);
         if (KitClear.debug) KitClear.debug(X.name, +g.toFixed(4), +X.st.length().toFixed(4));
-      } else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
+      } else if (X.bit === 2 && coatNow && this.bowLance) this._relaxBow(X, dt, g < 0 ? KIT_CLEAR.RANGE : g, busyL);
+      else this._relax(X, dt, g < 0 ? KIT_CLEAR.RANGE : g);
       if (rolling && X.foot?.length) { const g3 = this._offLegs(X, b, g < 0 ? KIT_CLEAR.RANGE : g); if (g3 != null) g = g3; }
       if (rolling) { const g4 = this._floor(X, an, d0); if (g4 != null) g = g4; }
       this._report(X, g < 0 ? KIT_CLEAR.RANGE : g);
@@ -1107,7 +1112,15 @@ export class KitClear {
     // (not over a long coat: carry.js STOW_IN is off there too, and the quiver drawn in against the coat's skirt pressed
     //  the skirt into her legs, rung 4 row C1)
     const ud = kit.player.model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
-    const pw = coat ? this._pairsCoat : this._pairsBack;
+    // (M4 w20 fix round, R-M4-76) over a long coat the lance hangs outside the bow; when it lies UNDER it instead (between
+    // the bow and her coat: a sprint's shell push can put it there, as on 4 of 5 Veil pages at 31ed274b), the lance cannot
+    // slide off the bow (each step takes it into her coat, until its strap's slack is spent) and the bow came on into it
+    // crouched (A100: 0.026-0.029 m, bar 0.035). Then the kit keeps the Starter's way: the bow rests on the lance and makes
+    // the room (_bowOffLance), and the lance keeps only its quiver gap
+    // (not in a roll: the roll packs the kit itself, stowkit.js BOW_ROLL; there the side is kept as it was and the pairs
+    //  as over a coat, else the Veil's roll read the quiver 57 mm into the Starter, Node rung4/row.mjs, was 25)
+    const under = coat && (rolling ? !!this._under : this._lanceUnderBow(busyL));
+    const pw = coat && !under ? this._pairsCoat : this._pairsBack;
     if (pw && this.pairs !== pw) { this.pairs = pw; this._gp = this._g0 = null; }
     // (M4 w19, R-M4-72) her rigid trunk clothes as surfaces (kitShell.js): built here, before the strap's draw reads them
     const shOn = KitClear.shell && !rolling && (!SHELL.COAT_ONLY || coat);
@@ -1131,7 +1144,7 @@ export class KitClear {
     //  The pairs are kept again after it: the lance, the outer piece there, slides off the bow, away from her coat)
     if (this._shellOn && coat && this.pairs?.length) this._keepApart(busyL);
     // (last: whatever moved the lance this frame, the bow makes its room)
-    if (this.bowLance && !coat) this._bowOffLance(busyL, dt);
+    if (this.bowLance && (!coat || (under && !rolling))) this._bowOffLance(busyL, dt);
     this._finite();
   }
 
@@ -2047,6 +2060,57 @@ export class KitClear {
   }
 
   /** Let piece X's push go back, as far as the gap `g` allows. */
+  /**
+   * (M4 w20 fix round, R-M4-76) Over a long coat: does the lance lie under the stowed bow (nearer her spine's line where
+   * their lines pass closest)? With a hysteresis of UNDER_HYS m either way, so a pair side by side does not flicker.
+   */
+  _lanceUnderBow(busy) {
+    const bl = this.bowLance;
+    if (!bl) return (this._under = false);
+    const [L, X] = bl, li = this.pieces.indexOf(L), bi = this.pieces.indexOf(X);
+    if (li < 0 || bi < 0 || busy[li] || busy[bi] || (this.kit.hidden & 3) || !this.kit.carry) return (this._under = false);
+    this._lineW(L, _la, _lb); this._lineW(X, _ma, _mb);
+    segSegPts(_la, _lb, _ma, _mb, _pp, _pq);
+    _w.subVectors(_sp1, _sp0);
+    let t = _v.subVectors(_pp, _sp0).dot(_w) / Math.max(1e-6, _w.lengthSq());
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    _n.subVectors(_pp, _v.copy(_sp0).addScaledVector(_w, t));
+    const l = _n.length();
+    if (l < 1e-6) return !!this._under;
+    const h = _v.subVectors(_pq, _pp).dot(_n) / l / (this._ms || 1);   // (the bow's line out past the lance's, m)
+    const H = KIT_CLEAR.UNDER_HYS;
+    if (h > H) this._under = true; else if (h < -H) this._under = false;
+    return !!this._under;
+  }
+
+  /**
+   * (M4 w20 fix round, R-M4-76) Over a long coat the stowed bow lets its push go only as far as the lance allows. There the
+   * lance hangs outside the bow and keeps the pair's gap by sliding off it (_keepApart), on its strap's slack (MAX_SHIFT).
+   * The bow, letting go of its move out of her coat (_relax), followed the lance across her back: each frame the bow came
+   * in a millimetre, the lance slid off it a millimetre more, until the strap's slack was used up (8 cm) and the bow came on
+   * into the shaft (A100 on the Veil, crouched: 0.026-0.029 m on the page, bar 0.035; Node a100.mjs --page --force). Now a
+   * relax that takes the bow's line nearer the lance's than LANCE_BOW (and nearer than it was) is cut back, by halves, to
+   * the share that keeps the gap; with no share, the bow holds where it is.
+   */
+  _relaxBow(X, dt, g, busy) {
+    const L = this.bowLance[0], li = this.pieces.indexOf(L);
+    if (li < 0 || busy[li] || (this.kit.hidden & 1) || !this.kit.carry) { this._relax(X, dt, g); return; }
+    const bar = KIT_CLEAR.LANCE_BOW, g0 = this._pairGap(L, X);
+    _st0.copy(X.st); _tr0.copy(X.tr);
+    this._relax(X, dt, g);
+    const g1 = this._pairGap(L, X);
+    if (g1 >= bar || g1 >= g0) return;
+    _sF.copy(X.st); _tF.copy(X.tr);
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 4; k++) {
+      const m = (lo + hi) / 2;
+      X.st.copy(_st0).lerp(_sF, m); X.tr.copy(_tr0).lerp(_tF, m); this._apply(X);
+      const gm = this._pairGap(L, X);
+      if (gm >= bar || gm >= g0) lo = m; else hi = m;
+    }
+    X.st.copy(_st0).lerp(_sF, lo); X.tr.copy(_tr0).lerp(_tF, lo); this._apply(X);
+  }
+
   _relax(X, dt, g) {
     const l = X.st.length(), lt = X.tr.length();
     if (l < 1e-7 && lt < 1e-6) { if (l > 0 || lt > 0) { X.st.set(0, 0, 0); X.tr.set(0, 0, 0); this._apply(X); } return; }
