@@ -108,7 +108,24 @@ export const BACKSTOP = { front: 0.0, back: -0.045, backHem: 0.04, lat: 0.17, la
  *  stave 3 mm into the quiver's tube at a sprint) */
 /** (fix round 1) The most a free column's chord may stand off plumb (deg) for its piece to sleep (solver.js _plumb). */
 export const SLEEP_PLUMB = { panel: 10, tail: 20 };
-export const PANEL_AIR = { panelL: -1, panelR: -1, panelB: -1 };
+/** (M4 w19, the jog flap) the back panel at 0.65: at the lined linen's 1.6 it stood out like a board at a jog and a sprint
+ *  (filmed at a5aa95e1 and 0f8a7252, hClickJogBack): Node flap-jog.mjs at 1a403b91 in F16's side wind, 43.5 deg off plumb
+ *  at a jog on the mean and 67 at worst, 51 and 76 at a sprint; 39 at a jog in still air, from her own travel alone. */
+export const PANEL_AIR = { panelL: -1, panelR: -1, panelB: 0.65 };
+/** (M4 w19, the jog flap) a panel's drag coefficient as she travels (aero.js, the piece's `cd`): its material's under
+ *  PANEL_CD_V[0] m/s, this one over PANEL_CD_V[1], eased between on her own speed (the root's, at UNHANG.soft s), so standing,
+ *  crouching and walking (the wind rows C6 and A-sweep-wind, the kit's crouch rows) read the material's as before.
+ *  The back panel at 0.55 with PANEL_AIR 0.65 (flap-jog.mjs, against 1a403b91): F16 jog 33 deg off plumb on the mean
+ *  (was 44), 45 at worst (67); still-air jog 23 (39); F16 sprint 40 (51), 50 at worst (76); still swinging (the hem
+ *  0.6-1.1 m/s against its belt). Its sideways lean in F16's side wind is about the same (18.5 deg, was 20.8). The cloth
+ *  bench: C8 sprint back panel 45 -> 24 deg (band 15-45), flutter 0.046 -> 0.019 m (band 0.01-0.04); C4 its overshoot
+ *  0.029 -> 0.053 m (band 0.04-0.15), its peak 1.6 -> 0.32 s after the stop. The front panels keep their material's: the
+ *  front-left at 0.5-0.7 (any air share) swung past her knee at a run (C8: 7-10 % of frames, bar 2 %). The stowed kit's
+ *  clearance (kitClear.js) reads the back panel and sits on knife edges (at 1a403b91 the stowed bow's stave 2 mm off
+ *  the quiver at a sprint): of 0.6-0.8 x 0.4-0.6 most trip one of bow-quiver, stow-gap or bow-hip by 1-30 mm, and with
+ *  no speed gate her crouch read as moving (bowUnstowCrouch 6.3 cm off her hip, floor 8.4). Absent: the material's. */
+export const PANEL_CD_RUN = { panelB: 0.55 };
+export const PANEL_CD_V = [1.5, 3.0];
 /** (cloth round 6) a panel's own free swing (m/s; solver.js, the material's `vSwing` where 0). The short front-right
  *  panel at the lined linen's 1.0 came back from a sprint at that speed and passed its rest by 2.7 cm (C4, band 4-15 cm);
  *  at 1.3 by 5.4 cm. Node sweep, each clip frame a fail: the front-left at 2.0 passes its rest by 9.7 cm but goes 6 mm
@@ -151,6 +168,8 @@ export const PANEL_LEE = { moving: 0.17, panelL: 0.10, panelR: 0.17, panelB: 0.1
 export const PANEL_SOFT = { panelL: 3.8, panelR: 3.5, panelB: 3.5 };
 /** (the flap, round 4) the stuck panel's numbers (BreaCloth._unhang): seconds, m/s, degrees */
 export const UNHANG = { after: 0.1, most: 2.5, v: 0.5, deg: 22, degStill: 14, perMs: 2, down: 2.0, soft: 0.1, cosDone: Math.cos(18 * Math.PI / 180), cosDoneStill: Math.cos(10 * Math.PI / 180) };
+/** (M4 w19) a panel's drag now: its material's to PANEL_CD_RUN's by `runK` (0 under PANEL_CD_V[0] m/s, 1 over [1]) */
+const panelCd = (P) => { const r = PANEL_CD_RUN[P.name]; if (r !== undefined) P.cd = P.mat.cd + (r - P.mat.cd) * (P.runK || 0); };
 /** a stuck panel's drop ended: its own colliders back, its clocks at 0 */
 const unhung = (P) => { P.freeT = 0; P.hungT = 0; P.mask = P.maskAll; P.vpMask = P.vpAll; };
 export const VPASS = { on: true, iters: 6, margin: 0.004, maxStep: 0.1, reach: 0.06, quiver: 0.012 };
@@ -1448,6 +1467,7 @@ export class BreaCloth {
     const g = this._hangBits ?? (this._hangBits = ['stowLance', 'stowBow', 'upArmL', 'upArmR', 'foreArmL', 'foreArmR', 'handR'].reduce((m, k) => m | (this.bits[k] || 0), 0));
     const W = this.sys.wind, ws = Math.sqrt(W.x * W.x + W.z * W.z), cosMax = Math.cos((UNHANG.degStill + (UNHANG.deg - UNHANG.degStill) * Math.min(1, ws / 4) + UNHANG.perMs * Math.max(0, ws - 6)) * Math.PI / 180);
     const v = this.rootP.vFed, calm = v[0] * v[0] + v[2] * v[2] < UNHANG.v * UNHANG.v, legs = calm ? this._upright() : 0;
+    const runTo = Math.min(1, Math.max(0, (Math.sqrt(v[0] * v[0] + v[2] * v[2]) - PANEL_CD_V[0]) / (PANEL_CD_V[1] - PANEL_CD_V[0])));
     for (const P of this.pieces) {
       if (P.kind !== 'panel') continue;
       if (P.maskAll === undefined) { P.maskAll = P.mask; P.vpAll = P.vpMask; P.hungT = 0; P.freeT = 0; }
@@ -1456,6 +1476,8 @@ export class BreaCloth {
       // (the wind limit, PANEL_SOFT, comes in as she stands and goes as she moves off)
       P.softK += ((legs ? 1 : 0) - P.softK) * (1 - Math.exp(-dt / UNHANG.soft));
       P.lee = PANEL_LEE.moving + ((PANEL_LEE[P.name] ?? PANEL_LEE.moving) - PANEL_LEE.moving) * P.softK;
+      P.runK = (P.runK || 0) + (runTo - (P.runK || 0)) * (1 - Math.exp(-dt / UNHANG.soft));
+      panelCd(P);
       if (P.asleep) { if (P.freeT > 0) unhung(P); P.hungT = 0; continue; }
       let cos = 1;
       const x = P.x, C = P.C, last = (P.R - 1) * C;
@@ -1510,6 +1532,7 @@ export class BreaCloth {
       if (P.kind !== 'panel') continue;
       if (P.maskAll !== undefined) unhung(P);
       P.softK = soft; P.lee = soft ? PANEL_LEE[P.name] ?? PANEL_LEE.moving : PANEL_LEE.moving;
+      P.runK = 0; panelCd(P);
     }
     S.reset(t);
     this._driveChains();
