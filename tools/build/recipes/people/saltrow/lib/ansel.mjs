@@ -78,7 +78,7 @@ function keepJoints() {
  * grey, and the hair at her temples and nape as straight grey hair combed back under the wrap (the kit paints the hair
  * under a wrap's hem as tight coils, made for dark curly hair: on grey it read as pink-white noise in profile).
  */
-export function matronFace({ tone }) {
+export function matronFace({ tone, age }) {
   return ({ L, eyes, kitHair = null }) => {
     const ey = (eyes[0][1] + eyes[1][1]) / 2, ez = (eyes[0][2] + eyes[1][2]) / 2;
     const tip = L.noseTip, lip = L.upperLip, browY = L.brow[1];
@@ -105,10 +105,14 @@ export function matronFace({ tone }) {
       // under the eye: the lid's lower fold, then the soft bag's edge
       add([[e[0] - sx * 0.013, e[1] - 0.0115], [e[0] + sx * 0.002, e[1] - 0.0148], [e[0] + sx * 0.017, e[1] - 0.0112]], 0.0014, 0.0006, 0.2, 0.3);
       add([[e[0] - sx * 0.008, e[1] - 0.02], [e[0] + sx * 0.007, e[1] - 0.0228], [e[0] + sx * 0.021, e[1] - 0.0178]], 0.0018, 0.0006, 0.16, 0.4);
-      // crow's feet: a fan of five from the eye's outer corner, of different lengths, broken
+      // crow's feet: soft folds fanning from the eye's outer corner
       // (after film at d942eac3: in profile the fan ran halfway to the ear as parallel scratches: shorter, 9-15 mm, fainter;
       //  at e4c36011, over the kit's own two fans, still a dense patch in profile: 0.07)
-      for (const [dyf, ln] of [[0.012, 0.6], [0.006, 0.9], [0, 1], [-0.006, 0.8], [-0.012, 0.5]]) add([[e[0] + sx * 0.021, e[1] + dyf * 0.15], [e[0] + sx * 0.027, e[1] + dyf * 0.55], [e[0] + sx * mix(0.029, 0.035, ln), e[1] + dyf * mix(0.6, 0.95, ln)]], 0.0017, 0.00024, 0.07, 0.55);
+      // (M4 w20 fix round, the judge at cf3e8ebb, F20-face: "her crow's feet read as scratches". Nine lines a side, the kit's
+      //  four (1 mm wide, at most 0.18 dark) and these five (1.7 mm), each a thin dark cut in the low sun. Now the kit's are
+      //  taken off again (undoKitCrows) and three wide shallow folds take their place, as Elder Tavo's under-eye bags were
+      //  made at 6489cb35: 3.4 mm wide, 0.1 mm deep, faint, broken, the skin rolled over each a little lighter)
+      for (const [dyf, ln] of [[0.011, 0.75], [0.001, 1], [-0.01, 0.7]]) add([[e[0] + sx * 0.022, e[1] + dyf * 0.15], [e[0] + sx * 0.028, e[1] + dyf * 0.55], [e[0] + sx * mix(0.03, 0.037, ln), e[1] + dyf * mix(0.6, 0.95, ln)]], 0.0034, 0.0001, 0.07, 0.35);
       // the fold from the nose's wing to past the mouth's corner: the cheek settling
       // (wave 18 judge at 1b98a071, F20-profile: this fold and the marionette fold read as two pale scars down her cheek. The
       //  groove cut into the height (1.3 mm) caught the low sun on its far wall as a bright thin line: shallow now, no lighter
@@ -196,7 +200,49 @@ export function matronFace({ tone }) {
     // the hair at her temples, round her ears and at the nape, under the wrap's hem: straight grey hair combed back
     const tc = hexRGB(tone);
     const temple = templeHair({ ey, ez, tone: tc, kitHair });
-    return [weather, crepe, folds, spots, brows, temple];
+    return [undoKitCrows({ eyes, age }), weather, crepe, folds, spots, brows, temple];
+  };
+}
+
+/**
+ * (M4 w20 fix round) Take the kit's crow's feet off her skin again (npc/lib/human.mjs ageLayers: from 40 two lines a side,
+ * from 55 two more, each 0.9-1 mm wide; in the low sun they read as scratches at F20-face). The kit lays all its creases in
+ * one pass, each texel taking the strongest line near it (lib/human/skin.mjs creases); out by the eye's corner only these four
+ * are near, so where one of them was the strongest its shade, its cut in the height and its occlusion are divided out again
+ * (the same lines, from the same eyes, the same falloff). Every other kit crease stays.
+ */
+function undoKitCrows({ eyes, age }) {
+  if (age < 40) return () => {};
+  const old = smooth(30, 70, age), o2 = smooth(55, 72, age);
+  const crows = [], near = [];
+  for (const sx of [1, -1]) {
+    const e = eyes[sx > 0 ? 0 : 1], z = e[2] - 0.008;
+    crows.push({ a: [e[0] + sx * 0.0245, e[1] + 0.002, z], b: [e[0] + sx * 0.0345, e[1] + 0.0095, z - 0.012], w: 0.001, depth: 0.00026, dark: 0.15 * old + 0.04 });
+    crows.push({ a: [e[0] + sx * 0.0255, e[1] - 0.0035, z], b: [e[0] + sx * 0.0355, e[1] - 0.0095, z - 0.012], w: 0.001, depth: 0.00026, dark: 0.14 * old + 0.04 });
+    if (age >= 55) {
+      crows.push({ a: [e[0] + sx * 0.024, e[1] + 0.006, z], b: [e[0] + sx * 0.035, e[1] + 0.016, z - 0.012], w: 0.0009, depth: 0.00024, dark: 0.14 * o2 });
+      crows.push({ a: [e[0] + sx * 0.025, e[1] - 0.008, z], b: [e[0] + sx * 0.034, e[1] - 0.017, z - 0.012], w: 0.0009, depth: 0.00024, dark: 0.13 * o2 });
+      // the kit's lower lid folds end near the corner: where one of them was the stronger, the kit drew it, not a crow's foot
+      for (let i = 0; i < 2; i++) near.push({ a: [e[0] + sx * 0.004, e[1] - 0.0145 - i * 0.0045, e[2] + 0.01], b: [e[0] + sx * 0.02, e[1] - 0.009 - i * 0.004, e[2] + 0.001], w: 0.0008 });
+    }
+    near.push({ a: [e[0], e[1] - 0.0215, e[2] + 0.011], b: [e[0] + sx * 0.019, e[1] - 0.0165, e[2] - 0.004], w: 0.0014 });
+  }
+  const kOf = (s, T) => {
+    const ax = s.b[0] - s.a[0], ay = s.b[1] - s.a[1], az = s.b[2] - s.a[2];
+    const px = T.X - s.a[0], py = T.Y - s.a[1], pz = T.Z - s.a[2];
+    const t = clamp((px * ax + py * ay + pz * az) / (ax * ax + ay * ay + az * az));
+    return 1 - smooth(s.w * 0.3, s.w, Math.hypot(px - ax * t, py - ay * t, pz - az * t));
+  };
+  let n = 0;
+  return (T) => {
+    if (Math.abs(T.X) < 0.04 || Math.abs(T.X) > 0.09 || T.Y < eyes[0][1] - 0.03 || T.Y > eyes[0][1] + 0.03) return;
+    let best = 0, s0 = null;
+    for (const s of crows) { const k = kOf(s, T); if (k > best) { best = k; s0 = s; } }
+    if (best <= 0) return;
+    for (const s of near) if (kOf(s, T) >= best) return;
+    const f = 1 - best * s0.dark;
+    T.r /= f; T.g /= f; T.b /= f; T.h += best * s0.depth; T.ao /= 1 - best * s0.dark * 0.5;
+    if (++n === 1) log(`  ansel: the kit's crow's feet taken off (${crows.length} lines)`);
   };
 }
 
@@ -279,11 +325,16 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     const y0 = hairlineY(X, Z);
     return strandEnds(X, Y, Z, smooth(y0 - 0.02, y0 + 0.006, Y) * w);
   }
+  // (M4 w20 fix round, the judge at cf3e8ebb, F20-profile: under the ear the edge still stepped like a stencil. The kit's line
+  //  was read at three heights, 0, 9 and 18 mm up, at 1, 0.6 and 0.3: three copies of one line, so the cover came in three
+  //  flat terraces with a step between each. Now it is read every 3 mm up to 24 mm, its weight falling evenly with the
+  //  height, so the cover rises in one smooth ramp)
   function kitEdge(X, Y, Z) {
     if (!kitHair) return 0;
     const k0 = kitHair(X, Y, Z);
     if (k0 >= 0.95) return 1;
-    const k = Math.max(k0, 0.6 * kitHair(X, Y + 0.009, Z), 0.3 * kitHair(X, Y + 0.018, Z));
+    let k = k0;
+    for (let d = 0.003; d <= 0.0241; d += 0.003) k = Math.max(k, (1 - d / 0.027) * kitHair(X, Y + d, Z));
     if (k < 0.03) return 0;
     return strandEnds(X, Y, Z, smooth(0.08, 0.85, k + 0.12 * (noise3(X * 600, Y * 600, Z * 600) - 0.5)));
   }
@@ -359,7 +410,9 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     const scalp = [tone[0] * 0.78, tone[1] * 0.76, tone[2] * 0.76];
     // (after film at d942eac3 the strands over bare scalp read as scratched lines in profile: the hair is now one grey with
     //  lighter and darker strands in it, the scalp only where it thins)
-    const darkHair = smooth(0.66, 0.74, dk);
+    // (M4 w20 fix round, the judge at cf3e8ebb: dark-brown flecks at the temple, read as paint chips. Where the hair thins out
+    //  a lone old dark hair on bare skin is a fleck: no dark hairs under 0.85 of full cover, and the dark a step nearer the grey)
+    const darkHair = smooth(0.66, 0.74, dk) * smooth(0.85, 0.98, k) * 0.7;
     const grey = [mix(mix(98, 122, strand), 72, darkHair), mix(mix(95, 118, strand), 66, darkHair), mix(mix(91, 112, strand), 61, darkHair)];
     const thin = scalpK * (1 - smooth(0.2, 0.6, strand));
     const c = [mix(grey[0], scalp[0], thin), mix(grey[1], scalp[1], thin), mix(grey[2], scalp[2], thin)];
@@ -410,7 +463,7 @@ export function hairCards({ J, wrapped }) {
   //  them. A card shows the cell's tip end, about 3 texels a millimetre along it: the long ones as before)
   const vSlice = (L) => clamp(L * 3000 / A.rect[3], 0.3, 1);
   const out = [];
-  let wisps = 0, layers = 0, falls = 0, strays = 0;
+  let wisps = 0, layers = 0, falls = 0, strays = 0, templeOff = 0;
   const STEP = 0.004;
   for (const sgn of [1, -1]) {
     const N = 80;
@@ -428,6 +481,10 @@ export function hairCards({ J, wrapped }) {
       const r0 = stack.skinAt(...dir(az, hem));
       const band = (hem - line) * r0;
       if (band < 0.0025) continue;
+      // (M4 w20 fix round, the judge at cf3e8ebb, F20-profile: flat grey-blue flecks at the temple, read as paint chips. They
+      //  are these cards where they lie on the lit temple in front of the ear: the paint alone carries the hair there, as it
+      //  did at 0f8a7252, where the temple read clean)
+      if (onSkin(az, (hem + line) / 2, 0)[2] > -0.006) { templeOff++; continue; }
       // (filmed at b75f362a the painted line behind the ear still read as an edge: every place also gets a short hair across it
       //  half the time, rooted under it and lying up into the hair)
       const nLay = (R() < 0.2 ? 2 : 1), nWisp = R() < 0.45 ? 1 : 0;
@@ -485,38 +542,40 @@ export function hairCards({ J, wrapped }) {
           col: (t) => { const v = shade * facing * mix(0.86, 1, smooth(0, 0.4, t)) * mix(1, 0.78, smooth(0.55, 1, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], 1]; } }));
         if (wisp) wisps++;
       }
-      // (M4 w20: filmed at 031e7bc1, F20-profile, the hair still ended in a hard edge under the ear and at the nape: every
-      //  card ran up from the line, so the line itself was where they all began.) Behind and under the ear and at the nape,
-      //  short hairs that have slipped the comb: rooted 3-7 mm up in the hair, they fall back and down across the line and end
-      //  2-8 mm past it, each narrowing to a point, so the edge is a row of uneven hair ends; each its own grey, a few lighter
-      //  at the tip (grey hair's ends let the light through) and a few the old darker hairs
-      // (filmed at 813b8c22: in front of the ear, at the temple under the hem, they read as dark slashes: behind the ear only)
-      if (Math.abs(az) > 1.7 && R() < 0.9) {
-        const el0 = line + (0.003 + 0.004 * R()) / r0, p0 = onSkin(az, el0, 0);
-        if (!onEar(p0) && !covered(az, el0)) {
-          const L = 0.007 + 0.007 * R(), back = mix(0.35, 0.8, R()), down = mix(0.6, 0.95, R());
-          const ul = Math.hypot(back, down), u = [Math.sign(az) * back / ul, -down / ul];
+      // (M4 w20 fix round, the judge at cf3e8ebb, F20-profile: "the edge under the ear still steps like a stencil". The short
+      //  hairs that fell across the line (one a place, 2-3 mm wide) read as dark slashes on a cut edge, not as an edge.)
+      //  Behind and under the ear and at the nape, a strip of edge locks along the whole line: one or two a place, each a lock
+      //  of hairs 3.5-5.5 mm wide rooted 4-10 mm up in the full hair, running down and a little back across the line and
+      //  ending 2-10 mm past it, so the locks overlap along the line. Each fades out: the card's own alpha (the vertex
+      //  colour's, which the hair draw's alpha cut reads) falls from full where it crosses the line to a fifth at its end, so
+      //  its hairs drop out one by one, the thinnest first, and the hair thins out into the skin instead of stopping. Its root
+      //  comes in at 0.6, so the card's own top edge does not show in the hair. Each its own grey, near the painted hair's.
+      if (Math.abs(az) > 1.65) {
+        const nEdge = R() < 0.4 ? 2 : 1;
+        for (let q2 = 0; q2 < nEdge; q2++) {
+          const azJ = az + sgn * (R() - 0.5) * 0.9 * (Math.PI - 0.52) / N;
+          const up = 0.004 + 0.006 * R(), el0 = line + up / r0, p0 = onSkin(azJ, el0, 0);
+          if (onEar(p0) || covered(azJ, el0)) continue;
+          const past = 0.002 + 0.008 * Math.pow(R(), 0.8), L = up + past;
+          const back = mix(0.1, 0.5, R()), ul = Math.hypot(back, 1), u = [Math.sign(az) * back / ul, -1 / ul];
           const pts = [], nrm = [];
-          let a = az, e = el0;
+          let a = azJ, e = el0;
           for (let q = 0; q < 3; q++) {
-            const p = onSkin(a, e, mix(0.0004, 0.0011, q / 2) + 0.0002 * R());
+            const p = onSkin(a, e, mix(0.0004, 0.0009, q / 2) + 0.0001 * R());
             if (q > 0 && onEar(p)) break;
             pts.push(p); nrm.push(dir(a, e));
             const r = stack.skinAt(...dir(a, e)), st = L / 2;
             a += (u[0] * st) / (r * Math.max(0.2, Math.cos(e))); e += (u[1] * st) / r;
           }
-          if (pts.length === 3) {
-            const sd = [];
-            for (let q = 0; q < 3; q++) { const tv = norm3(sub3(pts[Math.min(2, q + 1)], pts[Math.max(0, q - 1)])); sd.push(norm3(cross3(nrm[q], tv))); }
-            const wd = mix(0.0022, 0.0034, R()), dark = R() < 0.1, light = !dark && R() < 0.3;
-            // (filmed at 813b8c22 they came out darker than the painted hair round them: a step lighter)
-            const shade = dark ? mix(0.88, 0.94, R()) : mix(1.0, 1.12, R()), tipK = light ? mix(1.05, 1.12, R()) : mix(0.92, 1, R());
-            const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03], tint = strandTint(HAIR_GREY);
-            const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
-            out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.5 + 0.5 * smooth(0, 0.25, t)) * (1 - 0.9 * Math.pow(t, 1.1)), win: [u0, A.rect[1], cellW, A.rect[3] * vSlice(L)], W: A.W, skin: sk,
-              col: (t) => { const v = shade * mix(1, tipK, smooth(0.3, 1, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], 1]; } }));
-            falls++;
-          }
+          if (pts.length < 3) continue;
+          const sd = [];
+          for (let q = 0; q < 3; q++) { const tv = norm3(sub3(pts[Math.min(2, q + 1)], pts[Math.max(0, q - 1)])); sd.push(norm3(cross3(nrm[q], tv))); }
+          const wd = mix(0.0035, 0.0055, R()), shade = mix(0.94, 1.06, R()), cross = up / L;
+          const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03], tint = strandTint(HAIR_GREY);
+          const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
+          out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.6 + 0.4 * smooth(0, 0.2, t)) * (1 - 0.55 * Math.pow(t, 1.2)), win: [u0, A.rect[1], cellW, A.rect[3] * vSlice(L)], W: A.W, skin: sk,
+            col: (t) => { const v = shade * mix(0.94, 1, smooth(0, 0.3, t)); return [tint[0] * v * warm[0], tint[1] * v * warm[1], tint[2] * v * warm[2], mix(0.6, 1, smooth(0, 0.2, t)) * mix(1, 0.2, smooth(cross * 0.8, 1, t))]; } }));
+          falls++;
         }
       }
       // a few stray hairs at the nape and behind the ear, standing a little off the rest and catching the light
@@ -547,8 +606,8 @@ export function hairCards({ J, wrapped }) {
     }
   }
   const g = out.length ? joinGeo(out) : emptyGeo();
-  hairCards.stats = { cards: out.length, wisps, layers, falls, strays, tris: g.idx.length / 3 };
-  log(`  ansel hair cards: ${out.length} cards (${wisps} wisps under the line, ${layers} second layers, ${falls} falling across it, ${strays} strays), ${g.idx.length / 3} tris`);
+  hairCards.stats = { cards: out.length, wisps, layers, falls, strays, templeOff, tris: g.idx.length / 3 };
+  log(`  ansel hair cards: ${out.length} cards (${wisps} wisps under the line, ${layers} second layers, ${falls} edge locks fading out across it, ${strays} strays; ${templeOff} temple places left to the paint), ${g.idx.length / 3} tris`);
   return g;
 }
 const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -755,7 +814,7 @@ export const ANSEL = Object.freeze({
   brow: { mass: 0.3, strokes: 420, width: 0.00024, length: [0.0034, 0.0058] },
   // her own copy of the archetype's clips (the hook adds her fold-armed hands to it; the archetype's stays as it was)
   clips: { ...BASE.clips },
-  marks: { ...(BASE.marks || {}), layers: [...(BASE.marks?.layers || []), dryArms(), saltHands()], faceLayers: matronFace({ tone: BASE.tone }) },
+  marks: { ...(BASE.marks || {}), layers: [...(BASE.marks?.layers || []), dryArms(), saltHands()], faceLayers: matronFace({ tone: BASE.tone, age: BASE.age }) },
   shapeBody: keepJoints(),
   // (M4 w19) her hair at the temples and nape as strand cards on the near hair draw
   hairCards,
