@@ -7,6 +7,10 @@
  *   F49-rollthreeside*, F49-rollthreequarter*     rung 3
  *   F49-rollfoursidea .. F49-rollfoursideh        rung 4, side-on
  *   F49-rollfourquartera .. F49-rollfourquarterh  rung 4, three-quarter
+ *   F49-rollfourbacka .. F49-rollfourbacki        rung 4 from directly behind (M4 w20 cloth fix round, the cloth judge's
+ *                                                 fix 8: the coat's back panels and the kit over them in the roll), and
+ *                                                 its letter i, k 0.40: where her right shin meets the coat's side panel
+ *                                                 (rung4/row.mjs C1, read every step: k 0.29 and 0.39-0.41)
  * (R-M4-13: these were F86-F89; F86-F99 are kept for the brief's own frames. A frame id is `Fnn` or `Fnn-kind`, the kind
  *  in letters only (frameset.mjs and answers.mjs read it so), so the rung, the view and the letter are one word.)
  * She rolls from standing on open ground; the letter is the moment on the roll's clock (player.dodgeK, 0..1 over
@@ -35,10 +39,13 @@
  */
 export const lane = 'm4-roll';
 
-const KS = [10, 20, 28, 32, 36, 44, 52, 62], LET = 'abcdefgh';
+const KS = [10, 20, 28, 32, 36, 44, 52, 62];
 /** [frame id stem, rung, view, camera yaw from her heading] */
 const SETS = [['F49-rollside', 1, 'side', 90], ['F49-rollquarter', 1, 'q34', 40], ['F49-rolltwoside', 2, 'side', 90], ['F49-rolltwoquarter', 2, 'q34', 40],
-  ['F49-rollthreeside', 3, 'side', 90], ['F49-rollthreequarter', 3, 'q34', 40], ['F49-rollfourside', 4, 'side', 90], ['F49-rollfourquarter', 4, 'q34', 40]];
+  ['F49-rollthreeside', 3, 'side', 90], ['F49-rollthreequarter', 3, 'q34', 40], ['F49-rollfourside', 4, 'side', 90], ['F49-rollfourquarter', 4, 'q34', 40],
+  ['F49-rollfourback', 4, 'back', 180]];
+/** (the back set's own extra moment, letter i: k 0.40) */
+const KS_BACK = [...KS, 40];
 const RUNG_WORD = { two: 2, three: 3, four: 4 };
 /** (the size check for a frame where she is curled in the ball, k 0.28 to 0.44: see the head) */
 const BALL_PX = 120;
@@ -47,9 +54,9 @@ const SCENE = [{ name: 'Brea', kind: 'hero', minPx: 200 }], BALL = [{ name: 'Bre
 const REF = { written: "the owner's bars: her left shoulder or forearm reaches the ground before her head, the head never first; head never under the hips while the feet are off the ground; kit and body not into the ground; never an arm or hand behind the head; it reads as a shoulder roll, not a dive" };
 
 export const frames = [];
-for (const [stem, r, v, yaw] of SETS) for (let i = 0; i < KS.length; i++) {
-  const k = KS[i];
-  frames.push({ id: `${stem}${LET[i]}`, subject: `the dodge roll at k ${k / 100}, rung ${r}, ${v === 'side' ? 'side-on' : 'three-quarter'}`, in: 'M4', ...AT,
+for (const [stem, r, v, yaw] of SETS) for (let i = 0, ks = v === 'back' ? KS_BACK : KS; i < ks.length; i++) {
+  const k = ks[i];
+  frames.push({ id: `${stem}${'abcdefghi'[i]}`, subject: `the dodge roll at k ${k / 100}, rung ${r}, ${v === 'side' ? 'side-on' : v === 'back' ? 'from behind' : 'three-quarter'}`, in: 'M4', ...AT,
     camera: { mode: 'orbit', yawRel: yaw, dist: 3.4, height: 0.8, target: 'body', fov: 45, lensAfterPose: true }, state: { pose: 'idle', hud: false }, ref: REF, note: 'M4 w0f (R-M4-10, R-M4-13), w0g (R-M4-20)', subjects: k >= 28 && k <= 44 ? BALL : SCENE });
 }
 
@@ -60,8 +67,8 @@ const rollHook = async function world(f, api) {
   // (the rung and the roll's k from the frame's id: F49-roll(side|quarter)* rung 1, F49-roll(two|three|four)* rungs 2-4;
   //  a-h the k)
   // (written out here: the hook runs in the page, where this file's own constants are not; the same as KS and RUNG_WORD)
-  const m = /^F49-roll(two|three|four)?(side|quarter)([a-h])$/.exec(f.id), rung = m[1] ? { two: 2, three: 3, four: 4 }[m[1]] : 1;
-  const K = [0.1, 0.2, 0.28, 0.32, 0.36, 0.44, 0.52, 0.62]['abcdefgh'.indexOf(m[3])];
+  const m = /^F49-roll(two|three|four)?(side|quarter|back)([a-i])$/.exec(f.id), rung = m[1] ? { two: 2, three: 3, four: 4 }[m[1]] : 1;
+  const K = [0.1, 0.2, 0.28, 0.32, 0.36, 0.44, 0.52, 0.62, 0.4]['abcdefghi'.indexOf(m[3])];
   const L = p.hero?.loadout, was = L?.armorId, want = rung > 1 ? `pan-${rung}` : null;
   let equipped = false;
   if (L && want && L.armorId !== want) {
