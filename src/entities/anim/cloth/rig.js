@@ -162,8 +162,11 @@ export const TAIL_ARM = { names: ['foreArmR'], reach: 0.06, pad: 0.008 };
  *  --three with it on, against it off (median worst / crossing steps): rung 1 -54.5 / 371 against -73.0 / 934, but rung 2
  *  -89.9 / 452 against -87.8 / 885 and rung 3 -105.3 / 419 against -73.0 / 952, the roll's quiver and lance through the
  *  Starter's front-left panel (one 1/60 s run: -90 and -161 mm at roll step 20). Its capsules turned off in a roll did not
- *  clear rung 3 */
-export const PANEL_STAVE = [];
+ *  clear rung 3
+ *  (M4 w22 kit lane) ON: the stave's capsules are off in a roll (stowkit.js _staveCaps), the strap no longer draws the
+ *  lance through the back panel in a climb (kitClear.js SEAT_AHEAD), and kitClear's FULL_MAX is 4 (at 2 bow-quiver,
+ *  flap-jog and tail-shape failed with it on). Rung4/row.mjs --three medians in the commit's message */
+export const PANEL_STAVE = ['dyn_panelB'];
 /** ...and which of the stave's capsules they meet (propCaps.js STAVE_SLOTS, lowest first, and the string) */
 export const PANEL_STAVE_SLOTS = ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString'];
 /** (the flap, round 2) The stowed lance's radius for the cloth (m). The stow kit's capsule (`an._stowCap`, r 0.11) is the

@@ -52,7 +52,11 @@ export const KIT_CLEAR = {
   // 1.6-1.8 ms, p95 5.5-7.9 -> 3.1-3.6, steps over 5 ms 57-188 -> 2-8 of 708 (a busy machine, load 10-18).
   // LOOKS_MAX is off: 48, 64 or 96 with FULL_MAX 1-2 each broke a kit row that sits at its edge (bow-quiver's stave 1-5 mm
   // into the tube at a sprint, stow-roll-jitter's quiver 0.021-0.046 m off her calf; bar 0.05); so did FULL_MAX 3 alone
-  FULL_MAX: 2, LOOKS_MAX: Infinity,
+  // (M4 w22 kit lane: 2 -> 4, with the back panel's stave on (cloth/rig.js PANEL_STAVE): at 2 the bow, riding on the
+  //  panel, came 13 mm into the quiver's tube at a sprint (bow-quiver.test.mjs), the back panel off plumb 37.6 deg at a
+  //  jog (flap-jog, bar 35) and the tail's tip rippled 0.0158 m in a lance draw (tail-shape, bar 0.016); 3 still left the
+  //  stave 2 mm into the tube; 4 passes all three)
+  FULL_MAX: 4, LOOKS_MAX: Infinity,
   // (M4 w21, R-M4-81) FULL_MAX's look past the budget read 0 and kept the piece where it was: the stow row went deeper on
   // rungs 2-3 (-66.5 / -66.9 -> -77.9 / -78.0 mm, Node) and margins.mjs's Starter dodge on page 6 from 0.0798 to 0.039
   // (bar 0.05). Now no look is cut short (FULL_BUDGET false: FULL_MAX is read only when it is on, for a comparison).

@@ -1226,7 +1226,11 @@ export class HeroStowKit {
     //  setPropPre, so it meets the stave where this frame's spine has it, not a frame behind)
     if (this._stavePreAn !== an) { this._stavePreAn = an; setPropPre(an, STAVE_SLOTS[0], () => this._staveCaps(an)); }
     const m = this.meshes[0];
-    const on = this.attached && m && !(this.hidden & PIECE.bow);
+    // (M4 w22 kit lane: off in a roll. With the stave on the back panel (cloth/rig.js PANEL_STAVE), the tuck folds the
+    //  panel over the bow's limbs and the stave's capsules shoved its points through to her side: rung 2's roll three
+    //  runs -67.3 mm median with them, -60.8 without)
+    const rolling = !!(this.player?.dodging || (an?._srW ?? 0) > 0.02);
+    const on = this.attached && m && !(this.hidden & PIECE.bow) && !rolling;
     let S = this._stave;
     if (!on) { if (S?.on) { for (const k of STAVE_SLOTS) clearPropCap(an, k); clearPropCap(an, 'stowString'); S.on = false; } return; }
     if (!S || S.geo !== m.geometry) {
