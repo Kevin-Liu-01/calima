@@ -24,6 +24,7 @@
  */
 import * as THREE from 'three';
 import { KitShell, SHELL } from './kitShell.js';
+import { PANEL_STAVE } from '../entities/anim/cloth/rig.js';
 
 /**
  * TARGET: the gap kept between the kit and her clothes (m; the row's bar is 0.004). HYS: a push goes back only while the
@@ -52,6 +53,14 @@ export const KIT_CLEAR = {
   // LOOKS_MAX is off: 48, 64 or 96 with FULL_MAX 1-2 each broke a kit row that sits at its edge (bow-quiver's stave 1-5 mm
   // into the tube at a sprint, stow-roll-jitter's quiver 0.021-0.046 m off her calf; bar 0.05); so did FULL_MAX 3 alone
   FULL_MAX: 2, LOOKS_MAX: Infinity,
+  // (M4 w21, R-M4-81) FULL_MAX's look past the budget read 0 and kept the piece where it was: the stow row went deeper on
+  // rungs 2-3 (-66.5 / -66.9 -> -77.9 / -78.0 mm, Node) and margins.mjs's Starter dodge on page 6 from 0.0798 to 0.039
+  // (bar 0.05). Now no look is cut short (FULL_BUDGET false: FULL_MAX is read only when it is on, for a comparison).
+  // Instead a later full look is cheaper: the frame's first full look of a piece also keeps a WIDE list, every cloth point
+  // that could come within its reach + FAR of the piece there; a later full look whose piece moved less than FAR - CAND
+  // from that place makes its list from the wide list alone (a point left off it is further than the full look's reach),
+  // not from all of her clothes near the kit (5,000-6,000 points). Its answer is the full look's
+  FULL_BUDGET: false, FAR: 0.1,
   ZONE: 0.3, FIELD: 0.015, GROUP: 0.05, SLACK: 0.05,
   MAX_TURN: 0.24, LEVER: 0.15, SHIFT: 0.25, MAX_SHIFT: 0.08, NEAR: 0.002, WATCH: 0.012,
   // (M4 w0d) the kit keeps off itself: the lance's line no nearer the bow's line than LANCE_BOW, nor the quiver's than
@@ -594,6 +603,7 @@ export class KitClear {
     // vertex is noted as [mesh index, vertex, main joint's slot, its place now (x y z), its place in that joint's frame]
     placePieces();
     const rec = [];          // flat: 9 numbers a kept vertex
+    const stave = PANEL_STAVE.length ? new RegExp(`^cl_(${PANEL_STAVE.map((x) => x.replace(/^dyn_/, '')).join('|')})_`) : null, staveRec = new Set();
     const kept = T.map(() => []);
     const inv = new Map();   // slot -> that joint's frame from the world, this step
     let n = 0, stampInv = -1;
@@ -626,6 +636,12 @@ export class KitClear {
           px += w * (E[0] * vx + E[4] * vy + E[8] * vz + E[12]); py += w * (E[1] * vx + E[5] * vy + E[9] * vz + E[13]); pz += w * (E[2] * vx + E[6] * vy + E[10] * vz + E[14]);
         }
         let at = -1;
+        // (M4 w21: a panel that keeps out of the stowed bow itself (cloth/rig.js PANEL_STAVE: its particles and its drawn
+        //  sheet off the stave's and the string's capsules) is not the bow's to keep off as well (the bow's list skips its
+        //  points, _nearest). With both, the bow was pushed off the panel the cloth already held inside it, out onto the
+        //  quiver (bow-quiver.test.mjs: its string 2 mm into the tube at a sprint), and the lance draw's tail lost its
+        //  ripple (tail-shape.test.mjs, 0.0149 m, bar 0.016). One owner)
+        const onStave = !!stave && stave.test(bn[bb]?.name || '');
         for (let ti = 0; ti < T.length; ti++) {
           const t = T[ti];
           let keep;
@@ -641,6 +657,7 @@ export class KitClear {
             let I = inv.get(k);
             if (!I) { _KiS.fromArray(this._K(k, B.slots)).invert(); I = Float64Array.from(_KiS.elements); inv.set(k, I); }
             at = rec.length;
+            if (onStave) staveRec.add(at);
             rec.push(mi, i, k, px, py, pz, I[0] * px + I[4] * py + I[8] * pz + I[12], I[1] * px + I[5] * py + I[9] * pz + I[13], I[2] * px + I[6] * py + I[10] * pz + I[14]);
           }
           kept[ti].push(at);
@@ -664,6 +681,8 @@ export class KitClear {
       // (M4 w20, R-M4-73: each point's number in the whole set (rec), shared by the pieces: a point near the lance and the
       //  bow is placed once a frame, not once for each)
       const mG = new Int32Array(nm);
+      // (M4 w21: 1 for a point of a panel that keeps out of the stowed bow itself, on the bow's list only)
+      const mS = name === 'bow' && staveRec.size ? new Uint8Array(nm) : null;
       const gS = new Int32Array(ng + 1), gC = new Float32Array(ng * 3), gR = new Float32Array(ng);
       const jSlot = new Int32Array(nj), jS = new Int32Array(nj + 1), jC = new Float32Array(nj * 3), jR = new Float32Array(nj);
       let mi = 0, gi = 0, ji = 0;
@@ -687,7 +706,7 @@ export class KitClear {
           for (const r of list) {
             const m = cloth[rec[r]], i = rec[r + 1], V = this._verts(m);
             mV[mi * 3] = V.vb[i * 3]; mV[mi * 3 + 1] = V.vb[i * 3 + 1]; mV[mi * 3 + 2] = V.vb[i * 3 + 2];
-            mN[mi * 3] = V.nb[i * 3]; mN[mi * 3 + 1] = V.nb[i * 3 + 1]; mN[mi * 3 + 2] = V.nb[i * 3 + 2]; mM[mi] = slot; mG[mi] = r / 9;
+            mN[mi * 3] = V.nb[i * 3]; mN[mi * 3 + 1] = V.nb[i * 3 + 1]; mN[mi * 3 + 2] = V.nb[i * 3 + 2]; mM[mi] = slot; mG[mi] = r / 9; if (mS && staveRec.has(r)) mS[mi] = 1;
             const bs = bslots[rec[r]];
             for (let k = 0; k < 4; k++) {
               const w = V.sw[i * 4 + k], x = V.si[i * 4 + k];
@@ -705,7 +724,7 @@ export class KitClear {
       pieces.push({
         ...D, target: name === 'bow' ? KIT_CLEAR.BOW : KIT_CLEAR.TARGET, hys: name === 'bow' ? KIT_CLEAR.BOW_HYS : KIT_CLEAR.HYS, shiftW: name === 'bow' ? KIT_CLEAR.BOW_SHIFT : KIT_CLEAR.SHIFT,
         sockSlot: t.sockSlot, sc: K.sc, kV: K.kV, nk: K.nk, lo: K.lo, cell: K.cell, nx: K.nx, ny: K.ny, nz: K.nz, fD: K.fD, fI: K.fI, bS: K.bS, bK: K.bK,
-        mV, mN, mM, mB, mW, mG, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line: K.line, pivotL: K.pivotL, foot: K.foot,
+        mV, mN, mM, mB, mW, mG, mS, gS, gC, gR, ng, nm, jSlot, jS, jC, jR, nj, line: K.line, pivotL: K.pivotL, foot: K.foot,
         // the push: the bow's and the lance's turn (rad, in spine_02's frame), the quiver's slide (its parent's units)
         st: new THREE.Vector3(), tr: new THREE.Vector3(), gap: 1,
       });
@@ -839,6 +858,29 @@ export class KitClear {
   }
 
   /**
+   * How far any point of piece X has moved (m) from where it was when its frame was `Iref` (the inverse of its socket's
+   * K then) to now (`KiS`, its socket's K now). (M4 w19 fix round, FIX LIST 3: bounded by the 8 corners of the points'
+   * box, not read at every point (up to 1,500 a look, and a caught piece makes 70-130 looks a frame: most of a 10 ms frame
+   * in Node). How far a point moves under the change is convex in the point, so no point in the box moves further than
+   * the farthest corner: the bound is never short)
+   */
+  _moved(X, Iref, KiS) {
+    _cM.fromArray(Iref).multiply(KiS);
+    const M = _cM.elements, kV = X.kV;
+    let D = 0, bb = X._kbb;
+    if (!bb || X._kbbV !== kV) {
+      bb = X._kbb = new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]); X._kbbV = kV;
+      for (let k = 0; k < X.nk; k++) for (let a = 0; a < 3; a++) { const v = kV[k * 3 + a]; if (v < bb[a]) bb[a] = v; if (v > bb[a + 3]) bb[a + 3] = v; }
+    }
+    for (let k = 0; k < 8; k++) {
+      const x = bb[(k & 1) ? 3 : 0], y = bb[(k & 2) ? 4 : 1], z = bb[(k & 4) ? 5 : 2];
+      const dx = M[0] * x + M[4] * y + M[8] * z + M[12] - x, dy = M[1] * x + M[5] * y + M[9] * z + M[13] - y, dz = M[2] * x + M[6] * y + M[10] * z + M[14] - z, e = dx * dx + dy * dy + dz * dz;
+      if (e > D) D = e;
+    }
+    return Math.sqrt(D) * X.sc;
+  }
+
+  /**
    * The nearest cloth point to piece X this stamp, within `range` (m): the kit point and the cloth point (world) into
    * `_r` and `_o`. Returns the gap, or -1 if nothing is that near.
    */
@@ -846,7 +888,7 @@ export class KitClear {
     // (M4 w20, R-M4-73: the looks' budget, FULL_MAX / LOOKS_MAX)
     const first = X._cSt !== this.stamp;
     if (X._bSt !== this.stamp) { X._bSt = this.stamp; X._nL = 0; X._nF = 0; }
-    if (!first && ++X._nL > KIT_CLEAR.LOOKS_MAX) { this.info.over = (this.info.over | 0) + 1; return 0; }
+    if (KIT_CLEAR.FULL_BUDGET && !first && ++X._nL > KIT_CLEAR.LOOKS_MAX) { this.info.over = (this.info.over | 0) + 1; return 0; }
     const Ks = this._K(X.sockSlot);
     _KiS.fromArray(Ks); _Ki.copy(_KiS).invert();
     const I = _Ki.elements, sc = X.sc, half = X.cell * sc * 0.87;
@@ -858,7 +900,7 @@ export class KitClear {
     const st = this.stamp, wS = this._gSt, wP = this._gP, mG = X.mG;
     // (M4 w19 fix round, FIX LIST 3: a full look makes its list out to the piece's longest look of a frame, X.reach, so
     //  the strap's look (_seatLance) reads the same list)
-    const tw = X.target + KIT_CLEAR.WATCH, L = range > tw ? range : tw, Lr = L > (X.reach || 0) ? L : X.reach, LM = Lr + KIT_CLEAR.CAND;
+    const tw = X.target + KIT_CLEAR.WATCH, L = range > tw ? range : tw, Lr = L > (X.reach || 0) ? L : X.reach;
     // (R-M4-37) gapOnly: a look that wants only the gap (a try, not a push: the contacts are not read after it), so a
     // point is read exactly only if it can come nearer than the gap found so far, not every point within TARGET + WATCH
     const tp = gapOnly ? 0 : tw;
@@ -877,37 +919,31 @@ export class KitClear {
     //  least that reach away. Before, a look at another reach (the strap's SEAT_LOOK, the pushes' RANGE) made the list
     //  again: three to seven full looks a frame standing, 2-3 ms of the check's 2.1 in Node)
     if (X._cSt === st && X._cL >= L) {
-      _cM.fromArray(X._cI).multiply(_KiS);
-      const M = _cM.elements;
-      let D = 0;
-      // (M4 w19 fix round, FIX LIST 3: the most any point moved, bounded by the 8 corners of the points' box, not read at
-      //  every point (up to 1,500 a look, and a caught piece makes 70-130 looks a frame: most of a 10 ms frame in Node).
-      //  How far a point moves under the change is convex in the point, so no point in the box moves further than the
-      //  farthest corner: the bound is never short, and a look that takes the list reads every point it read before)
-      let bb = X._kbb;
-      if (!bb || X._kbbV !== kV) {
-        bb = X._kbb = new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]); X._kbbV = kV;
-        for (let k = 0; k < X.nk; k++) for (let a = 0; a < 3; a++) { const v = kV[k * 3 + a]; if (v < bb[a]) bb[a] = v; if (v > bb[a + 3]) bb[a + 3] = v; }
-      }
-      for (let k = 0; k < 8; k++) {
-        const x = bb[(k & 1) ? 3 : 0], y = bb[(k & 2) ? 4 : 1], z = bb[(k & 4) ? 5 : 2];
-        const dx = M[0] * x + M[4] * y + M[8] * z + M[12] - x, dy = M[1] * x + M[5] * y + M[9] * z + M[13] - y, dz = M[2] * x + M[6] * y + M[10] * z + M[14] - z, e = dx * dx + dy * dy + dz * dz;
-        if (e > D) D = e;
-      }
-      Dm = Math.sqrt(D) * sc;
+      Dm = this._moved(X, X._cI, _KiS);
       cand = Dm < KIT_CLEAR.CAND - 1e-6;
     }
     let cl = null, clb = null, cn = 0;
-    if (!cand && !first && ++X._nF > KIT_CLEAR.FULL_MAX) { this.info.over = (this.info.over | 0) + 1; return 0; }
+    if (KIT_CLEAR.FULL_BUDGET && !cand && !first && ++X._nF > KIT_CLEAR.FULL_MAX) { this.info.over = (this.info.over | 0) + 1; return 0; }
+    // (M4 w21, R-M4-81: a later full look from the frame's wide list, if the piece is still within FAR - CAND of its place)
+    let wide = false, wl = null, wn = 0;
+    const far = !KIT_CLEAR.FULL_BUDGET && KIT_CLEAR.FAR > KIT_CLEAR.CAND;
+    if (!cand && !first && far && X._wSt === st && X._wL >= Lr) wide = this._moved(X, X._wI, _KiS) < KIT_CLEAR.FAR - KIT_CLEAR.CAND - 1e-6;
     if (!cand) {
       // (a full look: the list is made again at this place)
       cl = X._cl || (X._cl = new Int32Array(X.nm)); clb = X._clb || (X._clb = new Float64Array(X.nm));
       X._cSt = st; X._cL = Lr; X._cI = X._cI || new Float64Array(16); X._cI.set(I);
+      // (the frame's first full look also makes the wide list, here)
+      if (first && far) { wl = X._wl || (X._wl = new Int32Array(X.nm)); X._wSt = st; X._wL = Lr; X._wI = X._wI || new Float64Array(16); X._wI.set(I); }
     }
+    const LM = Lr + KIT_CLEAR.CAND, LW = Lr + KIT_CLEAR.FAR;
     // (a point's distance to the centre of cell (a, b, c) of the field, metres)
     const cd = (ux, uy, uz, a, b, c) => { const dx = ux - bx0 - a * X.cell, dy = uy - by0 - b * X.cell, dz = uz - bz0 - c * X.cell; return Math.sqrt(dx * dx + dy * dy + dz * dz) * sc; };
     // the point m: where it is now (kept a frame: the looks move only the kit, never her clothes), and its gap
+    // (M4 w21: the points of a panel that keeps out of the stowed bow itself are not the bow's; see _steps. Tried: the bow
+    //  keeping off them again in a roll, the kit packed for it (stowkit.js BOW_ROLL): every roll's number the same to 0.1 mm)
+    const sk = X.mS;
     const look = (m, list, ev) => {
+      if (sk && sk[m]) return;
       let px, py, pz;
       const gm = mG[m];
       if (wS[gm] === st) { px = wP[gm * 3]; py = wP[gm * 3 + 1]; pz = wP[gm * 3 + 2]; }
@@ -936,6 +972,7 @@ export class KitClear {
         if (out) lb = (Math.max(bx0 - ux, ux - bx1, by0 - uy, uy - by1, bz0 - uz, uz - bz1, 0)) * sc + KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD;
         else { const f = fD[a0 + X.nx * (b0 + X.ny * c0)]; lb = f === Infinity ? KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD : f - cd(ux, uy, uz, a0, b0, c0); }
         if (lb < LM) { clb[cn] = lb; cl[cn++] = m; }
+        if (wl && lb < LW) wl[wn++] = m;
       }
       if (out || !ev) return;
       // (M4 w19 fix round, FIX LIST 3: the field is the distance at the cell's centre, so at the point it is at least that
@@ -968,6 +1005,11 @@ export class KitClear {
       //  the same: the least of the same points)
       if (gapOnly && X._bmP >= 0 && X._bmP < X.nm) look(X._bmP, false, true);
       for (let i = 0; i < n; i++) if (lb2[i] - Dm < (best > tp ? best : tp)) look(cl2[i], false, true);
+    } else if (wide) {
+      // (M4 w21: the full look over the wide list only, in its order; every point that could come within LM is on it)
+      const W = X._wl, n = X._wn;
+      for (let i = 0; i < n; i++) look(W[i], true, true);
+      X._cn = cn;
     } else {
       for (let j = 0; j < X.nj; j++) {
         const K = this._K(X.jSlot[j]);
@@ -976,7 +1018,7 @@ export class KitClear {
         let wx = K[0] * x + K[4] * y + K[8] * z + K[12], wy = K[1] * x + K[5] * y + K[9] * z + K[13], wz = K[2] * x + K[6] * y + K[10] * z + K[14];
         let ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12], uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13], uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
         // (the list reaches L + CAND: a joint or group is skipped only past that; the gap is still read only within lim)
-        const jm = (jR[j] + KIT_CLEAR.SLACK + LM) / sc;
+        const jm = (jR[j] + KIT_CLEAR.SLACK + (wl ? LW : LM)) / sc;
         if (ux < bx0 - jm || uy < by0 - jm || uz < bz0 - jm || ux > bx1 + jm || uy > by1 + jm || uz > bz1 + jm) continue;
         const lim0 = best > tw ? best : tw, jm0 = (jR[j] + KIT_CLEAR.SLACK + lim0) / sc;
         const jIn = !(ux < bx0 - jm0 || uy < by0 - jm0 || uz < bz0 - jm0 || ux > bx1 + jm0 || uy > by1 + jm0 || uz > bz1 + jm0);
@@ -993,13 +1035,14 @@ export class KitClear {
             const ox = Math.max(bx0 - ux, ux - bx1, 0), oy = Math.max(by0 - uy, uy - by1, 0), oz = Math.max(bz0 - uz, uz - bz1, 0);
             d0 = (Math.max(ox, oy, oz) + X.cell * 0.5) * sc + KIT_CLEAR.RANGE + KIT_CLEAR.FIELD;
           }
-          if (d0 > gR[g] + KIT_CLEAR.SLACK + LM + half) continue;
+          if (d0 > gR[g] + KIT_CLEAR.SLACK + (wl ? LW : LM) + half) continue;
           // (read now only if the full look would have read it: the same tests, at the gap found so far)
           const lim = best > tw ? best : tw, ev = jIn && !(d0 > gR[g] + KIT_CLEAR.SLACK + lim + half);
           for (let m = X.gS[g]; m < X.gS[g + 1]; m++) look(m, true, ev);
         }
       }
       X._cn = cn;
+      if (wl) X._wn = wn;
     }
     X.gap = best;
     X._bmP = found ? this._bm : -1;
@@ -1739,7 +1782,7 @@ export class KitClear {
     // (the slide is kept in metres along the hanger's parent's own axes, the turn as a rotation vector in that frame: _apply)
     _uT.copy(X.tr); _uS.copy(X.st);
     for (let round = 0; round < KIT_CLEAR.WEDGE_TRIES && g < X.target; round++) {
-      if (X._bSt === this.stamp && X._nL >= KIT_CLEAR.LOOKS_MAX) break;   // (M4 w20: the frame's looks are spent)
+      if (KIT_CLEAR.FULL_BUDGET && X._bSt === this.stamp && X._nL >= KIT_CLEAR.LOOKS_MAX) break;   // (M4 w20: the frame's looks are spent)
       let best = g, bi = -1;
       for (let d = 0; d < 12; d++) {
         const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
@@ -1863,7 +1906,7 @@ export class KitClear {
     //  found 21 mm (A-stow-clearance's dodge, bar 0.05; Node margins.mjs Starter page 6 since c08418f6's back panel))
     const mT = (X.bit === 1 ? KIT_CLEAR.LANCE_TURN : KIT_CLEAR.MAX_TURN) * (deep ? KIT_CLEAR.LEG_DEEP_CAP_TURN : 1), mS = KIT_CLEAR.MAX_SHIFT * (deep ? KIT_CLEAR.LEG_DEEP_CAP : 1);
     for (let round = 0, nR = deep ? KIT_CLEAR.LEG_DEEP_TRIES : KIT_CLEAR.LEG_TRIES; round < nR && gl < bar; round++) {
-      if (X._bSt === this.stamp && X._nL >= KIT_CLEAR.LOOKS_MAX) break;   // (M4 w20: the frame's looks are spent)
+      if (KIT_CLEAR.FULL_BUDGET && X._bSt === this.stamp && X._nL >= KIT_CLEAR.LOOKS_MAX) break;   // (M4 w20: the frame's looks are spent)
       let best = gl, bi = -1, bc = gc;
       for (let d = 0; d < 12; d++) {
         const turn = d >= 6, ax = (d % 6) >> 1, sg = d & 1 ? -1 : 1;
