@@ -346,6 +346,12 @@ const READY = {
  */
 /** The left forearm's axis off her pelvis->neck axis (a forearm is 0.05 thick, her belly 0.12 out). */
 const LEFT_FORE_CLEAR = 0.13;
+/** M4 w21 (R-M4-79): `_leftForeFinal` turns the left arm about its shoulder -> wrist line when the left forearm is nearer
+ *  her spine axis than this (m; A104's bar is 0.10, the ruling asks 0.11 on every page), in steps of this (rad), at most
+ *  this many each way, and never leaves the left palm further off the haft than this or than it was (A101's bar 0.05) */
+const LF_FINAL = 0.125, LF_FINAL_STEP = 0.07, LF_FINAL_N = 8, LF_FINAL_PALM = 0.038;
+const _lfS = new THREE.Vector3(), _lfH = new THREE.Vector3(), _lfE = new THREE.Vector3(), _lfAx = new THREE.Vector3();
+const _lfQC = new THREE.Quaternion(), _lfQ = new THREE.Quaternion(), _lfQU = new THREE.Quaternion(), _lfQL = new THREE.Quaternion(), _lfQH = new THREE.Quaternion(), _lfQW = new THREE.Quaternion();
 /** How much of the trunk's turn the head keeps, and how much of its lean the
  *  neck and skull take out (see `update`). */
 const HEAD_LEAD = 0.06;   // (M2 fix wave, W11's head yaw <= 3 deg: 0.14 -> 0.06, and the 0.08 the neck and skull did not take out is
@@ -6047,6 +6053,80 @@ export class MeleeLayer {
     return _gpE.y > _gpS.y - RET_ELBOW_DROP;
   }
 
+  /**
+   * M4 w21 (R-M4-79, A104 on the Veil: the left forearm 0.100 m from her spine axis on one fresh page in 15, light-1's
+   * windup, bar 0.10; 14 probe pages at 40f5ef1f read light-2's windup 0.117-0.127 m, where `_swingBellyClear` took back
+   * every push it tried, so nothing held the gap there). THE LEFT FOREARM OFF HER BELLY, LAST, WITH THE HAND KEPT: on a
+   * held two-handed swing or guard frame whose left forearm is nearer her pelvis -> neck axis than `LF_FINAL`, the left
+   * arm turns about its shoulder -> wrist line (the wrist does not move and the hand keeps its turn, so the palm stays on
+   * the haft) to the elbow, of `LF_FINAL_N` tries each way, that leaves the forearm furthest off the axis, never into
+   * her head nor up behind it. Nothing allocates.
+   */
+  _leftForeFinal(an) {
+    const D = this._dbg, b = an.b;
+    D.lfFinal = 0;
+    if (!this._held || !(this._lhOnW > 1e-3) || !b.upArmL || !b.loArmL || !b.handL) return;
+    if (D.stance !== 'swing' && D.stance !== 'ready') return;
+    const f0 = this._leftForeGap();
+    if (!(f0 < LF_FINAL)) return;
+    an._charOf(b.upArmL.bone, _lfS); an._charOf(b.handL.bone, _lfH);
+    _lfAx.subVectors(_lfH, _lfS);
+    if (_lfAx.lengthSq() < 1e-6) return;
+    _lfAx.normalize();
+    const p0 = this._leftPalmGap();
+    _lfQU.copy(b.upArmL.bone.quaternion); _lfQL.copy(b.loArmL.bone.quaternion); _lfQH.copy(b.handL.bone.quaternion);
+    an._liveW(b.handL.bone, _lfQW);
+    let best = f0, bestA = 0;
+    for (let i = 1; i <= LF_FINAL_N; i++) {
+      for (let sg = -1; sg <= 1; sg += 2) {
+        const a = sg * i * LF_FINAL_STEP;
+        b.upArmL.bone.quaternion.copy(_lfQU); b.loArmL.bone.quaternion.copy(_lfQL); b.handL.bone.quaternion.copy(_lfQH);
+        _lfQ.setFromAxisAngle(_lfAx, a);
+        an._rotQL(b.upArmL, _lfQ);
+        an.space.setCharQ(b.handL, _lfQW);
+        if (this._leftHeadBad()) continue;
+        an._charOf(b.loArmL.bone, _lfE);
+        if (_lfE.y > _lfS.y + 0.12) continue;                  // (the elbow never goes up over her shoulder)
+        if (this._leftPalmGap() > Math.max(p0, LF_FINAL_PALM) + 1e-4) continue;
+        const g = this._leftForeGap();
+        if (g > best + 1e-4) { best = g; bestA = a; }
+      }
+      if (best >= LF_FINAL + 0.005) break;
+    }
+    b.upArmL.bone.quaternion.copy(_lfQU); b.loArmL.bone.quaternion.copy(_lfQL); b.handL.bone.quaternion.copy(_lfQH);
+    /* (...and when the arm is near straight that turn moves the elbow little: the left fist is seated again at other
+     *  places along the haft, `LP_FINAL_STEP` apart, both ways within its reach, the palm kept on the haft) */
+    let bestS = null;
+    if (best < LF_FINAL && this._knuckleL && b.clavL) {
+      const s0 = this._lhSOn ?? this._lhOnWant, sHi = this._lhSFar ?? s0;
+      const cq = b.clavL.bone.quaternion;
+      _lfQC.copy(cq);
+      for (let i = 1; i <= LF_FINAL_N; i++) {
+        for (let sg = -1; sg <= 1; sg += 2) {
+          const sx = s0 + sg * i * LP_FINAL_STEP;
+          if (sx < LH_ON_MIN - 1e-4 || sx > sHi + 1e-4) continue;
+          cq.copy(_lfQC); b.upArmL.bone.quaternion.copy(_lfQU); b.loArmL.bone.quaternion.copy(_lfQL); b.handL.bone.quaternion.copy(_lfQH);
+          this._seatLeft(this._lhOnW, this._lhArmW, sx, 0);
+          if (this._leftHeadBad() || this._leftPalmGap() > Math.max(p0, LP_FINAL_TOL) + 1e-4) continue;
+          an._charOf(b.loArmL.bone, _lfE);
+          if (_lfE.y > _lfS.y + 0.12) continue;
+          const g = this._leftForeGap();
+          if (g > best + 1e-4) { best = g; bestS = sx; bestA = 0; }
+        }
+      }
+      cq.copy(_lfQC); b.upArmL.bone.quaternion.copy(_lfQU); b.loArmL.bone.quaternion.copy(_lfQL); b.handL.bone.quaternion.copy(_lfQH);
+    }
+    if (bestS != null) {
+      this._seatLeft(this._lhOnW, this._lhArmW, bestS, 0);
+      D.lfFinal = 10 + +bestS.toFixed(3);
+    } else if (bestA !== 0) {
+      _lfQ.setFromAxisAngle(_lfAx, bestA);
+      an._rotQL(b.upArmL, _lfQ);
+      an.space.setCharQ(b.handL, _lfQW);
+      D.lfFinal = +bestA.toFixed(3);
+    }
+  }
+
   /** The left forearm's distance to her pelvis->neck axis, on the live bones (char). */
   _leftForeGap() {
     const an = this.an, b = an.b;
@@ -6964,6 +7044,7 @@ export class MeleeLayer {
        *  trigger, so the last push never ran; it runs now under 0.123 m) */
       if (this._leftForeGap() < SWING_BELLY_CLEAR - 0.002) this._swingBellyClear(an, true);
       this._leftPalmFinal();
+      this._leftForeFinal(an);
       this._dbg.forearmToSpineL = this._leftForeGap();
     }
     this._elbowBehindFinal(an);
