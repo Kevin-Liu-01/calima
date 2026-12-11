@@ -195,6 +195,14 @@ const FREE_RE = /^(cl_|dyn_|coat_)/;   // (cloth that swings far: the sims' part
  */
 const LEG_RE = /^(thigh_|calf_)/, LEG_ZONE = 0.6;
 /**
+ * (M4 w21, R-M4-77) ... and out to LEG_ZONE_COAT under a long coat. Over the Veil's coat the lance hangs outside the bow,
+ * and in the roll's tuck her right shin comes up across its shaft: the stow row on rung 4 read the lance 37-51 mm into the
+ * Starter's trousers at her right calf in all three runs (roll k 0.2-0.25), points standing 0.6-1.0 m off it that the
+ * check never looked at. Rung 4, three runs: -41.8 / -51.2 / -37.4 -> -35.5 / -62.7 / -32.9 mm (median -41.8 -> -35.5).
+ * Not without a coat: there rung 1's roll went 39 -> 140 mm deep in one run of three (Node, rung4/row.mjs --three)
+ */
+const LEG_ZONE_COAT = 1.0;
+/**
  * (M4 w0g, R-M4-28) ... and cloth on her feet (her shoes) out to FOOT_ZONE (m): in a roll's tuck her right foot folds up
  * under the quiver, and the Starter's shoe toe came 3.9 mm from it unseen (standing, her shoes are 0.8-0.9 m off it).
  */
@@ -603,6 +611,7 @@ export class KitClear {
     // vertex is noted as [mesh index, vertex, main joint's slot, its place now (x y z), its place in that joint's frame]
     placePieces();
     const rec = [];          // flat: 9 numbers a kept vertex
+    const ud = this.kit.player?.model?.userData, legZone = ud && (ud.quiverOut > 0 || ud.clothPad > 0) ? LEG_ZONE_COAT : LEG_ZONE;
     const stave = PANEL_STAVE.length ? new RegExp(`^cl_(${PANEL_STAVE.map((x) => x.replace(/^dyn_/, '')).join('|')})_`) : null, staveRec = new Set();
     const kept = T.map(() => []);
     const inv = new Map();   // slot -> that joint's frame from the world, this step
@@ -646,7 +655,7 @@ export class KitClear {
           const t = T[ti];
           let keep;
           if (isFree[bb]) keep = true;
-          else if (isLeg[bb]) keep = within(t, LEG_ZONE, px, py, pz);
+          else if (isLeg[bb]) keep = within(t, legZone, px, py, pz);
           else if (isFoot[bb]) keep = within(t, FOOT_ZONE, px, py, pz);
           else { const r = t.rides[bn[bb]?.name || '']; keep = within(t, r !== undefined && wb >= 0.95 ? r : (t.K.D.zone ?? KIT_CLEAR.ZONE), px, py, pz); }
           if (!keep) continue;
