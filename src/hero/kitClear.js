@@ -933,7 +933,14 @@ export class KitClear {
     const tp = gapOnly ? 0 : tw;
     if (!this._kA || this._kA.length < this.slots.length) { this._kA = new Int32Array(this.slots.length + 64).fill(-1); this._kE = new Float64Array((this.slots.length + 64) * 16); }
     const kA = this._kA, kE = this._kE;
-    const bx0 = X.lo.x, by0 = X.lo.y, bz0 = X.lo.z, bx1 = bx0 + (X.nx - 1) * X.cell, by1 = by0 + (X.ny - 1) * X.cell, bz1 = bz0 + (X.nz - 1) * X.cell;
+    // (M4 w22 fix round, FIX LIST 1, R-M4-82 cost: the piece's field's size and the constants read into locals once a
+    //  look, not off the piece for every cloth point; the same numbers in the same sums. With the test below that skips
+    //  the cell's rounding for a point well outside the field's box, the check gives the same answers, every push and
+    //  slide the same to the last bit (Node kitclear-walk, a hash of every piece's turn and slide each step), for less work)
+    const cell = X.cell, nx = X.nx, ny = X.ny, nz = X.nz, gS = X.gS, jS = X.jS;
+    const SLACK = KIT_CLEAR.SLACK, RANGE = KIT_CLEAR.RANGE, FIELD = KIT_CLEAR.FIELD;
+    const bx0 = X.lo.x, by0 = X.lo.y, bz0 = X.lo.z, bx1 = bx0 + (nx - 1) * cell, by1 = by0 + (ny - 1) * cell, bz1 = bz0 + (nz - 1) * cell;
+    const bxL = bx0 - cell, byL = by0 - cell, bzL = bz0 - cell, bxH = bx1 + cell, byH = by1 + cell, bzH = bz1 + cell;
     // (R-M4-37) The list of cloth points that may matter. Each look used to go through all of her clothes near the piece
     // (5,000-6,000 points for the bow and the lance), and a frame makes up to 100 looks per piece (the pushes, the tries
     // in _unwedge and _offLegs), so the check took 15-78 ms in some frames on the page. Now the first look in a frame
@@ -964,7 +971,7 @@ export class KitClear {
     }
     const LM = Lr + KIT_CLEAR.CAND, LW = Lr + KIT_CLEAR.FAR;
     // (a point's distance to the centre of cell (a, b, c) of the field, metres)
-    const cd = (ux, uy, uz, a, b, c) => { const dx = ux - bx0 - a * X.cell, dy = uy - by0 - b * X.cell, dz = uz - bz0 - c * X.cell; return Math.sqrt(dx * dx + dy * dy + dz * dz) * sc; };
+    const cd = (ux, uy, uz, a, b, c) => { const dx = ux - bx0 - a * cell, dy = uy - by0 - b * cell, dz = uz - bz0 - c * cell; return Math.sqrt(dx * dx + dy * dy + dz * dz) * sc; };
     // the point m: where it is now (kept a frame: the looks move only the kit, never her clothes), and its gap
     // (M4 w21: the points of a panel that keeps out of the stowed bow itself are not the bow's; see _steps. Tried: the bow
     //  keeping off them again in a roll, the kit packed for it (stowkit.js BOW_ROLL): every roll's number the same to 0.1 mm)
@@ -990,14 +997,19 @@ export class KitClear {
         wS[gm] = st; wP[gm * 3] = px; wP[gm * 3 + 1] = py; wP[gm * 3 + 2] = pz;
       }
       const ux = I[0] * px + I[4] * py + I[8] * pz + I[12], uy = I[1] * px + I[5] * py + I[9] * pz + I[13], uz = I[2] * px + I[6] * py + I[10] * pz + I[14];
-      const a0 = Math.round((ux - bx0) / X.cell), b0 = Math.round((uy - by0) / X.cell), c0 = Math.round((uz - bz0) / X.cell);
-      const out = a0 < 0 || b0 < 0 || c0 < 0 || a0 >= X.nx || b0 >= X.ny || c0 >= X.nz;
+      // (M4 w22 fix round: a point more than a cell outside the field's box is outside it, read without the cell's
+      //  rounding: the same answer. Most points a full look reads are out there, and only its list reads them)
+      let a0 = -1, b0 = -1, c0 = -1, out = true;
+      if (!(ux < bxL || ux > bxH || uy < byL || uy > byH || uz < bzL || uz > bzH)) {
+        a0 = Math.round((ux - bx0) / cell); b0 = Math.round((uy - by0) / cell); c0 = Math.round((uz - bz0) / cell);
+        out = a0 < 0 || b0 < 0 || c0 < 0 || a0 >= nx || b0 >= ny || c0 >= nz;
+      }
       if (list) {
         // its sure lower bound: outside the field's box, the box's margin (no kit point is nearer its faces) and how far
         // outside; inside, the field at the nearest cell centre less half a cell's diagonal (no field there: the margin)
         let lb;
-        if (out) lb = (Math.max(bx0 - ux, ux - bx1, by0 - uy, uy - by1, bz0 - uz, uz - bz1, 0)) * sc + KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD;
-        else { const f = fD[a0 + X.nx * (b0 + X.ny * c0)]; lb = f === Infinity ? KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD : f - cd(ux, uy, uz, a0, b0, c0); }
+        if (out) lb = (Math.max(bx0 - ux, ux - bx1, by0 - uy, uy - by1, bz0 - uz, uz - bz1, 0)) * sc + RANGE + 2 * FIELD;
+        else { const f = fD[a0 + nx * (b0 + ny * c0)]; lb = f === Infinity ? RANGE + 2 * FIELD : f - cd(ux, uy, uz, a0, b0, c0); }
         if (lb < LM) { clb[cn] = lb; cl[cn++] = m; }
         if (wl && lb < LW) wl[wn++] = m;
       }
@@ -1005,14 +1017,14 @@ export class KitClear {
       // (M4 w19 fix round, FIX LIST 3: the field is the distance at the cell's centre, so at the point it is at least that
       //  less the point's own distance to the centre (not half the cell's diagonal, 13 mm: most points read past this test
       //  went on to the 27 cells' exact look for nothing))
-      if (fD[a0 + X.nx * (b0 + X.ny * c0)] - cd(ux, uy, uz, a0, b0, c0) > (best > tp ? best : tp)) return;
+      if (fD[a0 + nx * (b0 + ny * c0)] - cd(ux, uy, uz, a0, b0, c0) > (best > tp ? best : tp)) return;
       // exact: every kit point binned in this cell and its 26 neighbours' (all those within one cell of the cloth)
-      const a1 = Math.floor((ux - bx0) / X.cell), b1 = Math.floor((uy - by0) / X.cell), c1 = Math.floor((uz - bz0) / X.cell);
+      const a1 = Math.floor((ux - bx0) / cell), b1 = Math.floor((uy - by0) / cell), c1 = Math.floor((uz - bz0) / cell);
       let dm = Infinity, km = -1;
       for (let e = 0; e < 27; e++) {
         const a = a1 + _NB[e], b = b1 + _NBy[e], c = c1 + _NBz[e];
-        if (a < 0 || b < 0 || c < 0 || a >= X.nx || b >= X.ny || c >= X.nz) continue;
-        const id = a + X.nx * (b + X.ny * c);
+        if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) continue;
+        const id = a + nx * (b + ny * c);
         for (let t = bS[id], t1 = bS[id + 1]; t < t1; t++) {
           const k = bK[t];
           const dx = kV[k * 3] - ux, dy = kV[k * 3 + 1] - uy, dz = kV[k * 3 + 2] - uz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * sc;
@@ -1045,27 +1057,31 @@ export class KitClear {
         let wx = K[0] * x + K[4] * y + K[8] * z + K[12], wy = K[1] * x + K[5] * y + K[9] * z + K[13], wz = K[2] * x + K[6] * y + K[10] * z + K[14];
         let ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12], uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13], uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
         // (the list reaches L + CAND: a joint or group is skipped only past that; the gap is still read only within lim)
-        const jm = (jR[j] + KIT_CLEAR.SLACK + (wl ? LW : LM)) / sc;
+        const jm = (jR[j] + SLACK + (wl ? LW : LM)) / sc;
         if (ux < bx0 - jm || uy < by0 - jm || uz < bz0 - jm || ux > bx1 + jm || uy > by1 + jm || uz > bz1 + jm) continue;
-        const lim0 = best > tw ? best : tw, jm0 = (jR[j] + KIT_CLEAR.SLACK + lim0) / sc;
+        const lim0 = best > tw ? best : tw, jm0 = (jR[j] + SLACK + lim0) / sc;
         const jIn = !(ux < bx0 - jm0 || uy < by0 - jm0 || uz < bz0 - jm0 || ux > bx1 + jm0 || uy > by1 + jm0 || uz > bz1 + jm0);
-        for (let g = X.jS[j]; g < X.jS[j + 1]; g++) {
+        for (let g = jS[j], g1 = jS[j + 1]; g < g1; g++) {
           x = gC[g * 3]; y = gC[g * 3 + 1]; z = gC[g * 3 + 2];
           wx = K[0] * x + K[4] * y + K[8] * z + K[12]; wy = K[1] * x + K[5] * y + K[9] * z + K[13]; wz = K[2] * x + K[6] * y + K[10] * z + K[14];
           ux = I[0] * wx + I[4] * wy + I[8] * wz + I[12]; uy = I[1] * wx + I[5] * wy + I[9] * wz + I[13]; uz = I[2] * wx + I[6] * wy + I[10] * wz + I[14];
-          let d0 = this._field(X, ux, uy, uz);
+          // (the field at the group's centre: _field, inline)
+          let d0;
+          if (ux < bxL || ux > bxH || uy < byL || uy > byH || uz < bzL || uz > bzH) d0 = Infinity;
+          else { const a = Math.round((ux - bx0) / cell), b = Math.round((uy - by0) / cell), c = Math.round((uz - bz0) / cell);
+            d0 = a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz ? Infinity : fD[a + nx * (b + ny * c)]; }
           // (M4 w0d) a group whose centre lies outside the field may still have points near the piece (the field reaches
           // RANGE + 2 cells past the piece; a group reaches gR + SLACK past its centre): it was skipped. Now its centre's
           // distance outside the field's box, plus that reach, bounds it from below. (Rung 3's skirt on her left thigh came
           // within 2 mm of the lance's butt unseen.)
           if (d0 === Infinity) {
             const ox = Math.max(bx0 - ux, ux - bx1, 0), oy = Math.max(by0 - uy, uy - by1, 0), oz = Math.max(bz0 - uz, uz - bz1, 0);
-            d0 = (Math.max(ox, oy, oz) + X.cell * 0.5) * sc + KIT_CLEAR.RANGE + KIT_CLEAR.FIELD;
+            d0 = (Math.max(ox, oy, oz) + cell * 0.5) * sc + RANGE + FIELD;
           }
-          if (d0 > gR[g] + KIT_CLEAR.SLACK + (wl ? LW : LM) + half) continue;
+          if (d0 > gR[g] + SLACK + (wl ? LW : LM) + half) continue;
           // (read now only if the full look would have read it: the same tests, at the gap found so far)
-          const lim = best > tw ? best : tw, ev = jIn && !(d0 > gR[g] + KIT_CLEAR.SLACK + lim + half);
-          for (let m = X.gS[g]; m < X.gS[g + 1]; m++) look(m, true, ev);
+          const lim = best > tw ? best : tw, ev = jIn && !(d0 > gR[g] + SLACK + lim + half);
+          for (let m = gS[g], m1 = gS[g + 1]; m < m1; m++) look(m, true, ev);
         }
       }
       X._cn = cn;
