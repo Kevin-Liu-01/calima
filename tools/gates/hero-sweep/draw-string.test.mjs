@@ -13,7 +13,7 @@
 //   (d) the Veil at the level and up aims: the string never crosses her hood over the whole draw, and the held string
 //       stays >= 5 mm off it.
 // (c) failed at c08418f6: draw 0.85-0.875, two steps, the string 1.3-1.5 mm into the wrap's side over her ear, every
-// pitch (now `cRig.outIn`). (d) failed at c08418f6: the hood stands 12-13 cm out from her head and the string from the
+// pitch (now `cRig.rollIn`). (d) failed at c08418f6: the hood stands 12-13 cm out from her head and the string from the
 // jaw corner went up through its side, 1.5-1.8 mm in, 80 crossings over the hold, every pitch (now `cRig.cantHood`).
 // Not met yet, todo with its numbers: (d2) the Veil at the 0.75 down aim (the hood's cant is not used there: at 0.72-1.1
 // the lower string crosses the wrap's tails at her left shoulder, at 0.5-0.68 the upper string still crosses the hood).
