@@ -200,7 +200,59 @@ export function matronFace({ tone, age }) {
     // the hair at her temples, round her ears and at the nape, under the wrap's hem: straight grey hair combed back
     const tc = hexRGB(tone);
     const temple = templeHair({ ey, ez, tone: tc, kitHair });
-    return [undoKitCrows({ eyes, age }), weather, crepe, folds, spots, brows, temple];
+    // (M4 w21, "other characters should get Brea's level of detail"; filmed at 0ef96bf0, F20-face beside Brea's face at
+    //  F77-breaface: her skin one flat yellow-orange with a waxy shine, and her lips a flat shiny orange band, where Brea's skin
+    //  changes from warm to cool and her lips have shape.) Elder Tavo's method (M4 w20, lib/tavo.mjs oldFace): her skin cooler
+    //  where it is thin or shaded (under the eyes, the temples, round the mouth and on the jaw's sides), a little yellower on
+    //  the forehead, with a slow warm-cool mottle over it; her nose and cheeks keep `weather`'s warmth
+    const mouthY = lip[1] - 0.012;
+    const zs = [{ at: [0, browY + 0.03, ez + 0.012], s: [0.04, 0.016, 0.036], gain: [1.03, 1.01, 0.95] }];
+    for (const sx of [1, -1]) {
+      const e = eyes[sx > 0 ? 0 : 1];
+      zs.push({ at: [e[0] + sx * 0.003, e[1] - 0.018, e[2] + 0.004], s: [0.015, 0.0065, 0.015], gain: [0.95, 0.96, 1.03] });
+      zs.push({ at: [sx * 0.06, ey + 0.011, ez - 0.033], s: [0.011, 0.016, 0.019], gain: [0.95, 0.97, 1.03] });
+      zs.push({ at: [sx * 0.028, mouthY + 0.004, lip[2] - 0.011], s: [0.011, 0.011, 0.014], gain: [0.96, 0.99, 1.01] });
+      zs.push({ at: [sx * 0.05, mouthY - 0.012, ez - 0.045], s: [0.014, 0.014, 0.02], gain: [0.97, 0.98, 1.02] });
+    }
+    const coolWarm = colourZones(zs);
+    const mottle = (T) => {
+      if (T.Y < mouthY - 0.055 || T.Y > browY + 0.06 || Math.abs(T.X) > 0.09 || T.Z < zFront) return;
+      const w = 0.7 * (noise3(T.X * 55, T.Y * 55, T.Z * 55 + 5.3) - 0.5) + 0.3 * (noise3(T.X * 170, T.Y * 170, T.Z * 170 + 2.1) - 0.5);
+      T.r *= 1 + 0.07 * w; T.g *= 1 + 0.012 * w; T.b *= 1 - 0.06 * w;
+      // the waxy shine: a face this age is drier, a little rougher over the cheeks and forehead (the nose keeps its own)
+      T.rough = mix(T.rough, 0.7, 0.3 * smooth(0.012, 0.03, Math.hypot(T.X, T.Y - tip[1])));
+    };
+    // her lips (the source's own lip colour marks where they are, as the kit's lipTone reads it): a dusky rose, the upper lip
+    // a shade darker, the lower lip's full middle lit with a soft sheen and rolled forward a little in the height, its lower
+    // edge turning under; the mouth's line a soft dark seam fading at the corners; fine upright lines
+    const lipC = [0, lip[1] - 0.011, lip[2] - 0.006];
+    const lips = (T) => {
+      const dx = T.X / 0.032, dy = (T.Y - lipC[1]) / 0.02, dz = (T.Z - lipC[2]) / 0.028, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > 1.6 || T.nz < -0.2) return;
+      const red = T.sr ? (T.sr - T.sg) / T.sr : 0;
+      const m = (1 - smooth(0.7, 1.35, d2)) * smooth(0.2, 0.32, red);
+      const below = lipC[1] - T.Y, ax = Math.abs(T.X);
+      const seam = (1 - smooth(0.0002, 0.0013, Math.abs(below - 0.0006 * (1 - smooth(0, 0.02, ax))))) * (1 - smooth(0.015, 0.024, ax)) * smooth(0.02, 0.2, m);
+      if (m <= 0 && seam <= 0) return;
+      const ly = clamp(below / 0.009);
+      const lower = smooth(-0.0004, 0.0012, below);
+      const l = (T.r + T.g + T.b) / 3;
+      const tgt = [l * 1.24, l * 0.85, l * 0.85];
+      let v;
+      if (lower > 0) v = mix(1, mix(0.86, 1.1, smooth(0.06, 0.42, ly)) * mix(1, 0.82, smooth(0.72, 1.05, ly)), lower);
+      else v = mix(0.9, 1, smooth(0.008, 0.002, -below));
+      const k = 0.72 * m;
+      T.r = mix(T.r, tgt[0] * v, k); T.g = mix(T.g, tgt[1] * v, k); T.b = mix(T.b, tgt[2] * v, k);
+      // the sheen along the lower lip's fullest part only; the rest of the lips as dry as her skin (they shone all over)
+      const hl = Math.exp(-Math.pow((ly - 0.4) / 0.17, 2)) * (1 - smooth(0.011, 0.02, ax)) * lower * m;
+      T.rough = mix(mix(T.rough, 0.62, 0.6 * m), 0.32, 0.85 * hl);
+      T.r *= 1 + 0.05 * hl; T.g *= 1 + 0.05 * hl; T.b *= 1 + 0.06 * hl;
+      T.h += 0.0003 * Math.sin(Math.PI * ly) * lower * m;
+      const vl = (1 - smooth(0.05, 0.22, Math.abs(Math.sin(T.X / 0.0019 * Math.PI + 0.8 * noise3(T.X * 300, T.Y * 300, 4.6))))) * lower * m * smooth(0.15, 0.4, ly) * (1 - smooth(0.6, 0.9, ly));
+      T.h -= 0.00006 * vl; T.r *= 1 - 0.05 * vl; T.g *= 1 - 0.06 * vl; T.b *= 1 - 0.06 * vl;
+      if (seam > 0) { T.r *= 1 - 0.3 * seam; T.g *= 1 - 0.34 * seam; T.b *= 1 - 0.32 * seam; T.ao *= 1 - 0.3 * seam; T.h -= 0.0002 * seam; }
+    };
+    return [undoKitCrows({ eyes, age }), weather, coolWarm, mottle, crepe, folds, spots, brows, temple, lips];
   };
 }
 
