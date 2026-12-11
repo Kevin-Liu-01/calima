@@ -420,12 +420,15 @@ export function oldFace() {
     const tip = L.noseTip, mouthY = L.upperLip[1] - 0.012, browY = L.brow[1];
     const lines = [];
     const add = (pts, w, depth, dark, broken = 0) => { for (let i = 0; i + 1 < pts.length; i++) lines.push({ a: pts[i], b: pts[i + 1], w, depth, dark, broken }); };
+    // (M4 w20 fix round, the judge at cf3e8ebb, F77-profile: "his brow wrinkles still read as drawn-on scribbles". Edge on in
+    //  profile a 1.1 mm deep cut, 0.3 dark, is a dark scribble on the brow's curve: the forehead's lines now wider and half as
+    //  deep, a third lighter and more broken, the frown's two folds the same)
     for (let i = 0; i < 5; i++) {
       const y = browY + 0.017 + i * 0.0092, wv = (i % 2 ? 1 : -1) * 0.0018;
-      add([[-0.058, y - 0.006], [-0.034, y + wv], [-0.012, y - 0.001], [0.012, y + 0.0012 - wv], [0.034, y - wv], [0.058, y - 0.005]], 0.0026 - i * 0.0002, 0.0011, 0.3, 0.35);
+      add([[-0.058, y - 0.006], [-0.034, y + wv], [-0.012, y - 0.001], [0.012, y + 0.0012 - wv], [0.034, y - wv], [0.058, y - 0.005]], 0.0032 - i * 0.0002, 0.0005, 0.2, 0.45);
     }
     for (const sx of [1, -1]) {
-      add([[sx * 0.0065, browY - 0.004], [sx * 0.0085, browY + 0.008], [sx * 0.0105, browY + 0.019]], 0.0022, 0.0013, 0.34);
+      add([[sx * 0.0065, browY - 0.004], [sx * 0.0085, browY + 0.008], [sx * 0.0105, browY + 0.019]], 0.0028, 0.0006, 0.24, 0.2);
       const e = eyes[sx > 0 ? 0 : 1];
       // the heavy lid's fold: a dark line where the skin above hangs over the lid
       add([[e[0] - sx * 0.017, e[1] + 0.006], [e[0] - sx * 0.006, e[1] + 0.0105], [e[0] + sx * 0.008, e[1] + 0.0105], [e[0] + sx * 0.02, e[1] + 0.004], [e[0] + sx * 0.026, e[1] - 0.001]], 0.0022, 0.001, 0.42);
@@ -572,8 +575,10 @@ export function oldFace() {
         //  over it, 95 %)
         const lum = 0.3 * T.r + 0.55 * T.g + 0.15 * T.b, dk = 0.8 * Math.min(1, body * 1.6);
         T.r = mix(T.r, lum, dk); T.g = mix(T.g, lum, dk); T.b = mix(T.b, lum, dk);
+        // (M4 w20 fix round, the judge at cf3e8ebb, F77-face: "his brows are a grey smudge with pale flecks; hers are dark
+        //  hair". An old man's brows stay darker than his beard: the body a dark warm grey, about 0.7 of what it was)
         const k = 0.95 * body;
-        T.r = mix(T.r, 139 * v, k); T.g = mix(T.g, 134 * v, k); T.b = mix(T.b, 127 * v, k);
+        T.r = mix(T.r, 98 * v, k); T.g = mix(T.g, 92 * v, k); T.b = mix(T.b, 86 * v, k);
         T.h += 0.00012 * body * strand; T.rough = mix(T.rough, 0.72, body);
       }
     };
@@ -597,7 +602,65 @@ export function oldFace() {
       T.r = mix(T.r, 178 * v, k); T.g = mix(T.g, 172 * v, k); T.b = mix(T.b, 162 * v, k);
       T.h += 0.00008 * k * strand;
     };
-    return [weather, crepe, deep, temple, browBody, lipHair];
+    // (M4 w20 fix round, the judge at cf3e8ebb, beside Brea's face (F77-face, F77-breaface): "his skin is a flat orange-tan
+    //  with lines drawn on; hers has freckles and warm-to-cool colour changes". A face is warmer where the blood is near (the
+    //  nose, the cheeks, the ears) and cooler where it is thin or shaded (under the eyes, the temples, round the mouth and on
+    //  the jaw), a little yellower on the forehead; over that a slow warm-cool mottle and, at his age, a few soft sun spots)
+    const zs = [{ at: [0, browY + 0.03, ez + 0.012], s: [0.045, 0.018, 0.04], gain: [1.03, 1.01, 0.95] }];
+    for (const sx of [1, -1]) {
+      const e = eyes[sx > 0 ? 0 : 1];
+      zs.push({ at: [e[0] + sx * 0.003, e[1] - 0.019, e[2] + 0.004], s: [0.016, 0.007, 0.016], gain: [0.95, 0.96, 1.03] });
+      zs.push({ at: [sx * 0.064, ey + 0.012, ez - 0.035], s: [0.012, 0.018, 0.02], gain: [0.95, 0.97, 1.03] });
+      zs.push({ at: [sx * 0.018, tip[1] + 0.004, tip[2] - 0.016], s: [0.007, 0.008, 0.01], gain: [1.06, 0.95, 0.94] });
+      zs.push({ at: [sx * 0.03, mouthY + 0.004, L.upperLip[2] - 0.012], s: [0.012, 0.012, 0.015], gain: [0.96, 0.99, 1.01] });
+    }
+    const coolWarm = colourZones(zs);
+    const mottle = (T) => {
+      if (T.Y < mouthY - 0.06 || T.Y > browY + 0.09 || Math.abs(T.X) > 0.095 || T.Z < zFront - 0.03) return;
+      const w = 0.7 * (noise3(T.X * 55, T.Y * 55, T.Z * 55 + 3.3) - 0.5) + 0.3 * (noise3(T.X * 170, T.Y * 170, T.Z * 170 + 1.1) - 0.5);
+      T.r *= 1 + 0.08 * w; T.g *= 1 + 0.015 * w; T.b *= 1 - 0.07 * w;
+      // a few soft sun spots on the cheekbones, the temples and the forehead
+      if (T.nz < 0.1 || Math.abs(T.X) > 0.08 || T.Y < tip[1] - 0.01) return;
+      const c = cells3(T.X, T.Y, T.Z, 0.014, 87);
+      if (c.id >= 0.16) return;
+      const r = mix(0.0009, 0.002, c.id / 0.16), k = (1 - smooth(r * 0.35, r, c.d)) * 0.18 * (0.7 + 0.3 * noise3(T.X * 500, T.Y * 500, 3.7));
+      T.r *= 1 - 0.45 * k; T.g *= 1 - 0.58 * k; T.b *= 1 - 0.7 * k;
+    };
+    // (the same judge: "his lips are a flat dark band; hers have shape and a highlight".) The lips (the source's own lip
+    // colour marks where they are, as the kit's lipTone reads it): an old man's dusky rose, the lower lip's top in the upper
+    // lip's shade, its full middle lit with a soft sheen and rolled forward a little in the height, its lower edge turning
+    // under into a soft shade above the chin; the mouth's line a soft dark seam, fading at the corners; fine upright lines
+    const lipC = [0, L.upperLip[1] - 0.011, L.upperLip[2] - 0.006];
+    const lips = (T) => {
+      const dx = T.X / 0.034, dy = (T.Y - lipC[1]) / 0.022, dz = (T.Z - lipC[2]) / 0.03, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > 1.6 || T.nz < -0.2) return;
+      const red = T.sr ? (T.sr - T.sg) / T.sr : 0;
+      const m = (1 - smooth(0.7, 1.35, d2)) * smooth(0.2, 0.32, red);
+      const below = lipC[1] - T.Y, ax = Math.abs(T.X);
+      // the seam: where the lips meet, about the lip mask's middle line
+      const seam = (1 - smooth(0.0002, 0.0014, Math.abs(below - 0.0006 * (1 - smooth(0, 0.02, ax))))) * (1 - smooth(0.016, 0.026, ax)) * smooth(0.02, 0.2, m);
+      if (m <= 0 && seam <= 0) return;
+      const ly = clamp(below / 0.0095);
+      const lower = smooth(-0.0004, 0.0012, below);
+      const l = (T.r + T.g + T.b) / 3;
+      // dusky rose from what is there (its own value kept), a little lighter than the flat band it was
+      const tgt = [l * 1.22, l * 0.86, l * 0.84];
+      let v = 1;
+      if (lower > 0) v = mix(1, mix(0.86, 1.12, smooth(0.06, 0.42, ly)) * mix(1, 0.82, smooth(0.72, 1.05, ly)), lower);
+      else v = mix(0.92, 1, smooth(0.008, 0.002, -below));
+      const k = 0.7 * m;
+      T.r = mix(T.r, tgt[0] * v, k); T.g = mix(T.g, tgt[1] * v, k); T.b = mix(T.b, tgt[2] * v, k);
+      // the lower lip's sheen: lower roughness along its fullest part, and its roll in the height
+      const hl = Math.exp(-Math.pow((ly - 0.4) / 0.17, 2)) * (1 - smooth(0.012, 0.022, ax)) * lower * m;
+      T.rough = mix(T.rough, 0.3, 0.85 * hl);
+      T.r *= 1 + 0.06 * hl; T.g *= 1 + 0.06 * hl; T.b *= 1 + 0.07 * hl;
+      T.h += 0.00035 * Math.sin(Math.PI * ly) * lower * m;
+      // fine upright lines on the lower lip
+      const vl = (1 - smooth(0.05, 0.22, Math.abs(Math.sin(T.X / 0.0021 * Math.PI + 0.8 * noise3(T.X * 300, T.Y * 300, 2.6))))) * lower * m * smooth(0.15, 0.4, ly) * (1 - smooth(0.6, 0.9, ly));
+      T.h -= 0.00006 * vl; T.r *= 1 - 0.05 * vl; T.g *= 1 - 0.06 * vl; T.b *= 1 - 0.06 * vl;
+      if (seam > 0) { T.r *= 1 - 0.32 * seam; T.g *= 1 - 0.36 * seam; T.b *= 1 - 0.34 * seam; T.ao *= 1 - 0.3 * seam; T.h -= 0.0002 * seam; }
+    };
+    return [weather, coolWarm, mottle, crepe, deep, temple, browBody, lips, lipHair];
   };
 }
 
@@ -1126,7 +1189,8 @@ const strandCol = (hexStr, shade, warm = [1, 1, 1]) => { const t = strandTint(he
 //  the painted body's own value, so the hairs and the body under them are one soft grey brow and nothing in it goes white)
 // (wave 18, after film at 9cd94629: softer and greyer, but the cool grey read blue-grey against his golden-lit skin, with
 //  dark dashes in it: a warmer grey)
-const BROW_GREY = '#928B83';
+// (M4 w20 fix round: dark strand hair over the darker body, see browBody: '#6E6862', was '#928B83')
+const BROW_GREY = '#6E6862';
 /**
  * (M4 w16 round 4) His brows as many narrow cards, each two to four fine hairs (the atlas's BROW cells, repainted sparse), that
  * follow the brow: rooted along its line and across its height, lying 0.1-0.5 mm off the skin, combed up and out at the inner
@@ -1151,13 +1215,14 @@ function browCards(ctx) {
     // [cards, lift (root, tip) m, length m, width m, shade, slant jitter rad, place across the brow (-1 low .. 1 high)]
     for (const [n, lift, len, wdR, shade, jit, acr] of [
       // (wave 18: the under-layer narrower, 1.6-2.1 mm, was 2-2.6: a wide card of a few hairs read as a chip; two more)
-      [14, [0.0001, 0.0004], [0.0055, 0.0075], [0.0016, 0.0021], [0.8, 0.9], 0.14, [-0.6, 0.7]],
-      [14, [0.0002, 0.0007], [0.007, 0.0095], [0.0012, 0.0016], [0.84, 0.96], 0.2, [-0.3, 0.85]],
+      // (M4 w20 fix round: each a step narrower, 0.85, so a card is a few dark hairs and not a pale fleck)
+      [14, [0.0001, 0.0004], [0.0055, 0.0075], [0.0014, 0.0018], [0.8, 0.9], 0.14, [-0.6, 0.7]],
+      [14, [0.0002, 0.0007], [0.007, 0.0095], [0.001, 0.0014], [0.84, 0.96], 0.2, [-0.3, 0.85]],
       // (round 5: filmed at 08a6e8fd the brows nearly vanished in profile: every card lay within 0.7 mm of the skin, edge on
       //  from the side. An old man's brow has long wiry hairs that stand out from it: a third layer, rooted in the brow's
       //  upper half, their tips 3-4 mm off the skin, so the brow has a ragged edge in profile)
       // (wave 18: these stand off the skin and catch the light first: 0.84-0.96, was 0.86-1.02)
-      [12, [0.0006, 0.0042], [0.009, 0.013], [0.0011, 0.0015], [0.84, 0.96], 0.26, [0, 0.9]],
+      [12, [0.0006, 0.0042], [0.009, 0.013], [0.0009, 0.0013], [0.86, 1.0], 0.26, [0, 0.9]],
     ]) {
       for (let k = 0; k < n; k++) {
         // a little denser over the inner two thirds; the tail thins
@@ -1431,41 +1496,49 @@ function moustacheCards(ctx) {
   const sk = P.rigid(J.Head), R = rand(5521), A = PEOPLE_ATLAS;
   const cellF = A.beardFine[2] / A.beardFineCells;
   const out = [];
-  const N = 34;
-  for (let k = 0; k < N; k++) {
-    // across the moustache, both wings, none on the parting under the nose
-    const f = (k + 0.2 + 0.6 * R()) / N, kk = f * 2 - 1;
-    if (Math.abs(kk) < 0.06) continue;
-    const c = Math.round((kk + 1) / 2 * M.MC), col = M.mcols[c];
-    // (wave 17 fix round: filmed at fb66d13f the moustache's top edge carried a row of dark upright ticks: every card's root
-    //  sat on the same row, the mass's top edge, 0.6 mm in, darker than the hair and as wide as the rest of the card, so the
-    //  roots lined up as a row of dark marks. Now each card roots one to three rows down, its root 1.2 mm inside the mass and
-    //  narrowing to a point, in the hair's own value)
-    const r0 = 1 + Math.floor(R() * 3);
-    const rows = [r0, r0 + 2, r0 + 3, M.MR];
-    const pts = [], nrm = [];
-    rows.forEach((r, q) => {
-      const p = col[r], n = V.norm([p[0], 0, p[2] - G.cz]);
-      pts.push(V.add(p, V.mul(n, q === 0 ? -0.0012 : 0.0005 + 0.0004 * R()))); nrm.push(n);
-    });
-    // (wave 19 fix round, the judge at 1a403b91, F77-face: pale chips were left on his lower lip and the moustache's right
-    //  wing. Up close they are these cards' ends: 1-3.5 mm past the mass's lower edge, over the dark lip, at their brightest.
-    //  Now an end reaches at most 1.2 mm past the edge, its last 40 % a step darker; see the value below)
-    const last = pts[pts.length - 1], dirT = V.norm(V.sub(last, pts[pts.length - 2]));
-    pts.push(V.add(last, V.mul(dirT, 0.0003 + 0.0009 * R()))); nrm.push(nrm[nrm.length - 1]);
-    const K = pts.length, sd = [];
-    for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
-    // (round 4: as the beard's cards, darker roots and values in the mass's own range: at 48f5543a they were its white streaks)
-    // (wave 19 fix round: the outer half of each wing, which turns to the side light, a shade under the middle, as the beard's
-    //  cheek cards; and the root 0.94 of the card, not 0.86: a row of darker roots read as dark saw teeth along the moustache)
-    const wd = mix(0.0025, 0.0038, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = mix(0.5, 0.66, R()) * mix(1, 0.86, smooth(0.45, 0.9, Math.abs(kk)));
-    const win = fineWin(A, R, pts, wd); void cellF;
+  // (M4 w20 fix round, the judge at cf3e8ebb, F77-face: the moustache "still a zig-zag striped band; break it into clumps like
+  //  the beard". Its 34 single cards each ran down its own column, side by side, each its own value: light and dark stripes
+  //  down each wing.) Now clumps, as the beard's shell (beardCards, M4 w20): 2-3 fine hairs rooted a column or two apart
+  //  that run out and down the wing together and meet at one point just past the lower edge, so the moustache is a row of
+  //  tapering locks with their own points. Each clump its own value (within the mass's own, 0.52-0.62), its hairs within 5 %
+  //  of it; a hair's root inside the mass, narrow, its tip narrowing to the clump's point and a step darker over the lip.
+  //  Clumps overlap (about 3 mm apart, each 4-6 mm across at its root). None on the parting under the nose
+  const NCL = 15;
+  let clumps = 0;
+  for (let k = 0; k < NCL; k++) {
+    const f = (k + 0.2 + 0.6 * R()) / NCL, kk = f * 2 - 1;
+    if (Math.abs(kk) < 0.07) continue;
+    const c = Math.round((kk + 1) / 2 * M.MC), colC = M.mcols[c];
+    const nC = V.norm([colC[M.MR][0], 0, colC[M.MR][2] - G.cz]);
+    const dirC = V.norm(V.sub(colC[M.MR], colC[M.MR - 1]));
+    const tipC = V.add(V.add(colC[M.MR], V.mul(nC, 0.0005)), V.mul(dirC, 0.0003 + 0.0009 * R()));
+    const nHair = R() < 0.3 ? 2 : 3;
+    const shadeC = mix(0.52, 0.62, R()) * mix(1, 0.86, smooth(0.45, 0.9, Math.abs(kk)));
     const warm = R() < 0.5 ? [1.02, 1, 0.96] : [0.97, 1, 1.02];
-    const uk = underK(nrm[0]);
-    out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.2 + 0.8 * smooth(0, 0.3, t)) * (1 - 0.45 * t), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * BEARD_CARD_K * uk * mix(0.94, 1, smooth(0, 0.4, t)) * mix(1, 0.8, smooth(0.6, 1, t)), warm), skin: sk }));
+    const r0 = 1 + Math.floor(R() * 2);
+    for (let h = 0; h < nHair; h++) {
+      const ch = Math.max(0, Math.min(M.MC, Math.round(c + (h - (nHair - 1) / 2) * mix(1.2, 2.2, R())))), colH = M.mcols[ch];
+      const rows = [r0, Math.round((r0 + M.MR) / 2), M.MR];
+      const pts = [], nrm = [];
+      rows.forEach((r, q) => {
+        const t = q / (rows.length - 1), kq = Math.pow(t, 1.5) * 0.85;
+        const pH = colH[r], pC = colC[r], n = V.norm([pH[0], 0, pH[2] - G.cz]);
+        const p = V.add(V.mul(pH, 1 - kq), V.mul(pC, kq));
+        pts.push(V.add(p, V.mul(n, q === 0 ? -0.0012 : 0.0005 + 0.0004 * R()))); nrm.push(n);
+      });
+      pts.push(V.add(tipC, [(R() - 0.5) * 0.0005, (R() - 0.5) * 0.0005, (R() - 0.5) * 0.0005])); nrm.push(nC);
+      const K = pts.length, sd = [];
+      for (let q = 0; q < K; q++) { const tv = V.norm(V.sub(pts[Math.min(K - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
+      const wd = mix(0.0025, 0.0036, R()) * (1 - 0.3 * smooth(0.7, 1, Math.abs(kk))), shade = shadeC * mix(0.95, 1.05, R());
+      const win = fineWin(A, R, pts, wd); void cellF;
+      const uk = underK(nrm[0]);
+      out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.25 + 0.75 * smooth(0, 0.25, t)) * (1 - 0.6 * Math.pow(t, 1.2)), win, W: A.W, col: (t) => strandCol(FOG.beard, shade * BEARD_CARD_K * uk * mix(0.94, 1, smooth(0, 0.4, t)) * mix(1, 0.82, smooth(0.7, 1, t)), warm), skin: sk }));
+    }
+    clumps++;
   }
+  moustacheCards.clumps = clumps;
   const g = joinC(out);
-  if (process.env.R5_NPC_LOG) console.error(`  tavo moustache cards: ${out.length} cards, ${g.idx.length / 3} tris`);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo moustache cards: ${out.length} hairs in ${moustacheCards.clumps} clumps, ${g.idx.length / 3} tris`);
   return g;
 }
 
@@ -2844,13 +2917,18 @@ function moustache(t, o) {
   //  relief deeper and the surface rougher, so the light breaks on it; the hair cards over it (moustacheCards) do the rest)
   const fine = noise3(qw * 1900, along * 70, 5.1);
   // (round 4: a little darker, as the beard: at 48f5543a it was the brightest thing on his face)
-  let v = 0.77 + 0.12 * smooth(0.15, 0.9, strand) + 0.05 * (fine - 0.5) + 0.18 * (own - 0.5) - 0.11 * part * (0.55 + 0.45 * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9))) - 0.1 * (1 - smooth(0.002, 0.008, ax));
+  // (M4 w20 fix round, the judge at cf3e8ebb, F77-face: "his moustache is still a zig-zag striped band". Its 4.5 mm locks,
+  //  each its own value over 0.18 and a dark parting between each, ran out and down from the parting at 40 deg either side, so
+  //  the two wings were two sets of light and dark diagonal stripes meeting in a chevron. The hair clumps over it
+  //  (moustacheCards) now carry the locks; here a lock's own value is 0.08 of range and a parting shows only where the locks
+  //  part toward the lower edge, the fine strands a little stronger)
+  let v = 0.77 + 0.12 * smooth(0.15, 0.9, strand) + 0.08 * (fine - 0.5) + 0.08 * (own - 0.5) - 0.05 * part * smooth(0.006, 0.013, dy) * (0.55 + 0.45 * smooth(0.3, 0.7, noise3(Math.floor(lp) * 2.3, along * 60, 1.9))) - 0.1 * (1 - smooth(0.002, 0.008, ax));
   put(o, [C.beard[0] * v, C.beard[1] * v, C.beard[2] * v]);
   over(o, [190, 172, 130], 0.1);
   // (wave 17 fix round: the grey at the root softer and its edge wandering, not a band)
   over(o, [140, 134, 126], 0.22 * (1 - smooth(0.0, 0.007, dy + 0.0025 * (noise3(t.X * 400, 2.2, 6.1) - 0.5))));
   scale(o, 0.74 + 0.26 * smooth(-0.7, 0.3, t.ny + 0.3 * t.nz));
-  o.h += 0.00022 * strand + 0.00006 * fine - 0.00025 * part; o.ao *= 1 - 0.14 * part; o.rough = 0.9; o.metal = 0; o.det = 0;
+  o.h += 0.00022 * strand + 0.00006 * fine - 0.0001 * part; o.ao *= 1 - 0.06 * part; o.rough = 0.9; o.metal = 0; o.det = 0;
 }
 function cordP(t, o) { twine(t, o); scale(o, 0.9); }
 
