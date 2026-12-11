@@ -189,8 +189,6 @@ void RE_Direct_CalSkin( const in IncidentLight directLight, const in vec3 geomet
 		spec = mix( spec, BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, m2 ), calLobeW * calLobeK * ( 1.0 - vCalZone.w ) );
 	}
 	spec *= calAOG * calAOG * mix( 1.0, 0.3, calPasteG ) * calCavG;
-	// (M4 w21) and the eye's sun glint a bright point, never a bloom source: at most the sun's own colour on the cornea
-	spec = min( spec, vec3( mix( 1e6, 1.0, vCalZone.w ) ) );
 	reflectedLight.directSpecular += irradiance * spec;
 	vec3 diffuseIrr = irradiance;
 	#if NUM_DIR_LIGHTS > 0
@@ -334,7 +332,15 @@ const SKY_FRAGMENT = `
 		float calWin = smoothstep( 0.90, 0.975, dot( calR, calSun ) );
 		reflectedLight.indirectSpecular += min( calHue * ( calSkyK * calF * calBand + calWinK * calWin * ( 0.04 + calF ) ), vec3( 1.6 ) ) * vCalZone.y;
 	}
-	#endif`;
+	#endif
+	// (M4 w21, R-M4-80) the eye's catch-light a bright point, never a bloom source: on the eye the sun's glint and the sky's
+	// window lobe each stayed under their own cap but stacked where the window met the glint, over the bloom's threshold
+	// (keyed to L* 90), and the bloom spread it into a milky ball over the iris. The eye's whole specular at most 1.6
+	{
+		vec3 calES = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+		float calEk = mix( 1.0, min( 1.0, 1.6 / max( max( calES.r, max( calES.g, calES.b ) ), 1e-4 ) ), vCalZone.w );
+		reflectedLight.directSpecular *= calEk; reflectedLight.indirectSpecular *= calEk;
+	}`;
 
 /** Patch a skin material once. `tier` (LOOK §4.4): 'low' wrap only, one lobe, no transmission or detail; 'medium' no detail. */
 export function applySkinLook(material, { tier = 'high' } = {}) {
