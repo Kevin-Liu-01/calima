@@ -666,6 +666,10 @@ const CASES = {
   lanceDrawCrouch: { kind: 'lanceDraw', tempo: 'ask', pre: () => { R.player.crouching = true; for (let i = 0; i < 40; i++) tick(0); }, go: key2, secs: 0.8, post: () => { R.player.crouching = false; } },
   bowUnstowWalk: { kind: 'bowUnstow', tempo: 'ask', pre: () => { for (let i = 0; i < 40; i++) tick(SPEEDS.walk); }, go: () => { emu.holsterT = 8; }, secs: 0.9, speed: SPEEDS.walk },
   bowUnstowJog: { kind: 'bowUnstow', tempo: 'ask', jog: true, pre: () => { for (let i = 0; i < 40; i++) tick(SPEEDS.jog); }, go: () => { emu.holsterT = 8; }, secs: 0.9, speed: SPEEDS.jog },
+  /* (M4 w20, the owner: the grabs "need to be improved a lot"; filmed in gSprintBack / gSprint3q) the draws at a SPRINT. Run
+   *  with --only; not in CASE_NAMES, so the bench's 26-case tally is unchanged */
+  lanceDrawSprint: { kind: 'lanceDraw', tempo: 'ask', jog: true, pre: () => { R.player.sprinting = true; for (let i = 0; i < 40; i++) tick(SPEEDS.sprint); }, go: key2, secs: 0.8, speed: SPEEDS.sprint, post: () => { R.player.sprinting = false; } },
+  bowUnstowSprint: { kind: 'bowUnstow', tempo: 'ask', jog: true, pre: () => { R.player.sprinting = true; for (let i = 0; i < 40; i++) tick(SPEEDS.sprint); }, go: () => { emu.holsterT = 8; }, secs: 0.9, speed: SPEEDS.sprint, post: () => { R.player.sprinting = false; } },
   bowUnstowCrouch: { kind: 'bowUnstow', tempo: 'ask', pre: () => { R.player.crouching = true; for (let i = 0; i < 40; i++) tick(0); }, go: () => { emu.holsterT = 8; }, secs: 0.9, post: () => { R.player.crouching = false; } },
 };
 
