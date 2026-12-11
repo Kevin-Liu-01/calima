@@ -461,7 +461,9 @@ export function hairCards({ J, wrapped }) {
         for (let q = 0; q < n; q++) { const tv = norm3(sub3(pts[Math.min(n - 1, q + 1)], pts[Math.max(0, q - 1)])); sd.push(norm3(cross3(nrm[q], tv))); }
         // (a card's 16 texels across: at 2-3 mm wide, filmed at 925244dc, the close lens took a smaller mip whose thin hairs fell
         //  under the alpha cut and the cards vanished; 3.8-6.5 mm, a lock of hairs, keeps a texel to a screen pixel there)
-        const wd = wisp ? mix(0.0022, 0.0032, R()) : mix(0.0038, 0.0065, R());
+        // (M4 w20: at the temple's front, where the cards lie over the bare skin's edge, at most 0.7 as wide: fewer pale chips)
+        const wdK = mix(0.7, 1, smooth(1.0, 1.5, Math.abs(az)));
+        const wd = (wisp ? mix(0.0022, 0.0032, R()) : mix(0.0038, 0.0065, R())) * wdK;
         // her grey: each card its own value (a few the old dark hairs), warmer or cooler, close to the painted hair's under it
         // (filmed at b75f362a the dark ones behind the ear read as scratches and the temples' as pale flakes in the sun: fewer
         //  dark ones, nearer the grey; the temples, which face the light, a shade under the rest)
@@ -472,8 +474,9 @@ export function hairCards({ J, wrapped }) {
         const dark = R() < 0.08;
         const shade = (dark ? mix(0.8, 0.88, R()) : mix(0.9, 1.04, R())) * (wisp ? 0.95 : 1);
         const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03];
-        // (M4 w20: with each card drawn from its own mip level (vSlice), the temples' at 0.75 read as dark slashes at 6489cb35: 0.86)
-        const facing = mix(0.9, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2)) * mix(0.86, 1, smooth(1.1, 1.7, Math.abs(az)));
+        // (M4 w20: at 0.86 the temples' cards read as a pale grey-blue patch in F20-face at f49b5e64 (dark slashes in F20-profile
+        //  at 0.75): back to 0.75, and the front of the temple's cards narrower, see wdK)
+        const facing = mix(0.9, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2)) * mix(0.75, 1, smooth(1.1, 1.7, Math.abs(az)));
         const tint = strandTint(HAIR_GREY);
         const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
         // (M4 w20: a card's root was its widest part, and the short ones across the line rooted on it, so their roots drew the
