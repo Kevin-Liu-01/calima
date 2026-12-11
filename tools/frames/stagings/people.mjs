@@ -90,6 +90,24 @@ FRAME_LIST.push(
   anselTurn('F20-hands', -70, 'her right hand at her side', { dist: 0.55, height: 0.95, target: { fwd: 0, side: 0, up: 0.9 }, fov: 30 }, { minPx: 400, inLens: 0.015, visible: 0.5 }, { centreHand: true, clip: 'Idle_Loop' }),
 );
 
+/*
+ * (M4 w21, R-M4-80) the eyes in the sun. At 23a0b75d one F20-face film in four drew Ansel's left eye as a milky ball: there the
+ * sun reached that eye (her lid above it lit too), where in the other films her own shadow proxy's brow kept it in shade. These
+ * lenses take the face's own shadow away (look.eyeSun: the person's shadow proxy, or Brea's casters, off for the frame), so the
+ * sun is on both eyes every time: F20-face-sun, F77-face-sun and F77-breaface-sun at their faces' own lenses. look.eyeTerms
+ * (a probe only) sets the person's skin-look uniforms for the frame (skinLook.js skinLookUniforms), to say which term draws it.
+ */
+const sunLens = (base, id, extra = {}) => ({ ...base, id, subject: `${base.subject} (the sun on the eyes: the face's own shadow off)`, look: { ...base.look, eyeSun: true, ...extra }, note: 'M4 w21 (R-M4-80): the eyes in direct sun' });
+const byId = (id) => FRAME_LIST.find((f) => f.id === id);
+FRAME_LIST.push(
+  sunLens(byId('F20-face'), 'F20-face-sun'),
+  sunLens(byId('F20-face'), 'F20-face-sun-t1', { eyeTerms: { calLobeK: 0 } }),
+  sunLens(byId('F20-face'), 'F20-face-sun-t2', { eyeTerms: { calSkinK: 0 } }),
+  sunLens(byId('F20-face'), 'F20-face-sun-t3', { eyeTerms: { calSkyK: 0, calWinK: 0 } }),
+  sunLens(byId('F77-face'), 'F77-face-sun'),
+  sunLens(byId('F77-breaface'), 'F77-breaface-sun'),
+);
+
 export const FRAMES = Object.freeze(FRAME_LIST);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
@@ -118,6 +136,12 @@ const staging = {
     if (want.hideHer && C.player?.model) {
       const m = C.player.model, v = m.visible;
       m.visible = false; api.undo(() => { m.visible = v; });
+    }
+    // (M4 w21) Brea's face in the sun: her casters off for the frame
+    if (want.eyeSun && !want.hideHer && C.player?.model) {
+      const was = [];
+      C.player.model.traverse((o) => { if (o.isMesh && o.castShadow) { was.push(o); o.castShadow = false; } });
+      api.undo(() => { for (const o of was) o.castShadow = true; });
     }
     if (want.tavo || want.person) {
       try {
@@ -153,6 +177,10 @@ const staging = {
           T.handShift = { x: +(api.rec.x - c.x).toFixed(3), z: +(api.rec.z - c.z).toFixed(3), up };
         }
         T.head = at(q.head); T.handR = at(q.bones?.hand_r); T.handL = at(q.bones?.hand_l);
+        // (M4 w21) the sun on the face: the person's shadow proxy off for the frame (the system sets it every tick, so held)
+        if (want.eyeSun) { q.setCasting(false); q.setCasting = () => {}; }
+        const U = want.eyeTerms ? q.meshes?.Skin_L0?.userData?.baseMat?.userData?.calSkinU : null;
+        if (U) for (const [k, v] of Object.entries(want.eyeTerms)) { if (!U[k]) continue; const was = U[k].value; U[k].value = v; api.undo(() => { U[k].value = was; }); }
       } catch (e) { api.standIn(`${want.person || 'Tavo'} did not stand: ${String(e?.message || e).slice(0, 160)}`); }
     }
     try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
