@@ -194,6 +194,11 @@ export const CLIPS = {
    *  her back and put back while she moves, at a walk (Alt) and at a sprint (Shift), from straight behind her and from her
    *  left rear three-quarter (the side both takes start on: the left fist on the lance's haft, the left hand on the bow).
    *  Key 2 (the lance), B, then key 1 (the bow) and the timer's stow; each clip 4.9 s of sim time */
+  // (M4 w20 kit fix round, the kit judge's FIX LIST 6; the kit lane's one clip in this file) THE VEIL CROUCHED, from
+  // behind: row A100's own sequence on her (the Veil put on at the clip's start, so her coat's shell builds a few triangles
+  // a frame and takes over at the sprint, as on a fresh page), then held crouched 3 s: the stowed lance and bow apart
+  kVeilCrouchBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.3, h: 1.55, look: 1.0, fov: 46 },
+    js: `${RESET} const L = C.player.hero.loadout, was = L.armorId; await L.equipArmor('pan-4'); p.hero.update?.(0); await w(0.4); mel.holsterLance(); await w(1.0); C.input.keys.add('KeyW'); await w(1.67); C.input.keys.add('ShiftLeft'); await w(1.83); C.input.keys.clear(); await w(0.5); p.setCrouch ? p.setCrouch(true) : (p.crouching = true); await w(3.0); p.setCrouch ? p.setCrouch(false) : (p.crouching = false); await w(0.4); await L.equipArmor(was || 'pan-1'); p.hero.update?.(0);` },
   gWalkBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
     js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
   gWalk3q: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 135, d: 2.2, h: 1.45, look: 1.1, fov: 46 },
