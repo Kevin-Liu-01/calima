@@ -1138,7 +1138,6 @@ const RD_FORE = [0.81, -0.535, -0.25];
 const RD_POLE = [-0.75, -0.40, -0.50];      // the elbow on the reach and the pull out: out to her right, back and down
 const RD_POLE_DOWN = 0.60;                  // ...tipped down at least this much (the y of the unit pole)
 const RD_RAMP = 0.15;   // (M4 w0g, R-M4-25: 0.2 -> 0.15 with the click's draw 0.40 -> 0.38 s: the worst wrist step 0.078 -> 0.075 m)
-const _swU = new THREE.Quaternion(), _swL = new THREE.Quaternion(), _swH = new THREE.Quaternion(), _swHd = new THREE.Vector3();
 const RD_SWIVEL = 0.31;     // rad (18 deg): the most the draw's elbow turns round the shoulder-wrist line in a step, on the drawn pose
 const RD_POLE_STEP = 0.30;   // rad: the most the draw's elbow pole turns in a step (W11's bar is 25 deg)                        // each leg's speed ramps (share of the leg): even speed between
 /** (eye round) the left arm is the draw's from its first step: its weight comes in over RD_LEFT_IN of the draw, and its
@@ -4072,20 +4071,11 @@ export class MeleeLayer {
    * it is; only the elbow's side changes, and it catches up over the next steps.
    */
   _rdSwivelFinal(an) {
-    /* (M4 w21: on the left-led draw (key 2) too, both arms: at a sprint the right elbow swung 38 deg round the arm in the
-     *  step the right fist took the haft and the left 28 deg as it let the butt slide, visible flips (handling-bench
-     *  lanceDrawSprint at 7b959960; W11's bar is 25). The click's draw keeps the right arm's hold as it was) */
-    const st = this._dbg.stance;
-    this._swivelHold(an, 'R', this._rdSw, st === 'draw');
-    this._swivelHold(an, 'L', this._rdSwL || (this._rdSwL = { ok: false, o: new THREE.Vector3() }), st === 'draw' && !this._rd);
-  }
-
-  /** (`_rdSwivelFinal`: one arm, `side` 'R' or 'L', its elbow's side kept in `S` every step and held to RD_SWIVEL while `on`) */
-  _swivelHold(an, side, S, on) {
-    const b = an.b, up = side === 'R' ? b.upArmR : b.upArmL, lo = side === 'R' ? b.loArmR : b.loArmL, ha = side === 'R' ? b.handR : b.handL;
+    const S = this._rdSw, b = an.b;
     // (the elbow's side is kept every step, so the draw's first step is held against the arm as it was)
-    if (!up || !lo || !ha) { S.ok = false; return; }
-    an._charOf(up.bone, _rdC0); an._charOf(lo.bone, _rdC1); an._charOf(ha.bone, _rdC2);
+    if (!b.upArmR || !b.loArmR || !b.handR) { S.ok = false; return; }
+    const on = this._rd && this._dbg.stance === 'draw';
+    an._charOf(b.upArmR.bone, _rdC0); an._charOf(b.loArmR.bone, _rdC1); an._charOf(b.handR.bone, _rdC2);
     _rdD.subVectors(_rdC2, _rdC0);
     if (_rdD.lengthSq() < 1e-6) { S.ok = false; return; }
     _rdD.normalize();
@@ -4099,19 +4089,11 @@ export class MeleeLayer {
         const a = Math.atan2(_rdB.crossVectors(_rdP, _rdW).dot(_rdD), _rdP.dot(_rdW));
         if (Math.abs(a) > RD_SWIVEL) {
           _rdQ2.setFromAxisAngle(_rdD, Math.sign(a) * RD_SWIVEL - a);
-          an._liveW(up.bone, _rdQ); an._liveW(lo.bone, _rdQi); an._liveW(ha.bone, this._rdSwH);
-          _swU.copy(up.bone.quaternion); _swL.copy(lo.bone.quaternion); _swH.copy(ha.bone.quaternion);
-          an.space.setCharQ(up, _rdQ.premultiply(_rdQ2));
-          an.space.setCharQ(lo, _rdQi.premultiply(_rdQ2));
-          an.space.setCharQ(ha, this._rdSwH);
-          an._charOf(up.bone, _rdC0); an._charOf(lo.bone, _rdC1);
-          /* (never into her head nor up behind it: the owner's bar. The held elbow is let go where it would be) */
-          an._charOf(b.head.bone, _swHd);
-          if (an._segInHead(_rdC0, _rdC1) || an._segInHead(_rdC1, _rdC2) || (_rdC1.y > _rdC0.y && _rdC1.z < _swHd.z)) {
-            up.bone.quaternion.copy(_swU); lo.bone.quaternion.copy(_swL); ha.bone.quaternion.copy(_swH);
-            an._charOf(up.bone, _rdC0); an._charOf(lo.bone, _rdC1);
-            this._dbg.swivelLet = (this._dbg.swivelLet || 0) + 1;
-          }
+          an._liveW(b.upArmR.bone, _rdQ); an._liveW(b.loArmR.bone, _rdQi); an._liveW(b.handR.bone, this._rdSwH);
+          an.space.setCharQ(b.upArmR, _rdQ.premultiply(_rdQ2));
+          an.space.setCharQ(b.loArmR, _rdQi.premultiply(_rdQ2));
+          an.space.setCharQ(b.handR, this._rdSwH);
+          an._charOf(b.upArmR.bone, _rdC0); an._charOf(b.loArmR.bone, _rdC1);
           _rdW.subVectors(_rdC1, _rdC0); _rdW.addScaledVector(_rdD, -_rdW.dot(_rdD)).normalize();
         }
       }
