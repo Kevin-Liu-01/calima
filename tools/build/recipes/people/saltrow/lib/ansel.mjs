@@ -303,6 +303,17 @@ function templeHair({ ey, ez, tone, kitHair = null }) {
     const earR = Math.hypot((T.Y - 1.6312) / 0.037, (T.Z + 0.024) / 0.022);
     const earK = earR < 1.15 ? smooth(0.0015, 0.0045, Math.abs(T.X) - (0.0705 + 0.2 * (T.Z + 0.006))) * (1 - smooth(0.95, 1.15, earR)) : 0;
     let kh = kitEdge(T.X, T.Y, T.Z);
+    // (M4 w20: filmed at 6489cb35 the hard edge under the ear was where it was at 0f8a7252, whatever this layer did with its own
+    //  cover: it is the kit's own hair paint, laid down before this layer with the kit's cut edge, and under her eyes' level
+    //  only partly painted over (the skin wash below is full only above 40 mm under them). Wherever the kit painted hair, it
+    //  is her skin first, and her own hair goes over it at her own, soft cover)
+    if (kitHair) {
+      const kc = kitHair(T.X, T.Y, T.Z);
+      if (kc > 0.01) {
+        const e = Math.min(1, kc * 1.5) * (1 - earK), n = 0.93 + 0.12 * noise3(T.X * 40, T.Y * 40, T.Z * 40 + 7);
+        T.r = mix(T.r, tone[0] * n, e); T.g = mix(T.g, tone[1] * n, e); T.b = mix(T.b, tone[2] * n, e);
+      }
+    }
     // (filmed at 55eb451f: behind the ear the kit's line came down in steps, a bite of bare skin between them.) Behind the ear
     // her hair comes down to one soft nape line: 12 mm under her eyes just behind the ear, 46 mm under them at the back
     if (T.Z < -0.034 && Math.abs(T.X) > 0.02) kh = Math.max(kh, smooth(-0.034, -0.042, T.Z) * napeK(T.X, T.Y, T.Z));
@@ -458,7 +469,8 @@ export function hairCards({ J, wrapped }) {
         const dark = R() < 0.08;
         const shade = (dark ? mix(0.8, 0.88, R()) : mix(0.9, 1.04, R())) * (wisp ? 0.95 : 1);
         const warm = R() < 0.5 ? [1.03, 1, 0.97] : [0.97, 1, 1.03];
-        const facing = mix(0.9, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2)) * mix(0.75, 1, smooth(1.1, 1.7, Math.abs(az)));
+        // (M4 w20: with each card drawn from its own mip level (vSlice), the temples' at 0.75 read as dark slashes at 6489cb35: 0.86)
+        const facing = mix(0.9, 1, smooth(-0.5, 0.2, nrm[0][1] + 0.2)) * mix(0.86, 1, smooth(1.1, 1.7, Math.abs(az)));
         const tint = strandTint(HAIR_GREY);
         const u0 = A.rect[0] + Math.floor(R() * A.cells) * cellW;
         // (M4 w20: a card's root was its widest part, and the short ones across the line rooted on it, so their roots drew the
