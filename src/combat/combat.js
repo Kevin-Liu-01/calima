@@ -1502,6 +1502,17 @@ export class Combat {
     if (!def || !this._hasAmmo(type)) return;
     const ds = this.drawStrength;
 
+    /* (M4 w22 grab lane, R-M4-84, the smallest change here: THE ARROW LEAVES THE NOCK THAT IS DRAWN. The loose runs in this
+     *  update BEFORE the bow is placed in her hand for this frame (`_placeInHand`, below in update), and in between the aim
+     *  rig has turned the bow's group for its own knuckle estimate (aimRig `_knuckleTurn`: a plain look at the aim point,
+     *  without the rig's arrow line and roll that `_placeInHand` gives it). So the arrow left from a nock 0.29-0.36 m off
+     *  the one drawn at her cheek (slice-hour --shot-trace, 13 of 13 loosed arrows at 069b71f0, the left hand within 5 mm),
+     *  aimed from there at the aim point, while the reticle's line and the drawn bow said otherwise: off a 4.5 cm glass by
+     *  the aim point's depth error times that offset. The bow is placed for this frame first (the same call, idempotent),
+     *  so the nock read here is the one drawn) */
+    if (this.bow?.group && this._bowNode && this.bow.group.parent === this._bowNode && this._bowVis > 0.5) {
+      this._placeInHand(this.bow, true, this.activeWeapon?.activeAmmo ?? 'hunter', this.ctx.camera);
+    }
     this.bow.getNockWorld(ds, _spawn);
     const speed = this._computeShot(def, ds, _spawn, _fireDir);
     if (this._swayShot) this._applySway(_fireDir);
