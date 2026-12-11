@@ -286,6 +286,10 @@ function robeVest(base, parts) {
   // the neckline and the fronts: the wide embroidered band; the armholes: a narrow binding of the robe's own linen
   const band = emptyPart('vestband', { trim: true });
   const vSkin = new Field([vest], 0.04);
+  // (M4 w22) how wide the orchil band is at a point of the rim (bandOn): 5 cm down the V of the fronts, as before; round the
+  // armholes, over the shoulders and across the back of the neck a narrow piping of the same orchil, 9 mm
+  const frontV = (p) => sstep(0.125, 0.095, Math.abs(p[0])) * sstep(-0.01, 0.03, p[2]) * sstep(1.47, 1.42, p[1]);
+  const bandW = (p) => mix(0.009, 0.05, frontV(p));
   for (const run of openEdges(vest)) {
     const cy = run.reduce((a, q) => a + q.p[1], 0) / run.length, cx = run.reduce((a, q) => a + q.p[0], 0) / run.length;
     if (cy < 1.19) continue;
@@ -293,11 +297,73 @@ function robeVest(base, parts) {
     // smoothed along its run as the front band is, and stands 2.4 mm proud of the vest, not 1.4, so the shirt's sleeve cap under it
     // never cuts through its edge; the front band 5 cm wide, was 3.8, so the orchil reads as a stripe down her front at 3 m)
     if (Math.abs(cx) > 0.1) bindingOn(band, run, vSkin, vSkin, { rect: base.trim.rect('bind'), w: 0.0085, lift: 0.0024, under: 0.3, edge: 0.001, smooth: 2 });
-    else bindingOn(band, run, vSkin, vSkin, { rect: base.trim.rect('capelet'), tile: 0.085, w: 0.05, lift: 0.0018, under: 0.2, edge: 0.0016, smooth: 1, center: (q) => (q[1] < 1.42 ? [0, q[1], q[2] - 0.1] : [0, 1.57, -0.02]) });
+    // (M4 w22, people: filmed at c8e24242 beside Brea, F20-face / F20-profile / F20-front, the orchil band showed round her
+    //  shoulders only as torn scraps. Her armholes reach up past the neckline's sides, so the vest has no shoulder strap and its
+    //  rim is one loop (V, armholes, back of the neck); the 5 cm band ran all the way round it, over the shoulder points and
+    //  under the shirt's sleeve caps, which cut it into pieces (vest-probe.mjs: band vertices up to 26-28 mm inside the shirt
+    //  there). The band is 5 cm down the V only, and a 9 mm orchil piping round the armholes and the back of the neck)
+    else bandOn(band, run, vSkin, vSkin, { rect: base.trim.rect('capelet'), tile: 0.085, w: bandW, lift: 0.0018, under: 0.2, edge: 0.0016, smooth: 1, center: (q) => (q[1] < 1.42 ? [0, q[1], q[2] - 0.1] : [0, 1.57, -0.02]) });
   }
   recomputeNormals(band);
   rideOn(band, [vest]);
   return [vest, band];
+}
+
+/**
+ * (M4 w22) armor/lib/smock.mjs bindingOn (the armory's, unchanged) with the band's width `w` read per rim point, `w(p)`: the
+ * front band narrows where the cloth it lies on does (over the shoulder, between the neckline and the armhole). Everything
+ * else as bindingOn: every rim point, lightly smoothed; each profile point on the cloth side snapped to the cloth and lifted
+ * along its own normal; the turned edge just past the rim, tucked under a little.
+ */
+function bandOn(part, run, surf, skin, { w, lift = 0.0016, rect, tile = 0.3, smooth = 2, under = 0.4, edge = 0.0012, center = null }) {
+  const N = run.length;
+  if (N < 3) return part;
+  let P = run.map((q) => q.p.slice());
+  for (let it = 0; it < smooth; it++) P = P.map((p, k) => { const a = P[(k - 1 + N) % N], b = P[(k + 1) % N]; return [0, 1, 2].map((c) => p[c] * 0.5 + (a[c] + b[c]) * 0.25); });
+  const C = [0, 1, 2].map((c) => P.reduce((s, p) => s + p[c], 0) / N);
+  const surfAt = (x) => {
+    const near = surf.nearest(x[0], x[1], x[2], 4);
+    let n = [0, 0, 0], c = [0, 0, 0], ws = 0;
+    for (const { p, d } of near) { const f = 1 / (d + 0.003); n = V.add(n, V.mul([p.nx, p.ny, p.nz], f)); c = V.add(c, V.mul([p.x, p.y, p.z], f)); ws += f; }
+    n = V.norm(n); c = V.mul(c, 1 / ws);
+    return { q: V.sub(x, V.mul(n, V.dot(V.sub(x, c), n))), n };
+  };
+  // the width along the run, smoothed a little so it does not step from point to point
+  let Wk = P.map((p) => w(p));
+  for (let it = 0; it < 3; it++) Wk = Wk.map((v, k) => v * 0.5 + (Wk[(k - 1 + N) % N] + Wk[(k + 1) % N]) * 0.25);
+  const base = part.pos.length / 3, ROWS = 4;
+  let acc = 0;
+  for (let k = 0; k < N; k++) {
+    const p = P[k], pv = P[(k - 1 + N) % N], nx = P[(k + 1) % N], wk = Wk[k];
+    const tan = V.norm(V.sub(nx, pv));
+    const s0 = surfAt(p);
+    const n = s0.n;
+    let inw = V.norm(V.cross(n, tan));
+    if (V.dot(inw, V.sub(p, center ? center(p) : C)) < 0) inw = V.mul(inw, -1);
+    if (k) acc += V.len(V.sub(p, pv));
+    const f = acc / tile, tri = Math.abs((f % 2) - 1);
+    const o1 = surfAt(V.add(p, V.mul(inw, wk))), o2 = surfAt(V.add(p, V.mul(inw, wk * 0.48)));
+    const pts = [
+      [V.add(o1.q, V.mul(o1.n, 0.0004)), o1.n],
+      [V.add(o2.q, V.mul(o2.n, lift)), V.norm(V.add(o2.n, V.mul(inw, -0.15)))],
+      [V.add(V.add(s0.q, V.mul(inw, -edge)), V.mul(n, lift * 0.45)), V.norm(V.add(V.mul(inw, -1), V.mul(n, 0.4)))],
+      [V.add(V.add(s0.q, V.mul(inw, wk * 0.22)), V.mul(n, -lift * under)), V.norm(V.add(V.mul(n, -1), V.mul(inw, -0.3)))],
+    ];
+    const sk = skin.skin(p[0], p[1], p[2], 4);
+    for (let r = 0; r < ROWS; r++) {
+      part.pos.push(...pts[r][0]); part.nrm.push(...pts[r][1]);
+      part.uv.push(rect[0] + rect[2] * tri, rect[1] + rect[3] * (r / (ROWS - 1)));
+      part.jnt.push(...sk.j); part.wgt.push(...sk.w);
+    }
+  }
+  for (let k = 0; k < N; k++) {
+    const k2 = (k + 1) % N;
+    for (let r = 0; r < ROWS - 1; r++) {
+      const a = base + k * ROWS + r, b = a + 1, d = base + k2 * ROWS + r, e = d + 1;
+      part.idx.push(a, b, d, b, e, d);
+    }
+  }
+  return part;
 }
 
 /** The guild chain: cast brass links from the side of her neck down to the guild's medal on her breastbone. */
