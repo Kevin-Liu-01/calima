@@ -1105,6 +1105,27 @@ export class KitClear {
     if (this._shellOn) for (let i = 0; i < this.pieces.length; i++) if (!busyL[i]) this.shell.solve(this.pieces[i], coat);
     // (last: whatever moved the lance this frame, the bow makes its room)
     if (this.bowLance && !coat) this._bowOffLance(busyL, dt);
+    this._finite();
+  }
+
+  /**
+   * (M4 w20) A push that is not a number is let go. One NaN kept in a piece's turn or slide stays there for good (every
+   * later push adds to it, every cap's test is false for it): the kit's lines read NaN on the page (A100, Veil pages at
+   * c9c7430a and 855df4ff) and every look of the check is a full one (hour two leg 4 from e7431982: clearCloth 22-39 ms a
+   * frame). The shell's no-area triangles were the source (kitShell.js Grid.step); this is the backstop.
+   */
+  _finite() {
+    const ok = (v) => !v || (Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z));
+    let bad = 0;
+    for (const X of this.pieces) {
+      if (ok(X.st) && ok(X.tr)) continue;
+      bad++; X.st.set(0, 0, 0); X.tr.set(0, 0, 0);
+      if (X.bit === 1) { X.applied?.set(0, 0, 0); X.appliedT?.set(0, 0, 0); this.kit._carryFresh = true; }
+      this._apply(X);
+    }
+    if (!ok(this._seat)) { this._seat.set(0, 0, 0); bad++; }
+    if (!ok(this.kit._qPull)) { this.kit._qPull.set(0, 0, 0); bad++; }
+    if (bad) this.info.nan = (this.info.nan | 0) + 1;
   }
 
   /**

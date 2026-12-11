@@ -109,6 +109,12 @@ class Grid {
     for (let t = this.t; t < end; t++) {
       const o = t * 9, ax = T[o], ay = T[o + 1], az = T[o + 2], bx = T[o + 3], by = T[o + 4], bz = T[o + 5], cx = T[o + 6], cy = T[o + 7], cz = T[o + 8];
       const nX = Nn[t * 3], nY = Nn[t * 3 + 1], nZ = Nn[t * 3 + 2];
+      // (M4 w20: a triangle with no area is skipped. Its closest point divided 0 by 0 (closest(): 1 / (va + vb + vc)), and
+      //  the NaN went into the grid (rung 2's Outfit_pan_2 on spine_02 and spine_03: about 19,600 cells of each), then into
+      //  a contact's slope and the piece's push: the stowed bow's or lance's turn NaN for good, every kit line NaN, and the
+      //  check's looks all full ones (hour two leg 4: clearCloth 22-39 ms a frame, 88 frames over 50 ms))
+      { const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+        if (!(fx * fx + fy * fy + fz * fz > 1e-24 * cell * cell * cell * cell)) continue; }
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - band - lo[0]) / cell)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx, cx) + band - lo[0]) / cell));
       const j0 = Math.max(0, Math.floor((Math.min(ay, by, cy) - band - lo[1]) / cell)), j1 = Math.min(ny - 1, Math.ceil((Math.max(ay, by, cy) + band - lo[1]) / cell));
       const k0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - band - lo[2]) / cell)), k1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz, cz) + band - lo[2]) / cell));
@@ -116,7 +122,7 @@ class Grid {
         const px = lo[0] + i * cell, py = lo[1] + j * cell, pz = lo[2] + k * cell;
         closest(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz, _c3);
         const ex = px - _c3[0], ey = py - _c3[1], ez = pz - _c3[2], e = Math.sqrt(ex * ex + ey * ey + ez * ez);
-        if (e > band) continue;
+        if (!(e <= band)) continue;   // (and never a NaN)
         const id = i + nx * (j + ny * k);
         if (e >= u[id]) continue;
         u[id] = e;
@@ -424,7 +430,7 @@ export class KitShell {
         const h = G.cell;
         if (hg) _v.set(G.B[0], G.B[1], G.B[2]);
         else _v.set(G.read(qx + h, qy, qz) - G.read(qx - h, qy, qz), G.read(qx, qy + h, qz) - G.read(qx, qy - h, qz), G.read(qx, qy, qz + h) - G.read(qx, qy, qz - h));
-        if (_v.lengthSq() < 1e-12) continue;
+        if (!(_v.lengthSq() >= 1e-12)) continue;   // (M4 w20: a NaN slope too)
         // (into the world: the joint frame's turn)
         _m.copy(inv).invert();
         _v.transformDirection(_m);
@@ -482,6 +488,8 @@ export class KitShell {
         const f = want / n2;
         for (let q = 0; q < 6; q++) _X[q] += f * _A[k + q];
       }
+      // (M4 w20: never a NaN into the push: it stays there for good)
+      if (!(Number.isFinite(_X[0] + _X[1] + _X[2] + _X[3] + _X[4] + _X[5]))) break;
       // into the frame the push is kept in (as kitClear._push), within its caps
       par.getWorldQuaternion(_q).invert();
       _v.set(_X[0], _X[1], _X[2]).applyQuaternion(_q);
