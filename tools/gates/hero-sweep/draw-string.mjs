@@ -164,6 +164,7 @@ function segTri(p0, p1, a, b, c) {
 const _t = new V3();
 const segD = (p, a, c) => { _t.subVectors(c, a); const l2 = _t.lengthSq() || 1e-9; let t = ((p.x - a.x) * _t.x + (p.y - a.y) * _t.y + (p.z - a.z) * _t.z) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(p.x - a.x - _t.x * t, p.y - a.y - _t.y * t, p.z - a.z - _t.z * t); };
 const STRING_R = 0.002;
+const NOSE = { i: -1 };
 const mq = new THREE.Quaternion();
 const local = (v) => { model.getWorldQuaternion(mq); return v.clone().sub(new V3().setFromMatrixPosition(HEAD.matrixWorld)).applyQuaternion(mq.invert()).toArray().map((x) => +x.toFixed(3)); };
 /** one step's reads: per set, crossings (upper / lower half) and the nearest vertex off the string past SKIP */
@@ -195,6 +196,10 @@ function sample(i, drawS) {
     }
     res[S.part] = { cross, crossAt: crossP, clear: +near.d.toFixed(4), clearHalf: near.half, clearAt: near.at ? local(near.at) : null };
   }
+  // her nose tip (the skin's foremost vertex on her midline, found at the first read): the string's nearest approach to it
+  // over the whole string (the nock's first 4 cm too), m less the string's radius
+  if (NOSE.i < 0) { let best = -Infinity; const S = SETS.find((q) => q.part === 'skin'); for (const vi of S.verts) { const v = skin.localToWorld(skin.getVertexPosition(vi, new V3())); const h = local(v); if (Math.abs(h[0]) < 0.012 && h[2] > best) { best = h[2]; NOSE.i = vi; } } }
+  { const n = skin.localToWorld(skin.getVertexPosition(NOSE.i, new V3())); let d = Infinity; for (let k = 0; k + 1 < L.length; k++) d = Math.min(d, segD(n, L[k].p, L[k + 1].p) - STRING_R); res.nose = +d.toFixed(4); }
   res.nock = local(L[nockK].p);
   res.top = local(L[L.length - 1].p.y > L[0].p.y ? L[L.length - 1].p : L[0].p);
   res.bot = local(L[L.length - 1].p.y > L[0].p.y ? L[0].p : L[L.length - 1].p);
@@ -219,13 +224,16 @@ for (const st of steps) for (const S of SETS) {
   if (r.clear < w.clear) { w.clear = r.clear; w.clearAt = { i: st.i, drawS: st.drawS, half: r.clearHalf, at: r.clearAt }; }
 }
 const full = steps.filter((s) => s.drawS === 1);
+// the nose: nearest over the whole draw, and per draw step (the lens in front of her sees the string cross it on the way in)
+const nose = { min: Math.min(...steps.map((s) => s.nose)), at: steps.reduce((m, s) => (s.nose < m.nose ? s : m), steps[0]).drawS,
+  byDraw: steps.filter((s) => s.drawS < 1 || s.i === 40).map((s) => [s.drawS, s.nose]) };
 // the held full draw's nearest, per part (the draw's own worst is in `worst`)
 const held = {};
 for (const st of full) for (const S of SETS) {
   const r = st[S.part], h = held[S.part] || (held[S.part] = { clear: Infinity, cross: 0 });
   if (r.clear < h.clear) h.clear = r.clear; h.cross += r.cross;
 }
-const res = { rung: RUNG, pitch: PITCH, skip: SKIP, stations: sKeys.length, parts: SETS.map((S) => `${S.part}:${S.verts.length}v/${S.tris.length}t`), worst, held,
+const res = { rung: RUNG, pitch: PITCH, skip: SKIP, stations: sKeys.length, parts: SETS.map((S) => `${S.part}:${S.verts.length}v/${S.tris.length}t`), worst, held, nose,
   fullNock: full.at(-1)?.nock, fullTop: full.at(-1)?.top, fullBot: full.at(-1)?.bot, cant: +(bow.model.rotation.z).toFixed(3), cantAim: an.T.cRig.cantAim ?? null };
 if (args.includes('--verbose')) res.perStep = steps;
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(res, null, 1));

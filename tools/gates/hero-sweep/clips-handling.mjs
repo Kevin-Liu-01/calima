@@ -190,4 +190,16 @@ export const CLIPS = {
   // hcAimHip: RMB and LMB together from stowed (rmbFromStowed at the page's lens), close on her left hip and hands
   hcAimHip: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: 45, d: 1.5, h: 1.05, look: 0.95, fov: 46 },
     js: `${RESET} await w(0.2); C.input.mouse.buttons |= 5; await w(1.6); C.input.mouse.buttons &= ~5; await w(0.4);` },
+  /* M4 w20 (the owner: "weapon grab/unsheathe animations ... need to be improved a lot"): the lance and the bow taken off
+   *  her back and put back while she moves, at a walk (Alt) and at a sprint (Shift), from straight behind her and from her
+   *  left rear three-quarter (the side both takes start on: the left fist on the lance's haft, the left hand on the bow).
+   *  Key 2 (the lance), B, then key 1 (the bow) and the timer's stow; each clip 4.9 s of sim time */
+  gWalkBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  gWalk3q: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 135, d: 2.2, h: 1.45, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  gSprintBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 3.0, h: 1.55, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  gSprint3q: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 135, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
 };
