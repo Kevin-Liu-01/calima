@@ -828,7 +828,9 @@ export class KitClear {
     _nc = 0;
     const jC = X.jC, jR = X.jR, gC = X.gC, gR = X.gR, mV = X.mV, mB = X.mB, mW = X.mW, kV = X.kV, fD = X.fD, bS = X.bS, bK = X.bK;
     const st = this.stamp, wS = X._wS || (X._wS = new Int32Array(X.nm).fill(-1)), wP = X._wP || (X._wP = new Float64Array(X.nm * 3));
-    const tw = X.target + KIT_CLEAR.WATCH, L = range > tw ? range : tw, LM = L + KIT_CLEAR.CAND;
+    // (M4 w19 fix round, FIX LIST 3: a full look makes its list out to the piece's longest look of a frame, X.reach, so
+    //  the strap's look (_seatLance) reads the same list)
+    const tw = X.target + KIT_CLEAR.WATCH, L = range > tw ? range : tw, Lr = L > (X.reach || 0) ? L : X.reach, LM = Lr + KIT_CLEAR.CAND;
     // (R-M4-37) gapOnly: a look that wants only the gap (a try, not a push: the contacts are not read after it), so a
     // point is read exactly only if it can come nearer than the gap found so far, not every point within TARGET + WATCH
     const tp = gapOnly ? 0 : tw;
@@ -843,12 +845,24 @@ export class KitClear {
     // goes through that list only, in the same order. A point left off the list is at
     // least L away, so it could not change the answer: the result is the same as the full look.
     let cand = false, Dm = 0;
-    if (X._cSt === st && X._cL === L) {
+    // (M4 w19 fix round, FIX LIST 3: a list made for a longer reach serves a shorter one too: a point left off it is at
+    //  least that reach away. Before, a look at another reach (the strap's SEAT_LOOK, the pushes' RANGE) made the list
+    //  again: three to seven full looks a frame standing, 2-3 ms of the check's 2.1 in Node)
+    if (X._cSt === st && X._cL >= L) {
       _cM.fromArray(X._cI).multiply(_KiS);
       const M = _cM.elements;
       let D = 0;
-      for (let k = 0; k < X.nk; k++) {
-        const x = kV[k * 3], y = kV[k * 3 + 1], z = kV[k * 3 + 2];
+      // (M4 w19 fix round, FIX LIST 3: the most any point moved, bounded by the 8 corners of the points' box, not read at
+      //  every point (up to 1,500 a look, and a caught piece makes 70-130 looks a frame: most of a 10 ms frame in Node).
+      //  How far a point moves under the change is convex in the point, so no point in the box moves further than the
+      //  farthest corner: the bound is never short, and a look that takes the list reads every point it read before)
+      let bb = X._kbb;
+      if (!bb || X._kbbV !== kV) {
+        bb = X._kbb = new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]); X._kbbV = kV;
+        for (let k = 0; k < X.nk; k++) for (let a = 0; a < 3; a++) { const v = kV[k * 3 + a]; if (v < bb[a]) bb[a] = v; if (v > bb[a + 3]) bb[a + 3] = v; }
+      }
+      for (let k = 0; k < 8; k++) {
+        const x = bb[(k & 1) ? 3 : 0], y = bb[(k & 2) ? 4 : 1], z = bb[(k & 4) ? 5 : 2];
         const dx = M[0] * x + M[4] * y + M[8] * z + M[12] - x, dy = M[1] * x + M[5] * y + M[9] * z + M[13] - y, dz = M[2] * x + M[6] * y + M[10] * z + M[14] - z, e = dx * dx + dy * dy + dz * dz;
         if (e > D) D = e;
       }
@@ -859,8 +873,10 @@ export class KitClear {
     if (!cand) {
       // (a full look: the list is made again at this place)
       cl = X._cl || (X._cl = new Int32Array(X.nm)); clb = X._clb || (X._clb = new Float64Array(X.nm));
-      X._cSt = st; X._cL = L; X._cI = X._cI || new Float64Array(16); X._cI.set(I);
+      X._cSt = st; X._cL = Lr; X._cI = X._cI || new Float64Array(16); X._cI.set(I);
     }
+    // (a point's distance to the centre of cell (a, b, c) of the field, metres)
+    const cd = (ux, uy, uz, a, b, c) => { const dx = ux - bx0 - a * X.cell, dy = uy - by0 - b * X.cell, dz = uz - bz0 - c * X.cell; return Math.sqrt(dx * dx + dy * dy + dz * dz) * sc; };
     // the point m: where it is now (kept a frame: the looks move only the kit, never her clothes), and its gap
     const look = (m, list, ev) => {
       let px, py, pz;
@@ -888,11 +904,14 @@ export class KitClear {
         // outside; inside, the field at the nearest cell centre less half a cell's diagonal (no field there: the margin)
         let lb;
         if (out) lb = (Math.max(bx0 - ux, ux - bx1, by0 - uy, uy - by1, bz0 - uz, uz - bz1, 0)) * sc + KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD;
-        else { const f = fD[a0 + X.nx * (b0 + X.ny * c0)]; lb = f === Infinity ? KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD : f - half; }
+        else { const f = fD[a0 + X.nx * (b0 + X.ny * c0)]; lb = f === Infinity ? KIT_CLEAR.RANGE + 2 * KIT_CLEAR.FIELD : f - cd(ux, uy, uz, a0, b0, c0); }
         if (lb < LM) { clb[cn] = lb; cl[cn++] = m; }
       }
       if (out || !ev) return;
-      if (fD[a0 + X.nx * (b0 + X.ny * c0)] > (best > tp ? best : tp) + half) return;
+      // (M4 w19 fix round, FIX LIST 3: the field is the distance at the cell's centre, so at the point it is at least that
+      //  less the point's own distance to the centre (not half the cell's diagonal, 13 mm: most points read past this test
+      //  went on to the 27 cells' exact look for nothing))
+      if (fD[a0 + X.nx * (b0 + X.ny * c0)] - cd(ux, uy, uz, a0, b0, c0) > (best > tp ? best : tp)) return;
       // exact: every kit point binned in this cell and its 26 neighbours' (all those within one cell of the cloth)
       const a1 = Math.floor((ux - bx0) / X.cell), b1 = Math.floor((uy - by0) / X.cell), c1 = Math.floor((uz - bz0) / X.cell);
       let dm = Infinity, km = -1;
@@ -914,6 +933,10 @@ export class KitClear {
     if (cand) {
       // (a point whose lower bound, less the most the piece moved, is past the gap found so far cannot change it)
       const cl2 = X._cl, lb2 = X._clb, n = X._cn;
+      // (M4 w19 fix round, FIX LIST 3: a look that wants only the gap starts at the point that was nearest last time, so
+      //  the gap found so far is near the answer from the first point and the lower bounds skip the rest. The answer is
+      //  the same: the least of the same points)
+      if (gapOnly && X._bmP >= 0 && X._bmP < X.nm) look(X._bmP, false, true);
       for (let i = 0; i < n; i++) if (lb2[i] - Dm < (best > tp ? best : tp)) look(cl2[i], false, true);
     } else {
       for (let j = 0; j < X.nj; j++) {
@@ -949,6 +972,7 @@ export class KitClear {
       X._cn = cn;
     }
     X.gap = best;
+    X._bmP = found ? this._bm : -1;
     if (!found) return -1;
     const ax = kV[bk * 3], ay = kV[bk * 3 + 1], az = kV[bk * 3 + 2];
     _r.set(Ks[0] * ax + Ks[4] * ay + Ks[8] * az + Ks[12], Ks[1] * ax + Ks[5] * ay + Ks[9] * az + Ks[13], Ks[2] * ax + Ks[6] * ay + Ks[10] * az + Ks[14]);
@@ -998,6 +1022,10 @@ export class KitClear {
     if (b?.pelvis && b?.neck1) { fresh(b.neck1.bone, this.stamp); fresh(b.pelvis.bone, this.stamp); _sp0.setFromMatrixPosition(b.pelvis.bone.matrixWorld); _sp1.setFromMatrixPosition(b.neck1.bone.matrixWorld); }
     this._ms = kit.player.model.getWorldScale(_w).x || 1;
     const busyL = this._busy || (this._busy = []);
+    // (FIX LIST 3: each piece's longest look of the frame, for its first full look's list: the lance's strap look)
+    //  (only when the strap will look: not over a long coat, nor in a roll, nor while her hand is on the lance)
+    { const ud0 = kit.player.model.userData, seatLooks = !(ud0.quiverOut > 0 || ud0.clothPad > 0) && !(kit.player?.dodging || (an?._srW ?? 0) > 0.02) && !an?.melee?._rd;
+      for (let i = 0; i < this.pieces.length; i++) { const X = this.pieces[i]; X.reach = X.bit === 1 && seatLooks ? KIT_CLEAR.SEAT_TO + Math.max(KIT_CLEAR.SEAT_STEP, KIT_CLEAR.SEAT_STEP_UP) : 0; } }
     // (M4 w0e) in a roll: the pieces also keep off her calves and heels (see LEG)
     const rolling = !!(kit.player?.dodging || (an?._srW ?? 0) > 0.02) && !!(b?.calfL && b?.calfR && b?.footL && b?.footR);
     for (let i = 0; i < this.pieces.length; i++) {
@@ -1096,7 +1124,10 @@ export class KitClear {
     if (rolling) { let k = dt * KIT_CLEAR.SEAT_OUT; if (k > 1) k = 1; S.multiplyScalar(1 - k); }
     if (S.lengthSq() > 1e-12) { c.butt.add(S); c.tip.add(S); c._pose(); }
     if (rolling || hold) return;
-    let g = this._nearest(L, KIT_CLEAR.SEAT_LOOK, true);
+    // (M4 w19 fix round, FIX LIST 3: the draw is at most SEAT_STEP_UP a frame, so a gap past SEAT_TO + SEAT_STEP_UP draws
+    //  the same as any further one: the look reaches that far (L.reach), not SEAT_LOOK, and reads the frame's list)
+    const lk = KIT_CLEAR.SEAT_TO + Math.max(KIT_CLEAR.SEAT_STEP, KIT_CLEAR.SEAT_STEP_UP);
+    let g = this._nearest(L, Math.min(lk, KIT_CLEAR.SEAT_LOOK), true);
     if (g < 0) g = KIT_CLEAR.SEAT_LOOK;
     let want = g - KIT_CLEAR.SEAT_TO;
     // (a draw that now leaves her tails nearer than SEAT_TAIL (they swing) is given back first)
@@ -1166,7 +1197,8 @@ export class KitClear {
     }
     const sock = X.sock, par = sock.parent;
     const ps = par.getWorldScale(_w).x || 1;
-    let g = this._nearest(X, KIT_CLEAR.SEAT_LOOK, true);
+    // (M4 w19 fix round, FIX LIST 3: at most SEAT_Q_STEP a frame, so the look reaches SEAT_Q + SEAT_Q_STEP, not SEAT_LOOK)
+    let g = this._nearest(X, Math.min(Math.max(KIT_CLEAR.RANGE, KIT_CLEAR.SEAT_Q + KIT_CLEAR.SEAT_Q_STEP), KIT_CLEAR.SEAT_LOOK), true);
     if (g < 0) g = KIT_CLEAR.SEAT_LOOK;
     let want = g - KIT_CLEAR.SEAT_Q;
     // (a pull that now leaves the lance's line or her arm's or leg's nearer than they may be is given back first)
