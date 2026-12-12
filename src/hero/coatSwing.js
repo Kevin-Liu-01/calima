@@ -81,6 +81,17 @@ export const COAT_RIDE = { V0: 0.25, V1: 0.7, A0: 0.15, A1: 0.35, LP: 0.15 };
  *  stood out across her front at k 0.44 on film, F49-rollfoursidef). A point the joint carries less than MAIN of is not read.
  *  The panel is read at all only when one of the other leg's capsules or its own shin is within its reach. */
 export const COAT_SIDE = { on: true, GAP: 0.007, ITER: 6, RELAX: 12, MAX: 0.9, MAIN: 0.15, SHIN: 0.023, THIGH: 0.062, SEAT: [-0.05, 0.2] };
+/** (M4 w23, rung 4 skirtHands: the coat holds her free hands out of it.) Standing with her hands at her sides (the idle,
+ *  the alidade's free left hand) her hand and forearm hung 1-2.6 cm inside the coat's side panels at the hip (rung4/row.mjs
+ *  skirtHands, fixed run 157 steps against the Starter's own side pieces' 149: idle 53 / 36, alidade 24 / 0): the arm
+ *  is posed for her trousers alone. A turn of the panel cannot move cloth that close
+ *  to the hip joint, so the cloth pushes the ARM: a hand that holds nothing (no weapon in either hand or on its way, no
+ *  aim, not the alidade's hand), hanging no higher than LO m over her hip joints, whose hand (HAND m round the line from
+ *  the wrist to the middle knuckle, as the row reads it) or forearm (ARM m) is more than KEEP m inside a side panel's
+ *  points, has its upper arm turned out at the shoulder by the least turn that leaves KEEP, at most MAX rad (about 3 deg
+ *  moves the hand 1.5 cm). Only on her feet (not in a mantle, climb, slide, roll, ride or fall). Eased: on at RISE, off at
+ *  FALL per second (off at RISE when the hand is wanted). */
+export const COAT_ARMS = { on: true, HAND: 0.035, ARM: 0.038, KEEP: 0.005, MAX: 0.08, LO: 0.1, RISE: 30, FALL: 6 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qJ = new THREE.Quaternion(), _qR = new THREE.Quaternion();
@@ -112,6 +123,8 @@ const _R = new Float64Array(27);
 const _G = new Float64Array(7);
 
 const _J2 = new Float64Array(2);
+/** (COAT_ARMS) an arm's two segments, the forearm and the hand: [ax, ay, az, bx, by, bz] each */
+const _AW = new Float64Array(12);
 /**
  * A grid of the points `list` (indices into the xyz array `u`): about 12 cells along the longest side. Cells hold their
  * points in one array (`start[c]` to `start[c + 1]` of `item`).
@@ -314,6 +327,9 @@ export class CoatSwing {
       S.caps = [[leg(`thigh_${ot}`), leg(`calf_${ot}`), COAT_SIDE.THIGH], [leg(`calf_${ot}`), leg(`foot_${ot}`), COAT_SIDE.SHIN], [leg(`calf_${me}`), leg(`foot_${me}`), COAT_SIDE.SHIN],
         [leg(`thigh_${me}`), leg(`calf_${me}`), COAT_SIDE.THIGH]].filter((c) => c[0] && c[1]);
     }
+    // (COAT_ARMS) her arms: [upper arm, forearm, hand, middle knuckle, the hip joint on that side], and each one's eased turn
+    this.arms = ['l', 'r'].map((x) => ({ s: x, U: leg(`upperarm_${x}`), E: leg(`lowerarm_${x}`), H: leg(`hand_${x}`), M: leg(`middle_01_${x}`), T: leg(`thigh_${x}`), w: new THREE.Vector3(), push: 0 }))
+      .filter((A) => A.U && A.E && A.H && A.M && A.T);
   }
 
   /**
@@ -602,6 +618,67 @@ export class CoatSwing {
       for (const S of J.steps) this._write(J, S.bone, S.k);
     }
     this._sideHold(dt);
+    this._armHold(dt);
+  }
+
+  /** (COAT_ARMS) a free hand that hangs inside a side panel is turned out of it at the shoulder. After _sideHold. */
+  _armHold(dt) {
+    const C = COAT_ARMS, own = this.own;
+    if (!C.on || !this.arms?.length || !this.sides?.length || !own) return;
+    const pl = this.player, an = pl.animator, hi = an?.handlingInfo ? an.handlingInfo() : null, ml = an?.melee;
+    const busy = !!(pl.aiming || pl.mantling || pl.sliding || pl.dodging || pl.riding || pl.grounded === false || (an?._srW ?? 0) > 0.02 || pl.ctx?.combat?.weaponDrawn || ml?._lc?.on || ml?._rd || (hi && (hi.bow.owner !== 'carry' || hi.bow.mode || hi.lance.owner !== 'carry' || hi.gaff.owner !== 'carry' || hi.gaff.mode)));
+    _mL.copy(own.matrixWorld).multiply(own.bindMatrixInverse);
+    for (const A of this.arms) {
+      const free = !busy && !(A.s === 'r' && (an?._ali?.w ?? 0) > 0.01);
+      // (the target: the turn out of the panels on this pose, or none)
+      _v3.set(0, 0, 0);
+      if (free) {
+        A.H.updateWorldMatrix(true, false); A.M.updateWorldMatrix(false, false); A.T.updateWorldMatrix(true, false);
+        const W = _AW;
+        _v1.setFromMatrixPosition(A.E.matrixWorld); W[0] = _v1.x; W[1] = _v1.y; W[2] = _v1.z;
+        _v1.setFromMatrixPosition(A.H.matrixWorld); W[3] = _v1.x; W[4] = _v1.y; W[5] = _v1.z; W[6] = _v1.x; W[7] = _v1.y; W[8] = _v1.z;
+        _v1.setFromMatrixPosition(A.M.matrixWorld); W[9] = _v1.x; W[10] = _v1.y; W[11] = _v1.z;
+        _v2.setFromMatrixPosition(A.T.matrixWorld);
+        if (W[4] < _v2.y + C.LO) {
+          let deep = C.KEEP, px = 0, py = 0, pz = 0, cx = 0, cy = 0, cz = 0;
+          for (const S of this.sides) {
+            _mT.multiplyMatrices(_mL, S.bone.matrixWorld);
+            const E = _mT.elements, u = S.u;
+            for (let i = 0; i < u.length; i += 3) {
+              const x = E[0] * u[i] + E[4] * u[i + 1] + E[8] * u[i + 2] + E[12], y = E[1] * u[i] + E[5] * u[i + 1] + E[9] * u[i + 2] + E[13], z = E[2] * u[i] + E[6] * u[i + 1] + E[10] * u[i + 2] + E[14];
+              for (let k = 0; k < 2; k++) {
+                const d = (k ? C.HAND : C.ARM) - segPt(W, k * 6, x, y, z);
+                if (d > deep) { deep = d; px = x; py = y; pz = z; cx = _SP[0]; cy = _SP[1]; cz = _SP[2]; }
+              }
+            }
+          }
+          if (deep > C.KEEP) {
+            // (out: from the panel's point to the arm's line; the lever: from the shoulder to there)
+            let nx = cx - px, ny = cy - py, nz = cz - pz;
+            const nl = Math.hypot(nx, ny, nz);
+            if (nl > 1e-6) {
+              nx /= nl; ny /= nl; nz /= nl;
+              _v1.setFromMatrixPosition(A.U.matrixWorld);
+              const rx = cx - _v1.x, ry = cy - _v1.y, rz = cz - _v1.z;
+              const ax = ry * nz - rz * ny, ay = rz * nx - rx * nz, az = rx * ny - ry * nx, al = Math.hypot(ax, ay, az);
+              if (al > 0.05) { const ang = Math.min(C.MAX, (deep - C.KEEP) / al); _v3.set(ax / al * ang, ay / al * ang, az / al * ang); }
+            }
+          }
+        }
+      }
+      // (eased toward it)
+      const rate = !free ? C.RISE : _v3.lengthSq() > A.w.lengthSq() ? C.RISE : C.FALL;
+      A.w.lerp(_v3, 1 - Math.exp(-rate * dt));
+      const ang = A.w.length();
+      A.push = ang;
+      if (ang < 1e-5) continue;
+      // (the turn, world, onto the upper arm: local = P^-1 q P local)
+      _q1.setFromAxisAngle(_v2.copy(A.w).multiplyScalar(1 / ang), ang);
+      A.U.parent.getWorldQuaternion(_q2);
+      _q3.copy(_q2).invert().multiply(_q1).multiply(_q2);
+      A.U.quaternion.premultiply(_q3);
+      A.U.updateWorldMatrix(false, true);
+    }
   }
 
   /**
