@@ -81,19 +81,29 @@ const ALL_CLIPS = ['idle', 'run', 'sprint', 'crouch', 'roll', 'mantle', 'climb',
  *  medians. --json gets { runs: {fixed, jit1, jit2}, median: { stow, crossingSteps } }. Compare two commits read the same
  *  way: a commit is no worse when its median depth is at least as shallow and its median count no larger */
 const THREE_RUNS = [['fixed', []], ['jit1', ['--jitter', '0.5', '--jitter-seed', '1']], ['jit2', ['--jitter', '0.5', '--jitter-seed', '2']]];
-if (args.includes('--three') && !args.includes('--child')) {
-  const { spawnSync } = await import('node:child_process');
+/* (M4 w25, R-M4-104) --nine: the three-run median was noise-dominated (one rung ranged -51 to -142 mm at one commit). The
+ *  rung read NINE times, each a whole run (one clip per process) under --jitter 0.5 with --jitter-seed 1..9 (the SAME nine
+ *  seeds at every commit; no fixed run), graded on the MEDIAN (the 5th of 9) worst stow depth and the MEDIAN crossing
+ *  steps, against a5aa95e1 read with this same tool. --runs-jobs N runs N of the nine at once (each with its own --jobs;
+ *  default 1). Also prints each piece's median worst and, per run, the worst clip. --json as --three */
+const NINE_RUNS = Array.from({ length: 9 }, (_, i) => [`s${i + 1}`, ['--jitter', '0.5', '--jitter-seed', String(i + 1)]]);
+const MULTI = args.includes('--nine') ? NINE_RUNS : args.includes('--three') ? THREE_RUNS : null;
+if (MULTI && !args.includes('--child')) {
   const { mkdtempSync, readFileSync, rmSync, writeFileSync: wf } = await import('node:fs');
   const os = await import('node:os'), pth = await import('node:path');
   const self = (await import('node:url')).fileURLToPath(import.meta.url);
   const tmp = mkdtempSync(pth.join(os.tmpdir(), 'rung4-three-'));
-  const keep = []; for (let i = 0; i < args.length; i++) { if (args[i] === '--three') continue; if (['--json', '--jitter', '--jitter-seed'].includes(args[i])) { i++; continue; } keep.push(args[i]); }
+  const keep = []; for (let i = 0; i < args.length; i++) { if (args[i] === '--three' || args[i] === '--nine') continue; if (['--json', '--jitter', '--jitter-seed', '--runs-jobs'].includes(args[i])) { i++; continue; } keep.push(args[i]); }
   const runs = {};
+  const { spawn: spawnA } = await import('node:child_process');
+  const runOne = (name, extra, jf) => new Promise((res) => { const ch = spawnA(process.execPath, [self, ...keep, ...extra, '--json', jf], { stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
+    let out = ''; ch.stdout.on('data', (d) => { out += d; }); ch.stderr.on('data', (d) => { out += d; }); ch.on('close', (status) => res({ status, out })); });
+  const rj = Math.max(1, +(flag('--runs-jobs') ?? 1)), q = MULTI.slice(), done = {};
   try {
-    for (const [name, extra] of THREE_RUNS) {
-      const jf = pth.join(tmp, `${name}.json`);
-      const r = spawnSync(process.execPath, [self, ...keep, ...extra, '--json', jf], { stdio: ['ignore', 'pipe', 'pipe'], env: process.env, maxBuffer: 1 << 28 });
-      if (r.status !== 0) { console.error(String(r.stdout).slice(-3000), String(r.stderr).slice(-3000)); throw new Error(`rung4-row --three: run ${name} exited ${r.status}`); }
+    await Promise.all(Array.from({ length: Math.min(rj, q.length) }, async () => { while (q.length) { const [name, extra] = q.shift(); const jf = pth.join(tmp, `${name}.json`); done[name] = { ...(await runOne(name, extra, jf)), jf }; } }));
+    for (const [name] of MULTI) {
+      const { status, out, jf } = done[name];
+      if (status !== 0) { console.error(out.slice(-3000)); throw new Error(`rung4-row ${args.includes('--nine') ? '--nine' : '--three'}: run ${name} exited ${status}`); }
       const o = JSON.parse(readFileSync(jf, 'utf8')), s = o.rows.stow;
       const worstClip = Object.entries(o.clips).reduce((b, [k, x]) => ((x.stow ?? 9) < (b[1] ?? 9) ? [k, x.stow] : b), [null, 9])[0];
       runs[name] = { stow: s.min, at: s.at, clip: worstClip, crossingSteps: s.crossingSteps, byPiece: s.byPiece, pass: o.pass,
@@ -110,9 +120,11 @@ if (args.includes('--three') && !args.includes('--child')) {
         (args.includes('--rung') && flag('--rung') !== '4' ? '' : `; C1 ${o.rows.C1.skirtFrames} frames ${(o.rows.C1.skirtDeepest * 1000).toFixed(1)} mm; skirtHands ${o.rows.skirtHands.skirtSteps}/${o.rows.skirtHands.starterSideSteps}; C2 mean ${o.rows.C2.meanMS} m/s ${o.rows.C2.pass ? 'pass' : 'FAIL'}; C3 ${o.rows.C3.max}`));
     }
   } finally { rmSync(tmp, { recursive: true, force: true }); }
-  const med = (a) => a.slice().sort((x, y) => x - y)[1];
+  const med = (a) => a.slice().sort((x, y) => x - y)[(a.length - 1) >> 1];
   const median = { stow: med(Object.values(runs).map((x) => x.stow)), crossingSteps: med(Object.values(runs).map((x) => x.crossingSteps)) };
-  console.log(`rung ${flag('--rung') ?? 4} three runs: median stow ${(median.stow * 1000).toFixed(1)} mm, median crossing steps ${median.crossingSteps}`);
+  // (each piece's median worst over the runs: which piece sets the depth)
+  median.byPiece = {}; for (const k of new Set(Object.values(runs).flatMap((x) => Object.keys(x.byPiece || {})))) median.byPiece[k] = med(Object.values(runs).map((x) => x.byPiece?.[k] ?? 9));
+  console.log(`rung ${flag('--rung') ?? 4} ${MULTI.length === 9 ? 'nine' : 'three'} runs: median stow ${(median.stow * 1000).toFixed(1)} mm, median crossing steps ${median.crossingSteps}; by piece ${Object.entries(median.byPiece).map(([k, v]) => `${k} ${(v * 1000).toFixed(1)}`).join(', ')}`);
   // (rung 4, read only, not a verdict: C1's and skirtHands' medians the same way, skirtHands as its margin, skirt less starter)
   if ((flag('--rung') ?? '4') === '4' && Object.values(runs).every((x) => x.C1 && x.skirtHands)) {
     median.C1 = { frames: med(Object.values(runs).map((x) => x.C1.frames)), deepest: med(Object.values(runs).map((x) => x.C1.deepest)) };
