@@ -69,7 +69,7 @@ export const CAP_VARNISH = Object.freeze({ from: 36, to: 40, dark: 0.7 });   // 
  * disc's foot down `len` m, `w` m wide at the top and spreading, broken into streaks; a faint halo round the disc. Only on
  * the wall's bands (stains: true).
  */
-export const ANCHOR_STAIN = Object.freeze({ len: 9, w: 0.75, spread: 0.07, halo: 0.45, strength: 0.62, tint: Object.freeze([0.55, 1.0, 0.92]) });
+export const ANCHOR_STAIN = Object.freeze({ len: 9, w: 0.75, spread: 0.07, halo: 0.45, strength: 0.72, tint: Object.freeze([0.085, 0.16, 0.14]) });   // tint: linear verdigris
 /**
  * LEDGE UNDERSIDES (same round: "no ledge shadows; the light bands look like they glow"): a face turned down (the
  * underside of a band that stands out) takes `under` of its colour, so each ledge draws a dark line under it.
@@ -213,9 +213,11 @@ ${stains ? `  {
     }
     // broken into streaks (thin, long down the face) by the scan's own height
     float sk = flNz(vec2(vFlW.z * 5.5, vFlW.y * 0.35)) * 0.7 + flNz(vec2(vFlW.z * 13.0, vFlW.y * 0.8)) * 0.3;
-    st *= smoothstep(0.3, 0.7, sk + (flAc.a - 0.5) * 0.3 + 0.12);
-    vec3 lumC = vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
-    diffuseColor.rgb = mix(diffuseColor.rgb, lumC * ${g3(ANCHOR_STAIN.tint)} * 0.9, st * ${f(ANCHOR_STAIN.strength)});
+    st *= smoothstep(0.25, 0.6, sk + (flAc.a - 0.5) * 0.3 + 0.12);
+    // (a stain toward the rock's own lightness tinted green read as more varnish on the red rock at 79e32bdb: the copper
+    // salts are their own pale blue-green, whatever the rock under them)
+    float lumR = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    diffuseColor.rgb = mix(diffuseColor.rgb, ${g3(ANCHOR_STAIN.tint)} * (0.6 + 1.6 * lumR), st * ${f(ANCHOR_STAIN.strength)});
   }` : ''}
 }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -233,7 +235,7 @@ roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * 
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => `cal-flank-strata-8${stains ? '-st' : ''}`;
+  m.customProgramCacheKey = () => `cal-flank-strata-9${stains ? '-st' : ''}`;
   return m;
 }
 

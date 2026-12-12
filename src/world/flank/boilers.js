@@ -406,11 +406,11 @@ function surgeMaterial(U) {
   float cells = boN(p * vec2(0.9, 0.35) + vec2(-uBoT * 0.05, uBoT * 0.08));
   // foam: a thin churn at the face's foot; the surge's white riding in over the shallows and up the cave; the swash's edge
   float atFace = exp(-max(0.0, -intoFace) / 1.6);
-  float churn = 0.42 * atFace + 0.3 * fun;
-  float ride = s * (smoothstep(-14.0, -2.0, intoFace) * 0.55 + fun * 0.9);
+  float churn = 0.42 * atFace + 0.15 * fun;
+  float ride = s * (smoothstep(-14.0, -2.0, intoFace) * 0.55 + fun * 0.6);
   float edge = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.05, 0.35, s + atFace * 0.2);
   float lace = n1 * 0.5 + n2 * 0.33 + n3 * 0.17;
-  float f = (churn + ride + edge * 0.8) * (0.2 + lace * 1.1);
+  float f = (churn + ride + edge * 0.5) * (0.2 + lace * 1.1);
   float foam = smoothstep(0.34, 0.66, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * 0.9;
   // the body: sea water standing over ground the still sea does not reach (up the cave's floor, over the beach)
   vec3 nV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -425,7 +425,7 @@ function surgeMaterial(U) {
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = boRough;');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-2';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-3';
   return m;
 }
 
