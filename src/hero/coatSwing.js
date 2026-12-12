@@ -123,7 +123,12 @@ export const COAT_HEM = { on: true, T: 0.6, BAND: 0.6, SPRING: 22, DAMP: 5, GRAV
  *  OUT away from them, SIDE across the panel's own plane. It is kept out of both legs (COAT_SIDE's capsules) and the
  *  stowed kit (KIT_GAP off its capsules), and on her feet or in a roll out of the ground; what it cannot clear lays it
  *  back along its panel. */
-export const COAT_BACK_HEM = { on: true, T: 0.45, BAND: 0.35, SPRING: 20, DAMP: 5, GRAV: 30, INERT: 0.6, LP: 0.08, LAG: 0.5, IN: 1.3, OUT: 0.7, SIDE: 0.6, STILL: 6, ITER: 4, A_MAX: 60, AIR: 3, EDGE: 1 };
+/*  (OFF at 3935568c's follow-up: with it on, the band where a back panel's skin passes onto its hem stretched 1.6-9.2
+ *  times its length (rung 4 C3, bar 1.46: crouch 8.05, slide 9.22, jump 7.13 with the push of her legs unbounded; still
+ *  1.48-1.90 in the slide and the jump with the push held to the bounds and IN 0.9 / OUT 0.5 / SIDE 0.1 / BAND 0.6), and
+ *  on film the right back panel's hem flipped up behind her as she set off into the roll (F49-rollfoursidea/b). Kept for
+ *  the next round: the band needs its skin spread along the fold, not a wider swing.) */
+export const COAT_BACK_HEM = { on: false, T: 0.45, BAND: 0.35, SPRING: 20, DAMP: 5, GRAV: 30, INERT: 0.6, LP: 0.08, LAG: 0.5, IN: 1.3, OUT: 0.7, SIDE: 0.6, STILL: 6, ITER: 4, A_MAX: 60, AIR: 3, EDGE: 1 };
 export const COAT_ARMS = { on: true, HAND: 0.035, ARM: 0.038, KEEP: 0.005, MAX: 0.08, LO: 0.1, RISE: 30, FALL: 6 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
@@ -914,6 +919,8 @@ export class CoatSwing {
       this._hemClamp(S, _q1);
       this._hemWrite(S, _q1);
       this._hemSolve(S, gy, _q1);
+      // (a back hem: the legs' and the kit's push never takes it past its bounds either)
+      if (S.back) { this._hemClamp(S, _q1); this._hemWrite(S, _q1); }
       /* (what the hem's own turn cannot clear, near its hinge (a shin across the blend: in the roll's push her right shin
        *  went 12-21 mm into the left hem there): the hem is laid straight again, and the whole panel turns out of it about
        *  her hip as one, as before the hem had a joint (the panel's own points with it, so it is not turned into its own
