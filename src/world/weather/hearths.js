@@ -1,0 +1,184 @@
+/**
+ * HEARTHS AT NIGHT (Milestone 4, area H: night; M4-BRIEFS §11 WN6, frame F97 "Mistfold at night: >= 8 lit doors or
+ * windows; no sky pixel brighter than the brightest lamp"). Owner: sky-look. A round hut's fire is in its middle, under
+ * the smoke hole; at night the light comes out at two places only, so that is all this draws (no new light source in
+ * the scene, so no shader of anything else changes):
+ *
+ *   door    the firelight inside the doorway, seen past the felt curtain (its drawn-back third and its edges): a warm card
+ *           just inside the wall's inner face, brightest low (the fire is on the floor), flickering slowly, each hut on
+ *           its own phase. The curtain and the jambs in front of it are the hut's own geometry and hide what they hide.
+ *   spill   the same light thrown out over the threshold and the ground in front of the door: a soft fan, added over
+ *           the ground (it lights only what is there, never the air).
+ *   hole    the smoke hole lit from below: a dim glowing ring at the roof's top, and the smoke over it catches it.
+ *
+ * Three draws for every hut at once. Each card follows its hut's own frame (place, door's turn, size), read from the
+ * records the settlement's builder returns (`{ x, y, z, yaw, s }`, src/world/settlements/mistfold-look.js). Lit from
+ * dusk (the sun 7 deg up) to dawn, by the environment's own sun: never by a timer of its own.
+ *
+ *   const H = buildHearths(ctx, huts, { kit })   H.group into the scene; H.dispose()
+ *   hearthK(sunY)                                 0 by day, 1 by night (Node-testable)
+ */
+import * as THREE from 'three';
+
+/** The hut kit's measures this reads (tools/build/recipes/settlements/mistfold/hut.mjs HUT). */
+export const HEARTH_KIT = Object.freeze({ r: 2.6, thick: 0.55, doorHalf: 0.46, doorH: 1.62, top: 4.6, holeR: 0.34 });
+/** Bone-gold firelight, a little deeper than the calm lamp (#F2EAD3) so a hearth never reads as an Instrument. */
+export const HEARTH = Object.freeze({ color: [1.0, 0.58, 0.26], door: 5.2, spill: 0.55, hole: 1.4, sunOn: 0.12, sunFull: -0.02 });
+
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** How lit the hearths are for a sun this high (its direction's y): 0 by day, 1 from just after sunset. */
+export const hearthK = (sunY) => 1 - smooth(HEARTH.sunFull, HEARTH.sunOn, sunY);
+
+const VS = /* glsl */`
+  attribute vec3 aLocal;     // x across, y up, (unused) in the card's own frame (metres)
+  attribute float aPhase;
+  varying vec2 vL;
+  varying float vPh;
+  void main() {
+    vL = aLocal.xy;
+    vPh = aPhase;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const FLICK = /* glsl */`
+  float flick(float t, float ph) {
+    return 0.86 + 0.08 * sin(t * 2.1 + ph * 6.28) + 0.05 * sin(t * 5.3 + ph * 17.0) + 0.03 * sin(t * 11.7 + ph * 3.1);
+  }
+`;
+
+const DOOR_FS = /* glsl */`
+  uniform float uK, uTime, uGain;
+  uniform vec3 uCol;
+  uniform vec2 uSize;        // half width, height
+  varying vec2 vL;
+  varying float vPh;
+  ${FLICK}
+  void main() {
+    if (uK <= 0.002) discard;
+    // brightest at the floor in the middle (the fire), falling off up and out; the top under the lintel in shadow
+    float x = vL.x / uSize.x, y = vL.y / uSize.y;
+    float g = exp(-x * x * 1.6) * (1.0 - smoothstep(0.15, 1.0, y) * 0.8);
+    vec3 c = uCol * mix(vec3(1.0), vec3(1.0, 0.82, 0.62), y) * g * uGain * flick(uTime, vPh);
+    gl_FragColor = vec4(c * uK, 1.0);
+  }
+`;
+
+const SPILL_FS = /* glsl */`
+  uniform float uK, uTime, uGain;
+  uniform vec3 uCol;
+  varying vec2 vL;           // x across, y out from the door (metres)
+  varying float vPh;
+  ${FLICK}
+  void main() {
+    if (uK <= 0.002) discard;
+    // a fan out of the door: narrow at the threshold, wider and fainter out to 3.5 m
+    float out_ = max(vL.y, 0.0);
+    float wid = 0.55 + out_ * 0.42;
+    float a = exp(-(vL.x * vL.x) / (wid * wid)) * exp(-out_ * 0.75) * smoothstep(-0.1, 0.2, vL.y);
+    gl_FragColor = vec4(uCol * a * uGain * uK * flick(uTime, vPh), 1.0);
+  }
+`;
+
+const HOLE_FS = /* glsl */`
+  uniform float uK, uTime, uGain;
+  uniform vec3 uCol;
+  uniform float uR;
+  varying vec2 vL;
+  varying float vPh;
+  ${FLICK}
+  void main() {
+    if (uK <= 0.002) discard;
+    float r = length(vL) / uR;
+    float a = exp(-r * r * 2.2) * (1.0 - smoothstep(0.8, 1.6, r));
+    if (a < 0.01) discard;
+    gl_FragColor = vec4(uCol * a * uGain * uK * flick(uTime * 0.8, vPh + 0.3), 1.0);
+  }
+`;
+
+/** Hut records -> three cards each, in world space (one geometry per kind of card). */
+export function hearthCards(huts, kit = HEARTH_KIT) {
+  const door = [], spill = [], hole = [];
+  huts.forEach((h, i) => {
+    const s = h.s ?? 1, yaw = h.yaw ?? 0, ph = ((i * 0.618) % 1);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const at = (lx, ly, lz) => [h.x + (rx * lx + fx * lz) * s, h.y + ly * s, h.z + (rz * lx + fz * lz) * s];
+    // the door card: across the opening just inside the wall's inner face (behind the felt), facing out
+    const zi = kit.r - kit.thick - 0.04, W = kit.doorHalf + 0.06, H = kit.doorH;
+    door.push({ ph, q: [[at(-W, 0, zi), [-W, 0]], [at(W, 0, zi), [W, 0]], [at(W, H, zi), [W, H]], [at(-W, H, zi), [-W, H]]] });
+    // the spill: on the ground out from the threshold (3.5 m), tilted to the ground at its far corners by the caller
+    const z0 = kit.r - 0.1, L = 3.6, SW = 2.2;
+    spill.push({ ph, q: [[at(-0.5, 0.03, z0), [-0.5, 0]], [at(0.5, 0.03, z0), [0.5, 0]], [at(SW, 0.03, z0 + L), [SW, L]], [at(-SW, 0.03, z0 + L), [-SW, L]]] });
+    // the hole: a disc over the smoke hole, facing up
+    const R = kit.holeR * 1.8;
+    hole.push({ ph, q: [[at(-R, kit.top, -R), [-R, -R]], [at(R, kit.top, -R), [R, -R]], [at(R, kit.top, R), [R, R]], [at(-R, kit.top, R), [-R, R]]] });
+  });
+  return { door, spill, hole };
+}
+
+function geoOf(cards, groundAt = null) {
+  const pos = [], loc = [], ph = [], idx = [];
+  for (const c of cards) {
+    const b = pos.length / 3;
+    for (const [p, l] of c.q) {
+      const y = groundAt ? Math.max(p[1], groundAt(p[0], p[2]) + 0.04) : p[1];
+      pos.push(p[0], y, p[2]); loc.push(l[0], l[1], 0); ph.push(c.ph);
+    }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aLocal', new THREE.Float32BufferAttribute(loc, 3));
+  g.setAttribute('aPhase', new THREE.Float32BufferAttribute(ph, 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
+ * Build the hearths for `huts` ([{ x, y, z, yaw, s }]). `groundAt(x, z)` lifts the spill's far corners onto a rising
+ * ground (it never sinks under the ground there).
+ */
+export function buildHearths(ctx, huts, { groundAt = null, kit = HEARTH_KIT } = {}) {
+  const cards = hearthCards(huts, kit);
+  const col = new THREE.Color(...HEARTH.color);
+  const uK = { value: 0 }, uTime = { value: 0 };
+  const mk = (fs, gain, extra, additive) => new THREE.ShaderMaterial({
+    name: 'hearth', vertexShader: VS, fragmentShader: fs,
+    uniforms: { uK, uTime, uGain: { value: gain }, uCol: { value: col }, ...extra },
+    transparent: !!additive, depthWrite: !additive, depthTest: true, side: THREE.DoubleSide,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    polygonOffset: !!additive, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const group = new THREE.Group();
+  group.name = 'hearths';
+  const parts = [
+    ['hearth-doors', geoOf(cards.door), mk(DOOR_FS, HEARTH.door, { uSize: { value: new THREE.Vector2(kit.doorHalf + 0.06, kit.doorH) } }, false)],
+    ['hearth-spill', geoOf(cards.spill, groundAt), mk(SPILL_FS, HEARTH.spill, {}, true)],
+    ['hearth-holes', geoOf(cards.hole), mk(HOLE_FS, HEARTH.hole, { uR: { value: kit.holeR * 1.6 } }, true)],
+  ];
+  const env = ctx?.environment;
+  for (const [name, g, m] of parts) {
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = name;
+    mesh.castShadow = false; mesh.receiveShadow = false;
+    mesh.renderOrder = name === 'hearth-doors' ? 0 : 5;
+    group.add(mesh);
+  }
+  // the light follows the sun the environment draws, and the frame's own clock (a frozen frame holds its flicker)
+  const tick = () => {
+    const k = env?.sunDir ? hearthK(env.sunDir.y) : 1;
+    uK.value = k;
+    uTime.value = env?._t ?? (performance.now() / 1000);
+    group.visible = k > 0.002;
+  };
+  // each frame through the environment's own tick list (a hidden group draws nothing, so it cannot wake itself)
+  const untick = env?.addTick ? env.addTick(tick) : null;
+  tick();
+  return {
+    group, cards, stats: { draws: 3, huts: huts.length, triangles: huts.length * 6 },
+    /** for a staged frame: set the light now (the onBeforeRender hook does it each frame) */
+    update: tick,
+    dispose() { untick?.(); for (const m of group.children) { m.geometry.dispose(); m.material.dispose(); } group.removeFromParent(); },
+  };
+}

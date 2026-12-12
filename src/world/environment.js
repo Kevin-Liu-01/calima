@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { AERIAL_B, AERIAL_B_LIFT } from './island/aerial.js';
+import { SquallRain } from './weather/rain.js';
+import { wetStepFilter } from './weather/wet-step.js';
+import { scheduledWeather, SQUALL } from './weather/schedule.js';
 
 /**
  * ROUND 5 — lane `world-sky` (docs/ROUND5-PLAN.md §2, §9 "world-sky"; the look items are
@@ -439,6 +442,21 @@ function patchShaderChunks() {
   if (_chunksPatched) return;
   _chunksPatched = true;
 
+  /* (M4 area H, WN5 "wet rock") every lit surface under rain: darker, and smoother where it faces up (water lies there).
+   * calWeather.x is the ground's wetness at the lens (0 in every dry frame, so a dry frame shades as before; the branch is
+   * not taken). The ground's own shader (island/groundShader.js) darkens its flats again with the same number. */
+  C.normal_fragment_maps = C.normal_fragment_maps + /* glsl */`
+#if defined( USE_FOG ) && ! defined( CAL_NO_WET )
+  if ( calWeather.x > 0.002 ) {
+    float calUpW = clamp( dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), 0.0, 1.0 );
+    float calWetK = clamp( calWeather.x, 0.0, 1.0 );
+    diffuseColor.rgb *= 1.0 - calWetK * ( 0.16 + 0.16 * calUpW );
+    #ifdef STANDARD
+      roughnessFactor = mix( roughnessFactor, roughnessFactor * 0.42, calWetK * ( 0.35 + 0.65 * calUpW ) );
+    #endif
+  }
+#endif`;
+
   C.fog_pars_vertex = /* glsl */`
 #ifdef USE_FOG
   varying float vFogDepth;
@@ -753,6 +771,15 @@ export class Environment {
     this._phase = '';
     this._rest = null;
     this._t = 0;
+    /** (M4 area H) per-frame light that follows the sky (hearths at night: src/world/weather/hearths.js) */
+    this._ticks = new Set();
+    /** (M4 area H) the game day (1 = the first; it turns at midnight) and the squall schedule's switch (WN2): off unless
+     *  the game turns it on for play; frames, gates and quests set their own weather */
+    this.day = 1;
+    this._dayHour = -1;
+    this.autoWeather = false;
+    this._schedWeather = null;
+    this._unWet = null; this._wetBus = null;
 
     /* ---------------------------- weather ------------------------------ */
     this.weather = 'trade';
@@ -954,7 +981,9 @@ export class Environment {
     scene.add(this.birds);
     this.motes = this._buildMotes();
     scene.add(this.motes);
-    this.rain = this._buildRain();
+    /** (M4 area H) the squall's rain: streaks, splashes and far curtains (src/world/weather/rain.js) */
+    this.rainFx = new SquallRain();
+    this.rain = this.rainFx.group;
     scene.add(this.rain);
 
     /** The island's water is world-ground's (`ctx.water`); bible §9.5 "no rivers":
@@ -1234,6 +1263,60 @@ export class Environment {
     return Math.min(1, base * side);
   }
 
+  /**
+   * (M4 area H, WN2) The squall's schedule (src/world/weather/schedule.js), where Brea is: on its day and hour, on the
+   * windward slopes facing the trade, the sky goes to squall over SQUALL.fadeS seconds and back to the trade after. Only
+   * a squall the schedule started is ended by it; any other weather is left alone.
+   */
+  _tickSchedule() {
+    const p = this.ctx.player?.position;
+    if (!p) return;
+    const T = this.ctx.terrain;
+    const want = scheduledWeather({ day: this.day, hour: this._time, x: p.x, z: p.z, heightAt: T?.getHeight ? (x, z) => T.getHeight(x, z) : null });
+    if (want === 'squall' && this.weather === 'trade') { this.setWeather('squall', SQUALL.fadeS); this._schedWeather = 'squall'; }
+    else if (!want && this._schedWeather === 'squall' && this.weather === 'squall') { this.setWeather('trade', SQUALL.fadeS); this._schedWeather = null; }
+  }
+
+  /** (M4 area H, WN4) wet ground is loud: her footsteps through the Instruments' stimulus bus, once it exists. */
+  _hookWetStep() {
+    const bus = this.ctx.machines?.stimulus;
+    if (!bus || bus === this._wetBus || typeof bus.addNoiseFilter !== 'function') return;
+    this._unWet?.();
+    this._wetBus = bus;
+    this._unWet = bus.addNoiseFilter(wetStepFilter(null, this.ctx));
+  }
+
+  /** (M4 area H) Run `fn(dt, t)` every frame after the sky is set (light that follows the sky). Returns a remover. */
+  addTick(fn) { this._ticks.add(fn); return () => this._ticks.delete(fn); }
+
+  /** (M4 area H) How much of the weather's rain falls at (x, z), 0-1: all of it, but a squall's only on the windward side. */
+  rainShareAt(x, z) {
+    if (this.weather !== 'squall' && !this._rainSquall) return 1;
+    return 0.15 + 0.85 * smooth(SEA_CLOUD.near, SEA_CLOUD.far, x * WIND_FROM.x + z * WIND_FROM.z);
+  }
+
+  /** Per frame: the squall's rain (src/world/weather/rain.js) at the lens, in the air's own light. */
+  _updateRain(cam, t) {
+    const cp = cam.position;
+    const amount = this.w.rain > 0.004 ? this.w.rain * this.rainShareAt(cp.x, cp.z) : 0;
+    if (!(amount > 0.004) && !this.rain.visible) return;
+    const T = this.ctx.terrain;
+    const H = this.ctx.renderer?.domElement?.height || 900;
+    if (!this._rainArgs) {
+      this._rainArgs = {
+        t: 0, amount: 0, cam: new THREE.Vector3(), wind: this.wind, windMS: 5.5,
+        air: this.u.calFogHorizon.value, zen: this.u.calFogZenith.value, sun: this.u.calFogSun.value, sunDir: this.sunDir,
+        heightAt: T?.getHeight ? (x, z) => T.getHeight(x, z) : null,
+        windward: (x, z) => smooth(SEA_CLOUD.near, SEA_CLOUD.far, x * WIND_FROM.x + z * WIND_FROM.z),
+        pxPerM: 0.0013,
+      };
+    }
+    const A = this._rainArgs;
+    A.t = t; A.amount = amount; A.cam.copy(cp); A.windMS = this._windMS;
+    A.pxPerM = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov || 60) / 2)) / H;
+    this.rainFx.update(A);
+  }
+
   /** Per frame: the bank at the camera (its look, eased) and at Brea (her sight), each worked out again only on a move. */
   _updateBank(cam, dt) {
     const P = this.ctx.player?.position;
@@ -1479,6 +1562,12 @@ export class Environment {
       this._time = wrap24(this._time + dt * this.clockRate());
     }
 
+    /* ---- (M4 area H) the game day, the squall's schedule (only when the game asks: autoWeather), wet ground's noise ---- */
+    if (this._time < this._dayHour - 12) this.day++;
+    this._dayHour = this._time;
+    if (this.autoWeather && !this._asks.length && !this._askHeld) this._tickSchedule();
+    this._hookWetStep();
+
     /* ---- quests' weather asks, then the cross-fade ---- */
     if (this._asks.length || this._askHeld) this._tickAsks();
     if (this._wK < 1) {
@@ -1514,7 +1603,6 @@ export class Environment {
     const su = this.sky.material.uniforms;
     su.uTime.value = t;
     this._birdMat.uniforms.uTime.value = t;
-    this._rainMat.uniforms.uTime.value = t;
     const mu = this._moteMat.uniforms;
     mu.uTime.value = t;
     const H = ctx.renderer.domElement.height;
@@ -1539,19 +1627,9 @@ export class Environment {
       }
     }
     const cp = cam.position, mp = this.motes.position;
-    if (mp.x !== cp.x || mp.y !== cp.y || mp.z !== cp.z) { mp.copy(cp); this.rain.position.copy(cp); }
-    // squall: rain on the windward side only (bible §2.3)
-    if (this.w.rain > 0.004) {
-      const ww = smooth(SEA_CLOUD.near, SEA_CLOUD.far, cam.position.x * WIND_FROM.x + cam.position.z * WIND_FROM.z);
-      const rainAmt = this.w.rain * (this.weather === 'squall' ? 0.15 + 0.85 * ww : 1);
-      this.rain.visible = rainAmt > 0.004;
-      const ru = this._rainMat.uniforms;
-      if (ru.uAmount.value !== rainAmt) ru.uAmount.value = rainAmt;
-      if (this.rain.visible) ru.uWind.value.set(this.wind.x * this._windMS * 0.18, 0, this.wind.z * this._windMS * 0.18);
-    } else if (this.rain.visible) {
-      this.rain.visible = false;
-      this._rainMat.uniforms.uAmount.value = 0;
-    }
+    if (mp.x !== cp.x || mp.y !== cp.y || mp.z !== cp.z) mp.copy(cp);
+    this._updateRain(cam, t);
+    if (this._ticks.size) for (const f of this._ticks) f(dt, t);
 
     /* ---- cloud + mist drift (downwind) ---- */
     // EN5: the cloud shadows scroll downwind with the clock, every frame (the hour wraps at midnight, when they are off)
@@ -1924,9 +2002,12 @@ export class Environment {
   _applyFrame(dt, snap) {
     const w = this.w;
     const st = w.wind * (0.6 + 0.4 * this._lull) + this.wind.gust;
-    if (this.wind.strength !== st) {
+    // (M4 area H) the wetness the surfaces show is the ground's at the lens: a squall wets only the windward side
+    const wetLook = this.wetness > 1e-4 ? this.wetness * this.rainShareAt(this.ctx.camera.position.x, this.ctx.camera.position.z) : 0;
+    if (this.wind.strength !== st || this._wetLook !== wetLook) {
       this.wind.strength = st;
-      this.u.calWeather.value.set(this.wetness, this.wind.gust, this.wind.x * st, this.wind.z * st);
+      this._wetLook = wetLook;
+      this.u.calWeather.value.set(wetLook, this.wind.gust, this.wind.x * st, this.wind.z * st);
     }
     // perception (bible §2.3): fogbank only inside the bank (camera below 140–170 m)
     if (snap || w.fogbank > 0 || this._percK !== this._apN) {
@@ -2682,92 +2763,6 @@ export class Environment {
     return pts;
   }
 
-  /* =============================== rain ================================== */
-
-  /** One draw: screen-sized streaks in a wrap-around box that rides the camera. */
-  _buildRain() {
-    const N = 9000;
-    const rand = (() => { let s = 20250909; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
-    const pos = new Float32Array(N * 6 * 3);
-    const seed = new Float32Array(N * 6 * 3);
-    const corner = new Float32Array(N * 6 * 2);
-    const CORN = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]];
-    let v = 0;
-    for (let i = 0; i < N; i++) {
-      const s0 = rand(), s1 = rand(), s2 = rand();
-      for (let c = 0; c < 6; c++) {
-        seed[v * 3] = s0; seed[v * 3 + 1] = s1; seed[v * 3 + 2] = s2;
-        corner[v * 2] = CORN[c][0];
-        corner[v * 2 + 1] = CORN[c][1];
-        v++;
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
-    geo.setAttribute('aCorner', new THREE.BufferAttribute(corner, 2));
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40);
-
-    this._rainMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uAmount: { value: 0 },
-        uWind: { value: new THREE.Vector3() },
-        uTint: { value: new THREE.Color(0.72, 0.80, 0.90) },
-      },
-      vertexShader: /* glsl */`
-        attribute vec3 aSeed;
-        attribute vec2 aCorner;
-        uniform float uTime, uAmount;
-        uniform vec3 uWind;
-        varying float vA;
-        void main() {
-          if (aSeed.x > uAmount) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = 0.0; return; }
-          const float BX = 13.0, BY = 19.0;
-          float fall = uTime * (13.0 + aSeed.z * 7.0);
-          float y = BY - mod(fall + aSeed.z * BY * 3.0, BY);
-          vec3 p = vec3(
-            (fract(aSeed.x * 37.19) - 0.5) * BX * 2.0 + uWind.x * y * 0.10,
-            y - BY * 0.20,
-            (fract(aSeed.y * 51.37) - 0.5) * BX * 2.0 + uWind.z * y * 0.10
-          );
-          vec3 dirW = normalize(vec3(uWind.x * 0.32, -1.0, uWind.z * 0.32));
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          vec3 dirV = normalize((modelViewMatrix * vec4(dirW, 0.0)).xyz);
-          vec2 d2 = normalize(dirV.xy + vec2(1e-4, 0.0));
-          vec2 side = vec2(-d2.y, d2.x);
-          float k = clamp(-mv.z, 1.5, 26.0);
-          float len = (0.020 + fract(aSeed.z * 91.7) * 0.026) * k;
-          mv.xy += d2 * (aCorner.y * len) + side * (aCorner.x * 0.0014 * k);
-          float dist = length(mv.xyz);
-          vA = smoothstep(0.8, 2.4, dist) * (1.0 - smoothstep(15.0, 24.0, dist))
-             * (0.40 + 0.60 * fract(aSeed.z * 13.7));
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */`
-        varying float vA;
-        uniform vec3 uTint;
-        void main() {
-          if (vA <= 0.001) discard;
-          gl_FragColor = vec4(uTint, vA * 0.52);
-        }
-      `,
-    });
-    const mesh = new THREE.Mesh(geo, this._rainMat);
-    mesh.name = 'rain';
-    mesh.frustumCulled = false;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    mesh.visible = false;
-    mesh.userData.noSizeCull = true;
-    return mesh;
-  }
-
   /* ================================ sky ================================== */
 
   /**
@@ -3083,7 +3078,9 @@ export class Environment {
     if (hooks) { const i = hooks.indexOf(this._afterRender); if (i >= 0) hooks.splice(i, 1); }
     this._unwarmShafts?.();
     if (scene.onBeforeRender === this._obr) scene.onBeforeRender = this._prevOBR ?? (() => {});
-    for (const o of [this.sky, this.birds, this.motes, this.rain]) {
+    this.rainFx.dispose();
+    this._unWet?.(); this._unWet = null;
+    for (const o of [this.sky, this.birds, this.motes]) {
       scene.remove(o);
       o.geometry.dispose();
       o.material.dispose();
