@@ -13,8 +13,8 @@
  * F86, F87, F88 (M4-FREEZE: written targets, sim time) stand on the Drowned Flank's beach below the Pinned Cliff, with
  * the Flank's look built (as F82-sea). The Dredge in each is its own brain run on the anchor round to the frame's moment
  * (tools/gates/instruments/m4/dredge-moments.mjs: the same run in Node, so these definitions place Brea from it):
- *   F86  80 s in, stopped at the third anchor paying out, three loops on the sand; Brea 7 m off its sea side, the lens
- *        behind her and up, the sun low behind the lens (18:20): seven drums, 14 legs, the cutter, the reel, the loops.
+ *   F86  80 s in, stopped at the third anchor paying out, three loops on the sand; Brea 9 m off its landward side (the
+ *        loops lie between her and it), the lens behind her and up, the sun low behind the lens (18:20): seven drums, 14 legs, the cutter, the reel, the loops.
  *   F87  Haul Taut 0.6 s into the 1.2 s lift: Brea in the newest loop, the loop up off the sand around her and its lead
  *        to the reel, the reel hauling, the lamp hostile; the lens ahead of the train's right shoulder so the lamp's face
  *        reads.

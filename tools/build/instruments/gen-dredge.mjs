@@ -67,7 +67,7 @@ const SALT = 0xd9d4c8;          // a dried salt line low on the hull (it works t
 /** A bronze wire rope along a polyline: a tube, its strands drawn as a helical light / dark lay in the vertex colour. */
 function rope(b, pts, r = 0.028, { radial = 7, segs = null, lay = 0.05 } = {}) {
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-  const L = curve.getLength(), n = segs ?? Math.max(8, Math.round(L / 0.06));
+  const L = curve.getLength(), n = segs ?? Math.max(8, Math.round(L / 0.08));
   const g = new THREE.TubeGeometry(curve, n, r, radial, false);
   // the lay: brightness by the angle round the tube against the distance along it (three strands)
   const P0 = g.attributes.position, u = new Float32Array(P0.count);
@@ -96,7 +96,6 @@ function numberPlate(b, c, n, up, d) {
   b.add(g, { surf: 'bronze', tone: 0xc9a466, wear: 0.4, matrix: M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, t / 2 + 0.0015)) });
   b.decalSince(mk, { frame: M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, t / 2 + 0.0015)), fn: (p) => numeralUV(d, (p.x + w / 2) / w * 1.0, 1 - (p.y + h / 2) / h) });
   g.dispose();
-  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) rivet(b, V(sx * (w / 2 + 0.002), sy * (h / 2 + 0.002), t / 2).applyMatrix4(M), n, 0.007);
 }
 
 /** A thin graduation band round the drum (the atlas `grad` band: vermilion lines, black ticks on white enamel). */
@@ -118,7 +117,7 @@ function drumEnd(b, i, s) {
   // the cap (a shallow dish) inside the drum's lip
   lathe(b, [P(R * 0.95, -0.01, 'graphite', C.GUNMETAL), P(R * 0.9, 0.0, 'graphite', C.GUNMETAL), P(R * 0.55, 0.035, 'graphite', C.GUNMETAL), P(0.13, 0.05, 'graphite', C.GUNMETAL), P(0, 0.05, 'graphite', C.GUNMETAL)], M, { segs: 24, wear: 0.3, crease: 35 });
   // the bearing ring (a limb circle with the vernier on its outward face)
-  limbRing(b, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.03, 0)), 0.2, 0.3, 0.025, { ticks: 24, segs: 24 });
+  limbRing(b, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.03, 0)), 0.2, 0.3, 0.025, { ticks: 24, segs: 20 });
   // the hub boss
   turned(b, segP(i, 0, 0, z + s * 0.08).toArray(), 0.12, 0.1, 0.09, 'z', 'graphite', C.GUNMETAL, 0.4);
 }
@@ -126,7 +125,7 @@ function drumEnd(b, i, s) {
 /** The drum: eight plated enamel panels, brass hoops with rivet rows, the graduation band, its number on both flanks. */
 function drum(b, i) {
   const c = segP(i, 0, 0, 0);
-  platedCyl(b, c.toArray(), R, R, DL, 'z', { panels: 8, per: 6, gap: 2.0 });
+  platedCyl(b, c.toArray(), R, R, DL, 'z', { panels: 8, per: 5, gap: 2.0 });
   for (const z of [-0.42, 0.42]) {
     hoop(b, segP(i, 0, 0, z).toArray(), 'z', R + 0.016, 0.02, { radial: 32, tube: 4 });
     rivetRing(b, segP(i, 0, 0, z + 0.035), V(0, 0, 1), R + 0.002, 10, 0.009, { radial: true });
@@ -160,15 +159,17 @@ function hipAndSleeve(b, i, sx) {
   const hip = segP(i, sx * 0.5, -0.06, 0), foot = segP(i, sx * TRAIN.footX, -AY + 0.03, 0);
   const top = segP(i, sx * 0.53, -0.1, 0), d = foot.clone().sub(top), L = d.length(); d.normalize();
   // the hip block: plated, a pin across it with brass caps (a hinge in the drum's cross plane)
-  rbox(b, hip, [0.12, 0.2, 0.26], 0.025, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.3, segs: 1 });
+  rbox(b, hip, [0.14, 0.22, 0.3], 0.03, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.3, segs: 1 });
+  // an enamel cap over the hip's outer face, brass-edged (the leg's root reads white against the dark drum end)
+  rbox(b, hip.clone().add(V(sx * 0.075, 0.02, 0)), [0.02, 0.16, 0.24], 0.008, { surf: 'glaze', tone: C.ENAMEL, wear: 0.4, segs: 1 });
   strut(b, hip.clone().add(V(0, 0, -0.16)), hip.clone().add(V(0, 0, 0.16)), 0.045, 0.045, { ...IRON, sides: 12 });
   for (const s of [-1, 1]) { strut(b, hip.clone().add(V(0, 0, s * 0.16)), hip.clone().add(V(0, 0, s * 0.18)), 0.05, 0.04, { ...BRASS, sides: 12 }); rivet(b, hip.clone().add(V(0, 0, s * 0.182)), V(0, 0, s), 0.012); }
   // the sleeve: enamel with the graduations, a brass collar at each end, a clamp screw on the lower collar
   const s0 = top.clone(), s1 = top.clone().addScaledVector(d, L * 0.5);
-  staff(b, s0, s1, 0.058, 0.054, { sides: 10, face: V(sx, 0, 0) });
-  for (const [q, rr] of [[s0, 0.066], [s1, 0.064]]) strut(b, q.clone().addScaledVector(d, -0.025), q.clone().addScaledVector(d, 0.025), rr, rr, { ...BRASS, sides: 10 });
-  const clamp = s1.clone().add(V(0, 0, 0.07));
-  strut(b, s1.clone().add(V(0, 0, 0.05)), clamp, 0.012, 0.012, { ...IRON, sides: 6 });
+  staff(b, s0, s1, 0.074, 0.068, { sides: 10, face: V(sx, 0, 0) });
+  for (const [q, rr] of [[s0, 0.083], [s1, 0.078]]) strut(b, q.clone().addScaledVector(d, -0.025), q.clone().addScaledVector(d, 0.025), rr, rr, { ...BRASS, sides: 10 });
+  const clamp = s1.clone().add(V(0, 0, 0.09));
+  strut(b, s1.clone().add(V(0, 0, 0.065)), clamp, 0.012, 0.012, { ...IRON, sides: 6 });
   turned(b, clamp.toArray(), 0.024, 0.024, 0.02, 'z', 'bronze', C.BRASS, 0.6);
   return { top, foot, d, L };
 }
@@ -177,13 +178,13 @@ function hipAndSleeve(b, i, sx) {
 function lowerLeg(b, line) {
   const { top, foot, d, L } = line;
   const a = top.clone().addScaledVector(d, L * 0.38), e = foot.clone().addScaledVector(d, -0.05);
-  strut(b, a, e, 0.04, 0.038, { ...IRON, sides: 12 });
+  strut(b, a, e, 0.052, 0.05, { ...IRON, sides: 12 });
   // the band the sleeve wipes bright (worn steel) just below the sleeve's mouth
-  strut(b, top.clone().addScaledVector(d, L * 0.52), top.clone().addScaledVector(d, L * 0.6), 0.0405, 0.0405, { surf: 'chrome', tone: C.CHROME, sides: 12, wear: 0.2 });
-  strut(b, e.clone().addScaledVector(d, -0.04), e, 0.05, 0.05, { ...BRASS, sides: 12 });
+  strut(b, top.clone().addScaledVector(d, L * 0.52), top.clone().addScaledVector(d, L * 0.6), 0.053, 0.053, { surf: 'chrome', tone: C.CHROME, sides: 12, wear: 0.2 });
+  strut(b, e.clone().addScaledVector(d, -0.04), e, 0.062, 0.062, { ...BRASS, sides: 12 });
   // the foot: an ankle ball, a pad with a rubber sole (flat on the sand)
   const y0 = foot.y - 0.03, M = at(foot.x, y0, foot.z);
-  lathe(b, [P(0, 0, 'rubber', 0x23201d), P(TRAIN.padR * 0.97, 0, 'rubber', 0x23201d), P(TRAIN.padR, 0.022, 'graphite', C.GUNMETAL), P(TRAIN.padR * 0.84, 0.045, 'graphite', C.GUNMETAL), P(0.05, 0.06, 'bronze', C.BRASS), P(0.045, 0.085, 'graphite', C.GUNMETAL), P(0, 0.09, 'graphite', C.GUNMETAL)], M, { segs: 16, wear: 0.4, crease: 35 });
+  lathe(b, [P(0, 0, 'rubber', 0x23201d), P(0.128, 0, 'rubber', 0x23201d), P(0.132, 0.024, 'graphite', C.GUNMETAL), P(0.11, 0.048, 'graphite', C.GUNMETAL), P(0.05, 0.06, 'bronze', C.BRASS), P(0.045, 0.085, 'graphite', C.GUNMETAL), P(0, 0.09, 'graphite', C.GUNMETAL)], M, { segs: 12, wear: 0.4, crease: 35 });
 }
 
 /**
@@ -209,9 +210,10 @@ function coupling(b, glass, i) {
   // the ring's four stays to the spider's arms
   for (const [x, y] of [[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]]) strut(b, c.clone().add(V(x * 0.73, y * 0.73, 0)), c.clone().add(V(x, y, 0)), 0.012, 0.012, { ...IRON, sides: 6 });
   // the glass seal: a pale-ice ring set inside the gimbal (the joint's sight glass; it glows while the joint is live)
-  const tg = new THREE.TorusGeometry(0.128, 0.02, 6, 28);
-  glass.add(tg, { surf: 'lamp', tone: C.ICE, wear: 0, matrix: segM(i).multiply(new THREE.Matrix4().makeTranslation(0, 0, z)) });
-  tg.dispose();
+  // a sleeve round the spider, seen broadside as a lit band between the drums; brass rims at its two ends
+  const Ms = segM(i).multiply(at(0, 0, z, AXIS_Z.clone()));
+  lathe(glass, [P(0.122, -0.075, 'lamp', C.ICE), P(0.13, -0.06, 'lamp', C.ICE), P(0.132, 0, 'lamp', C.ICE), P(0.13, 0.06, 'lamp', C.ICE), P(0.122, 0.075, 'lamp', C.ICE)], Ms, { segs: 24, wear: 0, crease: 60 });
+  for (const f of [-0.078, 0.078]) hoop(b, segP(i, 0, 0, z + f).toArray(), 'z', 0.128, 0.012, { radial: 24, tube: 4 });
 }
 
 /** The front fork of drum i (i >= 1): two tines left and right from its front hub (the cross pin is across). */
@@ -240,6 +242,8 @@ function lampAssembly(b, glass) {
   }
   // the drum: the kit's lamp drum, its back at lz - h/2, facing +z (the lamp system's iris draws on its face)
   const LD = lampDrum(b, segP(0, lx, ly, lz - L.h / 2), V(0, 0, 1), { r: L.r, depth: L.h, ticks: 16 });
+  // a sunshade: a brass half-hood over the face's top, 6 cm proud (the lens sits back in shade, a working instrument)
+  lathe(b, [P(L.r * 1.1, 0, 'bronze', C.BRASS), P(L.r * 1.12, 0.06, 'bronze', C.BRASS), P(L.r * 1.06, 0.062, 'bronze', C.BRASS), P(L.r * 1.04, 0.0, 'bronze', C.BRASS)], at(lx, ly, lz + L.h / 2 - 0.01, AXIS_Z.clone()), { segs: 16, phiStart: Math.PI * 0.5, phiLength: Math.PI, wear: 0.5, crease: 30 });
   // a sighting tube along its top (a telescope's finder), brass
   strut(b, segP(0, lx, ly + L.r + 0.022, lz - 0.08), segP(0, lx, ly + L.r + 0.022, lz + 0.1), 0.014, 0.014, { ...BRASS, sides: 8 });
   // the plate level on the turntable, square to the drum: pale-ice glass with its bubble
@@ -268,12 +272,15 @@ function cutterRoller(b) {
 
 /** The reel's frame on drum 7 (fixed): plated cheeks, stays, a graduated staff with a spike finial on the right cheek. */
 function reelFrame(b) {
-  const parts = segmentParts(6), cheekR = parts.find((p) => p.name === 'reelPlateR');
+  const parts = segmentParts(6);
+  // OPEN arms (not plates), so the spool and its turns read from the side: a guarded upper arm and a plain lower one on
+  // each side from the drum's end to the axle's bearing, a brass boss there
   for (const sx of [1, -1]) {
-    const c = [sx * Math.abs(cheekR.c[0]), cheekR.c[1], cheekR.c[2]];
-    platedBox(b, segP(6, ...c).toArray(), cheekR.s, { faces: [sx > 0 ? '+x' : '-x', '+y', '-z', '+z'], panelMax: 0.8 });
-    // the bearing on the cheek's outside
+    const ax = segP(6, sx * 0.53, 0.05, -1.1);
+    limb(b, { name: 'thighReel', a: segP(6, sx * 0.4, 0.3, -0.56).toArray(), b: ax.toArray(), r: 0.065 }, { guard: true });
+    strut(b, segP(6, sx * 0.4, -0.24, -0.56), ax, 0.04, 0.036, { ...IRON, sides: 10 });
     turned(b, segP(6, sx * 0.55, 0.05, -1.1).toArray(), 0.1, 0.085, 0.06, 'x', 'graphite', C.GUNMETAL, 0.3);
+    turned(b, segP(6, sx * 0.59, 0.05, -1.1).toArray(), 0.05, 0.04, 0.03, 'x', 'bronze', C.BRASS, 0.6);
     rivetRing(b, segP(6, sx * 0.58, 0.05, -1.1), V(sx, 0, 0), 0.075, 8, 0.009, {});
   }
   for (const p of parts.filter((q) => /^reelStay/.test(q.name))) strut(b, segP(6, ...p.a), segP(6, ...p.b), p.r, p.r * 0.9, { ...IRON, sides: 10 });

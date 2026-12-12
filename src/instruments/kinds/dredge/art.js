@@ -31,7 +31,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { LAMP_STATES, lampGain, TELEGRAPH } from '../../lamps.js';
+import { LAMP_STATES, lampGain, TELEGRAPH, CORE_GAIN, CORE_FRAC_BY_STATE } from '../../lamps.js';
 import { weatherTexture, weatherHull, DUST } from '../kiln/weathering.js';
 import { DREDGE_FILES, DREDGE_URL } from './files.js';
 
@@ -40,7 +40,7 @@ export { DREDGE_FILES, DREDGE_URL };
 /** The iris opening by state (bible §7.3), as a share of the lens radius. */
 export const DREDGE_IRIS = Object.freeze({ calm: 1.0, wary: 0.5, hostile: 0.2, dark: 0.0 });
 /** The glass seals' glow (linear multiplier on the glass's own pale ice) live and dead. */
-export const SEAL_GLOW = Object.freeze({ live: 1.6, dead: 0.0 });
+export const SEAL_GLOW = Object.freeze({ live: 2.2, dead: 0.0 });
 
 let _model = null;
 /** Fetch and parse the Dredge's GLB once. */
@@ -175,11 +175,12 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
     if (irisFor !== s) { irisFor = s; irisGeo(DREDGE_IRIS[s] ?? 1); }
     const ap = DREDGE_IRIS[s] ?? 1;
     lens.scale.setScalar(Math.max(0.0005, lampR * Math.max(0.001, ap)));
-    core.scale.setScalar(Math.max(0.0005, lampR * Math.max(0.001, ap) * (s === 'hostile' ? 0.5 : 0.4)));
+    core.scale.setScalar(Math.max(0.0005, lampR * Math.max(0.001, ap) * (s === 'hostile' ? 0.5 : CORE_FRAC_BY_STATE[s] ?? 0.4)));
     lens.visible = core.visible = s !== 'dark';
-    const h = hdrOf(s), k = st.windup ? TELEGRAPH.gain : lampGain(s, st.t), kc = st.windup ? TELEGRAPH.coreGain : 1.35;
+    // the lens in the state's value, its hot core at the family's core gain (lamps.js CORE_GAIN; brighter at a wind-up)
+    const h = hdrOf(s), k = st.windup ? TELEGRAPH.gain : lampGain(s, st.t), kc = CORE_GAIN * (st.windup ? TELEGRAPH.coreGain : 1);
     lensMat.color.setRGB(h.r * k, h.g * k, h.b * k);
-    coreMat.color.setRGB(Math.min(4, h.r * k * kc + 0.25), Math.min(4, h.g * k * kc + 0.25), Math.min(4, h.b * k * kc + 0.25));
+    coreMat.color.setRGB(h.r * k * kc, h.g * k * kc, h.b * k * kc);
     if (coreU) { if (s === 'dark') coreU.set(0, 0, 0); else coreU.set(h.r * k, h.g * k, h.b * k); }
     const gl = glass?.userData.sealGlow;
     if (gl) {

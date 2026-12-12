@@ -18,14 +18,15 @@ import * as THREE from 'three';
 import { taut } from './cable.js';
 
 /** The rope's look and the lift's shape (m). */
-export const LOOP_LOOK = Object.freeze({ r: 0.032, radial: 6, perLoop: 96, wander: 0.2, overlap: 0.35, sink: 0.012, liftTop: 0.95, draw: 0.12, sing: 0.03 });
+export const LOOP_LOOK = Object.freeze({ r: 0.04, radial: 6, perLoop: 96, wander: 0.2, overlap: 0.35, sink: 0.012, liftTop: 0.95, draw: 0.12, sing: 0.03 });
 
 function lcg(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 const seedOf = (id) => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return h >>> 0; };
 
 export function buildLoopsView({ groundAt }) {
   const L = LOOP_LOOK;
-  const mat = new THREE.MeshStandardMaterial({ name: 'dredge-loops', color: 0x7a5a30, roughness: 0.48, metalness: 0.75 });
+  // tarnished bronze wire rope (darker than the brass trim; it has lain in wet black sand)
+  const mat = new THREE.MeshStandardMaterial({ name: 'dredge-loops', color: 0x6a4f2e, roughness: 0.5, metalness: 0.8 });
   const geo = new THREE.BufferGeometry();
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'm4-dredge-loops';
