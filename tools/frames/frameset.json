@@ -63,32 +63,32 @@
 
     { "id": "F08", "subject": "Brea front at 2.5 m, flat light", "in": "M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 0, "dist": 2.5, "height": 1.0, "target": "body", "fov": 40 }, "state": { "pose": "idle", "hud": false },
-      "ref": { "crops": ["turn-front", "turn-details"] }, "note": "Flat studio light is the filmer's own stage (Brea alone, neutral backdrop, soft key, even fill) until the turntable exists (M0.13)." },
+      "camera": { "mode": "orbit", "yawRel": 0, "dist": 2.5, "height": 0.93, "target": { "up": 0.88 }, "fov": 42 }, "state": { "pose": "idle", "hud": false },
+      "ref": { "crops": ["turn-front", "turn-details"] }, "note": "Flat studio light is the filmer's own stage (Brea alone, neutral backdrop, soft key, even fill) until the turntable exists (M0.13). v3 (M4 build-out 2, Brea's look): F08-F10 still 2.5 m out, aimed 7 cm lower (target 0.88 m, eye 0.93 m) at 42 deg (was 40): the boot soles and the floor shade under them were cut by the frame's foot; the lance tip stays in." },
 
     { "id": "F09", "subject": "Brea side at 2.5 m, flat light", "in": "M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 90, "dist": 2.5, "height": 1.0, "target": "body", "fov": 40 }, "state": { "pose": "idle", "hud": false },
+      "camera": { "mode": "orbit", "yawRel": 90, "dist": 2.5, "height": 0.93, "target": { "up": 0.88 }, "fov": 42 }, "state": { "pose": "idle", "hud": false },
       "ref": { "crops": ["turn-side"] } },
 
     { "id": "F10", "subject": "Brea back at 2.5 m, flat light", "in": "M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 180, "dist": 2.5, "height": 1.0, "target": "body", "fov": 40 }, "state": { "pose": "idle", "hud": false },
+      "camera": { "mode": "orbit", "yawRel": 180, "dist": 2.5, "height": 0.93, "target": { "up": 0.88 }, "fov": 42 }, "state": { "pose": "idle", "hud": false },
       "ref": { "crops": ["turn-back"] } },
 
     { "id": "F11", "subject": "Brea's face, front", "in": "M0.11 spike, then M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 0, "dist": 0.8, "height": 1.58, "target": "head", "fov": 30 }, "state": { "pose": "idle", "hud": false, "hideKit": true },
+      "camera": { "mode": "orbit", "yawRel": 0, "dist": 0.8, "height": 1.58, "target": "head", "fov": 30 }, "state": { "pose": "idle", "hud": false, "hideKit": 31 },
       "ref": { "crops": ["turn-face-front", "key-face-front"] } },
 
     { "id": "F12", "subject": "Brea's face, three-quarter", "in": "M0.11 spike, then M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 35, "dist": 0.8, "height": 1.58, "target": "head", "fov": 30 }, "state": { "pose": "idle", "hud": false, "hideKit": true },
+      "camera": { "mode": "orbit", "yawRel": 35, "dist": 0.8, "height": 1.58, "target": "head", "fov": 30 }, "state": { "pose": "idle", "hud": false, "hideKit": 31 },
       "ref": { "crops": ["turn-face-34", "key-face-34"] } },
 
     { "id": "F13", "subject": "Brea's face, profile", "in": "M0.11 spike, then M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 90, "dist": 0.8, "height": 1.58, "target": "head", "fov": 30, "lookAt": "off" }, "state": { "pose": "idle", "hud": false, "hideKit": true },
+      "camera": { "mode": "orbit", "yawRel": 90, "dist": 0.8, "height": 1.58, "target": "head", "fov": 30, "lookAt": "off" }, "state": { "pose": "idle", "hud": false, "hideKit": 31 },
       "ref": { "crops": ["turn-face-profile", "key-face-profile"] },
       "note": "v2: true profile: her head's camera look-at is held neutral (it turned her face away from a side lens, past profile)." },
 

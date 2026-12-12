@@ -150,7 +150,18 @@ export async function stageFrame(f, o = {}) {
     C.hud._dismissTip?.();
   }
   if (st.hud) { const hud = document.getElementById('hud'); if (hud?.classList.contains('hidden')) { hud.classList.remove('hidden'); undo.push(() => hud.classList.add('hidden')); } }
-  if (st.hideKit && p.hero?.kit?.setHidden) { const h0 = p.hero.kit.hidden; p.hero.kit.setHidden(3); undo.push(() => p.hero.kit.setHidden(h0)); }
+  // (M4 build-out 2, Brea's look, fix round, the blind judge's FIX LIST 5: the lance stood in F11-F13 with the kit
+  // "hidden": the hero's update sets the kit's bits every frame from her drawn weapons, so a one-off setHidden(3) lasted a
+  // frame. For the frame the kit's own setHidden ORs in the mask, and gives the method back after. `hideKit: true` is the
+  // lance and the bow (3), as before; a number is a PIECE mask (src/hero/stowkit.js; 31 is the hero sheets' mask in
+  // src/hero/sheets.js: lance, bow, quiver, left bracer and alidade; the charm on its cord stays)
+  if (st.hideKit && p.hero?.kit?.setHidden) {
+    const kit = p.hero.kit, h0 = kit.hidden, own = Object.prototype.hasOwnProperty.call(kit, 'setHidden'), set0 = kit.setHidden;
+    const mask = typeof st.hideKit === 'number' ? st.hideKit | 0 : 3;
+    kit.setHidden = function (bits) { return set0.call(this, (bits | 0) | mask); };
+    kit.setHidden(h0);
+    undo.push(() => { if (own) kit.setHidden = set0; else delete kit.setHidden; kit.setHidden(h0); });
+  }
 
   /* ---- 3b. flat studio light (light: 'studio'): Brea alone on a neutral backdrop, not the island at noon ---- */
   let studioTick = null;
