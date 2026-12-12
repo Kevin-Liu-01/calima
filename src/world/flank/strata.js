@@ -85,7 +85,7 @@ const g3 = (c) => `vec3(${c.map(f).join(', ')})`;
  * The strata material for one scan layer (0..3; -1: the talus, two layers by a noise).
  * @param {{ strataA: THREE.Texture, strataN: THREE.Texture }} tex
  */
-export function strataMaterial(tex, layer, { capDark = true, stains = false } = {}) {
+export function strataMaterial(tex, layer, { capDark = true, stains = false, wet = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0 });
   m.name = layer < 0 ? 'flank-talus' : `flank-strata-${STRATA_SCANS.ids[layer]}`;
   const T = STRATA_SCANS.tile, ids = STRATA_SCANS.ids;
@@ -102,8 +102,8 @@ export function strataMaterial(tex, layer, { capDark = true, stains = false } = 
     });
     if (stains) s.uniforms.flAnc = { value: ANCHORS.map((a) => new THREE.Vector3(a.x, a.y, a.z)) };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFlW;\nvarying vec3 vFlN;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      .replace('#include <common>', `#include <common>\nvarying vec3 vFlW;\nvarying vec3 vFlN;${wet ? '\nattribute float aFlWet;\nvarying float vFlWet;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>${wet ? '\nvFlWet = aFlWet;' : ''}
 #ifdef USE_INSTANCING
 vFlW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 vFlN = mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal;
@@ -123,6 +123,7 @@ uniform float flCap;
 ${stains ? `uniform vec3 flAnc[${ANCHORS.length}];` : ''}
 varying vec3 vFlW;
 varying vec3 vFlN;
+${wet ? 'varying float vFlWet;' : ''}
 vec3 flDec(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 float flH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float flNz(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
@@ -199,6 +200,8 @@ vec4 flTri(float L, float tile, vec3 p, vec3 w, out vec4 nX, out vec4 nY, out ve
   diffuseColor.rgb *= 1.0 - flCap * smoothstep(${f(CAP_VARNISH.from)}, ${f(CAP_VARNISH.to)}, vFlW.y) * (0.75 + 0.5 * flNz(vec2(vFlW.z * 0.3, 1.0)));
   // a ledge's underside (LEDGE_SHADE)
   diffuseColor.rgb *= mix(1.0, ${f(LEDGE_SHADE.under)}, smoothstep(${f(LEDGE_SHADE.from)}, ${f(LEDGE_SHADE.to)}, nW.y) * alongK);
+${wet ? `  // the sea-wet band (boilers.js WET_BAND): darker and a little cooler where the swell keeps the rock wet
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(${f(wet.dark * 0.94)}, ${f(wet.dark)}, ${f(wet.dark * 1.06)}), vFlWet);` : ''}
 ${stains ? `  {
     // verdigris run down from each anchor head (ANCHOR_STAIN)
     float st = 0.0;
@@ -223,7 +226,8 @@ ${stains ? `  {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${SHADE_TINT_GLSL}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * flW3.y + flNc[2].b * flW3.z);`)
+roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * flW3.y + flNc[2].b * flW3.z);${wet ? `
+roughnessFactor = mix(roughnessFactor, ${f(wet.rough)}, vFlWet);` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   // each plane's tangent normal laid onto the world axes of that plane, added to the surface normal ("whiteout" blend)
@@ -235,7 +239,7 @@ roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * 
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => `cal-flank-strata-9${stains ? '-st' : ''}`;
+  m.customProgramCacheKey = () => `cal-flank-strata-10${stains ? '-st' : ''}${wet ? '-wet' : ''}`;
   return m;
 }
 

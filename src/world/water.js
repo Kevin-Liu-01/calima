@@ -37,7 +37,7 @@ uniform float uWorldInv;
 uniform float uPlaneY;
 uniform vec2 uRim[32];   // the Glass: the crater's skyline round the lagoon, (tan elevation, metres) per bearing
 uniform vec3 uRimC;      // the Glass's centre (x, level, z)
-vec3 wSkyH; vec3 wN; float wRough; float wMirror; float wSkyBias = 0.26; float wFresnelMax = 0.5; float wSunPow = 24.0; float wSunK = 0.55;
+vec3 wSkyH; vec3 wN; float wRough; float wMirror; float wSkyBias = 0.26; float wFresnelMax = 0.5; float wSunPow = 24.0; float wSunK = 0.55; float wGlint = 0.0;
 float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -50,6 +50,10 @@ const SEA_COLOR = /* glsl */ `
 {
   vec2 p = vWPos.xz;
   float dCam = length(vWPos - cameraPosition);
+  /* M4 build-out round 2 (the director's rows 10 and 11): the sea's new body, mirror, glint and foam hold within 350 m of
+   * the lens and hand back to the accepted values by 900 m, so the accepted far seas (F02's haze box, F05's skyline and
+   * glitter path, all past 1 km) are drawn as they were accepted */
+  float kNear = 1.0 - smoothstep(350.0, 900.0, dCam);
   vec2 muv = p * uWorldInv + 0.5;
   float edge = max(abs(muv.x - 0.5), abs(muv.y - 0.5));
   float inMap = step(edge, 0.4985);
@@ -148,10 +152,15 @@ const SEA_COLOR = /* glsl */ `
             * smoothstep(0.6, 0.85, wNoise(p * 0.023 + uTime * 0.04)) * smoothstep(40.0, 70.0, off) * laceFar * 0.5;
   foam = max(foam, capK);
 
-  /* water colour: Atlantic #1F4E66, dark over black sand, lit through the back of a wave */
-  vec3 deep = vec3(0.0137, 0.0762, 0.1329);
-  vec3 turbid = vec3(0.0095, 0.0430, 0.0560);
+  /* water colour: Atlantic #1F4E66, dark over black sand, lit through the back of a wave.
+   * (M4 build-out round 2, the director's row 11: "a saturated cartoon blue". The body is a deep blue-green, #1A5058,
+   * the same luminance as #1F4E66 (Y 0.066), its hue between the Atlantic's blue and the shallows' green; the shallows
+   * over black sand a dark bottle green; offshore the slow wind streaks darken and lighten it by a few per cent) */
+  vec3 deep = mix(vec3(0.0137, 0.0762, 0.1329), vec3(0.0100, 0.0800, 0.0970), kNear);
+  vec3 turbid = mix(vec3(0.0095, 0.0430, 0.0560), vec3(0.0080, 0.0450, 0.0470), kNear);
   vec3 body = mix(turbid, deep, smoothstep(6.0, 60.0, off));
+  float wStreak = texture2D(tRipple, vec2(p.x * 0.0021 - p.y * 0.0009, p.y * 0.0017 + p.x * 0.0004) + vec2(0.0011, 0.0007) * uTime).a;
+  body *= 1.0 + (0.2 * wStreak - 0.1) * kNear;
   float wall = smoothstep(0.70, 0.985, w1) * brk * (0.3 + 0.7 * set1);
   body = mix(body, vec3(0.035, 0.205, 0.195), wall * 0.82);
   float wall2 = smoothstep(0.76, 0.99, w2) * brk * (0.2 + 0.5 * set2);
@@ -165,7 +174,9 @@ const SEA_COLOR = /* glsl */ `
   vec2 drift = vec2(0.03, 0.02) * uTime;
   vec2 r1 = texture2D(tRipple, p * 0.042 + drift * 1.3).xy * 2.0 - 1.0;
   vec2 r2 = texture2D(tRipple, p.yx * 0.11 - drift * 2.1).xy * 2.0 - 1.0;
-  vec2 rip = (r1 * 0.34 + r2 * 0.2 * nFade) * (0.1 + 0.9 * nFade);
+  /* (director's row 11: at a 5 m eye the near ripples tilted facets up to 28 deg, so the water broke into pale blots of
+   * grazing sky beside dark ones: a mottled cartoon sheet. Real wind ripple slopes are about a third of that) */
+  vec2 rip = (r1 * mix(0.34, 0.19, kNear) + r2 * mix(0.2, 0.12, kNear) * nFade) * (0.1 + 0.9 * nFade);
   // three trains from the W-NW, 90, 55 and 34 m; each fades out as it nears a pixel a wave
   float a1 = dot(p, vec2(0.0604, 0.0349)) - uTime * 0.42, a2 = dot(p, vec2(0.1050, 0.0439)) - uTime * 0.53, a3 = dot(p, vec2(0.1604, 0.0918)) - uTime * 0.71;
   float aa1 = 1.0 - smoothstep(0.25, 0.9, fwidth(a1)), aa2 = 1.0 - smoothstep(0.25, 0.9, fwidth(a2)), aa3 = 1.0 - smoothstep(0.25, 0.9, fwidth(a3));
@@ -180,13 +191,19 @@ const SEA_COLOR = /* glsl */ `
   // a film of backwash is glassy: its ripples are a few mm, and big ones broke the sky into blots
   wN *= mix(0.18, 1.0, smoothstep(0.03, 0.5, depth));
 
-  vec3 foamC = vec3(0.86, 0.87, 0.85) * (0.8 + 0.2 * lace);
+  // (director's row 11, "a blown white band": foam at 0.86 clipped in the noon sun; sea foam is a little grey and never paper)
+  vec3 foamC = mix(vec3(0.86, 0.87, 0.85), vec3(0.74, 0.76, 0.75), kNear) * (0.8 + 0.2 * lace);
   diffuseColor.rgb = mix(body, foamC, foam);
   diffuseColor.a = alphaK * mix(0.94 + 0.06 * smoothstep(0.05, 0.8, depth), 1.0, foam);
   wRough = mix(0.08 + 0.1 * (1.0 - nFade), 0.92, foam);
   // the thinnest backwash glistens, but a full mirror on it painted soft white blots
   wMirror = (1.0 - foam) * mix(0.62, 1.0, smoothstep(0.02, 0.3, depth));
   wSunPow = 24.0;
+  /* (director's rows 10 and 11: the far water mirrored the pale horizon at the cap's 0.5 and read as a white band; a
+   * rippled sea at a grazing look shows the facets tilted toward the eye, which mirror sky higher up and bluer) */
+  wFresnelMax = mix(0.5, 0.36, kNear);
+  wSkyBias = mix(0.26, 0.42, kNear);
+  wGlint = kNear;
   // the far plane's cut (2,400 m) dissolves into the dome behind it: no hard end to the water
   diffuseColor.a *= 1.0 - smoothstep(2050.0, 2380.0, dCam);
 }
@@ -262,6 +279,9 @@ const SEA_MIRROR = /* glsl */ `
   vec3 sky = mix(wSkyH, calFogZenith, up);
   float sd = max(dot(R, calSunDir), 0.0);
   sky += calFogSun * pow(sd, wSunPow) * wSunK;
+  /* the sun's glint (director's row 11): a tight, bright lobe on the facets that mirror the disc, broken into sparks by
+   * the ripples; held under calSpecCap like the direct specular, so the path glitters but never clips into a blob */
+  if (wGlint > 0.0) sky += calFogSun * min(pow(sd, 700.0) * 5.0, calSpecCap * 0.45) * wGlint;
 #ifdef CAL_GLASS
   {
     /* The crater wall in the Glass: the reflected ray's elevation against the crater's own

@@ -89,6 +89,15 @@ export const HEADLAND = Object.freeze({
 const ROCK = Object.freeze({ basalt: 0x3d3f42, ash: 0x9e988a, scoria: 0x5a4a46, tuff: 0x7f7a70 });
 /** scan layers (./materials.js STRATA_SCANS.ids order) */
 const LAYER = Object.freeze({ basalt: 0, ash: 1, scoria: 2, tuff: 3 });
+/**
+ * THE SEA-WET BAND (M4 build-out round 2, the director's row 11: "the cave rocks are grey blobs"). The swell wets the
+ * basalt from the waterline to the splash's reach: `over` m over the face's foot, `cove` m more in a wet mouth's cove,
+ * a ragged top (`rag` m), drying over its top `fade` m. Wet rock is darker (`dark` of its colour) and glossy (roughness
+ * `rough`, so the sky's light lies on it as a sheen). A vertex attribute (aFlWet), read by ./strata.js `wet`.
+ */
+// (the colour's own wet darkening, 0.5 below c.gF + 1.4 + the cove, with the pale salt line over it, is kept; this band
+// lies over it, a little higher and ragged, darker again and glossy)
+export const WET_BAND = Object.freeze({ over: 1.7, cove: 1.3, rag: 0.6, fade: 0.5, dark: 0.78, rough: 0.3 });
 
 /** THE SWELL (s, m). Two mouths half a period apart; the surge's shape over its period; its heights. */
 export const SWELL = Object.freeze({
@@ -244,7 +253,7 @@ export function headlandGeometry(ground = heightAt) {
   const zs = [];
   for (let z = H.z[0]; z <= H.z[1] + 1e-6; z += H.dz) zs.push(z);
   const NC = zs.length;
-  const pos = new Float32Array(NC * NR * 3), col = new Float32Array(NC * NR * 3), dark = new Float32Array(NC * NR);
+  const pos = new Float32Array(NC * NR * 3), col = new Float32Array(NC * NR * 3), dark = new Float32Array(NC * NR), wet = new Uint8Array(NC * NR);
   // the shelf before the dry cave: deep enough that the upper face's foot stands on the dry mouth's line
   const dryCol = column(DRY.z, ground), dryLower = faceX(dryCol, DRY.z, Math.min(DRY.y, dryCol.yTop));
   const shelfMax = Math.max(0, DRY.x - dryLower);
@@ -267,6 +276,9 @@ export function headlandGeometry(ground = heightAt) {
       k *= 1 - 0.78 * smooth(0.12, 0.8, deep);   // (0.9 at 17b6f251: the arch's inside read as flat black)
       col[v * 3] = cc.r * k; col[v * 3 + 1] = cc.g * k; col[v * 3 + 2] = cc.b * k;
       dark[v] = deep;
+      // the sea-wet band (WET_BAND): wet and glossy from the waterline to the splash's reach, its top ragged
+      const splashTop = c.gF + WET_BAND.over + WET_BAND.cove * c.cove / H.cove.d + WET_BAND.rag * vnoise(z * 0.31 + 4.0);
+      wet[v] = Math.round(255 * (1 - smooth(splashTop - WET_BAND.fade, splashTop, y)));
       v++;
     };
     // the foot, buried
@@ -327,7 +339,7 @@ export function headlandGeometry(ground = heightAt) {
   for (let i = 0; i < N.length; i++) nn[i] = Math.round(Math.max(-1, Math.min(1, N[i])) * 32767);
   for (let i = 0; i < col.length; i++) cc[i] = Math.round(Math.max(0, Math.min(1, col[i])) * 255);
   all.dispose();
-  return { pos, normal: nn, color: cc, dark, idx, columns: NC, rows: NR, vertices: NC * NR, shelfMax };
+  return { pos, normal: nn, color: cc, dark, wet, idx, columns: NC, rows: NR, vertices: NC * NR, shelfMax };
 }
 
 /* ------------------------------------------------------------------------------------- the rise's ground ---- */
@@ -369,6 +381,7 @@ float boH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 float boN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
   return mix(mix(boH(i), boH(i + vec2(1, 0)), q.x), mix(boH(i + vec2(0, 1)), boH(i + vec2(1, 1)), q.x), q.y); }
 float boRough;
+float boFoamK;
 `;
 
 function surgeMaterial(U) {
@@ -407,7 +420,9 @@ function surgeMaterial(U) {
   // foam: a thin churn at the face's foot; the surge's white riding in over the shallows and up the cave; the swash's edge
   float atFace = exp(-max(0.0, -intoFace) / 1.6);
   float churn = 0.42 * atFace + 0.15 * fun;
-  float ride = s * (smoothstep(-14.0, -2.0, intoFace) * 0.55 + fun * 0.6);
+  // (director's row 11: at the surge's peak mouth-1's sheet read as a pale wedge, "a snow pile": the ride's white is lace
+  // on the surge's front only, not over the whole tongue of water)
+  float ride = s * (smoothstep(-14.0, -2.0, intoFace) * 0.4 + fun * 0.42);
   float edge = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.05, 0.35, s + atFace * 0.2);
   float lace = n1 * 0.5 + n2 * 0.33 + n3 * 0.17;
   float f = (churn + ride + edge * 0.5) * (0.2 + lace * 1.1);
@@ -422,14 +437,18 @@ function surgeMaterial(U) {
   // the sheet fades out well inside its own edges (west and both ends), so no straight edge is ever drawn
   a *= smoothstep(-22.0, -12.0, intoFace) * smoothstep(${(HEADLAND.z[0] - 6).toFixed(1)}, ${(HEADLAND.z[0] + 2).toFixed(1)}, p.y) * smoothstep(${(HEADLAND.z[1] + 6).toFixed(1)}, ${(HEADLAND.z[1] - 2).toFixed(1)}, p.y);
   if (a < 0.02 || depth < 0.0) discard;
-  vec3 bodyCol = vec3(0.03, 0.1, 0.105) * (0.75 + 0.5 * n1) + vec3(0.02, 0.05, 0.05) * smoothstep(0.6, 0.0, depth);
-  diffuseColor.rgb = mix(bodyCol, vec3(0.66, 0.72, 0.74) * (0.8 + 0.2 * n3), foam / max(a, 1e-3));
+  // the body is the sea's own deep blue-green (src/world/water.js), a little paler where it is thin over the sand
+  vec3 bodyCol = vec3(0.010, 0.072, 0.082) * (0.8 + 0.4 * n1) + vec3(0.016, 0.04, 0.036) * smoothstep(0.6, 0.0, depth);
+  boFoamK = foam / max(a, 1e-3);
+  diffuseColor.rgb = mix(bodyCol, vec3(0.6, 0.65, 0.66) * (0.8 + 0.2 * n3), boFoamK);
   diffuseColor.a = a;
-  boRough = mix(0.08, 0.8, foam / max(a, 1e-3));
+  boRough = mix(0.12, 0.8, boFoamK);
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = boRough;');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = boRough;')
+      // (director's row 11: the flat sheet mirrored the bright sky whole at a grazing look, a pale band along the foot)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(0.32, 0.8, boFoamK);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-4';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-5';
   return m;
 }
 
@@ -607,15 +626,16 @@ export function buildBoilers(ctx, tex) {
   // the headland: one vertex set, an index per scan
   const G = headlandGeometry(ground);
   const aPos = new THREE.BufferAttribute(G.pos, 3), aNrm = new THREE.BufferAttribute(G.normal, 3, true), aCol = new THREE.BufferAttribute(G.color, 3, true);
+  const aWet = new THREE.BufferAttribute(G.wet, 1, true);
   const rock = [];
   let rockTris = 0;
   for (const b of ['basalt', 'scoria', 'tuff', 'ash']) {
     if (!G.idx[b].length) continue;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', aPos); g.setAttribute('normal', aNrm); g.setAttribute('color', aCol);
+    g.setAttribute('position', aPos); g.setAttribute('normal', aNrm); g.setAttribute('color', aCol); g.setAttribute('aFlWet', aWet);
     g.setIndex(new THREE.BufferAttribute(G.vertices < 65536 ? Uint16Array.from(G.idx[b]) : Uint32Array.from(G.idx[b]), 1));
     g.computeBoundingSphere();
-    const m = strataMaterial(tex, LAYER[b], { capDark: false });
+    const m = strataMaterial(tex, LAYER[b], { capDark: false, wet: WET_BAND });
     m.name = `flank-boilers-${b}`;
     const mesh = new THREE.Mesh(g, m);
     mesh.name = `flank-boilers-${b}`; mesh.castShadow = true; mesh.receiveShadow = true;
@@ -672,7 +692,7 @@ export function buildBoilers(ctx, tex) {
   };
   ctx.game?.systems?.push(system);
   const reef = hideReefStones(ctx.scene);
-  const bytes = G.pos.byteLength + G.normal.byteLength + G.color.byteLength + idxBytes + rise.stats.bytes + sw.bytes + sp.iO.byteLength * 3 + quad.attributes.position.array.byteLength * 3;
+  const bytes = G.pos.byteLength + G.normal.byteLength + G.color.byteLength + G.wet.byteLength + idxBytes + rise.stats.bytes + sw.bytes + sp.iO.byteLength * 3 + quad.attributes.position.array.byteLength * 3;
   return {
     group, caves: CAVES, system, rock, rise, swell: sw.mesh, spray,
     materials: [...rock.map((m) => m.material), rise.material, sw.mesh.material, spMat],
