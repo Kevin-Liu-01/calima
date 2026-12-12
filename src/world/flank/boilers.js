@@ -415,8 +415,12 @@ function surgeMaterial(U) {
   // the body: sea water standing over ground the still sea does not reach (up the cave's floor, over the beach)
   vec3 nV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float fres = pow(1.0 - abs(dot(normalize(vViewPosition), nV)), 3.0);
-  float body = smoothstep(0.02, 0.4, depth) * smoothstep(0.5, 0.75, vBoY) * (0.42 + 0.4 * fres);
+  // (only over ground the still sea leaves dry or nearly: at c9ad0861 the body stood over the open sea in F84-gold as a
+  // pale wedge with the sheet's straight outer edge)
+  float body = smoothstep(0.02, 0.4, depth) * smoothstep(0.5, 0.75, vBoY) * smoothstep(${(SWELL.base - 0.7).toFixed(2)}, ${(SWELL.base - 0.15).toFixed(2)}, vSw.x) * (0.42 + 0.4 * fres);
   float a = foam + body * (1.0 - foam);
+  // the sheet fades out well inside its own edges (west and both ends), so no straight edge is ever drawn
+  a *= smoothstep(-22.0, -12.0, intoFace) * smoothstep(${(HEADLAND.z[0] - 6).toFixed(1)}, ${(HEADLAND.z[0] + 2).toFixed(1)}, p.y) * smoothstep(${(HEADLAND.z[1] + 6).toFixed(1)}, ${(HEADLAND.z[1] - 2).toFixed(1)}, p.y);
   if (a < 0.02 || depth < 0.0) discard;
   vec3 bodyCol = vec3(0.03, 0.1, 0.105) * (0.75 + 0.5 * n1) + vec3(0.02, 0.05, 0.05) * smoothstep(0.6, 0.0, depth);
   diffuseColor.rgb = mix(bodyCol, vec3(0.66, 0.72, 0.74) * (0.8 + 0.2 * n3), foam / max(a, 1e-3));
@@ -425,7 +429,7 @@ function surgeMaterial(U) {
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = boRough;');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-3';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-4';
   return m;
 }
 
