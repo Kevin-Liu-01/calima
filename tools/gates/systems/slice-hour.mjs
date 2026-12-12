@@ -87,6 +87,11 @@ const DEATH_AT = flag('--death-at');
 const DEATH_AFTER = args.includes('--death-after');
 const KIT_REPEAT = Math.max(1, Number(flag('--kit-repeat', 1)) | 0);
 const SITE_CLOCK = !args.includes('--no-site-clock');
+// (M4 w24 fix round, R-M4-94) --wall-probe: after the run and its rows (the hitch, hp and the record leg 2 chains from are
+// read first), the case the runner's path planning was built for, staged in the browser: she is put (STAGED, the one
+// position the runner writes) 2.5 m behind a Saltrow house from Matron Ansel, so the straight line to Ansel crosses the
+// house, and walks to Ansel (2.5 m) with planning on; then from the same spot with planning off (the control, 30 s)
+const WALL_PROBE = args.includes('--wall-probe');
 // (M3 wave 6, the stall) --same-browser: the run plays in the frames page's own tab, as before (to measure the stall);
 // --stall-s <s> (default 30): how long the game's page may go with no animation frame before the try counts as stalled
 const SAME_BROWSER = args.includes('--same-browser');
@@ -525,6 +530,37 @@ function face(x, z) {
   p.camYaw = Math.atan2(-(x - p.position.x), -(z - p.position.z));
 }
 
+/**
+ * in-page (M4 w24 fix round): her distance to a speaker at (x, z) and, with `deg`, the look turned `deg` off the speaker
+ * (the side that puts the speaker's head farther from hers on screen, read after the camera has followed): { d, deg,
+ * speakerX, herX } (screen x, -1..1)
+ */
+async function speakerOff(x, z, deg) {
+  const C = window.__CTX__, p = C.player, P = p.position, cam = C.camera;
+  const d = +Math.hypot(x - P.x, z - P.z).toFixed(2);
+  if (!deg) return { d };
+  const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const V = P.constructor, gy = C.terrain?.getHeight?.(x, z) ?? P.y;
+  const at = (s) => {
+    p.camYaw = Math.atan2(-(x - P.x), -(z - P.z)) + s * deg * Math.PI / 180;
+  };
+  const read = async () => {
+    for (let i = 0; i < 12; i++) await raf();
+    cam.updateMatrixWorld();
+    const a = new V(x, gy + 1.55, z).project(cam), b = new V(P.x, P.y + 1.6, P.z).project(cam);
+    return { speakerX: +a.x.toFixed(2), herX: +b.x.toFixed(2), sep: Math.abs(a.x - b.x), front: a.z < 1 };
+  };
+  at(1);
+  const one = await read();
+  if (one.sep >= 0.22 && one.front) return { d, deg, ...one };
+  at(-1);
+  const two = await read();
+  if (two.front && two.sep >= one.sep) return { d, deg: -deg, ...two };
+  at(1);
+  await read();
+  return { d, deg, ...one };
+}
+
 async function aimAt(id) {
   const t = window.__CTX__.systemsGame.targets[id];
   if (!t) return { ok: false };
@@ -624,6 +660,66 @@ async function walkTo(page, K, target, radius, opts = {}) {
       await sleep(120);
     }
   } finally { if (stick) await stickRelease(page); if (sprint) await K.up('ShiftLeft'); await K.up('KeyW'); }
+}
+
+/**
+ * in-page (M4 w24 fix round, --wall-probe): the spot 2.5 m behind a house from Matron Ansel. Houses: static blocking
+ * colliders 3-30 m across whose box comes within 10 m of her. For each (nearest first) and each of 7 bearings round the
+ * house's far side, a spot that is open ground, holds her capsule, and whose straight line to Ansel the capsule sweep
+ * says is blocked. Returns { from, to, house, clear } or { error }.
+ */
+function wallSpot() {
+  const C = window.__CTX__, A = C.systemsGame?.A, Co = C.collision, T = C.terrain;
+  const who = C.systemsGame?.people?.ansel?.group?.position ?? A?.ansel;
+  if (!who || !Co?.colliders || !Co.capsuleCast) return { error: 'no Ansel or no collision in this build' };
+  const tx = who.x, tz = who.z, gy = (x, z) => T?.getHeight?.(x, z) ?? 0;
+  const still = (c) => !c.dynamic && c.kind !== 'npc' && c.kind !== 'machine';
+  const sweep = (ax, az, bx, bz) => Co.capsuleCast({ x: ax, y: gy(ax, az) + 0.05, z: az }, { x: bx, y: gy(bx, bz) + 0.05, z: bz }, 0.4, 1.8, { filter: still });
+  const houses = Co.colliders.filter((c) => c && !c.dead && c.blocking && still(c) && c.maxy - c.miny > 2
+    && Math.max(c.maxx - c.minx, c.maxz - c.minz) >= 3 && Math.max(c.maxx - c.minx, c.maxz - c.minz) <= 30)
+    .map((c) => ({ c, d: Math.hypot(Math.max(0, c.minx - tx, tx - c.maxx), Math.max(0, c.minz - tz, tz - c.maxz)) }))
+    .filter((h) => h.d < 10).sort((a, b) => a.d - b.d).slice(0, 8);
+  for (const { c, d } of houses) {
+    const cx = (c.minx + c.maxx) / 2, cz = (c.minz + c.maxz) / 2, b = Math.atan2(cx - tx, cz - tz);
+    const reach = Math.hypot(c.maxx - c.minx, c.maxz - c.minz) / 2 + 2.5;
+    for (const off of [0, 15, -15, 30, -30, 45, -45]) {
+      const a = b + off * Math.PI / 180, x = cx + Math.sin(a) * reach, z = cz + Math.cos(a) * reach;
+      if (gy(x, z) < 0.3) continue;                                     // in the sea or a pan
+      if (Co.sphereQuery(x, gy(x, z) + 0.9, z, 0.6, [], still).some((q) => q.blocking)) continue;   // inside something
+      const h = sweep(x, z, tx, tz);
+      if (!h.hit) continue;                                              // the house does not stand in the way from here
+      return { from: { x: +x.toFixed(2), z: +z.toFixed(2) }, to: { x: +tx.toFixed(2), z: +tz.toFixed(2) }, clear: +h.t.toFixed(2),
+        house: { kind: c.kind, type: c.type, w: +(c.maxx - c.minx).toFixed(1), l: +(c.maxz - c.minz).toFixed(1), fromAnsel: +d.toFixed(1) }, line: +Math.hypot(x - tx, z - tz).toFixed(1) };
+    }
+  }
+  return { error: `no house spot (${houses.length} houses within 10 m of Ansel)` };
+}
+
+/** Node-side (--wall-probe): the planned walk and the control from the same spot behind a house. */
+async function wallProbe(page, K) {
+  const spot = await page.evaluate(wallSpot);
+  if (spot.error) return { pass: false, ...spot };
+  const put = () => page.evaluate((x, z, tx, tz) => {
+    const C = window.__CTX__, p = C.player;
+    p.position.set(x, 0, z); p._snapToGround?.();
+    if (p.velocity?.set) p.velocity.set(0, 0, 0);
+    p.camYaw = Math.atan2(-(tx - x), -(tz - z));
+  }, spot.from.x, spot.from.z, spot.to.x, spot.to.z);
+  const row = { ...spot };
+  await put(); await sleep(1500);
+  const w0 = WAYS.planned + WAYS.unstuck;
+  const t0 = Date.now();
+  const r = await walkTo(page, K, spot.to, 2.5, { maxS: 60 });
+  row.planned = { ok: !!r.ok, d: r.d != null ? +(+r.d).toFixed(1) : null, why: r.why ?? null, s: +((Date.now() - t0) / 1000).toFixed(1), ways: r.ways ?? null };
+  row.shot = await shot(page, 'b-wall-planned');
+  await put(); await sleep(1500);
+  const t1 = Date.now();
+  const c = await walkTo(page, K, spot.to, 2.5, { maxS: 30, plan: false });
+  row.control = { ok: !!c.ok, d: c.d != null ? +(+c.d).toFixed(1) : null, why: c.why ?? null, s: +((Date.now() - t1) / 1000).toFixed(1) };
+  row.plannedWalks = WAYS.planned + WAYS.unstuck - w0;
+  row.pass = row.planned.ok && row.plannedWalks >= 1;
+  row.bar = 'from 2.5 m behind a house (the straight line to Ansel blocked by its walls), the planned walk reaches her within 2.5 m in 60 s; the control (no planning) is shown beside it';
+  return row;
 }
 
 /**
@@ -1136,13 +1232,25 @@ async function beat(page, K, s) {
   }
   if (s.type === 'talk') {
     // the prompt's radius is 3.0; round 1 walked into Mise at 2.0. A long way (the return from the station) on the nav grid
+    // (M4 w24 fix round) sprint to 6 m, then WALK the last stretch: sprinting into the 2.5 m ring carried her on to about
+    // 1 m from the speaker, and the beat's shot (from behind her) had her head wrap over Mise's face in 5 of 5 runs
+    // (b-08-mise, 4fc6f798 and 9191e272). The talk prompt's radius is 3.0
     const far = s.p && s.anchor ? Math.hypot(s.p.x - s.anchor.x, s.p.z - s.anchor.z) : 0;
-    const r = far > 30 ? await walkPath(page, K, s.anchor, 2.5, { stick: PAD }) : await walkTo(page, K, s.anchor, 2.5, { stick: PAD });
+    const r = far > 30 ? await walkPath(page, K, s.anchor, 6, { stick: PAD }) : await walkTo(page, K, s.anchor, 6, { stick: PAD });
     if (!r.ok) return r;
+    let r2 = { ok: true };
+    if (!r.interrupted) { r2 = await walkTo(page, K, s.anchor, 2.5, { stick: PAD, sprint: false, maxS: 40 }); if (!r2.ok) return { ...r2, ways: [...(r.ways || []), ...(r2.ways || [])] }; }
+    await sleep(400);
+    const standOff = await page.evaluate(speakerOff, s.anchor.x, s.anchor.z, 0);
     await holdE(page, K, 500);
     await sleep(300);
     await playScene(page, K);
-    return { ok: true, ...(r.ways ? { ways: r.ways } : {}) };
+    // and the shot: the look turned 25 deg off the speaker (to whichever side puts the speaker clear of her), so the
+    // speaker stands beside her in the frame, not behind her head
+    const framed = await page.evaluate(speakerOff, s.anchor.x, s.anchor.z, 25);
+    await sleep(500);
+    const ways = [...(r.ways || []), ...(r2.ways || [])];
+    return { ok: true, standOffM: standOff?.d ?? null, framed, ...(ways.length ? { ways } : {}) };
   }
   if (s.type === 'gather') {
     if (st === 'make') {
@@ -1885,6 +1993,10 @@ if (IS_MAIN) try {
   }
   report.lateAudit = await page.evaluate(() => window.__CTX__.audio?.lateAudit?.() ?? null).catch((e) => ({ error: String(e).slice(0, 200) }));
   log(`lowest hp in play ${report.hp?.min ?? '?'} (${report.hp?.under25Frames ?? '?'} frames under 25); late bank ${report.lateAudit ? `${report.lateAudit.state}, ${report.lateAudit.asked} asked, ${(report.lateAudit.missed || []).length} missed` : 'not read'}`);
+  if (WALL_PROBE && (await page.evaluate(() => window.__CTX__?.state)) === 'playing') {
+    try { report.rows['wall-probe'] = await wallProbe(page, K); } catch (e) { report.rows['wall-probe'] = { error: String(e?.message || e).slice(0, 300) }; }
+    log(`wall-probe: ${report.rows['wall-probe'].pass ? 'PASS' : 'FAIL'} ${JSON.stringify(report.rows['wall-probe']).slice(0, 600)}`);
+  }
   report.rows['save-continue'] = await reloadContinue(page, 'c');
 } catch (e) {
   if (!e?.noRun) {

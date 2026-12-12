@@ -1978,7 +1978,7 @@ function runLeg1() {
     const t0 = Date.now();
     // (M4 runners) the child gets the late-shader preload on its own command line, writing into this run's folder
     // (late-check.mjs): until then it had it only when NODE_OPTIONS carried it, and leg 1 went unchecked without a word
-    const cx = childExec([path.join(REPO, 'tools/gates/systems/slice-hour.mjs'), '--port', String(PORT), '--run-only', '--label', `${LABEL}-leg1`, '--slot-wait', String(SLOT_WAIT_S)]);
+    const cx = childExec([path.join(REPO, 'tools/gates/systems/slice-hour.mjs'), '--port', String(PORT), '--run-only', '--label', `${LABEL}-leg1`, '--slot-wait', String(SLOT_WAIT_S), ...(args.includes('--wall-probe') ? ['--wall-probe'] : [])]);
     const child = spawn(process.execPath, cx.args, { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'], env: cx.env });
     let out = '';
     child.stdout.on('data', (d) => { out += d; process.stdout.write(d); });
