@@ -607,7 +607,7 @@ export class ClothSystem {
     // stand-off, its sweep and the frame's travel of both (the collider's ends and the particle) of either of its
     // frame's segments. A particle meets 0-3 colliders, not the piece's 10-17: the substeps test only those
     const KMAX = PL_K, pl = p.pl || (p.pl = new Int32Array(N * KMAX)), pc = p.pc || (p.pc = new Uint8Array(N));
-    // (M4 w24, cloth/rig.js PANEL_SHIN_BULGE: a piece's per particle extra stand-off from a collider, `legX`, and its most)
+    // (M4 w24, cloth/rig.js PANEL_LEG_FIT: a piece's per particle extra stand-off from a collider, `legX`, and its most)
     const lX = p.legX && p.legMax > 0 ? p.legX : null, lNC = p.legNC, lM = lX ? p.legMax : 0;
     for (let i = 0; i < N; i++) {
       pc[i] = 0;

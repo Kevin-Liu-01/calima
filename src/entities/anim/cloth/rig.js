@@ -66,6 +66,7 @@ export function clothRigOf(an) {
 const _failedOn = new WeakMap();
 /** (the reward's frame) the bind-pose reads of the skin and the clothes, per set of geometries (_buildColliders) */
 const _measures = new Map();
+const _legMi = new THREE.Matrix4();
 /** The rig if it has been built (no build). */
 export function peekClothRig(an) { return _rigs.get(an) || null; }
 
@@ -169,35 +170,29 @@ export const TAIL_ARM = { names: ['foreArmR'], reach: 0.06, pad: 0.008 };
 export const PANEL_STAVE = ['dyn_panelB'];
 /** ...and which of the stave's capsules they meet (propCaps.js STAVE_SLOTS, lowest first, and the string) */
 export const PANEL_STAVE_SLOTS = ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString'];
-/** (M4 w24 kit lane, the jog's hole) THE BACK PANEL LIES ON HER DRAWN TROUSERS, NOT INSIDE THEM. With the stave on
- *  (1c2b903c) the back panel hangs close behind her, and the cloth kept its particles 1 cm off the legs' and hips' cloth
- *  capsules while her drawn trousers stand well outside those in two places (Node rung4/jog-panel.mjs --bulge):
- *  - BEHIND THE CALF (`u`, `pad`, `side`): the trousers bag out behind the shin's capsule, max 50 / 67 / 55 / 29 / 20 mm
- *    over its fifths from the knee down, 35-45 mm at its sides (in front of and behind the THIGH they lie inside its
- *    capsule). Where a leg came back into the panel (a jog's back stroke, the stop after it) the lower rows lay on the
- *    shin and the film showed her leg through the panel (Node 340 cm^2 at the stop, k264). The panel's particles keep that
- *    much more off a shin: read each frame along the shin (linear between the fifths' middles) and by how far behind it the
- *    particle is (`side`: none at that cosine of the angle between the particle's way off the axis and her back, all at
- *    the second, eased), plus `pad` (the drawn sheet sags between particles). Only in a stride on her feet
- *    (LEG_OFF_RATE: over `v` m/s for `after` s, not at a sprint, held `hold` s after she slows; eased on and off; never
- *    in a roll, a climb, a crouch, a slide, a ride or the air), so a stand, a draw and a climb hang the panel as before.
- *  - THE SEAT (`seat`): standing, the panel's upper rows lie on the hips' capsule and the trousers' seat stands about
- *    3 cm outside it (Node 22 cm^2 of it through the panel on her mark before the jog, k37). The panel keeps `add` m more
- *    off the hips' capsule behind and below its axis (`side` as above; `down`: the cosine of the way off the axis with
- *    straight down, none at the first, all at the second), once she has been on her feet `still` s (standing or moving;
- *    it goes in a roll, a climb, a crouch, a slide, a ride or the air, and waits `still` s again after).
- *  Tried and not kept: w23's 4 cm off the thighs and 10 cm off the shins all round on rows 0.4-0.7 (b229cb7b: the panel
- *  39 deg out at a jog in still air, flap-jog bar 35; rung 1's stow row worse); the calf term on at every speed (the
- *  stowed kit's tests went over their bars: bow-quiver at a sprint's start, stow-gap's lance on the steps, tail-side's
- *  lance draw 0.102 of her face); the seat only while she moves (the hole on her mark stays); the seat always, or always
- *  but in a roll (stow-gap's lance over 50 mm, or rung 2's stow row -75.9 / -88.6 mm, rung4/row.mjs --three). The
- *  `after`, `sprint` and `still` waits keep both terms out of the kit's short Node clips (each starts 1.5 s after a
- *  reset): with them the stow rows read as the parent's. These read on knife edges at the parent too (Node: bow-quiver's
- *  sprint string 2 mm, bar 0; stow-gap's lance 47-50 mm on the climbs, bar 50) */
-export const PANEL_SHIN_BULGE = { dyn_panelB: { u: [0.050, 0.067, 0.055, 0.029, 0.020], pad: 0.0143, side: [-0.4, 0.7], seat: { add: 0.0306, side: [-0.07, 0.6], down: [-0.26, 0.5] } } };
-/** ...the terms' ease (per s, on and off); the calf term's speed (m/s), the time in that stride before it (`after`, s),
- *  its hold after she slows (s), and not at a sprint (`sprint` false); the seat's time on her feet before it (`still`, s) */
-export const LEG_OFF_RATE = { on: 3, off: 12, v: 1.25, hold: 1.34, after: 0.6, sprint: false, still: 5.5 };
+/** (M4 w24 kit lane, the jog's hole; fix round: ALWAYS ON, no clocks) THE BACK PANEL LIES ON HER DRAWN LEGS, NOT INSIDE
+ *  THEM. The cloth keeps its particles 1 cm off the legs' capsules, and her drawn trousers stand well outside those in
+ *  places: behind the calf 50-80 mm, at the seat (the top of the thigh, behind) 30-46 (Node rung4/jog-panel.mjs --bulge,
+ *  and the tables below). Where a leg came back into the panel (a jog's back stroke, the stop after it, a sprint's start,
+ *  the stop after a walk, a jog out of a roll) the film showed her leg through the panel (Node 340 cm^2 at the stop at
+ *  bcd11a5d). So the panel's leg capsules are FITTED TO HER DRAWN LEGS: at the rig's build each drawn leg vertex (her skin
+ *  and her outfit; its joint with the most weight a thigh or a calf, as the hole check reads them) is laid into its nearest
+ *  leg capsule's own frame (the capsule's first joint), binned `nu` steps along the capsule from `u0` to `u1` (past its
+ *  ends: the knee, the seat over the hip) and `na` steps round it, and each bin keeps how far the farthest vertex stands
+ *  outside the capsule (kept per set of geometries, as the capsules' radii are). Each frame each particle of the piece reads
+ *  its bin (the most of the 2 x 2 bins round it) in that capsule's frame and keeps that much more off the capsule, plus
+ *  `pad` (the drawn sheet sags between particles), at most `max` (`maxBy` a capsule). It is a BACK panel: the stand-off is
+ *  eased in by how far behind her the particle lies off the capsule's axis (`back`: none at that cosine with her back,
+ *  all at the second), so a thigh raised in a climb does not throw it off its front; and its top `rowFrom` rows (the belt
+ *  and the seat, where the stowed lance and bow lie over it) keep the plain capsules. No clock, no speed, no state.
+ *  Node, rung4/jog-panel.mjs --variant all (bar 10 cm^2): jog 1.6, gust15 2.4, steady 1.12, sprint 6.72, walk 1.44,
+ *  roll 0.8, crouch 0.96, stand1 0.96 (8c98b75e's clocks read 7.36, 22.56, 9.76, 138.4, 195.2, 88.0, 6.88, 0.8).
+ *  Every pad from 0.014 to 0.023 m and thigh cap from 0.055 to 0.09 passed those eight with the back's ease off; the
+ *  kit's Node tests did not: bow-quiver's sprint (the string 2 mm off the tube at the parent), stow-gap's lance on the
+ *  steps (47-50 mm, bar 50), tail-side's lenses (0.042-0.048, bar 0.05), tail-shape's droop and flap-jog sit at their bars
+ *  at the parent and flipped under a 1 mm change of this stand-off (max 0.001: stow-gap's lance 58 mm). These values are
+ *  the ones that passed them all (the pad 0.018 beside it fails flap-jog, 55.9 deg against 52) */
+export const PANEL_LEG_FIT = { dyn_panelB: { caps: ['thighL', 'thighR', 'shinL', 'shinR'], nu: 15, u0: -0.3, u1: 1.2, na: 16, pad: 0.02, max: 0.1, maxBy: { thighL: 0.06, thighR: 0.06 }, back: [-0.2, 0.5], rowFrom: 2 } };
 /** (the flap, round 2) The stowed lance's radius for the cloth (m). The stow kit's capsule (`an._stowCap`, r 0.11) is the
  *  spring chains' keep-out (the wrap tail and the braid >= 0.06 m off the shaft, A100), not the lance: its haft is
  *  0.014 m (p50 of its vertices off the carry's axis; p95 0.017 along the shaft, 0.044 at the butt and head caps, Node,
@@ -669,9 +664,9 @@ export class BreaCloth {
     //  back panel came within 2.9-3.0 mm of the stowed lance's lower end in a slide and a roll (the stow row's bar is 4 mm))
     { const k = cols.findIndex((c) => c.name === 'stowLance'); if (k >= 0) offC[k] += STOW_LANCE_ADD; }
     const P = new ClothPiece({ name, mat, C, R, X, Q0, root, pinned, cons, lraPin, mass, area, mask, off, offPerCollider: offC });
-    // (PANEL_SHIN_BULGE: the extra stand-off per particle and collider, written each frame by _legOffTick; solver.js reads legX)
-    { const B = PANEL_SHIN_BULGE[stem], sc = B ? cols.map((K, c) => (K.leg && /^shin/.test(K.name) ? c : -1)).filter((c) => c >= 0) : [];
-      if (sc.length) { P.shinB = B; P.shinCols = sc; P.seatCol = cols.findIndex((K) => K.name === 'hips'); P.legX = new Float64Array(n * cols.length); P.legNC = cols.length; P.legMax = 0; P.legOffW = 0; } }
+    // (PANEL_LEG_FIT: the extra stand-off per particle and collider, written each frame by _legOffTick; solver.js reads legX)
+    { const F = PANEL_LEG_FIT[stem], T = F ? this._legFitTables(M, F) : null;
+      if (T && T.length) { P.legFit = F; P.legT = T.map((t) => ({ ...t, c: cols.findIndex((K) => K.name === t.name) })).filter((t) => t.c >= 0); P.legX = new Float64Array(n * cols.length); P.legNC = cols.length; P.legMax = 0; } }
     P.fwd = fwd; P.stem = stem; P.kind = 'panel'; P.lee = PANEL_LEE[name] ?? 0.17; P.edges = true; P.sQ = sQ;
     // (fix round 1: no sleep with a free column more than SLEEP_PLUMB.panel deg off plumb, solver.js _plumb)
     P.plumbCos = Math.cos(SLEEP_PLUMB.panel * Math.PI / 180);
@@ -1519,7 +1514,7 @@ export class BreaCloth {
     const k1 = pf ? S.clock() : 0;
     S.wind.x = Number.isFinite(wind?.x) ? wind.x : 0; S.wind.z = Number.isFinite(wind?.z) ? wind.z : 0;
     this._unhang(dt);
-    this._legOffTick(dt);
+    this._legOffTick();
     S.update(dt, t);
     const k2 = pf ? S.clock() : 0;
     // (fix round 1: the kept chains first (they read the particles only): the tail's cl_ bones hang under its chain's
@@ -1587,67 +1582,94 @@ export class BreaCloth {
     }
   }
 
-  /** (PANEL_SHIN_BULGE) each frame, each listed panel particle's extra stand-off from each shin and from the hips (`legX`,
-   *  particle x collider): from a shin by where along it and how far behind it the particle is, in a stride
-   *  (LEG_OFF_RATE); from the hips behind and below their axis (the seat), once she has been on her feet a while */
-  _legOffTick(dt) {
-    let feet = -1;
-    const d = dt > 0 ? dt : 0;
+  /** (PANEL_LEG_FIT) the drawn legs' reach outside the leg capsules, per capsule: a table in the frame of the capsule's
+   *  first joint, read off her drawn meshes once (kept per set of geometries, as the capsules' radii are) */
+  _legFitTables(M, F) {
+    const model = this.model, cols = this.sys.colliders, meshes = [];
+    model.traverse((m) => { if (m.isSkinnedMesh && m.skeleton && m.geometry?.getAttribute('skinIndex') && m.material?.colorWrite !== false) meshes.push(m); });
+    const key = 'lfit|' + meshes.map((m) => m.geometry.uuid).join('|') + '|' + model.matrixWorld.getMaxScaleOnAxis().toFixed(6) + '|' + JSON.stringify(F);
+    if (_measures.has(key)) return _measures.get(key);
+    const caps = F.caps.map((nm) => cols.find((K) => K.name === nm)).filter((K) => K && K.boneA && K.boneB);
+    const NU = F.nu, NA = F.na, A = new THREE.Vector3(), B = new THREE.Vector3(), v = new THREE.Vector3(), Mi = new THREE.Matrix4();
+    const T = caps.map((K) => {
+      boneWorld(K.boneA, A); boneWorld(K.boneB, B);
+      Mi.copy(K.boneA.matrixWorld).invert();
+      const aL = A.clone().applyMatrix4(Mi), bL = B.clone().applyMatrix4(Mi), ax = bL.clone().sub(aL), L = ax.length(); ax.divideScalar(L);
+      const e1 = Math.abs(ax.x) < 0.8 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0); e1.addScaledVector(ax, -e1.dot(ax)).normalize();
+      const e2 = new THREE.Vector3().crossVectors(ax, e1);
+      return { name: K.name, K, side: /L$/.test(K.name) ? 'l' : 'r', s: A.distanceTo(B) / L, aL: [aL.x, aL.y, aL.z], ax: [ax.x, ax.y, ax.z], L, e1: [e1.x, e1.y, e1.z], e2: [e2.x, e2.y, e2.z], Mi: Mi.clone(), tab: new Float32Array(NU * NA).fill(-1), n: 0 };
+    });
+    // (a point's place in a capsule's frame: along it (u, unclamped), round it (the angle's bin), and out of its surface (m))
+    const place = (t, x, y, z, o) => {
+      const e = t.Mi.elements, lx = e[0] * x + e[4] * y + e[8] * z + e[12] - t.aL[0], ly = e[1] * x + e[5] * y + e[9] * z + e[13] - t.aL[1], lz = e[2] * x + e[6] * y + e[10] * z + e[14] - t.aL[2];
+      const ax = t.ax, w = lx * ax[0] + ly * ax[1] + lz * ax[2], u = w / t.L, uc = u < 0 ? 0 : u > 1 ? 1 : u;
+      const rx = lx - ax[0] * uc * t.L, ry = ly - ax[1] * uc * t.L, rz = lz - ax[2] * uc * t.L;
+      const K = t.K; o.u = u; o.out = Math.sqrt(rx * rx + ry * ry + rz * rz) * t.s - (K.r0 + (K.r1 - K.r0) * uc);
+      o.ang = Math.atan2(rx * t.e2[0] + ry * t.e2[1] + rz * t.e2[2], rx * t.e1[0] + ry * t.e1[1] + rz * t.e1[2]);
+      return o;
+    };
+    const o = {}, o2 = {};
+    for (const m of meshes) {
+      const g = m.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), bones = m.skeleton.bones, n = si.count;
+      for (let i = 0; i < n; i++) {
+        let bw = -1, bb = 0;
+        for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bb = si.getComponent(i, c); } }
+        const nm = bones[bb]?.name || '';
+        if (!/thigh|calf|knee/i.test(nm) || /^cl_|^dyn_|coat_/.test(nm)) continue;
+        const side = /_l$|_l_|l$/i.test(nm) ? 'l' : 'r';
+        m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld);
+        let best = null;
+        for (const t of T) { if (t.side !== side) continue; place(t, v.x, v.y, v.z, o2); const d = o2.out + (o2.u < 0 ? -o2.u : o2.u > 1 ? o2.u - 1 : 0) * 0.05; if (!best || d < best.d) best = { t, d, u: o2.u, out: o2.out, ang: o2.ang }; }
+        if (!best) continue;
+        const t = best.t, fu = (best.u - F.u0) / (F.u1 - F.u0) * NU; if (fu < 0 || fu >= NU) continue;
+        const iu = Math.floor(fu), ia = ((Math.floor((best.ang + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA, q = iu * NA + ia;
+        if (best.out > t.tab[q]) t.tab[q] = best.out;
+        t.n++;
+      }
+    }
+    void o;
+    const out = T.map((t) => ({ name: t.name, s: t.s, aL: t.aL, ax: t.ax, L: t.L, e1: t.e1, e2: t.e2, tab: t.tab, n: t.n }));
+    _measures.set(key, out);
+    return out;
+  }
+
+  /** (PANEL_LEG_FIT) each frame, each fitted panel particle's extra stand-off from each leg capsule (`legX`, particle x
+   *  collider): how far her drawn leg stands outside that capsule where the particle is, in the capsule's own frame */
+  _legOffTick() {
     for (const P of this.pieces) {
-      if (!P.legX) continue;
-      if (feet < 0) {
-        const p = this.an.ctx?.player, v = p?.velocity, sp = v ? Math.sqrt(v.x * v.x + v.z * v.z) : 0, G = LEG_OFF_RATE;
-        const onFeet = p && (p.dodging || p.mantling || p.climbing || p.sliding || p.riding || p.crouching || p.grounded === false || (this.an._srW ?? 0) > 0.02) ? 0 : 1;
-        // (the calf term: after `after` s in a stride over `v` m/s on her feet, not at a sprint (G.sprint), held `hold` s after)
-        const stride = onFeet && sp > G.v && !(G.sprint === false && p?.sprinting);
-        this._legRunT = stride ? (this._legRunT || 0) + d : 0;
-        this._legHold = stride && this._legRunT >= (G.after || 0) ? G.hold : Math.max(0, (this._legHold || 0) - d);
-        feet = this._legHold > 0 ? 1 : 0;
-        // (the seat term: once she has been on her feet `still` s, standing or moving, until a roll, a climb, a crouch...)
-        this._legFeetT = onFeet ? (this._legFeetT || 0) + d : 0;
-        this._legSeat = onFeet && this._legFeetT >= (G.still || 0);
-      }
-      let w = P.legOffW + (feet ? LEG_OFF_RATE.on : -LEG_OFF_RATE.off) * d; w = w < 0 ? 0 : w > 1 ? 1 : w;
-      P.legOffW = w;
-      let ws = (P.seatW ?? 1) + (this._legSeat ? LEG_OFF_RATE.on : -LEG_OFF_RATE.off) * d; ws = ws < 0 ? 0 : ws > 1 ? 1 : ws;
-      P.seatW = ws;
-      const L = P.legX, NC = P.legNC, X = P.x, n = P.n;
-      const e = this.model.matrixWorld.elements, fl = Math.hypot(e[8], e[9], e[10]) || 1, fx = e[8] / fl, fy = e[9] / fl, fz = e[10] / fl;
-      const ul = Math.hypot(e[4], e[5], e[6]) || 1, ux = e[4] / ul, uy = e[5] / ul, uz = e[6] / ul;
-      const B = P.shinB, U = B.u, s0 = B.side[0], s1 = B.side[1], cols = this.sys.colliders;
+      if (!P.legT) continue;
+      const F = P.legFit, NU = F.nu, NA = F.na, L = P.legX, NC = P.legNC, X = P.x, n = P.n, cols = this.sys.colliders, pad = F.pad, MX = F.max;
       let mx = 0;
-      for (const c of P.shinCols) {
-        const K = cols[c], a = K.a, b = K.b, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l2 = dx * dx + dy * dy + dz * dz;
-        if (w === 0 || !K.on || l2 < 1e-8) { for (let i = 0; i < n; i++) L[i * NC + c] = 0; continue; }
-        const il = 1 / Math.sqrt(l2), ax = dx * il, ay = dy * il, az = dz * il, fa = fx * ax + fy * ay + fz * az;
-        // (her back, square to the shin)
-        let bx = -(fx - ax * fa), by = -(fy - ay * fa), bz = -(fz - az * fa); const bl = Math.hypot(bx, by, bz) || 1; bx /= bl; by /= bl; bz /= bl;
-        for (let i = 0; i < n; i++) {
-          const q = i * 3, px = X[q] - a[0], py = X[q + 1] - a[1], pz = X[q + 2] - a[2];
-          let u = (px * dx + py * dy + pz * dz) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u;
-          const ex = px - dx * u, ey = py - dy * u, ez = pz - dz * u, er = Math.sqrt(ex * ex + ey * ey + ez * ez);
-          let k = er > 1e-6 ? (ex * bx + ey * by + ez * bz) / er : 0; k = (k - s0) / (s1 - s0); k = k < 0 ? 0 : k > 1 ? 1 : k;
+      for (const t of P.legT) {
+        const c = t.c, K = cols[c];
+        if (!K.on || !K.boneA) { for (let i = 0; i < n; i++) L[i * NC + c] = 0; continue; }
+        const Mi = _legMi.copy(K.boneA.matrixWorld).invert(), e = Mi.elements, ax = t.ax, aL = t.aL, tl = t.L, tab = t.tab;
+        const r0 = K.r0, r1 = K.r1, s = t.s, e1 = t.e1, e2 = t.e2, MXc = F.maxBy?.[t.name] ?? MX;
+        const i0 = (F.rowFrom || 0) * P.C, Bk = F.back, W = K.boneA.matrixWorld.elements;
+        // (her back in the joint's frame: -her forward, through the joint's rotation, unit)
+        let bkx = 0, bky = 0, bkz = 0;
+        if (Bk) { const me = this.model.matrixWorld.elements, fl = Math.hypot(me[8], me[9], me[10]) || 1, fx = -me[8] / fl, fy = -me[9] / fl, fz = -me[10] / fl;
+          bkx = W[0] * fx + W[1] * fy + W[2] * fz; bky = W[4] * fx + W[5] * fy + W[6] * fz; bkz = W[8] * fx + W[9] * fy + W[10] * fz; const bl = Math.hypot(bkx, bky, bkz) || 1; bkx /= bl; bky /= bl; bkz /= bl; }
+        for (let i = 0; i < i0; i++) L[i * NC + c] = 0;
+        for (let i = i0; i < n; i++) {
+          const x = X[i * 3], y = X[i * 3 + 1], z = X[i * 3 + 2];
+          const lx = e[0] * x + e[4] * y + e[8] * z + e[12] - aL[0], ly = e[1] * x + e[5] * y + e[9] * z + e[13] - aL[1], lz = e[2] * x + e[6] * y + e[10] * z + e[14] - aL[2];
+          const w = lx * ax[0] + ly * ax[1] + lz * ax[2], u = w / tl, uc = u < 0 ? 0 : u > 1 ? 1 : u;
+          const rx = lx - ax[0] * uc * tl, ry = ly - ax[1] * uc * tl, rz = lz - ax[2] * uc * tl;
+          // (far from this capsule (0.3 m: a leg swings 7 cm a frame at a sprint): nothing to keep off)
+          const gap = Math.sqrt(rx * rx + ry * ry + rz * rz) * s - (r0 + (r1 - r0) * uc);
           let x0 = 0;
-          if (k > 0) { const f = u * U.length - 0.5, j = f < 0 ? 0 : f >= U.length - 1 ? U.length - 2 : Math.floor(f), t = f < 0 ? 0 : f > U.length - 1 ? 1 : f - j; x0 = w * k * k * (3 - 2 * k) * (U[j] + (U[j + 1] - U[j]) * t + B.pad); }
+          if (gap < 0.3) {
+            const fu = (u - F.u0) / (F.u1 - F.u0) * NU - 0.5, ang = Math.atan2(rx * e2[0] + ry * e2[1] + rz * e2[2], rx * e1[0] + ry * e1[1] + rz * e1[2]);
+            const fa = (ang + Math.PI) / (2 * Math.PI) * NA - 0.5, ja = Math.floor(fa), ju = Math.floor(fu);
+            let b = -1;
+            for (let du = 0; du < 2; du++) { const iu = ju + du; if (iu < 0 || iu >= NU) continue; for (let da = 0; da < 2; da++) { const ia = (((ja + da) % NA) + NA) % NA, q = tab[iu * NA + ia]; if (q > b) b = q; } }
+            if (b > 0) { x0 = b + pad; if (x0 > MXc) x0 = MXc; }
+            if (Bk && x0 > 0) { const rl = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1; let k = ((rx * bkx + ry * bky + rz * bkz) / rl - Bk[0]) / (Bk[1] - Bk[0]); k = k < 0 ? 0 : k > 1 ? 1 : k; x0 *= k * k * (3 - 2 * k); }
+          }
           L[i * NC + c] = x0; if (x0 > mx) mx = x0;
         }
       }
-      // (the seat: behind and below the hips' axis)
-      const SB = B.seat, c = P.seatCol, K = c >= 0 ? cols[c] : null;
-      if (SB && K && K.on && ws > 0) {
-        const a = K.a, b = K.b, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l2 = dx * dx + dy * dy + dz * dz || 1e-9;
-        const il = 1 / Math.sqrt(l2), ax = dx * il, ay = dy * il, az = dz * il, fa = fx * ax + fy * ay + fz * az;
-        let bx = -(fx - ax * fa), by = -(fy - ay * fa), bz = -(fz - az * fa); const bl = Math.hypot(bx, by, bz) || 1; bx /= bl; by /= bl; bz /= bl;
-        for (let i = 0; i < n; i++) {
-          const q = i * 3, px = X[q] - a[0], py = X[q + 1] - a[1], pz = X[q + 2] - a[2];
-          let u = (px * dx + py * dy + pz * dz) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u;
-          const ex = px - dx * u, ey = py - dy * u, ez = pz - dz * u, er = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-9;
-          let kb = ((ex * bx + ey * by + ez * bz) / er - SB.side[0]) / (SB.side[1] - SB.side[0]); kb = kb < 0 ? 0 : kb > 1 ? 1 : kb;
-          let kd = (-(ex * ux + ey * uy + ez * uz) / er - SB.down[0]) / (SB.down[1] - SB.down[0]); kd = kd < 0 ? 0 : kd > 1 ? 1 : kd;
-          const x0 = ws * kb * kb * (3 - 2 * kb) * kd * kd * (3 - 2 * kd) * SB.add;
-          L[i * NC + c] = x0; if (x0 > mx) mx = x0;
-        }
-      } else if (c >= 0) for (let i = 0; i < n; i++) L[i * NC + c] = 0;
       P.legMax = mx;
     }
   }
