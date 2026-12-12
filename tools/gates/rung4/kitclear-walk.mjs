@@ -35,6 +35,8 @@ const { makeBench, step, reset, SPEEDS } = await imp('tools/gates/hero-sweep/ben
 const { THREE } = await imp('tools/gates/hero-sweep/load.mjs');
 const { KitClear, KIT_CLEAR } = await imp('src/hero/kitClear.js');
 const { heightAt } = await imp('src/world/island/recipe.js');
+// (M4 w23: --no-warm turns kitShell.js SHELL.WARM off, to read the shell's first live frame cold)
+if (args.includes('--no-warm')) { const { SHELL } = await imp('src/hero/kitShell.js'); SHELL.WARM = false; }
 // (the check's own thread CPU time, ms: a busy machine's other work is not counted; wall time with --wall)
 const now = args.includes('--wall') || !process.threadCpuUsage ? () => Number(process.hrtime.bigint()) / 1e6 : () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000; };
 
@@ -72,6 +74,27 @@ console.log = quiet;
 const T = { upd: 0, legs: 0, look: 0, looks: 0, off: 0 };
 const wrap = (name, key, n = null) => { const f = KitClear.prototype[name]; if (!f) return; KitClear.prototype[name] = function (...a) { const t0 = now(); try { return f.apply(this, a); } finally { T[key] += now() - t0; if (n) T[n]++; } }; };
 wrap('update', 'upd'); wrap('_legsOnFeet', 'legs'); wrap('_nearest', 'look', 'looks'); wrap('_offLegs', 'off');
+/* (M4 w23 kit lane, R-M4-82 probe) --split: each step's update split by the passes it calls itself (inclusive time of
+ *  every KitClear and KitShell method called straight from update, nothing deeper: a counter of depth, no timer below
+ *  depth 2), and the garbage collector's pauses (perf_hooks 'gc' entries) that fall inside a step's update. Printed for
+ *  the --split-top worst steps (default 5) as SPLIT lines; the timed numbers above are read with it off */
+const SPLIT = args.includes('--split'), SP = {}, GCS = [], UPW = [];
+if (SPLIT) {
+  const { PerformanceObserver, performance } = await import('node:perf_hooks');
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) GCS.push([e.startTime, e.duration, e.detail?.kind ?? e.kind]); }).observe({ entryTypes: ['gc'] });
+  const { KitShell } = await imp('src/hero/kitShell.js').catch(() => ({}));
+  let depth = 0;
+  const uw = KitClear.prototype.update;
+  KitClear.prototype.update = function (...a) { const w0 = performance.now(); depth = 1; try { return uw.apply(this, a); } finally { depth = 0; UPW.push([w0, performance.now()]); } };
+  for (const [Cls, tag] of [[KitClear, ''], [KitShell, 'shell.']]) {
+    if (!Cls) continue;
+    for (const k of Object.getOwnPropertyNames(Cls.prototype)) {
+      if (k === 'constructor' || k === 'update' || typeof Cls.prototype[k] !== 'function') continue;
+      const f = Cls.prototype[k], key = tag + k;
+      Cls.prototype[k] = function (...a) { if (depth > 0) SP['#' + key] = (SP['#' + key] || 0) + 1; if (depth !== 1) { depth++; try { return f.apply(this, a); } finally { depth--; } } depth = 2; const t0 = now(); try { return f.apply(this, a); } finally { SP[key] = (SP[key] || 0) + now() - t0; depth = 1; } };
+    }
+  }
+}
 
 reset(R);
 const p = R.player;
@@ -90,13 +113,14 @@ for (let i = 0; i < N; i += PER) {
   let fr = 0;
   for (let k = 0; k < PER; k++) {
     for (const q in T) T[q] = 0;
+    if (SPLIT) for (const q in SP) delete SP[q];
     go(); step(R);
     { const C = R.hero.kit.clear, fin = (v) => !v || (Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z));
       const bad = (C?.pieces || []).filter((X) => !fin(X.st) || !fin(X.tr)).map((X) => X.name);
       if (!fin(R.hero.kit.carry?.butt) || !fin(R.hero.kit.carry?.tip)) bad.push('carry');
       if ((C?.info?.nan | 0) > nan0) { bad.push('backstop'); nan0 = C.info.nan; }
       if (bad.length) { nanSteps++; if (!nanAt) nanAt = { i: i + k, x: +p.position.x.toFixed(1), z: +p.position.z.toFixed(1), bad }; } }
-    rows.push({ i: i + k, x: +p.position.x.toFixed(1), z: +p.position.z.toFixed(1), ms: +T.upd.toFixed(3), legs: +T.legs.toFixed(3), off: +T.off.toFixed(3), looks: T.looks, lookMs: +T.look.toFixed(3) });
+    rows.push({ i: i + k, x: +p.position.x.toFixed(1), z: +p.position.z.toFixed(1), ms: +T.upd.toFixed(3), legs: +T.legs.toFixed(3), off: +T.off.toFixed(3), looks: T.looks, lookMs: +T.look.toFixed(3), ...(SPLIT ? { sp: Object.fromEntries(Object.entries(SP).filter(([k, v]) => k[0] === '#' ? v > 2 : v > 0.05).map(([k, v]) => [k, +v.toFixed(3)])), w: UPW[UPW.length - 1], g: (() => { const sh = R.hero.kit.clear?.shell; return sh ? `${sh.grids.length}${sh.job ? '+job' + sh.job.filter((e) => e.G.done).length + '/' + sh.job.length : ''}` : '-'; })() } : {}) });
     fr += T.upd;
   }
   worstFrame = Math.max(worstFrame, fr);
@@ -112,6 +136,13 @@ const out = {
   nanSteps, nanAt, worstDrawnFrame: +worstFrame.toFixed(3), looksMax: Math.max(...rows.map((r) => r.looks)), legsMsMax: Math.max(...rows.map((r) => r.legs)),
   caps: { LEG_DEEP_CAP: KIT_CLEAR.LEG_DEEP_CAP ?? null, LEG_DEEP_CAP_TURN: KIT_CLEAR.LEG_DEEP_CAP_TURN ?? null },
 };
+if (SPLIT) {
+  await new Promise((r) => setTimeout(r, 50));
+  const top = [...rows].sort((a, b) => b.ms - a.ms).slice(0, +flag('--split-top', 5));
+  for (const r of top) { const gc = r.w ? GCS.filter(([t, d]) => t < r.w[1] && t + d > r.w[0]).map(([, d, k]) => [k, +d.toFixed(2)]) : []; console.log('SPLIT', r.i, r.ms, r.g, JSON.stringify(r.sp), 'gc', JSON.stringify(gc)); }
+  if (args.includes('--split-grids')) { let last = ''; for (const r of rows) if (r.g !== last) { console.log('GRIDS', r.i, r.g, r.ms); last = r.g; } }
+  for (const r of rows) delete r.sp, delete r.w, delete r.g;
+}
 console.log(JSON.stringify(out));
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify({ ...out, rows }, null, 0));
 process.exit(out.worst > BAR || nanSteps ? 1 : 0);

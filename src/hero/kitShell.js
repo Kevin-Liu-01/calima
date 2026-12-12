@@ -36,6 +36,8 @@ export const SHELL = {
   CELL: 0.012, BAND: 0.03, MARGIN: 0.004, KIT_STEP: 0.012,
   TRUNK: /^(pelvis|spine_01|spine_02|spine_03)$/, MIN_W: 0.6, UNDER: 0.6, NEAR: 0.22,
   TRIS: 16, ITERS: 3, NC: 12, STEP_MAX: 0.06,
+  // (M4 w23, R-M4-82) WARM: while the first set builds, one piece's read a frame against the grids built so far (_warm)
+  WARM: true,
   // which pieces keep out of the shell, and each one's weight of a slide against a turn in its push (kitClear's shiftW
   // where not given)
   PIECES: ['lance', 'bow', 'quiver'], SHIFT_W: { lance: 1.0 },
@@ -382,7 +384,29 @@ export class KitShell {
       budget -= e.G.height ? (e.G.t - before) * (SHELL.TRIS / SHELL.H_TRIS) : e.G.t - before;
       if (!e.G.done || budget <= 0) break;
     }
-    if (this.job.every((e) => e.G.done)) { this.grids = this.job; this.job = null; }
+    if (this.job.every((e) => e.G.done)) { this.grids = this.job; this.job = null; return; }
+    if (!all && SHELL.WARM && !this.grids.length) this._warm();
+  }
+
+  /**
+   * (M4 w23 kit lane, R-M4-82: the kit check's worst step) While the FIRST set builds (no grids in use yet), one piece a
+   * frame is read against the grids built so far, and the read thrown away: nothing moves, and info.lack is put back. The
+   * worst step of kitclear-walk.mjs (step 110, 6-8 ms against a median of 1.2-2) was the shell's first live frame: the
+   * whole set came on at once, and its reads (_contacts, Grid.read, HeightGrid.lack), never run before in that page,
+   * ran cold. Read a little each frame while it builds, they are warm by then. Not after an outfit change (the code has
+   * run by then; the old set holds until the new one is whole).
+   */
+  _warm() {
+    const P = this.clear.pieces, W = this._wg || (this._wg = []);
+    W.length = 0;
+    for (const e of this.job) if (e.G.done) W.push(e);
+    if (!W.length || !P.length) return;
+    // (on a stamp of its own, never a frame's: the joints' and slots' caches it fills (kitClear _K, fresh) are not this
+    //  frame's, so nothing read after it this frame comes from them: the check runs as it would without the read)
+    const C = this.clear, st = C.stamp, X = P[(this._wi = ((this._wi | 0) + 1) % P.length)], lk = this.info.lack;
+    this._ws = ((this._ws | 0) + 1) & 0x3fffffff;
+    C.stamp = -1 - this._ws; this.grids = W;
+    try { this._contacts(X); } finally { C.stamp = st; this.grids = []; this.info.lack = lk; }
   }
 
   /** (probes and benches) the whole set now, as it stands some seconds after an outfit change on the page */
