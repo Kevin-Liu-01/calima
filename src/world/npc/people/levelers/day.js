@@ -251,14 +251,15 @@ export class LevelerDay {
       if (c < 0.5) foot = A - 2 * A * (c * 2);
       else { const v = (c - 0.5) * 2; foot = -A + 2 * A * v; lift = 0.07 * Math.sin(Math.PI * v); }
     } else if (S === 'turn' || S === 'sight' || S === 'read') foot = 0;
-    return {
-      phase: walking ? ((i % 2) + u) / 2 : 0,
-      stride: walking ? 1 : S === 'turn' ? 0.3 : 0,
-      staff: { foot, lift },
-      lowered: this.low,
-      headYaw: this.head,
-      bob: walking ? -0.025 * Math.abs(Math.sin(Math.PI * u)) + 0.012 : S === 'home' ? -0.02 : 0,
-      lampLit: !this.dark,
-    };
+    // one object a Leveler, written in place (a frame allocates nothing)
+    const o = this._pose || (this._pose = { phase: 0, stride: 0, staff: { foot: 0, lift: 0 }, lowered: 0, headYaw: 0, bob: 0, lampLit: true });
+    o.phase = walking ? ((i % 2) + u) / 2 : 0;
+    o.stride = walking ? 1 : S === 'turn' ? 0.3 : 0;
+    o.staff.foot = foot; o.staff.lift = lift;
+    o.lowered = this.low;
+    o.headYaw = this.head;
+    o.bob = walking ? -0.025 * Math.abs(Math.sin(Math.PI * u)) + 0.012 : S === 'home' ? -0.02 : 0;
+    o.lampLit = !this.dark;
+    return o;
   }
 }

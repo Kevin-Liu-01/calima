@@ -60,7 +60,9 @@ export class MistfoldLookout {
     this._scanT += WATCH.scan;
     if (this._scanT < 0) this._scanT = 0;
     const list = this._list();
-    const people = [];
+    // who stands now (the scan's own array, emptied and refilled: four scans a second allocate only the pairs)
+    const people = this._people || (this._people = []);
+    people.length = 0;
     for (const [id, p] of this.roster()) if (p?.group?.position) people.push([id, p]);
     if (!list || !people.length) { this.nearest = Infinity; return; }
     const scan = (this._scanN = (this._scanN || 0) + 1);
