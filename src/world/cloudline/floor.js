@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { trunkNear } from './forest.js';
 import { FLOOR_LAYERS } from './materials.js';
+import { canopyShadeUniforms, CANOPY_SHADE_GLSL, canopyShadeApply } from './canopy-shade.js';
 
 // window 90 m (60 at 5f1f8996: from the street in F72-laurel the floor stopped short of the patch, and the slope under the
 // laurels' near edge was a plain green sheet)
@@ -121,12 +122,13 @@ function floorMaterial(tex) {
   m.name = 'cloudline-floor';
   const T = FLOOR_LAYERS.tile;
   m.onBeforeCompile = function (s) {
-    Object.assign(s.uniforms, { calFloorA: { value: tex?.floorA ?? null }, calFloorN: { value: tex?.floorN ?? null } });
+    Object.assign(s.uniforms, { calFloorA: { value: tex?.floorA ?? null }, calFloorN: { value: tex?.floorN ?? null } }, canopyShadeUniforms());
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aFloor;\nattribute float aWet;\nvarying float vCalF;\nvarying float vCalWet;\nvarying vec3 vCalW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalF = aFloor;\nvCalWet = aWet;\nvCalW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
+${CANOPY_SHADE_GLSL}
 uniform highp sampler2DArray calFloorA;
 uniform highp sampler2DArray calFloorN;
 varying float vCalF;
@@ -203,6 +205,8 @@ vec3 calW;`)
   diffuseColor.a = max(calLeafA, calWash);
   calW = mix(vec3(0.0, 1.0, 0.0), calW, calLeafA);
 }`)
+      // (build-out round 3 fix round, the blind judge's fix 3) the roof's shade, the sun flecks and the dark feet
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${canopyShadeApply('vCalW')}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROUGH.soil)} * calW.y + ${f(FLOOR_ROUGH.moss)} * calW.z);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -215,7 +219,7 @@ roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROU
   normal = normalize(calTx * calT.x + calTz * calT.y + calNv * sqrt(max(0.0, 1.0 - dot(calT, calT))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-floor-10';
+  m.customProgramCacheKey = () => 'cal-cloudline-floor-11';
   return m;
 }
 
@@ -400,11 +404,13 @@ export function buildFarFloor(ctx, opts = {}) {
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   m.name = 'cloudline-far-floor';
   m.onBeforeCompile = function (s) {
+    Object.assign(s.uniforms, canopyShadeUniforms());
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aFloor;\nvarying float vCalF;\nvarying vec3 vCalW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalF = aFloor;\nvCalW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
+${CANOPY_SHADE_GLSL}
 varying float vCalF;
 varying vec3 vCalW;
 float calH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -419,9 +425,10 @@ float calN2(vec2 p) {
   float calFade = smoothstep(${f(FAR_FLOOR.fade[0])}, ${f(FAR_FLOOR.fade[1])}, length(vViewPosition));
   diffuseColor.a = smoothstep(0.05, 0.6, vCalF + 0.2 * (calN - 0.5)) * ${f(FAR_FLOOR.alpha)} * calFade;
   if (diffuseColor.a < 0.004) discard;
-}`);
+}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${canopyShadeApply('vCalW')}`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-far-floor-1';
+  m.customProgramCacheKey = () => 'cal-cloudline-far-floor-2';
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'cloudline-far-floor';
   mesh.receiveShadow = true; mesh.castShadow = false;

@@ -31,6 +31,7 @@ import { buildDressing } from './dressing-mesh.js';
 import { buildForestFloor, buildFarFloor, FLOOR_LOOK } from './floor.js';
 import { buildCloudlinePaths, foldCloudlineGrey } from './paths.js';
 import { buildCloudDeck } from './deck.js';
+import { canopyShadeUniforms, CANOPY_SHADE_GLSL, canopyShadeApply } from './canopy-shade.js';
 import { prebakeLaurel, prebakeHeather, prebakeUnderstory } from '../impostors/prebake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
 import { DECK } from '../island/aerial.js';
@@ -100,7 +101,7 @@ vec3 calPerturb(vec3 N, vec3 p, vec2 uv, vec2 t) {
 function addBark(m, key, tex, prior = null) {
   m.onBeforeCompile = function (s, r) {
     prior?.call(this, s, r);
-    Object.assign(s.uniforms, { calBarkA: { value: tex.barkA }, calBarkN: { value: tex.barkN }, calFloorA: { value: tex.floorA } });
+    Object.assign(s.uniforms, { calBarkA: { value: tex.barkA }, calBarkN: { value: tex.barkN }, calFloorA: { value: tex.floorA } }, canopyShadeUniforms());
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aUv;\nvarying vec2 vCalUv;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;\nvarying vec3 vCalTree;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -139,7 +140,10 @@ varying vec3 vCalW;
 varying vec3 vCalN;
 varying float vCalH;
 varying vec3 vCalTree;
-${SHARED_GLSL}`)
+${SHARED_GLSL}
+${CANOPY_SHADE_GLSL}`)
+      // (build-out round 3 fix round, the blind judge's fix 3) the roof's shade on the bark, darkest low down, with flecks
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${canopyShadeApply('vCalW', { trunk: 'vCalH' })}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec4 calBa = texture2D(calBarkA, vCalUv);
 vec4 calBn = texture2D(calBarkN, vCalUv);
@@ -446,10 +450,31 @@ function understoryMaterial(kind) {
   // polygon offset, covered the ferns' lower half or more on F72-laurel's and F96's slopes, seen at a low angle from
   // 15-35 m, and wave 7's ferns there had gone
   Object.assign(m, { transparent: true, opacity: 1, depthWrite: true }, leafy ? { forceSinglePass: true } : {});
+  // (build-out round 3 fix round, the blind judge's fix 3) the roof's shade and sun flecks on the plants under it (in
+  // F69 at 1c9e8dad the ferns under the closed roof were as bright as the open slope's)
+  const roof = (s) => {
+    Object.assign(s.uniforms, canopyShadeUniforms());
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCalCsW;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  vec4 calCsP = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  calCsP = instanceMatrix * calCsP;
+#endif
+  vCalCsW = (modelMatrix * calCsP).xyz;
+}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCalCsW;\n${CANOPY_SHADE_GLSL}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${canopyShadeApply('vCalCsW')}`);
+  };
   if (kind === 'heather') {
     // the needles: a fine speckle of light and dark and a matching relief, in the plant's own frame (5 cm grain)
-    m.onBeforeCompile = function (s) { heatherNeedles(s, NEEDLES.shrub); };
-    m.customProgramCacheKey = () => 'cal-heather-4';
+    m.onBeforeCompile = function (s) { heatherNeedles(s, NEEDLES.shrub); roof(s); };
+    m.customProgramCacheKey = () => 'cal-heather-5';
+  } else {
+    m.onBeforeCompile = function (s) { roof(s); };
+    m.customProgramCacheKey = () => `cal-understory-${kind}-roof-1`;
   }
   return m;
 }
@@ -506,8 +531,13 @@ function nearInstanced(geo, mat, places, reach, ground, name) {
 export const DRAW_VARY = Object.freeze({
   // (build-out round 3: lean 7 -> 10, a third of the trees leaning their own way, not down the slope: F69 at fbf42629
   // still read "one lean", every trunk tipped the same way down the slope)
-  laurel: Object.freeze({ spread: Object.freeze([0.8, 1.3]), lean: 10, free: 0.35 }),
-  heather: Object.freeze({ spread: Object.freeze([0.85, 1.2]), lean: 5 }),
+  // (build-out round 3 fix round, the blind judge's fixes 4 and 7: F72, F73 and F99 still read as an orchard of
+  // one-height lollipops, and F69's leans did not show, every trunk tipped alike) each tree its own height too
+  // (`tall`: by its own pick and its grove's, a slower pattern about 40 m across, so groves of tall trees stand over
+  // lower ones and the canopy's top is broken), and the leans larger (laurel 14 deg, half of them their own way at the
+  // full lean, not 0.6 of it)
+  laurel: Object.freeze({ spread: Object.freeze([0.78, 1.32]), lean: 14, free: 0.5, freeK: 1.0, tall: Object.freeze([0.72, 1.3]) }),
+  heather: Object.freeze({ spread: Object.freeze([0.72, 1.35]), lean: 9, free: 0.4, freeK: 1.0, tall: Object.freeze([0.7, 1.32]) }),
 });
 const _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dy = new THREE.Vector3(0, 1, 0);
 const _dm = new THREE.Matrix4(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3();
@@ -527,14 +557,18 @@ function drawnTree(t, y, scale, ground, vary) {
   const slope = Math.min(1, Math.hypot(gx, gz) / 3);
   const free = pick(i, 4) < (vary.free ?? 0);
   const dir = free ? pick(i, 2) * Math.PI * 2 : Math.atan2(-gz, -gx) + (pick(i, 2) - 0.5) * 2.4;
-  const lean = (vary.lean * (free ? 0.6 : 0.35 + 0.65 * slope) * (0.12 + 0.88 * pick(i, 3) ** 1.5) * Math.PI) / 180;
+  const lean = (vary.lean * (free ? (vary.freeK ?? 0.6) : 0.35 + 0.65 * slope) * (0.2 + 0.8 * pick(i, 3) ** 1.3) * Math.PI) / 180;
+  // its height: its grove's (about 40 m) and its own pick
+  const tk = vary.tall ? 0.6 * vn(t.x / 40 - 11.3, t.z / 40 + 5.9) + 0.4 * pick(i, 5) : 0.5;
+  const tall = vary.tall ? vary.tall[0] + (vary.tall[1] - vary.tall[0]) * tk : 1;
   // the axis of the lean is square to its direction, in the ground's plane
   _dax.set(-Math.sin(dir), 0, Math.cos(dir));
   _dq.setFromAxisAngle(_dy, t.yaw ?? 0);
   _dq2.setFromAxisAngle(_dax, -lean);   // (a positive turn about this axis tips the top up the slope)
   _dq.premultiply(_dq2);
-  _dm.compose(_dp.set(t.x, y, t.z), _dq, _ds.set(scale * spread, scale, scale * spread));
-  return { x: t.x, y, z: t.z, yaw: t.yaw ?? 0, scale: scale * Math.max(1, spread), matrix: _dm.toArray(new Float32Array(16)) };
+  const sc = scale * tall;
+  _dm.compose(_dp.set(t.x, y, t.z), _dq, _ds.set(sc * spread, sc, sc * spread));
+  return { x: t.x, y, z: t.z, yaw: t.yaw ?? 0, scale: sc * Math.max(1, spread), matrix: _dm.toArray(new Float32Array(16)) };
 }
 
 /**
@@ -633,8 +667,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   forest.solid.name = 'laurel-near'; forest.band.name = 'laurel-band'; forest.impostors.name = 'laurel-far';
   forest.group.name = 'laurel-patch';
   for (const im of [forest.solid, forest.band]) im.geometry.setAttribute('aUv', new THREE.BufferAttribute(wood.uv, 2));
-  addBark(forest.solid.material, 'cal-laurel-wood-3', tex);
-  addBark(forest.band.material, 'cal-laurel-wood-band-3', tex, forest.band.material.onBeforeCompile);
+  addBark(forest.solid.material, 'cal-laurel-wood-4', tex);
+  addBark(forest.band.material, 'cal-laurel-wood-band-4', tex, forest.band.material.onBeforeCompile);
   const lp = forest.parts[0];
   lp.solid.material.dispose(); lp.band.material.dispose();
   lp.solid.material = leafMaterial(tex, false, areaLook ? 'cal-laurel-leaves-4' : 'cal-laurel-leaves-3', areaLook);
