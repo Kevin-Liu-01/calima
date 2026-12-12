@@ -275,12 +275,14 @@ const TOP_BLOCKS = (() => {
   const out = []; let z = WALL_Z0 - 4, i = 0;
   while (z < WALL_Z1 + 4) {
     const len = 2.5 + 5.5 * hash(i, 1, 341);
-    out.push(Object.freeze({ a: z, b: z + len, drop: 0.1 + 1.2 * hash(i, 2, 343) ** 2, cap: hash(i, 3, 345) < 0.55 ? 0.5 + 0.8 * hash(i, 4, 347) : 0, i }));
+    out.push(Object.freeze({ a: z, b: z + len, drop: 0.1 + 1.2 * hash(i, 2, 343) ** 2, tilt: (hash(i, 5, 351) * 2 - 1) * 0.55, cap: hash(i, 3, 345) < 0.55 ? 0.5 + 0.8 * hash(i, 4, 347) : 0, i }));
     z += len; i++;
   }
   return out;
 })();
-const RISER_M = 0.6;
+// (0.6 at 17b6f251, with flat block tops: from F83 the top read as cardboard battlements. Each block's top now tilts by
+// up to 0.55 m end to end and the riser between blocks is a 1.5 m slope, so the top is broken ledges, not crenels)
+const RISER_M = 1.5;
 function topBlock(z) {
   let lo = 0, hi = TOP_BLOCKS.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (TOP_BLOCKS[m].a <= z) lo = m; else hi = m; }
@@ -290,10 +292,11 @@ function topBlock(z) {
 function topAt(z) {
   const B = topBlock(z), i = B.i;
   const prev = TOP_BLOCKS[i - 1], next = TOP_BLOCKS[i + 1];
-  let drop = B.drop, cap = B.cap;
-  if (next && z > B.b - RISER_M) { const t = smooth(B.b - RISER_M, B.b + RISER_M, z); drop += (next.drop - B.drop) * t * 0.5; cap *= 1 - t; }
-  if (prev && z < B.a + RISER_M) { const t = 1 - smooth(B.a - RISER_M, B.a + RISER_M, z); drop += (prev.drop - B.drop) * t * 0.5; cap *= 1 - t; }
-  return { drop: drop + 0.1 * vnoise(z * 3.1, 2, 349), cap };
+  const tilt = (b) => b.tilt * ((z - b.a) / Math.max(1e-3, b.b - b.a) - 0.5);
+  let drop = B.drop + tilt(B), cap = B.cap;
+  if (next && z > B.b - RISER_M) { const t = smooth(B.b - RISER_M, B.b + RISER_M, z); drop += (next.drop + tilt(next) - B.drop - tilt(B)) * t * 0.5; cap *= 1 - t; }
+  if (prev && z < B.a + RISER_M) { const t = 1 - smooth(B.a - RISER_M, B.a + RISER_M, z); drop += (prev.drop + tilt(prev) - B.drop - tilt(B)) * t * 0.5; cap *= 1 - t; }
+  return { drop: drop + 0.1 * vnoise(z * 3.1, 2, 349) + 0.18 * vnoise(z * 0.9, 3, 353), cap };
 }
 
 /** One fine column: its interpolated wall data and the ragged top. */
