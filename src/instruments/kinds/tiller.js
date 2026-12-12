@@ -57,8 +57,12 @@ import { wearEntry, wearHull } from '../lib/wear.js';
  */
 
 const URL = '/models/instruments/tiller.glb';
-/** The generator's design height (`asset.extras.r5Size[1]`, the antenna's spike): scale 1, body space == generator space. */
-const HEIGHT = 2.7;
+/**
+ * The generator's design height (`asset.extras.r5Size[1]`, the main mast's spike): scale 1, body space == generator
+ * space. 3.44 m since M4 build-out 3 (R-M4-99: the binding line-up's outline, the legs hung from raised hip yokes and
+ * the mast on the middle one; the hull, the lamp, the skirt and every hit zone stay where they were). Was 2.7.
+ */
+const HEIGHT = 3.44;
 /** How far the drum turns in its yoke toward what it looks at (rad): the yoke's cheeks clear the bow to here. */
 const LOOK_YAW = 0.5;
 /** The sight occluders' form (src/instruments/lib/blockout.js): the built hull and its skirt. */

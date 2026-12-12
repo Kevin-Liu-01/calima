@@ -31,6 +31,14 @@
  *     faded orchil BANNER on a yard;
  *   - at the stern a turned collar and the coring AUGER (a tool node on `tail2`: Pry tears it off).
  *
+ * M4 BUILD-OUT 3 (R-M4-99: the binding line-up's outline wins over the roster's 2.7 m): the hull, its skirt (the herd's
+ * cover), the lamp and the auger stay where they were; the Tiller grows UP. Three HIP YOKES stand over the deck (a
+ * gunmetal beam under an enamel cap on an A-frame pylon at each shoulder, a turned enamel hip housing at each end, 2.62 m),
+ * the legs hang from them (thigh 1.12 m, shin 1.82 m, the knees at mid-height, the feet where they were), the main mast
+ * stands on the middle yoke to 3.44 m (twice her height) with a spike beside it and one on the stern yoke, the end yokes'
+ * housings carry spike finials; the hopper moves aft of the mast; the skirt is a pale weathered iron broken into bays
+ * by white enamel straps; the white chin shelf under the lamp is gone (an open gunmetal bracket carries the turret).
+ *
  * The rig keeps the M1 Tiller's bone set and order (pelvis, chest, neck, head, tail1, tail2, six legs x 3), so the
  * kind file, the gait, the herd and every staged row read the same skeleton. The GLB carries a `_BONE` attribute per
  * vertex and the autorig spec in `asset.extras.r5Rig`; `r5Size` is the design box [x, y, z] in metres.
@@ -62,7 +70,10 @@ const ENAMEL_LOW = C.WHITE_LOW;
  * round (the blind judge: "a flat dark panel with brass slats, like a radiator ... the largest dark shape in the frame"):
  * a lighter warm iron, hung as overlapping lamellae set in under the hull's flank, so the hull shades it.
  */
-const SKIRT = 0x66676b, SKIRT_B = 0x5c5d61;
+// R-M4-99 (M4 build-out 3; round 2: "the dark skirt slab"): a pale weathered iron, two values a step apart, the run
+// broken into bays by white enamel hanger straps at the leg stations (below), so it reads as hung plates in the hull's
+// shade, not one dark slab (was 0x66676b / 0x5c5d61)
+const SKIRT = 0x96948f, SKIRT_B = 0x85837e;
 
 /** Design constants (before the recentre). */
 export const TILLER = Object.freeze({
@@ -78,10 +89,16 @@ export const TILLER = Object.freeze({
   split: 0.3,                                   // the pelvis / chest seam
   skirtX: 0.62, skirtTop: 1.42, skirtBot: 0.5, skirtEnd: 0.66, skirtD: 0.03,
   endPlateBot: 0.9,
-  hipX: 0.75, hipY: 1.62, hipZ: 1.15, footX: 0.80, footZ: 1.48, footY: 0.13, thigh: 1.0, shin: 2.0, pad: 0.12,
+  // R-M4-99 (M4 build-out 3, the binding line-up's outline): the legs hang from three raised HIP YOKES over the deck
+  // (hips at 2.62 m, was 1.62 on the hull's flank), the thighs 0.8 m and the shins 2.55 m (was 1.0 / 2.0: the solver's
+  // fold limit |l1 - l2| + 0.12 max = 2.06 m stays under every stance's hip-to-plant distance, 2.3-2.8 m), the feet where
+  // they were (the footprint: x 0.80, z 0 / +-1.48); the rows spread to z +-1.3 so a middle knee clears the end yokes;
+  // the main mast on the middle yoke to 3.44 m (twice her 1.72 m), the hopper aft of it
+  hipX: 0.84, hipY: 2.62, hipZ: 1.3, footX: 0.80, footZ: 1.48, footY: 0.13, thigh: 1.12, shin: 1.82, pad: 0.12,
+  yokeY: 2.66,
   chinY: 1.54, chinZ0: 1.52, chinZ1: 2.02,
   drumC: [0, 1.86, 1.56], drumR: 0.16, drumDepth: 0.44, drumOX: 0.22,
-  hopperZ: -0.15, mastZ: -1.22, top: 2.70,
+  hopperZ: -0.62, mastZ: 0, top: 3.44,
 });
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
@@ -177,6 +194,16 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       }
     }
   }
+  // (R-M4-99) white enamel hanger straps over the lamellae at the three leg stations, rail to hem, brass-capped: the
+  // run reads as three bays a side, not one dark slab
+  for (const s of [1, -1]) {
+    for (const z of [T.hipZ, 0, -T.hipZ]) {
+      const bone = z > T.split ? 'chest' : 'pelvis', x = s * (T.skirtX + 0.035), yb = hemAt(z) - 0.04;
+      rbox(H(bone), V(x, (T.skirtTop + yb) / 2, z), [0.03, T.skirtTop - yb, 0.12], 0.01, { surf: 'glaze', tone: EN, wear: 0.5 });
+      for (const y of [T.skirtTop - 0.06, yb + 0.05]) rivet(H(bone), V(x + s * 0.016, y, z), V(s, 0, 0), 0.014);
+      strut(H(bone), V(x, yb - 0.005, z - 0.065), V(x, yb - 0.005, z + 0.065), 0.016, 0.016, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.6 });
+    }
+  }
   // bow and stern: four lamellae each to 0.9 m, square-cut and level (filmed at 9676a7c1: tapered and notched under the
   // lamp they read as a row of teeth under an eye, a face; BIBLE: never a face)
   for (const [z, s, bone] of [[1.62, 1, 'chest'], [-1.66, -1, 'pelvis']]) {
@@ -199,11 +226,13 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
    * visor (the brow) is gone. The left shoulder carries a levelling staff, so the bow reads as two different
    * instruments, never as a pair of eyes. */
   const OX = T.drumOX;
-  const CHZ = (T.chinZ0 + T.chinZ1) / 2;
-  rbox(H('chest'), V(OX, T.chinY, CHZ), [0.44, 0.07, T.chinZ1 - T.chinZ0], 0.02, { surf: 'glaze', tone: EN, wear: 0.4 });
-  strut(H('chest'), V(OX - 0.22, T.chinY - 0.035, T.chinZ1 - 0.01), V(OX + 0.22, T.chinY - 0.035, T.chinZ1 - 0.01), 0.016, 0.016, { surf: 'bronze', tone: C.BRASS, sides: 8, wear: 0.6 });
-  for (const s of [1, -1]) strut(H('chest'), V(OX + s * 0.17, T.chinY - 0.03, T.chinZ0 + 0.02), V(OX * 0.6 + s * 0.12, 1.36, 1.5), 0.026, 0.022, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+  // R-M4-99 (M4 build-out 3; round 2's check: "the lamp and the grey plate under it read as a cartoon face"): the white
+  // chin shelf (a jaw under the lit drum) is gone. The turret stands on an OPEN gunmetal bracket: a turned boss under
+  // its ring and two raked arms back into the hull's nose, so nothing pale sits under the lens
   const TUR = V(OX, T.chinY + 0.04, T.drumC[2] + 0.12);
+  lathe(H('chest'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.07, 0, 'graphite', C.GUNMETAL), P(0.1, 0.05, 'graphite', C.GUNMETAL), P(0.13, 0.1, 'bronze', C.BRASS), P(0.12, 0.12, 'graphite', C.GUNMETAL), P(0, 0.12, 'graphite', C.GUNMETAL)],
+    at(TUR.x, TUR.y - 0.13, TUR.z), { segs: 16, wear: 0.4, crease: 30 });
+  for (const s of [1, -1]) strut(H('chest'), V(OX + s * 0.11, TUR.y - 0.1, TUR.z + 0.02), V(OX * 0.5 + s * 0.12, 1.42, 1.42), 0.026, 0.02, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
   limbRing(H('chest'), at(TUR.x, TUR.y, TUR.z), 0.12, 0.25, 0.022, { ticks: 24, faceSurf: 'bronze', faceTone: C.BRASS });
   rivetRing(H('chest'), TUR.clone().add(V(0, 0.012, 0)), V(0, 1, 0), 0.235, 10, 0.009);
   // the yoke (head bone): a gunmetal post, a cross bar, two enamel cheeks with brass trunnions
@@ -260,24 +289,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     strut(H('pelvis'), V(s * 0.2, HOP.y + 0.16, HOP.z), V(s * 0.12, VC.y - 0.035, VC.z), 0.016, 0.014, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.6 });
   }
   gyroRing(H('pelvis'), VC, V(0, Math.cos(0.35), Math.sin(0.35)), 0.21, 0.013, { pivot: V(1, 0, 0), radial: 40 });
-  // two antennae aft
-  const A0 = crown(T.mastZ);
-  // (fix round) the mast group reads from far: a stepped gunmetal mast foot on the crown, the main mast twice as thick
-  // with a bigger finial, a second spike beside it and a third, short, raked aft (three verticals, not two hairs)
-  {
-    const MF = V(0.03, A0.y - 0.1, T.mastZ);   // sunk into the crown so its gunmetal foot never shows as a dark sliver
-    lathe(H('pelvis'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.17, 0, 'graphite', C.GUNMETAL), P(0.16, 0.05, 'glaze', EN), P(0.12, 0.09, 'glaze', EN),
-      P(0.11, 0.1, 'bronze', C.BRASS), P(0.07, 0.13, 'bronze', C.BRASS), P(0, 0.13, 'bronze', C.BRASS)], at(MF.x, MF.y, MF.z), { segs: 20, wear: 0.5, crease: 30 });
-    rivetRing(H('pelvis'), MF.clone().add(V(0, 0.07, 0)), V(0, 1, 0), 0.15, 8, 0.009, { radial: true });
-  }
-  for (const [x, top, r, fin, cross, zt] of [[0.14, T.top, 0.022, 0.16, 0.07, T.mastZ], [-0.08, T.top - 0.14, 0.015, 0.11, 0, T.mastZ], [0.0, T.top - 0.36, 0.013, 0.08, 0, T.mastZ - 0.22]]) {
-    const base = V(x, A0.y + 0.04, T.mastZ);
-    lathe(H('pelvis'), [P(0, 0, 'bronze', C.BRASS), P(r * 3.2, 0, 'bronze', C.BRASS), P(r * 2.8, 0.04, 'bronze', C.BRASS), P(r * 1.6, 0.06, 'bronze', C.BRASS)], at(base.x, base.y, base.z), { segs: 12, wear: 0.6 });
-    antenna(H('pelvis'), base.clone().add(V(0, 0.05, 0)), V(x, top, zt), { r, finial: fin, cross });
-  }
-  // (M4 build-out 2) no banner: BIBLE §7.3's banner rule hangs them only from the Gauge, the Plumb, the Screed's mast and
-  // the Transit; the taller antenna carries a brass gyroscope ring at its yard height instead
-  gyroRing(H('pelvis'), V(0.14, 2.5, T.mastZ), V(0, 1, 0), 0.07, 0.008, { radial: 24 });
+  // (R-M4-99) the masts stand on the hip yokes (below, after the legs): the main mast on the middle yoke to T.top
 
   /* ------------------------------- the stern collar and the auger -------------- */
   const TAIL0 = V(0, 1.66, -1.74), TAIL1 = V(0, 1.6, -1.98), TIP = V(0, 1.4, -2.42);
@@ -314,17 +326,54 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   // facing out of the body (and a little fore or aft by row), a big knee hub; was the M2 stick (a thin enamel greave and
   // an enamel staff shin, 0.052 / 0.043 m)
   for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.072, shinR: 0.064, pad: T.pad, boss: Lg.parent, tone: EN });
-  // (fix round) the HIP HOUSINGS (the blind judge: "the legs look bolted onto the sides"): each hip ball seats in a
-  // turned socket that grows out of the hull's flank: a gunmetal root in the skin, a white enamel collar, a brass lip
-  // round the ball's seat, four rivets; and an enamel shoulder cheek on the hull above it, riveted, rimmed in brass
-  for (const Lg of LEGS) {
-    const s = Lg.s, x0 = s * 0.5, M = basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, Lg.hip.y, Lg.hip.z));
-    // local +Y runs out of the hull along x (lathe axis); the collar's mouth sits 4 cm inboard of the hip ball's centre
-    const reach = Math.abs(Lg.hip.x) - 0.5 - 0.04;
-    lathe(H(Lg.parent), [P(0.165, 0, 'graphite', C.GUNMETAL), P(0.165, reach * 0.35, 'graphite', C.GUNMETAL), P(0.155, reach * 0.38, 'glaze', EN),
-      P(0.15, reach * 0.8, 'glaze', EN), P(0.135, reach * 0.9, 'bronze', C.BRASS), P(0.125, reach, 'bronze', C.BRASS), P(0.1, reach + 0.01, 'graphite', C.GUNMETAL), P(0.06, reach + 0.01, 'graphite', C.GUNMETAL)],
-      M, { segs: 20, wear: 0.45, crease: 30 });
-    rivetRing(H(Lg.parent), V(x0 + s * reach * 0.6, Lg.hip.y, Lg.hip.z), V(s, 0, 0), 0.153, 6, 0.01, { radial: true });
+  // R-M4-99 (M4 build-out 3; the binding line-up: tall, slender, long-legged, the legs hanging from a raised hip
+  // housing, not bolted to the sides): three HIP YOKES stand over the deck, one per leg row. Each is a gunmetal box
+  // beam across the hull under a white enamel cap with brass beads, carried on an A-frame pylon at each shoulder (two
+  // gunmetal struts and an enamel gusset), and ends in a turned HIP HOUSING outboard of the hull (gunmetal root, white
+  // enamel cowl, brass lip) from which the leg hangs. Brass spike finials crown the end yokes' housings.
+  const YK = T.yokeY;
+  for (const [z, bone, fin] of [[T.hipZ, 'chest', true], [0, 'pelvis', false], [-T.hipZ, 'pelvis', true]]) {
+    const B = H(bone), xi = T.hipX - 0.2;
+    rbox(B, V(0, YK, z), [2 * xi + 0.04, 0.12, 0.13], 0.025, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.2 });
+    rbox(B, V(0, YK + 0.075, z), [2 * xi - 0.08, 0.035, 0.18], 0.012, { surf: 'glaze', tone: EN, wear: 0.4 });
+    for (const e of [1, -1]) strut(B, V(-xi + 0.06, YK + 0.075, z + e * 0.092), V(xi - 0.06, YK + 0.075, z + e * 0.092), 0.009, 0.009, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.6 });
+    for (let k = -2; k <= 2; k++) rivet(B, V(k * xi * 0.42, YK + 0.094, z), V(0, 1, 0), 0.011);
+    for (const s of [1, -1]) {
+      // the pylon: two raked gunmetal struts from the hull's shoulder up to the beam's end, an enamel gusset between them
+      const top = V(s * (xi - 0.06), YK - 0.05, z);
+      const feet = [-0.2, 0.2].map((dz) => { const q = skin.at(s > 0 ? 0.13 : 0.87, z + dz); return q.p.clone().addScaledVector(q.n, -0.02); });
+      for (const f of feet) strut(B, f, top.clone().add(V(0, 0, (f.z - z) * 0.25)), 0.03, 0.026, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+      const fm = feet[0].clone().add(feet[1]).multiplyScalar(0.5), up = top.clone().sub(fm), h = up.length(); up.normalize();
+      const nx = new THREE.Vector3().crossVectors(V(0, 0, 1), up).normalize();
+      plate(B, [[-0.17, 0.04], [0.17, 0.04], [0.06, h - 0.06], [-0.06, h - 0.06]], 0.022, 0.006, basis(V(0, 0, 1), up, nx, fm), { surf: 'glaze', tone: EN, wear: 0.45 });
+      for (const t of [0.3, 0.62]) rivet(B, fm.clone().addScaledVector(up, h * t).addScaledVector(nx, s * 0.014), nx.clone().multiplyScalar(s), 0.01);
+      // the hip housing: a turned cowl along x, its mouth round the hip ball
+      const x0 = s * (xi - 0.12), reach = Math.abs(T.hipX) - Math.abs(x0) - 0.03;
+      const M = basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, T.hipY, z));
+      lathe(B, [P(0, -0.02, 'graphite', C.GUNMETAL), P(0.12, -0.02, 'graphite', C.GUNMETAL), P(0.15, 0.03, 'graphite', C.GUNMETAL), P(0.165, 0.06, 'glaze', EN),
+        P(0.17, reach * 0.62, 'glaze', EN), P(0.155, reach * 0.8, 'bronze', C.BRASS), P(0.135, reach, 'bronze', C.BRASS), P(0.1, reach + 0.01, 'graphite', C.GUNMETAL), P(0.06, reach + 0.01, 'graphite', C.GUNMETAL)],
+        M, { segs: 22, wear: 0.45, crease: 30 });
+      rivetRing(B, V(x0 + s * reach * 0.36, T.hipY, z), V(s, 0, 0), 0.172, 8, 0.01, { radial: true });
+      if (fin) {
+        const fb = V(x0 + s * reach * 0.4, T.hipY + 0.165, z);
+        lathe(B, [P(0, 0, 'bronze', C.BRASS), P(0.045, 0, 'bronze', C.BRASS), P(0.035, 0.04, 'bronze', C.BRASS), P(0.02, 0.06, 'bronze', C.BRASS)], at(fb.x, fb.y, fb.z), { segs: 10, wear: 0.6 });
+        antenna(B, fb.clone().add(V(0, 0.05, 0)), fb.clone().add(V(s * 0.03, 0.34, 0)), { r: 0.011, finial: 0.09 });
+      }
+    }
+  }
+  // the masts: the main mast stands on the middle yoke's crown to T.top (a stepped foot, a gyroscope ring at its yard),
+  // a shorter spike beside it and one on the stern yoke, raked aft (three verticals that read from far)
+  {
+    const MF = V(0, YK + 0.09, T.mastZ);
+    lathe(H('pelvis'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.13, 0, 'graphite', C.GUNMETAL), P(0.12, 0.05, 'glaze', EN), P(0.09, 0.09, 'glaze', EN),
+      P(0.085, 0.1, 'bronze', C.BRASS), P(0.055, 0.13, 'bronze', C.BRASS), P(0, 0.13, 'bronze', C.BRASS)], at(MF.x, MF.y, MF.z), { segs: 20, wear: 0.5, crease: 30 });
+    rivetRing(H('pelvis'), MF.clone().add(V(0, 0.07, 0)), V(0, 1, 0), 0.11, 8, 0.009, { radial: true });
+    antenna(H('pelvis'), MF.clone().add(V(0.02, 0.12, 0)), V(0.02, T.top, T.mastZ), { r: 0.024, finial: 0.18, cross: 0.09 });
+    antenna(H('pelvis'), MF.clone().add(V(-0.08, 0.1, 0.02)), V(-0.1, T.top - 0.42, T.mastZ + 0.04), { r: 0.014, finial: 0.1 });
+    gyroRing(H('pelvis'), V(0.02, T.top - 0.5, T.mastZ), V(0, 1, 0), 0.085, 0.009, { radial: 24 });
+    const RF = V(0, YK + 0.09, -T.hipZ);
+    lathe(H('pelvis'), [P(0, 0, 'bronze', C.BRASS), P(0.05, 0, 'bronze', C.BRASS), P(0.04, 0.04, 'bronze', C.BRASS), P(0.025, 0.06, 'bronze', C.BRASS)], at(RF.x, RF.y, RF.z), { segs: 12, wear: 0.6 });
+    antenna(H('pelvis'), RF.clone().add(V(0, 0.05, 0)), V(0, T.top - 0.62, -T.hipZ - 0.2), { r: 0.015, finial: 0.11 });
   }
 
   /* ------------------------------- recentre ----------------------------------- */
@@ -392,7 +441,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       r5Rig: rigSpec, r5BoneOrder: BONE_ORDER,
       r5Size: [+size.x.toFixed(4), +size.y.toFixed(4), +size.z.toFixed(4)],
       r5Sockets: sockets,
-      r5Generator: { name: RECIPE, design: 'tiller', form: 'built (M2 wave 2: the skirted six-stilt hull)', kit: 'M1.4a', licence: 'original work (generated), no third-party assets' },
+      r5Generator: { name: RECIPE, design: 'tiller', form: 'built (M2 wave 2: the skirted six-stilt hull; M4 build-out 3: the legs hung from raised hip yokes, R-M4-99)', kit: 'M1.4a', licence: 'original work (generated), no third-party assets' },
     },
   });
   const res = {

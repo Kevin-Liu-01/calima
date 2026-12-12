@@ -32,7 +32,7 @@ import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z } from '..
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, lod1From,
   resetKitStats, rivet, rivetRing, lampDrum, limbRing, gyroRing, staff, antenna, banner,
-  KIT_TONE, gradTone, panelEdgeField,
+  KIT_TONE, gradTone, panelEdgeField, seamBattens,
 } from './parts/kit.mjs';
 import { frameLimb } from './parts/shell.mjs';
 
@@ -90,6 +90,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
     P(R, G.drumH - 0.03, 'glaze', C.WHITE), P(R * 0.955, G.drumH - 0.004, 'glaze', C.WHITE)],
   Mup, { segs: 60, panels: 6, gap: 3, phiStart: Math.PI / 6, wear: 0.35, crease: 50 });
   panelEdgeField(H('pelvis'), mkDrum, Mup, 6, Math.PI / 6, 3);   // the vertical seams (the brass hoops cover the top and foot)
+  seamBattens(H('pelvis'), Mup, 6, Math.PI / 6, R, G.band + 0.03, G.drumH - 0.03, { every: 0.1 });   // (M4 build-out 3, look fix 10) the seams marked
   // the celadon waterline band (the drum's foot) and the shallow keel dome under it
   lathe(H('pelvis'), [P(R * 0.97, 0, 'glaze', C.CELADON), P(R * 1.005, 0.02, 'glaze', C.CELADON), P(R * 1.005, G.band - 0.01, 'glaze', C.CELADON), P(R * 0.96, G.band + 0.006, 'glaze', C.CELADON)],
     Mup, { segs: 60, wear: 0.5, crease: 40 });

@@ -24,6 +24,15 @@ export const ROSTER = Object.freeze({
   screed: Object.freeze({ L: 6.5, W: 3.6, H: 3.8, cls: 'large' }),
 });
 
+/**
+ * R-M4-99 (M4 build-out 3; the orchestrator's ruling, provisional, shown to the owner): the binding Instruments sheet
+ * wins over the roster's height for the OUTLINE. A kind may grow taller through longer jointed legs, a raised hip
+ * housing and masts or finials, keeping its footprint (L x W), its hit zones' reach from the ground and every weak point
+ * where it was. The art's height is graded against OUTLINE_H where a kind has one (tools/instruments/art.test.mjs), the
+ * grey blockouts and the occluders still against ROSTER. The Tiller: about twice her 1.72 m (its main mast's spike).
+ */
+export const OUTLINE_H = Object.freeze({ tiller: 3.44 });
+
 const box = (name, bone, c, s, extra = {}) => ({ name, bone, type: 'box', c, s, ...extra });
 const cyl = (name, bone, c, r, h, axis = 'y', extra = {}) => ({ name, bone, type: 'cyl', c, r, h, axis, ...extra });
 
@@ -60,13 +69,15 @@ const TILLER_FORMS = {
    * +-0.665; 0.5 m amidships, the hem rising to 0.66 m at the ends: one box from 0.5 m)
    * and the bow and stern plates to 0.9 m. Its sight occluders follow the hull (kinds/tiller.js).
    */
+  // (M4 build-out 3, R-M4-99) the hull and skirt are where they were in design space; the recentre's shift is 0.1127
+  // (the raised hip yokes and their knees moved the box's z centre), so every box is 0.024 m aft of its wave 3 place
   built: { L: 4.49, W: 1.36, parts: [
-    box('hull', 'pelvis', [0, 1.725, 0.12], [1.34, 0.95, 3.26], { occludes: true }),
-    box('dome', 'pelvis', [0, 2.30, 0.15], [0.9, 0.2, 2.4], { occludes: true }),
-    box('skirtL', 'pelvis', [-0.62, 0.96, 0.13], [0.03, 0.92, 3.28], { occludes: true }),
-    box('skirtR', 'pelvis', [0.62, 0.96, 0.13], [0.03, 0.92, 3.28], { occludes: true }),
-    box('skirtBow', 'chest', [0, 1.16, 1.77], [1.18, 0.52, 0.03], { occludes: true }),
-    box('skirtStern', 'pelvis', [0, 1.16, -1.51], [1.18, 0.52, 0.03], { occludes: true }),
+    box('hull', 'pelvis', [0, 1.725, 0.096], [1.34, 0.95, 3.26], { occludes: true }),
+    box('dome', 'pelvis', [0, 2.30, 0.126], [0.9, 0.2, 2.4], { occludes: true }),
+    box('skirtL', 'pelvis', [-0.62, 0.96, 0.106], [0.03, 0.92, 3.28], { occludes: true }),
+    box('skirtR', 'pelvis', [0.62, 0.96, 0.106], [0.03, 0.92, 3.28], { occludes: true }),
+    box('skirtBow', 'chest', [0, 1.16, 1.746], [1.18, 0.52, 0.03], { occludes: true }),
+    box('skirtStern', 'pelvis', [0, 1.16, -1.534], [1.18, 0.52, 0.03], { occludes: true }),
   ] },
   deep: { L: 3.6, W: 1.5, parts: [
     box('hull', 'pelvis', [0, 1.425, 0], [1.5, 1.45, 3.6], { occludes: true }),

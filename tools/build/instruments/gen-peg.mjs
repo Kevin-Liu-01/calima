@@ -29,7 +29,7 @@ import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z, AXIS_X } 
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, BAND, bandV,
   resetKitStats, rivet, rivetRing, lampDrum,
-  KIT_TONE, gradTone,
+  KIT_TONE, panelEdgeField, seamBattens,
 } from './parts/kit.mjs';
 import { frameLimb } from './parts/shell.mjs';
 
@@ -65,8 +65,13 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
       M, { segs: 2, phiStart: Math.PI / 4 + (k * Math.PI) / 2 - THREE.MathUtils.degToRad(5), phiLength: THREE.MathUtils.degToRad(10), wear: 0.3 });
   }
   // four enamel plates, 3-degree seams, turned lips at both ends; the seams at 45 degrees (none along the top)
+  const mkCan = H('pelvis').mark();
   lathe(H('pelvis'), [P(R * 0.95, 0.004, 'glaze', C.WHITE), P(R, 0.02, 'glaze', C.WHITE), P(R, L * 0.5, 'glaze', C.WHITE), P(R, L - 0.02, 'glaze', C.WHITE), P(R * 0.95, L - 0.004, 'glaze', C.WHITE)],
     M, { segs: 40, panels: 4, gap: 3, phiStart: Math.PI / 4, wear: 0.35, crease: 50 });
+  // (M4 build-out 3, look fix 10) the plates' seams MARKED (a raised gunmetal batten and staggered rivets down each) and
+  // their edge field written, so the game's wear chips the enamel at the seams and the turned ends like the hull plates
+  panelEdgeField(H('pelvis'), mkCan, M, 4, Math.PI / 4, 3, { eIn: 0.07, edgeY: (q) => Math.min(q.y, L - q.y) });
+  seamBattens(H('pelvis'), M, 4, Math.PI / 4, R, 0.03, L - 0.03, { every: 0.1 });
   // the survey band: a thin vermilion / white ink strip round the barrel's middle (the shared atlas, uv1)
   {
     const mk = H('pelvis').mark();
@@ -179,7 +184,9 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
     for (let i = 0; i < 4; i++) {
       const z = Z0 + L * 0.42 - 0.135 + i * 0.09;
       const P3 = (y) => V(xAt(y), y, z);
-      strut(RACK, P3(AY + 0.20), P3(AY + 0.155), 0.017, 0.017, { ...gradTone(), sides: 8 });     // the cap (brass since the fix round; was vermilion ink)
+      // the cap: gunmetal (M4 build-out 3; round 2's check read the brass caps over white stakes as red tags; vermilion
+      // ink until the build-out 2 fix round)
+      strut(RACK, P3(AY + 0.20), P3(AY + 0.155), 0.017, 0.017, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
       strut(RACK, P3(AY + 0.155), P3(AY - 0.07), 0.011, 0.011, { surf: 'glaze', tone: C.WHITE, sides: 6 });
       strut(RACK, P3(AY - 0.07), P3(AY - 0.12), 0.011, 0.002, { surf: 'graphite', tone: C.CHROME, sides: 6 });
     }

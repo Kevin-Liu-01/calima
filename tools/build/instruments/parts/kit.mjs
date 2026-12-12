@@ -29,7 +29,7 @@ import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureTransform } from 
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { MeshBVH } from 'three-mesh-bvh';
 import sharp from 'sharp';
-import { THREE, Bucket, SURF, PALETTE_W, strut, ball, torus, lathe, plate, basis, V } from '../../lib/hs.mjs';
+import { THREE, Bucket, SURF, PALETTE_W, strut, ball, torus, lathe, plate, basis, V, cable } from '../../lib/hs.mjs';
 import { checkProvenance, GENERATOR } from '../../lib/glb.mjs';
 
 /* ------------------------------------------------------------------ */
@@ -174,7 +174,7 @@ export function decalAtlasBytes(ink = KIT_TONE.ink) {
       let c = (blk || BRASSY) ? WHITE : VERM;
       const xi = x & 63;
       if (fy < 0.6 && ((xi >> 2) & 1) === 0 && xi % 32 < 28) c = (blk || BRASSY) ? INK : WHITE;   // 1 cm E ticks
-      if (BRASSY && xi < 3) c = VERM;                                                   // a brass line each block
+      // (M4 build-out 3; round 2's check: the survey stripes were still read on the legs) no brass line round each block
       if (fy >= 0.6 && fy < 0.68) c = INK;                                              // hairline
       set(x, y, c);
     }
@@ -202,6 +202,16 @@ export function decalAtlasBytes(ink = KIT_TONE.ink) {
     for (let x = 0; x < N; x++) {
       let c = WHITE;
       if (fy < G.tickFace && x % G.tickEvery < G.tickW) c = INK;
+      if (BRASSY) {
+        // (M4 build-out 3; round 2's check: "the red-and-white survey stripes still on the Plumb, Gauge and Tiller legs":
+        // at 9676a7c1 the brass rings every 10 cm and the 25 mm bands every 40 cm read as stripes from 6 m) the brass ink
+        // keeps the graduations on the staff's FACE only, as engraved marks: the 5 cm ticks, a longer tick each 10 cm
+        // and a short brass bar each 40 cm, all inside the face's 35 %; nothing runs round the staff
+        if (fy < G.tickFace * 1.6 && x % G.minorEvery < G.tickW) c = INK;
+        if (fy < G.tickFace && x % G.majorEvery < G.majorW) c = VERM;
+        set(x, y, c);
+        continue;
+      }
       if (x % G.minorEvery < G.minorW) c = VERM;
       if (x % G.majorEvery < G.majorW) c = VERM;
       set(x, y, c);
@@ -686,7 +696,30 @@ export function panelEdgeField(b, mark, frame, panels, phiStart, gapDeg, { eIn =
     b.uv[i * 2] = (slot + 0.5 + 0.4 * e) / PALETTE_W;
   }
 }
-export function enamelSphere(b, c, R, { panels = 6, gap = 5, latMin = -66, latMax = 66, phiStart = 0, rivetEvery = 12, segs = 54, coreSegs = [26, 16], edgeField = false } = {}) {
+/**
+ * (M4 build-out 3; round 2's look fix 10: "marked seams on the turned plates, so wear chips their edges") A MARKED SEAM
+ * down each of a turned drum's `panels` seams (azimuth phiStart + k 2pi / panels, in the lathe's `frame`, local +Y the
+ * axis): a raised gunmetal batten from y0 to y1 just proud of the plates (radius R) and a course of brass rivets down
+ * each side of it, `every` m apart. The plates' edge field (panelEdgeField) chips the enamel up to it.
+ */
+export function seamBattens(b, frame, panels, phiStart, R, y0, y1, { every = 0.09, bead = 0.0065, rivetR = 0.0085 } = {}) {
+  const L = y1 - y0, n = Math.max(1, Math.round(L / every));
+  for (let k = 0; k < panels; k++) {
+    const ph = phiStart + (k / panels) * Math.PI * 2;
+    const d = new THREE.Vector3(Math.sin(ph), 0, Math.cos(ph));
+    const A = d.clone().multiplyScalar(R + bead * 0.4).setY(y0).applyMatrix4(frame), B = d.clone().multiplyScalar(R + bead * 0.4).setY(y1).applyMatrix4(frame);
+    strut(b, A, B, bead, bead, { surf: 'graphite', tone: C.GUNMETAL, sides: 6, wear: 0.3 });
+    for (const s of [-1, 1]) {
+      const a = ph + s * (bead * 2.6) / R, e = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+      const nrm = e.clone().transformDirection(frame);
+      for (let i = 0; i <= n; i++) {
+        if ((i + (s > 0 ? 0 : 1)) % 2) continue;   // staggered courses
+        rivet(b, e.clone().multiplyScalar(R).setY(y0 + (L * i) / n).applyMatrix4(frame), nrm, rivetR);
+      }
+    }
+  }
+}
+export function enamelSphere(b, c, R, { panels = 6, gap = 5, latMin = -66, latMax = 66, phiStart = 0, rivetEvery = 12, segs = 54, coreSegs = [26, 16], edgeField = false, battens = false } = {}) {
   ball(b, c, R * 0.955, { surf: 'graphite', tone: C.GUNMETAL, w: coreSegs[0], h: coreSegs[1], wear: 0.3 });
   const prof = [];
   const lat = (d) => THREE.MathUtils.degToRad(d);
@@ -704,6 +737,17 @@ export function enamelSphere(b, c, R, { panels = 6, gap = 5, latMin = -66, latMa
     const la0 = lat(latMin + 1.5), la1 = lat(latMax - 1.5);
     panelEdgeField(b, mkS, new THREE.Matrix4().makeTranslation(c.x, c.y, c.z), panels, phiStart, gap,
       { edgeY: (q) => { const la = Math.asin(Math.max(-1, Math.min(1, q.y / R))); return Math.min(la - la0, la1 - la) * R; } });
+  }
+  // (M4 build-out 3, look fix 10) a raised gunmetal batten down every lune seam, so the seam reads and the chips sit on it
+  if (battens) {
+    for (let p = 0; p < panels; p++) {
+      const ph = phiStart + (p / panels) * Math.PI * 2, pts = [];
+      for (let la = latMin + 1.5; la <= latMax - 1.5 + 1e-6; la += (latMax - latMin - 3) / 12) {
+        const a = lat(la);
+        pts.push(c.clone().add(new THREE.Vector3(Math.cos(a) * Math.sin(ph), Math.sin(a), Math.cos(a) * Math.cos(ph)).multiplyScalar(R + 0.003)));
+      }
+      cable(b, pts, 0.0075, { surf: 'graphite', tone: C.GUNMETAL, segs: 20, radial: 5, wear: 0.3 });
+    }
   }
   // rivets down both edges of every seam (2 cm domes), skipping the equator band a ring will cover
   const seamHalf = THREE.MathUtils.degToRad(gap / 2 + 2.2);

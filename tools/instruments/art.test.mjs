@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureTransform } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { ROSTER } from '../../src/instruments/lib/blockout.js';
+import { ROSTER, OUTLINE_H } from '../../src/instruments/lib/blockout.js';
 import { CLASS_CAPS } from '../../src/instruments/lib/sizeclass.js';
 import { inspectGlb } from '../tier0/lib/glb.mjs';
 
@@ -45,7 +45,8 @@ test('IN4 at art: sizes, classes, caps, one mounted lamp, emissive only in vial 
     const ex = doc.getRoot().getAsset().extras;
     const R = ROSTER[kind], sz = ex.r5Size, S = ex.r5Sockets;
     const lod1 = g.byLod['1']?.triangles ?? 0;
-    assert.ok(Math.abs(sz[1] - R.H) <= 0.1 + 1e-9, `${kind} height ${sz[1]} vs ${R.H}`);
+    const HH = OUTLINE_H[kind] ?? R.H;   // R-M4-99: the binding sheet's outline height where a kind has one
+    assert.ok(Math.abs(sz[1] - HH) <= 0.1 + 1e-9, `${kind} height ${sz[1]} vs ${HH}`);
     assert.ok(Math.abs(sz[2] - R.L) <= 0.15 + 1e-9, `${kind} length ${sz[2]} vs ${R.L}`);
     assert.ok(Math.abs(sz[0] - R.W) <= 0.16 + 1e-9, `${kind} width ${sz[0]} vs ${R.W}`);
     assert.ok(g.triangles <= CLASS_CAPS[R.cls].triangles, `${kind} ${g.triangles} triangles over ${CLASS_CAPS[R.cls].triangles}`);

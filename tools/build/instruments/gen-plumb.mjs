@@ -185,7 +185,7 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   // the horizontal limb circle under the sphere (vernier engraved)
   limbRing(HD, at(0, MAST1 + 0.005, 0), 0.06, 0.22, 0.03, { ticks: 8, faceSurf: 'glaze', faceTone: C.WHITE });
   // the shell: six enamel lunes over the gunmetal core, seams away from the lamp
-  enamelSphere(HD, SC, SR, { panels: 6, gap: 3, latMin: -62, latMax: 62, phiStart: Math.PI / 6, segs: 48, coreSegs: [20, 12], edgeField: true });   // fix round: the lunes' seams chip
+  enamelSphere(HD, SC, SR, { panels: 6, gap: 3, latMin: -62, latMax: 62, phiStart: Math.PI / 6, segs: 48, coreSegs: [20, 12], edgeField: true, battens: true });   // (M4 build-out 3, look fix 10) battens mark the seams   // fix round: the lunes' seams chip
   // pole bosses: brass rings that close the shell at top and bottom
   limbRing(HD, at(0, SY + SR * 0.86, 0), 0.03, 0.2, 0.035, { ticks: 6, vernier: false, faceSurf: 'glaze', faceTone: C.WHITE });
   limbRing(HD, at(0, SY - SR * 0.86, 0), 0.03, 0.2, 0.035, { ticks: 6, vernier: false, tone: C.GUNMETAL, surf: 'graphite', faceSurf: 'glaze', faceTone: C.WHITE });
