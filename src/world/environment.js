@@ -550,10 +550,10 @@ function patchShaderChunks() {
     // shows between them and the near field keeps its contrast; the ground's tiled ripple eases under any film (half at
     // least where she stands, all of it under a thick drift)
     // (step 3: filmed at aad6dc52 the drifts hardly parted, the noise's mean band was mapped too gently) the drifts' edge
-    // is the noise's middle band (0.36-0.64), thin film x0.10 between them, its umber a step darker
+    // is the noise's middle band (0.36-0.64), thin film x0.20 between them, its umber a step darker
     float calDk = smoothstep( 0.36, 0.64, calDn );
     float calDw0 = calDw;
-    calDw = min( calDw * mix( 0.10, 1.30, calDk ), 0.80 );
+    calDw = min( calDw * mix( 0.20, 1.30, calDk ), 0.80 );
     vec3 calDc = mix( vec3( 0.34, 0.21, 0.10 ), vec3( 0.68, 0.48, 0.27 ), calDk );
     diffuseColor.rgb = mix( diffuseColor.rgb, calDc, calDw );
     normal = normalize( mix( normal, nonPerturbedNormal, clamp( max( calDw * 1.08, calDw0 * 0.75 ), 0.0, 0.9 ) ) );
@@ -3262,9 +3262,10 @@ export class Environment {
               vec3 ambLo = mix(vec3(lumS) * mix(vec3(0.82, 0.86, 1.08), vec3(0.78, 0.78, 1.10), uRim) * 0.72, shadeC * 0.78, 0.12);
               vec3 ambHi = mix(vec3(lumS) * mix(vec3(0.88, 0.92, 1.06), vec3(0.86, 0.86, 1.08), uRim) * 1.08, shadeC, 0.12);
               vec3 litV = lit * mix(vec3(1.0), mix(vec3(1.05, 1.01, 0.96), vec3(1.10, 1.00, 0.84), toward), uRim);
-              // (step 3: the gradient-noise dither read as a fine horizontal hatching at aad6dc52) a white-noise dither, over
-              // smaller steps (12 over 420 m, was 10 over 520 m), so what grain is left is fine and has no direction
-              float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+              // (step 3: the gradient-noise dither read as a fine horizontal hatching at aad6dc52; step 4: filmed at e4ffb743
+              // a white-noise dither read as sandy grain on every heap) no dither: the steps are small (12 over 420 m, 35 m
+              // each) against the density's 90 m soft edge, so each sample sits at the middle of its step
+              float jit = 0.5;
               float Tv = 1.0;
               vec3 Cv = vec3(0.0);
               float edgeAcc = 0.0;
