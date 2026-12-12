@@ -556,15 +556,20 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2, ridges: geo.footRidges }) : null;
 
   await slice('dressing');
+  // (area I, EN4: tools/perf/forest-window-probe.mjs) the near floor (8 m step) and the dressing's wood (8 m step) both
+  // rebuild a window on the CPU and crossed their steps on the same frame, so one frame carried both; the floor now
+  // looks on odd frames only, so a step's two rebuilds land on two frames
+  let tick = 0;
   const update = () => {
     if (!ctx.camera) return;
+    tick++;
     const st = forest.update(ctx.camera);
     shadow.instanceMatrix.array.set(forest.casters.subarray(0, st.casters * 16), 0);
     shadow.count = st.casters;
     shadow.instanceMatrix.needsUpdate = true;
     heathers?.update(ctx.camera);
     for (const u of under) u.update(ctx.camera.position);
-    floor?.update(ctx.camera.position);
+    if (tick & 1) floor?.update(ctx.camera.position);
     dressing?.update(ctx.camera.position);
   };
   // take the grey trees out of the grey forest: their spheres are moved out of every frustum
