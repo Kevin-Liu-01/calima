@@ -256,3 +256,87 @@ export function buildForestFloor(ctx, tex = null) {
   };
   return { mesh, material: mat, update, dispose() { mesh.removeFromParent(); g.dispose(); mat.dispose(); } };
 }
+
+/**
+ * (M4 area A look, F69/F71) THE FAR FLOOR: THE SHADE UNDER THE WHOLE CANOPY. Past the near floor's window the ground
+ * under the forest was the slope's bright grass tint, so from below (F69), from above (F71, F72-look) and in flight the
+ * gaps between crowns showed a sunlit lawn and the forest read as trees stood on a park. Under a closed laurel canopy
+ * the floor is deep shade: dark humus and moss. This layer lies over the whole forest band on every `stride`-th node of
+ * the terrain's own grid, its opacity the floor's crown weight (`floorWeight`) times FAR_FLOOR.alpha, a dark damp
+ * colour broken by a slow noise, and fades in from `fade` m (where the near floor's window ends) so the two never
+ * double. Blended, no depth write, a little lifted with a polygon offset. One draw, built once (static).
+ */
+export const FAR_FLOOR = Object.freeze({ stride: 2, lift: 0.22, alpha: 0.86, fade: [30, 44], colour: [0.03, 0.036, 0.02], moss: [0.035, 0.05, 0.022] });
+
+export function buildFarFloor(ctx, { box = null } = {}) {
+  const T = ctx.terrain;
+  const hg = T?._hg || null;
+  const step = (hg ? hg.step : 1.94) * FAR_FLOOR.stride;
+  const half = hg ? hg.half : 0;
+  const B = box || { x0: -100, x1: 330, z0: -370, z1: -125 };
+  const node = (x, z) => {
+    if (hg) {
+      const ix = Math.round((x + half) / hg.step), iz = Math.round((z + half) / hg.step);
+      if (ix >= 0 && iz >= 0 && ix < hg.n && iz < hg.n) return hg.H[iz * hg.n + ix];
+    }
+    return T?.getHeight ? T.getHeight(x, z) : 0;
+  };
+  // the grid snapped to the terrain's nodes (every `stride`-th)
+  const i0 = Math.floor((B.x0 + half) / step), i1 = Math.ceil((B.x1 + half) / step);
+  const j0 = Math.floor((B.z0 + half) / step), j1 = Math.ceil((B.z1 + half) / step);
+  const NX = i1 - i0 + 1, NZ = j1 - j0 + 1;
+  const pos = new Float32Array(NX * NZ * 3), nrm = new Float32Array(NX * NZ * 3), w = new Float32Array(NX * NZ);
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    const k = j * NX + i, X = (i0 + i) * step - half, Z = (j0 + j) * step - half;
+    const y = node(X, Z);
+    pos[k * 3] = X; pos[k * 3 + 1] = y + FAR_FLOOR.lift; pos[k * 3 + 2] = Z;
+    const hx = node(X + step, Z) - node(X - step, Z), hz = node(X, Z + step) - node(X, Z - step);
+    const l = Math.hypot(hx, 2 * step, hz);
+    nrm[k * 3] = -hx / l; nrm[k * 3 + 1] = (2 * step) / l; nrm[k * 3 + 2] = -hz / l;
+    w[k] = floorWeight(X, Z);
+  }
+  const idx = [];
+  for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
+    const a = j * NX + i, b = (j + 1) * NX + i, c = (j + 1) * NX + i + 1, d = j * NX + i + 1;
+    if (w[a] + w[b] + w[c] + w[d] <= 0) continue;
+    idx.push(a, b, d, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('aFloor', new THREE.BufferAttribute(w, 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  m.name = 'cloudline-far-floor';
+  m.onBeforeCompile = function (s) {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aFloor;\nvarying float vCalF;\nvarying vec3 vCalW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalF = aFloor;\nvCalW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vCalF;
+varying vec3 vCalW;
+float calH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float calN2(vec2 p) {
+  vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
+  return mix(mix(calH2(i), calH2(i + vec2(1, 0)), q.x), mix(calH2(i + vec2(0, 1)), calH2(i + vec2(1, 1)), q.x), q.y);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float calN = calN2(vCalW.xz * 0.13) * 0.6 + calN2(vCalW.xz * 0.5 + 3.0) * 0.4;
+  diffuseColor.rgb = mix(${v3(FAR_FLOOR.colour)}, ${v3(FAR_FLOOR.moss)}, smoothstep(0.45, 0.75, calN)) * (0.8 + 0.4 * calN2(vCalW.xz * 0.04 + 9.0));
+  float calFade = smoothstep(${f(FAR_FLOOR.fade[0])}, ${f(FAR_FLOOR.fade[1])}, length(vViewPosition));
+  diffuseColor.a = smoothstep(0.05, 0.6, vCalF + 0.2 * (calN - 0.5)) * ${f(FAR_FLOOR.alpha)} * calFade;
+  if (diffuseColor.a < 0.004) discard;
+}`);
+  };
+  m.customProgramCacheKey = () => 'cal-cloudline-far-floor-1';
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'cloudline-far-floor';
+  mesh.receiveShadow = true; mesh.castShadow = false;
+  mesh.renderOrder = -2;
+  mesh.raycast = () => {};
+  return { mesh, material: m, triangles: idx.length / 3, dispose() { mesh.removeFromParent(); g.dispose(); m.dispose(); } };
+}

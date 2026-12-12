@@ -28,7 +28,7 @@ import { leafAtlas, atlasSample } from './leafcard.js';
 import { BARK, FLOOR_LAYERS } from './materials.js';
 import { heatherGeometry, fernGeometry, herbGeometry, understoryPlaces } from './understory.js';
 import { buildDressing } from './dressing-mesh.js';
-import { buildForestFloor, FLOOR_LOOK } from './floor.js';
+import { buildForestFloor, buildFarFloor, FLOOR_LOOK } from './floor.js';
 import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
 
@@ -526,6 +526,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   // the forest floor under the crowns near the lens (./floor.js): fallen leaves, dark soil and moss, not the bare slope
   // (its own child of the scene, so the frame-cost tools report it apart from the trees)
   const floor = understory ? buildForestFloor(ctx, tex) : null;
+  // (area A look, F69/F71) and past it, the shade under the whole canopy (./floor.js buildFarFloor)
+  const farFloor = extent !== 'patch' ? buildFarFloor(ctx) : null;
   // the floor's dressing (./dressing-mesh.js): scanned rocks, roots, fallen wood and moss cushions (its own scene child)
   const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2, ridges: geo.footRidges }) : null;
 
@@ -556,17 +558,19 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   const materials = [forest.solid.material, forest.band.material, forest.impostors.material, lp.solid.material, lp.band.material, ...under.map((u) => u.mesh.material)];
   if (heathers) materials.push(heathers.solid.material, heathers.band.material, heathers.impostors.material);
   if (floor) materials.push(floor.material);
+  if (farFloor) materials.push(farFloor.material);
   if (dressing) materials.push(...dressing.materials);
   for (const m of materials) ctx.environment?.registerMaterial?.(m);
   (parent || ctx.scene)?.add(forest.group);
   if (floor) (parent || ctx.scene)?.add(floor.mesh);
+  if (farFloor) (parent || ctx.scene)?.add(farFloor.mesh);
   if (dressing) (parent || ctx.scene)?.add(dressing.group);
   if (under.length) (parent || ctx.scene)?.add(underGroup);
   const stats = {
     trees: trees.length, heathers: hList.length, triangles: geo.tris, woodTriangles: wood.tris, leafCards: geo.cards, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
     scanned: tex.scanned,
     atlasBytes: textures.bytes.albedo + textures.bytes.normal + (hTextures ? hTextures.bytes.albedo + hTextures.bytes.normal : 0),
-    greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`), floor: !!floor,
+    greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`), floor: !!floor, farFloorTriangles: farFloor ? farFloor.triangles : 0,
     dressing: dressing ? { ...dressing.stats } : null,
   };
   return {
@@ -582,6 +586,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       if (heathers) { heathers.dispose(); hTextures.albedo.dispose(); hTextures.normal.dispose(); }
       for (const u of under) u.dispose();
       floor?.dispose();
+      farFloor?.dispose();
       dressing?.dispose();
     },
   };
