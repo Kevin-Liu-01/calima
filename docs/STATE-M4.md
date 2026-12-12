@@ -2,6 +2,128 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 22 final check (Dec 12 2026)
+
+Measured at **9603462b**, the head of `r5/m4`, in a clean detached worktree on port 5300. No code was edited and nothing was committed. Every session (120 of them, Node and Chrome) ended with 0 changed files in `src/` and `public/`, and the head worktree had 0 changed files.
+
+The other worktrees:
+
+- **a5aa95e1** (wave 0's exit), **0f8a7252** (wave 18's head), **c8e24242** (wave 21's head) and **23a0b75d** (wave 20's head), for the comparisons. The head's `tools/gates/rung4/`, `tools/gates/hero-sweep/`, `tools/frames/stagings/people.mjs` and `m4-roll.mjs` were copied over each, so every commit was read with one tool (R-M4-74). That left 48, 21, 6 and 11 changed tool files. `src/` and `public/` were unchanged.
+- **5b11d70e, 9b134d58, fe338f93, 3e36b3d8, a11acae6, 2fbf19e2, 1c2b903c, fbe9f9f5, d837cd33, 00246560 and d7816159** (every commit since c8e24242 that changes `src/`, less the four that change only the people's GLBs), for the bisects, with the same tools copied over (0-5 changed tool files; `src/` and `public/` unchanged).
+
+All of these worktrees were removed through git afterwards.
+
+Node ran from 00:01 to 00:31 UTC (rungs, margins, the bisects). Then one session ran at a time, Chrome or the Node cost probe, from 00:31 to 05:32 UTC. Before each session:
+
+- 1-minute load 1.14-2.99 (under 3; A9 alone and the cost probe under 2.5)
+- 82-86 % memory free
+- pressure level 1
+- slot1 free (the memory guard held only slot2)
+
+### Is the head fit to merge?
+
+**No.** Four things block it:
+
+1. **A look is worse than at a5aa95e1, 0f8a7252 and c8e24242.** In `kStarterJogBack` (the Starter jogging, seen from behind), her thigh shows through the back panel as a large brown hole at f259-f264. Filmed alone, with no rows before the clip, at all five commits: a5aa95e1 and 0f8a7252 show no hole; c8e24242 and 2fbf19e2 show only small dark specks; 1c2b903c and the head show the large hole. First bad commit **1c2b903c** (the back panel's stave on, FULL_MAX 2 -> 4).
+2. **The kit check's cost still fails R-M4-82.** `kitclear-walk.mjs` (rung 2 sprint), three runs each, alternating, quiet machine:
+
+   | commit | median ms | worst ms | steps over 5 ms |
+   |---|---|---|---|
+   | 23a0b75d | 1.447-1.458 | 4.40-4.43 | 0 |
+   | c8e24242 | 2.551-2.604 | 5.17-5.28 | 2-5 |
+   | **9603462b (head)** | **1.248-1.250** | **5.84-6.13** | **1-2** |
+   | bar | <= 1.45 | <= 4.45 | 0 |
+
+   The median passes and is better than 23a0b75d. The worst step (step 110) and the count of steps over 5 ms fail. Bisected (three runs each): 5b11d70e and fe338f93 read as 23a0b75d (worst 4.43-4.47, 0 over 5 ms); a11acae6, eight runs, reads as 23a0b75d in six (worst 4.43-4.51 at step 111, 0 over 5 ms) and spikes once each in two (5.83 at step 265, 8.71 at step 110), as fe338f93 did once in eight (6.73 at step 618); **2fbf19e2**, eight runs, reads 7.75-7.97 at step 110 in all eight (median 2.29-2.32, 1 step over 5 ms); 1c2b903c 6.37-13.15; d837cd33 6.17-6.42; 00246560 6.07-6.13. First bad commit **2fbf19e2**. 00246560 and 9603462b brought the median back but not the worst step.
+3. **Lines worse than at c8e24242** (all still pass their bars, or fail no worse than a5aa95e1):
+   - Node margin, rung 1 A100 (page 3): 0.097 -> **0.0894 m**, under its 0.09 margin (bar 0.06). First bad **1c2b903c** (2fbf19e2 0.097). a5aa95e1 reads 0.0348 there, under the bar.
+   - Node margin, rung 1 STOW (page 7): 0.0869 -> 0.0778 m (margin 0.075, still margined), in two steps: **5b11d70e** (0.0823) and **1c2b903c** (0.0778).
+   - Rung 4 stow median: -35.5 mm / 94 steps -> **-37.0 / 106**. Depth: 5b11d70e read -39.4, fe338f93 brought it to -28.4, and **1c2b903c** made it -37.0 again (2fbf19e2 -28.4 / 89); crossing count first bad **d837cd33** (fbe9f9f5 88). Both still no worse than a5aa95e1 (-39.7 / 1,764).
+   - Rung 4 C3, jit2 run: 1.4826 -> 1.4973. First bad **fe338f93** (9b134d58 1.4826). a5aa95e1 reads 1.4959 on that run, so the head is 0.0014 over a5aa95e1 on one run of three; the median of three is lower than a5aa95e1's (1.4757 against 1.479).
+4. **R-M4-84's leg-1 lines are not met by the letter.** Both read better than at c8e24242 (8 of 25 vial arrows missed; one topple failed, in a chained run, in 9 leg-1 runs).
+   - Leg 1's vial misses: 2 of 20 arrows at the head against 0 of 18 at 23a0b75d (9 runs each, today), so R-M4-84's "no more vial misses than 23a0b75d" fails by the letter. Six more head runs with the shot trace on (`SLICE_SHOT_TRACE=1`) missed 1 of 13, so the head reads 3 of 33. c8e24242 read 8 of 25 in wave 21. Not bisected (23a0b75d's 0 of 18 leaves nothing to split on a 1-in-10 event). The traced miss (run 6): a 15.2 m shot at a Plumb still on patrol (the runner waited 9.1 s for it to stand still, then loosed anyway); a replay of that arrow from the moment it left the bow passes 1 cm from the glass, but the live arrow passed 8.4 cm above it at 0.41 s, with the glass moving only 1.3 cm. So the gap is between the replayed and the live flight, not the aim. Unexplained.
+   - **Leg 1's topple, 1 failure in 15 head runs.** The 9 planned runs toppled 9 of 9, but traced run 2 died at the topple (lowest hp 5, felled by the Plumb at 66.1 s; the beat then passed on the second try). Both vial arrows in that run hit. Cause: she was hurt to 41 hp at the cross, drank the whole gourd there (60 -> 1), and came to the fight at 80 hp with an empty gourd. The same empty-gourd start was seen at 4188c31c (wave 9, fell to 6 hp) and 03e16db7; in 169 leg-1 runs since wave 4 this is the first death at the topple. Not bisected.
+
+What now passes that failed at c8e24242: **the first hour, 3 of 3 chained runs** (R-M4-84); **the topple in the 9 planned leg-1 runs** (14 of 15 with the traced runs); **the stow row on all four rungs** (R-M4-77/82, depth AND crossings no worse than a5aa95e1); **rung 4 C1** is 10.0 mm median (a5aa95e1 18.4; c8e24242 18.1), with 0 frames on the fixed run.
+
+| line | result | numbers at 9603462b |
+|---|---|---|
+| Tier 0 | **PASS** | 10 of 10. node-test 830 passed, 0 failed, 1 todo (159 files). Boot 3.7 s, 0 errors. First load 55.85 of 60 MB. Texture memory 161.67 of 175 MB. |
+| Kept stack (official runner, 80 rows) | **PASS** | 80 of 80. A, first 26: 25 pass, A9 pending (load 4.58 at its turn). A, next 25: 25 of 25. B: 21 of 21 action rows, plus 8 visual rows judged by eye (each shows its subject; no hand or arm behind her head; in V4 the draw hand is at the jaw, outside the wrap, elbow at shoulder height). A9 alone (R-M4-51; load 2.33): PASS, 59.9 fps median, p95 17.7 ms, scene GPU 10.16 ms, 133 draws. |
+| First hour, run 1, chained | **PASS** | 28/28, counts. 84,388 frames, worst 41.6 ms, 2 over 33, 0 over 50. Topple 8.3 s, 2 vial arrows, 0 missed. Lowest hp 44. `A-late-programs` PASS. 828 s. |
+| First hour, run 2, chained | **PASS** (beats) | 28/28, counts. 98,817 frames, worst **50.8 ms**, 2 over 33, **1 over 50** (the hitch sub-line C5 fails in this run). Topple 40.3 s, 0 missed. Lowest hp 47. `A-late-programs` PASS. 948 s. |
+| First hour, run 3, chained | **PASS** | 28/28, counts. 83,183 frames, worst 33.9 ms, 2 over 33, 0 over 50. Topple 29.6 s, 0 missed. Lowest hp 53. `A-late-programs` PASS. 823 s. |
+| Leg 1 alone, 9 runs (R-M4-84) | **topple PASS in the 9; vial misses FAIL by the letter** | 14/14 beats in all 9. Topple 9 of 9, 14.2-40.9 s. Vial arrows 20, missed 2 (runs 3 and 5, one each). 23a0b75d, 9 runs right after (same machine, same tool): 14/14, topple 9 of 9 (10.7-26.7 s), 0 of 18 missed. 0 frames over 50 ms in all 18 runs. |
+| Leg 1 alone, 6 more with the shot trace | **topple FAIL 1 of 6** | 14/14 beats in all 6 (run 2 after one death). Topple 5 of 6 (13.7-53.3 s; run 2 died at 66.1 s, see above). Vial arrows 13, missed 1 (run 6). |
+| Hour two, chained | **PASS** | 27/27 (10/10, 6/6, 11/11), counts. Leg 4: 31,321 frames, worst 33.7 ms, 1 over 33, **0 over 50**. Leg 5: 21,632 frames, worst 25.4, 0 over 33. Leg 6: 68,290 frames, worst 33.4 ms, 1 over 33, **0 over 50**. `A-late-programs` PASS. 1,125 s. 23a0b75d: leg 4 0 over 33, leg 6 1. c8e24242: leg 4 1, leg 6 3. |
+| A101, 5 fresh pages per outfit | **PASS** | 10 of 10. Right palm at most 0.024 m, left palm at most 0.0249 m. 0 console errors. |
+| A100 (with its crouch leg), 5 fresh pages per outfit | **PASS** | 10 of 10 (bar 0.035). Starter: lance to bow crouch >= 0.0397, run >= 0.0392, sprint >= 0.0405; quiver >= 0.0506; tails >= 0.1362. Veil: crouch >= 0.0399, run >= 0.0398, sprint >= 0.0398; quiver >= 0.081; tails >= 0.1417; middle to her upper back at most 0.311 m (dodge). |
+| A104, Starter, 5 fresh pages | **PASS** | 5 of 5. Left forearm to spine >= 0.122 m, right >= 0.137. Holster hair >= 0.036 m. |
+| A104, Veil, 15 fresh pages | **PASS** | 15 of 15 (`a104-left-probe.mjs`). Left forearm >= 0.118 m (per page 0.118-0.127), right >= 0.133. The probe's every two-handed frame: lowest 0.1181 m. |
+| A-stow-clearance, 5 fresh pages per outfit | **PASS** | 10 of 10 (bar 0.05). Starter: sprint 0.077-0.085, crouch walk 0.084-0.087, dodge 0.121-0.160, crouch 0.293-0.337. Veil: sprint 0.109-0.153, crouch walk 0.090-0.112, dodge 0.123-0.142, crouch 0.436-0.449. |
+| Other weapon rows, one page per outfit | **PASS** | Starter 6 of 6 and Veil 6 of 6 (A102, A103, A105, A106, A16, A107). 0 console errors in all 8 page-line sessions. |
+| Node margins (R-M4-81) | **PASS the bars; one margin lost** | `margins.mjs`, one row a process, pages 0-9. Rung 1: A100 **0.0894** (page 3; bar 0.06, margin 0.09), A104 0.0388 (page 5), STOW 0.0778 (page 7; bar 0.05, margin 0.075). Rung 4: 0.1291 / 0.0489 / 0.0929. c8e24242: rung 1 0.097 / 0.0346 / 0.0798; rung 4 0.1224 / 0.0415 / 0.0929. |
+| Ansel's eyes, 10 fresh face films | **PASS** | 10 of 10 F20-face films show both irises dark with a small catch-light. |
+| Kit check cost (R-M4-82) | **FAIL** | See above. |
+| Rung rows | **PASS for the merge rules; bars still fail** | Below. |
+
+Stow row (R-M4-77/82), three runs, median worst depth / median crossing steps, one tool:
+
+| rung | 9603462b | c8e24242 | a5aa95e1 |
+|---|---|---|---|
+| 1 | -61.8 mm / 439 | -73.0 / 929 | -63.3 / 1,867 |
+| 2 | -61.6 / 418 | -87.8 / 885 | -62.9 / 1,864 |
+| 3 | -59.1 / 469 | -73.0 / 946 | -104.6 / 1,905 |
+| 4 | -37.0 / 106 | -35.5 / 94 | -39.7 / 1,764 |
+
+- Every rung is no deeper and has fewer crossing steps than a5aa95e1.
+- The deepest single runs are deeper than a5aa95e1's: rung 1 fixed -141.7 mm and rung 3 fixed -134.8 mm, both the quiver in the roll (steps 20-21). a5aa95e1's deepest single runs: rung 1 -104.9 (quiver, roll), rung 3 -121.5 (lance, roll). The medians are the rule (R-M4-77); these are reported, not graded.
+
+Rung 4 rows, three runs (fixed / jit1 / jit2):
+
+| row | 9603462b | c8e24242 | a5aa95e1 |
+|---|---|---|---|
+| C1 (every step) | 0 frames 2.5 mm / 2 frames 10.0 / 2 frames 10.2, median 10.0 | 3 frames 17.3 / 18.1 / 19.8, median 18.1 | 9 frames 18.4 / 5 frames 18.2 / 6 frames 18.7, median 18.4 |
+| skirtHands (skirt / Starter) | 157/149 FAIL, 170/173, 167/176 | 157/149 FAIL, 170/173, 167/177 | 158/153 FAIL, 167/172, 166/168 |
+| C2 mean | 0.0199 / 0.0143 / 0.0149 PASS | the same | 0.0713 FAIL / 0.0468 / 0.0480 |
+| C3 max | 1.4548 / 1.4757 FAIL / 1.4973 FAIL | 1.4548 / 1.4789 F / 1.4826 F | 1.4548 / 1.479 F / 1.4959 F |
+| kite | PASS / FAIL / FAIL | the same | the same |
+| shaft at her calves (least, new read) | -28.3 / 2.3 / 9.7 mm | -49.1 / -39.6 / -35.4 | -41.3 / -18.9 / -53.6 |
+
+- C1 is no deeper than a5aa95e1 (R-M4-78/83); it still fails the 3 mm bar on the jittered runs. The C1 drop came at fbe9f9f5 (the coat's side panels give way to her legs).
+- head, draw, hair, bars and C1panels pass on all three runs. Rung 1's kite row fails on the two jittered runs at the head, c8e24242 and a5aa95e1, as before.
+
+The elbow-plane probe (`elbow-plane.mjs`, Node, read only; not a wave 0 line) fails 4 of 7 lance-draw cases at the head (jog, sprint, crouch, swap at a jog: the left elbow 0.35-0.38 m behind the head's frontal plane in the first steps of the draw; the right elbow's pole turns 26.7-74.5 deg in one step). c8e24242 reads the same numbers. a5aa95e1 fails 5 of 7.
+
+### Looks
+
+The head, c8e24242, 0f8a7252 and a5aa95e1 were filmed with the head's tool, the same cameras and outfits, and no rows before each clip (R-M4-67): gStandSide, gStandBack, gSprintBack, gWalkBack, kStarterJogBack, kVeilWalkBack, kVeilCrouchBack, hDrawAnchorSide, hClickJogBack. kStarterJogBack was then filmed alone at a5aa95e1, c8e24242, 2fbf19e2, 1c2b903c and the head.
+
+- **kStarterJogBack: worse** than all three (above). First bad 1c2b903c.
+- **gSprintBack: the same as c8e24242; better than 0f8a7252 and a5aa95e1** (they show two lances at the end of the stow, f120-f134; the head and c8e24242 show one).
+- **gStandSide, gStandBack, gWalkBack: the same** at all four. No hand is behind her head.
+- **kVeilWalkBack, kVeilCrouchBack: the same.** The new quiver strap shows at most as a short dark stub at the quiver's band, mostly behind her forearm; the quiver still looks as if it hangs a hand off her hip.
+- **hDrawAnchorSide, hClickJogBack: the same.** The draw hand is at the jaw outside the wrap.
+- **Cloth (F48, F49 roll frames, `--wear pan-4`), against wave 21's c8e24242 film: the same to slightly better.** The side panels lie a little closer to her legs in the roll (rollfoursided, rollfoursidef); in rollfoursidee one still stands out as a flat board.
+- **People (F20, F77 and Brea at their lenses), against wave 21's c8e24242 films: better.** Elder Tavo's and Guild Matron Ansel's skin is one even colour, closer in hue to Brea's, with no olive patches; both are still lighter and redder than Brea. Ansel's orchil band shows as clean piping on her vest, not torn scraps. Tavo's flat beard strips and Ansel's cheek smear are unchanged.
+- **Lane pairs**:
+  - Kit lane, kStarterJogBack and kVeilWalkBack (c8e24242 against 1c2b903c): worse (the jog hole, above) and the same.
+  - Grab lane, gStandBack (c8e24242, 3e36b3d8, 00246560, d7816159): the same.
+  - Cloth lane, F49 roll (1c2b903c against d837cd33): slightly better (side panels closer in sided and sidef; still a board in sidee).
+  - People lane (c8e24242 against 62c8b9ae): better.
+
+### Bisects (one tool each)
+
+| line | c8e24242 | first bad | its parent |
+|---|---|---|---|
+| kStarterJogBack back-panel hole (film) | small specks | **1c2b903c**: large hole | 2fbf19e2: small specks |
+| kit check worst step | 5.17-5.28 ms | **2fbf19e2**: 7.75-7.97 (8 of 8 runs) | a11acae6: 4.43-4.51 in 6 of 8 runs |
+| rung 1 A100 margin (page 3) | 0.097 | **1c2b903c**: 0.0894 | 2fbf19e2: 0.097 |
+| rung 1 STOW margin (page 7) | 0.0869 | **5b11d70e**: 0.0823, then **1c2b903c**: 0.0778 | c8e24242 / 2fbf19e2: 0.0869 / 0.0823 |
+| rung 4 stow median depth | -35.5 mm | 5b11d70e: -39.4 (fe338f93 back to -28.4), then **1c2b903c**: -37.0 | 2fbf19e2: -28.4 |
+| rung 4 stow median crossings | 94 | **d837cd33**: 106 | fbe9f9f5: 88 |
+| rung 4 C3 jit2 | 1.4826 | **fe338f93**: 1.4971 | 9b134d58: 1.4826 |
+
 ## Milestone 4 wave 21 final check (Dec 11 2026)
 
 Measured at **c8e24242**, the head of `r5/m4`, in a clean detached worktree on port 5300. No code was edited and nothing was committed. Every Chrome session ended with 0 changed files in `src/` and `public/`, and the head worktree had 0 changed files.
