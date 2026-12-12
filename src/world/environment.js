@@ -551,10 +551,14 @@ function patchShaderChunks() {
     // least where she stands, all of it under a thick drift)
     // (step 3: filmed at aad6dc52 the drifts hardly parted, the noise's mean band was mapped too gently) the drifts' edge
     // is the noise's middle band (0.36-0.64), thin film x0.20 between them, its umber a step darker
-    float calDk = smoothstep( 0.36, 0.64, calDn );
+    // (sky fix round, the blind judge on F06: "a hard-edged dark smear across the near-left sand, a dark band under the
+    // grass: stains, not drifts") the drifts' edge over a wider band (0.28-0.72), the thin film between them x0.35 (was
+    // x0.20) and its colour a sand-brown a step under the drift (was a dark umber at half its value), so between the drifts
+    // the ground reads a little darker, never stained
+    float calDk = smoothstep( 0.28, 0.72, calDn );
     float calDw0 = calDw;
-    calDw = min( calDw * mix( 0.20, 1.30, calDk ), 0.80 );
-    vec3 calDc = mix( vec3( 0.34, 0.21, 0.10 ), vec3( 0.68, 0.48, 0.27 ), calDk );
+    calDw = min( calDw * mix( 0.35, 1.30, calDk ), 0.80 );
+    vec3 calDc = mix( vec3( 0.52, 0.36, 0.20 ), vec3( 0.68, 0.48, 0.27 ), calDk );
     diffuseColor.rgb = mix( diffuseColor.rgb, calDc, calDw );
     normal = normalize( mix( normal, nonPerturbedNormal, clamp( max( calDw * 1.08, calDw0 * 0.75 ), 0.0, 0.9 ) ) );
   }
@@ -3085,6 +3089,21 @@ export class Environment {
               // (sky fix round) the dust a quarter brighter toward the sun, the fog's own term (fog_fragment), so they meet
               dust *= 1.0 + 0.25 * pow(max(dc, 0.0), 2.0);
               cg = mix(dust, cg, smoothstep(0.45, 0.95, h));
+              // (sky fix round, the blind judge on F06: "the top 45 % of the frame is an empty flat slab: no bright patch
+              // where the sun is, no veils, no change in depth") on the visible dome over about 4 deg up (the hand-over
+              // below stays the fog's, so a far ridge still melts into it): the dust's quarter of the sky toward the sun's
+              // azimuth up to 22 % brighter and warmer even under a high sun (the forward scatter of a low dust layer),
+              // and slow VEILS, thicker and thinner sheets of dust (two broad noise reads on the dome, drifting with
+              // the clouds, stretched along the horizon) moving the light about +-7 % (one sigma)
+              float vW = (1.0 - uIbl) * smoothstep(0.04, 0.16, h);
+              if (vW > 0.001) {
+                float sunQ = pow(az, 2.0) * (1.0 - 0.5 * smoothstep(0.3, 0.8, h));
+                cg *= 1.0 + vW * 0.22 * sunQ * vec3(1.0, 0.97, 0.90);
+                // (the noise runs 4.5 times faster up the dome than round it, so the sheets lie along the horizon)
+                vec2 vp = hz * 0.35 + vec2(h * 1.6, h * 1.1) + uDrift * 0.00002;
+                float vn = texture2D(uNoise, vp + vec2(0.23, 0.57)).b * 0.65 + texture2D(uNoise, vp * 2.3 + vec2(0.61, 0.19)).g * 0.35;
+                cg *= 1.0 + vW * 0.30 * (vn - 0.5) * 2.0 * (1.0 - 0.6 * smoothstep(0.4, 0.9, h));
+              }
             }
             // M1.1i: the coral aureole hugs the disc (pow 3000: half at 1.2 deg, nothing by 4 deg); it was pow 10 (a tenth
             // of the disc's colour still 45 % up at 20 deg: a glow over a third of the sky). At cc64d0d pow 2000 x 0.22
