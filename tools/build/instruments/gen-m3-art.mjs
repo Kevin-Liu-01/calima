@@ -779,6 +779,12 @@ function casterOf(parts, name) {
 
 const KINDS = { kiln, spindle, davit, sonde };
 
+/**
+ * The dressing helpers, shared read-only with the Dredge's recipe (M4 area E, ./gen-dredge.mjs), so the Dredge is dressed
+ * by the same hands as the M3 kinds. Nothing here changes what this file builds.
+ */
+export const DRESS = Object.freeze({ P, frameOf, AXV, edges, bead, hoop, bolt, platedCyl, turned, enamelPlate, outline, platedBox, limb, foot, weather, BRASS, IRON });
+
 /* ------------------------------------------------------------------ */
 /* write                                                                */
 /* ------------------------------------------------------------------ */

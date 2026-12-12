@@ -115,7 +115,8 @@ export const REGIONS = Object.freeze([
     sites: ['mistfold', 'fog-harp'], assets: {}, files: ['models/cloudline/', 'textures/cloudline/', 'models/people/fogcatchers/'],
     approach: { walk: 60, flight: 150 }, standIn: { residentMb: 77, shippedMb: 52 } },
   { id: 'flank', name: 'The Flank', biome: 'flank', built: false, people: 'none',
-    sites: ['pinned-cliff', 'leveler-muster', 'the-boilers'], assets: {}, files: ['models/flank/', 'textures/flank/'],
+    // (M4 wave 2, area E: the smallest change here) the Dredge's hull is the Flank's (src/instruments/kinds/dredge/files.js)
+    sites: ['pinned-cliff', 'leveler-muster', 'the-boilers'], assets: {}, files: ['models/flank/', 'textures/flank/', 'models/instruments/dredge.glb'],
     approach: { walk: 60, flight: 150 }, standIn: { residentMb: 27, shippedMb: 22 } },
   { id: 'caldera', name: 'The Caldera', biome: 'caldera', built: false, people: 'none',
     sites: ['roques', 'calibration-yard', 'the-fundamental'], assets: {}, files: ['models/caldera/', 'textures/caldera/'] },

@@ -470,6 +470,21 @@
       "attribution": null
     },
     {
+      "id": "instrument-dredge",
+      "paths": [
+        "public/models/instruments/dredge.glb"
+      ],
+      "title": "The Dredge: surfaces on its accepted grey form (M4 wave 2, area E; generated from src/instruments/kinds/dredge/form.js)",
+      "author": "CALIMA project",
+      "source_url": "tools/build/instruments/gen-dredge.mjs",
+      "licence": "project-original",
+      "licence_text": null,
+      "archive_sha256": null,
+      "retrieved": null,
+      "modified": null,
+      "attribution": null
+    },
+    {
       "id": "instrument-peg",
       "paths": [
         "public/models/instruments/peg.glb"

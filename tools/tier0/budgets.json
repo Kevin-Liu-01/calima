@@ -21,7 +21,7 @@
     "instruments": {
       "about": "Each Instrument model needs a size class; the caps are per class.",
       "prefix": "public/models/instruments/",
-      "classOf": { "peg": "small", "plumb": "small", "tiller": "medium", "gauge": "medium", "screed": "large", "sickle": "medium", "tiller-blockout": "medium", "transit-far": "colossus", "kiln": "large", "spindle": "medium", "davit": "medium", "sonde": "small" },
+      "classOf": { "peg": "small", "plumb": "small", "tiller": "medium", "gauge": "medium", "screed": "large", "sickle": "medium", "tiller-blockout": "medium", "transit-far": "colossus", "kiln": "large", "spindle": "medium", "davit": "medium", "sonde": "small", "dredge": "large" },
       "maxTriangles": { "small": 25000, "medium": 50000, "large": 80000, "colossus": 150000 }
     },
     "textures": {
@@ -54,6 +54,7 @@
       { "about": "the Malpais' ground layers (Milestone 3 wave 2): fetched on the region's approach (src/world/sites/malpais-region.js; regions.js malpais at 60 m on foot, 150 m in the air), never at boot (MP11)", "module": "src/world/sites/malpais-files.js", "export": "MALPAIS_FILES", "under": "public", "when": "region" },
       { "about": "Mistfold's finished kit and the Fog Harp (Milestone 4 wave 2 look, settlements; MF11): fetched with the Cloudline (src/world/settlements/mistfold-look.js), never at boot", "module": "src/world/settlements/mistfold-files.js", "export": "MISTFOLD_FILES", "under": "public", "when": "region" },
       { "about": "the laurel forest's scanned bark and floor (Milestone 4 wave 2 look, R-M4-22): fetched only when the finished forest is built (src/world/cloudline/patch.js), never at boot", "module": "src/world/cloudline/materials.js", "export": "CLOUDLINE_FILES", "under": "public", "when": "region" },
+      { "about": "the Dredge's generated hull (Milestone 4 wave 2, area E; DR12): fetched with the Flank (src/instruments/kinds/dredge/art.js loadDredgeModel; src/core/regions.js flank files), never at boot", "module": "src/instruments/kinds/dredge/files.js", "export": "DREDGE_FILES", "under": "public", "when": "region" },
       { "about": "the Drowned Flank's scanned wall rocks and bench ground (Milestone 4 wave 2 look, area D: DF11): fetched only when the Flank's look is built (src/world/flank/region.js), never at boot", "module": "src/world/flank/materials.js", "export": "FLANK_FILES", "under": "public", "when": "region" },
       { "about": "the Fogcatchers' own GLBs (Milestone 4 wave 2, area C; Elder Tavo first): spawned when she comes within 150 m of Mistfold's street (src/world/npc/people/fogcatchers.js), never at boot", "module": "src/world/npc/people/fogcatchers.js", "export": "FOGCATCHER_FILES", "under": "public", "when": "region" },
       { "about": "the armour rungs above the Starter (rungs 2, 3, 4 and the old Ash Wraps): fetched only when she puts one on (src/hero/loadout.js equipArmor; src/hero/armorRows.js), never at a New Game's boot (a Continue in a worn rung fetches it while the start sheet is up)", "module": "src/hero/armorRows.js", "export": "ARMOR_FILES", "under": "public", "when": "control" }
