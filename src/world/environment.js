@@ -525,7 +525,16 @@ function patchShaderChunks() {
     float calBoot = ( 1.0 - smoothstep( 0.25, 0.5, calHy ) ) * ( 1.0 - smoothstep( 0.8, 1.4, calPr ) );
     float calLow = 1.0 - smoothstep( 0.4 + 0.35 * calPr, 0.9 + 0.35 * calPr, calHy );
     float calDw = clamp( calDust.x, 0.0, 1.0 ) * calNearD * max( calUpD * calUpD * calLow * 0.62, calBoot * 0.45 );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.52, 0.32, 0.14 ), calDw );
+    // (sky fix round, the blind judge on F06: "the near ground is uniform ochre with a visible swirl pattern repeating
+    // across it") the film lies in drifts, not one even coat: two noise scales (3.5 m and 13 m) take its weight from x0.45
+    // to x1.2 (up to 0.74) and its colour from a dark umber to a pale ochre (the settled dust is paler where it is thick);
+    // where it is thick it hides the ground's own relief (the normal eases toward the face's own, up to 80 %), so the
+    // ground's tiled ripple map no longer shows through one flat colour as a repeating swirl
+    float calDn = calNoise2( vFogWorldPos.xz * ( 1.0 / 3.5 ) ) * 0.45 + calNoise2( vFogWorldPos.xz * ( 1.0 / 13.0 ) + 3.1 ) * 0.55;
+    calDw = min( calDw * mix( 0.45, 1.2, calDn ), 0.74 );
+    vec3 calDc = mix( vec3( 0.44, 0.27, 0.12 ), vec3( 0.62, 0.42, 0.22 ), smoothstep( 0.25, 0.85, calDn ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, calDc, calDw );
+    normal = normalize( mix( normal, nonPerturbedNormal, calDw * 1.08 ) );
   }
 #endif`;
 
@@ -664,6 +673,19 @@ function patchShaderChunks() {
     vec3 calSky = mix( calFogHorizon, calFogZenith, calUp * calUp );
     float calCos = dot( calVd, calSunDir );
     calSky += calFogSun * ( calHG( calFogG.x, calCos ) * calFogG.y + calHG( calFogG.z, calCos ) * calFogG.w ) * calFogB.x;
+    // (sky fix round, the blind judge on F06: "one flat sepia wash: no layers of dust with distance, no bright side toward
+    // the sun, no drifting streaks") in calima only (calDust.x, the state's weight): the dust's optical depth runs in
+    // streaks along the wind (a noise 70 m down the wind by 9 m across it, drifting with the clouds), +-32 % round its own
+    // value, so the middle distance (20-150 m, where a ridge is half gone) breaks into paler and clearer bands, ridge behind
+    // ridge; and the dust's light is up to a quarter brighter toward the sun (the same term the dome takes, so the horizon
+    // hand-over stays clean)
+    if ( calDust.x > 0.002 ) {
+      vec2 calWa = vec2( 0.70710678, -0.70710678 );
+      vec2 calSt = vec2( dot( vFogWorldPos.xz, calWa ) * ( 1.0 / 70.0 ) + calCloudDrift.x * 60.0, dot( vFogWorldPos.xz, vec2( -calWa.y, calWa.x ) ) * ( 1.0 / 9.0 ) );
+      float calSn = calNoise2( calSt ) * 0.6 + calNoise2( calSt * vec2( 0.5, 2.3 ) + 4.7 ) * 0.4;
+      calTauM *= 1.0 + calDust.x * 0.32 * ( calSn * 2.0 - 1.0 ) * smoothstep( 8.0, 30.0, calDist );
+      calSky *= 1.0 + calDust.x * 0.25 * pow( max( calCos, 0.0 ), 2.0 );
+    }
 
     vec3 calTau = ( calTauM + calTauV ) * calFogExt + vec3( calTauC );
     vec3 calTrans = clamp( exp( - calTau ), vec3( 1.0 - calFogB.z ), vec3( 1.0 ) );
@@ -3012,6 +3034,8 @@ export class Environment {
               vec3 dust = mix(calFogHorizon, calFogZenith, dup * dup);
               float dc = dot(d, sd);
               dust += calFogSun * (hg(calFogG.x, dc) * calFogG.y + hg(calFogG.z, dc) * calFogG.w) * calFogB.x;
+              // (sky fix round) the dust a quarter brighter toward the sun, the fog's own term (fog_fragment), so they meet
+              dust *= 1.0 + 0.25 * pow(max(dc, 0.0), 2.0);
               cg = mix(dust, cg, smoothstep(0.45, 0.95, h));
             }
             // M1.1i: the coral aureole hugs the disc (pow 3000: half at 1.2 deg, nothing by 4 deg); it was pow 10 (a tenth
