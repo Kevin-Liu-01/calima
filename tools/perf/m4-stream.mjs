@@ -218,7 +218,10 @@ try {
     const G = { from: GLIDE.from, bearingDeg: GLIDE.bearingDeg, speed: GLIDE.speed, seconds: GLIDE.seconds };
     const y0 = heightAt(GLIDE.from.x, GLIDE.from.z) + GLIDE.startAgl;
     const end = glideAt(GLIDE.speed * GLIDE.seconds);
-    const yaw = Math.atan2(-(end.x - GLIDE.from.x), -(end.z - GLIDE.from.z)), pitch = -0.25;
+    // F99's lens looks 25 deg DOWN at the canopy (M4-FREEZE §1). The player's camPitch is positive downward (< 0 looks
+    // up: src/entities/player.js, tools/frames/stagings/engine.mjs); at -0.25 (c390f91a) the glide's shots and GPU
+    // points were of the sky, with no forest in frame
+    const yaw = Math.atan2(-(end.x - GLIDE.from.x), -(end.z - GLIDE.from.z)), pitch = (25 * Math.PI) / 180;
     const start = { x: GLIDE.from.x, y: y0, z: GLIDE.from.z, yaw, pitch };
     await page.evaluate(hold, start, 1000);
     G.waitCloudline = await until(() => window.__CTX__.regionStreams.cloudline?.state === 'ready', null, 90000, start);
