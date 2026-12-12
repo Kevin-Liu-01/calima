@@ -163,8 +163,10 @@ void main() {
   vec3 c = vec3(cos(a) * (0.08 + 0.3 * aSeed.y * life), 0.45 + rise, sin(a) * (0.08 + 0.3 * aSeed.y * life));
   c.x += life * life * 0.45 * (aSeed.y - 0.4);
   vec4 mv = modelViewMatrix * vec4(c, 1.0);
-  float sz = (0.012 + 0.02 * aSeed.y) * (1.0 - 0.6 * life);
-  mv.xy += aCorner * sz;
+  // (step 4, after the film at 37792605: 6-13 cm discs read as white bubbles) 1-2 cm sparks, drawn out 3x along
+  // their climb so each reads as a streak
+  float sz = (0.005 + 0.006 * aSeed.y) * (1.0 - 0.5 * life);
+  mv.xy += vec2(aCorner.x * sz, aCorner.y * sz * 3.2);
   vC = aCorner; vLife = life; vHot = aSeed.z;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -173,10 +175,10 @@ uniform float uK;
 varying vec2 vC; varying float vLife; varying float vHot;
 void main() {
   float r = length(vC);
-  float a = smoothstep(1.0, 0.15, r) * smoothstep(0.0, 0.06, vLife) * (1.0 - smoothstep(0.55, 1.0, vLife)) * uK;
+  float a = smoothstep(1.0, 0.3, r) * smoothstep(0.0, 0.06, vLife) * (1.0 - smoothstep(0.55, 1.0, vLife)) * uK;
   if (a < 0.01) discard;
-  vec3 hot = vec3(1.0, 0.86, 0.55), cool = vec3(0.95, 0.28, 0.06);
-  vec3 c = mix(hot, cool, smoothstep(0.1, 0.7, vLife)) * (2.2 + 1.6 * vHot);
+  vec3 hot = vec3(1.0, 0.62, 0.24), cool = vec3(0.9, 0.2, 0.04);
+  vec3 c = mix(hot, cool, smoothstep(0.05, 0.5, vLife)) * (1.3 + 0.9 * vHot);
   gl_FragColor = vec4(c * a, a);
 }`;
 
@@ -204,7 +206,7 @@ void main() {
     // (M4 build-out 2) the glow round the fire: a soft warm halo the bloom takes, breathing with the flame
     float r = length(p - vec2(0.5, 0.42)) * 2.0;
     float fl = 0.82 + 0.18 * n(vec2(uTime * 3.1, 2.0)) + 0.08 * sin(uTime * 13.0);
-    float g = pow(max(0.0, 1.0 - r), 2.4) * 0.42 * fl * uK;
+    float g = pow(max(0.0, 1.0 - r), 2.8) * 0.24 * fl * uK;
     if (g < 0.003) discard;
     gl_FragColor = vec4(vec3(1.0, 0.52, 0.18) * g, g);
     return;
@@ -350,7 +352,9 @@ function surfaces() {
 
 /** The smoke's material: MeshStandardMaterial, its quads billboarded and timed in the vertex shader (see SMOKE_N). */
 function smokeMaterial(uTime, uK) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x8c857d, roughness: 1, metalness: 0, transparent: true, depthWrite: false });
+  // (step 4: at 37792605 a pale 0x8c857d column lit white by the fire light 5 cm under its first puff, and gone against
+  // the dusk sky above it) a dark wood-smoke grey, its first puff 1.35 m up, denser and longer lived
+  const m = new THREE.MeshStandardMaterial({ color: 0x4e4945, roughness: 1, metalness: 0, transparent: true, depthWrite: false });
   m.name = 'brazier-smoke';
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uTime; shader.uniforms.uK = uK;
@@ -364,11 +368,11 @@ varying vec2 vSmC; varying float vSmA; varying float vSmH;`)
       .replace('#include <begin_vertex>', `vec3 transformed;
 {
   float life = fract(uTime * 0.085 + aSeed.x);
-  float h = 1.05 + life * 3.5;
+  float h = 1.35 + life * 3.6;
   float sw = sin(uTime * 0.45 + aSeed.x * 12.0) * 0.18 * life;
   transformed = vec3((aSeed.y - 0.5) * 0.2 + life * life * 0.9 + sw, h, (aSeed.z - 0.5) * 0.2 + sw * 0.6);
   vSmH = life;
-  vSmA = smoothstep(0.0, 0.12, life) * pow(1.0 - life, 1.6) * uK;
+  vSmA = smoothstep(0.0, 0.18, life) * pow(1.0 - life, 0.9) * uK;
   vSmC = aCorner;
 }`)
       .replace('#include <project_vertex>', `float smSize = (0.22 + 0.62 * vSmH) * (0.8 + 0.4 * aSeed.z);
@@ -388,13 +392,13 @@ float smN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
   float r = length(vSmC);
   float e = smN(vSmC * 2.2 + vec2(vSmH * 3.0, uTime * 0.12)) * 0.55 + smN(vSmC * 5.0 - uTime * 0.2) * 0.25;
   float blob = smoothstep(1.0, 0.25, r + (e - 0.4) * 0.7);
-  diffuseColor.a *= blob * vSmA * 0.42;
+  diffuseColor.a *= blob * vSmA * 0.6;
   // young smoke is darker and browner, old smoke thins to the air's grey
   diffuseColor.rgb *= mix(0.62, 1.05, smoothstep(0.0, 0.6, vSmH));
   if (diffuseColor.a < 0.004) discard;
 }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vec3(1.0, 0.45, 0.14) * 0.22 * uK * (1.0 - smoothstep(0.0, 0.3, vSmH));`);
+totalEmissiveRadiance += vec3(1.0, 0.45, 0.14) * 0.06 * uK * (1.0 - smoothstep(0.0, 0.25, vSmH));`);
   };
   m.customProgramCacheKey = () => 'cal-brazier-smoke';
   return m;

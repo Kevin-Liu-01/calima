@@ -376,7 +376,7 @@ function wellheadNear(w, ground) {
 
 /* ------------------------------------------------------------------ the ground dressing */
 /** Pale ash (sRGB): spent fuel and calcined dust over the dark cinder, a few steps lighter than the ground. */
-const ASH = new THREE.Color(0x8e887e);
+const ASH = new THREE.Color(0x7a7268);   // (step 4: 0x8e887e read as snow on the bench at 37792605's F57)
 /** The wellheads' light on the ground: calm bone-gold #F2EAD3 warmed a step toward the fire it is (linear, x strength). */
 const POOL = new THREE.Color(0xf6d9a8);
 const POOL_R = 5.2, POOL_K = 0.3;
