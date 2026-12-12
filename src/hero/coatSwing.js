@@ -57,7 +57,10 @@ export const COAT_KIT = { KIT_GAP: 0.007, KIT_SLICE: 0.1, KIT_ITER: 4, Q_COST: 2
  *  of the thigh it hangs over as it swings, but not out of the thigh as it bends at the seat (the step joints take a
  *  third and two thirds of the hang): in a jump's tuck her right thigh went 15 mm into the right back panel's seat band
  *  (Node, every step), and a crossed leg was read by no floor at all. */
-export const COAT_LEGS = { on: true, THIGH: 0.062, SHIN: 0.023, T0: 0.06, T1: 0.96, LEG_SOFT: 0.03, LEG_TURN: 2 };
+/*  (M4 w23 fix round: THIGH 0.062 -> 0.068. With the back panels' hems on, the hold reads fewer of a panel's own points
+ *  (the hem holds its own), and on the jit1 clock the jump's landing left the right panel's seat band (coat_r_s1 0.81)
+ *  4.8 mm in her right thigh at step 19 (rung 4 C1, bar 3 mm); at 0.065 still 4.8 mm, at 0.068 none.) */
+export const COAT_LEGS = { on: true, THIGH: 0.068, SHIN: 0.023, T0: 0.06, T1: 0.96, LEG_SOFT: 0.03, LEG_TURN: 2 };
 /** (M4 w20, rung 4 C2) RIDE: standing, the back panels ride their thighs. In the idle's weight shift the thighs turn a
  *  few degrees on her hips and the panels hung on from her hips: the hem moved 0.07 m/s on average against the thighs it
  *  hangs over (rung4/row.mjs C2, bar 0.05). Now, while she stands (her hips slower than V0 m/s; none of it from V1 m/s or
@@ -100,7 +103,9 @@ export const COAT_SIDE = { on: true, GAP: 0.007, ITER: 6, RELAX: 12, MAX: 0.9, M
  *  one flat board to the knee; now it bends down there toward plumb. A turn across the panel's own plane bends about the
  *  edge it swings away from (EDGE, _hemWrite: that edge keeps its length, the other gathers), not about the middle, where
  *  one edge stretched (rung 4 C3). */
-export const COAT_HEM = { on: true, T: 0.6, BAND: 0.6, SPRING: 22, DAMP: 5, GRAV: 26, INERT: 0.6, LP: 0.08, LAG: 0.5, MAX: 0.45, FOLD_IN: 0.05, IN_MAX: 0.8, STILL: 6, ITER: 4, A_MAX: 60, EDGE: 1, HALVE: 4 };
+/*  (M4 w23 fix round: STILL 6 -> 12. With the drape above, standing, the side hems took longer to settle onto their
+ *  panels and rung 4 C2's median went 0.0151 -> 0.0257 m/s (bar 0.05); at 12 it reads 0.0184 / 0.0133 / 0.0138.) */
+export const COAT_HEM = { on: true, T: 0.6, BAND: 0.6, SPRING: 22, DAMP: 5, GRAV: 26, INERT: 0.6, LP: 0.08, LAG: 0.5, MAX: 0.45, FOLD_IN: 0.05, IN_MAX: 0.8, STILL: 12, ITER: 4, A_MAX: 60, EDGE: 1, HALVE: 4 };
 /** (M4 w23, rung 4 skirtHands: the coat holds her free hands out of it.) Standing with her hands at her sides (the idle,
  *  the alidade's free left hand) her hand and forearm hung 1-2.6 cm inside the coat's side panels at the hip (rung4/row.mjs
  *  skirtHands, fixed run 157 steps against the Starter's own side pieces' 149: idle 53 / 36, alidade 24 / 0): the arm
@@ -123,12 +128,26 @@ export const COAT_HEM = { on: true, T: 0.6, BAND: 0.6, SPRING: 22, DAMP: 5, GRAV
  *  OUT away from them, SIDE across the panel's own plane. It is kept out of both legs (COAT_SIDE's capsules) and the
  *  stowed kit (KIT_GAP off its capsules), and on her feet or in a roll out of the ground; what it cannot clear lays it
  *  back along its panel. */
-/*  (OFF at 3935568c's follow-up: with it on, the band where a back panel's skin passes onto its hem stretched 1.6-9.2
+/*  (was OFF at 3935568c's follow-up: with it on, the band where a back panel's skin passes onto its hem stretched 1.6-9.2
  *  times its length (rung 4 C3, bar 1.46: crouch 8.05, slide 9.22, jump 7.13 with the push of her legs unbounded; still
  *  1.48-1.90 in the slide and the jump with the push held to the bounds and IN 0.9 / OUT 0.5 / SIDE 0.1 / BAND 0.6), and
  *  on film the right back panel's hem flipped up behind her as she set off into the roll (F49-rollfoursidea/b). Kept for
  *  the next round: the band needs its skin spread along the fold, not a wider swing.) */
-export const COAT_BACK_HEM = { on: false, T: 0.45, BAND: 0.35, SPRING: 20, DAMP: 5, GRAV: 30, INERT: 0.6, LP: 0.08, LAG: 0.5, IN: 1.3, OUT: 0.7, SIDE: 0.6, STILL: 6, ITER: 4, A_MAX: 60, AIR: 3, EDGE: 1 };
+/*  (ON again, M4 w23 fix round. Logged frame by frame (the slide, 3935568c's numbers), the hem was not stretched by its
+ *  blend but flung: it went bound to bound and back to the panel's line every frame or two (fold -1.3, 0, +0.7, -1.3 rad),
+ *  because (a) its hinge's throw and the air were divided by the hem's own length, 0.1 m, so a start or stop threw it at
+ *  hundreds of rad/s^2, and (b) a hem that met a leg or the kit was laid straight at once and swung out again the next
+ *  frame. The panel's own skin (at least half on its joint) spans only 0.15 m, so T 0.45 / BAND 0.35 put the hinge 0.07 m
+ *  above the panel's foot and changed the hem's share by 0.55 over one 2.4 cm row of the mesh. Now:
+ *    T 0.15, BAND 0.65, LIN: the hinge higher (0.12 m of hem below it) and its share changes evenly over 0.1 m;
+ *    LEN 0.3: the throw and the air act as on a 0.3 m hem at least;
+ *    RATE 8: its own swing turns it on the panel at most 8 rad/s (what it meets may still push it further);
+ *    HALVE 4: what it cannot clear has its fold halved back toward the panel's line, up to 4 times, before it is laid
+ *    along the panel;
+ *    IN 0.9, OUT 0.5, SIDE 0.25: the bounds.
+ *  Node rung4/row.mjs, the dev tree: C3 per clock 1.4548 / 1.4736 / 1.5017 (head 1.4548 / 1.4737 / 1.5018), C1 0 frames
+ *  each, the back hems' fold in the roll up to 0.9 rad (mean 0.14-0.2) where the panels were flat.) */
+export const COAT_BACK_HEM = { on: true, T: 0.15, BAND: 0.65, LIN: 1, SPRING: 20, DAMP: 5, GRAV: 30, INERT: 0.6, LP: 0.08, LAG: 0.5, IN: 0.9, OUT: 0.5, SIDE: 0.25, STILL: 6, ITER: 4, A_MAX: 60, AIR: 3, EDGE: 1, LEN: 0.3, RATE: 8, HALVE: 4 };
 export const COAT_ARMS = { on: true, HAND: 0.035, ARM: 0.038, KEEP: 0.005, MAX: 0.08, LO: 0.1, RISE: 30, FALL: 6 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
@@ -315,7 +334,7 @@ export class CoatSwing {
           for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (si.getComponent(i, k) === ji && w > 0) k0 = k; else if (!(w > 0)) free = k; }
           if (k0 < 0) continue;
           const t = pv.fromBufferAttribute(pos, i).applyMatrix4(src.bindMatrix).applyMatrix4(IJ).dot(dn);
-          const f = smooth01((t - (tH - BH.BAND * L / 2)) / (BH.BAND * L));
+          const x = (t - (tH - BH.BAND * L / 2)) / (BH.BAND * L), f = BH.LIN ? Math.min(1, Math.max(0, x)) : smooth01(x);
           if (f > 0.999 || (free < 0 && f >= 0.5)) si.setComponent(i, k0, hi);
           else if (f > 0.001 && free >= 0) { const w = sw.getComponent(i, k0); sw.setComponent(i, k0, w * (1 - f)); si.setComponent(i, free, hi); sw.setComponent(i, free, w * f); }
         }
@@ -893,7 +912,7 @@ export class CoatSwing {
       // (low-passed over LP s, as the back panels' throw: one step's pop in her hips is not a throw)
       const ax0 = (_v3.x - M.pv.x) / dt, ay0 = (_v3.y - M.pv.y) / dt, az0 = (_v3.z - M.pv.z) / dt, lp = dt / (dt + H.LP);
       if (Math.hypot(ax0, ay0, az0) <= H.A_MAX) M.a.x += (ax0 - M.a.x) * lp, M.a.y += (ay0 - M.a.y) * lp, M.a.z += (az0 - M.a.z) * lp;
-      const ak = H.INERT / Math.max(0.1, M.len), ax = M.a.x, ay = M.a.y, az = M.a.z;
+      const ak = H.INERT / Math.max(H.LEN || 0.1, M.len), ax = M.a.x, ay = M.a.y, az = M.a.z;
       M.pv.copy(_v3); M.p0.copy(_v2);
       // (the line's own swing this frame: the hem is damped against it, not against the world)
       const rvx = (_v1.x - M.r0.x) / dt, rvy = (_v1.y - M.r0.y) / dt, rvz = (_v1.z - M.r0.z) / dt;
@@ -903,7 +922,7 @@ export class CoatSwing {
       //  standing still it rides the panel all the way)
       if (M.dl) { _v3.copy(M.dl).applyQuaternion(_q1); d.lerp(_v3, 1 - H.LAG * (1 - still)).normalize(); }
       // (COAT_BACK_HEM.AIR: the air of her own move, against the hinge's way)
-      const air = (H.AIR || 0) / Math.max(0.1, M.len), wx = -M.pv.x * air, wy = -M.pv.y * air, wz = -M.pv.z * air;
+      const air = (H.AIR || 0) / Math.max(H.LEN || 0.1, M.len), wx = -M.pv.x * air, wy = -M.pv.y * air, wz = -M.pv.z * air;
       for (let k = 0; k < n; k++) {
         let fx = H.SPRING * (_v1.x - d.x) - H.DAMP * (vv.x - rvx) - ax * ak + wx, fy = H.SPRING * (_v1.y - d.y) - H.DAMP * (vv.y - rvy) - H.GRAV - ay * ak + wy, fz = H.SPRING * (_v1.z - d.z) - H.DAMP * (vv.z - rvz) - az * ak + wz;
         const fd = fx * d.x + fy * d.y + fz * d.z; fx -= fd * d.x; fy -= fd * d.y; fz -= fd * d.z;
@@ -917,10 +936,22 @@ export class CoatSwing {
       // (never further off the line than MAX out or in, nor IN_MAX ahead or back: the panel's own plane, where the turn
       //  shears its front and back edges across the blend)
       this._hemClamp(S, _q1);
+      // (COAT_BACK_HEM.RATE: its fold on the panel changes at most RATE rad/s by its own swing (a short hem's throw
+      //  flung it bound to bound frame to frame); what it meets may still push it further)
+      if (H.RATE && M.dl) {
+        _v3.copy(M.dl).applyQuaternion(_q1);
+        const a = d.angleTo(_v3), m = H.RATE * dt;
+        if (a > m) { _vP.copy(_v3); _q2.setFromUnitVectors(_vP, d); _q3.identity().slerp(_q2, m / a); d.copy(_vP).applyQuaternion(_q3).normalize(); vv.multiplyScalar(m / a); }
+      }
       this._hemWrite(S, _q1);
       this._hemSolve(S, gy, _q1);
       // (a back hem: the legs' and the kit's push never takes it past its bounds either)
-      if (S.back) { this._hemClamp(S, _q1); this._hemWrite(S, _q1); }
+      if (S.back) {
+        this._hemClamp(S, _q1); this._hemWrite(S, _q1);
+        // (COAT_BACK_HEM.HALVE: what it cannot clear has its fold halved back toward the panel's line, at most HALVE times,
+        //  before it is laid along the panel (laid straight at once, it snapped bound to line to bound frame to frame))
+        for (let k = 0; k < (H.HALVE | 0) && this._hemIn(S, gy0); k++) { d.lerp(_v1, 0.5).normalize(); vv.multiplyScalar(0.5); this._hemWrite(S, _q1); }
+      }
       /* (a side hem the drape has folded into its OWN thigh, which the push cannot always clear in its rounds (the roll,
        *  her knee folded to 44 deg: the left hem 12 mm into the left thigh at k 0.27, rung 4 C1 on the jit2 clock): its
        *  fold is halved back toward the panel's line until it is out, at most HALVE times) */
