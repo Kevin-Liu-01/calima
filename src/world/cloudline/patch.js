@@ -204,9 +204,43 @@ if (length(vViewPosition) < 30.0) {
 }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLAMP_GLSL}`);
+    addCrownTint(s);
   };
   m.customProgramCacheKey = () => key;
   return m;
+}
+
+/**
+ * (M4 area A look, F69/F71) EACH CROWN ITS OWN GREEN. A laurel forest is never one green: some crowns are dark and
+ * blue-green, some carry a yellow-olive flush of new leaves, and neighbours of one kind stand together. Every laurel's
+ * leaves (near mesh, band and far impostor alike, so the cross-fade never changes a tree's colour) take a multiplier
+ * from the tree's own place: a per-tree pick (60 %) mixed with a stand pattern about 45 m across (40 %), between DARK,
+ * white and OLIVE, and a brightness of `value` either side. Read on the instance's translation, so nothing is stored.
+ */
+export const CROWN_TINT = Object.freeze({ dark: [0.78, 0.9, 0.93], olive: [1.2, 1.12, 0.74], value: [0.86, 1.1], stand: 0.4 });
+const TINT_GLSL = `
+vec3 calTreeTint(vec3 p) {
+  float h1 = fract(sin(dot(floor(p.xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+  float h2 = fract(sin(dot(floor(p.xz * 4.0), vec2(39.3468, 11.135))) * 24634.6345);
+  float st = 0.5 + 0.5 * sin(p.x * 0.071 + 1.7) * sin(p.z * 0.063 - 0.4);
+  float k = mix(h1, st, ${f(CROWN_TINT.stand)});
+  vec3 c = k < 0.5 ? mix(${v3(CROWN_TINT.dark)}, vec3(1.0), k * 2.0) : mix(vec3(1.0), ${v3(CROWN_TINT.olive)}, k * 2.0 - 1.0);
+  return c * mix(${f(CROWN_TINT.value[0])}, ${f(CROWN_TINT.value[1])}, h2);
+}`;
+/** Wire calTreeTint into a material's shader source (s): the vertex stage reads the instance's place, the fragment
+ * stage multiplies the diffuse colour after the atlas. `fragAt` is the chunk the multiply follows. */
+function addCrownTint(s, fragAt = '#include <color_fragment>') {
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', `#include <common>\nvarying vec3 vCalTint;\n${TINT_GLSL}`)
+    .replace('#include <project_vertex>', `#include <project_vertex>
+#ifdef USE_INSTANCING
+vCalTint = calTreeTint((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+#else
+vCalTint = vec3(1.0);
+#endif`);
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vCalTint;')
+    .replace(fragAt, `${fragAt}\ndiffuseColor.rgb *= vCalTint;`);
 }
 
 /** The wood's and the leaves' look numbers: the bark's brightness and relief; the leaf's back and relief. */
@@ -237,11 +271,12 @@ function farFog() {
 /** How much direct sun a far laurel takes inside the fog bank (the forest's own shade, which the shadow map does not
  * reach past the near trees). */
 const FAR_SHADE = 0.15;
-function addImpostorGloss(m, key, prior = null, bankFog = false) {
+function addImpostorGloss(m, key, prior = null, bankFog = false, tint = false) {
   m.onBeforeCompile = function (s, r) {
     prior?.call(this, s, r);
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLAMP_GLSL}`);
+    if (tint) addCrownTint(s);
     if (bankFog) {
       s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', farFog())
         // ...and in the bank the far trees stand in the forest's shade: they lie past the sun's shadow map, so without
@@ -421,8 +456,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   addBark(forest.band.material, 'cal-laurel-wood-band-2', tex, forest.band.material.onBeforeCompile);
   const lp = forest.parts[0];
   lp.solid.material.dispose(); lp.band.material.dispose();
-  lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-3');
-  lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-3');
+  lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-4');
+  lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-4');
   // A ray (three's Raycaster: the frame subject check, any pick) meets a leaf card only where the card draws a leaf
   // (atlas alpha >= 0.5, as the shader cuts it). Without this a ray through the gaps between leaves stopped on the
   // card's empty corners, so trunks behind a crown counted as hidden when the frame shows them.
@@ -434,7 +469,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       for (const h of hits) if (!h.uv || atlasSample(atlas, h.uv.x, h.uv.y)[3] >= 0.5) intersects.push(h);
     };
   }
-  addImpostorGloss(forest.impostors.material, 'cal-laurel-far-4', forest.impostors.material.onBeforeCompile, true);
+  addImpostorGloss(forest.impostors.material, 'cal-laurel-far-5', forest.impostors.material.onBeforeCompile, true, true);
   // CL10: the near trees cast from the low version only
   forest.solid.castShadow = false; forest.band.castShadow = false;
   const lowGeo = new THREE.BufferGeometry();
