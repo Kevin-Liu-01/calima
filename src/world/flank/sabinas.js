@@ -58,6 +58,9 @@ function clear(x, z) {
   if (y < 1.8 || y > 17) return false;
   // not right in front of F82's or F83's lens (their lenses stand at x -300 and -262, z -112)
   if (Math.abs(z + 112) < 7 && (Math.abs(x + 300) < 9 || Math.abs(x + 262) < 9)) return false;
+  // nor between F85's lens (x -294, z -170, looking up the bench at the Muster) and the pegged lines: at 17b6f251 a
+  // sabina 8 m in front of it hid the lines' middle and the marker (a crown leans up to 7.5 m off its foot)
+  if (z > -178 && z < -126 && Math.abs(x + 294) < 14) return false;
   return true;
 }
 
@@ -261,12 +264,16 @@ float sbN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
   float grain = sbN(vec2(v * 3.0, vSbUv.x * 6.0));
   // weathered juniper wood is silver-grey (0.17 grey read pink in the golden light at 21066b1c), the fissures a
   // dull red-brown, thin
-  vec3 silver = vec3(0.34, 0.33, 0.315) * (0.8 + 0.35 * grain);
-  vec3 red = vec3(0.17, 0.1, 0.06);
-  diffuseColor.rgb = mix(silver, red, fis * 0.6);
+  // (0.34 silver at 17b6f251 read as a smooth pink tube in the dusk light: darker, cooler, with the fissures doubled and
+  // a stringy grain along the stem)
+  float fis2 = smoothstep(0.66, 0.86, sbN(vec2(v * 2.3 + 5.0, vSbUv.x * 3.1)));
+  float strings = sbN(vec2(v * 7.0, vSbUv.x * 1.2));
+  vec3 silver = vec3(0.25, 0.25, 0.245) * (0.7 + 0.3 * grain + 0.25 * strings);
+  vec3 red = vec3(0.12, 0.07, 0.045);
+  diffuseColor.rgb = mix(silver, red, max(fis, fis2 * 0.8) * 0.75);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-sabina-wood-3';
+  m.customProgramCacheKey = () => 'cal-flank-sabina-wood-4';
   return m;
 }
 
@@ -287,14 +294,20 @@ float scN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   // sprays of scale leaves: clusters a hand across, gaps of dark between them
-  float n = scN(vSbW * 4.5) * 0.55 + scN(vSbW * 11.0) * 0.3 + scN(vSbW * 1.3) * 0.15;
+  // (fix round after the eye judge at 17b6f251: "a stack of lumpy low-poly crowns with camouflage mottling". The clumps'
+  // outlines are now torn into sprays where the surface turns away from the lens, so the crown's edge is feathered, not
+  // a polygon; and the light and dark are a finer grain, not blotches)
+  float n = scN(vSbW * 7.5) * 0.5 + scN(vSbW * 19.0) * 0.32 + scN(vSbW * 2.6) * 0.18;
+  float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  float tear = scN(vSbW * 6.0 + 3.1) * 0.65 + scN(vSbW * 15.0) * 0.35;
+  if (tear < rim * 1.05 - 0.12) discard;
   float spray = smoothstep(0.35, 0.7, n);
   vec3 deep = vec3(0.014, 0.024, 0.016), leaf = vec3(0.04, 0.068, 0.036), tip = vec3(0.09, 0.115, 0.048);
   vec3 c = mix(deep, mix(leaf, tip, smoothstep(0.6, 0.9, n)), spray);
   diffuseColor.rgb = c * (0.55 + 0.45 * vSbS);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-sabina-crown-3';
+  m.customProgramCacheKey = () => 'cal-flank-sabina-crown-4';
   return m;
 }
 

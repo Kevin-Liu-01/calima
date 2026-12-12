@@ -25,11 +25,13 @@ export const MUSTER_KIT = Object.freeze({
   spread: 0.55, legR: 0.024, band: 0.2, sink: 0.06,
   head: Object.freeze({ r: 0.09, h: 0.05 }),
   bob: Object.freeze({ r: 0.028, h: 0.08, over: 0.12 }),
-  peg: Object.freeze({ w: 0.035, up: 0.45, down: 0.12, cap: 0.07 }),
-  cord: Object.freeze({ r: 0.0065, at: 0.4, sag: 0.012 }),
+  // (fix round after the eye judge at 17b6f251: from F85's lens, 25-40 m off, the 6.5 mm cords and 35 mm pegs did not
+  // show at all: the lines read as nothing. Now a chalked line, thick enough to read, and stouter stakes)
+  peg: Object.freeze({ w: 0.05, up: 0.45, down: 0.12, cap: 0.1 }),
+  cord: Object.freeze({ r: 0.016, at: 0.4, sag: 0.02 }),
 });
 /** sRGB colours: kaolin, soot, brass, bronze, the peg's wood, the cord's hemp. */
-const COL = Object.freeze({ kaolin: 0xe6e1d4, soot: 0x1c1a18, brass: 0xa07a3a, bronze: 0x5c4a30, wood: 0xa89272, hemp: 0xc9b48a });
+const COL = Object.freeze({ kaolin: 0xe6e1d4, soot: 0x1c1a18, brass: 0xa07a3a, bronze: 0x5c4a30, wood: 0xa89272, hemp: 0xe4dbc4 });   // (hemp 0xc9b48a: the line is rubbed with kaolin so it reads on the dark bench)
 
 function colourGeo(g, hex) {
   const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);

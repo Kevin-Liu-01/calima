@@ -130,7 +130,12 @@ float scN3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f
              mix(mix(scH3(i + vec3(0, 0, 1)), scH3(i + vec3(1, 0, 1)), f.x), mix(scH3(i + vec3(0, 1, 1)), scH3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  float n = scN3(vScW * 9.0) * 0.6 + scN3(vScW * 23.0) * 0.4;
+  // (fix round after the eye judge at 17b6f251: the cushions read as "flat camouflage patches" on the bench. Their
+  // outline is torn into twigs where the surface turns from the lens, and the leaf grain is finer)
+  float n = scN3(vScW * 14.0) * 0.6 + scN3(vScW * 31.0) * 0.4;
+  float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  float tear = scN3(vScW * 11.0 + 2.3) * 0.6 + scN3(vScW * 27.0) * 0.4;
+  if (tear < rim * 1.1 - 0.15) discard;
   float leaf = smoothstep(0.38, 0.62, n);
   vec3 deep = vec3(0.018, 0.022, 0.015), grey = vec3(0.075, 0.085, 0.06), tip = vec3(0.12, 0.125, 0.07);
   vec3 c = mix(deep, mix(grey, tip, smoothstep(0.62, 0.85, n)), leaf);
@@ -139,7 +144,7 @@ float scN3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${SHADE_TINT_GLSL}`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-scrub-1';
+  m.customProgramCacheKey = () => 'cal-flank-scrub-2';
   return m;
 }
 
