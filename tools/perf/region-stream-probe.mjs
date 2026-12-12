@@ -14,39 +14,21 @@
  * Harp (src/world/settlements/mistfold-look.js, GLBs) are left out of the Cloudline here and the report says so.
  */
 import * as THREE from 'three';
-import { RegionStream, RECIPES, STREAMED } from '../../src/world/regions.js';
-import { heightAt } from '../../src/world/island/recipe.js';
+import { installWebWorker } from './web-worker-shim.mjs';
+import { RegionStream, STREAMED } from '../../src/world/regions.js';
 
 const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const ONLY = (flag('--only', '') || '').split(',').filter(Boolean);
 const JSON_OUT = args.includes('--json');
+// the page's off-thread path (src/world/impostors/prebake.js) in a worker thread, as the page has; --no-workers: the in-thread fallback
+const WORKERS = !args.includes('--no-workers') && installWebWorker();
 
-/** The Cloudline in Node: the game's recipe less Mistfold's look (its GLBs need the page's loader). */
-const NODE_RECIPES = {
-  async cloudline(h) {
-    const { buildBlockout } = await import('../../src/world/blockout/index.js');
-    await h.slice('import');
-    const B = h.keep(await buildBlockout(h, { areas: ['A', 'B'], forest: false }));
-    await h.slice('blockout');
-    const { buildLaurelPatch } = await import('../../src/world/cloudline/patch.js');
-    const P = h.keep(await buildLaurelPatch(h, { blockout: B }));
-    await h.slice('forest');
-    return { blockout: B, forest: P };
-  },
-  flank: RECIPES.flank,
-};
-const LEFT_OUT = { cloudline: ['mistfold-look (huts, town, Harp: GLBs, page only)'], flank: [] };
+import { NODE_RECIPES, LEFT_OUT, nodeContext } from './region-node-recipes.mjs';
 
 const results = [];
 for (const id of STREAMED.filter((x) => !ONLY.length || ONLY.includes(x))) {
-  const ctx = {
-    scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 4000), game: { systems: [] }, params: new URLSearchParams(),
-    terrain: { getHeight: heightAt, heightAt },
-    environment: { registerMaterial() {} },
-    engine: { compileOffFrame: async () => ({ ms: 0, programs: 0 }), renderer: { initTexture() {} } },
-  };
-  ctx.camera.position.set(200, 300, -200);
+  const ctx = nodeContext(THREE);
   // the outside clock
   let last = performance.now(), gap = 0;
   const gaps = [];
@@ -66,14 +48,17 @@ for (const id of STREAMED.filter((x) => !ONLY.length || ONLY.includes(x))) {
     residentMB: +(st.residentBytes / 1048576).toFixed(2), geometryMB: +(st.geometryBytes / 1048576).toFixed(2), textureMB: +(st.textureBytes / 1048576).toFixed(2),
     draws: st.draws, triangles: st.triangles, leftOut: LEFT_OUT[id],
     bar: { over50: 'no stretch over 50 ms', over33: 'at most one stretch over 33 ms' },
-    pass: ok && st.blocks.filter((b) => b.ms > 50).length === 0 && st.blocks.filter((b) => b.ms > 33).length <= 1,
+    // the verdict is the outside clock's: a stretch of the stream's own also counts the time it AWAITED (a fetch, the
+    // prebake's worker), when the frame was free; the outside clock's gaps are the main thread really held
+    pass: ok && gaps.filter((g) => g > 50).length === 0 && gaps.length <= 1,
   });
   S.release();
 }
 if (JSON_OUT) console.log(JSON.stringify(results, null, 1));
 else for (const r of results) {
-  console.log(`${r.region}: ${r.pass ? 'PASS' : 'FAIL'}  built ${r.built}  total ${r.totalMs} ms  worst stretch ${r.worstBlockMs} ms (ending at '${r.worstBlockAt}')  outside clock ${r.outsideClock.worstGapMs} ms, ${r.outsideClock.gapsOver33} gaps over 33 ms`);
-  console.log(`   stretches over 16 ms: ${r.blocksOver16.map((b) => `${b.at} ${b.ms}`).join(', ') || 'none'}`);
+  console.log(`${r.region}: ${r.pass ? 'PASS' : 'FAIL'}  built ${r.built}  total ${r.totalMs} ms  main thread held at most ${r.outsideClock.worstGapMs} ms, ${r.outsideClock.gapsOver33} holds over 33 ms (${r.outsideClock.gaps.join(', ') || 'none'})${WORKERS ? '' : ' [--no-workers: the prebake in the thread]'}`);
+  console.log(`   the stream's own stretches (awaits included): worst ${r.worstBlockMs} ms (ending at '${r.worstBlockAt}')`);
+  console.log(`   its stretches over 16 ms: ${r.blocksOver16.map((b) => `${b.at} ${b.ms}`).join(', ') || 'none'}`);
   console.log(`   resident ${r.residentMB} MB (geometry ${r.geometryMB}, textures ${r.textureMB} as Node holds them: flat stand-ins), ${r.draws} draws, ${(r.triangles / 1e6).toFixed(2)} M triangles${r.leftOut.length ? `; left out: ${r.leftOut.join(', ')}` : ''}`);
   if (r.error) console.log(`   error: ${r.error.split('\n')[0]}`);
 }

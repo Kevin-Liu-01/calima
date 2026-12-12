@@ -23,13 +23,13 @@
  */
 import * as THREE from 'three';
 import { FOREST } from './forest.js';
-import { laurelGeometry, laurelPart, MOSS } from './laurel.js';
-import { leafAtlas, atlasSample } from './leafcard.js';
+import { laurelPart, MOSS } from './laurel.js';
+import { atlasSample } from './leafcard.js';
 import { BARK, FLOOR_LAYERS } from './materials.js';
-import { heatherGeometry, fernGeometry, herbGeometry, understoryPlaces } from './understory.js';
+import { heatherGeometry, fernGeometry, herbGeometry } from './understory.js';
 import { buildDressing } from './dressing-mesh.js';
 import { buildForestFloor, buildFarFloor, FLOOR_LOOK } from './floor.js';
-import { bakeImpostor, toRGBA8 } from '../impostors/bake.js';
+import { prebakeLaurel, prebakeHeather, prebakeUnderstory } from '../impostors/prebake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
 
 /** The patch: engine (x, z) of its middle and its radius (m). */
@@ -42,6 +42,9 @@ export const PATCH_EDGE = Object.freeze({ x: 249, z: -250, r: 7 });
 const inPatch = (t) => (t.x - PATCH.x) ** 2 + (t.z - PATCH.z) ** 2 <= PATCH.r * PATCH.r || (t.x - PATCH_EDGE.x) ** 2 + (t.z - PATCH_EDGE.z) ** 2 <= PATCH_EDGE.r * PATCH_EDGE.r;
 /** The tree shape's seed (laurel.js). */
 export const PATCH_SEED = 11;
+/** (area I, EN1) The pure part of the build, made in a worker (src/world/impostors/prebake.js): the laurel and its bake, the tree heather and its. */
+export const LAUREL_PREBAKE = Object.freeze({ seed: PATCH_SEED, bake: Object.freeze({ n: 8, frame: 128, ss: 2 }) });
+export const HEATHER_PREBAKE = Object.freeze({ seed: 9, height: 7.5, bake: Object.freeze({ n: 8, frame: 96, ss: 2 }) });
 
 /** The forest data's laurels inside the patch (with their index in FOREST.trees, which is the grey forest's order). */
 export function patchTrees() {
@@ -426,14 +429,25 @@ async function loadForestTextures(atlas) {
 export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true, areaLook = false } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
-  const geo = laurelGeometry({ seed: PATCH_SEED });
-  const atlas = leafAtlas();
-  const tex = await loadForestTextures(atlas);
+  // (area I, EN1) the laurel's arrays, the leaf atlas and both bakes in a worker (the same code in the thread where none starts)
+  // (a build cancelled at a slice, src/world/regions.js, frees the scanned textures it loaded; nothing else is shared yet)
+  let ownTex = null;
+  const slice = async (tag) => {
+    if (typeof ctx.slice !== 'function') return;
+    try { await ctx.slice(`forest-${tag}`); } catch (e) { for (const t of ownTex ?? []) t.dispose(); throw e; }
+  };
+  const hList0 = extent !== 'patch' ? FOREST.trees.map((t, i) => ({ ...t, index: i })).filter((t) => t.species === 'heather') : [];
+  const heatherPre = hList0.length ? prebakeHeather(HEATHER_PREBAKE) : null;
+  const placesPre = understory ? prebakeUnderstory() : null;
   const tb = performance.now();
-  const b = bakeImpostor(geo, { n: 8, frame: 128, ss: 2, atlas });
+  const { geo, atlas, bake: b } = await prebakeLaurel(LAUREL_PREBAKE);
   const bakeMs = Math.round(performance.now() - tb);
+  await slice('prebake');
+  const tex = await loadForestTextures(atlas);
+  ownTex = tex.own;
+  await slice('textures');
   const wood = laurelPart(geo, 'wood'), leaves = laurelPart(geo, 'leaves');
-  const textures = makeAtlasTextures({ albedo: toRGBA8(b.albedo, 'albedo'), normal: toRGBA8(b.normal, 'normal'), format: 'rgba8', srgb: true });
+  const textures = makeAtlasTextures({ albedo: b.albedo, normal: b.normal, format: 'rgba8', srgb: true });
   const list = patchTrees();
   const laurels = extent === 'patch' ? list : FOREST.trees.map((t, i) => ({ ...t, index: i })).filter((t) => t.species === 'laurel');
   // each root sits on the lowest ground under its foot (0.95 m round, the foot's whole reach), so on a slope the foot's flare meets the ground on
@@ -491,15 +505,15 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   shadow.onBeforeRender = () => { kept = shadow.count; shadow.count = 0; };
   shadow.onAfterRender = () => { shadow.count = kept; };
   forest.group.add(shadow);
+  await slice('laurels');
 
   // the tree heathers of the data (over 175 m): the finished tree heather, near as mesh (it casts), far as its impostor
   let heathers = null, hTextures = null, hList = [];
   if (extent !== 'patch') {
-    hList = FOREST.trees.map((t, i) => ({ ...t, index: i })).filter((t) => t.species === 'heather');
+    hList = hList0;
     if (hList.length) {
-      const hg = heatherGeometry({ seed: 9, height: 7.5 });
-      const hb = bakeImpostor(hg, { n: 8, frame: 96, ss: 2 });
-      hTextures = makeAtlasTextures({ albedo: toRGBA8(hb.albedo, 'albedo'), normal: toRGBA8(hb.normal, 'normal'), format: 'rgba8', srgb: true });
+      const { geo: hg, bake: hb } = await heatherPre;
+      hTextures = makeAtlasTextures({ albedo: hb.albedo, normal: hb.normal, format: 'rgba8', srgb: true });
       heathers = new ImpostorForest({ geo: hg, bake: { n: hb.n, centre: hb.centre, radius: hb.radius, pad: hb.pad }, textures: hTextures,
         trees: hList.map((t) => ({ x: t.x, y: ground(t.x, t.z) - 0.15, z: t.z, yaw: t.yaw ?? 0, scale: t.height / hg.height })), near, far });
       heathers.solid.name = 'heather-near'; heathers.band.name = 'heather-band'; heathers.impostors.name = 'heather-far';
@@ -507,32 +521,41 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       forest.group.add(heathers.group);
     }
   }
+  await slice('heathers');
   // the understory near the lens: shrubs to 70 m (1.8 m tall: at 2.6 m one shrub 11 m off hid two trunks whole in F70), ferns to 45 m
   const under = [];
   const underGroup = new THREE.Group();
   underGroup.name = 'cloudline-understory';
   if (understory) {
-    const P = understoryPlaces();
+    const P = await placesPre;
     const pick = (list0) => (extent === 'patch' ? list0.filter((t) => Math.hypot(t.x - PATCH.x, t.z - PATCH.z) < PATCH.r + 12) : list0);
+    await slice('understory-places');
     under.push(nearInstanced(heatherGeometry({ seed: 5, height: 1.8 }), understoryMaterial('heather'), pick(P.heather), 55, ground, 'understory-heather'));
+    await slice('understory-heather');
     // (eye round, Dec 7) to 55 m (70): eight times as many shrubs now grow in the gaps, and past 50 m the fog has them
     // (floor dressing) two fern shapes, so neighbours in a clump differ, to 38 m (45 m held twice as many ferns now
     // that they grow in clumps; past 35 m the fog has them); the low herbs to 26 m
     const fernsA = pick(P.ferns).filter((_, i) => i % 2 === 0), fernsB = pick(P.ferns).filter((_, i) => i % 2 === 1);
     under.push(nearInstanced(fernGeometry({ seed: 3 }), understoryMaterial('fern'), fernsA, 38, ground, 'understory-fern'));
+    await slice('understory-fern');
     under.push(nearInstanced(fernGeometry({ seed: 8 }), understoryMaterial('fern'), fernsB, 38, ground, 'understory-fern-b'));
+    await slice('understory-fern-b');
     under.push(nearInstanced(herbGeometry({ seed: 4 }), understoryMaterial('herb'), pick(P.herbs), 26, ground, 'understory-herb'));
     // its own scene child (step 2), so the frame-cost tools report the trees and the plants under them apart
     for (const u of under) underGroup.add(u.mesh);
   }
   // the forest floor under the crowns near the lens (./floor.js): fallen leaves, dark soil and moss, not the bare slope
   // (its own child of the scene, so the frame-cost tools report it apart from the trees)
+  await slice('understory');
   const floor = understory ? buildForestFloor(ctx, tex) : null;
+  await slice('floor');
   // (area A look, F69/F71) and past it, the shade under the whole canopy (./floor.js buildFarFloor)
   const farFloor = areaLook && extent !== 'patch' ? buildFarFloor(ctx) : null;
+  await slice('far-floor');
   // the floor's dressing (./dressing-mesh.js): scanned rocks, roots, fallen wood and moss cushions (its own scene child)
   const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2, ridges: geo.footRidges }) : null;
 
+  await slice('dressing');
   const update = () => {
     if (!ctx.camera) return;
     const st = forest.update(ctx.camera);

@@ -75,6 +75,11 @@ class CancelBuild extends Error { constructor() { super('cancelled'); this.cance
  */
 export const RECIPES = Object.freeze({
   async cloudline(h) {
+    // the forest's pure part (the laurel, the leaf atlas, both impostor bakes) starts in its worker now, under the
+    // blockout's and Mistfold's builds (src/world/impostors/prebake.js); buildLaurelPatch takes it when it gets there
+    const F = await import('./cloudline/patch.js');
+    F.LAUREL_PREBAKE && (await import('./impostors/prebake.js')).prefetchLaurel(F.LAUREL_PREBAKE);
+    await h.slice('import-forest');
     const { buildBlockout } = await import('./blockout/index.js');
     await h.slice('import');
     // the grey forest is not built: the laurel forest below stands at every tree of the forest data
@@ -86,8 +91,7 @@ export const RECIPES = Object.freeze({
     const g = M.hideGreyUnder(B, { huts: L.huts.map((x) => x.id), harp: true, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
     h.keep({ dispose: g.undo });
     await h.slice('fold');
-    const { buildLaurelPatch } = await import('./cloudline/patch.js');
-    const P = h.keep(await buildLaurelPatch(h, { blockout: B }));
+    const P = h.keep(await F.buildLaurelPatch(h, { blockout: B }));
     await h.slice('forest');
     return { blockout: B, mistfold: L, forest: P };
   },
