@@ -3208,6 +3208,18 @@ export class Environment {
             // 10 deg only, 0.035 e^(-y/0.06): 0.0003 at the 17 deg sun, so the golden lenses keep their accepted cloud field)
             float tC = 1000.0 / (d.y + 0.035 * exp(-d.y / 0.06) * (1.0 - uIbl));
             vec2 p = d.xz * tC - uDrift;
+            // (M4 build-out round 3, sky fix round, the blind judge's FIX LIST 2 and 3: "cloud covers 64-71 % of the sky box at
+            // nearly one size all the way to the horizon ... the lower field reads as wallpaper") on the visible dome in a fair
+            // sky the heaps gather in CLUSTERS with open sky between them: a slow field (one fetch, a 38 km tile, cells about
+            // 5 km) moves the threshold +-0.06 round a mean a step higher (+0.035), so a cluster holds big merged heaps and the
+            // gaps between clusters only the odd small one; and toward the horizon the threshold climbs a further 0.05 under
+            // about 17 deg up, so the far field is fewer, smaller heaps that melt into the haze (below). The IBL capture (the
+            // sky light on the ground) and the ground's cloud shadows keep the old field
+            float visD = (1.0 - uIbl) * day * (1.0 - cal) * (1.0 - smoothstep(0.5, 0.8, uCloud.x));
+            float clu = texture2D(uNoise, p * (1.0 / 38000.0) + vec2(0.71, 0.13)).g;
+            thr += visD * (0.035 - (clu - 0.5) * 0.55 + 0.05 * (1.0 - smoothstep(0.05, 0.30, d.y)));
+            // and a cluster's heaps stand taller than the strays between clusters (0.55-1.05 of the slab), so they are not one size
+            float hS = mix(1.0, mix(0.55, 1.05, smoothstep(0.38, 0.62, clu)), visD);
             float n = texture2D(uNoise, p * (1.0 / 4200.0)).r;
             float ero = texture2D(uNoise, p * (1.0 / 1150.0) + vec2(0.37, 0.61)).b;
             // +0.12: the same mean cover as round 1's four slices over the baked noise (0.53 at trade's 0.30, node)
@@ -3251,45 +3263,63 @@ export class Environment {
             if (volW > 0.001) {
               const float CUM_BASE = 1000.0;
               const float CUM_TOP = 420.0;
-              const int CUM_N = 12;
-              float dz = CUM_TOP / float(CUM_N);
+              const int CUM_MAX = 44;
               vec2 dxz = d.xz * tC;
+              // (sky fix round, the blind judge's FIX LIST 1: "a stack of thin horizontal slices ... topographic map ...
+              // sawtoothed sides" at 6a495d08) THE SLICES WERE THE LIGHT'S, NOT THE DENSITY'S: a segment's light was the plain
+              // mean of its two ends' light whatever part of it the heap filled, so up a heap's side the colour stepped once
+              // per 35 m segment (12 of them) though the opacity moved smoothly. Now (a) a segment's light is taken at the
+              // middle of the part of it the heap fills (its two ends' light mixed by that point, so it slides as the edge
+              // slides), (b) the ray is cut finer, 26 segments of 16 m up the slab and more at low angles, up to 44 so no
+              // segment runs over 55 m along the ground, and (c) the field is read at the mip that matches the step (and the
+              // pixel), so a long step averages the field instead of skipping over it. No dither, no noise: no grain
+              float hpm = length(dxz) / CUM_BASE;
+              float nF = clamp(ceil(max(CUM_TOP / 16.0, CUM_TOP * hpm / 55.0)), 26.0, float(CUM_MAX));
+              int nS = int(nF);
+              float dz = CUM_TOP / nF;
+              // the field's texel is 4200 / 256 = 16.4 m: the mip for half a step along the ground, and for the pixel's own
+              // footprint on the plane (taken here, outside the loop, where the derivatives are defined)
+              vec2 fpx = dFdx(p), fpy = dFdy(p);
+              float lodPx = log2(max(sqrt(max(dot(fpx, fpx), dot(fpy, fpy))), 1e-3) / 16.4);
+              float lodSt = log2(max(dz * hpm * 0.5 / 16.4, 1e-3));
               float eroB = (ero - 0.5) * 0.12;
               float tanE = max(sd.y, 0.0) / max(length(sd.xz), 1e-3);
               vec2 sxzV = normalize(sd.xz + vec2(1e-5));
+              float hTop = CUM_TOP * hS;
               // ray length per metre climbed, and the density's strength (per metre of ray)
               float dl = dz * tC / CUM_BASE;
               float lumS = dot(shadeC, vec3(0.2126, 0.7152, 0.0722));
-              // (step 3: filmed at aad6dc52 the bellies read taupe-brown under the golden grade) the shade a step cooler
-              vec3 ambLo = mix(vec3(lumS) * mix(vec3(0.82, 0.86, 1.08), vec3(0.78, 0.78, 1.10), uRim) * 0.72, shadeC * 0.78, 0.12);
-              vec3 ambHi = mix(vec3(lumS) * mix(vec3(0.88, 0.92, 1.06), vec3(0.86, 0.86, 1.08), uRim) * 1.08, shadeC, 0.12);
+              // (sky fix round, FIX LIST 4: the bellies read brown-taupe, rgb 127-150, 99-107 blue, under the golden grade) the
+              // shade is the shade colour's value in a cool violet-grey, with none of its warm hue left (was 12 %), bluer at
+              // golden hours, where the grade warms it most
+              vec3 ambLo = vec3(lumS) * mix(vec3(0.80, 0.84, 1.12), vec3(0.70, 0.74, 1.26), uRim) * 0.76;
+              vec3 ambHi = vec3(lumS) * mix(vec3(0.88, 0.92, 1.08), vec3(0.82, 0.86, 1.16), uRim) * 1.10;
               vec3 litV = lit * mix(vec3(1.0), mix(vec3(1.05, 1.01, 0.96), vec3(1.10, 1.00, 0.84), toward), uRim);
-              // (step 3: the gradient-noise dither read as a fine horizontal hatching at aad6dc52; step 3's white-noise dither
-              // read as sandy grain at e4ffb743; step 4 without a dither banded in slices at e321106a) NO DITHER, NO BANDS: the
-              // ray is cut into 12 segments between 13 samples (z = 0, 35 ... 420 m) and each segment's density is the exact
-              // mean, along it, of the soft ramp clamp(g / 90 m) of the heap's height over the ray g (taken as linear between
-              // the segment's ends), so a segment's opacity moves smoothly as the view turns (no step edge shows); its light is
-              // the mean of its two ends' light
+              // a low sun's ray runs through the heap's own body: its self-shadow up to twice as deep under 14 deg, so the
+              // heaps are lit at their sunward rims and crowns, not all over as from overhead (F05)
+              float occW = 1.5 + 1.5 * (1.0 - smoothstep(0.05, 0.25, sd.y));
               float Tv = 1.0;
               vec3 Cv = vec3(0.0);
               float edgeAcc = 0.0;
               float gP = 0.0;
               vec3 LP = vec3(0.0);
-              for (int i = 0; i <= CUM_N; i++) {
+              for (int i = 0; i <= CUM_MAX; i++) {
+                if (i > nS) break;
                 float z = float(i) * dz;
                 vec2 q = dxz * (1.0 + z / CUM_BASE) - uDrift;
-                float sq = texture2D(uNoise, q * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
-                float g = CUM_TOP * cumProf(sq) - z;
+                float lod = max(max(lodSt, lodPx + log2(1.0 + z / CUM_BASE)), 0.0);
+                float sq = textureLod(uNoise, q * (1.0 / 4200.0), lod).r - thr + 0.12 + eroB;
+                float g = hTop * cumProf(sq) - z;
                 vec3 Ls = LP;
                 if (g > -90.0) {
-                  float o1 = texture2D(uNoise, (q + sxzV * 130.0) * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
-                  float o2 = texture2D(uNoise, (q + sxzV * 420.0) * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
-                  float occ = clamp((CUM_TOP * cumProf(o1) - (z + 130.0 * tanE)) / 110.0, 0.0, 1.0)
-                            + 0.7 * clamp((CUM_TOP * cumProf(o2) - (z + 420.0 * tanE)) / 140.0, 0.0, 1.0);
+                  float o1 = textureLod(uNoise, (q + sxzV * 130.0) * (1.0 / 4200.0), lod + 1.0).r - thr + 0.12 + eroB;
+                  float o2 = textureLod(uNoise, (q + sxzV * 420.0) * (1.0 / 4200.0), lod + 1.5).r - thr + 0.12 + eroB;
+                  float occ = clamp((hTop * cumProf(o1) - (z + 130.0 * tanE)) / 110.0, 0.0, 1.0)
+                            + 0.7 * clamp((hTop * cumProf(o2) - (z + 420.0 * tanE)) / 140.0, 0.0, 1.0);
                   // and the heap's own depth over the point, toward a high sun (the crown shades the belly)
                   float over = max(g, 0.0) * min(sd.y * 2.5, 1.0) / 260.0;
-                  float sunK = exp(-1.5 * occ - over);
-                  float hiK = clamp(z / (CUM_TOP * 0.7), 0.0, 1.0);
+                  float sunK = exp(-occW * occ - over);
+                  float hiK = clamp(z / (hTop * 0.7), 0.0, 1.0);
                   Ls = mix(mix(ambLo, ambHi, hiK), litV * mix(0.94, 1.08, hiK), sunK);
                   if (i == 0 || gP <= -90.0) LP = Ls;
                 }
@@ -3297,8 +3327,10 @@ export class Environment {
                   // the mean of clamp(g / W, 0, 1) over a segment whose g runs linearly from gP to g (W = 90 m)
                   float dens = abs(g - gP) < 1.0 ? clamp(0.5 * (g + gP) / 90.0, 0.0, 1.0)
                              : (cumRamp(g) - cumRamp(gP)) / (g - gP);
+                  // where along the segment the heap is: the middle of the part with g > 0
+                  float tc = gP <= 0.0 ? 0.5 + 0.5 * (-gP / (g - gP)) : (g <= 0.0 ? 0.5 * (gP / (gP - g)) : 0.5);
                   float ai = 1.0 - exp(-dens * dl * 0.008);
-                  vec3 Lm = 0.5 * (LP + Ls);
+                  vec3 Lm = mix(LP, Ls, tc);
                   Cv += Tv * ai * Lm;
                   edgeAcc += Tv * ai * (1.0 - dens);
                   Tv *= 1.0 - ai;
@@ -3311,7 +3343,7 @@ export class Environment {
                 vec3 cV = Cv / aV;
                 // a heap between the lens and a low sun shows its shaded face: a cooler grey-violet core (the light comes
                 // through at its thin edges, the lining below)
-                cV = mix(cV, vec3(dot(cV, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.90, 0.86, 1.0), 0.30 * goldV * toward);
+                cV = mix(cV, vec3(dot(cV, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.86, 0.85, 1.08), 0.30 * goldV * toward);
                 c = mix(c, cV, volW);
               }
               vK = volW;
@@ -3343,9 +3375,13 @@ export class Environment {
             c += vec3(1.0, 0.76, 0.46) * (0.55 + 0.45 * uSunCol) * rimW * (0.30 + mix(1.25, 2.0, 1.0 - uIbl) * pow(sunD, 6.0) * (1.0 - 0.85 * pow(sunD, 400.0))) * uRim * day;
             // (sky fix round) the moon's silver lining on the heaps' thin edges near it (within about 25 deg), night only
             c += vec3(0.50, 0.56, 0.72) * 0.05 * edge * pow(moonD, 10.0) * uNight * (1.0 - uIbl);
-            cover = a * (1.0 - cal);
-            float haze = exp(-t0 / 14000.0);
-            vec3 cc = mix(horizon, c, haze);
+            // (sky fix round, FIX LIST 3: "no haze fade toward the horizon") on the visible dome the far heaps thin (to 0.55 of
+            // their cover at the horizon, full from 13 deg up) and the haze closes over them sooner (9 km, was 14 km) in the
+            // sky's own colour behind them, not the horizon's orange (which also browned the bellies): smaller, paler and
+            // lower in contrast with distance
+            cover = a * (1.0 - cal) * mix(1.0, mix(0.55, 1.0, smoothstep(0.03, 0.22, d.y)), visD);
+            float haze = exp(-t0 / mix(14000.0, 9000.0, visD));
+            vec3 cc = mix(mix(horizon, mix(horizon, col, 0.6) * 1.04, visD), c, haze);
             cc += vec3(0.9, 0.94, 1.0) * uCloud.w * 0.9;
             col = mix(col, cc, cover * smoothstep(0.012, 0.05, d.y));
           }
