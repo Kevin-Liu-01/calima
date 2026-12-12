@@ -22,12 +22,15 @@ import { ATLAS } from './atlas.mjs';
 import { matronOutfit } from './matron.mjs';
 import { ORO_PAINTERS } from './oro-sheet.mjs';
 import { KIT_PAINTERS } from './kit-sheet.mjs';
+import { CALLINGS } from './callings.mjs';
+
+const TR = CALLINGS.trader;
 
 const mix = (a, b, t) => a + (b - a) * t;
 const panelUV = (name, W = 1024) => ({ rect: ATLAS.sw[name], period: ATLAS.sw[name][2], W, pxPerM: 1 / 0.0016, v: [0, 1] });
 
 /** A knotted sash at the hip with a hanging end on a chain. */
-function sashEnd(ctx, { dye, x = 0.162, y = 0.985, z = 0.06, len = 0.3, width = 0.062, key = 'sashEnd' }) {
+function sashEnd(ctx, { dye, pattern = null, x = 0.162, y = 0.985, z = 0.06, len = 0.3, width = 0.062, key = 'sashEnd' }) {
   const sgn = Math.sign(x) || 1;
   const pts = [[x, y, z], [x + sgn * 0.01, y - len * 0.33, z + 0.006], [x + sgn * 0.016, y - len * 0.66, z + 0.006], [x + sgn * 0.019, y - len, z + 0.002]];
   const j = ctx.chain(key, 'pelvis', pts);
@@ -36,9 +39,9 @@ function sashEnd(ctx, { dye, x = 0.162, y = 0.985, z = 0.06, len = 0.3, width = 
     along: 7, across: 2, width: (u) => width * (1 - 0.15 * u), side: [0.35, 0, 0.94], thick: 0.004, curl: 0.05, fold: 0.003, gather: 0.5, gatherTo: 0.22,
     uvFront: { rect: R, period: R[2], W: 1024, pxPerM: 1 / 0.0012, v: [0.05, 0.95] }, uvBack: { rect: R, period: R[2], W: 1024, pxPerM: 1 / 0.0012, v: [0.05, 0.95] },
   });
-  ctx.add(tail, { dye });
+  ctx.add(tail, { dye, pattern });
   const rr = uvRect('panelB');
-  ctx.add(bun([x - sgn * 0.004, y + 0.022, z + 0.010], { rx: 0.03, ry: 0.024, rz: 0.022, seg: 8, rings: 5, joint: ctx.J.pelvis, uvRect: rr, ridges: 2 }), { dye });
+  ctx.add(bun([x - sgn * 0.004, y + 0.022, z + 0.010], { rx: 0.03, ry: 0.024, rz: 0.022, seg: 8, rings: 5, joint: ctx.J.pelvis, uvRect: rr, ridges: 2 }), { dye, pattern });
 }
 
 /** The belt at the waist: a band on the surface + a buckle. */
@@ -243,15 +246,18 @@ export const OUTFITS = {
   porter: {
     vNeck: true,
     parts: [
-      { part: 'Male_Peasant_Body', dye: PAN.linen, target: 3400, cutX: 0.345, collar: { y0: 1.44, push: 0.012 } },
-      { part: 'Male_Peasant_Arms', dye: PAN.linenDirty, target: 900, cutX: 0.36, cuff: PAN.linenDirty, dropMat: /Regular/ },
-      { part: 'Male_Peasant_Legs', dye: PAN.basalt, target: 1000 },
-      { part: 'Male_Peasant_Feet', dye: '#6C5A3F', target: 1400, shade: 0.9 },
+      // (M4 build-out 2, the Trader's palette and trim, lib/callings.mjs: the island's traded cloth on the Pan Houses' cream: an
+      // indigo-pinstriped shirt over indigo trousers; was cream linen over basalt grey, the same tunic as every Pan man)
+      { part: 'Male_Peasant_Body', dye: TR.cloth.shirt, pattern: TR.weave.shirt, target: 3400, cutX: 0.345, collar: { y0: 1.44, push: 0.012 } },
+      { part: 'Male_Peasant_Arms', dye: TR.cloth.sleeve, pattern: TR.weave.sleeve, target: 900, cutX: 0.36, cuff: PAN.linenDirty, dropMat: /Regular/ },
+      { part: 'Male_Peasant_Legs', dye: TR.cloth.trousers, target: 1000 },
+      { part: 'Male_Peasant_Feet', dye: TR.cloth.feet, target: 1400, shade: 0.9 },
     ],
     pieces(ctx) {
       belt(ctx, { y: 1.025, dye: PAN.leather });
-      // (M1.5c, Q6: the Trader's violet sash, the Pan Houses' one accent; was the Holds' carmine)
-      sashEnd(ctx, { dye: PAN.orchil, x: 0.17, y: 1.0, z: 0.05 });
+      // (M1.5c, Q6: the Trader's violet sash, the Pan Houses' one accent; was the Holds' carmine. M4 build-out 2: the gold-ochre
+      // graduated tick stitched along it, the shared dress language's embroidery)
+      sashEnd(ctx, { dye: TR.cloth.sash, pattern: TR.weave.sash, x: 0.17, y: 1.0, z: 0.05 });
       // (M1.5c, the Trader calling: a wide straw hat, `hat: 'palm'`)
       if (ctx.spec?.hat === 'palm') {
         const [top, under] = P.palmHat({ joint: ctx.J.Head, uv: ctx.uvOf('palm'), rBrim: 0.25 });

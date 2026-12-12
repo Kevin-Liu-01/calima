@@ -18,6 +18,8 @@
  * Archetype 7 was the adolescent (male at the bible's uniform 0.90, the younger read from the face, bible §6.2); fix round 1
  * cut that variant by bible §8.9's fallback: it is a young adult farmhand now (its row says why).
  */
+import { CALLINGS } from './callings.mjs';
+
 export const PAN = { orchil: '#6B3F73', orchilDeep: '#4F2A5C', orchilNight: '#3A2146', linen: '#D9CFBA', linenDirty: '#BFB29B', salt: '#E4E0D6', brass: '#B08A45', carmine: '#A3213A', basalt: '#4A4A50', esparto: '#B59A62', tar: '#17151A', palm: '#C2A566', leather: '#5C3D29', lapilli: '#1C1B1E', wood: '#6E5238', iron: '#3C3A3C' };
 export const HOLDS = { lapilli: '#1C1B1E', rust: '#8E3B23', rustDeep: '#6A2A1A', wool: '#BDB19A', woolDark: '#7C7262', olive: '#5E5B38', leather: '#4B3122', leatherDark: '#2F2018', mica: '#8D8267', carmine: '#A3213A', carmineStain: '#7A1A2C', brass: '#A07A3F', wood: '#5D4530', iron: '#343236', wicker: '#9A7F52', seed: '#9D9A68', violet: '#5B2F6B', violetDeep: '#41204E', ash: '#8E8A82',
   // polish 2 (the Holds' own dyes against the Pans' salt-white linen; bible: "ash-grey and black wool with rust and carmine"). Three
@@ -179,8 +181,10 @@ export const ARCHETYPES = [
     face: { noseBridge: [0, -2.0, 3.0], noseTip: [0, -4.5, 5.0], cheek: [5.5, -2.0, 1.0], jaw: [7.5, -2.0, 2.5], chin: [0, -6.5, 3.0], brow: [0, -1.5, 6.5], upperLip: [0, -2.5, 2.5] },
     head: { kind: 'band', dye: PAN.orchil, lining: PAN.orchilDeep, seed: 123, hair: 'crop', tail: 'right', beard: 'stubble' },
     hat: 'none', faceK: 1.3,
-    // no hat: the band is his accent, so the sash is undyed linen
-    dyes: { [PAN.orchil]: PAN.linenDirty, [PAN.linen]: PAN.salt },
+    // no hat: the band is his accent, so the sash is the Trader's ochre, ticked in cream (M4 build-out 2, lib/callings.mjs; it was
+    // undyed linen), and his shirt the broad indigo ticking where the first Trader's is pinstriped
+    dyes: { [CALLINGS.trader.cloth.sash]: CALLINGS.trader.cloth.sashAlt },
+    patterns: { [CALLINGS.trader.cloth.sash]: CALLINGS.trader.weave.sashAlt, [CALLINGS.trader.cloth.shirt]: 'tickIndigo', [CALLINGS.trader.cloth.sleeve]: 'tickIndigo' },
     outfit: { key: 'porter' },
     clips: { idle: ['Yes', 'Idle_Loop', 'Consume'], walk: { clip: 'Walk_Loop', ts: 0.96, lean: 0.05, swing: 0.95 } },
   },

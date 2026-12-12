@@ -32,6 +32,7 @@ import {
   humanDensity, vertexWeightOf, eyeCentres, eyeFrontZ, movedMask, browLines, remapEyeUV, primFromGeo,
   cullUnderWrap, cullEyeBacks, simplifyHands, compactPrim, scalpCards, paintHumanSkin, hairBandUnderHem, corneaDome, leanInwardNormals, tuckUnderCloth, appendCollarSkirt, hairShape, bakeThinness, bakeZones,
 } from '../../lib/human/skin-human.mjs';
+import { PATTERN_ID, patternAlpha } from '../../../../../src/world/npc/people/cloth-patterns.js';
 import { emptyGeo, primToGeo, compact, join, filterTris, clipAbsX, clipTopY, soupOf, simplify, simplifySloppy, nearestSkin, dye, lin, tris, recomputeGeoNormals } from './geo.mjs';
 import { ATLAS, uvRect, mcoUV, NEUTRAL, HAIR_NEUTRAL } from './atlas.mjs';
 import { OUTFITS } from './outfits.mjs';
@@ -715,7 +716,7 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     }
     const before = tris(g);
     if (ps.target && before > ps.target) g = await simplify(g, ps.target, { err: 0.018, lock: true });
-    pieces.push({ geo: g, dye: ps.dye, hide: !ps.noHideOnBody, shade: ps.shade ?? 1, part: ps.part, cut: ps.cutX, cuff: ps.cuff, slot: ps.slot || null, mco: !!OUT.sheet && !ps.swatch });
+    pieces.push({ geo: g, dye: ps.dye, hide: !ps.noHideOnBody, shade: ps.shade ?? 1, part: ps.part, cut: ps.cutX, cuff: ps.cuff, slot: ps.slot || null, mco: !!OUT.sheet && !ps.swatch, pattern: ps.pattern || null });
     log(`  part ${ps.part}: ${before} -> ${tris(g)}`);
   }
   let gridCache = null;
@@ -745,7 +746,7 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   const hairNear = [];
   const ctx = {
     spec, J, grid: gridOf, trunkGrid: trunkGridOf, skinNear, chain, prop, L, eyes, brows,
-    add(g, o = {}) { const list = Array.isArray(g) ? g : [g]; list.forEach((q, k) => pieces.push({ geo: q, dye: o.dye, hide: !!o.hide, noHide: !!o.noHide, shade: o.shade ?? 1, prop: o.prop || null, stain: o.stain || null, slot: Array.isArray(o.slot) ? o.slot[Math.min(k, o.slot.length - 1)] : o.slot || null, twin: o.twin ? q.pos.length / 6 : 0, lodOnly: !!o.lodOnly })); invalidate(); },
+    add(g, o = {}) { const list = Array.isArray(g) ? g : [g]; list.forEach((q, k) => pieces.push({ geo: q, dye: o.dye, hide: !!o.hide, noHide: !!o.noHide, shade: o.shade ?? 1, prop: o.prop || null, stain: o.stain || null, slot: Array.isArray(o.slot) ? o.slot[Math.min(k, o.slot.length - 1)] : o.slot || null, twin: o.twin ? q.pos.length / 6 : 0, lodOnly: !!o.lodOnly, pattern: o.pattern || null })); invalidate(); },
     // (M4 w7) a piece for the near hair draw (a person's own hair atlas, spec.hairAtlas: its UVs and vertex colours as given);
     // `o.lodOnly` above: a piece painted on the outfit sheet for the far tiers only (its near look is a hair piece)
     addHair(g) { hairNear.push(g); },
@@ -1082,6 +1083,16 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   // differ (the Pan Houses' salt-white linen with one violet accent, Q6, in each person's own proportion)
   const dyeMap = Object.fromEntries(Object.entries(spec.dyes || {}).map(([a, b]) => [a.toUpperCase(), b]));
   const dyeOf = (h) => (typeof h === 'string' && dyeMap[h.toUpperCase()]) || h;
+  // (M4 build-out 2) a woven or embroidered piece (src/world/npc/people/cloth-patterns.js): the outfit's own pattern for the
+  // piece, or the person's (`spec.patterns`, keyed by the piece's dye as the outfit gives it, as `spec.dyes` is; 'plain' for none)
+  const patMap = Object.fromEntries(Object.entries(spec.patterns || {}).map(([a, b]) => [a.toUpperCase(), b]));
+  const patternOf = (p) => {
+    const k = typeof p.dye === 'string' ? p.dye.toUpperCase() : null;
+    const name = k && k in patMap ? patMap[k] : p.pattern;
+    if (!name || name === 'plain') return 0;
+    if (!PATTERN_ID[name]) throw new Error(`[npc] ${spec.id}: no cloth pattern '${name}'`);
+    return PATTERN_ID[name];
+  };
   {
     const soup = Array.from(triSoup(bodyPrim));
     for (const p of pieces) soupOf(p.geo, soup);
@@ -1093,6 +1104,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
       vertexAO(g, grid, { rays: 24, maxD: 0.05, floor: 0.42, tint: [1, 0.97, 0.95] });
       if (keepCol) for (let i = 0; i < g.col.length; i++) g.col[i] *= keepCol[i];
       if (sheet) continue;
+      const pat = patternOf(p);
+      const ao0 = pat ? Array.from({ length: g.pos.length / 3 }, (_, i) => g.col[i * 4]) : null;
       if (p.dye) dye(g, dyeOf(p.dye), NEUTRAL);
       // a stain over the dye: `stain.at(p)` 0..1 per vertex blends toward the stain's colour (a picker's carmine where her hands
       // wipe and where the hem drags, not a dyed panel)
@@ -1107,6 +1120,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
         }
       }
       if (p.shade && p.shade !== 1) for (let i = 0; i < g.col.length; i++) if (i % 4 !== 3) g.col[i] = Math.min(1, g.col[i] * p.shade);
+      // the pattern and the piece's own contact shade ride in the alpha (cloth-patterns.js patternAlpha)
+      if (pat) for (let i = 0; i < ao0.length; i++) g.col[i * 4 + 3] = patternAlpha(pat, ao0[i] * (p.shade || 1));
     }
   }
   const outfitGeo = join(pieces.filter((p) => !p.lodOnly).map((p) => p.geo));

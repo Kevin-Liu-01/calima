@@ -4,6 +4,10 @@ import { installCloth } from '../../../hero/clothShader.js';
 import { applySkinLook } from '../../../hero/skinLook.js';
 import { installFaceGeometry, installJawFollow } from './face.js';
 import { PEOPLE_DIRS } from './ids.js';
+import { clothPatternGLSL, CLOTH_PATTERN_HEAD } from './cloth-patterns.js';
+
+/** (M4 build-out 2) the woven and embroidered cloth of a calling (./cloth-patterns.js), built once */
+const PATTERN_GLSL = clothPatternGLSL();
 
 /** (M4 w15) the people whose beard follows the jaw (installJawFollow): only they pay for the morph on hair and outfit */
 const JAW_FOLLOW = new Set(['tavo']);
@@ -37,10 +41,14 @@ function patch(mat, fadeU, pre = null, key = null) {
   mat.onBeforeCompile = (shader) => {
     if (pre) pre(shader);
     shader.uniforms.uNpcFade = fadeU;
-    shader.fragmentShader = `uniform float uNpcFade;\n${shader.fragmentShader}`
+    shader.fragmentShader = `uniform float uNpcFade;\n${CLOTH_PATTERN_HEAD}\n${shader.fragmentShader}`
+      // (M4 build-out 2) a woven or embroidered piece (COLOR_0 alpha < 1 on an opaque piece) lays its pattern on its dye
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 npcPat = vec3( 1.0 );
+${PATTERN_GLSL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #if defined( USE_COLOR_ALPHA )
-  totalEmissiveRadiance *= vColor.rgb;
+  totalEmissiveRadiance *= vColor.rgb * npcPat;
 #elif defined( USE_COLOR )
   totalEmissiveRadiance *= vColor;
 #endif`)
