@@ -194,7 +194,9 @@ const SEA_COLOR = /* glsl */ `
   wN *= mix(0.18, 1.0, smoothstep(0.03, 0.5, depth));
 
   // (director's row 11, "a blown white band": foam at 0.86 clipped in the noon sun; sea foam is a little grey and never paper)
-  vec3 foamC = mix(vec3(0.86, 0.87, 0.85), vec3(0.74, 0.76, 0.75), kNear) * (0.8 + 0.2 * lace);
+  // (step 4, after the film at d1c6dff6: capped out to 350 m the surf seen from Mistfold's terraces (F72-look, 150-300 m)
+  // lost its white; the cap is for the water at the lens's feet only, handed back by 160 m)
+  vec3 foamC = mix(vec3(0.86, 0.87, 0.85), vec3(0.74, 0.76, 0.75), 1.0 - smoothstep(60.0, 160.0, dCam)) * (0.8 + 0.2 * lace);
   diffuseColor.rgb = mix(body, foamC, foam);
   diffuseColor.a = alphaK * mix(0.94 + 0.06 * smoothstep(0.05, 0.8, depth), 1.0, foam);
   wRough = mix(0.08 + 0.1 * (1.0 - nFade), 0.92, foam);
