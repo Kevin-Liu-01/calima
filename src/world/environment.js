@@ -3049,13 +3049,15 @@ export class Environment {
         // wall at the edge extruding the field's finest detail into curtains) the edge a little less steep (0.8 power, was 0.7)
         float cumProf(float s) { return pow(smoothstep(0.0, 0.34, s), 0.8); }
         // the integral of clamp(g / 90, 0, 1) dg (the soft heap edge's ramp), for a segment's exact mean density
-        float cumRamp(float g) { return g <= 0.0 ? 0.0 : (g < 90.0 ? g * g / 180.0 : g - 45.0); }
+        // (step 7: the soft edge 130 m deep, was 90 m: at 9eb65e23 a far heap's sides still stepped, the creases of the field's
+        // bilinear texels (C0 only) sharpened by the heap profile; a deeper soft edge spreads each crease over more of the side)
+        float cumRamp(float g) { return g <= 0.0 ? 0.0 : (g < 130.0 ? g * g / 260.0 : g - 65.0); }
         // (sky fix round) one stretch of the heaps' march, g running linearly from ga to gb over the part t0-t1 of a segment
         // of ray length dlH: its exact mean density, its light taken at the middle of the part of it the heap fills (the
         // segment's two ends' light LA, LB mixed there), composited front to back
         void cumAcc(float ga, float gb, float t0, float t1, float dlH, vec3 LA, vec3 LB, inout float Tv, inout vec3 Cv, inout float eA) {
           if (ga <= 0.0 && gb <= 0.0) return;
-          float dens = abs(gb - ga) < 1.0 ? clamp(0.5 * (ga + gb) / 90.0, 0.0, 1.0) : (cumRamp(gb) - cumRamp(ga)) / (gb - ga);
+          float dens = abs(gb - ga) < 1.0 ? clamp(0.5 * (ga + gb) / 130.0, 0.0, 1.0) : (cumRamp(gb) - cumRamp(ga)) / (gb - ga);
           float tm = ga <= 0.0 ? 0.5 + 0.5 * (-ga / (gb - ga)) : (gb <= 0.0 ? 0.5 * (ga / (ga - gb)) : 0.5);
           float ai = 1.0 - exp(-dens * dlH * 0.008);
           Cv += Tv * ai * mix(LA, LB, t0 + (t1 - t0) * tm);
@@ -3367,7 +3369,8 @@ export class Environment {
                 float z = min(float(i) * dz, CUM_TOP);
                 vec2 q = dxz * (1.0 + z / CUM_BASE) - uDrift;
                 // (step 4) never finer than mip 1 (33 m): the field's finest octave drew the streaks on a heap's side
-                float lod = max(max(lodSt, lodPx + log2(1.0 + z / CUM_BASE)), 1.0);
+                // (step 7: at mip 1 the texels' creases drew bigger teeth on a far heap's side at bc4d6766 and 9eb65e23; mip 0.5)
+                float lod = max(max(lodSt, lodPx + log2(1.0 + z / CUM_BASE)), 0.5);
                 float sq = textureLod(uNoise, q * (1.0 / 4200.0), lod).r - thr + 0.12 + eroB;
                 float g = hTop * cumProf(sq) - z;
                 vec3 Ls = LP;
