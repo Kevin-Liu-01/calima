@@ -126,9 +126,10 @@ const ORGAN_ROCK_COLOR = /* glsl */ `
   // lichen crust
   float oL = oNoise(vOWPos * 0.9) * 0.62 + oNoise(vOWPos * 2.7 + 3.1) * 0.38;
   float oUpK = smoothstep(-0.1, 0.75, oNw.y), oWind = smoothstep(-0.3, 0.8, dot(oNw.xz, vec2(0.7071, -0.7071)));
-  float oLich = smoothstep(0.6, 0.72, oL + 0.2 * oUpK + 0.1 * oWind - 0.12) * (1.0 - oSeam);
-  vec3 oLc = mix(vec3(0.21, 0.22, 0.175), vec3(0.33, 0.165, 0.05), step(0.64, oNoise(vOWPos * 0.37 + 7.0)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, oLc * (0.85 + 0.3 * oL), oLich * 0.8);
+  // (a tint of the rock's own colour, never a paint: the first cut's fixed colours read as white and orange blots in F05)
+  float oLich = smoothstep(0.58, 0.76, oL + 0.2 * oUpK + 0.1 * oWind - 0.12) * (1.0 - oSeam);
+  vec3 oLc = mix(vec3(1.4, 1.5, 1.2), vec3(1.75, 1.12, 0.6), step(0.64, oNoise(vOWPos * 0.37 + 7.0)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * oLc * (0.9 + 0.2 * oL), vec3(0.16)), oLich * 0.6);
   // the arris a little paler (chipped, fresh), the seam dark
   diffuseColor.rgb *= (1.0 + 0.2 * oArris) * mix(1.0, 0.35, oSeam);
 }
@@ -169,9 +170,9 @@ export function rockSurface(mat) {
   float oSt = oNoise(vec3(vOWPos.x * 1.4, vOWPos.y * 0.07, vOWPos.z * 1.4));
   diffuseColor.rgb *= mix(1.0, 0.8 + 0.28 * oSt, 1.0 - abs(oNw.y));
   float oL = oNoise(vOWPos * 0.45) * 0.62 + oNoise(vOWPos * 1.6 + 3.1) * 0.38;
-  float oLich = smoothstep(0.6, 0.72, oL + 0.2 * smoothstep(-0.1, 0.75, oNw.y) + 0.1 * smoothstep(-0.3, 0.8, dot(oNw.xz, vec2(0.7071, -0.7071))) - 0.12);
-  vec3 oLc = mix(vec3(0.21, 0.22, 0.175), vec3(0.33, 0.165, 0.05), step(0.64, oNoise(vOWPos * 0.21 + 7.0)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, oLc * (0.85 + 0.3 * oL), oLich * 0.7);
+  float oLich = smoothstep(0.58, 0.76, oL + 0.2 * smoothstep(-0.1, 0.75, oNw.y) + 0.1 * smoothstep(-0.3, 0.8, dot(oNw.xz, vec2(0.7071, -0.7071))) - 0.12);
+  vec3 oLc = mix(vec3(1.4, 1.5, 1.2), vec3(1.75, 1.12, 0.6), step(0.64, oNoise(vOWPos * 0.21 + 7.0)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * oLc * (0.9 + 0.2 * oL), vec3(0.16)), oLich * 0.55);
   #ifdef USE_FOG
   float oCr = smoothstep(0.12, 0.5, length(fwidth(oNw)));
   float oSunK = dot(oNw, calSunDir);
