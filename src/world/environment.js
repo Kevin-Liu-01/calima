@@ -549,10 +549,12 @@ function patchShaderChunks() {
     // the drifts part more: thin film (x0.2) between pale thick drifts (x1.3, up to 0.80), so the ground's own darker value
     // shows between them and the near field keeps its contrast; the ground's tiled ripple eases under any film (half at
     // least where she stands, all of it under a thick drift)
-    float calDk = smoothstep( 0.22, 0.80, calDn );
+    // (step 3: filmed at aad6dc52 the drifts hardly parted, the noise's mean band was mapped too gently) the drifts' edge
+    // is the noise's middle band (0.36-0.64), thin film x0.10 between them, its umber a step darker
+    float calDk = smoothstep( 0.36, 0.64, calDn );
     float calDw0 = calDw;
-    calDw = min( calDw * mix( 0.20, 1.30, calDk ), 0.80 );
-    vec3 calDc = mix( vec3( 0.40, 0.25, 0.12 ), vec3( 0.68, 0.48, 0.27 ), calDk );
+    calDw = min( calDw * mix( 0.10, 1.30, calDk ), 0.80 );
+    vec3 calDc = mix( vec3( 0.34, 0.21, 0.10 ), vec3( 0.68, 0.48, 0.27 ), calDk );
     diffuseColor.rgb = mix( diffuseColor.rgb, calDc, calDw );
     normal = normalize( mix( normal, nonPerturbedNormal, clamp( max( calDw * 1.08, calDw0 * 0.75 ), 0.0, 0.9 ) ) );
   }
@@ -3246,8 +3248,8 @@ export class Environment {
             float vK = 0.0, edgeV = 0.0;
             if (volW > 0.001) {
               const float CUM_BASE = 1000.0;
-              const float CUM_TOP = 520.0;
-              const int CUM_N = 10;
+              const float CUM_TOP = 420.0;
+              const int CUM_N = 12;
               float dz = CUM_TOP / float(CUM_N);
               vec2 dxz = d.xz * tC;
               float eroB = (ero - 0.5) * 0.12;
@@ -3256,10 +3258,13 @@ export class Environment {
               // ray length per metre climbed, and the density's strength (per metre of ray)
               float dl = dz * tC / CUM_BASE;
               float lumS = dot(shadeC, vec3(0.2126, 0.7152, 0.0722));
-              vec3 ambLo = mix(vec3(lumS) * mix(vec3(0.84, 0.88, 1.06), vec3(0.80, 0.78, 1.02), uRim) * 0.70, shadeC * 0.78, 0.25);
-              vec3 ambHi = mix(vec3(lumS) * mix(vec3(0.88, 0.92, 1.06), vec3(0.88, 0.86, 1.04), uRim) * 1.06, shadeC, 0.25);
+              // (step 3: filmed at aad6dc52 the bellies read taupe-brown under the golden grade) the shade a step cooler
+              vec3 ambLo = mix(vec3(lumS) * mix(vec3(0.82, 0.86, 1.08), vec3(0.78, 0.78, 1.10), uRim) * 0.72, shadeC * 0.78, 0.12);
+              vec3 ambHi = mix(vec3(lumS) * mix(vec3(0.88, 0.92, 1.06), vec3(0.86, 0.86, 1.08), uRim) * 1.08, shadeC, 0.12);
               vec3 litV = lit * mix(vec3(1.0), mix(vec3(1.05, 1.01, 0.96), vec3(1.10, 1.00, 0.84), toward), uRim);
-              float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+              // (step 3: the gradient-noise dither read as a fine horizontal hatching at aad6dc52) a white-noise dither, over
+              // smaller steps (12 over 420 m, was 10 over 520 m), so what grain is left is fine and has no direction
+              float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
               float Tv = 1.0;
               vec3 Cv = vec3(0.0);
               float edgeAcc = 0.0;
@@ -3268,7 +3273,7 @@ export class Environment {
                 vec2 q = dxz * (1.0 + z / CUM_BASE) - uDrift;
                 float sq = texture2D(uNoise, q * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
                 float H = CUM_TOP * cumProf(sq);
-                float dens = smoothstep(0.0, 70.0, H - z);
+                float dens = smoothstep(0.0, 90.0, H - z);
                 if (dens > 0.001) {
                   float o1 = texture2D(uNoise, (q + sxzV * 130.0) * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
                   float o2 = texture2D(uNoise, (q + sxzV * 420.0) * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
@@ -3279,7 +3284,7 @@ export class Environment {
                   float sunK = exp(-1.5 * occ - over);
                   float hiK = clamp(z / (CUM_TOP * 0.7), 0.0, 1.0);
                   vec3 Ls = mix(mix(ambLo, ambHi, hiK), litV * mix(0.94, 1.08, hiK), sunK);
-                  float ai = 1.0 - exp(-dens * dl * 0.011);
+                  float ai = 1.0 - exp(-dens * dl * 0.008);
                   Cv += Tv * ai * Ls;
                   // a thin edge (the step's density under full) takes the lining
                   edgeAcc += Tv * ai * (1.0 - dens);
