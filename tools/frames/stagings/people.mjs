@@ -143,7 +143,8 @@ FRAME_LIST.push(
  * wet eyes) the eye lenses: each person's face at 1 m (the face lens) and at 3 m (a conversation's distance, F21's fov 30), at
  * golden hour (18:15) and at noon (12:30), the head on the mark. Guild Matron Ansel and two callings, the Healer (Lantern-Keeper
  * Mise) and the Trader (the second Salt Porter, under his palm hat: the eyes in a hat's shade), at Saltrow's rest spot; Elder
- * Tavo on Mistfold's street. Read by the sclera probe (tools/build/recipes/people/sclera-probe-page.mjs).
+ * Tavo on Mistfold's street. Ids: F20-eye<h>, F20-eyefar<h>, F77-eye<h>, F77-eyefar<h>, F21-healer<h>,
+ * F21-healerfar<h>, F21-trader<h>, F21-traderfar<h> (<h> gold or noon). Read by the sclera probe (tools/build/recipes/people/sclera-probe-page.mjs).
  */
 const GOLD = 18.25, NOON = 12.5;
 const EYE_FACE = { dist: 1.0, height: 1.55, target: { fwd: 0, side: 0, up: 1.52 }, fov: 34 };
@@ -163,16 +164,16 @@ const CALLINGS = [
 for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
   FRAME_LIST.push(
     eyeLens(byId('F20-face'), `F20-eye${ht}`, h, EYE_FACE, FACE_BARS),
-    eyeLens(byId('F20-face'), `F20-eye3${ht}`, h, EYE_FAR, FAR_BARS),
+    eyeLens(byId('F20-face'), `F20-eyefar${ht}`, h, EYE_FAR, FAR_BARS),
     eyeLens(byId('F77-face'), `F77-eye${ht}`, h, { ...EYE_FACE, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 } }, FACE_BARS),
-    eyeLens(byId('F77-face'), `F77-eye3${ht}`, h, { ...EYE_FAR, height: 1.62, target: { fwd: 0, side: 0, up: 1.56 } }, FAR_BARS),
+    eyeLens(byId('F77-face'), `F77-eyefar${ht}`, h, { ...EYE_FAR, height: 1.62, target: { fwd: 0, side: 0, up: 1.56 } }, FAR_BARS),
   );
   for (const c of CALLINGS) {
     const more = { look: { person: c.person, personId: `${c.tag}-turn`, clip: 'Idle_Loop' }, name: c.name, object: `person-${c.tag}-turn`,
       ref: { written: `${c.name}: the eyes soft off-white whites in sun and shade (no metal, no brass, no glint smear), a small wet highlight, an iris that reads at 3 m; the skin in Brea's range` } };
     FRAME_LIST.push(
-      { ...eyeLens(byId('F20-face'), `F21-${c.tag}-eye${ht}`, h, EYE_FACE, FACE_BARS, more), subject: `${c.name}: the eyes, 1 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
-      { ...eyeLens(byId('F20-face'), `F21-${c.tag}-eye3${ht}`, h, EYE_FAR, FAR_BARS, more), subject: `${c.name}: the eyes, 3 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
+      { ...eyeLens(byId('F20-face'), `F21-${c.tag}${ht}`, h, EYE_FACE, FACE_BARS, more), subject: `${c.name}: the eyes, 1 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
+      { ...eyeLens(byId('F20-face'), `F21-${c.tag}far${ht}`, h, EYE_FAR, FAR_BARS, more), subject: `${c.name}: the eyes, 3 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
     );
   }
 }
