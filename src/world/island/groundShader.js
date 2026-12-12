@@ -779,7 +779,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     grass *= mTone;
     float clump = mfd.y;
     vec3 grassNoVio = grass;
-    grass = mix(grass, vec3(0.20, 0.10, 0.30), clump * 0.5);
+    /* (fix round: at half weight a drift's core read as a hard violet sheet past the cards, F03's band at the slope's foot)
+     * the far drifts are florets among the straw: a third at the core, broken by the 9 m read */
+    grass = mix(grass, vec3(0.20, 0.09, 0.32), clump * 0.34 * (0.55 + 0.45 * gn.g));
     #ifndef CAL_FAR_BAKE
     float mGust = calMeadowGust(xz, vec2(-0.7071, 0.7071), uTime, 0.5 + 0.5 * sin(xz.x * 0.041 + xz.y * 0.029) * cos(xz.y * 0.023 - xz.x * 0.017));
     grass *= 1.0 + 0.3 * mGust;
