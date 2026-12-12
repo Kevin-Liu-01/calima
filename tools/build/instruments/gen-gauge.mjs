@@ -32,7 +32,7 @@ import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z } from '..
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, lod1From,
   resetKitStats, rivet, rivetRing, lampDrum, limbRing, gyroRing, staff, antenna, banner,
-  KIT_TONE,
+  KIT_TONE, gradTone, panelEdgeField,
 } from './parts/kit.mjs';
 import { frameLimb } from './parts/shell.mjs';
 
@@ -67,7 +67,7 @@ export const GAUGE = Object.freeze({
 
 export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   resetKitStats();
-  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
+  KIT_TONE.enamel = C.WHITE; KIT_TONE.ink = 'brass';   // fix round: brass graduations, no survey stripes (kit.mjs gradTone); M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const G = GAUGE;
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const BONES = [];
@@ -83,10 +83,13 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
     lathe(H('pelvis'), [P(R * 0.96, G.band + 0.004, 'graphite', C.GUNMETAL), P(R * 0.96, G.drumH - 0.004, 'graphite', C.GUNMETAL)],
       Mup, { segs: 2, phiStart: Math.PI / 6 + (k * Math.PI) / 3 - THREE.MathUtils.degToRad(4), phiLength: THREE.MathUtils.degToRad(8), wear: 0.3 });
   }
-  // six enamel plates above the waterline band, 3-degree seams, turned lips
+  // six enamel plates above the waterline band, 3-degree seams, turned lips (fix round: their seams carry the edge field,
+  // so the game's wear chips them like the hull plates: the judge's "the drum is beige and plain")
+  const mkDrum = H('pelvis').mark();
   lathe(H('pelvis'), [P(R * 0.955, G.band + 0.004, 'glaze', C.WHITE), P(R, G.band + 0.03, 'glaze', C.WHITE), P(R, (G.band + G.drumH) / 2, 'glaze', C.WHITE),
     P(R, G.drumH - 0.03, 'glaze', C.WHITE), P(R * 0.955, G.drumH - 0.004, 'glaze', C.WHITE)],
   Mup, { segs: 60, panels: 6, gap: 3, phiStart: Math.PI / 6, wear: 0.35, crease: 50 });
+  panelEdgeField(H('pelvis'), mkDrum, Mup, 6, Math.PI / 6, 3);   // the vertical seams (the brass hoops cover the top and foot)
   // the celadon waterline band (the drum's foot) and the shallow keel dome under it
   lathe(H('pelvis'), [P(R * 0.97, 0, 'glaze', C.CELADON), P(R * 1.005, 0.02, 'glaze', C.CELADON), P(R * 1.005, G.band - 0.01, 'glaze', C.CELADON), P(R * 0.96, G.band + 0.006, 'glaze', C.CELADON)],
     Mup, { segs: 60, wear: 0.5, crease: 40 });
@@ -209,7 +212,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   at(FC.x, FC.y, FC.z), { segs: 24, wear: 0.5, crease: 35 });
   rivetRing(FLOAT, FC, V(0, 1, 0), G.floatR + 0.012, 8, 0.009, { radial: true });
   // a vermilion index tick on the ring's front (flat ink): where the staff is read
-  rbox(FLOAT, V(0, FC.y, G.floatR + 0.016), [0.03, 0.012, 0.008], 0.002, { surf: 'glaze', tone: C.VERM });
+  rbox(FLOAT, V(0, FC.y, G.floatR + 0.016), [0.03, 0.012, 0.008], 0.002, gradTone());   // brass since the fix round
   // the yard and its two banners
   {
     const yl = V(-G.yardHalf, G.yardY, 0), yr = V(G.yardHalf, G.yardY, 0);

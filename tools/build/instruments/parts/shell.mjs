@@ -17,7 +17,7 @@
  *
  * Space: metres, +Y up, +Z forward. Deterministic (no clocks, no Math.random).
  */
-import { THREE, C, rivet, staff } from './kit.mjs';
+import { THREE, C, rivet, staff, gradTone } from './kit.mjs';
 import { V, strut, ball, lathe, plate, rbox, at, basis, SURF, PALETTE_W } from '../../lib/hs.mjs';
 import { DRESS } from '../gen-m3-art.mjs';
 
@@ -57,6 +57,8 @@ function ringPoint(s, u, inset = 0) {
  *   edgeField  (M4 build-out 2) write the M3 kinds' edge field into the plates' uv0.x (0 in a plate's middle, 1 on its
  *              seam, `edgeIn` m in: 0.09): the game's wear (src/instruments/kinds/kiln/weathering.js) chips the enamel
  *              to the iron there. Off by default (a recipe that does not ask is unchanged)
+ *   stiff      (M4 build-out 2 fix round) 0..1: lean each plate's normals toward its middle normal (stiff plates, not a
+ *              padded bulge). 0 by default
  */
 export function loftShell(b, sections, opts = {}) {
   const S = sections;
@@ -143,6 +145,12 @@ export function loftShell(b, sections, opts = {}) {
         row.push({ p: P(u, z), n: N(u, z), u, z, e: Math.max(0, Math.min(1, e)) });
       }
       grid.push(row);
+    }
+    // (M4 build-out 2 fix round) `stiff`: each vertex normal leans that share toward the plate's own middle normal, so a
+    // plate shades as a stiff sheet with a light step at its seam, not one soft padded bulge
+    if (opts.stiff > 0) {
+      const nc = N((ua + ub) / 2, (za + zb) / 2);
+      for (const row of grid) for (const q of row) q.n = q.n.clone().lerp(nc, opts.stiff).normalize();
     }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nu; i++) {
       const A = grid[j][i], B = grid[j][i + 1], Cc = grid[j + 1][i + 1], D = grid[j + 1][i];
@@ -254,9 +262,9 @@ export function surveyLeg(H, Lg, opts = {}) {
   if (opts.shin === 'staff') staff(H(shin), s1.clone().addScaledVector(sd, 0.012), sEnd, sr, sr * 0.82, { sides: 8, face: new THREE.Vector3(Lg.s, 0, Lg.zs ?? 0).normalize() });
   else {
     strut(H(shin), s1.clone().addScaledVector(sd, 0.012), sEnd, sr, sr * 0.84, { surf: 'glaze', tone: C.ENAMEL, sides: 10, wear: 0.4 });
-    // a vermilion graduation band at mid-shin (flat ink)
+    // a vermilion graduation band at mid-shin (flat ink; brass when the recipe asks: kit.mjs gradTone)
     const m = s1.clone().lerp(sEnd, 0.5);
-    strut(H(shin), m.clone().addScaledVector(sd, -0.012), m.clone().addScaledVector(sd, 0.012), sr * 0.93 + 0.002, sr * 0.92 + 0.002, { surf: 'glaze', tone: C.VERM, sides: 10, wear: 0.2 });
+    strut(H(shin), m.clone().addScaledVector(sd, -0.012), m.clone().addScaledVector(sd, 0.012), sr * 0.93 + 0.002, sr * 0.92 + 0.002, { ...gradTone(), sides: 10, wear: 0.2 });
   }
   strut(H(shin), sEnd, Lg.ankle, sr * 0.72, sr * 0.62, { surf: 'graphite', tone: C.CHROME, sides: 8 });
   strut(H(shin), sEnd.clone().addScaledVector(sd, -0.014), sEnd.clone().addScaledVector(sd, 0.02), sr * 1.05, sr * 1.05, { surf: 'bronze', tone: C.BRASS, sides: 10, wear: 0.6 });

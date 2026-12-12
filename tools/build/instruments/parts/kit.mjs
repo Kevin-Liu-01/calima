@@ -63,7 +63,14 @@ export const C = Object.freeze({
  * The enamel the kit's own parts (the lamp drum, the sphere's lunes, the staff) are made in. A recipe that sets it does
  * so after resetKitStats(), which puts it back to C.ENAMEL, so a recipe that does not ask builds as before.
  */
-export const KIT_TONE = { enamel: C.ENAMEL };
+export const KIT_TONE = { enamel: C.ENAMEL, ink: 'verm' };
+/**
+ * (M4 build-out 2 fix round; the ruling: the red-and-white survey stripes go from the line-up) `KIT_TONE.ink` 'brass':
+ * the decal atlas's graduations, staff blocks and survey bands are brass and black ink on white, never vermilion, and
+ * the kit's flat vermilion parts take brass (`gradTone`). A recipe sets it after resetKitStats(); 'verm' is the M3
+ * kinds', the Dredge's and the Transit's (unchanged).
+ */
+export const gradTone = () => (KIT_TONE.ink === 'brass' ? { surf: 'bronze', tone: C.BRASS } : { surf: 'glaze', tone: C.VERM });
 
 /* ------------------------------------------------------------------ */
 /* deterministic noise                                                  */
@@ -153,18 +160,21 @@ const DIGITS = [
   ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
 ];
 
-export function decalAtlasBytes() {
+export function decalAtlasBytes(ink = KIT_TONE.ink) {
   const N = ATLAS, px = new Uint8Array(N * N * 4).fill(255);
   const set = (x, y, rgb) => { const o = (y * N + x) * 4; px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = 255; };
-  const VERM = [0xd2, 0x45, 0x2e], WHITE = [255, 255, 255], INK = [0x2a, 0x26, 0x22], ENGRAVE = [0x5a, 0x52, 0x48];
+  const WHITE = [255, 255, 255], INK = [0x2a, 0x26, 0x22], ENGRAVE = [0x5a, 0x52, 0x48];
+  const BRASSY = ink === 'brass';
+  const VERM = BRASSY ? [0x8e, 0x6a, 0x34] : [0xd2, 0x45, 0x2e];   // brass ticks (fix round) or survey vermilion
   // staff: 4 blocks of 64 px (period 0.4 m on a leg), V W V W; the E ticks on the left 60 % of the band height
   for (let y = BAND.staff[0]; y < BAND.staff[1]; y++) {
     const fy = (y - BAND.staff[0]) / 32;
     for (let x = 0; x < N; x++) {
       const blk = (x >> 6) & 1;
-      let c = blk ? WHITE : VERM;
+      let c = (blk || BRASSY) ? WHITE : VERM;
       const xi = x & 63;
-      if (fy < 0.6 && ((xi >> 2) & 1) === 0 && xi % 32 < 28) c = blk ? INK : WHITE;   // 1 cm E ticks
+      if (fy < 0.6 && ((xi >> 2) & 1) === 0 && xi % 32 < 28) c = (blk || BRASSY) ? INK : WHITE;   // 1 cm E ticks
+      if (BRASSY && xi < 3) c = VERM;                                                   // a brass line each block
       if (fy >= 0.6 && fy < 0.68) c = INK;                                              // hairline
       set(x, y, c);
     }
@@ -184,7 +194,7 @@ export function decalAtlasBytes() {
     for (let y = 0; y < 2; y++) set(x, BAND.vernier[0] + y, INK);
   }
   // survey bands
-  for (let y = BAND.bands[0]; y < BAND.bands[1]; y++) for (let x = 0; x < N; x++) set(x, y, x < N / 2 ? VERM : WHITE);
+  for (let y = BAND.bands[0]; y < BAND.bands[1]; y++) for (let x = 0; x < N; x++) set(x, y, BRASSY ? (x % 32 < 2 ? INK : VERM) : (x < N / 2 ? VERM : WHITE));
   // M1.4a thin graduations: white enamel with flat vermilion lines and black ticks (never emissive)
   const G = GRAD_PX;
   for (let y = BAND.grad[0]; y < BAND.grad[1]; y++) {
@@ -625,7 +635,7 @@ export const SURF_OF = Object.freeze(Object.fromEntries(Object.entries(SURF).map
 /** What the kit built in this process (the M1.4a checker reads it): rivet count and radius, graduated staff lengths. */
 export const kitStats = { rivets: 0, rivetRMin: 1, rivets2cm: 0, staffs: [] };
 /** A generator calls this first: the stats then describe the model it builds. */
-export function resetKitStats() { KIT_TONE.enamel = C.ENAMEL; kitStats.rivets = 0; kitStats.rivetRMin = 1; kitStats.rivets2cm = 0; kitStats.staffs.length = 0; }
+export function resetKitStats() { KIT_TONE.enamel = C.ENAMEL; KIT_TONE.ink = 'verm'; kitStats.rivets = 0; kitStats.rivetRMin = 1; kitStats.rivets2cm = 0; kitStats.staffs.length = 0; }
 /** A matrix whose local +Y is `n` at point `p`. */
 export function frameOn(p, n) {
   const q = new THREE.Quaternion().setFromUnitVectors(_Y, n.clone().normalize());
@@ -656,7 +666,27 @@ export function rivetRing(b, c, axis, R, count, r = 0.01, { radial = false, phas
  * (degrees), `gap` degree seams showing the core, a turned lip at each plate's top and bottom, and brass rivets down
  * every seam. `phiStart` turns the seams. Returns the plates' outer radius.
  */
-export function enamelSphere(b, c, R, { panels = 6, gap = 5, latMin = -66, latMax = 66, phiStart = 0, rivetEvery = 12, segs = 54, coreSegs = [26, 16] } = {}) {
+/**
+ * (M4 build-out 2 fix round) Write the plates' EDGE FIELD (shell.mjs loftShell `edgeField`) for the glaze vertices a
+ * lathe of `panels` panels added since `mark`: 1 on a panel's seam (its azimuth `phiStart + k 2pi / panels`, the seam
+ * `gapDeg` wide), 0 at `eIn` m in; `edgeY(p)` (optional, metres) adds the distance to a horizontal edge in the frame.
+ * The game's wear (kiln/weathering.js) chips the enamel there, so a turned drum or a lune sphere wears like a plated hull.
+ */
+export function panelEdgeField(b, mark, frame, panels, phiStart, gapDeg, { eIn = 0.09, edgeY = null } = {}) {
+  const inv = frame.clone().invert(), q = new THREE.Vector3(), step = (Math.PI * 2) / panels, gh = THREE.MathUtils.degToRad(gapDeg) / 2;
+  for (let i = mark; i < b.pos.length / 3; i++) {
+    const u = b.uv[i * 2], slot = Math.floor(u * PALETTE_W);
+    if (slot !== SURF.glaze.slot) continue;
+    q.set(b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]).applyMatrix4(inv);
+    const r = Math.hypot(q.x, q.z);
+    let a = Math.atan2(q.x, q.z) - phiStart; a = ((a % step) + step) % step;
+    let d = Math.max(0, Math.min(a, step - a) - gh) * r;
+    if (edgeY) d = Math.min(d, edgeY(q));
+    const e = Math.max(0, Math.min(1, 1 - d / eIn));
+    b.uv[i * 2] = (slot + 0.5 + 0.4 * e) / PALETTE_W;
+  }
+}
+export function enamelSphere(b, c, R, { panels = 6, gap = 5, latMin = -66, latMax = 66, phiStart = 0, rivetEvery = 12, segs = 54, coreSegs = [26, 16], edgeField = false } = {}) {
   ball(b, c, R * 0.955, { surf: 'graphite', tone: C.GUNMETAL, w: coreSegs[0], h: coreSegs[1], wear: 0.3 });
   const prof = [];
   const lat = (d) => THREE.MathUtils.degToRad(d);
@@ -668,7 +698,13 @@ export function enamelSphere(b, c, R, { panels = 6, gap = 5, latMin = -66, latMa
     prof.push(P(R * Math.cos(a), R * Math.sin(a), 'glaze', KIT_TONE.enamel));
   }
   prof.push(P(R * 0.955 * Math.cos(lat(latMax)), R * 0.955 * Math.sin(lat(latMax)), 'glaze', KIT_TONE.enamel));
+  const mkS = b.mark();
   lathe(b, prof, new THREE.Matrix4().makeTranslation(c.x, c.y, c.z), { segs, panels, gap, phiStart, wear: 0.35, crease: 50 });
+  if (edgeField) {
+    const la0 = lat(latMin + 1.5), la1 = lat(latMax - 1.5);
+    panelEdgeField(b, mkS, new THREE.Matrix4().makeTranslation(c.x, c.y, c.z), panels, phiStart, gap,
+      { edgeY: (q) => { const la = Math.asin(Math.max(-1, Math.min(1, q.y / R))); return Math.min(la - la0, la1 - la) * R; } });
+  }
   // rivets down both edges of every seam (2 cm domes), skipping the equator band a ring will cover
   const seamHalf = THREE.MathUtils.degToRad(gap / 2 + 2.2);
   for (let p = 0; p < panels; p++) {

@@ -73,7 +73,7 @@ const LEE_DT = 0.2, LEE_NEAR = 6;
  * takes this share of the wear back off the enamel between the chips (a white hull, not a salmon one, in the golden
  * grade); `lift` raises the foot grime off the skirt onto the legs. Per Tiller one material clone, the program shared.
  */
-export const TILLER_WEAR = Object.freeze({ dust: 'sand', clean: 0.5, lift: 0.35 });
+export const TILLER_WEAR = Object.freeze({ dust: 'sand', clean: 0.8, lift: 0.35, chip: 0.5 });   // fix round: lib/wear.js WEAR_DEFAULT
 
 const HEX_WALK = { stride: 0.95, duty: 0.6, lift: 0.15,
   offsets: { LF: 0, RM: 0, LH: 0, RF: 0.5, LM: 0.5, RH: 0.5 } };       // alternating tripod

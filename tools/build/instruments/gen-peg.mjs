@@ -29,7 +29,7 @@ import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z, AXIS_X } 
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, BAND, bandV,
   resetKitStats, rivet, rivetRing, lampDrum,
-  KIT_TONE,
+  KIT_TONE, gradTone,
 } from './parts/kit.mjs';
 import { frameLimb } from './parts/shell.mjs';
 
@@ -50,7 +50,7 @@ export const PEG = Object.freeze({
 
 export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   resetKitStats();
-  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
+  KIT_TONE.enamel = C.WHITE; KIT_TONE.ink = 'brass';   // fix round: brass graduations, no survey stripes (kit.mjs gradTone); M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const BONES = [];
   const hull = new Map();
@@ -179,7 +179,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
     for (let i = 0; i < 4; i++) {
       const z = Z0 + L * 0.42 - 0.135 + i * 0.09;
       const P3 = (y) => V(xAt(y), y, z);
-      strut(RACK, P3(AY + 0.20), P3(AY + 0.155), 0.017, 0.017, { surf: 'glaze', tone: C.VERM, sides: 8 });     // the cap (flat ink)
+      strut(RACK, P3(AY + 0.20), P3(AY + 0.155), 0.017, 0.017, { ...gradTone(), sides: 8 });     // the cap (brass since the fix round; was vermilion ink)
       strut(RACK, P3(AY + 0.155), P3(AY - 0.07), 0.011, 0.011, { surf: 'glaze', tone: C.WHITE, sides: 6 });
       strut(RACK, P3(AY - 0.07), P3(AY - 0.12), 0.011, 0.002, { surf: 'graphite', tone: C.CHROME, sides: 6 });
     }

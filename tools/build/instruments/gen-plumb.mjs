@@ -31,7 +31,7 @@ import { V, strut, ball, rbox, torus, cable, plate, lathe, basis, at } from '../
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, scaleRig, numeralUV,
   resetKitStats, rivet, rivetRing, enamelSphere, limbRing, gyroRing, lampDrum, levelVial, staff, antenna, banner,
-  KIT_TONE,
+  KIT_TONE, gradTone,
 } from './parts/kit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -58,7 +58,7 @@ export const PLUMB = Object.freeze({
 
 export async function build({ out = ROOT, scale = 1, file = null, noDust = false } = {}) {
   resetKitStats();
-  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
+  KIT_TONE.enamel = C.WHITE; KIT_TONE.ink = 'brass';   // fix round: brass graduations, no survey stripes (kit.mjs gradTone); M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const BONES = [];
   const hull = new Map(), glass = new Map();
@@ -185,7 +185,7 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   // the horizontal limb circle under the sphere (vernier engraved)
   limbRing(HD, at(0, MAST1 + 0.005, 0), 0.06, 0.22, 0.03, { ticks: 8, faceSurf: 'glaze', faceTone: C.WHITE });
   // the shell: six enamel lunes over the gunmetal core, seams away from the lamp
-  enamelSphere(HD, SC, SR, { panels: 6, gap: 3, latMin: -62, latMax: 62, phiStart: Math.PI / 6, segs: 48, coreSegs: [20, 12] });
+  enamelSphere(HD, SC, SR, { panels: 6, gap: 3, latMin: -62, latMax: 62, phiStart: Math.PI / 6, segs: 48, coreSegs: [20, 12], edgeField: true });   // fix round: the lunes' seams chip
   // pole bosses: brass rings that close the shell at top and bottom
   limbRing(HD, at(0, SY + SR * 0.86, 0), 0.03, 0.2, 0.035, { ticks: 6, vernier: false, faceSurf: 'glaze', faceTone: C.WHITE });
   limbRing(HD, at(0, SY - SR * 0.86, 0), 0.03, 0.2, 0.035, { ticks: 6, vernier: false, tone: C.GUNMETAL, surf: 'graphite', faceSurf: 'glaze', faceTone: C.WHITE });
@@ -196,7 +196,7 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   // the two gyroscope rings: fixed parts too, each its own node (thin capsules round each ring)
   const GR1 = new KBucket('plumb-gyro-a'), GR2 = new KBucket('plumb-gyro-b');
   // the brass equatorial ring, closed all round (the drum is outboard on its right trunnion); its face engraved
-  limbRing(GB, at(0, SY, 0), PLUMB.ringIn, PLUMB.ringOut, 0.05, { ticks: 24, segs: 64, faceSurf: 'glaze', faceTone: C.WHITE, outerSurf: 'glaze', outerTone: C.WHITE });
+  limbRing(GB, at(0, SY, 0), PLUMB.ringIn, PLUMB.ringOut, 0.05, { ticks: 24, segs: 64, faceSurf: 'glaze', faceTone: C.WHITE, outerSurf: 'bronze', outerTone: C.BRASS });   // fix round: a brass outer band (was enamel)
   // rivets round the ring's face
   rivetRing(GB, V(0, SY + 0.026, 0), V(0, 1, 0), (PLUMB.ringIn + PLUMB.ringOut) / 2, 30, 0.01);
   // M1a r2 fix (M1.4a "2 cm detail resolves at 6 m"): the face rivets above sit on the ring's TOP face, 2.5 m up, edge-on
@@ -225,9 +225,9 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   {
     // tilted so neither ring's crown passes the vial: each top stands >= 0.09 m below the vial's centre line
     const t1 = THREE.MathUtils.degToRad(40);
-    gyroRing(GR1, SC, V(0, -Math.sin(t1), Math.cos(t1)), 0.47, 0.012, { pivot: V(1, 0, 0) });
+    gyroRing(GR1, SC, V(0, -Math.sin(t1), Math.cos(t1)), 0.47, 0.02, { pivot: V(1, 0, 0) });   // fix round: 0.012 -> 0.02, the board's brass mass
     const t2 = THREE.MathUtils.degToRad(55), l2 = THREE.MathUtils.degToRad(32);
-    gyroRing(GR2, SC, V(Math.sin(t2) * Math.cos(l2), Math.sin(l2), Math.cos(t2) * Math.cos(l2)), 0.465, 0.010, { pivot: V(Math.cos(t2), 0, -Math.sin(t2)) });
+    gyroRing(GR2, SC, V(Math.sin(t2) * Math.cos(l2), Math.sin(l2), Math.cos(t2) * Math.cos(l2)), 0.465, 0.017, { pivot: V(Math.cos(t2), 0, -Math.sin(t2)) });   // 0.010 -> 0.017
   }
   const SCP = new KBucket('plumb-scope'), CR = new KBucket('plumb-crown'), MS = new KBucket('plumb-mast');
   // the sighting telescope beside the drum, on a brass bracket (visible instrument parts round the lamp)

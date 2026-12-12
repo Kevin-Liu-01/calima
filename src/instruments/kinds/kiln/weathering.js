@@ -196,7 +196,7 @@ const _m = new THREE.Matrix4();
  * Wear one hull mesh. Its material becomes its own clone (a tool node's matrix to the body frame is not the hull's); the
  * hull's own patch (lib/hull.js: the rim, the flash), if it has one, runs first. Returns the material.
  */
-export function weatherHull(mesh, bodyRoot, { dust = DUST.ash, tex = made, clean = 0, lift = 0 } = {}) {
+export function weatherHull(mesh, bodyRoot, { dust = DUST.ash, tex = made, clean = 0, lift = 0, chip = 0 } = {}) {
   if (!mesh?.isMesh || !mesh.material || Array.isArray(mesh.material) || !tex) return null;
   bodyRoot.updateWorldMatrix(true, false); mesh.updateWorldMatrix(true, false);
   const src = mesh.material, prev = Object.prototype.hasOwnProperty.call(src, 'onBeforeCompile') ? src.onBeforeCompile : null;
@@ -214,9 +214,26 @@ export function weatherHull(mesh, bodyRoot, { dust = DUST.ash, tex = made, clean
   // under the golden grade; the chips at the seams stay. `lift` (m) raises the wear's body frame (its foot grime)
   const uClean = clean > 0 ? { value: clean } : null;
   if (uClean) u.uWxClean = uClean;
+  // (M4 build-out 2 fix round) `chip` (0..1): precision survey enamel, not an old boiler (the blind judge on F38: "rust-
+  // brown blobs strung along every seam"): the chips' cover that share of the M3 wear's and held to the plates' very
+  // edges and corners (the edge field cubed, not squared), their rim a dark gunmetal edge (no rust rim), the bare
+  // metal dark iron (no rust), the rust run-off down the uprights a faint grey streak
+  const uChip = chip > 0 ? { value: chip } : null;
+  if (uChip) u.uWxChip = uChip;
   mat.onBeforeCompile = function (shader, renderer) {
     if (prev) prev.call(mat, shader, renderer);
     patchWeather(shader, u);
+    if (uChip) {
+      shader.uniforms.uWxChip = uChip;
+      const fs0 = shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uWxChip;')
+        .replace('wc = mix(wc, wc * vec3(0.40, 0.27, 0.17), 0.85 * wxRun);', 'wc = mix(wc, wc * vec3(0.62, 0.60, 0.57), 0.5 * wxRun);')
+        .replace('float wxCov = 0.004 + 0.03 * smoothstep(0.78, 1.0, wb.b) + 0.40 * wxE * wxE;', 'float wxCov = uWxChip * (0.002 + 0.012 * smoothstep(0.84, 1.0, wb.b) + 0.40 * wxE * wxE * wxE);')
+        .replace('wc = mix(wc, vec3(0.155, 0.066, 0.026), 0.62 * wxRim', 'wc = mix(wc, vec3(0.075, 0.074, 0.078), 0.5 * wxRim')
+        .replace('mix(vec3(0.030, 0.028, 0.028), vec3(0.100, 0.044, 0.020), smoothstep(0.45, 0.8, wa.b))', 'vec3(0.040, 0.041, 0.045)');
+      if (shader.fragmentShader.split('uWxChip').length < 3 || fs0 === shader.fragmentShader) console.warn('weatherHull: chip patch did not apply');
+    }
     if (uClean) {
       shader.uniforms.uWxClean = uClean;
       shader.fragmentShader = shader.fragmentShader
@@ -225,7 +242,7 @@ export function weatherHull(mesh, bodyRoot, { dust = DUST.ash, tex = made, clean
         .replace('metalnessFactor = mix(metalnessFactor, 0.35, wxChip);', 'metalnessFactor = mix(metalnessFactor, 0.35, wxChip);\n    wc = mix(wc, wxBase, uWxClean * (1.0 - wxChip));\n    roughnessFactor = mix(roughnessFactor, 0.34, uWxClean * (1.0 - wxChip));');
     }
   };
-  mat.customProgramCacheKey = () => `${KEY}|${prevKey}${uClean ? '|clean' : ''}`;
+  mat.customProgramCacheKey = () => `${KEY}|${prevKey}${uClean ? '|clean' : ''}${uChip ? '|chip' : ''}`;
   mat.needsUpdate = true;
   mesh.material = mat;
   return mat;

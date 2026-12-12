@@ -30,7 +30,7 @@ import { V, strut, ball, rbox, plate, lathe, basis, at, cable } from '../lib/hs.
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, lod1From, numeralUV,
   resetKitStats, rivet, rivetRing, lampDrum, antenna, levelVial, limbRing, banner, gyroRing,
-  KIT_TONE,
+  KIT_TONE, gradTone,
 } from './parts/kit.mjs';
 import { loftShell, jointedLeg, skirtPlate } from './parts/shell.mjs';
 
@@ -62,7 +62,7 @@ export const SCREED = Object.freeze({
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
   resetKitStats();
-  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
+  KIT_TONE.enamel = C.WHITE; KIT_TONE.ink = 'brass';   // fix round: brass graduations, no survey stripes (kit.mjs gradTone); M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const S = SCREED;
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const hull = new Map(), glass = new Map();

@@ -41,7 +41,7 @@ import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z, cable } f
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, lod1From, BAND, bandV,
   resetKitStats, rivet, rivetRing, lampDrum, limbRing, gyroRing, antenna, levelVial,
-  KIT_TONE,
+  KIT_TONE, gradTone,
 } from './parts/kit.mjs';
 import { loftShell, jointedLeg, skirtPlate } from './parts/shell.mjs';
 
@@ -57,8 +57,12 @@ export const OUTPUTS = ['public/models/instruments/tiller.glb'];
  */
 const EN = C.WHITE;
 const ENAMEL_LOW = C.WHITE_LOW;
-/** The skirt's two gunmetals (a little lighter than the joints', so its plates and rivets still read). */
-const SKIRT = 0x46474b, SKIRT_B = 0x3d3e42;
+/**
+ * The skirt's two gunmetals (a little lighter than the joints', so its plates and rivets still read). M4 build-out 2 fix
+ * round (the blind judge: "a flat dark panel with brass slats, like a radiator ... the largest dark shape in the frame"):
+ * a lighter warm iron, hung as overlapping lamellae set in under the hull's flank, so the hull shades it.
+ */
+const SKIRT = 0x66676b, SKIRT_B = 0x5c5d61;
 
 /** Design constants (before the recentre). */
 export const TILLER = Object.freeze({
@@ -72,7 +76,7 @@ export const TILLER = Object.freeze({
     { z: 1.68, w: 0.42, yb: 1.44, ym: 1.70, yt: 1.94, n: 2.6 },
   ],
   split: 0.3,                                   // the pelvis / chest seam
-  skirtX: 0.665, skirtTop: 1.42, skirtBot: 0.5, skirtEnd: 0.66, skirtD: 0.03,
+  skirtX: 0.62, skirtTop: 1.42, skirtBot: 0.5, skirtEnd: 0.66, skirtD: 0.03,
   endPlateBot: 0.9,
   hipX: 0.75, hipY: 1.62, hipZ: 1.15, footX: 0.80, footZ: 1.48, footY: 0.13, thigh: 1.0, shin: 2.0, pad: 0.12,
   chinY: 1.54, chinZ0: 1.52, chinZ1: 2.02,
@@ -82,7 +86,7 @@ export const TILLER = Object.freeze({
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
   resetKitStats();
-  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
+  KIT_TONE.enamel = C.WHITE; KIT_TONE.ink = 'brass';   // fix round: brass graduations, no survey stripes (kit.mjs gradTone); M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const T = TILLER;
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const hull = new Map(), glass = new Map();
@@ -91,8 +95,10 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
 
   /* ------------------------------- the plated hull --------------------------- */
   const shellOpts = {
-    seamsU: [0.06, 0.2, 0.33, 0.5, 0.67, 0.8, 0.94], seamsZ: [-1.2, -0.45, T.split, 1.05],
-    rivetEvery: 0.25, uSteps: 40, zStep: 0.12, tone: EN, edgeField: true,
+    // (fix round) the crown plate wider (its two seams at 0.06 / 0.94 ran mast to lens as one chipped line: "a crack");
+    // the plates shade stiff (`stiff`: the judge's "inflated, padded vinyl")
+    seamsU: [0.11, 0.22, 0.33, 0.5, 0.67, 0.78, 0.89], seamsZ: [-1.2, -0.45, T.split, 1.05],
+    rivetEvery: 0.25, uSteps: 40, zStep: 0.12, tone: EN, edgeField: true, stiff: 0.6,
     plateTone: (u0, u1) => ((u0 >= 0.33 && u1 <= 0.67) ? ENAMEL_LOW : EN),
   };
   const rear = loftShell(H('pelvis'), T.sections, { ...shellOpts, zMax: T.split, caps: [true, false] });
@@ -137,45 +143,49 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   }
 
   /* ------------------------------- the dust skirt ---------------------------- */
-  // flank plates: three per side, hanging from a gunmetal rail under the strake (the stilts pass outside them)
-  // the hem is a shallow arc: 0.5 m over the ground amidships, rising to `skirtEnd` at the bow and stern
+  // (M4 build-out 2 fix round) the skirt hangs as overlapping LAMELLAE (each 0.26 m, turned 7 deg so its fore edge
+  // stands proud of the next one's aft edge, like scales), every other one 5 cm shorter, set in under the hull's flank
+  // (x 0.62, the hull is 0.67 wide), a lighter warm iron with a brass cap rivet: an undercarriage in the hull's shade,
+  // not a flat panel with a radiator's slats. The occluding area is the same (blockout.js `built`: the hem at 0.5 m
+  // amidships, rising to `skirtEnd` at the ends)
   const hemAt = (z) => T.skirtBot + (T.skirtEnd - T.skirtBot) * Math.pow(Math.min(1, Math.abs(z) / 1.66), 2.2);
-  // the skirt is the undercarriage's gunmetal (the board's white plates over dark joints): the enamel hull reads above it
-  const SK = [[-1.66, -0.58, 'pelvis', SKIRT], [-0.54, T.split - 0.02, 'pelvis', SKIRT_B], [T.split + 0.02, 0.62, 'chest', SKIRT], [0.66, 1.62, 'chest', SKIRT_B]];
+  const LW = 0.26, PSI = 0.12;
+  // each lamella tapers to 0.72 of its head at the hem, so the run hangs as a fringe with light between the tips
+  const lamella = (bone, c, xA, zA, yb, w, tone, k) => {
+    const h = T.skirtTop - yb, M = basis(xA, V(0, 1, 0), zA, V(c.x, yb + h / 2, c.z));
+    const ch = 0.05, wb = w * 0.72;
+    plate(H(bone), [[-wb / 2, -h / 2 + ch], [-wb / 2 + ch, -h / 2], [wb / 2 - ch, -h / 2], [wb / 2, -h / 2 + ch], [w / 2, h / 2 - 0.3], [w / 2, h / 2], [-w / 2, h / 2], [-w / 2, h / 2 - 0.3]], T.skirtD, 0.006, M,
+      { surf: 'graphite', tone, wear: 0.45 });
+    // a raised spine down its middle and one brass cap rivet at its head
+    strut(H(bone), new THREE.Vector3(0, -h / 2 + 0.06, T.skirtD / 2 + 0.004).applyMatrix4(M), new THREE.Vector3(0, h / 2 - 0.06, T.skirtD / 2 + 0.004).applyMatrix4(M), 0.012, 0.012, { surf: 'graphite', tone: C.GUNMETAL, sides: 5 });
+    rivet(H(bone), new THREE.Vector3(0, h / 2 - 0.045, T.skirtD / 2).applyMatrix4(M), zA, k % 2 ? 0.016 : 0.013);
+  };
   for (const s of [1, -1]) {
-    for (const [za, zb, bone, tone] of SK) {
-      const L = zb - za, mz = (za + zb) / 2, h = T.skirtTop - T.skirtBot;
-      const M = basis(V(0, 0, s), V(0, 1, 0), V(s, 0, 0), V(s * T.skirtX, T.skirtBot + h / 2, mz));
-      // the hem follows the arc (local x runs along +z on the right flank, -z on the left)
-      const hem = [];
-      for (let k = 0; k <= 6; k++) { const lx = -L / 2 + (L * k) / 6; hem.push([lx, hemAt(mz + s * lx) - T.skirtBot - h / 2]); }
-      skirtPlate(H(bone), [...hem, [L / 2, h / 2], [-L / 2, h / 2]], M, { d: T.skirtD, every: 0.2, tone, foot: false, rows: 1, surf: 'graphite' });
-      // a brass hem strip along the arc
-      for (let k = 0; k < 6; k++) {
-        const a = new THREE.Vector3(hem[k][0], hem[k][1] + 0.012, 0).applyMatrix4(M), b = new THREE.Vector3(hem[k + 1][0], hem[k + 1][1] + 0.012, 0).applyMatrix4(M);
-        strut(H(bone), a, b, T.skirtD * 0.75, T.skirtD * 0.75, { surf: 'bronze', tone: C.BRASS, sides: 8, wear: 0.6 });
+    for (const [za, zb, bone] of [[-1.66, T.split - 0.02, 'pelvis'], [T.split + 0.02, 1.62, 'chest']]) {
+      const n = Math.max(2, Math.round((zb - za) / (LW - 0.04)));
+      const step = (zb - za) / n;
+      for (let k = 0; k < n; k++) {
+        const mz = za + step * (k + 0.5);
+        const xA = V(s * Math.sin(PSI), 0, s * Math.cos(PSI)), zA = V(s * Math.cos(PSI), 0, -s * Math.sin(PSI));
+        lamella(bone, V(s * T.skirtX, 0, mz), xA, zA, hemAt(mz) + (k % 2 ? 0.05 : 0), step + 0.05, k % 2 ? SKIRT_B : SKIRT, k);
       }
-      // a gunmetal batten down each plate's middle (stiffener)
-      strut(H(bone), new THREE.Vector3(0, hem[3][1] + 0.04, T.skirtD / 2 + 0.004).applyMatrix4(M), new THREE.Vector3(0, h / 2 - 0.05, T.skirtD / 2 + 0.004).applyMatrix4(M), 0.014, 0.014, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.6 });
-      // the hanger rail and two hangers to the hull
-      strut(H(bone), V(s * (T.skirtX - 0.005), T.skirtTop - 0.01, za + 0.03), V(s * (T.skirtX - 0.005), T.skirtTop - 0.01, zb - 0.03), 0.022, 0.022, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
-      for (const f of [0.22, 0.78]) {
-        const z = za + L * f, q = skin.at(s > 0 ? 0.31 : 0.69, z);
-        strut(H(bone), V(s * (T.skirtX - 0.01), T.skirtTop - 0.02, z), q.p.clone().addScaledVector(q.n, -0.01), 0.018, 0.016, { surf: 'graphite', tone: C.GUNMETAL, sides: 6 });
+      // the hanger rail under the strake and its hangers to the hull
+      strut(H(bone), V(s * (T.skirtX - 0.01), T.skirtTop - 0.01, za + 0.03), V(s * (T.skirtX - 0.01), T.skirtTop - 0.01, zb - 0.03), 0.024, 0.024, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+      for (const f of [0.15, 0.5, 0.85]) {
+        const z = za + (zb - za) * f, q = skin.at(s > 0 ? 0.31 : 0.69, z);
+        strut(H(bone), V(s * (T.skirtX - 0.02), T.skirtTop - 0.02, z), q.p.clone().addScaledVector(q.n, -0.01), 0.018, 0.016, { surf: 'graphite', tone: C.GUNMETAL, sides: 6 });
       }
     }
   }
-  // bow and stern plates to 0.9 m
+  // bow and stern: four lamellae each to 0.9 m
   for (const [z, s, bone] of [[1.62, 1, 'chest'], [-1.66, -1, 'pelvis']]) {
-    const w = 1.18, h = T.skirtTop - T.endPlateBot;
-    const M = basis(V(-s, 0, 0), V(0, 1, 0), V(0, 0, s), V(0, T.endPlateBot + h / 2, z));
-    skirtPlate(H(bone), [[-w / 2 + 0.08, -h / 2], [w / 2 - 0.08, -h / 2], [w / 2, -h / 2 + 0.06], [w / 2, h / 2], [-w / 2, h / 2], [-w / 2, -h / 2 + 0.06]], M, { d: T.skirtD, every: 0.2, rows: 1, surf: 'graphite', tone: SKIRT });
-    // a grille of brass slats over it (a cowcatcher's face, not a cabinet door)
-    for (let k = 1; k <= 4; k++) {
-      const y = T.endPlateBot + (h * k) / 5;
-      strut(H(bone), V(-w / 2 + 0.07, y, z + s * 0.022), V(w / 2 - 0.07, y, z + s * 0.022), 0.012, 0.012, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.6 });
+    const w = 1.12;
+    for (let k = 0; k < 4; k++) {
+      const x = -w / 2 + (w * (k + 0.5)) / 4;
+      const xA = V(-s * Math.cos(PSI * 0.6), 0, s * Math.sin(PSI * 0.6)), zA = V(s * Math.sin(PSI * 0.6), 0, s * Math.cos(PSI * 0.6));
+      lamella(bone, V(x, 0, z), xA, zA, T.endPlateBot + (k % 2 ? 0.05 : 0), w / 4 + 0.04, k % 2 ? SKIRT_B : SKIRT, k);
     }
-    strut(H(bone), V(-w / 2 + 0.02, T.skirtTop - 0.01, z - s * 0.01), V(w / 2 - 0.02, T.skirtTop - 0.01, z - s * 0.01), 0.02, 0.02, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+    strut(H(bone), V(-w / 2, T.skirtTop - 0.01, z - s * 0.01), V(w / 2, T.skirtTop - 0.01, z - s * 0.01), 0.022, 0.022, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
   }
 
   /* ------------------------------- the bow: chin shelf, turret, lamp drum ------ */
@@ -214,7 +224,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   // the finder: a slim brass tube along the barrel's top, toward the outboard side
   strut(H('head'), V(OX + 0.07, DR.y + T.drumR + 0.05, DR.z + 0.02), V(OX + 0.07, DR.y + T.drumR + 0.05, DR.z + T.drumDepth - 0.04), 0.024, 0.024, { surf: 'bronze', tone: C.BRASS, sides: 10, wear: 0.5 });
   for (const k of [0.2, 0.8]) strut(H('head'), V(OX + 0.05, DR.y + T.drumR - 0.01, DR.z + T.drumDepth * k), V(OX + 0.07, DR.y + T.drumR + 0.04, DR.z + T.drumDepth * k), 0.01, 0.01, { surf: 'graphite', tone: C.GUNMETAL, sides: 6 });
-  // the levelling staff on the left shoulder: a gunmetal foot, an enamel staff with vermilion graduations, a brass cap
+  // the levelling staff on the left shoulder: a gunmetal foot, an enamel staff with brass graduations (fix round: the
+  // red-and-white survey stripes are gone from the line-up), a brass cap
   {
     const SX = -0.3, SZ = T.chinZ0 - 0.06;
     let y0s = 0;   // the hull's skin at x = SX on the bow (the left half of the section, u 0.5-1)
@@ -224,7 +235,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     strut(H('chest'), V(SX, y0s + 0.04, SZ), V(SX, y1s, SZ), 0.024, 0.022, { surf: 'glaze', tone: EN, sides: 8, wear: 0.4 });
     for (let k = 1; k <= 4; k++) {
       const y = y0s + 0.04 + (k * (y1s - y0s - 0.04)) / 5;
-      strut(H('chest'), V(SX, y - 0.012, SZ), V(SX, y + 0.012, SZ), 0.0255, 0.0255, { surf: 'glaze', tone: C.VERM, sides: 8 });
+      strut(H('chest'), V(SX, y - 0.008, SZ), V(SX, y + 0.008, SZ), 0.0265, 0.0265, { surf: 'bronze', tone: C.BRASS, sides: 8, wear: 0.6 });
     }
     strut(H('chest'), V(SX, y1s, SZ), V(SX, y1s + 0.03, SZ), 0.03, 0.018, { surf: 'bronze', tone: C.BRASS, sides: 8, wear: 0.6 });
   }
@@ -250,10 +261,18 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   gyroRing(H('pelvis'), VC, V(0, Math.cos(0.35), Math.sin(0.35)), 0.21, 0.013, { pivot: V(1, 0, 0), radial: 40 });
   // two antennae aft
   const A0 = crown(T.mastZ);
-  for (const [x, top, cross] of [[0.14, T.top, 0.05], [-0.16, T.top - 0.16, 0]]) {
-    const base = V(x, A0.y - 0.04, T.mastZ);
-    lathe(H('pelvis'), [P(0, 0, 'bronze', C.BRASS), P(0.05, 0, 'bronze', C.BRASS), P(0.045, 0.04, 'bronze', C.BRASS), P(0.025, 0.06, 'bronze', C.BRASS)], at(base.x, base.y, base.z), { segs: 12, wear: 0.6 });
-    antenna(H('pelvis'), base.clone().add(V(0, 0.05, 0)), V(x, top, T.mastZ), { r: 0.012, finial: 0.1, cross });
+  // (fix round) the mast group reads from far: a stepped gunmetal mast foot on the crown, the main mast twice as thick
+  // with a bigger finial, a second spike beside it and a third, short, raked aft (three verticals, not two hairs)
+  {
+    const MF = V(0.03, A0.y - 0.06, T.mastZ);
+    lathe(H('pelvis'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.17, 0, 'graphite', C.GUNMETAL), P(0.16, 0.05, 'glaze', EN), P(0.12, 0.09, 'glaze', EN),
+      P(0.11, 0.1, 'bronze', C.BRASS), P(0.07, 0.13, 'bronze', C.BRASS), P(0, 0.13, 'bronze', C.BRASS)], at(MF.x, MF.y, MF.z), { segs: 20, wear: 0.5, crease: 30 });
+    rivetRing(H('pelvis'), MF.clone().add(V(0, 0.07, 0)), V(0, 1, 0), 0.15, 8, 0.009, { radial: true });
+  }
+  for (const [x, top, r, fin, cross, zt] of [[0.14, T.top, 0.022, 0.16, 0.07, T.mastZ], [-0.08, T.top - 0.14, 0.015, 0.11, 0, T.mastZ], [0.0, T.top - 0.36, 0.013, 0.08, 0, T.mastZ - 0.22]]) {
+    const base = V(x, A0.y + 0.04, T.mastZ);
+    lathe(H('pelvis'), [P(0, 0, 'bronze', C.BRASS), P(r * 3.2, 0, 'bronze', C.BRASS), P(r * 2.8, 0.04, 'bronze', C.BRASS), P(r * 1.6, 0.06, 'bronze', C.BRASS)], at(base.x, base.y, base.z), { segs: 12, wear: 0.6 });
+    antenna(H('pelvis'), base.clone().add(V(0, 0.05, 0)), V(x, top, zt), { r, finial: fin, cross });
   }
   // (M4 build-out 2) no banner: BIBLE §7.3's banner rule hangs them only from the Gauge, the Plumb, the Screed's mast and
   // the Transit; the taller antenna carries a brass gyroscope ring at its yard height instead
@@ -294,6 +313,18 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   // facing out of the body (and a little fore or aft by row), a big knee hub; was the M2 stick (a thin enamel greave and
   // an enamel staff shin, 0.052 / 0.043 m)
   for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.072, shinR: 0.064, pad: T.pad, boss: Lg.parent, tone: EN });
+  // (fix round) the HIP HOUSINGS (the blind judge: "the legs look bolted onto the sides"): each hip ball seats in a
+  // turned socket that grows out of the hull's flank: a gunmetal root in the skin, a white enamel collar, a brass lip
+  // round the ball's seat, four rivets; and an enamel shoulder cheek on the hull above it, riveted, rimmed in brass
+  for (const Lg of LEGS) {
+    const s = Lg.s, x0 = s * 0.5, M = basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, Lg.hip.y, Lg.hip.z));
+    // local +Y runs out of the hull along x (lathe axis); the collar's mouth sits 4 cm inboard of the hip ball's centre
+    const reach = Math.abs(Lg.hip.x) - 0.5 - 0.04;
+    lathe(H(Lg.parent), [P(0.165, 0, 'graphite', C.GUNMETAL), P(0.165, reach * 0.35, 'graphite', C.GUNMETAL), P(0.155, reach * 0.38, 'glaze', EN),
+      P(0.15, reach * 0.8, 'glaze', EN), P(0.135, reach * 0.9, 'bronze', C.BRASS), P(0.125, reach, 'bronze', C.BRASS), P(0.1, reach + 0.01, 'graphite', C.GUNMETAL), P(0.06, reach + 0.01, 'graphite', C.GUNMETAL)],
+      M, { segs: 20, wear: 0.45, crease: 30 });
+    rivetRing(H(Lg.parent), V(x0 + s * reach * 0.6, Lg.hip.y, Lg.hip.z), V(s, 0, 0), 0.153, 6, 0.01, { radial: true });
+  }
 
   /* ------------------------------- recentre ----------------------------------- */
   const all = [...hull.values(), ...glass.values(), AUGER];
