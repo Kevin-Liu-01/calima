@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { ROCKS, ROCK_FILES, FLOOR_LAYERS } from './materials.js';
 import { rockPlaces, dressingGeometry, dressingBuffers, ROCK_LOOK, ROCK_MOSS } from './dressing.js';
+import { canopyShadeUniforms, CANOPY_SHADE_GLSL, canopyShadeApply } from './canopy-shade.js';
 import { seepPath, seepFallIndex, seepRocks, seepFoamAt, SEEP } from './seep.js';
 
 export const ROCK_NEAR_M = 14;
@@ -66,7 +67,7 @@ function rockMaterial(tex, layer, look) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...AFTER_FLOOR });
   m.name = 'cloudline-rock';
   m.onBeforeCompile = function (s) {
-    Object.assign(s.uniforms, { calRockA: { value: tex.rockA }, calRockN: { value: tex.rockN }, calFloorA: { value: tex.floorA }, calLayer: { value: layer } });
+    Object.assign(s.uniforms, { calRockA: { value: tex.rockA }, calRockN: { value: tex.rockN }, calFloorA: { value: tex.floorA }, calLayer: { value: layer } }, canopyShadeUniforms());
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aWet;\nvarying float vCalWet;\nvarying vec2 vCalUv;\nvarying vec3 vCalW;\nvarying vec3 vCalN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -94,8 +95,14 @@ varying vec3 vCalW;
 varying vec3 vCalN;
 ${look.shared}
 ${MOSS_GLSL(look)}
+${CANOPY_SHADE_GLSL}
 vec4 calRn;
 float calRm;`)
+      // (build-out round 3 fix round, the blind judge's fix 6: F69's rocks read as flat dark blobs) the roof's shade, and
+      // the rock's own shade: its tops take the sky, its sides less and the faces under its overhangs little
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+reflectedLight.indirectDiffuse *= mix(0.4, 1.15, smoothstep(-0.5, 0.75, normalize(vCalN).y));
+${canopyShadeApply('vCalW', { noFeet: true })}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec4 calRa = texture(calRockA, vec3(vCalUv, calLayer));
@@ -122,7 +129,7 @@ float calRm;`)
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-rock-5';
+  m.customProgramCacheKey = () => 'cal-cloudline-rock-6';
   return m;
 }
 
