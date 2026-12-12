@@ -34,7 +34,7 @@ const near70 = (t) => Math.hypot(t.x - F70_AT.x, t.z - F70_AT.z) < 25;
 
 const f96 = (id, lampState, what) => ({
   id, subject: `a lamp in the fog bank at dawn: a Plumb 25 m off in the finished laurels, its lamp ${what}`, in: 'M4', hour: 6.8, weather: 'trade',
-  at: { en: [F96_AT.x, -F96_AT.z] }, bearing: 168, camera: { mode: 'eye', eye: 1.7, pitch: 18, fov: 46 },
+  at: { en: [F96_AT.x, -F96_AT.z] }, bearing: 168, camera: { mode: 'eye', eye: 1.7, pitch: 29, fov: 38 },
   // (M4 w2 look) side 1.2 deg: the Plumb stands 0.5 m to the left, in the middle of the gap between laurels 1191 and
   // 1240 (Node: the lens sees past both from 165.5 to 169 deg). At side 0 its lamp sat at the gap's right edge and the
   // re-made laurel 1240's stem hid it.

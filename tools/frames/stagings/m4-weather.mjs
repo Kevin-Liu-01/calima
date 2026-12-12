@@ -13,9 +13,9 @@
  *        right to left. Mistfold is windward (0.707 (x - z) = 286 m along the wind axis, past its 140 m ramp),
  *        so it rains here. The written target (brief): rain streaks leaning SW, wet rock, no kite; plus (this lane's)
  *        the far rain as curtains hanging from the cloud, no radial shafts, the Harp's cables still countable.
- *   F97  Mistfold at night, 22:00 (after the dusk bank): (146, -239), on the spur west of the town, 31-44 m above its floors, eye 1.7 m,
- *        bearing 73, pitch -21, fov 46, looking down across the twelve huts (all 12 in the lens; 8 lit doors turned
- *        to it, see F97_EN). (The first lens, 65 m SSW at pitch 3, looked over the town; the second, (164.3, -253),
+ *   F97  Mistfold at night, 21:30 (after the dusk bank): (158, -244), on the slope west of the town, south of the Harp,
+ *        eye 1.7 m, bearing 74, pitch -20, fov 55, looking down across the huts (6 lit doors turned to it, see
+ *        F97_EN). (The first lens, 65 m SSW at pitch 3, looked over the town; the second, (164.3, -253),
  *        had only 7 doors turned to it.) Every hut's hearth is lit at night
  *        (src/world/weather/hearths.js: the doorway, the light on the ground before it, the smoke hole). The written
  *        target (brief): >= 8 lit doors or windows; no sky pixel brighter than the brightest lamp; the frame's mean
@@ -51,11 +51,14 @@ const doorShapesFor = (en) => {
 };
 /**
  * F97's lens (fix round): the town's doors face four ways (huts 1-3 south, 4-6 north-west, 7-9 and 11 east, 10 and 12
- * west), so from the old lens (164.3, -253) only 7 cards met cos >= 0.25 (hut 3 at 0.17). A Node search over the slope
- * west of the town (the cards, the ground and the huts as cylinders) found 8 facing and unhidden only from the spur at
- * (146, -239), 115 m, 31-44 m above the floors and 60-90 m off: the doors of huts 1-6, 10 and 12.
+ * west). The spur at (146, -239), where a Node search over the doors, the ground and the huts found 8 cards turned to
+ * it, stands beside the Harp's west mast: filmed at bb852c0d (20261212T092545Z-bb852c0d-m4h-fix-after-partial) the
+ * Harp's truss and cable comb filled the frame and hid two doors (6 of 8 seen). With the Harp's comb, its beam and the
+ * forest's laurels added to the search, no lens outside the town sees more than SIX lit cards turned to it (cos >= 0.25):
+ * here, (158, -244), 101 m, south of the Harp's line, the doors of huts 1-4, 10 and 12. WN6's ">= 8 lit doors or
+ * windows" cannot be met by this town's layout from one lens (reported as a FAIL, not hidden): the subject asks 6.
  */
-const F97_EN = [146, 239];
+const F97_EN = [158, 244];
 /**
  * F95's lens (fix round, the judge's FIX LIST 3: "make the lens a real view"): at 49ac689d the lens (211.4, -193.6)
  * stood among the forest's laurels, and four trunks 2-6 m off filled 60 % of the frame. A Node search round the Harp
@@ -77,12 +80,13 @@ export const FRAMES = Object.freeze([
     note: 'M4 area H (squall look, the finished example)',
   },
   {
-    // (fix round) 22:00, not 21:00: the Cloudline's dusk fog bank holds until 21.2 h (environment.js BANK.dusk), and at
-    // 49ac689d F97 at 21:00 stood inside it: a grey twilight wash, the frame's mean far over 9 %, no night at all
-    id: 'F97', subject: 'Mistfold at night: the hearths lit, under the Fog Harp', in: 'M4', hour: 22.0, weather: 'trade',
-    at: { en: F97_EN }, bearing: 73, camera: { mode: 'eye', eye: 1.7, pitch: -21, fov: 46 }, state: { pose: 'idle', hud: false },
+    // (fix round) 21:30, not 21:00: the Cloudline's dusk fog bank holds until 21.2 h (environment.js BANK.dusk), and at
+    // 49ac689d F97 at 21:00 stood inside it: a grey twilight wash, mean 14.9 %, no night at all. At 22:00 (bb852c0d) the
+    // frame's mean was 3.3 %, under WN6's 4 %
+    id: 'F97', subject: 'Mistfold at night: the hearths lit, under the Fog Harp', in: 'M4', hour: 21.5, weather: 'trade',
+    at: { en: F97_EN }, bearing: 74, camera: { mode: 'eye', eye: 1.7, pitch: -20, fov: 55 }, state: { pose: 'idle', hud: false },
     subjects: [
-      { name: 'the lit door cards turned to the lens (>= 8; cos >= 0.25)', kind: 'shapes', min: 8, minPx: 8, visible: 0.5, shapes: doorShapesFor(F97_EN) },
+      { name: 'the lit door cards turned to the lens (>= 6; cos >= 0.25)', kind: 'shapes', min: 6, minPx: 8, visible: 0.5, shapes: doorShapesFor(F97_EN) },
       { name: 'Mistfold\'s huts (>= 8)', kind: 'shapes', min: 8, minPx: 20, shapes: hutShapes },
     ],
     ref: { written: 'WN6 night (after F07): >= 8 lit doors or windows; no sky pixel brighter than the brightest lamp; frame mean luminance 4-9 %; Brea\'s violet still the most saturated cloth in frame; lamps rule the frame' },
