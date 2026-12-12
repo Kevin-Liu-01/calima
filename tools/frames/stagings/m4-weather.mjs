@@ -5,10 +5,12 @@
  * Both stand at Mistfold with its finished look (src/world/settlements/mistfold-look.js: the twelve huts, the town piece,
  * the Harp) over the grey blockout, and the forest's one finished laurel patch, as the settlements lane's F72-look does.
  *
- *   F95  squall on the windward slope: the Harp and Mistfold in a squall at 16:00. The lens stands 50 m south-east of
- *        the Harp's middle, (221.4, -193.6), on the barranco's east side (eye at 110.8 m, the Harp's beam at 120 m), and
- *        looks north-west along it (bearing 315, pitch 1: the town's roofs below the masts, 4 of 12 huts in the lens), so the trade's lean (every streak's foot to the SW) reads across the
- *        frame, right to left. Mistfold is windward (0.707 (x - z) = 286 m along the wind axis, past its 140 m ramp),
+ *   F95  squall on the windward slope: the Harp in a squall at 16:00. The lens stands 50 m south-east of
+ *        the Harp's middle, (211.4, -193.6), on the barranco's east side (ground 108.3 m, the Harp's beam at 120 m), and
+ *        looks north-west along it (bearing 315). Mistfold is not in this lens (it sits 40 m under the ridge; at
+ *        (221.4, -193.6) pitch 1 its huts came in but the page found masts, cables and huts hidden: 31e47683), so the
+ *        town is F97's. Looking north-west, the trade's lean (every streak's foot to the SW) reads across the frame,
+ *        right to left. Mistfold is windward (0.707 (x - z) = 286 m along the wind axis, past its 140 m ramp),
  *        so it rains here. The written target (brief): rain streaks leaning SW, wet rock, no kite; plus (this lane's)
  *        the far rain as curtains hanging from the cloud, no radial shafts, the Harp's cables still countable.
  *   F97  Mistfold at night, 21:00: (164.3, -253), on the slope 48 m west of the town and 24 m above it, eye 1.7 m,
@@ -27,17 +29,21 @@ import { HUT_LOOKS } from '../../../src/world/settlements/mistfold-huts.js';
 const hutShapes = HUTS.map((h) => ({ id: h.id, kind: 'cylinder', x: h.x, z: h.z, r: h.r, h: HUT_WALL_M + HUT_ROOF_M, y0: h.floor }));
 const mastShapes = [HARP_FRAME.west, HARP_FRAME.east].map((f, i) => ({ id: `mast-${i}`, kind: 'cylinder', x: f.x, z: f.z, r: 1.0, h: HARP_FRAME.beamY - f.y, y0: f.y }));
 const cableShapes = HARP_CABLES.map((c) => ({ id: c.id, kind: 'cylinder', x: c.x, z: c.z, r: 0.09, h: c.y1 - c.y0, y0: c.y0 }));
-/** each hut's doorway (the opening, 0.92 m by 1.62 m, in the hut's own turn and size) as a small upright box */
-const doorShapes = HUT_LOOKS.map((h) => ({ id: `door-${h.id}`, kind: 'cylinder', x: h.x + Math.sin(h.yaw) * 2.6 * h.s, z: h.z + Math.cos(h.yaw) * 2.6 * h.s, r: 0.5 * h.s, h: 1.62 * h.s, y0: h.floor }));
+/**
+ * each hut's lit doorway (1.62 m tall, in the hut's own turn and size) as a thin upright just outside the wall's outer
+ * face (2.6 + 0.275 + 0.2 m out): the page tests occlusion against every drawn mesh, so a shape inside the wall (the
+ * first one, at 2.6 m and 0.5 m round) was hidden by its own hut and by the lit doorway card (31e47683: 5 of 12)
+ */
+const DOOR_OUT = 2.6 + 0.275 + 0.2;
+const doorShapes = HUT_LOOKS.map((h) => ({ id: `door-${h.id}`, kind: 'cylinder', x: h.x + Math.sin(h.yaw) * DOOR_OUT * h.s, z: h.z + Math.cos(h.yaw) * DOOR_OUT * h.s, r: 0.18 * h.s, h: 1.62 * h.s, y0: h.floor }));
 
 export const FRAMES = Object.freeze([
   {
-    id: 'F95', subject: 'squall on the windward slope: the Fog Harp and Mistfold in the rain', in: 'M4', hour: 16.0, weather: 'squall',
-    at: { en: [221.4, 193.6] }, bearing: 315, camera: { mode: 'eye', eye: 1.7, pitch: 1, fov: 60 }, state: { pose: 'idle', hud: false },
+    id: 'F95', subject: 'squall on the windward slope: the Fog Harp in the rain', in: 'M4', hour: 16.0, weather: 'squall',
+    at: { en: [211.4, 193.6] }, bearing: 315, camera: { mode: 'eye', eye: 1.7, pitch: 4, fov: 60 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the Harp\'s two masts', kind: 'shapes', min: 2, minPx: 40, shapes: mastShapes },
       { name: 'the Harp\'s cables (>= 4 countable)', kind: 'shapes', min: 4, minPx: 20, visible: 0.5, shapes: cableShapes },
-      { name: 'Mistfold\'s huts (>= 3)', kind: 'shapes', min: 3, minPx: 20, shapes: hutShapes },
     ],
     ref: { written: 'WN5 squall: rain streaks leaning SW (the foot of each streak downwind of its head), wet rock (darker, glossy where it faces up), no kite; the far rain as curtains hanging from the cloud base, leaning SW too; no radial shafts; the Harp\'s cables still countable through the rain; moody, never muddy' },
     note: 'M4 area H (squall look, the finished example)',
