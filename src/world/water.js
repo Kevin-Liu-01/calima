@@ -170,7 +170,8 @@ const SEA_COLOR = /* glsl */ `
     // metres wide: the lip is the first centimetre or two, or it becomes a white field
     float lipLine = (1.0 - smoothstep(0.0, 0.01 + 0.022 * n2, depth)) * (0.25 + 0.75 * exp(-s * 2.6) * sIn);
     // (bo3) the lip is broken: it frays into dashes and gaps along the shore, and is fainter where the surf is weak
-    lipLine *= mix(1.0, smoothstep(0.25, 0.6, wNoise(vec2(sA * 0.31, floor(sArg) * 3.7)) * 0.6 + n2 * 0.4) * min(1.0, surfVar), kSurf);
+    // (step 5: gated to nothing over half the shore at 062bcb43-3172a5d2, F84-gold's wide lip on its flat beach was lost)
+    lipLine *= mix(1.0, 0.4 + 0.6 * smoothstep(0.25, 0.6, wNoise(vec2(sA * 0.31, floor(sArg) * 3.7)) * 0.6 + n2 * 0.4) * min(1.0, surfVar), kSurf);
     cover = max(cover, lipLine * 0.9);
     /* (bo3 step 2, F84 at 062bcb43: the beach's surf was still one thin straight line, its lip) THE WHITE WATER: the
      * broken waves' foam rides in over the last of the shallows as a ragged band, 0.06-0.5 m of water deep (a few metres
@@ -185,8 +186,11 @@ const SEA_COLOR = /* glsl */ `
       float band = max(1.0 - smoothstep(wd * 0.45, wd, depth + 0.04 * (n1 - 0.5)), 1.0 - smoothstep(wm * 0.5, wm, off + 1.2 * (n2 - 0.5)));
       // (step 3: at a240f7a6 its cover stayed under 0.3, which the foam's threshold below never lets through: none showed.
       // The band is near solid (cover 0.7-0.95) where the lace is torn open, and clear water in its holes)
-      float torn = smoothstep(0.32, 0.55, lace + 0.3 * (n3 - 0.5) + 0.12 * exp(-s * 2.0));
-      cover = max(cover, band * (0.7 + 0.25 * exp(-s * 1.8) * sIn) * torn * kSurf);
+      // (step 5: gated by the lace at 3172a5d2 it still never showed: the lace is thin bright rims round dark cells, low
+      // almost everywhere, and the foam's threshold below only lets a cover over about 0.8 turn it white. So the band is
+      // blobs of solid white (cover 0.97) where a metre-scale noise is high, lace (0.5) between them)
+      float blob = smoothstep(0.42, 0.66, wNoise(vec2(sA * 0.85, cst * 0.75 + uTime * 0.2)) * 0.65 + wNoise(vec2(sA * 2.3, cst * 2.1 - uTime * 0.3)) * 0.35 + 0.12 * exp(-s * 2.0) - 0.06);
+      cover = max(cover, band * mix(0.5, 0.97, blob) * (0.85 + 0.15 * exp(-s * 1.8) * sIn) * kSurf);
     }
     // (bo3) the rock foot: each wave bursts white against it and leaves a churn that thins into lace 2-6 m out
     if (rockK > 0.0) {
