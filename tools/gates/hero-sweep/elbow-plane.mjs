@@ -3,20 +3,22 @@
  * the handling bench (handling-bench.mjs, one process a case, its step log). Every recorded step of every case is read
  * (not only the lance's 'draw' stance): the draws, the grabs, the stows, the swaps and the bow's draw to the cheek.
  *
- * Her head is the keep-out ellipsoid the rig guards (aimRig `skull()`: the head bone's centre + HEAD_OFF, semi-axes
- * HEAD_R = 0.105 right, 0.135 up, 0.115 forward: the skull with its hair). "Behind her head" is read in three frames, the
+ * Her head is the keep-out ellipsoid the rig guards (aimRig `skull()`: the head bone + the rig's `headOff`, semi-axes the
+ * rig's `headR`, read off the step log: on Brea (rigs/ubc.js) 0.083 right, 0.096 up, 0.113 forward, the box of her head's
+ * skin vertices above the jaw plus 5 mm of skin and wrap; the generic HEAD_R 0.105 / 0.135 / 0.115 is not her head). So
+ * "the head's width" below is that ellipsoid's half width, 0.083 m each side on Brea. "Behind her head" is read in three frames, the
  * way a lens on any side of her sees it; a point fails if it fails in any one:
  *   body   her own frame, level (char: +x her left, +z forward): the lens behind her or in front of her;
  *   level  the head's heading, level (its live forward laid flat): a head turned on her shoulders, as turned;
  *   head   the head's own frame (its live right and forward, bowed or tipped as it is; aim-rig/measure.mjs's frame).
  * In a frame, with c the ellipsoid's centre and (lat, fwd) a point's offset from c along the frame's right and forward:
- *   inside the head's width   |lat| < 0.105 (the head's outline from behind or in front)
+ *   inside the head's width   |lat| < R.x (0.083 on Brea: the head's outline from behind or in front)
  *   at the head's height      above the chin's level (c.y - 0.135, level) and above her shoulder line (the lower shoulder
  *                             joint): what is under her shoulders is behind her back, not her head (crouched and bent
  *                             over, her head comes down to her hips' height)
  * The bar (the ruling's three clauses):
  *   hand     no point of either hand (the wrist, the palm, every finger joint and tip) inside the width, at the head's
- *            height and behind the back of the head (fwd < -0.115 sqrt(1 - (lat/0.105)^2): behind the head's outline seen
+ *            height and behind the back of the head (fwd < -R.z sqrt(1 - (lat/R.x)^2): behind the head's outline seen
  *            from above. A hand inside the width but not behind that line is on her cheek or beside her ear, where the
  *            bow's draw anchors it);
  *   forearm  the same for every point of either forearm (11 points, elbow to wrist);
@@ -124,6 +126,6 @@ for (const c of CASES) {
 if (out.aimPass === undefined) out.aimPass = true;
 const n = Object.values(out.cases).filter((x) => x.pass).length;
 const nA = Object.values(out.cases).filter((x) => x.aim).length, nAp = Object.values(out.cases).filter((x) => x.aim?.pass).length;
-console.log(`elbow-plane (R-M4-90): ${out.pass ? 'PASS' : 'FAIL'} ${n}/${CASES.length} draws and grabs (no hand or forearm point inside the head's width (0.105 m each side), at its height and behind the back of her head; no elbow inside the width, at its height, behind the head's frontal plane; in her frame, the head's heading or the head's own frame)${nA ? `; the bow's aim ${nAp}/${nA} (counted apart)` : ''}`);
+console.log(`elbow-plane (R-M4-90): ${out.pass ? 'PASS' : 'FAIL'} ${n}/${CASES.length} draws and grabs (no hand or forearm point inside the head's width (the rig's head ellipsoid, ${(logs[CASES.find((c) => logs[c]?.[0]?.skullR)]?.[0]?.skullR?.[0] ?? NaN).toFixed(3)} m each side), at its height and behind the back of her head; no elbow inside the width, at its height, behind the head's frontal plane; in her frame, the head's heading or the head's own frame)${nA ? `; the bow's aim ${nAp}/${nA} (counted apart)` : ''}`);
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(out, null, 1));
 process.exit(out.pass ? 0 : 1);
