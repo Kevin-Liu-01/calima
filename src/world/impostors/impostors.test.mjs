@@ -22,25 +22,48 @@ test('the view grid: encode undoes decode at every frame centre, and the rim sit
   assert.ok(minElev > ELEV_MIN_DEG && minElev < ELEV_MIN_DEG + 12);
 });
 
-// (M4 wave 24) the draw is seeded and stops 1 deg short of straight up. With Math.random over -20..90 deg it drew a view
-// within 0.006 deg of straight up about once in 16,000 draws (2.8 % of runs at 500 draws): there frameBasis takes its
-// fallback (right = +X when the view's ground length is under 1e-4), which is off the view by up to that 1e-4, over the
-// row's 1e-6. Straight up itself is checked on its own below, exactly, and the fallback band with its own bound.
+// (M4 wave 24) The basis row draws views at random over the whole -20..90 deg range. frameBasis takes its fallback
+// (right = +X) when the view's ground length is under 1e-4 (within 0.0057 deg of straight up); there it is off the view
+// by up to that 1e-4, so a view in that band is held to 3e-4 and every other view to 1e-6. The old row held every view
+// to 1e-6 and drew from Math.random with no seed: it failed about 2.8 % of runs (24 of 400,000 draws, all in the band).
+// (fix round: a single fixed seed proved one draw only) Each run now draws 500 views from 32 fixed seeds AND from a
+// fresh seed of its own (printed on a failure; IMPOSTOR_SEED=<n> replays it), plus a fixed elevation x azimuth sweep
+// that walks into the band from both sides.
 const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const FRESH = process.env.IMPOSTOR_SEED != null ? Number(process.env.IMPOSTOR_SEED) | 0 : (Math.random() * 0x7fffffff) | 0;
+const SEEDS = [...Array.from({ length: 32 }, (_, i) => 0x0c7a + i * 7919), FRESH];
+
+const viewRow = (d, tag) => {
+  const g = encodeView(...d);
+  const f = blendFrames(g[0], g[1], 12);
+  assert.equal(f.length, 3, tag);
+  const s = f.reduce((x, y) => x + y[2], 0);
+  assert.ok(Math.abs(s - 1) < 1e-9 && f.every((x) => x[2] >= -1e-9), `${tag}: weights ${f.map((x) => x[2])}`);
+  const { right, up } = frameBasis(d);
+  const c = [right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0]];
+  const off = Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]);
+  const bound = Math.hypot(d[0], d[2]) < 1e-4 ? 3e-4 : 1e-6;
+  assert.ok(off < bound, `${tag}: right x up is ${off} off the view (bound ${bound})`);
+};
 
 test('the view grid: three frames, weights >= 0 summing to 1; the basis is orthonormal with right x up = the view', () => {
-  const rand = rng(0x0c7a);
-  for (let k = 0; k < 500; k++) {
-    const e = (-20 + rand() * 109) * Math.PI / 180, a = rand() * Math.PI * 2;
-    const d = [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
-    const g = encodeView(...d);
-    const f = blendFrames(g[0], g[1], 12);
-    assert.equal(f.length, 3);
-    const s = f.reduce((x, y) => x + y[2], 0);
-    assert.ok(Math.abs(s - 1) < 1e-9 && f.every((x) => x[2] >= -1e-9));
-    const { right, up } = frameBasis(d);
-    const c = [right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0]];
-    assert.ok(Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]) < 1e-6);
+  for (const seed of SEEDS) {
+    const rand = rng(seed);
+    for (let k = 0; k < 500; k++) {
+      const e = (-20 + rand() * 110) * Math.PI / 180, a = rand() * Math.PI * 2;
+      viewRow([Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)], `seed ${seed}${seed === FRESH ? ' (this run\'s own; IMPOSTOR_SEED=' + seed + ' replays it)' : ''} draw ${k}`);
+    }
+  }
+});
+
+test('the view grid: a fixed sweep, -20..90 deg by 0.5 deg and on into the last 0.01 deg, 72 azimuths each', () => {
+  const elev = [];
+  for (let e = -20; e < 90; e += 0.5) elev.push(e);
+  for (let k = 1; k <= 40; k++) elev.push(90 - 0.01 * Math.pow(0.8, k));   // 0.008 deg .. 1.3e-6 deg short of straight up
+  elev.push(90);
+  for (const ed of elev) for (let i = 0; i < 72; i++) {
+    const e = ed * Math.PI / 180, a = (i / 72) * Math.PI * 2;
+    viewRow([Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)], `elev ${ed} az ${i * 5}`);
   }
 });
 
