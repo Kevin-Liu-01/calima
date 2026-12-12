@@ -2889,9 +2889,15 @@ function beard(t, o) {
   //  lit crowns and shaded partings side by side, each band 5-8 mm wide. The hair clumps over it (beardCards) now carry the
   //  locks; the mass under them is hair at a finer grain: the clumps' values 0.78-0.84 (was 0.76-0.85), their crowns and
   //  partings at half, the fine strands across each clump a little stronger)
-  let v = mix(0.78, 0.84, own) * (0.965 + 0.035 * crown) * (0.96 + 0.07 * (strand - 0.5) + 0.02 * (strand2 - 0.5) + 0.05 * (fine - 0.5)) * (1 + 0.07 * mottle);
-  v *= (1 - 0.03 * part) * (1 - 0.15 * ck.shadow);
-  const pepper = smooth(0.74, 0.8, noise3(u * 14 + own * 5, al * 1.4, 7.1)) * (0.3 + 0.5 * tint);
+  // (M4 w23: filmed at 9603462b beside Brea, F77-face, the beard read flat: one even mid grey, lit the same all over, with
+  //  pale card streaks on it. The mass's values were 0.72-0.95 of its tint at most (5th to 95th percentile 64-127 of 255 on
+  //  the sheet). The clumps' own values stay as they are (0.78-0.84: wider read as upright bands); what goes back in is the
+  //  hair's grain and its depth: the fine strands across each clump twice as strong (0.15, 0.04, 0.12, were 0.07, 0.02,
+  //  0.05), the shade under a higher clump's end twice as deep (0.32, was 0.15), more dark hairs through the white)
+  let v = mix(0.78, 0.84, own) * (0.965 + 0.035 * crown) * (0.96 + 0.15 * (strand - 0.5) + 0.04 * (strand2 - 0.5) + 0.12 * (fine - 0.5)) * (1 + 0.07 * mottle);
+  // (and x1.22 over all, so with the deeper shade and form below the beard keeps about its brightness on the sheet)
+  v *= (1 - 0.03 * part) * (1 - 0.32 * ck.shadow) * 1.22;
+  const pepper = smooth(0.69, 0.77, noise3(u * 14 + own * 5, al * 1.4, 7.1)) * (0.3 + 0.5 * tint);
   // toward the lower edge the strands part, with the beard's shade between them: a soft tip
   const T = beardTipAt(az);
   let kt = 0;
@@ -2917,13 +2923,18 @@ function beard(t, o) {
   // (round 4: darker roots: the hair near the skin, on the cheeks and in at the jaw, is a mid grey in its own shade)
   over(o, [132, 127, 119], 0.34 * smooth(1.574, 1.6, t.Y));
   // a lock's underside and the hair that turns back under the jaw are in shade
-  scale(o, 0.87 + 0.13 * smooth(-0.6, 0.4, t.ny + 0.35 * t.nz));
+  // (M4 w23: the beard's own form, 0.74 of its value turned sideways and down, was 0.87: a beard is a mass of hair that
+  //  goes into shade as it turns from the light, and at 0.87 it read as a flat panel)
+  scale(o, 0.74 + 0.26 * smooth(-0.6, 0.4, t.ny + 0.35 * t.nz));
   // (at 4.8x the sheet's density a parting 0.8 mm deep read as a hard dark line through the curvature pass: shallow relief)
   // (round 4: the clumps' relief halved: lit from the side, each crown caught the light as a white stripe)
   // (wave 17 fix round: depth across the flow, not along it: each clump's end stands over the clump under it, a soft step
   //  in the relief and a shade in the occlusion; the underside and the hang turned back under the jaw a little deeper)
-  o.h += 0.00004 * strand - 0.00005 * part + 0.00006 * crown + 0.00012 * smooth(0.4, 1, al) - 0.00016 * ck.shadow;
-  o.ao *= (1 - 0.08 * part - 0.08 * kt) * (1 - 0.2 * ck.shadow) * (0.86 + 0.14 * smooth(-0.6, 0.3, t.ny + 0.3 * t.nz)); o.rough = 0.84; o.metal = 0; o.det = 0;
+  // (M4 w23: the fine strands' relief doubled, 0.00008, so the grain catches the light along the hair; the clumps' crowns
+  //  and partings as before. The shade under a higher clump's end deeper in the occlusion too, 0.35, was 0.2, and the
+  //  underside 0.78, was 0.86)
+  o.h += 0.00008 * strand - 0.00005 * part + 0.00006 * crown + 0.00012 * smooth(0.4, 1, al) - 0.00016 * ck.shadow;
+  o.ao *= (1 - 0.08 * part - 0.08 * kt) * (1 - 0.35 * ck.shadow) * (0.78 + 0.22 * smooth(-0.6, 0.3, t.ny + 0.3 * t.nz)); o.rough = 0.84; o.metal = 0; o.det = 0;
   // (wave 17: filmed at 8d51ac2f the partings under the lip still read as dark upright lines: the sheet's curvature pass
   //  darkens a crease in the relief by up to 42 % and lifts a ridge by up to 35 %, so each clump's crown and parting stood
   //  out as a light and a dark band. On the beard it now darkens a crease by a third of that and lifts a ridge by 40 %)
