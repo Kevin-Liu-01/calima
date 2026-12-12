@@ -5,15 +5,15 @@
  * Both stand in the Cloudline region as play builds it (src/world/regions.js RECIPES.cloudline: the finished Mistfold,
  * its hearths, the Harp, the laurel forest; fix round).
  *
- *   F95  squall on the windward slope: the Harp in a squall at 16:00. The lens stands 50 m south-east of
- *        the Harp's middle, (211.4, -193.6), on the barranco's east side (ground 108.3 m, the Harp's beam at 120 m), and
+ *   F95  squall on the windward slope: the Harp in a squall at 16:00. The lens stands 45 m south-east of
+ *        the Harp's middle, (210.5, -200.1) (fix round: out of the laurels, see F95_EN), on the barranco's east side (ground 108.3 m, the Harp's beam at 120 m), and
  *        looks north-west along it (bearing 315). Mistfold is not in this lens (it sits 40 m under the ridge; at
  *        (221.4, -193.6) pitch 1 its huts came in but the page found masts, cables and huts hidden: 31e47683), so the
  *        town is F97's. Looking north-west, the trade's lean (every streak's foot to the SW) reads across the frame,
  *        right to left. Mistfold is windward (0.707 (x - z) = 286 m along the wind axis, past its 140 m ramp),
  *        so it rains here. The written target (brief): rain streaks leaning SW, wet rock, no kite; plus (this lane's)
  *        the far rain as curtains hanging from the cloud, no radial shafts, the Harp's cables still countable.
- *   F97  Mistfold at night, 21:00: (146, -239), on the spur west of the town, 31-44 m above its floors, eye 1.7 m,
+ *   F97  Mistfold at night, 22:00 (after the dusk bank): (146, -239), on the spur west of the town, 31-44 m above its floors, eye 1.7 m,
  *        bearing 73, pitch -21, fov 46, looking down across the twelve huts (all 12 in the lens; 8 lit doors turned
  *        to it, see F97_EN). (The first lens, 65 m SSW at pitch 3, looked over the town; the second, (164.3, -253),
  *        had only 7 doors turned to it.) Every hut's hearth is lit at night
@@ -56,11 +56,19 @@ const doorShapesFor = (en) => {
  * (146, -239), 115 m, 31-44 m above the floors and 60-90 m off: the doors of huts 1-6, 10 and 12.
  */
 const F97_EN = [146, 239];
+/**
+ * F95's lens (fix round, the judge's FIX LIST 3: "make the lens a real view"): at 49ac689d the lens (211.4, -193.6)
+ * stood among the forest's laurels, and four trunks 2-6 m off filled 60 % of the frame. A Node search round the Harp
+ * (the forest data's laurels as trunks and crowns, the ground) found 6.5 m south-south-west, (210.5, -200.1), no tree
+ * within 25 m of the lens inside 37 deg of the Harp's bearing, and all 21 mast and cable points clear: the same view
+ * up the barranco, out of the trees.
+ */
+const F95_EN = [210.5, 200.1];
 
 export const FRAMES = Object.freeze([
   {
     id: 'F95', subject: 'squall on the windward slope: the Fog Harp in the rain', in: 'M4', hour: 16.0, weather: 'squall',
-    at: { en: [211.4, 193.6] }, bearing: 315, camera: { mode: 'eye', eye: 1.7, pitch: 4, fov: 60 }, state: { pose: 'idle', hud: false },
+    at: { en: F95_EN }, bearing: 310, camera: { mode: 'eye', eye: 1.7, pitch: 6, fov: 60 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the Harp\'s two masts', kind: 'shapes', min: 2, minPx: 40, shapes: mastShapes },
       { name: 'the Harp\'s cables (>= 4 countable)', kind: 'shapes', min: 4, minPx: 20, visible: 0.5, shapes: cableShapes },
@@ -69,7 +77,9 @@ export const FRAMES = Object.freeze([
     note: 'M4 area H (squall look, the finished example)',
   },
   {
-    id: 'F97', subject: 'Mistfold at night: the hearths lit, under the Fog Harp', in: 'M4', hour: 21.0, weather: 'trade',
+    // (fix round) 22:00, not 21:00: the Cloudline's dusk fog bank holds until 21.2 h (environment.js BANK.dusk), and at
+    // 49ac689d F97 at 21:00 stood inside it: a grey twilight wash, the frame's mean far over 9 %, no night at all
+    id: 'F97', subject: 'Mistfold at night: the hearths lit, under the Fog Harp', in: 'M4', hour: 22.0, weather: 'trade',
     at: { en: F97_EN }, bearing: 73, camera: { mode: 'eye', eye: 1.7, pitch: -21, fov: 46 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the lit door cards turned to the lens (>= 8; cos >= 0.25)', kind: 'shapes', min: 8, minPx: 8, visible: 0.5, shapes: doorShapesFor(F97_EN) },

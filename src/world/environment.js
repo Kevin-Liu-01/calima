@@ -2930,6 +2930,8 @@ export class Environment {
           // ---- overcast lid
           {
             vec3 lid = mix(vec3(0.66, 0.68, 0.72), vec3(0.19, 0.21, 0.25), uCloud.y);
+            // (fix round) a heavy sky's lid (squall 0.92, overcast 0.94) darker still and a little blue-slate
+            lid = mix(lid, lid * vec3(0.62, 0.66, 0.74), smoothstep(0.85, 0.92, uCloud.x));
             lid = mix(lid, vec3(0.09, 0.10, 0.13), uNight * 0.86);
             col = mix(col, lid, smoothstep(0.34, 0.95, uCloud.x) * 0.88 * (1.0 - cal));
           }
@@ -3004,6 +3006,9 @@ export class Environment {
             vec2 sxz = normalize(sd.xz + vec2(1e-5));
             float shS = texture2D(uNoise, (p + sxz * 300.0) * (1.0 / 4200.0)).r - thr + 0.12;
             float lightK = clamp(0.60 + (sh - shS) * 5.0, 0.0, 1.0);
+            // (M4 area H fix round: F95's squall at 49ac689d had a bright lavender sky of sunlit heaps over a pale lid)
+            // under a heavy sky (squall, overcast: cover over 0.6) the heaps' lit side falls toward a storm grey
+            lit = mix(lit, mix(vec3(0.30, 0.31, 0.35), vec3(0.030, 0.032, 0.050), uNight), smoothstep(0.6, 0.92, uCloud.x) * 0.75);
             vec3 c = mix(shadeC, lit, clamp(0.30 + 0.70 * lightK - 0.30 * th * (1.0 - lightK), 0.0, 1.0));
             // the sun's forward glow lights the thin fringe, not a thick core (a silver lining; the core in front of a low
             // sun must not clip into one blob with the disc)

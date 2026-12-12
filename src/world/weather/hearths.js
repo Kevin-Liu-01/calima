@@ -47,10 +47,13 @@ const VS = /* glsl */`
   attribute float aPhase;
   varying vec2 vL;
   varying float vPh;
+  varying float vDist;
   void main() {
     vL = aLocal.xy;
     vPh = aPhase;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vDist = length(mv.xyz);
+    gl_Position = projectionMatrix * mv;
   }
 `;
 
@@ -93,7 +96,7 @@ const GLOW_VS = /* glsl */`
 `;
 
 const GLOW_FS = /* glsl */`
-  uniform float uK, uTime, uGain, uFelt;
+  uniform float uK, uTime, uGain, uFelt, uFogK;
   uniform vec3 uCol;
   uniform vec2 uSize;        // half width, height
   uniform vec2 uFade;        // near, far (m)
@@ -110,7 +113,7 @@ const GLOW_FS = /* glsl */`
     float gap = smoothstep(0.16, 0.34, x) * (1.0 - smoothstep(0.9, 1.0, x));
     float g = mix(uFelt, 1.0, gap) * (1.0 - smoothstep(0.2, 1.0, y) * 0.75) * (1.0 - smoothstep(0.9, 1.0, abs(x)) * 0.6);
     vec3 c = uCol * mix(vec3(1.0), vec3(1.0, 0.82, 0.62), y) * g * uGain * flick(uTime, vPh);
-    gl_FragColor = vec4(c * uK * f, 1.0);
+    gl_FragColor = vec4(c * uK * f * exp(-uFogK * vDist), 1.0);
   }
 `;
 
@@ -132,7 +135,7 @@ const HALO_VS = /* glsl */`
 `;
 
 const HALO_FS = /* glsl */`
-  uniform float uK, uTime, uGain;
+  uniform float uK, uTime, uGain, uFogK;
   uniform vec3 uCol;
   uniform vec2 uFade;
   varying vec2 vL;
@@ -145,39 +148,45 @@ const HALO_FS = /* glsl */`
     float r2 = dot(vL, vL);
     float a = exp(-r2 * 4.0) * (1.0 - smoothstep(0.7, 1.0, r2));
     if (a < 0.004) discard;
-    gl_FragColor = vec4(uCol * vec3(1.0, 0.9, 0.78) * a * uGain * uK * f * flick(uTime * 0.7, vPh), 1.0);
+    gl_FragColor = vec4(uCol * vec3(1.0, 0.9, 0.78) * a * uGain * uK * f * flick(uTime * 0.7, vPh) * exp(-uFogK * vDist), 1.0);
   }
 `;
 
 const SPILL_FS = /* glsl */`
-  uniform float uK, uTime, uGain;
+  uniform float uK, uTime, uGain, uFogK;
   uniform vec3 uCol;
   varying vec2 vL;           // x across, y out from the door (metres)
   varying float vPh;
+  varying float vDist;
   ${FLICK}
   void main() {
     if (uK <= 0.002) discard;
-    // a fan out of the door: narrow at the threshold, wider and fainter out to 3.5 m
+    // a fan out of the door: narrow at the threshold, wider and fainter out to 3.5 m. (fix round: at 49ac689d the fan
+    // was still 0.4-0.9 of its middle at the card's sides and far edge, so each spill read as a hard bright trapezoid;
+    // now it is gone well inside every edge of its card)
     float out_ = max(vL.y, 0.0);
-    float wid = 0.55 + out_ * 0.42;
-    float a = exp(-(vL.x * vL.x) / (wid * wid)) * exp(-out_ * 0.75) * smoothstep(-0.1, 0.2, vL.y);
-    gl_FragColor = vec4(uCol * a * uGain * uK * flick(uTime, vPh), 1.0);
+    float wid = 0.32 + out_ * 0.30;
+    float hw = 0.5 + 1.7 * out_ / 3.6;
+    float a = exp(-(vL.x * vL.x) / (wid * wid)) * exp(-out_ * 0.9) * smoothstep(-0.1, 0.25, vL.y)
+            * (1.0 - smoothstep(0.5, 0.95, abs(vL.x) / hw)) * (1.0 - smoothstep(2.2, 3.4, out_));
+    gl_FragColor = vec4(uCol * a * uGain * uK * flick(uTime, vPh) * exp(-uFogK * vDist), 1.0);
   }
 `;
 
 const HOLE_FS = /* glsl */`
-  uniform float uK, uTime, uGain;
+  uniform float uK, uTime, uGain, uFogK;
   uniform vec3 uCol;
   uniform float uR;
   varying vec2 vL;
   varying float vPh;
+  varying float vDist;
   ${FLICK}
   void main() {
     if (uK <= 0.002) discard;
     float r = length(vL) / uR;
     float a = exp(-r * r * 2.2) * (1.0 - smoothstep(0.8, 1.6, r));
     if (a < 0.01) discard;
-    gl_FragColor = vec4(uCol * a * uGain * uK * flick(uTime * 0.8, vPh + 0.3), 1.0);
+    gl_FragColor = vec4(uCol * a * uGain * uK * flick(uTime * 0.8, vPh + 0.3) * exp(-uFogK * vDist), 1.0);
   }
 `;
 
@@ -235,9 +244,12 @@ export function buildHearths(ctx, huts, { groundAt = null, kit = HEARTH_KIT } = 
   const cards = hearthCards(huts, kit);
   const col = new THREE.Color(...HEARTH.color);
   const uK = { value: 0 }, uTime = { value: 0 };
+  // (fix round) the additive light is drawn without the scene's fog, so at 49ac689d each spill shone undimmed through the
+  // bank; it now fades with distance by the scene fog's density (exp(-density x d), a stand-in for the fog's own depth)
+  const uFogK = { value: 0 };
   const mk = (fs, gain, extra, additive, vs = VS) => new THREE.ShaderMaterial({
     name: 'hearth', vertexShader: vs, fragmentShader: fs,
-    uniforms: { uK, uTime, uGain: { value: gain }, uCol: { value: col }, ...extra },
+    uniforms: { uK, uTime, uFogK, uGain: { value: gain }, uCol: { value: col }, ...extra },
     transparent: !!additive, depthWrite: !additive, depthTest: true, side: THREE.DoubleSide,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     polygonOffset: !!additive, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
@@ -264,6 +276,7 @@ export function buildHearths(ctx, huts, { groundAt = null, kit = HEARTH_KIT } = 
     const k = env?.sunDir ? hearthK(env.sunDir.y) : 1;
     uK.value = k;
     uTime.value = env?._t ?? (performance.now() / 1000);
+    uFogK.value = (env?.ctx?.scene ?? ctx?.scene)?.fog?.density ?? 0;
     group.visible = k > 0.002;
   };
   // each frame through the environment's own tick list (a hidden group draws nothing, so it cannot wake itself)

@@ -4,7 +4,7 @@
  *
  *   streaks   the drops round the lens (28 m box), world-anchored so walking moves through the rain, not with it. Each
  *             drop falls along the wind (the trade from 045: every streak leans SW, its foot downwind of its head) at
- *             8-11 m/s, drawn as a thin motion-blurred streak 0.5-0.9 m long, never thinner than about 0.7 px. Lit by the
+ *             8-11 m/s, drawn as a thin motion-blurred streak 0.7-1.3 m long (fix round; was 0.5-0.95), never thinner than about 0.7 px. Lit by the
  *             air round it (the fog's horizon and zenith colours) and brighter toward the sun's side (rain is seen by
  *             the light it scatters forward), so it reads pale against dark rock and dark against a bright gap.
  *   splashes  the drops landing within 13 m: a small crown on the ground for 0.1 s, on a world grid of 0.65 m cells,
@@ -26,7 +26,7 @@ import * as THREE from 'three';
 
 /** The numbers, for the rows and the frames. */
 export const RAIN = Object.freeze({
-  drops: 14000, box: 28, boxH: 22, fall: [8.5, 11.5], streak: [0.5, 0.95], nearFade: [0.5, 1.6], farFade: [10, 14],
+  drops: 14000, box: 28, boxH: 22, fall: [8.5, 11.5], streak: [0.7, 1.3], nearFade: [0.5, 1.6], farFade: [10, 14],
   splashes: 1600, cell: 0.65, splashR: 13, splashLife: 0.1,
   curtains: 9, curtainRange: [60, 480], curtainW: [80, 170], curtainTop: 175, lean: 0.38,
 });
@@ -93,7 +93,7 @@ const STREAK_FS = /* glsl */`
     if (vA <= 0.002) discard;
     float across = 1.0 - vX * vX;
     // lit by the air round it, and a forward-scatter lobe toward the sun (a drop is a lens)
-    vec3 c = mix(uAir, uZen, 0.35) * 1.35 + uSun * pow(vSun, 6.0) * 1.8;
+    vec3 c = mix(uAir, uZen, 0.35) * 1.7 + uSun * pow(vSun, 6.0) * 1.8;
     gl_FragColor = vec4(c, vA * across * uOpacity);
   }
 `;
@@ -273,7 +273,8 @@ export class SquallRain {
         uNear: { value: new THREE.Vector2(...RAIN.nearFade) }, uFar: { value: new THREE.Vector2(...RAIN.farFade) },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uAir: { value: new THREE.Color(0.5, 0.55, 0.6) }, uZen: { value: new THREE.Color(0.4, 0.45, 0.5) }, uSun: { value: new THREE.Color(0, 0, 0) },
-        uOpacity: { value: 0.32 },
+        // (fix round: at 49ac689d no streak read in F95's still) 0.32 -> 0.5
+        uOpacity: { value: 0.5 },
       },
       vertexShader: STREAK_VS, fragmentShader: STREAK_FS,
     });
