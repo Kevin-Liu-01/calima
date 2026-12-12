@@ -29,7 +29,7 @@ export const CLOTH_PATTERNS = Object.freeze([
   null,
   { name: 'pinCream', kind: 'pin', hex: '#E6DCC4', P: 12, w: 1.3 },
   { name: 'pinIndigo', kind: 'pin', hex: '#28324F', P: 12, w: 1.3 },
-  { name: 'tickIndigo', kind: 'tick', hex: '#2B3656', P: 22, w: 4.6 },
+  { name: 'tickIndigo', kind: 'tick', hex: '#3E4A6E', P: 18, w: 3.0 },   // (filmed at f9ab95bd: at #2B3656, P 22, w 4.6 it read as a bold sailor's stripe)
   { name: 'embOchre', kind: 'emb', hex: '#C99A3E', P: 44, w: 0.9, t: 6 },
   { name: 'checkMadder', kind: 'check', hex: '#8A3A24', P: 20, w: 3.2 },
   { name: 'zigOchre', kind: 'zig', hex: '#C2913A', P: 40, w: 1.6, z: 9 },

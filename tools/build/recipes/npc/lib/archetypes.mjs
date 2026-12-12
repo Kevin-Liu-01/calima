@@ -62,6 +62,8 @@ export const ARCHETYPES = [
     // (M1.5c: the Trader's wide straw hat over a salt-white sweatband, the sash orchil; was a carmine band)
     head: { kind: 'band', dye: PAN.salt, lining: PAN.linenDirty, seed: 33, hair: 'crop', tail: 'left', thin: true },
     hat: 'palm', faceK: 1.3,
+    // (M4 build-out 2) the first Trader in the soft indigo ticking, the second in the calling's pinstripe
+    patterns: { [CALLINGS.trader.cloth.shirt]: 'tickIndigo', [CALLINGS.trader.cloth.sleeve]: 'tickIndigo' },
     outfit: { key: 'porter' },
     clips: { idle: ['Consume', 'Yes', 'Idle_Loop'], walk: { clip: 'Walk_Loop', ts: 1.0, lean: 0.03, swing: 1 } },
   },
@@ -184,9 +186,10 @@ export const ARCHETYPES = [
     head: { kind: 'band', dye: PAN.orchil, lining: PAN.orchilDeep, seed: 123, hair: 'crop', tail: 'right', beard: 'stubble' },
     hat: 'none', faceK: 1.3,
     // no hat: the band is his accent, so the sash is the Trader's ochre, ticked in cream (M4 build-out 2, lib/callings.mjs; it was
-    // undyed linen), and his shirt the broad indigo ticking where the first Trader's is pinstriped
+    // undyed linen); his shirt the calling's fine indigo pinstripe (filmed at f9ab95bd in the broad ticking, F21, he and the
+    // second Sailor beside him read as the same striped shirt)
     dyes: { [CALLINGS.trader.cloth.sash]: CALLINGS.trader.cloth.sashAlt },
-    patterns: { [CALLINGS.trader.cloth.sash]: CALLINGS.trader.weave.sashAlt, [CALLINGS.trader.cloth.shirt]: 'tickIndigo', [CALLINGS.trader.cloth.sleeve]: 'tickIndigo' },
+    patterns: { [CALLINGS.trader.cloth.sash]: CALLINGS.trader.weave.sashAlt },
     outfit: { key: 'porter' },
     clips: { idle: ['Yes', 'Idle_Loop', 'Consume'], walk: { clip: 'Walk_Loop', ts: 0.96, lean: 0.05, swing: 0.95 } },
   },
@@ -199,8 +202,10 @@ export const ARCHETYPES = [
     marks: { tar: true },
     // his violet the cuffs alone. (M4 build-out 2: the Sailor's other weave, the shirt sea indigo with cream pinstripes where the
     // first Sailor's is cream banded in indigo; it was the cleaner linen)
+    // (filmed at f9ab95bd in cream pinstripes beside the striped Trader, F21, the two read alike: the indigo is plain now, the
+    // Sailor's sea-blue block against the Trader's pinstripe and the Healer's embroidered cream)
     dyes: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.cloth.shirtIndigo, [CALLINGS.sailor.cloth.sleeve]: '#384767' },
-    patterns: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.weave.shirtIndigo, [CALLINGS.sailor.cloth.sleeve]: CALLINGS.sailor.weave.shirtIndigo },
+    patterns: { [CALLINGS.sailor.cloth.shirt]: 'plain', [CALLINGS.sailor.cloth.sleeve]: 'plain' },
     outfit: { key: 'caulker' },
     clips: { idle: ['Push_Loop', 'Fixing_Kneeling', 'Idle_Loop'], stage: ['Interact', 'Fixing_Kneeling', 'Idle_Loop'], walk: { clip: 'Walk_Loop', ts: 0.94, lean: 0.04, swing: 0.9, stance: 0.05 } },
   },
