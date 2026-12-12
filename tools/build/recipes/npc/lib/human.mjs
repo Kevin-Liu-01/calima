@@ -553,9 +553,10 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   // a young face has the open eye of its age: the upper lid barely comes down and the lower one does not rise
   // (M4 w2, a person's own: `lidDrop` mm, Elder Tavo's heavy lids)
   // (fix round, the blind judge on F21 at 637b75e1: "all three faces have staring white sclera ... every F21 face stares". The
-  //  upper lid sat at the iris' top with white all round it: it comes down over the iris' top edge (1.5 mm at any age, was 0.72),
-  //  the lower lid up a little; the whites a step darker (NPC_SCLERA below), under the lid's shade)
-  shapeLids(bodyPrim, { eyes, headW, mm, drop: spec.lidDrop ?? (spec.adolescent ? 0.2 : 1.5 + 2.0 * smooth(40, 70, spec.age)), lower: spec.adolescent ? 0 : 0.7 });
+  //  upper lid sat at the iris' top with white all round it: it comes down over the iris' top edge, 1.5 mm at the least (was
+  //  0.72 at 40 and under; the old age term above that, so an elder's lid is as it was: at 1.5 + 2.0 by age with the lower lid
+  //  at 0.7, Mise's left blink no longer shut, 3.86 mm, face-rig.test); the whites a step darker (NPC_SCLERA below))
+  shapeLids(bodyPrim, { eyes, headW, mm, drop: spec.lidDrop ?? (spec.adolescent ? 0.2 : Math.max(1.5, 0.72 + 2.3 * smooth(40, 70, spec.age))), lower: spec.adolescent ? 0 : 0.5 });
   // (M4 w2, a person's own: `shapeBody` moves body vertices before the normals are made again: Elder Tavo's knotted knuckles)
   if (spec.shapeBody) spec.shapeBody(bodyPrim, { L, eyes, mm, joints: root.listSkins()[0].listJoints(), dy });
   const moved = movedMask(bodyPrim, stockPos);
