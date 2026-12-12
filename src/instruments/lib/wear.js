@@ -88,11 +88,27 @@ export function wearHull(machine, opts = {}) {
     if (machine._disposed || machine._worn) return true;
     const list = [];
     root.traverse((q) => { if (q.isMesh && q.material?.userData?.instrumentHull && !q.userData?.casterProxy && !q.material.userData.weatherU) list.push(q); });
-    if (!list.length) return true;
+    if (!list.length) { registerNow(machine); return true; }
     if (!weatherHull(list[0], root, o)) return false;   // the shared texture is not made yet
     for (let i = 1; i < list.length; i++) weatherHull(list[i], root, o);
     machine._worn = true;
+    registerNow(machine);
     return true;
   };
   if (!apply()) weatherTexture().then(apply);
+}
+
+/**
+ * (M4 w25, R-M4-106) A KIND'S MATERIALS GET THE WORLD'S FOG AND SHADOW CASCADES THE MOMENT IT STANDS, as the warm hull's
+ * did (warmWear above), not at the environment's next scene scan (every 2.5 s once the world is 45 s old). At f3c0e2f2
+ * the Screed stood up outside Ninewalls in the first hour's leg 2 was drawn once before that scan: its worn hull built
+ * `cal-m3-weather-v1|cal-instrument-hull-v2|clean|chip` WITHOUT the cascades (the warm one has them), linked in play,
+ * first use 28.1 ms (1 run of 2). kiln/live-kind.js spawnLive does the same for the M3 kinds (the Davit at d4d43fc2).
+ * Run only once the hull is worn: weatherHull clones the hull's material and calls its onBeforeCompile first, so a hull
+ * registered before it would carry the cascades' patch twice. Idempotent (environment.registerMaterial keeps a set).
+ */
+function registerNow(machine) {
+  const reg = machine?.ctx?.environment?.registerMaterial?.bind(machine.ctx.environment);
+  if (!reg || !machine.root) return;
+  machine.root.traverse((q) => { if (q.material) for (const m of [].concat(q.material)) if (m) reg(m); });
 }
