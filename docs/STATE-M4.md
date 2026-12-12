@@ -2,6 +2,58 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 build-out round 2 show-and-check (Dec 12 2026)
+
+Measured at **fbf42629** (the head of `r5/m4` when this check started) in a clean detached worktree on port 5328. No code
+was edited and nothing was committed; every session ended with 0 changed files in the head worktree. "Before" is
+**4fc6f798**, the head before this round's lanes started. Its films are the earlier show-and-check runs at 4fc6f798
+(`20261212T112423Z-...-bo-show-head1-partial`, `...113132Z-...-bo-show-head2-partial`, `...141436Z-...-fin23-frames-head-partial`)
+and a new film at 5a17dbd0 for F06, F21, F23-tiller and F30 (`20261212T191314Z-5a17dbd0-bo2-show-before-partial`). 5a17dbd0
+is 4fc6f798 plus one tools-only change, the port guard. F08 is from `20261212T130833Z-5a17dbd0-bo2-brea-before-5a17dbd0-partial`.
+The after film is `20261212T190744Z-fbf42629-bo2-show-after-partial` (12 frames, 106 s of Chrome, 0 console errors).
+Same frame ids and lenses, except F08: its lens moved 7 cm lower and to 42 deg (was 40) this round. The 2026-11-14
+refilm is no longer on disk, so nothing is graded against it.
+
+The machine was busy throughout: 1-minute load 2.5-10, 59-79 % memory free, pressure level 1, and up to 4 sessions
+queued for slot1. Node test runs were capped at 3 processes.
+
+### Wave 0 lines
+
+| line | result | numbers at fbf42629 |
+|---|---|---|
+| Tier 0 | **FAIL** (8 of 10) | **Pass:** build, licences, asset budgets, texture ledger (162 of 175 MB), shipped ledger (first load 57.05 of 60 MB), import graph, boot (4.1 s, 0 errors), page name-lint. **name-lint FAIL:** 29 hits of two listed terms, 28 in `src/world/settlements/brazier.js` and 1 in `src/world/blockout/wall-rock.js`. **node-test FAIL:** 921 passed, 1 failed, 1 todo, 173 files. `tools/gates/systems/hour-three.test.mjs`, the fog-edge test, throws because `environment.js` `_applyFrame` reads `this.u.calDust.value`, and that uniform does not exist in Node. |
+| Tier 0 first bad commits | bisected | **name-lint:** **f8ec1bc8** (settlements step 2, the Brazier fire; 0 hits in its parent, 27 at f8ec1bc8, 28 from b7399378 on) and **d8dc9d85** (Flank fix round step 5; 0 to 1). **node-test:** **091bb27c** (sky step 1, which adds the dust-film uniform); the test fails at 091bb27c and passes at its parent 23ba6d67. The earlier name-lint and subjects failures (94bdb14e, 7732b361) are fixed at the head (a8248848, ccc8a2dd). |
+| Kept stack (official runner, 80 rows) | **PASS 79, A9 PENDING** | A, first 26: 25 pass. `A9-perf-budget` is PENDING: load was 8.98 at its turn; it read 59.9 fps, p95 17.8 ms, scene GPU 11.26 ms, 136 draws (133 at 4fc6f798). A, next 25: 25 of 25. B: 21 of 21 action rows, plus 8 visual rows judged by eye: each shows its subject; no hand or arm is behind her head; in V4's second lens the draw hand is at the jaw, in front of the face and outside the wrap, with the elbow at shoulder height. A9 alone was not run because the machine never got quiet. |
+| First hour, chained, once | **PASS on beats; A-late-programs FAIL** | 28/28 (14/14, 8/8, 6/6), counts. Topple 36.6 s, 2 arrows. HR8 lowest hp 80. **C5 PASS:** 88,623 frames in 12.81 min, 2 over 33 ms, 0 over 50 ms, max 48.7 ms (leg 1 cross, of which 28.4 ms was outside the game). **A-late-programs FAIL:** in leg 2 one program, `screed-hull` (`r5-screed-hull`), is linked in play, with a first use of 13.1 ms. Legs 1 and 3: 0. Chrome time 1,929 s across three launches. |
+| A-late-programs first bad commit | bisected | **8a24b8da** (instrument surfaces step 2: `lib/wear.js` puts the worn enamel, with its own program variant, on all six kinds, the Screed included). Leg 2 alone, with the head's `tools/gates/systems/` copied over so both commits used one tool: at 8a24b8da the Screed hull is linked in play (first use 12.9 ms); at its parent 22afe010, 0 are linked (PASS). These two runs do not count for the row (one leg, unchained, copied tools); they only place the commit. |
+
+What got better on the wave 0 lines since 4fc6f798: the earlier Tier 0 failures are fixed, and C5 passes (it failed
+at 4fc6f798 with 5 frames over 50 ms on a busier machine). What got worse: two new Tier 0 failures and one new late
+shader.
+
+### Looks (before 4fc6f798, after fbf42629)
+
+| area | frame | verdict | what changed |
+|---|---|---|---|
+| Cloudline | F72-look | closer | the noon haze over Mistfold is gone; sea and huts read clearly |
+| Cloudline | F69-look | same | a touch darker; trunks still one tan, one thickness, one lean; the blob bush remains |
+| Flank and sea | F84 | much closer | pale wobbly water became a dark blue-green sea with fine ripples and wet black gravel; the surf is one straight white line |
+| Flank and sea | F82-beauty | slightly closer | the stuck-on rock patches on the slope are gone; the rust band and bronze discs read; the new relief does not read from this lens; the disc centres glow like lamps |
+| Sky | F02-beauty | closer | blue-violet zenith, separate clouds with gold rims; every cloud still one flat cream with no darker underside |
+| Sky | F06 | **further** | the calima is one even orange from feet to sky; the dark near ground that gave depth is gone; the ground's swirl pattern shows more |
+| Ground, rock, plants | F03 | closer | the hard yellow strip at the slope's foot is gone; the meadow is a darker, more even brown |
+| Ground, rock, plants | F02-beauty | mixed | the violet stems now read as a lavender field in the foreground |
+| Settlements | F22-beauty | closer | windows recessed in the walls, blue sky, varied houses; the new base band reads as a flat near-black stripe; the street is the same repeating swirl |
+| Settlements | F30 | closer | sparks and a smoke column now show; the smoke is a solid dark pillar, not a plume |
+| People | F21 | closer | a straw-hatted Trader in pinstripe, a Healer, a Sailor in grey-violet; faces still stare; the two pink panels on the Healer read as loose paper (also at 4fc6f798) |
+| Brea's look | F08 | closer | dark violet gradient, a shadow under her boots, deeper violet sash with gold marks; the lens also moved |
+| Instruments | F23-tiller | slightly closer | dark jointed legs and a fringe skirt; still a white barrel on stilts; the lamp and the grey plate under it read as a cartoon face |
+
+Draws and triangles at fbf42629, from the film rather than GPU time: every filmed frame is under 350 draws. The most is
+F84, with 180 draws and 2.03 M triangles (175 and 1.98 M at 4fc6f798). GPU time was not measured in this check.
+
+The owner page is at `review/m4-bo2/20261212T192505Z/index.html` (outside the repo).
+
 ## Milestone 4 wave 23 final check (Dec 12 2026)
 
 I measured at **4fc6f798**, which was the head of `r5/m4` when the check began, in a clean detached worktree. I edited no code and committed nothing. Every session ended with 0 changed files in `src/` and `public/`. During the check, `r5/m4` moved 41 commits past 4fc6f798 (to 77028c6a; 35 files changed under `src/`). Those commits are **not measured** here.
