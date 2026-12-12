@@ -3261,17 +3261,19 @@ export class Environment {
             // (M4 build-out round 3, sky fix round, the blind judge's FIX LIST 2 and 3: "cloud covers 64-71 % of the sky box at
             // nearly one size all the way to the horizon ... the lower field reads as wallpaper") on the visible dome in a fair
             // sky the heaps gather in CLUSTERS with open sky between them: a slow field (one fetch, a 38 km tile, cells about
-            // 5 km) moves the threshold +-0.06 round a mean a step higher (+0.06; +0.035 at 77956ac3-723bdcaf), so a cluster holds big merged heaps and the
+            // 5 km) moves the threshold +-0.06 round a mean a step higher (+0.075; +0.035 at 77956ac3-723bdcaf, +0.06 at bc4d6766), so a cluster holds big merged heaps and the
             // gaps between clusters only the odd small one; and toward the horizon the threshold climbs a further 0.05 under
             // about 17 deg up, so the far field is fewer, smaller heaps that melt into the haze (below). The IBL capture (the
             // sky light on the ground) and the ground's cloud shadows keep the old field
             float visD = (1.0 - uIbl) * day * (1.0 - cal) * (1.0 - smoothstep(0.5, 0.8, uCloud.x));
             float clu = texture2D(uNoise, p * (1.0 / 38000.0) + vec2(0.71, 0.13)).g;
-            thr += visD * (0.06 - (clu - 0.5) * 0.55 + 0.05 * (1.0 - smoothstep(0.05, 0.30, d.y)));
+            thr += visD * (0.075 - (clu - 0.5) * 0.55 + 0.05 * (1.0 - smoothstep(0.05, 0.30, d.y)));
             // (step 3: F05 at 77956ac3, "heaped cream clouds bury the dusk's glowing band") under a sun below about 8 deg
             // the band round its azimuth up to about 20 deg high clears (+0.12 at the horizon under the sun), so the glow
             // stands in an open lane with the heaps above and beside it
             thr += visD * 0.12 * (1.0 - smoothstep(0.06, 0.14, sd.y)) * pow(az, 3.0) * (1.0 - smoothstep(0.04, 0.34, d.y));
+            // (step 5: F05 at bc4d6766 still filled with heaps) and a sun that low thins the whole sky's heaps a step (+0.05)
+            thr += visD * 0.05 * (1.0 - smoothstep(0.06, 0.14, sd.y));
             // and a cluster's heaps stand taller than the strays between clusters (0.55-1.05 of the slab), so they are not one size
             float hS = mix(1.0, mix(0.55, 1.05, smoothstep(0.38, 0.62, clu)), visD);
             float n = texture2D(uNoise, p * (1.0 / 4200.0)).r;
@@ -3387,15 +3389,25 @@ export class Environment {
                   // (step 3: filmed at 77956ac3 the slices were gone but fine contour lines, 3-4 px apart, still traced the
                   // field at each sample height in F17: g is not linear between samples where the heap's soft edge crosses
                   // the ray) a segment in the soft edge (g within -60 to +120 m at either end) is cut in two at its middle,
-                  // one more read of the field, so the linear-g error there is a quarter of what it was
+                  // one more read of the field, so the linear-g error there is a quarter of what it was (four at step 5)
                   float dl = (z - zP) * dlz;
                   // (step 4: the band widened, -150 to +150 m, so the refined and the plain segments meet where neither changes)
                   if (max(g, gP) > -150.0 && min(g, gP) < 150.0) {
-                    float zm = 0.5 * (z + zP);
-                    vec2 qm = dxz * (1.0 + zm / CUM_BASE) - uDrift;
-                    float gm = hTop * cumProf(textureLod(uNoise, qm * (1.0 / 4200.0), lod).r - thr + 0.12 + eroB) - zm;
-                    cumAcc(gP, gm, 0.0, 0.5, 0.5 * dl, LP, Ls, Tv, Cv, edgeAcc);
-                    cumAcc(gm, g, 0.5, 1.0, 0.5 * dl, LP, Ls, Tv, Cv, edgeAcc);
+                    // (step 5: at bc4d6766 a far heap's sides still stepped in a sawtooth, one tooth a half segment: across
+                    // the deck at a low angle a 16 m climb is 50-110 m of ground, where a heap's wall rises a great deal) the
+                    // soft-edge segment is cut in four (three more field reads), so the linear-g error is a sixteenth
+                    float gA = gP, tA = 0.0;
+                    for (int k = 1; k <= 4; k++) {
+                      float tB = float(k) * 0.25;
+                      float gB = g;
+                      if (k < 4) {
+                        float zk = mix(zP, z, tB);
+                        vec2 qk = dxz * (1.0 + zk / CUM_BASE) - uDrift;
+                        gB = hTop * cumProf(textureLod(uNoise, qk * (1.0 / 4200.0), lod).r - thr + 0.12 + eroB) - zk;
+                      }
+                      cumAcc(gA, gB, tA, tB, 0.25 * dl, LP, Ls, Tv, Cv, edgeAcc);
+                      gA = gB; tA = tB;
+                    }
                   } else {
                     cumAcc(gP, g, 0.0, 1.0, dl, LP, Ls, Tv, Cv, edgeAcc);
                   }
@@ -3409,6 +3421,9 @@ export class Environment {
                 // a heap between the lens and a low sun shows its shaded face: a cooler grey-violet core (the light comes
                 // through at its thin edges, the lining below)
                 cV = mix(cV, vec3(dot(cV, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.86, 0.85, 1.08), 0.30 * goldV * toward);
+                // (step 5: F05, "crowns lit as if from overhead, not rim-lit from the low sun") toward a sun under about 8 deg
+                // a heap's body is a quarter darker: the light is its lining (the rim below), not its face
+                cV *= 1.0 - 0.25 * (1.0 - smoothstep(0.06, 0.14, sd.y)) * toward;
                 c = mix(c, cV, volW);
               }
               vK = volW;
