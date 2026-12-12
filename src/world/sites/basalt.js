@@ -134,16 +134,32 @@ const ORGAN_ROCK_COLOR = /* glsl */ `
   diffuseColor.rgb *= (1.0 + 0.2 * oArris) * mix(1.0, 0.35, oSeam);
 }
 #endif`;
+/* (fix round, the blind judge on F05 and F14: "stacked boxes with rounded edges and equal widths, like smooth plastic")
+ * the bevel bent the normal over the outer quarter of each facet by 0.62 and the arris was glossy (roughness x 0.62):
+ * a rounded, shiny edge. The arris is a narrow chipped edge now (the outer 6 %, 0.4) and rough; and the faces carry a
+ * rock grain as a bump from the world-space noise (oNoise): cooling bands across the column every 8-20 cm and a coarse
+ * pitting, fading out by 60 m where they are under a pixel. A bump by the screen derivatives (no tangents) */
 const ORGAN_ROCK_NORMAL = /* glsl */ `
 #include <normal_fragment_maps>
 #ifndef CAL_O_NOROCK
 {
-  float oB = smoothstep(0.74, 0.97, abs(vOEdge));
+  float oB = smoothstep(0.9, 0.985, abs(vOEdge));
   if (oB > 0.001) {
     vec3 oUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
     vec3 oT = cross(normal, oUpV);
     float oTl = length(oT);
-    if (oTl > 0.2) normal = normalize(normal + (oT / oTl) * sign(vOEdge) * 0.62 * oB);
+    if (oTl > 0.2) normal = normalize(normal + (oT / oTl) * sign(vOEdge) * 0.4 * oB);
+  }
+  float oDist = length(vViewPosition);
+  float oBk = 1.0 - smoothstep(25.0, 60.0, oDist);
+  if (oBk > 0.01) {
+    float oH = oNoise(vec3(vOWPos.x * 1.7, vOWPos.y * 7.5, vOWPos.z * 1.7)) * 0.55 + oNoise(vOWPos * 4.3 + 1.7) * 0.3 + oNoise(vOWPos * 13.0) * 0.15;
+    vec3 oSx = dFdx(-vViewPosition), oSy = dFdy(-vViewPosition);
+    vec3 oR1 = cross(oSy, normal), oR2 = cross(normal, oSx);
+    float oDet = dot(oSx, oR1);
+    vec2 oDh = vec2(dFdx(oH), dFdy(oH)) * 0.035 * oBk;     // about 3.5 cm of relief
+    vec3 oGrad = sign(oDet) * (oDh.x * oR1 + oDh.y * oR2);
+    normal = normalize(abs(oDet) * normal - oGrad);
   }
 }
 #endif`;
@@ -198,7 +214,7 @@ function organLight(mat) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform vec4 uOrganLight;${ORGAN_ROCK_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= uOrganLight.z;\n#ifdef USE_FOG\ndiffuseColor.rgb *= 1.0 + uOrganLight.w * (1.0 - smoothstep(140.0, 320.0, length(vFogWorldPos - cameraPosition)));\n#endif${ORGAN_ROCK_COLOR}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#ifndef CAL_O_NOROCK\nroughnessFactor *= mix(1.0, 0.62, smoothstep(0.74, 0.93, abs(vOEdge)));\n#endif')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#ifndef CAL_O_NOROCK\nroughnessFactor = max(roughnessFactor, 0.86);\n#endif')
       .replace('#include <normal_fragment_maps>', ORGAN_ROCK_NORMAL)
       .replace('#include <lights_fragment_end>', ORGAN_LIGHT_GLSL);
   };
