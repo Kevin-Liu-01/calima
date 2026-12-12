@@ -129,15 +129,36 @@ function strandAlpha(shader) {
  *     In the sky's own hue and level (gone at night), added before the skin look's eye cap (1.6), so it can never stack into
  *     the milky ball of R-M4-80.
  */
+/*
+ * (fix round, the blind judge on people2 at 637b75e1: "on film the skin is still redder than Brea's, and the sheets now say the
+ * cause is the light on the skin, not the paint": the people's sheets sit 4-5 deg yellower than hers, their films 1.6-3.3 deg
+ * redder; and Elder Tavo's forehead "carries a hard red-orange horizontal band" just under his wrap.) Two causes in the shared
+ * scattering, both answered here for the people alone:
+ *   - THE BAND: the scattering's width follows the surface's curvature, read off the screen (the normal's change over the
+ *     position's). Under a wrap's hem the kit tucks the skin in (tuckUnderCloth), a crease a few millimetres across that reads
+ *     as the curvature of a fingertip, and the table's tightest ring scatters red right through it: a lit band of sunburn along
+ *     the hem. The people's curvature is capped at a nose's (NPC_CURV_MAX), so no crease scatters more than the nose does;
+ *   - THE CAST: the table's light is red-shifted everywhere the falloff is (Brea's own tuning, made on her lens and her sheet).
+ *     On the people's faces, seen at 1-10 m in the low sun, it reads as a red cast; its colour split is taken to NPC_PRE_CHROMA of
+ *     itself at the same brightness, so the falloff keeps its softness and loses half its red.
+ *   - THE PORES: Brea's pore normal at 1.5 x for the people (their sheets carry fewer texels a millimetre than hers), the oily /
+ *     matte breakup up to 20 %.
+ */
+const NPC_CURV_MAX = '0.6';
+const NPC_PRE_CHROMA = '0.5';
 function npcFace(shader) {
   shader.fragmentShader = shader.fragmentShader
+    .replace('float rInv = calCurvMin + calCurv * calCurvK;', `float rInv = calCurvMin + min( calCurv * calCurvK, ${NPC_CURV_MAX} );`)
+    .replace('vec3 pre = texture2D( calPreLUT, uvL ).rgb;', `vec3 pre = texture2D( calPreLUT, uvL ).rgb;
+			pre = mix( vec3( dot( pre, vec3( 0.2126, 0.7152, 0.0722 ) ) ), pre, ${NPC_PRE_CHROMA} );`)
+    .replace('float calDet = calDetailK * vCalZone.x', 'float calDet = 1.5 * calDetailK * vCalZone.x')
     .replace('( 1.0 - smoothstep( 1.5, 3.0, length( vViewPosition ) ) )', '( 1.0 - smoothstep( 2.5, 5.0, length( vViewPosition ) ) )')
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 #if defined( USE_NORMALMAP_TANGENTSPACE )
   {
     float npcBk = texture2D( calMicro, vNormalMapUv * 6.0 + vec2( 0.37, 0.11 ) ).a;
     float npcBk2 = texture2D( calMicro, vNormalMapUv * 2.3 + vec2( 0.71, 0.53 ) ).a;
-    roughnessFactor = clamp( roughnessFactor * ( 1.0 + 0.14 * vCalZone.x * ( 1.0 - vCalZone.w ) * ( ( npcBk - 0.5 ) * 1.4 + ( npcBk2 - 0.5 ) * 0.8 ) ), 0.04, 1.0 );
+    roughnessFactor = clamp( roughnessFactor * ( 1.0 + 0.2 * vCalZone.x * ( 1.0 - vCalZone.w ) * ( ( npcBk - 0.5 ) * 1.4 + ( npcBk2 - 0.5 ) * 0.8 ) ), 0.04, 1.0 );
   }
 #endif`)
     .replace('#include <aomap_fragment>', `
