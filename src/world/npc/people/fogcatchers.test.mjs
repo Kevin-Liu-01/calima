@@ -23,7 +23,7 @@ function legs() {
   for (let i = 0; i < L.length; i++) {
     const from = L[i].at, S = L[(i + 1) % L.length];
     const way = [from, ...(S.via || []), S.at];
-    for (let k = 0; k + 1 < way.length; k++) out.push({ a: way[k], b: way[k + 1], to: S.act });
+    for (let k = 0; k + 1 < way.length; k++) out.push({ a: way[k], b: way[k + 1], to: S.act, from: k === 0 ? L[i].act : null });
   }
   return out;
 }
@@ -35,16 +35,18 @@ test('his GLB loads from his people\'s folder, never at boot', () => {
   assert.deepEqual([...FOGCATCHER_FILES], ['models/people/fogcatchers/tavo.glb', 'models/people/fogcatchers/atlas-hair-fogcatchers.glb']);
 });
 
-test('his places: on the street\'s flat strip; every walk keeps 1.5 m off every hut wall (the archive\'s door step 0.9 m), the goat fold, 0.5 m off the counter, 1 m off every net frame', () => {
+test('his places: on the street\'s flat strip; every walk keeps 1.5 m off every hut wall (the archive\'s door step 0.9 m), the goat fold (his walk to its wall 0.6 m), 0.5 m off the counter, 1 m off every net frame', () => {
   const P = tavoPlaces();
   const rows = [];
-  let worst = { hut: Infinity, archive: Infinity, fold: Infinity, counter: Infinity, net: Infinity, slopeDeg: 0 };
+  let worst = { hut: Infinity, archive: Infinity, fold: Infinity, foldWork: Infinity, counter: Infinity, net: Infinity, slopeDeg: 0 };
   for (const g of legs()) {
     for (const h of HUT_LOOKS) { const d = segDist(h, g.a, g.b) - HUT_KIT.r * h.s; if (h.id === 'hut-5') worst.archive = Math.min(worst.archive, d); else worst.hut = Math.min(worst.hut, d); }
     // the counter's box, sampled along the leg
     { const B = P.counterBox, L0 = Math.hypot(g.b.x - g.a.x, g.b.z - g.a.z), m = Math.max(1, Math.ceil(L0 / 0.1));
       for (let k = 0; k <= m; k++) { const x = g.a.x + (g.b.x - g.a.x) * k / m, z = g.a.z + (g.b.z - g.a.z) * k / m; const dx = Math.max(0, Math.abs(x - B.x) - B.hw), dz = Math.max(0, Math.abs(z - B.z) - B.hd); worst.counter = Math.min(worst.counter, Math.hypot(dx, dz)); } }
-    worst.fold = Math.min(worst.fold, segDist(GOAT_FOLD, g.a, g.b) - GOAT_FOLD.r);
+    // (build-out 4) the walks to and from his place at the fold's wall come to it: measured as their own row
+    if (g.to === 'fold' || g.from === 'fold') worst.foldWork = Math.min(worst.foldWork, segDist(GOAT_FOLD, g.a, g.b) - GOAT_FOLD.r);
+    else worst.fold = Math.min(worst.fold, segDist(GOAT_FOLD, g.a, g.b) - GOAT_FOLD.r);
     // a net frame is a 4 m line along x at its z; the leg's nearest approach to it, sampled
     for (const n of NETS) for (let k = 0; k <= 20; k++) { const q = { x: n.x - n.w / 2 + (n.w * k) / 20, z: n.z }; worst.net = Math.min(worst.net, segDist(q, g.a, g.b)); }
     // the ground along it, every 0.5 m: its steepest step
@@ -60,6 +62,7 @@ test('his places: on the street\'s flat strip; every walk keeps 1.5 m off every 
   report('places', { door: { x: +P.door.x.toFixed(2), z: +P.door.z.toFixed(2) }, counter: P.counter, goats: P.goats, worst, legs: rows });
   assert.ok(worst.hut >= 1.5, `a walk passes ${worst.hut} m from a hut wall`);
   assert.ok(worst.fold >= 1.5, `a walk passes ${worst.fold} m from the goat fold`);
+  assert.ok(worst.foldWork >= 0.6, `his walk to the fold's wall comes to ${worst.foldWork} m of it`);
   assert.ok(worst.archive >= 0.85, `a walk passes ${worst.archive} m from the archive's wall`);
   assert.ok(worst.counter >= 0.5, `a walk passes ${worst.counter} m from the counter`);
   assert.ok(worst.net >= 1.0, `a walk passes ${worst.net} m from a net frame`);
@@ -145,4 +148,13 @@ test('a ?shot page never streams him (a frame stages its own)', () => {
   M.update(0.1);
   assert.equal(people.length, 0);
   assert.equal(M.state, 'out');
+});
+
+// (M4 build-out 4, behaviour) Mistfold's rows (tools/gates/people/mistfold-rows.mjs, one source): FP3 for Tavo with her
+// about the street, the look that is not a stare, the greeting, the answer to a reticle, FP4 the lookout.
+test('Mistfold\'s rows: FP3 (Tavo), the look, the greeting, the answer to a reticle, FP4 the lookout', async () => {
+  const { mistfoldRows } = await import('../../../../tools/gates/people/mistfold-rows.mjs');
+  const rows = await mistfoldRows();
+  for (const r of rows) console.log(`# ${r.id}: ${r.pass === null ? 'N/M' : r.pass ? 'PASS' : 'FAIL'} ${JSON.stringify(r.value)}`);
+  for (const r of rows) if (r.pass !== null) assert.ok(r.pass, `${r.id}: ${r.row}: ${JSON.stringify(r.value)}`);
 });

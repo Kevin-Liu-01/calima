@@ -6,6 +6,7 @@ import { FaceDirector } from './faces.js';
 import { Routines } from './routines.js';
 import { HoldsPeople } from './holds.js';
 import { MistfoldPeople } from './fogcatchers.js';
+import { LevelerSystem } from './levelers/index.js';
 import { TEXT } from '../../../game/text.js';
 import * as IDS from './ids.js';
 
@@ -31,6 +32,9 @@ import * as IDS from './ids.js';
  *   holds                     M2 wave 3: the Holds people at Ninewalls (./holds.js): Oro and the cast, their routines, the
  *                             shelter under a Screed, the youths behind the herd, the Holds' lookout; streamed with her distance
  *   fogcatchers               M4 wave 2: the Fogcatchers at Mistfold (./fogcatchers.js): Elder Tavo, his loop, the persons seam
+ *   cloudline                 M4 build-out 4: { fogcatchers, lookout } (Mistfold's lookout: ./cloudline/lookout.js, FP4)
+ *   levelers                  M4 build-out 4: the Levelers on the Muster's pegged lines (./levelers/index.js), streamed with her
+ *                             distance where the Flank's region stands
  *   person(id) / byId(id)     a cast member standing now by id ('oro', 'pit-farmer-2', 'tavo', ...), or null
  *   dispose()
  *
@@ -86,6 +90,9 @@ export class PeopleSystem {
     this.holds.routines.lookout.lines = TEXT.barks?.sets?.find((x) => x.id === 'lookout-holds')?.lines || null;
     // M4 wave 2: the Fogcatchers at Mistfold (./fogcatchers.js): Elder Tavo, streamed with her distance
     this.fogcatchers = new MistfoldPeople(this);
+    this.cloudline = { fogcatchers: this.fogcatchers, lookout: this.fogcatchers.lookout };
+    // M4 build-out 4: the Levelers at the Muster (./levelers/index.js)
+    this.levelers = new LevelerSystem(ctx);
     // (M4 w15 round 2) the jaw-follow programs (Tavo's beard on his jaw: a morph on his near hair and outfit) linked by the
     // boot's warm-up, not the first time he is drawn near at Mistfold (bank.js jawFollowWarmMeshes)
     if (ctx.engine?.addWarmExtra) { try { for (const m of this.bank.jawFollowWarmMeshes()) ctx.engine.addWarmExtra(m); } catch (e) { console.warn('[people] jaw-follow warm-up skipped:', e?.message || e); } }
@@ -348,6 +355,16 @@ export class PeopleSystem {
     return p._tether;
   }
 
+  /**
+   * (M4 build-out 4) Writing's W4 Mistfold barks (src/game/text/barks/mistfold.json), fetched once, the first time a Fogcatcher
+   * stands: a chunk of its own, so the first load carries no byte of hour three (EN3).
+   */
+  loadMistfoldText() {
+    if (this._mistfoldText) return this._mistfoldText;
+    this._mistfoldText = import('../../../game/text/barks/mistfold.json').then((m) => { this.fogcatchers.setBarks(m.default || m); }).catch((e) => console.warn('[people] the Mistfold barks did not load', e?.message || e));
+    return this._mistfoldText;
+  }
+
   /** A cast member standing now, by id (M2 wave 3: the Holds' cast, Oro among them), or null. */
   person(id) { return this.holds?.person(id) || this.fogcatchers?.person(id) || null; }
   /** The same lookup by the name the hour-three runner probes (tools/gates/systems/hour-three.mjs 'person:tavo'). */
@@ -379,6 +396,7 @@ export class PeopleSystem {
     this.routines.update(dt);
     this.holds.update(dt);
     this.fogcatchers.update(dt);
+    this.levelers.update(dt);
     const list = this.order;
     const n = list.length;
     if (!n) return;
@@ -439,6 +457,7 @@ export class PeopleSystem {
   dispose() {
     this.holds.dispose();
     this.fogcatchers.dispose();
+    this.levelers.dispose();
     for (const p of this.list.slice()) this.despawn(p);
     this.faces.dispose();
     this.bank.dispose();

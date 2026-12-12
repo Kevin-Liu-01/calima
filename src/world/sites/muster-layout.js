@@ -9,7 +9,8 @@
  *
  * WAVE 1 BLOCKOUT. Three straight lines of 16 m on the Muster's flat bench (under 4 deg, 3.5-4.8 m of ground, x -307 to
  * -275, z -160 to -136), 6 m apart, each with 21 pegs 0.80 m apart and a cord between each pair of pegs. Five banded
- * tripods stand round them. line-2 is walked by the grey Leveler (area C registers 'leveler-1' as a person); no Screed
+ * tripods stand round them. line-2 is walked by the grey Leveler (area C registers 'leveler-1' as a person; build-out 4,
+ * area C's smallest change here: line-1 and line-3 are walked by 'leveler-2' and 'leveler-3'); no Screed
  * holds a line yet (the instruments lane names it in wave 3), so `lineFor` still answers null for every Screed.
  */
 
@@ -48,9 +49,9 @@ const line = (id, z, leveler) => {
 
 /** The Muster's lines, west to east along x, at z -152, -146 and -140. @type {ReadonlyArray<Readonly<PeggedLine>>} */
 export const LINES = Object.freeze([
-  line('line-1', -152, null),
+  line('line-1', -152, 'leveler-2'),
   line('line-2', -146, 'leveler-1'),
-  line('line-3', -140, null),
+  line('line-3', -140, 'leveler-3'),
 ]);
 
 /** DF6's five banded tripods (1.6 m), round the lines. */

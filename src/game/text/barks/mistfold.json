@@ -43,6 +43,18 @@
       ]
     },
     {
+      "id": "tavo",
+      "who": "TAVO",
+      "when": "Elder Tavo, as Brea comes up to him while he works on the street, at the counter or at a net; at most once in two and a half minutes",
+      "lines": [
+        ["Mind the books. Wet hands", "do more harm than any Instrument."],
+        ["Forty years I've kept these books.", "The fog has never once let up."],
+        ["The goats smell weather", "a day before the books do."],
+        ["Coast boots on my street.", "Sit a while, if your knees allow."],
+        ["Every knot in that net was tied", "by someone I taught."]
+      ]
+    },
+    {
       "id": "vaulter",
       "who": "VAULTER",
       "when": "at the goat fold and on the ravine side, his pole in hand",
