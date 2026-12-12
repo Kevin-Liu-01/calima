@@ -110,10 +110,10 @@ const HOURS = Object.freeze({ newGame: 7.0, title: 17.75, shot: 17.75 });
  * the colours the tables leave blank are this lane's, chosen to interpolate between them.
  */
 const KEYS = [
-  { h: 0.0, sunI: 0.24, sun: '#9FB3D6', hemiI: 0.42, hSky: '#3a4c78', hGnd: '#161922', env: 0.55,
+  { h: 0.0, sunI: 0.34, sun: '#9FB3D6', hemiI: 0.64, hSky: '#3a4c78', hGnd: '#161922', env: 0.80,
     zen: '#0D1220', mid: '#121a2f', hor: '#1B2438', fogH: '#20283A', fogZ: '#0c1222', fogSun: '#3d4a6a',
     sea: '#2a3146', dens: 0.00110, mist: 0.0012, night: 1.00, ev: 1.30 },
-  { h: 4.6, sunI: 0.24, sun: '#9fb0d2', hemiI: 0.44, hSky: '#3d4c78', hGnd: '#191b21', env: 0.60,
+  { h: 4.6, sunI: 0.32, sun: '#9fb0d2', hemiI: 0.62, hSky: '#3d4c78', hGnd: '#191b21', env: 0.80,
     zen: '#121a31', mid: '#1b2440', hor: '#2f3550', fogH: '#2f3546', fogZ: '#111830', fogSun: '#4f5a80',
     sea: '#363c55', dens: 0.00120, mist: 0.0016, night: 0.95, ev: 1.25 },
   // hand-over trough 05:24
@@ -145,12 +145,14 @@ const KEYS = [
   // yellower at the two L-03 keys (sunI 4.80 / 4.20 -> 5.10 / 4.70, 17:45 #FFC48A -> #FFCC8C, 16:30 #FFD9A8 -> #FFDBA6): the
   // rose-grey crust (terrain.js CRUST) under the blue-violet sky light read L* 50-66 a* +8 b* +5-13 in F16 at 7761809d; the
   // key's share on lit salt rises, its green with it, so lit salt leans white-gold and the shade keeps its violet
+  // (step 2, after the film at 091bb27c: F16's lit salt a* 8.0 -> 7.0, b* 10.5 -> 12.6, still rose) 17:45 #FFCC8C -> #FFD092,
+  // 16:30 #FFDBA6 -> #FFDDA8
   // 16:30 (L-03 new key, the light analyst's row)
-  { h: 16.5, sunI: 5.10, sun: '#FFDBA6', hemiI: 0.24, hSky: '#7E95CB', hGnd: '#6e5640', env: 0.82,
+  { h: 16.5, sunI: 5.10, sun: '#FFDDA8', hemiI: 0.24, hSky: '#7E95CB', hGnd: '#6e5640', env: 0.82,
     zen: '#6F7FB8', mid: '#a49fc6', hor: '#E2BBAE', fogH: '#A7A7B7', fogZ: '#7d82b0', fogSun: '#ffc58c',
     sea: '#F3DDCF', dens: 0.00118, mist: 0.0005, night: 0.00, ev: 0.10 },
   // 17:45 (L-03 new key)
-  { h: 17.75, sunI: 4.70, sun: '#FFCC8C', hemiI: 0.30, hSky: '#758DC6', hGnd: '#6a4e3a', env: 0.82,
+  { h: 17.75, sunI: 4.70, sun: '#FFD092', hemiI: 0.30, hSky: '#758DC6', hGnd: '#6a4e3a', env: 0.82,
     zen: '#62679f', mid: '#a493b4', hor: '#EBA98C', fogH: '#A4A1B1', fogZ: '#6f6f9f', fogSun: '#ffae6a',
     sea: '#F2CDB6', dens: 0.00122, mist: 0.0006, night: 0.00, ev: 0.15 },
   // 18:45 golden (bible; zenith #555079 per R66 k)
@@ -170,21 +172,22 @@ const KEYS = [
     zen: '#252a50', mid: '#3e3a5c', hor: '#8a5a6c', fogH: '#5f5466', fogZ: '#22284a', fogSun: '#7a5068',
     sea: '#6a6078', dens: 0.00145, mist: 0.0017, night: 0.55, ev: 0.85 },
   // (M4 build-out round 2, sky: the director's change 19, "at 21:00 the mountain and sky are lit nearly as bright as a
-  // cloudy day, so the lamps do not rule the frame") THE NIGHT KEY, 21:00 to 04:36: the land a stop darker under the moon,
-  // the moon's direct light, the hemisphere fill and the sky light each about halved (sunI 0.42-0.45 -> 0.22-0.24, hemiI
-  // 0.78-0.80 -> 0.42-0.44, env 1.00 -> 0.55-0.60); the hour's exposure (ev) is unchanged, so the lamps, the windows and
-  // their spill keep their level. The sky's own colours keep the gated 23:00 key; 21:00's dome and far air a step darker
-  // (21:00 is this lane's key, not a gated one)
+  // cloudy day, so the lamps do not rule the frame") THE NIGHT KEY, 21:00 to 04:36: the land under the moon about a third of
+  // a stop darker (moon sunI 0.42-0.45 -> 0.32-0.34, hemiI 0.78-0.80 -> 0.62-0.64, env 1.00 -> 0.80); the hour's exposure
+  // (ev) is unchanged, so the lamps, the windows and their spill keep their level. Not the asked stop: F07's written target
+  // holds the frame mean at 4-9 % (film.mjs's mean) and it read 4.6 % at 23ba6d67; at a stop darker (sunI 0.22, hemiI 0.42,
+  // env 0.55, a darker 21:00 dome, filmed at 091bb27c) it fell to 3.0 %, and a per-pixel model from those two films puts
+  // the floor at x0.75-0.8 of the land's light. The sky keeps its keys (23:00 is gated)
   // (M4 area H fix round, the judge's FIX LIST 4: F07 read "blue day") 21:00's zenith and mid band a step toward violet
   // (was #121831 / #182035 / #222a40: a clear blue dome under exposure +1.25); 23:00 stays the bible's gated key
-  { h: 21.0, sunI: 0.22, sun: '#9FB3D6', hemiI: 0.42, hSky: '#3a4c78', hGnd: '#1a1c22', env: 0.55,
-    zen: '#100f2e', mid: '#14152f', hor: '#1b1f35', fogH: '#1d2333', fogZ: '#0b101f', fogSun: '#374263',
+  { h: 21.0, sunI: 0.32, sun: '#9FB3D6', hemiI: 0.64, hSky: '#3a4c78', hGnd: '#1a1c22', env: 0.80,
+    zen: '#15143a', mid: '#1a1b3a', hor: '#232841', fogH: '#262d40', fogZ: '#0e1426', fogSun: '#45527a',
     sea: '#30374d', dens: 0.00118, mist: 0.0013, night: 0.92, ev: 1.25 },
   // 23:00 night (bible): moon #9FB3D6
-  { h: 23.0, sunI: 0.24, sun: '#9FB3D6', hemiI: 0.42, hSky: '#3a4c78', hGnd: '#161922', env: 0.55,
+  { h: 23.0, sunI: 0.34, sun: '#9FB3D6', hemiI: 0.64, hSky: '#3a4c78', hGnd: '#161922', env: 0.80,
     zen: '#0D1220', mid: '#121a2f', hor: '#1B2438', fogH: '#20283A', fogZ: '#0c1222', fogSun: '#3d4a6a',
     sea: '#2a3146', dens: 0.00110, mist: 0.0012, night: 1.00, ev: 1.30 },
-  { h: 24.0, sunI: 0.24, sun: '#9FB3D6', hemiI: 0.42, hSky: '#3a4c78', hGnd: '#161922', env: 0.55,
+  { h: 24.0, sunI: 0.34, sun: '#9FB3D6', hemiI: 0.64, hSky: '#3a4c78', hGnd: '#161922', env: 0.80,
     zen: '#0D1220', mid: '#121a2f', hor: '#1B2438', fogH: '#20283A', fogZ: '#0c1222', fogSun: '#3d4a6a',
     sea: '#2a3146', dens: 0.00110, mist: 0.0012, night: 1.00, ev: 1.30 },
 ];
@@ -2977,9 +2980,11 @@ export class Environment {
             vec3 warmT = mix(vec3(1.34, 0.80, 0.94), vec3(1.30, 0.92, 0.66), pow(az, 6.0));
             // (M4 build-out round 2, sky: the director's change 6) the rose and peach lift is the low band's only; above
             // about 12 deg the gaps keep the zenith's blue-violet, lifted a little (x1.35) and a step bluer, so the clear sky
-            // between the heaps reads cool over the warm horizon (KEY), not one pink-beige sheet (its own hue, x1.2-1.5)
+            // between the heaps reads cool over the warm horizon (KEY), not one pink-beige sheet (its own value, a step bluer:
+            // step 2, after the film at 091bb27c, F02's top band read Lab 56 +7.7 -4.0, a lavender: x (1.00, 1.18, 1.62),
+            // was x (1.20, 1.28, 1.50))
             float upW = smoothstep(0.10, 0.30, h);
-            col = mix(col, mix(lumC * warmT * mix(1.9, 1.15, pow(az, 3.0)), col * vec3(1.20, 1.28, 1.50), upW), gw);
+            col = mix(col, mix(lumC * warmT * mix(1.9, 1.15, pow(az, 3.0)), col * vec3(1.00, 1.18, 1.62), upW), gw);
           }
 
           // ---- calima (L-14): the gradient flattens to ochre, a broad coral glow at the sun
@@ -3099,9 +3104,10 @@ export class Environment {
             vec3 c = mix(shadeC, lit, clamp(0.30 + 0.70 * lightK - 0.30 * th * (1.0 - lightK), 0.0, 1.0));
             // (M4 build-out round 2, sky: the director's change 6, "cloud undersides are no darker than tops") a golden heap's
             // thick belly, away from the sun and off its lit flank, falls to a cool lavender-grey a third under its top
-            // (KEY's heaps: gold crowns, grey-violet bases). Visible dome only (goldV)
+            // (KEY's heaps: gold crowns, grey-violet bases). Visible dome only (goldV). Step 2 (091bb27c: the bellies hardly
+            // read) up to 75 % toward luma x 0.66, was 60 % toward x 0.70
             float belly = goldV * th * (1.0 - 0.65 * lightK) * (1.0 - toward);
-            c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.80, 0.82, 1.02) * 0.70, 0.60 * belly);
+            c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.80, 0.82, 1.02) * 0.66, 0.75 * belly);
             // the sun's forward glow lights the thin fringe, not a thick core (a silver lining; the core in front of a low
             // sun must not clip into one blob with the disc)
             // within ~8 deg of the disc the fringe's glow and rim give way to the disc's own aureole (at cffa5a3 lit rims
