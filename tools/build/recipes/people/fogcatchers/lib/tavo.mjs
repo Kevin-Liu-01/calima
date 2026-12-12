@@ -616,7 +616,12 @@ export function oldFace() {
     //  with lines drawn on; hers has freckles and warm-to-cool colour changes". A face is warmer where the blood is near (the
     //  nose, the cheeks, the ears) and cooler where it is thin or shaded (under the eyes, the temples, round the mouth and on
     //  the jaw), a little yellower on the forehead; over that a slow warm-cool mottle and, at his age, a few soft sun spots)
-    const zs = [{ at: [0, browY + 0.03, ez + 0.012], s: [0.045, 0.018, 0.04], gain: [1.03, 1.01, 0.95] }];
+    // (M4 build-out 2 fix round, the blind judge on F77-face at f9ab95bd: "the forehead still carries a hard red-orange
+    //  horizontal band that reads as sunburn or war paint". Filmed again at 554ba1b3 with the scattering's curvature capped (bank.js)
+    //  the band stayed: it is here, this zone warmed the band between his brows and his wrap (red x1.03, blue x0.95) and the sun
+    //  falls square on it. The forehead's thin skin over the bone is the coolest of the face: the zone now cools it, red x0.95,
+    //  blue x1.05, a little taller so it covers the band to the wrap's hem)
+    const zs = [{ at: [0, browY + 0.034, ez + 0.012], s: [0.05, 0.024, 0.04], gain: [0.95, 0.995, 1.05] }];
     for (const sx of [1, -1]) {
       const e = eyes[sx > 0 ? 0 : 1];
       zs.push({ at: [e[0] + sx * 0.003, e[1] - 0.019, e[2] + 0.004], s: [0.016, 0.007, 0.016], gain: [0.95, 0.96, 1.03] });
