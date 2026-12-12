@@ -433,7 +433,9 @@ function surgeMaterial(U) {
    * white varies over 3-12 m: the churn at the face's foot is heavier at some buttresses than others, and the swash's edge
    * frays into pieces (alongV)) */
   float alongV = boN(vec2(p.y * 0.17, 3.7)) * 0.65 + boN(vec2(p.y * 0.52, 9.1 + floor(uBoT / ${SWELL.period.toFixed(2)}) * 1.7)) * 0.35;
-  float churn = (0.42 * atFace + 0.15 * fun) * (0.4 + 0.95 * alongV);
+  // (step 4: x 0.4-1.35 and the edge gated to nothing over half the shore at 062bcb43 took F84-gold's beach lace away:
+  // the white varies, it is never switched off)
+  float churn = (0.42 * atFace + 0.15 * fun) * (0.7 + 0.6 * alongV);
   // (director's row 11: at the surge's peak mouth-1's sheet read as a pale wedge, "a snow pile": the ride's white is lace
   // on the surge's front only, not over the whole tongue of water)
   // (step 5, after the film at 79c7511a: in F84-gold the riding lace lay 2-14 m out along the whole face, a pale band with a
@@ -442,7 +444,7 @@ function surgeMaterial(U) {
   // the surge (more the higher it stands), aerated by the finest noise; it thins to lace as the surge falls)
   float burst = fun * smoothstep(0.35, 0.9, s);
   float ride = s * (smoothstep(-7.0, -1.5, intoFace) * 0.35 + fun * 0.42) + burst * 0.75;
-  float edge = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.05, 0.35, s + atFace * 0.2) * smoothstep(0.25, 0.62, alongV + 0.3 * (n2 - 0.5));
+  float edge = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.05, 0.35, s + atFace * 0.2) * (0.5 + 0.5 * smoothstep(0.25, 0.62, alongV + 0.3 * (n2 - 0.5)));
   float lace = n1 * 0.5 + n2 * 0.33 + n3 * 0.17;
   float f = (churn + ride + edge * 0.5) * (0.2 + lace * 1.1);
   float foam = smoothstep(0.4, 0.74, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * mix(0.85, 0.97, burst);
@@ -470,7 +472,7 @@ function surgeMaterial(U) {
       // (director's row 11: the flat sheet mirrored the bright sky whole at a grazing look, a pale band along the foot)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(0.32, 0.8, boFoamK);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-9';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-10';
   return m;
 }
 

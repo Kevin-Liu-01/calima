@@ -178,8 +178,11 @@ const SEA_COLOR = /* glsl */ `
      * lace and holes, and renewed with each bore */
     if (kSurf > 0.0 && off < 16.0) {
       float wA = wNoise(vec2(sA * 0.09, 3.3)) * 0.65 + wNoise(vec2(sA * 0.27, 8.1 + floor(sArg) * 1.3)) * 0.35;
+      // (step 4: by water depth (0.06-0.5 m) it was a 2 m strip on F84's steep shingle, a few pixels from 40 m: now by
+      // metres off the shore, 1.5-7 m, plus the depth band where a flat beach makes it wider)
       float wd = 0.06 + 0.44 * smoothstep(0.2, 0.85, wA) * min(1.0, surfVar);
-      float band = 1.0 - smoothstep(wd * 0.45, wd, depth + 0.04 * (n1 - 0.5));
+      float wm = 1.5 + 5.5 * smoothstep(0.2, 0.85, wA) * min(1.0, surfVar);
+      float band = max(1.0 - smoothstep(wd * 0.45, wd, depth + 0.04 * (n1 - 0.5)), 1.0 - smoothstep(wm * 0.5, wm, off + 1.2 * (n2 - 0.5)));
       // (step 3: at a240f7a6 its cover stayed under 0.3, which the foam's threshold below never lets through: none showed.
       // The band is near solid (cover 0.7-0.95) where the lace is torn open, and clear water in its holes)
       float torn = smoothstep(0.32, 0.55, lace + 0.3 * (n3 - 0.5) + 0.12 * exp(-s * 2.0));
