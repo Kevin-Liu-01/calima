@@ -160,8 +160,10 @@ const KEYS = [
   { h: 19.9, sunI: 0.10, sun: '#8f7a96', hemiI: 0.55, hSky: '#5a5f88', hGnd: '#2a2426', env: 1.00,
     zen: '#252a50', mid: '#3e3a5c', hor: '#8a5a6c', fogH: '#5f5466', fogZ: '#22284a', fogSun: '#7a5068',
     sea: '#6a6078', dens: 0.00145, mist: 0.0017, night: 0.55, ev: 0.85 },
+  // (M4 area H fix round, the judge's FIX LIST 4: F07 read "blue day") 21:00's zenith and mid band a step toward violet
+  // (was #121831 / #182035 / #222a40: a clear blue dome under exposure +1.25); 23:00 stays the bible's gated key
   { h: 21.0, sunI: 0.42, sun: '#9FB3D6', hemiI: 0.80, hSky: '#3a4c78', hGnd: '#1a1c22', env: 1.00,
-    zen: '#121831', mid: '#182035', hor: '#222a40', fogH: '#262d40', fogZ: '#0e1426', fogSun: '#45527a',
+    zen: '#15143a', mid: '#1a1b3a', hor: '#232841', fogH: '#262d40', fogZ: '#0e1426', fogSun: '#45527a',
     sea: '#30374d', dens: 0.00118, mist: 0.0013, night: 0.92, ev: 1.25 },
   // 23:00 night (bible): moon #9FB3D6
   { h: 23.0, sunI: 0.45, sun: '#9FB3D6', hemiI: 0.80, hSky: '#3a4c78', hGnd: '#161922', env: 1.00,
@@ -270,6 +272,17 @@ const BANK_COOL = 0.85;
  * own colour.
  */
 const BANK_SCREEN = Object.freeze([0.9, 0.95, 0.97]);
+/**
+ * (M4 area H fix round, the judge's FIX LIST 5: F96 at dawn had "no warm or golden light at all, one flat grey-green")
+ * Inside the bank the light keeps the house's golden weight without going back to the beige wash R-M4-18 took out:
+ * the fog looking up and away (its zenith colour) is a cool violet-grey on screen, BANK_SHADE; the sun's forward
+ * glow through the droplets (the fog's sun lobe, smooth, never shafts) is gold on screen, BANK_SUN, at the brightness
+ * it had, and BANK_SUN_GAIN times as strong as the bank's desaturated weather left it; the horizon colour stays
+ * BANK_SCREEN's cool grey-white.
+ */
+const BANK_SHADE = Object.freeze([0.86, 0.87, 0.98]);
+const BANK_SUN = Object.freeze([1.0, 0.82, 0.56]);
+const BANK_SUN_GAIN = 2.4;
 const BANK_NEAR_M = 9;
 const _bankD = [0, 0, 0], _bankX = [0, 0, 0];
 /**
@@ -1904,18 +1917,18 @@ export class Environment {
       const LK = this.ctx.engine?.look;
       if (LK && typeof LK.invert === 'function' && typeof LK.evaluate === 'function') {
         const d = _bankD, x = _bankX;
-        const screenOf = (c) => {
+        const screenOf = (c, hue = BANK_SCREEN) => {
           d[0] = c.r; d[1] = c.g; d[2] = c.b; LK.evaluate(d, d);
           const y = Math.min(0.97, 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]);
-          const ly = 0.2126 * BANK_SCREEN[0] + 0.7152 * BANK_SCREEN[1] + 0.0722 * BANK_SCREEN[2];
-          for (let i = 0; i < 3; i++) d[i] = Math.min(0.98, BANK_SCREEN[i] * y / ly);
+          const ly = 0.2126 * hue[0] + 0.7152 * hue[1] + 0.0722 * hue[2];
+          for (let i = 0; i < 3; i++) d[i] = Math.min(0.98, hue[i] * y / ly);
           LK.invert(d, x);
           return _c2.setRGB(x[0], x[1], x[2]);
         };
-        const hl = lum(fogH);
         fogH.lerp(screenOf(fogH), bk);
-        fogZ.lerp(screenOf(fogZ), bk);
-        if (hl > 1e-5) fogS.lerp(_c2.copy(fogH).multiplyScalar(lum(fogS) / Math.max(1e-5, lum(fogH))), bk);
+        fogZ.lerp(screenOf(fogZ, BANK_SHADE), bk);
+        if (lum(fogS) > 1e-5) fogS.lerp(screenOf(fogS, BANK_SUN), bk);
+        fb.x *= 1 + (BANK_SUN_GAIN - 1) * bk * (1 - k.night);
       }
     }
     const fog = this.ctx.scene.fog;
@@ -2959,12 +2972,14 @@ export class Environment {
           float cover = 0.0;
           if (d.y > 0.012 && cal < 0.98) {
             float thr = mix(0.58, 0.30, uCloud.x);
-            vec3 lit = mix(vec3(1.10, 1.02, 0.94) * (0.55 + 0.45 * uSunCol), vec3(0.050, 0.058, 0.085), uNight);
+            // (M4 area H fix round, the judge's FIX LIST 4: in F07 the moonlit heaps were big bright grey-white puffs that
+            // competed with the lamps) the moonlit side a third darker and a little violet, was (0.050, 0.058, 0.085)
+            vec3 lit = mix(vec3(1.10, 1.02, 0.94) * (0.55 + 0.45 * uSunCol), vec3(0.034, 0.036, 0.060), uNight);
             // golden hours (uRim): the heaps toward the sun take the sun's gold, the heaps across the sky from it fall
             // to a dimmer mauve-rose (the sun grazes them; their lit sides face away from the lens)
             float toward = pow(sunD, 3.0);
             lit = mix(lit, lit * mix(vec3(0.74, 0.57, 0.62), vec3(1.14, 0.90, 0.60) * (0.6 + 0.4 * uSunCol), toward), uRim);
-            vec3 shadeC = mix(mix(uMid, uHorizon, 0.5) * 0.72, vec3(0.012, 0.015, 0.024), uNight);
+            vec3 shadeC = mix(mix(uMid, uHorizon, 0.5) * 0.72, vec3(0.010, 0.011, 0.021), uNight);
             shadeC = mix(shadeC, shadeC * vec3(0.92, 0.80, 0.88), uRim * (1.0 - toward));
             // M1a r2 fix: the backlit cores toward a low sun were the horizon's orange x 0.72, a muddy grey-brown above
             // F02's sun; they keep their value and turn mauve-rose (a backlit heap is grey-violet with a gold edge)

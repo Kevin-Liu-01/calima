@@ -15,8 +15,12 @@
  *           past 40 m and a lit town read dark (the judge, FIX LIST 2). An additive card on the doorway's outer face,
  *           the light of the opening (brightest low and on the curtain's drawn-back third, the felt glowing dimly
  *           across the rest), faded in from 34 to 40 m so up close the real opening and its curtain carry it.
+ *   halo    (fix round, the judge's FIX LIST 4: lamps with no halo) the firelight caught in the damp air before the
+ *           door: a soft round glow facing the lens, 1.4 m across its half-light, 0.9 m out from the doorway and 0.8 m
+ *           up, faint (the Cloudline's air is wet; the town sits in the cloud's foot), faded in from 8 to 20 m so it is
+ *           a glow round a lit door seen from off, never a blob in her face.
  *
- * Four draws for every hut at once. Each card follows its hut's own frame (place, door's turn, size), read from the
+ * Five draws for every hut at once. Each card follows its hut's own frame (place, door's turn, size), read from the
  * records the settlement's builder returns (`{ x, y, z, yaw, s }`, src/world/settlements/mistfold-look.js). Lit from
  * dusk (the sun 7 deg up) to dawn, by the environment's own sun: never by a timer of its own.
  *
@@ -29,6 +33,8 @@ import * as THREE from 'three';
 export const HEARTH_KIT = Object.freeze({ r: 2.6, thick: 0.55, doorHalf: 0.46, doorH: 1.62, top: 4.6, holeR: 0.34 });
 /** The far glow's place (m out from the hut's middle: 0.03 proud of the far hut's doorway card at r + 0.005) and its fade. */
 export const HEARTH_GLOW = Object.freeze({ out: 2.63, near: 34, far: 40, gain: 3.2, felt: 0.32 });
+/** The halo before each door: its middle (m out from the hut's middle, m up), its radius (m), gain and fade (m). */
+export const HEARTH_HALO = Object.freeze({ out: 3.5, up: 0.8, r: 2.6, gain: 0.42, near: 8, far: 20 });
 /** Bone-gold firelight, a little deeper than the calm lamp (#F2EAD3) so a hearth never reads as an Instrument. */
 export const HEARTH = Object.freeze({ color: [1.0, 0.58, 0.26], door: 5.2, spill: 0.55, hole: 1.4, sunOn: 0.12, sunFull: -0.02 });
 
@@ -108,6 +114,41 @@ const GLOW_FS = /* glsl */`
   }
 `;
 
+const HALO_VS = /* glsl */`
+  attribute vec3 aLocal;     // the corner (-1..1, -1..1)
+  attribute float aPhase;
+  uniform float uR;
+  varying vec2 vL;
+  varying float vPh;
+  varying float vDist;
+  void main() {
+    vL = aLocal.xy;
+    vPh = aPhase;
+    vec4 c = viewMatrix * modelMatrix * vec4(position, 1.0);
+    vDist = length(c.xyz);
+    c.xy += aLocal.xy * uR;
+    gl_Position = projectionMatrix * c;
+  }
+`;
+
+const HALO_FS = /* glsl */`
+  uniform float uK, uTime, uGain;
+  uniform vec3 uCol;
+  uniform vec2 uFade;
+  varying vec2 vL;
+  varying float vPh;
+  varying float vDist;
+  ${FLICK}
+  void main() {
+    float f = smoothstep(uFade.x, uFade.y, vDist);
+    if (uK <= 0.002 || f <= 0.002) discard;
+    float r2 = dot(vL, vL);
+    float a = exp(-r2 * 4.0) * (1.0 - smoothstep(0.7, 1.0, r2));
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(uCol * vec3(1.0, 0.9, 0.78) * a * uGain * uK * f * flick(uTime * 0.7, vPh), 1.0);
+  }
+`;
+
 const SPILL_FS = /* glsl */`
   uniform float uK, uTime, uGain;
   uniform vec3 uCol;
@@ -142,7 +183,7 @@ const HOLE_FS = /* glsl */`
 
 /** Hut records -> three cards each, in world space (one geometry per kind of card). */
 export function hearthCards(huts, kit = HEARTH_KIT) {
-  const door = [], spill = [], hole = [], glow = [];
+  const door = [], spill = [], hole = [], glow = [], halo = [];
   huts.forEach((h, i) => {
     const s = h.s ?? 1, yaw = h.yaw ?? 0, ph = ((i * 0.618) % 1);
     const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
@@ -153,6 +194,9 @@ export function hearthCards(huts, kit = HEARTH_KIT) {
     // the far glow: the opening's own width on the doorway's outer face (seen past 40 m, where the far hut stands)
     const zo = HEARTH_GLOW.out, GW = kit.doorHalf;
     glow.push({ ph, q: [[at(-GW, 0.02, zo), [-GW, 0]], [at(GW, 0.02, zo), [GW, 0]], [at(GW, H, zo), [GW, H]], [at(-GW, H, zo), [-GW, H]]] });
+    // the halo: four corners at one point (the vertex shader spreads them across the view)
+    const hc = at(0, HEARTH_HALO.up, HEARTH_HALO.out);
+    halo.push({ ph, q: [[hc, [-1, -1]], [hc, [1, -1]], [hc, [1, 1]], [hc, [-1, 1]]] });
     // the spill: on the ground out from the threshold (3.5 m), tilted to the ground at its far corners by the caller
     const z0 = kit.r - 0.1, L = 3.6, SW = 2.2;
     spill.push({ ph, q: [[at(-0.5, 0.03, z0), [-0.5, 0]], [at(0.5, 0.03, z0), [0.5, 0]], [at(SW, 0.03, z0 + L), [SW, L]], [at(-SW, 0.03, z0 + L), [-SW, L]]] });
@@ -160,10 +204,10 @@ export function hearthCards(huts, kit = HEARTH_KIT) {
     const R = kit.holeR * 1.8;
     hole.push({ ph, q: [[at(-R, kit.top, -R), [-R, -R]], [at(R, kit.top, -R), [R, -R]], [at(R, kit.top, R), [R, R]], [at(-R, kit.top, R), [-R, R]]] });
   });
-  return { door, spill, hole, glow };
+  return { door, spill, hole, glow, halo };
 }
 
-function geoOf(cards, groundAt = null) {
+function geoOf(cards, groundAt = null, pad = 0) {
   const pos = [], loc = [], ph = [], idx = [];
   for (const c of cards) {
     const b = pos.length / 3;
@@ -179,6 +223,7 @@ function geoOf(cards, groundAt = null) {
   g.setAttribute('aPhase', new THREE.Float32BufferAttribute(ph, 1));
   g.setIndex(idx);
   g.computeBoundingSphere();
+  if (pad) g.boundingSphere.radius += pad;   // the halo's corners are spread in the vertex shader
   return g;
 }
 
@@ -203,6 +248,7 @@ export function buildHearths(ctx, huts, { groundAt = null, kit = HEARTH_KIT } = 
     ['hearth-doors', geoOf(cards.door), mk(DOOR_FS, HEARTH.door, { uSize: { value: new THREE.Vector2(kit.doorHalf + 0.06, kit.doorH) } }, false)],
     ['hearth-spill', geoOf(cards.spill, groundAt), mk(SPILL_FS, HEARTH.spill, {}, true)],
     ['hearth-holes', geoOf(cards.hole), mk(HOLE_FS, HEARTH.hole, { uR: { value: kit.holeR * 1.6 } }, true)],
+    ['hearth-halo', geoOf(cards.halo, null, HEARTH_HALO.r), mk(HALO_FS, HEARTH_HALO.gain, { uR: { value: HEARTH_HALO.r }, uFade: { value: new THREE.Vector2(HEARTH_HALO.near, HEARTH_HALO.far) } }, true, HALO_VS)],
     ['hearth-glow', geoOf(cards.glow), mk(GLOW_FS, HEARTH_GLOW.gain, { uSize: { value: new THREE.Vector2(kit.doorHalf, kit.doorH) }, uFade: { value: new THREE.Vector2(HEARTH_GLOW.near, HEARTH_GLOW.far) }, uFelt: { value: HEARTH_GLOW.felt } }, true, GLOW_VS)],
   ];
   const env = ctx?.environment;
@@ -224,7 +270,7 @@ export function buildHearths(ctx, huts, { groundAt = null, kit = HEARTH_KIT } = 
   const untick = env?.addTick ? env.addTick(tick) : null;
   tick();
   return {
-    group, cards, stats: { draws: 4, huts: huts.length, triangles: huts.length * 8 },
+    group, cards, stats: { draws: 5, huts: huts.length, triangles: huts.length * 10 },
     /** for a staged frame: set the light now (the onBeforeRender hook does it each frame) */
     update: tick,
     dispose() { untick?.(); for (const m of group.children) { m.geometry.dispose(); m.material.dispose(); } group.removeFromParent(); },
