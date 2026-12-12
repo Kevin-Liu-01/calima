@@ -32,7 +32,7 @@ import {
   resetKitStats, rivet, rivetRing, lampDrum, antenna, levelVial, limbRing, banner, gyroRing,
   KIT_TONE, gradTone,
 } from './parts/kit.mjs';
-import { loftShell, jointedLeg, skirtPlate } from './parts/shell.mjs';
+import { loftShell, jointedLeg, skirtPlate, plateWhite } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -85,7 +85,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   /* ------------------------------- the hull ------------------------------------ */
   const so = {
     seamsU: [0.07, 0.19, 0.31, 0.42, 0.58, 0.69, 0.81, 0.93], seamsZ: [-1.9, S.split, 0.5], rivetEvery: 0.3, uSteps: 48, zStep: 0.2, edgeField: true, tone: C.WHITE,
-    plateTone: (u0, u1) => ((u0 >= 0.31 && u1 <= 0.69) ? ENAMEL_LOW : C.WHITE),
+    plateTone: (u0, u1, z0) => ((u0 >= 0.31 && u1 <= 0.69) ? ENAMEL_LOW : plateWhite(u0, z0)),   // fix 6: plate to plate whites
   };
   const skin = loftShell(H('pelvis'), S.sections, { ...so, zMax: S.split, caps: [true, false] });
   loftShell(H('chest'), S.sections, { ...so, zMin: S.split, caps: [false, true] });
@@ -290,8 +290,9 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     const fm = feet[0].clone().add(feet[1]).multiplyScalar(0.5), up = top.clone().sub(fm), hh = up.length(); up.normalize();
     const nx = new THREE.Vector3().crossVectors(V(0, 0, 1), up).normalize();
     if (hh > 0.15) plate(B, [[-0.3, 0.03], [0.3, 0.03], [0.12, hh - 0.04], [-0.12, hh - 0.04]], 0.03, 0.008, basis(V(0, 0, 1), up, nx, fm), { surf: 'glaze', tone: C.WHITE, wear: 0.45 });
-    lathe(B, [P(0, -0.03, 'graphite', C.GUNMETAL), P(Rh * 0.8, -0.03, 'graphite', C.GUNMETAL), P(Rh, Rh * 0.3, 'graphite', C.GUNMETAL), P(Rh * 1.1, Rh * 0.6, 'glaze', C.WHITE),
-      P(Rh * 1.12, reach * 0.62, 'glaze', C.WHITE), P(Rh * 1.02, reach * 0.8, 'bronze', C.BRASS), P(Rh * 0.88, reach, 'bronze', C.BRASS), P(Rh * 0.6, reach + 0.01, 'graphite', C.GUNMETAL), P(Rh * 0.35, reach + 0.01, 'graphite', C.GUNMETAL)],
+    // (fix round, fix 6: "more gunmetal than enamel at the joints") the housing's cowl a dark gunmetal, its brass lip kept
+    lathe(B, [P(0, -0.03, 'graphite', C.GUNMETAL), P(Rh * 0.8, -0.03, 'graphite', C.GUNMETAL), P(Rh, Rh * 0.3, 'graphite', C.GUNMETAL), P(Rh * 1.1, Rh * 0.6, 'graphite', C.GUNMETAL),
+      P(Rh * 1.12, reach * 0.62, 'graphite', C.GUNMETAL), P(Rh * 1.02, reach * 0.8, 'bronze', C.BRASS), P(Rh * 0.88, reach, 'bronze', C.BRASS), P(Rh * 0.6, reach + 0.01, 'graphite', C.GUNMETAL), P(Rh * 0.35, reach + 0.01, 'graphite', C.GUNMETAL)],
     basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, S.hipY, z)), { segs: 22, wear: 0.45, crease: 30 });
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, d = V(0, Math.cos(a), Math.sin(a)); rivet(B, V(x0 + s * reach * 0.36, S.hipY, z).addScaledVector(d, Rh * 1.13), d, 0.014); }
     if (Lg.id.endsWith('F') || Lg.id.endsWith('H')) {
@@ -332,7 +333,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   };
   const hullAll = mergeLabelled(hull, BONE_ORDER, 'screed-hull');
   const glassAll = mergeLabelled(glass, BONE_ORDER, 'screed-vial');
-  const fin = finish(hullAll, { occluders: [glassAll], rays: 28, dist: 0.5, footBand: 0.6, lamps: [], verdigris: 0.3 });
+  const fin = finish(hullAll, { occluders: [glassAll], rays: 28, dist: 0.5, footBand: 0.6, lamps: [], verdigris: 0.5 });   // fix 6: the brass more tarnished (was 0.3)
   const lod1 = await lod1From(hullAll, 0.28, 'screed-lod1');
   const ICE = new THREE.Color(C.ICE);
   const target = file || path.join(out, OUTPUTS[0]);

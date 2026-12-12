@@ -31,7 +31,7 @@ import {
   resetKitStats, rivet, rivetRing, lampDrum, antenna, levelVial, limbRing,
   KIT_TONE, gradTone,
 } from './parts/kit.mjs';
-import { loftShell, jointedLeg, hipYoke } from './parts/shell.mjs';
+import { loftShell, jointedLeg, hipYoke, plateWhite } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -82,7 +82,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
    * The language is the Instruments' own (white enamel, gunmetal, brass, the oxblood band on the cowl); nothing glows. */
   const DARK_U = [0.1, 0.74];
   const so = { seamsU: [0.1, 0.26, 0.42, 0.58, 0.74, 0.9], seamsZ: [-0.7, S.split, 0.5], rivetEvery: 0.2, uSteps: 40, zStep: 0.1, edgeField: true, tone: C.WHITE,
-    plateTone: (ua0) => (DARK_U.some((u) => Math.abs(ua0 - u) < 1e-6) ? C.GUNMETAL : C.WHITE) };
+    plateTone: (ua0, ub0, za0) => (DARK_U.some((u) => Math.abs(ua0 - u) < 1e-6) ? C.GUNMETAL : plateWhite(ua0, za0)) };   // fix 6: plate to plate whites
   const skin = loftShell(H('pelvis'), S.sections, { ...so, zMax: S.split, caps: [true, false] });
   loftShell(H('chest'), S.sections, { ...so, zMin: S.split, caps: [false, true] });
   for (const s of [1, -1]) {
@@ -169,8 +169,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   }
   // (R-M4-99) the hip yokes (shell.mjs hipYoke): the legs hang from them; the rear one carries the mast
   const yokeFoot = (s, dz, z) => { const q = skin.at(s > 0 ? 0.12 : 0.88, z + dz); return { p: q.p, n: q.n }; };
-  hipYoke(H('chest'), { z: S.frontHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.frontHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12, finial: 1, finialH: 0.24, beam: false });
-  hipYoke(H('pelvis'), { z: S.hindHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.hindHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12, beam: false });
+  hipYoke(H('chest'), { z: S.frontHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.frontHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12, finial: 1, finialH: 0.24, beam: false, cowlTone: C.GUNMETAL });
+  hipYoke(H('pelvis'), { z: S.hindHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.hindHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12, beam: false, cowlTone: C.GUNMETAL });
   {
     // (M4 build-out 3 fix round, fix 3: no beam over the body) the mast stands on the crown between the rear housings
     const base = crown(S.hindHipZ).clone().add(V(0, -0.015, 0));
@@ -226,7 +226,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   };
   const hullAll = mergeLabelled(hull, BONE_ORDER, 'sickle-hull');
   const glassAll = mergeLabelled(glass, BONE_ORDER, 'sickle-flask');
-  const fin = finish(hullAll, { occluders: [glassAll], rays: 28, dist: 0.35, footBand: 0.45, lamps: [], verdigris: 0.3 });
+  const fin = finish(hullAll, { occluders: [glassAll], rays: 28, dist: 0.35, footBand: 0.45, lamps: [], verdigris: 0.5 });   // fix 6: the brass more tarnished (was 0.3)
   const lod1 = await lod1From(hullAll, 0.3, 'sickle-lod1');
   const ICE = new THREE.Color(C.ICE);
   const target = file || path.join(out, OUTPUTS[0]);

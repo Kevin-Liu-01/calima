@@ -60,6 +60,18 @@ function ringPoint(s, u, inset = 0) {
  *   stiff      (M4 build-out 2 fix round) 0..1: lean each plate's normals toward its middle normal (stiff plates, not a
  *              padded bulge). 0 by default
  */
+/**
+ * (M4 build-out 3 fix round, the blind judge's fix 6: "every hull is clean flat white plastic ... vary the tone between
+ * plates") one plate's white, picked by its place: the plates are fired and repaired at different times, so the run reads
+ * as plates (a cool white, the line-up's white, a warm white, an older bone a step down), never one moulded shell.
+ * Deterministic. For loftShell's `plateTone`.
+ */
+export const PLATE_WHITES = Object.freeze([0xefebe2, 0xe9e5db, 0xf3f0e8, 0xe2dccf, 0xece6d8]);
+export function plateWhite(u0, z0) {
+  const h = Math.abs(Math.sin(u0 * 91.7 + z0 * 37.3) * 43758.5453) % 1;
+  return PLATE_WHITES[Math.floor(h * PLATE_WHITES.length) % PLATE_WHITES.length];
+}
+
 export function loftShell(b, sections, opts = {}) {
   const S = sections;
   // `zMin` / `zMax` loft only part of the run (a shell split between two bones at a seam); `caps` [start, end]
@@ -465,7 +477,7 @@ export function jointedLeg(H, Lg, opts = {}) {
  * holds the hip ball at x +-hipX. `foot(s, dz)` gives the skin point (and normal) a pylon strut stands on: { p, n }.
  * Optional brass spike finials on the housings. The gen-tiller.mjs yokes, as a part. Returns the beam's top y.
  */
-export function hipYoke(B, { z, y, hipX, hipY = y - 0.04, foot, tone = C.ENAMEL, beamH = 0.1, beamD = 0.11, housingR = 0.12, pylonDz = 0.14, finial = 0, finialH = 0.26, beam = true }) {
+export function hipYoke(B, { z, y, hipX, hipY = y - 0.04, foot, tone = C.ENAMEL, beamH = 0.1, beamD = 0.11, housingR = 0.12, pylonDz = 0.14, finial = 0, finialH = 0.26, beam = true, cowlTone = null }) {
   const P = (r, h, surf, t) => ({ r, h, surf, tone: t });
   const xi = hipX - housingR * 1.6;
   // `beam` false (M4 build-out 3 fix round, the blind judge's fix 3: the beam across the top read as a bed frame or a
@@ -491,8 +503,10 @@ export function hipYoke(B, { z, y, hipX, hipY = y - 0.04, foot, tone = C.ENAMEL,
     const x0 = s * (xi - housingR * 0.8), reach = Math.abs(hipX) - Math.abs(x0) - housingR * 0.2;
     const M = basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, hipY, z));
     const R = housingR;
-    lathe(B, [P(0, -0.02, 'graphite', C.GUNMETAL), P(R * 0.8, -0.02, 'graphite', C.GUNMETAL), P(R, R * 0.25, 'graphite', C.GUNMETAL), P(R * 1.1, R * 0.5, 'glaze', tone),
-      P(R * 1.13, reach * 0.62, 'glaze', tone), P(R * 1.03, reach * 0.8, 'bronze', C.BRASS), P(R * 0.9, reach, 'bronze', C.BRASS), P(R * 0.66, reach + 0.01, 'graphite', C.GUNMETAL), P(R * 0.4, reach + 0.01, 'graphite', C.GUNMETAL)],
+    // `cowlTone` (fix round, fix 6): a gunmetal cowl ('graphite'); null keeps the enamel `tone`
+    const cs = cowlTone == null ? 'glaze' : 'graphite', ct = cowlTone ?? tone;
+    lathe(B, [P(0, -0.02, 'graphite', C.GUNMETAL), P(R * 0.8, -0.02, 'graphite', C.GUNMETAL), P(R, R * 0.25, 'graphite', C.GUNMETAL), P(R * 1.1, R * 0.5, cs, ct),
+      P(R * 1.13, reach * 0.62, cs, ct), P(R * 1.03, reach * 0.8, 'bronze', C.BRASS), P(R * 0.9, reach, 'bronze', C.BRASS), P(R * 0.66, reach + 0.01, 'graphite', C.GUNMETAL), P(R * 0.4, reach + 0.01, 'graphite', C.GUNMETAL)],
     M, { segs: 20, wear: 0.45, crease: 30 });
     rivetRingX(B, V(x0 + s * reach * 0.36, hipY, z), s, R * 1.14, 6);
     if (finial) {

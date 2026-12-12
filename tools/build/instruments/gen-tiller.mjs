@@ -51,7 +51,7 @@ import {
   resetKitStats, rivet, rivetRing, lampDrum, limbRing, gyroRing, antenna, levelVial,
   KIT_TONE, gradTone,
 } from './parts/kit.mjs';
-import { loftShell, jointedLeg, skirtPlate } from './parts/shell.mjs';
+import { loftShell, jointedLeg, skirtPlate, plateWhite } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -126,7 +126,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     seamsU: [0.11, 0.22, 0.33, 0.5, 0.67, 0.78, 0.89], seamsZ: [-1.2, -0.45, T.split, 1.05, T.noseZ],
     rivetEvery: 0.25, uSteps: 40, zStep: 0.12, tone: EN, edgeField: true, stiff: 0.6,
     // (fix round, fix 2) the bow's last plates and its cap a dark lacquered iron: the white oval behind the lens is gone
-    plateTone: (u0, u1, z0) => (z0 >= T.noseZ - 1e-6 ? NOSE : (u0 >= 0.33 && u1 <= 0.67) ? ENAMEL_LOW : EN),
+    plateTone: (u0, u1, z0) => (z0 >= T.noseZ - 1e-6 ? NOSE : (u0 >= 0.33 && u1 <= 0.67) ? ENAMEL_LOW : plateWhite(u0, z0)),   // fix 6: plate to plate whites
   };
   const rear = loftShell(H('pelvis'), T.sections, { ...shellOpts, zMax: T.split, caps: [true, false] });
   loftShell(H('chest'), T.sections, { ...shellOpts, zMin: T.split, caps: [false, true], capTone: NOSE, capSurf: 'graphite' });
@@ -363,8 +363,9 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       // the hip housing: a turned cowl along x, its mouth round the hip ball
       const x0 = s * (xi - 0.12), reach = Math.abs(T.hipX) - Math.abs(x0) - 0.03;
       const M = basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, T.hipY, z));
-      lathe(B, [P(0, -0.02, 'graphite', C.GUNMETAL), P(0.12, -0.02, 'graphite', C.GUNMETAL), P(0.15, 0.03, 'graphite', C.GUNMETAL), P(0.165, 0.06, 'glaze', EN),
-        P(0.17, reach * 0.62, 'glaze', EN), P(0.155, reach * 0.8, 'bronze', C.BRASS), P(0.135, reach, 'bronze', C.BRASS), P(0.1, reach + 0.01, 'graphite', C.GUNMETAL), P(0.06, reach + 0.01, 'graphite', C.GUNMETAL)],
+      // (fix round, fix 6: "more gunmetal than enamel at the joints") the cowl a dark gunmetal, its brass lip kept
+      lathe(B, [P(0, -0.02, 'graphite', C.GUNMETAL), P(0.12, -0.02, 'graphite', C.GUNMETAL), P(0.15, 0.03, 'graphite', C.GUNMETAL), P(0.165, 0.06, 'graphite', C.GUNMETAL),
+        P(0.17, reach * 0.62, 'graphite', C.GUNMETAL), P(0.155, reach * 0.8, 'bronze', C.BRASS), P(0.135, reach, 'bronze', C.BRASS), P(0.1, reach + 0.01, 'graphite', C.GUNMETAL), P(0.06, reach + 0.01, 'graphite', C.GUNMETAL)],
         M, { segs: 18, wear: 0.45, crease: 30 });
       rivetRing(B, V(x0 + s * reach * 0.36, T.hipY, z), V(s, 0, 0), 0.172, 8, 0.01, { radial: true });
       if (fin) {
@@ -436,7 +437,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const hullAll = mergeLabelled(hull, BONE_ORDER, 'tiller-hull');
   const glassAll = mergeLabelled(glass, BONE_ORDER, 'tiller-vial');
   finish(AUGER, { occluders: [hullAll], rays: 28, dist: 0.4, footBand: 0, lamps: [], verdigris: 0.3 });
-  const fin = finish(hullAll, { occluders: [glassAll, AUGER], rays: 28, dist: 0.4, footBand: 0.6, lamps: [], verdigris: 0.3 });
+  const fin = finish(hullAll, { occluders: [glassAll, AUGER], rays: 28, dist: 0.4, footBand: 0.6, lamps: [], verdigris: 0.5 });   // fix 6: the brass more tarnished (was 0.3)
   const lod1 = await lod1From(hullAll, 0.22, 'tiller-lod1');   // I-04: LOD1 <= 40 % of LOD0 (0.3 until M4 build-out 2: the jointed legs' triangles)
 
   const ICE = new THREE.Color(C.ICE);
