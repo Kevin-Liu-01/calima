@@ -175,12 +175,12 @@ export const NPC_EYE_PROBE = { value: new THREE.Vector2(0, 1) };
  *     and the skin look's sky band on the cornea x NPC_C_BAND (filmed at 36bd2c1a it drew a pale line across the iris under
  *     the upper lid and lifted the whole iris: the iris L 30 with it, 18 without, in F20-eyegold).
  */
-const NPC_W_DESAT = '0.95', NPC_W_TINT = 'vec3( 1.0, 0.965, 0.92 )', NPC_W_VAL = '0.48', NPC_W_FLAT = '0.4';
+const NPC_W_DESAT = '1.0', NPC_W_TINT = 'vec3( 1.0, 0.98, 0.955 )', NPC_W_VAL = '0.5', NPC_W_FLAT = '0.4';
 const NPC_W_ROUGH = '0.34', NPC_W_DSPEC = '0.5', NPC_W_ISPEC = '0.3';
 const NPC_WIN = 'smoothstep( 0.965, 0.99, dot( calR, calSun ) )';
 const NPC_C_ISPEC = '0.4', NPC_C_BAND = '0.45';
-// the eye light's wet point (the catch-light below): its cone and its strength (step 4: was 0.9935-0.9985 and 0.9)
-const NPC_SPOT = '0.990, 0.997', NPC_SPOT_K = '1.2';
+// the eye light's wet point (the catch-light below): its cone and its strength (step 4: was 0.9935-0.9985 and 0.9; step 5 1.6)
+const NPC_SPOT = '0.990, 0.997', NPC_SPOT_K = '1.6';
 function npcFace(shader) {
   shader.uniforms.npcEyeProbe = NPC_EYE_PROBE;
   shader.fragmentShader = shader.fragmentShader
