@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import { heightAt } from '../../src/world/island/recipe.js';
 import { Collision } from '../../src/core/collision.js';
 import { buildFlankLook } from '../../src/world/flank/region.js';
-import { boomTimes, swellPhase, surgeAt, SWELL } from '../../src/world/flank/boilers.js';
+import * as THREE from 'three';
+import { boomTimes, swellPhase, surgeAt, SWELL, hideReefStones, faceFoot } from '../../src/world/flank/boilers.js';
+import { headRoll, HEAD_VARY } from '../../src/world/flank/anchors.js';
+import { ANCHORS } from '../../src/world/sites/pinned-layout.js';
 
 const ctxOf = (extra = {}) => ({ terrain: { getHeight: heightAt }, collision: new Collision({ terrain: { getHeight: heightAt } }), game: { systems: [] }, ...extra });
 const live = (C) => C.colliders.filter((c) => !c.dead).length;
@@ -37,4 +40,26 @@ test('each boom is at its mouth\'s surge peak, the two mouths half a period apar
   for (const e of b) assert.ok(Math.abs(surgeAt(swellPhase(e.t, e.mouth)) - 1) < 1e-9);
   const m1 = b.filter((e) => e.mouth === 'mouth-1').map((e) => e.t), m2 = b.filter((e) => e.mouth === 'mouth-2').map((e) => e.t);
   assert.ok(Math.abs(Math.abs(m2[0] - m1[0]) - SWELL.period / 2) < 1e-9);
+});
+
+test('the reef stones inside the headland hide while the look is up and come back after; the surf\'s stay', () => {
+  const scene = new THREE.Scene();
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 3);
+  mesh.name = 'rocks-basalt';
+  const at = [[faceFoot(74) + 3, 74], [faceFoot(62) - 12, 62], [-300, 74]];   // in mouth-2; out in the surf; far off
+  at.forEach(([x, z], i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 1, z)));
+  scene.add(mesh);
+  const before = Array.from(mesh.instanceMatrix.array);
+  const h = hideReefStones(scene);
+  assert.equal(h.hidden, 1);
+  const m = new THREE.Matrix4(); mesh.getMatrixAt(0, m);
+  assert.equal(new THREE.Vector3().setFromMatrixScale(m).length(), 0);
+  h.undo();
+  assert.deepEqual(Array.from(mesh.instanceMatrix.array), before);
+});
+
+test('the twelve anchor heads are not clones: each turned its own way, within the bound', () => {
+  const rolls = ANCHORS.map(headRoll);
+  assert.ok(rolls.every((r) => Math.abs(r) <= HEAD_VARY.roll));
+  assert.equal(new Set(rolls.map((r) => r.toFixed(3))).size, ANCHORS.length);
 });
