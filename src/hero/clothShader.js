@@ -82,8 +82,56 @@ function buildDetail() {
   return t;
 }
 
+/*
+ * (M4 build-out 2, Brea's look, director row 14) HER ORCHIL VIOLET, `dye: true` (Brea's outfit only; the people's
+ * cloth does not take it). The turnaround's violets run from deep plum in the folds to lilac on the lit edges; at
+ * golden hour hers read as one flat saturated value, like plastic. For the atlas's violet texels only (`dyeK`: the
+ * green the least of the three and the red and blue both well over it, as a share of the brightest; leather, brass,
+ * the gold-ochre embroidery, grey trousers and blue never pass):
+ *   - the albedo one step darker (the bright violets most, x 0.62 / 0.70 / 0.78 on r / g / b: a little toward the
+ *     bible's orchil #6B3F73 from the sash's magenta; the dark top only partly)
+ *   - value noise at the weave's scale and above (about 4 mm, 1.7 cm and 7 cm cells), each octave faded where a pixel
+ *     can no longer see it: dye taken unevenly, never a print
+ *   - where the direct light does not reach (folds, the shade side), the light it returns turns deep plum
+ *   - a sheen lobe at grazing view, driven by the light that is there (the key and the cool rim): lit edges go lilac
+ * ALU only: no texture, attribute or draw added.
+ */
+const DYE_PARS = `
+float calDyeHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+float calDyeNoise( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p ); vec2 u = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( calDyeHash( i ), calDyeHash( i + vec2( 1.0, 0.0 ) ), u.x ), mix( calDyeHash( i + vec2( 0.0, 1.0 ) ), calDyeHash( i + vec2( 1.0, 1.0 ) ), u.x ), u.y );
+}
+float calDyeOct( vec2 p ) {
+  float cpp = max( length( dFdx( p ) ), length( dFdy( p ) ) );
+  return ( calDyeNoise( p ) - 0.5 ) * 2.0 * ( 1.0 - smoothstep( 0.3, 0.8, cpp ) );
+}`;
+const DYE_ALBEDO = `
+  {
+    vec3 c = diffuseColor.rgb;
+    float mx = max( c.r, max( c.g, c.b ) );
+    dyeK = smoothstep( 0.12, 0.30, ( min( c.r, c.b ) - c.g ) / max( mx, 1e-3 ) );
+    vec2 dUv = vNormalMapUv * uDetailRep;
+    float vn = calDyeOct( dUv * 6.0 + vec2( 3.1, 7.7 ) ) * 0.35 + calDyeOct( dUv * 1.5 + vec2( 11.3, 2.9 ) ) * 0.4
+      + calDyeOct( dUv * 0.35 + vec2( 5.7, 13.1 ) ) * 0.5;
+    vec3 darker = mix( vec3( 1.0 ), vec3( 0.62, 0.70, 0.78 ), smoothstep( 0.04, 0.22, mx ) );
+    diffuseColor.rgb = mix( c, c * darker * ( 1.0 + 0.16 * vn ), dyeK );
+  }`;
+const DYE_LIGHT = `
+    if ( dyeK > 0.0 ) {
+      const vec3 LW = vec3( 0.2126, 0.7152, 0.0722 );
+      float lumD = dot( reflectedLight.directDiffuse, LW ), lumI = dot( reflectedLight.indirectDiffuse, LW );
+      float alb = max( dot( diffuseColor.rgb, LW ), 0.01 );
+      float litK = lumD / ( lumD + lumI + 1e-5 );
+      // folds and the shade side deep plum (the light it returns loses green and some blue)
+      outgoingLight *= mix( vec3( 1.0 ), vec3( 0.86, 0.64, 0.80 ), dyeK * ( 1.0 - smoothstep( 0.12, 0.55, litK ) ) );
+      // the sheen: the light on it (back out of the dye) at grazing view, lilac
+      float sh = pow( 1.0 - nv, 2.4 );
+      outgoingLight += vec3( 0.66, 0.54, 0.86 ) * ( lumD + 0.35 * lumI ) / alb * sh * 0.22 * dyeK;
+    }`;
+
 /** Install the hook on an outfit's (source) material, once. `rep`: tiles per atlas uv. Returns the piece uniform. */
-export function installCloth(material, { rep = 48, pieces = false, salt = false, ao = false } = {}) {
+export function installCloth(material, { rep = 48, pieces = false, salt = false, ao = false, dye = false } = {}) {
   if (material.userData.clothU) return material.userData.clothU;
   if (!detailTex) detailTex = buildDetail();
   users++;
@@ -93,7 +141,7 @@ export function installCloth(material, { rep = 48, pieces = false, salt = false,
   };
   // not enumerable: Material.clone() JSON-copies userData, and this holds a Texture
   Object.defineProperty(material.userData, 'clothU', { value: U, enumerable: false, writable: true, configurable: true });
-  const key = `hero-cloth${pieces ? '-p' : ''}${salt ? '-s' : ''}${ao ? '-a' : ''}`;
+  const key = `hero-cloth${pieces ? '-p' : ''}${salt ? '-s' : ''}${ao ? '-a' : ''}${dye ? '-d' : ''}`;
   material.userData.cacheKey = key;
   material.userData.vertexHook = (shader) => {
     Object.assign(shader.uniforms, U);
@@ -118,7 +166,7 @@ export function installCloth(material, { rep = 48, pieces = false, salt = false,
     f = f.replace('#include <common>', `#include <common>
 uniform sampler2D uDetail; uniform float uDetailRep; uniform vec3 uSalt;
 varying vec3 vClothView;${salt ? '\nvarying float vSaltV;' : ''}${ao ? '\nvarying float vAoV;' : ''}
-float clothK = 0.0; float clothCav = 0.0; float saltK = 0.0;`);
+float clothK = 0.0; float clothCav = 0.0; float saltK = 0.0; float dyeK = 0.0;${dye ? DYE_PARS : ''}`);
     // what the texel is (ORM.r), the tile, and the normal
     f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   {
@@ -157,7 +205,7 @@ float clothK = 0.0; float clothCav = 0.0; float saltK = 0.0;`);
     // threads catch the light, salt dries white; applied where the albedo is final
     f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   diffuseColor.rgb *= 1.0 + clothCav * 0.8;
-  diffuseColor.rgb = mix( diffuseColor.rgb, uSalt, saltK * 0.92 );`);
+  diffuseColor.rgb = mix( diffuseColor.rgb, uSalt, saltK * 0.92 );${dye ? DYE_ALBEDO : ''}`);
     // the contact shadow: all of the bounce light, half of the sun
     if (ao) f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>
   reflectedLight.indirectDiffuse *= vAoV;
@@ -168,7 +216,7 @@ float clothK = 0.0; float clothCav = 0.0; float saltK = 0.0;`);
     float nv = saturate( dot( normal, normalize( vClothView ) ) );
     float rim = pow( 1.0 - nv, 3.2 ) * clothK;
     vec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
-    outgoingLight += lit * rim * 0.55;
+    outgoingLight += lit * rim * 0.55;${dye ? DYE_LIGHT : ''}
   }
 #include <opaque_fragment>`);
     shader.fragmentShader = f;
