@@ -31,7 +31,7 @@ export const ROSTER = Object.freeze({
  * where it was. The art's height is graded against OUTLINE_H where a kind has one (tools/instruments/art.test.mjs), the
  * grey blockouts and the occluders still against ROSTER. The Tiller: about twice her 1.72 m (its main mast's spike).
  */
-export const OUTLINE_H = Object.freeze({ tiller: 3.44, sickle: 2.5 });   // sickle 2.5 since the M4 build-out 3 fix round (its body raised into the hip frame, the mast with it; was 2.3)
+export const OUTLINE_H = Object.freeze({ tiller: 3.44, sickle: 2.5, screed: 4.2 });   // sickle 2.5 since the M4 build-out 3 fix round (its body raised into the hip frame, the mast with it; was 2.3); screed 4.2 since then (its hull lifted 0.4 m over the blade; was the roster's 3.8)
 
 const box = (name, bone, c, s, extra = {}) => ({ name, bone, type: 'box', c, s, ...extra });
 const cyl = (name, bone, c, r, h, axis = 'y', extra = {}) => ({ name, bone, type: 'cyl', c, r, h, axis, ...extra });

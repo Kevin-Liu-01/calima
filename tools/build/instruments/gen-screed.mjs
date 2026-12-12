@@ -39,30 +39,38 @@ export const LANE = 'instruments';
 export const RECIPE = 'tools/build/instruments/gen-screed.mjs';
 export const OUTPUTS = ['public/models/instruments/screed.glb'];
 
-const BANNER_PALE = 0xa392ab;
+// (M4 build-out 3 fix round, the blind judge's fix 7: "the pale ribbon banners are white, not violet") the binding
+// sheet's orchil violet, deep enough to stay violet under the golden grade (was the pale 0xa392ab)
+const BANNER_PALE = 0x5b3478;
+/** (fix round, fix 7: "front-on it is a white crate or snow-plough truck ... the blade wall is about 60 % of the shape")
+ * the hull, its mast, disc and lamp ride LIFT higher on longer legs, so the body and its legs read above the blade;
+ * the blade, its push frame's foot, the ram ends and the ripper stay on the ground's line */
+const LIFT = 0.4;
 const ENAMEL_LOW = C.WHITE_LOW;   // M4 build-out 2 (was 0xd8cdb8)
 
 export const SCREED = Object.freeze({
   sections: [
-    { z: -2.75, w: 1.0, yb: 1.12, ym: 1.55, yt: 1.95, n: 3.4 },
-    { z: -2.45, w: 1.3, yb: 0.96, ym: 1.55, yt: 2.13, n: 4 },
-    { z: -0.6, w: 1.36, yb: 0.92, ym: 1.55, yt: 2.22, n: 4.2 },
-    { z: 1.2, w: 1.3, yb: 0.96, ym: 1.55, yt: 2.14, n: 4 },
-    { z: 1.5, w: 1.04, yb: 1.12, ym: 1.55, yt: 1.95, n: 3.4 },
+    { z: -2.75, w: 1.0, yb: 1.52, ym: 1.95, yt: 2.35, n: 3.4 },
+    { z: -2.45, w: 1.3, yb: 1.36, ym: 1.95, yt: 2.53, n: 4 },
+    { z: -0.6, w: 1.36, yb: 1.32, ym: 1.95, yt: 2.62, n: 4.2 },
+    { z: 1.2, w: 1.3, yb: 1.36, ym: 1.95, yt: 2.54, n: 4 },
+    { z: 1.5, w: 1.04, yb: 1.52, ym: 1.95, yt: 2.35, n: 3.4 },
   ],
+  // (fix round) every section LIFT (0.4 m) higher
   split: -0.55,
   hopper: { z: -1.35, w: 1.9, l: 1.8, h: 0.5 },
   blade: { z: 2.95, w: 3.48, y0: 0.3, y1: 1.4, curve: 0.2, t: 0.08 },
-  ramX: 0.95, ramRoot: [1.35, 1.42], ramEnd: [2.76, 1.0], ramR: 0.12, sealAt: 0.18,
+  ramX: 0.95, ramRoot: [1.35, 1.82], ramEnd: [2.76, 1.0], ramR: 0.12, sealAt: 0.18,
   ripper: { z: -2.93, y: 1.05, tines: [-0.55, 0, 0.55] },
-  mastZ: 0.55, mastR: 0.14, mast0: 2.15, disc: 3.5, discR: 0.58, lampY: 3.18, lampR: 0.17, lampDepth: 0.2,
+  mastZ: 0.55, mastR: 0.14, mast0: 2.55, disc: 3.9, discR: 0.58, lampY: 3.58, lampR: 0.17, lampDepth: 0.2,
   // R-M4-99 (M4 build-out 3; round 2: "a snow plough"; the binding line-up: long-legged, the legs hanging from a raised
   // hip housing): the hips rise from under the hull (1.08 m, x 1.26) to turned HIP HOUSINGS on pylons at the deck's
   // shoulders (2.3 m, x 1.66), the legs long (thigh 1.0, shin 1.45 m; were 0.6 / 0.78), the knees at mid-height; the
   // feet 0.12 m further out (x 1.62, was 1.5) so the shins clear the hull's widest flank (1.36 m); the width stays
   // inside the roster's 3.6 +- 0.16. The hull, the blade and rams, the ripper, the mast and lamp (every hit zone) stay
-  hipX: 1.66, hipY: 2.3, footX: 1.62, footY: 0.16, rows: [1.0, -0.7, -2.4], thigh: 1.0, shin: 1.45, pad: 0.24,
-  top: 3.80,
+  // (fix round) the hips at 2.7 m and the legs longer (thigh 1.15, shin 1.65; were 1.0 / 1.45) with the hull's lift; top 4.2
+  hipX: 1.66, hipY: 2.7, footX: 1.62, footY: 0.16, rows: [1.0, -0.7, -2.4], thigh: 1.15, shin: 1.65, pad: 0.24,
+  top: 4.20,
 });
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
@@ -92,8 +100,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     for (let k = 0; k <= 12; k++) { const z = za + (zb - za) * k / 12, q = skin.at(s > 0 ? 0.25 : 0.75, z); pts.push(q.p.clone().addScaledVector(q.n, 0.014)); }
     cable(H(bone), pts, 0.03, { surf: 'bronze', tone: C.BRASS, segs: 24, radial: 6, wear: 0.6 });
   }
-  rbox(H('pelvis'), V(0, 0.9, -1.6), [0.5, 0.08, 2.0], 0.02, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.2 });
-  rbox(H('chest'), V(0, 0.9, 0.45), [0.5, 0.08, 1.8], 0.02, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.2 });
+  rbox(H('pelvis'), V(0, 0.9 + LIFT, -1.6), [0.5, 0.08, 2.0], 0.02, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.2 });
+  rbox(H('chest'), V(0, 0.9 + LIFT, 0.45), [0.5, 0.08, 1.8], 0.02, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.2 });
   // the serial "09" on each fore flank
   for (const s of [1, -1]) {
     const q = skin.at(s > 0 ? 0.2 : 0.8, 0.9), n = q.n.clone().setY(0).normalize();
@@ -130,8 +138,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   /* ------------------------------- the push frame, rams and moldboard ----------- */
   const B = S.blade;
   // the push frame (neck): an A-frame from the belly to the blade's back
-  const PF0 = V(0, 0.98, 0.9), PF1 = V(0, 0.75, B.z - 0.18);
-  for (const s of [1, -1]) strut(H('neck'), V(s * 0.55, 0.98, 1.05), V(s * 0.25, 0.75, B.z - 0.2), 0.07, 0.065, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
+  const PF0 = V(0, 0.98 + LIFT, 0.9), PF1 = V(0, 0.75, B.z - 0.18);
+  for (const s of [1, -1]) strut(H('neck'), V(s * 0.55, 0.98 + LIFT, 1.05), V(s * 0.25, 0.75, B.z - 0.2), 0.07, 0.065, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
   strut(H('neck'), PF0, PF1, 0.08, 0.075, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
   ball(H('neck'), PF0, 0.12, { surf: 'bronze', tone: C.BRASS, w: 14, h: 10, wear: 0.6 });
   const SEALS = [];
@@ -207,7 +215,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     const R = S.ripper, back = skin.at(0.5, -2.7).p;
     const beam0 = V(-0.85, R.y, R.z), beam1 = V(0.85, R.y, R.z);
     strut(H('tail1'), beam0, beam1, 0.1, 0.1, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
-    for (const s of [1, -1]) strut(H('tail1'), V(s * 0.6, R.y, R.z), V(s * 0.7, 1.25, -2.62), 0.07, 0.065, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
+    for (const s of [1, -1]) strut(H('tail1'), V(s * 0.6, R.y, R.z), V(s * 0.7, 1.25 + LIFT, -2.62), 0.07, 0.065, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
     for (const x of R.tines) {
       const t0 = V(x, R.y, R.z), t1 = V(x, 0.5, R.z - 0.22), t2 = V(x, 0.24, R.z - 0.1);
       cable(H('tail1'), [t0, t0.clone().lerp(t1, 0.5).add(V(0, 0, -0.04)), t1, t2], 0.055, { surf: 'graphite', tone: C.GUNMETAL, segs: 10, radial: 8 });
@@ -229,7 +237,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   // four stays from the crown to the column
   for (const [x, z] of [[0.75, MZ + 0.7], [-0.75, MZ + 0.7], [0.75, MZ - 0.7], [-0.75, MZ - 0.7]]) {
     const foot = skin.at(Math.atan2(x, 0.6) / (Math.PI * 2) + (x < 0 ? 1 : 0), z).p;
-    strut(H('chest'), foot.clone().add(V(0, 0.01, 0)), V(Math.sign(x) * S.mastR * 0.9, 2.95, MZ + Math.sign(z - MZ) * S.mastR * 0.9), 0.022, 0.018, { surf: 'graphite', tone: C.GUNMETAL, sides: 6 });
+    strut(H('chest'), foot.clone().add(V(0, 0.01, 0)), V(Math.sign(x) * S.mastR * 0.9, 2.95 + LIFT, MZ + Math.sign(z - MZ) * S.mastR * 0.9), 0.022, 0.018, { surf: 'graphite', tone: C.GUNMETAL, sides: 6 });
     ball(H('chest'), foot, 0.04, { surf: 'bronze', tone: C.BRASS, w: 8, h: 6 });
   }
   // the ONE lamp: a kit lamp drum on the column's face, on a brass saddle
@@ -269,7 +277,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     }
   }
   // M4 build-out 2: the line-up's jointed frames (shell.mjs jointedLeg; was surveyLeg's enamel staff shin)
-  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.13, shinR: 0.11, pad: S.pad, boss: Lg.parent, padSegs: 20, tone: C.WHITE });
+  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.13, shinR: 0.11, pad: S.pad, boss: Lg.parent, padSegs: 20, tone: C.WHITE, mass: true });   // fix round, fix 5
   // (R-M4-99) the hip housings: a turned cowl along x (gunmetal root, white enamel, brass lip) round each hip ball, on an
   // A-frame pylon from the hull's upper flank (two raked gunmetal struts and an enamel gusset), a brass spike finial on
   // the front and rear housings
@@ -303,8 +311,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const size = box.getSize(new THREE.Vector3());
   const rigSpec = {
     spine: [
-      { name: 'pelvis', pos: shf(V(0, 1.55, -1.6)), r: 1.4 },
-      { name: 'chest', pos: shf(V(0, 1.55, S.split)), r: 1.4 },
+      { name: 'pelvis', pos: shf(V(0, 1.55 + LIFT, -1.6)), r: 1.4 },
+      { name: 'chest', pos: shf(V(0, 1.55 + LIFT, S.split)), r: 1.4 },
       { name: 'neck', pos: shf(PF0), r: 0.5 },
       { name: 'head', pos: shf(V(0, 0.85, B.z)), r: 0.6, tip: shf(V(0, 0.85, B.z + 0.4)) },
     ],
