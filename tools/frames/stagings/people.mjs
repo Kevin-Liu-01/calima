@@ -183,6 +183,38 @@ for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
   FRAME_LIST.push(breaAt(byId(`F20-eye${ht}`), `F20-breaeye${ht}`, 'head'));
 }
 
+/*
+ * (M4 build-out 4, behaviour) people at their day's work, with her there:
+ *   F77-mend  Elder Tavo knelt at the goat fold's wall (his day's 'fold' step: fogcatchers.js tavoPlaces().mend, facing the
+ *             fold's middle, Fixing_Kneeling), Brea standing 3 m off on his left; his head turned up to her (the head look:
+ *             she is in front of him and inside 5.5 m). The lens over her left shoulder, golden 17:30
+ *   F80       a Leveler on a pegged line ahead of a Screed (the brief's frame, sim time): the Muster's look (area D) built;
+ *             the Levelers' own system (src/world/npc/people/levelers/) run on a fixed 1/30 s clock from its first frame
+ *             to the first moment Leveler 1 is on line-2's middle with its staff planted and its hood on her; a Screed held on
+ *             the line 6 m behind it. Brea 3.5 m south of the line, facing west along it; the lens behind her left
+ *             shoulder, 17:36, into the low sun
+ */
+FRAME_LIST.push(
+  {
+    id: 'F77-mend', subject: 'Elder Tavo at his work (knelt at the goat fold\'s wall), his head turned up to Brea 3 m off', in: 'M4', hour: 17.5, weather: 'trade',
+    at: { en: [199.0, 257.9] }, bearing: 28,
+    camera: { mode: 'orbit', yawRel: 150, dist: 3.4, height: 1.75, target: { fwd: 2.4, side: 0.3, up: 0.7 }, fov: 46 },
+    state: { pose: 'idle', hud: false }, look: { ...look, mend: true },
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'Elder Tavo', kind: 'object', object: 'person-tavo-mend', minPx: 150, visible: 0.5 }],
+    ref: { written: 'an old man knelt at a drystone fold wall, his hands at the stones, his head turned up to a woman standing near: work, then attention; no stare, no weapon, no hand above the shoulder' },
+    note: 'M4 build-out 4 (area C, behaviour): his day\'s work and his look at her',
+  },
+  {
+    id: 'F80', subject: 'a Leveler on a pegged line ahead of a Screed, its hood turned to Brea', in: 'M4', hour: 17.6, weather: 'trade',
+    at: { en: [-293, 142.5] }, bearing: 270,
+    camera: { mode: 'orbit', yawRel: 160, dist: 5.0, height: 2.3, target: { fwd: 6.0, side: -2.2, up: 1.1 }, fov: 52 },
+    state: { pose: 'idle', hud: false }, look: { muster: true },
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'the Leveler on line-2', kind: 'object', object: 'm4-leveler-grey', minPx: 120, inLens: 0.9 }],
+    ref: { written: 'hood, blank kaolin mask, black cloak, banded sash, banded staff with one lamp; no weapon in any hand; stride marks at 0.80 m (the pegs); a Screed behind it on the line; banded tripods' },
+    note: 'M4 build-out 4 (area C, behaviour): the Leveler grey (its look is not built); sim moment from its own day',
+  },
+);
+
 export const FRAMES = Object.freeze(FRAME_LIST);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
@@ -280,4 +312,82 @@ const staging = {
     try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
   },
 };
-export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, staging])));
+/** (build-out 4) F77-mend: Mistfold built as `staging` builds it, then Tavo at the fold's wall at his work, his head on her. */
+const mend = {
+  async world(f, api) {
+    const C = api.C;
+    let B;
+    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
+    api.undo(() => B.dispose());
+    try {
+      const M = await import('/src/world/settlements/mistfold-look.js');
+      const L = await M.buildMistfoldLook(C, { huts: 'all', town: true, harp: false });
+      api.undo(() => L.dispose());
+      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: false, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
+      api.undo(g.undo);
+      const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B });
+      api.undo(() => P.dispose());
+    } catch (e) { api.standIn(`the finished Mistfold did not build: ${String(e?.message || e).slice(0, 200)}`); }
+    try {
+      const FC = await import('/src/world/npc/people/fogcatchers.js');
+      const P = FC.tavoPlaces(), at = P.mend, yaw = Math.atan2(P.fold.x - at.x, P.fold.z - at.z);
+      const q = await C.people.spawn('tavo', { x: at.x, z: at.z, yaw, seed: 7, id: 'tavo-mend' });
+      q.setPosition?.(at.x, at.z);
+      q.yaw = yaw; q.group.rotation.y = yaw; q.look = true;
+      q.play('Fixing_Kneeling', { fade: 0, offset: 0.35 });
+      api.undo(() => { try { C.people.despawn(q); } catch (e) { /* gone */ } });
+      await api.sleep(900);
+      const off = Math.atan2(C.player.position.x - at.x, C.player.position.z - at.z) - yaw;
+      window.__tavoMend = { at: { x: +at.x.toFixed(2), z: +at.z.toFixed(2) }, yawDeg: +(yaw * 57.2958).toFixed(1), herOffDeg: +((((off + Math.PI) % (2 * Math.PI)) - Math.PI) * 57.2958).toFixed(1), herM: +Math.hypot(C.player.position.x - at.x, C.player.position.z - at.z).toFixed(2), lookYaw: +(q.lookYaw || 0).toFixed(3) };
+    } catch (e) { api.standIn(`Tavo did not stand: ${String(e?.message || e).slice(0, 160)}`); }
+    try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
+  },
+};
+
+/** (build-out 4) F80: the Muster's look, the Levelers' own system on a fixed clock to its moment, a Screed held behind. */
+const levelerLine = {
+  async world(f, api) {
+    const C = api.C;
+    let B = null, L = null;
+    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C, { areas: ['D'], forest: false }); api.undo(() => B.dispose()); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); }
+    if (B) {
+      try { L = await (await import('/src/world/flank/region.js')).buildFlankLook(C, { blockout: B }); api.undo(() => L.dispose()); } catch (e) { api.standIn(`the Flank's look did not build: ${String(e?.message || e).slice(0, 160)}`); }
+    }
+    const LS = await import('/src/world/npc/people/levelers/index.js');
+    const S = new LS.LevelerSystem(C);
+    S.force = true;
+    api.undo(() => S.dispose());
+    // its own clock: 1/30 s steps from its first frame to the first moment Leveler 1 is mid-line, staff planted, hood on her
+    const her = C.player.position;
+    S.update(1 / 30);
+    let t = 0, found = null;
+    for (; t < 60; t += 1 / 30) {
+      S.update(1 / 30);
+      const r = S.byId('leveler-1');
+      if (!r) break;
+      const P = r.day.pose(), x = r.position.x;
+      if (r.day.state === 'walk' && P.phase > 0.15 && P.phase < 0.35 && x > -299 && x < -295 && r.day.watching(her)) { found = { t: +t.toFixed(2), x: +x.toFixed(2), phase: +P.phase.toFixed(2), head: +P.headYaw.toFixed(2) }; break; }
+    }
+    if (!found) api.standIn('no moment in 60 s with Leveler 1 mid-line, staff planted and its hood on her: the last moment is filmed');
+    // the Screed, held on the line 6 m behind it, facing along the line
+    let sc = null;
+    try {
+      const M = C.machines, t0 = performance.now();
+      while (!M?.expansionReady && performance.now() - t0 < 60000) await api.sleep(200);
+      const r = S.byId('leveler-1'), at = { x: r.position.x - 6, z: r.position.z }, hd = Math.PI / 2;
+      sc = M.spawn('screed', at.x, at.z, { heading: hd });
+      if (sc) {
+        api.undo(() => { try { if (M.sites?.dispose) M.sites.dispose(sc); else sc.dispose?.(); } catch { try { sc.dispose?.(); } catch { /* */ } } });
+        if (sc.brain) { const Bq = sc.brain; Bq.x = at.x; Bq.z = at.z; Bq.heading = hd; }
+        sc.heading = hd; sc.root.position.set(at.x, C.terrain.getHeight(at.x, at.z), at.z); sc.root.rotation.y = hd;
+        await api.sleep(500);
+        try { sc.seatFeet?.(); } catch { /* */ }
+        const u0 = sc.update; sc.update = function () {}; api.undo(() => { sc.update = u0; });
+      } else api.standIn('the Screed did not stand up');
+    } catch (e) { api.standIn(`the Screed: ${String(e?.message || e).slice(0, 160)}`); }
+    window.__f80 = { moment: found, levelers: S.info(), screed: !!sc, triangles: S.list.reduce((a, r) => a + r.grey.triangles(), 0) };
+    try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
+  },
+};
+
+export const STAGINGS = Object.freeze({ ...Object.fromEntries(FRAMES.map((f) => [f.id, staging])), 'F77-mend': mend, F80: levelerLine });
