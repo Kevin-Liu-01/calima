@@ -436,13 +436,23 @@ export function basketCar() {
   }
   // the car: a wicker box, open at the top, its sides woven (bands of light and dark withies), a cane rim
   const car = new KitBucket('car');
-  const weave = (p) => 0.8 + 0.32 * (Math.floor((p.y - floorY) / 0.09) % 2 ? 1 : 0) * (0.6 + 0.4 * vnoise3(p.x * 9, p.y * 2, p.z * 9));
+  // (fix round, the blind judge: "the car reads as a crate at range") a basket's weave: pale withies over the stakes
+  // in a checker of light and shade (each course 0.1 m, each stake bay 0.2 m), two courses of dark dyed withies near the
+  // rim and the foot, so from across the barranco it reads as woven, banded wicker, not boards
+  const weave = (p) => {
+    const hy = p.y - floorY, row = Math.floor(hy / 0.1), col = Math.floor((p.x + p.z + 4) / 0.2);
+    const dyed = (hy > 0.72 && hy < 0.84) || (hy > 0.1 && hy < 0.2);
+    return dyed ? 0.42 : ((row + col) % 2 ? 1.16 : 0.74) * (0.85 + 0.3 * vnoise3(p.x * 9, p.y * 2, p.z * 9));
+  };
   for (const [w, d, inward] of [[CAR.w, CAR.d, false], [CAR.w - 0.08, CAR.d - 0.08, true]]) {
     for (const [ax, sx2] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
       const len = ax ? d : w, off = (ax ? w : d) / 2;
-      const pg = new THREE.PlaneGeometry(len, CAR.h, 6, 8);
+      // (the inner face is in the car's shade and seen only from above: two by two)
+      const pg = inward ? new THREE.PlaneGeometry(len, CAR.h, 2, 2) : new THREE.PlaneGeometry(len, CAR.h, ax ? 6 : 8, 10);
       // the side faces out (or in, for the inner face): a plane facing +z, turned
-      const turn = (ax ? Math.PI / 2 : 0) + (sx2 < 0 ? Math.PI : 0) + (inward ? Math.PI : 0);
+      // (fix round: the outer set faced in and the darkened inner set was the one seen from outside, so the car read as a
+      // dark box) the outer face looks out, the inner one in
+      const turn = (ax ? Math.PI / 2 : 0) + (sx2 < 0 ? Math.PI : 0) + (inward ? 0 : Math.PI);
       const lx = ax ? sx2 * off : 0, lz = ax ? 0 : sx2 * off;
       car.put(KIND.timber, pg, { matrix: M(c.x + ux * lx + px * lz, floorY + CAR.h / 2, c.z + uz * lx + pz * lz, yaw + turn + Math.PI / 2), surf: 'bisque', tone: 0x8a7350, wear: 0.3, colorFn: (p) => weave(p) * (inward ? 0.6 : 1) });
       pg.dispose();
@@ -456,9 +466,34 @@ export function basketCar() {
   fu.rotateX(Math.PI / 2);
   car.put(KIND.timber, fu, { matrix: M(c.x, floorY, c.z, yaw + Math.PI / 2), surf: 'bisque', tone: 0x5e4c38, wear: 0.3 });
   fu.dispose();
-  // the rim: four canes round the top
-  const corner = (sx, sz) => V(c.x + ux * sx * CAR.w / 2 + px * sz * CAR.d / 2, floorY + CAR.h, c.z + uz * sx * CAR.w / 2 + pz * sz * CAR.d / 2);
-  for (const [p, q] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) rod(car, KIND.timber, corner(...p), corner(...q), 0.03, 0.03, { surf: 'bisque', tone: PAL.laurel, wear: 0.4, sides: 6 });
+  // the rim: a thick dark binding of twisted withies round the top (the car's outline at range), and a dark skid band
+  // round its foot; between them a stake every 0.3 m standing proud of the weave
+  const cornerAt = (sx, sz, y, o = 0) => V(c.x + ux * sx * (CAR.w / 2 + o) + px * sz * (CAR.d / 2 + o), y, c.z + uz * sx * (CAR.w / 2 + o) + pz * sz * (CAR.d / 2 + o));
+  const corner = (sx, sz) => cornerAt(sx, sz, floorY + CAR.h);
+  const ring = [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]];
+  for (const [p, q] of ring) rod(car, KIND.timber, cornerAt(...p, floorY + CAR.h, 0.02), cornerAt(...q, floorY + CAR.h, 0.02), 0.055, 0.055, { surf: 'bisque', tone: 0x3b2c1d, wear: 0.4, sides: 6, open: true });
+  for (const [p, q] of ring) rod(car, KIND.timber, cornerAt(...p, floorY + 0.05, 0.02), cornerAt(...q, floorY + 0.05, 0.02), 0.045, 0.045, { surf: 'bisque', tone: 0x33271b, wear: 0.5, sides: 4, open: true });
+  for (const [sx, sz, n, along] of [[0, 1, 4, 'w'], [0, -1, 4, 'w'], [1, 0, 3, 'd'], [-1, 0, 3, 'd']]) {
+    for (let k = 1; k <= n; k++) {
+      const f = k / (n + 1) * 2 - 1;
+      const ex = along === 'w' ? f : sx, ez = along === 'w' ? sz : f;
+      rod(car, KIND.timber, cornerAt(ex, ez, floorY + 0.06, 0.015), cornerAt(ex, ez, floorY + CAR.h - 0.03, 0.015), 0.022, 0.022, { surf: 'bisque', tone: 0x5a4630, wear: 0.4, sides: 4, open: true });
+    }
+  }
+  // a madder-red woollen blanket thrown over one long side's rim, folded in over the load and hanging outside, with two
+  // pale stripes: the one warm colour on the car, so the eye finds it on its cable
+  {
+    const bw = 0.62, hang = 0.5, inner = 0.34;
+    const bx = 0.18;
+    const stripe = (p) => { const t = p.x * ux + p.z * uz; return Math.abs(t - bx + 0.12) < 0.035 || Math.abs(t - bx - 0.12) < 0.035 ? 1.9 : 1.0; };
+    const out = new THREE.PlaneGeometry(bw, hang, 3, 2);
+    car.put(KIND.felt, out, { matrix: M(c.x + ux * bx - px * (CAR.d / 2 + 0.035), floorY + CAR.h - hang / 2 + 0.03, c.z + uz * bx - pz * (CAR.d / 2 + 0.035), yaw + Math.PI / 2, 0.04), surf: 'rubber', tone: 0x7e2a1e, wear: 0.3, colorFn: (p, n, k) => k * stripe(p) * (0.85 + 0.25 * vnoise3(p.x * 11, p.y * 11, p.z * 11)) });
+    out.dispose();
+    const top = new THREE.PlaneGeometry(bw, inner, 3, 2);
+    top.rotateX(-Math.PI / 2 + 0.35);
+    car.put(KIND.felt, top, { matrix: M(c.x + ux * bx - px * (CAR.d / 2 - inner / 2 + 0.02), floorY + CAR.h - 0.02, c.z + uz * bx - pz * (CAR.d / 2 - inner / 2 + 0.02), yaw + Math.PI / 2 + Math.PI), surf: 'rubber', tone: 0x7e2a1e, wear: 0.3, colorFn: (p, n, k) => k * stripe(p) * (0.85 + 0.25 * vnoise3(p.x * 11, p.y * 11, p.z * 11)) });
+    top.dispose();
+  }
   // (M4 build-out) the car is used: a laurel post at each corner bound to the rim (no hoop over it: she stands in it,
   // her hands on the rim, MF4), and a load (a woven basket of wool and a tied sack in a corner, a coil of rope), so it reads as the town's daily car
   const R = rng(6177);
