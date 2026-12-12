@@ -26,8 +26,9 @@ import { taut } from './cable.js';
 export const LOOP_LOOK = Object.freeze({
   r: 0.04, radial: 6, perLoop: 110, wander: 0.11, dent: 0.24, turns: 1.25, spiral: 0.22, sinkMax: 0.034,
   tail: 1.7, leadMaxM: 26, liftNear: 1.12, liftFar: 0.28, draw: 0.16, toward: 0.35, sing: 0.03, shadowW: 0.2, shadowA: 0.5,
-  // 2.4 with a 0.25 floor bloomed the whole rope into a white neon ring (F87 at c2edeeac): a thin travelling glint
-  pulse: Object.freeze({ color: 0xd6f0ee, gain: 0.9, waveM: 0.9, speed: 7.5, floor: 0.04 }),
+  // 2.4 with a 0.25 floor bloomed the whole rope into a white neon ring (F87 at c2edeeac); 0.9 still bloomed each glint
+  // to 20 times the rope's own pixels (F87 at 4c7f6777: 119 k px alone for a 4 cm rope): a glint under the bloom's knee
+  pulse: Object.freeze({ color: 0xd6f0ee, gain: 0.32, waveM: 0.9, speed: 7.5, floor: 0.0 }),
 });
 
 function lcg(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -51,7 +52,7 @@ export function buildLoopsView({ groundAt }) {
     totalEmissiveRadiance += vec3(${pc.r.toFixed(3)}, ${pc.g.toFixed(3)}, ${pc.b.toFixed(3)}) * ${L.pulse.gain.toFixed(2)} * vSing.y * (${L.pulse.floor.toFixed(2)} + k);
   }`);
   };
-  mat.customProgramCacheKey = () => 'cal-dredge-loops-v3';
+  mat.customProgramCacheKey = () => 'cal-dredge-loops-v4';
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
   mesh.name = 'm4-dredge-loops';
   mesh.castShadow = true; mesh.receiveShadow = true;
