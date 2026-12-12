@@ -556,10 +556,10 @@ export function buildWallRock(kit, ground, bandHex) {
       n++;
       const z = za + (zb - za) * (i + 0.2 + 0.6 * hash(n, 50, 191)) / 10, c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
       const tall = Math.max(0, c.yTop - FOOT_Y);
-      const r = 2.0 + 2.0 * hash(n, 51, 193) * Math.min(1, 0.4 + tall / 14);
+      const r = 1.6 + 1.6 * hash(n, 51, 193) * Math.min(1, 0.4 + tall / 14);   // (2-4 m at d8dc9d85: round boulders in F82-sea)
       const x = xf - 0.35 * r - 1.2 * hash(n, 52, 195);
       const lean = Math.min(0.55 * tall, 2.2) * hash(n, 53, 197);
-      kit.lump('talus', { x, y: ground(x, z) - 0.25 * r + lean, z }, { x: r * (0.8 + 0.3 * hash(n, 54, 199)), y: r * (0.55 + 0.25 * hash(n, 55, 201)), z: r * (1.0 + 0.4 * hash(n, 56, 203)) }, (n + s0) & 3, hash(n, 57, 205) * 6.28, mix(rockTint(n), tone(base[0], 0.7, 0), 0.4));
+      kit.lump('talus', { x, y: ground(x, z) - 0.25 * r + lean, z }, { x: r * (0.8 + 0.3 * hash(n, 54, 199)), y: r * (0.38 + 0.18 * hash(n, 55, 201)), z: r * (1.0 + 0.4 * hash(n, 56, 203)) }, (n + s0) & 3, hash(n, 57, 205) * 6.28, mix(rockTint(n), tone(base[0], 0.7, 0), 0.4));
       talus++;
     }
   }

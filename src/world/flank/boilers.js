@@ -120,7 +120,7 @@ export const SWELL = Object.freeze({
 export const SPRAY = Object.freeze({ mouth: 18, jet: 22, haze: 16, life: Object.freeze([2.4, 2.8]), opacity: Object.freeze([0.62, 0.6, 0.1]), size: 0.75 });   // (0.85, 0.8, 0.16 at 17b6f251: opaque cotton puffs)
 
 /** The spray's light through it: a wrap (share of the sun's light it scatters whichever way it is seen) and a forward lobe. */
-export const SPRAY_LIGHT = Object.freeze({ wrap: 0.3, forward: 2.2 });
+export const SPRAY_LIGHT = Object.freeze({ wrap: 0.15, forward: 2.2 });   // (wrap 0.3 at d8dc9d85: noon puffs too white)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -555,9 +555,10 @@ float spN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   float r2 = dot(vSp.xy, vSp.xy);
-  float torn = spN(vSp.xy * 3.1) * 0.55 + spN(vSp.xy * 7.3 + 3.0) * 0.45;
-  // wisps torn at the edge, thin in the middle (not a cotton ball)
-  float a = vSp.z * pow(max(0.0, 1.0 - r2), 2.0) * smoothstep(0.35, 0.85, torn + (1.0 - r2) * 0.25);
+  float torn = spN(vSp.xy * 2.3) * 0.6 + spN(vSp.xy * 5.1 + 3.0) * 0.4;
+  // wisps torn at the edge, thin in the middle (not a cotton ball). (After the film at d8dc9d85: torn into hard holes, the
+  // white puffs showed dark speckles like faces; the tearing now thins the edge softly and never punches the core)
+  float a = vSp.z * pow(max(0.0, 1.0 - r2), 2.0) * mix(smoothstep(0.35, 0.85, torn + (1.0 - r2) * 0.25), 1.0, smoothstep(0.55, 0.05, r2) * 0.7);
   if (a < 0.01) discard;
   diffuseColor.rgb = vec3(0.93, 0.95, 0.96);
   diffuseColor.a = a;
@@ -575,7 +576,7 @@ normal = normalize(vec3(vSp.xy * 0.35, 1.0));`)
 }
 #endif`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-spray-3';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-spray-4';
   return m;
 }
 

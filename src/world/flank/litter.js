@@ -142,14 +142,15 @@ float scN3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f
   float skirt = 1.0 - smoothstep(0.35, 0.58, vScUp);
   if (tear < rim * 1.1 - 0.15 + 0.55 * skirt) discard;
   float leaf = smoothstep(0.38, 0.62, n);
-  vec3 deep = vec3(0.022, 0.025, 0.02), grey = vec3(0.11, 0.115, 0.09), tip = vec3(0.19, 0.19, 0.135);
+  // (after the film at d8dc9d85 the domed cushions read as camouflage blotches from F85: the leaf grain's contrast halved)
+  vec3 deep = vec3(0.06, 0.065, 0.05), grey = vec3(0.115, 0.12, 0.095), tip = vec3(0.16, 0.165, 0.125);
   vec3 c = mix(deep, mix(grey, tip, smoothstep(0.58, 0.82, n)), leaf);
   diffuseColor.rgb = c * vColor.rgb * (0.4 + 0.75 * smoothstep(0.35, 1.0, vScUp));
 }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${SHADE_TINT_GLSL}`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-scrub-3';
+  m.customProgramCacheKey = () => 'cal-flank-scrub-4';
   return m;
 }
 
@@ -191,7 +192,7 @@ export function buildLitter(ctx, tex) {
   SCRUB.forEach((s, i) => {
     e.set(0, s.yaw, 0); q.setFromEuler(e);
     // (fix 7: 0.38-0.58 of its width high at 79c7511a, a flat mat from a standing eye; domed now)
-    sc.set(s.r * (1 + 0.4 * hash(i, 41, 9)), s.r * (0.62 + 0.28 * hash(i, 42, 9)), s.r);
+    sc.set(s.r * (1 + 0.4 * hash(i, 41, 9)), s.r * (0.52 + 0.22 * hash(i, 42, 9)), s.r);
     p.set(s.x, ground(s.x, s.z) - s.r * 0.08, s.z);
     scrub.setMatrixAt(i, m.compose(p, q, sc));
     tint.setRGB(0.85 + 0.3 * hash(i, 43, 9), 0.85 + 0.3 * hash(i, 44, 9), 0.8 + 0.25 * hash(i, 45, 9));

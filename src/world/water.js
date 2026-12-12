@@ -75,7 +75,8 @@ const SEA_COLOR = /* glsl */ `
    * the fronts wander along the shore by up to half a wave over 15-35 m, and the waterline by 12 cm (metres up a flat
    * beach), so no crest, lip or swash edge runs ruler-straight) */
   float kSurf = 1.0 - smoothstep(140.0, 260.0, dCam);
-  float wig = kSurf > 0.0 ? ((texture2D(tRipple, vec2(sA * 0.047, 0.37)).a - 0.5) * 0.9 + (texture2D(tRipple, vec2(sA * 0.13, 0.71)).a - 0.5) * 0.45) * kSurf : 0.0;
+  // (smooth value noise: the lace texture's .a at d8dc9d85 folded the foam lines into sharp zigzags in F84-gold)
+  float wig = kSurf > 0.0 ? ((wNoise(vec2(sA * 0.047, 0.37)) - 0.5) * 0.7 + (wNoise(vec2(sA * 0.11, 5.71)) - 0.5) * 0.25) * kSurf : 0.0;
 
   /* the set: three trains of fronts with their own speed, wandering along the shore */
   float along = sin(sA * 0.0173 + 1.3) * 0.62 + sin(sA * 0.0411 + 4.1) * 0.3 + sin(sA * 0.0971 + 2.2) * 0.1;
