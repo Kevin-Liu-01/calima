@@ -20,19 +20,41 @@
  *         attribution frame for the hard-edged pale rectangle over Mistfold in F72-look (absent at 73bc08b3).
  */
 import { heightAt } from '../../../src/world/island/recipe.js';
+import { siteById } from '../../../src/world/island/sites.js';
+import { seatTown } from '../../../src/world/settlements/saltrow-layout.js';
+import { FRAMES as BLOCKOUT } from './m4-blockout.mjs';
+import { FRAMES as LOOK } from './m4-look.mjs';
 
 export const lane = 'director';
+
+// The subjects (Milestone 3 rule 17, EF4: every staging declares them). Each beauty or look lens reuses a place that is
+// already staged, so it checks what that place's own frame checks, read from that frame where it has one.
+/** a kept frame's own subjects, copied (the frame it twins) */
+const twin = (frames, id) => JSON.parse(JSON.stringify(frames.find((f) => f.id === id).subjects));
+const ring = siteById('sounding-ring');
+/** the main street's two front rows and the guild house at its head, seated on the recipe's ground (saltrow.js's way) */
+const street = new Set(['l1', 'l2', 'l3', 'l4', 'r1', 'r2', 'r3', 'r4', 'guild']);
+const streetHouses = seatTown(heightAt).buildings.filter((b) => street.has(b.id))
+  .map((b) => ({ id: b.id, kind: 'cylinder', x: +b.x.toFixed(2), z: +b.z.toFixed(2), r: +(Math.min(b.w, b.d) / 2).toFixed(2), h: b.h, y0: +b.y.toFixed(2) }));
 
 export const FRAMES = Object.freeze([
   {
     id: 'F02-beauty', subject: 'beauty: the Pans at 18:40 from the golden meadow, Brea from behind', in: 'M4', hour: 18.67, weather: 'trade',
     at: { en: [-228, -338] }, bearing: 258, camera: { mode: 'chase', pitch: 3 }, state: { pose: 'idle', hud: false },
+    // F02's own subjects (subjects.mjs): Brea, the sun's disc and the Sounding Ring, on F02's lens half an hour later
+    subjects: [
+      { name: 'Brea', kind: 'hero', minPx: 80 },
+      { name: 'the sun\'s disc', kind: 'sun' },
+      { name: 'sounding-ring', kind: 'shapes', minPx: 4, inLens: 0.6, shapes: [{ id: 'sounding-ring', kind: 'cylinder', x: +ring.x.toFixed(2), z: +ring.z.toFixed(2), r: 25, h: 6, onGround: true }] },
+    ],
     ref: { written: 'a postcard: warm sun low over the Ring, cool violet distance, a gold rim on the meadow and on Brea' },
     note: 'M4 build-out, creative director: F02 one half hour later',
   },
   {
     id: 'F82-beauty', subject: 'beauty: the west wall at golden hour from the bench, a tighter lens', in: 'M4', hour: 18.4, weather: 'trade',
     at: { en: [-300, 112] }, bearing: 90, camera: { mode: 'eye', eye: 8, pitch: 8, fov: 50 }, state: { pose: 'idle', hud: false },
+    // F82's own subjects (m4-blockout.mjs): the Flank's ground and rock bands 2 to 6 of the wall, from F82's bench
+    subjects: twin(BLOCKOUT, 'F82'),
     ref: { written: 'the Flank\'s hero cliff: lit strata in alternating values, the bronze discs catching the sun, the bench dark in front' },
     note: 'M4 build-out, creative director: F82 tighter. At 3 m (filmed at e0083e8d and ef6a70c0) the bench hid the wall',
   },
@@ -40,18 +62,27 @@ export const FRAMES = Object.freeze([
     id: 'F22-beauty', subject: 'beauty: a Saltrow street at 18:00, the sun on the upper walls', in: 'M4', hour: 18.0, weather: 'trade',
     at: { en: [-290, -252] }, bearing: 40, camera: { mode: 'eye', eye: 1.7, pitch: 4, fov: 55 }, state: { pose: 'idle', hud: false, crowd: true },
     requires: ['saltrow-buildings', 'saltrow-ramp'],
+    // the street's houses (its two front rows and the guild house at its head: >= 6 in the lens) and F22's own people
+    subjects: [
+      { name: 'the main street\'s houses (>= 6)', kind: 'shapes', min: 6, minPx: 30, shapes: streetHouses },
+      { name: '2 people', kind: 'people', min: 2, minPx: 30 },
+    ],
     ref: { written: 'lime-washed walls lit gold above, violet shade on the street, people in it' },
     note: 'M4 build-out, creative director: F22 forty minutes earlier',
   },
   {
     id: 'F99-look', subject: 'the glide\'s view over the finished forest (F99\'s frozen lens)', in: 'M4', hour: 13.0, weather: 'trade',
     at: { en: [-8.5, 286.2] }, bearing: 245, camera: { mode: 'eye', eye: +(205 - heightAt(-8.5, -286.2)).toFixed(1), pitch: -25, fov: 60 }, state: { pose: 'idle', hud: false },
+    // F99's frozen subjects (m4-blockout.mjs): the canopy under the glide, on the same lens
+    subjects: twin(BLOCKOUT, 'F99'),
     ref: { written: 'dark glossy laurel crowns in stands of different greens and heights down the slope, the fog belt among them, the sea beyond' },
     note: 'M4 build-out, creative director fix round: F99 on the finished forest (judged by eye)',
   },
   {
     id: 'F72-nomist', subject: 'F72-look with the barranco mist hidden (attribution of the pale rectangle)', in: 'M4', hour: 12.0, weather: 'trade',
     at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -28, fov: 55 }, state: { pose: 'idle', hud: false },
+    // F72-look's own subjects (m4-look.mjs): the same lens and world, only the mist hidden
+    subjects: twin(LOOK, 'F72-look'),
     ref: { written: 'F72-look with no pale straight-edged veil over the huts' },
     note: 'M4 build-out, creative director fix round: an attribution frame, not a look frame',
   },
