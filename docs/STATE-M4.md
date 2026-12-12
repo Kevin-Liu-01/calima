@@ -2,6 +2,63 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 build-out show-and-check (Dec 12 2026)
+
+Measured at **4fc6f798** (the head of `r5/m4` when this check started) in a clean detached worktree on port 5318.
+No code was edited and nothing was committed. Every session ended with 0 changed files in `src/` and `public/`.
+"Before" is the film at **73bc08b3** (the head before the build-out lanes started; clean tree, run
+`20261212T075619Z-73bc08b3-director-before-lanes-partial` and `...-director-before-kept-partial`). Same frame ids,
+same lenses. The 2026-11-14 refilm is no longer on disk, so no frame here is graded against it.
+
+The machine was busy all through (1-minute load 3-10; 51-84 % memory free; up to 15 sessions queued for slot1).
+
+### Wave 0 lines
+
+| line | result | numbers at 4fc6f798 |
+|---|---|---|
+| Tier 0 | **FAIL** (8 of 10) | build, licences, budgets, texture ledger 161.67 of 175 MB, shipped ledger (first load 56.17 of 60 MB), import graph, boot (4.0 s, 0 errors) and page name-lint PASS. **name-lint FAIL**: 3 hits of one listed term in `src/world/weather/weather.test.mjs` (a comment and two strings). **node-test FAIL**: 909 passed, 1 failed, 1 todo; `tools/frames/subjects.test.mjs` fails because F02-beauty, F82-beauty, F22-beauty, F99-look and F72-nomist declare no subjects. |
+| Tier 0 first bad commits | bisected | name-lint: **94bdb14e** (area H fix round, step 1); its parent 49ac689d has 0 hits in that file. node-test: **7732b361** (director pass, step 2, then named FB01-FB03); its parent c2edeeac passes 9 of 9. |
+| Kept stack (official runner, 80 rows) | **PASS 79, A9 PENDING** | A, first 26: 25 pass, `A9-perf-budget` PENDING (load 3.9 at its turn; 59.9 fps, p95 17.9 ms, scene GPU 11.54 ms, 133 draws). A, next 25: 25 of 25. B: 21 of 21 action rows, plus 8 visual rows judged by eye (each shows its subject; no hand or arm behind her head; in V4's second lens the draw hand is at the jaw, outside the wrap, elbow at shoulder height). A9 alone was not run: the box never got quiet (load 3-10, up to 15 sessions queued for slot1). |
+| First hour, chained, once | **PASS on beats; hitch sub-line C5 FAIL** | 28/28 (14/14, 8/8, 6/6), counts. Topple 36.7 s, 0 vial arrows missed, lowest hp 70. 82,290 frames, 12 over 33 ms, **5 over 50 ms**, max 66.9 ms; all 5 in leg 1 (mise 67.9-71.4 s, cross 81.3 and 113.3 s), where the game's own frame code ran 48-71 ms; machine load 7-9 during leg 1. Leg 2: 0 over 50 (max 41.2 ms). Leg 3: 0 over 33 (max 18.7 ms). `A-late-programs` PASS on every leg. Not bisected (wave 22 read 0-1 over 50 on a quiet box); it needs one rerun on a quiet machine first. |
+
+### Looks (before 73bc08b3, after 4fc6f798)
+
+| area | frame | verdict | what changed |
+|---|---|---|---|
+| A, the Cloudline | F69 to F69-look (same lens) | much closer | grey box trunks and grey ball crowns became a laurel forest with moss, ferns and leaf litter; the crowns are lit flat from the front |
+| A | F71 to F71-look | closer in shape, further in light | leafy crowns, but dark and blobby on red trunks; the sea went from warm to cold grey under a gold sky |
+| A | F70 | now staged | refused at 73bc08b3 (7 of 39 trunks), passes at 4fc6f798 |
+| A | F96 | same | litter less yellow; the frame colder and greyer |
+| B, Mistfold and the Harp | F73-look | closer | the gantry is now a pillar, a curved neck and a comb of fine wires with mist under it; the lens still looks down into a flat green bowl |
+| B | F72-look | same | the basket cable now shows |
+| D, the Drowned Flank | F84 | much closer | grey boulders on a sand cone became a banded headland with an arch, a blowhole and spray; the near sea is a flat tiled blue |
+| D | F85 | much closer | the grey terraces became a bench with sabinas, rocks, the pegged lines and tripods |
+| D | F82, F83 | slightly closer | violet shade, each anchor head turned its own way with a stain below |
+| E, the Dredge | F23-dredge | closer | white enamel drums with gunmetal bands and raked legs; draws 396 to 218; still reads small beside Brea |
+| H, weather | F07 | same | top third of the sky a little darker and bluer (mean 74.7 to 70.1 of 255) |
+| I, regions | F99 to F99-look (same lens) | closer | dense green canopy from the glide; a large flat white disc and a white ribbon in the sky remain |
+| director grade | F02, F16, F25 | closer | sunlit salt no longer pink, shade cool violet |
+| people (wave 0) | F77-face | same | |
+| studio | F48 | same (backdrop changed) | the studio backdrop is now grey-violet, so studio frames before 27059d4e differ in background |
+
+New frames with no before (first filmed in this build-out): F69-look, F71-look, F70-rays, F72-basketa, F84-gold,
+F82-sea (lens existed), F86, F87, F88, F95, F97, F99-look, F02-beauty. F95 shows a large smooth white sheet on the
+slope left of the Harp; F97 shows a flat blue-grey band across the whole frame. Area F (hour three) has no world lens.
+
+Draws and triangles at 4fc6f798 (from the film, not GPU time): every filmed frame is under 350 draws and 6.5 M
+triangles; the most is F23-dredge 218 draws, F70-rays 2.18 M triangles.
+
+GPU time at 4fc6f798, back-to-back readback (`tools/perf/attrib.mjs`, 60 frames each; 1-minute load 6.5 at the start and 5.2 at the end, so these read high), bar 14 ms median:
+
+| frame | median ms | p95 ms | verdict | the costliest part |
+|---|---|---|---|---|
+| F69-look | 16.0 | 16.7 | **FAIL** | alpha-tested leaves 7.2 (paired 7.8), against the forest's 4 ms share |
+| F73-look | 14.2 | 14.9 | **FAIL** | opaque 5.6 |
+| F84-gold | 12.8 | 13.0 | PASS | opaque 5.0 |
+| F23-dredge | 11.9 | 12.2 | PASS | opaque 5.6 |
+| F99-look | 11.2 | 11.7 | PASS | opaque 3.9 |
+| F02 | 9.2 | 9.5 | PASS | opaque 3.3 |
+
 ## Milestone 4 wave 22 final check (Dec 12 2026)
 
 Measured at **9603462b**, the head of `r5/m4`, in a clean detached worktree on port 5300. No code was edited and nothing was committed. Every session (120 of them, Node and Chrome) ended with 0 changed files in `src/` and `public/`, and the head worktree had 0 changed files.
