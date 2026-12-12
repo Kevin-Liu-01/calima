@@ -64,13 +64,16 @@ export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
  * The finished Cloudline, as the game's own stream builds it (src/world/regions.js RECIPES.cloudline): the grey shapes
  * with no grey forest, Mistfold and the Harp finished with the grey under them folded away, the finished forest whole
  * (its understory, floor, far floor, crown greens and, since build-out round 2, the ways up as earth and stone with the
- * grey decks, fields and falls folded: src/world/cloudline/paths.js). `flank`: the Flank's look over area D too (a lens
- * that sees the west, F99). Self-contained: each hook is serialised on its own.
+ * grey decks, fields and falls folded: src/world/cloudline/paths.js). F99 (a lens that sees the west) builds the Flank's
+ * look over area D too. SELF-CONTAINED: the page runs each hook from its own source (no closure, no module variable;
+ * at 23ba6d67 a closed-over option threw "flank is not defined" in every frame), so the hook reads what it needs from
+ * the frame itself.
  */
-export function finishedWorld({ flank = false } = {}) {
+export function finishedWorld() {
   return {
     async world(f, api) {
       const C = api.C;
+      const flank = f.id === 'F99';
       let B;
       try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C, { areas: ['A', 'B', 'D'], forest: false }); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
       api.undo(() => B.dispose());

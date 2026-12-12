@@ -203,9 +203,10 @@ const LOOK_FRAMES = new Set(['F82', 'F83', 'F84', 'F85']);
  * change (rule 28).
  */
 const CLOUDLINE_FRAMES = new Set(['F69', 'F71', 'F72', 'F73', 'F99']);
-const finished = (flank) => ({
-  async world(f, api) { await (await import('/tools/frames/stagings/m4-cloudline.mjs')).finishedWorld({ flank }).world(f, api); },
-  async beforeFreeze(f, api) { await (await import('/tools/frames/stagings/m4-cloudline.mjs')).finishedWorld({ flank }).beforeFreeze(f, api); },
-});
+/* self-contained (the page runs each hook from its own source): the finished world is imported in the page */
+const finished = {
+  async world(f, api) { await (await import('/tools/frames/stagings/m4-cloudline.mjs')).finishedWorld().world(f, api); },
+  async beforeFreeze(f, api) { await (await import('/tools/frames/stagings/m4-cloudline.mjs')).finishedWorld().beforeFreeze(f, api); },
+};
 export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id,
-  LOOK_FRAMES.has(f.id) ? flankLook : CLOUDLINE_FRAMES.has(f.id) ? finished(f.id === 'F99') : blockout])));
+  LOOK_FRAMES.has(f.id) ? flankLook : CLOUDLINE_FRAMES.has(f.id) ? finished : blockout])));
