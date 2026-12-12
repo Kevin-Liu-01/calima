@@ -88,10 +88,20 @@ export const GULLIES = Object.freeze((() => {
   for (let z = WALL_Z0 + 6; z < WALL_Z1 - 4; z += 9 + 16 * hash(Math.round(z * 10), 1, 203)) if (z < zs[0] - 2.5 || z > zs[zs.length - 1] + 2.5) mids.push(z);
   mids.sort((p, q) => p - q).forEach((z, i) => {
     const inAnchors = z > zs[0] && z < zs[zs.length - 1];
-    out.push(Object.freeze({ z, half: inAnchors ? 0.7 + 0.25 * hash(i, 2, 205) : 0.8 + 0.6 * hash(i, 2, 205), depth: 0.7 + 0.9 * hash(i, 3, 207), notch: 0.4 + 1.1 * hash(i, 5, 209) }));
+    // (M4 build-out 2 fix round, the blind judge's fix 1: "cut 2-3 gullies through the bands". A gully outside the
+    // anchors' stretch where the wall stands full height is a GREAT gully: 4-5 m wide, cut 2.6-3.4 m into the face, with
+    // a deep V in the top edge, so the wall reads as rock cut by water, not a slab. The others cut deeper too (x GULLY_GAIN
+    // outside the discs' band))
+    const fromEnd = Math.min(z - WALL_Z0, WALL_Z1 - z), great = !inAnchors && fromEnd > 20;
+    out.push(Object.freeze(great
+      ? { z, great: true, half: 2.0 + 0.6 * hash(i, 2, 205), depth: 2.6 + 0.8 * hash(i, 3, 207), notch: 2.0 + 1.0 * hash(i, 5, 209) }
+      : { z, great: false, half: inAnchors ? 0.7 + 0.25 * hash(i, 2, 205) : 0.8 + 0.6 * hash(i, 2, 205), depth: 0.7 + 0.9 * hash(i, 3, 207), notch: 0.4 + 1.1 * hash(i, 5, 209) }));
   });
   return out;
 })());
+/** The lesser gullies cut this much deeper than they did, outside the discs' band. */
+const GULLY_GAIN = 1.5;
+const ANCHOR_BAND_K = 3;
 /** How much of the nearest gully is at z (0..1, its cross-section) and that gully. */
 function gullyAt(z) {
   let best = 0, g0 = null;
@@ -172,7 +182,7 @@ function surface(k, z, y) {
     if (p > 0) {
       let k01 = p * smooth(FOOT_Y + 2, FOOT_Y + 8, y);
       if (k === 3) for (const a of ANCHORS) { const dd = Math.hypot(z - a.z, y - a.y); if (dd < a.r + 1.2) k01 *= smooth(a.r + 0.6, a.r + 1.2, dd); }
-      d -= g.depth * k01 * (0.75 + 0.25 * vnoise(z * 2, y * 0.4, 211));
+      d -= g.depth * (k === ANCHOR_BAND_K || g.great ? 1 : GULLY_GAIN) * k01 * (0.75 + 0.25 * vnoise(z * 2, y * 0.4, 211));
       m *= 1 - 0.2 * k01;
     }
   }
@@ -326,6 +336,40 @@ function column(z) {
 export function drawnColumn(z) { const c = column(z); return { z, yTop: c.yTop, cuts: c.cuts.slice(), cap: c.cap }; }
 export function topLine() { return fineZ().map((z) => { const c = column(z); return { z, y: c.yTop }; }); }
 
+/* ------------------------------------------------------------------------------------- relief in depth ---- */
+/**
+ * THE BANDS STAND OUT AND SINK BACK (M4 build-out 2 fix round, the blind judge's fix 1 on F82/F83: "one flat slab with six
+ * parallel coloured ribbons and no relief: no ledges, overhangs, columns, gullies or talus, so the low sun has nothing to
+ * cast shadows from"). Hard rock weathers proud and soft rock weathers back, so each band is pushed in or out of the face
+ * by metres, not centimetres (m; + = out toward the sea):
+ *   ash (bands 2 and 6)   set back `ash` / `top` m (deepest under the band above, so it overhangs: a cove)
+ *   scoria (band 3)       set back up to `scoria` m, more in some stretches than others (it interfingers with its
+ *                         neighbours: sometimes flush, sometimes a deep slot)
+ *   tuff (band 4, discs)  unchanged: every disc still sits on the plain face
+ *   basalt (band 5)       a BROW over the discs' band, `brow` m proud, each column its own way (a ragged overhang)
+ *   basalt (band 1)       unchanged (the cables hang 0.7 m out from the plain face down to the foot)
+ * Each depth drifts along the wall over 15-25 m (between `drift` of itself), and shrinks toward the ends. A band set back
+ * never goes behind the island's ground (it stops `clear` m short of it). The steps between bands are the lips' faces:
+ * a ledge (pale dust) where the band above sits further back, an overhang (dark underneath) where it stands further out.
+ */
+export const DEPTH = Object.freeze({ ash: 1.5, scoria: 0.9, brow: 1.7, top: 1.15, drift: Object.freeze([0.45, 1.2]), clear: 0.6 });
+/** How far band k stands out (+) or sits back (-) at column c and height y, before the ground's clearance (m). */
+function bandDepth(k, c, y, lo, hi) {
+  const tt = clamp((y - lo) / Math.max(1e-3, hi - lo), 0, 1);
+  const dr = (s, L) => DEPTH.drift[0] + (DEPTH.drift[1] - DEPTH.drift[0]) * (0.7 * vnoise(c.z / L, 0.5, s) + 0.3 * vnoise(c.z / 6.5, 1.5, s + 1));
+  const ends = 1 - 0.6 * c.endK;
+  if (k === 1) return -DEPTH.ash * dr(401, 21) * (0.55 + 0.45 * tt) * ends;
+  if (k === 2) return -DEPTH.scoria * smooth(0.25, 0.75, vnoise(c.z / 15, 2.5, 403)) * dr(405, 9) * ends;
+  if (k === 5) return -DEPTH.top * dr(407, 19) * (1 - 0.45 * tt) * ends;
+  if (k === 4) {
+    const { j } = between(JOINTS[4], c.z);
+    const col = colonnade(c.z, 4), per = 1 - col * 0.45 * hash(j, 4, 409);
+    // the brow's underside slopes up from the band's foot over 1.4 m (an undercut, not a shelf), clear of the discs
+    return DEPTH.brow * dr(411, 17) * per * (0.3 + 0.7 * smooth(0, 1.4, y - lo)) * ends;
+  }
+  return 0;
+}
+
 /* ------------------------------------------------------------------------------------------- colour ---- */
 const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 /** pale dust (on ledges, at the foot, at the ends) and the soil on the cap */
@@ -374,6 +418,20 @@ export function buildWallRock(kit, ground, bandHex) {
     let d = s.d * (1 + 0.6 * c.endK) + c.endK * 0.7 * (fbm(c.z * 0.5, y * 0.5, 71) - 0.5);
     if (c.blk) d -= c.endK * 0.9 * hash(c.blk.i, 2, 145);   // some end blocks sit further back: broken, not cut
     d = Math.min(d, OUT_MAX[k]);
+    // the band's own depth (DEPTH), never behind the island's ground
+    {
+      const bd = bandDepth(k, c, y, bandLo(c, k), bandHi(c, k)), d0 = d;
+      d += bd;
+      if (bd < 0 && d < 0) {
+        // the deepest the face may sit here (m in): the ground stays at least DEPTH.clear behind it
+        const x0 = faceX(c.x0, y, k);
+        let lo = 0, hi = -d;
+        if (ground(x0 + hi + DEPTH.clear, c.z) > y) {
+          for (let it = 0; it < 7; it++) { const m = (lo + hi) / 2; if (ground(x0 + m + DEPTH.clear, c.z) > y) hi = m; else lo = m; }
+          d = Math.max(d, Math.min(d0, -lo));
+        }
+      }
+    }
     // the cap: the top metre of the topmost band stands out over the face (no cable runs this high), its underside a
     // steep slope back in, so a line of shadow runs under it; dark, harder rock
     let capK = 0;
@@ -467,6 +525,8 @@ export function buildWallRock(kit, ground, bandHex) {
     n++;
     const c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
     for (let row = 0; row < 2; row++) {
+      // (fix 1: the outer row thinned by about 45 %; its rocks go to the talus fans under the great gullies, below)
+      if (row && hash(n, 30, 177) < 0.45) continue;
       const s = n * 7 + row, r = (row ? 0.35 : 0.55) + (row ? 0.45 : 0.75) * hash(s, 5, 111) + c.endK * 0.8 * hash(s, 6, 113);
       const zz = z + (hash(s, 7, 115) - 0.5) * 0.6;
       if (!clearOfCables(zz, r)) continue;
@@ -485,6 +545,20 @@ export function buildWallRock(kit, ground, bandHex) {
       const r = 0.35 + 0.75 * hash(n, 22, 175) * (0.5 + 0.5 * c.endK);
       const x = xf - out;
       put(n, x, ground(x, z) - 0.35 * r + high, z, r, 0.42);
+    }
+  }
+  // a talus fan under each great gully (fix 1): the rock the gully brought down, piled 2.4 m up its mouth and spreading
+  // 8 m out over the bench, bigger blocks rolled furthest
+  for (const g of GULLIES) {
+    if (!g.great) continue;
+    for (let i = 0; i < 26; i++) {
+      n++;
+      const out = 0.3 + 7.7 * hash(n, 40, 181) ** 1.4, side = (hash(n, 41, 183) * 2 - 1) * (g.half + 0.5 * out);
+      const z = g.z + side, c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
+      const high = 2.4 * Math.max(0, 1 - out / 8) ** 1.5 * Math.max(0, 1 - Math.abs(side) / (g.half + 0.5 * out + 0.01));
+      const r = 0.3 + (0.35 + 0.5 * out / 8) * hash(n, 42, 185);
+      const x = xf + 0.6 - out;
+      put(n, x, ground(x, z) - 0.3 * r + high, z, r, 0.5);
     }
   }
   // (no loose blocks on the ends' broken steps any more: from F82-sea, at the wave 8 check at 2861b9b0, they stuck out of

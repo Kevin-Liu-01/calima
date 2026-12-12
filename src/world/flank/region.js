@@ -14,7 +14,10 @@
  *   boulders  loose fallen rock on the bench (./boulders.js)
  *   litter    small stones and scree fans, bedrock outcrops and low scrub on the bench (./litter.js)
  *   slope     the slope over the wall's top in broken ash and cinder (./ground.js SLOPE)
- *   ledges    the beds cropping out again above the wall as broken steps across the slope (./ledges.js)
+ *   ledges    the beds cropping out again above the wall as broken steps across the slope (./ledges.js). OFF by
+ *             default since the M4 build-out 2 fix round (the blind judge's fix 2: from F82 and F82-beauty the three
+ *             stretches read as "rectangular strata patches ... stickers" on the slope; the wall's own relief carries
+ *             the depth now). `ledges: true` still builds them.
  *   paths     the Flank's trails as trodden paths on the ground (./paths.js); the grey decks of those trails are folded
  *             away (the Cloudline's, in the same grey mesh, stay)
  *   boilers   the Boilers' headland, its sea caves, the swell and its spray (./boilers.js); the grey cave boxes and the
@@ -81,7 +84,7 @@ function foldTriangles(mesh, pick) {
  * @param {{ blockout?: object | null, strata?: boolean, anchors?: boolean, bench?: boolean }} [opts]
  *   blockout: the built grey blockout with area D (built here, area D only, if not given)
  */
-export async function buildFlankLook(ctx, { blockout = null, strata = true, anchors = true, bench = true, sabinas = true, boulders = true, litter = true, slope = true, ledges = true, paths = true, boilers = true, muster = true } = {}) {
+export async function buildFlankLook(ctx, { blockout = null, strata = true, anchors = true, bench = true, sabinas = true, boulders = true, litter = true, slope = true, ledges = false, paths = true, boilers = true, muster = true } = {}) {
   const t0 = performance.now();
   let B = blockout, ownB = false;
   if (!B) { B = await (await import('../blockout/index.js')).buildBlockout(ctx, { areas: ['D'], forest: false }); ownB = true; }
