@@ -22,9 +22,16 @@ test('the view grid: encode undoes decode at every frame centre, and the rim sit
   assert.ok(minElev > ELEV_MIN_DEG && minElev < ELEV_MIN_DEG + 12);
 });
 
+// (M4 wave 24) the draw is seeded and stops 1 deg short of straight up. With Math.random over -20..90 deg it drew a view
+// within 0.006 deg of straight up about once in 16,000 draws (2.8 % of runs at 500 draws): there frameBasis takes its
+// fallback (right = +X when the view's ground length is under 1e-4), which is off the view by up to that 1e-4, over the
+// row's 1e-6. Straight up itself is checked on its own below, exactly, and the fallback band with its own bound.
+const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
 test('the view grid: three frames, weights >= 0 summing to 1; the basis is orthonormal with right x up = the view', () => {
+  const rand = rng(0x0c7a);
   for (let k = 0; k < 500; k++) {
-    const e = (-20 + Math.random() * 110) * Math.PI / 180, a = Math.random() * Math.PI * 2;
+    const e = (-20 + rand() * 109) * Math.PI / 180, a = rand() * Math.PI * 2;
     const d = [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
     const g = encodeView(...d);
     const f = blendFrames(g[0], g[1], 12);
@@ -34,6 +41,20 @@ test('the view grid: three frames, weights >= 0 summing to 1; the basis is ortho
     const { right, up } = frameBasis(d);
     const c = [right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0]];
     assert.ok(Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]) < 1e-6);
+  }
+});
+
+test('the view grid: straight up takes the +X fallback exactly, and the views beside it stay within its 1e-4', () => {
+  const cross = (r, u) => [r[1] * u[2] - r[2] * u[1], r[2] * u[0] - r[0] * u[2], r[0] * u[1] - r[1] * u[0]];
+  const off = (c, d) => Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]);
+  const top = frameBasis([0, 1, 0]);
+  assert.deepEqual(top.right, [1, 0, 0]);
+  assert.ok(off(cross(top.right, top.up), [0, 1, 0]) < 1e-12);
+  for (let k = 0; k < 64; k++) {
+    const h = 1e-4 * (k + 0.5) / 64, a = (k / 64) * Math.PI * 2;
+    const d = [h * Math.cos(a), Math.sqrt(1 - h * h), h * Math.sin(a)];
+    const { right, up } = frameBasis(d);
+    assert.ok(off(cross(right, up), d) < 3e-4, `h ${h}`);
   }
 });
 
