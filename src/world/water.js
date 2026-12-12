@@ -70,15 +70,21 @@ const SEA_COLOR = /* glsl */ `
   float off = max(-coast, 0.0), cst = -coast;
   float ground = mix(cf.g, -9.0, outK);
   float sA = abs(atan(p.x, p.y)) * 460.0;
+  /* (M4 build-out 2 fix round, the blind judge's fix 4 on F84: "the shoreline is a ruler-straight line, with a thin
+   * straight white streak". Within 260 m of the lens only (the accepted far seas and F72's surf at 150-300 m hand back):
+   * the fronts wander along the shore by up to half a wave over 15-35 m, and the waterline by 12 cm (metres up a flat
+   * beach), so no crest, lip or swash edge runs ruler-straight) */
+  float kSurf = 1.0 - smoothstep(140.0, 260.0, dCam);
+  float wig = kSurf > 0.0 ? ((texture2D(tRipple, vec2(sA * 0.047, 0.37)).a - 0.5) * 0.9 + (texture2D(tRipple, vec2(sA * 0.13, 0.71)).a - 0.5) * 0.45) * kSurf : 0.0;
 
   /* the set: three trains of fronts with their own speed, wandering along the shore */
   float along = sin(sA * 0.0173 + 1.3) * 0.62 + sin(sA * 0.0411 + 4.1) * 0.3 + sin(sA * 0.0971 + 2.2) * 0.1;
   /* the spacing of the fronts wanders by bearing (refraction round points, shoaling in coves):
    * one spacing everywhere drew the surf round the island as contour lines from the rim */
   float spK = 0.78 + 0.44 * (sin(sA * 0.0067 + 0.7) * 0.6 + sin(sA * 0.0193 + 2.9) * 0.4 + 1.0) * 0.5;
-  float ph1 = off * 0.052 * spK + uTime * 0.150 + along;
-  float ph2 = off * 0.083 * spK + uTime * 0.205 + along * 1.7 + 2.3;
-  float ph3 = off * 0.137 * spK + uTime * 0.262 + along * 2.3 + 5.1;
+  float ph1 = off * 0.052 * spK + uTime * 0.150 + along + wig;
+  float ph2 = off * 0.083 * spK + uTime * 0.205 + along * 1.7 + 2.3 + wig * 0.8;
+  float ph3 = off * 0.137 * spK + uTime * 0.262 + along * 2.3 + 5.1 + wig * 0.6;
   float w1 = fract(ph1), w2 = fract(ph2), w3 = fract(ph3);
   float id1 = floor(ph1), id2 = floor(ph2);
   float set1 = 0.5 + 0.5 * sin(id1 * 2.4 + 1.3);                // not every wave is big
@@ -94,11 +100,12 @@ const SEA_COLOR = /* glsl */ `
   /* s is the bore's age at this bit of shore. It wraps (fract) along a line of constant bearing,
    * so every term of s must be 0 at both ends of its cycle: a bore that started at full height
    * drew that wrap as a dead-straight radial edge across the swash */
-  float s = fract(along * 0.5 + uTime * 0.125);
+  float sArg = along * 0.5 + uTime * 0.125 + wig * 0.3;
+  float s = fract(sArg);
   float sIn = smoothstep(0.0, 0.07, s) * (1.0 - smoothstep(0.9, 1.0, s));
-  float big = 0.62 + 0.38 * sin(floor(along * 0.5 + uTime * 0.125) * 2.4 + 1.3);
+  float big = 0.62 + 0.38 * sin(floor(sArg) * 2.4 + 1.3);
   float runup = 0.26 * exp(-s * 3.4) * sIn * big;
-  float level = uLevel + 0.02 + runup + (texture2D(tRipple, vec2(sA * 0.11, cst * 0.09 + 0.5)).a - 0.5) * 0.05;
+  float level = uLevel + 0.02 + runup + (texture2D(tRipple, vec2(sA * 0.11, cst * 0.09 + 0.5)).a - 0.5) * mix(0.05, 0.12, kSurf);
   float depth = level - ground;
   float alphaK = smoothstep(0.0, 0.03, depth);
   if (alphaK <= 0.0 && inMap > 0.5) discard;
@@ -158,9 +165,11 @@ const SEA_COLOR = /* glsl */ `
    * over black sand a dark bottle green; offshore the slow wind streaks darken and lighten it by a few per cent) */
   // (step 3, after the film at d1c6dff6: lit whole by the noon sun as a matte surface, the body at Y 0.066 read cyan; water
   // gives back only what scatters up out of it, so the near body is darker, the same hue)
-  vec3 deep = mix(vec3(0.0137, 0.0762, 0.1329), vec3(0.0062, 0.0500, 0.0606), kNear);
+  // (fix round, fix 4: "darken it with depth toward the shore": near the lens the deep water a step darker and bluer than
+  // the shallows, and the change from shallows to deep over 3-40 m off the coast, was 6-60)
+  vec3 deep = mix(vec3(0.0137, 0.0762, 0.1329), mix(vec3(0.0062, 0.0500, 0.0606), vec3(0.0046, 0.0390, 0.0530), kSurf), kNear);
   vec3 turbid = mix(vec3(0.0095, 0.0430, 0.0560), vec3(0.0050, 0.0290, 0.0300), kNear);
-  vec3 body = mix(turbid, deep, smoothstep(6.0, 60.0, off));
+  vec3 body = mix(turbid, deep, smoothstep(mix(6.0, 3.0, kSurf), mix(60.0, 40.0, kSurf), off));
   float wStreak = texture2D(tRipple, vec2(p.x * 0.0021 - p.y * 0.0009, p.y * 0.0017 + p.x * 0.0004) + vec2(0.0011, 0.0007) * uTime).a;
   body *= 1.0 + (0.2 * wStreak - 0.1) * kNear;
   float wall = smoothstep(0.70, 0.985, w1) * brk * (0.3 + 0.7 * set1);
@@ -179,6 +188,14 @@ const SEA_COLOR = /* glsl */ `
   /* (director's row 11: at a 5 m eye the near ripples tilted facets up to 28 deg, so the water broke into pale blots of
    * grazing sky beside dark ones: a mottled cartoon sheet. Real wind ripple slopes are about a third of that) */
   vec2 rip = (r1 * mix(0.34, 0.19, kNear) + r2 * mix(0.2, 0.12, kNear) * nFade) * (0.1 + 0.9 * nFade);
+  // (fix round, fix 4 on F84: "the ripples are large and low-frequency, with no fine chop": at the lens's feet two finer
+  // octaves of wind chop (tiles of 4.3 and 1.9 m) take over from part of the big ones, faded out by 70 m before they alias)
+  float nChop = 1.0 - smoothstep(20.0, 70.0, dCam);
+  if (nChop > 0.0) {
+    vec2 r3 = texture2D(tRipple, p * 0.23 + drift * 3.1).xy * 2.0 - 1.0;
+    vec2 r4 = texture2D(tRipple, p.yx * 0.53 - drift * 4.7 + 0.37).xy * 2.0 - 1.0;
+    rip = rip * (1.0 - 0.35 * nChop) + (r3 * 0.1 + r4 * 0.06) * nChop;
+  }
   // three trains from the W-NW, 90, 55 and 34 m; each fades out as it nears a pixel a wave
   float a1 = dot(p, vec2(0.0604, 0.0349)) - uTime * 0.42, a2 = dot(p, vec2(0.1050, 0.0439)) - uTime * 0.53, a3 = dot(p, vec2(0.1604, 0.0918)) - uTime * 0.71;
   float aa1 = 1.0 - smoothstep(0.25, 0.9, fwidth(a1)), aa2 = 1.0 - smoothstep(0.25, 0.9, fwidth(a2)), aa3 = 1.0 - smoothstep(0.25, 0.9, fwidth(a3));
