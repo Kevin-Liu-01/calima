@@ -310,7 +310,8 @@ export function panTrim(W, H, trimH) {
     // (fix round 1, judges: "the brass shows no patina"): old cast brass: a brown-olive tarnish over most of it,
     // verdigris in its recesses, and only the handled highs rubbed bright
     const m = fbm(t.ax * 0.11, t.ay * 0.11, 2.2, 3), f = fbm(t.ax * 0.5, t.ay * 0.5, 4.4, 2), sp = noise3(t.ax * 0.9, t.ay * 0.9, 7.7);
-    put(o, sc(COL.brass, 0.84 + 0.5 * (m - 0.35)));
+    // (step 3: the quiver case's cap still read bright gold in F13 at 6e7b406d: the cast metal a shade darker, toward bronze)
+    put(o, sc([COL.brass[0] * 0.86, COL.brass[1] * 0.82, COL.brass[2] * 0.8], 0.84 + 0.5 * (m - 0.35)));
     const tarn = sstep(0.62, 0.36, m);
     over(o, [98, 84, 52], tarn * 0.55);                                 // brown tarnish
     if (m < 0.4) over(o, [70, 96, 82], (0.4 - m) * 2.6);              // verdigris in the low spots
@@ -606,7 +607,9 @@ export const PAN_PAINTERS = {
     // orchil, not satin. The albedo a step down (x 0.82 in sRGB, about 0.65 in linear), the texel-wide threads quieter (they
     // only streak), and the dye taken unevenly in 3-D (cells of 5-15 cm, so it reads at 2.5 m and is not tied to the uv):
     // the pools dark and blue-violet, the light patches red-orchil, about +-22 % in sRGB (+-40-50 % in linear light)
-    cloth(t, o, sc(COL.panel, 0.82), { slub: 0.05, mottle: 0.08, seed: 51 + P.seed, thread: 0.035 });
+    // (fix round step 3, from the film at 6e7b406d: the sash's p90 L* 41.2 -> 29.4, a little past the judge's 32, and its hue
+    // -35 -> -41 deg, bluer, away from the sheet's red orchil (-28): the base a touch redder and lighter, x 0.87 / 0.80 / 0.76)
+    cloth(t, o, [COL.panel[0] * 0.87, COL.panel[1] * 0.8, COL.panel[2] * 0.76], { slub: 0.05, mottle: 0.08, seed: 51 + P.seed, thread: 0.035 });
     {
       const d1 = fbm(t.X * 5 + P.seed * 1.7, t.Y * 3.4, t.Z * 5 + 2.2, 3), d2 = noise3(t.X * 21 + 5.1, t.Y * 16 + P.seed, t.Z * 21);
       let dv = clamp((d1 - 0.5) * 3.6 + (d2 - 0.5) * 0.5, -1, 1);
@@ -643,7 +646,7 @@ export const PAN_PAINTERS = {
       // does not smear a contour into a blot)
       const CF = (x, y, z) => fbm(x * 2.6 + P.seed * 3.1, y * 2.2, z * 2.6 + 1.3, 3) * 7;
       const cf = CF(t.X, t.Y, t.Z), gr = Math.hypot(CF(t.X + 0.002, t.Y, t.Z) - cf, CF(t.X, t.Y + 0.002, t.Z) - cf, CF(t.X, t.Y, t.Z + 0.002) - cf) / 0.002;
-      const cc = Math.abs(cf - Math.round(cf)) / Math.max(gr, 2) / 0.0026 * 0.045;
+      const cc = Math.abs(cf - Math.round(cf)) / Math.max(gr, 6) / 0.0026 * 0.045;   // (step 3: where the field is flatter than 6/m no line: at 2/m its blots read as ochre stains)
       const worn = sstep(0.3, 0.5, fbm(t.X * 11 + P.seed, t.Y * 9, t.Z * 11 + 7.7, 2));
       const gk = Math.round((v - 0.12) / 0.24), gv = v - 0.12 - gk * 0.24, rr = Math.hypot(u, gv);
       const ringOn = v > 0.08 && v < (P.yTop - P.yHem) - 0.06 && gk >= 0;
