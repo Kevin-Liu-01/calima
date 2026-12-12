@@ -115,10 +115,29 @@ const SEA_COLOR = /* glsl */ `
    * (no break, no swell face, no carpet, no lip), so open water skips its eight fetches. */
   float laceFar = 1.0 - smoothstep(90.0, 300.0, dCam);
   float foam = 0.0, lace = 0.5;
+  /* (M4 build-out 3, the round 2 check on F84: "the surf is one straight white line along the shore". Within 260 m of the
+   * lens only (kSurf; the accepted far seas and F72's surf hand back): the surf's strength wanders along the shore over
+   * 6-25 m, so some stretches break white and some barely (surfVar); and where the shore is rock (the ground rising
+   * steeply out of the water: rockK) the swell breaks against its foot as a churn of white that each wave renews) */
+  float surfVar = 1.0, rockK = 0.0;
+  if (kSurf > 0.0 && off < 130.0) {
+    surfVar = mix(1.0, 0.12 + 1.05 * smoothstep(0.22, 0.78, wNoise(vec2(sA * 0.043, 7.3)) * 0.7 + wNoise(vec2(sA * 0.17, 2.9)) * 0.3), kSurf);
+    if (off < 14.0) {
+      float e = 2.5 * uWorldInv;
+      float gx = texture2D(tCoastF, clamp(muv + vec2(e, 0.0), 0.0, 1.0)).g, gz = texture2D(tCoastF, clamp(muv + vec2(0.0, e), 0.0, 1.0)).g;
+      float gx0 = texture2D(tCoastF, clamp(muv - vec2(e, 0.0), 0.0, 1.0)).g, gz0 = texture2D(tCoastF, clamp(muv - vec2(0.0, e), 0.0, 1.0)).g;
+      rockK = smoothstep(0.22, 0.6, length(vec2(gx - gx0, gz - gz0)) / 5.0) * kSurf;
+    }
+  }
   if (off < 130.0) {
     // a crest breaks in sections: each wave has its own gaps
     float seg1 = smoothstep(0.26, 0.58, texture2D(tRipple, vec2(sA * 0.019 + id1 * 0.37, id1 * 0.211)).a);
     float seg2 = smoothstep(0.3, 0.62, texture2D(tRipple, vec2(sA * 0.031 + id2 * 0.53, id2 * 0.173)).a);
+    // (bo3) and in shorter sections near the lens: a crest 5-15 m long, then a gap where it has not yet broken
+    if (kSurf > 0.0) {
+      seg1 *= mix(1.0, smoothstep(0.3, 0.58, wNoise(vec2(sA * 0.19 + id1 * 3.1, id1 * 1.7))), kSurf);
+      seg2 *= mix(1.0, smoothstep(0.32, 0.6, wNoise(vec2(sA * 0.23 + id2 * 2.3, id2 * 1.3 + 4.0))), kSurf);
+    }
     /* the foam's own structure in shore coordinates: filaments drawn out along the coast */
     float nearK = 1.0 - smoothstep(8.0, 40.0, dCam);
     float rush = uTime * 0.55 + along * 2.0;
@@ -136,7 +155,7 @@ const SEA_COLOR = /* glsl */ `
     float crest2 = exp(-w2 * 9.5) * smoothstep(0.0, 0.016, w2) * (0.3 + 0.5 * set2) * seg2;
     float crest3 = exp(-w3 * 12.0) * smoothstep(0.0, 0.02, w3) * 0.42;
     float trail = exp(-w1 * 2.6) * (0.42 + 0.58 * set1) * seg1 * 0.7 + exp(-w2 * 3.4) * (0.3 + 0.5 * set2) * seg2 * 0.45;
-    float cover = max(crest1 * 1.25, max(crest2 * 1.15, crest3)) * brk;
+    float cover = max(crest1 * 1.25, max(crest2 * 1.15, crest3)) * brk * surfVar;
     /* Behind a crest the foam is marbling, not a sheet: cover stays under ≈ 0.4, where the lace
      * only lets its bright filaments through (dark water between them). A high cover here
      * read as snow with dark holes in it. */
@@ -148,7 +167,15 @@ const SEA_COLOR = /* glsl */ `
     // the leading lip of the swash, a bright thin lacy line. On a flat beach 3.5 cm of water is
     // metres wide: the lip is the first centimetre or two, or it becomes a white field
     float lipLine = (1.0 - smoothstep(0.0, 0.01 + 0.022 * n2, depth)) * (0.25 + 0.75 * exp(-s * 2.6) * sIn);
+    // (bo3) the lip is broken: it frays into dashes and gaps along the shore, and is fainter where the surf is weak
+    lipLine *= mix(1.0, smoothstep(0.25, 0.6, wNoise(vec2(sA * 0.31, floor(sArg) * 3.7)) * 0.6 + n2 * 0.4) * min(1.0, surfVar), kSurf);
     cover = max(cover, lipLine * 0.9);
+    // (bo3) the rock foot: each wave bursts white against it and leaves a churn that thins into lace 2-6 m out
+    if (rockK > 0.0) {
+      float reach = 1.5 + 4.5 * wNoise(vec2(sA * 0.11, 1.9)) * surfVar;
+      float hit = 0.35 + 0.65 * exp(-w1 * 3.0) * (0.5 + 0.5 * set1) + 0.4 * exp(-w2 * 4.0) * set2;
+      cover = max(cover, rockK * (1.0 - smoothstep(0.3, reach, off)) * hit * (0.45 + 0.55 * strk) * min(1.0, 0.35 + surfVar));
+    }
     float foamTex = mix(0.5, lace, laceFar);
     // no cover, no foam: the lace alone must never speckle open water
     foam = smoothstep(0.97 - cover * 1.05, 1.2 - cover * 1.0, foamTex + 0.2) * smoothstep(0.0, 0.04, cover);

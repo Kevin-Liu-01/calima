@@ -198,7 +198,8 @@ float brH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 float brN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
   return mix(mix(brH(i), brH(i + vec2(1, 0)), q.x), mix(brH(i + vec2(0, 1)), brH(i + vec2(1, 1)), q.x), q.y); }
 float brV;
-float brP;`)
+float brP;
+float brB;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 nW = normalize(vBrN);
@@ -229,7 +230,14 @@ float brP;`)
   float headV = clamp(0.9 * trough + 0.8 * collar + 0.9 * boltFoot + 0.6 * run + (0.12 + 0.45 * hVerd) * smoothstep(0.62 - 0.22 * hVerd, 0.85, pch) * (dish + 0.5 * proudPre) , 0.0, 1.0);
   // how much a part stands up from the dish (rim lip, boss, bolt heads, rib tops): rubbed bronze catches the light
   float proud = smoothstep(${(HEAD.faceH + 0.08).toFixed(3)}, ${(HEAD.faceH + 0.16).toFixed(3)}, z);
-  float v = headV;
+  /* THE BOSS (bo3, the round 2 check: "the disc centres glow like lamps"). At ef0f1334 the boss's flat front was rubbed
+   * bronze at metalness 1 and roughness 0.3, square to the wall: from the bench, with the low sun behind the lens, it
+   * mirrored the sun as a hot orange point in every disc. It is the dullest part of a cast head (rain stands on it): dark
+   * cast bronze, rough, with a verdigris crust; only its rim and the head's outer lip stay rubbed, so the light lies on
+   * the disc as a ring, not a lamp in its middle */
+  brB = (1.0 - vRope) * (1.0 - smoothstep(${(HEAD.boss + 0.02).toFixed(3)}, ${(HEAD.boss + 0.12).toFixed(3)}, r)) * smoothstep(${(HEAD.faceH + 0.14).toFixed(3)}, ${(HEAD.faceH + 0.24).toFixed(3)}, z);
+  float bossFace = brB * smoothstep(${(HEAD.bossH - 0.16).toFixed(3)}, ${(HEAD.bossH - 0.05).toFixed(3)}, z);
+  float v = max(headV, bossFace * (0.25 + 0.35 * hVerd) * smoothstep(0.3, 0.75, pch));
   // the cable: verdigris in the rope's grooves and over its top; the lay's three strands
   float lay = fract(vBrUv.y * 3.0 + vBrUv.x / 0.42);
   float groove = 1.0 - smoothstep(0.0, 0.18, min(lay, 1.0 - lay));
@@ -248,8 +256,10 @@ float brP;`)
   bronze *= mix(0.7, 1.45, hTone * (1.0 - vRope) + 0.5 * vRope);
   vec3 c = mix(bronze, dark, 0.5 * brN(p * 3.1 + 7.0) * (1.0 - proud * (1.0 - vRope)));
   // rubbed edges on the proud parts: a little lighter, warmer bronze
-  brP = proud * (1.0 - vRope) * (0.55 + 0.45 * smoothstep(0.3, 0.7, brN(p * 9.0)));
+  brP = proud * (1.0 - vRope) * (0.55 + 0.45 * smoothstep(0.3, 0.7, brN(p * 9.0))) * (1.0 - 0.85 * brB);
   c = mix(c, vec3(0.62, 0.4, 0.19), 0.85 * brP);
+  // the boss: dark cast bronze, a little lighter on its rim (bossFace: its flat front, darkest)
+  c = mix(c, mix(vec3(0.15, 0.095, 0.05), vec3(0.09, 0.06, 0.034), bossFace), brB);
   // the dish's deep corner against the rim and round the boss stays dark (no light gets in)
   c *= 1.0 - 0.45 * (1.0 - vRope) * dish * max(smoothstep(1.05, 1.2, r), smoothstep(0.66, 0.5, r));
   c = mix(c, verd * (0.75 + 0.4 * pch), v);
@@ -258,10 +268,10 @@ float brP;`)
   c = mix(c, vec3(0.07, 0.06, 0.055), vRope * onGround * 0.7);
   diffuseColor.rgb = c;
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(0.5, 0.42, vRope), 0.3, brP), 0.92, brV);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(mix(mix(0.9, 0.6, vRope), 1.0, brP), 0.0, brV);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(mix(0.5, 0.42, vRope), 0.3, brP), 0.62, brB), 0.92, brV);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(mix(mix(mix(0.9, 0.6, vRope), 1.0, brP), 0.8, brB), 0.0, brV);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-bronze-6';
+  m.customProgramCacheKey = () => 'cal-flank-bronze-7';
   return m;
 }
 
