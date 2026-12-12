@@ -2056,7 +2056,12 @@ function blouse(g, { y0 = 1.064, h = 0.11, amp = 0.011, cz = -0.012, seed = 5 })
 // saturated). Now a rose-brown at his own lightness (the same 0.3 R + 0.55 G + 0.15 B as before): hue 15 deg, HSV saturation
 // 0.48 (Brea's #875446 is 13 deg, 0.48; the tone is the mid-cheek, and his face's mean sits about 2 deg under it). Measured on
 // the shipped sheet (blurred 9 px, saturation >= 0.25, the face): mean hue 22.3 -> 13.1 deg (Brea 12.9), saturation 0.54 -> 0.50.
-export const TAVO_TONE = '#845445';
+// (M4 w23) Darker and a little less saturated, to Brea's face: filmed beside her at 9603462b his skin read sunburnt orange next
+// to her warm brown. His face's skin (../../skin-tone.mjs --sheet) was lighter than hers, V 0.472 against 0.418, and more
+// saturated, 0.515 against 0.484; at the same lens his face's skin read V 0.467 on screen. #845445 -> #754D41 (x0.89 in value,
+// saturation 0.48 -> 0.45, the same hue): sheet hue 11.4 / sat 0.487 / V 0.421 (Brea 11.8 / 0.484 / 0.418). His lines, spots,
+// folds, the warm-cool zones and the mottle are layers over the tone and stay as they were.
+export const TAVO_TONE = '#754D41';
 
 export const TAVO = {
   id: 'tavo', n: 12, rngN: 121, name: 'Elder Tavo', faction: 'fogcatchers', family: 'Ranger', sex: 'M', height: 1.7, age: 74, browK: 1.3,

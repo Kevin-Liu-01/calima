@@ -941,7 +941,13 @@ const BASE = ARCHETYPES.find((a) => a.id === 'guild-matron');
 // the archetype). With one colour over her whole sheet (oneSkin) her face read orange beside Brea's rose-brown (face skin mean
 // hue 22.6 deg against her 12.9, and more saturated). Now a rose-brown at her own lightness: hue 15 deg, HSV saturation 0.48
 // (as Elder Tavo's, fogcatchers/lib/tavo.mjs TAVO_TONE). Face mean hue 22.6 -> 13.5 deg (Brea 12.9), saturation 0.51 -> 0.49.
-export const ANSEL_TONE = '#955F4E';
+// (M4 w23) Darker, to Brea's face: filmed beside her at 9603462b her skin read sunburnt orange next to Brea's warm brown. Her
+// face's skin (../../skin-tone.mjs --sheet) was V 0.500 against Brea's 0.418 and saturation 0.505 against 0.484; at the same
+// lens and light (F20-face, F20-breaface) her lit skin read V90 0.678 on screen against Brea's 0.549, the same 1.2 as the
+// sheets: the light is the same (one skin program, the same material numbers), the paint was lighter. #955F4E -> #7D5144
+// (x0.84 in value, saturation 0.48 -> 0.46): sheet hue 12.4 / sat 0.487 / V 0.421 (Brea 11.8 / 0.484 / 0.418). Her folds,
+// spots, crepe and zones are layers over the tone and stay as they were.
+export const ANSEL_TONE = '#7D5144';
 export const ANSEL = Object.freeze({
   ...BASE,
   tone: ANSEL_TONE,
