@@ -398,6 +398,42 @@ export function capDeck(m) {
   return m;
 }
 
+/**
+ * THE HEATHER'S NEEDLES (shader source `s`): a fine speckle of light and dark and a matching relief in the plant's own
+ * frame (5 cm grain), on the green plumes only (not the stems). `o`: how far the speckle reaches (`far`), its contrast,
+ * how far the relief reaches (`bumpFar`). The shrubs under the laurels (NEEDLES.shrub, as before) and, since build-out
+ * round 3, the tree heathers over 175 m (NEEDLES.tree: at fbf42629 F71-look's near tree heathers were smooth olive lumps,
+ * the trees' default material had no needles).
+ */
+export const NEEDLES = Object.freeze({ shrub: Object.freeze({ far: 30, contrast: 0.28, bumpFar: 16 }), tree: Object.freeze({ far: 60, contrast: 0.42, bumpFar: 30 }) });
+function heatherNeedles(s, o) {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCalL;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalL = transformed;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vCalL;
+float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float calN3(vec3 p) {
+  vec3 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
+  return mix(mix(mix(calH3(i), calH3(i + vec3(1, 0, 0)), q.x), mix(calH3(i + vec3(0, 1, 0)), calH3(i + vec3(1, 1, 0)), q.x), q.y),
+         mix(mix(calH3(i + vec3(0, 0, 1)), calH3(i + vec3(1, 0, 1)), q.x), mix(calH3(i + vec3(0, 1, 1)), calH3(i + vec3(1, 1, 1)), q.x), q.y), q.z);
+}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+// only on the needle plumes (green), not on the red-brown stems; smooth noise (a hashed grid read as blocky pixels)
+float calPl = step(diffuseColor.r * 1.15, diffuseColor.g);
+float calNd = calN3(vCalL * vec3(26.0, 9.0, 26.0));
+diffuseColor.rgb *= mix(1.0, ${f(1 - o.contrast)} + ${f(2 * o.contrast)} * calNd, calPl * smoothstep(${f(o.far)}, 8.0, length(vViewPosition)));`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  float calHx = dFdx(calNd * calPl), calHy = dFdy(calNd * calPl);
+  vec3 calDx = dFdx(-vViewPosition), calDy = dFdy(-vViewPosition);
+  vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
+  float calDet = dot(calDx, calR1);
+  vec3 calB = normalize(abs(calDet) * normal - sign(calDet) * 0.004 * (calHx * calR1 + calHy * calR2));
+  float calF = smoothstep(${f(o.bumpFar)}, 6.0, length(vViewPosition)) * step(0.5, dot(calB, normal));   // as the laurel's bump
+  normal = normalize(mix(normal, calB, calF));
+}`);
+}
+
 /** The understory's material: vertex colours, both faces for the fern; the heather's plumes get a fine needle texture. */
 function understoryMaterial(kind) {
   const leafy = kind === 'fern' || kind === 'herb';
@@ -411,34 +447,8 @@ function understoryMaterial(kind) {
   Object.assign(m, { transparent: true, opacity: 1, depthWrite: true }, leafy ? { forceSinglePass: true } : {});
   if (kind === 'heather') {
     // the needles: a fine speckle of light and dark and a matching relief, in the plant's own frame (5 cm grain)
-    m.onBeforeCompile = function (s) {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCalL;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalL = transformed;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vCalL;
-float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float calN3(vec3 p) {
-  vec3 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
-  return mix(mix(mix(calH3(i), calH3(i + vec3(1, 0, 0)), q.x), mix(calH3(i + vec3(0, 1, 0)), calH3(i + vec3(1, 1, 0)), q.x), q.y),
-             mix(mix(calH3(i + vec3(0, 0, 1)), calH3(i + vec3(1, 0, 1)), q.x), mix(calH3(i + vec3(0, 1, 1)), calH3(i + vec3(1, 1, 1)), q.x), q.y), q.z);
-}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-// only on the needle plumes (green), not on the red-brown stems; smooth noise (a hashed grid read as blocky pixels)
-float calPl = step(diffuseColor.r * 1.15, diffuseColor.g);
-float calNd = calN3(vCalL * vec3(26.0, 9.0, 26.0));
-diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * calNd, calPl * smoothstep(30.0, 8.0, length(vViewPosition)));`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{
-  float calHx = dFdx(calNd * calPl), calHy = dFdy(calNd * calPl);
-  vec3 calDx = dFdx(-vViewPosition), calDy = dFdy(-vViewPosition);
-  vec3 calR1 = cross(calDy, normal), calR2 = cross(normal, calDx);
-  float calDet = dot(calDx, calR1);
-  vec3 calB = normalize(abs(calDet) * normal - sign(calDet) * 0.004 * (calHx * calR1 + calHy * calR2));
-  float calF = smoothstep(16.0, 6.0, length(vViewPosition)) * step(0.5, dot(calB, normal));   // as the laurel's bump
-  normal = normalize(mix(normal, calB, calF));
-}`);
-    };
-    m.customProgramCacheKey = () => 'cal-heather-3';
+    m.onBeforeCompile = function (s) { heatherNeedles(s, NEEDLES.shrub); };
+    m.customProgramCacheKey = () => 'cal-heather-4';
   }
   return m;
 }
@@ -674,6 +684,13 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       heathers = new ImpostorForest({ geo: hg, bake: { n: hb.n, centre: hb.centre, radius: hb.radius, pad: hb.pad }, textures: hTextures,
         trees: hList.map((t) => drawnTree(t, ground(t.x, t.z) - 0.15, t.height / hg.height, ground, DRAW_VARY.heather)), near, far });
       heathers.solid.name = 'heather-near'; heathers.band.name = 'heather-band'; heathers.impostors.name = 'heather-far';
+      // (build-out round 3) the tree heathers' plumes as needles, not smooth lumps (NEEDLES.tree)
+      for (const [im, key] of [[heathers.solid, 'cal-heather-tree-1'], [heathers.band, 'cal-heather-tree-band-1']]) {
+        const prior = im.material.onBeforeCompile;
+        im.material.onBeforeCompile = function (s, r) { prior?.call(this, s, r); heatherNeedles(s, NEEDLES.tree); };
+        im.material.customProgramCacheKey = () => key;
+        im.material.needsUpdate = true;
+      }
       heathers.group.name = 'heather-trees';
       forest.group.add(heathers.group);
     }

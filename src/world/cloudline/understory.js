@@ -24,9 +24,11 @@ import { heightAt } from '../island/recipe.js';
 export const HEATHER_BUDGET = Object.freeze({ triangles: 6000 });
 
 export const UNDERSTORY_COLOURS = Object.freeze({
-  heatherStem: [0.11, 0.085, 0.065],    // red-brown, shredding bark
-  heather: [0.035, 0.06, 0.03],          // dark olive needle leaves
-  heatherTip: [0.07, 0.1, 0.04],         // the new shoots, lighter
+  // (build-out round 3: stem 0.11/0.085/0.065, needles 0.035/0.06/0.03, tips 0.07/0.1/0.04: in F71-look's low sun the
+  // tree heathers read as olive-brown lumps on orange-red stems) a grey-brown stem, darker and cooler needles, fresher tips
+  heatherStem: [0.072, 0.062, 0.052],   // grey-brown, shredding bark
+  heather: [0.026, 0.054, 0.03],         // dark green needle leaves
+  heatherTip: [0.062, 0.1, 0.036],       // the new shoots, lighter
   // (eye round, Dec 7) a little lighter (0.06, 0.13, 0.03): in F70's dusk fog the ferns were faint
   fern: [0.075, 0.155, 0.036],           // a fresher green than the laurel, so the floor reads apart from the crowns
   fernBase: [0.035, 0.06, 0.02],
