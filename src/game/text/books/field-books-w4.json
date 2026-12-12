@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "set": "W4",
+  "about": "Field Books 19 to 24 of 24: the six found on hour three's ground (Mistfold, the Fog Harp, the Cloudline trail, Benchmark 8's spur, the Pinned Cliff, the Boilers). Lore only, in W1's shape: one ruled page in Plex Mono (lines already broken, at most 58 characters), a sketch for the page's corner, and the single mark it inks on the map. 'loading' is the one line the Loading screen may show. 'place' names where it lies (the items lane places it).",
+  "books": [
+    {
+      "n": 19,
+      "id": "archive-ledger",
+      "title": "MISTFOLD WATER LEDGER",
+      "hand": "Elder Tavo, keeper of the field books",
+      "dated": "Epoch 812",
+      "place": "mistfold",
+      "found": "on the archive's lowest shelf, under a stone",
+      "page": [
+        "Day 1. Cable two hums low. Troughs at half.",
+        "Day 6. Two and four both off. Troughs at a quarter.",
+        "Day 12. All five wandering. We carry from the spring.",
+        "",
+        "Day 30. The spring is a walk of an hour each way.",
+        "The children carry the small pots now.",
+        "",
+        "Day 40. No one up here can hear the notes right.",
+        "Nesra could. Nesra's knees can't climb the bars."
+      ],
+      "sketch": "a ruled column of days with a falling line drawn through it, a water pot at the foot of the page",
+      "inks": { "kind": "BRAZIER", "what": "the Brazier on Mistfold's street" },
+      "loading": "No one up here can hear the notes right."
+    },
+    {
+      "n": 20,
+      "id": "harp-builder",
+      "title": "HOW THE HARP IS TUNED",
+      "hand": "a Fog-Netter who helped hang the cables",
+      "dated": "before the Datum",
+      "place": "fog-harp",
+      "found": "tied to the foot of the west mast in oilcloth",
+      "page": [
+        "Five cables, five winches, one to a cable.",
+        "Tune them west to east, or any way you like.",
+        "",
+        "A true cable hangs still. The fog beads on it",
+        "and runs down instead of shaking off.",
+        "",
+        "A slack cable groans. A tight one whines.",
+        "Turn the bar until it does neither,",
+        "then let go and let the pawl hold it."
+      ],
+      "sketch": "a winch drum with its bar and pawl, a cable rising off it into a smudge of fog",
+      "inks": { "kind": "SALT CACHE", "what": "the basket cache across the barranco" },
+      "loading": "A true cable hangs still."
+    },
+    {
+      "n": 21,
+      "id": "cloudline-trail",
+      "title": "THE NORTH PATH, MEASURED",
+      "hand": "a leveller of the Datum Survey",
+      "dated": "Epoch 0",
+      "place": "cloudline-trail",
+      "found": "in a tin wedged in a laurel's roots, beside the path",
+      "page": [
+        "Chained the north path from the coast road.",
+        "Fog from the third bend up. Sight 30 m at best.",
+        "",
+        "Set the benchmark on the bare rock at the",
+        "path's last turn below the village.",
+        "",
+        "Ferns to the knee. Moss on every trunk.",
+        "Everything up here is wet, including me."
+      ],
+      "sketch": "a chain laid along a switchback path, trees fading into fog above it",
+      "inks": { "kind": "BENCHMARK", "what": "Benchmark 7 at the north path's last turn" },
+      "loading": "Everything up here is wet, including me."
+    },
+    {
+      "n": 22,
+      "id": "spur-kite",
+      "title": "ABOVE THE CLOUD",
+      "hand": "Nesra, a Fog-Netter",
+      "dated": "Epoch 790",
+      "place": "b8-spur",
+      "found": "in a crack in the spur's top rock, under a cairn",
+      "page": [
+        "Climbed the spur at dusk to see the cloud from above.",
+        "It lies flat as the pans. You could walk on it.",
+        "",
+        "From here the pillar to the west is clear",
+        "every evening the fog comes in under it.",
+        "",
+        "Took the kite up. Good wind off the cloud's top.",
+        "I'll teach the girl this when she's older."
+      ],
+      "sketch": "a small kite over a flat sea of cloud, a trig pillar on a far ridge",
+      "inks": { "kind": "TRIG", "what": "T4, west of the spur" },
+      "loading": "It lies flat as the pans. You could walk on it."
+    },
+    {
+      "n": 23,
+      "id": "anchor-gang",
+      "title": "ANCHOR TWELVE",
+      "hand": "an anchor-fitter of the Datum Survey",
+      "dated": "Epoch 0",
+      "place": "pinned-cliff",
+      "found": "behind the twelfth anchor disc, in a dry seam of the rock",
+      "page": [
+        "Twelfth head bolted today. Discs three metres across.",
+        "Cables down the face and out into the sea.",
+        "",
+        "The flank was moving a hand a year. Now it isn't.",
+        "",
+        "The cable train will keep them. It knows",
+        "what tension each one wants. We don't, now.",
+        "Leave it be when you see it on the sand."
+      ],
+      "sketch": "a bronze anchor disc bolted into banded rock, a cable running from it down to waves",
+      "inks": { "kind": "BENCHMARK", "what": "Benchmark 9 on the Pinned Cliff's top" },
+      "loading": "The flank was moving a hand a year. Now it isn't."
+    },
+    {
+      "n": 24,
+      "id": "boilers-chain",
+      "title": "THE FIRST LINE",
+      "hand": "a chainman of the Levelers",
+      "dated": "Epoch 795",
+      "place": "boilers",
+      "found": "in a dry niche at the back of the largest cave",
+      "page": [
+        "Read the flank sheets again tonight by the surf.",
+        "Every word of them is right about the cliff.",
+        "",
+        "So why does no one read the rest? Every wall",
+        "since the Datum is weight they never counted.",
+        "",
+        "Pegged our first line on the bench today.",
+        "Eighty centimetres to a stride. Twenty strides."
+      ],
+      "sketch": "a row of pegs and a taut cord across bare ground, a cliff behind",
+      "inks": { "kind": "SALT CACHE", "what": "the dry niche in the Boilers" },
+      "loading": "Every word of them is right about the cliff."
+    }
+  ]
+}

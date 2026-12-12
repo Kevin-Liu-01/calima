@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "set": "W4",
-  "about": "Writing for hour three, first part: 'The Harp' (Elder Tavo, Nesra, the five winches), the Fogcatchers' barks and whistles. The same rules as W1 (index.json `rules`); checked by node --test src/game/hour3/writing-w4.test.mjs. Part two: 'The Muster' (Chainman Isk, his claims tagged true or opinion; the Dredge). The six Field Books and the Dredge's Sighting card come next. W4 is kept out of index.json so that the first load carries no byte of hour three (EN3): its speakers and placeholder are here, and the live quest merges them (src/game/hour3/harp.js).",
+  "about": "Writing for hour three, first part: 'The Harp' (Elder Tavo, Nesra, the five winches), the Fogcatchers' barks and whistles. The same rules as W1 (index.json `rules`); checked by node --test src/game/hour3/writing-w4.test.mjs. Part two: 'The Muster' (Chainman Isk, his claims tagged true or opinion; the Dredge). The six Field Books, 19 to 24 (books/field-books-w4.json). The Dredge's Sighting card comes next. W4 is kept out of index.json so that the first load carries no byte of hour three (EN3): its speakers and placeholder are here, and the live quest merges them (src/game/hour3/harp.js).",
   "files": {
     "quests": [
       "quests/the-harp.json",
       "quests/the-muster.json"
     ],
-    "barks": "barks/mistfold.json"
+    "barks": "barks/mistfold.json",
+    "books": "books/field-books-w4.json"
   },
   "speakers": {
     "tavo": {

@@ -132,3 +132,19 @@ test('Isk (bible 6.2): he speaks first, never threatens, and every claim he make
   const all = quests[MUSTER_ID].scenes.flatMap((x) => x.cards).concat(quests[MUSTER_ID].breaAlone.cards).flatMap((c) => c.lines).join(' ');
   assert.doesNotMatch(all, /\b(hit|shot|kill(ed)?|struck) (him|her|them|a Leveler|the Leveler)\b/i);
 });
+
+test('Field Books 19 to 24 (the last six of 24): each one ruled page, a sketch, one mark inked, one loading line; dated on the island\'s calendar', () => {
+  const books = load(W4.books).books;
+  assert.deepEqual(books.map((b) => b.n), [19, 20, 21, 22, 23, 24]);
+  for (const b of books) {
+    assert.ok(b.inks && b.inks.kind && b.inks.what, `book ${b.n} inks exactly one mark`);
+    assert.ok(Array.isArray(b.page) && b.page.length >= 6, `book ${b.n} has a page`);
+    assert.ok(b.place && b.sketch && b.loading && b.hand && b.title, `book ${b.n}: place, sketch, loading, hand, title`);
+    for (const l of [...b.page, b.loading, b.title]) assert.ok(l.length <= lineMax, `book ${b.n}: ${l}`);
+    assert.ok(b.page.join(' ').includes(b.loading), `book ${b.n}: its loading line is on its page`);
+    // the game year is Epoch 812 (bible 2); the Harp is older than the Datum
+    const m = /^Epoch (\d+)$/.exec(b.dated);
+    assert.ok(m ? +m[1] <= 812 : b.dated === 'before the Datum', `book ${b.n}: dated ${b.dated}`);
+  }
+  assert.doesNotMatch(books.flatMap((b) => b.page).join(' '), /\bforest\b|\bjungle\b|\bwoods\b/i);
+});
