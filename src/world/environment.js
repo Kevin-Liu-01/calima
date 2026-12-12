@@ -1208,6 +1208,11 @@ export class Environment {
       id: 'cloud-shadow',
       on: () => { this._cloudShadowOff = false; this._lightDirty = true; this._applyTime(0, true); },
       off: () => { this._cloudShadowOff = true; this.u.calCloudA.value.z = 0; this._lightDirty = true; this._applyTime(0, true); },
+    }, {
+      // (M4 area H, WN7) the squall's rain, all three layers (streaks, splashes, curtains), paired on - off
+      id: 'rain',
+      on: () => { this._rainOff = false; },
+      off: () => { this._rainOff = true; this.rain.visible = false; },
     }];
   }
 
@@ -1298,7 +1303,7 @@ export class Environment {
   /** Per frame: the squall's rain (src/world/weather/rain.js) at the lens, in the air's own light. */
   _updateRain(cam, t) {
     const cp = cam.position;
-    const amount = this.w.rain > 0.004 ? this.w.rain * this.rainShareAt(cp.x, cp.z) : 0;
+    const amount = this.w.rain > 0.004 && !this._rainOff ? this.w.rain * this.rainShareAt(cp.x, cp.z) : 0;
     if (!(amount > 0.004) && !this.rain.visible) return;
     const T = this.ctx.terrain;
     const H = this.ctx.renderer?.domElement?.height || 900;
