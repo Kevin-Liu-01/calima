@@ -6,6 +6,7 @@ import {
 } from './saltrow-layout.js';
 import { SightingKite } from './saltrow-kite.js';
 import { buildSaltrowStreet } from './saltrow-street.js';
+import { buildSaltrowStreetDressing } from './saltrow-street-dressing.js';
 import { CRUST } from '../terrain.js';
 
 /**
@@ -24,7 +25,7 @@ import { CRUST } from '../terrain.js';
  *   town.colliderCount         colliders registered (a box per block and roof block, a capsule per cone, the mole)
  *   town.dispose()
  *
- * DRAWS: the whole town is two meshes (and the street's ground, ./saltrow-street.js, a third, blended, casting nothing). Every building, the salt cones, the ramp and the breakwater are merged in the
+ * DRAWS: the whole town is two meshes (and the street's ground, ./saltrow-street.js, a third, blended, casting nothing; its loose things, ./saltrow-street-dressing.js, a fourth, opaque). Every building, the salt cones, the ramp and the breakwater are merged in the
  * world frame into ONE vertex-coloured mesh on the kit's one material (palette roughness/metal, KTX2), which casts and
  * takes shadows; every window pane and lamp glass is ONE more mesh (no shadow). 2 draws + 1 shadow caster.
  *
@@ -248,9 +249,13 @@ export class Saltrow {
     // (M4 build-out 3) the main street's own ground: packed earth, ruts, kerbs and lime-washed paving (./saltrow-street.js)
     this.street = buildSaltrowStreet(this.ctx);
     this.group.add(this.street.mesh);
+    // (fix round 2) and its loose things, real geometry: kerb blocks, stones, straw, salt spills (./saltrow-street-dressing.js)
+    this.streetDressing = buildSaltrowStreetDressing(this.ctx);
+    this.group.add(this.streetDressing.mesh);
     this.stats.tris = (bodyGeo.index ? bodyGeo.index.count : bodyGeo.attributes.position.count) / 3
-      + (glassGeo.index ? glassGeo.index.count : glassGeo.attributes.position.count) / 3 + this.street.stats.triangles;
-    this.stats.draws = 3;
+      + (glassGeo.index ? glassGeo.index.count : glassGeo.attributes.position.count) / 3 + this.street.stats.triangles
+      + this.streetDressing.stats.triangles;
+    this.stats.draws = 4;
     this.stats.loadMs = +(performance.now() - t0).toFixed(1);
     this.loaded = true;
     this.update(0);
@@ -526,6 +531,7 @@ if (vFoot > 97.5 && uLamp.w > 0.0) {
     if (C?.unregister && this._colliderIds.length) C.unregister(this._colliderIds);
     this._colliderIds.length = 0;
     this.street?.dispose();
+    this.streetDressing?.dispose();
     for (const m of [this.body, this.glass]) {
       if (!m) continue;
       m.geometry.dispose();
