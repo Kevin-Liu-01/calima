@@ -120,15 +120,23 @@ export function matronFace({ tone, age }) {
       //  band, and a shade darker, so the fold is a soft shadow)
       // (M4 w21 fix round, the judge at a52d9574: the dark line from her mouth's corner to her jaw. Past the corner this fold, at
       //  its full 0.3, ran on 11 mm into the marionette fold under it: from there it is half as dark and fades into it)
-      add([[sx * 0.019, tip[1] - 0.002], [sx * 0.028, tip[1] - 0.019], [sx * 0.034, lip[1] - 0.008]], 0.0046, 0.00025, 0.3, 0, 0);
-      add([[sx * 0.034, lip[1] - 0.008], [sx * 0.036, lip[1] - 0.019]], 0.0046, 0.00015, 0.14, 0, 0);
+      // (M4 w23: filmed at 9603462b and f7b962ee (F20-face), on her left cheek, turned from the lens, this fold ran on with
+      //  the kit's into one dark band from beside the nose to the jaw that read as a smear: on the sheet the line was about
+      //  35 % under the cheek beside it (the kit's fold, the source's own and this one, and the occlusion this one adds). The
+      //  cheek probe (cheek-probe-page.mjs) found it in the paint: with the albedo one flat colour only the soft fold of
+      //  the mesh's own shape was left, and that reads as her age. The kit's fold is taken off (undoKitMouth) and this one
+      //  is half as dark and a little wider, so the paint only deepens the shape's own shade)
+      add([[sx * 0.019, tip[1] - 0.002], [sx * 0.028, tip[1] - 0.019], [sx * 0.034, lip[1] - 0.008]], 0.0055, 0.00025, 0.15, 0, 0);
+      add([[sx * 0.034, lip[1] - 0.008], [sx * 0.036, lip[1] - 0.019]], 0.0055, 0.00015, 0.07, 0, 0);
       // the marionette fold, short, under the mouth's corner (judge: the jowl lines read a bit like dirt: fainter)
       // (M4 w21 fix round, the judge at a52d9574, F20-face: "a dark smudge line from her right mouth corner to the jaw; it
       //  reads like dirt". Three folds stacked there: this one, the kit's marionette fold and its jowl line (undoKitMouth). This
       //  one wider and fainter, 4.4 mm and 0.06 (was 3.2 mm and 0.11), so it is a soft fall of the skin)
-      add([[sx * 0.027, lip[1] - 0.016], [sx * 0.029, lip[1] - 0.026], [sx * 0.032, lip[1] - 0.036]], 0.0044, 0.00012, 0.06, 0.25, 0);
+      // (M4 w23: 0.03, was 0.06: the foot of the smear, above)
+      add([[sx * 0.027, lip[1] - 0.016], [sx * 0.029, lip[1] - 0.026], [sx * 0.032, lip[1] - 0.036]], 0.0044, 0.00012, 0.03, 0.25, 0);
       // a long soft fall down the cheek under the cheekbone
-      add([[sx * 0.05, ey - 0.03], [sx * 0.053, ey - 0.046], [sx * 0.054, lip[1] - 0.004]], 0.0034, 0.0001, 0.08, 0.5, 0);
+      // (M4 w23: half as dark, 0.04: with the cheek turned from the lens it ran into the smear beside the nose's fold)
+      add([[sx * 0.05, ey - 0.03], [sx * 0.053, ey - 0.046], [sx * 0.054, lip[1] - 0.004]], 0.0034, 0.0001, 0.04, 0.5, 0);
     }
     // fine upright lines over the upper lip (sun and wind), short, uneven, broken
     for (let i = 0; i < 8; i++) {
@@ -221,7 +229,8 @@ export function matronFace({ tone, age }) {
       // (M4 w21 fix round: round the mouth's corners and on the jaw the cool took red off and left green, an olive-grey that
       //  read as dirt in the fold under the corner: a dusky cool, a little green and red off, blue kept)
       zs.push({ at: [sx * 0.028, mouthY + 0.004, lip[2] - 0.011], s: [0.011, 0.011, 0.014], gain: [0.97, 0.965, 0.995] });
-      zs.push({ at: [sx * 0.05, mouthY - 0.012, ez - 0.045], s: [0.014, 0.014, 0.02], gain: [0.975, 0.97, 1.005] });
+      // (M4 w23: a third as strong, 0.992 / 0.99 / 1.002; it lay at the foot of the cheek's smear, below)
+      zs.push({ at: [sx * 0.05, mouthY - 0.012, ez - 0.045], s: [0.014, 0.014, 0.02], gain: [0.992, 0.99, 1.002] });
     }
     const coolWarm = colourZones(zs);
     const mottle = (T) => {
@@ -318,10 +327,17 @@ function undoKitCrows({ eyes, age }) {
 function undoKitMouth({ L, age }) {
   if (age < 40) return () => {};
   const old = smooth(30, 70, age), o2 = smooth(55, 72, age), m = L.upperLip, t = L.noseTip;
-  const KEEP = 0.35, lines = [], near = [];
+  // (M4 w23: the marionette fold at 0.15 of the kit's, was 0.35: with her nose-to-mouth fold it drew one dark streak from
+  // beside the nose past the mouth's corner toward the jaw on her turned cheek, the smear filmed at 9603462b)
+  const KEEP = 0.15, NL_KEEP = 0, lines = [], near = [];
   const seg = (pts, w, depth, dark, keep, into) => { for (let i = 0; i + 1 < pts.length; i++) into.push({ a: pts[i], b: pts[i + 1], w, depth, dark, keep }); };
   for (const sx of [1, -1]) {
-    seg([[sx * 0.0215, t[1] - 0.006, t[2] - 0.034], [sx * 0.0335, t[1] - 0.028, t[2] - 0.044], [sx * 0.0385, t[1] - 0.047, t[2] - 0.052]], 0.0046 + 0.0012 * old, 0, 0, 1, near);
+    // (M4 w23) the kit's nose-to-mouth fold goes too (NL_KEEP 0). Filmed at 9603462b and f7b962ee, F20-face, her left cheek
+    // showed a dark streak from beside the nose past the mouth's corner toward the jaw, and the cheek probe
+    // (cheek-probe-page.mjs) showed it is the paint: with the skin's albedo one flat colour only the soft fold of the mesh's
+    // own shape was left. The kit's fold (0.21 dark, 5.8 mm wide) is laid in 3-D a little off her face and reaches her skin
+    // only in two places, beside the nose's wing and at its foot, as two dark blots; her own fold (matronFace) is the fold
+    seg([[sx * 0.0215, t[1] - 0.006, t[2] - 0.034], [sx * 0.0335, t[1] - 0.028, t[2] - 0.044], [sx * 0.0385, t[1] - 0.047, t[2] - 0.052]], 0.0046 + 0.0012 * old, 0.00034 + 0.0006 * old, 0.07 + 0.15 * old, NL_KEEP, lines);
     seg([[sx * 0.0372, m[1] - 0.02, m[2] - 0.03], [sx * 0.0392, m[1] - 0.042, m[2] - 0.036]], 0.0044 + 0.001 * old, 0.00026 + 0.0005 * old, 0.04 + 0.13 * old, KEEP, lines);
     if (age >= 55) seg([[sx * 0.035, m[1] - 0.034, m[2] - 0.034], [sx * 0.045, m[1] - 0.05, m[2] - 0.05]], 0.003, 0.0004, 0.12 * o2, 0, lines);
   }
@@ -334,7 +350,8 @@ function undoKitMouth({ L, age }) {
   };
   let n = 0;
   return (T) => {
-    if (Math.abs(T.X) < 0.025 || Math.abs(T.X) > 0.056 || T.Y > m[1] - 0.012 || T.Y < m[1] - 0.06) return;
+    // (M4 w23: from the nose's wing, 2.15 cm out and 6 mm under its tip, for the nose-to-mouth fold)
+    if (Math.abs(T.X) < 0.0165 || Math.abs(T.X) > 0.056 || T.Y > t[1] - 0.001 || T.Y < m[1] - 0.06) return;
     let best = 0, s0 = null;
     for (const s of lines) { const k = kOf(s, T); if (k > best) { best = k; s0 = s; } }
     if (best <= 0) return;
@@ -343,7 +360,7 @@ function undoKitMouth({ L, age }) {
     const f = 1 - best * s0.dark, f2 = 1 - best * s0.dark * s0.keep;
     T.r *= f2 / f; T.g *= f2 / f; T.b *= f2 / f; T.h += best * s0.depth * (1 - s0.keep);
     T.ao *= (1 - best * s0.dark * s0.keep * 0.5) / (1 - best * s0.dark * 0.5);
-    if (++n === 1) log(`  ansel: the kit's folds under the mouth's corners softened (${lines.length} lines)`);
+    if (++n === 1) log(`  ansel: the kit's nose-to-mouth fold taken off and its folds under the mouth's corners softened (${lines.length} lines)`);
   };
 }
 
