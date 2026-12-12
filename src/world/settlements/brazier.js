@@ -382,7 +382,7 @@ mvPosition.xy += mat2(cos(smA), sin(smA), -sin(smA), cos(smA)) * aCorner * smSiz
 gl_Position = projectionMatrix * mvPosition;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uTime;
+uniform float uTime; uniform float uK;
 varying vec2 vSmC; varying float vSmA; varying float vSmH;
 float smH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float smN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
