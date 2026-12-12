@@ -138,6 +138,45 @@ FRAME_LIST.push(
   breaAt(byId('F77-hands'), 'F77-breahands', 'hand'),
 );
 
+/*
+ * (M4 side run, the people's eyes: "the whites still read tan/brass, with a metallic sheen", wave 23 final; the director's row 16:
+ * wet eyes) the eye lenses: each person's face at 1 m (the face lens) and at 3 m (a conversation's distance, F21's fov 30), at
+ * golden hour (18:15) and at noon (12:30), the head on the mark. Guild Matron Ansel and two callings, the Healer (Lantern-Keeper
+ * Mise) and the Trader (the second Salt Porter, under his palm hat: the eyes in a hat's shade), at Saltrow's rest spot; Elder
+ * Tavo on Mistfold's street. Read by the sclera probe (tools/build/recipes/people/sclera-probe-page.mjs).
+ */
+const GOLD = 18.25, NOON = 12.5;
+const EYE_FACE = { dist: 1.0, height: 1.55, target: { fwd: 0, side: 0, up: 1.52 }, fov: 34 };
+const EYE_FAR = { dist: 3.0, height: 1.58, target: { fwd: 0, side: 0, up: 1.52 }, fov: 30 };
+const FACE_BARS = { minPx: 400, inLens: 0.08, visible: 0.6 }, FAR_BARS = { minPx: 300, inLens: 0.2, visible: 0.6 };
+const eyeLens = (base, id, hour, cam, bars, extra = {}) => ({
+  ...base, id, hour, subject: `${base.subject.replace(/: .*$/, '')}: the eyes, ${cam === EYE_FAR ? '3 m' : '1 m'} at ${hour === GOLD ? 'golden hour' : 'noon'}`,
+  camera: { mode: 'orbit', yawRel: 20, ...cam }, look: { ...base.look, centreHead: true, ...extra.look },
+  subjects: base.subjects.map((x) => ({ ...x, ...bars, ...(extra.object ? { name: extra.name, object: extra.object } : {}) })),
+  ...(extra.ref ? { ref: extra.ref } : {}),
+  note: 'M4 side run (people\'s eyes): soft off-white whites, a small wet highlight, an iris that reads at 3 m',
+});
+const CALLINGS = [
+  { tag: 'healer', person: 'lantern-keeper', name: 'the Healer (Lantern-Keeper Mise)' },
+  { tag: 'trader', person: 'salt-porter-2', name: 'the Trader (the second Salt Porter)' },
+];
+for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
+  FRAME_LIST.push(
+    eyeLens(byId('F20-face'), `F20-eye${ht}`, h, EYE_FACE, FACE_BARS),
+    eyeLens(byId('F20-face'), `F20-eye3${ht}`, h, EYE_FAR, FAR_BARS),
+    eyeLens(byId('F77-face'), `F77-eye${ht}`, h, { ...EYE_FACE, height: 1.6, target: { fwd: 0, side: 0, up: 1.56 } }, FACE_BARS),
+    eyeLens(byId('F77-face'), `F77-eye3${ht}`, h, { ...EYE_FAR, height: 1.62, target: { fwd: 0, side: 0, up: 1.56 } }, FAR_BARS),
+  );
+  for (const c of CALLINGS) {
+    const more = { look: { person: c.person, personId: `${c.tag}-turn`, clip: 'Idle_Loop' }, name: c.name, object: `person-${c.tag}-turn`,
+      ref: { written: `${c.name}: the eyes soft off-white whites in sun and shade (no metal, no brass, no glint smear), a small wet highlight, an iris that reads at 3 m; the skin in Brea's range` } };
+    FRAME_LIST.push(
+      { ...eyeLens(byId('F20-face'), `F21-${c.tag}-eye${ht}`, h, EYE_FACE, FACE_BARS, more), subject: `${c.name}: the eyes, 1 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
+      { ...eyeLens(byId('F20-face'), `F21-${c.tag}-eye3${ht}`, h, EYE_FAR, FAR_BARS, more), subject: `${c.name}: the eyes, 3 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
+    );
+  }
+}
+
 export const FRAMES = Object.freeze(FRAME_LIST);
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));

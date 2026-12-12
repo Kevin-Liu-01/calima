@@ -146,8 +146,23 @@ function strandAlpha(shader) {
  */
 const NPC_CURV_MAX = '0.6';
 const NPC_PRE_CHROMA = '0.5';
+/*
+ * (M4 side run, the people's eyes) THE EYES' PROBE HOOK, shared by every person's skin program (one uniform object, so a probe
+ * page sets it once for all of them). x: 0 the game's own frame; 1 the probe's mask frame (the eye's white drawn pure green,
+ * the cornea pure blue, the rest of the skin black, after the frame's own shading), which the sclera probe reads to find the
+ * whites on screen exactly (tools/build/recipes/people/sclera-probe-page.mjs). y: the whites' own specular, 1 in the game, 0
+ * in the probe's no-specular frame (the specular's share of a white is read from the two). Nothing in the game sets it.
+ */
+export const NPC_EYE_PROBE = { value: new THREE.Vector2(0, 1) };
 function npcFace(shader) {
+  shader.uniforms.npcEyeProbe = NPC_EYE_PROBE;
   shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec2 npcEyeProbe;')
+    // the eye's white: the eye (w) outside the cornea (y)
+    .replace('#include <map_fragment>', `#include <map_fragment>
+  float npcScl = vCalZone.w * ( 1.0 - vCalZone.y );`)
+    .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  if ( npcEyeProbe.x > 0.5 ) gl_FragColor = vec4( 0.0, npcScl > 0.5 ? 4.0 : 0.0, vCalZone.y > 0.5 ? 4.0 : 0.0, 1.0 );`)
     .replace('float rInv = calCurvMin + calCurv * calCurvK;', `float rInv = calCurvMin + min( calCurv * calCurvK, ${NPC_CURV_MAX} );`)
     .replace('vec3 pre = texture2D( calPreLUT, uvL ).rgb;', `vec3 pre = texture2D( calPreLUT, uvL ).rgb;
 			pre = mix( vec3( dot( pre, vec3( 0.2126, 0.7152, 0.0722 ) ) ), pre, ${NPC_PRE_CHROMA} );`)
@@ -162,6 +177,8 @@ function npcFace(shader) {
   }
 #endif`)
     .replace('#include <aomap_fragment>', `
+  reflectedLight.directSpecular *= mix( 1.0, npcEyeProbe.y, npcScl );
+  reflectedLight.indirectSpecular *= mix( 1.0, npcEyeProbe.y, npcScl );
 #if NUM_HEMI_LIGHTS > 0
   if ( vCalZone.y > 0.01 ) {
     vec3 npcR = reflect( - geometryViewDir, geometryNormal );
