@@ -163,7 +163,9 @@ export async function stageFrame(f, o = {}) {
     if (windAt0) { env.windAt = function (x, z, out) { if (out) { out.x = 0; out.z = 0; if ('y' in out) out.y = 0; } return 0; }; undo.push(() => { env.windAt = windAt0; }); }
     const bg0 = sc.background, envMap0 = sc.environment, envI0 = sc.environmentIntensity;
     const Col = env.hemi?.color?.constructor;   // THREE.Color, borrowed: a page.evaluate body cannot import 'three'
-    if (Col) sc.background = new Col('#b4b1ab');
+    // (M4 director fix round, the blind judge's FIX LIST 5: a flat warm-grey studio) the binding turnaround's ground is a
+    // grey-violet; her violet and skin read against it, and a cool rim (below) separates her from it
+    if (Col) sc.background = new Col('#57516a');
     sc.environmentIntensity = 0.35;
     undo.push(() => { sc.background = bg0; sc.environment = envMap0; sc.environmentIntensity = envI0; });
     if (sc.fog && 'density' in sc.fog) { const d0 = sc.fog.density; sc.fog.density = 0; undo.push(() => { sc.fog.density = d0; }); }
@@ -171,7 +173,8 @@ export async function stageFrame(f, o = {}) {
     const hemi = env.hemi;
     if (hemi) {
       const h0 = { c: hemi.color.getHex(), g: hemi.groundColor.getHex(), i: hemi.intensity };
-      hemi.color.setHex(0xfff6e8); hemi.groundColor.setHex(0x8d8272); hemi.intensity = 1.15;
+      // (director fix round) a little less fill and a grey-violet bounce from the ground, so the cloth's folds model
+      hemi.color.setHex(0xfff6e8); hemi.groundColor.setHex(0x786f86); hemi.intensity = 1.0;
       undo.push(() => { hemi.color.setHex(h0.c); hemi.groundColor.setHex(h0.g); hemi.intensity = h0.i; });
     }
     // the soft key: white, from her front-left and above, fixed in HER frame so every turn of the orbit is lit alike
@@ -181,8 +184,19 @@ export async function stageFrame(f, o = {}) {
       const d0 = csm.lightDirection.clone();
       const l0 = csm.lights.map((l) => ({ l, c: l.color.getHex(), i: l.intensity }));
       csm.lightDirection.copy(keyFrom).negate();
-      for (const r of l0) { r.l.color.setHex(0xffffff); r.l.intensity = 2.4; }
+      // (director fix round) the key a warm white (the turnaround's "warm, soft light with a gentle terminator")
+      for (const r of l0) { r.l.color.setHex(0xfff0dc); r.l.intensity = 2.4; }
       undo.push(() => { csm.lightDirection.copy(d0); for (const r of l0) { r.l.color.setHex(r.c); r.l.intensity = r.i; } });
+      // (director fix round) a cool rim from behind her right shoulder and above, fixed in HER frame, no shadow
+      const DL = csm.lights[0]?.constructor;
+      if (DL) {
+        const rim = new DL(0xc9d4f2, 1.5);
+        rim.castShadow = false;
+        rim.position.copy(p.position).addScaledVector(fw, -3).addScaledVector(left, -2).add(new V3(0, 3.2, 0));
+        rim.target.position.copy(p.position).add(new V3(0, 1.1, 0));
+        sc.add(rim); sc.add(rim.target);
+        undo.push(() => { sc.remove(rim); sc.remove(rim.target); rim.dispose?.(); });
+      }
     } else if (env.sun) {
       const s0 = { c: env.sun.color.getHex(), i: env.sun.intensity, p: env.sun.position.clone() };
       env.sun.color.setHex(0xffffff); env.sun.intensity = 2.4; env.sun.position.copy(p.position).addScaledVector(keyFrom, 10);
