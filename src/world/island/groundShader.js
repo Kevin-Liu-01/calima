@@ -461,12 +461,14 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   }
   /* the crust at 10-60 m (W-08, Janubio): polygon crack ridges 0.8-2.5 m across, rake lines
    * along the field, footprints and drag on the paths, wet and dry patches: a worked surface */
-  float crustDet = 0.0, rake = 0.0, crack = 0.0, pits = 0.0;
+  float crustDet = 0.0, rake = 0.0, crack = 0.0, pits = 0.0, crustRim = 0.0;
   #ifndef CAL_P_NOCRUST
   if (crust > 0.05 && dCam < 75.0) {
     float nk = 1.0 - smoothstep(45.0, 75.0, dCam);
     vec3 vp = gVoro(xz * 0.62 + fineN * 0.9);
     crack = (1.0 - smoothstep(0.0, 0.09 + 0.05 * (1.0 - nk), vp.x)) * nk;
+    // (M4 build-out 3, step 5) each polygon's edge is a raised rim of fresh white crystals, a band either side of the crack
+    crustRim = (1.0 - smoothstep(0.08, 0.3, vp.x)) * nk;
     vec2 fu = uFieldU, fv = vec2(-uFieldU.y, uFieldU.x);
     /* M1a round 3 fix (the in-cell top-down's 0.34 at 2.64 m along the field: a straight sinusoid correlates with itself
      * at any offset along its own lines): each furrow wanders a third of its spacing over a metre or two (two turned
@@ -691,6 +693,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       // polygons, their raised white rims with a grey crack in each, and the rake's furrows
       c *= 1.0 + crustDet - rake * 0.12;
       c = mix(c, c * vec3(0.62, 0.6, 0.58), crack * 0.32);
+      #ifndef CAL_P_NOSANDD
+      c *= 1.0 + 0.12 * crustRim * (1.0 - crack);
+      #endif
       c *= 1.0 - 0.1 * pits;   // (build-out 3) shallower blots: 0.2 read as dirt in F23-* and F25
       // wet crust: big damp patches go grey and dull, dry ones stay chalk
       float dampC = smoothstep(0.55, 0.8, gNoiseT(xz * 0.0053 + 0.41).g);
@@ -1019,7 +1024,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       float a1 = 6.2831853 * fract(ph1), a2 = 6.2831853 * fract(ph2);
       float dR = mix(cos(a1) + 0.45 * cos(2.0 * a1), (cos(a2) + 0.45 * cos(2.0 * a2)) * 1.23, mixR);
       float hR = mix(sin(a1) + 0.225 * sin(2.0 * a1), sin(a2) + 0.225 * sin(2.0 * a2), mixR);
-      float rK = sdK * (1.0 - 0.85 * sTrod) * ripAA * rAmp * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - smoothstep(40.0, 60.0, dCam));
+      float rK = sdK * (1.0 - 0.7 * sTrod) * ripAA * rAmp * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - smoothstep(40.0, 60.0, dCam));
       // (step 4: at 0.17 and 0.14 the film at df1c27d8 read the near sand as smooth plastic, the ripples barely there)
       pert -= vec3(kDir.x, 0.0, kDir.y) * dR * 0.36 * rK;
       col *= 1.0 + 0.24 * hR * rK;                          // crests sort paler; troughs keep the heavy dark grains
@@ -1027,6 +1032,14 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     /* (step 4: one 5-12 cm stone a 0.76 m cell filmed at df1c27d8 as flat decals: rings with pale middles in F06 and pale
      * 25 cm discs by the Brazier in F30) a gravel lag instead, one 3-8 cm stone a 0.38 m cell at most, dense in the lag's
      * patches, its colour taken from the sand's own (darker basalt, warmer scoria, a few grey), so it reads at any light */
+    /* (step 5: F30's ground by the Brazier is a packed track and filmed as smooth plastic) a trodden track is scuffed: soft
+     * dimples and kicked ridges of 0.1-0.4 m, and its grain a step darker in the hollows, to 20 m */
+    if (sTrod > 0.01 && dCam < 20.0) {
+      vec4 tp = gNoiseT(xzR * 0.41 + vec2(0.19, 0.47));   // cells 0.3, 0.15, 0.076, 0.038 m
+      float tK = sdK * sTrod * (1.0 - smoothstep(12.0, 20.0, dCam));
+      pert += vec3(tp.r + 0.5 * tp.b - 0.75, 0.0, tp.g + 0.5 * tp.a - 0.75) * 0.55 * tK;
+      col *= 1.0 + (tp.r * 0.6 + tp.g * 0.4 - 0.5) * 0.3 * tK;
+    }
     if (dCam < 25.0) {
       vec2 sp = xzR * 2.63 + 0.5;
       vec2 sCell = floor(sp), sf = sp - sCell;
@@ -1047,19 +1060,19 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
         float pxC = max(length(vec2(length(dpx), length(dpy))), 1e-4) * 2.63;   // a pixel's footprint, in cells
         float eS = pxC / rr;
         float inS = 1.0 - smoothstep(1.0 - eS, 1.0 + eS, dS);
-        float kS = sdK * (1.0 - 0.8 * sTrod) * smoothstep(1.0, 2.5, rr / pxC) * (1.0 - smoothstep(16.0, 25.0, dCam));
+        float kS = sdK * (1.0 - 0.3 * sTrod) * smoothstep(1.0, 2.5, rr / pxC) * (1.0 - smoothstep(16.0, 25.0, dCam));
         // a short shadow away from the sun (the disc moved toward the light), and a contact shade round the foot
         vec2 sunG = vec2(dot(uSunXZ, vec2(0.616, 0.788)), dot(uSunXZ, vec2(-0.788, 0.616)));
         float sL = min(0.45 / max(uSunTan, 0.12), 1.0);
         vec2 os = o + sunG * rr * sL;
         float shd = (1.0 - smoothstep(0.75, 1.1, length(vec2(ca * os.x + sa * os.y, -sa * os.x + ca * os.y) / el))) * (1.0 - inS);
-        float ring = (1.0 - smoothstep(1.0, 1.4, dS)) * (1.0 - inS);
-        col *= mix(1.0, 0.62, max(shd * 0.85, ring * 0.45) * kS);
+        // (step 5: a contact ring all round read as a crater rim, the stones as rings in F06) the shadow alone, toward the foot
+        col *= mix(1.0, 0.62, shd * 0.85 * kS);
         vec3 stC = col * (sH6 < 0.62 ? vec3(0.42, 0.43, 0.47) : sH6 < 0.92 ? vec3(1.45, 0.92, 0.68) : vec3(1.5, 1.48, 1.42));
         stC *= 0.8 + 0.4 * fract(sH.y * 7.13);
         col = mix(col, stC, inS * kS);
         vec2 oW = vec2(0.616, 0.788) * (o.x / rr) + vec2(-0.788, 0.616) * (o.y / rr);
-        pert = mix(pert, vec3(oW.x, 0.0, oW.y) * 1.1, inS * kS);
+        pert = mix(pert, vec3(oW.x, 0.0, oW.y) * 0.45, inS * kS);   // (step 5: 1.1 drew a dark rim all round under a soft sky)
         rSum = mix(rSum, 0.62, inS * kS);
       }
     }
