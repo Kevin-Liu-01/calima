@@ -185,6 +185,8 @@ if (process.env.R4FIT) { const { STOW_FIT } = await import('../../../src/hero/st
 if (process.env.R4NOKITHOLD) { const { COAT_KIT } = await import('../../../src/hero/coatSwing.js'); COAT_KIT.KIT_ITER = 0; }
 // (R4COATSW='{"DAMP":13}': a probe, the coat's swing constants, src/hero/coatSwing.js COAT_SWING)
 if (process.env.R4COATSW) { const { COAT_SWING } = await import('../../../src/hero/coatSwing.js'); Object.assign(COAT_SWING, JSON.parse(process.env.R4COATSW)); }
+// (M4 w23 cloth lane: R4COAT='{"COAT_KIT":{"SKIP":0},"COAT_SIDE":{...}}': a probe, any of coatSwing.js's exported tables)
+if (process.env.R4COAT) { const CS = await import('../../../src/hero/coatSwing.js'), o = JSON.parse(process.env.R4COAT); for (const k in o) Object.assign(CS[k], o[k]); }
 if (process.env.R4COATDBG) { const { CoatSwing } = await import('../../../src/hero/coatSwing.js'); CoatSwing.debug = (...a) => console.log('COATKIT', ...a); }
 // (the least distance between segments a-b and c-d, sampled at 33 points along a-b, each to c-d exactly)
 const segSegD = (a, b, c, d) => { const dx = d.x - c.x, dy = d.y - c.y, dz = d.z - c.z, l2 = Math.max(1e-12, dx * dx + dy * dy + dz * dz); let m = Infinity;

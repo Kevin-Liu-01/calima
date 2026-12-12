@@ -57,7 +57,7 @@ export const COAT_KIT = { KIT_GAP: 0.007, KIT_SLICE: 0.1, KIT_ITER: 4, Q_COST: 2
  *  of the thigh it hangs over as it swings, but not out of the thigh as it bends at the seat (the step joints take a
  *  third and two thirds of the hang): in a jump's tuck her right thigh went 15 mm into the right back panel's seat band
  *  (Node, every step), and a crossed leg was read by no floor at all. */
-export const COAT_LEGS = { on: true, THIGH: 0.062, SHIN: 0.023, T0: 0.06, T1: 0.96 };
+export const COAT_LEGS = { on: true, THIGH: 0.062, SHIN: 0.023, T0: 0.06, T1: 0.96, LEG_SOFT: 0.03, LEG_TURN: 2 };
 /** (M4 w20, rung 4 C2) RIDE: standing, the back panels ride their thighs. In the idle's weight shift the thighs turn a
  *  few degrees on her hips and the panels hung on from her hips: the hem moved 0.07 m/s on average against the thighs it
  *  hangs over (rung4/row.mjs C2, bar 0.05). Now, while she stands (her hips slower than V0 m/s; none of it from V1 m/s or
@@ -613,7 +613,8 @@ export class CoatSwing {
     if (!this._capW) this._capW = new Float64Array(KIT_MAX * 7);
     const kit = this.player.hero?.kit, caps = kit?.attached ? this._kitCaps(kit) : null;
     const n = caps?.length ? this._kitPieces(kit, caps) : 0;
-    return this._legCaps(this._groundCap(n));
+    this._nLeg0 = this._groundCap(n);
+    return this._legCaps(this._nLeg0);
   }
 
   /** (COAT_LEGS) her thighs and shins as capsules after the `n` already in `this._capW`; returns the new count. */
@@ -723,37 +724,52 @@ export class CoatSwing {
     let any = 0;
     for (let c = 0; c < nCap; c++) { const o = c * 7; _capOn[c] = segPt0(_CAP, o) - _CAP[o + 6] < reach + gap0 + 0.05 / sH ? 1 : 0; any |= _capOn[c]; }
     if (!any) { K.gap = 1; K.moved = 0; this._kitRef(K, nCap, COAT_KIT.FAR / sH, J); return; }
-    let p = J.P[0], q = J.Q[0];
-    let g = this._kitGap(J, p, q, nCap, gap0);
-    const p0 = p, q0 = q;
-    let bestG = g, bp = p, bq = q;
+    const p0 = J.P[0], q0 = J.Q[0];
     // (M4 w8: in a roll, on the ground, the floors give way to it; see ROLL_GROUND)
     const an = this.player.animator, rk = an?._srK, rg = an?._srW > 0 && rk != null ? Math.min(1, an._srW) * groundWin(rk) : 0;
-    const pLo = Math.min(p, Math.max(0, J.pushP * COAT_KIT.FLOOR * (1 - ROLL_FLOOR_P * rg))), qLo = Math.min(q, Math.max(0, J.pushQ * COAT_KIT.FLOOR * (1 - rg))), QC2 = COAT_KIT.Q_COST * COAT_KIT.Q_COST, qHi = C.Q_MAX + COAT_KIT.Q_OVER;
-    for (let it = 0; it < COAT_KIT.KIT_ITER && g < gap0; it++) {
-      // the nearest contact's rate of change with each angle: n . (d pos / d angle), from its vertex's own shares
-      const jac = this._kitJac(J, p, q);
-      const need = gap0 * 1.15 - g, den = jac[0] * jac[0] + jac[1] * jac[1] / QC2;
-      if (CoatSwing.debug) CoatSwing.debug(J.bone.name, it, +(g * sH).toFixed(4), +jac[0].toFixed(4), +jac[1].toFixed(4), +p.toFixed(3), +q.toFixed(3), +pLo.toFixed(3), +qLo.toFixed(3));
-      if (!(den > 1e-10)) break;
-      let dp = need * jac[0] / den, dq = need * jac[1] / QC2 / den;
-      // (a step at most 0.25 rad: the nearest point changes as it turns)
-      const st = Math.max(Math.abs(dp), Math.abs(dq));
-      if (st > 0.25) { dp *= 0.25 / st; dq *= 0.25 / st; }
-      let np = Math.min(C.A_MAX, Math.max(pLo, p + dp)), nq = Math.min(qHi, Math.max(qLo, q + dq));
-      // (an angle held at its bound: the other takes what is left)
-      if (np !== p + dp && Math.abs(jac[1]) > 1e-5) nq = Math.min(qHi, Math.max(qLo, q + (need - jac[0] * (np - p)) / jac[1]));
-      else if (nq !== q + dq && Math.abs(jac[0]) > 1e-5) np = Math.min(C.A_MAX, Math.max(pLo, p + (need - jac[1] * (nq - q)) / jac[0]));
-      // (never more than TURN from where the swing left it this frame)
-      // (M4 w0g fix round: while she rolls a panel may turn ROLL_TURN times as far a frame: her thigh swings it fast there)
-      let rw = this.player.animator?._srW; if (!(rw > 0)) rw = 0; else if (rw > 1) rw = 1;
-      const T = COAT_KIT.TURN * (1 + (ROLL_TURN - 1) * rw);
-      np = Math.min(p0 + T, Math.max(p0 - T, np)); nq = Math.min(q0 + T, Math.max(q0 - T, nq));
-      np = Math.min(C.A_MAX, Math.max(Math.min(pLo, p0), np)); nq = Math.min(qHi, Math.max(Math.min(qLo, q0), nq));
-      if (np === p && nq === q) break;
-      p = np; q = nq;
-      g = this._kitGap(J, p, q, nCap, gap0);
-      if (g > bestG) { bestG = g; bp = p; bq = q; }
+    const pLo = Math.min(p0, Math.max(0, J.pushP * COAT_KIT.FLOOR * (1 - ROLL_FLOOR_P * rg))), qLo = Math.min(q0, Math.max(0, J.pushQ * COAT_KIT.FLOOR * (1 - rg))), QC2 = COAT_KIT.Q_COST * COAT_KIT.Q_COST, qHi = C.Q_MAX + COAT_KIT.Q_OVER;
+    // (M4 w8 / w0g: while she rolls a panel may turn ROLL_TURN times as far a frame: her thigh swings it fast there)
+    let rw = an?._srW; if (!(rw > 0)) rw = 0; else if (rw > 1) rw = 1;
+    const T0 = COAT_KIT.TURN * (1 + (ROLL_TURN - 1) * rw);
+    let bestG, bp, bq, bestC;
+    const solve = (T) => {
+      let p = p0, q = q0, g = this._kitGap(J, p, q, nCap, gap0);
+      bestG = g; bp = p; bq = q; bestC = _G[5];
+      for (let it = 0; it < COAT_KIT.KIT_ITER && g < gap0; it++) {
+        // the nearest contact's rate of change with each angle: n . (d pos / d angle), from its vertex's own shares
+        const jac = this._kitJac(J, p, q);
+        const need = gap0 * 1.15 - g, den = jac[0] * jac[0] + jac[1] * jac[1] / QC2;
+        if (CoatSwing.debug) CoatSwing.debug(J.bone.name, 'cap', _G[5], 'of', nCap, 'soft', this._soft, it, +(g * sH).toFixed(4), +jac[0].toFixed(4), +jac[1].toFixed(4), +p.toFixed(3), +q.toFixed(3), +pLo.toFixed(3), +qLo.toFixed(3));
+        if (!(den > 1e-10)) break;
+        let dp = need * jac[0] / den, dq = need * jac[1] / QC2 / den;
+        // (a step at most 0.25 rad: the nearest point changes as it turns)
+        const st = Math.max(Math.abs(dp), Math.abs(dq));
+        if (st > 0.25) { dp *= 0.25 / st; dq *= 0.25 / st; }
+        let np = Math.min(C.A_MAX, Math.max(pLo, p + dp)), nq = Math.min(qHi, Math.max(qLo, q + dq));
+        // (an angle held at its bound: the other takes what is left)
+        if (np !== p + dp && Math.abs(jac[1]) > 1e-5) nq = Math.min(qHi, Math.max(qLo, q + (need - jac[0] * (np - p)) / jac[1]));
+        else if (nq !== q + dq && Math.abs(jac[0]) > 1e-5) np = Math.min(C.A_MAX, Math.max(pLo, p + (need - jac[1] * (nq - q)) / jac[0]));
+        // (never more than T from where the swing left it this frame)
+        np = Math.min(p0 + T, Math.max(p0 - T, np)); nq = Math.min(q0 + T, Math.max(q0 - T, nq));
+        np = Math.min(C.A_MAX, Math.max(Math.min(pLo, p0), np)); nq = Math.min(qHi, Math.max(Math.min(qLo, q0), nq));
+        if (np === p && nq === q) break;
+        p = np; q = nq;
+        g = this._kitGap(J, p, q, nCap, gap0);
+        if (g > bestG) { bestG = g; bp = p; bq = q; bestC = _G[5]; }
+      }
+    };
+    this._soft = 0;
+    solve(T0);
+    /* (M4 w23, rung 4 C1: her legs before the kit) a panel left INSIDE one of her legs (the kit's capsules held it there:
+     *  in a jump's landing her left thigh swung 0.8 rad back into the left back panel's seat band, with the stowed lance's
+     *  butt right behind it, and the hold, weighing both alike, stopped 10 mm inside the thigh) is solved again with the
+     *  kit's capsules LEG_SOFT m thinner and LEG_TURN times the turn a frame: cloth pushed by a leg gives way to it and
+     *  presses on the kit, which the kit check then clears (kitClear.js reads the coat as free cloth) */
+    if (bestG < 0 && bestC >= this._nLeg0 && COAT_LEGS.LEG_SOFT > 0) {
+      this._soft = COAT_LEGS.LEG_SOFT;
+      solve(T0 * COAT_LEGS.LEG_TURN);
+      this._soft = 0;
+      if (bp !== p0 || bq !== q0) bestG = this._kitGap(J, bp, bq, nCap, gap0);
     }
     K.gap = bestG * sH;
     K.moved = Math.abs(bp - p0) + Math.abs(bq - q0);
@@ -789,7 +805,7 @@ export class CoatSwing {
 
   /** The panel's nearest approach to the capsules at angles p, q (panel frame units); the contact into _G. */
   _kitGap(J, p, q, nCap, gap0) {
-    const K = J.kit, u = K.u, w = K.w, O = K.o, BL = K.blend, far = gap0 * COAT_KIT.FAR / COAT_KIT.KIT_GAP;
+    const K = J.kit, u = K.u, w = K.w, O = K.o, BL = K.blend, far = gap0 * COAT_KIT.FAR / COAT_KIT.KIT_GAP, soft = gap0 * (this._soft || 0) / COAT_KIT.KIT_GAP;
     this._kitRot(J, p, q);
     let best = Infinity;
     _G[0] = Infinity;
@@ -810,7 +826,7 @@ export class CoatSwing {
     }
     for (let c = 0; c < nCap; c++) {
       if (!_capOn[c]) continue;
-      const o = c * 7, r = _CAP[o + 6], R2 = r + far;
+      const o = c * 7, r = _CAP[o + 6] - (c < this._nLeg0 ? soft : 0), R2 = r + far;
       // the blended vertices
       {
         const ax = _CAP[o], ay = _CAP[o + 1], az = _CAP[o + 2], dx = _CAP[o + 3] - ax, dy = _CAP[o + 4] - ay, dz = _CAP[o + 5] - az, l2 = dx * dx + dy * dy + dz * dz || 1e-12;
@@ -821,7 +837,7 @@ export class CoatSwing {
           let t = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l2;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
           const ex = x - ax - dx * t, ey = y - ay - dy * t, ez = z - az - dz * t, d = Math.sqrt(ex * ex + ey * ey + ez * ez), gg = d - r;
-          if (gg < best) { best = gg; _G[0] = gg; _G[1] = i; _G[2] = d > 1e-9 ? ex / d : 0; _G[3] = d > 1e-9 ? ey / d : 0; _G[4] = d > 1e-9 ? ez / d : 1; }
+          if (gg < best) { best = gg; _G[0] = gg; _G[1] = i; _G[5] = c; _G[2] = d > 1e-9 ? ex / d : 0; _G[3] = d > 1e-9 ? ey / d : 0; _G[4] = d > 1e-9 ? ez / d : 1; }
         }
       }
       // the rigid ones: the capsule taken back through each share's turn into the grid's frame (a turn keeps distances)
@@ -846,7 +862,7 @@ export class CoatSwing {
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             const ex = x - ax - dx * t, ey = y - ay - dy * t, ez = z - az - dz * t, d = Math.sqrt(ex * ex + ey * ey + ez * ez), gg = d - r;
             if (gg < best) {
-              best = gg; _G[0] = gg; _G[1] = i;
+              best = gg; _G[0] = gg; _G[1] = i; _G[5] = c;
               // (the normal back out into the panel's frame: R n)
               const nx = d > 1e-9 ? ex / d : 0, ny = d > 1e-9 ? ey / d : 0, nz = d > 1e-9 ? ez / d : 1;
               _G[2] = _R[m] * nx + _R[m + 1] * ny + _R[m + 2] * nz; _G[3] = _R[m + 3] * nx + _R[m + 4] * ny + _R[m + 5] * nz; _G[4] = _R[m + 6] * nx + _R[m + 7] * ny + _R[m + 8] * nz;
