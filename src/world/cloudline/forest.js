@@ -18,7 +18,7 @@
  * Wave 1 close: the cover was 70.9 %, only 0.9 points over CL1's 70 % bar. The count is the budget (about 2,000, the EF8
  * slope's), so the crowns grew instead: LAUREL.crownR 3.0 -> 3.25 m (74.3 %, 4.3 points of margin).
  */
-import { heightAt, biomesAt, rng } from '../island/recipe.js';
+import { heightAt, biomesAt, rng, fbm } from '../island/recipe.js';
 import { WINCHES, HARP_FRAME } from '../sites/fogharp-layout.js';
 import { BASKETS } from '../settlements/mistfold-baskets.js';
 import { HUTS, PATHS, LANDING_FIELDS, NETS, GOAT_FOLD, CISTERN, STREET, BENCHMARKS } from '../blockout/places.js';
@@ -154,7 +154,11 @@ function seed() {
       if (!isCloudline(px, pz)) continue;
       if (clearingAt(px, pz)) continue;
       const heather = y >= HEATHER_FROM_M;
-      const k = heather ? 0.6 + 0.25 * s : 0.85 + 0.4 * s;
+      // (area A fix round, judge's fix 8) a laurel's size is half its own pick, half its stand's (a slow pattern about 45 m
+      // across: tall groves in the damp hollows, low ones on the spurs), 0.72-1.34 (0.85-1.25 before): at bd358b94 the
+      // ridge laurels in F72-laurel stood all one height and read as a clipped hedge
+      const stand = Math.min(1, Math.max(0, (fbm(px * 0.022 + 11.3, pz * 0.022 - 4.7, 2) - 0.25) * 2));
+      const k = heather ? 0.6 + 0.25 * s : 0.72 + 0.62 * (0.55 * s + 0.45 * stand);
       trees.push(Object.freeze({
         id: `t${trees.length}`, species: heather ? 'heather' : 'laurel',
         x: Math.round(px * 100) / 100, z: Math.round(pz * 100) / 100, y: Math.round(y * 100) / 100,
