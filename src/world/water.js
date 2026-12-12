@@ -156,8 +156,10 @@ const SEA_COLOR = /* glsl */ `
    * (M4 build-out round 2, the director's row 11: "a saturated cartoon blue". The body is a deep blue-green, #1A5058,
    * the same luminance as #1F4E66 (Y 0.066), its hue between the Atlantic's blue and the shallows' green; the shallows
    * over black sand a dark bottle green; offshore the slow wind streaks darken and lighten it by a few per cent) */
-  vec3 deep = mix(vec3(0.0137, 0.0762, 0.1329), vec3(0.0100, 0.0800, 0.0970), kNear);
-  vec3 turbid = mix(vec3(0.0095, 0.0430, 0.0560), vec3(0.0080, 0.0450, 0.0470), kNear);
+  // (step 3, after the film at d1c6dff6: lit whole by the noon sun as a matte surface, the body at Y 0.066 read cyan; water
+  // gives back only what scatters up out of it, so the near body is darker, the same hue)
+  vec3 deep = mix(vec3(0.0137, 0.0762, 0.1329), vec3(0.0062, 0.0500, 0.0606), kNear);
+  vec3 turbid = mix(vec3(0.0095, 0.0430, 0.0560), vec3(0.0050, 0.0290, 0.0300), kNear);
   vec3 body = mix(turbid, deep, smoothstep(6.0, 60.0, off));
   float wStreak = texture2D(tRipple, vec2(p.x * 0.0021 - p.y * 0.0009, p.y * 0.0017 + p.x * 0.0004) + vec2(0.0011, 0.0007) * uTime).a;
   body *= 1.0 + (0.2 * wStreak - 0.1) * kNear;
@@ -316,6 +318,10 @@ const SEA_MIRROR = /* glsl */ `
     sky *= mix(vec3(0.5, 0.9, 0.72), vec3(0.2, 0.62, 0.42), gGz);
   }
 #endif
+  /* (step 3, after the film at d1c6dff6: the material's own image-based sky reflection, added before this one, was most
+   * of the pale band and the pale blots: at a grazing look it mirrored the whole bright sky a second time. Near the lens
+   * it is halved; this mirror, with its cap, is the sea's sky) */
+  reflectedLight.indirectSpecular *= 1.0 - 0.5 * wGlint;
   float F = min(0.02 + 0.98 * pow(1.0 - max(dot(V, W), 0.0), 5.0), wFresnelMax);
   reflectedLight.indirectSpecular += sky * F * wMirror;
 #ifdef CAL_GLASS

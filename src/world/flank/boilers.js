@@ -110,7 +110,7 @@ export const SWELL = Object.freeze({
   wave: 30,
   /** how high it stands over the still sea: far out, at the face, and up a cave's floor (added) */
   // (face 1.5, cave 2.4 at 17b6f251: the surge stood as a 4 m cone in front of mouth-1)
-  amp: Object.freeze({ sea: 0.25, face: 0.9, cave: 1.5 }),
+  amp: Object.freeze({ sea: 0.25, face: 0.9, cave: 1.1 }),   // (cave 1.5 at d1c6dff6: still a pale cone at mouth-1 in F84)
   /** the still sea's height under the sheet (the game's sea is drawn at SEA_LEVEL + 0.34: src/world/water.js) */
   base: SEA_LEVEL + 0.36,
 });
@@ -426,7 +426,7 @@ function surgeMaterial(U) {
   float edge = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.05, 0.35, s + atFace * 0.2);
   float lace = n1 * 0.5 + n2 * 0.33 + n3 * 0.17;
   float f = (churn + ride + edge * 0.5) * (0.2 + lace * 1.1);
-  float foam = smoothstep(0.34, 0.66, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * 0.9;
+  float foam = smoothstep(0.4, 0.74, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * 0.85;
   // the body: sea water standing over ground the still sea does not reach (up the cave's floor, over the beach)
   vec3 nV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float fres = pow(1.0 - abs(dot(normalize(vViewPosition), nV)), 3.0);
@@ -440,7 +440,7 @@ function surgeMaterial(U) {
   // the body is the sea's own deep blue-green (src/world/water.js), a little paler where it is thin over the sand
   vec3 bodyCol = vec3(0.010, 0.072, 0.082) * (0.8 + 0.4 * n1) + vec3(0.016, 0.04, 0.036) * smoothstep(0.6, 0.0, depth);
   boFoamK = foam / max(a, 1e-3);
-  diffuseColor.rgb = mix(bodyCol, vec3(0.6, 0.65, 0.66) * (0.8 + 0.2 * n3), boFoamK);
+  diffuseColor.rgb = mix(bodyCol, vec3(0.52, 0.56, 0.57) * (0.8 + 0.2 * n3), boFoamK);
   diffuseColor.a = a;
   boRough = mix(0.12, 0.8, boFoamK);
 }`)
@@ -448,7 +448,7 @@ function surgeMaterial(U) {
       // (director's row 11: the flat sheet mirrored the bright sky whole at a grazing look, a pale band along the foot)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(0.32, 0.8, boFoamK);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-5';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-6';
   return m;
 }
 

@@ -34,7 +34,7 @@ export const SLOPE = Object.freeze({ x: [-232, -60], z: [-260, 30], lift: 0.03, 
 // (M4 build-out round 2, the director's row 12: "darken the bench's ground to basalt sand". At 5a17dbd0 its pale ash
 // drifts, 0.3 linear over most of the dips, made the bench a pale pink-brown in the golden light, the same hue as the
 // wall. Now the grit is darker and the drifts are grey ash a little paler than the sand, not a pale crust)
-export const BENCH_LOOK = Object.freeze({ grit: [0.4, 0.42, 0.48], scree: [0.8, 0.81, 0.86], sat: 0.1, screeOut: [3, 11], relief: 1.0, rough: 0.9, ash: [0.13, 0.128, 0.126], cinder: [0.03, 0.028, 0.027], ashShare: 0.45, dipShare: 0.5,
+export const BENCH_LOOK = Object.freeze({ grit: [0.32, 0.335, 0.38], scree: [0.72, 0.73, 0.78], sat: 0.1, screeOut: [3, 11], relief: 1.0, rough: 0.9, ash: [0.11, 0.108, 0.106], cinder: [0.03, 0.028, 0.027], ashShare: 0.45, dipShare: 0.5,
   // the slope over the wall keeps its pale ash and the grit it had (the wall's dark top reads against it: CAP_VARNISH)
   slope: Object.freeze({ grit: [0.55, 0.58, 0.66], ash: [0.3, 0.28, 0.25], cinder: [0.035, 0.032, 0.03] }) });
 /**
@@ -184,7 +184,7 @@ ${shade ? 'reflectedLight.indirectDiffuse *= 1.0 - 0.9 * vFgShade;\n// (and the 
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (shade ? 'cal-flank-rise-3' : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-10');
+  m.customProgramCacheKey = () => (shade ? 'cal-flank-rise-4' : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-11');
   return m;
 }
 
