@@ -422,7 +422,9 @@ function surgeMaterial(U) {
   float churn = 0.42 * atFace + 0.15 * fun;
   // (director's row 11: at the surge's peak mouth-1's sheet read as a pale wedge, "a snow pile": the ride's white is lace
   // on the surge's front only, not over the whole tongue of water)
-  float ride = s * (smoothstep(-14.0, -2.0, intoFace) * 0.4 + fun * 0.42);
+  // (step 5, after the film at 79c7511a: in F84-gold the riding lace lay 2-14 m out along the whole face, a pale band with a
+  // straight outer edge on the darker sea; it rides the last few metres to the rock only)
+  float ride = s * (smoothstep(-7.0, -1.5, intoFace) * 0.35 + fun * 0.42);
   float edge = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.05, 0.35, s + atFace * 0.2);
   float lace = n1 * 0.5 + n2 * 0.33 + n3 * 0.17;
   float f = (churn + ride + edge * 0.5) * (0.2 + lace * 1.1);
@@ -435,7 +437,7 @@ function surgeMaterial(U) {
   float body = smoothstep(0.02, 0.4, depth) * smoothstep(0.5, 0.75, vBoY) * smoothstep(${(SWELL.base - 0.7).toFixed(2)}, ${(SWELL.base - 0.15).toFixed(2)}, vSw.x) * (0.42 + 0.4 * fres);
   float a = foam + body * (1.0 - foam);
   // the sheet fades out well inside its own edges (west and both ends), so no straight edge is ever drawn
-  a *= smoothstep(-22.0, -12.0, intoFace) * smoothstep(${(HEADLAND.z[0] - 6).toFixed(1)}, ${(HEADLAND.z[0] + 2).toFixed(1)}, p.y) * smoothstep(${(HEADLAND.z[1] + 6).toFixed(1)}, ${(HEADLAND.z[1] - 2).toFixed(1)}, p.y);
+  a *= smoothstep(-16.0, -7.0, intoFace) * smoothstep(${(HEADLAND.z[0] - 6).toFixed(1)}, ${(HEADLAND.z[0] + 2).toFixed(1)}, p.y) * smoothstep(${(HEADLAND.z[1] + 6).toFixed(1)}, ${(HEADLAND.z[1] - 2).toFixed(1)}, p.y);
   if (a < 0.02 || depth < 0.0) discard;
   // the body is the sea's own deep blue-green (src/world/water.js), a little paler where it is thin over the sand
   vec3 bodyCol = vec3(0.010, 0.072, 0.082) * (0.8 + 0.4 * n1) + vec3(0.016, 0.04, 0.036) * smoothstep(0.6, 0.0, depth);
@@ -448,7 +450,7 @@ function surgeMaterial(U) {
       // (director's row 11: the flat sheet mirrored the bright sky whole at a grazing look, a pale band along the foot)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(0.32, 0.8, boFoamK);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-6';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-7';
   return m;
 }
 
