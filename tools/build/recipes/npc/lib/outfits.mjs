@@ -290,12 +290,9 @@ export const OUTFITS = {
     ],
     pieces(ctx) {
       // (fix round, the Sailor's own build: `spec.wrapSkirt`, a short dark wrap-skirt banded in cream over the trousers, under
-      //  the apron; `spec.topKnot`, the hair drawn up into a knot on the crown above the band)
+      //  the apron)
       if (ctx.spec?.wrapSkirt) {
         ctx.add(P.skirt({ grid: ctx.grid(), J: ctx.J, y0: 1.06, y1: 0.6, rHem: 0.215, uv: ctx.rectUV('panelA'), rows: 6, seg: 32, rFloor: 0.15, amp: 0.008, pleats: 6, depth: 0.012, hem: 0.004, seed: 13, follow: 0.42 }), { dye: SA.cloth.skirt, pattern: SA.weave.skirt, hide: true, shade: 1.0 });
-      }
-      if (ctx.spec?.topKnot) {
-        ctx.add(bun([0, 1.792, -0.04], { rx: 0.03, ry: 0.027, rz: 0.03, seg: 10, rings: 6, joint: ctx.J.Head, uvRect: uvRect('rope'), ridges: 3, tilt: [0, 0.9, -0.42] }), { dye: ctx.spec.hair || '#1A1513', noHide: true });
       }
       belt(ctx, { y: 1.03, dye: PAN.lapilli, swatch: 'rope', buckle: false });
       apron(ctx, { y0: 1.06, y1: 0.62, wTop: 0.17, wBot: 0.22, dye: PAN.leather, swatch: 'leather', lift: 0.012, chainKey: 'apron', foldAmp: 0.0045, foldN: 2.4, hemWave: 0.002, rows: 9, cols: 12, hem: 0.004,

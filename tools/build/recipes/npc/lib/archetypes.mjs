@@ -206,11 +206,12 @@ export const ARCHETYPES = [
     // (filmed at f9ab95bd in cream pinstripes beside the striped Trader, F21, the two read alike: the indigo is plain now, the
     // Sailor's sea-blue block against the Trader's pinstripe and the Healer's embroidered cream)
     // (fix round, the blind judge on F21 at 637b75e1: "a clean modern navy T-shirt" against the bible's salt-white and orchil:
-    //  the indigo sun-bleached to an orchil-grey in a pale slub weave; and the calling's own build: a top-knot, the hoops, a
-    //  short dark wrap-skirt banded in cream over the trousers)
+    //  the indigo sun-bleached to an orchil-grey in a slub weave; and the calling's own build: the hoops and a short dark
+    //  wrap-skirt banded in cream over the trousers. A top-knot was tried at 554ba1b3 and filmed as a grey ball floating over his
+    //  cropped head: cut)
     dyes: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.cloth.shirtFaded, [CALLINGS.sailor.cloth.sleeve]: CALLINGS.sailor.cloth.sleeveFaded },
     patterns: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.weave.shirtFaded, [CALLINGS.sailor.cloth.sleeve]: CALLINGS.sailor.weave.shirtFaded },
-    topKnot: true, wrapSkirt: true,
+    wrapSkirt: true,
     outfit: { key: 'caulker' },
     clips: { idle: ['Push_Loop', 'Fixing_Kneeling', 'Idle_Loop'], stage: ['Interact', 'Fixing_Kneeling', 'Idle_Loop'], walk: { clip: 'Walk_Loop', ts: 0.94, lean: 0.04, swing: 0.9, stance: 0.05 } },
   },

@@ -49,7 +49,9 @@ export const CLOTH_PATTERNS = Object.freeze([
   // (fix round) a SLUB weave: the uneven thread of hand-spun cloth, short thicker runs in the weft, a little paler (or darker)
   // than the ground. A plain cloth carries it so it reads woven, not a flat dyed card (the Sailor's faded shirt, the Healer's
   // shawl ends)
-  { name: 'slubPale', kind: 'slub', hex: '#CFC4AC', P: 4, w: 0.6, L: 7 },
+  // (filmed at 554ba1b3 in #CFC4AC the Sailor's slubs read as white rain streaks on his shirt: a thread a step paler than the
+  //  orchil-grey ground now, not cream)
+  { name: 'slubPale', kind: 'slub', hex: '#8E869C', P: 4, w: 0.6, L: 7 },
   { name: 'slubDark', kind: 'slub', hex: '#3A3446', P: 4, w: 0.6, L: 7 },
   // (fix round) a woven zig-zag border in ochre with the shared graduated tick above it, at the Healer's shawl ends
   { name: 'zigOchreFine', kind: 'zig', hex: '#C49438', P: 26, w: 1.1, z: 6 },
