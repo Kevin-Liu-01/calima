@@ -228,7 +228,8 @@ export function matronFace({ tone, age }) {
       zs.push({ at: [sx * 0.06, ey + 0.011, ez - 0.033], s: [0.011, 0.016, 0.019], gain: [0.95, 0.97, 1.03] });
       // (M4 w21 fix round: round the mouth's corners and on the jaw the cool took red off and left green, an olive-grey that
       //  read as dirt in the fold under the corner: a dusky cool, a little green and red off, blue kept)
-      zs.push({ at: [sx * 0.028, mouthY + 0.004, lip[2] - 0.011], s: [0.011, 0.011, 0.014], gain: [0.97, 0.965, 0.995] });
+      // (M4 w23 fix round: half as strong, 0.985 / 0.982 / 0.998: at 29c1886f a dirty-looking shade sat at her mouth's corners)
+      zs.push({ at: [sx * 0.028, mouthY + 0.004, lip[2] - 0.011], s: [0.011, 0.011, 0.014], gain: [0.985, 0.982, 0.998] });
       // (M4 w23: a third as strong, 0.992 / 0.99 / 1.002; it lay at the foot of the cheek's smear, below)
       zs.push({ at: [sx * 0.05, mouthY - 0.012, ez - 0.045], s: [0.014, 0.014, 0.02], gain: [0.992, 0.99, 1.002] });
     }
@@ -257,7 +258,8 @@ export function matronFace({ tone, age }) {
       const l = (T.r + T.g + T.b) / 3;
       const tgt = [l * 1.24, l * 0.85, l * 0.85];
       let v;
-      if (lower > 0) v = mix(1, mix(0.86, 1.1, smooth(0.06, 0.42, ly)) * mix(1, 0.82, smooth(0.72, 1.05, ly)), lower);
+      // (M4 w23 fix round: the lower lip's edge turning under 0.9, was 0.82: it began the dark shade under her lip)
+      if (lower > 0) v = mix(1, mix(0.86, 1.1, smooth(0.06, 0.42, ly)) * mix(1, 0.9, smooth(0.72, 1.05, ly)), lower);
       else v = mix(0.9, 1, smooth(0.008, 0.002, -below));
       const k = 0.72 * m;
       T.r = mix(T.r, tgt[0] * v, k); T.g = mix(T.g, tgt[1] * v, k); T.b = mix(T.b, tgt[2] * v, k);
@@ -270,7 +272,22 @@ export function matronFace({ tone, age }) {
       T.h -= 0.00006 * vl; T.r *= 1 - 0.05 * vl; T.g *= 1 - 0.06 * vl; T.b *= 1 - 0.06 * vl;
       if (seam > 0) { T.r *= 1 - 0.3 * seam; T.g *= 1 - 0.34 * seam; T.b *= 1 - 0.32 * seam; T.ao *= 1 - 0.3 * seam; T.h -= 0.0002 * seam; }
     };
-    return [undoKitCrows({ eyes, age }), undoKitMouth({ L, age }), weather, coolWarm, mottle, crepe, folds, spots, brows, temple, lips];
+    // (M4 w23 fix round: filmed at 29c1886f, F20-face, a dirty-looking dark shade lay under her lower lip and at her mouth's
+    //  corners, after the cheek's streak was softened. Her skin there is lifted back toward the cheek beside it, as the cheek's
+    //  streak was: in the hollow under the lower lip (from 3 mm to about 2.2 cm under the mouth's line, 2.6 cm either side of
+    //  the middle) up to 7 % lighter and a touch warmer, its baked occlusion a third lighter; at each corner (1.1 cm round
+    //  it) 5 % lighter. Soft edges all round, so no pale patch shows: a fold is never lighter than her skin)
+    const underLip = (T) => {
+      const below = lipC[1] - T.Y, ax = Math.abs(T.X);
+      if (T.Z < zFront || below < 0.001 || below > 0.03 || ax > 0.036 || T.nz < 0.1) return;
+      const band = smooth(0.003, 0.008, below) * (1 - smooth(0.016, 0.026, below)) * (1 - smooth(0.018, 0.028, ax));
+      const dc = Math.hypot(ax - 0.024, (T.Y - (lipC[1] - 0.002)) * 1.2), corner = 1 - smooth(0.004, 0.011, dc);
+      const k = Math.max(band, 0.7 * corner);
+      if (k <= 0) return;
+      T.r *= 1 + 0.075 * k; T.g *= 1 + 0.068 * k; T.b *= 1 + 0.055 * k;
+      T.ao = mix(T.ao, 1, 0.33 * k);
+    };
+    return [undoKitCrows({ eyes, age }), undoKitMouth({ L, age }), weather, coolWarm, mottle, crepe, folds, spots, brows, temple, lips, underLip];
   };
 }
 
@@ -968,6 +985,10 @@ export const ANSEL_TONE = '#7D5144';
 export const ANSEL = Object.freeze({
   ...BASE,
   tone: ANSEL_TONE,
+  // (M4 w23 fix round: filmed at 29c1886f, F20-face, the whites of her eyes read brass or tan with a metallic band: the kit's
+  //  default white, [166, 148, 130], is a darker tan than Brea's [182, 164, 146]. A soft off-white, as light as Brea's and less
+  //  yellow (HSV saturation 0.13, was 0.22; Brea 0.20))
+  sclera: [182, 170, 158],
   brow: { mass: 0.3, strokes: 420, width: 0.00024, length: [0.0034, 0.0058] },
   // her own copy of the archetype's clips (the hook adds her fold-armed hands to it; the archetype's stays as it was)
   clips: { ...BASE.clips },

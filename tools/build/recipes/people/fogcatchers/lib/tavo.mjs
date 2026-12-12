@@ -483,10 +483,19 @@ export function oldFace() {
       T.h += (n - 0.5) * 0.00022 * (0.5 + m);
       T.rough = mix(T.rough, 0.7, 0.3);
     };
+    // (M4 w23 fix round: filmed at 29c1886f, F77-face, his forehead and cheeks read sunburnt red beside Brea's brown. Three
+    //  warm zones stacked there: this layer's weathered red on the nose and cheekbones (red up 7-8 %, green and blue down 5-10 %)
+    //  and the kit's forehead zone (npc/lib/human.mjs: red 1.05, green 0.93, blue 0.9, made for a source's olive forehead; his
+    //  oneSkin has taken that olive away already). The weathering at half its strength, the kit's forehead zone two thirds
+    //  undone over his forehead, so his skin reads brown with a little weather in it, not red)
+    // (and under each eye a grey-purple patch: the bags' shade on the sheet's own cooler under-eye skin. Warmed to his skin
+    //  there, and a little lighter)
     const weather = colourZones([
-      { at: [0, tip[1] + 0.004, tip[2] - 0.004], s: [0.014, 0.016, 0.02], gain: [1.08, 0.93, 0.9] },
-      { at: [L.cheekL[0], L.cheekL[1] + 0.006, L.cheekL[2]], s: [0.02, 0.016, 0.022], gain: [1.07, 0.95, 0.93] },
-      { at: [L.cheekR[0], L.cheekR[1] + 0.006, L.cheekR[2]], s: [0.02, 0.016, 0.022], gain: [1.07, 0.95, 0.93] },
+      { at: [0, tip[1] + 0.004, tip[2] - 0.004], s: [0.014, 0.016, 0.02], gain: [1.04, 0.965, 0.95] },
+      { at: [L.cheekL[0], L.cheekL[1] + 0.006, L.cheekL[2]], s: [0.02, 0.016, 0.022], gain: [1.035, 0.975, 0.965] },
+      { at: [L.cheekR[0], L.cheekR[1] + 0.006, L.cheekR[2]], s: [0.02, 0.016, 0.022], gain: [1.035, 0.975, 0.965] },
+      { at: [0, 1.71, 0.075], s: [0.06, 0.032, 0.06], gain: [0.968, 1.045, 1.07] },
+      ...eyes.map((e) => ({ at: [e[0], e[1] - 0.018, e[2] + 0.004], s: [0.016, 0.008, 0.016], gain: [1.08, 1.04, 0.95] })),
     ]);
     // (M4 w7 check at 508d62b6: a pink-white flat patch of hair sat above his ear in profile. The kit paints the hair under a
     //  wrap's hem as tight coils, made for dark curly hair; on grey over his red-brown skin it reads as pink-white noise with
@@ -884,11 +893,16 @@ function beardClump(az, y) {
   }
   if (!best) return { s, d: 1, along: 0.5, id: -1, shadow: 0, u: 0 };
   // shade just under (and just beside the point of) any higher clump
+  // (M4 w23 fix round: filmed at 29c1886f, F77-face, the beard read as upright stripes, like carved bark: dark gaps ran down
+  //  it between the clumps. The shade fell beside a higher clump along its whole length, not only round its point, so every
+  //  clump's two sides drew a dark line down the beard. Now the shade is only under a clump's end and beside its lower
+  //  part (from 0.55 of its length), softer and wider under it (7 mm, was 5) and narrower beside it (3.5 mm): each lock's end
+  //  shades the lock under it, as roof shingles, and no line runs down the beard)
   for (const q of cands) {
     if (q.yt <= best.yt || q.id === best.id) continue;
-    const below = q.dy > 1 ? (q.dy - 1) * q.Lc : 0, beside = q.d > 1 ? (q.d - 1) * q.w : 0;
+    const below = q.dy > 1 ? (q.dy - 1) * q.Lc : 0, beside = q.d > 1 ? (q.d - 1) * q.w * 2 : 0;
     const dist = Math.hypot(below, beside);
-    shadow = Math.max(shadow, 1 - smooth(0, 0.005, dist));
+    shadow = Math.max(shadow, (1 - smooth(0, 0.007, dist)) * smooth(0.55, 1.0, q.dy));
   }
   return { s, d: best.d, along: best.dy, id: best.id, shadow, u: (s - best.sc) / best.w };
 }
@@ -904,7 +918,11 @@ function beardEdge(az) {
   // (wave 17 fix round: filmed at fb66d13f the lower edge read as one smooth hard line: between two clumps the edge rose
   //  by a third of the hang at most, and the smoothing across columns rounded that off. Now the edge rises to 0.3 of the
   //  clump's hang between clumps, so each clump ends in its own tip with a notch beside it)
-  const tongue = wisp ? 0.62 + 0.38 * Math.pow(Math.sin(Math.PI * fr), 0.9) : 0.3 + 0.7 * Math.pow(Math.sin(Math.PI * fr), 1.1);
+  // (M4 w23 fix round: filmed at 29c1886f, F77-face, the lower edge read as hard jagged teeth: each clump's tip a point with a
+  //  notch 0.7 of its hang deep beside it, every 2 cm. A notch now 0.4 of the hang (rounder tips), and the edge's columns are
+  //  smoothed 1-2-1 (beardMass), so the end of the beard is a row of soft rounded locks of uneven length; the fringe's hair
+  //  ends (beardCards) break its line)
+  const tongue = wisp ? 0.66 + 0.34 * Math.pow(Math.sin(Math.PI * fr), 0.8) : 0.6 + 0.4 * Math.pow(Math.sin(Math.PI * fr), 0.8);
   return { id, fr, len, tongue, wisp };
 }
 
@@ -988,7 +1006,8 @@ function beardMass(ctx) {
   let hangK = [];
   for (let c = 0; c <= NC; c++) { const e = beardEdge(mix(a0, a1, c / NC) * DEG); hangK.push(e.len * e.tongue); }
   // (wave 17 fix round: weighted 1-4-1, not 1-2-1, so the notches between clumps keep their depth)
-  hangK = hangK.map((h, c) => (hangK[Math.max(0, c - 1)] + 4 * h + hangK[Math.min(NC, c + 1)]) / 6);
+  // (M4 w23 fix round: 1-2-1 again, with the notches shallower (beardEdge): the 1-4-1 left the clumps' tips as hard teeth)
+  hangK = hangK.map((h, c) => (hangK[Math.max(0, c - 1)] + 2 * h + hangK[Math.min(NC, c + 1)]) / 4);
   // (M4 w9 check at 2861b9b0: in profile the beard was a box hanging off his jaw. Its lower end ran level from the chin to the
   //  ears, and its underside went back to the throat at the tip's own height: a flat bottom.) The jaw's own lower edge, per
   //  bearing: going down the face, the first place the surface turns in under the bone (it steps in more than 1.2 mm per mm).
@@ -1383,7 +1402,8 @@ function beardCards(ctx) {
       const dirT = V.norm(V.add(V.norm(V.sub(last, prev)), V.add(inward, leanC)));
       const tipC = V.add(off(last, nT, lay ? 0.0004 : 0.0009), V.mul(dirT, ext));
       const nHair = lay ? 1 + (R() < 0.4 ? 1 : 0) : 1 + Math.floor(R() * 3);
-      const shadeC = mix(0.48, 0.58, R()) * (lay ? 0.92 : 1), warmC = tint();
+      // (M4 w23 fix round: 0.45-0.54, was 0.48-0.58: the fringe's ends a step under the mass's lower edge, not pale teeth)
+      const shadeC = mix(0.45, 0.54, R()) * (lay ? 0.92 : 1), warmC = tint();
       for (let h = 0; h < nHair; h++) {
         // each hair's root a column or two from the clump's middle, its own start row; the hairs meet at the tip
         const ch = Math.max(1, Math.min(NC - 1, Math.round(c + (h - (nHair - 1) / 2) * mix(0.8, 1.8, R()) + (R() - 0.5)))), colH = G.cols[ch];
@@ -1445,7 +1465,9 @@ function beardCards(ctx) {
     const r0 = Math.floor(R() * (NF - 4)), len = 4 + Math.floor(R() * 3), r1 = Math.min(NF, r0 + len);
     const drift = (R() < 0.5 ? -1 : 1) * mix(0.05, 0.35, R());
     const nHair = R() < 0.25 ? 2 : R() < 0.75 ? 3 : 4;
-    const shadeC = mix(0.46, 0.6, R()) * mix(1, 0.82, smooth(0.45, 0.8, qa)), warmC = tint();
+    // (M4 w23 fix round: filmed at 29c1886f, F77-face, the shell's cards read as pale streaks over the mass: 0.43-0.53, was
+    //  0.46-0.6, and no lighter tip (was 1.06 on a third), so a clump's hair is the mass's value and not a stroke over it)
+    const shadeC = mix(0.43, 0.53, R()) * mix(1, 0.82, smooth(0.45, 0.8, qa)), warmC = tint();
     const pepperC = R() < 0.12;
     for (let h = 0; h < nHair; h++) {
       // its root a column or two from the clump's line (about 3-7 mm), its own start row; the hairs meet at the tip
@@ -1464,7 +1486,7 @@ function beardCards(ctx) {
       for (let q = 0; q < 4; q++) { const tv = V.norm(V.sub(pts[Math.min(3, q + 1)], pts[Math.max(0, q - 1)])); sd.push(V.norm(V.cross(nrm[q], tv))); }
       const wd = mix(0.0026, 0.0042, R()) * mix(1, 0.8, qa), uk = underK(nrm[1]);
       const win = fineWin(A, R, pts, wd);
-      const shade = (pepperC && h === 0 ? 0.62 : 1) * shadeC * mix(0.94, 1.06, R()), tipK = R() < 0.35 ? 1.06 : 1;
+      const shade = (pepperC && h === 0 ? 0.62 : 1) * shadeC * mix(0.94, 1.06, R()), tipK = (R(), 1); // (the draw kept, so every later card's random numbers stay as they were)
       out.push(strandCard(pts, { side: sd, nrm, width: (t) => wd * (0.55 + 0.45 * smooth(0, 0.2, t)) * (1 - 0.55 * Math.pow(t, 1.2)), win, W: A.W, skin: sk,
         col: (t) => strandCol(FOG.beard, shade * CARD_K * uk * mix(0.8, 1, smooth(0, 0.35, t)) * mix(1, tipK, smooth(0.6, 1, t)), warmC) }));
       shellN++;
@@ -2068,6 +2090,9 @@ export const TAVO = {
   // (M4 w8: hairPaint was #C7C1B5; the painted hair above his ears read as a pink-white blotch: the paint lifts a grey head's
   //  hair up to 1.8x with a warm sheen, so a light grey went white and pink over his red-brown skin. A darker grey ends as grey)
   tone: TAVO_TONE, iris: '#3F3A2F', amber: '#584027', hair: '#CAC5BA', hairPaint: '#7A7772', greyHair: true,
+  // (M4 w23 fix round: filmed at 29c1886f, F77-face, the whites of his eyes read brass or tan with a metallic band: the kit's
+  //  default white [166, 148, 130], a darker tan than Brea's [182, 164, 146]. A soft off-white, as Guild Matron Ansel's)
+  sclera: [182, 170, 158],
   // a long narrow face: a high hooked nose that stands well out, a heavy brow, cheeks fallen in under the bone, a narrow
   // jaw, a long chin, the lips rolled in (landmark offsets, game mm; see lib/archetypes.mjs). The hook: a hump on the
   // middle of the bridge and the tip pulled down (at d361beb1 the bridge and tip came forward together, a long straight nose)
@@ -2876,7 +2901,9 @@ function beard(t, o) {
   const skew = 2.2 * (hash1(ck.id * 1.37 + 4.1) - 0.5) * 2;
   const u = ck.u + skew * ck.along, al = ck.along;
   // (at dea9037e, close up, broad wavy bands of strand read as wood grain: finer and straighter strands down each clump)
-  const strand = noise3(u * 38 + own * 13, al * 0.7, 1.3), strand2 = noise3(u * 14 + own * 7, al * 0.5, 2.9);
+  // (M4 w23 fix round: the strands' streaks twice as short down the clump, al * 1.4, was 0.7: at 29c1886f they ran a clump's
+  //  whole length and, twice as strong, drew it as carved grain)
+  const strand = noise3(u * 38 + own * 13, al * 1.4, 1.3), strand2 = noise3(u * 14 + own * 7, al * 0.5, 2.9);
   const fine = noise3(s * 1700, t.Y * 40, 4.4);
   const part = smooth(0.8, 1, ck.d), crown = 1 - ck.d * ck.d;
   // (round 4: filmed at 48f5543a, beside the cards, the mass read too bright and too even: a little darker over all, and each
@@ -2894,9 +2921,11 @@ function beard(t, o) {
   //  the sheet). The clumps' own values stay as they are (0.78-0.84: wider read as upright bands); what goes back in is the
   //  hair's grain and its depth: the fine strands across each clump twice as strong (0.15, 0.04, 0.12, were 0.07, 0.02,
   //  0.05), the shade under a higher clump's end twice as deep (0.32, was 0.15), more dark hairs through the white)
-  let v = mix(0.78, 0.84, own) * (0.965 + 0.035 * crown) * (0.96 + 0.15 * (strand - 0.5) + 0.04 * (strand2 - 0.5) + 0.12 * (fine - 0.5)) * (1 + 0.07 * mottle);
+  // (M4 w23 fix round: the strands 0.1, was 0.15, and the shade under a clump's end 0.24, was 0.32: with the shade now only
+  //  under the ends (beardClump), it reads as the locks' depth; at 0.32 down every side it read as dark gaps)
+  let v = mix(0.78, 0.84, own) * (0.965 + 0.035 * crown) * (0.96 + 0.1 * (strand - 0.5) + 0.04 * (strand2 - 0.5) + 0.12 * (fine - 0.5)) * (1 + 0.07 * mottle);
   // (and x1.22 over all, so with the deeper shade and form below the beard keeps about its brightness on the sheet)
-  v *= (1 - 0.03 * part) * (1 - 0.32 * ck.shadow) * 1.22;
+  v *= (1 - 0.03 * part) * (1 - 0.24 * ck.shadow) * 1.22;
   const pepper = smooth(0.69, 0.77, noise3(u * 14 + own * 5, al * 1.4, 7.1)) * (0.3 + 0.5 * tint);
   // toward the lower edge the strands part, with the beard's shade between them: a soft tip
   const T = beardTipAt(az);
@@ -2934,7 +2963,7 @@ function beard(t, o) {
   //  and partings as before. The shade under a higher clump's end deeper in the occlusion too, 0.35, was 0.2, and the
   //  underside 0.78, was 0.86)
   o.h += 0.00008 * strand - 0.00005 * part + 0.00006 * crown + 0.00012 * smooth(0.4, 1, al) - 0.00016 * ck.shadow;
-  o.ao *= (1 - 0.08 * part - 0.08 * kt) * (1 - 0.35 * ck.shadow) * (0.78 + 0.22 * smooth(-0.6, 0.3, t.ny + 0.3 * t.nz)); o.rough = 0.84; o.metal = 0; o.det = 0;
+  o.ao *= (1 - 0.08 * part - 0.08 * kt) * (1 - 0.25 * ck.shadow) * (0.78 + 0.22 * smooth(-0.6, 0.3, t.ny + 0.3 * t.nz)); o.rough = 0.84; o.metal = 0; o.det = 0;
   // (wave 17: filmed at 8d51ac2f the partings under the lip still read as dark upright lines: the sheet's curvature pass
   //  darkens a crease in the relief by up to 42 % and lifts a ridge by up to 35 %, so each clump's crown and parting stood
   //  out as a light and a dark band. On the beard it now darkens a crease by a third of that and lifts a ridge by 40 %)

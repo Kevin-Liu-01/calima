@@ -936,6 +936,8 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     // (the paint's coil colour lifts the crowns by up to 1.8x plus a warm sheen, made for near-black hair: a grey head paints from
     // a darker value so it reads salt-and-pepper, not white)
     marks, tone: spec.tone, iris: spec.iris, amber: spec.amber, hairColor: spec.hairPaint || spec.hair,
+    // (M4 w23 people fix round) a person's own eye whites (Elder Tavo, Guild Matron Ansel); unset, the kit's default
+    sclera: spec.sclera,
     // (M4 w6, a person's own brow strokes: Elder Tavo's long white brows; unset for everyone else)
     brow: spec.brow,
   });
