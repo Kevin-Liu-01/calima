@@ -145,13 +145,13 @@ void main() {
 }`;
 
 /**
- * (M4 build-out 2, the director's row 20, F30) EMBERS: sparks thrown up off the coals, each a camera-facing quad built in
+ * (M4 build-out 2, the director's row 20, F30) SPARKS: thrown up off the coals, each a camera-facing quad built in
  * the vertex shader from its seed and the clock (no per-frame work on the CPU): it rises 1.4-2.8 m in its life,
  * drifting and spiralling on the heat, shrinking and cooling from yellow-white to a dull red before it goes out.
  * Additive; one draw for all of them.
  */
-const EMBER_N = 44;
-const EMBER_VS = /* glsl */`
+const SPARK_N = 44;
+const SPARK_VS = /* glsl */`
 attribute vec3 aSeed;     // phase, spiral radius, speed
 attribute vec2 aCorner;
 uniform float uTime;
@@ -173,7 +173,7 @@ void main() {
   vC = aCorner; vLife = life / (0.35 + 0.65 * big); vHot = aSeed.z * (0.45 + 0.55 * sin(uTime * (9.0 + 14.0 * aSeed.y) + aSeed.x * 50.0) * 0.5 + 0.275);
   gl_Position = projectionMatrix * mv;
 }`;
-const EMBER_FS = /* glsl */`
+const SPARK_FS = /* glsl */`
 uniform float uK;
 varying vec2 vC; varying float vLife; varying float vHot;
 void main() {
@@ -190,7 +190,7 @@ void main() {
  * to about 5 m, growing from 0.4 to 2 m across, leaning down the wind's side and thinning out, billboarded in its vertex
  * shader; normal blending, no depth write, no shadow. One draw.
  * (fix round, the judge on b5780e2c: the column was absent from F30 even over the dark monolith, its draw issued) it was a
- * MeshStandardMaterial patched in onBeforeCompile; it is now an unlit ShaderMaterial on the embers' own proven path
+ * MeshStandardMaterial patched in onBeforeCompile; it is now an unlit ShaderMaterial on the sparks' own proven path
  * (the same quads, clock and visibility): its colour is set per frame from the hour (uCol: a pale grey-brown by day, a
  * dark wood-smoke grey at dusk and night, so it stands dark against the sky), its foot lit by the fire (uFire).
  */
@@ -582,19 +582,19 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
   flame.renderOrder = 2;
   flame.frustumCulled = false;
   group.add(flame);
-  // (M4 build-out 2, row 20) the embers and the smoke column (see EMBER_N, SMOKE_N): shown while it burns
-  const fxT = { value: 0 }, emberK = { value: 0 }, smokeK = { value: 0 };
-  const emberMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: fxT, uK: emberK }, vertexShader: EMBER_VS, fragmentShader: EMBER_FS,
+  // (M4 build-out 2, row 20) the sparks and the smoke column (see SPARK_N, SMOKE_N): shown while it burns
+  const fxT = { value: 0 }, sparkK = { value: 0 }, smokeK = { value: 0 };
+  const sparkMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: fxT, uK: sparkK }, vertexShader: SPARK_VS, fragmentShader: SPARK_FS,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  const emberGeo = particleQuads(EMBER_N, rng);
-  const embers = new THREE.Mesh(emberGeo, emberMat);
-  embers.name = 'brazier-embers';
-  embers.position.y = 0.0;
-  embers.renderOrder = 3;
-  embers.visible = false;
-  group.add(embers);
+  const sparkGeo = particleQuads(SPARK_N, rng);
+  const sparks = new THREE.Mesh(sparkGeo, sparkMat);
+  sparks.name = 'brazier-sparks';
+  sparks.position.y = 0.0;
+  sparks.renderOrder = 3;
+  sparks.visible = false;
+  group.add(sparks);
   const smokeMat = smokeMaterial(fxT, smokeK);
   const smokeGeo = particleQuads(SMOKE_N, rng);
   const smoke = new THREE.Mesh(smokeGeo, smokeMat);
@@ -640,7 +640,7 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
       state.kindled = !!kindled;
       state.burning = !!burning && !!kindled;
       flame.visible = state.burning;
-      embers.visible = smoke.visible = state.burning;
+      sparks.visible = smoke.visible = state.burning;
     },
     get state() { return { ...state }; },
     get burning() { return state.burning; },
@@ -658,13 +658,13 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
       flameMat.uniforms.uTime.value = t;
       flameMat.uniforms.uK.value = state.k * day;
       fxT.value = t;
-      emberK.value = state.k * day;
+      sparkK.value = state.k * day;
       // smoke shows by day as well as by night (it is not a light), a little thinner in full sun
       const dk = Math.max(0, Math.min(1, dayK));
       smokeK.value = state.k * (0.6 + 0.4 * dk);
       smokeMat.uniforms.uCol.value.copy(SMOKE_DAY).lerp(SMOKE_NIGHT, dk);
       smokeMat.uniforms.uFire.value = 0.2 * state.k * dk * flicker(t);
-      embers.visible = smoke.visible = state.burning || state.k > 0.02;
+      sparks.visible = smoke.visible = state.burning || state.k > 0.02;
       const f = flicker(t);
       // (7 at 1.4 m until M4 build-out 2: at 18 the blades within a metre blew out to white and her violet turned pink,
       // F30 at 4945148; now FIRE_CD at FIRE_Y = 1.0 m over a FIRE_REACH window, so the light falls on her and the seat
@@ -689,7 +689,7 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
       if (wall) { cisternGeo.dispose(); wallMat.dispose(); waterGeo.dispose(); waterMat.dispose(); }
       coal.geometry.dispose(); coalMat.dispose();
       flameGeo.dispose(); flameMat.dispose();
-      emberGeo.dispose(); emberMat.dispose(); smokeGeo.dispose(); smokeMat.dispose();
+      sparkGeo.dispose(); sparkMat.dispose(); smokeGeo.dispose(); smokeMat.dispose();
       poolGeo.dispose(); poolMat.dispose();
     },
   };

@@ -548,7 +548,7 @@ export function buildWallRock(kit, ground, bandHex) {
     }
   }
   // THE ENDS' BUTTRESS (fix round, the blind judge's fix 8 on F82-sea: "the wall's end shows as a thin cut slab with a
-  // sawtooth edge, like a cardboard veneer"). Along each end, where the face comes down, big fallen blocks (2-4 m) lean
+  // jagged edge, like a cardboard veneer"). Along each end, where the face comes down, big fallen blocks (2-4 m) lean
   // on the face and lie half sunk in the slope, highest where the wall is still tall, so the end runs out into rubble and
   // slope instead of a thin cut edge
   for (const [za, zb, s0] of [[WALL_Z0 + 2, WALL_Z0 + END_M * 0.9, 1], [WALL_Z1 - END_M * 0.9, WALL_Z1 - 2, 2]]) {
