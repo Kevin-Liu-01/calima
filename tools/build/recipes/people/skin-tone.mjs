@@ -25,6 +25,11 @@ export const FACE_BOX = {
   'F77-breaface': [530, 520, 720, 700],
   'F20-face': [655, 450, 840, 665],
   'F20-breaface': [725, 380, 925, 560],
+  // (M4 w23 fix round) the sun lenses (stagings/people.mjs sunLens: the face lens itself with the face's own shadow off),
+  // so the person and Brea are read with the sun on both faces: the same boxes as their face lenses
+  'F77-facesun': [680, 430, 890, 595],
+  'F77-breafacesun': [530, 520, 720, 700],
+  'F20-facesun': [655, 450, 840, 665],
 };
 const SHEET_BOX = [150, 120, 640, 500];
 
