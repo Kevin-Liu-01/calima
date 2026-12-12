@@ -2,6 +2,119 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 23 final check (Dec 12 2026)
+
+I measured at **4fc6f798**, which was the head of `r5/m4` when the check began, in a clean detached worktree. I edited no code and committed nothing. Every session ended with 0 changed files in `src/` and `public/`. During the check, `r5/m4` moved 41 commits past 4fc6f798 (to 77028c6a; 35 files changed under `src/`). Those commits are **not measured** here.
+
+The other worktrees:
+
+- **9603462b** (wave 22's head), **23a0b75d** (wave 20's head) and **a5aa95e1** (wave 0's exit), for the comparisons. Each got the head's `tools/gates/hero-sweep/` and `tools/gates/rung4/`, so every commit was read with one tool (R-M4-74). For its films, 9603462b kept its own `tools/frames/`, because the head's stagings import modules that do not exist at 9603462b. `src/` and `public/` were unchanged.
+- 19 bisect worktrees between 9603462b and the head, with the same tools copied over.
+
+All of these worktrees were removed through git afterwards.
+
+Node runs used load under 8. Chrome sessions ran one at a time per slot, through the machine-wide slot protocol (memory 57-83 % free, pressure level 1). A9 alone ran at load 2.28. The kit-clearance cost probe ran at load 2.82-2.99.
+
+### Is the head fit to merge?
+
+**No.** Three things block it:
+
+1. **Tier 0 fails 2 of 10 rows.**
+   - `name-lint`: a listed private term appears 3 times in `src/world/weather/weather.test.mjs:13`. The first bad commit is **94bdb14e**; its parent 58adab71 is clean.
+   - `node-test`: 908 pass, 2 fail.
+     - `subjects.test.mjs`: the EF4 frames F02-beauty, F82-beauty, F22-beauty, F99-look and F72-nomist are listed but not declared. The first bad commit is **7732b361**; c2edeeac passes.
+     - `impostors.test.mjs` (the view grid): this is the known flaky case. It draws a random view, and a view almost straight up breaks the frame basis, which happens on about 2.8 % of draws. It passed 3 of 3 when run alone. Neither `octa.js` nor the test has changed since e4e11a6f.
+   - Boot: 3.6 s, 0 errors.
+2. **First hour run 1 did not finish (13/28).**
+   - On leg 1's "return" beat, the runner got stuck 9.4 m short of Matron Ansel. `walkTo` walks a straight line, and she was standing against a Saltrow house wall. Every later beat then had nothing to run on.
+   - This runner stall has been seen before ("stuck 5.7 m short" in an earlier wave), and today another lane's 23a0b75d run got stuck at the climb.
+   - Run 2: beats 28/28.
+   - Run 3: see below.
+3. **The `kStarterJogBack` back-panel hole is still there.**
+   - `jog-panel.mjs`: 340.32 cm² at k264 (sum 3598.2) at the head and **identical at 9603462b**. a5aa95e1 reads 0. The bar is 10 cm².
+   - Two films per commit at 9603462b and at the head both show the brown hole at f262-f264. So the head is the same as 9603462b and worse than a5aa95e1.
+   - The fix b229cb7b was reverted in e0083e8d.
+
+### Lines at 4fc6f798
+
+- **Kept stack** (official runner, three sessions plus A9 alone): **80/80 PASS**.
+  - A9 alone: 59.9 fps, p95 18 ms, 133 draws.
+  - Scene GPU time: 13.9 ms, against 10.16 ms in wave 22.
+  - The eight picture rows, judged by eye, all pass. No hand is behind the head. The V4 draw hand is at the jaw, in front of the face, outside the wrap. The elbow is back at shoulder height.
+- **First hour.**
+  - Run 1: 13/28 (the runner stall). Leg 1 had 0 frames over 50 ms; the worst was 34.1 ms.
+  - Run 2: beats 28/28, HR8 lowest hp 64.
+    - C5 reads FAIL: 12 frames over 33 ms (9.25 per 10 min) and 3 over 50 ms, each with a named cause. A-late-programs passes on every leg.
+    - Run 2's legs ran at 1-minute load 4-7. That is over the timing rule's load of 3, so its frame times are not a valid timing reading.
+  - Run 3 (run because run 1 failed): beats 28/28, HR8 lowest hp 55. C5 reads FAIL (15 over 33 ms, 10.23 per 10 min, 6 over 50 ms, max 75.3 ms, all named). Load during play was 2.6-5.6, so its frame times are not a valid timing reading either.
+- **Hour two** (R-M4-73/86, once): beats 27/27 (leg 4 10/10, leg 5 6/6, leg 6 11/11); A-late-programs PASS every leg; 9 frames over 50 ms, 0 unnamed. Two of those frames were game-side spikes in `HeroStowKit.clearCloth`: 26.4 ms (leg 5) and 20.6 ms (leg 6). Load was 3.5-7, so these are not valid timing readings.
+- **Leg 1 alone, 9 runs** (plus leg 1 of each first-hour run):
+  - 0 topple failures in 11.
+  - Vial misses: 1 in the nine runs alone (19 arrows). First-hour runs 1 and 2 each missed 1 of 3. The bar is at most 2, so no Fisher test (R-M4-88) was needed.
+  - Alone run 2: HR8 lowest hp 19. Hp fell from the cross on. This is the balance-note class (R-M4-89); the other runs read 40-88.
+- **Rung rows** (Node, `--three`, medians):
+  - Stow row (median depth / median crossing steps):
+
+    | rung | head | 9603462b | a5aa95e1 |
+    |---|---|---|---|
+    | 1 | -61.8 mm / 443 | -61.8 / 439 | -63.3 / 1867 |
+    | 2 | -61.6 / 416 | -61.6 / 418 | -62.9 / 1864 |
+    | 3 | -59.1 / 466 | (depth not kept) / 469 | -104.6 / 1905 |
+    | 4 | **-30.5 / 95** | -37.0 / 106 | -39.7 / 1764 |
+
+    All PASS, no worse than a5aa95e1.
+  - Rung 4, fixed / jit1 / jit2:
+    - C1: 0 frames on all three, 2.5 / 1.4 / 0.7 mm. PASS, with a 3 mm bar; 9603462b's median was 10.0 mm.
+    - skirtHands: 61/186, 52/154, 49/159. PASS 3/3; 9603462b failed the fixed run.
+    - C3: 1.4548 / 1.4762 / 1.5017. The median, 1.4762, is 0.0005 over 9603462b's 1.4757 and under a5aa95e1's 1.479. The jit2 run is over a5aa95e1's 1.4959 on that run.
+    - The kite fails on jit1/jit2 at rungs 1 and 4, as before.
+- **Page lines** (fresh pages, 0 console errors):
+  - A101: 6/6.
+  - A100 with crouch: 6/6. Lowest: Starter run 0.0393, Veil sprint 0.0398.
+  - A-stow: 6/6.
+  - A104: Starter 3/3; Veil 10/10, left forearm >= 0.119.
+  - A102, A103, A105, A106, A107 (pan-1 and pan-4) and A16 (pan-1 and pan-4): PASS.
+- **Node margins**: all pass their bars and margins.
+  - Rung 1: A100 0.0894 (the same as 9603462b, still under the 0.09 margin), A104 0.0388, STOW 0.0778.
+  - Rung 4: A100 0.097 (9603462b 0.1291), A104 0.0489, STOW 0.0904 (9603462b 0.0929).
+  - Bisect, rung 4 A100 page 8: the first drop below 9603462b's worst is at **4a599629** (0.1254), then **ded6a1d4** (0.097). STOW page 0 drops 0.0929 -> 0.0904 at **4a599629**.
+- **elbow-plane** (R-M4-90):
+  - Lance: 7/7.
+  - `--all`: 24/24.
+  - Bow at 7 aims: 8/8 cases PASS; the closest hand is at -0.008 m.
+  - At 9603462b with the same tool, the bow fails at aims 0, 0.10 and default (hand +0.020/+0.021 m).
+- **Matron Ansel, 5 fresh face films**: the eyes read 5/5, with dark irises and a catch-light. The whites still read tan/brass, with a metallic sheen.
+- **Kit-clearance cost** (`kitclear-walk.mjs`, head tool, alternating, load 2.82-2.99, with another lane's browser up):
+
+  | commit | median ms | worst ms | steps over 5 ms |
+  |---|---|---|---|
+  | 23a0b75d | 1.74-1.79 | 5.06-5.41 | 1-2 |
+  | **4fc6f798** | **1.52-1.59** | **4.72-4.97** | **0** |
+
+  The head is better than 23a0b75d on every number. Neither meets wave 22's absolute bars (1.45 / 4.45 / 0), which were set with an older version of the tool on a quieter machine.
+- **A9, paired at 9603462b and the head** (back to back, load 3.2-3.7, so each reads PENDING, not quiet): scene GPU 11.19 ms against 11.59 ms; both 133 draws, 59.9 fps, p95 18.0/18.1 ms. The single 13.9 ms reading was noise, not a regression.
+
+### Looks, head against 9603462b
+
+- `kStarterJogBack`: **same.** Both commits show the hole (above).
+- `aDrawDownBack`: **better.** At 9603462b her drawing arm passes behind her bowed head; at the head, the head stands clear.
+- `aDrawSide`, `aDrawBack`: same to slightly better.
+- `gCrouchBack`, `kVeilWalkBack`, `kVeilCrouchBack`: same.
+- Outfit 4 rolls (F48, F49 at pan-4): the same, except for one flap in F49-rollfoursideb.
+  - A back-panel flap stands straight up in some films: 1 of 2 at the head and 0 of 2 at 9603462b.
+  - One film per commit shows it at 9903e546, 9902daea, 3935568c, 97bed85c, eec527e3 and 4a599629, but not at 3229516a.
+  - The cloth is not the same from run to run, so the first bad commit is not pinned. The likeliest is 9903e546, where the back panels start to give way to the legs.
+- World frames (F02, F03, F82, F72, F23-dredge, F99, F20, F77): the director pass grades the salt pans cooler, greyer and less golden. This is intended, and the call is the owner's. The tree stand-ins in F72 and F99 are white blobs at **both** commits.
+
+### Notes on how it ran
+
+- The first-hour, hour-two and cost-probe chain ran on port **5302**. A port edit did not reach the running script.
+- **Slot breach, 14:01:50-14:12:21 UTC.** The lane's first wrapper released slot2 twice: once from an exit trap and once explicitly. It removed a slot2 that the next holder had taken.
+  - For those 10 minutes, four film sessions ran as a second gate Chrome while the memory guard had two-Chrome mode closed and believed it held slot2.
+  - Shortly after, three face films and one frames film took slot2 just after the guard closed the mode.
+  - Memory stayed 58-78 % free, pressure level 1.
+  - Fixed in the wrapper: slot2 is released only if `owner.txt` carries the wrapper's own pid, there is no exit trap, and slot2 is taken only while the guard's last mode line reads "open".
+
 ## Milestone 4 build-out show-and-check (Dec 12 2026)
 
 Measured at **4fc6f798** (the head of `r5/m4` when this check started) in a clean detached worktree on port 5318.
