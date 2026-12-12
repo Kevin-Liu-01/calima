@@ -176,7 +176,7 @@ export const COAT_BACK_HEM = { on: true, T: 0.15, BAND: 0.65, LIN: 1, SPRING: 20
  *  it stretched the skirt's edges up to 2.02 times (rung4/row.mjs C3, bar 1.46); and laid over her seat onto her back
  *  when her hips are up-ended (k 0.24-0.33) it went into the quiver or, on the ground, the right hem 0.06-0.11 m into the
  *  ground (roll-kit). Between k 0.22 and 0.3 her hips' own down points up, and a panel at its plain hang rises with them. */
-export const COAT_ROLL_RISE = { on: true, RISE: 0.1, HEM: 0.1, W0: 0.02, END: 0.55, RATE: 1.5, STEP: 0.35, HEM_RATE: 21 };
+export const COAT_ROLL_RISE = { on: true, RISE: 0.1, HEM: 0.1, W0: 0.02, END: 0.55, RATE: 1.5, STEP: 0.35, HEM_RATE: 21, REL: 0.6, HEM_REL: 0.62 };
 export const COAT_ARMS = { on: true, HAND: 0.035, ARM: 0.038, KEEP: 0.005, MAX: 0.08, LO: 0.1, RISE: 30, FALL: 6 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
@@ -1054,6 +1054,23 @@ export class CoatSwing {
         const a = d.angleTo(M.dw), m = RR.HEM_RATE * dt;
         if (a > m) { _vP.copy(d); _q2.setFromUnitVectors(M.dw, _vP); _q3.identity().slerp(_q2, m / a); d.copy(M.dw).applyQuaternion(_q3).normalize(); vv.multiplyScalar(m / a); this._hemClamp(S, _q1); this._hemWrite(S, _q1); }
       }
+      // (M4 w25, COAT_ROLL_RISE.HEM_REL, R-M4-103: in the roll a back hem's line is no more than HEM_REL off her hips' own
+      //  down (or than its panel's line, the more): past that, folded back or out, the panel's tip stands off her body;
+      //  it is brought back toward the panel's line until it is not)
+      if (S.back && roll && RR.on && RR.HEM_REL > 0 && this._rolling()) {
+        const J = S.J || (S.J = this.joints.find((x) => x.bone === S.bone));
+        if (J) {
+          J.pelvis.getWorldQuaternion(_q2); _q2.multiply(J.bindQ); _vP.set(0, -1, 0).applyQuaternion(_q2);
+          const lim = Math.max(RR.HEM_REL, _v1.angleTo(_vP));
+          if (d.angleTo(_vP) > lim + 1e-4) {
+            _v3.copy(d);
+            let a = 0, b = 1;
+            for (let i = 0; i < 10; i++) { const m = (a + b) / 2; d.copy(_v3).lerp(_v1, m).normalize(); if (d.angleTo(_vP) > lim) a = m; else b = m; }
+            d.copy(_v3).lerp(_v1, b).normalize(); vv.multiplyScalar(1 - b);
+            this._hemWrite(S, _q1);
+          }
+        }
+      }
       (M.dw || (M.dw = new THREE.Vector3())).copy(d);
       M.turn = d.angleTo(_v1);
       (M.dl || (M.dl = new THREE.Vector3())).copy(d).applyQuaternion(_q3.copy(_q1).invert());
@@ -1616,9 +1633,15 @@ export class CoatSwing {
     const RR = COAT_ROLL_RISE, p0 = J.P[0], q0 = J.Q[0], A = COAT_SWING.A_MAX;
     (this._qPel || (this._qPel = new THREE.Quaternion()));
     J.pelvis.getWorldQuaternion(this._qPel);
-    const r0 = this._riseAt(J, p0, q0);
-    const R = Math.max(RR.RISE, J.rr == null ? r0 : J.rr + RR.RATE * dt);
-    if (r0 <= R) { J.rr = r0; J.rp = p0; return; }
+    // (the panel's own line for REL: from its pivot to its hem's hinge, in the joint's frame (7-9 deg off the joint's line
+    //  down on rung 4's back panels); without a back hem, the joint's line down)
+    if (!J.g) { const hb = this.backs?.find((S) => S.bone === J.bone)?.hem?.p0b; J.g = hb && hb.lengthSq() > 1e-12 ? hb.clone().normalize() : new THREE.Vector3(0, -1, 0); }
+    const r0 = this._riseAt(J, p0, q0), e0 = this._relNow(J);
+    const R = Math.max(RR.RISE, J.rr == null ? r0 : J.rr + RR.RATE * dt), E = RR.REL > 0 ? RR.REL : 9;
+    // (M4 w25, R-M4-103: and its line no more than REL off her hips' own down: past that, pointing back or out, it
+    //  stands off her body however her hips are turned. Over either, how far over (the rise, or the angle in rad))
+    const over = (r, e) => Math.max(r - R, e - E);
+    if (over(r0, e0) <= 0) { J.rr = r0; J.rp = p0; return; }
     // (the steps are from where it was drawn last frame: the kit hold's turn this frame (ROLL_TURN) is not one of them)
     const pr = J.rp ?? p0;
     const K = J.kit, nk = this._nKitP | 0, gOk = nCap > nk && K?.gap0 > 0 && K.o;
@@ -1627,22 +1650,42 @@ export class CoatSwing {
     // (outward from last frame's angle both ways, every SD rad: the nearest whose line rises no more than R; else the
     //  lowest line seen)
     const SD = 0.05, n = Math.ceil(RR.STEP / SD);
-    let bp = p0, bestR = r0;
+    let bp = p0, bestR = r0, bestO = over(r0, e0);
     for (let i = 1; i <= n; i++) {
       for (const sg of [1, -1]) {
         const p = pr + sg * Math.min(i * SD, RR.STEP);
         if (p > A || p < 0 || Math.abs(p - p0) < 1e-4) continue;
-        const r = this._riseAt(J, p, q0);
-        if (r >= bestR - 1e-3 || (gOk && this._kitGap(J, p, q0, nCap, K.gap0) < g0)) continue;
-        bp = p; bestR = r;
-        if (r <= R) { i = n + 1; break; }
+        const r = this._riseAt(J, p, q0), o = over(r, this._relNow(J));
+        if (o >= bestO - 1e-3 || (gOk && this._kitGap(J, p, q0, nCap, K.gap0) < g0)) continue;
+        bp = p; bestR = r; bestO = o;
+        if (o <= 0) { i = n + 1; break; }
+      }
+    }
+    // (M4 w25: still over REL at the back angle found (its out angle alone turns it that far: the kit hold off the quiver,
+    //  up to 0.8 rad), the out angle comes in, at most STEP a frame, never under the thigh's floor nor into her legs or
+    //  the ground)
+    let bq = q0;
+    if (bestO > 0) {
+      const q1 = Math.max(0, J.pushQ);
+      for (let i = 1; i <= n; i++) {
+        const q = q0 - Math.min(i * SD, RR.STEP);
+        if (q < q1) break;
+        const r = this._riseAt(J, bp, q), o = over(r, this._relNow(J));
+        if (o >= bestO - 1e-3 || (gOk && this._kitGap(J, bp, q, nCap, K.gap0) < g0)) continue;
+        bq = q; bestR = r; bestO = o;
+        if (o <= 0) break;
       }
     }
     if (gOk) _capOn.set(_capSave.subarray(0, nk));
-    if (CoatSwing.debug) CoatSwing.debug('rise', J.side, 'p0', +p0.toFixed(3), 'r0', +r0.toFixed(3), 'R', +R.toFixed(3), 'p', +bp.toFixed(3), 'r', +bestR.toFixed(3));
+    if (CoatSwing.debug) CoatSwing.debug('rise', J.side, 'p0', +p0.toFixed(3), 'q0', +q0.toFixed(3), 'r0', +r0.toFixed(3), 'rel0', +e0.toFixed(3), 'R', +R.toFixed(3), 'p', +bp.toFixed(3), 'q', +bq.toFixed(3), 'r', +bestR.toFixed(3), 'over', +bestO.toFixed(3));
     J.rr = bestR; J.rp = bp;
     if (bp !== p0) { J.P[0] = bp; if ((bp > p0 && J.P[1] < 0) || (bp < p0 && J.P[1] > 0)) J.P[1] = 0; }
+    if (bq !== q0) { J.Q[0] = bq; if (J.Q[1] > 0) J.Q[1] = 0; }
   }
+
+  /** (COAT_ROLL_RISE.REL) the angle (rad) of panel J's own line (J.g, turned as the last _riseAt / _kitRot drew it) off
+   *  her hips' own down (in the joint's bind frame, (0, -1, 0)) */
+  _relNow(J) { const g = J.g; return Math.acos(Math.max(-1, Math.min(1, -(_R[3] * g.x + _R[4] * g.y + _R[5] * g.z)))); }
 
   _write(J, b, k) {
     const p = J.P[0] * k, q = J.Q[0] * k, sp = Math.sin(p * 0.5), sq = Math.sin(q * 0.5);
