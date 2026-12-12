@@ -26,7 +26,7 @@ export const HEATHER_BUDGET = Object.freeze({ triangles: 6000 });
 export const UNDERSTORY_COLOURS = Object.freeze({
   // (build-out round 3: stem 0.11/0.085/0.065, needles 0.035/0.06/0.03, tips 0.07/0.1/0.04: in F71-look's low sun the
   // tree heathers read as olive-brown lumps on orange-red stems) a grey-brown stem, darker and cooler needles, fresher tips
-  heatherStem: [0.055, 0.048, 0.042],   // grey-brown, shredding bark (0.072/0.062/0.052 at dabc6e9a still read orange in the low sun)
+  heatherStem: [0.042, 0.04, 0.039],    // grey-brown, shredding bark (0.072/0.062/0.052 at dabc6e9a and 0.055/0.048/0.042 at 1c9e8dad still read orange in the low sun)
   heather: [0.026, 0.054, 0.03],         // dark green needle leaves
   heatherTip: [0.062, 0.1, 0.036],       // the new shoots, lighter
   // (eye round, Dec 7) a little lighter (0.06, 0.13, 0.03): in F70's dusk fog the ferns were faint
@@ -101,26 +101,35 @@ export function heatherGeometry({ seed = 5, height = 2.6 } = {}) {
       tri(b.p, d.p, c.p, b.n, d.n, c.n, col, col, col);
     }
   };
+  // (build-out round 3 fix round, the blind judge's fix 2: at 1c9e8dad F71-look's tree heathers read as stacked cattail
+  // tufts on bare orange poles, cloned in rows; fix 5: F69's shrub read as a cactus) ONE ragged, joined crown: each
+  // stem leans out and bends twice, and carries foliage from a third of the way up (`from`) to its tip, the clumps
+  // overlapping along it and with the next stem's (rounder lumps, widest at about two thirds of the height, narrowing to
+  // a ragged top), so the stems show only low down and the crown reads as one cloud of needles, not as tufts on poles
+  const from = big ? 0.36 : 0.22, per = big ? 5 : 4;
   for (let s = 0; s < stems; s++) {
-    const az = (s / stems) * Math.PI * 2 + R() * 0.8;
-    const lean = 0.12 + R() * 0.22;
-    const len = height * (0.72 + R() * 0.2);
+    const az = (s / stems) * Math.PI * 2 + R() * 0.9;
+    const lean = 0.1 + R() * 0.26;
+    const len = height * (0.74 + R() * 0.22);
+    const bend = [(R() - 0.5) * 0.35, (R() - 0.5) * 0.35];
     const pts = [];
     for (let i = 0; i <= 5; i++) {
       const t = i / 5;
-      const kink = [(R() - 0.5) * 0.12 * height * t * 0.3, 0, (R() - 0.5) * 0.12 * height * t * 0.3];
-      pts.push(add([Math.cos(az) * (0.05 + lean * len * t), -0.15 + len * t, Math.sin(az) * (0.05 + lean * len * t)], kink));
+      // two bends: out low, back a little high (a gnarled, wind-worked stem)
+      const kx = bend[0] * height * Math.sin(t * Math.PI) * 0.12, kz = bend[1] * height * Math.sin(t * Math.PI * 1.6) * 0.1;
+      pts.push([Math.cos(az) * (0.06 + lean * len * t) + kx, -0.15 + len * t, Math.sin(az) * (0.06 + lean * len * t) + kz]);
     }
-    tube(pts, 0.025 + 0.012 * height, 0.008 + 0.002 * height, 5);
-    // the plumes: upright lumps of needle leaves along the stem's upper part, the biggest near its top
-    const n = big ? 3 : 3;
-    for (let k = 0; k < n; k++) {
-      const t = 0.5 + 0.5 * ((k + 1) / n);
-      const i = Math.min(5, Math.round(t * 5));
-      const c = add(pts[i], [(R() - 0.5) * 0.15, 0.05, (R() - 0.5) * 0.15]);
-      // (build-out round 3) the tree heather's lumps smaller (0.5 -> 0.4): its longer fringe carries the outline (below)
-      const r = (big ? 0.4 : 0.24) * (0.8 + 0.4 * R()) * (0.7 + 0.3 * t);
-      plumes.push({ c, r, h: r * (2.6 + 0.8 * R()), s: s * 10 + k });
+    tube(pts, 0.03 + 0.014 * height, 0.008 + 0.002 * height, 5);
+    for (let k = 0; k < per; k++) {
+      const t = from + (1 - from) * ((k + 0.5 + (R() - 0.5) * 0.5) / per);
+      const f = t * 5, i0 = Math.min(4, Math.floor(f)), w = f - i0;
+      const on = mix(pts[i0], pts[i0 + 1], w);
+      // out from the stem, away from the tree's middle
+      const out = norm([on[0] + (R() - 0.5) * 0.3, 0, on[2] + (R() - 0.5) * 0.3]);
+      const prof = Math.sin(Math.PI * Math.min(1, 0.12 + 0.95 * (t - from) / (1 - from)));
+      const r = (big ? 0.78 : 0.34) * (0.45 + 0.55 * prof) * (0.75 + 0.5 * R());
+      const c = add(on, add(mul(out, r * (0.15 + 0.35 * R())), [0, (R() - 0.3) * r * 0.4, 0]));
+      plumes.push({ c, r, h: r * (1.35 + 0.6 * R()), s: s * 10 + k });
     }
   }
   // the plumes: lumpy, taller than wide, darker inside and underneath
@@ -131,7 +140,9 @@ export function heatherGeometry({ seed = 5, height = 2.6 } = {}) {
   };
   const shade = (p, L) => {
     const low = Math.min(1, Math.max(0, (p[1] - (L.c[1] - L.h * 0.5)) / L.h));
-    return mul(UNDERSTORY_COLOURS.heather, 0.65 + 0.45 * low);
+    // the crown's inside (toward the stems' middle) in its own shade; its outer, upper skin lighter
+    const outR = Math.min(1, Math.hypot(p[0], p[2]) / (big ? 1.6 : 0.6));
+    return mul(UNDERSTORY_COLOURS.heather, (0.6 + 0.45 * low) * (0.7 + 0.4 * outR));
   };
   for (const L of plumes) {
     const vs = IV.map((v) => lumpy(L, v));
@@ -145,7 +156,7 @@ export function heatherGeometry({ seed = 5, height = 2.6 } = {}) {
   // needles, not as a smooth lump): each a thin blade of two triangles
   // (eye round, Dec 7) the small shrub under the laurels takes 700 tufts (2,200): eight times as many shrubs grow now, and
   // at 1.8 m tall its fringe reads the same from a few metres off
-  const tufts = Math.min(big ? 2200 : 700, Math.floor((HEATHER_BUDGET.triangles - P.length / 9) / 2) - 20);
+  const tufts = Math.min(big ? 2200 : 520, Math.floor((HEATHER_BUDGET.triangles - P.length / 9) / 2) - 20);
   for (let i = 0; i < tufts; i++) {
     const L = plumes[Math.floor(R() * plumes.length)];
     const d = norm([R() * 2 - 1, R() * 2 - 0.6, R() * 2 - 1]);
