@@ -572,6 +572,12 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
     if (tick & 1) floor?.update(ctx.camera.position);
     dressing?.update(ctx.camera.position);
   };
+  // (area I, EN1) the first fills of the CPU windows (the near floor, then the dressing's wood and rocks in update()
+  // below) on frames of their own
+  floor?.update(ctx.camera?.position ?? { x: Infinity, z: Infinity });
+  await slice('floor-window');
+  dressing?.update(ctx.camera?.position);
+  await slice('dressing-window');
   // take the grey trees out of the grey forest: their spheres are moved out of every frustum
   const undo = [];
   const grey = blockout?.forest;
