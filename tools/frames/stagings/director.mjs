@@ -11,7 +11,15 @@
  *         the frame as a hero cliff (at 3 m the bench's rise hid the whole wall on film).
  *   F22-beauty  Saltrow's main street from F22's lens at 18:00 (F22: 18:40): the sun still on the upper walls, so the street
  *         has lit tops over violet shade.
+ * Director fix round (the blind judge's FIX LIST 1 and 3):
+ *   F99-look    F99's frozen lens (the glide over the forest, 13:00) on the FINISHED forest, Mistfold and the Harp (area A's
+ *         F69-look world): F69, F71, F72, F73 already have their -look twins; F99 had none, so the set showed only grey
+ *         lollipop trees there. The frozen F99 stays the blockout's cost record (rule 28).
+ *   F72-nomist  F72-look exactly, with the barranco's mist (src/world/settlements/mistfold-mist.js) hidden: an
+ *         attribution frame for the hard-edged pale rectangle over Mistfold in F72-look (absent at 73bc08b3).
  */
+import { heightAt } from '../../../src/world/island/recipe.js';
+
 export const lane = 'director';
 
 export const FRAMES = Object.freeze([
@@ -34,4 +42,42 @@ export const FRAMES = Object.freeze([
     ref: { written: 'lime-washed walls lit gold above, violet shade on the street, people in it' },
     note: 'M4 build-out, creative director: F22 forty minutes earlier',
   },
+  {
+    id: 'F99-look', subject: 'the glide\'s view over the finished forest (F99\'s frozen lens)', in: 'M4', hour: 13.0, weather: 'trade',
+    at: { en: [-8.5, 286.2] }, bearing: 245, camera: { mode: 'eye', eye: +(205 - heightAt(-8.5, -286.2)).toFixed(1), pitch: -25, fov: 60 }, state: { pose: 'idle', hud: false },
+    ref: { written: 'dark glossy laurel crowns in stands of different greens and heights down the slope, the fog belt among them, the sea beyond' },
+    note: 'M4 build-out, creative director fix round: F99 on the finished forest (judged by eye)',
+  },
+  {
+    id: 'F72-nomist', subject: 'F72-look with the barranco mist hidden (attribution of the pale rectangle)', in: 'M4', hour: 12.0, weather: 'trade',
+    at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -28, fov: 55 }, state: { pose: 'idle', hud: false },
+    ref: { written: 'F72-look with no pale straight-edged veil over the huts' },
+    note: 'M4 build-out, creative director fix round: an attribution frame, not a look frame',
+  },
 ]);
+
+export const STAGED = { 'F99-look': 'wall', 'F72-nomist': 'wall' };
+
+/** F99-look: area A's own world for its look frames (the finished forest, Mistfold and the Harp), reused as it is. */
+const forestLook = {
+  async world(f, api) {
+    const S = (await import('/tools/frames/stagings/m4-cloudline.mjs')).STAGINGS['F69-look'];
+    await S.world(f, api);
+  },
+  async beforeFreeze(f, api) {
+    const S = (await import('/tools/frames/stagings/m4-cloudline.mjs')).STAGINGS['F69-look'];
+    await S.beforeFreeze(f, api);
+  },
+};
+/** F72-nomist: area B's F72-look world, then the barranco mist hidden. */
+const noMist = {
+  async world(f, api) {
+    const S = (await import('/tools/frames/stagings/m4-look.mjs')).STAGINGS['F72-look'];
+    await S.world({ ...f, look: { huts: 'all', town: true, harp: true, forest: true } }, api);
+    const hid = [];
+    api.C.scene.traverse((o) => { if (o.name === 'mistfold-barranco-mist' && o.visible) { o.visible = false; hid.push(o); } });
+    api.undo(() => { for (const o of hid) o.visible = true; });
+    window.__directorNoMist = hid.length;
+  },
+};
+export const STAGINGS = Object.freeze({ 'F99-look': forestLook, 'F72-nomist': noMist });
