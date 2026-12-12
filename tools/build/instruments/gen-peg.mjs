@@ -193,12 +193,18 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   }
 
   /* ----------------------------------- legs ---------------------------------- */
-  const L1 = 0.2, L2 = 0.23;
+  // R-M4-99 (M4 build-out 3; round 2's check: "the Pegs still read as kettles"; the binding line-up: long-legged, the
+  // legs hanging from a raised hip housing): the hips rise from under the canister (0.40 m) to turned HIP HOUSINGS on
+  // pylons over its shoulders (0.86 m, x +-0.32), the legs are long (thigh 0.3, shin 0.66 m; were 0.2 / 0.23) with the
+  // knees at mid-height, the feet where they were (the footprint). No beam crosses the top: the mallet works there.
+  // The canister, the lamp, the mallet and the racks (every hit zone) are where they were; the body box stays inside
+  // its bar (0.9 +- 0.1 m, peg-check.mjs)
+  const L1 = 0.3, L2 = 0.66, HIPX = 0.32, HIPY = 0.86;
   const LEGS = [];
-  for (const [row, hz, az, hinge] of [['F', 0.17, 0.25, 1], ['H', -0.33, -0.41, -1]]) {
+  for (const [row, hz, az, hinge] of [['F', 0.14, 0.25, 1], ['H', -0.3, -0.41, -1]]) {   // (R-M4-99) hips 3 cm in: the knees stay inside the body's length bar
     for (const s of [1, -1]) {
       const id = (s > 0 ? 'R' : 'L') + row;
-      const hip = V(s * 0.17, AY - 0.1, hz);
+      const hip = V(s * HIPX, HIPY, hz);
       const ankle = V(s * 0.29, 0.07, az);
       const knee = solveKnee(hip, ankle, hinge, L1, L2);
       const toe = ankle.clone().add(V(s * 0.01, -0.06, 0.06));
@@ -207,20 +213,37 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   }
   for (const Lg of LEGS) {
     const thigh = `${Lg.id}_thigh`, shin = `${Lg.id}_shin`, foot = `${Lg.id}_foot`;
-    lathe(H('pelvis'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.07, 0, 'bronze', C.BRASS), P(0.066, 0.035, 'bronze', C.BRASS), P(0, 0.045, 'graphite', C.GUNMETAL)],
-      at(Lg.hip.x + Lg.s * 0.005, Lg.hip.y, Lg.hip.z, new THREE.Matrix4().makeRotationZ(-Lg.s * Math.PI / 2)), { segs: 14, wear: 0.5 });
+    // (R-M4-99) the pylon: two raked gunmetal struts from the canister's shoulder (55 deg off the top) to the housing's
+    // root, an enamel gusset between them; the housing: a turned cowl along x (gunmetal root, white enamel, brass lip)
+    // round the hip ball, a short brass spike finial on top
+    {
+      const s = Lg.s, sa = Math.sin(55 * Math.PI / 180), ca = Math.cos(55 * Math.PI / 180);
+      const top = V(s * 0.2, HIPY - 0.03, Lg.hip.z);
+      const feet = [-0.065, 0.065].map((dz) => V(s * R * sa * 0.97, AY + R * ca * 0.97, Lg.hip.z + dz));
+      for (const f of feet) strut(H('pelvis'), f, top.clone().add(V(0, 0, (f.z - Lg.hip.z) * 0.3)), 0.016, 0.014, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+      const fm = feet[0].clone().add(feet[1]).multiplyScalar(0.5), up = top.clone().sub(fm), hh = up.length(); up.normalize();
+      const nx = new THREE.Vector3().crossVectors(V(0, 0, 1), up).normalize();
+      plate(H('pelvis'), [[-0.09, 0.012], [0.09, 0.012], [0.05, hh - 0.015], [-0.05, hh - 0.015]], 0.012, 0.004, basis(V(0, 0, 1), up, nx, fm), { surf: 'glaze', tone: C.WHITE, wear: 0.45 });
+      const x0 = s * 0.17, reach = HIPX - 0.17 - 0.01, Rh = 0.062;
+      lathe(H('pelvis'), [P(0, -0.01, 'graphite', C.GUNMETAL), P(Rh * 0.8, -0.01, 'graphite', C.GUNMETAL), P(Rh, Rh * 0.3, 'graphite', C.GUNMETAL), P(Rh * 1.1, Rh * 0.6, 'glaze', C.WHITE),
+        P(Rh * 1.12, reach * 0.62, 'glaze', C.WHITE), P(Rh * 1.02, reach * 0.8, 'bronze', C.BRASS), P(Rh * 0.88, reach, 'bronze', C.BRASS), P(Rh * 0.6, reach + 0.006, 'graphite', C.GUNMETAL), P(Rh * 0.35, reach + 0.006, 'graphite', C.GUNMETAL)],
+      basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, HIPY, Lg.hip.z)), { segs: 16, wear: 0.45, crease: 30 });
+      rivet(H('pelvis'), V(x0 + s * reach * 0.4, HIPY + Rh * 1.12, Lg.hip.z), V(0, 1, 0), 0.008);
+      if (Lg.id.endsWith('F')) {
+        const fb = V(x0 + s * reach * 0.45, HIPY + Rh * 1.08, Lg.hip.z);
+        strut(H('pelvis'), fb, fb.clone().add(V(0, 0.045, 0)), 0.012, 0.0015, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.4 });
+      }
+    }
     ball(H(thigh), Lg.hip, 0.048, { surf: 'graphite', tone: C.GUNMETAL, w: 10, h: 7 });
     // M4 build-out 2: the line-up's jointed frame (shell.mjs frameLimb); was a gunmetal strut under a round enamel greave
-    frameLimb(H(thigh), Lg.hip, Lg.knee, 0.05, { out: V(Lg.s, 0, 0), ends: [false, false], pistons: 1, tone: C.WHITE, guardFrom: 0.18, guardTo: 0.82, rivets: false });
+    frameLimb(H(thigh), Lg.hip, Lg.knee, 0.05, { out: V(Lg.s, 0, 0), ends: [false, false], pistons: 1, tone: C.WHITE, guardFrom: 0.12, guardTo: 0.88, rivets: false });
     const axle = new THREE.Vector3().crossVectors(Lg.knee.clone().sub(Lg.hip), Lg.ankle.clone().sub(Lg.knee)).normalize();
     strut(H(thigh), Lg.knee.clone().addScaledVector(axle, -0.042), Lg.knee.clone().addScaledVector(axle, 0.042), 0.036, 0.036, { surf: 'bronze', tone: C.BRASS, sides: 10, wear: 0.6 });
-    strut(H(shin), Lg.knee, Lg.ankle, 0.03, 0.024, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
-    { // an actuator down the shin's back (both ends on the shin)
-      const sd = Lg.ankle.clone().sub(Lg.knee).normalize(), o = new THREE.Vector3(0, 0, -1).addScaledVector(sd, sd.z).normalize().multiplyScalar(0.034);
-      const a0 = Lg.knee.clone().lerp(Lg.ankle, 0.12).add(o), a1 = Lg.knee.clone().lerp(Lg.ankle, 0.5).add(o), a2 = Lg.knee.clone().lerp(Lg.ankle, 0.82).add(o);
-      strut(H(shin), a0, a1, 0.012, 0.012, { surf: 'graphite', tone: C.GUNMETAL, sides: 6 });
-      strut(H(shin), a1, a2, 0.007, 0.007, { surf: 'chrome', tone: C.CHROME, sides: 5, wear: 0.2 });
-    }
+    // (R-M4-99) the long shin a jointed frame too, its white enamel guard facing out (the line-up's legs; the share of
+    // white enamel stays over peg-check's 40 %)
+    frameLimb(H(shin), Lg.knee, Lg.ankle.clone().lerp(Lg.knee, 0.08), 0.034, { out: V(Lg.s, 0, 0), ends: [false, false], pistons: 1, tone: C.WHITE, guardFrom: 0.1, guardTo: 0.7, rivets: false });
+    strut(H(shin), Lg.ankle.clone().lerp(Lg.knee, 0.1), Lg.ankle, 0.02, 0.018, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+    // (the shin's actuator is frameLimb's, R-M4-99)
     strut(H(shin), Lg.knee.clone().lerp(Lg.ankle, 0.42), Lg.knee.clone().lerp(Lg.ankle, 0.5), 0.03, 0.03, { surf: 'bronze', tone: C.BRASS, sides: 8, wear: 0.6 });
     ball(H(foot), Lg.ankle, 0.028, { surf: 'graphite', tone: C.GUNMETAL, w: 8, h: 6 });
     const pad = V(Lg.ankle.x, 0, Lg.ankle.z + 0.02);

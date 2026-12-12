@@ -399,3 +399,53 @@ export function jointedLeg(H, Lg, opts = {}) {
   strut(H(foot), Lg.ankle, V(pad.x, padR * 0.55, pad.z), sr * 0.48, sr * 0.55, { ...IRON, sides: 8 });
   return { axle, sd };
 }
+
+/**
+ * (M4 build-out 3, R-M4-99: the binding line-up's outline, "the legs hang from a raised hip housing, not bolted to the
+ * sides") A HIP YOKE across a hull at `z`: a gunmetal box beam at `y` under a white enamel cap with brass beads and a
+ * rivet course, carried on an A-frame pylon at each shoulder (two raked gunmetal struts from the skin and an enamel
+ * gusset between them), ending in a turned HIP HOUSING at each side (gunmetal root, enamel cowl, brass lip) whose mouth
+ * holds the hip ball at x +-hipX. `foot(s, dz)` gives the skin point (and normal) a pylon strut stands on: { p, n }.
+ * Optional brass spike finials on the housings. The gen-tiller.mjs yokes, as a part. Returns the beam's top y.
+ */
+export function hipYoke(B, { z, y, hipX, hipY = y - 0.04, foot, tone = C.ENAMEL, beamH = 0.1, beamD = 0.11, housingR = 0.12, pylonDz = 0.14, finial = 0, finialH = 0.26 }) {
+  const P = (r, h, surf, t) => ({ r, h, surf, tone: t });
+  const xi = hipX - housingR * 1.6;
+  rbox(B, V(0, y, z), [2 * xi + 0.04, beamH, beamD], Math.min(0.025, beamH * 0.22), { ...IRON, wear: 0.2 });
+  rbox(B, V(0, y + beamH * 0.62, z), [2 * xi - 0.06, beamH * 0.3, beamD * 1.38], 0.01, { surf: 'glaze', tone, wear: 0.4 });
+  for (const e of [1, -1]) strut(B, V(-xi + 0.05, y + beamH * 0.62, z + e * beamD * 0.7), V(xi - 0.05, y + beamH * 0.62, z + e * beamD * 0.7), 0.008, 0.008, { ...BRASS, sides: 6 });
+  for (let k = -1; k <= 1; k++) rivet(B, V(k * xi * 0.5, y + beamH * 0.78, z), V(0, 1, 0), 0.01);
+  for (const s of [1, -1]) {
+    const top = V(s * (xi - 0.05), y - beamH * 0.4, z);
+    const feet = [-pylonDz, pylonDz].map((dz) => { const q = foot(s, dz); return q.p.clone().addScaledVector(q.n, -0.015); });
+    for (const f of feet) strut(B, f, top.clone().add(V(0, 0, (f.z - z) * 0.25)), housingR * 0.24, housingR * 0.2, { ...IRON, sides: 8 });
+    const fm = feet[0].clone().add(feet[1]).multiplyScalar(0.5), up = top.clone().sub(fm), h = up.length(); up.normalize();
+    const nx = new THREE.Vector3().crossVectors(V(0, 0, 1), up).normalize();
+    if (h > 0.12) {
+      const wb = pylonDz * 0.85, wt = housingR * 0.45;
+      plate(B, [[-wb, 0.03], [wb, 0.03], [wt, h - 0.04], [-wt, h - 0.04]], 0.018, 0.005, basis(V(0, 0, 1), up, nx, fm), { surf: 'glaze', tone, wear: 0.45 });
+      rivet(B, fm.clone().addScaledVector(up, h * 0.45).addScaledVector(nx, s * 0.012), nx.clone().multiplyScalar(s), 0.009);
+    }
+    const x0 = s * (xi - housingR * 0.8), reach = Math.abs(hipX) - Math.abs(x0) - housingR * 0.2;
+    const M = basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, hipY, z));
+    const R = housingR;
+    lathe(B, [P(0, -0.02, 'graphite', C.GUNMETAL), P(R * 0.8, -0.02, 'graphite', C.GUNMETAL), P(R, R * 0.25, 'graphite', C.GUNMETAL), P(R * 1.1, R * 0.5, 'glaze', tone),
+      P(R * 1.13, reach * 0.62, 'glaze', tone), P(R * 1.03, reach * 0.8, 'bronze', C.BRASS), P(R * 0.9, reach, 'bronze', C.BRASS), P(R * 0.66, reach + 0.01, 'graphite', C.GUNMETAL), P(R * 0.4, reach + 0.01, 'graphite', C.GUNMETAL)],
+    M, { segs: 20, wear: 0.45, crease: 30 });
+    rivetRingX(B, V(x0 + s * reach * 0.36, hipY, z), s, R * 1.14, 6);
+    if (finial) {
+      const fb = V(x0 + s * reach * 0.4, hipY + R * 1.1, z);
+      lathe(B, [P(0, 0, 'bronze', C.BRASS), P(0.04, 0, 'bronze', C.BRASS), P(0.03, 0.035, 'bronze', C.BRASS), P(0.018, 0.05, 'bronze', C.BRASS)], at(fb.x, fb.y, fb.z), { segs: 10, wear: 0.6 });
+      strut(B, fb.clone().add(V(0, 0.04, 0)), fb.clone().add(V(s * 0.02, finialH * 0.7, 0)), 0.01, 0.008, { ...IRON, sides: 6 });
+      ball(B, fb.clone().add(V(s * 0.02, finialH * 0.7, 0)), 0.018, { ...BRASS, w: 8, h: 6 });
+      strut(B, fb.clone().add(V(s * 0.02, finialH * 0.7, 0)), fb.clone().add(V(s * 0.025, finialH, 0)), 0.011, 0.0015, { ...BRASS, sides: 6 });
+    }
+  }
+  return y + beamH * 0.78;
+}
+function rivetRingX(B, c, s, R, n) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, d = V(0, Math.cos(a), Math.sin(a));
+    rivet(B, c.clone().addScaledVector(d, R), d, 0.009);
+  }
+}

@@ -31,7 +31,7 @@ import {
   resetKitStats, rivet, rivetRing, lampDrum, antenna, levelVial, limbRing,
   KIT_TONE, gradTone,
 } from './parts/kit.mjs';
-import { loftShell, jointedLeg } from './parts/shell.mjs';
+import { loftShell, jointedLeg, hipYoke } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -51,8 +51,14 @@ export const SICKLE = Object.freeze({
   hub: [0, 1.0, 1.02], cowlLen: 0.3, cowlR: 0.25, bearingR: 0.13,
   bladeZ: [1.5, 1.56], bladeR: 0.8,
   lamp: [0.2, 1.36, 0.6], lampR: 0.095, lampDepth: 0.15,
-  hipX: 0.42, hipY: 0.86, footX: 0.6, footY: 0.1, frontFoot: 0.32, hindFoot: -1.84, rake: 0.32, thigh: 0.6, shin: 0.78, pad: 0.1,
-  top: 1.70,
+  // R-M4-99 (M4 build-out 3, the binding line-up's outline): the hips on two raised HIP YOKES over the body (1.52 m, was
+  // 0.86 m under the flank), the legs longer (thigh 0.74, shins 1.06 / 1.46 m; were 0.6 / 0.78 / 1.03), the feet where
+  // they were (the footprint); the front yoke behind the lamp (hip z 0.36, the rake taken off the forelegs), the rear one
+  // at z -0.97 carries the mast to 2.3 m (was the antenna on the flank to 1.7 m). The body and the hub, the blades and
+  // the lamp (every hit zone) are where they were
+  hipX: 0.58, hipY: 1.52, footX: 0.6, footY: 0.1, frontFoot: 0.32, hindFoot: -1.84, rake: 0.04, thigh: 0.74, shin: 1.06, pad: 0.1,
+  yokeY: 1.56, frontHipZ: 0.36, hindHipZ: -0.97,
+  top: 2.30,
 });
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
@@ -155,10 +161,15 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     strut(H('chest'), c.clone().add(V(0.05, -0.04, 0)), V(0.12, crown(-0.62 + f).y - 0.01, c.z), 0.012, 0.012, { surf: 'bronze', tone: C.BRASS, sides: 6 });
     strut(H('chest'), c.clone().add(V(-0.05, -0.04, 0)), V(-0.12, crown(-0.62 + f).y - 0.01, c.z), 0.012, 0.012, { surf: 'bronze', tone: C.BRASS, sides: 6 });
   }
+  // (R-M4-99) the hip yokes (shell.mjs hipYoke): the legs hang from them; the rear one carries the mast
+  const yokeFoot = (s, dz, z) => { const q = skin.at(s > 0 ? 0.12 : 0.88, z + dz); return { p: q.p, n: q.n }; };
+  hipYoke(H('chest'), { z: S.frontHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.frontHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12, finial: 1, finialH: 0.24 });
+  const yTop = hipYoke(H('pelvis'), { z: S.hindHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.hindHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12 });
   {
-    const z = -0.95, q = skin.at(0.06, z), base = q.p.clone().add(V(0, -0.02, 0));
-    lathe(H('pelvis'), [P(0, 0, 'bronze', C.BRASS), P(0.04, 0, 'bronze', C.BRASS), P(0.035, 0.035, 'bronze', C.BRASS), P(0.02, 0.05, 'bronze', C.BRASS)], at(base.x, base.y, base.z), { segs: 10, wear: 0.6 });
-    antenna(H('pelvis'), base.clone().add(V(0, 0.04, 0)), V(base.x, S.top, base.z - 0.05), { r: 0.01, finial: 0.09, cross: 0.04 });
+    const base = V(0, yTop - 0.01, S.hindHipZ);
+    lathe(H('pelvis'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.08, 0, 'graphite', C.GUNMETAL), P(0.07, 0.04, 'glaze', C.WHITE), P(0.055, 0.07, 'bronze', C.BRASS), P(0, 0.07, 'bronze', C.BRASS)], at(base.x, base.y, base.z), { segs: 14, wear: 0.5, crease: 30 });
+    antenna(H('pelvis'), base.clone().add(V(0, 0.06, 0)), V(0, S.top, base.z - 0.06), { r: 0.016, finial: 0.13, cross: 0.06 });
+    antenna(H('pelvis'), base.clone().add(V(0.05, 0.05, 0.02)), V(0.07, S.top - 0.34, base.z + 0.02), { r: 0.01, finial: 0.08 });
   }
 
   /* ------------------------------- the legs ------------------------------------- */
@@ -166,10 +177,12 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   for (const [row, fz, parent] of [['F', S.frontFoot, 'chest'], ['H', S.hindFoot, 'pelvis']]) {
     for (const s of [1, -1]) {
       const id = (s > 0 ? 'R' : 'L') + row;
-      const hip = V(s * S.hipX, S.hipY, fz + S.rake + (row === 'H' ? 0.55 : 0)), ankle = V(s * S.footX, S.footY, fz);
-      const knee = solveKnee(hip, ankle, -1, S.thigh, row === 'H' ? S.shin + 0.25 : S.shin);
+      const hip = V(s * S.hipX, S.hipY, row === 'H' ? S.hindHipZ : S.frontHipZ), ankle = V(s * S.footX, S.footY, fz);
+      // (R-M4-99) the forelegs' knees forward of their hips (hinge +1), clear of the body's flank; the hind knees behind
+      const hinge = row === 'H' ? -1 : 1;
+      const knee = solveKnee(hip, ankle, hinge, S.thigh, row === 'H' ? S.shin + 0.4 : S.shin);
       const toe = ankle.clone().add(V(s * 0.02, -0.08, 0.08));
-      LEGS.push({ id, parent, hinge: -1, hip, knee, ankle, toe, s, zs: Math.sign(fz) || 1 });
+      LEGS.push({ id, parent, hinge, hip, knee, ankle, toe, s, zs: Math.sign(fz) || 1 });
     }
   }
   // M4 build-out 2: the line-up's jointed frames (shell.mjs jointedLeg; was surveyLeg's 0.045 / 0.036 m stick)

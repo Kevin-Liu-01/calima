@@ -35,7 +35,7 @@ export const FRAMES = [
     // (M4 build-out 3, R-M4-99) the Tiller BESIDE her for scale: 3.4 m to her left, turned to her (so broadside to the
     // lens), the lens in front of her a little to her left at her chest height, both whole in frame. A lane lens, not in
     // the frozen set
-    id: 'F23-tiller-scale', subject: 'the Tiller broadside beside Brea, for height (twice hers)', in: 'M4', ...SLATE,
+    id: 'F23-tillerscale', subject: 'the Tiller broadside beside Brea, for height (twice hers)', in: 'M4', ...SLATE,
     camera: { mode: 'orbit', yawRel: 14, dist: 9.5, height: 1.35, target: { fwd: 0, side: 1.9, up: 1.55 }, fov: 45 },
     state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'tiller', dist: 3.4, side: 90, face: 'brea', calm: true }] },
     ref: { crops: ['inst-tiller', 'inst-lineup'] },
@@ -247,7 +247,7 @@ const unfade = {
 };
 
 /** @type {Record<string, { world?: Function, beforeFreeze?: Function }>} in-page hooks per frame id */
-export const STAGINGS = { 'F23-tiller': unfade, 'F23-tiller-scale': unfade, 'F23-sickle': unfade, 'F23-screed': unfade, F38: holdF38, F39: holdF39, 'F45-transit': farTransit };
+export const STAGINGS = { 'F23-tiller': unfade, 'F23-tillerscale': unfade, 'F23-sickle': unfade, 'F23-screed': unfade, F38: holdF38, F39: holdF39, 'F45-transit': farTransit };
 
 /** @type {Record<string, 'sim' | 'wall'>} */
 export const STAGED = { 'F23-tiller': 'wall', 'F23-sickle': 'wall', 'F23-screed': 'wall', F38: 'wall', F39: 'wall', 'F45-transit': 'wall' };   // held machines: nothing moves but the wind and the cloth
