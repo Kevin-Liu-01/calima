@@ -116,6 +116,43 @@ function strandAlpha(shader) {
 #endif`);
 }
 
+/*
+ * (M4 build-out 2, the director's change 16: "the faces read waxy and evenly lit: no specular breakup, eyes without wetness".)
+ * The people's own face light, after Brea's skin look (which they share, TECH §6) and never on her:
+ *   - PORE-SCALE SPECULAR BREAKUP: the skin look's pore tile is read a second time at a quarter of its frequency on the face
+ *     (the zone's x) and turns the roughness up and down by up to 14 % round the painted value, so the sheen breaks into the
+ *     oily and the matte of real skin instead of one even wax; mip-filtered, it settles to the painted roughness far away;
+ *   - the fine pores themselves (the skin look's normal tile) stay in view to 5 m (Brea's fade from 1.5 to 3 m is for her own
+ *     close lenses): the people are seen at 2-4 m, where their faces had none;
+ *   - THE WET EYE: a small catch-light on the cornea (the zone's y) from a fixed eye light above and right of the viewer, so
+ *     every person's eye has its wet point in any lens, not only where the sun's window lines up (the skin look's sky lobe).
+ *     In the sky's own hue and level (gone at night), added before the skin look's eye cap (1.6), so it can never stack into
+ *     the milky ball of R-M4-80.
+ */
+function npcFace(shader) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('( 1.0 - smoothstep( 1.5, 3.0, length( vViewPosition ) ) )', '( 1.0 - smoothstep( 2.5, 5.0, length( vViewPosition ) ) )')
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+#if defined( USE_NORMALMAP_TANGENTSPACE )
+  {
+    float npcBk = texture2D( calMicro, vNormalMapUv * 6.0 + vec2( 0.37, 0.11 ) ).a;
+    float npcBk2 = texture2D( calMicro, vNormalMapUv * 2.3 + vec2( 0.71, 0.53 ) ).a;
+    roughnessFactor = clamp( roughnessFactor * ( 1.0 + 0.14 * vCalZone.x * ( 1.0 - vCalZone.w ) * ( ( npcBk - 0.5 ) * 1.4 + ( npcBk2 - 0.5 ) * 0.8 ) ), 0.04, 1.0 );
+  }
+#endif`)
+    .replace('#include <aomap_fragment>', `
+#if NUM_HEMI_LIGHTS > 0
+  if ( vCalZone.y > 0.01 ) {
+    vec3 npcR = reflect( - geometryViewDir, geometryNormal );
+    float npcSL = dot( hemisphereLights[ 0 ].skyColor, vec3( 0.2126, 0.7152, 0.0722 ) );
+    vec3 npcHue = hemisphereLights[ 0 ].skyColor / max( npcSL, 1e-4 );
+    float npcSpot = smoothstep( 0.9935, 0.9985, dot( npcR, normalize( vec3( 0.32, 0.42, 1.0 ) ) ) );
+    reflectedLight.indirectSpecular += npcHue * ( 0.9 * npcSpot * smoothstep( 0.015, 0.08, npcSL ) * vCalZone.y );
+  }
+#endif
+#include <aomap_fragment>`);
+}
+
 export class NpcBank {
   constructor(ctx) {
     this.ctx = ctx;
@@ -391,7 +428,8 @@ export class NpcBank {
       });
       applySkinLook(e.skinMat, { tier });
       const skinHook = e.skinMat.onBeforeCompile, skinMat = e.skinMat;
-      this._own(e.skinMat, (shader) => skinHook.call(skinMat, shader), `npc-people-1-skin${tier === 'low' ? 'l' : ''}`);
+      // (M4 build-out 2) and the people's own face light over it (npcFace above)
+      this._own(e.skinMat, (shader) => { skinHook.call(skinMat, shader); if (tier !== 'low') npcFace(shader); }, `npc-people-1-skin${tier === 'low' ? 'l' : ''}`);
       // M1.5b: a dress on a sheet of its own (Ansel) keeps its own material, with Brea's cloth shading; any other person
       // wears the faction atlas, resolved here
       const own = e.npc?.outfitAtlas?.own && e.outfitMat?.map ? e.npc.outfitAtlas : null;
