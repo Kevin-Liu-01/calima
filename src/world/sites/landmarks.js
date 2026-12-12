@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { patchAerial } from '../island/aerial.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { rockSurface } from './basalt.js';
 import { dequantiseRoot } from '../../core/assets.js';
 import {
   RING, PUMPS, STACKS, ROQUES, site, fieldPoint, polar,
@@ -273,6 +274,8 @@ export class Landmarks {
       const merged = mergeGeometries(parts.map((g) => g.index ? g.toNonIndexed() : g), false);
       for (const g of parts) g.dispose();
       merged.computeBoundingBox(); merged.computeBoundingSphere();
+      // (M4 build-out 2, row 18) the Organ Shelf's rock surface: lichen, stains, lit arrises and dark joints (basalt.js)
+      rockSurface(material);
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = 'roques-landmark';
       mesh.castShadow = true; mesh.receiveShadow = true;

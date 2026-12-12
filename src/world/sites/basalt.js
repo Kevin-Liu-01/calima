@@ -146,6 +146,46 @@ const ORGAN_ROCK_NORMAL = /* glsl */ `
   }
 }
 #endif`;
+/**
+ * The same rock surface for a built rock with no across-facet coordinate (the Roque plug and its needle, M4 build-out 2,
+ * row 18): lichen, stains, and the creases of its creased normals (the plug's flutes and drum joints) found by the
+ * normal's screen derivative: a crease on the sun's side is a lit arris (x 1.35), one away from it a dark joint (x 0.7).
+ */
+export function rockSurface(mat) {
+  if (!mat || mat.userData.calRock) return mat;
+  mat.userData.calRock = true;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = function (shader, renderer) {
+    if (typeof prev === 'function') prev.call(this, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOWPos;\nvarying vec3 vONw;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n{ vec4 rp = vec4(transformed, 1.0); vec3 rn = objectNormal;\n#ifdef USE_INSTANCING\nrp = instanceMatrix * rp; rn = mat3(instanceMatrix) * rn;\n#endif\nvOWPos = (modelMatrix * rp).xyz; vONw = normalize(mat3(modelMatrix) * rn); }');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vOWPos;\nvarying vec3 vONw;\nfloat oHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }\nfloat oNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(oHash(i), oHash(i + vec3(1, 0, 0)), f.x), mix(oHash(i + vec3(0, 1, 0)), oHash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(oHash(i + vec3(0, 0, 1)), oHash(i + vec3(1, 0, 1)), f.x), mix(oHash(i + vec3(0, 1, 1)), oHash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+#ifndef CAL_O_NOROCK
+{
+  vec3 oNw = normalize(vONw);
+  float oSt = oNoise(vec3(vOWPos.x * 1.4, vOWPos.y * 0.07, vOWPos.z * 1.4));
+  diffuseColor.rgb *= mix(1.0, 0.8 + 0.28 * oSt, 1.0 - abs(oNw.y));
+  float oL = oNoise(vOWPos * 0.45) * 0.62 + oNoise(vOWPos * 1.6 + 3.1) * 0.38;
+  float oLich = smoothstep(0.6, 0.72, oL + 0.2 * smoothstep(-0.1, 0.75, oNw.y) + 0.1 * smoothstep(-0.3, 0.8, dot(oNw.xz, vec2(0.7071, -0.7071))) - 0.12);
+  vec3 oLc = mix(vec3(0.21, 0.22, 0.175), vec3(0.33, 0.165, 0.05), step(0.64, oNoise(vOWPos * 0.21 + 7.0)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, oLc * (0.85 + 0.3 * oL), oLich * 0.7);
+  #ifdef USE_FOG
+  float oCr = smoothstep(0.12, 0.5, length(fwidth(oNw)));
+  float oSunK = dot(oNw, calSunDir);
+  diffuseColor.rgb *= 1.0 + oCr * (0.35 * smoothstep(0.0, 0.5, oSunK) - 0.3 * smoothstep(0.1, -0.4, oSunK));
+  #endif
+}
+#endif`);
+  };
+  const key = mat.customProgramCacheKey?.bind(mat);
+  mat.customProgramCacheKey = () => `cal-rock-surface-${key ? key() : ''}`;
+  mat.needsUpdate = true;
+  return mat;
+}
+
 function organLight(mat) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = function (shader, renderer) {
