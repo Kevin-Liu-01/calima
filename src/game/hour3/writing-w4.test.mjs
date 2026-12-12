@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HARP_ID, HARP_STAGES, HARP_REWARD } from '../quest/harp-plan.js';
+import { MUSTER_ID, MUSTER_STAGES, MUSTER_REWARD } from '../quest/muster-plan.js';
+import { BEATS } from '../../../tools/gates/systems/hour-three.mjs';
 import { QuestSpine } from '../quest/spine.js';
 import { makeStrings } from '../strings.js';
 
@@ -30,15 +32,19 @@ for (const q of Object.values(quests)) {
 }
 const allCards = [...dialogue, ...alone];
 
-test('W4 (part one) is "The Harp" and the Mistfold barks; every speaker is one index.json or w4.json knows', () => {
-  assert.deepEqual(Object.keys(quests), [HARP_ID]);
+test('W4 is "The Harp", "The Muster" and the Mistfold barks; every speaker is one index.json or w4.json knows', () => {
+  assert.deepEqual(Object.keys(quests), [HARP_ID, MUSTER_ID]);
   assert.deepEqual(quests[HARP_ID].stages.map((s) => s.id), HARP_STAGES.map((s) => s.id));
+  assert.deepEqual(quests[MUSTER_ID].stages.map((s) => s.id), MUSTER_STAGES.map((s) => s.id));
+  // the Muster's stages are the runner's beats for it, in order
+  assert.deepEqual(MUSTER_STAGES.map((s) => s.id), BEATS.filter((b) => b.quest === MUSTER_ID).map((b) => b.id));
+  assert.equal(speakers.isk.name, 'ISK');
   for (const c of dialogue) assert.ok(speakers[c.who], `${c.at}: speaker ${c.who}`);
   assert.equal(speakers.tavo.name, 'TAVO');
   assert.equal(speakers.nesra.name, 'NESRA');
   assert.equal(index.speakers.tavo, undefined, 'W4\'s speakers are not in index.json (EN3)');
   // the scenes the stages play, each with its cast in it
-  for (const s of quests[HARP_ID].scenes) for (const c of s.cards) assert.ok(s.cast.includes(c.who), `${s.id}: ${c.who} speaks but is not in the cast`);
+  for (const q of Object.values(quests)) for (const s of q.scenes) for (const c of s.cards) assert.ok(s.cast.includes(c.who), `${s.id}: ${c.who} speaks but is not in the cast`);
   // the barks: the lookout's set ends on its all-clear; one note per winch, then the line that says it is true
   const set = (id) => barks.sets.find((x) => x.id === id);
   assert.ok(set('lookout-mistfold').lines.length >= 3);
@@ -47,12 +53,14 @@ test('W4 (part one) is "The Harp" and the Mistfold barks; every speaker is one i
 });
 
 test('the strings make a QuestSpine (every stage has its note and log; every scene and turn a stage names exists)', () => {
-  const S = makeStrings({ index, quest: quests[HARP_ID], tutorial: load(index.files.tutorial), sighting: load(index.files.sighting), barks: load(index.files.barks), systems: load('ui/systems.json'), extraCards: [], extraSighting: [] });
-  assert.doesNotThrow(() => new QuestSpine({ strings: S, id: HARP_ID, stages: HARP_STAGES, reward: HARP_REWARD, triangles: {}, closingCard: null }));
-  for (const st of HARP_STAGES) {
-    assert.ok(S.stage(st.id)?.note && S.stage(st.id)?.log, st.id);
-    for (const on of Object.values(st.turns || {})) assert.ok(S.turn(on), `${st.id}: turn ${on}`);
-    if (st.scene) assert.ok(S.scene(st.scene), `${st.id}: scene ${st.scene}`);
+  for (const [id, stages, reward] of [[HARP_ID, HARP_STAGES, HARP_REWARD], [MUSTER_ID, MUSTER_STAGES, MUSTER_REWARD]]) {
+    const S = makeStrings({ index, quest: quests[id], tutorial: load(index.files.tutorial), sighting: load(index.files.sighting), barks: load(index.files.barks), systems: load('ui/systems.json'), extraCards: [], extraSighting: [] });
+    assert.doesNotThrow(() => new QuestSpine({ strings: S, id, stages, reward, triangles: {}, closingCard: null }));
+    for (const st of stages) {
+      assert.ok(S.stage(st.id)?.note && S.stage(st.id)?.log, st.id);
+      for (const on of Object.values(st.turns || {})) assert.ok(S.turn(on), `${st.id}: turn ${on}`);
+      if (st.scene) assert.ok(S.scene(st.scene), `${st.id}: scene ${st.scene}`);
+    }
   }
   for (const k of ['talk', 'winch', 'slack', 'tight', 'true', 'tuned']) assert.ok(quests[HARP_ID].prompts[k], `prompt ${k}`);
 });
@@ -108,4 +116,19 @@ test('plain words: the island\'s forest is only ever the Cloudline; nobody in Mi
 test('every W4 world fact names its source', () => {
   assert.ok(w4.worldFacts.items.length >= 5);
   for (const f of w4.worldFacts.items) assert.ok(f.line && f.source, JSON.stringify(f));
+});
+
+test('Isk (bible 6.2): he speaks first, never threatens, and every claim he makes is tagged true or opinion; the flank facts are tagged true', () => {
+  const isk = quests[MUSTER_ID].scenes.find((x) => x.id === 'isk');
+  assert.equal(isk.cards[0].who, 'isk');
+  const his = quests[MUSTER_ID].scenes.flatMap((x) => x.cards).filter((c) => c.who === 'isk');
+  for (const c of his) if (c.claim != null) assert.ok(['true', 'opinion'].includes(c.claim), c.lines.join(' '));
+  const tagged = his.filter((c) => c.claim);
+  assert.ok(tagged.length >= 6, `${tagged.length} tagged`);
+  assert.ok(tagged.some((c) => c.claim === 'opinion') && tagged.some((c) => c.claim === 'true'));
+  // never lies about the flank: every line naming the flank, the anchors, the cables or the wave is 'true' or untagged talk
+  for (const c of tagged) if (/flank|anchor|cable|wave/i.test(c.lines.join(' '))) assert.equal(c.claim, 'true', c.lines.join(' '));
+  // Levelers never fight: no line has Brea strike one
+  const all = quests[MUSTER_ID].scenes.flatMap((x) => x.cards).concat(quests[MUSTER_ID].breaAlone.cards).flatMap((c) => c.lines).join(' ');
+  assert.doesNotMatch(all, /\b(hit|shot|kill(ed)?|struck) (him|her|them|a Leveler|the Leveler)\b/i);
 });

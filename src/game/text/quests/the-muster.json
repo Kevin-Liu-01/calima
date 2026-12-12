@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "set": "W4",
+  "id": "the-muster",
+  "title": "THE MUSTER",
+  "giver": "isk",
+  "place": "the Leveler Muster, below the Pinned Cliff",
+  "logSummary": "The Levelers peg lines below the Pinned Cliff and walk Screeds down them. Chainman Isk speaks for them.",
+  "kicker": "Isk's lines carry a `claim` tag: 'true' where the Survey's own sheets agree with him, 'opinion' where they do not. He never lies about the flank (bible 6.2); the tag is for the writing check, never shown.",
+  "stages": [
+    { "id": "isk", "note": "Hear Chainman Isk at the pegged lines", "log": "Chainman Isk told me why the Levelers peg their lines." },
+    { "id": "line-broken", "note": "Dark the staff lamp and cut the cord at two pegs", "log": "Lamp out, cord cut. The Screed lost its line." },
+    { "id": "dredge-seen", "note": "Find what keeps the anchor cables", "log": "The Dredge works the waterline under the Pinned Cliff." },
+    { "id": "haul-taut", "note": "Stay out of the slack cable", "log": "A loop of cable sang and snapped tight. I was clear." },
+    { "id": "couplings", "note": "Break the Dredge's couplings {n}/{of}", "log": "Two couplings broken. Its back half stopped." },
+    { "id": "reel", "note": "Pry the cable reel", "log": "I pried the reel. Bronze cable, a whole coil of it." }
+  ],
+  "closing": {
+    "note": "The lines are cut. The anchors still hold.",
+    "reward": ["THE MUSTER'S LINES ARE CUT", "BRONZE CABLE"],
+    "logEnd": "No Screed leaves the Muster today. Isk pegs on."
+  },
+  "prompts": {
+    "talk": "TALK",
+    "cord": "CUT THE CORD",
+    "lamp": "STAFF LAMP"
+  },
+  "scenes": [
+    {
+      "id": "isk",
+      "at": "leg 9",
+      "where": "the Muster's middle line, a Leveler pacing it, a Screed idle at its end",
+      "cast": ["isk", "brea"],
+      "cards": [
+        { "who": "isk", "claim": "true", "lines": ["Mind the cord. Twenty strides to a line,", "and every stride is eighty centimetres."] },
+        { "who": "brea", "measure": true, "lines": ["Sixteen metres, pegged dead straight.", "Pointed east."] },
+        { "who": "isk", "claim": "true", "lines": ["You're the girl who sets benchmarks.", "Then you've read the flank sheets."] },
+        { "who": "isk", "claim": "true", "lines": ["A fifth of the island's land is out here,", "held to the rock by twelve cables."] },
+        { "who": "isk", "claim": "true", "lines": ["If they let go, the flank goes in whole.", "The wave reaches Saltrow in two minutes."] },
+        { "who": "brea", "measure": true, "lines": ["Under two. I've seen the sheet too."] },
+        { "who": "isk", "claim": "opinion", "lines": ["Every wall built since the Datum", "is weight on the wrong side of the line."] },
+        { "who": "isk", "claim": "opinion", "lines": ["We walk the Screeds to it. That's all.", "We never touch a stone ourselves."] },
+        { "who": "brea", "lines": ["Ninewalls isn't on the flank.", "Neither is my mother's town."] },
+        { "who": "isk", "claim": "true", "lines": ["I know. I've measured both.", "Twice."] },
+        { "who": "brea", "lines": ["Then you know the cut isn't on the flank.", "It's on people's houses."] },
+        { "who": "isk", "claim": "opinion", "lines": ["It's on error. Houses are where", "error happens to be standing."] },
+        { "who": "isk", "lines": ["Cut my cord if you have to.", "I'll peg another by morning."] }
+      ]
+    },
+    {
+      "id": "isk-after",
+      "at": "leg 10",
+      "where": "the cut line, Isk kneeling at its last peg",
+      "cast": ["isk", "brea"],
+      "cards": [
+        { "who": "isk", "lines": ["You went down to the Dredge.", "You saw what holds the flank up."] },
+        { "who": "brea", "measure": true, "lines": ["Seven segments, six couplings.", "I broke two. The anchors are fine."] },
+        { "who": "isk", "claim": "true", "lines": ["The anchors are fine.", "I've never said otherwise."] },
+        { "who": "isk", "lines": ["Bring me a sheet that says the walls", "are true ground, and I'll walk that line."] }
+      ]
+    }
+  ],
+  "breaAlone": {
+    "about": "Brea's own turns in the field on 'The Muster': one card each, shown as a subtitle when its trigger first happens. Each trigger shows once.",
+    "cards": [
+      { "on": "lamp-dark", "measure": true, "lines": ["One arrow, lamp's out.", "The Screed stops dead a stride later."] },
+      { "on": "cord-1", "measure": true, "lines": ["One peg. The cord still holds", "at the other nineteen."] },
+      { "on": "cord-2", "measure": true, "lines": ["Two. The line's gone slack.", "It's just string on the ground now."] },
+      { "on": "levelers-walk", "lines": ["They're not running. They never run.", "They just stand there with their lamps."] },
+      { "on": "dredge-first", "measure": true, "lines": ["Twelve metres of drums and legs,", "laying cable at the waterline."] },
+      { "on": "slack-near", "measure": true, "lines": ["Loops of cable on the sand behind it.", "Don't stand in one."] },
+      { "on": "haul-sing", "lines": ["It's singing. Out, out, out."] },
+      { "on": "coupling-1", "measure": true, "lines": ["One of six couplings.", "The drums behind it still pull."] },
+      { "on": "coupling-2", "measure": true, "lines": ["Two. The back half's gone still.", "The front still has its cutter."] },
+      { "on": "reel", "measure": true, "lines": ["A whole coil of bronze.", "Oro will want every metre of it."] }
+    ]
+  }
+}

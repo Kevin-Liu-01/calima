@@ -1,10 +1,11 @@
 {
   "schema": 1,
   "set": "W4",
-  "about": "Writing for hour three, first part: 'The Harp' (Elder Tavo, Nesra, the five winches), the Fogcatchers' barks and whistles. The same rules as W1 (index.json `rules`); checked by node --test src/game/hour3/writing-w4.test.mjs. 'The Muster', Chainman Isk, the six Field Books and the Dredge's Sighting card come next. W4 is kept out of index.json so that the first load carries no byte of hour three (EN3): its speakers and placeholder are here, and the live quest merges them (src/game/hour3/harp.js).",
+  "about": "Writing for hour three, first part: 'The Harp' (Elder Tavo, Nesra, the five winches), the Fogcatchers' barks and whistles. The same rules as W1 (index.json `rules`); checked by node --test src/game/hour3/writing-w4.test.mjs. Part two: 'The Muster' (Chainman Isk, his claims tagged true or opinion; the Dredge). The six Field Books and the Dredge's Sighting card come next. W4 is kept out of index.json so that the first load carries no byte of hour three (EN3): its speakers and placeholder are here, and the live quest merges them (src/game/hour3/harp.js).",
   "files": {
     "quests": [
-      "quests/the-harp.json"
+      "quests/the-harp.json",
+      "quests/the-muster.json"
     ],
     "barks": "barks/mistfold.json"
   },
@@ -16,6 +17,10 @@
     "nesra": {
       "name": "NESRA",
       "sub": "Fog-Netter"
+    },
+    "isk": {
+      "name": "ISK",
+      "sub": "Chainman of the Levelers"
     }
   },
   "placeholders": {
@@ -51,6 +56,30 @@
       {
         "line": "nine years on the guild house beam",
         "source": "bible 6.2 Nesra: went up to Mistfold nine years ago; W3 'glass-line' (Ansel)"
+      },
+      {
+        "line": "Twenty strides to a line, and every stride is eighty centimetres. / Sixteen metres",
+        "source": "src/world/sites/muster-layout.js PEG_STRIDE_M 0.8, LINE_LENGTH_M 16"
+      },
+      {
+        "line": "Pegged dead straight. Pointed east.",
+        "source": "muster-layout.js LINES: pegs run west to east along x"
+      },
+      {
+        "line": "A fifth of the island's land ... twelve cables",
+        "source": "BIBLE 2 (what is at stake: about a fifth of the island's land) and 3 (the Pinned Cliff, 12 bronze anchor heads)"
+      },
+      {
+        "line": "The wave reaches Saltrow in two minutes / Under two",
+        "source": "BIBLE 2: the wave crosses the bay to the pans and Saltrow in under two minutes"
+      },
+      {
+        "line": "Seven segments, six couplings. I broke two. / Twelve metres of drums and legs",
+        "source": "BIBLE 7.11 Dredge: seven drum segments, six couplings (break two and the rear goes inert), 12 x 1.6 x 1.4"
+      },
+      {
+        "line": "One arrow, lamp's out.",
+        "source": "BIBLE 4: breaking a Leveler's staff lamp takes one arrow"
       }
     ]
   }
