@@ -20,6 +20,7 @@ import { Mover } from './mover.js';
 import { SpeciesDraw } from './draw.js';
 import { buildPool, crabPlace, poolWarmMeshes } from './pool.js';
 import { POOL } from './jameo.js';
+import { installLife } from './life.js';
 
 const NEAR = { walk: 80, fly: 190, ambient: 60 }, FAR = { walk: 100, fly: 230, ambient: 80 };
 const MAX = { walk: 14, fly: 10, ambient: 12 };   // animals a species may have standing at once
@@ -49,6 +50,9 @@ export class Fauna {
     on('melee-hit', (e) => { if (e?.point) this.mover.scare(e.point, 12); });
     on('pot-landed', (e) => { if (e?.at) this.mover.scare(e.at, 16); });
     bindLive(this);
+    // (M4 build-out 2, the director's row 22) the air's life: seabird flocks over the coast's lenses and seed in the low
+    // sun (./life.js); drawn in films too (nothing reads them; they move on the clock)
+    this.life = installLife(ctx);
     // (M3 exit fix, engine lane: the smallest change here) the jameo pool's programs linked behind the boot's sheet (pool.js poolWarmMeshes)
     for (const m of poolWarmMeshes()) { ctx.environment?.registerMaterial?.(m.material); ctx.engine?.addWarmExtra?.(m); }
   }
@@ -219,7 +223,7 @@ export class Fauna {
   report() {
     const sp = {};
     for (const [id, d] of this.draw) sp[id] = { tris: d.tris, drawn: [...d.n], residentMb: +(d.residentBytes / 1048576).toFixed(3) };
-    return { regions: [...this.regions], standing: this.up.size, species: sp, residentMb: +[...this.draw.values()].reduce((n, d) => n + d.residentBytes / 1048576, 0).toFixed(3), msMean: +this.ms.mean.toFixed(4), msMax: +this.ms.max.toFixed(3), mover: { ...this.mover.stats } };
+    return { life: this.life?.report?.() ?? null, regions: [...this.regions], standing: this.up.size, species: sp, residentMb: +[...this.draw.values()].reduce((n, d) => n + d.residentBytes / 1048576, 0).toFixed(3), msMean: +this.ms.mean.toFixed(4), msMax: +this.ms.max.toFixed(3), mover: { ...this.mover.stats } };
   }
 }
 
