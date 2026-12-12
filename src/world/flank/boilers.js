@@ -721,6 +721,10 @@ export function buildBoilers(ctx, tex) {
   };
   ctx.game?.systems?.push(system);
   const reef = hideReefStones(ctx.scene);
+  // the sea's own white water against the headland's foot (water.js ROCK SURF; M4 build-out 3 fix round, fix 1 on F84):
+  // from the face out to sea over the headland's length, cleared again when the look is taken down
+  const water = ctx.terrain?.water ?? ctx.water;
+  const unSurf = water?.setRockSurf?.(-482, HEADLAND.z[0] + 4, -440, HEADLAND.z[1] - 4) ?? (() => {});
   const bytes = G.pos.byteLength + G.normal.byteLength + G.color.byteLength + G.wet.byteLength + idxBytes + rise.stats.bytes + sw.bytes + sp.iO.byteLength * 3 + quad.attributes.position.array.byteLength * 3;
   return {
     group, caves: CAVES, system, rock, rise, swell: sw.mesh, spray,
@@ -732,6 +736,7 @@ export function buildBoilers(ctx, tex) {
       if (ctx.game?.systems) { const i = ctx.game.systems.indexOf(system); if (i >= 0) ctx.game.systems.splice(i, 1); }
       for (const id of colliders) ctx.collision?.unregister?.(id);
       reef.undo();
+      unSurf();
       group.removeFromParent();
       rise.dispose();
       for (const o of own) o.dispose();

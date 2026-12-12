@@ -37,6 +37,7 @@ uniform float uWorldInv;
 uniform float uPlaneY;
 uniform vec2 uRim[32];   // the Glass: the crater's skyline round the lagoon, (tan elevation, metres) per bearing
 uniform vec3 uRimC;      // the Glass's centre (x, level, z)
+uniform vec4 uRockSurf;  // a rock coast's surf box (x0, z0, x1, z1, engine m; x1 <= x0: none), water.setRockSurf
 vec3 wSkyH; vec3 wN; float wRough; float wMirror; float wSkyBias = 0.26; float wFresnelMax = 0.5; float wSunPow = 24.0; float wSunK = 0.55; float wGlint = 0.0;
 float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wNoise(vec2 p) {
@@ -114,7 +115,7 @@ const SEA_COLOR = /* glsl */ `
   /* The surf zone only: past 130 m off the coast every term below is multiplied by zero
    * (no break, no swell face, no carpet, no lip), so open water skips its eight fetches. */
   float laceFar = 1.0 - smoothstep(90.0, 300.0, dCam);
-  float foam = 0.0, lace = 0.5;
+  float foam = 0.0, lace = 0.5, rockFoam = 0.0;
   if (off < 130.0) {
     // a crest breaks in sections: each wave has its own gaps
     float seg1 = smoothstep(0.26, 0.58, texture2D(tRipple, vec2(sA * 0.019 + id1 * 0.37, id1 * 0.211)).a);
@@ -152,6 +153,30 @@ const SEA_COLOR = /* glsl */ `
     float foamTex = mix(0.5, lace, laceFar);
     // no cover, no foam: the lace alone must never speckle open water
     foam = smoothstep(0.97 - cover * 1.05, 1.2 - cover * 1.0, foamTex + 0.2) * smoothstep(0.0, 0.04, cover);
+    /* ROCK SURF (M4 build-out 3 fix round, the blind judge's fix 1 on F84: "the Boilers need white water you can see ...
+     * broken foam where the swell hits the cave mouths and the headland foot"). Only inside the box a rock coast hands in
+     * (water.setRockSurf; the Boilers' headland, built with the Flank's look), so every other shore is drawn as before.
+     * Its own white, never put through the lace's threshold above (that let foam show only at cover over about 0.8):
+     * a churned band against the rock 3-12 m deep that swells and drains with each set, breaking up seaward into blobs
+     * of two sizes, and past it foam trails the backwash draws out to sea, 25 m at most. */
+    if (uRockSurf.z > uRockSurf.x) {
+      vec2 bo = max(uRockSurf.xy - p, p - uRockSurf.zw);
+      float rk = 1.0 - smoothstep(-6.0, 6.0, max(bo.x, bo.y));
+      if (rk > 0.0) {
+        float rSet = 0.5 + 0.5 * sin(uTime * 0.52 + sA * 0.021);
+        float W = (3.0 + 5.5 * wNoise(vec2(sA * 0.045, 2.3)) + 3.5 * rSet) * rk;
+        float b1 = wNoise(vec2(sA * 0.31, off * 0.42 - uTime * 0.35));
+        float b2 = wNoise(vec2(sA * 0.93 + 7.1, off * 1.25 - uTime * 0.8));
+        float F = 1.35 * exp(-off / max(W, 0.5)) + (b1 - 0.5) * 0.8 + (b2 - 0.5) * 0.42;
+        float churn = smoothstep(0.44, 0.56, F);
+        // the trails: streaks across the shore (fine along it, long across it), their own bright filaments
+        float tr = smoothstep(0.6, 0.78, wNoise(vec2(sA * 0.42 + 3.3, off * 0.07 - uTime * 0.04)))
+                 * smoothstep(0.42, 0.62, wNoise(vec2(sA * 1.7, off * 0.6 + 1.9)))
+                 * exp(-off / 14.0) * smoothstep(W * 0.4, W * 1.1, off) * (1.0 - smoothstep(22.0, 26.0, off));
+        rockFoam = max(churn, tr * 0.75) * rk;
+        foam = max(foam, rockFoam);
+      }
+    }
   }
 
   // far out the odd whitecap: small, sparse, drawn out by the trade wind
@@ -215,6 +240,8 @@ const SEA_COLOR = /* glsl */ `
   // (step 4, after the film at d1c6dff6: capped out to 350 m the surf seen from Mistfold's terraces (F72-look, 150-300 m)
   // lost its white; the cap is for the water at the lens's feet only, handed back by 160 m)
   vec3 foamC = mix(vec3(0.86, 0.87, 0.85), vec3(0.74, 0.76, 0.75), 1.0 - smoothstep(60.0, 160.0, dCam)) * (0.8 + 0.2 * lace);
+  // (rock surf: churned white water, not the shallows' grey lace)
+  foamC = mix(foamC, vec3(0.9, 0.91, 0.9) * (0.9 + 0.1 * lace), rockFoam);
   diffuseColor.rgb = mix(body, foamC, foam);
   diffuseColor.a = alphaK * mix(0.94 + 0.06 * smoothstep(0.05, 0.8, depth), 1.0, foam);
   wRough = mix(0.08 + 0.1 * (1.0 - nFade), 0.92, foam);
@@ -453,6 +480,7 @@ export class IslandWater {
     this._uTime = { value: 0 };
     this._uLevel = { value: SEA_LEVEL };
     this._uGlassLevel = { value: GLASS_LEVEL };
+    this._uRockSurf = { value: new THREE.Vector4(0, 0, 0, 0) };
     this._ripple = bakeRipple();
     this._glass = { x: GLASS.e * S, z: -GLASS.n * S, rx: GLASS.re * S, rz: GLASS.rn * S };
     this.pools = this._buildPools();
@@ -476,6 +504,7 @@ export class IslandWater {
         shader.uniforms.uLevel = levelU;
         shader.uniforms.uWorldInv = { value: 1 / WORLD_SIZE };
         shader.uniforms.uPlaneY = { value: planeY };
+        shader.uniforms.uRockSurf = this._uRockSurf;
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
           .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -602,6 +631,16 @@ export class IslandWater {
   tick(dt, t) {
     this._uTime.value = t;
     this._uLevel.value = this.seaLevel;
+  }
+
+  /**
+   * A rock coast's surf (the sea shader's ROCK SURF): white water churned against the rock inside the box x0..x1, z0..z1
+   * (engine m), faded over 6 m outside it. Called with no box, the box is cleared. Returns the call that clears it.
+   */
+  setRockSurf(x0, z0, x1, z1) {
+    if (x0 === undefined) this._uRockSurf.value.set(0, 0, 0, 0);
+    else this._uRockSurf.value.set(x0, z0, x1, z1);
+    return () => this._uRockSurf.value.set(0, 0, 0, 0);
   }
 
   /** Round-4 name, still called by environment.js until world-sky's W1 removes it. */
