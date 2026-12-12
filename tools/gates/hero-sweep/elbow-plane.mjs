@@ -31,7 +31,8 @@
  * steps with the bow raised: aim weight over 0.05) is graded the same and counted apart: the ruling names the draws and
  * grabs, and A16 grades the aim's hand and forearm in the page. Reported, not this bar: W11's elbow pole (the elbow's turn
  * round the shoulder-wrist line in a step, deg; handling-row.mjs grades it as W11).
- * Exit code 1 when the bar fails in any case.
+ * Exit code 1 when the bar fails in any case, the bow's aim included (M4 w23 aim fix round: the ruling binds every draw,
+ * and the bow's draw to the cheek is the one the owner named; it used to exit 0 with the bow's aim failing).
  *
  *   node tools/gates/hero-sweep/elbow-plane.mjs [--cases lanceDraw,...|--all] [--aim-pitches -1.15,0,0.4] [--log <a handling-bench --log json>] [--json out]
  */
@@ -126,6 +127,8 @@ for (const c of CASES) {
 if (out.aimPass === undefined) out.aimPass = true;
 const n = Object.values(out.cases).filter((x) => x.pass).length;
 const nA = Object.values(out.cases).filter((x) => x.aim).length, nAp = Object.values(out.cases).filter((x) => x.aim?.pass).length;
+out.drawsGrabsPass = out.pass;
+out.pass = out.pass && out.aimPass;
 console.log(`elbow-plane (R-M4-90): ${out.pass ? 'PASS' : 'FAIL'} ${n}/${CASES.length} draws and grabs (no hand or forearm point inside the head's width (the rig's head ellipsoid, ${(logs[CASES.find((c) => logs[c]?.[0]?.skullR)]?.[0]?.skullR?.[0] ?? NaN).toFixed(3)} m each side), at its height and behind the back of her head; no elbow inside the width, at its height, behind the head's frontal plane; in her frame, the head's heading or the head's own frame)${nA ? `; the bow's aim ${nAp}/${nA} (counted apart)` : ''}`);
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(out, null, 1));
 process.exit(out.pass ? 0 : 1);

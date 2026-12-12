@@ -146,7 +146,9 @@ function placeBow(R) {
 export function makeBow(R) {
   const group = new THREE.Group(), model = new THREE.Group();
   model.rotation.z = 0.22; model.position.y = -0.1; group.add(model);
-  const restZ = 0.055, pull = +(0.527 + restZ).toFixed(4);
+  // (M4 w23 aim fix round: the pull is the rig profile's own solve, pull = drawLength + restZ, as bow.js cuts every bow;
+  //  it was written in as 0.527, so a recut draw left this bench's bow 7 cm longer than the game's)
+  const restZ = 0.055, pull = +((R?.model?.userData?.rigProfile?.bow?.drawLength ?? 0.527) + restZ).toFixed(4);
   const nockLocal = new THREE.Object3D(); model.add(nockLocal);
   // (M1a r3: the Sabina's string reaches the anchor at combat's draw `fullAt`, src/combat/bow.js stringDraw)
   const fullAt = OLD_STRING ? 1 : 0.9;

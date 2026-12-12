@@ -279,6 +279,13 @@ function aimStandIn() {
   const pb = Math.min(PITCH, 1.4);
   _cd.set(Math.sin(p.camYaw) * Math.cos(pb), Math.sin(pb), Math.cos(p.camYaw) * Math.cos(pb));
   _cam.copy(_piv).addScaledVector(_cd, p.aiming ? 1.75 : 2.8);
+  /* (M4 w23 aim fix round: the lens itself stood in too, as draw-face.mjs, draw-string.mjs and rung4/row.mjs place it.
+   *  The rig's camera was left at the origin looking down -Z, so the animator's camera-frame aim ray (armFlow.camAim:
+   *  "never a ray more than 60 deg off the camera's own") turned the arms' ray BEHIND her: the bent T swung over the
+   *  vertical on the way in, her head pitched 48 deg down at the resting lens and 86-88 deg at the 0.4-1.02 down aims for
+   *  0.2 s, and elbow-plane.mjs read that swing as the draw arm behind her head. The page never does this) */
+  const cam = R.camera || R.ctx?.camera;
+  if (cam) { cam.position.copy(_cam); cam.lookAt(_piv); cam.updateMatrixWorld(true); }
   const f = _piv.clone().sub(_cam).normalize();
   let dist = 40; if (f.y < -1e-3) dist = Math.min(dist, -_cam.y / f.y);
   R.combat.aimPoint.copy(_cam).addScaledVector(f, dist);
