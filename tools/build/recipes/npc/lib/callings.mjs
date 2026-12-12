@@ -26,16 +26,24 @@ export const CALLINGS = {
     name: 'the Trader', motto: 'Connects the island',
     cloth: { shirt: '#DCCFB2', sleeve: '#D3C5A7', trousers: '#2F3A57', sash: '#6B3F74', sashAlt: '#B08236', strap: '#5C3D2A', feet: '#6C5A40' },
     weave: { shirt: 'pinIndigo', sleeve: 'pinIndigo', sash: 'embOchre', sashAlt: 'tickCream' },
+    // (fix round) the calling's own build, not only its colour: the wide plaited straw hat (`hat: 'palm'` on every Trader)
   },
   sailor: {
     name: 'the Sailor', motto: 'Braves the waters',
-    cloth: { shirt: '#D2C5A8', sleeve: '#C9BCA0', shirtIndigo: '#3D4D70', trousers: '#17151A', tie: '#28324F', apron: '#5C3D29' },
-    weave: { shirt: 'bandIndigo', sleeve: 'bandIndigo', shirtIndigo: 'pinCream', tie: 'tickCream' },
+    // (fix round, the blind judge on F21 at 637b75e1: the second Sailor's #3D4D70 shirt "reads as a clean modern navy T-shirt";
+    //  bible §6.1, the Pan Houses' cloth is salt-white and orchil. `shirtFaded` is the sea's indigo gone to a sun-bleached
+    //  orchil-grey, saturation 0.23 (was 0.45), in a pale slub weave; `skirt` the short wrap the Sailor ties over the trousers)
+    cloth: { shirt: '#D2C5A8', sleeve: '#C9BCA0', shirtIndigo: '#3D4D70', shirtFaded: '#6C6482', sleeveFaded: '#625B77', trousers: '#17151A', tie: '#28324F', apron: '#5C3D29', skirt: '#2F2B37' },
+    weave: { shirt: 'bandIndigo', sleeve: 'bandIndigo', shirtIndigo: 'pinCream', shirtFaded: 'slubPale', tie: 'tickCream', skirt: 'bandCream' },
   },
   healer: {
     name: 'the Healer', motto: 'Restores balance',
-    cloth: { sleeve: '#DCD2BD', smock: '#5B3747', skirt: '#47293A', cloak: '#9C8556', shawl: '#E3DACA', shawlEnd: '#6B3F73' },
-    weave: { skirt: 'embOchreWide', shawl: 'embOchre', cloak: 'zigCream' },
+    // (fix round, the blind judge on F21 at 637b75e1: the smock filmed #270B0E, hue 353, "maroon or oxblood, not plum"; the sun's
+    //  warmth turns a dye about 20 deg toward red on film. The smock #5B3747 (hue 333) -> #5A425E (hue 291, films about 310), the
+    //  skirt #47293A -> #3E2A40; the shawl's two ends a deep orchil in an ochre woven zig-zag (they were flat pink cards);
+    //  `poncho` the Healer's layered poncho-shawl, a gold-ochre wool under the cream shawl, its border woven in cream)
+    cloth: { sleeve: '#DCD2BD', smock: '#5A425E', skirt: '#3E2A40', cloak: '#9C8556', shawl: '#E3DACA', shawlEnd: '#4F2A5C', poncho: '#9A7840' },
+    weave: { skirt: 'embOchreWide', shawl: 'embOchre', cloak: 'zigCream', shawlEnd: 'zigOchreFine', poncho: 'zigCream' },
   },
   harvester: {
     name: 'the Harvester', motto: 'Feeds the island',

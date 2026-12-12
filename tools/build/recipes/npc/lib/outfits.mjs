@@ -289,12 +289,20 @@ export const OUTFITS = {
       { part: 'Male_Peasant_Feet', dye: PAN.leather, target: 1400 },
     ],
     pieces(ctx) {
+      // (fix round, the Sailor's own build: `spec.wrapSkirt`, a short dark wrap-skirt banded in cream over the trousers, under
+      //  the apron; `spec.topKnot`, the hair drawn up into a knot on the crown above the band)
+      if (ctx.spec?.wrapSkirt) {
+        ctx.add(P.skirt({ grid: ctx.grid(), J: ctx.J, y0: 1.06, y1: 0.6, rHem: 0.215, uv: ctx.rectUV('panelA'), rows: 6, seg: 32, rFloor: 0.15, amp: 0.008, pleats: 6, depth: 0.012, hem: 0.004, seed: 13, follow: 0.42 }), { dye: SA.cloth.skirt, pattern: SA.weave.skirt, hide: true, shade: 1.0 });
+      }
+      if (ctx.spec?.topKnot) {
+        ctx.add(bun([0, 1.792, -0.04], { rx: 0.03, ry: 0.027, rz: 0.03, seg: 10, rings: 6, joint: ctx.J.Head, uvRect: uvRect('rope'), ridges: 3, tilt: [0, 0.9, -0.42] }), { dye: ctx.spec.hair || '#1A1513', noHide: true });
+      }
       belt(ctx, { y: 1.03, dye: PAN.lapilli, swatch: 'rope', buckle: false });
       apron(ctx, { y0: 1.06, y1: 0.62, wTop: 0.17, wBot: 0.22, dye: PAN.leather, swatch: 'leather', lift: 0.012, chainKey: 'apron', foldAmp: 0.0045, foldN: 2.4, hemWave: 0.002, rows: 9, cols: 12, hem: 0.004,
         stain: { hex: PAN.tar, at: (p) => 0.55 * smooth(0.48, 0.72, noise3(p[0] * 22, p[1] * 22, 9)) + 0.3 * smooth(0.8, 0.64, p[1]) } });
       waistTie(ctx, { y: 1.065, dye: SA.cloth.tie, pattern: SA.weave.tie, h: 0.028 });
-      // the tar pot's strap, left shoulder to right hip, buckled on the chest; riveted where the apron's ties meet it
-      strapBuckled(ctx, [[0.1, 1.49, -0.01], [0.09, 1.4, 0.13], [-0.05, 1.22, 0.16], [-0.2, 1.02, 0.06]], { width: 0.03, dye: PAN.leather, metal: PAN.iron, metalUV: 'iron', bu: 0.4, along: 12 });
+      // (fix round, the blind judge on F21: "the two men share the same badge, strap and tunic cut": the tar pot hangs from the
+      //  rope belt now, no strap across the chest; the Trader keeps his, it carries the basket) riveted where the apron's ties meet
       ctx.add(P.rivets([0.155, -0.155].map((x) => ({ p: [x, 1.055, frontZ(ctx, x, 1.055) + 0.017], n: [0, 0, 1] })), { r: 0.0055, skin: ctx.skinNear, uv: ctx.uvOf('iron') }), { dye: PAN.iron });
       pot(ctx, { x: -0.215, y: 0.93, z: 0.0, dye: PAN.tar, rim: PAN.esparto });
       const hip = ctx.prop('prop_hip', 'pelvis', [0.2, 0.98, 0.0], [0.2, 0.8, 0.0]);
@@ -341,6 +349,9 @@ export const OUTFITS = {
         },
       });
       ctx.add(P.twoSided(sheet, { inset: 0.003, shade: 0.5 }), { dye: HE.cloth.cloak, pattern: HE.weave.cloak, shade: 1.0 });
+      // (fix round, the blind judge on F21: "a layered poncho-shawl for the Healer") the poncho: a gold-ochre wool to the waist,
+      // its hem woven in cream, under the short cream shawl
+      ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('panelC'), rows: 8, seg: 30, phiFB: -50, phiSide: 14, lift: 0.006, amp: 0.006, seed: 8, rMax: 0.4 }), { dye: HE.cloth.poncho, pattern: HE.weave.poncho, hide: true });
       // the poncho-shawl over it (the Healer's layer): salt-white over the shoulders, its two ends down her front on chains in orchil
       ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('panelC'), rows: 7, seg: 28, phiFB: -36, phiSide: 22 }), { dye: HE.cloth.shawl, pattern: HE.weave.shawl, hide: true });
       for (const [key, s] of [['shawlEndL', 1], ['shawlEndR', -1]]) {
@@ -349,7 +360,7 @@ export const OUTFITS = {
         const j = ctx.chain(key, 'spine_03', pts);
         const r = ATLAS.sw.panelC;
         ctx.add(clothTail(pts, j, { along: 7, across: 2, width: (u) => 0.07 * (1 - 0.3 * u), side: [1, 0, 0.1], thick: 0.004, curl: 0.06, fold: 0.004, gather: 0.55, gatherTo: 0.24,
-          uvFront: { rect: r, period: r[2], W: 1024, pxPerM: 1 / 0.0016, v: [0, 1] }, uvBack: { rect: r, period: r[2], W: 1024, pxPerM: 1 / 0.0016, v: [0, 1] } }), { dye: PAN.orchil });
+          uvFront: { rect: r, period: r[2], W: 1024, pxPerM: 1 / 0.0016, v: [0, 1] }, uvBack: { rect: r, period: r[2], W: 1024, pxPerM: 1 / 0.0016, v: [0, 1] } }), { dye: HE.cloth.shawlEnd, pattern: HE.weave.shawlEnd });
       }
       // a brass cloak pin at the throat
       const zz = frontZ(ctx, 0, 1.39) + 0.012;

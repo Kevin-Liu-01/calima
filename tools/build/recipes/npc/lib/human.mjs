@@ -508,6 +508,9 @@ const buildGeo = (g, F) => {
   return g;
 };
 
+/** (fix round) the people's eye whites: a warm grey a step under the kit's (166, 148, 130), so no face stares; a person's own wins */
+const NPC_SCLERA = [150, 134, 118];
+
 export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf = null }) {
   const SRC = srcRoot();
   const SX = SEX[spec.sex];
@@ -549,7 +552,10 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   applyField(bodyPrim, field);
   // a young face has the open eye of its age: the upper lid barely comes down and the lower one does not rise
   // (M4 w2, a person's own: `lidDrop` mm, Elder Tavo's heavy lids)
-  shapeLids(bodyPrim, { eyes, headW, mm, drop: spec.lidDrop ?? (spec.adolescent ? 0.2 : 0.72 + 2.3 * smooth(40, 70, spec.age)), lower: spec.adolescent ? 0 : 0.5 });
+  // (fix round, the blind judge on F21 at 637b75e1: "all three faces have staring white sclera ... every F21 face stares". The
+  //  upper lid sat at the iris' top with white all round it: it comes down over the iris' top edge (1.5 mm at any age, was 0.72),
+  //  the lower lid up a little; the whites a step darker (NPC_SCLERA below), under the lid's shade)
+  shapeLids(bodyPrim, { eyes, headW, mm, drop: spec.lidDrop ?? (spec.adolescent ? 0.2 : 1.5 + 2.0 * smooth(40, 70, spec.age)), lower: spec.adolescent ? 0 : 0.7 });
   // (M4 w2, a person's own: `shapeBody` moves body vertices before the normals are made again: Elder Tavo's knotted knuckles)
   if (spec.shapeBody) spec.shapeBody(bodyPrim, { L, eyes, mm, joints: root.listSkins()[0].listJoints(), dy });
   const moved = movedMask(bodyPrim, stockPos);
@@ -843,7 +849,11 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   if (wrapped && !bareHair) { tuckUnderCloth(bodyPrim, wrapped.stack, isEar); culled = cullUnderWrap(bodyPrim, wrapped.covers, isEar); }
   const eyesCulled = cullEyeBacks(eyesPrim, eyes);
   const hide = coverageMask(bodyPrim, outfitBodyTris(), 0.08, spec.sex === 'M' ? 0.075 : 0.04, spec.sex === 'M' ? 0.1 : 0.05);
-  const insideCollar = spec.sex === 'M' ? (x, y, z) => (y > 1.452 && Math.abs(x) < 0.1) || (OUT.vNeck && y > 1.37 && Math.abs(x) < 0.05 && z > 0) : (x, y) => y > 1.40 && Math.abs(x) < 0.112;
+  // (fix round, the blind judge on F21 at 637b75e1: "the two men share the same badge": a flat brown star on the chest of every
+  //  V-necked man. It was his own chest: the skin kept under a V-neck was a box 10 cm wide from 1.37 m up, wider than the V
+  //  itself, and its corners pushed out through the shirt each side of the opening. Now the kept skin is the V's own shape,
+  //  1.4 cm wide at its point widening to 5 cm at the collar)
+  const insideCollar = spec.sex === 'M' ? (x, y, z) => (y > 1.452 && Math.abs(x) < 0.1) || (OUT.vNeck && y > 1.37 && Math.abs(x) < 0.014 + (y - 1.37) * 0.45 && z > 0) : (x, y) => y > 1.40 && Math.abs(x) < 0.112;
   const hiddenLegsFrom = OUT.legsHidden ?? (OUT.legsHiddenFrom ?? null);
   {
     const P = bodyPrim.getAttribute('POSITION'), q = [0, 0, 0], idx = bodyPrim.getIndices().getArray(), n = P.getCount();
@@ -902,7 +912,9 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
   // cheek-to-cheek line is Brea's): Brea's own paint (lib/human/skin.mjs saltPaste) across the bridge, out to `xMax` (Brea 0.059)
   if (spec.marks?.paste) {
     const eyeY = (eyes[0][1] + eyes[1][1]) / 2, yS = eyeY - 0.024 / S * 0.98, pm = spec.marks.paste;
-    marks.push(saltPaste({ y: (X) => yS + 0.004 * ((X - (pm.dx || 0)) ** 2) / 0.004, half: (X) => (0.0024 / S) * (1 - 0.1 * smooth(0.02, 0.058, Math.abs(X))), xMax: pm.xMax ?? 0.03 }));
+    // (fix round: on Mise in F21 the fresh paste "reads as a white sticker": a working person's paste is a day old, dulled by dust
+    //  and sweat, so a greyer salt than Brea's fresh stroke)
+    marks.push(saltPaste({ salt: pm.salt ?? '#CBC2AF', y: (X) => yS + 0.004 * ((X - (pm.dx || 0)) ** 2) / 0.004, half: (X) => (0.0024 / S) * (1 - 0.1 * smooth(0.02, 0.058, Math.abs(X))), xMax: pm.xMax ?? 0.03 }));
   }
   if (spec.marks?.carmine) marks.push(carmineLayer());
   // (M4 wave 2) paint layers a person's own recipe brings (Elder Tavo's net-maker's hands)
@@ -938,7 +950,7 @@ export async function buildNpc(spec, { file, provenance, log = () => {}, clipOf 
     // a darker value so it reads salt-and-pepper, not white)
     marks, tone: spec.tone, iris: spec.iris, amber: spec.amber, hairColor: spec.hairPaint || spec.hair,
     // (M4 w23 people fix round) a person's own eye whites (Elder Tavo, Guild Matron Ansel); unset, the kit's default
-    sclera: spec.sclera,
+    sclera: spec.sclera ?? NPC_SCLERA,
     // (M4 w6, a person's own brow strokes: Elder Tavo's long white brows; unset for everyone else)
     brow: spec.brow,
   });

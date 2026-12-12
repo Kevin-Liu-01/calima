@@ -184,8 +184,9 @@ export const ARCHETYPES = [
     tone: '#6A4330', iris: '#271A12', amber: '#4E2F17', hair: '#130F0D',
     face: { noseBridge: [0, -2.0, 3.0], noseTip: [0, -4.5, 5.0], cheek: [5.5, -2.0, 1.0], jaw: [7.5, -2.0, 2.5], chin: [0, -6.5, 3.0], brow: [0, -1.5, 6.5], upperLip: [0, -2.5, 2.5] },
     head: { kind: 'band', dye: PAN.orchil, lining: PAN.orchilDeep, seed: 123, hair: 'crop', tail: 'right', beard: 'stubble' },
-    hat: 'none', faceK: 1.3,
-    // no hat: the band is his accent, so the sash is the Trader's ochre, ticked in cream (M4 build-out 2, lib/callings.mjs; it was
+    // (fix round, the blind judge on F21: "the Trader has no straw hat"; the calling's wide palm hat over his orchil band)
+    hat: 'palm', faceK: 1.3,
+    // the band is his accent, so the sash is the Trader's ochre, ticked in cream (M4 build-out 2, lib/callings.mjs; it was
     // undyed linen); his shirt the calling's fine indigo pinstripe (filmed at f9ab95bd in the broad ticking, F21, he and the
     // second Sailor beside him read as the same striped shirt)
     dyes: { [CALLINGS.trader.cloth.sash]: CALLINGS.trader.cloth.sashAlt },
@@ -204,8 +205,12 @@ export const ARCHETYPES = [
     // first Sailor's is cream banded in indigo; it was the cleaner linen)
     // (filmed at f9ab95bd in cream pinstripes beside the striped Trader, F21, the two read alike: the indigo is plain now, the
     // Sailor's sea-blue block against the Trader's pinstripe and the Healer's embroidered cream)
-    dyes: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.cloth.shirtIndigo, [CALLINGS.sailor.cloth.sleeve]: '#384767' },
-    patterns: { [CALLINGS.sailor.cloth.shirt]: 'plain', [CALLINGS.sailor.cloth.sleeve]: 'plain' },
+    // (fix round, the blind judge on F21 at 637b75e1: "a clean modern navy T-shirt" against the bible's salt-white and orchil:
+    //  the indigo sun-bleached to an orchil-grey in a pale slub weave; and the calling's own build: a top-knot, the hoops, a
+    //  short dark wrap-skirt banded in cream over the trousers)
+    dyes: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.cloth.shirtFaded, [CALLINGS.sailor.cloth.sleeve]: CALLINGS.sailor.cloth.sleeveFaded },
+    patterns: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.weave.shirtFaded, [CALLINGS.sailor.cloth.sleeve]: CALLINGS.sailor.weave.shirtFaded },
+    topKnot: true, wrapSkirt: true,
     outfit: { key: 'caulker' },
     clips: { idle: ['Push_Loop', 'Fixing_Kneeling', 'Idle_Loop'], stage: ['Interact', 'Fixing_Kneeling', 'Idle_Loop'], walk: { clip: 'Walk_Loop', ts: 0.94, lean: 0.04, swing: 0.9, stance: 0.05 } },
   },
