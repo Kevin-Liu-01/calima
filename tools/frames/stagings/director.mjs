@@ -15,6 +15,7 @@
  *   F99-look    F99's frozen lens (the glide over the forest, 13:00) on the FINISHED forest, Mistfold and the Harp (area A's
  *         F69-look world): F69, F71, F72, F73 already have their -look twins; F99 had none, so the set showed only grey
  *         lollipop trees there. The frozen F99 stays the blockout's cost record (rule 28).
+ *   F82-beauty takes F82's own world hook (m4-blockout.mjs): without it the wall was never built and the lens saw the bare flank.
  *   F72-nomist  F72-look exactly, with the barranco's mist (src/world/settlements/mistfold-mist.js) hidden: an
  *         attribution frame for the hard-edged pale rectangle over Mistfold in F72-look (absent at 73bc08b3).
  */
@@ -56,7 +57,7 @@ export const FRAMES = Object.freeze([
   },
 ]);
 
-export const STAGED = { 'F99-look': 'wall', 'F72-nomist': 'wall' };
+export const STAGED = { 'F99-look': 'wall', 'F72-nomist': 'wall', 'F82-beauty': 'wall' };
 
 /** F99-look: area A's own world for its look frames (the finished forest, Mistfold and the Harp), reused as it is. */
 const forestLook = {
@@ -80,4 +81,12 @@ const noMist = {
     window.__directorNoMist = hid.length;
   },
 };
-export const STAGINGS = Object.freeze({ 'F99-look': forestLook, 'F72-nomist': noMist });
+/** F82-beauty: F82's own world (the Flank's wall and bench are built only by its staging; without it, at 1f7ea0fc..7761809d,
+ * the lens saw the caldera's bare flank). */
+const flankWall = {
+  async world(f, api) {
+    const S = (await import('/tools/frames/stagings/m4-blockout.mjs')).STAGINGS.F82;
+    await S.world(f, api);
+  },
+};
+export const STAGINGS = Object.freeze({ 'F99-look': forestLook, 'F72-nomist': noMist, 'F82-beauty': flankWall });
