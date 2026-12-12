@@ -1503,8 +1503,36 @@ function beardCards(ctx) {
     // (wave 19: a stray stands off the mass and is lit first: 0.38-0.46, was 0.48-0.58)
     card(pts, nrm, 0.0025, mix(0.38, 0.46, R()), tint(), true);
   }
+  // (M4 build-out 2 fix round, the blind judge on F77-face at f9ab95bd: "the beard is a single grey clump with no wisps breaking
+  //  its outline against the shirt".) Wisps on the silhouette: single fine hairs that leave the mass at its lower edge and down
+  //  its sides and carry on 1-2.6 cm past it, out from the face and falling, each its own lean and curl, so the beard's outline
+  //  against the fleece is broken hair, not a cut edge. Values within the mass's own (0.5-0.62), a step under the fringe's
+  //  lightest so they read as hair, not pale strokes. Drawn after every other card, so the cards before keep their randoms
+  let wispN = 0;
+  for (let k = 0; k < 30; k++) {
+    const c = Math.round(mix(2, NC - 2, (k + 0.15 + 0.7 * R()) / 30)), col = G.cols[c], qa = qaOf(col.az);
+    if (qa > 0.96) continue;
+    // the lower edge from one row to four over the tip; down the sides (the outer third) anywhere from the cheek down
+    const side = qa > 0.66;
+    const r0 = side ? Math.floor(mix(2, NF - 2, R())) : NF - 1 - Math.floor(R() * 3);
+    const pts = [], nrm = [];
+    for (let r = r0; r <= Math.min(NF + 1, r0 + 3); r++) { const n2 = nOf(col, r); pts.push(off(col.pts[r], n2, r === r0 ? -0.0008 : 0.0007 + 0.0004 * (r - r0))); nrm.push(n2); }
+    if (pts.length < 2) continue;
+    const last = pts[pts.length - 1], prev = pts[pts.length - 2], nL = nrm[nrm.length - 1];
+    const flow = V.norm(V.sub(last, prev));
+    const ext = mix(0.01, 0.026, Math.pow(R(), 0.8)) * (side ? 0.8 : 1);
+    const out1 = side ? mix(0.35, 0.7, R()) : mix(0.15, 0.4, R()), curl = (R() - 0.5) * 0.5;
+    const dirW = V.norm(V.add(V.add(flow, V.mul(nL, out1)), [curl * Math.cos(col.az), -0.25, -curl * Math.sin(col.az)]));
+    const p1 = V.add(last, V.mul(dirW, ext * 0.5));
+    const p2 = V.add(V.add(last, V.mul(dirW, ext)), [0, -ext * 0.18, 0]);
+    pts.push(p1, p2); nrm.push(nL, nL);
+    while (pts.length > 6) { pts.splice(1, 1); nrm.splice(1, 1); }
+    cardT(pts, nrm, mix(0.0015, 0.0026, R()), mix(0.5, 0.62, R()), tint(), (R() - 0.5) * 0.4);
+    wispN++;
+  }
+  beardCards.wisps = wispN;
   const g = joinC(out);
-  if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${out.length} cards (${beardCards.fringe} in the fringe, ${beardCards.shell} in the shell's ${beardCards.clumps} clumps, ${beardCards.edge} on the top edge), ${g.idx.length / 3} tris`);
+  if (process.env.R5_NPC_LOG) console.error(`  tavo beard cards: ${beardCards.wisps} outline wisps, ${out.length} cards (${beardCards.fringe} in the fringe, ${beardCards.shell} in the shell's ${beardCards.clumps} clumps, ${beardCards.edge} on the top edge), ${g.idx.length / 3} tris`);
   return g;
 }
 
