@@ -31,6 +31,7 @@ import { FLANK_FILES, BAND_LAYER, STRATA_SCANS } from '../../src/world/flank/mat
 import { anchorHeadGeometry, headMatrix, cablePoints, HEAD, bronzeMaterial } from '../../src/world/flank/anchors.js';
 import { SABINAS, LEAN, cover } from '../../src/world/flank/sabinas.js';
 import { buildFlankLook } from '../../src/world/flank/region.js';
+import { B10 } from '../../src/world/blockout/places.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -169,6 +170,63 @@ const row = (id, name, pass, numbers) => rows.push({ id, name, pass: !!pass, num
     { wetMouthsAtLine: atLine.map((c) => c.id), periodS: B.SWELL.period, offsets: B.SWELL.offsets, booms3min: perMouth, worstEventLagMs: r2(worstLagMs), worstPeakOff: r2(worstPeakOff),
       dryCave: { depthM: dry.D, floorSteepestDeg: r2(steep), headroomFirst2M: r2(head) }, caveDepthsM: B.CAVES.map((c) => r2(c.D)), headland: { vertices: G.vertices, triangles: Object.values(G.idx).reduce((s, a) => s + a.length / 3, 0), shelfM: r2(G.shelfMax) },
       waterVolumes: 'none added (the swell is a drawn sheet; the game\'s sea and pools are unchanged)' });
+}
+
+/* DF9 (the Boilers' part): the headland is solid, and the dry cave is reached on foot (M4 build-out) */
+{
+  const B = await import('../../src/world/flank/boilers.js');
+  const { Collision } = await import('../../src/core/collision.js');
+  const C = new Collision({ terrain: { getHeight: heightAt } });
+  const tex = { strataA: null, strataN: null, groundA: null, groundN: null };
+  const L = B.buildBoilers({ terrain: { getHeight: heightAt }, collision: C }, tex);
+  const STEP_UP = 0.55, STAND = { filter: (c) => ['ruin', 'tent', 'tower', 'landmark', 'prop'].includes(c.kind) };   // player.js STEP_UP, STANDABLE
+  // the floor under her as the player reads it (src/entities/player.js _sampleGround): the ground, or a standable top
+  // between her feet and one step up
+  const floor = (x, z, fromY) => {
+    let gy = heightAt(x, z);
+    const top = fromY + STEP_UP, r = C.raycast(x, top, z, 0, -1, 0, STEP_UP + 1.4, STAND);
+    if (r && r.hit) { const sy = top - r.t; if (sy > gy + 0.05 && sy <= top) gy = sy; }
+    return gy;
+  };
+  // the walk: B10 on the rise's top, down the rise to the gully's head, down the gully onto the shelf, south along the
+  // shelf, into the dry cave. Every 0.25 m: the rise (<= the slide limit's 50 deg, none over one step), the drop (no
+  // fall over 0.6 m) where a step is on the rock or leaves it, and nothing blocking at her knee or chest between the two points
+  const D = B.CAVES.find((c) => !c.wet), G = B.HEADLAND.gully;
+  // along the shelf: its middle, from the gully's foot to 2.5 m short of the cave, then into the cave's mouth
+  const mid = (z) => { const sh = B.shelfAt(z, heightAt); return [(sh.x0 + sh.x1) / 2, z]; };
+  const pts = [[B10.x, B10.z], [-418, G.z], [-436, G.z], ...[G.z, G.z - 2, G.z - 4, G.z - 6, D.z + 2.5].map(mid), [D.x + 1.2, D.z]];
+  let y = heightAt(pts[0][0], pts[0][1]), worstRise = 0, worstDrop = 0, blocked = 0, steps = 0, onRock = 0, rockRise = 0, rockDrop = 0, wasRock = false;
+  for (let k = 1; k < pts.length; k++) {
+    const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.25);
+    for (let i = 1; i <= n; i++) {
+      const x0 = ax + ((bx - ax) * (i - 1)) / n, z0 = az + ((bz - az) * (i - 1)) / n, x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n;
+      const ny = floor(x, z, y);
+      const d = ny - y, run = Math.hypot(x - x0, z - z0);
+      const isRock = ny > heightAt(x, z) + 0.05, rockStep = isRock || wasRock;
+      const rise = d > 0 ? (Math.atan2(d, run) * 180) / Math.PI : 0, drop = d < 0 ? -d : 0;
+      worstRise = Math.max(worstRise, rise); worstDrop = Math.max(worstDrop, drop);
+      if (rockStep) { rockRise = Math.max(rockRise, rise); rockDrop = Math.max(rockDrop, drop); }
+      for (const h of [0.6, 1.2]) { const r = C.segmentCast({ x: x0, y: y + h, z: z0 }, { x, y: ny + h, z }); if (r?.hit) blocked++; }
+      if (isRock) onRock++;
+      wasRock = isRock;
+      y = ny; steps++;
+    }
+  }
+  // the face blocks: a level ray east from the sea at 4 m up, every 2 m along the face (outside the caves), hits rock
+  let faceHits = 0, faceRays = 0;
+  for (let z = B.HEADLAND.z[0] + 12; z <= B.HEADLAND.z[1] - 12; z += 2) {
+    if (B.CAVES.some((c) => Math.abs(z - c.z) < c.half + 1) || Math.abs(z - G.z) < G.half + 1) continue;
+    faceRays++;
+    const r = C.raycast(B.faceFoot(z) - 10, 4, z, 1, 0, 0, 14);
+    if (r?.hit) faceHits++;
+  }
+  // each wet cave is open: a level ray east into the mouth at 1 m over the sea runs at least 4 m past the face
+  const open = B.CAVES.filter((c) => c.wet).map((c) => { const r = C.raycast(c.fx - 2, 1.4, c.z, 1, 0, 0, 30); return { id: c.id, clearM: r2((r?.hit ? r.t : 30) - 2) }; });
+  L.dispose();
+  const left = C.colliders.filter((c) => !c.dead).length;
+  row('DF9-boilers', "the Boilers' headland is solid (its face blocks, each wet cave is open) and the dry cave is reached on foot from B10",
+    blocked === 0 && rockRise <= 50 && rockDrop <= 0.6 && faceHits === faceRays && open.every((o) => o.clearM >= 4) && left === 0,
+    { walk: { steps, onRockSteps: onRock, onRock: { worstRiseDeg: r2(rockRise), worstDropM: r2(rockDrop) }, island: { worstRiseDeg: r2(worstRise), worstDropM: r2(worstDrop), note: "the island's own ground at B10's knoll, not this look" }, blocked }, face: `${faceHits}/${faceRays}`, caves: open, collidersLeftAfterDispose: left });
 }
 
 /* DF6: the Muster's kit (M4 build-out) */

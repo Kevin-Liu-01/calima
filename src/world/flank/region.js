@@ -89,7 +89,21 @@ export async function buildFlankLook(ctx, { blockout = null, strata = true, anch
   const group = new THREE.Group(); group.name = 'flank-look';
   const undo = [];
   const out = { group, strata: null, anchors: null, bench: null, sabinas: null, boulders: null, litter: null, slope: null, ledges: null, paths: null, boilers: null, muster: null };
-  if (strata) { out.strata = dressStrata(B, tex); undo.push(() => out.strata.undo()); }
+  // (the regions seam, src/world/regions.js: a builder that can be long gives the frame back between its pieces; no-op
+  // where the context has no slice, as in a staging or Node)
+  // A build cancelled at a slice (she departs) takes down what it built so far, then passes the cancel on.
+  const takeDown = () => {
+    while (undo.length) undo.pop()();
+    for (const k of ['anchors', 'bench', 'sabinas', 'boulders', 'litter', 'slope', 'ledges', 'paths', 'boilers', 'muster']) out[k]?.dispose?.();
+    group.removeFromParent();
+    for (const t of tex.own) t.dispose();
+    if (ownB) B.dispose();
+  };
+  const slice = async (tag) => {
+    if (typeof ctx.slice !== 'function') return;
+    try { await ctx.slice(`flank-${tag}`); } catch (e) { takeDown(); throw e; }
+  };
+  if (strata) { out.strata = dressStrata(B, tex); undo.push(() => out.strata.undo()); await slice('strata'); }
   if (anchors) {
     out.anchors = buildAnchors(ctx);
     group.add(out.anchors.group);
@@ -98,17 +112,25 @@ export async function buildFlankLook(ctx, { blockout = null, strata = true, anch
     // the grey cable mesh holds the Harp's cables too (x > 100): only the Flank's are folded
     undo.push(foldTriangles(B.group.getObjectByName('blockout-cable'), (x) => x < -100));
   }
+  await slice('anchors');
   if (bench) { out.bench = buildBenchGround(ctx, tex); group.add(out.bench.mesh); }
+  await slice('bench');
   if (sabinas) { out.sabinas = buildSabinas(ctx); group.add(out.sabinas.group); }
+  await slice('sabinas');
   if (boulders) { out.boulders = buildBoulders(ctx, tex); group.add(out.boulders.mesh); }
+  await slice('boulders');
   if (litter) { out.litter = buildLitter(ctx, tex); group.add(out.litter.group); }
+  await slice('litter');
   if (slope) { out.slope = buildBenchGround(ctx, tex, { slope: true }); group.add(out.slope.mesh); }
+  await slice('slope');
   if (ledges) { out.ledges = buildLedges(ctx, tex); group.add(out.ledges.group); }
+  await slice('ledges');
   if (paths) {
     out.paths = buildPaths(ctx, tex); group.add(out.paths.mesh);
     // the grey trail mesh holds the Cloudline's decks too (x > 0): only the Flank's are folded
     undo.push(foldTriangles(B.group.getObjectByName('blockout-trail'), (x) => x < -100));
   }
+  await slice('paths');
   if (boilers) {
     out.boilers = buildBoilers(ctx, tex);
     group.add(out.boilers.group);
@@ -117,6 +139,7 @@ export async function buildFlankLook(ctx, { blockout = null, strata = true, anch
     undo.push(foldTriangles(B.group.getObjectByName('blockout-cave'), atBoilers));
     undo.push(foldTriangles(B.group.getObjectByName('blockout-stone'), atBoilers));
   }
+  await slice('boilers');
   if (muster) {
     out.muster = buildMuster(ctx);
     group.add(out.muster.group);

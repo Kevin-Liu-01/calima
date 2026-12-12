@@ -15,7 +15,12 @@
  * face: the face is pushed into the rock inside the arch's outline as a funnel (its walls lean in), as deep as the
  * ground inside allows (the rise climbs; the cave's floor IS the island's ground, so she walks on what nav reads), and
  * darkened by its depth. The wet mouths sit in coves the sea has cut round them. Over the back of mouth-1 a blowhole
- * opens in the cap. Nothing is emissive.
+ * opens in the cap. North of the dry cave the top comes down in a gully to the shelf: the way down to the cave. Nothing
+ * is emissive.
+ *
+ * SOLID (DF9): each rock draw is a collider of the kind she stands on (`ctx.collision`, kind 'landmark'): the face blocks,
+ * the cap, the gully's floor and the shelf are floors, the caves are entered between their walls. From B10 she walks
+ * down the rise, down the gully, south along the shelf and into the dry cave (tools/world/flank-rows.mjs DF9-boilers).
  *
  * THE RISE'S GROUND (./ground.js, a window of the bench's own ground): black grit and scree laid on the island's grid
  * over the beach and the rise, dark and wet inside the caves and under the notch (`shade`).
@@ -63,6 +68,11 @@ export const HEADLAND = Object.freeze({
   buttress: Object.freeze({ a: 1.1, p: 11 }), rough: 0.5,
   /** the shelf in front of the dry cave (its height is the dry cave's floor; its depth is what it takes to reach the cave) */
   shelf: Object.freeze({ half: 9 }),
+  /**
+   * THE WAY DOWN TO THE DRY CAVE (DF9): a gully north of it, where the headland's top comes down to the shelf, so she
+   * walks off the rise down the gully onto the shelf and south along it into the cave. Its middle (z) and half-width.
+   */
+  gully: Object.freeze({ z: 92.5, flat: 1.6, half: 4.8 }),
   /** rows of the profile: lower face, shelf, upper face, cap */
   rows: Object.freeze([30, 3, 22, 14]),
   /** the cap: how fast it climbs east, how deep its back is buried, its longest run */
@@ -181,7 +191,10 @@ function column(z, ground) {
   const xf = faceFoot(z), gF = ground(xf, z);
   const kEnd = smooth(0, H.endM, z - H.z[0]) * smooth(0, H.endM, H.z[1] - z);
   const topRaw = lerp(H.top[0], H.top[1], vnoise(z * 0.06 + 3) * 0.7 + vnoise(z * 0.21) * 0.3);
-  const yTop = gF + 0.4 + Math.max(0, topRaw - gF - 0.4) * kEnd;
+  let yTop = gF + 0.4 + Math.max(0, topRaw - gF - 0.4) * kEnd;
+  // the gully: the top comes down to just over the shelf
+  const gk = smooth(H.gully.flat, H.gully.half, Math.abs(z - H.gully.z));
+  yTop = lerp(Math.min(yTop, DRY.y + 0.3), yTop, gk);
   // the coves round the wet mouths and the buttresses between them
   let cove = 0;
   for (const c of WET) cove = Math.max(cove, H.cove.d * Math.exp(-(((z - c.z) / H.cove.r) ** 2)));
@@ -200,6 +213,18 @@ function faceX(col, z, y, shelfD = 0) {
   const rough = H.rough * ((vnoise2(z * 0.35, y * 0.3) - 0.5) * 1.4 + (vnoise2(z * 1.1 + 9, y * 0.9) - 0.5) * 0.5);
   // the buttresses stand out (west, -x) and the coves are cut back (east, +x); the face leans back as it rises
   return col.xf + H.batter * Math.max(0, up) + notch - col.butt * smooth(0.5, 3, up) + col.cove * (1 - smooth(6, 12, up)) + flute + rough + shelfD;
+}
+
+/**
+ * The shelf before the dry cave at z (DF9's walk): from the lower face's top (x0) to the upper face's foot (x1), at
+ * height y. Its depth is zero away from the cave.
+ */
+export function shelfAt(z, ground = heightAt) {
+  const c = column(z, ground), d = column(DRY.z, ground);
+  const yS = Math.min(DRY.y, c.yTop);
+  const max = Math.max(0, DRY.x - faceX(d, DRY.z, Math.min(DRY.y, d.yTop)));
+  const x0 = faceX(c, z, yS), depth = max * Math.exp(-(((z - DRY.z) / HEADLAND.shelf.half) ** 2)) * c.kEnd;
+  return { x0, x1: x0 + depth, y: yS + 0.06, depth };
 }
 
 /** Which scan a point of the headland draws (its band). */
@@ -554,6 +579,11 @@ export function buildBoilers(ctx, tex) {
     rockTris += G.idx[b].length / 3;
   }
   const idxBytes = rock.reduce((s, m) => s + m.geometry.index.array.byteLength, 0);
+  // DF9: the headland is solid. Each rock draw is a collider of the kind she stands on ('landmark': the face blocks her,
+  // the cap and the shelf are floors she walks), so the caves are entered between their walls and the dry cave is
+  // reached down the gully and along the shelf
+  const colliders = [];
+  if (ctx.collision?.register) for (const m of rock) { m.updateMatrixWorld(true); const id = ctx.collision.register({ kind: 'landmark', object: m, blocking: true, occluder: true }); if (id >= 0) colliders.push(id); }
   // the rise's ground
   const rise = buildBenchGround(ctx, tex, { win: riseWindow() });
   group.add(rise.mesh);
@@ -603,8 +633,10 @@ export function buildBoilers(ctx, tex) {
     materials: [...rock.map((m) => m.material), rise.material, sw.mesh.material, spMat],
     stats: { vertices: G.vertices, triangles: rockTris + rise.stats.triangles + sw.triangles + sp.n * 2, rockTriangles: rockTris, draws: rock.length + 3, puffs: sp.n, shelfM: R(G.shelfMax), caveDepthM: CAVES.map((c) => R(c.D)), bytes },
     update: tick,
+    colliders,
     dispose() {
       if (ctx.game?.systems) { const i = ctx.game.systems.indexOf(system); if (i >= 0) ctx.game.systems.splice(i, 1); }
+      for (const id of colliders) ctx.collision?.unregister?.(id);
       group.removeFromParent();
       rise.dispose();
       for (const o of own) o.dispose();
