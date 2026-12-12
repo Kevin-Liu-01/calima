@@ -551,6 +551,10 @@ const talkTo = (who) => async (page, K, b, maxS) => {
     if (!label) continue;
     const open = await holdE(K, async () => (await page.evaluate(harpNow))?.busy, 4000);
     if (!open) continue;
+    // (--pictures) the scene's first card, and one further in, as the player reads them
+    await sleep(700); await page.__shoot?.(`${b.id}-card1`);
+    for (let c = 0; c < 4 && (await page.evaluate(harpNow))?.busy; c++) { await K.tap('Space'); await sleep(300); }
+    await sleep(500); await page.__shoot?.(`${b.id}-card5`);
     out.played = await SH.playScene(page, K, 60);
     return out;
   }
@@ -588,6 +592,7 @@ const winchDrive = (id) => async (page, K, b, maxS) => {
   }
   out.tuned = !!(await waitUntil(fired, 3000));
   out.at = (await page.evaluate(harpNow))?.pitches?.[id] ?? null;
+  await sleep(400); await page.__shoot?.(`${id}-tuned`);
   return out;
 };
 
@@ -696,6 +701,8 @@ async function main() {
   const FIXTURE = args.includes('--fixture');
   // (M4) --blockout: the page boots with ?blockout=1 (the grey Cloudline and Flank, and hour three's grey stand-ins)
   const BLOCKOUT = args.includes('--blockout');
+  // (M4, area F) --pictures: a JPEG at each beat's end and inside each talk scene, into <run>/pictures (never the repo)
+  const PICTURES = args.includes('--pictures');
   const log = (...a) => console.log(`[hour-three ${new Date().toISOString().slice(11, 19)}]`, ...a);
   const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); } catch { return '?'; } };
   const commit = git('rev-parse', '--short', 'HEAD');
@@ -770,6 +777,16 @@ async function main() {
       page.on('console', (m) => { if (m.type() === 'error') L.console.push(m.text().slice(0, 300)); });
       page.on('pageerror', (e) => L.console.push(`pageerror: ${String(e).slice(0, 300)}`));
       await page.evaluateOnNewDocument(installEvents, eventNames);
+      L.pictures = [];
+      page.__shoot = async (name) => {
+        if (!PICTURES) return;
+        try {
+          const dir = path.join(runDir, 'pictures'); mkdirSync(dir, { recursive: true });
+          const f = path.join(dir, `leg${leg}-${String(L.pictures.length).padStart(2, '0')}-${name}.jpg`);
+          await page.screenshot({ path: f, type: 'jpeg', quality: 82 });
+          L.pictures.push(path.basename(f));
+        } catch (e) { L.pictures.push(`failed ${name}: ${String(e).slice(0, 80)}`); }
+      };
       await boot(page, { ...startRec, savedAt: Date.now() });
       L.start = await page.evaluate(() => { const C = window.__CTX__, p = C.player.position; return { x: +p.x.toFixed(1), z: +p.z.toFixed(1), hp: Math.round(C.player.health ?? 0), hour: +C.environment.time.toFixed(3), weather: C.environment.weather, region: C.engine.regionStatus?.()?.current ?? null }; });
       log(`leg ${leg} continued at (${L.start.x}, ${L.start.z}), hour ${L.start.hour}, ${L.start.weather}, region ${L.start.region}`);
@@ -790,6 +807,7 @@ async function main() {
         const g = gradeBeat(b, { missing: pr.missing, reached: pr.reached, events, tookS, driven, nodeHp: nodeHp[b.id] ?? null });
         const after = await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, []);
         const row = { ...g, ...(pr.grey.length ? { grey: pr.grey } : {}), hp: after.hp, hour: after.hour, weather: after.weather, at: after.at, region: after.region, drove };
+        if (drove) await page.__shoot(`${b.id}-end`);
         log(`leg ${leg} ${b.id}: ${row.ok ? 'PASS' : 'FAIL'}${row.grey ? ' ON GREY' : ''} hp ${row.hp} hour ${row.hour}${row.tookS != null ? ` ${row.tookS} s of ${b.budgetS}` : ''} (${row.why ?? ''}${row.missing?.length ? `; missing ${row.missing.join(', ')}` : ''})`);
         return row;
       };
