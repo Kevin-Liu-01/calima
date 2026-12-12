@@ -532,7 +532,7 @@ function face(x, z) {
 
 /**
  * in-page (M4 w24 fix round): her distance to a speaker at (x, z) and, with `deg`, the look turned `deg` off the speaker
- * (the side that puts the speaker's head farther from hers on screen, read after the camera has followed): { d, deg,
+ * (of the two sides, the one that puts the speaker's head farther from hers on screen, read after the camera has followed): { d, deg,
  * speakerX, herX } (screen x, -1..1)
  */
 async function speakerOff(x, z, deg) {
@@ -552,10 +552,9 @@ async function speakerOff(x, z, deg) {
   };
   at(1);
   const one = await read();
-  if (one.sep >= 0.22 && one.front) return { d, deg, ...one };
   at(-1);
   const two = await read();
-  if (two.front && two.sep >= one.sep) return { d, deg: -deg, ...two };
+  if (two.front && (!one.front || two.sep >= one.sep)) return { d, deg: -deg, ...two };
   at(1);
   await read();
   return { d, deg, ...one };
@@ -1432,7 +1431,7 @@ async function reloadContinue(page, tag) {
 const IS_MAIN = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 // (M2 fix wave 2) the shot log fight() keeps, for a caller's report (first-hour's terrace topple)
 const shotLog = () => shots;
-export { probe, targetsOf, aimPoint, solveShot, scanStands, waitStill, walkTo, walkPath, playScene, holdE, drink, fight, readyBow, keys, kiteFrom, face, shotLog };
+export { probe, targetsOf, aimPoint, solveShot, scanStands, waitStill, walkTo, walkPath, playScene, holdE, drink, fight, readyBow, keys, kiteFrom, face, shotLog, speakerOff, wallSpot };
 
 /**
  * A new headless Chrome on a new, empty profile, and its one tab. Any browser this runner holds is closed first, so

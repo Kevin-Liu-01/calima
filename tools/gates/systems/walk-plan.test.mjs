@@ -129,3 +129,51 @@ test('first-hour.mjs (legs 2 and 3) walks with the same planning', () => {
   assert.match(body, /await followWay\(page, target, radius, leg\)/, 'a blocked line is planned before the walk');
   assert.match(body, /replans < 4[^\n]*stallMs/, 'a stall re-plans before the hops');
 });
+
+// (M4 w24 fix round) --wall-probe's spot: behind the house from the person, the straight line blocked, on open ground
+test('the wall probe puts her behind the house from the person, with the straight line to her blocked', async () => {
+  const W = fakeWorld();
+  const C = { ...HOUSE, kind: 'building', dead: false, dynamic: false };
+  const prev = globalThis.window;
+  const cast = (a, b) => { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(L / 0.1));
+    for (let i = 1; i <= n; i++) if (!outside(a.x + dx * i / n, a.z + dz * i / n)) return { hit: true, t: (i - 1) / n }; return { hit: false, t: 1 }; };
+  globalThis.window = { __CTX__: { systemsGame: { A: { ansel: PERSON }, people: {} }, terrain: { getHeight: () => 1 },
+    collision: { colliders: [C], capsuleCast: cast, sphereQuery: (x, y, z, r) => (outside(x, z, r) ? [] : [C]) } } };
+  try {
+    const s = SH.wallSpot();
+    assert.ok(!s.error, JSON.stringify(s));
+    assert.ok(s.from.z < HOUSE.minz, `the spot is on the near side (z ${s.from.z})`);
+    assert.ok(outside(s.from.x, s.from.z, 0.6));
+    assert.ok(cast(s.from, PERSON).hit, 'the straight line crosses the house');
+    // and from that spot the planned walk reaches her (the probe's first walk)
+    W.P.x = s.from.x; W.P.z = s.from.z;
+  } finally { globalThis.window = prev; }
+  const r = await SH.walkTo(W.page, W.K, PERSON, 2.5, { maxS: 40, stallMs: 600 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+// (M4 w24 fix round) a talk beat's shot: the look turned 25 deg off the speaker, to the side that clears her head
+test('the talk shot turns the look off the speaker to the side that puts the speaker clear of her on screen', async () => {
+  class PV extends V { project(cam) { return cam.proj(this); } }
+  const player = { position: new PV(0, 0, 0), camYaw: 0 };
+  // the camera over her right shoulder: her head sits at screen x -0.12; a point's screen x is its bearing off the look
+  // over the half field of view (35 deg)
+  const cam = { updateMatrixWorld() {}, proj(q) {
+    if (q.y > 1.59 && Math.hypot(q.x - player.position.x, q.z - player.position.z) < 1e-9) return { x: -0.12, y: 0, z: 0.5 };
+    const look = Math.atan2(-Math.sin(player.camYaw), -Math.cos(player.camYaw)), b = Math.atan2(q.x - player.position.x, q.z - player.position.z);
+    const rel = Math.atan2(Math.sin(b - look), Math.cos(b - look));
+    return { x: Math.tan(rel) / Math.tan(35 * Math.PI / 180), y: 0, z: Math.abs(rel) < Math.PI / 2 ? 0.5 : 2 };
+  } };
+  const prev = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  globalThis.window = { __CTX__: { player, camera: cam, terrain: { getHeight: () => 0 } } };
+  globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);
+  try {
+    const d0 = await SH.speakerOff(0, 2.4, 0);
+    assert.deepEqual(d0, { d: 2.4 });
+    const r = await SH.speakerOff(0, 2.4, 25);
+    assert.equal(Math.abs(r.deg), 25);
+    assert.ok(r.front, 'the speaker is in front of the camera');
+    assert.ok(r.sep >= 0.22, `speaker ${r.speakerX} against her ${r.herX}`);
+    assert.ok(r.speakerX > r.herX, 'the speaker is on the open side (her head sits left of centre)');
+  } finally { globalThis.window = prev; globalThis.requestAnimationFrame = prevRaf; }
+});
