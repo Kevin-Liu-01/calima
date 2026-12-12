@@ -298,6 +298,13 @@ export function panTrim(W, H, trimH) {
     // handled pale in the middle, dark oil at the edges
     const c = 1 - clamp(Math.hypot(t.u - 0.5, t.v - 0.55) * 1.9);
     over(o, [108, 82, 58], c * 0.22);
+    // (M4 build-out 2, Brea's look, fix round, the blind judge's FIX LIST 7: "the bracers are glossy gold where the sheet
+    // has worn leather"): worked leather, not lacquer. A shade darker, scuffed pale and dry in patches, and never under
+    // 0.66 rough, so the warm key does not turn it into a gold sheen
+    o.r *= 0.88; o.g *= 0.86; o.b *= 0.86;
+    const sc0 = fbm(t.ax * 0.09, t.ay * 0.09, 8.8, 3), sc1 = noise3(t.ax * 0.7, t.ay * 0.25, 3.7);
+    if (sc0 > 0.56) over(o, [122, 104, 86], sstep(0.56, 0.7, sc0) * 0.35 * (0.6 + 0.4 * sc1));
+    o.rough = Math.max(0.66, o.rough) + 0.12 * sstep(0.5, 0.7, sc0);
   });
   T.cell('brass', 54, 54, (t, o) => {
     // (fix round 1, judges: "the brass shows no patina"): old cast brass: a brown-olive tarnish over most of it,
@@ -309,8 +316,11 @@ export function panTrim(W, H, trimH) {
     if (m < 0.4) over(o, [70, 96, 82], (0.4 - m) * 2.6);              // verdigris in the low spots
     if (sp > 0.8) over(o, [52, 58, 48], (sp - 0.8) * 3);               // pits
     const rub = sstep(0.6, 0.78, m);
-    over(o, [222, 186, 112], rub * 0.4);                                 // rubbed bright where it is handled
-    o.metal = mix(0.35, 1, sstep(0.36, 0.6, m)); o.rough = mix(0.62, 0.24, sstep(0.4, 0.75, m)) + 0.1 * f; o.det = 0;
+    // (M4 build-out 2, Brea's look, fix round, FIX LIST 7: "glossy gold" -> the sheet's dull bronze): the rubbed highs a
+    // half of the old and the cast metal satin, not polished (rough 0.42-0.7, was 0.24-0.62); the tarnish a little heavier
+    over(o, [98, 84, 52], tarn * 0.15);
+    over(o, [204, 168, 104], rub * 0.2);                                 // rubbed bright where it is handled
+    o.metal = mix(0.35, 1, sstep(0.36, 0.6, m)); o.rough = mix(0.7, 0.42, sstep(0.4, 0.75, m)) + 0.08 * f; o.det = 0;
   });
   T.cell('linen', 96, 90, (t, o) => {
     t.X = t.ax * 0.012; t.Y = t.ay * 0.012; t.Z = 0; t.d = 99;
@@ -377,21 +387,21 @@ export function panTrim(W, H, trimH) {
     // the knot's tails run the cell's length
     t.X = t.ax * 0.012; t.Y = t.ay * 0.012; t.Z = 0; t.d = 99;
     // (C-06: the sash is dyed: the board's rose-orchil band and panels at her left hip, not undyed linen)
-    // (R69: Kevin's Nov 13 turnaround: a deep violet, embroidered in thin gold-ochre ticks)
+    // (R69: the turnaround: a deep violet, embroidered in gold-ochre)
     cloth(t, o, COL.sashDeep, { slub: 0.07, mottle: 0.1, seed: 13, thread: 0.04 });
     {
-      // the graduated-tick family mark, couched in gold-ochre thread: a running line in from each hem, short ticks every
-      // 8 mm standing in from it, a long one every 4 cm; the thread a little proud, worn dull where the cloth is creased
-      const lineAt = [0.24, 0.76];
+      // (M4 build-out 2, Brea's look, fix round, the blind judge: "a printed ruler-tick border"): the ticks are gone. One
+      // couched antique-gold line in from each hem, broken where it is worn, and the dye taken unevenly (dark blue-violet
+      // pools, red-orchil light patches, about +-12 % in sRGB) as on the panels
+      const d1 = fbm(t.X * 6.5 + 4.4, t.Y * 6.5, 1.7, 3);
+      let dv = clamp((d1 - 0.5) * 3.4, -1, 1); dv = Math.sign(dv) * Math.abs(dv) ** 0.75;
+      const k = 1 + 0.12 * dv; o.r *= k * (1 + 0.06 * dv); o.g *= k; o.b *= k * (1 - 0.07 * dv);
       const cr = noise3(t.ax * 0.05, t.ay * 0.05, 1.9);
-      const thr = (a) => { over(o, sc(COL.tick, 0.85 + 0.3 * cr), a); o.h += 0.00035 * a; o.rough = mix(o.rough, 0.6, a); };
-      for (const lv of lineAt) {
-        const dv = Math.abs(t.v - lv) * 44;
-        if (dv < 1.0) thr(0.95 * (1 - 0.4 * dv));
-        const inward = lv < 0.5 ? t.v - lv : lv - t.v;
-        const per = 8, ph = ((t.x % per) + per) % per;
-        const long = Math.floor(t.x / per) % 4 === 0;
-        if (inward > 0 && inward < (long ? 0.2 : 0.1) && ph < 2.2) thr(0.95);
+      const live = noise3(t.ax * 0.03, t.ay * 0.2, 6.6) > 0.3 ? 1 : 0;
+      const thr = (a) => { over(o, sc([176, 134, 72], 0.85 + 0.3 * cr), a); o.h += 0.00035 * a; o.rough = mix(o.rough, 0.62, a); };
+      for (const lv of [0.24, 0.76]) {
+        const dl = Math.abs(t.v - lv) * 44;
+        if (dl < 1.0 && live) thr(0.92 * (1 - 0.4 * dl));
       }
     }
     const c = fold01(noise3(t.ax * 0.018, t.y * 0.16, 2.9)), c2 = fold01(noise3(t.ax * 0.04, t.y * 0.34, 7.3));
@@ -554,7 +564,15 @@ export const PAN_PAINTERS = {
   /** M1.2d: the neck scarf: wound violet cloth bunched in folds, faded on every crest, frayed at its edges. */
   scarf(t, o) {
     const S = t.part.scarf, th = Math.atan2(t.Z - S.cz, t.X);
-    cloth(t, o, COL.scarf, { slub: 0.09, mottle: 0.1, seed: 41, thread: 0.07 });
+    // (M4 build-out 2, Brea's look, fix round, the blind judge's FIX LIST 4: "the scarf streaks look like UV stretch, not
+    // weave"): the texel-wide threads and slubs are what streak where the roll's uv stretches, so they are a third of the
+    // old; the cloth's life is the dye, taken unevenly in 3-D (cells of 4-12 cm, not tied to the uv), as on the panels
+    cloth(t, o, COL.scarf, { slub: 0.03, mottle: 0.06, seed: 41, thread: 0.025, weft: 0.5 });
+    {
+      const d1 = fbm(t.X * 8 + 1.9, t.Y * 8, t.Z * 8 + 6.1, 3);
+      let dv = clamp((d1 - 0.5) * 3.4, -1, 1); dv = Math.sign(dv) * Math.abs(dv) ** 0.75;
+      const k = 1 + 0.12 * dv; o.r *= k * (1 + 0.06 * dv); o.g *= k; o.b *= k * (1 - 0.07 * dv);
+    }
     // the folds the mesh is cut with (rung1.mjs scarfCowl, seed 2), shaded in the valleys, sun-faded on the crests
     const f = fold01(noise3(th * 1.8 + 2, t.Y * 62, 3.1)), g = fold01(noise3(th * 5.2, t.Y * 12, 9.7));
     o.ao *= 1 - 0.14 * sstep(0.35, 0.05, f);
@@ -572,9 +590,10 @@ export const PAN_PAINTERS = {
     o.rough = 0.92; o.det = 0.85; o.wear = 1.0; o.crease = 0.45;
   },
   /**
-   * M1.2d: the hip sash's long panels: deep violet, embroidered in thin gold-ochre (the graduated-tick family mark: a
-   * running line in from each long edge with ticks every 8 mm and a long one every 4 cm, and down the middle the ring
-   * glyph every 11 cm), faded on the fold crests, torn and frayed at the hem, dusty low down.
+   * The hip sash's long panels: hand-dyed orchil violet, the dye taken unevenly (dark blue-violet pools, red-orchil
+   * light patches), embroidered in antique gold (survey contour lines and her ring-and-broad-arrow mark down the middle;
+   * M4 fix round: the M1.2d graduated-tick borders are gone), faded on the fold crests, torn and frayed at the hem,
+   * dusty low down.
    */
   panel(t, o) {
     const th = Math.atan2(t.Z + 0.02, t.X);
@@ -582,9 +601,22 @@ export const PAN_PAINTERS = {
     for (const q of t.part.panels) { let d = Math.abs(th - q.thC); if (d > Math.PI) d = TAU - d; if (d < best) { best = d; P = q; } }
     let du = th - P.thC; if (du > Math.PI) du -= TAU; if (du < -Math.PI) du += TAU;
     const u = du * P.rRef, v = P.yTop - t.Y, tt = clamp(v / (P.yTop - P.yHem)), w = P.halfW * (1 - 0.15 * tt);
-    // (M1.2d fix round 1, the judge: "the deep, mottled plum of TURN"; "the fold fade is faint"): more mottle (0.11 -> 0.18), the
-    // valleys a third darker, and the crests' sun fade over a wider band (from f 0.5, not 0.6) and stronger (0.3 -> 0.44)
-    cloth(t, o, COL.panel, { slub: 0.08, mottle: 0.18, seed: 51 + P.seed, thread: 0.06 });
+    // (M4 build-out 2, Brea's look, fix round, the blind judge's FIX LIST 1-2: "two bright, satin-looking lilac-pink
+    // rectangles with a printed ruler-tick border"; "value-only +-8 % cannot read on dark violet"): the panel is hand-dyed
+    // orchil, not satin. The albedo a step down (x 0.82 in sRGB, about 0.65 in linear), the texel-wide threads quieter (they
+    // only streak), and the dye taken unevenly in 3-D (cells of 5-15 cm, so it reads at 2.5 m and is not tied to the uv):
+    // the pools dark and blue-violet, the light patches red-orchil, about +-22 % in sRGB (+-40-50 % in linear light)
+    cloth(t, o, sc(COL.panel, 0.82), { slub: 0.05, mottle: 0.08, seed: 51 + P.seed, thread: 0.035 });
+    {
+      const d1 = fbm(t.X * 5 + P.seed * 1.7, t.Y * 3.4, t.Z * 5 + 2.2, 3), d2 = noise3(t.X * 21 + 5.1, t.Y * 16 + P.seed, t.Z * 21);
+      let dv = clamp((d1 - 0.5) * 3.6 + (d2 - 0.5) * 0.5, -1, 1);
+      dv = Math.sign(dv) * Math.abs(dv) ** 0.7;
+      const k = 1 + 0.22 * dv;
+      o.r *= k * (1 + 0.1 * dv); o.g *= k * (1 - 0.04 * dv); o.b *= k * (1 - 0.12 * dv);
+      // where a pool dried, its rim a little darker (a tide mark of dye, broken)
+      const rim = 1 - clamp(Math.abs(d1 - 0.42) / 0.018);
+      if (rim > 0) { const q = 1 - 0.1 * rim * sstep(0.45, 0.6, d2); o.r *= q; o.g *= q; o.b *= q; }
+    }
     // folds (the mesh's own, rung1.mjs hangPanel): shade in the valleys, fade on the crests
     // (cloth round 6: a panel built with `folds` shades the mesh's own flutes, rung1.mjs sashFold)
     const f = P.folds > 0 ? sashFold(P, clamp(u / w, -1, 1), t.Y, tt).f : fold01(noise3(u * 9 + P.seed * 3.3, t.Y * 1.6, 4.4 + P.seed));
@@ -592,46 +624,49 @@ export const PAN_PAINTERS = {
     //  map twice the old, so the shallow front folds the cloth can carry (9 and 7 mm, rung1.mjs sashFold) still read)
     const fk = P.folds > 0 ? 1 : 0;
     o.ao *= 1 - (0.38 + 0.12 * fk) * sstep(0.35, 0.05, f) * sstep(0.02, 0.2, v);
-    over(o, [170, 128, 168], 0.44 * sstep(0.5, 0.95, f) * sstep(0.05, 0.3, v));
+    // (fix round: the crests' fade a dusty sun-bleach, a third of the old lilac wash: that wash was the satin)
+    over(o, [140, 100, 138], 0.16 * sstep(0.5, 0.95, f) * sstep(0.05, 0.3, v));
     o.h += (0.003 + 0.003 * fk) * (f - 0.5);
-    // the embroidery: couched gold-ochre thread, a little proud, dulled where it is worn
-    // (M1a round 2, the judge: "the embroidery reads pale pink at 2.5 m": its lines were 1.6-2.2 mm wide on a sheet of 2.6 mm
-    // texels, so each was a fraction of a texel of gold mixed into the violet. Every line is now 5 mm or more (two texels),
-    // the thread nearly opaque and only a little dulled on a fold's crest, so it stays gold-ochre at 2.5 m, where a pixel is
-    // about 2 mm; the ticks every 16 mm, a long one every fourth; the ring glyph 2 cm across)
+    // the embroidery: couched antique-gold thread, a little proud, dulled where it is worn. (fix round: the ruler-tick
+    // borders and the running script are gone. Lines 5 mm or more, near opaque: a thin gold line half mixed into violet
+    // is what read pink.) Two things, both the surveyor's own:
+    //   - contour lines, as a survey sheet's, wandering down the cloth (isolines of a slow 3-D field), broken by wear
+    //   - her mark, a ring with the broad arrow standing in it, every 24 cm down the middle, 4.6 cm across
     const e = w - Math.abs(u);
     const cr = noise3(u * 60, v * 60, 1.9);
-    const thr = (a) => { const k = Math.min(1, a * (0.9 + 0.1 * cr) * (1 - 0.25 * sstep(0.75, 0.97, f))); over(o, sc(COL.tick, 0.9 + 0.18 * cr), k); o.h += 0.0005 * k; o.rough = mix(o.rough, 0.6, k); };
-    const HW = 0.0026;
-    if (v > 0.03) {
-      const dl = Math.abs(e - 0.016);
-      if (dl < HW) thr(1 - 0.3 * sstep(HW * 0.6, HW, dl));
-      const ph = ((v / 0.016) % 1 + 1) % 1, long = Math.floor(v / 0.016) % 4 === 0;
-      if (e > 0.016 && e < (long ? 0.036 : 0.026) && ph < 0.32) thr(0.95);
-      // the ring glyph down the middle: a circle, a plumb line through it, a short datum bar under it
-      // (broken by wear; between them a running script of short strokes)
-      const gk = Math.floor((v - 0.07) / 0.15), gv = ((v - 0.07) % 0.15 + 0.15) % 0.15 - 0.075, rr = Math.hypot(u, gv);
-      if (v > 0.07 && v < (P.yTop - P.yHem) - 0.08) {
-        const live = noise3(u * 40, v * 40, 3.3 + gk) > 0.25 ? 1 : 0.5;
-        if (gk % 2 === 0) {
-          if (Math.abs(rr - 0.02) < HW) thr(0.95 * live);
-          if (Math.abs(u) < HW && Math.abs(gv) < 0.03) thr(0.9 * live);
-          if (Math.abs(gv - 0.027) < HW && Math.abs(u) < 0.012) thr(0.9 * live);
-        } else if (Math.abs(gv) < 0.045 && Math.abs(u) < w - 0.036) {
-          const sv = ((gv + 0.045) / 0.015) % 1, su = noise3(Math.floor((gv + 0.045) / 0.015) * 3.1, gk, 7.7);
-          if (sv < 0.34 && Math.abs(u - (su - 0.5) * 0.02) < 0.008 * (0.5 + su)) thr(0.85 * live);
-        }
+    const gold = [176, 134, 72];
+    const thr = (a) => { const k = Math.min(1, a * (0.9 + 0.1 * cr) * (1 - 0.3 * sstep(0.75, 0.97, f))); over(o, sc(gold, 0.88 + 0.22 * cr), k); o.h += 0.0005 * k; o.rough = mix(o.rough, 0.62, k); };
+    const HW = 0.0027;
+    if (v > 0.03 && e > 0.008) {
+      // contour lines (the ring's band is kept clear of them)
+      // (a line's half-width is held at 2.6 mm: the field's step over 2 mm gives its slope, so a flat stretch of the field
+      // does not smear a contour into a blot)
+      const CF = (x, y, z) => fbm(x * 2.6 + P.seed * 3.1, y * 2.2, z * 2.6 + 1.3, 3) * 7;
+      const cf = CF(t.X, t.Y, t.Z), gr = Math.hypot(CF(t.X + 0.002, t.Y, t.Z) - cf, CF(t.X, t.Y + 0.002, t.Z) - cf, CF(t.X, t.Y, t.Z + 0.002) - cf) / 0.002;
+      const cc = Math.abs(cf - Math.round(cf)) / Math.max(gr, 2) / 0.0026 * 0.045;
+      const worn = sstep(0.3, 0.5, fbm(t.X * 11 + P.seed, t.Y * 9, t.Z * 11 + 7.7, 2));
+      const gk = Math.round((v - 0.12) / 0.24), gv = v - 0.12 - gk * 0.24, rr = Math.hypot(u, gv);
+      const ringOn = v > 0.08 && v < (P.yTop - P.yHem) - 0.06 && gk >= 0;
+      if (cc < 0.045 && (!ringOn || rr > 0.034)) thr(0.88 * (1 - 0.35 * sstep(0.03, 0.045, cc)) * worn);
+      if (ringOn) {
+        const live = noise3(u * 40, v * 40, 3.3 + gk) > 0.22 ? 1 : 0.55;
+        // the ring
+        if (Math.abs(rr - 0.021) < HW) thr(0.95 * live);
+        // the broad arrow: a shaft up from the ring's foot and two barbs from its head
+        const seg = (ax, ay, bx, by) => { const px = u - ax, py = -gv - ay, dx = bx - ax, dy = by - ay, l = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy))); return Math.hypot(px - dx * l, py - dy * l); };
+        const sA = seg(0, -0.015, 0, 0.012), sB = seg(0, 0.012, -0.009, 0.001), sC = seg(0, 0.012, 0.009, 0.001);
+        if (Math.min(sA, sB, sC) < HW) thr(0.95 * live);
       }
     }
     // the torn hem: threads hanging, frayed pale, darker where it drags; dust low down
     const hemD = t.dm;
     if (tt > 0.8 && hemD < 0.03) {
       const fr = noise3(u * 160, t.Y * 8, 2.2), q = 1 - hemD / 0.03;
-      if (fr > 0.52) over(o, [150, 112, 146], 0.5 * q); else { const k = 1 - 0.35 * q; o.r *= k; o.g *= k; o.b *= k; }
+      if (fr > 0.52) over(o, [128, 96, 124], 0.45 * q); else { const k = 1 - 0.38 * q; o.r *= k; o.g *= k; o.b *= k; }
     }
     const n = fbm(t.X * 7, t.Y * 7, t.Z * 7, 3);
-    over(o, [128, 108, 112], sstep(0.7, 0.42, t.Y) * 0.22 * (0.4 + n));
-    o.rough = 0.9; o.det = 0.8; o.wear = 1.5; o.crease = 0.7;
+    over(o, [118, 100, 104], sstep(0.7, 0.42, t.Y) * 0.22 * (0.4 + n));
+    o.rough = 0.93; o.det = 0.8; o.wear = 1.5; o.crease = 0.7;
   },
   skirt(t, o) { skirtPaint(t, o, 0.748, 0.75); },
   /** C-06: the Starter's short peplum under the girdle, the skirt's cloth and turned hem at its own height. */
@@ -677,7 +712,21 @@ export const PAN_PAINTERS = {
   trousers(t, o) {
     cloth(t, o, COL.trouserBG, { slub: 0.1, mottle: 0.13, seed: 8, rough: 0.94, thread: 0.08 });
     o.det = 0.66;
-    seam(t, o, { d0: 3.0, line2: 2.2, a: 0.2 });
+    // (M4 build-out 2, Brea's look, fix round, FIX LIST 7: "the trousers are a flat brown sack with no straps, pouches or
+    // seams"; the straps and pouches are the armory's geometry, BACKLOG): the cloth's surface. The seams a deeper groove
+    // with a paler double stitch, the fronts of the thighs worn smooth and a shade paler where her hands and the bow rub,
+    // darker grime behind the knees and up from the boots
+    seam(t, o, { d0: 3.0, line2: 2.2, a: 0.34, groove: 0.72 });
+    {
+      const side = t.X >= 0 ? 1 : -1, ax = t.X - side * 0.1;
+      const rub = (1 - clamp(Math.hypot(ax / 0.07, (t.Y - 0.78) / 0.13))) * sstep(-0.02, 0.04, t.Z);
+      const n2 = fbm(t.X * 14, t.Y * 14, t.Z * 14 + 2.2, 2);
+      if (rub > 0) over(o, [104, 90, 80], rub * 0.3 * (0.5 + n2));
+      const back = sstep(0.0, -0.05, t.Z) * (1 - clamp(Math.abs(t.Y - 0.55) / 0.09));
+      if (back > 0) { const q = 1 - 0.2 * back; o.r *= q; o.g *= q; o.b *= q; }
+      const low = sstep(0.5, 0.4, t.Y) * (0.5 + n2);
+      if (low > 0) { const q = 1 - 0.14 * low; o.r *= q; o.g *= q; o.b *= q; }
+    }
     // knee patches, sewn on
     const side = t.X >= 0 ? 1 : -1;
     const kx = t.X - side * 0.111, ky = t.Y - 0.56;
