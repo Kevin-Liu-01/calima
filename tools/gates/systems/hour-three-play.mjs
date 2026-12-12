@@ -310,6 +310,8 @@ export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
 
 /** The runner's pace through a scene (hour-three.mjs talkTo: slice-hour's playScene taps Space every 260 ms) and its E hold. */
 const SCENE_CARD_S = 0.3, TALK_HOLD_S = 0.3;
+/** (fix round) A slower reader's card (s), the slowest pace of a walk (of her sprint), the longest stop on a walk (s). */
+const CARD_SLOW_S = 0.5, PACE_MIN = 0.88, STOP_MAX_S = 2;
 /** A rest's own time-lapse (src/game/brazier/braziers.js: env.rest({ seconds: 2.4 })) and the sit (E, 0.4 s). */
 const REST_LAPSE_S = 2.4, SIT_S = 0.4;
 
@@ -319,9 +321,11 @@ const REST_LAPSE_S = 2.4, SIT_S = 0.4;
  * the runner's pace (its card count from the-harp.json x SCENE_CARD_S); the Brazier's kindle hold and rest lapse; each
  * winch tuned by eye with the stand-in bar's law (crankStep) through the seam's own turn() at 60 steps a second, let go
  * the step the pitch reads 'true' (as the page driver lets go the animation frame it does); the water WATER_AFTER_S
- * after the fifth. The seed moves where she stands at each start (up to 1.5 m) and how long she takes to let go (0-3
- * steps). hp: no fight is played here; a play that passes inside a live Instrument's sight (the start save's roster)
- * has no Node hp and fails by name.
+ * after the fifth. The seed moves where she stands at each start (up to 1.5 m), how long she takes to let go (0-5
+ * steps), and (M4 area F fix round: the judge found the 10 plays gave one number, as the 1.5 m nudge snaps to the same
+ * walk graph) her pace on each walk (0.88-1.0 of her sprint), a stop to look about on each walk (0-2 s), and how long
+ * she reads each card of a scene (0.26-0.5 s). hp: no fight is played here; a play that passes inside a live
+ * Instrument's sight (the start save's roster) has no Node hp and fails by name. `hpExercised` says so in each row.
  */
 export function harpGrey(leg, seed, from7 = null) {
   const G = readGame(), { nav } = navAndMap(), R = rng(seed * 7919 + leg);
@@ -332,16 +336,19 @@ export function harpGrey(leg, seed, from7 = null) {
   const text = JSON.parse(readFileSync(path.join(REPO, 'src/game/text/quests/the-harp.json'), 'utf8'));
   const cards = (id) => text.scenes.find((x) => x.id === id).cards.length;
   const nudge = (p) => { const a = R() * Math.PI * 2, r = R() * 1.5; return { x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r }; };
+  // (fix round) the player's own spread, one draw per play: a scene's card pace; each walk draws its pace and its stop
+  const cardS = SCENE_CARD_S + R() * (CARD_SLOW_S - SCENE_CARD_S);
   let seen = [];
   const walk = (a, b) => {
     const pts = navPath(nav, a, b);
     if (!pts) return null;
-    let t = 0;
+    const pace = PACE_MIN + R() * (1 - PACE_MIN);
+    let t = R() * STOP_MAX_S;
     for (let i = 1; i < pts.length; i++) {
       const p0 = pts[i - 1], p1 = pts[i], d = Math.hypot(p1.x - p0.x, p1.z - p0.z), n = Math.max(1, Math.ceil(d / 0.5));
       for (let k = 1; k <= n; k++) {
         const x = p0.x + ((p1.x - p0.x) * k) / n, z = p0.z + ((p1.z - p0.z) * k) / n;
-        t += d / n / (G.sprintMS * gradeScale(G, x, z, p1.x - p0.x, p1.z - p0.z));
+        t += d / n / (pace * G.sprintMS * gradeScale(G, x, z, p1.x - p0.x, p1.z - p0.z));
         for (const m of live) { const dm = Math.hypot(m.x - x, m.z - z), sr = G.sight(m.kind); if (dm <= sr && !seen.some((q) => q.site === m.site)) seen.push({ kind: m.kind, site: m.site, d: +dm.toFixed(1) }); }
       }
     }
@@ -349,16 +356,16 @@ export function harpGrey(leg, seed, from7 = null) {
   };
   const r1 = (v) => +v.toFixed(1);
   const out = {};
-  const row = (id, t, numbers, why = null) => { out[id] = { tookS: t == null ? null : r1(t), hp: seen.length ? null : hp0, why: why ?? (seen.length ? `no Node hp: she passes inside an Instrument's sight (${seen.map((q) => `${q.kind} ${q.d} m`).join('; ')})` : null), numbers }; };
+  const row = (id, t, numbers, why = null) => { out[id] = { tookS: t == null ? null : r1(t), hp: seen.length ? null : hp0, hpExercised: false, why: why ?? (seen.length ? `no Node hp: she passes inside an Instrument's sight (${seen.map((q) => `${q.kind} ${q.d} m`).join('; ')})` : null), numbers }; };
   const tavo = { x: TAVO_ANCHOR.x, z: TAVO_ANCHOR.z }, nesra = { x: NETS[0].x, z: NETS[0].z + 2.5 }, brazier = { x: MISTFOLD_BRAZIER.x, z: MISTFOLD_BRAZIER.z };
   if (leg === 7) {
     const here = nudge(from7 ?? { x: 200, z: -261 });
     const a = walk(here, tavo);
     if (!a) return { 'tavo-harp': { why: 'no way on the walk graph to Tavo' } };
-    row('tavo-harp', a.t + TALK_HOLD_S + cards('harp') * SCENE_CARD_S, { walkS: r1(a.t), cards: cards('harp') });
+    row('tavo-harp', a.t + TALK_HOLD_S + cards('harp') * cardS, { walkS: r1(a.t), cards: cards('harp') });
     const b = walk(a.end, nesra);
     if (!b) return { ...out, nesra: { why: 'no way on the walk graph to Nesra' } };
-    row('nesra', b.t + TALK_HOLD_S + cards('nesra') * SCENE_CARD_S, { walkS: r1(b.t), cards: cards('nesra') });
+    row('nesra', b.t + TALK_HOLD_S + cards('nesra') * cardS, { walkS: r1(b.t), cards: cards('nesra') });
     const c = walk(b.end, brazier);
     if (!c) return { ...out, 'brazier-mistfold': { why: 'no way on the walk graph to the Brazier' } };
     row('brazier-mistfold', c.t + KINDLE_HOLD + SIT_S + REST_LAPSE_S, { walkS: r1(c.t), kindleS: KINDLE_HOLD, lapseS: REST_LAPSE_S });
@@ -375,7 +382,7 @@ export function harpGrey(leg, seed, from7 = null) {
     if (!a) { out[id] = { why: `no way on the walk graph to ${id}` }; return out; }
     at = a.end;
     // the bar, by eye: E held until the pitch reads 'true', let go 0-3 steps late, the pawl holds it for the seam's 1.0 s
-    const bar = { dir: 0, notchT: 0 }, dt = 1 / 60, late = Math.floor(R() * 4);
+    const bar = { dir: 0, notchT: 0 }, dt = 1 / 60, late = Math.floor(R() * 6);
     let t = 0, held = true, lateN = 0, holds = 1;
     while (t < 60 && !winchNow(id).tuned) {
       const now = winchNow(id), word = pitchWord(now.pitch, w.target);
@@ -392,7 +399,7 @@ export function harpGrey(leg, seed, from7 = null) {
   row('water-returns', WATER_AFTER_S, { afterS: WATER_AFTER_S });
   const back = walk(at, tavo);
   if (!back) { out['mistfold-grows'] = { why: 'no way on the walk graph back to Tavo' }; return out; }
-  row('mistfold-grows', back.t + TALK_HOLD_S + cards('harp-done') * SCENE_CARD_S, { walkS: r1(back.t), cards: cards('harp-done') });
+  row('mistfold-grows', back.t + TALK_HOLD_S + cards('harp-done') * cardS, { walkS: r1(back.t), cards: cards('harp-done') });
   resetWinches();
   return out;
 }
