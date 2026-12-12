@@ -372,6 +372,24 @@ export function bankDensity({ depth, x, y, z, hour, calima = 0, rain = 0 }) {
   const clear = (1 - Math.min(1, calima)) * (1 - Math.min(1, rain / 0.8));
   return e * v * hw * clear;
 }
+/**
+ * (M4 build-out round 2, area A's numbers; the creative director's change 10: "the Mistfold frames at noon are washed in a
+ * flat green-grey haze") THE CLOUDLINE'S AIR BY THE HOUR. The bible's x3 and its green-grey fog (BIOMES.cloudline, kept
+ * verbatim: A-biome-grade reads the table) are the cloud forest's damp air when the bank is about: through dawn and dusk
+ * and the night between them. In the clear middle of the day the trade air over the ravine is clear: the x3 falls to
+ * `noonDens` and the fog's green-grey tint goes `noonTint` of the way back to the hour's own fog, over `rampH` hours after
+ * the dawn bank lifts and before the dusk bank forms (BANK.dawn[1] and BANK.dusk[0]). CL6 measures the bank's x3 at dawn
+ * and dusk, inside those hours: unchanged.
+ */
+export const CLOUDLINE_AIR = Object.freeze({ noonDens: 1.25, noonTint: 0.75, rampH: 1.6 });
+/** How much of the Cloudline's damp air the hour holds (0-1): 1 from the dusk bank through the night to the dawn bank's lifting, 0 in the clear day. */
+export function cloudlineAirWeight(h) {
+  const q = ((h % 24) + 24) % 24;
+  const a = BANK.dawn[1], b = BANK.dusk[0], r = CLOUDLINE_AIR.rampH;
+  if (q <= a || q >= b) return 1;
+  return Math.max(1 - smoothK(a, a + r, q), smoothK(b - r, b, q));
+}
+
 /** Wet ground lasts this long after the rain stops (s, WN4). */
 export const WET_HOLD_S = 120;
 
@@ -1737,14 +1755,19 @@ export class Environment {
 
   _aggregate(mix, y, o) {
     const clLow = 1 - smooth(130, 170, y);
+    // (build-out round 2) the Cloudline's damp air only when the bank is about (CLOUDLINE_AIR): clear at midday
+    const clAir = cloudlineAirWeight(this._time);
+    const clDens = CLOUDLINE_AIR.noonDens + (BIOMES.cloudline.dens - CLOUDLINE_AIR.noonDens) * clAir, clTint = CLOUDLINE_AIR.noonTint * (1 - clAir);
+    this._gradeH = this._time;
     let fr = 0, fg = 0, fb = 0, dens = 0, ev = 0, bloom = 0, best = -1;
     for (let i = 0; i < BIOME_IDS.length; i++) {
       const id = BIOME_IDS[i], k = mix[id];
       if (k > best) { best = k; o.biome = id; }
       if (k <= 0) continue;
       const B = BIOMES[id], R = this._biomeRatio[id];
-      fr += R[0] * k; fg += R[1] * k; fb += R[2] * k;
-      dens += (id === 'cloudline' ? 1 + (B.dens - 1) * clLow : B.dens) * k;
+      if (id === 'cloudline') { fr += (R[0] + (1 - R[0]) * clTint) * k; fg += (R[1] + (1 - R[1]) * clTint) * k; fb += (R[2] + (1 - R[2]) * clTint) * k; }
+      else { fr += R[0] * k; fg += R[1] * k; fb += R[2] * k; }
+      dens += (id === 'cloudline' ? 1 + (clDens - 1) * clLow : B.dens) * k;
       ev += B.ev * k;
       bloom += B.bloom * k;
     }
@@ -1760,7 +1783,10 @@ export class Environment {
     const G = this._gradeNow || (this._gradeNow = { biome: 'pans', mix: this.biomeMix, fogTint: [1, 1, 1], dens: 1, ev: 0, bloom: 0 });
     const d2 = this._lastCam.distanceToSquared(pos);
     const jump = !(d2 < 2500);
-    if (jump || d2 >= 4) {
+    // (build-out round 2) the Cloudline's air follows the hour too (CLOUDLINE_AIR): re-sampled when the hour has moved
+    // 0.02 h (72 s of game time) inside the Cloudline
+    let dh = Math.abs(this._time - (this._gradeH ?? this._time)); if (dh > 12) dh = 24 - dh;
+    if (jump || d2 >= 4 || (dh >= 0.02 && this.biomeMix.cloudline > 0)) {
       this._lastCam.copy(pos);
       this._mixAt(pos.x, pos.z, this.biomeMix);
       this._aggregate(this.biomeMix, pos.y, G);
