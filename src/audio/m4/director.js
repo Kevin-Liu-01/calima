@@ -10,8 +10,10 @@
  *             at its winch's pitch (rate 2^((pitch - target) / 1200) off its own note: in tune, the five make the
  *             pentatonic), louder as the wind rises; the nearest cable off its note also plays its beat
  *   steps     her step on the laurel forest's floor is leaf litter; on wet rock or sand a splash goes over the step
+ *   fog       (AU9) in the fog bank the world's highs are damped: the buses' high shelf (../buses.js FOG_SHELF) walked
+ *             from 0 dB to FOG_SHELF.db by the bank's density at her head (environment.fogAt), eased; music and UI untouched
  *
- * It owns no audio graph and only READS the game (the environment's seams, the winches, her place). Anything not fetched
+ * It owns no audio graph (it only sets the fog shelf's gain) and only READS the game (the environment's seams, the winches, her place). Anything not fetched
  * yet (every row is in the Cloudline's region pack: ../m3/director.js fetches it as she nears) is counted in `missed`.
  *
  *   game.m4.stats()     what the rows read
@@ -22,6 +24,7 @@ import { LoopEmitter } from '../spatial.js';
 import { HARP_CABLES, WINCHES, winchNow } from '../../world/sites/fogharp-layout.js';
 import { WET } from '../../world/weather/wet-step.js';
 import { canopyTopAt } from '../../world/cloudline/forest.js';
+import { FOG_SHELF } from '../buses.js';
 
 /** The levels and rules (starting values, rule 29). */
 export const M4MIX = Object.freeze({
@@ -46,7 +49,7 @@ export class NorthAudio {
     this._beat = null;
     this._w = { x: 0, z: 0 };
     this.counts = { gust: 0, leaf: 0, wet: 0, harp: 0 };
-    this.levels = { rain: 0, drip: 0, wind: 0 };
+    this.levels = { rain: 0, drip: 0, wind: 0, fogDb: 0 };
     this.missed = new Map();
     this.t = 0;
     this._rng = 0x2545f491;
@@ -109,6 +112,13 @@ export class NorthAudio {
       const wet = env.wetAt ? env.wetAt(x, z) : 0;
       const bank = env.fogAt ? env.fogAt(x, P.position.y + 1, z) : 0;
       this.levels.drip = playing && inCl ? Math.max(wet * M4MIX.drip.wet, bank * M4MIX.drip.bank) : 0;
+      // the fog's damping of the world's highs
+      const db = Math.round(FOG_SHELF.db * Math.min(1, Math.max(0, bank)) * 10) / 10;
+      const sh = this.game.buses?.fogShelf;
+      if (sh && db !== this.levels.fogDb) {
+        this.levels.fogDb = db;
+        try { sh.gain.setTargetAtTime(db, this.game.ac.currentTime, FOG_SHELF.tau); } catch { sh.gain.value = db; }
+      }
       this._harpUpdate(P, playing);
     }
     if (this.levels.drip > 0.01 && !this._drip) this._drip = this._bed('weather/drip', M4MIX.dripTau);

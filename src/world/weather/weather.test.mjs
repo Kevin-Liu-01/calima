@@ -45,3 +45,16 @@ test('hearths: dark by day, lit from just after sunset, every hut has a door, a 
     assert.ok(Math.abs(out - HEARTH_GLOW.out) < 1e-6 && out > HEARTH_KIT.r + 0.005, `hut ${i + 1}: glow ${out.toFixed(3)} m out`);
   }
 });
+
+test('AU9 (fix round): the fog bank\'s high shelf sits under the world only (world SFX, ambience, Instruments, Brea, the reverb), flat by default', async () => {
+  const { buildBuses, FOG_SHELF } = await import('../../audio/buses.js');
+  const node = () => ({ connect() {}, gain: { value: 1 }, frequency: { value: 0 }, Q: { value: 0 }, threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 } });
+  const ac = { sampleRate: 48000, destination: {}, createGain: node, createBiquadFilter: node, createDynamicsCompressor: node,
+    createConvolver: () => ({ connect() {}, normalize: true, buffer: null }), createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }) };
+  const B = buildBuses(ac, {});
+  for (const n of ['sfxBus', 'ambBus', 'instBus', 'breaBus', 'voiceBus', 'reverbSend']) assert.ok(B.graph.pathFrom(n).includes('fogShelf'), `${n} under the fog shelf`);
+  for (const n of ['uiBus', 'musicBus']) assert.ok(!B.graph.pathFrom(n).includes('fogShelf'), `${n} not under the fog shelf`);
+  assert.equal(B.fogShelf.type, 'highshelf');
+  assert.equal(B.fogShelf.gain.value, 0);
+  assert.ok(FOG_SHELF.db <= -6 && FOG_SHELF.db >= -12 && FOG_SHELF.hz >= 1500 && FOG_SHELF.hz <= 4000);
+});

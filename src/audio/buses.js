@@ -5,7 +5,7 @@
  *
  *                                        ┌── sfxVol   ←── sfxBus
  *                                        ├── ambVol   ←── ambDuck ←── ambBus
- *   destination ← comp ← master ← worldLP┤── voiceVol ←── voiceBus
+ *   destination ← comp ← master ← fogShelf ← worldLP┤── voiceVol ←── voiceBus
  *                          │             └── fxReturn ←── convolver ← reverbSend
  *                          ├── musicVol ← musicDuck ← musicLP ← musicBus
  *                          └── uiVol    ←── uiBus
@@ -30,6 +30,9 @@ import { clockFor } from './clock.js';
 import { LIMITER } from './slice/mix.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+/** (M4 area H, AU9) the fog bank's high shelf: its corner and its cut at full bank (dB), eased over `tau` seconds. */
+export const FOG_SHELF = Object.freeze({ hz: 2200, db: -9, tau: 0.8 });
 
 /** Bus names that carry a persisted volume slider. */
 export const VOLUME_BUSES = ['master', 'music', 'sfx', 'ambience', 'voice', 'ui'];
@@ -108,7 +111,15 @@ export function buildBuses(ac, { volumes = DEFAULT_VOLUMES, ir = null, analyser 
   worldLP.type = 'lowpass';
   worldLP.frequency.value = 20000;
   worldLP.Q.value = 0.35;
-  wire(worldLP, master, 'worldLP', 'master');
+  // (M4 area H, AU9) the fog bank's damping: a high shelf under the world's low-pass, flat (0 dB) outside the bank; in
+  // the bank the droplets eat the highs, so the director (./m4/director.js) walks it down to FOG_SHELF.db at full bank.
+  // The world only: music and the UI re-enter at master, above it
+  const fogShelf = ac.createBiquadFilter();
+  fogShelf.type = 'highshelf';
+  fogShelf.frequency.value = FOG_SHELF.hz;
+  fogShelf.gain.value = 0;
+  wire(worldLP, fogShelf, 'worldLP', 'fogShelf');
+  wire(fogShelf, master, 'fogShelf', 'master');
 
   const sfxVol = g(volumes.sfx); wire(sfxVol, worldLP, 'sfxVol', 'worldLP');
   const ambVol = g(volumes.ambience); wire(ambVol, worldLP, 'ambVol', 'worldLP');
@@ -171,7 +182,7 @@ export function buildBuses(ac, { volumes = DEFAULT_VOLUMES, ir = null, analyser 
   };
 
   return {
-    ac, comp, limiterTrim, master, worldLP,
+    ac, comp, limiterTrim, master, worldLP, fogShelf,
     graph: { edges, pathFrom },
     sfxBus, ambBus, voiceBus, uiBus, musicBus, instBus, breaBus,
     sfxVol, ambVol, voiceVol, uiVol, musicVol,
