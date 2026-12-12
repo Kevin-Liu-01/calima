@@ -48,7 +48,8 @@ export const SEAL_GLOW = Object.freeze({ live: 2.2, dead: 0.0 });
  *   clean     the share of the kiln wear taken back off the enamel (the M3 kinds' wear is tuned for a 3 m body; on the
  *             lowest kind it yellowed and darkened every shell into salmon in the evening grade); chips stay
  *   wearLift  the wear's body frame is lifted this far (m), so its foot dust stays on the legs and belly, not the shells
- *   halo      the lamp's glow card (m across) and its gain; pool: the lamp's light on the sand ahead (m long, m wide, gain)
+ *   halo      the lamp's glow card (m across) and its gain; pool: the lamp's light on the sand ahead (m long, m wide, gain
+ *             by state: calm only a hint in daylight, hostile plain)
  *   dead      a dead drum (behind a broken coupling) settles `settle` m, rolls `roll` rad (alternate drums alternate),
  *             its legs telescope in so the feet stay on the sand; `easeS` to settle
  *   shadow    the contact shadow under each drum (m across x along) and each foot (m), its darkness
@@ -56,7 +57,7 @@ export const SEAL_GLOW = Object.freeze({ live: 2.2, dead: 0.0 });
 export const DREDGE_LOOK = Object.freeze({
   clean: 0.62, wearLift: 0.85,
   halo: Object.freeze({ size: 0.75, gain: 0.55 }),
-  pool: Object.freeze({ len: 3.2, wide: 2.0, ahead: 1.5, gain: 0.32 }),
+  pool: Object.freeze({ len: 3.2, wide: 2.0, ahead: 1.5, gain: Object.freeze({ calm: 0.14, wary: 0.26, hostile: 0.36 }) }),
   dead: Object.freeze({ settle: 0.075, roll: 0.07, easeS: 0.8 }),
   shadow: Object.freeze({ drum: Object.freeze([1.55, 1.75]), foot: 0.42, k: 0.62 }),
 });
@@ -270,7 +271,7 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
     lensMat.color.setRGB(h.r * k, h.g * k, h.b * k);
     coreMat.color.setRGB(h.r * k * kc, h.g * k * kc, h.b * k * kc);
     // the glow and the pool: the state's colour, bounded (the lamp system's HDR value can be several times 1)
-    const hm = Math.max(1, h.r, h.g, h.b), hg = DREDGE_LOOK.halo.gain * k / hm, pg = DREDGE_LOOK.pool.gain * k / hm;
+    const hm = Math.max(1, h.r, h.g, h.b), hg = DREDGE_LOOK.halo.gain * k / hm, pg = (DREDGE_LOOK.pool.gain[s] ?? 0) * k / hm;
     haloMat.color.setRGB(h.r * hg, h.g * hg, h.b * hg);
     poolMat.color.setRGB(h.r * pg, h.g * pg, h.b * pg);
     halo.scale.setScalar(DREDGE_LOOK.halo.size * (0.45 + 0.55 * Math.max(0.2, ap)));
