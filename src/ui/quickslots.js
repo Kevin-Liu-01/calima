@@ -109,7 +109,8 @@ export class QuickSlots {
     const q = QUICK_SLOTS.find((x) => x.slot === n);
     if (!q || q.kind !== 'bow') return null;
     const combat = this.ctx.combat;
-    const bow = combat?.weapons?.find?.((w) => /bow|recurve/.test(w.id));
+    const carried = combat?.sighting?.bowId;
+    const bow = (carried && combat?.weapons?.find?.((w) => w.id === carried)) || combat?.weapons?.find?.((w) => /bow|recurve/.test(w.id));
     return bow?.activeAmmo ?? 'hunter';
   }
 
@@ -166,7 +167,9 @@ export class QuickSlots {
     }
     if (q.kind === 'bow') {
       melee?.holsterLance?.(true);
-      const bow = combat.weapons?.find((w) => /bow|recurve/.test(w.id));
+      // (M4 G-b, combat lane: the smallest change) the bow she carries: the Sighting Bow once it is hers (sightingBow.js)
+      const carried = combat.sighting?.bowId;
+      const bow = (carried && combat.weapons?.find((w) => w.id === carried)) || combat.weapons?.find((w) => /bow|recurve/.test(w.id));
       if (bow) combat.setWeapon(bow.id);
       // (M1a weapons step 1, hero-anim: key 1 READIES the bow, after the lance is back on her back; it raised nothing)
       combat.noteCombatAction?.();

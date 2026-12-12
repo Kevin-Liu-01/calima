@@ -179,12 +179,15 @@ export const WEAPON_DEFS = [
     stats: { damage: 0.42, speed: 0.72, range: 0.55, tear: 0.3 },
   },
   {
+    /* (M4 area G-b) THE SIGHTING BOW (bible §8.1, §8.4 "Bow numbers": draw 0.9 s, x2 zoom, weak point x1.5, Steady 6 s;
+     * the reward for three triangles, handed in at the Saltrow guild house). The Round-4 stand-in (1.2 s, a 29 deg
+     * "scope") is gone: no scope ring, no glint, no lens (F91's written target). It shoots the Sabina's arrows, and its
+     * zoom is the aim rig's `aimZoom` (2): the lens narrows to half the Sabina's aim view (SIGHTING.zoom, `zoomFov`),
+     * the draw hand stays at the jaw corner (the rig never reads the zoom). See SIGHTING below. */
     id: 'sighting-bow', name: 'Sighting Bow', slot: 2,
-    // `world-02`/`combat-weapon-models-neon`: canon sighting zoom is a true
-    // scope — 28-30 deg of FOV, not the 38 it shipped with.
-    drawTime: 1.2, nockTime: 0.62, aimFov: 29,
-    ammoTypes: ['precision', 'pryburst'],
-    stats: { damage: 0.86, speed: 0.3, range: 1.0, tear: 0.75 },
+    drawTime: 0.9, nockTime: 0.46, aimFov: 44, aimZoom: 2, steadyHoldS: 6, weakMul: 1.5,
+    ammoTypes: ['hunter', 'hardpoint', 'fire'],
+    stats: { damage: 0.62, speed: 0.42, range: 0.92, tear: 0.4 },
   },
   {
     id: 'cane-recurve', name: 'Cane Recurve', slot: 3,
@@ -261,7 +264,8 @@ export function ammoIconSVG(id) {
 export function weaponIconSVG(id) {
   const P = {
     'sabina-bow': '<path d="M13 2 C5 8 5 16 13 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 2 L11.5 4.5 M13 22 L11.5 19.5" stroke="currentColor" stroke-width="1.4"/><path d="M11.5 4.5 L11.5 19.5" stroke="currentColor" stroke-width="1" opacity="0.75"/><path d="M4 12 h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M20 12 l-3.4-1.7 M20 12 l-3.4 1.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
-    'sighting-bow': '<path d="M15 1.5 C6 8 6 16 15 22.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13 4 L13 20" stroke="currentColor" stroke-width="0.9" opacity="0.75"/><circle cx="17.5" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M17.5 5 v6 M14.5 8 h6" stroke="currentColor" stroke-width="0.9"/><path d="M5 12 h15" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+    // (M4 G-b) the long laminated bow and its sight vane on the riser: no ring, no lens
+    'sighting-bow': '<path d="M14 1 C5.5 7.5 5.5 16.5 14 23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 1 L12.6 3.2 M14 23 L12.6 20.8" stroke="currentColor" stroke-width="1.3"/><path d="M12.6 3.2 L12.6 20.8" stroke="currentColor" stroke-width="0.9" opacity="0.75"/><path d="M8.2 9.4 h2.4 v5.2 h-2.4z M9.4 9.9 v4.2" fill="none" stroke="currentColor" stroke-width="0.9"/><path d="M3 12 h18" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M21 12 l-3.2-1.6 M21 12 l-3.2 1.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
     'cane-recurve': '<path d="M12 3 C4 7 4 17 12 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M11 5 L11 19" stroke="currentColor" stroke-width="1" opacity="0.75"/><path d="M4 12 h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M16 12 l3 -2 l1 2 l-1 2z" fill="currentColor"/>',
     'blast-sling': '<path d="M12 21 V10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M12 10 L5 3 M12 10 L19 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 3 C8 8 16 8 19 3" fill="none" stroke="currentColor" stroke-width="1.1"/><circle cx="12" cy="7.5" r="2.6" fill="currentColor"/>',
     'tether': '<path d="M3 18 h7 l4-9 h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="14" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M14 9 c2 1 4 1 6 0" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M17 5 c2 2 2 4 0 6" fill="none" stroke="currentColor" stroke-width="1.2"/>',
@@ -337,3 +341,38 @@ export const LATE_VARIANTS = Object.freeze({
   }),
 });
 export const lateVariant = (id) => LATE_VARIANTS[id] ?? null;
+
+/* =====================================================================================================================
+ * THE SIGHTING BOW (M4 area G-b; bible §8.1, §8.4, §16). Every lane reads its numbers from here: combat.js (the draw,
+ * the lens, Steady, the weak point), the aim rig (`aimZoom`), src/combat/sightingBow.js (how she earns it), the Node
+ * rows (tools/gates/combat/m4/av-sighting.mjs) and the turntable.
+ *
+ *   drawS        0.9 s from nock to full draw (the Sabina 0.65)
+ *   zoom         x2: the aimed lens's half-angle tangent is half the Sabina's (44 deg -> 22.84 deg); `zoomFov`
+ *   steadyHoldS  Steady's breath holds 6 s with no sway (the Sabina's 4), then the same 2 s of shake
+ *   weakMul      a weak-point hit lands x1.5 harder than the same arrow from the Sabina
+ *   triangles    closed triangles that earn it; it waits at the guild house's datum stud (handInM) until she comes
+ * ===================================================================================================================== */
+export const SIGHTING = Object.freeze({
+  id: 'sighting-bow', name: 'SIGHTING BOW',
+  drawS: 0.9, zoom: 2, steadyHoldS: 6, weakMul: 1.5,
+  triangles: 3, handInM: 6,
+  url: '/models/armory/bow-sighting.glb', row: 'armoryBowSighting',
+  madeFrom: 'an old survey alidade',
+  does: 'A long laminated bow with the guild\'s sight vane on its riser. Twice the view when drawn, a longer breath, and a weak point struck x1.5.',
+});
+
+/** (combat.js _buildHit) The impact factor a bow puts on a hit: its weakMul on a weak point, 1 elsewhere. */
+export const weakMulFor = (weaponDef, onWeak) => (onWeak ? (weaponDef?.weakMul ?? 1) : 1);
+
+/** The aimed lens for a zoom: the same view as `baseFov` (deg, vertical) magnified `zoom` times. */
+export function zoomFov(baseFov, zoom = 1) {
+  if (!(zoom > 1)) return baseFov;
+  const D = Math.PI / 180;
+  return (2 * Math.atan(Math.tan((baseFov * D) / 2) / zoom)) / D;
+}
+/** The magnification of `fov` against `baseFov` (what AV3 reads off the camera). */
+export function fovZoom(baseFov, fov) {
+  const D = Math.PI / 180;
+  return Math.tan((baseFov * D) / 2) / Math.tan((fov * D) / 2);
+}

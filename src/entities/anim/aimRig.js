@@ -23,6 +23,15 @@ import {
 
 export class AimRig {
   /**
+   * (M4 area G-b, the zoom seam, M4-BRIEFS §3.2) `aimZoom`: 1, or 2 while the Sighting Bow is aimed. Combat writes it
+   * (the held bow's `aimZoom`), the ui scales its stadia hairs by it and the engine may bias LOD while it is over 1. The
+   * rig itself never reads it: the draw hand's anchor at the jaw corner, the elbow and the bow arm are solved from her
+   * head and the aim line only, so a zoom changes the lens and nothing in her pose (A16 at zoom 1 and 2, AV2).
+   */
+  get aimZoom() { return this._aimZoom > 1 ? this._aimZoom : 1; }
+  set aimZoom(z) { this._aimZoom = z > 1 ? +z : 1; }
+
+  /**
    * Draw-geometry diagnostics from the last aim frame (gates A16/A17):
    * where the cheek anchor and the derived string nock ended up in character
    * space, how far the ideal grip was from the bow shoulder, and how far the

@@ -51,10 +51,10 @@ const DEG = Math.PI / 180;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Steady's phase at `t` s since it was armed: 'hold' (sway 0), 'shake', or 'out'. */
-export function steadyPhase(t) {
+export function steadyPhase(t, holdS = STEADY.holdS) {
   if (!(t >= 0)) return 'out';
-  if (t < STEADY.holdS) return 'hold';
-  if (t < STEADY.holdS + STEADY.shakeS) return 'shake';
+  if (t < holdS) return 'hold';
+  if (t < holdS + STEADY.shakeS) return 'shake';
   return 'out';
 }
 
@@ -66,12 +66,14 @@ export function swayAt(t, s, out = { yaw: 0, pitch: 0, deg: 0 }) {
   out.yaw = 0; out.pitch = 0; out.deg = 0;
   if (!s || !s.aiming) return out;
   const st = s.steadyT ?? -1;
-  const ph = st >= 0 ? steadyPhase(st) : 'out';
+  // (M4 G-b) the bow's own hold (the Sighting Bow's 6 s; weapons.js steadyHoldS)
+  const hold = s.holdS ?? STEADY.holdS;
+  const ph = st >= 0 ? steadyPhase(st, hold) : 'out';
   if (ph === 'hold') return out;
   let p, y;
   if (ph === 'shake') {
     // the breath let go: a fast shake that grows over the first half second
-    const k = ss(0, 0.5, st - STEADY.holdS) * SWAY.shakeDeg;
+    const k = ss(0, 0.5, st - hold) * SWAY.shakeDeg;
     p = k * Math.sin(TAU * SWAY.shakeHz * t) * 0.8;
     y = k * Math.sin(TAU * SWAY.shakeHz * 1.37 * t + 0.9) * 0.6;
   } else {
@@ -93,12 +95,14 @@ export function swayAt(t, s, out = { yaw: 0, pitch: 0, deg: 0 }) {
  * Arms only on a Shift PRESS that happens while she is already aiming (A53: a Shift held from a sprint has no edge).
  */
 export class Steady {
-  constructor() { this.active = false; this.gauge = 1; this.t = -1; this.phase = 'out'; this._prev = false; this.arms = 0; }
+  // (M4 G-b) `holdS`: the held bow's breath (weapons.js steadyHoldS; the Sighting Bow's 6 s), written by combat each step
+  constructor() { this.active = false; this.gauge = 1; this.t = -1; this.phase = 'out'; this._prev = false; this.arms = 0; this.holdS = STEADY.holdS; }
 
   step(dt, { aiming = false, shiftDown = false, playing = true } = {}) {
     const edge = shiftDown && !this._prev;
     this._prev = shiftDown;
-    const len = STEADY.holdS + STEADY.shakeS;
+    const hold = this.holdS > 0 ? this.holdS : STEADY.holdS;
+    const len = hold + STEADY.shakeS;
     if (edge && playing && aiming) {
       // no cooldown: a fresh press while aiming is a fresh breath
       this.active = true; this.t = 0; this.gauge = 1; this.arms++;
@@ -108,7 +112,7 @@ export class Steady {
     if (this.active) {
       this.t += dt;
       this.gauge = Math.max(0, 1 - this.t / len);
-      this.phase = steadyPhase(this.t);
+      this.phase = steadyPhase(this.t, hold);
       if (!(playing && aiming && shiftDown) || this.phase === 'out') {
         this.active = false;
         this.phase = 'out';

@@ -46,6 +46,9 @@ export const AREA_FIELDS = Object.freeze({
   /** systems (Milestone 4, area F, HR6): hour three's state, `{ harp: { quest: spine serialize(), winches: { [id]: { pitch,
    *  tuned } }, water: bool, grown: bool } }` (src/game/hour3/harp.js); a record from before M4 has none (a fresh state) */
   hour3: Object.freeze({ owner: 'systems', file: 'src/game/hour3/**' }),
+  /** combat (Milestone 4, area G-b): the Sighting Bow, `{ tri: [triangleId], owned: bool, carried: bool }`
+   *  (src/combat/sightingBow.js); a record from before has none (a fresh state: not earned) */
+  sightingBow: Object.freeze({ owner: 'combat', file: 'src/combat/sightingBow.js' }),
 });
 
 const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));

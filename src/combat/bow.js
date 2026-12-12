@@ -924,14 +924,28 @@ export function buildWeaponModel(id, opts = {}) {
   return m;
 }
 
+/**
+ * (M4 G-b) A held bow from its own GLB under the Sabina's contract (one mesh tagged `_BW`, sockets grip / nock / string /
+ * stow / tip, extras r5Weapon {length, braceZ, arrowLen, tipK, tipC}): the same vertex program flexes its limbs and draws
+ * its string. `entry` is an assets row ({ root, extras }); `solve` the rig profile's bow solve (as buildWeaponModel).
+ */
+export function glbBow(entry, material, name, solve = null) {
+  const m = new SabinaBow(entry, material);
+  m.group.name = name;
+  m.mesh.name = name;
+  if (solve) { m.restZ = solve.restZ; m.pull = +(solve.drawLength + m.restZ).toFixed(4); m.setDraw(0, false); }
+  return m;
+}
+
 function makeWeaponModel(id) {
   switch (id) {
     case 'sighting-bow':
-      // long, black-ash, bone-tipped, one amber sight bead
+      // (M4 G-b) a plain stand-in until its GLB is loaded (src/combat/sightingBow.js swaps in `glbBow`): no scope, no
+      // glowing bead (F91: nothing glints, no scope ring)
       return new RecurveBow({
         name: id, size: 1.32, curveK: 1.05, limbR: 0.02,
         bodyMat: woodBlack, accentMat: boneMat, wrapMat: wrapDarkMat,
-        lashMat: bronzeMat, beadMat: amberGlow, scope: true, pull: 0.6,
+        lashMat: bronzeMat, pull: 0.6,
       });
     case 'cane-recurve':
       // short, thick, heavily bound — bone limb caps, no glow at all

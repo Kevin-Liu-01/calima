@@ -3,9 +3,10 @@ import { ParticlePool, DecalPool } from './particles.js';
 import { ArrowPool, BombPool, disposeArrowAssets, arrowAssets } from './arrows.js';
 import { buildWeaponModel, weaponAssets, disposeWeaponAssets } from './bow.js';
 import { armoryAssets } from '../hero/weaponAtlas.js';
-import { AMMO, WEAPON_DEFS, DISC_LAUNCHER_DEF } from './weapons.js';
+import { AMMO, WEAPON_DEFS, DISC_LAUNCHER_DEF, zoomFov, weakMulFor } from './weapons.js';
+import { SightingBowKeeper } from './sightingBow.js';
 import { Melee } from './melee.js';
-import { Steady, swayAt, wordOf, tearFor, weakRule } from './kit.js';
+import { Steady, STEADY, swayAt, wordOf, tearFor, weakRule } from './kit.js';
 /**
  * The Round-4 trap weapons were deleted at M0.3 R3 (bible §8.1 has no laid trap; Q8). This stand-in keeps the
  * combat paths that asked the trap system a question answered with "nothing placed".
@@ -490,6 +491,7 @@ export class Combat {
     this.feedback = new CombatFeedback(ctx);    // combat-hit-feedback-faint
     this.hitFeel = new HitFeel(ctx, this);      // M1.3e: capped freeze, kick, FOV punch, flash, impact light
     this.kitVerbs = new KitVerbs(ctx, this);    // M2 area D: Oro's kit in play (the gaff, the Windwall, the pots)
+    this.sighting = new SightingBowKeeper(ctx, this);   // M4 area G-b: the Sighting Bow, earned by three triangles
     this._fovPunchOn = 0; this._fovWritten = -1;
 
     // --- craft hold (combat-wheel-canon-gaps / onboarding crafting-feedback)
@@ -880,6 +882,7 @@ export class Combat {
     const aiming = playing && !!player?.aiming && !this.reticleOnPerson;
     const w = this.activeWeapon;
     const isDisc = w?.id === 'disc-launcher';
+    if (playing) this.sighting.update();
 
     // --- Concentration (real-time meter; the world slows, Brea doesn't)
     this._updateConcentration(realDt, playing, aiming);
@@ -891,7 +894,13 @@ export class Combat {
 
     // --- aim FOV zoom per weapon (real dt so hitstop doesn't freeze the ease)
     const cam = ctx.camera;
-    const aimFov = (w?.noZoom) ? FOV_HIP : (w?.aimFov ?? 44);
+    // (M4 G-b) the aim rig's `aimZoom` (the Sighting Bow's x2): the aimed lens is the same view magnified, and the rig
+    // holds it so the ui (stadia hairs) and the engine (LOD bias) read one number; the draw hand never reads it
+    const zoom = aiming && (w?.aimZoom ?? 1) > 1 ? w.aimZoom : 1;
+    const anZ = player?.animator;
+    if (anZ && anZ.aimZoom !== zoom) anZ.aimZoom = zoom;
+    this.aimZoom = zoom;
+    const aimFov = (w?.noZoom) ? FOV_HIP : zoomFov(w?.aimFov ?? 44, zoom);
     // M1.8c (engine lane, the smallest change): off the aim the lens eases to the player's own FOV (the settings' FOV
     // and the sprint's widening, player._updateFov), not a fixed 55: the two eases fought, and the FOV slider read 77.6
     // for 80 (reach rows at 9f8bc85)
@@ -1324,6 +1333,8 @@ export class Combat {
     const shiftNow = this.ctx.input.isDown(code) || this.ctx.input.isDown('ShiftLeft');
     // a row may write `active` / `gauge` directly (A53 resets them): the machine reads them as they stand
     const was = c.active, arms0 = c.arms;
+    // (M4 G-b) the held bow's breath: the Sighting Bow holds 6 s (weapons.js steadyHoldS), every other bow the bible's 4
+    c.holdS = this.activeWeapon?.steadyHoldS ?? STEADY.holdS;
     c.step(realDt, { aiming, shiftDown: shiftNow, playing });
     if (c.arms !== arms0) this.ctx.events.emit('steady-start', { gauge: c.gauge });
     else if (was && !c.active) this.ctx.events.emit('steady-end', { gauge: c.gauge });
@@ -1335,7 +1346,7 @@ export class Combat {
   _updateSway(realDt, aiming) {
     this._swayT += realDt;
     this._holdFull = aiming && this._drawing && this.drawStrength >= 0.999 ? this._holdFull + realDt : 0;
-    swayAt(this._swayT, { aiming, holdFull: this._holdFull, steadyT: this.steady.active ? this.steady.t : -1 }, this.sway);
+    swayAt(this._swayT, { aiming, holdFull: this._holdFull, steadyT: this.steady.active ? this.steady.t : -1, holdS: this.steady.holdS }, this.sway);
   }
 
   /** Turn a shot's direction by the sway: yaw about world up, pitch about the shot's own right. */
@@ -1784,7 +1795,10 @@ export class Combat {
    * the tear on the part struck: Blunt 0, Pry the whole tool on a down Instrument. */
   _buildHit(def, ds, point, object, dir, machine = null) {
     const k = def.drawScaled ? 0.25 + 0.75 * ds : 1;
-    const impact = (def.impact ?? 0) * k;
+    let impact = (def.impact ?? 0) * k;
+    // (M4 G-b) the Sighting Bow's weak point x1.5 (weapons.js weakMul): a hit on a weak point lands harder than the same
+    // arrow from the Sabina; the machine's own weak multiplier still applies on top
+    if ((this.activeWeapon?.weakMul ?? 1) !== 1) impact *= weakMulFor(this.activeWeapon, !!(machine && this._weakAt(machine, point)));
     const word = wordOf(def.id);
     let tear = (def.tear ?? 0) * k;
     if (word) {
