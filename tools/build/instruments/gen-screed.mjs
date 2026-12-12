@@ -56,7 +56,12 @@ export const SCREED = Object.freeze({
   ramX: 0.95, ramRoot: [1.35, 1.42], ramEnd: [2.76, 1.0], ramR: 0.12, sealAt: 0.18,
   ripper: { z: -2.93, y: 1.05, tines: [-0.55, 0, 0.55] },
   mastZ: 0.55, mastR: 0.14, mast0: 2.15, disc: 3.5, discR: 0.58, lampY: 3.18, lampR: 0.17, lampDepth: 0.2,
-  hipX: 1.26, hipY: 1.08, footX: 1.5, footY: 0.16, rows: [1.0, -0.7, -2.4], thigh: 0.6, shin: 0.78, pad: 0.24,
+  // R-M4-99 (M4 build-out 3; round 2: "a snow plough"; the binding line-up: long-legged, the legs hanging from a raised
+  // hip housing): the hips rise from under the hull (1.08 m, x 1.26) to turned HIP HOUSINGS on pylons at the deck's
+  // shoulders (2.3 m, x 1.66), the legs long (thigh 1.0, shin 1.45 m; were 0.6 / 0.78), the knees at mid-height; the
+  // feet 0.12 m further out (x 1.62, was 1.5) so the shins clear the hull's widest flank (1.36 m); the width stays
+  // inside the roster's 3.6 +- 0.16. The hull, the blade and rams, the ripper, the mast and lamp (every hit zone) stay
+  hipX: 1.66, hipY: 2.3, footX: 1.62, footY: 0.16, rows: [1.0, -0.7, -2.4], thigh: 1.0, shin: 1.45, pad: 0.24,
   top: 3.80,
 });
 
@@ -265,6 +270,28 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   }
   // M4 build-out 2: the line-up's jointed frames (shell.mjs jointedLeg; was surveyLeg's enamel staff shin)
   for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.13, shinR: 0.11, pad: S.pad, boss: Lg.parent, padSegs: 20, tone: C.WHITE });
+  // (R-M4-99) the hip housings: a turned cowl along x (gunmetal root, white enamel, brass lip) round each hip ball, on an
+  // A-frame pylon from the hull's upper flank (two raked gunmetal struts and an enamel gusset), a brass spike finial on
+  // the front and rear housings
+  for (const Lg of LEGS) {
+    const s = Lg.s, z = Lg.hip.z, B = H(Lg.parent), Rh = 0.2;
+    const x0 = s * 1.22, reach = S.hipX - 1.22 - 0.05;
+    const top = V(s * 1.24, S.hipY - 0.12, z);
+    const feet = [-0.26, 0.26].map((dz) => { const q = skin.at(s > 0 ? 0.16 : 0.84, z + dz); return q.p.clone().addScaledVector(q.n, -0.02); });
+    for (const f of feet) strut(B, f, top.clone().add(V(0, 0, (f.z - z) * 0.3)), 0.05, 0.042, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+    const fm = feet[0].clone().add(feet[1]).multiplyScalar(0.5), up = top.clone().sub(fm), hh = up.length(); up.normalize();
+    const nx = new THREE.Vector3().crossVectors(V(0, 0, 1), up).normalize();
+    if (hh > 0.15) plate(B, [[-0.3, 0.03], [0.3, 0.03], [0.12, hh - 0.04], [-0.12, hh - 0.04]], 0.03, 0.008, basis(V(0, 0, 1), up, nx, fm), { surf: 'glaze', tone: C.WHITE, wear: 0.45 });
+    lathe(B, [P(0, -0.03, 'graphite', C.GUNMETAL), P(Rh * 0.8, -0.03, 'graphite', C.GUNMETAL), P(Rh, Rh * 0.3, 'graphite', C.GUNMETAL), P(Rh * 1.1, Rh * 0.6, 'glaze', C.WHITE),
+      P(Rh * 1.12, reach * 0.62, 'glaze', C.WHITE), P(Rh * 1.02, reach * 0.8, 'bronze', C.BRASS), P(Rh * 0.88, reach, 'bronze', C.BRASS), P(Rh * 0.6, reach + 0.01, 'graphite', C.GUNMETAL), P(Rh * 0.35, reach + 0.01, 'graphite', C.GUNMETAL)],
+    basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, S.hipY, z)), { segs: 22, wear: 0.45, crease: 30 });
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, d = V(0, Math.cos(a), Math.sin(a)); rivet(B, V(x0 + s * reach * 0.36, S.hipY, z).addScaledVector(d, Rh * 1.13), d, 0.014); }
+    if (Lg.id.endsWith('F') || Lg.id.endsWith('H')) {
+      const fb = V(x0 + s * reach * 0.4, S.hipY + Rh * 1.1, z);
+      lathe(B, [P(0, 0, 'bronze', C.BRASS), P(0.07, 0, 'bronze', C.BRASS), P(0.055, 0.06, 'bronze', C.BRASS), P(0.03, 0.09, 'bronze', C.BRASS)], at(fb.x, fb.y, fb.z), { segs: 12, wear: 0.6 });
+      antenna(B, fb.clone().add(V(0, 0.08, 0)), fb.clone().add(V(s * 0.04, 0.6, 0)), { r: 0.018, finial: 0.14 });
+    }
+  }
 
   /* ------------------------------- recentre, rig, write -------------------------- */
   const all = [...hull.values(), ...glass.values()];
