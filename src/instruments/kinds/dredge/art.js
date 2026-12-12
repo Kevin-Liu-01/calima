@@ -56,7 +56,7 @@ export const SEAL_GLOW = Object.freeze({ live: 2.2, dead: 0.0 });
  */
 export const DREDGE_LOOK = Object.freeze({
   clean: 0.62, wearLift: 0.85,
-  halo: Object.freeze({ size: 0.75, gain: 0.55 }),
+  halo: Object.freeze({ size: 0.42, gain: 0.3 }),   // 0.75 m at 0.55 read as a glowing pink box on the shoulder (F87 at c2edeeac)
   pool: Object.freeze({ len: 3.2, wide: 2.0, ahead: 1.5, gain: Object.freeze({ calm: 0.14, wary: 0.26, hostile: 0.36 }) }),
   dead: Object.freeze({ settle: 0.06, roll: 0.06, easeS: 0.8 }),   // the long sleeves leave their knees 0.13 m over the sand: no more
   shadow: Object.freeze({ drum: Object.freeze([1.55, 1.75]), foot: 0.42, k: 0.62 }),
@@ -120,7 +120,7 @@ function skinnedGeometry(mesh, root) {
  * @param {{ scene: THREE.Object3D, extras: object }} model
  * @param {{ ctx?: object, dust?: number[], installHull?: (machine: object) => object }} [o]
  */
-export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull = null } = {}) {
+export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull = null, groundAt = null } = {}) {
   const ex = model.extras, S = ex.r5Sockets || {}, order = ex.r5BoneOrder || [], rest = ex.r5Bones || {};
   const root = new THREE.Group();
   root.name = 'm4-dredge';
@@ -213,21 +213,18 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
   const haloMat = new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat); halo.name = 'lamp-halo';
   halo.position.z = 0.03; halo.scale.setScalar(DREDGE_LOOK.halo.size); halo.renderOrder = 2;
-  const poolMat = new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), poolMat); pool.name = 'lamp-pool';
-  const poolLocal = new THREE.Group(), haloLocal = new THREE.Group();
-  pool.rotation.x = -Math.PI / 2;
-  {
-    const P = DREDGE_LOOK.pool, ax = lampAxis, yaw = Math.atan2(ax.x, ax.z);
-    const g = new THREE.Group(); g.name = 'lamp-pool-frame';
-    g.position.set(lampG.position.x + ax.x * P.ahead, -TRAIN.axisY + 0.015, lampG.position.z + ax.z * P.ahead);
-    g.rotation.y = yaw; pool.scale.set(P.wide, P.len, 1);
-    g.add(pool); poolLocal.add(g);
-  }
+  const poolMat = new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  // the pool is draped on the ground (groundAt, when given) each pose: a flat card cut the sand in hard lines (F87 at c2edeeac)
+  const PN = 10, poolGeo = new THREE.PlaneGeometry(1, 1, PN, PN);
+  poolGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((PN + 1) * (PN + 1) * 3), 3));
+  const pool = new THREE.Mesh(poolGeo, poolMat); pool.name = 'lamp-pool'; pool.frustumCulled = false; pool.renderOrder = 2;
+  const haloLocal = new THREE.Group();
+  const poolAt = new THREE.Vector3(lampG.position.x + lampAxis.x * DREDGE_LOOK.pool.ahead, 0, lampG.position.z + lampAxis.z * DREDGE_LOOK.pool.ahead);
+  const groundOr = (x, z, y0) => { const g = groundAt ? groundAt(x, z) : NaN; return Number.isFinite(g) ? g : y0; };
   for (const m of [halo, pool]) { m.castShadow = false; m.receiveShadow = false; geos.push(m.geometry); }
   // the glow and the pool ride drum 1 from the decals group: each frame their matrices are drum 1's times their own
   haloLocal.add(halo);
-  for (const G of [poolLocal, haloLocal]) { G.matrixAutoUpdate = false; decals.add(G); }
+  haloLocal.matrixAutoUpdate = false; decals.add(haloLocal, pool);
   mats.push(haloMat, poolMat);
   // the contact shadows (FIX LIST 8): one soft dark card under each drum and each foot, laid on the sand under the
   // drum's live pose (a dead drum's settle never sinks them), one draw
@@ -298,7 +295,7 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
   const slides = order.map((n) => (rest[n]?.slide ? new THREE.Vector3(...rest[n].slide) : null));
   const _t = new THREE.Matrix4(), _r = new THREE.Matrix4();
   const live = Array.from({ length: 7 }, () => new THREE.Matrix4()), rolls = new Float32Array(7), sags = new Float32Array(7);
-  const _a = new THREE.Vector3();
+  const _a = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
   /** The contact shadows under the live pose: a card per drum, one per foot (on the sand at the drum's ground). */
   function layShadows(pose) {
@@ -312,11 +309,11 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
       }
     };
     for (let i = 0; i < 7; i++) {
-      const q = pose[i], y = q.y - TRAIN.axisY + 0.02, c = Math.cos(q.yaw), s = Math.sin(q.yaw);
-      quad(i, q.x, q.z, dw, dl, q.yaw, y);
+      const q = pose[i], y0 = q.y - TRAIN.axisY, c = Math.cos(q.yaw), s = Math.sin(q.yaw);
+      quad(i, q.x, q.z, dw, dl, q.yaw, groundOr(q.x, q.z, y0) + 0.02);
       for (const [j, sx] of [[0, 1], [1, -1]]) {
-        const fx = sx * TRAIN.footX, fz = sx * TRAIN.footZ;
-        quad(7 + i * 2 + j, q.x + fx * c + fz * s, q.z - fx * s + fz * c, fs, fs, q.yaw, y + 0.004);
+        const fx = sx * TRAIN.footX, fz = sx * TRAIN.footZ, x = q.x + fx * c + fz * s, z = q.z - fx * s + fz * c;
+        quad(7 + i * 2 + j, x, z, fs, fs, q.yaw, groundOr(x, z, y0) + 0.024);
       }
     }
     shGeo.attributes.position.needsUpdate = true;
@@ -388,8 +385,18 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
     for (const m of [hull, glass, proxy]) if (m) { m.boundingSphere.center.set((a.x + z.x) / 2, (a.y + z.y) / 2, (a.z + z.z) / 2); m.boundingSphere.radius = Math.hypot(a.x - z.x, a.z - z.z) / 2 + 2.2; }
     root.updateMatrixWorld(true);
     // the decals follow drum 1 (the root sits at the world's origin: its bones carry the pose)
-    poolLocal.matrix.copy(bones[0].matrixWorld);
     haloLocal.matrix.copy(lampG.matrixWorld);
+    {
+      // the pool: ahead of the lamp along its facing, on the ground under each of its vertices
+      const P = DREDGE_LOOK.pool, c0 = _a.copy(poolAt).applyMatrix4(live[0]), ya = pose[0].yaw;
+      const ax = new THREE.Vector3(lampAxis.x, 0, lampAxis.z).applyAxisAngle(_up, ya).normalize(), ux = -ax.z, uz = ax.x;
+      const A = poolGeo.attributes.position.array, y0 = pose[0].y - TRAIN.axisY;
+      for (let iy = 0, k = 0; iy <= PN; iy++) for (let ix = 0; ix <= PN; ix++, k++) {
+        const u = ix / PN - 0.5, v = 0.5 - iy / PN, x = c0.x + ux * u * P.wide + ax.x * v * P.len, z = c0.z + uz * u * P.wide + ax.z * v * P.len;
+        A[k * 3] = x; A[k * 3 + 1] = groundOr(x, z, y0) + 0.03; A[k * 3 + 2] = z;
+      }
+      poolGeo.attributes.position.needsUpdate = true;
+    }
     decals.updateMatrixWorld(true);
   }
 

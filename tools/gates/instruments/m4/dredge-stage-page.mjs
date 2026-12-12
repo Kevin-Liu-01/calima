@@ -28,7 +28,7 @@ export function drawnPose(pose, groundDraw) {
 async function build(C) {
   await dredgeReady();
   const M = await loadDredgeModel();
-  return buildDredgeArt(M, { ctx: C, installHull });
+  return buildDredgeArt(M, { ctx: C, installHull, groundAt: (x, z) => C.terrain.getHeight(x, z) });
 }
 
 /**

@@ -26,7 +26,8 @@ import { taut } from './cable.js';
 export const LOOP_LOOK = Object.freeze({
   r: 0.04, radial: 6, perLoop: 110, wander: 0.11, dent: 0.24, turns: 1.25, spiral: 0.22, sinkMax: 0.034,
   tail: 1.7, leadMaxM: 26, liftNear: 1.12, liftFar: 0.28, draw: 0.16, toward: 0.35, sing: 0.03, shadowW: 0.2, shadowA: 0.5,
-  pulse: Object.freeze({ color: 0xd6f0ee, gain: 2.4, waveM: 0.9, speed: 7.5 }),
+  // 2.4 with a 0.25 floor bloomed the whole rope into a white neon ring (F87 at c2edeeac): a thin travelling glint
+  pulse: Object.freeze({ color: 0xd6f0ee, gain: 0.9, waveM: 0.9, speed: 7.5, floor: 0.04 }),
 });
 
 function lcg(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -47,10 +48,10 @@ export function buildLoopsView({ groundAt }) {
   if (vSing.y > 0.0) {
     float ph = fract(vSing.x / ${L.pulse.waveM.toFixed(3)} + uSingT * ${(L.pulse.speed / L.pulse.waveM).toFixed(3)});
     float k = pow(smoothstep(0.0, 0.5, ph) * (1.0 - smoothstep(0.5, 1.0, ph)) * 2.0, 3.0);
-    totalEmissiveRadiance += vec3(${pc.r.toFixed(3)}, ${pc.g.toFixed(3)}, ${pc.b.toFixed(3)}) * ${L.pulse.gain.toFixed(2)} * vSing.y * (0.25 + k);
+    totalEmissiveRadiance += vec3(${pc.r.toFixed(3)}, ${pc.g.toFixed(3)}, ${pc.b.toFixed(3)}) * ${L.pulse.gain.toFixed(2)} * vSing.y * (${L.pulse.floor.toFixed(2)} + k);
   }`);
   };
-  mat.customProgramCacheKey = () => 'cal-dredge-loops-v2';
+  mat.customProgramCacheKey = () => 'cal-dredge-loops-v3';
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
   mesh.name = 'm4-dredge-loops';
   mesh.castShadow = true; mesh.receiveShadow = true;
