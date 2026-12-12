@@ -3018,6 +3018,18 @@ export class Environment {
         float cumProf(float s) { return pow(smoothstep(0.0, 0.34, s), 0.7); }
         // the integral of clamp(g / 90, 0, 1) dg (the soft heap edge's ramp), for a segment's exact mean density
         float cumRamp(float g) { return g <= 0.0 ? 0.0 : (g < 90.0 ? g * g / 180.0 : g - 45.0); }
+        // (sky fix round) one stretch of the heaps' march, g running linearly from ga to gb over the part t0-t1 of a segment
+        // of ray length dlH: its exact mean density, its light taken at the middle of the part of it the heap fills (the
+        // segment's two ends' light LA, LB mixed there), composited front to back
+        void cumAcc(float ga, float gb, float t0, float t1, float dlH, vec3 LA, vec3 LB, inout float Tv, inout vec3 Cv, inout float eA) {
+          if (ga <= 0.0 && gb <= 0.0) return;
+          float dens = abs(gb - ga) < 1.0 ? clamp(0.5 * (ga + gb) / 90.0, 0.0, 1.0) : (cumRamp(gb) - cumRamp(ga)) / (gb - ga);
+          float tm = ga <= 0.0 ? 0.5 + 0.5 * (-ga / (gb - ga)) : (gb <= 0.0 ? 0.5 * (ga / (ga - gb)) : 0.5);
+          float ai = 1.0 - exp(-dens * dlH * 0.008);
+          Cv += Tv * ai * mix(LA, LB, t0 + (t1 - t0) * tm);
+          eA += Tv * ai * (1.0 - dens);
+          Tv *= 1.0 - ai;
+        }
 
         void main() {
           vec3 d = normalize(vDir);
@@ -3237,6 +3249,10 @@ export class Environment {
             float visD = (1.0 - uIbl) * day * (1.0 - cal) * (1.0 - smoothstep(0.5, 0.8, uCloud.x));
             float clu = texture2D(uNoise, p * (1.0 / 38000.0) + vec2(0.71, 0.13)).g;
             thr += visD * (0.035 - (clu - 0.5) * 0.55 + 0.05 * (1.0 - smoothstep(0.05, 0.30, d.y)));
+            // (step 3: F05 at 77956ac3, "heaped cream clouds bury the dusk's glowing band") under a sun below about 8 deg
+            // the band round its azimuth up to about 20 deg high clears (+0.12 at the horizon under the sun), so the glow
+            // stands in an open lane with the heaps above and beside it
+            thr += visD * 0.12 * (1.0 - smoothstep(0.06, 0.14, sd.y)) * pow(az, 3.0) * (1.0 - smoothstep(0.04, 0.34, d.y));
             // and a cluster's heaps stand taller than the strays between clusters (0.55-1.05 of the slab), so they are not one size
             float hS = mix(1.0, mix(0.55, 1.05, smoothstep(0.38, 0.62, clu)), visD);
             float n = texture2D(uNoise, p * (1.0 / 4200.0)).r;
@@ -3311,8 +3327,9 @@ export class Environment {
               // (sky fix round, FIX LIST 4: the bellies read brown-taupe, rgb 127-150, 99-107 blue, under the golden grade) the
               // shade is the shade colour's value in a cool violet-grey, with none of its warm hue left (was 12 %), bluer at
               // golden hours, where the grade warms it most
-              vec3 ambLo = vec3(lumS) * mix(vec3(0.80, 0.84, 1.12), vec3(0.70, 0.74, 1.26), uRim) * 0.76;
-              vec3 ambHi = vec3(lumS) * mix(vec3(0.88, 0.92, 1.08), vec3(0.82, 0.86, 1.16), uRim) * 1.10;
+              // (step 3: at 77956ac3 the bellies read rgb 134-144, 115-127, 109-120, a grey still a step warm) bluer again
+              vec3 ambLo = vec3(lumS) * mix(vec3(0.78, 0.83, 1.16), vec3(0.64, 0.71, 1.38), uRim) * 0.76;
+              vec3 ambHi = vec3(lumS) * mix(vec3(0.86, 0.91, 1.10), vec3(0.78, 0.84, 1.22), uRim) * 1.10;
               vec3 litV = lit * mix(vec3(1.0), mix(vec3(1.05, 1.01, 0.96), vec3(1.10, 1.00, 0.84), toward), uRim);
               // a low sun's ray runs through the heap's own body: its self-shadow up to twice as deep under 14 deg, so the
               // heaps are lit at their sunward rims and crowns, not all over as from overhead (F05)
@@ -3343,16 +3360,19 @@ export class Environment {
                   if (i == 0 || gP <= -90.0) LP = Ls;
                 }
                 if (i > 0 && (g > 0.0 || gP > 0.0)) {
-                  // the mean of clamp(g / W, 0, 1) over a segment whose g runs linearly from gP to g (W = 90 m)
-                  float dens = abs(g - gP) < 1.0 ? clamp(0.5 * (g + gP) / 90.0, 0.0, 1.0)
-                             : (cumRamp(g) - cumRamp(gP)) / (g - gP);
-                  // where along the segment the heap is: the middle of the part with g > 0
-                  float tc = gP <= 0.0 ? 0.5 + 0.5 * (-gP / (g - gP)) : (g <= 0.0 ? 0.5 * (gP / (gP - g)) : 0.5);
-                  float ai = 1.0 - exp(-dens * dl * 0.008);
-                  vec3 Lm = mix(LP, Ls, tc);
-                  Cv += Tv * ai * Lm;
-                  edgeAcc += Tv * ai * (1.0 - dens);
-                  Tv *= 1.0 - ai;
+                  // (step 3: filmed at 77956ac3 the slices were gone but fine contour lines, 3-4 px apart, still traced the
+                  // field at each sample height in F17: g is not linear between samples where the heap's soft edge crosses
+                  // the ray) a segment in the soft edge (g within -60 to +120 m at either end) is cut in two at its middle,
+                  // one more read of the field, so the linear-g error there is a quarter of what it was
+                  if (max(g, gP) > -60.0 && min(g, gP) < 120.0) {
+                    float zm = z - 0.5 * dz;
+                    vec2 qm = dxz * (1.0 + zm / CUM_BASE) - uDrift;
+                    float gm = hTop * cumProf(textureLod(uNoise, qm * (1.0 / 4200.0), lod).r - thr + 0.12 + eroB) - zm;
+                    cumAcc(gP, gm, 0.0, 0.5, 0.5 * dl, LP, Ls, Tv, Cv, edgeAcc);
+                    cumAcc(gm, g, 0.5, 1.0, 0.5 * dl, LP, Ls, Tv, Cv, edgeAcc);
+                  } else {
+                    cumAcc(gP, g, 0.0, 1.0, dl, LP, Ls, Tv, Cv, edgeAcc);
+                  }
                   if (Tv < 0.02) break;
                 }
                 gP = g; LP = Ls;
