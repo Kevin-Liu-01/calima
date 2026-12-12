@@ -1081,6 +1081,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
    *             away from the sun; gone under 2 px, to 40 m
    *    crust    thin white salt on the flats in ragged patches, more in the pans' halo, smooth and dull (to 200 m) -- */
   float sdK = 0.0;
+  #ifdef CAL_DBG_SAND
+  vec3 gDbgS = vec3(0.0);   // the probe: the cobbles' weight, the fine grain's, the mid grain's
+  #endif
   #if !defined(CAL_P_NOSANDD) && !defined(CAL_FAR_BAKE)
   sdK = gSkip ? 0.0 : smoothstep(0.08, 0.5, w[0]) * (1.0 - canopy) * (1.0 - tkR) * (1.0 - hk) * (1.0 - wRock) * (1.0 - wSalt);
   // the packed tracks (mask B g) are trodden flat: their ripples and stones go, their patches and crust stay
@@ -1134,6 +1137,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       float gF = sdK * (1.0 - smoothstep(14.0, 25.0, dCam));
       float kFine = gF * (1.0 - smoothstep(0.012, 0.03, pxM));
       float kMid = gF * (1.0 - smoothstep(0.04, 0.09, pxM));
+      #ifdef CAL_DBG_SAND
+      gDbgS.yz = vec2(kFine, kMid);
+      #endif
       float mot = q1.g * 0.5 + q2.g * 0.5, spk = q1.a * 0.5 + q2.b * 0.5;
       col *= 1.0 + (mot - 0.5) * 0.4 * kMid + (spk - 0.5) * 0.45 * kFine;
       // (step 2: at 985f98ea F06's near sand fell 0.095 -> 0.063 in luminance and F30's pale grains read as terrazzo flakes)
@@ -1226,6 +1232,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
         float rad = clamp(dS, 0.0, 1.0);
         stC *= mix(1.25, 0.8, rad * rad);
         col = mix(col, stC, inS * kS);
+        #ifdef CAL_DBG_SAND
+        gDbgS.x = max(inS, 0.25) * kS;
+        #endif
         vec2 oW = (vec2(0.951, 0.309) * o.x + vec2(-0.309, 0.951) * o.y) / rr;
         pert = mix(pert, vec3(oW.x, 0.0, oW.y) * 0.5, inS * kS);
         rSum = mix(rSum, 0.6, inS * kS);
@@ -1251,6 +1260,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   gDbg = vec4(wSalt, gSkip ? 1.0 : 0.0, wRock, 1.0);
   #elif CAL_DBG_SAND == 4
   gDbg = vec4(gDbgL.x, gDbgL.y, gDbgL.z, 1.0);
+  #elif CAL_DBG_SAND == 5
+  gDbg = vec4(gDbgS, 1.0);
   #endif
   #endif
 
