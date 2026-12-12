@@ -73,7 +73,11 @@ const ENAMEL_LOW = C.WHITE_LOW;
 // R-M4-99 (M4 build-out 3; round 2: "the dark skirt slab"): a pale weathered iron, two values a step apart, the run
 // broken into bays by white enamel hanger straps at the leg stations (below), so it reads as hung plates in the hull's
 // shade, not one dark slab (was 0x66676b / 0x5c5d61)
-const SKIRT = 0x96948f, SKIRT_B = 0x85837e;
+// M4 build-out 3 fix round (the blind judge's fix 1: "the near-white slatted skirt is now the brightest and largest shape
+// in F38 and F23-tillerscale, a picket fence or radiator"): a DARK oiled iron again, two values a step apart, set further
+// in under the hull's flank (x 0.57, the hull 0.67 wide) so the hull's overhang shades it, the hem ragged (three lengths)
+// and the tips narrower (light between them), the hanger straps gunmetal (were white enamel): an undercarriage in shadow
+const SKIRT = 0x45464a, SKIRT_B = 0x3a3b3f;
 
 /** Design constants (before the recentre). */
 export const TILLER = Object.freeze({
@@ -87,7 +91,7 @@ export const TILLER = Object.freeze({
     { z: 1.68, w: 0.42, yb: 1.44, ym: 1.70, yt: 1.94, n: 2.6 },
   ],
   split: 0.3,                                   // the pelvis / chest seam
-  skirtX: 0.62, skirtTop: 1.42, skirtBot: 0.5, skirtEnd: 0.66, skirtD: 0.03,
+  skirtX: 0.57, skirtTop: 1.42, skirtBot: 0.5, skirtEnd: 0.66, skirtD: 0.03,
   endPlateBot: 0.9,
   // R-M4-99 (M4 build-out 3, the binding line-up's outline): the legs hang from three raised HIP YOKES over the deck
   // (hips at 2.62 m, was 1.62 on the hull's flank), the thighs 0.8 m and the shins 2.55 m (was 1.0 / 2.0: the solver's
@@ -184,7 +188,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       for (let k = 0; k < n; k++) {
         const mz = za + step * (k + 0.5);
         const xA = V(s * Math.sin(PSI), 0, s * Math.cos(PSI)), zA = V(s * Math.cos(PSI), 0, -s * Math.sin(PSI));
-        lamella(bone, V(s * T.skirtX, 0, mz), xA, zA, hemAt(mz) + (k % 2 ? 0.05 : 0), step + 0.05, k % 2 ? SKIRT_B : SKIRT, k);
+        lamella(bone, V(s * T.skirtX, 0, mz), xA, zA, hemAt(mz) + [0, 0.07, 0.03][k % 3], step + 0.05, k % 2 ? SKIRT_B : SKIRT, k, 0.6);
       }
       // the hanger rail under the strake and its hangers to the hull
       strut(H(bone), V(s * (T.skirtX - 0.01), T.skirtTop - 0.01, za + 0.03), V(s * (T.skirtX - 0.01), T.skirtTop - 0.01, zb - 0.03), 0.024, 0.024, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
@@ -194,12 +198,12 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       }
     }
   }
-  // (R-M4-99) white enamel hanger straps over the lamellae at the three leg stations, rail to hem, brass-capped: the
-  // run reads as three bays a side, not one dark slab
+  // (R-M4-99) hanger straps over the lamellae at the three leg stations, rail to hem, brass-capped: the run reads as
+  // three bays a side, not one slab (fix round: gunmetal, were white enamel, which lit the skirt as a fence)
   for (const s of [1, -1]) {
     for (const z of [T.hipZ, 0, -T.hipZ]) {
       const bone = z > T.split ? 'chest' : 'pelvis', x = s * (T.skirtX + 0.035), yb = hemAt(z) - 0.04;
-      rbox(H(bone), V(x, (T.skirtTop + yb) / 2, z), [0.03, T.skirtTop - yb, 0.12], 0.01, { surf: 'glaze', tone: EN, wear: 0.5 });
+      rbox(H(bone), V(x, (T.skirtTop + yb) / 2, z), [0.03, T.skirtTop - yb, 0.12], 0.01, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.5 });
       for (const y of [T.skirtTop - 0.06, yb + 0.05]) rivet(H(bone), V(x + s * 0.016, y, z), V(s, 0, 0), 0.014);
       strut(H(bone), V(x, yb - 0.005, z - 0.065), V(x, yb - 0.005, z + 0.065), 0.016, 0.016, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.6 });
     }
