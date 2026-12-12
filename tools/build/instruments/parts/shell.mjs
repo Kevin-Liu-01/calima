@@ -408,13 +408,17 @@ export function jointedLeg(H, Lg, opts = {}) {
  * holds the hip ball at x +-hipX. `foot(s, dz)` gives the skin point (and normal) a pylon strut stands on: { p, n }.
  * Optional brass spike finials on the housings. The gen-tiller.mjs yokes, as a part. Returns the beam's top y.
  */
-export function hipYoke(B, { z, y, hipX, hipY = y - 0.04, foot, tone = C.ENAMEL, beamH = 0.1, beamD = 0.11, housingR = 0.12, pylonDz = 0.14, finial = 0, finialH = 0.26 }) {
+export function hipYoke(B, { z, y, hipX, hipY = y - 0.04, foot, tone = C.ENAMEL, beamH = 0.1, beamD = 0.11, housingR = 0.12, pylonDz = 0.14, finial = 0, finialH = 0.26, beam = true }) {
   const P = (r, h, surf, t) => ({ r, h, surf, tone: t });
   const xi = hipX - housingR * 1.6;
-  rbox(B, V(0, y, z), [2 * xi + 0.04, beamH, beamD], Math.min(0.025, beamH * 0.22), { ...IRON, wear: 0.2 });
-  rbox(B, V(0, y + beamH * 0.62, z), [2 * xi - 0.06, beamH * 0.3, beamD * 1.38], 0.01, { surf: 'glaze', tone, wear: 0.4 });
-  for (const e of [1, -1]) strut(B, V(-xi + 0.05, y + beamH * 0.62, z + e * beamD * 0.7), V(xi - 0.05, y + beamH * 0.62, z + e * beamD * 0.7), 0.008, 0.008, { ...BRASS, sides: 6 });
-  for (let k = -1; k <= 1; k++) rivet(B, V(k * xi * 0.5, y + beamH * 0.78, z), V(0, 1, 0), 0.01);
+  // `beam` false (M4 build-out 3 fix round, the blind judge's fix 3: the beam across the top read as a bed frame or a
+  // table): no beam spans the body; each housing stands on its own pylon with a gunmetal knuckle where they meet
+  if (beam) {
+    rbox(B, V(0, y, z), [2 * xi + 0.04, beamH, beamD], Math.min(0.025, beamH * 0.22), { ...IRON, wear: 0.2 });
+    rbox(B, V(0, y + beamH * 0.62, z), [2 * xi - 0.06, beamH * 0.3, beamD * 1.38], 0.01, { surf: 'glaze', tone, wear: 0.4 });
+    for (const e of [1, -1]) strut(B, V(-xi + 0.05, y + beamH * 0.62, z + e * beamD * 0.7), V(xi - 0.05, y + beamH * 0.62, z + e * beamD * 0.7), 0.008, 0.008, { ...BRASS, sides: 6 });
+    for (let k = -1; k <= 1; k++) rivet(B, V(k * xi * 0.5, y + beamH * 0.78, z), V(0, 1, 0), 0.01);
+  }
   for (const s of [1, -1]) {
     const top = V(s * (xi - 0.05), y - beamH * 0.4, z);
     const feet = [-pylonDz, pylonDz].map((dz) => { const q = foot(s, dz); return q.p.clone().addScaledVector(q.n, -0.015); });
@@ -426,6 +430,7 @@ export function hipYoke(B, { z, y, hipX, hipY = y - 0.04, foot, tone = C.ENAMEL,
       plate(B, [[-wb, 0.03], [wb, 0.03], [wt, h - 0.04], [-wt, h - 0.04]], 0.018, 0.005, basis(V(0, 0, 1), up, nx, fm), { surf: 'glaze', tone, wear: 0.45 });
       rivet(B, fm.clone().addScaledVector(up, h * 0.45).addScaledVector(nx, s * 0.012), nx.clone().multiplyScalar(s), 0.009);
     }
+    if (!beam) ball(B, top.clone().add(V(-s * housingR * 0.15, -housingR * 0.1, 0)), housingR * 0.75, { ...IRON, w: 12, h: 8 });
     const x0 = s * (xi - housingR * 0.8), reach = Math.abs(hipX) - Math.abs(x0) - housingR * 0.2;
     const M = basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, hipY, z));
     const R = housingR;

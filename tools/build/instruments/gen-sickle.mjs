@@ -40,25 +40,29 @@ export const OUTPUTS = ['public/models/instruments/sickle.glb'];
 
 export const SICKLE = Object.freeze({
   sections: [
-    { z: -1.22, w: 0.2, yb: 0.88, ym: 0.95, yt: 1.03, n: 2.4 },
-    { z: -0.95, w: 0.38, yb: 0.77, ym: 0.93, yt: 1.09, n: 2.8 },
-    { z: -0.3, w: 0.49, yb: 0.72, ym: 0.93, yt: 1.15, n: 3 },
-    { z: 0.42, w: 0.47, yb: 0.74, ym: 0.96, yt: 1.25, n: 3 },
-    { z: 0.86, w: 0.34, yb: 0.82, ym: 1.0, yt: 1.22, n: 2.8 },
-    { z: 1.02, w: 0.2, yb: 0.9, ym: 1.02, yt: 1.12, n: 2.4 },
+    // (M4 build-out 3 fix round, the blind judge's fix 4: "the body hangs low inside a square table frame and the blade
+    // drops to foot level ... the predator read is gone") the body rides UP into its hip frame (+0.24 m at the tail,
+    // +0.34 amidships, +0.28 at the hub) and its back ARCHES (the crown a further 0.06-0.08 m over the middle sections)
+    { z: -1.22, w: 0.2, yb: 1.12, ym: 1.19, yt: 1.27, n: 2.4 },
+    { z: -0.95, w: 0.38, yb: 1.05, ym: 1.21, yt: 1.40, n: 2.8 },
+    { z: -0.3, w: 0.49, yb: 1.06, ym: 1.27, yt: 1.57, n: 3 },
+    { z: 0.42, w: 0.47, yb: 1.08, ym: 1.30, yt: 1.65, n: 3 },
+    { z: 0.86, w: 0.34, yb: 1.12, ym: 1.30, yt: 1.54, n: 2.8 },
+    { z: 1.02, w: 0.2, yb: 1.18, ym: 1.30, yt: 1.40, n: 2.4 },
   ],
+  lift: 0.3,                                    // (fix round) the body parts' rise, for the keel and the flask
   split: -0.15,
-  hub: [0, 1.0, 1.02], cowlLen: 0.3, cowlR: 0.25, bearingR: 0.13,
+  hub: [0, 1.28, 1.02], cowlLen: 0.3, cowlR: 0.25, bearingR: 0.13,
   bladeZ: [1.5, 1.56], bladeR: 0.8,
-  lamp: [0.2, 1.36, 0.6], lampR: 0.095, lampDepth: 0.15,
+  lamp: [0.2, 1.70, 0.6], lampR: 0.095, lampDepth: 0.15,
   // R-M4-99 (M4 build-out 3, the binding line-up's outline): the hips on two raised HIP YOKES over the body (1.52 m, was
   // 0.86 m under the flank), the legs longer (thigh 0.74, shins 1.06 / 1.46 m; were 0.6 / 0.78 / 1.03), the feet where
   // they were (the footprint); the front yoke behind the lamp (hip z 0.36, the rake taken off the forelegs), the rear one
   // at z -0.97 carries the mast to 2.3 m (was the antenna on the flank to 1.7 m). The body and the hub, the blades and
   // the lamp (every hit zone) are where they were
-  hipX: 0.58, hipY: 1.52, footX: 0.6, footY: 0.1, frontFoot: 0.32, hindFoot: -1.84, rake: 0.04, thigh: 0.74, shin: 1.06, pad: 0.1,
-  yokeY: 1.56, frontHipZ: 0.36, hindHipZ: -0.97,
-  top: 2.30,
+  hipX: 0.58, hipY: 1.72, footX: 0.6, footY: 0.1, frontFoot: 0.32, hindFoot: -1.84, rake: 0.04, thigh: 0.74, shin: 1.06, pad: 0.1,
+  yokeY: 1.76, frontHipZ: 0.36, hindHipZ: -0.97,
+  top: 2.50,
 });
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
@@ -88,7 +92,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       cable(H(bone), pts, 0.016, { surf: 'bronze', tone: C.BRASS, segs: 18, radial: 5, wear: 0.6 });
     }
   }
-  rbox(H('pelvis'), V(0, 0.715, -0.55), [0.2, 0.05, 1.1], 0.015, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.2 });
+  rbox(H('pelvis'), V(0, 0.715 + S.lift + 0.03, -0.55), [0.2, 0.05, 1.1], 0.015, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.2 });
 
   /* ------------------------------- the hub, its cowl and the blades ------------- */
   const HUB = V(...S.hub);
@@ -131,7 +135,9 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     for (const f of [0.12, 0.19]) rivet(H('head'), V(HUB.x + Math.cos(ra) * f, HUB.y + Math.sin(ra) * f, z + 0.024), V(0, 0, 1), 0.01);
   };
   blade(S.bladeZ[0], Math.PI * 0.58, 1.75);     // up and out to the left, curling down
-  blade(S.bladeZ[1], -Math.PI * 0.42, 1.75);    // down and out to the right, curling up
+  // (fix round, fix 4) both blades rise from the hub and curl out and down to either side, a crescent crest over the
+  // outline (the second swept down to the feet: the predator's read went with it)
+  blade(S.bladeZ[1], Math.PI * 0.42, -1.75);    // up and out to the right, curling down
 
   /* ------------------------------- the lamp, on the body ------------------------ */
   const LB = V(...S.lamp);
@@ -163,10 +169,11 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   }
   // (R-M4-99) the hip yokes (shell.mjs hipYoke): the legs hang from them; the rear one carries the mast
   const yokeFoot = (s, dz, z) => { const q = skin.at(s > 0 ? 0.12 : 0.88, z + dz); return { p: q.p, n: q.n }; };
-  hipYoke(H('chest'), { z: S.frontHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.frontHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12, finial: 1, finialH: 0.24 });
-  const yTop = hipYoke(H('pelvis'), { z: S.hindHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.hindHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12 });
+  hipYoke(H('chest'), { z: S.frontHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.frontHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12, finial: 1, finialH: 0.24, beam: false });
+  hipYoke(H('pelvis'), { z: S.hindHipZ, y: S.yokeY, hipX: S.hipX, hipY: S.hipY, foot: (s, dz) => yokeFoot(s, dz, S.hindHipZ), tone: C.WHITE, housingR: 0.1, beamH: 0.09, beamD: 0.1, pylonDz: 0.12, beam: false });
   {
-    const base = V(0, yTop - 0.01, S.hindHipZ);
+    // (M4 build-out 3 fix round, fix 3: no beam over the body) the mast stands on the crown between the rear housings
+    const base = crown(S.hindHipZ).clone().add(V(0, -0.015, 0));
     lathe(H('pelvis'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.08, 0, 'graphite', C.GUNMETAL), P(0.07, 0.04, 'glaze', C.WHITE), P(0.055, 0.07, 'bronze', C.BRASS), P(0, 0.07, 'bronze', C.BRASS)], at(base.x, base.y, base.z), { segs: 14, wear: 0.5, crease: 30 });
     antenna(H('pelvis'), base.clone().add(V(0, 0.06, 0)), V(0, S.top, base.z - 0.06), { r: 0.016, finial: 0.13, cross: 0.06 });
     antenna(H('pelvis'), base.clone().add(V(0.05, 0.05, 0.02)), V(0.07, S.top - 0.34, base.z + 0.02), { r: 0.01, finial: 0.08 });
@@ -198,8 +205,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const size = box.getSize(new THREE.Vector3());
   const rigSpec = {
     spine: [
-      { name: 'pelvis', pos: shf(V(0, 0.95, -0.7)), r: 0.5 },
-      { name: 'chest', pos: shf(V(0, 0.97, S.split)), r: 0.5 },
+      { name: 'pelvis', pos: shf(V(0, 0.95 + S.lift, -0.7)), r: 0.5 },
+      { name: 'chest', pos: shf(V(0, 0.97 + S.lift, S.split)), r: 0.5 },
       { name: 'neck', pos: shf(HUB), r: 0.26 },
       { name: 'head', pos: shf(B0), r: 0.2, tip: shf(B0.clone().add(V(0, 0, 0.3))) },
     ],
