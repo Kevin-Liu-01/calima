@@ -3012,6 +3012,8 @@ export class Environment {
         // (round 3) a cumulus heap's height (0-1 of its tallest) from the field over its threshold: 0 at its edge, a
         // rounded crown (0.7 power) where the field is 0.34 over the threshold
         float cumProf(float s) { return pow(smoothstep(0.0, 0.34, s), 0.7); }
+        // the integral of clamp(g / 90, 0, 1) dg (the soft heap edge's ramp), for a segment's exact mean density
+        float cumRamp(float g) { return g <= 0.0 ? 0.0 : (g < 90.0 ? g * g / 180.0 : g - 45.0); }
 
         void main() {
           vec3 d = normalize(vDir);
@@ -3262,36 +3264,47 @@ export class Environment {
               vec3 ambLo = mix(vec3(lumS) * mix(vec3(0.82, 0.86, 1.08), vec3(0.78, 0.78, 1.10), uRim) * 0.72, shadeC * 0.78, 0.12);
               vec3 ambHi = mix(vec3(lumS) * mix(vec3(0.88, 0.92, 1.06), vec3(0.86, 0.86, 1.08), uRim) * 1.08, shadeC, 0.12);
               vec3 litV = lit * mix(vec3(1.0), mix(vec3(1.05, 1.01, 0.96), vec3(1.10, 1.00, 0.84), toward), uRim);
-              // (step 3: the gradient-noise dither read as a fine horizontal hatching at aad6dc52; step 4: filmed at e4ffb743
-              // a white-noise dither read as sandy grain on every heap) no dither: the steps are small (12 over 420 m, 35 m
-              // each) against the density's 90 m soft edge, so each sample sits at the middle of its step
-              float jit = 0.5;
+              // (step 3: the gradient-noise dither read as a fine horizontal hatching at aad6dc52; step 3's white-noise dither
+              // read as sandy grain at e4ffb743; step 4 without a dither banded in slices at e321106a) NO DITHER, NO BANDS: the
+              // ray is cut into 12 segments between 13 samples (z = 0, 35 ... 420 m) and each segment's density is the exact
+              // mean, along it, of the soft ramp clamp(g / 90 m) of the heap's height over the ray g (taken as linear between
+              // the segment's ends), so a segment's opacity moves smoothly as the view turns (no step edge shows); its light is
+              // the mean of its two ends' light
               float Tv = 1.0;
               vec3 Cv = vec3(0.0);
               float edgeAcc = 0.0;
-              for (int i = 0; i < CUM_N; i++) {
-                float z = (float(i) + jit) * dz;
+              float gP = 0.0;
+              vec3 LP = vec3(0.0);
+              for (int i = 0; i <= CUM_N; i++) {
+                float z = float(i) * dz;
                 vec2 q = dxz * (1.0 + z / CUM_BASE) - uDrift;
                 float sq = texture2D(uNoise, q * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
-                float H = CUM_TOP * cumProf(sq);
-                float dens = smoothstep(0.0, 90.0, H - z);
-                if (dens > 0.001) {
+                float g = CUM_TOP * cumProf(sq) - z;
+                vec3 Ls = LP;
+                if (g > -90.0) {
                   float o1 = texture2D(uNoise, (q + sxzV * 130.0) * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
                   float o2 = texture2D(uNoise, (q + sxzV * 420.0) * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
                   float occ = clamp((CUM_TOP * cumProf(o1) - (z + 130.0 * tanE)) / 110.0, 0.0, 1.0)
                             + 0.7 * clamp((CUM_TOP * cumProf(o2) - (z + 420.0 * tanE)) / 140.0, 0.0, 1.0);
                   // and the heap's own depth over the point, toward a high sun (the crown shades the belly)
-                  float over = max(H - z, 0.0) * min(sd.y * 2.5, 1.0) / 260.0;
+                  float over = max(g, 0.0) * min(sd.y * 2.5, 1.0) / 260.0;
                   float sunK = exp(-1.5 * occ - over);
                   float hiK = clamp(z / (CUM_TOP * 0.7), 0.0, 1.0);
-                  vec3 Ls = mix(mix(ambLo, ambHi, hiK), litV * mix(0.94, 1.08, hiK), sunK);
+                  Ls = mix(mix(ambLo, ambHi, hiK), litV * mix(0.94, 1.08, hiK), sunK);
+                  if (i == 0 || gP <= -90.0) LP = Ls;
+                }
+                if (i > 0 && (g > 0.0 || gP > 0.0)) {
+                  // the mean of clamp(g / W, 0, 1) over a segment whose g runs linearly from gP to g (W = 90 m)
+                  float dens = abs(g - gP) < 1.0 ? clamp(0.5 * (g + gP) / 90.0, 0.0, 1.0)
+                             : (cumRamp(g) - cumRamp(gP)) / (g - gP);
                   float ai = 1.0 - exp(-dens * dl * 0.008);
-                  Cv += Tv * ai * Ls;
-                  // a thin edge (the step's density under full) takes the lining
+                  vec3 Lm = 0.5 * (LP + Ls);
+                  Cv += Tv * ai * Lm;
                   edgeAcc += Tv * ai * (1.0 - dens);
                   Tv *= 1.0 - ai;
                   if (Tv < 0.02) break;
                 }
+                gP = g; LP = Ls;
               }
               float aV = 1.0 - Tv;
               if (aV > 0.001) {
