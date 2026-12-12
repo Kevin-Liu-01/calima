@@ -244,6 +244,18 @@ async function armShotTrace(mi) {
         const fl = (aim) => { const q = cb.arrows.predict(e.origin, e.dir, e.speed, { dt: S.dt, maxT: 1.6, ride, aim }); return { d: +q.d.toFixed(4), off: [q.dx, q.dy, q.dz].map((x) => +x.toFixed(4)), first: q.hit ? (q.machine === m ? q.hit : q.hit === 'ground' ? 'ground' : `other:${q.machine?.kind ?? '?'}`) : null }; };
         A.refly = { toSolveAim: fl(new V(S.at[0], S.at[1], S.at[2])), toGlassNow: g ? fl(g) : null };
       }
+      /* (M4 w23, R-M4-88) the replay in the WORLD's frame: the launch flown again as arrows.predict and _stepFly step it
+       * (gravity, drag, move) on the solve's step, with no ride, kept as a path (the refly above sweeps the hulls in the
+       * ride's frame, so its d is to where the ride led the glass, not to the glass). After the flight the live arrow's
+       * closest point to the glass is set against this path (flightGapM: the flight itself) and the glass where it stood
+       * then against where the ride led it (leadErrM: the target's motion) */
+      if (e.origin && e.dir) {
+        const dt = S?.dt > 0 ? S.dt : 1 / 60, gy = cb.arrows.gravity, dr = cb.arrows.drag, path = [];
+        const p = new V().copy(e.origin), v = new V().copy(e.dir).normalize().multiplyScalar(e.speed);
+        path.push(p.clone());
+        for (let t = 0; t < 1.6; t += dt) { v.y -= gy * dt; const dk = 1 - dr * dt; v.multiplyScalar(dk > 0 ? dk : 0); p.addScaledVector(v, dt); path.push(p.clone()); }
+        A.world = { path, dt, glass0: g ? g.clone() : null, ride: S?.ride ?? null, simT0: E.simTime };
+      }
     });
     const fire0 = cb.arrows.fire.bind(cb.arrows);
     cb.arrows.fire = (...a) => { const r = fire0(...a); const A = window.__shotTraceArm; if (A && !A.arrow) { A.arrow = r; A.track = { steps: 0, minD: Infinity, at: null }; } return r; };
@@ -258,7 +270,8 @@ async function armShotTrace(mi) {
           const p1 = a.mode === 'fly' ? a.pos : (a.group?.position ?? a.pos), d = new V().subVectors(p1, p0), L2 = d.lengthSq();
           const u = L2 > 1e-12 ? Math.max(0, Math.min(1, new V().subVectors(g, p0).dot(d) / L2)) : 0;
           const q = p0.clone().addScaledVector(d, u), dd = q.distanceTo(g);
-          if (dd < A.track.minD) { A.track.minD = dd; A.track.at = { step: A.track.steps, dt: +dt.toFixed(5), off: a3(q.sub(g)), glass: a3(g), mode: a.mode }; }
+          if (dd < A.track.minD) { A.track.minD = dd; A.track.at = { step: A.track.steps, dt: +dt.toFixed(5), off: a3(q.clone().sub(g)), glass: a3(g), mode: a.mode }; A.track.q = q.clone(); A.track.g = g.clone(); A.track.age = a.age; }
+          A.track.dtMin = Math.min(A.track.dtMin ?? 9, dt); A.track.dtMax = Math.max(A.track.dtMax ?? 0, dt);
         }
       }
     };
@@ -266,7 +279,19 @@ async function armShotTrace(mi) {
   window.__shotTraceArm = { mi, solve: window.__shotTraceSolve ?? null, fire: null, refly: null, arrow: null, track: null };
   // the record is read after the flight: a getter so the arrow object itself is never sent
   Object.defineProperty(window, '__shotTraceRec', { configurable: true, get() { const A = window.__shotTraceArm; if (!A) return null;
-    return { solve: A.solve, fire: A.fire, refly: A.refly, track: A.track ? { steps: A.track.steps, minD: Number.isFinite(A.track.minD) ? +A.track.minD.toFixed(4) : null, at: A.track.at } : null }; }, set() {} });
+    // (M4 w23, R-M4-88: the split, read after the flight; see A.world above)
+    let split = null;
+    const W = A.world, T = A.track;
+    if (W && T?.q) {
+      let best = Infinity; const d = new V(), w = new V();
+      for (let i = 1; i < W.path.length; i++) { const p0 = W.path[i - 1]; d.subVectors(W.path[i], p0); const L2 = d.lengthSq(); const u = L2 > 1e-12 ? Math.max(0, Math.min(1, w.subVectors(T.q, p0).dot(d) / L2)) : 0; best = Math.min(best, w.copy(p0).addScaledVector(d, u).distanceTo(T.q)); }
+      split = { flightGapM: +best.toFixed(4), flightT: +(T.age ?? 0).toFixed(4), stepDt: [+(T.dtMin ?? 0).toFixed(5), +(T.dtMax ?? 0).toFixed(5)] };
+      if (W.glass0 && T.g) {
+        const moved = T.g.clone().sub(W.glass0), k = T.age ?? 0, r = W.ride || [0, 0, 0], led = new V(r[0] * k, r[1] * k, r[2] * k);
+        split.glassMoved = a3(moved); split.rideLed = a3(led); split.leadErrM = +moved.distanceTo(led).toFixed(4);
+      }
+    }
+    return { solve: A.solve, fire: A.fire, refly: A.refly, track: T ? { steps: T.steps, minD: Number.isFinite(T.minD) ? +T.minD.toFixed(4) : null, at: T.at } : null, split }; }, set() {} });
   return true;
 }
 
@@ -289,8 +314,12 @@ async function solveShot(mi, part, tolDeg) {
   // 0.6 m/s; an attacking Plumb turns its whole body on her, a rotation the linear ride cannot carry, round 3 above)
   if (part === 'vial' && gv0 && span > 0.02 && Math.hypot(ride.x, ride.z) < 0.12 && (m.state === 'patrol' || m.state === 'suspicious')) {
     const g1 = m._vialWp.obj.getWorldPosition(new V());
-    const gr = { x: (g1.x - gv0.x) / span, y: (g1.y - gv0.y) / span, z: (g1.z - gv0.z) / span }, gs = Math.hypot(gr.x, gr.y, gr.z);
-    if (gs > 0.6) { gr.x *= 0.6 / gs; gr.y *= 0.6 / gs; gr.z *= 0.6 / gs; }
+    /* (M4 w23, R-M4-88: level only. A standing machine has no steady climb: its glass's rise and fall is the gait's bob and
+     *  the reading's fidget, which turns over inside one flight. The traced miss at 9603462b (leg 1, run 6, a 25 m shot):
+     *  the 8 frames read the glass rising 0.159 m/s, the solve led it 0.064 m up over the 0.405 s flight, the glass fell
+     *  0.013 m instead, and the arrow passed 0.084 m over it; the loosed arrow flew its own replay within 0.3 mm) */
+    const gr = { x: (g1.x - gv0.x) / span, y: 0, z: (g1.z - gv0.z) / span }, gs = Math.hypot(gr.x, gr.z);
+    if (gs > 0.6) { gr.x *= 0.6 / gs; gr.z *= 0.6 / gs; }
     ride = gr; ride.glass = true;
   }
   dts.sort((a, b) => a - b);
