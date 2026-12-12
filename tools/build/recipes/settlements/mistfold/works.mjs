@@ -22,6 +22,7 @@ import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { CUT, cutRadius } from '../../../../../src/world/settlements/mistfold-ground.js';
 import { TERRACE, HUT_KIT, FOLD_LOOK, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
 import { drystoneRing } from './hut.mjs';
+import { basket as wovenBasket } from './life.mjs';
 import { MISTFOLD_PATHS, PATH_HALF_M } from '../../../../../src/world/settlements/mistfold-paths.js';
 import { BASKETS, cableAt, CAR, CAR_DROP_M, TROLLEY, hangerOf } from '../../../../../src/world/settlements/mistfold-baskets.js';
 import { WINCHES } from '../../../../../src/world/sites/fogharp-layout.js';
@@ -458,6 +459,25 @@ export function basketCar() {
   // the rim: four canes round the top
   const corner = (sx, sz) => V(c.x + ux * sx * CAR.w / 2 + px * sz * CAR.d / 2, floorY + CAR.h, c.z + uz * sx * CAR.w / 2 + pz * sz * CAR.d / 2);
   for (const [p, q] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) rod(car, KIND.timber, corner(...p), corner(...q), 0.03, 0.03, { surf: 'bisque', tone: PAL.laurel, wear: 0.4, sides: 6 });
+  // (M4 build-out) the car is used: a laurel post at each corner bound to the rim (no hoop over it: she stands in it,
+  // her hands on the rim, MF4), and a load (a woven basket of wool and a tied sack in a corner, a coil of rope), so it reads as the town's daily car
+  const R = rng(6177);
+  for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    const cx = ux * sx * CAR.w * 0.48 + px * sz * CAR.d * 0.48, cz = uz * sx * CAR.w * 0.48 + pz * sz * CAR.d * 0.48;
+    rod(car, KIND.timber, V(cx, floorY + 0.02, cz), V(cx, floorY + CAR.h + 0.06, cz), 0.035, 0.03, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 5 });
+    rod(car, KIND.rope, V(cx, floorY + CAR.h - 0.08, cz), V(cx, floorY + CAR.h + 0.02, cz), 0.045, 0.045, { surf: 'rubber', tone: PAL.rope, wear: 0.2, sides: 5 });
+  }
+  wovenBasket(car, R, M(ux * 0.45 + px * 0.25, floorY + 0.05, uz * 0.45 + pz * 0.25, 0.3), 1.15);
+  {
+    const sack = new THREE.IcosahedronGeometry(0.24, 1);
+    sack.scale(1, 1.35, 0.9);
+    car.put(KIND.felt, sack, { matrix: M(-ux * 0.45 - px * 0.3, floorY + 0.36, -uz * 0.45 - pz * 0.3, 0.6, 0.12), surf: 'rubber', tone: 0x8c8068, wear: 0.4, colorFn: (p, n, k) => k * (0.85 + 0.25 * vnoise3(p.x * 14, p.y * 14, p.z * 14)) });
+    sack.dispose();
+    const coil = new THREE.TorusGeometry(0.16, 0.035, 4, 12);
+    coil.rotateX(Math.PI / 2);
+    car.put(KIND.rope, coil, { matrix: M(-ux * 0.2 + px * 0.3, floorY + 0.08, -uz * 0.2 + pz * 0.3), surf: 'rubber', tone: PAL.rope, wear: 0.2 });
+    coil.dispose();
+  }
   for (let i = 0; i < car.pos.length / 3; i++) { B.pos.push(car.pos[i * 3], car.pos[i * 3 + 1], car.pos[i * 3 + 2]); B.nor.push(car.nor[i * 3], car.nor[i * 3 + 1], car.nor[i * 3 + 2]); B.col.push(car.col[i * 3], car.col[i * 3 + 1], car.col[i * 3 + 2]); B.uv.push(car.uv[i * 2], car.uv[i * 2 + 1]); B.labels.push(car.labels[i]); }
   return B;
 }

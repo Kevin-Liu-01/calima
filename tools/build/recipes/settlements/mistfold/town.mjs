@@ -41,7 +41,7 @@ export const OUTPUTS = ['public/models/settlements/mistfold/town.glb'];
 // room for the terraces, Dec 6)
 /** (M4 build-out) the basket car is its own mesh in town.glb, drawn once a basket (it moves): `draws` is the town piece's
  *  own, `car` the car's triangles (counted once: the two cars share it) */
-export const TOWN_BUDGET = Object.freeze({ triangles: 60000, draws: 1, shippedBytes: 1500000, carTriangles: 1500 });
+export const TOWN_BUDGET = Object.freeze({ triangles: 60000, draws: 1, shippedBytes: 1500000, carTriangles: 1700 });
 export { TOWN_ORIGIN };
 
 /**
