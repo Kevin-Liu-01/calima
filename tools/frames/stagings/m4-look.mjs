@@ -96,7 +96,8 @@ export const FRAMES = Object.freeze([
   // DOWN its cable as the car leaves for Mistfold: the cable a leading line, the car against the far slope and the
   // town's sod domes below it. At clocks 18 s and 22 s the car is 21 m and 27 m out (about 220 and
   // 140 px tall at fov 45); a Node check of the island's own ground along the lens puts ground, not sky, behind it.
-  ...[['F72-basketa', 18], ['F72-basketb', 22]].map(([id, t]) => ({
+  // (film at 2d171084: at 22 s the car was 116 px, under the 120 asked: the second still is at 20 s)
+  ...[['F72-basketa', 18], ['F72-basketb', 20]].map(([id, t]) => ({
     id, subject: `basket 1 leaving the west landing for Mistfold (clock ${t} s): the car on its cable, moving`, in: 'M4', hour: 15.0, weather: 'trade',
     at: { en: [150.9, 267.1] }, bearing: 115,
     camera: { mode: 'eye', eye: 1.7, pitch: -17, fov: 45 }, state: { pose: 'idle', hud: false, hideKit: true },

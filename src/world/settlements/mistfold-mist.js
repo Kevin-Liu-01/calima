@@ -9,14 +9,21 @@ import { heightAt } from '../island/recipe.js';
  * sine: looked at from above, a thin bank is faint; looked across, it is thick), so it reads as a volume, not a sheet,
  * and fades out by itself where the bank thins to nothing up the slopes (no hard line where it meets the ground).
  * Its top rolls in long, slow banks (vertex heights from a fixed noise), and its density breaks into banks and gaps.
+ * (First film at 2d171084: a flat-topped bank 96.6 m high lay as a hard-edged sheet over the whole town, which stands
+ * lower down the barranco. Now the bank follows the ground: its top is the ground plus a depth that is greatest on the
+ * floor under the Harp's middle and falls smoothly to nothing round an ellipse along the barranco, up-valley from the
+ * winches, never over the town; no edge of the grid shows, because the depth is 0 there.)
  * Unlit cloud colour: the scene fog's colour, warmed where the sun is behind the lens. Writes no depth, casts and takes
  * no shadow. Pure look: nothing collides with it.
  *
- * COST: one draw, about 1,700 triangles (2 m grid over the floor's 66 x 62 m, only the cells the bank fills).
+ * COST: one draw, a few hundred triangles (2 m grid, only the cells the bank fills).
  */
 
-/** The bank's box (engine x, z), its mean top (world m) and its density (1/m). */
-export const MIST = Object.freeze({ x0: 148, x1: 214, z0: -262, z1: -200, step: 2, top: 96.6, roll: 1.4, density: 0.032 });
+/** The bank's box (engine x, z), its deepest (m over the ground), its middle and half sizes along the barranco's floor
+ * (`up`, up-valley from the winches, and `down`, toward the town) and across it (`half`), and its density (1/m). */
+export const MIST = Object.freeze({ x0: 140, x1: 214, z0: -262, z1: -186, step: 2, deep: 3.6, roll: 0.8, cx: 176, cz: -229, up: 30, down: 9, half: 15, density: 0.03 });
+/** Along the span (west -> east) and up the barranco (across the span, toward the higher ground). */
+const SPAN_U = { x: 0.8098, z: 0.5865 }, UPV = { x: -0.5865, z: 0.8098 };
 
 const hash = (x, z) => { const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); };
 function vnoise(x, z) {
@@ -25,8 +32,19 @@ function vnoise(x, z) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-/** The bank's top at (x, z): rolling about MIST.top. */
-export const mistTop = (x, z) => MIST.top + MIST.roll * (vnoise(x * 0.045 + 3.1, z * 0.045 - 1.7) * 1.4 - 0.7) + 0.5 * (vnoise(x * 0.13, z * 0.13 + 9) - 0.5);
+const smooth = (e0, e1, v) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+/** How deep the bank is over the ground at (x, z), m: greatest on the floor under the Harp, 0 outside its ellipse. */
+export function mistDepth(x, z) {
+  const dx = x - MIST.cx, dz = z - MIST.cz;
+  const a = dx * SPAN_U.x + dz * SPAN_U.z, u = dx * UPV.x + dz * UPV.z;
+  const e = Math.hypot(a / MIST.half, u / (u > 0 ? MIST.up : MIST.down));
+  const k = 1 - smooth(0.45, 1.0, e);
+  if (k <= 0) return 0;
+  const roll = 1 + MIST.roll * (vnoise(x * 0.05 + 3.1, z * 0.05 - 1.7) - 0.5) + 0.25 * (vnoise(x * 0.17, z * 0.17 + 9) - 0.5);
+  return MIST.deep * k * Math.max(0, roll);
+}
+/** The bank's top at (x, z). */
+export const mistTop = (x, z) => heightAt(x, z) + mistDepth(x, z);
 
 /**
  * @param {{ scene?: THREE.Scene | null }} [opts]
@@ -36,10 +54,10 @@ export function buildBarrancoMist({ scene = null } = {}) {
   const M = MIST, nx = Math.round((M.x1 - M.x0) / M.step) + 1, nz = Math.round((M.z1 - M.z0) / M.step) + 1;
   const pos = new Float32Array(nx * nz * 3), deep = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const x = M.x0 + i * M.step, z = M.z0 + j * M.step, k = j * nx + i, t = mistTop(x, z);
-    pos[k * 3] = x; pos[k * 3 + 1] = t; pos[k * 3 + 2] = z;
-    // how deep the bank is over the ground here (negative: the ground stands out of it)
-    deep[k] = t - heightAt(x, z);
+    const x = M.x0 + i * M.step, z = M.z0 + j * M.step, k = j * nx + i, d = mistDepth(x, z);
+    pos[k * 3] = x; pos[k * 3 + 1] = heightAt(x, z) + Math.max(d, 0.05); pos[k * 3 + 2] = z;
+    // how deep the bank is over the ground here
+    deep[k] = d;
   }
   const idx = [];
   for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
@@ -81,7 +99,7 @@ float mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   float path = max(vMistDeep, 0.0) / sinV;
   float a = 1.0 - exp(-uMistDensity * mix(0.35, 1.25, bank) * path);
   // thin at its edge up the slopes, so the bank never meets the ground in a line
-  a *= smoothstep(0.0, 1.6, vMistDeep);
+  a *= smoothstep(0.0, 1.2, vMistDeep);
   diffuseColor.rgb = uMistColor * (0.94 + 0.1 * bank);
   diffuseColor.a = a * 0.9;
 }`);
