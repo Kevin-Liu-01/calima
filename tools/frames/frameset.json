@@ -63,17 +63,17 @@
 
     { "id": "F08", "subject": "Brea front at 2.5 m, flat light", "in": "M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 0, "dist": 2.5, "height": 0.93, "target": { "up": 0.88 }, "fov": 42 }, "state": { "pose": "idle", "hud": false },
-      "ref": { "crops": ["turn-front", "turn-details"] }, "note": "Flat studio light is the filmer's own stage (Brea alone, neutral backdrop, soft key, even fill) until the turntable exists (M0.13). v3 (M4 build-out 2, Brea's look): F08-F10 still 2.5 m out, aimed 7 cm lower (target 0.88 m, eye 0.93 m) at 42 deg (was 40): the boot soles and the floor shade under them were cut by the frame's foot; the lance tip stays in." },
+      "camera": { "mode": "orbit", "yawRel": 0, "dist": 2.5, "height": 1.0, "target": "body", "fov": 40 }, "state": { "pose": "idle", "hud": false },
+      "ref": { "crops": ["turn-front", "turn-details"] }, "note": "Flat studio light is the filmer's own stage (Brea alone, neutral backdrop, soft key, even fill) until the turntable exists (M0.13). The lens is frozen (R-M4-101): eye 1.0 m, aimed at the body, 40 deg, as at b622975f; the studio light and backdrop stay." },
 
     { "id": "F09", "subject": "Brea side at 2.5 m, flat light", "in": "M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 90, "dist": 2.5, "height": 0.93, "target": { "up": 0.88 }, "fov": 42 }, "state": { "pose": "idle", "hud": false },
+      "camera": { "mode": "orbit", "yawRel": 90, "dist": 2.5, "height": 1.0, "target": "body", "fov": 40 }, "state": { "pose": "idle", "hud": false },
       "ref": { "crops": ["turn-side"] } },
 
     { "id": "F10", "subject": "Brea back at 2.5 m, flat light", "in": "M1a",
       "light": "studio", "hour": 13.0, "weather": "trade", "at": "place:openGround", "bearing": 180,
-      "camera": { "mode": "orbit", "yawRel": 180, "dist": 2.5, "height": 0.93, "target": { "up": 0.88 }, "fov": 42 }, "state": { "pose": "idle", "hud": false },
+      "camera": { "mode": "orbit", "yawRel": 180, "dist": 2.5, "height": 1.0, "target": "body", "fov": 40 }, "state": { "pose": "idle", "hud": false },
       "ref": { "crops": ["turn-back"] } },
 
     { "id": "F11", "subject": "Brea's face, front", "in": "M0.11 spike, then M1a",
