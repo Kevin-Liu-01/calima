@@ -336,7 +336,8 @@ export class HarpQuest {
 
   dispose() {
     const I = this.ctx.interactables;
-    for (const e of Object.values(this.entry)) I?.unregister?.(e);
+    // entry.winches is a list (one prompt per winch); the rest are single prompts
+    for (const e of Object.values(this.entry).flat()) I?.unregister?.(e);
     this.entry = {};
     this._unsave?.();
   }
