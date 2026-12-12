@@ -128,8 +128,65 @@ function cisternGeometry(rng) {
 
 const FLAME_VS = /* glsl */`
 attribute float aSeed;
+uniform float uTime;
 varying vec2 vUv; varying float vSeed;
-void main() { vUv = uv; vSeed = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+void main() {
+  vUv = uv; vSeed = aSeed;
+  vec3 q = position;
+  // (M4 build-out 2, the director's row 20: "clean cartoon cones") each tongue's height flickers on its own beat and
+  // its top sways, so the fire never holds one outline (the halo, seed -1, stays put)
+  if (aSeed > -0.5) {
+    float ph = uTime * (7.0 + 5.0 * aSeed) + aSeed * 31.0;
+    float k = 0.86 + 0.1 * sin(ph) + 0.07 * sin(ph * 2.3 + 1.7) + 0.05 * sin(ph * 0.37);
+    q.y *= k;
+    q.x += uv.y * uv.y * 0.07 * sin(uTime * 2.6 + aSeed * 9.0);
+  }
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.0);
+}`;
+
+/**
+ * (M4 build-out 2, the director's row 20, F30) EMBERS: sparks thrown up off the coals, each a camera-facing quad built in
+ * the vertex shader from its seed and the clock (no per-frame work on the CPU): it rises 1.4-2.8 m in its life,
+ * drifting and spiralling on the heat, shrinking and cooling from yellow-white to a dull red before it goes out.
+ * Additive; one draw for all of them.
+ */
+const EMBER_N = 44;
+const EMBER_VS = /* glsl */`
+attribute vec3 aSeed;     // phase, spiral radius, speed
+attribute vec2 aCorner;
+uniform float uTime;
+varying vec2 vC; varying float vLife; varying float vHot;
+void main() {
+  float life = fract(uTime * (0.32 + 0.3 * aSeed.z) + aSeed.x);
+  float a = aSeed.x * 40.0 + uTime * (1.2 + aSeed.y * 2.0);
+  float rise = life * (1.4 + 1.4 * aSeed.z);
+  vec3 c = vec3(cos(a) * (0.08 + 0.3 * aSeed.y * life), 0.45 + rise, sin(a) * (0.08 + 0.3 * aSeed.y * life));
+  c.x += life * life * 0.45 * (aSeed.y - 0.4);
+  vec4 mv = modelViewMatrix * vec4(c, 1.0);
+  float sz = (0.012 + 0.02 * aSeed.y) * (1.0 - 0.6 * life);
+  mv.xy += aCorner * sz;
+  vC = aCorner; vLife = life; vHot = aSeed.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const EMBER_FS = /* glsl */`
+uniform float uK;
+varying vec2 vC; varying float vLife; varying float vHot;
+void main() {
+  float r = length(vC);
+  float a = smoothstep(1.0, 0.15, r) * smoothstep(0.0, 0.06, vLife) * (1.0 - smoothstep(0.55, 1.0, vLife)) * uK;
+  if (a < 0.01) discard;
+  vec3 hot = vec3(1.0, 0.86, 0.55), cool = vec3(0.95, 0.28, 0.06);
+  vec3 c = mix(hot, cool, smoothstep(0.1, 0.7, vLife)) * (2.2 + 1.6 * vHot);
+  gl_FragColor = vec4(c * a, a);
+}`;
+
+/**
+ * (M4 build-out 2, row 20) THE SMOKE COLUMN: SMOKE_N soft puffs, each a camera-facing quad rising from the flame's top
+ * to about 4.5 m, growing from 0.3 to 1.7 m across, leaning down the wind's side and thinning out. A lit material (the
+ * scene's sun, sky and fog, and the fire's own light from under it, so the column's foot glows warm), billboarded in
+ * its vertex shader; normal blending, no depth write, no shadow. One draw.
+ */
+const SMOKE_N = 14;
 /**
  * The flame: three tongues of different height and phase, each a soft teardrop with a hot white root, an orange
  * body and a red tip, licked sideways by noise. Every edge fades (round 1 read as one soft cone in a rectangular
@@ -143,6 +200,15 @@ float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   vec2 p = vUv; float y = p.y;
+  if (vSeed < -0.5) {
+    // (M4 build-out 2) the glow round the fire: a soft warm halo the bloom takes, breathing with the flame
+    float r = length(p - vec2(0.5, 0.42)) * 2.0;
+    float fl = 0.82 + 0.18 * n(vec2(uTime * 3.1, 2.0)) + 0.08 * sin(uTime * 13.0);
+    float g = pow(max(0.0, 1.0 - r), 2.4) * 0.42 * fl * uK;
+    if (g < 0.003) discard;
+    gl_FragColor = vec4(vec3(1.0, 0.52, 0.18) * g, g);
+    return;
+  }
   float t = uTime * (1.0 + 0.25 * vSeed) + vSeed * 17.0;
   float lick = (n(vec2(y * 3.0 + vSeed * 5.0, t * 2.1)) - 0.5) * 0.32 * y;
   float x = abs(p.x - 0.5 - lick);
@@ -160,7 +226,7 @@ void main() {
   gl_FragColor = vec4(c * a, a);
 }`;
 
-/** The fire's own pool of light on the trodden ground: warm, round, fading to nothing at 2.4 m (additive). */
+/** The fire's own pool of light on the trodden ground: warm, round, fading to nothing at POOL_R m (additive). */
 const POOL_VS = /* glsl */`
 varying vec2 vXZ;
 void main() { vXZ = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -282,9 +348,91 @@ function surfaces() {
   return _tex;
 }
 
+/** The smoke's material: MeshStandardMaterial, its quads billboarded and timed in the vertex shader (see SMOKE_N). */
+function smokeMaterial(uTime, uK) {
+  const m = new THREE.MeshStandardMaterial({ color: 0x8c857d, roughness: 1, metalness: 0, transparent: true, depthWrite: false });
+  m.name = 'brazier-smoke';
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uTime; shader.uniforms.uK = uK;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec3 aSeed;     // phase, side, size
+attribute vec2 aCorner;
+uniform float uTime; uniform float uK;
+varying vec2 vSmC; varying float vSmA; varying float vSmH;`)
+      .replace('#include <normal_vertex>', 'transformedNormal = vec3(0.0, 0.0, 1.0);\n#include <normal_vertex>')
+      .replace('#include <begin_vertex>', `vec3 transformed;
+{
+  float life = fract(uTime * 0.085 + aSeed.x);
+  float h = 1.05 + life * 3.5;
+  float sw = sin(uTime * 0.45 + aSeed.x * 12.0) * 0.18 * life;
+  transformed = vec3((aSeed.y - 0.5) * 0.2 + life * life * 0.9 + sw, h, (aSeed.z - 0.5) * 0.2 + sw * 0.6);
+  vSmH = life;
+  vSmA = smoothstep(0.0, 0.12, life) * pow(1.0 - life, 1.6) * uK;
+  vSmC = aCorner;
+}`)
+      .replace('#include <project_vertex>', `float smSize = (0.22 + 0.62 * vSmH) * (0.8 + 0.4 * aSeed.z);
+vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+float smA = aSeed.x * 6.283 + uTime * 0.15 * (aSeed.y - 0.5);
+mvPosition.xy += mat2(cos(smA), sin(smA), -sin(smA), cos(smA)) * aCorner * smSize;
+gl_Position = projectionMatrix * mvPosition;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uTime;
+varying vec2 vSmC; varying float vSmA; varying float vSmH;
+float smH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float smN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(smH(i), smH(i + vec2(1, 0)), f.x), mix(smH(i + vec2(0, 1)), smH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float r = length(vSmC);
+  float e = smN(vSmC * 2.2 + vec2(vSmH * 3.0, uTime * 0.12)) * 0.55 + smN(vSmC * 5.0 - uTime * 0.2) * 0.25;
+  float blob = smoothstep(1.0, 0.25, r + (e - 0.4) * 0.7);
+  diffuseColor.a *= blob * vSmA * 0.42;
+  // young smoke is darker and browner, old smoke thins to the air's grey
+  diffuseColor.rgb *= mix(0.62, 1.05, smoothstep(0.0, 0.6, vSmH));
+  if (diffuseColor.a < 0.004) discard;
+}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += vec3(1.0, 0.45, 0.14) * 0.22 * uK * (1.0 - smoothstep(0.0, 0.3, vSmH));`);
+  };
+  m.customProgramCacheKey = () => 'cal-brazier-smoke';
+  return m;
+}
+
+/** Quads for camera-facing particles: n x 4 corners (aCorner), aSeed per particle (vec3 from rng), 2 triangles each. */
+function particleQuads(n, rng) {
+  const corner = new Float32Array(n * 8), seed = new Float32Array(n * 12), pos = new Float32Array(n * 12), idx = [];
+  const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let i = 0; i < n; i++) {
+    const sd = [(i + rng()) / n, rng(), rng()];
+    for (let k = 0; k < 4; k++) {
+      corner.set(C[k], (i * 4 + k) * 2);
+      seed.set(sd, (i * 4 + k) * 3);
+    }
+    const b = i * 4;
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aCorner', new THREE.BufferAttribute(corner, 2));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+  g.setIndex(idx);
+  // they move in the shader: a fixed bound round the column (the brazier's frame)
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0.4, 2.6, 0), 3.4);
+  return g;
+}
+
+/** How far the fire's light reaches (m) and its peak strength (cd) and height over the bowl's ground (m). */
+const FIRE_REACH = 5.0, FIRE_CD = 12, FIRE_Y = 1.0;
+/** The fire's flicker (no allocation): three beats and a slower breath, 0.72-1.28. */
+const flicker = (t) => 1 + 0.11 * Math.sin(t * 11.3) + 0.07 * Math.sin(t * 23.7 + 1.3) + 0.06 * Math.sin(t * 5.1 + 0.7) + 0.04 * Math.sin(t * 1.7 + 2.1);
+
 /** The one shared fire light (shadow-free), for src/game/brazier/braziers.js, which may not import three. */
 export function makeFireLight() {
-  const light = new THREE.PointLight('#ff9550', 0, 22, 2);
+  // (M4 build-out 2, row 20: "their light does not reach Brea") the fire's light reaches out to FIRE_REACH m and is
+  // gone there (three's distance window), lower and stronger than before, so the seat, Brea and the cistern take it
+  const light = new THREE.PointLight('#ff9550', 0, FIRE_REACH, 2);
   light.castShadow = false;
   return light;
 }
@@ -402,12 +550,19 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
     vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  const tongues = [[0, 0.5, 0.92, 0.02], [-0.11, 0.38, 0.66, 0.37], [0.12, 0.36, 0.6, 0.71]].map(([ox, w, hgt, sd]) => {
-    const g = new THREE.PlaneGeometry(w, hgt);
+  // (M4 build-out 2, row 20) five tongues (two small ones licking up at the bowl's edges) and the halo behind them
+  const tongues = [[0, 0.5, 0.92, 0.02], [-0.11, 0.38, 0.66, 0.37], [0.12, 0.36, 0.6, 0.71], [-0.22, 0.26, 0.4, 0.53], [0.23, 0.24, 0.36, 0.88]].map(([ox, w, hgt, sd]) => {
+    const g = new THREE.PlaneGeometry(w, hgt, 1, 4);
     g.translate(ox, hgt / 2, sd * 0.02);
-    g.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(4).fill(sd), 1));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(sd), 1));
     return g;
   });
+  {
+    const g = new THREE.PlaneGeometry(1.5, 1.5);
+    g.translate(0, 0.45, -0.06);
+    g.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(4).fill(-1), 1));
+    tongues.unshift(g);
+  }
   const flameGeo = mergeGeometries(tongues, false);
   for (const g of tongues) g.dispose();
   const flame = new THREE.Mesh(flameGeo, flameMat);
@@ -415,9 +570,31 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
   flame.renderOrder = 2;
   flame.frustumCulled = false;
   group.add(flame);
+  // (M4 build-out 2, row 20) the embers and the smoke column (see EMBER_N, SMOKE_N): shown while it burns
+  const fxT = { value: 0 }, emberK = { value: 0 }, smokeK = { value: 0 };
+  const emberMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: fxT, uK: emberK }, vertexShader: EMBER_VS, fragmentShader: EMBER_FS,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const emberGeo = particleQuads(EMBER_N, rng);
+  const embers = new THREE.Mesh(emberGeo, emberMat);
+  embers.name = 'brazier-embers';
+  embers.position.y = 0.0;
+  embers.renderOrder = 3;
+  embers.visible = false;
+  group.add(embers);
+  const smokeMat = smokeMaterial(fxT, smokeK);
+  const smokeGeo = particleQuads(SMOKE_N, rng);
+  const smoke = new THREE.Mesh(smokeGeo, smokeMat);
+  smoke.name = 'brazier-smoke';
+  smoke.renderOrder = 4;
+  smoke.castShadow = false; smoke.receiveShadow = false;
+  smoke.visible = false;
+  group.add(smoke);
 
   // the pool of light on the trodden ground, draped on the terrain (the point light alone lit nothing visible, F30)
-  const POOL_R = 2.4;
+  // (M4 build-out 2, row 20) the pool reaches 3.4 m, the light's own reach on the ground (was 2.4)
+  const POOL_R = 3.4;
   const poolGeo = new THREE.CircleGeometry(POOL_R, 28, 0, Math.PI * 2);
   poolGeo.rotateX(-Math.PI / 2);
   {
@@ -451,13 +628,14 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
       state.kindled = !!kindled;
       state.burning = !!burning && !!kindled;
       flame.visible = state.burning;
+      embers.visible = smoke.visible = state.burning;
     },
     get state() { return { ...state }; },
     get burning() { return state.burning; },
     claimLight() {
       if (!light || light.userData.owner === group) return;
       light.userData.owner = group;
-      light.position.set(x, y0 + 1.4, z);
+      light.position.set(x, y0 + FIRE_Y, z);
     },
     update(t, camera, dayK = 1) {
       const want = state.burning ? 1 : 0;
@@ -467,12 +645,22 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
       const day = 0.12 + 0.88 * Math.max(0, Math.min(1, dayK));
       flameMat.uniforms.uTime.value = t;
       flameMat.uniforms.uK.value = state.k * day;
-      const f = 1 + 0.13 * Math.sin(t * 11.3) + 0.08 * Math.sin(t * 23.7 + 1.3);
-      // 7, not 18: at 18 the blades within a metre blew out to white and her violet turned pink (F30 at 4945148)
-      if (light && light.userData.owner === group) light.intensity = 7 * state.k * f * dayK;
+      fxT.value = t;
+      emberK.value = state.k * day;
+      // smoke shows by day as well as by night (it is not a light), a little thinner in full sun
+      smokeK.value = state.k * (0.6 + 0.4 * Math.max(0, Math.min(1, dayK)));
+      embers.visible = smoke.visible = state.burning || state.k > 0.02;
+      const f = flicker(t);
+      // (7 at 1.4 m until M4 build-out 2: at 18 the blades within a metre blew out to white and her violet turned pink,
+      // F30 at 4945148; now FIRE_CD at FIRE_Y = 1.0 m over a FIRE_REACH window, so the light falls on her and the seat
+      // 1.6 m off and is gone by 5 m)
+      if (light && light.userData.owner === group) {
+        light.intensity = FIRE_CD * state.k * f * dayK;
+        light.position.set(x + 0.03 * Math.sin(t * 7.1), y0 + FIRE_Y + 0.04 * Math.sin(t * 9.7 + 0.4), z + 0.03 * Math.cos(t * 6.3));
+      }
       coalMat.emissiveIntensity = state.kindled ? (0.25 + 1.6 * state.k * day) * f : 0;
       // the pool only shows once the sun is down: by day (dayK 0.05) it is 0.02, at dusk and night up to 0.34
-      poolMat.uniforms.uK.value = 0.34 * state.k * Math.max(0, Math.min(1, dayK)) * (0.9 + 0.1 * f);
+      poolMat.uniforms.uK.value = 0.4 * state.k * Math.max(0, Math.min(1, dayK)) * (0.78 + 0.22 * f);
       pool.visible = state.burning;
       if (camera && flame.visible) {
         // yaw-only billboard in the group's frame
@@ -486,6 +674,7 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
       if (wall) { cisternGeo.dispose(); wallMat.dispose(); waterGeo.dispose(); waterMat.dispose(); }
       coal.geometry.dispose(); coalMat.dispose();
       flameGeo.dispose(); flameMat.dispose();
+      emberGeo.dispose(); emberMat.dispose(); smokeGeo.dispose(); smokeMat.dispose();
       poolGeo.dispose(); poolMat.dispose();
     },
   };
