@@ -263,8 +263,18 @@
   width: calc(640px * var(--s));
   height: calc(90px * var(--s));
 }
-/* M1.6g1: no darkening band behind the strip (it alone covered 2.6 % of F03). The hairlines and
-   numerals hold on a bright sky by their own ink underlay (`.u`, the text's paint-order stroke). */
+/* M1.6g1: no full-width darkening band behind the strip (it alone covered 2.6 % of F03). The hairlines and
+   numerals hold on a bright sky by their own ink underlay (`.u`, the text's paint-order stroke).
+   M4 build-out 2 (director's row 25, F03 and F26: "grey on grey over a bright sky"): a slim dark-glass plate under
+   the strip, the HUD's own glass (0.70, square, the corner ticks), 80 % of the strip's width and only its band of
+   cardinals, ticks and numerals (42 px), its ends inside the window's fade so the strip runs out past the glass. */
+.cal-compass-plate {
+  position: absolute;
+  left: 10%; right: 10%;
+  top: calc(18px * var(--s));
+  height: calc(42px * var(--s));
+  pointer-events: none;
+}
 .cal-compass-window {
   position: absolute; left: 0; right: 0; top: calc(14px * var(--s));
   height: calc(52px * var(--s));

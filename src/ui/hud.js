@@ -541,6 +541,9 @@ export class HUD {
     /* ------------------------- the theodolite circle ----------------------- */
     const comp = div('cal-compass', root);
     this._compEl = comp;
+    // M4 build-out 2 (director's row 25): a dark-glass plate behind the strip, so its hairlines and numerals read on a
+    // bright sky; under the window, the pips, the index and the reading chip
+    this._compPlate = div('cal-compass-plate cal-glass', comp);
     const win = div('cal-compass-window', comp);
     this._stripEl = div('cal-compass-track', win, buildStrip());
     this._pipLayer = div('cal-compass-pips', comp);
