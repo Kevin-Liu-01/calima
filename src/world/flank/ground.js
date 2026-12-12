@@ -31,7 +31,12 @@ export const SLOPE = Object.freeze({ x: [-232, -60], z: [-260, 30], lift: 0.03, 
 // half its colour is taken out and it is cooled a little)
 // (eye round at 21066b1c: "a bare flat red plane". Greyer (sat 0.22), with broad pale ash drifts and dark cinder patches
 // over tens of metres, and a scree fan below each gully.)
-export const BENCH_LOOK = Object.freeze({ grit: [0.55, 0.58, 0.66], scree: [0.85, 0.86, 0.9], sat: 0.12, screeOut: [3, 11], relief: 1.0, rough: 0.9, ash: [0.3, 0.28, 0.25], cinder: [0.035, 0.032, 0.03] });
+// (M4 build-out round 2, the director's row 12: "darken the bench's ground to basalt sand". At 5a17dbd0 its pale ash
+// drifts, 0.3 linear over most of the dips, made the bench a pale pink-brown in the golden light, the same hue as the
+// wall. Now the grit is darker and the drifts are grey ash a little paler than the sand, not a pale crust)
+export const BENCH_LOOK = Object.freeze({ grit: [0.4, 0.42, 0.48], scree: [0.8, 0.81, 0.86], sat: 0.1, screeOut: [3, 11], relief: 1.0, rough: 0.9, ash: [0.13, 0.128, 0.126], cinder: [0.03, 0.028, 0.027], ashShare: 0.45, dipShare: 0.5,
+  // the slope over the wall keeps its pale ash and the grit it had (the wall's dark top reads against it: CAP_VARNISH)
+  slope: Object.freeze({ grit: [0.55, 0.58, 0.66], ash: [0.3, 0.28, 0.25], cinder: [0.035, 0.032, 0.03] }) });
 /**
  * THE BENCH'S SWELLS AND DIPS (fix round after the wave 8 check at 2861b9b0: "a flat red plain"). The island's ground
  * under the bench is smooth over tens of metres, so the low sun lit it all alike. The layer now draws the light of a
@@ -128,7 +133,7 @@ float fgHt2(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS
   float n = fgNz(p * 0.21) * 0.6 + fgNz(p * 0.9) * 0.4;
   float sk = smoothstep(0.35, 0.65, vFgK.y * 1.1 + (n - 0.5) * 0.7 + (sA.a - gA.a) * 0.45);
   fgS = sk;
-  vec3 c = mix(fgDec(gA.rgb) * ${v3(BENCH_LOOK.grit)}, fgDec(sA.rgb) * ${v3(BENCH_LOOK.scree)}, sk);
+  vec3 c = mix(fgDec(gA.rgb) * ${v3(slope ? BENCH_LOOK.slope.grit : BENCH_LOOK.grit)}, fgDec(sA.rgb) * ${v3(BENCH_LOOK.scree)}, sk);
   c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${f(BENCH_LOOK.sat)});
   // light and dark over metres: damp and dry patches, finer drifts of paler dust
   c *= 0.8 + 0.4 * fgNz(p * 0.06 + 5.0);
@@ -136,11 +141,11 @@ float fgHt2(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS
   // broad drifts of pale ash and patches of dark cinder (tens of metres), broken at their edges by the scan's own height
   float ashK = smoothstep(0.56, 0.74, fgNz(p * 0.022 + 2.0) * 0.75 + fgNz(p * 0.09) * 0.25 + (gA.a - 0.5) * 0.2) * (1.0 - sk);
   float cinK = smoothstep(0.6, 0.78, fgNz(p * 0.03 + 17.0) * 0.7 + fgNz(p * 0.13 + 3.0) * 0.3 - (gA.a - 0.5) * 0.2) * (1.0 - ashK);
-  c = mix(c, ${v3(BENCH_LOOK.ash)} * (0.8 + 0.4 * gA.a), ashK * ${slope ? '0.75' : '0.6'});
-  c = mix(c, ${v3(BENCH_LOOK.cinder)} * (0.7 + 0.6 * gA.a), cinK * 0.7);
+  c = mix(c, ${v3(slope ? BENCH_LOOK.slope.ash : BENCH_LOOK.ash)} * (0.8 + 0.4 * gA.a), ashK * ${slope ? '0.75' : f(BENCH_LOOK.ashShare)});
+  c = mix(c, ${v3(slope ? BENCH_LOOK.slope.cinder : BENCH_LOOK.cinder)} * (0.7 + 0.6 * gA.a), cinK * 0.7);
   // the swells: pale fine ash settled in the dips, the crests' grit swept dark by the wind
   float dip = smoothstep(0.46, 0.3, hb + (gA.a - 0.5) * 0.12), crest = smoothstep(0.58, 0.74, hb);
-  c = mix(c, ${v3(BENCH_LOOK.ash)} * (0.85 + 0.3 * gA.a), dip * (1.0 - sk) * 0.7);
+  c = mix(c, ${v3(slope ? BENCH_LOOK.slope.ash : BENCH_LOOK.ash)} * (0.85 + 0.3 * gA.a), dip * (1.0 - sk) * ${slope ? '0.7' : f(BENCH_LOOK.dipShare)});
   c *= 1.0 - 0.35 * crest * (1.0 - sk);
   ${shade ? '// under the rock (a cave\'s floor, the foot of an overhang): wet and dark\n  c *= mix(1.0, 0.45, smoothstep(0.05, 0.4, vFgShade)) * (1.0 - 0.9 * smoothstep(0.35, 1.0, vFgShade));' : ''}
   diffuseColor.rgb = c;
@@ -179,7 +184,7 @@ ${shade ? 'reflectedLight.indirectDiffuse *= 1.0 - 0.9 * vFgShade;\n// (and the 
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (shade ? 'cal-flank-rise-2' : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-9');
+  m.customProgramCacheKey = () => (shade ? 'cal-flank-rise-3' : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-10');
   return m;
 }
 

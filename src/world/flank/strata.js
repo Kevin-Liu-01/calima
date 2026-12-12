@@ -35,7 +35,9 @@ export const STRATA_LOOK = Object.freeze({ detail: 1.0, hue: 0.18, cracks: 0.45,
  * Each rock's lightness against its band colour (eye round at 21066b1c: neighbouring bands were only 3-6 L* apart, so the
  * wall read as one rust-brown): basalt darker, ash and tuff paler, scoria as it is. Order: STRATA_SCANS.ids.
  */
-export const ROCK_GAIN = Object.freeze({ basalt: 0.5, ash: 1.5, scoria: 0.9, tuff: 1.45 });   // (0.62 / 1.35 / 0.95 / 1.3 at d42aaf31: neighbours still only 4.8 L* apart at 200 m)
+// (M4 build-out round 2, the director's row 12: "one red-brown hue from sea to sky, the strata barely separate". The three
+// rocks are told apart by value AND hue now: black basalt, pale cream tuff and grey ash, rust scoria between them)
+export const ROCK_GAIN = Object.freeze({ basalt: 0.4, ash: 1.5, scoria: 1.0, tuff: 1.6 });   // (0.5 / 1.5 / 0.9 / 1.45 at 5a17dbd0) (0.62 / 1.35 / 0.95 / 1.3 at d42aaf31: neighbours still only 4.8 L* apart at 200 m)
 /**
  * EACH BAND CHANGES ALONG THE WALL (fix round after the wave 8 check at 2861b9b0: "the bands are still near-even stripes;
  * vary each band's colour and texture along the wall, not only its thickness"). Over 8-40 m each rock drifts between two
@@ -46,10 +48,14 @@ export const ROCK_GAIN = Object.freeze({ basalt: 0.5, ash: 1.5, scoria: 0.9, tuf
  * others. Order of each list: STRATA_SCANS.ids. The talus keeps one look.
  */
 export const ALONG = Object.freeze({
-  cool: Object.freeze([[0.82, 0.88, 1.0], [0.88, 0.9, 0.95], [0.78, 0.68, 0.76], [1.0, 1.0, 0.94]]),
+  // (director's row 12, at 5a17dbd0: basalt's warm stretches were rust [1.3, 0.98, 0.72], so the black rock read red-brown
+  // like its neighbours; scoria drifted purple-black [0.78, 0.68, 0.76] to [1.1, 0.88, 0.74], darker than the basalt in
+  // the low sun. Now basalt stays a cool or neutral black, scoria is rust in both its colours, ash grey, tuff cream)
+  cool: Object.freeze([[0.84, 0.9, 1.0], [0.9, 0.92, 0.96], [1.3, 0.8, 0.62], [1.0, 1.0, 0.94]]),
   // (ash [1.1, 1.0, 0.82] and tuff [1.12, 0.98, 0.8] at 17b6f251: the pale bands' warm stretches read orange, lit from inside)
-  warm: Object.freeze([[1.3, 0.98, 0.72], [1.05, 1.0, 0.9], [1.1, 0.88, 0.74], [1.06, 0.99, 0.9]]),
-  light: [0.55, 1.35], fine: [0.12, 0.78], cracks: [0.25, 0.62], varnish: 0.6,
+  warm: Object.freeze([[1.06, 0.98, 0.92], [1.0, 0.98, 0.94], [1.55, 0.82, 0.55], [1.05, 1.0, 0.92]]),
+  // (0.55-1.35 at 5a17dbd0: a band's dark stretches overlapped its neighbour's light ones, so a band lost its value)
+  light: [0.7, 1.25], fine: [0.12, 0.78], cracks: [0.25, 0.62], varnish: 0.6,
   // lenses of another rock inside a band (10-30 m long, 1-2.5 m thick; `lens`: the share of the band they cover, about),
   // each rock's lens drawn in a colour of its own against the band: basalt holds pale ash, ash holds dark scoria, scoria
   // holds pale tuff, tuff holds red-brown scoria (multipliers on the band's colour, order STRATA_SCANS.ids)
@@ -239,7 +245,7 @@ roughnessFactor = mix(roughnessFactor, ${f(wet.rough)}, vFlWet);` : ''}`)
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => `cal-flank-strata-10${stains ? '-st' : ''}${wet ? '-wet' : ''}`;
+  m.customProgramCacheKey = () => `cal-flank-strata-11${stains ? '-st' : ''}${wet ? '-wet' : ''}`;
   return m;
 }
 

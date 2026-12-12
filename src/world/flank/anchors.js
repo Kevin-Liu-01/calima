@@ -197,7 +197,8 @@ varying vec3 vBrL;
 float brH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float brN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
   return mix(mix(brH(i), brH(i + vec2(1, 0)), q.x), mix(brH(i + vec2(0, 1)), brH(i + vec2(1, 1)), q.x), q.y); }
-float brV;`)
+float brV;
+float brP;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 nW = normalize(vBrN);
@@ -235,13 +236,20 @@ float brV;`)
   float onGround = smoothstep(1.5, 0.3, vBrW.y - 0.0);
   v = mix(v, clamp(0.35 + 0.5 * groove + 0.3 * top + 0.3 * smoothstep(0.55, 0.8, pch) - 0.3 * onGround, 0.0, 1.0), vRope);
   brV = v;
-  vec3 bronze = vec3(0.075, 0.05, 0.03);
-  vec3 dark = vec3(0.03, 0.024, 0.02);
+  /* (M4 build-out round 2, the director's row 12: "the anchor discs barely separate". At 5a17dbd0 the bare bronze was
+   * albedo 0.075 at metalness 0.6, so as a metal it mirrored almost nothing: dull brown plates. Bronze is a metal: its
+   * colour IS its reflectance. The bare cast face is old dark bronze (reflectance about 0.2, rough 0.5), and every part
+   * that stands proud (the rim's lip, the boss, the bolt heads, the ribs' tops) is rubbed to warm bronze (about 0.55,
+   * rough 0.3), so the low sun and the golden sky behind the lens lie on them as hot rims. The verdigris stays a matte
+   * mineral (metalness 0). The rope is unchanged) */
+  vec3 bronze = mix(vec3(0.075, 0.05, 0.03), vec3(0.2, 0.125, 0.065), 1.0 - vRope);
+  vec3 dark = mix(vec3(0.03, 0.024, 0.02), vec3(0.09, 0.06, 0.036), 1.0 - vRope);
   vec3 verd = vec3(0.16, 0.3, 0.25);
   bronze *= mix(0.7, 1.45, hTone * (1.0 - vRope) + 0.5 * vRope);
   vec3 c = mix(bronze, dark, 0.5 * brN(p * 3.1 + 7.0) * (1.0 - proud * (1.0 - vRope)));
   // rubbed edges on the proud parts: a little lighter, warmer bronze
-  c = mix(c, vec3(0.12, 0.08, 0.045), 0.5 * proud * (1.0 - vRope) * smoothstep(0.4, 0.8, brN(p * 9.0)));
+  brP = proud * (1.0 - vRope) * (0.55 + 0.45 * smoothstep(0.3, 0.7, brN(p * 9.0)));
+  c = mix(c, vec3(0.62, 0.4, 0.19), 0.85 * brP);
   // the dish's deep corner against the rim and round the boss stays dark (no light gets in)
   c *= 1.0 - 0.45 * (1.0 - vRope) * dish * max(smoothstep(1.05, 1.2, r), smoothstep(0.66, 0.5, r));
   c = mix(c, verd * (0.75 + 0.4 * pch), v);
@@ -250,10 +258,10 @@ float brV;`)
   c = mix(c, vec3(0.07, 0.06, 0.055), vRope * onGround * 0.7);
   diffuseColor.rgb = c;
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.42, 0.92, brV);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.6, 0.0, brV);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(0.5, 0.42, vRope), 0.3, brP), 0.92, brV);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(mix(mix(0.9, 0.6, vRope), 1.0, brP), 0.0, brV);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-bronze-5';
+  m.customProgramCacheKey = () => 'cal-flank-bronze-6';
   return m;
 }
 
