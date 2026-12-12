@@ -166,8 +166,17 @@ export const COAT_BACK_HEM = { on: true, T: 0.15, BAND: 0.65, LIN: 1, SPRING: 20
  *  Now the back angle comes down toward the thigh's floor (never under it) until the line rises no more than RISE (with
  *  her hips themselves up-ended, onto the floor); the back hem is brought toward its panel's line until it rises no more
  *  than HEM or that line. What the panel then meets of the kit is the kit's to clear (kitClear.js reads the coat as free
- *  cloth). Not on the ground (k 0.28 on): there the ground turns the panels and hems up off it (_groundCap, _hemSolve). */
-export const COAT_ROLL_RISE = { on: true, RISE: 0.25, HEM: 0.25, W0: 0.02 };
+ *  cloth). Not on the ground (k 0.28 on): there the ground turns the panels and hems up off it (_groundCap, _hemSolve).
+ *  (w24 fix round, the blind judge on e41aed31: in half the k 0.2 films the right panel still rose about 30 deg behind her,
+ *  and the back hem jumped up to 1.09 (rise) in one frame at k 0.35-0.41.) Now, all through the roll (k under END), not
+ *  only the dive: the line is held to RISE 0.1, or to last frame's rise plus RATE a second, its back angle moved at most
+ *  STEP rad a frame from where it was drawn last frame (the kit hold's own turn that frame is not a step), never into her
+ *  legs or the ground; the back hem turns in the world at most HEM_RATE rad/s in the roll, within its bounds on the
+ *  panel. Not done: brought in toward her folded thighs (back angle under 0) it read lower still (dive 0.28 median), but
+ *  it stretched the skirt's edges up to 2.02 times (rung4/row.mjs C3, bar 1.46); and laid over her seat onto her back
+ *  when her hips are up-ended (k 0.24-0.33) it went into the quiver or, on the ground, the right hem 0.06-0.11 m into the
+ *  ground (roll-kit). Between k 0.22 and 0.3 her hips' own down points up, and a panel at its plain hang rises with them. */
+export const COAT_ROLL_RISE = { on: true, RISE: 0.1, HEM: 0.1, W0: 0.02, END: 0.55, RATE: 1.5, STEP: 0.35, HEM_RATE: 21 };
 export const COAT_ARMS = { on: true, HAND: 0.035, ARM: 0.038, KEEP: 0.005, MAX: 0.08, LO: 0.1, RISE: 30, FALL: 6 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
@@ -193,7 +202,7 @@ const groundWin = (k) => {
   return t * t * (3 - 2 * t);
 };
 /** the kit's capsules in the panel's frame this frame: [ax, ay, az, bx, by, bz, r] each, at most KIT_MAX */
-const KIT_MAX = 64, _CAP = new Float64Array(KIT_MAX * 7), _capOn = new Uint8Array(KIT_MAX);
+const KIT_MAX = 64, _CAP = new Float64Array(KIT_MAX * 7), _capOn = new Uint8Array(KIT_MAX), _capSave = new Uint8Array(KIT_MAX);
 /** the three turns (the hang joint and its two steps' shares): 3x3 each, row-major */
 const _R = new Float64Array(27);
 /** the nearest contact of the last gap read: [gap, sample x y z, normal x y z] */
@@ -903,8 +912,8 @@ export class CoatSwing {
       swing(J.Q, gQ + J.fQ, pushQ, C.Q_MAX, h, n, C);
       // (M4 w0d, R-M4-3) off the stowed kit
       if (nCap) this._kitHold(J, nCap, C);
-      // (M4 w24, COAT_ROLL_RISE) never stood up by the hold in a roll
-      if (roll > COAT_ROLL_RISE.W0 && COAT_ROLL_RISE.on && this._diving()) this._rollRise(J);
+      // (M4 w24, COAT_ROLL_RISE) never stood up by the hold in a roll, nor pointing up with her up-ended hips
+      if (roll > COAT_ROLL_RISE.W0 && COAT_ROLL_RISE.on && this._rolling()) this._rollRise(J, nCap, dt); else { J.rr = null; J.rp = null; }
       // write the joint (its bind place, its bind turn, then the hang) and its steps (their share of the hang)
       this._write(J, J.bone, 1);
       for (const S of J.steps) this._write(J, S.bone, S.k);
@@ -1038,6 +1047,14 @@ export class CoatSwing {
         d.copy(_vP).lerp(_v1, b).normalize(); vv.multiplyScalar(1 - b);
         this._hemWrite(S, _q1);
       }
+      // (M4 w24 fix round, COAT_ROLL_RISE.HEM_RATE: in the roll a back hem's line turns in the world at most HEM_RATE rad/s
+      //  (what it met laid it straight or halved its fold in one frame: e41aed31 read it rising 1.09 in a frame at k 0.41),
+      //  never past its bounds on the panel (_hemClamp): where the panel itself turns fast the hem turns with it
+      if (S.back && roll && RR.on && RR.HEM_RATE > 0 && M.dw && this._rolling() && dt <= 0.1) {
+        const a = d.angleTo(M.dw), m = RR.HEM_RATE * dt;
+        if (a > m) { _vP.copy(d); _q2.setFromUnitVectors(M.dw, _vP); _q3.identity().slerp(_q2, m / a); d.copy(M.dw).applyQuaternion(_q3).normalize(); vv.multiplyScalar(m / a); this._hemClamp(S, _q1); this._hemWrite(S, _q1); }
+      }
+      (M.dw || (M.dw = new THREE.Vector3())).copy(d);
       M.turn = d.angleTo(_v1);
       (M.dl || (M.dl = new THREE.Vector3())).copy(d).applyQuaternion(_q3.copy(_q1).invert());
     }
@@ -1330,6 +1347,7 @@ export class CoatSwing {
     _mH.multiplyMatrices(_mL, J.pelvis.matrixWorld).multiply(K.L0);
     _mHi.copy(_mH).invert();
     const sH = _mH.getMaxScaleOnAxis(), gap0 = COAT_KIT.KIT_GAP / sH;
+    K.gap0 = gap0;
     // the capsules into that frame
     const W = this._capW, E = _mHi.elements;
     for (let c = 0; c < nCap; c++) {
@@ -1341,7 +1359,8 @@ export class CoatSwing {
       _CAP[o + 6] = W[o + 6] / sH;
     }
     // (still far from the kit since the last full read: skip it, at most SKIP frames, while the room left can't be used up)
-    if (K.ref && K.refN === nCap && K.skip < COAT_KIT.SKIP) {
+    // (COAT_ROLL_RISE: never skipped in the roll, where _rollRise reads the gap of this frame's full read)
+    if (K.ref && K.refN === nCap && K.skip < COAT_KIT.SKIP && !(COAT_ROLL_RISE.on && this.player.animator?._srW > COAT_ROLL_RISE.W0 && this._rolling())) {
       let mv = 0;
       const RF = K.ref;
       for (let e = 0; e < nCap * 7; e++) { const d = Math.abs(_CAP[e] - RF[e]); if (d > mv) mv = d; }
@@ -1584,18 +1603,45 @@ export class CoatSwing {
     return _v3.applyQuaternion(_qR.copy(this._qPel).multiply(J.bindQ)).y;
   }
 
-  /** (COAT_ROLL_RISE) panel J's back angle brought down toward its floor until its line rises no more than RISE */
-  _rollRise(J) {
-    const R = COAT_ROLL_RISE.RISE, p0 = J.P[0], q0 = J.Q[0];
+  /** (COAT_ROLL_RISE) is she in the roll, before she is up again (its k under END)? */
+  _rolling() { const k = this.player.animator?._srK; return k != null && k < COAT_ROLL_RISE.END; }
+
+  /** (COAT_ROLL_RISE) panel J in the roll: a heavy panel is not turned up by the kit hold, nor swung up faster than her
+   *  hips carry it. Its line's rise in the world is held to RISE, or to what it rose last frame plus RATE a second: its
+   *  back angle moved to the nearest one, at most STEP rad a frame from where it was drawn last frame, from its plain hang
+   *  (0) to the most back, whose line rises no more (else the one of the lowest line in reach), never into her legs or
+   *  the ground (its gap to them no less than it was, or KIT_GAP). The kit's own capsules are left out: what the panel
+   *  meets of the stowed kit is the kit's to clear (kitClear.js reads the coat as free cloth), as e41aed31's dive. */
+  _rollRise(J, nCap, dt) {
+    const RR = COAT_ROLL_RISE, p0 = J.P[0], q0 = J.Q[0], A = COAT_SWING.A_MAX;
     (this._qPel || (this._qPel = new THREE.Quaternion()));
     J.pelvis.getWorldQuaternion(this._qPel);
-    if (this._riseAt(J, p0, q0) <= R) return;
-    const lo = Math.min(p0, Math.max(0, J.pushP));
-    // (her hips themselves up-ended (over her shoulder, her legs over her): the panel lies on its floor, riding her thighs)
-    if (this._riseAt(J, lo, q0) > R) { J.P[0] = lo; if (J.P[1] > 0) J.P[1] = 0; return; }
-    let a = lo, b = p0;
-    for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (this._riseAt(J, m, q0) > R) b = m; else a = m; }
-    J.P[0] = a; if (J.P[1] > 0) J.P[1] = 0;
+    const r0 = this._riseAt(J, p0, q0);
+    const R = Math.max(RR.RISE, J.rr == null ? r0 : J.rr + RR.RATE * dt);
+    if (r0 <= R) { J.rr = r0; J.rp = p0; return; }
+    // (the steps are from where it was drawn last frame: the kit hold's turn this frame (ROLL_TURN) is not one of them)
+    const pr = J.rp ?? p0;
+    const K = J.kit, nk = this._nKitP | 0, gOk = nCap > nk && K?.gap0 > 0 && K.o;
+    let g0 = 0;
+    if (gOk) { _capSave.set(_capOn.subarray(0, nk)); _capOn.fill(0, 0, nk); g0 = Math.min(K.gap0, this._kitGap(J, p0, q0, nCap, K.gap0)); }
+    // (outward from last frame's angle both ways, every SD rad: the nearest whose line rises no more than R; else the
+    //  lowest line seen)
+    const SD = 0.05, n = Math.ceil(RR.STEP / SD);
+    let bp = p0, bestR = r0;
+    for (let i = 1; i <= n; i++) {
+      for (const sg of [1, -1]) {
+        const p = pr + sg * Math.min(i * SD, RR.STEP);
+        if (p > A || p < 0 || Math.abs(p - p0) < 1e-4) continue;
+        const r = this._riseAt(J, p, q0);
+        if (r >= bestR - 1e-3 || (gOk && this._kitGap(J, p, q0, nCap, K.gap0) < g0)) continue;
+        bp = p; bestR = r;
+        if (r <= R) { i = n + 1; break; }
+      }
+    }
+    if (gOk) _capOn.set(_capSave.subarray(0, nk));
+    if (CoatSwing.debug) CoatSwing.debug('rise', J.side, 'p0', +p0.toFixed(3), 'r0', +r0.toFixed(3), 'R', +R.toFixed(3), 'p', +bp.toFixed(3), 'r', +bestR.toFixed(3));
+    J.rr = bestR; J.rp = bp;
+    if (bp !== p0) { J.P[0] = bp; if ((bp > p0 && J.P[1] < 0) || (bp < p0 && J.P[1] > 0)) J.P[1] = 0; }
   }
 
   _write(J, b, k) {
