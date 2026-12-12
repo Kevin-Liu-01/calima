@@ -7,7 +7,13 @@
  *   rel     that line's angle off her hips' own down (deg)
  *   panelUp the panel above the hem alone (pivot to the hem's hinge), its rise; hemUp the hem's own line's rise
  *   P, Q    the panel's back and out angles (rad), pushP / pushQ the thigh's floors
- * and the roll's k the hook stopped on. A panel stands up when `up` > 0.5 (30 deg over the horizon).
+ * and the roll's k the hook stopped on. A panel stands up when `up` > 0.5 (30 deg over the horizon) while `rel` > 40 deg
+ * (turned well off her hips; from k 0.25 her hips go up over her shoulder and a panel that only rides them points up with
+ * them, rel 15-26 deg: not the flap), as ./roll-flap.mjs reads it.
+ *
+ * THE ROW (R-M4-96): 4 films per commit of F49-rollfoursideb, -quarterb and -backb (k 0.2, where the flap stood), with
+ * a and c beside them; 0 of the films may stand a panel up. Read at 7bc1a923 (4fc6f798's code): 7 of 12 b films stood,
+ * all the right panel (up 0.84-0.95, rel 60-73 deg, P 0.86-1.05); at e41aed31: 0 of 36 (b: right up 0.11-0.48, rel 28-38).
  *
  *   node tools/frames/film.mjs --port <p> --wear pan-4 --only F49-rollfoursideb,... --repeat 4 \
  *        --probe /tools/gates/rung4/roll-flap-page.mjs --no-review --label <l>
@@ -32,5 +38,5 @@ export async function probe(frame) {
       P: r3(J.P[0]), Q: r3(J.Q[0]), pushP: r3(J.pushP), pushQ: r3(J.pushQ), kitGap: J.kit ? r3(J.kit.gap) : null };
   });
   const st = window.__rollFilm;
-  return { k: st?.k ?? null, steps: st?.steps ?? null, panels, stood: panels.some((x) => x.up > 0.5), worstUp: Math.max(...panels.map((x) => x.up)) };
+  return { k: st?.k ?? null, steps: st?.steps ?? null, panels, stood: panels.some((x) => x.up > 0.5 && x.rel > 40), worstUp: Math.max(...panels.map((x) => x.up)) };
 }
