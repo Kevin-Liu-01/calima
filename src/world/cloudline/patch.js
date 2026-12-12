@@ -165,7 +165,7 @@ float calM;
  * turned over on the card's back (a spray seen from under it is lit as the crown there is). The back of a leaf is a
  * little paler (laurel leaves are). Glossy, with the glint held down (GLOSS). `dither`: the band's screen-door fade.
  */
-function leafMaterial(tex, dither, key) {
+function leafMaterial(tex, dither, key, tint = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: GLOSS.roughness, metalness: 0, side: THREE.DoubleSide });
   m.name = dither ? 'laurel-leaves-band' : 'laurel-leaves';
   m.onBeforeCompile = function (s) {
@@ -204,7 +204,7 @@ if (length(vViewPosition) < 30.0) {
 }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLAMP_GLSL}`);
-    addCrownTint(s);
+    if (tint) addCrownTint(s);
   };
   m.customProgramCacheKey = () => key;
   return m;
@@ -416,12 +416,14 @@ async function loadForestTextures(atlas) {
  * The grey trees they stand in for are taken out of the grey forest (moved out of every frustum; `dispose` puts them back).
  * @param {object} ctx  the game's context (scene, terrain, camera, game, environment)
  * @param {{ blockout?: { forest?: ImpostorForest } | null, near?: number, far?: number, parent?: THREE.Object3D,
- *   extent?: 'forest' | 'patch', understory?: boolean }} [opts]
+ *   extent?: 'forest' | 'patch', understory?: boolean, areaLook?: boolean }} [opts]
+ * `areaLook` (area A's look frames, tools/frames/stagings/m4-cloudline.mjs, until their film is judged): each crown its
+ * own green (CROWN_TINT) and the far floor (./floor.js buildFarFloor). Off, the forest draws as before them.
  */
 // near 26 / far 34 (step 2 of the floor dressing: 28 / 36 at 0bbc4059, where F96's laurels cost 3.4 ms, over their 3.2 ms
 // line) (32 / 40 at 5f1f8996, where F96's laurels cost 3.6 ms, on their 3.6 ms bar; 40 / 48 at a726973c):
 // past 30 m the bank's fog takes most of a tree, and the impostor is far cheaper
-export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true } = {}) {
+export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true, areaLook = false } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   const geo = laurelGeometry({ seed: PATCH_SEED });
@@ -456,8 +458,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   addBark(forest.band.material, 'cal-laurel-wood-band-2', tex, forest.band.material.onBeforeCompile);
   const lp = forest.parts[0];
   lp.solid.material.dispose(); lp.band.material.dispose();
-  lp.solid.material = leafMaterial(tex, false, 'cal-laurel-leaves-4');
-  lp.band.material = leafMaterial(tex, true, 'cal-laurel-leaves-band-4');
+  lp.solid.material = leafMaterial(tex, false, areaLook ? 'cal-laurel-leaves-4' : 'cal-laurel-leaves-3', areaLook);
+  lp.band.material = leafMaterial(tex, true, areaLook ? 'cal-laurel-leaves-band-4' : 'cal-laurel-leaves-band-3', areaLook);
   // A ray (three's Raycaster: the frame subject check, any pick) meets a leaf card only where the card draws a leaf
   // (atlas alpha >= 0.5, as the shader cuts it). Without this a ray through the gaps between leaves stopped on the
   // card's empty corners, so trunks behind a crown counted as hidden when the frame shows them.
@@ -469,7 +471,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       for (const h of hits) if (!h.uv || atlasSample(atlas, h.uv.x, h.uv.y)[3] >= 0.5) intersects.push(h);
     };
   }
-  addImpostorGloss(forest.impostors.material, 'cal-laurel-far-5', forest.impostors.material.onBeforeCompile, true, true);
+  addImpostorGloss(forest.impostors.material, areaLook ? 'cal-laurel-far-5' : 'cal-laurel-far-4', forest.impostors.material.onBeforeCompile, true, areaLook);
   // CL10: the near trees cast from the low version only
   forest.solid.castShadow = false; forest.band.castShadow = false;
   const lowGeo = new THREE.BufferGeometry();
@@ -527,7 +529,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   // (its own child of the scene, so the frame-cost tools report it apart from the trees)
   const floor = understory ? buildForestFloor(ctx, tex) : null;
   // (area A look, F69/F71) and past it, the shade under the whole canopy (./floor.js buildFarFloor)
-  const farFloor = extent !== 'patch' ? buildFarFloor(ctx) : null;
+  const farFloor = areaLook && extent !== 'patch' ? buildFarFloor(ctx) : null;
   // the floor's dressing (./dressing-mesh.js): scanned rocks, roots, fallen wood and moss cushions (its own scene child)
   const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2, ridges: geo.footRidges }) : null;
 

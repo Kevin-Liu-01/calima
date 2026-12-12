@@ -75,7 +75,7 @@ const cloudline = {
       api.undo(g.undo);
     } catch (e) { api.standIn(`Mistfold's look did not build: ${String(e?.message || e).slice(0, 200)}`); }
     try {
-      const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B });
+      const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B, areaLook: true });
       api.undo(() => P.dispose());
       window.__laurelPatch = P.stats;
       const prev = C.cloudlineLook;
