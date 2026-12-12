@@ -136,8 +136,9 @@ const SEA_COLOR = /* glsl */ `
     float seg2 = smoothstep(0.3, 0.62, texture2D(tRipple, vec2(sA * 0.031 + id2 * 0.53, id2 * 0.173)).a);
     // (bo3) and in shorter sections near the lens: a crest 5-15 m long, then a gap where it has not yet broken
     if (kSurf > 0.0) {
-      seg1 *= mix(1.0, smoothstep(0.3, 0.58, wNoise(vec2(sA * 0.19 + id1 * 3.1, id1 * 1.7))), kSurf);
-      seg2 *= mix(1.0, smoothstep(0.32, 0.6, wNoise(vec2(sA * 0.23 + id2 * 2.3, id2 * 1.3 + 4.0))), kSurf);
+      // (step 3: 0.3-0.58 at a240f7a6 cut half of every crest and the lace it leaves away: F84-gold's beach went bare)
+      seg1 *= mix(1.0, smoothstep(0.12, 0.4, wNoise(vec2(sA * 0.19 + id1 * 3.1, id1 * 1.7))), kSurf);
+      seg2 *= mix(1.0, smoothstep(0.14, 0.42, wNoise(vec2(sA * 0.23 + id2 * 2.3, id2 * 1.3 + 4.0))), kSurf);
     }
     /* the foam's own structure in shore coordinates: filaments drawn out along the coast */
     float nearK = 1.0 - smoothstep(8.0, 40.0, dCam);
@@ -179,8 +180,10 @@ const SEA_COLOR = /* glsl */ `
       float wA = wNoise(vec2(sA * 0.09, 3.3)) * 0.65 + wNoise(vec2(sA * 0.27, 8.1 + floor(sArg) * 1.3)) * 0.35;
       float wd = 0.06 + 0.44 * smoothstep(0.2, 0.85, wA) * min(1.0, surfVar);
       float band = 1.0 - smoothstep(wd * 0.45, wd, depth + 0.04 * (n1 - 0.5));
-      float torn = smoothstep(0.38, 0.72, lace + 0.25 * (n3 - 0.5) + 0.15 * exp(-s * 2.0));
-      cover = max(cover, band * (0.4 + 0.45 * exp(-s * 1.8) * sIn + 0.15 * strk) * torn * kSurf);
+      // (step 3: at a240f7a6 its cover stayed under 0.3, which the foam's threshold below never lets through: none showed.
+      // The band is near solid (cover 0.7-0.95) where the lace is torn open, and clear water in its holes)
+      float torn = smoothstep(0.32, 0.55, lace + 0.3 * (n3 - 0.5) + 0.12 * exp(-s * 2.0));
+      cover = max(cover, band * (0.7 + 0.25 * exp(-s * 1.8) * sIn) * torn * kSurf);
     }
     // (bo3) the rock foot: each wave bursts white against it and leaves a churn that thins into lace 2-6 m out
     if (rockK > 0.0) {
