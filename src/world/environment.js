@@ -3322,7 +3322,7 @@ export class Environment {
               const int CUM_MAX = 44;
               vec2 dxz = d.xz * tC;
               // (sky fix round, the blind judge's FIX LIST 1: "a stack of thin horizontal slices ... topographic map ...
-              // sawtoothed sides" at 6a495d08) THE SLICES WERE THE LIGHT'S, NOT THE DENSITY'S: a segment's light was the plain
+              // toothed sides" at 6a495d08) THE SLICES WERE THE LIGHT'S, NOT THE DENSITY'S: a segment's light was the plain
               // mean of its two ends' light whatever part of it the heap filled, so up a heap's side the colour stepped once
               // per 35 m segment (12 of them) though the opacity moved smoothly. Now (a) a segment's light is taken at the
               // middle of the part of it the heap fills (its two ends' light mixed by that point, so it slides as the edge
@@ -3393,7 +3393,7 @@ export class Environment {
                   float dl = (z - zP) * dlz;
                   // (step 4: the band widened, -150 to +150 m, so the refined and the plain segments meet where neither changes)
                   if (max(g, gP) > -150.0 && min(g, gP) < 150.0) {
-                    // (step 5: at bc4d6766 a far heap's sides still stepped in a sawtooth, one tooth a half segment: across
+                    // (step 5: at bc4d6766 a far heap's sides still stepped in teeth, one tooth a half segment: across
                     // the deck at a low angle a 16 m climb is 50-110 m of ground, where a heap's wall rises a great deal) the
                     // soft-edge segment is cut in four (three more field reads), so the linear-g error is a sixteenth
                     float gA = gP, tA = 0.0;
