@@ -25,7 +25,7 @@ import * as THREE from 'three';
 /** The flocks, engine metres. c centre (x, z); y the height band [base, swing]; r the loop's radii (x, z); n birds. */
 export const FLOCKS = Object.freeze([
   // over the Pinned Cliff's wall (16-41 m), in front of its face and over its top: F82, F82-beauty, F82-sea
-  { id: 'wall-gulls', kind: 'gull', c: [-224, -112], y: [42, 9], r: [13, 34], n: 12, speed: 8.5 },
+  { id: 'wall-gulls', kind: 'gull', c: [-236, -112], y: [47, 7], r: [9, 30], n: 14, speed: 8.5 },
   // over the Boilers' headland (top 12.5-16.5 m): F84, F84-gold
   { id: 'boilers-gulls', kind: 'gull', c: [-450, 72], y: [21, 4], r: [12, 20], n: 8, speed: 7.5 },
   // the swell off the Boilers' face, 1.5-3.5 m over it
@@ -36,7 +36,7 @@ export const FLOCKS = Object.freeze([
 
 /** Colours (linear): gull mantle, gull underside and body, wingtip; shearwater over, under. */
 const KIND = {
-  gull: { top: [0.42, 0.44, 0.47], under: [0.78, 0.78, 0.76], tip: [0.03, 0.03, 0.035], span: 1.3 },
+  gull: { top: [0.42, 0.44, 0.47], under: [0.78, 0.78, 0.76], tip: [0.03, 0.03, 0.035], span: 1.45 },
   shearwater: { top: [0.075, 0.06, 0.05], under: [0.62, 0.6, 0.56], tip: [0.05, 0.04, 0.035], span: 0.95 },
 };
 
