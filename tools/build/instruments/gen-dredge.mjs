@@ -37,10 +37,10 @@ import { fileURLToPath } from 'node:url';
 import { V, strut, rbox, lathe, at, basis, AXIS_Z, AXIS_X } from '../lib/hs.mjs';
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, resetKitStats, kitStats,
-  rivet, rivetRing, lampDrum, antenna, staff, limbRing, levelVial, numeralUV, bandV, BAND, GRAD_PERIOD,
+  rivet, rivetRing, antenna, staff, limbRing, levelVial, numeralUV,
 } from './parts/kit.mjs';
 import { DRESS } from './gen-m3-art.mjs';
-import { segmentParts, TRAIN, DREDGE_ROSTER } from '../../../src/instruments/kinds/dredge/form.js';
+import { segmentParts, TRAIN, DREDGE_ROSTER, LAMP_FACE } from '../../../src/instruments/kinds/dredge/form.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -63,6 +63,11 @@ const segM = (i) => new THREE.Matrix4().makeTranslation(0, AY, -PITCH * i);
 const segP = (i, x, y, z) => V(x, y, z).applyMatrix4(segM(i));
 const ROPE = 0x8a6a3a;          // bronze wire rope (a little darker and browner than the brass trim)
 const SALT = 0xd9d4c8;          // a dried salt line low on the hull (it works the waterline)
+// fix round (the judge's FIX LIST 1): the shells a clean white enamel, high in value and low in saturation (the kit's
+// cream ENAMEL went salmon in the Flank's 18:00 haze), over a dark gunmetal belly, ends, hips and legs
+const SHELL = 0xf1f0ec;
+const BANNER = 0x7a6a96;        // the survey banner: a faded violet (FIX LIST 6)
+const VIAL_AT = [];             // level-vial rings' glass (the emissive bucket) filled by the masts
 
 /** A bronze wire rope along a polyline: a tube, its strands drawn as a helical light / dark lay in the vertex colour. */
 function rope(b, pts, r = 0.028, { radial = 7, segs = null, lay = 0.05 } = {}) {
@@ -98,16 +103,6 @@ function numberPlate(b, c, n, up, d) {
   g.dispose();
 }
 
-/** A thin graduation band round the drum (the atlas `grad` band: vermilion lines, black ticks on white enamel). */
-function gradBand(b, i, z, w = 0.07) {
-  const M = segM(i).multiply(at(0, 0, z, AXIS_Z.clone()));
-  const mk = b.mark();
-  lathe(b, [P(R + 0.004, -w / 2, 'glaze', C.STAFF), P(R + 0.006, -w / 2 + 0.004, 'glaze', C.STAFF), P(R + 0.006, w / 2 - 0.004, 'glaze', C.STAFF), P(R + 0.004, w / 2, 'glaze', C.STAFF)], M, { segs: 48, wear: 0.3, crease: 40 });
-  // u round the drum (one period per GRAD_PERIOD of circumference), v across the band
-  const circ = 2 * Math.PI * R;
-  b.decalSince(mk, { frame: M, uPeriod: circ / GRAD_PERIOD, fn: (p) => [((Math.atan2(p.x, p.z) / (2 * Math.PI)) + 0.5) * circ / GRAD_PERIOD, bandV(BAND.grad, 0.1 + 0.8 * (p.y + w / 2) / w)] });
-}
-
 /** A drum end: a dished gunmetal cap, a brass bearing ring with the vernier, a hub boss on the axis. s = +1 front, -1 back. */
 function drumEnd(b, i, s) {
   const z = s * (DL / 2);
@@ -117,28 +112,60 @@ function drumEnd(b, i, s) {
   // the cap (a shallow dish) inside the drum's lip
   lathe(b, [P(R * 0.95, -0.01, 'graphite', C.GUNMETAL), P(R * 0.9, 0.0, 'graphite', C.GUNMETAL), P(R * 0.55, 0.035, 'graphite', C.GUNMETAL), P(0.13, 0.05, 'graphite', C.GUNMETAL), P(0, 0.05, 'graphite', C.GUNMETAL)], M, { segs: 24, wear: 0.3, crease: 35 });
   // the bearing ring (a limb circle with the vernier on its outward face)
-  limbRing(b, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.03, 0)), 0.2, 0.3, 0.025, { ticks: 24, segs: 20 });
+  limbRing(b, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.03, 0)), 0.2, 0.3, 0.025, { ticks: 12, segs: 20 });
   // the hub boss
   turned(b, segP(i, 0, 0, z + s * 0.08).toArray(), 0.12, 0.1, 0.09, 'z', 'graphite', C.GUNMETAL, 0.4);
 }
 
-/** The drum: eight plated enamel panels, brass hoops with rivet rows, the graduation band, its number on both flanks. */
+/**
+ * The drum (fix round, the judge's FIX LIST 1 and 2: machined plate, not cooperage). Three large plates: two white enamel
+ * shell plates over the top 240 deg and a dark gunmetal belly plate under it, so every drum reads white over dark in the
+ * evening grade; a dark gunmetal collar at each end; ONE flat brass band round the middle; a short rivet row along each
+ * belly seam; its number on a brass plate on both shoulders. No staves, no hoops, no panel beads.
+ */
 function drum(b, i) {
-  const c = segP(i, 0, 0, 0);
-  platedCyl(b, c.toArray(), R, R, DL, 'z', { panels: 8, per: 5, gap: 2.0 });
-  for (const z of [-0.42, 0.42]) {
-    hoop(b, segP(i, 0, 0, z).toArray(), 'z', R + 0.016, 0.02, { radial: 32, tube: 4 });
-    rivetRing(b, segP(i, 0, 0, z + 0.035), V(0, 0, 1), R + 0.002, 10, 0.009, { radial: true });
+  const c = segP(i, 0, 0, 0), M = segM(i).multiply(at(0, 0, 0, AXIS_Z.clone()));
+  const hh = DL / 2, col = 0.085, e = 0.02;
+  // the core (inside, gunmetal: what shows through a seam)
+  lathe(b, [P(0, -hh, 'graphite', C.GUNMETAL), P(R * 0.965, -hh, 'graphite', C.GUNMETAL), P(R * 0.965, hh, 'graphite', C.GUNMETAL), P(0, hh, 'graphite', C.GUNMETAL)], M, { segs: 20, wear: 0.3, crease: 40 });
+  // lathe angle 0 is straight down (AXIS_Z): the belly plate spans +-60 deg of it, the two shell plates the rest
+  const shell = [P(R * 0.975, -hh + col, 'glaze', SHELL), P(R, -hh + col + e, 'glaze', SHELL), P(R, hh - col - e, 'glaze', SHELL), P(R * 0.975, hh - col, 'glaze', SHELL)];
+  const mk = b.mark();
+  lathe(b, shell, M, { segs: 36, panels: 2, gap: 1.6, phiStart: Math.PI / 3, phiLength: (Math.PI * 4) / 3, wear: 0.25, crease: 40 });
+  // the plates' edge field: a narrow band at the seams and ends (gentle chipping only at the very edge)
+  const I = M.clone().invert(), q = V(0, 0, 0);
+  edges(b, mk, (p) => {
+    q.copy(p).applyMatrix4(I);
+    const ph = Math.atan2(q.x, q.z), seams = [Math.PI / 3, Math.PI, -Math.PI / 3];
+    const side = Math.min(...seams.map((a) => Math.abs(Math.atan2(Math.sin(ph - a), Math.cos(ph - a))))) * R, end = hh - col - Math.abs(q.y);
+    return 1 - Math.min(side, end) / 0.05;
+  });
+  const belly = [P(R * 0.975, -hh + col, 'graphite', C.GUNMETAL), P(R + 0.004, -hh + col + e, 'graphite', C.GUNMETAL), P(R + 0.004, hh - col - e, 'graphite', C.GUNMETAL), P(R * 0.975, hh - col, 'graphite', C.GUNMETAL)];
+  lathe(b, belly, M, { segs: 10, phiStart: -Math.PI / 3 + 0.01, phiLength: (Math.PI * 2) / 3 - 0.02, wear: 0.35, crease: 40 });
+  // the end collars: dark gunmetal, a little proud, a rolled lip
+  for (const s of [-1, 1]) {
+    const z0 = s * hh, z1 = s * (hh - col);
+    const prof = s > 0
+      ? [P(R * 0.97, z1, 'graphite', C.GUNMETAL), P(R + 0.014, z1 + 0.008, 'graphite', C.GUNMETAL), P(R + 0.014, z0 - 0.012, 'graphite', C.GUNMETAL), P(R * 0.96, z0, 'graphite', C.GUNMETAL)]
+      : [P(R * 0.96, z0, 'graphite', C.GUNMETAL), P(R + 0.014, z0 + 0.012, 'graphite', C.GUNMETAL), P(R + 0.014, z1 - 0.008, 'graphite', C.GUNMETAL), P(R * 0.97, z1, 'graphite', C.GUNMETAL)];
+    lathe(b, prof, M, { segs: 32, wear: 0.4, crease: 40 });
   }
-  gradBand(b, i, 0.0);
+  // the one brass band round the middle: flat, 6 cm, its edges rolled
+  lathe(b, [P(R + 0.002, -0.03, 'bronze', C.BRASS), P(R + 0.012, -0.024, 'bronze', C.BRASS), P(R + 0.012, 0.024, 'bronze', C.BRASS), P(R + 0.002, 0.03, 'bronze', C.BRASS)], M, { segs: 36, wear: 0.5, crease: 40 });
+  // a short rivet row along each belly seam (plate held to the frame)
+  for (const a of [Math.PI / 3, -Math.PI / 3]) for (let k = 0; k < 5; k++) {
+    const z = -hh + col + 0.1 + (k / 4) * (DL - 2 * col - 0.2), n = V(Math.sin(a), -Math.cos(a), 0);
+    rivet(b, segP(i, n.x * (R + 0.003), n.y * (R + 0.003), z), n, 0.011);
+  }
   drumEnd(b, i, 1);
   drumEnd(b, i, -1);
   for (const sx of [1, -1]) {
-    // the number plate on the flank, above the hip (an engraved brass numeral, the family's mark)
+    // the number plate on the shoulder (an engraved brass numeral, the family's mark), in the front plate's third
     const a = sx * 0.95, n = V(Math.sin(a), Math.cos(a), 0);
     const up = V(0, 1, 0).addScaledVector(n, -n.y).normalize();
-    numberPlate(b, segP(i, Math.sin(a) * (R + 0.01), Math.cos(a) * (R + 0.01), 0.2), n, up, (i + 1) % 10);
+    numberPlate(b, segP(i, Math.sin(a) * (R + 0.01), Math.cos(a) * (R + 0.01), 0.28), n, up, (i + 1) % 10);
   }
+  void c;
 }
 
 /** The fairlead on top of the drum: two brass cheeks with a roller between them, the cable passes over it; a spike finial. */
@@ -150,27 +177,54 @@ function fairlead(b, i) {
     bolt(b, segP(i, sx * 0.075, y0 + 0.09, 0.0), V(sx, 0, 0), 0.012, 0.01);
   }
   turned(b, segP(i, 0, y0 + 0.07, 0.0).toArray(), 0.03, 0.03, 0.11, 'x', 'graphite', C.GUNMETAL, 0.4);
-  // a short spike finial on the forward cheek's top (the family's finials; top 1.25 m)
-  strut(b, segP(i, 0.065, y0 + 0.14, 0.0), segP(i, 0.065, y0 + 0.2, 0.0), 0.01, 0.002, { ...BRASS, sides: 6 });
+}
+
+/**
+ * The silhouette's kit (fix round, FIX LIST 6; the family's finials, never a row of spikes down the back): a survey
+ * ranging pole on drums 2 and 6 (banded vermilion and white, a brass finial, top 1.40 m) and on drum 4 a gyroscope mast
+ * (a brass gimbal ring round a glowing level vial, top 1.42 m). Each stands on the drum's left shoulder, off the cable.
+ */
+function mast(b, glass, i) {
+  const a = -0.55, n = V(Math.sin(a), Math.cos(a), 0), base = segP(i, n.x * (R - 0.01), n.y * (R - 0.01), -0.3);
+  turned(b, base.toArray(), 0.05, 0.04, 0.05, 'y', 'graphite', C.GUNMETAL, 0.3);
+  if (i === 3) {
+    const top = segP(i, n.x * (R - 0.01), 1.34 - AY - 0.07, -0.3);
+    strut(b, base, top, 0.016, 0.013, { ...IRON, sides: 8 });
+    const c = top.clone().add(V(0, 0.07, 0));
+    // the gimbal: two crossed brass rings round the vial
+    hoop(b, c.toArray(), 'y', 0.085, 0.008, { radial: 24, tube: 4 });
+    hoop(b, c.toArray(), 'x', 0.085, 0.007, { radial: 24, tube: 4 });
+    levelVial(b, glass, c, V(0, 0, 1), { len: 0.12, r: 0.02 });
+    strut(b, c.clone().add(V(0, 0.085, 0)), c.clone().add(V(0, 0.115, 0)), 0.008, 0.002, { ...BRASS, sides: 6 });
+  } else {
+    const top = segP(i, n.x * (R - 0.01), 1.40 - AY - 0.06, -0.3);
+    staff(b, base, top, 0.017, 0.015, { sides: 8, face: V(-1, 0, 0) });
+    strut(b, top, top.clone().add(V(0, 0.06, 0)), 0.012, 0.002, { ...BRASS, sides: 6 });
+    strut(b, top.clone().add(V(0, -0.012, 0)), top.clone().add(V(0, 0.012, 0)), 0.022, 0.022, { ...BRASS, sides: 8 });
+  }
 }
 
 /** The hip and the fixed upper sleeve of one telescoping leg; returns the sliding lower leg's line (body frame). */
 function hipAndSleeve(b, i, sx) {
-  const hip = segP(i, sx * 0.5, -0.06, 0), foot = segP(i, sx * TRAIN.footX, -AY + 0.03, 0);
-  const top = segP(i, sx * 0.53, -0.1, 0), d = foot.clone().sub(top), L = d.length(); d.normalize();
+  // the right leg rakes forward, the left back (form.js TRAIN.hipZ, footZ: an open V from either side)
+  const hz = sx * TRAIN.hipZ, fz = sx * TRAIN.footZ;
+  const hip = segP(i, sx * 0.5, -0.06, hz), foot = segP(i, sx * TRAIN.footX, -AY + 0.03, fz);
+  const top = segP(i, sx * 0.53, -0.1, hz), d = foot.clone().sub(top), L = d.length(); d.normalize();
   // the hip block: plated, a pin across it with brass caps (a hinge in the drum's cross plane)
   rbox(b, hip, [0.14, 0.22, 0.3], 0.03, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.3, segs: 1 });
   // an enamel cap over the hip's outer face, brass-edged (the leg's root reads white against the dark drum end)
-  rbox(b, hip.clone().add(V(sx * 0.075, 0.02, 0)), [0.02, 0.16, 0.24], 0.008, { surf: 'glaze', tone: C.ENAMEL, wear: 0.4, segs: 1 });
+  rbox(b, hip.clone().add(V(sx * 0.075, 0.02, 0)), [0.02, 0.16, 0.24], 0.008, { surf: 'glaze', tone: SHELL, wear: 0.4, segs: 1 });
   strut(b, hip.clone().add(V(0, 0, -0.16)), hip.clone().add(V(0, 0, 0.16)), 0.045, 0.045, { ...IRON, sides: 12 });
   for (const s of [-1, 1]) { strut(b, hip.clone().add(V(0, 0, s * 0.16)), hip.clone().add(V(0, 0, s * 0.18)), 0.05, 0.04, { ...BRASS, sides: 12 }); rivet(b, hip.clone().add(V(0, 0, s * 0.182)), V(0, 0, s), 0.012); }
   // the sleeve: enamel with the graduations, a brass collar at each end, a clamp screw on the lower collar
   const s0 = top.clone(), s1 = top.clone().addScaledVector(d, L * 0.5);
   staff(b, s0, s1, 0.074, 0.068, { sides: 10, face: V(sx, 0, 0) });
   for (const [q, rr] of [[s0, 0.083], [s1, 0.078]]) strut(b, q.clone().addScaledVector(d, -0.025), q.clone().addScaledVector(d, 0.025), rr, rr, { ...BRASS, sides: 10 });
-  const clamp = s1.clone().add(V(0, 0, 0.09));
-  strut(b, s1.clone().add(V(0, 0, 0.065)), clamp, 0.012, 0.012, { ...IRON, sides: 6 });
-  turned(b, clamp.toArray(), 0.024, 0.024, 0.02, 'z', 'bronze', C.BRASS, 0.6);
+  // the knee: a gunmetal clamp block at the sleeve's mouth with a brass wing screw (the leg's joint reads at 9-14 m)
+  rbox(b, s1.clone(), [0.15, 0.09, 0.15], 0.02, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.35, segs: 1 });
+  const clamp = s1.clone().add(V(sx * 0.085, 0, 0));
+  strut(b, s1.clone().add(V(sx * 0.07, 0, 0)), clamp, 0.012, 0.012, { ...IRON, sides: 6 });
+  strut(b, clamp.clone().add(V(0, -0.035, 0)), clamp.clone().add(V(0, 0.035, 0)), 0.012, 0.012, { ...BRASS, sides: 6 });
   return { top, foot, d, L };
 }
 
@@ -225,30 +279,47 @@ function frontFork(b, i) {
   }
 }
 
-/** The lamp on drum 1's right shoulder: a turntable on a post, a yoke, the theodolite drum facing forward; a plate level. */
+/**
+ * The lamp (fix round, FIX LIST 5: no head, no eye on a face). Out on drum 1's right shoulder, off the centre line, on a
+ * post and turntable; the lens in a SQUARE instrument housing (a gunmetal box with white enamel cheeks and a brass visor
+ * over its face), turned 35 deg out to the right (form.js LAMP_FACE), a brass gyroscope ring round the housing, a plate
+ * level on the turntable. Returns { face, radius } (the lamp system's iris draws on the face).
+ */
 function lampAssembly(b, glass) {
   const L = segmentParts(0).find((p) => p.name === 'lamp'), post = segmentParts(0).find((p) => p.name === 'lampPost');
   const [lx, ly, lz] = L.c;
+  const fwd = V(...LAMP_FACE).normalize(), up = V(0, 1, 0), right = new THREE.Vector3().crossVectors(fwd, up).normalize().negate();
+  const c = segP(0, lx, ly, lz);
+  const H = basis(right, up, fwd, c);   // local x right, y up, z out of the face
+  const loc = (x, y, z) => V(x, y, z).applyMatrix4(H);
   // the post: gunmetal, from the drum's shoulder to the turntable
-  strut(b, segP(0, ...post.a), segP(0, post.a[0], post.b[1] - 0.02, post.a[2]), 0.04, 0.036, { ...IRON, sides: 12 });
-  // the turntable: a brass limb circle with the vernier, its base a gunmetal disc
-  turned(b, segP(0, lx, post.b[1] - 0.02, lz).toArray(), 0.12, 0.1, 0.03, 'y', 'graphite', C.GUNMETAL, 0.3);
-  limbRing(b, at(...segP(0, lx, post.b[1] + 0.005, lz).toArray()), 0.06, 0.15, 0.02, { ticks: 24, segs: 40 });
-  // the yoke: two uprights from the turntable to the drum's trunnions, brass trunnion caps
+  strut(b, segP(0, ...post.a), segP(0, post.b[0], post.b[1] - 0.02, post.b[2]), 0.04, 0.036, { ...IRON, sides: 12 });
+  turned(b, segP(0, post.b[0], post.b[1] - 0.02, post.b[2]).toArray(), 0.11, 0.09, 0.03, 'y', 'graphite', C.GUNMETAL, 0.3);
+  limbRing(b, at(...segP(0, post.b[0], post.b[1] + 0.005, post.b[2]).toArray()), 0.05, 0.13, 0.02, { ticks: 12, segs: 32 });
+  // the housing: a square gunmetal box, enamel cheeks on its two sides, a brass visor proud over the face
+  const w = 0.3, h = 0.28, d = 0.26;
+  rbox(b, V(0, 0, 0), [w, h, d], 0.025, { surf: 'graphite', tone: C.GUNMETAL, wear: 0.3, segs: 2, matrix: H });
+  for (const s of [-1, 1]) rbox(b, V(s * (w / 2 + 0.006), 0, -0.01), [0.014, h - 0.04, d - 0.05], 0.006, { surf: 'glaze', tone: SHELL, wear: 0.3, segs: 1, matrix: H });
+  rbox(b, V(0, h / 2 + 0.004, d / 2 + 0.03), [w + 0.03, 0.014, 0.1], 0.005, { surf: 'bronze', tone: C.BRASS, wear: 0.5, segs: 1, matrix: H });
+  // the bezel: a brass ring round the lens on the face (the lens itself is the lamp system's)
+  const rr = L.r * 0.82, Mf = H.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, d / 2)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+  lathe(b, [P(rr * 1.18, -0.004, 'bronze', C.BRASS), P(rr * 1.18, 0.012, 'bronze', C.BRASS), P(rr * 1.02, 0.014, 'bronze', C.BRASS), P(rr * 0.98, 0.0, 'graphite', C.GUNMETAL), P(0, -0.004, 'graphite', C.GUNMETAL)], Mf, { segs: 28, wear: 0.4, crease: 30 });
+  // the yoke's trunnions: the housing hangs on two brass pins in a gunmetal fork from the turntable
   for (const s of [-1, 1]) {
-    const foot = segP(0, lx + s * 0.135, post.b[1] + 0.01, lz), tr = segP(0, lx + s * 0.155, ly, lz);
-    strut(b, foot, tr, 0.022, 0.02, { ...IRON, sides: 8 });
-    strut(b, tr.clone().add(V(-s * 0.02, 0, 0)), tr.clone().add(V(s * 0.02, 0, 0)), 0.03, 0.03, { ...BRASS, sides: 12 });
+    const tr = loc(s * (w / 2 + 0.03), 0, 0), ft = segP(0, post.b[0] + s * 0.1 * right.x, post.b[1] + 0.01, post.b[2] + s * 0.1 * right.z);
+    strut(b, ft, tr, 0.018, 0.016, { ...IRON, sides: 8 });
+    strut(b, loc(s * (w / 2 + 0.005), 0, 0), loc(s * (w / 2 + 0.05), 0, 0), 0.026, 0.026, { ...BRASS, sides: 12 });
   }
-  // the drum: the kit's lamp drum, its back at lz - h/2, facing +z (the lamp system's iris draws on its face)
-  const LD = lampDrum(b, segP(0, lx, ly, lz - L.h / 2), V(0, 0, 1), { r: L.r, depth: L.h, ticks: 16 });
-  // a sunshade: a brass half-hood over the face's top, 6 cm proud (the lens sits back in shade, a working instrument)
-  lathe(b, [P(L.r * 1.1, 0, 'bronze', C.BRASS), P(L.r * 1.12, 0.06, 'bronze', C.BRASS), P(L.r * 1.06, 0.062, 'bronze', C.BRASS), P(L.r * 1.04, 0.0, 'bronze', C.BRASS)], at(lx, ly, lz + L.h / 2 - 0.01, AXIS_Z.clone()), { segs: 16, phiStart: Math.PI * 0.5, phiLength: Math.PI, wear: 0.5, crease: 30 });
-  // a sighting tube along its top (a telescope's finder), brass
-  strut(b, segP(0, lx, ly + L.r + 0.022, lz - 0.08), segP(0, lx, ly + L.r + 0.022, lz + 0.1), 0.014, 0.014, { ...BRASS, sides: 8 });
-  // the plate level on the turntable, square to the drum: pale-ice glass with its bubble
-  levelVial(b, glass, segP(0, lx, post.b[1] + 0.04, lz - 0.09), V(1, 0, 0), { len: 0.11, r: 0.016 });
-  return LD;
+  // the gyroscope ring: a brass gimbal round the housing, its axis across the face (the board's ring language)
+  const G = H.clone().multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2));
+  const tg = new THREE.TorusGeometry(0.205, 0.011, 4, 36);
+  b.add(tg, { ...BRASS, matrix: G.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeRotationX(0.35)) });
+  tg.dispose();
+  // a sighting tube along the housing's top (a finder), brass
+  strut(b, loc(0.09, h / 2 + 0.03, -0.09), loc(0.09, h / 2 + 0.03, 0.1), 0.013, 0.013, { ...BRASS, sides: 8 });
+  // the plate level on the turntable, square to the housing: pale-ice glass with its bubble
+  levelVial(b, glass, segP(0, post.b[0], post.b[1] + 0.035, post.b[2] - 0.1), right.clone(), { len: 0.1, r: 0.015 });
+  return { face: loc(0, 0, d / 2 + 0.006), radius: rr };
 }
 
 /** The cutter (its own label): a ribbed bronze mill roller across the path, gunmetal end discs, an ink band at each end. */
@@ -289,6 +360,39 @@ function reelFrame(b) {
   staff(b, s0, s1, 0.022, 0.02, { sides: 10, face: V(1, 0, 0) });
   strut(b, s1, s1.clone().add(V(0, 0.05, 0)), 0.014, 0.002, { ...BRASS, sides: 6 });
   strut(b, s0.clone().add(V(0, -0.01, 0)), s0.clone().add(V(0, 0.02, 0)), 0.03, 0.03, { ...BRASS, sides: 10 });
+}
+
+/**
+ * The reel staff's kit (fix round, FIX LIST 6): a level-vial ring on the staff (a brass ring round a glowing vial) and a
+ * faded violet survey banner on a brass yard from the staff's head, hanging forward over the reel (it never reaches
+ * past the reel's frame: the train stays 12.0 m).
+ */
+function reelBanner(b, glass) {
+  const s1 = segP(6, 0.5, 0.74, -1.28);
+  // the vial ring two thirds up the staff
+  const vc = segP(6, 0.5, 0.62, -1.28);
+  hoop(b, vc.toArray(), 'y', 0.07, 0.008, { radial: 20, tube: 4 });
+  levelVial(b, glass, vc.clone().add(V(0, 0, 0.0)), V(0, 0, 1), { len: 0.1, r: 0.017 });
+  // the yard: forward from the staff's head
+  const y0 = s1.clone().add(V(0, -0.02, 0)), y1 = y0.clone().add(V(0, 0, 0.36));
+  strut(b, y0, y1, 0.009, 0.009, { ...BRASS, sides: 6 });
+  turned(b, y1.toArray(), 0.016, 0.016, 0.02, 'z', 'bronze', C.BRASS, 0.6);
+  // the banner: a rippled cloth hung from the yard (two faces, so it reads from both sides), a darker hem band
+  const W = 0.32, Hh = 0.36, nx = 8, ny = 3;
+  for (const face of [1, -1]) {
+    const g = new THREE.PlaneGeometry(W, Hh, nx, ny);
+    const A = g.attributes.position;
+    for (let k = 0; k < A.count; k++) {
+      const u = A.getX(k) / W + 0.5, v = 0.5 - A.getY(k) / Hh;
+      A.setZ(k, 0.025 * Math.sin(u * 7.0 + v * 1.5) * (0.3 + v) + face * 0.002);
+      // a swallow-tail notch at the bottom middle
+      if (v > 0.99 && Math.abs(u - 0.5) < 0.2) A.setY(k, A.getY(k) + 0.07 * (1 - Math.abs(u - 0.5) / 0.2));
+    }
+    g.computeVertexNormals();
+    const M = basis(V(0, 0, face), V(0, 1, 0), V(face, 0, 0), y0.clone().add(V(0.004 * face, -Hh / 2 - 0.012, 0.18)));
+    b.add(g, { surf: 'bisque', tone: BANNER, wear: 0.6, matrix: M });
+    g.dispose();
+  }
 }
 
 /** The reel (its own label): bronze flanges with spokes, a hub, the wound bronze cable in two layers of turns. */
@@ -332,7 +436,7 @@ function cutterArm(b) {
   lathe(b, [P(C0.r + 0.06, -C0.h / 2 + 0.02, 'glaze', C.ENAMEL), P(C0.r + 0.075, -C0.h / 2 + 0.06, 'glaze', C.ENAMEL), P(C0.r + 0.075, C0.h / 2 - 0.06, 'glaze', C.ENAMEL), P(C0.r + 0.06, C0.h / 2 - 0.02, 'glaze', C.ENAMEL)], M, { segs: 16, phiStart: Math.PI * 0.95, phiLength: Math.PI * 0.75, wear: 0.45, crease: 40 });
   edges(b, mk, () => 0.5);
   lathe(b, [P(C0.r + 0.058, C0.h / 2 - 0.02, 'graphite', C.GUNMETAL), P(C0.r + 0.058, -C0.h / 2 + 0.02, 'graphite', C.GUNMETAL)], M, { segs: 16, phiStart: Math.PI * 0.95, phiLength: Math.PI * 0.75, wear: 0.2 });
-  for (const s of [-1, 1]) strut(b, segP(0, s * 0.3, -0.02, 0.58), cc.clone().add(V(s * 0.3, C0.r * 0.55 + 0.05, -C0.r * 0.62)), 0.018, 0.018, { ...IRON, sides: 6 });
+  for (const s of [-1, 1]) strut(b, segP(0, C0.c[0] + s * 0.28, -0.02, 0.58), cc.clone().add(V(s * 0.28, C0.r * 0.55 + 0.05, -C0.r * 0.62)), 0.018, 0.018, { ...IRON, sides: 6 });
 }
 
 /** The antenna on drum 1's left shoulder (the family's finial; top 1.46 m). */
@@ -365,7 +469,7 @@ function saltLine(b) {
   for (let i = 0; i < b.pos.length; i += 3) {
     const x = b.pos[i], y = b.pos[i + 1], z = b.pos[i + 2];
     const band = Math.exp(-(((y - 0.36) / 0.05) ** 2)) * (0.5 + 0.5 * Math.sin(x * 13.1 + z * 3.7));
-    const k = Math.min(0.35, Math.max(0, band * 0.35));
+    const k = Math.min(0.2, Math.max(0, band * 0.2));
     if (k <= 0.01) continue;
     b.col[i] = b.col[i] * (1 - k) + s.r * k * 0.8; b.col[i + 1] = b.col[i + 1] * (1 - k) + s.g * k * 0.8; b.col[i + 2] = b.col[i + 2] * (1 - k) + s.b * k * 0.8;
   }
@@ -393,7 +497,7 @@ function restBones() {
   for (let i = 0; i < 7; i++) {
     out[`seg${i + 1}`] = { seg: i, at: [0, AY, -PITCH * i] };
     for (const sx of [1, -1]) {
-      const top = segP(i, sx * 0.53, -0.1, 0), foot = segP(i, sx * TRAIN.footX, -AY + 0.03, 0), d = foot.clone().sub(top).normalize();
+      const top = segP(i, sx * 0.53, -0.1, sx * TRAIN.hipZ), foot = segP(i, sx * TRAIN.footX, -AY + 0.03, sx * TRAIN.footZ), d = foot.clone().sub(top).normalize();
       out[`leg${i + 1}${sx > 0 ? 'R' : 'L'}`] = { seg: i, at: [0, AY, -PITCH * i], slide: [+d.x.toFixed(4), +d.y.toFixed(4), +d.z.toFixed(4)] };
     }
   }
@@ -422,20 +526,22 @@ export async function build({ out = ROOT } = {}) {
     }
     if (i < 6) coupling(b, glassBy.get(`seg${i + 1}`), i);
     if (i > 0) frontFork(b, i);
+    if (i === 1 || i === 3 || i === 5) mast(b, glassBy.get(`seg${i + 1}`), i);
   }
   const LD = lampAssembly(byLabel.get('seg1'), glassBy.get('seg1'));
   cutterArm(byLabel.get('seg1'));
   shoulderAntenna(byLabel.get('seg1'));
   cutterRoller(byLabel.get('cutter'));
   reelFrame(byLabel.get('seg7'));
+  reelBanner(byLabel.get('seg7'), glassBy.get('seg7'));
   reelSpool(byLabel.get('reel'));
   backCable(byLabel);
-  for (const b of byLabel.values()) { weather(b, { lowY: 0.25, topY: 1.4, k: 0.1 }); saltLine(b); }
+  for (const b of byLabel.values()) { weather(b, { lowY: 0.25, topY: 1.4, k: 0.04 }); saltLine(b); }
 
   const hull = mergeLabelled(byLabel, BONES, 'dredge-hull');
   const glass = mergeLabelled(new Map([...glassBy].filter(([, b]) => b.pos.length)), BONES, 'dredge-glass');
   const lampAt = r4(LD.face);
-  const fin = finish(hull, { occluders: [glass], rays: 28, dist: 0.4, footBand: 0.6, dustTint: 0x2e2b28, lamps: [{ at: lampAt, r: LD.radius }], verdigris: 0.45 });
+  const fin = finish(hull, { occluders: [glass], rays: 28, dist: 0.4, footBand: 0.3, dustTint: 0x2e2b28, lamps: [{ at: lampAt, r: LD.radius }], verdigris: 0.45 });
   const lod1 = casterOf();
   const box = new THREE.Box3();
   hull.bounds(box); glass.bounds(box);
@@ -452,7 +558,7 @@ export async function build({ out = ROOT } = {}) {
     extras: {
       r5Size: r4([size.x, size.y, size.z]),
       r5Bounds: { min: r4(box.min), max: r4(box.max) },
-      r5Sockets: { lamp: lampAt, lampR: +LD.radius.toFixed(4), lampShape: 'disc', lampAxis: [0, 0, 1], lampSeg: 0, couplings, top: +box.max.y.toFixed(4) },
+      r5Sockets: { lamp: lampAt, lampR: +LD.radius.toFixed(4), lampShape: 'disc', lampAxis: r4([...LAMP_FACE]), lampSeg: 0, couplings, top: +box.max.y.toFixed(4) },
       r5BoneOrder: BONES,
       r5Bones: restBones(),
       r5Generator: { name: RECIPE, design: 'dredge', kit: 'M1.4a', form: 'src/instruments/kinds/dredge/form.js', licence: 'original work (generated), no third-party assets' },

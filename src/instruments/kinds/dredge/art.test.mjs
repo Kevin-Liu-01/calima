@@ -113,3 +113,46 @@ test('DR12 the Dredge ships <= 5 MB (one GLB, fetched with the Flank, never at b
   console.log(`# dredge-bytes: ${bytes}`);
   assert.ok(bytes <= 5e6);
 });
+
+test('fix round (FIX LIST 7): behind a broken coupling the dead drums settle and roll, their feet stay on the sand, nothing goes under', async () => {
+  const M = await model();
+  const D = buildDredgeArt(M);
+  const P = makePath([{ x: 0, z: -60 }, { x: 0, z: 60 }], false), pose = trainPose(P, 60, () => 0);
+  const inert = [false, false, false, true, true, true, true];
+  D.applyPose(pose, legLifts(0), 'wary', { broken: [false, false, true, false, false, false], inert, settled: true });
+  const box = posedBox(D);
+  const drops = D.bones.slice(0, 7).map((b, i) => +(pose[i].y - b.position.y).toFixed(3));
+  // every foot pad's lowest vertex: the hull's vertices on each leg bone
+  const lows = new Array(14).fill(Infinity), v = new THREE.Vector3(), si = D.hull.geometry.attributes.skinIndex;
+  for (let i = 0; i < si.count; i++) { const b = si.getX(i); if (b >= 7 && b < 21) { D.hull.getVertexPosition(i, v); lows[b - 7] = Math.min(lows[b - 7], v.y); } }
+  console.log(`# dredge-dead: ${JSON.stringify({ drops, minY: +box.min.y.toFixed(4), feet: lows.map((y) => +y.toFixed(3)) })}`);
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(drops[i]) < 1e-6, `live drum ${i} moved`);
+  for (let i = 3; i < 7; i++) assert.ok(drops[i] >= 0.05, `dead drum ${i} settled ${drops[i]}`);
+  assert.ok(box.min.y >= -1e-3, `lowest ${box.min.y}`);
+  for (let k = 6; k < 14; k++) assert.ok(Math.abs(lows[k]) < 0.01, `foot ${k} at ${lows[k]}`);
+  // eased in the game: from live, 0.4 s in it is part way down
+  const E = buildDredgeArt(M);
+  E.applyPose(pose, null, 'wary', { inert }); E.tick(0.4); E.applyPose(pose, null, 'wary', { inert });
+  const part = pose[4].y - E.bones[4].position.y;
+  assert.ok(part > 0.01 && part < drops[4], `eased ${part}`);
+  D.dispose(); E.dispose();
+});
+
+test('fix round (FIX LIST 5, 8): the lamp glows on its face and on the sand in its state colour, dark when closed; contact shadows lie under the drums', async () => {
+  const M = await model();
+  const D = buildDredgeArt(M);
+  const P = makePath([{ x: 0, z: -60 }, { x: 0, z: 60 }], false), pose = trainPose(P, 60, () => 0);
+  const out = {};
+  for (const s of ['calm', 'hostile', 'dark']) { D.applyPose(pose, null, s); D.state.t = 0; D.tick(0); out[s] = { halo: D.halo.visible, pool: D.pool.visible, c: D.halo.material.color.toArray().map((x) => +x.toFixed(3)) }; }
+  // the lamp faces out off the centre line (no eye on the train's nose)
+  const f = new THREE.Vector3(0, 0, 1).applyQuaternion(D.lamp.quaternion);
+  const sh = D.shadow.geometry.attributes.position.array;
+  let shMin = Infinity, shMax = -Infinity; for (let i = 1; i < sh.length; i += 3) { shMin = Math.min(shMin, sh[i]); shMax = Math.max(shMax, sh[i]); }
+  console.log(`# dredge-glow: ${JSON.stringify({ ...out, face: f.toArray().map((x) => +x.toFixed(3)), lampX: +D.lamp.position.x.toFixed(3), shadowY: [+shMin.toFixed(3), +shMax.toFixed(3)] })}`);
+  assert.ok(out.calm.halo && out.calm.pool && out.hostile.halo);
+  assert.ok(!out.dark.halo && !out.dark.pool);
+  assert.ok(out.hostile.c[0] > out.hostile.c[1] * 2, 'hostile glow is magenta');
+  assert.ok(f.x > 0.4 && D.lamp.position.x > 0.3, 'lamp off the centre line, turned out');
+  assert.ok(shMin > 0 && shMax < 0.05, 'shadows on the sand');
+  D.dispose();
+});

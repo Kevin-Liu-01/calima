@@ -26,13 +26,22 @@ export const TRAIN = Object.freeze({
   legClear: 0.22, axisY: 0.67,
   cutterAhead: 0.85, reelBehind: 0.95,
   couplingW: 0.30, footX: 0.70, padR: 0.11, legR: 0.08,
+  // fix round (the judge's FIX LIST 3): each leg rakes fore or aft like a survey tripod's (the right leg's foot ahead of
+  // its hip, the left leg's behind), so from either side both legs of a pair read as an open V: 14 legs countable
+  hipZ: 0.05, footZ: 0.30,
+  // fix round (FIX LIST 5): the cutter roller sits off the centre line, toward its arm's side (left), so the train's nose
+  // is asymmetric: a roller on an arm, never a jaw under a face
+  cutterX: -0.2,
 });
+
+/** The lamp's facing (FIX LIST 5): forward and turned 35 deg out to the right, off the train's centre line. */
+export const LAMP_FACE = Object.freeze([Math.sin(35 * Math.PI / 180), 0, Math.cos(35 * Math.PI / 180)]);
 
 const box = (name, c, s, f = {}) => ({ name, type: 'box', c, s, ...f });
 const cyl = (name, c, r, h, axis = 'y', f = {}) => ({ name, type: 'cyl', c, r, h, axis, ...f });
 const strut = (name, a, b, r, f = {}) => ({ name, type: 'strut', a, b, r, ...f });
 
-const { drumR: R, drumL: DL, axisY: AY } = TRAIN;
+const { drumR: R, drumL: DL, axisY: AY, cutterX: CX } = TRAIN;
 
 /**
  * The parts of segment i (0 = the front), in that segment's own frame.
@@ -47,32 +56,34 @@ export function segmentParts(i) {
   ];
   // one pair of short straight legs: hip on the drum's flank, foot out and down to the sand (14 legs over 7 drums)
   for (const [side, sx] of [['R', 1], ['L', -1]]) {
+    const sz = sx;   // the right leg rakes forward, the left back
     parts.push(
       // the hip sits on the drum's flank at its middle, so the whole leg stands outside the drum and reads broadside
       // (F23-dredge at fe998ea9: legs hung from under the drum, 0.05 m thick, and read as thin pins, 7 of 14 seen)
-      box(`hip${n}${side}`, [sx * 0.50, -0.06, 0], [0.12, 0.20, 0.24], { tone: 'leg' }),
-      strut(`leg${n}${side}`, [sx * 0.52, -0.10, 0], [sx * TRAIN.footX, -AY + 0.08, 0], TRAIN.legR, { tone: 'leg', leg: true, side }),
-      cyl(`pad${n}${side}`, [sx * TRAIN.footX, -AY + 0.03, 0], TRAIN.padR, 0.06, 'y', { tone: 'leg' }),
+      box(`hip${n}${side}`, [sx * 0.50, -0.06, sz * TRAIN.hipZ], [0.12, 0.20, 0.24], { tone: 'leg' }),
+      strut(`leg${n}${side}`, [sx * 0.52, -0.10, sz * TRAIN.hipZ], [sx * TRAIN.footX, -AY + 0.08, sz * TRAIN.footZ], TRAIN.legR, { tone: 'leg', leg: true, side }),
+      cyl(`pad${n}${side}`, [sx * TRAIN.footX, -AY + 0.03, sz * TRAIN.footZ], TRAIN.padR, 0.06, 'y', { tone: 'leg' }),
     );
   }
   // the coupling behind this drum (six: none behind the last): a universal joint block 0.30 m across (DR6)
   if (i < 6) parts.push(box(`coupling${n}`, [0, 0, -0.75], [TRAIN.couplingW, TRAIN.couplingW, 0.30], { tone: 'joint', weak: 'coupling' }));
   if (i === 0) {
-    // the lamp: a small kit drum on the first drum's RIGHT shoulder, its face forward; top at 1.40 m over the sand
+    // the lamp: a small kit drum in a square instrument housing, out on the first drum's RIGHT shoulder (off the centre
+    // line, FIX LIST 5), its face forward and turned out (LAMP_FACE); top at 1.33 m over the sand
     parts.push(
-      strut('lampPost', [0.28, 0.33, 0.25], [0.28, 0.47, 0.25], 0.04, { tone: 'joint' }),
-      cyl('lamp', [0.28, 0.59, 0.25], 0.14, 0.22, 'z', { tone: 'lamp' }),
+      strut('lampPost', [0.36, 0.26, 0.22], [0.40, 0.40, 0.22], 0.04, { tone: 'joint' }),
+      cyl('lamp', [0.40, 0.52, 0.22], 0.13, 0.22, 'z', { tone: 'lamp', face: LAMP_FACE }),
     );
     // the cutter: a drum ACROSS the path at the front, on one side arm from the left flank (no ring of teeth)
     parts.push(
-      strut('cutterArm', [-0.46, -0.08, 0.45], [-0.52, -0.30, 1.15], 0.06, { tone: 'joint' }),
-      cyl('cutterBearing', [-0.52, -0.30, 1.15], 0.10, 0.08, 'x', { tone: 'brass' }),
-      cyl('cutter', [0, -0.30, 1.15], 0.30, 0.96, 'x', { tone: 'bronze', weak: 'cutter' }),
+      strut('cutterArm', [-0.46, -0.08, 0.45], [-0.68, -0.30, 1.15], 0.06, { tone: 'joint' }),
+      cyl('cutterBearing', [-0.68, -0.30, 1.15], 0.10, 0.08, 'x', { tone: 'brass' }),
+      cyl('cutter', [CX, -0.30, 1.15], 0.30, 0.88, 'x', { tone: 'bronze', weak: 'cutter' }),
     );
     for (let k = 0; k < 6; k++) {
       // flat ribs along the cutter's length (a mill roller), not teeth: none points forward at rest
       const a = (k / 6) * Math.PI * 2;
-      parts.push(box(`cutterRib${k + 1}`, [0, -0.30 + Math.sin(a) * 0.31, 1.15 + Math.cos(a) * 0.31], [0.92, 0.03, 0.05], { tone: 'bronze', rib: a }));
+      parts.push(box(`cutterRib${k + 1}`, [CX, -0.30 + Math.sin(a) * 0.31, 1.15 + Math.cos(a) * 0.31], [0.84, 0.03, 0.05], { tone: 'bronze', rib: a }));
     }
   }
   if (i === 6) {
