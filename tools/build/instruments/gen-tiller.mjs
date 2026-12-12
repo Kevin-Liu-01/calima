@@ -41,6 +41,7 @@ import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z, cable } f
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, lod1From, BAND, bandV,
   resetKitStats, rivet, rivetRing, lampDrum, limbRing, gyroRing, antenna, levelVial,
+  KIT_TONE,
 } from './parts/kit.mjs';
 import { loftShell, jointedLeg, skirtPlate } from './parts/shell.mjs';
 
@@ -54,8 +55,8 @@ export const OUTPUTS = ['public/models/instruments/tiller.glb'];
  * binding line-up's (the kit's #E6DCC8 bone read beige under the golden grade); the game's wear chips it to the iron at
  * every plate's seam (the edge field, loftShell `edgeField`) and yellows it in patches. The belly plates a step down.
  */
-const EN = 0xefebe2;
-const ENAMEL_LOW = 0xdcd6ca;
+const EN = C.WHITE;
+const ENAMEL_LOW = C.WHITE_LOW;
 /** The skirt's two gunmetals (a little lighter than the joints', so its plates and rivets still read). */
 const SKIRT = 0x46474b, SKIRT_B = 0x3d3e42;
 
@@ -81,6 +82,7 @@ export const TILLER = Object.freeze({
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
   resetKitStats();
+  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const T = TILLER;
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const hull = new Map(), glass = new Map();

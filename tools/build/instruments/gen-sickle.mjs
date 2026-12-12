@@ -29,8 +29,9 @@ import { V, strut, ball, rbox, plate, lathe, basis, at, cable } from '../lib/hs.
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, lod1From,
   resetKitStats, rivet, rivetRing, lampDrum, antenna, levelVial, limbRing,
+  KIT_TONE,
 } from './parts/kit.mjs';
-import { loftShell, surveyLeg } from './parts/shell.mjs';
+import { loftShell, jointedLeg } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -56,6 +57,7 @@ export const SICKLE = Object.freeze({
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
   resetKitStats();
+  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const S = SICKLE;
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const hull = new Map(), glass = new Map();
@@ -69,8 +71,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
    * gunmetal enamel now: a dark saddle under a white crown, over white lower flanks and legs, the strake between them.
    * The language is the Instruments' own (white enamel, gunmetal, brass, the oxblood band on the cowl); nothing glows. */
   const DARK_U = [0.1, 0.74];
-  const so = { seamsU: [0.1, 0.26, 0.42, 0.58, 0.74, 0.9], seamsZ: [-0.7, S.split, 0.5], rivetEvery: 0.2, uSteps: 40, zStep: 0.1,
-    plateTone: (ua0) => (DARK_U.some((u) => Math.abs(ua0 - u) < 1e-6) ? C.GUNMETAL : C.ENAMEL) };
+  const so = { seamsU: [0.1, 0.26, 0.42, 0.58, 0.74, 0.9], seamsZ: [-0.7, S.split, 0.5], rivetEvery: 0.2, uSteps: 40, zStep: 0.1, edgeField: true, tone: C.WHITE,
+    plateTone: (ua0) => (DARK_U.some((u) => Math.abs(ua0 - u) < 1e-6) ? C.GUNMETAL : C.WHITE) };
   const skin = loftShell(H('pelvis'), S.sections, { ...so, zMax: S.split, caps: [true, false] });
   loftShell(H('chest'), S.sections, { ...so, zMin: S.split, caps: [false, true] });
   for (const s of [1, -1]) {
@@ -86,8 +88,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const HUB = V(...S.hub);
   const Mz = (p) => at(p.x, p.y, p.z, new THREE.Matrix4().makeRotationX(Math.PI / 2));   // a lathe along +Z
   lathe(H('neck'), [
-    P(0, 0, 'graphite', C.GUNMETAL), P(S.cowlR * 0.8, 0, 'graphite', C.GUNMETAL), P(S.cowlR, 0.03, 'glaze', C.ENAMEL),
-    P(S.cowlR * 1.01, 0.11, 'glaze', C.OXBLOOD), P(S.cowlR * 1.01, 0.145, 'glaze', C.ENAMEL), P(S.cowlR, 0.2, 'glaze', C.ENAMEL),
+    P(0, 0, 'graphite', C.GUNMETAL), P(S.cowlR * 0.8, 0, 'graphite', C.GUNMETAL), P(S.cowlR, 0.03, 'glaze', C.WHITE),
+    P(S.cowlR * 1.01, 0.11, 'glaze', C.OXBLOOD), P(S.cowlR * 1.01, 0.145, 'glaze', C.WHITE), P(S.cowlR, 0.2, 'glaze', C.WHITE),
     P(S.cowlR * 0.94, S.cowlLen - 0.03, 'bronze', C.BRASS), P(S.cowlR * 0.82, S.cowlLen, 'bronze', C.BRASS), P(S.bearingR * 1.1, S.cowlLen, 'graphite', C.GUNMETAL),
   ], Mz(HUB), { segs: 32, wear: 0.4, crease: 30, panels: 4, gap: 2 });
   rivetRing(H('neck'), HUB.clone().add(V(0, 0, 0.215)), V(0, 0, 1), S.cowlR * 0.99, 12, 0.009, { radial: true });
@@ -170,7 +172,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       LEGS.push({ id, parent, hinge: -1, hip, knee, ankle, toe, s, zs: Math.sign(fz) || 1 });
     }
   }
-  for (const Lg of LEGS) surveyLeg(H, Lg, { thighR: 0.045, shinR: 0.036, shin: 'enamel', pad: S.pad, boss: Lg.parent, padSegs: 14 });
+  // M4 build-out 2: the line-up's jointed frames (shell.mjs jointedLeg; was surveyLeg's 0.045 / 0.036 m stick)
+  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.058, shinR: 0.05, pad: S.pad, boss: Lg.parent, padSegs: 14, tone: C.WHITE });
 
   /* ------------------------------- recentre, rig, write ------------------------- */
   const all = [...hull.values(), ...glass.values()];

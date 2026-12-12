@@ -7,6 +7,7 @@ import { snapSockets } from '../../entities/machines/rig/sockets.js';
 import { ExpansionMachine } from '../../entities/machines/rig/expansion-base.js';
 import { liftExtras, seedAuthoredWeights, weightAudit } from '../lib/generated.js';
 import { prepareEntry, installHull } from '../lib/hull.js';
+import { wearEntry, wearHull } from '../lib/wear.js';
 import { prepareTools, detachTool, seatFeet } from '../lib/kindkit.js';
 import { GAUGE as SITE, fieldPoint } from '../../world/sites/layout.js';
 import { ATTACKS, BRINE_JET, PROVOKE, WADE_AWAY, SPARED_FLOOR, TIDE, tideIn, panOpen, panReading, wadesAway } from './gauge-rules.js';
@@ -192,6 +193,7 @@ export class Gauge extends ExpansionMachine {
     this.root.traverse((o) => { if (o.isMesh) o.userData.noSizeCull = true; });
     snapSockets(this);
     installHull(this);
+    wearHull(this);   // M4 build-out 2: the line-up's worn enamel (lib/wear.js)
     this._deathRoll = 0.25;
     this._deathSink = 0.02;
   }
@@ -649,7 +651,7 @@ export default {
   /** P-03: the registry height (m) (`machines.heightOf`). */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'gauge'); prepareTools(entry); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'gauge'); prepareTools(entry); wearEntry(); },
   tables: {
     // neutral: its senses raise nothing (docile also keeps it in its own loop)
     perception: { gain: 0, periphRange: 0, scanSweep: 0.4, scanPeriod: 6.0, contactRange: 0 },

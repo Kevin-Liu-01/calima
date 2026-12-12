@@ -1,0 +1,38 @@
+import { weatherTexture, weatherHull, DUST } from '../kinds/kiln/weathering.js';
+
+/**
+ * THE WORN HULL FOR THE M2 KINDS (M4 build-out 2, the creative director's change 5: "squat beige drums"; the binding
+ * line-up's worn white enamel over dark gunmetal). The M3 kinds' wear (kinds/kiln/weathering.js: the enamel chipped to
+ * the iron where the generator's edge field says a plate's seam is, faded and yellowed in patches; the brass tarnished;
+ * the gunmetal rust-bloomed; the place's dust on what faces up) laid on the Tiller, the Plumb, the Peg, the Sickle, the
+ * Gauge and the Screed. `clean` takes that share of the wear back off the enamel between the chips (a white hull, not a
+ * salmon one, under the golden grade); `lift` (m) raises its foot grime off the body onto the legs.
+ *
+ * One material clone per hull mesh per machine (its uniforms: the body-frame matrix), one program for every kind that
+ * asks the same options. Applied at once when the shared texture is made (`wearEntry` starts it as the model lands),
+ * else as soon as it is.
+ *
+ *   wearEntry()                       start the shared texture (a kind's onEntry)
+ *   wearHull(machine, opts)           { dust: 'sand' | 'ash', clean, lift }
+ */
+export const WEAR_DEFAULT = Object.freeze({ dust: 'sand', clean: 0.5, lift: 0.35 });
+
+export function wearEntry() { weatherTexture(); }
+
+export function wearHull(machine, opts = {}) {
+  const w = { ...WEAR_DEFAULT, ...opts };
+  const o = { dust: DUST[w.dust] || DUST.ash, clean: w.clean, lift: w.lift };
+  const root = machine.root;
+  if (!root) return;
+  const apply = () => {
+    if (machine._disposed || machine._worn) return true;
+    const list = [];
+    root.traverse((q) => { if (q.isMesh && q.material?.userData?.instrumentHull && !q.userData?.casterProxy && !q.material.userData.weatherU) list.push(q); });
+    if (!list.length) return true;
+    if (!weatherHull(list[0], root, o)) return false;   // the shared texture is not made yet
+    for (let i = 1; i < list.length; i++) weatherHull(list[i], root, o);
+    machine._worn = true;
+    return true;
+  };
+  if (!apply()) weatherTexture().then(apply);
+}

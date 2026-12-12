@@ -29,7 +29,9 @@ import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z, AXIS_X } 
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, BAND, bandV,
   resetKitStats, rivet, rivetRing, lampDrum,
+  KIT_TONE,
 } from './parts/kit.mjs';
+import { frameLimb } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -48,6 +50,7 @@ export const PEG = Object.freeze({
 
 export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   resetKitStats();
+  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const BONES = [];
   const hull = new Map();
@@ -62,7 +65,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
       M, { segs: 2, phiStart: Math.PI / 4 + (k * Math.PI) / 2 - THREE.MathUtils.degToRad(5), phiLength: THREE.MathUtils.degToRad(10), wear: 0.3 });
   }
   // four enamel plates, 3-degree seams, turned lips at both ends; the seams at 45 degrees (none along the top)
-  lathe(H('pelvis'), [P(R * 0.95, 0.004, 'glaze', C.ENAMEL), P(R, 0.02, 'glaze', C.ENAMEL), P(R, L * 0.5, 'glaze', C.ENAMEL), P(R, L - 0.02, 'glaze', C.ENAMEL), P(R * 0.95, L - 0.004, 'glaze', C.ENAMEL)],
+  lathe(H('pelvis'), [P(R * 0.95, 0.004, 'glaze', C.WHITE), P(R, 0.02, 'glaze', C.WHITE), P(R, L * 0.5, 'glaze', C.WHITE), P(R, L - 0.02, 'glaze', C.WHITE), P(R * 0.95, L - 0.004, 'glaze', C.WHITE)],
     M, { segs: 40, panels: 4, gap: 3, phiStart: Math.PI / 4, wear: 0.35, crease: 50 });
   // the survey band: a thin vermilion / white ink strip round the barrel's middle (the shared atlas, uv1)
   {
@@ -80,18 +83,18 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   // the front cap: a domed enamel end on a riveted brass flange
   {
     const Mf = at(0, AY, Z1, AXIS_Z.clone());
-    lathe(H('pelvis'), [P(R + 0.016, -0.01, 'bronze', C.BRASS), P(R + 0.016, 0.016, 'bronze', C.BRASS), P(R * 0.97, 0.02, 'glaze', C.ENAMEL)], Mf, { segs: 40, wear: 0.6, crease: 30 });
+    lathe(H('pelvis'), [P(R + 0.016, -0.01, 'bronze', C.BRASS), P(R + 0.016, 0.016, 'bronze', C.BRASS), P(R * 0.97, 0.02, 'glaze', C.WHITE)], Mf, { segs: 40, wear: 0.6, crease: 30 });
     const D = PEG.dome;
-    lathe(H('pelvis'), [P(R * 0.97, 0.02, 'glaze', C.ENAMEL), P(R * 0.93, 0.02 + D * 0.35, 'glaze', C.ENAMEL), P(R * 0.78, 0.02 + D * 0.68, 'glaze', C.ENAMEL),
-      P(R * 0.48, 0.02 + D * 0.92, 'glaze', C.ENAMEL), P(0, 0.02 + D, 'glaze', C.ENAMEL)], Mf, { segs: 40, wear: 0.3, crease: 50 });
+    lathe(H('pelvis'), [P(R * 0.97, 0.02, 'glaze', C.WHITE), P(R * 0.93, 0.02 + D * 0.35, 'glaze', C.WHITE), P(R * 0.78, 0.02 + D * 0.68, 'glaze', C.WHITE),
+      P(R * 0.48, 0.02 + D * 0.92, 'glaze', C.WHITE), P(0, 0.02 + D, 'glaze', C.WHITE)], Mf, { segs: 40, wear: 0.3, crease: 50 });
     rivetRing(H('pelvis'), V(0, AY, Z1 + 0.017), V(0, 0, 1), R + 0.004, 12, 0.009, { phase: 0.2 });
   }
   // the rear cap: a shallow enamel dome on a brass flange, a small square brass hatch low on it (a round dark end with a
   // round brass hatch read as a lens from behind)
   {
     const Mr = at(0, AY, Z0, new THREE.Matrix4().makeRotationX(-Math.PI / 2));   // lathe +Y toward -Z
-    lathe(H('pelvis'), [P(R + 0.014, -0.01, 'bronze', C.BRASS), P(R + 0.014, 0.014, 'bronze', C.BRASS), P(R * 0.97, 0.018, 'glaze', C.ENAMEL)], Mr, { segs: 40, wear: 0.6, crease: 30 });
-    lathe(H('pelvis'), [P(R * 0.97, 0.018, 'glaze', C.ENAMEL), P(R * 0.88, 0.045, 'glaze', C.ENAMEL), P(R * 0.6, 0.07, 'glaze', C.ENAMEL), P(0, 0.08, 'glaze', C.ENAMEL)], Mr, { segs: 40, wear: 0.35, crease: 50 });
+    lathe(H('pelvis'), [P(R + 0.014, -0.01, 'bronze', C.BRASS), P(R + 0.014, 0.014, 'bronze', C.BRASS), P(R * 0.97, 0.018, 'glaze', C.WHITE)], Mr, { segs: 40, wear: 0.6, crease: 30 });
+    lathe(H('pelvis'), [P(R * 0.97, 0.018, 'glaze', C.WHITE), P(R * 0.88, 0.045, 'glaze', C.WHITE), P(R * 0.6, 0.07, 'glaze', C.WHITE), P(0, 0.08, 'glaze', C.WHITE)], Mr, { segs: 40, wear: 0.35, crease: 50 });
     rivetRing(H('pelvis'), V(0, AY, Z0 - 0.015), V(0, 0, -1), R + 0.002, 10, 0.009, { phase: 0.3 });
     const hc = V(0.05, AY - 0.08, Z0 - 0.074);
     plate(H('pelvis'), [[-0.06, -0.045], [0.06, -0.045], [0.06, 0.045], [-0.06, 0.045]], 0.008, 0.003, basis(V(-1, 0, 0), V(0, 1, 0), V(0, 0, -1), hc), { surf: 'bronze', tone: C.BRASS, wear: 0.6 });
@@ -113,7 +116,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   const LB = V(PEG.lampX, PEG.lampY, PEG.lampBackZ);
   const dr = lampDrum(H('head'), LB, V(0, 0, 1), { r: PEG.lampR, depth: PEG.lampDepth, ticks: 12 });
   plate(H('head'), [[-0.085, 0], [0.085, 0], [0.06, 0.05], [-0.06, 0.05]], 0.01, 0.003,
-    basis(V(1, 0, 0), V(0, 0.3, 1).normalize(), V(0, 1, -0.3).normalize(), V(PEG.lampX, PEG.lampY + PEG.lampR * 1.04, PEG.lampBackZ + PEG.lampDepth - 0.04)), { surf: 'glaze', tone: C.ENAMEL, wear: 0.4 });
+    basis(V(1, 0, 0), V(0, 0.3, 1).normalize(), V(0, 1, -0.3).normalize(), V(PEG.lampX, PEG.lampY + PEG.lampR * 1.04, PEG.lampBackZ + PEG.lampDepth - 0.04)), { surf: 'glaze', tone: C.WHITE, wear: 0.4 });
   // the turret ring it swivels on, bolted to the shell
   const TR = V(PEG.lampX * 0.8, AY + Math.sqrt(R * R - (PEG.lampX * 0.8) ** 2) - 0.01, PEG.lampBackZ + PEG.lampDepth * 0.45);
   lathe(H('pelvis'), [P(0.07, -0.02, 'graphite', C.GUNMETAL), P(0.075, 0.0, 'bronze', C.BRASS), P(0.07, 0.016, 'bronze', C.BRASS), P(0, 0.018, 'graphite', C.GUNMETAL)],
@@ -142,7 +145,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   strut(H('mallet'), PIV, ARM_END, 0.022, 0.018, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
   strut(H('mallet'), PT, PIV.clone().lerp(ARM_END, 0.30), 0.012, 0.012, { surf: 'graphite', tone: C.CHROME, sides: 8 });
   // an enamel cover plate along the arm, two rivets
-  rbox(H('mallet'), PIV.clone().lerp(ARM_END, 0.55), [0.06, 0.05, 0.46], 0.012, { surf: 'glaze', tone: C.ENAMEL, wear: 0.4 });
+  rbox(H('mallet'), PIV.clone().lerp(ARM_END, 0.55), [0.06, 0.05, 0.46], 0.012, { surf: 'glaze', tone: C.WHITE, wear: 0.4 });
   for (const f of [0.36, 0.55, 0.74]) for (const sx of [-1, 1]) rivet(H('mallet'), PIV.clone().lerp(ARM_END, f).add(V(sx * 0.031, 0, 0)), V(sx, 0, 0), 0.008);
   // the hammer: a stem and an octagonal brass head across the walk, an enamel band
   strut(H('mallet'), ARM_END, ARM_END.clone().add(V(0, -PEG.hamDrop + PEG.hamR, 0)), 0.015, 0.015, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
@@ -150,7 +153,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   const hl = PEG.hamLen, hr = PEG.hamR;
   lathe(H('mallet'), [
     P(0, 0, 'bronze', C.BRASS), P(hr * 0.8, 0, 'bronze', C.BRASS), P(hr, hl * 0.1, 'bronze', C.BRASS), P(hr, hl * 0.4, 'bronze', C.BRASS),
-    P(hr * 1.02, hl * 0.42, 'glaze', C.ENAMEL), P(hr * 1.02, hl * 0.58, 'glaze', C.ENAMEL), P(hr, hl * 0.6, 'bronze', C.BRASS), P(hr, hl * 0.9, 'bronze', C.BRASS),
+    P(hr * 1.02, hl * 0.42, 'glaze', C.WHITE), P(hr * 1.02, hl * 0.58, 'glaze', C.WHITE), P(hr, hl * 0.6, 'bronze', C.BRASS), P(hr, hl * 0.9, 'bronze', C.BRASS),
     P(hr * 0.8, hl, 'bronze', C.BRASS), P(0, hl, 'bronze', C.BRASS),
   ], at(-hl / 2, HAM.y, HAM.z, AXIS_X.clone()), { segs: 8, wear: 0.6, crease: 30 });   // an octagonal brass head (a dark round face read as a lens)
 
@@ -177,7 +180,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
       const z = Z0 + L * 0.42 - 0.135 + i * 0.09;
       const P3 = (y) => V(xAt(y), y, z);
       strut(RACK, P3(AY + 0.20), P3(AY + 0.155), 0.017, 0.017, { surf: 'glaze', tone: C.VERM, sides: 8 });     // the cap (flat ink)
-      strut(RACK, P3(AY + 0.155), P3(AY - 0.07), 0.011, 0.011, { surf: 'glaze', tone: C.ENAMEL, sides: 6 });
+      strut(RACK, P3(AY + 0.155), P3(AY - 0.07), 0.011, 0.011, { surf: 'glaze', tone: C.WHITE, sides: 6 });
       strut(RACK, P3(AY - 0.07), P3(AY - 0.12), 0.011, 0.002, { surf: 'graphite', tone: C.CHROME, sides: 6 });
     }
   }
@@ -200,11 +203,17 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
     lathe(H('pelvis'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.07, 0, 'bronze', C.BRASS), P(0.066, 0.035, 'bronze', C.BRASS), P(0, 0.045, 'graphite', C.GUNMETAL)],
       at(Lg.hip.x + Lg.s * 0.005, Lg.hip.y, Lg.hip.z, new THREE.Matrix4().makeRotationZ(-Lg.s * Math.PI / 2)), { segs: 14, wear: 0.5 });
     ball(H(thigh), Lg.hip, 0.048, { surf: 'graphite', tone: C.GUNMETAL, w: 10, h: 7 });
-    strut(H(thigh), Lg.hip, Lg.knee, 0.036, 0.03, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
-    strut(H(thigh), Lg.hip.clone().lerp(Lg.knee, 0.18), Lg.hip.clone().lerp(Lg.knee, 0.8), 0.048, 0.04, { surf: 'glaze', tone: C.ENAMEL, sides: 8, wear: 0.4 });
+    // M4 build-out 2: the line-up's jointed frame (shell.mjs frameLimb); was a gunmetal strut under a round enamel greave
+    frameLimb(H(thigh), Lg.hip, Lg.knee, 0.05, { out: V(Lg.s, 0, 0), ends: [false, false], pistons: 1, tone: C.WHITE, guardFrom: 0.18, guardTo: 0.82, rivets: false });
     const axle = new THREE.Vector3().crossVectors(Lg.knee.clone().sub(Lg.hip), Lg.ankle.clone().sub(Lg.knee)).normalize();
     strut(H(thigh), Lg.knee.clone().addScaledVector(axle, -0.042), Lg.knee.clone().addScaledVector(axle, 0.042), 0.036, 0.036, { surf: 'bronze', tone: C.BRASS, sides: 10, wear: 0.6 });
-    strut(H(shin), Lg.knee, Lg.ankle, 0.026, 0.021, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+    strut(H(shin), Lg.knee, Lg.ankle, 0.03, 0.024, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+    { // an actuator down the shin's back (both ends on the shin)
+      const sd = Lg.ankle.clone().sub(Lg.knee).normalize(), o = new THREE.Vector3(0, 0, -1).addScaledVector(sd, sd.z).normalize().multiplyScalar(0.034);
+      const a0 = Lg.knee.clone().lerp(Lg.ankle, 0.12).add(o), a1 = Lg.knee.clone().lerp(Lg.ankle, 0.5).add(o), a2 = Lg.knee.clone().lerp(Lg.ankle, 0.82).add(o);
+      strut(H(shin), a0, a1, 0.012, 0.012, { surf: 'graphite', tone: C.GUNMETAL, sides: 6 });
+      strut(H(shin), a1, a2, 0.007, 0.007, { surf: 'chrome', tone: C.CHROME, sides: 5, wear: 0.2 });
+    }
     strut(H(shin), Lg.knee.clone().lerp(Lg.ankle, 0.42), Lg.knee.clone().lerp(Lg.ankle, 0.5), 0.03, 0.03, { surf: 'bronze', tone: C.BRASS, sides: 8, wear: 0.6 });
     ball(H(foot), Lg.ankle, 0.028, { surf: 'graphite', tone: C.GUNMETAL, w: 8, h: 6 });
     const pad = V(Lg.ankle.x, 0, Lg.ankle.z + 0.02);

@@ -54,7 +54,16 @@ export const C = Object.freeze({
   ICE: 0xd6f0ee,       // level-vial glass (no bluer than this; the vial's emissive glass)
   INK: 0x24211e,       // engraved / painted black ink
   BANNER: 0x6c5f76,    // faded orchil survey banner (small, desaturated: BIBLE banner rule)
+  // M4 build-out 2 (the creative director's change 5): the binding line-up's WHITE enamel (the bone above read beige
+  // under the golden grade); the M2 kinds' recipes take it, the game's wear (kiln/weathering.js) chips and yellows it
+  WHITE: 0xefebe2,
+  WHITE_LOW: 0xdcd6ca, // the belly plates, in the hull's own shade
 });
+/**
+ * The enamel the kit's own parts (the lamp drum, the sphere's lunes, the staff) are made in. A recipe that sets it does
+ * so after resetKitStats(), which puts it back to C.ENAMEL, so a recipe that does not ask builds as before.
+ */
+export const KIT_TONE = { enamel: C.ENAMEL };
 
 /* ------------------------------------------------------------------ */
 /* deterministic noise                                                  */
@@ -616,7 +625,7 @@ export const SURF_OF = Object.freeze(Object.fromEntries(Object.entries(SURF).map
 /** What the kit built in this process (the M1.4a checker reads it): rivet count and radius, graduated staff lengths. */
 export const kitStats = { rivets: 0, rivetRMin: 1, rivets2cm: 0, staffs: [] };
 /** A generator calls this first: the stats then describe the model it builds. */
-export function resetKitStats() { kitStats.rivets = 0; kitStats.rivetRMin = 1; kitStats.rivets2cm = 0; kitStats.staffs.length = 0; }
+export function resetKitStats() { KIT_TONE.enamel = C.ENAMEL; kitStats.rivets = 0; kitStats.rivetRMin = 1; kitStats.rivets2cm = 0; kitStats.staffs.length = 0; }
 /** A matrix whose local +Y is `n` at point `p`. */
 export function frameOn(p, n) {
   const q = new THREE.Quaternion().setFromUnitVectors(_Y, n.clone().normalize());
@@ -652,13 +661,13 @@ export function enamelSphere(b, c, R, { panels = 6, gap = 5, latMin = -66, latMa
   const prof = [];
   const lat = (d) => THREE.MathUtils.degToRad(d);
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
-  prof.push(P(R * 0.955 * Math.cos(lat(latMin)), R * 0.955 * Math.sin(lat(latMin)), 'glaze', C.ENAMEL));
+  prof.push(P(R * 0.955 * Math.cos(lat(latMin)), R * 0.955 * Math.sin(lat(latMin)), 'glaze', KIT_TONE.enamel));
   const steps = 12;
   for (let i = 0; i <= steps; i++) {
     const a = lat(latMin + 1.5 + (latMax - latMin - 3) * (i / steps));
-    prof.push(P(R * Math.cos(a), R * Math.sin(a), 'glaze', C.ENAMEL));
+    prof.push(P(R * Math.cos(a), R * Math.sin(a), 'glaze', KIT_TONE.enamel));
   }
-  prof.push(P(R * 0.955 * Math.cos(lat(latMax)), R * 0.955 * Math.sin(lat(latMax)), 'glaze', C.ENAMEL));
+  prof.push(P(R * 0.955 * Math.cos(lat(latMax)), R * 0.955 * Math.sin(lat(latMax)), 'glaze', KIT_TONE.enamel));
   lathe(b, prof, new THREE.Matrix4().makeTranslation(c.x, c.y, c.z), { segs, panels, gap, phiStart, wear: 0.35, crease: 50 });
   // rivets down both edges of every seam (2 cm domes), skipping the equator band a ring will cover
   const seamHalf = THREE.MathUtils.degToRad(gap / 2 + 2.2);
@@ -718,8 +727,8 @@ export function lampDrum(b, base, axis, { r = 0.2, depth = 0.16, ticks = 16 } = 
   const q = new THREE.Quaternion().setFromUnitVectors(_Y, axis.clone().normalize());
   const M = new THREE.Matrix4().compose(base, q, _ONE);
   lathe(b, [
-    P(r * 0.7, 0, 'graphite', C.GUNMETAL), P(r * 0.96, 0.004, 'glaze', C.ENAMEL), P(r, 0.02, 'glaze', C.ENAMEL),
-    P(r, depth - 0.045, 'glaze', C.ENAMEL), P(r * 1.04, depth - 0.04, 'glaze', C.ENAMEL), P(r * 1.08, depth - 0.03, 'glaze', C.ENAMEL),
+    P(r * 0.7, 0, 'graphite', C.GUNMETAL), P(r * 0.96, 0.004, 'glaze', KIT_TONE.enamel), P(r, 0.02, 'glaze', KIT_TONE.enamel),
+    P(r, depth - 0.045, 'glaze', KIT_TONE.enamel), P(r * 1.04, depth - 0.04, 'glaze', KIT_TONE.enamel), P(r * 1.08, depth - 0.03, 'glaze', KIT_TONE.enamel),
     P(r * 1.08, depth - 0.008, 'bronze', C.BRASS), P(r * 0.93, depth, 'bronze', C.BRASS), P(r * 0.9, depth - 0.012, 'graphite', C.GUNMETAL),
     P(0, depth - 0.016, 'graphite', C.GUNMETAL),
   ], M, { segs: 40, wear: 0.5, crease: 30 });
@@ -783,7 +792,7 @@ export function staff(b, a, e, r0, r1, { sides = 8, face = null, phase = 0 } = {
   const mk = b.mark();
   // rows every <= 0.1 m along the staff: the vertex-colour dust band needs vertices where it ends (0.6 m)
   const cg = new THREE.CylinderGeometry(r1, r0, L, sides, Math.max(1, Math.ceil(L / 0.1)), false);
-  b.add(cg, { surf: 'glaze', tone: C.ENAMEL, wear: 0.25, matrix: M.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI / sides)) });
+  b.add(cg, { surf: 'glaze', tone: KIT_TONE.enamel, wear: 0.25, matrix: M.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI / sides)) });
   cg.dispose();
   b.decalSince(mk, { frame: M, fn: (p) => {
     const ang = Math.atan2(p.x, p.z) / (2 * Math.PI);   // 0 at the face

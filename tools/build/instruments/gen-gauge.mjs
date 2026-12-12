@@ -32,7 +32,9 @@ import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z } from '..
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, lod1From,
   resetKitStats, rivet, rivetRing, lampDrum, limbRing, gyroRing, staff, antenna, banner,
+  KIT_TONE,
 } from './parts/kit.mjs';
+import { frameLimb } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -65,6 +67,7 @@ export const GAUGE = Object.freeze({
 
 export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   resetKitStats();
+  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const G = GAUGE;
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const BONES = [];
@@ -81,15 +84,15 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
       Mup, { segs: 2, phiStart: Math.PI / 6 + (k * Math.PI) / 3 - THREE.MathUtils.degToRad(4), phiLength: THREE.MathUtils.degToRad(8), wear: 0.3 });
   }
   // six enamel plates above the waterline band, 3-degree seams, turned lips
-  lathe(H('pelvis'), [P(R * 0.955, G.band + 0.004, 'glaze', C.ENAMEL), P(R, G.band + 0.03, 'glaze', C.ENAMEL), P(R, (G.band + G.drumH) / 2, 'glaze', C.ENAMEL),
-    P(R, G.drumH - 0.03, 'glaze', C.ENAMEL), P(R * 0.955, G.drumH - 0.004, 'glaze', C.ENAMEL)],
+  lathe(H('pelvis'), [P(R * 0.955, G.band + 0.004, 'glaze', C.WHITE), P(R, G.band + 0.03, 'glaze', C.WHITE), P(R, (G.band + G.drumH) / 2, 'glaze', C.WHITE),
+    P(R, G.drumH - 0.03, 'glaze', C.WHITE), P(R * 0.955, G.drumH - 0.004, 'glaze', C.WHITE)],
   Mup, { segs: 60, panels: 6, gap: 3, phiStart: Math.PI / 6, wear: 0.35, crease: 50 });
   // the celadon waterline band (the drum's foot) and the shallow keel dome under it
   lathe(H('pelvis'), [P(R * 0.97, 0, 'glaze', C.CELADON), P(R * 1.005, 0.02, 'glaze', C.CELADON), P(R * 1.005, G.band - 0.01, 'glaze', C.CELADON), P(R * 0.96, G.band + 0.006, 'glaze', C.CELADON)],
     Mup, { segs: 60, wear: 0.5, crease: 40 });
   {
     const K = G.keel;
-    lathe(H('pelvis'), [P(0, -K, 'glaze', C.ENAMEL), P(R * 0.42, -K * 0.92, 'glaze', C.ENAMEL), P(R * 0.74, -K * 0.62, 'glaze', C.ENAMEL), P(R * 0.92, -K * 0.25, 'glaze', C.ENAMEL), P(R * 0.97, 0, 'glaze', C.ENAMEL)],
+    lathe(H('pelvis'), [P(0, -K, 'glaze', C.WHITE), P(R * 0.42, -K * 0.92, 'glaze', C.WHITE), P(R * 0.74, -K * 0.62, 'glaze', C.WHITE), P(R * 0.92, -K * 0.25, 'glaze', C.WHITE), P(R * 0.97, 0, 'glaze', C.WHITE)],
       Mup, { segs: 48, wear: 0.4, crease: 50 });
     // a brass drain plug at the keel's foot
     lathe(H('pelvis'), [P(0, -K - 0.03, 'bronze', C.BRASS), P(0.05, -K - 0.025, 'bronze', C.BRASS), P(0.06, -K + 0.004, 'bronze', C.BRASS)], Mup, { segs: 8, wear: 0.6 });
@@ -101,7 +104,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
     rivetRing(H('pelvis'), V(0, Y0 + y, 0), V(0, 1, 0), R + 0.014, 30, 0.01, { radial: true, phase: 0.05 });
   }
   // the deck: a flat enamel lid with a brass limb ring (graduated) and a rail of eight posts
-  lathe(H('pelvis'), [P(R * 0.955, G.drumH - 0.004, 'glaze', C.ENAMEL), P(R * 0.9, G.drumH + 0.02, 'glaze', C.ENAMEL), P(0.2, G.drumH + 0.03, 'glaze', C.ENAMEL), P(0, G.drumH + 0.03, 'glaze', C.ENAMEL)],
+  lathe(H('pelvis'), [P(R * 0.955, G.drumH - 0.004, 'glaze', C.WHITE), P(R * 0.9, G.drumH + 0.02, 'glaze', C.WHITE), P(0.2, G.drumH + 0.03, 'glaze', C.WHITE), P(0, G.drumH + 0.03, 'glaze', C.WHITE)],
     Mup, { segs: 48, wear: 0.35, crease: 40 });
   limbRing(H('pelvis'), at(0, Y1 + 0.035, 0), R * 0.62, R * 0.86, 0.02, { ticks: 24, faceSurf: 'bronze', faceTone: C.BRASS });
   const RAIL = R * 0.93, RAILH = 0.24;
@@ -126,8 +129,8 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   for (const s of [-1, 1]) {
     const c = V(s * G.tankX, G.tankY, 0), L = G.tankLen, r = G.tankR;
     const Mt = at(c.x, c.y, c.z - L / 2, AXIS_Z.clone());
-    lathe(H('pelvis'), [P(0, 0, 'bronze', C.BRASS), P(r * 0.55, 0.004, 'bronze', C.BRASS), P(r * 0.9, 0.04, 'bronze', C.BRASS), P(r, 0.08, 'glaze', C.ENAMEL),
-      P(r, L - 0.08, 'glaze', C.ENAMEL), P(r * 0.9, L - 0.04, 'bronze', C.BRASS), P(r * 0.55, L - 0.004, 'bronze', C.BRASS), P(0, L, 'bronze', C.BRASS)],
+    lathe(H('pelvis'), [P(0, 0, 'bronze', C.BRASS), P(r * 0.55, 0.004, 'bronze', C.BRASS), P(r * 0.9, 0.04, 'bronze', C.BRASS), P(r, 0.08, 'glaze', C.WHITE),
+      P(r, L - 0.08, 'glaze', C.WHITE), P(r * 0.9, L - 0.04, 'bronze', C.BRASS), P(r * 0.55, L - 0.004, 'bronze', C.BRASS), P(0, L, 'bronze', C.BRASS)],
     Mt, { segs: 24, wear: 0.4, crease: 35 });
     for (const f of [0.3, 0.7]) {
       const z = c.z - L / 2 + L * f;
@@ -148,7 +151,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   const LB = V(G.lampX, G.lampY, G.lampBackZ);
   const dr = lampDrum(H('head'), LB, V(0, 0, 1), { r: G.lampR, depth: G.lampDepth, ticks: 16 });
   plate(H('head'), [[-0.13, 0], [0.13, 0], [0.09, 0.07], [-0.09, 0.07]], 0.012, 0.003,
-    basis(V(-1, 0, 0), V(0, 0.3, 1).normalize(), V(0, 1, -0.3).normalize(), V(G.lampX, G.lampY + G.lampR * 1.05, G.lampBackZ + G.lampDepth - 0.05)), { surf: 'glaze', tone: C.ENAMEL, wear: 0.4 });
+    basis(V(-1, 0, 0), V(0, 0.3, 1).normalize(), V(0, 1, -0.3).normalize(), V(G.lampX, G.lampY + G.lampR * 1.05, G.lampBackZ + G.lampDepth - 0.05)), { surf: 'glaze', tone: C.WHITE, wear: 0.4 });
   // its trunnion: a gunmetal saddle on the deck at the drum's front-left shoulder, a brass turret ring; the lamp drum
   // stands on it over the rim, outboard of the rail (fix round 1: at mid-wall, between the ballast tanks' brass ends, it
   // read as a porthole "eye")
@@ -201,8 +204,8 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   // the float ring (TOOL node): a brass ring with an enamel band, two guide rollers on the staff
   const FLOAT = new KBucket('gauge-float');
   const FC = V(0, G.floatY, 0);
-  lathe(FLOAT, [P(G.mastR + 0.012, -0.05, 'bronze', C.BRASS), P(G.floatR, -0.045, 'bronze', C.BRASS), P(G.floatR + 0.012, -0.03, 'glaze', C.ENAMEL),
-    P(G.floatR + 0.012, 0.03, 'glaze', C.ENAMEL), P(G.floatR, 0.045, 'bronze', C.BRASS), P(G.mastR + 0.012, 0.05, 'bronze', C.BRASS), P(G.mastR + 0.006, 0, 'graphite', C.GUNMETAL), P(G.mastR + 0.012, -0.05, 'bronze', C.BRASS)],
+  lathe(FLOAT, [P(G.mastR + 0.012, -0.05, 'bronze', C.BRASS), P(G.floatR, -0.045, 'bronze', C.BRASS), P(G.floatR + 0.012, -0.03, 'glaze', C.WHITE),
+    P(G.floatR + 0.012, 0.03, 'glaze', C.WHITE), P(G.floatR, 0.045, 'bronze', C.BRASS), P(G.mastR + 0.012, 0.05, 'bronze', C.BRASS), P(G.mastR + 0.006, 0, 'graphite', C.GUNMETAL), P(G.mastR + 0.012, -0.05, 'bronze', C.BRASS)],
   at(FC.x, FC.y, FC.z), { segs: 24, wear: 0.5, crease: 35 });
   rivetRing(FLOAT, FC, V(0, 1, 0), G.floatR + 0.012, 8, 0.009, { radial: true });
   // a vermilion index tick on the ring's front (flat ink): where the staff is read
@@ -245,7 +248,7 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
   }
   // the gallery cap and the roof
   lathe(H('pelvis'), [P(GR - 0.01, G.glass1 - 0.012, 'graphite', C.GUNMETAL), P(GR + 0.02, G.glass1 - 0.01, 'bronze', C.BRASS), P(GR + 0.05, G.glass1 + 0.02, 'bronze', C.BRASS),
-    P(GR + 0.05, G.glass1 + 0.05, 'bronze', C.BRASS), P(GR + 0.035, G.glass1 + 0.06, 'glaze', C.ENAMEL), P(0.06, G.roof - 0.02, 'glaze', C.ENAMEL), P(0.035, G.roof, 'bronze', C.BRASS), P(0, G.roof + 0.004, 'bronze', C.BRASS)],
+    P(GR + 0.05, G.glass1 + 0.05, 'bronze', C.BRASS), P(GR + 0.035, G.glass1 + 0.06, 'glaze', C.WHITE), P(0.06, G.roof - 0.02, 'glaze', C.WHITE), P(0.035, G.roof, 'bronze', C.BRASS), P(0, G.roof + 0.004, 'bronze', C.BRASS)],
   at(0, 0, 0), { segs: 28, wear: 0.4, crease: 30 });
   rivetRing(H('pelvis'), V(0, G.glass1 + 0.035, 0), V(0, 1, 0), GR + 0.05, 10, 0.009, { radial: true, phase: 0.3 });
   antenna(H('pelvis'), V(0, G.roof - 0.01, 0), V(0, G.top, 0), { r: 0.012, finial: 0.1, cross: 0.06 });
@@ -269,13 +272,9 @@ export async function build({ out = ROOT, file = null, noDust = false } = {}) {
     lathe(H('pelvis'), [P(0, 0.06, 'graphite', C.GUNMETAL), P(0.09, 0.06, 'bronze', C.BRASS), P(0.1, 0.02, 'bronze', C.BRASS), P(0.07, -0.02, 'graphite', C.GUNMETAL), P(0, -0.02, 'graphite', C.GUNMETAL)],
       at(Lg.hip.x, Lg.hip.y + 0.02, Lg.hip.z), { segs: 16, wear: 0.5 });
     ball(H(thigh), Lg.hip, 0.07, { surf: 'graphite', tone: C.GUNMETAL, w: 12, h: 8 });
-    strut(H(thigh), Lg.hip, Lg.knee, 0.055, 0.048, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
-    strut(H(thigh), Lg.hip.clone().lerp(Lg.knee, 0.15), Lg.hip.clone().lerp(Lg.knee, 0.78), 0.074, 0.062, { surf: 'glaze', tone: C.ENAMEL, sides: 10, wear: 0.4 });
-    const td = Lg.knee.clone().sub(Lg.hip).normalize();
-    for (const f of [0.2, 0.73]) {
-      const c = Lg.hip.clone().lerp(Lg.knee, f);
-      strut(H(thigh), c.clone().addScaledVector(td, -0.012), c.clone().addScaledVector(td, 0.012), 0.082, 0.082, { surf: 'bronze', tone: C.BRASS, sides: 12, wear: 0.6 });
-    }
+    // M4 build-out 2: the thigh is the line-up's jointed frame (shell.mjs frameLimb: a gunmetal bar, two actuators, a
+    // brass-rimmed white guard facing out of the body); was a gunmetal strut under a round enamel greave
+    frameLimb(H(thigh), Lg.hip, Lg.knee, 0.08, { out: V(Lg.s, 0, Lg.zs).normalize(), ends: [false, false], pistons: 2, tone: C.WHITE, guardFrom: 0.16, guardTo: 0.8 });
     // the knee SEAL: a gunmetal collar between two brass rings, a brass axle boss each side
     const axle = new THREE.Vector3().crossVectors(Lg.knee.clone().sub(Lg.hip), Lg.ankle.clone().sub(Lg.knee)).normalize();
     ball(H(thigh), Lg.knee, 0.062, { surf: 'graphite', tone: C.GUNMETAL, w: 12, h: 8 });

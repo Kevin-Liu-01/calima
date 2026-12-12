@@ -30,8 +30,9 @@ import { V, strut, ball, rbox, plate, lathe, basis, at, cable } from '../lib/hs.
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, lod1From, numeralUV,
   resetKitStats, rivet, rivetRing, lampDrum, antenna, levelVial, limbRing, banner, gyroRing,
+  KIT_TONE,
 } from './parts/kit.mjs';
-import { loftShell, surveyLeg, skirtPlate } from './parts/shell.mjs';
+import { loftShell, jointedLeg, skirtPlate } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
@@ -39,7 +40,7 @@ export const RECIPE = 'tools/build/instruments/gen-screed.mjs';
 export const OUTPUTS = ['public/models/instruments/screed.glb'];
 
 const BANNER_PALE = 0xa392ab;
-const ENAMEL_LOW = 0xd8cdb8;
+const ENAMEL_LOW = C.WHITE_LOW;   // M4 build-out 2 (was 0xd8cdb8)
 
 export const SCREED = Object.freeze({
   sections: [
@@ -61,6 +62,7 @@ export const SCREED = Object.freeze({
 
 export async function build({ out = ROOT, file = null, preview = false } = {}) {
   resetKitStats();
+  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const S = SCREED;
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const hull = new Map(), glass = new Map();
@@ -69,8 +71,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
 
   /* ------------------------------- the hull ------------------------------------ */
   const so = {
-    seamsU: [0.07, 0.19, 0.31, 0.42, 0.58, 0.69, 0.81, 0.93], seamsZ: [-1.9, S.split, 0.5], rivetEvery: 0.3, uSteps: 48, zStep: 0.2,
-    plateTone: (u0, u1) => ((u0 >= 0.31 && u1 <= 0.69) ? ENAMEL_LOW : C.ENAMEL),
+    seamsU: [0.07, 0.19, 0.31, 0.42, 0.58, 0.69, 0.81, 0.93], seamsZ: [-1.9, S.split, 0.5], rivetEvery: 0.3, uSteps: 48, zStep: 0.2, edgeField: true, tone: C.WHITE,
+    plateTone: (u0, u1) => ((u0 >= 0.31 && u1 <= 0.69) ? ENAMEL_LOW : C.WHITE),
   };
   const skin = loftShell(H('pelvis'), S.sections, { ...so, zMax: S.split, caps: [true, false] });
   loftShell(H('chest'), S.sections, { ...so, zMin: S.split, caps: [false, true] });
@@ -110,7 +112,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       const right = ax === 'x' ? V(0, 0, -sgn) : V(sgn, 0, 0);
       const up = new THREE.Vector3().crossVectors(nrm, right).normalize().negate();
       const M = basis(right, up, nrm, c.clone().add(ax === 'x' ? V(sgn * (off - 0.03), 0, 0) : V(0, 0, sgn * (off - 0.03))));
-      skirtPlate(H('pelvis'), [[-half + 0.06, -hp.h / 2], [half - 0.06, -hp.h / 2], [half, hp.h / 2], [-half, hp.h / 2]], M, { d: 0.035, foot: false, every: 0.3, rows: 1, tone: C.ENAMEL });
+      skirtPlate(H('pelvis'), [[-half + 0.06, -hp.h / 2], [half - 0.06, -hp.h / 2], [half, hp.h / 2], [-half, hp.h / 2]], M, { d: 0.035, foot: false, every: 0.3, rows: 1, tone: C.WHITE });
     }
     const y1 = top + hp.h + 0.005;
     for (const [a, b] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) {
@@ -173,7 +175,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     };
     // the face: three riveted white-enamel plates (gunmetal seams between them) over a worn bronze wear strip
     face(1, -0.004, 'graphite', C.GUNMETAL, 0.27, 1);
-    for (const [u0, u1, t] of [[0, 0.327, C.ENAMEL], [0.337, 0.663, ENAMEL_LOW], [0.673, 1, C.ENAMEL]]) face(1, 0.006, 'glaze', t, 0.27, 1, u0, u1);
+    for (const [u0, u1, t] of [[0, 0.327, C.WHITE], [0.337, 0.663, ENAMEL_LOW], [0.673, 1, C.WHITE]]) face(1, 0.006, 'glaze', t, 0.27, 1, u0, u1);
     face(1, 0.004, 'bronze', 0xa98448, 0, 0.27);
     face(-1, -B.t, 'graphite', C.GUNMETAL);      // the back
     // the ribs on the back, the top roll, the cutting edge, the enamel end plates
@@ -214,7 +216,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const MZ = S.mastZ, M0 = V(0, S.mast0, MZ), M1 = V(0, S.disc - 0.03, MZ);
   lathe(H('chest'), [P(0, 0, 'bronze', C.BRASS), P(0.32, 0, 'bronze', C.BRASS), P(0.3, 0.06, 'bronze', C.BRASS), P(0.2, 0.12, 'bronze', C.BRASS), P(S.mastR * 1.15, 0.2, 'bronze', C.BRASS)], at(M0.x, M0.y - 0.05, M0.z), { segs: 24, wear: 0.6 });
   rivetRing(H('chest'), M0.clone().add(V(0, 0.0, 0)), V(0, 1, 0), 0.27, 10, 0.011, { radial: true });
-  strut(H('chest'), M0, M1, S.mastR, S.mastR * 0.9, { surf: 'glaze', tone: C.ENAMEL, sides: 16, wear: 0.35 });
+  strut(H('chest'), M0, M1, S.mastR, S.mastR * 0.9, { surf: 'glaze', tone: C.WHITE, sides: 16, wear: 0.35 });
   for (const f of [0.18, 0.55, 0.9]) {
     const c = M0.clone().lerp(M1, f);
     strut(H('chest'), c.clone().add(V(0, -0.02, 0)), c.clone().add(V(0, 0.02, 0)), S.mastR * 1.12, S.mastR * 1.12, { surf: 'bronze', tone: C.BRASS, sides: 16, wear: 0.6 });
@@ -230,11 +232,11 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   rbox(H('chest'), V(0, S.lampY, MZ + S.mastR * 0.6), [0.3, 0.36, 0.16], 0.02, { surf: 'bronze', tone: C.BRASS, wear: 0.6 });
   const dr = lampDrum(H('chest'), LB, V(0, 0, 1), { r: S.lampR, depth: S.lampDepth, ticks: 16 });
   plate(H('chest'), [[-0.2, 0], [0.2, 0], [0.15, 0.09], [-0.15, 0.09]], 0.014, 0.004,
-    basis(V(-1, 0, 0), V(0, 0.25, 1).normalize(), V(0, 1, -0.25).normalize(), V(0, S.lampY + S.lampR * 1.04, LB.z + S.lampDepth - 0.07)), { surf: 'glaze', tone: C.ENAMEL, wear: 0.4 });
+    basis(V(-1, 0, 0), V(0, 0.25, 1).normalize(), V(0, 1, -0.25).normalize(), V(0, S.lampY + S.lampR * 1.04, LB.z + S.lampDepth - 0.07)), { surf: 'glaze', tone: C.WHITE, wear: 0.4 });
   // the disc platform: an enamel disc with a brass rim, a graduated limb ring on it, a vial across it
   const DY = S.disc;
   lathe(H('chest'), [P(0, -0.04, 'graphite', C.GUNMETAL), P(S.discR * 0.92, -0.04, 'graphite', C.GUNMETAL), P(S.discR, -0.02, 'bronze', C.BRASS), P(S.discR, 0.02, 'bronze', C.BRASS),
-    P(S.discR * 0.97, 0.03, 'glaze', C.ENAMEL), P(0, 0.035, 'glaze', C.ENAMEL)], at(0, DY, MZ), { segs: 40, wear: 0.4, crease: 30 });
+    P(S.discR * 0.97, 0.03, 'glaze', C.WHITE), P(0, 0.035, 'glaze', C.WHITE)], at(0, DY, MZ), { segs: 40, wear: 0.4, crease: 30 });
   rivetRing(H('chest'), V(0, DY, MZ), V(0, 1, 0), S.discR + 0.002, 20, 0.011, { radial: true });
   limbRing(H('chest'), at(0, DY + 0.045, MZ), S.discR * 0.5, S.discR * 0.82, 0.02, { ticks: 24, faceSurf: 'bronze', faceTone: C.BRASS });
   // the disc's under-brackets
@@ -261,7 +263,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       LEGS.push({ id, parent, hinge, hip, knee, ankle, toe, s, zs: Math.sign(z) || 1 });
     }
   }
-  for (const Lg of LEGS) surveyLeg(H, Lg, { thighR: 0.13, shinR: 0.1, shin: 'enamel', pad: S.pad, boss: Lg.parent, padSegs: 20 });
+  // M4 build-out 2: the line-up's jointed frames (shell.mjs jointedLeg; was surveyLeg's enamel staff shin)
+  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.13, shinR: 0.11, pad: S.pad, boss: Lg.parent, padSegs: 20, tone: C.WHITE });
 
   /* ------------------------------- recentre, rig, write -------------------------- */
   const all = [...hull.values(), ...glass.values()];

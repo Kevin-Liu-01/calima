@@ -5,6 +5,7 @@ import { snapSockets } from '../../entities/machines/rig/sockets.js';
 import { ExpansionMachine } from '../../entities/machines/rig/expansion-base.js';
 import { liftExtras, seedAuthoredWeights, weightAudit } from '../lib/generated.js';
 import { prepareEntry, installHull } from '../lib/hull.js';
+import { wearEntry, wearHull } from '../lib/wear.js';
 import { levelGlass, levelGlassTick } from '../lib/kindkit.js';
 import { setOccluder, clearOccluders } from '../lib/sight.js';
 import { hullShapes, hullShapesInto } from '../lib/blockout.js';
@@ -53,6 +54,7 @@ export function artKind({ id, kind, url, sizeClass, plannedRole, displayName, ga
       this.root.traverse((o) => { if (o.isMesh) o.userData.noSizeCull = true; });
       snapSockets(this);
       installHull(this);
+    wearHull(this);   // M4 build-out 2: the line-up's worn enamel (lib/wear.js)
       this._deathRoll = 0.25;
       this._deathSink = 0.03;
       this._occSlot = `${id}:${++_serial}:`;
@@ -115,7 +117,7 @@ export function artKind({ id, kind, url, sizeClass, plannedRole, displayName, ga
     /** P-03: the registry height (m): the GLB's own r5Size[1], so the loader scales by 1 (body space == generator space) */
     height,
     spec: { url, targetHeight: height, yaw: 0 },
-    onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, id); },
+    onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, id); wearEntry(); },
     tables: {
       perception: { gain: 0, periphRange: 0, scanSweep: 0.4, scanPeriod: 6.0, contactRange: 0 },
       engage: { archetype: 'skittish', band: [6, 14], orbitSpeed: 0.5, backSpeed: 0.6 },

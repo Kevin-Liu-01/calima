@@ -7,6 +7,7 @@ import { snapSockets } from '../../entities/machines/rig/sockets.js';
 import { ExpansionMachine } from '../../entities/machines/rig/expansion-base.js';
 import { liftExtras, seedAuthoredWeights, weightAudit } from '../lib/generated.js';
 import { prepareEntry, installHull, hullOf } from '../lib/hull.js';
+import { wearEntry, wearHull } from '../lib/wear.js';
 import { prepareTools, detachTool, mountTool, glintAnchor, telegraphOnWindup, seatFeet } from '../lib/kindkit.js';
 import { scaleRig } from '../lib/scale.js';
 import { flinchEnvelope } from '../../combat/hitfeel.js';
@@ -237,6 +238,7 @@ export class Plumb extends ExpansionMachine {
     foldMachineMeshes(this, k !== 1 ? { pool: `plumb@${k}` } : {});
     snapSockets(this);
     installHull(this);
+    wearHull(this);   // M4 build-out 2: the line-up's worn enamel (lib/wear.js)
     if (opts.hullHidden) { const h = hullOf(this); if (h) h.visible = false; }
     this._gBob = glintAnchor(this, 'tail2', S.bob, k);
     this._gDrum = glintAnchor(this, 'head', S.lamp, k);
@@ -532,7 +534,7 @@ export default {
   /** P-03: the registry height (m) at scale 1 (`machines.heightOf`); a scaled Plumb's is `machine.height`. */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'plumb'); prepareTools(entry); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'plumb'); prepareTools(entry); wearEntry(); },
   tables: {
     /** the sentry: long sight, a slow fill, a 360-degree sweep; `flags: true` is the Sightline (the Flag) */
     perception: { gain: 1.7, periphRange: 12, scanSweep: 2.6, scanPeriod: 6.5, contactRange: 3.4, flags: true },

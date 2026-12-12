@@ -12,7 +12,7 @@ import { installHerdRipple, fileStep, fileHold, rippleTick, herdIgnores } from '
 import { hullShapes, hullShapesInto } from '../lib/blockout.js';
 import { setOccluder, clearOccluders, sightBlocked } from '../lib/sight.js';
 import { HOT } from '../lib/hot.js';
-import { weatherTexture, weatherHull, DUST } from './kiln/weathering.js';
+import { wearEntry, wearHull } from '../lib/wear.js';
 
 /**
  * TILLER — bible §7.4 #3 (medium; the herd, role `herd`). A glazed boat-hull on
@@ -146,21 +146,8 @@ export class Tiller extends ExpansionMachine {
     this._deathSink = 0.03;
   }
 
-  /** The worn hull (TILLER_WEAR): now if the shared wear texture is made (onEntry starts it), else when it is. */
-  _wear() {
-    const o = { dust: DUST[TILLER_WEAR.dust] || DUST.ash, clean: TILLER_WEAR.clean, lift: TILLER_WEAR.lift };
-    const apply = () => {
-      if (this._disposed || this._worn) return true;
-      const list = [];
-      this.root.traverse((q) => { if (q.isMesh && q.material?.userData?.instrumentHull && !q.userData?.casterProxy && !q.material.userData.weatherU) list.push(q); });
-      if (!list.length) return true;
-      if (!weatherHull(list[0], this.root, o)) return false;   // the shared texture is not made yet
-      for (let i = 1; i < list.length; i++) weatherHull(list[i], this.root, o);
-      this._worn = true;
-      return true;
-    };
-    if (!apply()) weatherTexture().then(apply);
-  }
+  /** The worn hull (TILLER_WEAR, lib/wear.js). */
+  _wear() { wearHull(this, TILLER_WEAR); }
 
   /** Generator labels vs the weights the rig binds (A-weights-authored). */
   weightAudit() { return weightAudit(this); }
@@ -310,7 +297,7 @@ export default {
   /** P-03: the registry height (m) hero-body's big-fight framing reads (`machines.heightOf`). */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'tiller'); prepareTools(entry); weatherTexture(); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'tiller'); prepareTools(entry); wearEntry(); },
   /** Bible §7.4 #3 attacks on generic builders: Auger Jab (rear), Hopper Burst, Herd Trample; windups 0.45-0.9 s (I-05). */
   tables: {
     perception: { gain: 2.1, periphRange: 9, scanSweep: 1.0, scanPeriod: 5.0, contactRange: 4.6 },

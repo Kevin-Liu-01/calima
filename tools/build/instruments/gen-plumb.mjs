@@ -31,6 +31,7 @@ import { V, strut, ball, rbox, torus, cable, plate, lathe, basis, at } from '../
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, scaleRig, numeralUV,
   resetKitStats, rivet, rivetRing, enamelSphere, limbRing, gyroRing, lampDrum, levelVial, staff, antenna, banner,
+  KIT_TONE,
 } from './parts/kit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -57,6 +58,7 @@ export const PLUMB = Object.freeze({
 
 export async function build({ out = ROOT, scale = 1, file = null, noDust = false } = {}) {
   resetKitStats();
+  KIT_TONE.enamel = C.WHITE;   // M4 build-out 2: the line-up's white enamel (kit.mjs C.WHITE)
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const BONES = [];
   const hull = new Map(), glass = new Map();
@@ -68,9 +70,9 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   /* ----------------------------- tripod head ------------------------------ */
   lathe(H('pelvis'), [
     P(0, -0.18, 'graphite', C.GUNMETAL), P(0.05, -0.18, 'graphite', C.GUNMETAL), P(0.12, -0.11, 'graphite', C.GUNMETAL),
-    P(0.22, -0.06, 'glaze', C.ENAMEL), P(0.29, -0.035, 'glaze', C.ENAMEL), P(0.31, -0.012, 'glaze', C.ENAMEL), P(0.312, -0.004, 'bronze', C.BRASS),
-    P(0.31, 0.02, 'bronze', C.BRASS), P(0.285, 0.04, 'glaze', C.ENAMEL), P(0.19, 0.055, 'glaze', C.ENAMEL),
-    P(0.18, 0.08, 'glaze', C.ENAMEL), P(0, 0.08, 'glaze', C.ENAMEL),
+    P(0.22, -0.06, 'glaze', C.WHITE), P(0.29, -0.035, 'glaze', C.WHITE), P(0.31, -0.012, 'glaze', C.WHITE), P(0.312, -0.004, 'bronze', C.BRASS),
+    P(0.31, 0.02, 'bronze', C.BRASS), P(0.285, 0.04, 'glaze', C.WHITE), P(0.19, 0.055, 'glaze', C.WHITE),
+    P(0.18, 0.08, 'glaze', C.WHITE), P(0, 0.08, 'glaze', C.WHITE),
   ], at(0, HEAD_Y - 0.05, 0), { segs: 36, wear: 0.5, crease: 30 });
   rivetRing(H('pelvis'), V(0, HEAD_Y - 0.015, 0), V(0, 1, 0), 0.22, 12, 0.01, { phase: 0.26 });
   // the tribrach: a triangular brass plate on three levelling screws (knurled gunmetal knobs)
@@ -81,13 +83,13 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
     strut(H('pelvis'), V(x, HEAD_Y + 0.045, z), V(x, HEAD_Y + 0.08, z), 0.036, 0.036, { surf: 'graphite', tone: C.GUNMETAL, sides: 12, wear: 0.6 });
   }
   plate(H('pelvis'), [[0, 0.2], [0.17, -0.1], [-0.17, -0.1]], 0.025, 0.008,
-    basis(V(1, 0, 0), V(0, 0, -1), V(0, 1, 0), V(0, HEAD_Y + 0.13, 0)), { surf: 'glaze', tone: C.ENAMEL, wear: 0.4 });
+    basis(V(1, 0, 0), V(0, 0, -1), V(0, 1, 0), V(0, HEAD_Y + 0.13, 0)), { surf: 'glaze', tone: C.WHITE, wear: 0.4 });
   // a serial on the head's rim, engraved: "06"
   for (const [k, dgt] of [[-1, 0], [1, 6]]) {
     const c = V(k * 0.035, HEAD_Y - 0.015, -0.312);
     const M = basis(V(-1, 0, 0), V(0, 1, 0), V(0, 0, -1), c);
     const mk = H('pelvis').mark();
-    plate(H('pelvis'), [[-0.026, -0.022], [0.026, -0.022], [0.026, 0.022], [-0.026, 0.022]], 0.004, 0.0, M, { surf: 'bronze', tone: C.ENAMEL, wear: 0.1 });
+    plate(H('pelvis'), [[-0.026, -0.022], [0.026, -0.022], [0.026, 0.022], [-0.026, 0.022]], 0.004, 0.0, M, { surf: 'bronze', tone: C.WHITE, wear: 0.1 });
     H('pelvis').decalSince(mk, { frame: M, fn: (p) => numeralUV(dgt, (p.x + 0.026) / 0.052, 1 - (p.y + 0.022) / 0.044) });
   }
   // three clevis lugs on the rim; the legs hang from their pins
@@ -126,7 +128,17 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
     const { x: tx, z: w } = frameY(d1, tan);
     for (const s of [-1, 1]) {
       const c = Lg.hip.clone().addScaledVector(d1, len1 * 0.5).addScaledVector(tx, s * 0.038);
-      rbox(H(thigh), V(0, 0, 0), [0.034, len1 * 0.9, 0.062], 0.009, { surf: 'glaze', tone: C.ENAMEL, wear: 0.3, matrix: basis(tx, d1, w, c), segs: 1 });
+      rbox(H(thigh), V(0, 0, 0), [0.034, len1 * 0.9, 0.062], 0.009, { surf: 'glaze', tone: C.WHITE, wear: 0.3, matrix: basis(tx, d1, w, c), segs: 1 });
+    }
+    // M4 build-out 2: the line-up's dark frame between the rails: a gunmetal bar and an actuator (barrel, bright rod,
+    // brass gland) on the rails' outer face, both ends on the thigh
+    strut(H(thigh), Lg.hip.clone().addScaledVector(d1, len1 * 0.06), Lg.hip.clone().addScaledVector(d1, len1 * 0.94), 0.024, 0.022, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+    {
+      const o = w.clone().multiplyScalar(0.05);
+      const a0 = Lg.hip.clone().addScaledVector(d1, len1 * 0.16).add(o), a1 = Lg.hip.clone().addScaledVector(d1, len1 * 0.55).add(o), a2 = Lg.hip.clone().addScaledVector(d1, len1 * 0.84).add(o);
+      strut(H(thigh), a0, a1, 0.015, 0.015, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+      strut(H(thigh), a1, a2, 0.008, 0.008, { surf: 'chrome', tone: C.CHROME, sides: 6, wear: 0.2 });
+      strut(H(thigh), a1.clone().addScaledVector(d1, -0.01), a1.clone().addScaledVector(d1, 0.014), 0.019, 0.019, { surf: 'bronze', tone: C.BRASS, sides: 8, wear: 0.6 });
     }
     for (const f of [0.1, 0.9]) {
       const c = Lg.hip.clone().addScaledVector(d1, len1 * f);
@@ -165,18 +177,18 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   /* ------------------------------- the mast -------------------------------- */
   const MAST0 = HEAD_Y + 0.13, MAST1 = SY - SR + 0.02;
   // an enamel sleeve over the gunmetal mast (fix 1: the visible hull's enamel share had 0.8 points of margin)
-  strut(H('neck'), V(0, MAST0, 0), V(0, MAST1 + 0.02, 0), 0.055, 0.05, { surf: 'glaze', tone: C.ENAMEL, sides: 16, wear: 0.4 });
+  strut(H('neck'), V(0, MAST0, 0), V(0, MAST1 + 0.02, 0), 0.055, 0.05, { surf: 'glaze', tone: C.WHITE, sides: 16, wear: 0.4 });
   torus(H('neck'), V(0, MAST0 + 0.03, 0), 0.06, 0.012, 'y', { surf: 'bronze', tone: C.BRASS, tube: 6, radial: 20 });
 
   /* ------------------------- the gyroscope-sphere head --------------------- */
   const HD = H('head');
   // the horizontal limb circle under the sphere (vernier engraved)
-  limbRing(HD, at(0, MAST1 + 0.005, 0), 0.06, 0.22, 0.03, { ticks: 8, faceSurf: 'glaze', faceTone: C.ENAMEL });
+  limbRing(HD, at(0, MAST1 + 0.005, 0), 0.06, 0.22, 0.03, { ticks: 8, faceSurf: 'glaze', faceTone: C.WHITE });
   // the shell: six enamel lunes over the gunmetal core, seams away from the lamp
   enamelSphere(HD, SC, SR, { panels: 6, gap: 3, latMin: -62, latMax: 62, phiStart: Math.PI / 6, segs: 48, coreSegs: [20, 12] });
   // pole bosses: brass rings that close the shell at top and bottom
-  limbRing(HD, at(0, SY + SR * 0.86, 0), 0.03, 0.2, 0.035, { ticks: 6, vernier: false, faceSurf: 'glaze', faceTone: C.ENAMEL });
-  limbRing(HD, at(0, SY - SR * 0.86, 0), 0.03, 0.2, 0.035, { ticks: 6, vernier: false, tone: C.GUNMETAL, surf: 'graphite', faceSurf: 'glaze', faceTone: C.ENAMEL });
+  limbRing(HD, at(0, SY + SR * 0.86, 0), 0.03, 0.2, 0.035, { ticks: 6, vernier: false, faceSurf: 'glaze', faceTone: C.WHITE });
+  limbRing(HD, at(0, SY - SR * 0.86, 0), 0.03, 0.2, 0.035, { ticks: 6, vernier: false, tone: C.GUNMETAL, surf: 'graphite', faceSurf: 'glaze', faceTone: C.WHITE });
   // the equatorial gimbal (ring, tabs, wings): its own node, mounted on the head as a fixed part, so the arrow sweep
   // fits it its own thin capsules (core/hitHulls.js fits a bone's capsules to cells of its whole skin: a ring and
   // wings on the head's skin made capsules that reached up past the vial)
@@ -184,7 +196,7 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   // the two gyroscope rings: fixed parts too, each its own node (thin capsules round each ring)
   const GR1 = new KBucket('plumb-gyro-a'), GR2 = new KBucket('plumb-gyro-b');
   // the brass equatorial ring, closed all round (the drum is outboard on its right trunnion); its face engraved
-  limbRing(GB, at(0, SY, 0), PLUMB.ringIn, PLUMB.ringOut, 0.05, { ticks: 24, segs: 64, faceSurf: 'glaze', faceTone: C.ENAMEL, outerSurf: 'glaze', outerTone: C.ENAMEL });
+  limbRing(GB, at(0, SY, 0), PLUMB.ringIn, PLUMB.ringOut, 0.05, { ticks: 24, segs: 64, faceSurf: 'glaze', faceTone: C.WHITE, outerSurf: 'glaze', outerTone: C.WHITE });
   // rivets round the ring's face
   rivetRing(GB, V(0, SY + 0.026, 0), V(0, 1, 0), (PLUMB.ringIn + PLUMB.ringOut) / 2, 30, 0.01);
   // M1a r2 fix (M1.4a "2 cm detail resolves at 6 m"): the face rivets above sit on the ring's TOP face, 2.5 m up, edge-on
@@ -204,7 +216,7 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
     // outline in (tan, out) with the plate's normal along +Y
     const Mp = basis(tan, out_.clone(), new THREE.Vector3().crossVectors(tan, out_), V(0, SY, 0));
     plate(GB, [[-wid / 2, PLUMB.ringOut - 0.04], [wid / 2, PLUMB.ringOut - 0.04], [wid * 0.32, len], [-wid * 0.32, len]], 0.028, 0.006, Mp,
-      { surf: 'glaze', tone: C.ENAMEL, wear: 0.35 });
+      { surf: 'glaze', tone: C.WHITE, wear: 0.35 });
     const n = new THREE.Vector3().crossVectors(tan, out_).normalize();
     const up = n.y > 0 ? n : n.clone().negate();
     for (const r of [PLUMB.ringOut + 0.03, len - 0.035]) rivet(GB, V(0, SY, 0).addScaledVector(out_, r).addScaledVector(up, 0.016), up, 0.01);
@@ -255,7 +267,7 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   const dr = lampDrum(drum, DRUM_BACK, V(0, 0, 1), { r: PLUMB.drumR, depth: PLUMB.drumDepth, ticks: 16 });
   // the drum's hood: an enamel visor over the iris (bow-shaped plate)
   plate(drum, [[-0.15, 0], [0.15, 0], [0.11, 0.07], [-0.11, 0.07]], 0.012, 0.004,
-    basis(V(1, 0, 0), V(0, 0.3, 1).normalize(), V(0, 1, -0.3).normalize(), V(DX, DY + PLUMB.drumR * 1.02, PLUMB.drumBackZ + PLUMB.drumDepth - 0.05)), { surf: 'glaze', tone: C.ENAMEL, wear: 0.4 });
+    basis(V(1, 0, 0), V(0, 0.3, 1).normalize(), V(0, 1, -0.3).normalize(), V(DX, DY + PLUMB.drumR * 1.02, PLUMB.drumBackZ + PLUMB.drumDepth - 0.05)), { surf: 'glaze', tone: C.WHITE, wear: 0.4 });
   // the trunnion: a brass yoke from the ring's outer wall to the drum's barrel (two arms and a pivot boss), on the gimbal.
   // Round 2: the drum hangs below the ring, so the yoke is a hanger: a gunmetal boss out from the ring's wall, then two
   // brass straps down to the barrel's sides (front and back of the pivot)
@@ -278,7 +290,7 @@ export async function build({ out = ROOT, scale = 1, file = null, noDust = false
   const Pb = (r, h, surf, tone) => P(r * BR, h * BH, surf, tone);
   lathe(bob, [
     Pb(0, -0.36, 'graphite', C.CHROME), Pb(0.012, -0.34, 'bronze', C.BRASS), Pb(0.03, -0.3, 'bronze', C.BRASS),
-    Pb(0.105, -0.14, 'bronze', C.BRASS), Pb(0.12, -0.1, 'glaze', C.ENAMEL), Pb(0.12, -0.075, 'glaze', C.ENAMEL), Pb(0.125, -0.06, 'bronze', C.BRASS),
+    Pb(0.105, -0.14, 'bronze', C.BRASS), Pb(0.12, -0.1, 'glaze', C.WHITE), Pb(0.12, -0.075, 'glaze', C.WHITE), Pb(0.125, -0.06, 'bronze', C.BRASS),
     Pb(0.11, -0.04, 'bronze', C.BRASS), Pb(0.095, -0.01, 'bronze', C.BRASS), Pb(0.04, 0.012, 'graphite', C.GUNMETAL), Pb(0.03, 0.035, 'bronze', C.BRASS), Pb(0, 0.042, 'bronze', C.BRASS),
   ], at(BOB.x, BOB.y, BOB.z), { segs: 24, wear: 0.35, crease: 30 });
   rivetRing(bob, BOB.clone().add(V(0, -0.068 * BH, 0)), V(0, 1, 0), 0.124 * BR, 8, 0.008, { radial: true });

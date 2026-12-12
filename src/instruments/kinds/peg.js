@@ -6,6 +6,7 @@ import { snapSockets } from '../../entities/machines/rig/sockets.js';
 import { ExpansionMachine } from '../../entities/machines/rig/expansion-base.js';
 import { liftExtras, seedAuthoredWeights, weightAudit } from '../lib/generated.js';
 import { prepareEntry, installHull } from '../lib/hull.js';
+import { wearEntry, wearHull } from '../lib/wear.js';
 import { prepareTools, detachTool, mountTool, glintAnchor, telegraphOnWindup, seatFeet } from '../lib/kindkit.js';
 import { transectsOf, TRANSECT } from './peg-transect.js';
 import { joinSwarm, leaveSwarm } from './peg-swarm.js';
@@ -96,6 +97,7 @@ export class Peg extends ExpansionMachine {
     this.root.traverse((o) => { if (o.isMesh) o.userData.noSizeCull = true; });
     snapSockets(this);
     installHull(this);
+    wearHull(this);   // M4 build-out 2: the line-up's worn enamel (lib/wear.js)
     transectsOf(manager)?.register(this);
     this._gMallet = glintAnchor(this, 'mallet', S.mallet);
     this._gLamp = glintAnchor(this, 'head', S.lamp);
@@ -193,7 +195,7 @@ export default {
   /** P-03: the registry height (m) (`machines.heightOf`). */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'peg'); prepareTools(entry); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'peg'); prepareTools(entry); wearEntry(); },
   tables: {
     perception: { gain: 2.4, periphRange: 7, scanSweep: 0.7, scanPeriod: 3.2, contactRange: 2.2 },
     engage: { archetype: 'pack', band: [1.2, 7], orbitSpeed: 1.2, backSpeed: 1.1 },
