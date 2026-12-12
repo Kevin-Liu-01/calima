@@ -389,9 +389,11 @@ export function bankDensity({ depth, x, y, z, hour, calima = 0, rain = 0 }) {
  * and the night between them. In the clear middle of the day the trade air over the ravine is clear: the x3 falls to
  * `noonDens` and the fog's green-grey tint goes `noonTint` of the way back to the hour's own fog, over `rampH` hours after
  * the dawn bank lifts and before the dusk bank forms (BANK.dawn[1] and BANK.dusk[0]). CL6 measures the bank's x3 at dawn
- * and dusk, inside those hours: unchanged.
+ * and dusk, inside those hours: unchanged. (noonTint 0.75 -> 0.55 after the film at 23ba6d67: at 0.75 the far air at
+ * F99-look's height went a milky near-white, the Pans' bright noon fog over a lens 200 m up; 0.55 keeps a little of the
+ * cloud forest's cooler grey-green depth in the distance)
  */
-export const CLOUDLINE_AIR = Object.freeze({ noonDens: 1.25, noonTint: 0.75, rampH: 1.6 });
+export const CLOUDLINE_AIR = Object.freeze({ noonDens: 1.25, noonTint: 0.55, rampH: 1.6 });
 /** How much of the Cloudline's damp air the hour holds (0-1): 1 from the dusk bank through the night to the dawn bank's lifting, 0 in the clear day. */
 export function cloudlineAirWeight(h) {
   const q = ((h % 24) + 24) % 24;

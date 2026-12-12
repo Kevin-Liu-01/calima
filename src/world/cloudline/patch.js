@@ -420,17 +420,18 @@ async function loadForestTextures(atlas) {
  * The grey trees they stand in for are taken out of the grey forest (moved out of every frustum; `dispose` puts them back).
  * @param {object} ctx  the game's context (scene, terrain, camera, game, environment)
  * @param {{ blockout?: { forest?: ImpostorForest } | null, near?: number, far?: number, parent?: THREE.Object3D,
- *   extent?: 'forest' | 'patch', understory?: boolean, areaLook?: boolean, paths?: boolean }} [opts]
+ *   extent?: 'forest' | 'patch', understory?: boolean, areaLook?: boolean, farFloor?: boolean, paths?: boolean }} [opts]
  * `areaLook` (on by default since build-out round 2: filmed in F69-look, F71-look and F99-look and taken everywhere the
- * forest stands, the game's own stream included): each crown its own green (CROWN_TINT) and the far floor (./floor.js
- * buildFarFloor). Off, the forest draws as before them.
+ * forest stands, the game's own stream included): each crown its own green (CROWN_TINT). Off, the forest draws as before.
+ * `farFloor` (default off): the far floor (./floor.js buildFarFloor), the shade under the whole canopy; on in the lenses
+ * that judged it (F69, F71, F99 and their -look twins, F70-rays), off elsewhere (stains at the forest's open edge, F73-look).
  * `paths` (build-out round 2, default on, `extent: 'forest'` only): the ways up as trodden earth and stone (./paths.js),
  * the grey decks under them, the landing fields' discs and the falls' slabs folded away (`blockout` given).
  */
 // near 26 / far 34 (step 2 of the floor dressing: 28 / 36 at 0bbc4059, where F96's laurels cost 3.4 ms, over their 3.2 ms
 // line) (32 / 40 at 5f1f8996, where F96's laurels cost 3.6 ms, on their 3.6 ms bar; 40 / 48 at a726973c):
 // past 30 m the bank's fog takes most of a tree, and the impostor is far cheaper
-export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true, areaLook = true, paths: withPaths = true } = {}) {
+export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true, areaLook = true, farFloor: withFarFloor = false, paths: withPaths = true } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   // (area I, EN1) the laurel's arrays, the leaf atlas and both bakes in a worker (the same code in the thread where none starts)
@@ -554,7 +555,9 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   const floor = understory ? buildForestFloor(ctx, tex) : null;
   await slice('floor');
   // (area A look, F69/F71) and past it, the shade under the whole canopy (./floor.js buildFarFloor)
-  const farFloor = areaLook && extent !== 'patch' ? buildFarFloor(ctx) : null;
+  // (build-out round 2) asked for on its own: over the open ground at the forest's edge by the Harp (F73-look at 23ba6d67)
+  // its dark shade read as soft stains on the grass, so it stays in the lenses that judged it (F69, F71, F99 and -look)
+  const farFloor = withFarFloor && extent !== 'patch' ? buildFarFloor(ctx) : null;
   await slice('far-floor');
   // the floor's dressing (./dressing-mesh.js): scanned rocks, roots, fallen wood and moss cushions (its own scene child)
   const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2, ridges: geo.footRidges }) : null;
