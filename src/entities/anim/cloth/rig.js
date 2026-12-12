@@ -169,6 +169,21 @@ export const TAIL_ARM = { names: ['foreArmR'], reach: 0.06, pad: 0.008 };
 export const PANEL_STAVE = ['dyn_panelB'];
 /** ...and which of the stave's capsules they meet (propCaps.js STAVE_SLOTS, lowest first, and the string) */
 export const PANEL_STAVE_SLOTS = ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString'];
+/** (M4 w23 kit lane, the jog's hole) THE BACK PANEL'S STAND-OFF FROM HER LEGS (m, over the panels' 0.010), on its LOWER
+ *  rows. With the stave on, the back panel hangs close (its top held in under the bow) and, where her leg came back into it
+ *  (a jog's back stroke and the stop after it), it lay on the legs' cloth capsules at 1 cm while her drawn trousers stand
+ *  4-11 cm further out there (Node rung4/jog-panel.mjs --legfit: p50 43-56 mm, p90 64-71 mm outside the capsules at the
+ *  knee and calf), so the film showed her leg through the panel (Node 340 cm^2 at the stop, k264). The extra is fitted over
+ *  the lower rows alone (_offFit: never nearer than they hang at bind) and given to each particle by its row
+ *  (PANEL_LEG_ROWS; solver.js reads it as ClothPiece.legA x legI). Tried and not kept: the same on every row (the hole
+ *  closed, 1.9 cm^2, but the stowed lance stood 51 mm off her on the steps, stow-gap.test.mjs, bar 50; the wrap tail
+ *  hung 9 deg under level, tail-shape.test.mjs, bar 12); on a leg only while it is swung back (the hole at the stop came
+ *  back, 270-296 cm^2) */
+export const PANEL_LEG_OFF = { dyn_panelB: { thigh: 0.04, shin: 0.1 } };
+/** ...on the panel's rows from PANEL_LEG_ROWS[0] of its length (none) to [1] (all of it), eased in between; and only on
+ *  her feet, eased on and off (per s, _legOffTick) */
+export const PANEL_LEG_ROWS = [0.4, 0.7];
+export const LEG_OFF_RATE = { on: 3, off: 12 };
 /** (the flap, round 2) The stowed lance's radius for the cloth (m). The stow kit's capsule (`an._stowCap`, r 0.11) is the
  *  spring chains' keep-out (the wrap tail and the braid >= 0.06 m off the shaft, A100), not the lance: its haft is
  *  0.014 m (p50 of its vertices off the carry's axis; p95 0.017 along the shaft, 0.044 at the butt and head caps, Node,
@@ -633,6 +648,16 @@ export class BreaCloth {
     // stand-off: the chord sag across a cell over the thigh, plus 4 mm, plus the particle's own 6 mm
     const off = 0.010;
     const offC = this._offFit(X, pinned, mask, off, root);
+    // (PANEL_LEG_OFF: per leg collider, the extra stand-off the panel's lower rows keep (fitted over those rows alone, so
+    //  never nearer than they hang at bind), and each particle's share of it by its row (PANEL_LEG_ROWS); _legOffTick)
+    let legFull = null, legI = null;
+    { const L = PANEL_LEG_OFF[stem];
+      if (L) {
+        const [t0, t1] = PANEL_LEG_ROWS, low = new Uint8Array(n);
+        legI = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const t = Math.floor(i / C) / (R - 1), u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))); legI[i] = u * u * (3 - 2 * u); low[i] = pinned[i] || legI[i] <= 0 ? 1 : 0; }
+        for (const [k, add] of Object.entries(L)) { const o2 = this._offFit(X, low, mask, off + add, root); cols.forEach((K, c) => { if (K.leg && K.name.startsWith(k) && o2[c] > offC[c]) (legFull || (legFull = new Float64Array(cols.length)))[c] = o2[c] - offC[c]; }); }
+      } }
     // (the flap, round 2: the panels keep out of the stowed lance itself, STOW_LANCE_R, not the stow kit's 0.11 m keep-out
     //  the tail and the spring chains keep; the collider is the kit's capsule, so the panels' stand-off from it is less)
     { const k = cols.findIndex((c) => c.name === 'stowLance'), r0 = this.an._stowCap?.r ?? 0; if (k >= 0 && r0 > 0) offC[k] = off + STOW_LANCE_R - r0; }
@@ -640,6 +665,7 @@ export class BreaCloth {
     //  back panel came within 2.9-3.0 mm of the stowed lance's lower end in a slide and a roll (the stow row's bar is 4 mm))
     { const k = cols.findIndex((c) => c.name === 'stowLance'); if (k >= 0) offC[k] += STOW_LANCE_ADD; }
     const P = new ClothPiece({ name, mat, C, R, X, Q0, root, pinned, cons, lraPin, mass, area, mask, off, offPerCollider: offC });
+    if (legFull) { P.legFull = legFull; P.legI = legI; P.legA = new Float64Array(legFull); P.legOffW = 1; }
     P.fwd = fwd; P.stem = stem; P.kind = 'panel'; P.lee = PANEL_LEE[name] ?? 0.17; P.edges = true; P.sQ = sQ;
     // (fix round 1: no sleep with a free column more than SLEEP_PLUMB.panel deg off plumb, solver.js _plumb)
     P.plumbCos = Math.cos(SLEEP_PLUMB.panel * Math.PI / 180);
@@ -1487,6 +1513,7 @@ export class BreaCloth {
     const k1 = pf ? S.clock() : 0;
     S.wind.x = Number.isFinite(wind?.x) ? wind.x : 0; S.wind.z = Number.isFinite(wind?.z) ? wind.z : 0;
     this._unhang(dt);
+    this._legOffTick(dt);
     S.update(dt, t);
     const k2 = pf ? S.clock() : 0;
     // (fix round 1: the kept chains first (they read the particles only): the tail's cl_ bones hang under its chain's
@@ -1551,6 +1578,23 @@ export class BreaCloth {
         const c = i % C, over = x[i * 3 + 1] - (x[c * 3 + 1] - 0.92 * P.lraMax[i] * (P.restScale || 1));
         if (over > 0) { const d = over < step ? over : step; x[i * 3 + 1] -= d; P.xp[i * 3 + 1] -= d; }
       }
+    }
+  }
+
+  /** (PANEL_LEG_OFF) the back panel's lower rows' extra stand-off from her legs is on only while she is on her feet (a
+   *  stand, a walk, a jog, a run): eased off at LEG_OFF_RATE.off per s when she rolls, mantles, climbs, slides, rides,
+   *  crouches or leaves the ground (there the panel packs against her and the kit as before: with it on, rung4/row.mjs's
+   *  roll read the stowed kit through the side panels deeper), back on at LEG_OFF_RATE.on per s */
+  _legOffTick(dt) {
+    const p = this.an.ctx?.player, feet = !(p && (p.dodging || p.mantling || p.climbing || p.sliding || p.riding || p.crouching || p.grounded === false || (this.an._srW ?? 0) > 0.02));
+    for (const P of this.pieces) {
+      if (!P.legFull) continue;
+      const w0 = P.legOffW, r = feet ? LEG_OFF_RATE.on : -LEG_OFF_RATE.off;
+      let w = w0 + r * (dt > 0 ? dt : 0); w = w < 0 ? 0 : w > 1 ? 1 : w;
+      if (w === w0) continue;
+      P.legOffW = w;
+      const F = P.legFull, A = P.legA;
+      for (let c = 0; c < F.length; c++) A[c] = F[c] * w;
     }
   }
 

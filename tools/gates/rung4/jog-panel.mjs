@@ -33,6 +33,7 @@ const imp = (q) => import(pathToFileURL(path.join(ROOT, q)).href);
 const RIG = await imp('src/entities/anim/cloth/rig.js');
 const PC = await imp('src/entities/anim/cloth/propCaps.js');
 const { makeBench, step, reset, SPEEDS } = await imp('tools/gates/hero-sweep/bench.mjs');
+if (flag('--leg-off') && RIG.PANEL_LEG_OFF) RIG.PANEL_LEG_OFF.dyn_panelB = Object.fromEntries(flag('--leg-off').split(',').map((q) => q.split(':')).map(([k, v]) => [k, +v]));
 const q0 = console.log; console.log = () => {}; console.warn = () => {};
 const R = await makeBench({ melee: true });
 console.log = q0;
@@ -63,6 +64,9 @@ const gust0 = (k) => { if (args.includes("--steady-wind")) return WIND[1]; const
 const holdWind = () => { camFollow?.(); const h = p.heading, d = WIND[0] * Math.PI / 180, sp = clipK > 0 ? gust(clipK) : WIND[1]; const sx = Math.cos(d) * Math.sin(h) - Math.sin(d) * Math.cos(h), sz = Math.cos(d) * Math.cos(h) + Math.sin(d) * Math.sin(h); an.wind.x = -sx * sp; an.wind.z = -sz * sp; };
 const rig = RIG.peekClothRig(an), P = rig.pieces.find((x) => x.name === 'panelB');
 if (!P) { console.log('@@RESULT', JSON.stringify({ ok: false, err: 'no panelB' })); process.exit(1); }
+// (probe: --leg-off thigh:m,shin:m, the back panel's lower rows' extra stand-off from her legs (cloth/rig.js PANEL_LEG_OFF);
+//  --leg-print: each leg collider's base stand-off and the extra at full weight)
+if (args.includes('--leg-print')) console.log('LEGOFF', JSON.stringify(rig.sys.colliders.map((K, c) => [K.name, +P.offC?.[c]?.toFixed(4), +(P.legFull?.[c] ?? 0).toFixed(4)]).filter(([n]) => /^(thigh|shin)/.test(n))));
 const LEGS = ['thighL', 'thighR', 'shinL', 'shinR'].map((n) => rig.sys.colliders.find((c) => c.name === n)).filter(Boolean);
 const stave = () => { const S = PC.propCaps(an); return (PC.STAVE_SLOTS || []).some((k) => S[k]?.on); };
 const fwd = (s) => { p.velocity.set(Math.sin(p.heading) * s, 0, Math.cos(p.heading) * s); p.moveSpeed = s; };
@@ -156,7 +160,7 @@ for (let s = 0; s < steps + STOP; s++) {
     const head = `P6 ${W} ${H} 255\n`; (await import('node:fs')).writeFileSync(`${flag('--ppm-dir') || '.'}/side-${s + 37}.ppm`, Buffer.concat([Buffer.from(head), Buffer.from(img)]));
   }
   if (PPM.includes(s + 37)) { const h = HOLE.holeArea(R.model, { ppm: true }); (await import('node:fs')).writeFileSync(`${flag('--ppm-dir') || '.'}/hole-${s + 37}.ppm`, h.ppm); }
-  if (s >= HOLE_FROM - 37) { const h = HOLE.holeArea(R.model, { depths: TRACE }); holeSum += h.hole; if (h.hole > holeMax.a) Object.assign(holeMax, { a: h.hole, k: s + 37, panel: h.panel }); if (TRACE) console.log('HOLE', s + 37, h.hole, h.panel, JSON.stringify(h.depthMm || null)); }
+  if (s >= HOLE_FROM - 37) { const h = HOLE.holeArea(R.model, { depths: TRACE }); holeSum += h.hole; if (h.hole > holeMax.a) Object.assign(holeMax, { a: h.hole, k: s + 37, panel: h.panel }); if (TRACE) console.log('HOLE', s + 37, h.hole, h.panel, JSON.stringify(h.depthMm || null), 'legW', P.legOffW ?? null); }
   if (nin > vmost.n) Object.assign(vmost, { n: nin, t }); vsum += nin;
   if (dv > vworst.d) Object.assign(vworst, { d: dv, t, leg: vleg, vt: vat });
   if (dv > BAR) vbad++;

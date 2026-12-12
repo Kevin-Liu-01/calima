@@ -675,7 +675,7 @@ export class ClothSystem {
       const ih2 = 1 / (h * h);
       const ci = p.ci, cr = p.cr, ca = p.ca, ck = p.ck, nc = p.nc, sc = p.restScale;
       for (let a2 = 0; a2 < na; a2++) at(C[act[a2]], f1, h);
-      const mu = mat.mu, muC = p.muC, kickC = p.kickC;
+      const mu = mat.mu, muC = p.muC, kickC = p.kickC, lA = p.legA, lI = p.legI;   // (lA, lI: cloth/rig.js PANEL_LEG_OFF)
       const IT = this.iters;
       for (let it = 0; it < IT; it++) {
       for (let c = 0; c < nc; c++) {
@@ -730,7 +730,7 @@ export class ClothSystem {
           const c = pl[o + a2], B = C[c].box;
           if (px < B[0] || px > B[3] || py < B[1] || py > B[4] || pz < B[2] || pz > B[5]) continue;
           const kc = kickC ? kickC[c] : 0, q3 = i * 3, b0 = kc > 0 ? x[q3] : 0, b1 = kc > 0 ? x[q3 + 1] : 0, b2 = kc > 0 ? x[q3 + 2] : 0;
-          const hc = collideCapsule(C[c], x, xp, i, offC ? offC[c] : p.off, muC ? muC[c] : mu, h, _n);
+          const hc = collideCapsule(C[c], x, xp, i, offC ? (lA && lA[c] > 0 ? offC[c] + lA[c] * lI[i] : offC[c]) : p.off, muC ? muC[c] : mu, h, _n);
           // (w16 fix round: `kickC` of this collider's push is not taken as speed: the particle is moved out, not thrown)
           if (hc > 0 && kc > 0) { xp[q3] += (x[q3] - b0) * kc; xp[q3 + 1] += (x[q3 + 1] - b1) * kc; xp[q3 + 2] += (x[q3 + 2] - b2) * kc; }
           bdy += hc;
