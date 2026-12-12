@@ -192,6 +192,17 @@ const KEYS = [
     sea: '#2a3146', dens: 0.00110, mist: 0.0012, night: 1.00, ev: 1.30 },
 ];
 
+/**
+ * (M4 build-out round 3, R-M4-100: calima LAYERED, "near warm and clear, far dense and pale") the far dust is a pale amber:
+ * the bible's ochres a third of the way to their own grey (a warm grey) and a tenth lighter. Applied to the fog's horizon
+ * and zenith colours and the dome's calima top, so everything far (the dome, a far ridge's own air, the sea's sky) meets
+ * one pale; the fog warms it back to the ochre near the lens (calWarm). The film's dust and the Dust Pot keep #C98B4E.
+ */
+const CAL_PALE = Object.freeze({ k: 0.35, tint: [1.07, 1.0, 0.9], lift: 1.1 });
+function calPale(c) {
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, k = CAL_PALE.k, t = CAL_PALE.tint, m = CAL_PALE.lift;
+  return c.setRGB((c.r + (l * t[0] - c.r) * k) * m, (c.g + (l * t[1] - c.g) * k) * m, (c.b + (l * t[2] - c.b) * k) * m);
+}
 /** Calima, any hour (bible §2.3, §2.4, §9.3; LOOK L-14). */
 const CALIMA = Object.freeze({
   zen: '#B9875C', hor: '#D2A274', fog: '#C98B4E', disc: '#F2A27E', sun: '#F7B276', haze: '#D58A63',
@@ -631,12 +642,13 @@ function patchShaderChunks() {
   float calHG( float g, float c ) {
     return ( 1.0 - g * g ) / pow( max( 1.0 + g * g - 2.0 * g * c, 1e-4 ), 1.5 );
   }
-  // (M4 build-out round 3, R-M4-100) calima's depth gradient: weight w (the state's), far 0 near - 1 far (the sky dome is 1)
-  vec3 calPale( vec3 c, float w, float far ) {
+  // (M4 build-out round 3, R-M4-100) calima's depth gradient. The fog's colours already carry the far dust, pale
+  // (Environment CAL_PALE, so the dome, the far ridges' own air and the sea's sky all meet it); near the lens the dust's
+  // light is the warm ochre it was: its chroma x1.55 and a step darker, by weight w (the state's) and near (1 at the lens)
+  vec3 calWarm( vec3 c, float w, float near ) {
     float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-    vec3 nearC = c * vec3( 1.05, 0.96, 0.86 );
-    vec3 farC = mix( c, vec3( l ) * vec3( 1.07, 1.00, 0.89 ), 0.66 ) * 1.14;
-    return mix( c, mix( nearC, farC, far ), w );
+    vec3 warmC = ( vec3( l ) + ( c - vec3( l ) ) * 1.55 ) * 0.93;
+    return mix( c, max( warmC, vec3( 0.0 ) ), w * near );
   }
 #endif`;
 
@@ -704,10 +716,9 @@ function patchShaderChunks() {
       calSky *= 1.0 + calDust.x * 0.25 * pow( max( calCos, 0.0 ), 2.0 );
       // (M4 build-out round 3, R-M4-100: calima LAYERED, "near warm and clear, far dense and pale") the first metres round
       // the lens are clearer (the dust's depth x0.45 at the lens, whole again by 35 m: the visibility at 150 m is the same),
-      // and the dust's light runs from a warm ochre near (x (1.05, 0.96, 0.86)) to a pale sand far (two thirds toward its own
-      // grey, a step lighter, by 190 m); the dome takes the far end exactly (calPale, below), so the horizon stays clean
+      // and the dust's light runs from a warm ochre near to the pale amber far (the fog's own colours) by 190 m
       calTauM *= 1.0 - calDust.x * 0.55 * ( 1.0 - smoothstep( 4.0, 35.0, calDist ) );
-      calSky = calPale( calSky, calDust.x, smoothstep( 20.0, 190.0, calDist ) );
+      calSky = calWarm( calSky, calDust.x, 1.0 - smoothstep( 20.0, 190.0, calDist ) );
     }
 
     vec3 calTau = ( calTauM + calTauV ) * calFogExt + vec3( calTauC );
@@ -2014,11 +2025,11 @@ export class Environment {
     const fogH = this.u.calFogHorizon.value;
     fogH.copy(k.fogHC);
     fogH.r *= this._biomeFog.r; fogH.g *= this._biomeFog.g; fogH.b *= this._biomeFog.b;
-    if (cal > 0.001) fogH.lerp(_c2.copy(this._calFog).multiplyScalar(dayK), cal);
+    if (cal > 0.001) fogH.lerp(calPale(_c2.copy(this._calFog)).multiplyScalar(dayK), cal);
     if (w.desat > 0.001) fogH.lerp(_c2.setRGB(0.62, 0.64, 0.67).multiplyScalar(0.25 + 0.75 * (1 - k.night)), w.desat * 0.6);
     const fogZ = this.u.calFogZenith.value;
     fogZ.copy(k.fogZC);
-    if (cal > 0.001) fogZ.lerp(_c2.copy(this._calZen).multiplyScalar(dayK), cal);
+    if (cal > 0.001) fogZ.lerp(calPale(_c2.copy(this._calZen)).multiplyScalar(dayK), cal);
     if (w.desat > 0.001) fogZ.lerp(_c2.setRGB(0.48, 0.51, 0.56).multiplyScalar(0.25 + 0.75 * (1 - k.night)), w.desat * 0.6);
     const fogS = this.u.calFogSun.value;
     fogS.copy(k.fogSunC);
@@ -2100,8 +2111,8 @@ export class Environment {
     su.uCalima.value.set(cal, dayK);
     // M1.1f: the cumulus' peach rims belong to a low sun (full below 17.5°, gone above 40°)
     su.uRim.value = (1 - k.night) * (1 - smooth(0.30, 0.65, this.sunDir.y)) * smooth(-0.04, 0.03, this.sunDir.y);
-    su.uCalZen.value.copy(this._calZen);
-    su.uCalHor.value.copy(this._calHor);
+    calPale(su.uCalZen.value.copy(this._calZen));
+    calPale(su.uCalHor.value.copy(this._calHor));
     su.uFogDens.value = dens / 0.001;
     su.uBank.value = bk;
     su.uGround.value.copy(k.hGndC);
@@ -2996,18 +3007,8 @@ export class Environment {
 
         float hash3(vec3 p){ return fract(sin(dot(p, vec3(12.99,78.23,45.16)))*43758.5453); }
         float hg(float g, float c) { return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5); }
-        // (round 3, R-M4-100) calima's far dust, the fog's calPale at its far end (keep the two in step)
-        vec3 calPaleFar(vec3 c, float w) {
-          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          return mix(c, mix(c, vec3(l) * vec3(1.07, 1.00, 0.89), 0.66) * 1.14, w);
-        }
-        // (round 3) the cumulus field on the base plane (the same two fetches as the flat field) and a heap's height from it:
-        // 0 at its edge, a rounded crown (0.7 power) where the field is 0.34 over the threshold
-        float cumField(vec2 q, float thr) {
-          float n = texture2D(uNoise, q * (1.0 / 4200.0)).r;
-          float e = texture2D(uNoise, q * (1.0 / 1150.0) + vec2(0.37, 0.61)).b;
-          return n - thr + 0.12 + (e - 0.5) * 0.12;
-        }
+        // (round 3) a cumulus heap's height (0-1 of its tallest) from the field over its threshold: 0 at its edge, a
+        // rounded crown (0.7 power) where the field is 0.34 over the threshold
         float cumProf(float s) { return pow(smoothstep(0.0, 0.34, s), 0.7); }
 
         void main() {
@@ -3080,8 +3081,6 @@ export class Environment {
               // (sky fix round) the dust a quarter brighter toward the sun, the fog's own term (fog_fragment), so they meet
               dust *= 1.0 + 0.25 * pow(max(dc, 0.0), 2.0);
               cg = mix(dust, cg, smoothstep(0.45, 0.95, h));
-              // (round 3, R-M4-100) the dome is the far dust: pale, as the fog's far end
-              cg = calPaleFar(cg, 1.0);
             }
             // M1.1i: the coral aureole hugs the disc (pow 3000: half at 1.2 deg, nothing by 4 deg); it was pow 10 (a tenth
             // of the disc's colour still 45 % up at 20 deg: a glow over a third of the sky). At cc64d0d pow 2000 x 0.22
@@ -3235,84 +3234,71 @@ export class Environment {
             float volW = day * (1.0 - cal) * (1.0 - uIbl) * (1.0 - smoothstep(0.5, 0.8, uCloud.x));
             // (M4 build-out round 3, sky: round 2's look fix 3, "every cloud still one flat cream with no darker underside";
             // the sheets: heaped cumulus, cool grey-violet bellies, crowns and rims lit gold toward the sun) THE HEAPS HAVE
-            // VOLUME. The field on the base plane is read as a heap's height (a flat base at 1000 m, a crown up to CUM_TOP m
-            // over it where the field is thick); the view ray climbs through that slab in 7 steps (the hit refined between
-            // the last two), so near the horizon a heap shows its lit side and crown over its base and overhead it shows its
-            // flat shaded base. At the hit, three steps toward the sun say how much of the heap stands between it and the sun
-            // (soft self-shadow: a heap's sunward flank and crown lit in the light's colour, its far flank and belly in a cool
-            // grey-violet shade, its base darker the thicker it is). Visible dome by day only (volW): the IBL capture (the sky
-            // light on the ground) and the ground's cloud shadows keep the flat field. Was: one more fetch 420 m along the
-            // view, a crown and base tint over the flat sheet
+            // VOLUME. The field on the base plane is read as a heap's height (a flat base at 1000 m, a rounded crown up to
+            // CUM_TOP m over it where the field is thick), and the view ray is marched through that slab in 10 steps (offset
+            // per pixel by a fixed dither, so the steps do not band), gathering the heap's density (soft: 70 m from its
+            // surface to full) and its light: per step two looks toward the sun (130 and 420 m along it) say how much heap
+            // stands over the sun's ray there (soft self-shadow), so a heap's sunward flank and crown are lit in the light's
+            // colour, its far flank and belly in a cool grey-violet that is lighter up the heap than at its flat base. Near the
+            // horizon a heap shows its side and crown over a thin dark base; overhead its flat shaded base. Visible dome by day
+            // only (volW): the IBL capture (the sky light on the ground) and the ground's cloud shadows keep the flat field.
+            // Replaces round 2's crown/base tint over the flat sheet
             float vK = 0.0, edgeV = 0.0;
             if (volW > 0.001) {
               const float CUM_BASE = 1000.0;
-              const float CUM_TOP = 560.0;
+              const float CUM_TOP = 520.0;
+              const int CUM_N = 10;
+              float dz = CUM_TOP / float(CUM_N);
               vec2 dxz = d.xz * tC;
-              float hb = CUM_TOP * cumProf(sh);
-              float zHit = -1.0, sHit = sh, gMin = 1e5;
-              vec2 qHit = p;
-              if (hb > 1.0) { zHit = 0.0; }
-              else {
-                float zP = 0.0, gP = hb, sP = sh;
-                vec2 qP = p;
-                for (int i = 1; i <= 7; i++) {
-                  float z = CUM_TOP * float(i) / 7.0;
-                  vec2 q = dxz * (1.0 + z / CUM_BASE) - uDrift;
-                  float sq = cumField(q, thr);
-                  float g = CUM_TOP * cumProf(sq) - z;
-                  if (g > 0.0) {
-                    float f = clamp(gP / (gP - g), 0.0, 1.0);
-                    zHit = mix(zP, z, f); qHit = mix(qP, q, f); sHit = mix(sP, sq, f);
-                    break;
-                  }
-                  gMin = min(gMin, -g);
-                  zP = z; gP = g; sP = sq; qP = q;
+              float eroB = (ero - 0.5) * 0.12;
+              float tanE = max(sd.y, 0.0) / max(length(sd.xz), 1e-3);
+              vec2 sxzV = normalize(sd.xz + vec2(1e-5));
+              // ray length per metre climbed, and the density's strength (per metre of ray)
+              float dl = dz * tC / CUM_BASE;
+              float lumS = dot(shadeC, vec3(0.2126, 0.7152, 0.0722));
+              vec3 ambLo = mix(vec3(lumS) * mix(vec3(0.84, 0.88, 1.06), vec3(0.80, 0.78, 1.02), uRim) * 0.70, shadeC * 0.78, 0.25);
+              vec3 ambHi = mix(vec3(lumS) * mix(vec3(0.88, 0.92, 1.06), vec3(0.88, 0.86, 1.04), uRim) * 1.06, shadeC, 0.25);
+              vec3 litV = lit * mix(vec3(1.0), mix(vec3(1.05, 1.01, 0.96), vec3(1.10, 1.00, 0.84), toward), uRim);
+              float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+              float Tv = 1.0;
+              vec3 Cv = vec3(0.0);
+              float edgeAcc = 0.0;
+              for (int i = 0; i < CUM_N; i++) {
+                float z = (float(i) + jit) * dz;
+                vec2 q = dxz * (1.0 + z / CUM_BASE) - uDrift;
+                float sq = texture2D(uNoise, q * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
+                float H = CUM_TOP * cumProf(sq);
+                float dens = smoothstep(0.0, 70.0, H - z);
+                if (dens > 0.001) {
+                  float o1 = texture2D(uNoise, (q + sxzV * 130.0) * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
+                  float o2 = texture2D(uNoise, (q + sxzV * 420.0) * (1.0 / 4200.0)).r - thr + 0.12 + eroB;
+                  float occ = clamp((CUM_TOP * cumProf(o1) - (z + 130.0 * tanE)) / 110.0, 0.0, 1.0)
+                            + 0.7 * clamp((CUM_TOP * cumProf(o2) - (z + 420.0 * tanE)) / 140.0, 0.0, 1.0);
+                  // and the heap's own depth over the point, toward a high sun (the crown shades the belly)
+                  float over = max(H - z, 0.0) * min(sd.y * 2.5, 1.0) / 260.0;
+                  float sunK = exp(-1.5 * occ - over);
+                  float hiK = clamp(z / (CUM_TOP * 0.7), 0.0, 1.0);
+                  vec3 Ls = mix(mix(ambLo, ambHi, hiK), litV * mix(0.94, 1.08, hiK), sunK);
+                  float ai = 1.0 - exp(-dens * dl * 0.011);
+                  Cv += Tv * ai * Ls;
+                  // a thin edge (the step's density under full) takes the lining
+                  edgeAcc += Tv * ai * (1.0 - dens);
+                  Tv *= 1.0 - ai;
+                  if (Tv < 0.02) break;
                 }
               }
-              if (zHit >= 0.0) {
-                // the light reaching the hit: three steps toward the sun (90, 260, 600 m), each heap crown above the sun's
-                // ray there shading it; a base point is shaded by its own heap's thickness over it
-                float tanE = max(sd.y, 0.0) / max(length(sd.xz), 1e-3);
-                vec2 sxzV = normalize(sd.xz + vec2(1e-5));
-                float occ = 0.0;
-                for (int j = 0; j < 3; j++) {
-                  float sj = j == 0 ? 90.0 : (j == 1 ? 260.0 : 600.0);
-                  float hj = CUM_TOP * cumProf(cumField(qHit + sxzV * sj, thr));
-                  occ += clamp((hj - (zHit + 24.0 + sj * tanE)) / 140.0, 0.0, 1.0) * (j == 0 ? 1.0 : (j == 1 ? 0.8 : 0.55));
-                }
-                float thick = zHit > 0.0 ? 0.0 : hb;
-                float sunK = exp(-1.35 * occ) * exp(-thick / 170.0);
-                // how high on the heap the hit is (0 base, 1 crown): the crown takes the open sky's light, the belly the
-                // ground's darker bounce
-                float hiK = clamp(zHit / (CUM_TOP * 0.75), 0.0, 1.0);
-                float lumS = dot(shadeC, vec3(0.2126, 0.7152, 0.0722));
-                // the shade: a cool grey-violet (gold hours a slate-violet), lighter up the heap than in the belly
-                vec3 ambC = vec3(lumS) * mix(vec3(0.86, 0.90, 1.06), vec3(0.84, 0.82, 1.04), uRim) * mix(0.74, 1.04, hiK);
-                ambC = mix(ambC, shadeC, 0.25);
-                // the lit side: the light's own colour, a step brighter on the crown (gold toward a low sun, cream-peach
-                // across the sky from it)
-                vec3 litV = lit * mix(0.92, 1.10, hiK) * mix(vec3(1.0), mix(vec3(1.06, 1.02, 0.96), vec3(1.10, 1.00, 0.84), toward), uRim);
-                vec3 cV = mix(ambC, litV, sunK);
-                // a heap between the lens and a low sun: its face toward the lens is the shaded one (the light comes
-                // through only at its thin edges, the lining below), a cooler grey-violet core
-                cV = mix(cV, vec3(dot(cV, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.90, 0.86, 1.0), 0.35 * goldV * toward * (1.0 - sunK));
-                // a side hit is opaque but for its thin lowest skirt; a base hit keeps the field's own soft edge
-                float aV = zHit > 0.0 ? smoothstep(0.0, 0.10, sHit + 0.02) : a;
-                vK = volW;
-                c = mix(c, cV, vK);
-                a = mix(a, aV, vK);
-                th = mix(th, zHit > 0.0 ? smoothstep(0.02, 0.30, sHit) : th, vK);
-                // the lining: thin edges of a heap (its skirt and the crown's outline) take the sun's glow
-                edgeV = aV * (zHit > 0.0 ? (1.0 - smoothstep(0.04, 0.16, sHit)) : (1.0 - smoothstep(0.04, 0.16, sh)));
-                t0 *= 1.0 + vK * zHit / CUM_BASE;
-              } else {
-                // a ray that passes just over a crown: the heap's soft outline (60 m of falloff), lit as a thin edge
-                float aM = (1.0 - smoothstep(0.0, 60.0, gMin)) * 0.85;
-                vK = volW;
-                a = mix(a, max(a, aM), vK);
-                c = mix(c, mix(c, lit, 0.6), vK * aM);
-                edgeV = aM;
+              float aV = 1.0 - Tv;
+              if (aV > 0.001) {
+                vec3 cV = Cv / aV;
+                // a heap between the lens and a low sun shows its shaded face: a cooler grey-violet core (the light comes
+                // through at its thin edges, the lining below)
+                cV = mix(cV, vec3(dot(cV, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.90, 0.86, 1.0), 0.30 * goldV * toward);
+                c = mix(c, cV, volW);
               }
+              vK = volW;
+              a = mix(a, smoothstep(0.0, 0.97, aV), vK);
+              th = mix(th, aV, vK);
+              edgeV = clamp(edgeAcc * 1.4, 0.0, 1.0);
             }
             // the sun's forward glow lights the thin fringe, not a thick core (a silver lining; the core in front of a low
             // sun must not clip into one blob with the disc)
@@ -3357,8 +3343,8 @@ export class Environment {
             float c = dot(d, sd);
             fogC += calFogSun * (hg(calFogG.x, c) * calFogG.y + hg(calFogG.z, c) * calFogG.w) * calFogB.x;
             float k = 1.0 - smoothstep(-0.004, 0.065, d.y);
-            // (round 3, R-M4-100) in calima the hand-over is the far dust (its sun-side quarter and its pale), as the fog's
-            if (cal > 0.001) fogC = calPaleFar(fogC * (1.0 + 0.25 * cal * pow(max(c, 0.0), 2.0)), cal);
+            // (round 3, R-M4-100) in calima the hand-over takes the dust's sun-side quarter, as the fog and the dome above do
+            if (cal > 0.001) fogC *= 1.0 + 0.25 * cal * pow(max(c, 0.0), 2.0);
             // (M4 area H) inside the fog bank there is no sky to see: the whole dome is the fog's own light
             k = max(k, uBank);
             col = mix(col, fogC, k);
