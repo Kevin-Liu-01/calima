@@ -118,13 +118,18 @@ const GULLY_GAIN = 1.5;
 const GULLY_DARK = 0.55, GULLY_WASH_K = 0.7;   // (bo3 step 2: 0.5, 0.45 at 062bcb43: the bands' stripes still ran on through each gully)
 const ANCHOR_BAND_K = 3;
 /** How much of the nearest gully is at z (0..1, its cross-section) and that gully. */
+// (bo3 fix round, the blind judge's fix 2: "cut the gullies into the shape as real notches with their own shadow, not dark
+// streaks". The cross-section was (1 - t^2)^2, a soft trough that read as a smear: now a notch, a flat floor over the
+// middle 40 % and steep walls (t 0.42-0.95); `wall` is how much of a wall is at z, `side` which one: the wall on the
+// gully's -z side faces +z, away from the sun's north, and is drawn in its own shade)
 function gullyAt(z) {
-  let best = 0, g0 = null;
+  let best = 0, g0 = null, t0 = 1;
   for (const g of GULLIES) {
     const t = Math.abs(z - g.z) / g.half;
-    if (t < 1) { const p = (1 - t * t) ** 2; if (p > best) { best = p; g0 = g; } }
+    if (t < 1) { const p = 1 - smooth(0.42, 0.95, t); if (p > best) { best = p; g0 = g; t0 = t; } }
   }
-  return { p: best, g: g0 };
+  const wall = g0 ? smooth(0.32, 0.55, t0) * (1 - smooth(0.9, 1.0, t0)) : 0;
+  return { p: best, g: g0, wall, side: g0 ? Math.sign(z - g0.z) : 0 };
 }
 
 /** Where z falls between two joints: the column's index, its place across (0..1) and the distance to the nearer joint. */
@@ -194,8 +199,8 @@ function surface(k, z, y) {
   // the gullies: cut in, deepest high up, fading out 2-8 m over the foot (into its fan); darker inside (damp, and in shade)
   let gk = 0;
   {
-    const { p, g } = gullyAt(z);
-    if (p > 0) {
+    const { p, g, wall, side } = gullyAt(z);
+    if (p > 0 || wall > 0) {
       // (bo3) only over the gully's own reach (y0 to y1), fading over a metre and a half at each end
       let k01 = p * smooth(FOOT_Y + 2, FOOT_Y + 8, y) * smooth(g.y0 - 1.5, g.y0 + 1.5, y) * (1 - smooth(g.y1 - 1.5, g.y1 + 1.5, y));
       if (k === 3) for (const a of ANCHORS) { const dd = Math.hypot(z - a.z, y - a.y); if (dd < a.r + 1.2) k01 *= smooth(a.r + 0.6, a.r + 1.2, dd); }
@@ -203,6 +208,9 @@ function surface(k, z, y) {
       // (bo3: a fifth darker at ef0f1334 did not read from the bench; the gully's floor is in shade and wet, and its walls
       // are washed with what comes down it: GULLY_WASH in at())
       m *= 1 - GULLY_DARK * k01 * (0.8 + 0.2 * vnoise(z * 1.3, y * 0.5, 215));
+      // (fix round) the notch's walls: the one turned from the sun in its own shade, the other a step darker than the face
+      const kw = wall * smooth(FOOT_Y + 2, FOOT_Y + 8, y) * smooth(g.y0 - 1.5, g.y0 + 1.5, y) * (1 - smooth(g.y1 - 1.5, g.y1 + 1.5, y));
+      m *= 1 - kw * (side < 0 ? 0.5 : 0.18);
       gk = k01;
     }
   }
@@ -238,7 +246,7 @@ function fineZ() {
     for (let z = J.z - reach; z <= J.z + reach; z += 0.2) if (z > z0 && z < z1) zs.push(z);
   }
   for (const B of TOP_BLOCKS) for (const f of [-RISER_M, 0, RISER_M]) { const z = B.a + f; if (z > z0 && z < z1) zs.push(z); }
-  for (const g of GULLIES) for (const f of [-1.5, -0.75, -0.4, 0, 0.4, 0.75, 1.5]) { const z = g.z + f * g.half; if (z > z0 && z < z1) zs.push(z); }
+  for (const g of GULLIES) for (const f of [-1.5, -0.95, -0.75, -0.55, -0.42, -0.2, 0, 0.2, 0.42, 0.55, 0.75, 0.95, 1.5]) { const z = g.z + f * g.half; if (z > z0 && z < z1) zs.push(z); }
   zs.sort((a, b) => a - b);
   const out = [];
   for (const z of zs) if (!out.length || z - out[out.length - 1] > 0.05) out.push(z);
@@ -287,10 +295,20 @@ const n11 = (v) => 2 * v - 1;
  * than its neighbours, the step made inside the gully (where it is dark and washed). The discs' rules still hold after.
  */
 const FAULT = 1.0;
+/**
+ * (bo3 fix round, the blind judge's fix 2: "the six bands are still parallel, ruler-even stripes ... let the bands tilt a
+ * few degrees"). Each fault block between two gullies is also tilted its own way, up to TILT m per m (about 5 deg), about
+ * its own middle, so the beds of neighbouring blocks meet each gully at different slopes as well as heights. Outside the
+ * discs' stretch the steps are up to FAULT_OUT m.
+ */
+const TILT = 0.085, FAULT_OUT = 1.8;
+const BLOCK_MID = Object.freeze(GULLIES.map((g, i) => ((i === 0 ? WALL_Z0 : GULLIES[i - 1].z) + g.z) / 2).concat([(GULLIES[GULLIES.length - 1].z + WALL_Z1) / 2]));
 function faultAt(z) {
-  const off = (i) => (i === 0 ? 0 : (hash(i, 12, 221) - 0.5) * 2 * FAULT);
-  let v = off(0);
-  GULLIES.forEach((g, i) => { v += (off(i + 1) - off(i)) * smooth(g.z - 0.6 * g.half, g.z + 0.6 * g.half, z); });
+  const inS = (zz) => zz > Math.min(...ANCHORS.map((a) => a.z)) - 3 && zz < Math.max(...ANCHORS.map((a) => a.z)) + 3;
+  const off = (i) => (i === 0 ? 0 : (hash(i, 12, 221) - 0.5) * 2 * (inS(BLOCK_MID[i]) ? FAULT : FAULT_OUT));
+  const tilt = (i) => (hash(i, 14, 225) - 0.5) * 2 * TILT * (z - BLOCK_MID[i]);
+  let v = off(0) + tilt(0);
+  GULLIES.forEach((g, i) => { v += (off(i + 1) + tilt(i + 1) - off(i) - tilt(i)) * smooth(g.z - 0.6 * g.half, g.z + 0.6 * g.half, z); });
   return v;
 }
 function drawnCuts(z, data) {
@@ -430,6 +448,48 @@ function sheetGeo(P, C, ncol, nrow) {
   return flat;
 }
 
+/* -------------------------------------------------------------------------------------------- shards ---- */
+/**
+ * BROKEN ROCK (bo3 fix round, the blind judge's fix 3: "each scree fan is the same handful of round, river-smooth pebbles
+ * ... use angular, broken pieces in mixed sizes"). A shard is an icosahedron (20 faces; 80 for the big ones) with each
+ * corner pushed in or out by its own amount and two or three flat fracture planes cut through it, so it has sharp edges and
+ * flat broken faces; twelve shapes, picked by seed. Faceted (the talus is drawn flat-shaded), and a twentieth of the
+ * round lump's triangles, so the talus can hold many more pieces in the same memory.
+ */
+const _shards = new Map();
+function shardGeometry(seed, big) {
+  const key = (seed % 12) + (big ? 100 : 0);
+  if (_shards.has(key)) return _shards.get(key);
+  const g = new THREE.IcosahedronGeometry(1, big ? 1 : 0), pos = g.attributes.position, v = new THREE.Vector3();
+  const s = key + 1, planes = [];
+  const np = 2 + (hash(s, 1, 601) < 0.5 ? 1 : 0);
+  for (let i = 0; i < np; i++) {
+    const a = hash(s, 10 + i, 603) * 6.283, b = (hash(s, 20 + i, 605) - 0.35) * 2.2;
+    planes.push({ n: new THREE.Vector3(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)), c: 0.35 + 0.4 * hash(s, 30 + i, 607) });
+  }
+  const corner = new Map();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const k = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`;
+    if (!corner.has(k)) corner.set(k, 0.7 + 0.55 * hash(s, corner.size, 609));
+    v.multiplyScalar(corner.get(k));
+    for (const P of planes) { const d = v.dot(P.n); if (d > P.c) v.addScaledVector(P.n, P.c - d); }
+    v.y = Math.max(v.y, -0.5);   // a flat bed where it lies
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  _shards.set(key, g);
+  return g;
+}
+const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sp = new THREE.Vector3(), _ss = new THREE.Vector3();
+/** One shard into the kit: centre c, radii r ({x,y,z}), turned by yaw and tipped by up to `tip` rad, in its own colour. */
+function shard(kit, kind, c, r, seed, yaw, rgb, tip = 0.35) {
+  _se.set((hash(seed, 1, 611) - 0.5) * 2 * tip, yaw, (hash(seed, 2, 613) - 0.5) * 2 * tip);
+  _sq.setFromEuler(_se); _sp.set(c.x, c.y, c.z); _ss.set(r.x, r.y, r.z);
+  kit.add(kind, shardGeometry(seed, Math.max(r.x, r.z) > 1.1), _sm.compose(_sp, _sq, _ss), rgb);
+}
+
 /* --------------------------------------------------------------------------------------------- scree ---- */
 /**
  * THE SCREE (bo3): how high the scree stands over the bench at z, `u` m out from the face's foot (+ toward the sea).
@@ -439,10 +499,14 @@ function sheetGeo(P, C, ncol, nrow) {
  * Within `cable` m of a cable's z it falls away to nothing (the cables keep their lines across the bench).
  */
 export const SCREE = Object.freeze({
-  apron: Object.freeze([0.5, 0.9]), apronOut: Object.freeze([2.2, 2.0]),
+  // (fix round, fix 3: "the wall meets the ground on one hard line": the apron 0.8-2.0 m up the face and 3-5.5 m out, was
+  // 0.5-1.4 and 2.2-4.2)
+  apron: Object.freeze([0.8, 1.2]), apronOut: Object.freeze([3.0, 2.5]),
   fan: Object.freeze({ great: Object.freeze([3.2, 0.8]), low: Object.freeze([1.6, 0.9]), high: Object.freeze([1.0, 0.5]) }),
   out: Object.freeze({ great: 9.5, low: 6.0, high: 4.5 }), spread: 0.45, cable: Object.freeze([0.35, 1.1]),
 });
+/** Whether gully i has a fan at its foot: every great gully; of the rest about two in three (fix round, fix 3). */
+const fanOf = (i) => GULLIES[i].great || hash(i, 15, 513) > 0.34;
 export function screeAt(z, u) {
   const inWall = smooth(0, 3, Math.min(z - WALL_Z0, WALL_Z1 - z));
   if (inWall <= 0) return 0;
@@ -451,9 +515,13 @@ export function screeAt(z, u) {
   const L0 = SCREE.apronOut[0] + SCREE.apronOut[1] * vnoise(z * 0.05, 1.5, 503) + 2.5 * endK;
   let h = a0 * Math.max(0, 1 - uu / L0) ** 1.5;
   GULLIES.forEach((g, i) => {
+    if (!fanOf(i)) return;
     const kind = g.great ? 'great' : g.y0 > FOOT_Y + 4 ? 'high' : 'low';
-    const [H0, H1] = SCREE.fan[kind], H = H0 + H1 * hash(i, 8, 507), Lf = SCREE.out[kind] * (0.85 + 0.3 * hash(i, 9, 509));
-    const w = g.half * 0.9 + SCREE.spread * uu, s = (z - g.z) / w;
+    const [H0, H1] = SCREE.fan[kind], H = H0 + H1 * hash(i, 8, 507), Lf = SCREE.out[kind] * (0.6 + 0.7 * hash(i, 9, 509));
+    // (fix round, fix 3: "one pile per gully at even spacing ... vary their spacing and leave some gullies with no fan")
+    // each fan's head off the gully's middle by up to 0.8 of its half-width, and it spreads further to one side than the other
+    const fz = g.z + (hash(i, 16, 515) - 0.5) * 1.6 * g.half, lean = 0.6 + 0.8 * hash(i, 17, 517);
+    const w = g.half * 0.9 + SCREE.spread * uu * (z > fz ? lean : 2 - lean), s = (z - fz) / w;
     if (Math.abs(s) < 3) h = Math.max(h, H * Math.exp(-s * s) * Math.max(0, 1 - uu / Lf) ** 1.3);
   });
   for (const a of ANCHORS) { const dz = Math.abs(z - a.z); if (dz < SCREE.cable[1]) h *= smooth(SCREE.cable[0], SCREE.cable[1], dz); }
@@ -509,7 +577,15 @@ export function buildWallRock(kit, ground, bandHex) {
   function at(c, k, y) {
     const s = surface(k, c.z, y);
     let d = s.d * (1 + 0.6 * c.endK) + c.endK * 0.7 * (fbm(c.z * 0.5, y * 0.5, 71) - 0.5);
-    if (c.blk) d -= c.endK * 0.9 * hash(c.blk.i, 2, 145);   // some end blocks sit further back: broken, not cut
+    // some end blocks sit further back: broken, not cut. (bo3 fix round, fix 4 on F82-sea: "a square-cut slab with a 90
+    // degree end face". Each block's setback was a step at one z the full height of the wall: the joint between blocks now
+    // wanders 1.6 m along the wall as it goes up and is sloped over 0.9 m, and the whole end bends back into the slope, up
+    // to 2.4 m at the very end, so the end is a broken buttress going into the hill)
+    if (c.endK > 0) {
+      const zz = c.z + 1.6 * (vnoise(y * 0.28, c.z * 0.05, 147) - 0.5);
+      const sb = (q) => { const b = endBlock(q); return b ? 0.9 * hash(b.i, 2, 145) : 0; };
+      d -= c.endK * (sb(zz - 0.45) + sb(zz) + sb(zz + 0.45)) / 3 + 2.4 * c.endK * c.endK * (0.7 + 0.3 * vnoise(y * 0.2, c.z * 0.1, 149));
+    }
     d = Math.min(d, OUT_MAX[k]);
     // the band's own depth (DEPTH), never behind the island's ground
     {
@@ -612,8 +688,10 @@ export function buildWallRock(kit, ground, bandHex) {
   const scree = buildScree(kit, ground, base);
   triangles += scree.triangles;
 
-  // talus: fallen rock piled against the foot (clear of every cable), heaped high at both ends, and loose blocks lying
-  // on the broken steps of the ends
+  // talus: fallen rock piled against the foot (clear of every cable), heaped high at both ends, the rockfall at each end,
+  // fans of broken rock under the gullies, fine talus over the apron and caprock fallen out of line along the top.
+  // (bo3 fix round, the blind judge's fix 3: every piece is a SHARD, angular and broken, its size drawn from a long tail
+  // (many small, a few big: r = a + b u^2.4), tipped on the slope it lies on; was one round lump shape scaled)
   let talus = 0;
   const clearOfCables = (z, rz) => ANCHORS.every((a) => Math.abs(z - a.z) > rz + 0.2);
   const rockTint = (seed) => {
@@ -621,70 +699,108 @@ export function buildWallRock(kit, ground, bandHex) {
     const pick = h < 0.55 ? base[0] : h < 0.8 ? base[1] : h < 0.9 ? base[4] : base[5];
     return mix(tone(pick, 0.8 + 0.3 * hash(seed, 4, 103), 0), DUST, 0.25);
   };
-  const put = (s, x, y, z, r, flat = 0.6) => {
-    kit.lump('talus', { x, y, z }, { x: r * (0.9 + 0.4 * hash(s, 9, 119)), y: r * (flat + 0.2 * hash(s, 10, 121)), z: r }, s & 3, hash(s, 11, 123) * 6.28, rockTint(s));
+  const put = (s, x, y, z, r, flat = 0.6, tip = 0.35) => {
+    shard(kit, 'talus', { x, y, z }, { x: r * (0.8 + 0.5 * hash(s, 9, 119)), y: r * (flat + 0.25 * hash(s, 10, 121)), z: r * (0.85 + 0.4 * hash(s, 12, 125)) }, s, hash(s, 11, 123) * 6.28, rockTint(s), tip);
     talus++;
   };
+  const tail = (s, a, b) => a + b * hash(s, 5, 111) ** 2.4;
   let n = 0;
-  // the apron at the foot: two rows of rocks leaning on the face, one every 0.8-1.3 m
-  for (let z = WALL_Z0 + 0.4; z < WALL_Z1 - 0.4; z += 0.8 + 0.5 * hash(n, 1, 107)) {
+  // the apron at the foot: rocks leaning on the face, spaced unevenly (0.5-2.2 m), in clumps and gaps
+  for (let z = WALL_Z0 + 0.4; z < WALL_Z1 - 0.4; z += 0.5 + 1.7 * hash(n, 1, 107) ** 1.5) {
     n++;
     const c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
-    for (let row = 0; row < 2; row++) {
-      // (fix 1: the outer row thinned by about 45 %; its rocks go to the talus fans under the great gullies, below)
-      if (row && hash(n, 30, 177) < 0.45) continue;
-      const s = n * 7 + row, r = (row ? 0.35 : 0.55) + (row ? 0.45 : 0.75) * hash(s, 5, 111) + c.endK * 0.8 * hash(s, 6, 113);
-      const zz = z + (hash(s, 7, 115) - 0.5) * 0.6;
+    if (vnoise(z * 0.21, 0.5, 109) < 0.3) continue;   // a gap: the apron's fine talus only
+    for (let row = 0; row < 3; row++) {
+      if (row && hash(n, 30 + row, 177) < 0.4 + 0.2 * row) continue;
+      const s = n * 7 + row, r = tail(s, row ? 0.15 : 0.3, (row ? 0.7 : 1.1) + c.endK * 0.8);
+      const zz = z + (hash(s, 7, 115) - 0.5) * 0.8;
       if (!clearOfCables(zz, r)) continue;
-      const x = xf - 0.15 - r * 0.55 - row * (0.9 + 1.2 * hash(s, 8, 117));
-      put(s, x, ground(x, zz) + screeAt(zz, xf - x) - 0.3 * r, zz, r);
+      const x = xf - 0.15 - r * 0.5 - row * (0.8 + 1.6 * hash(s, 8, 117));
+      put(s, x, ground(x, zz) + screeAt(zz, xf - x) - 0.25 * r, zz, r, 0.55, 0.5);
     }
+  }
+  // fine talus: small chips strewn over the apron and the fans, thickest against the face, so the foot runs into the
+  // bench through grit and chips instead of meeting it on one line
+  for (let i = 0; i < 520; i++) {
+    n++;
+    const z = WALL_Z0 + 1 + (WALL_Z1 - WALL_Z0 - 2) * hash(n, 60, 621), c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
+    const u = 0.2 + 7 * hash(n, 61, 623) ** 1.8, r = 0.07 + 0.2 * hash(n, 62, 625) ** 2;
+    if (!clearOfCables(z, r + 0.2) || screeAt(z, u) < 0.05 && hash(n, 63, 627) < 0.6) continue;
+    const x = xf - u;
+    put(n, x, ground(x, z) + screeAt(z, u) - 0.2 * r, z, r, 0.5, 0.9);
   }
   // a heap at each end: rocks on a cone 3-7 m out from the face, highest against it
   for (const [za, zb] of [[WALL_Z0, WALL_Z0 + END_M * 0.8], [WALL_Z1 - END_M * 0.8, WALL_Z1]]) {
-    for (let i = 0; i < 36; i++) {   // (46 before the fix round: ten of them are the buttress's blocks now, below)
+    for (let i = 0; i < 44; i++) {
       n++;
       const z = za + (zb - za) * hash(n, 20, 171), c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
       // (eye round at d42aaf31: big round rocks stacked high on the face read as eggs stuck to the wall's end in F82-sea:
       // smaller, flatter, lower, lying on the ground)
       const out = 0.3 + 6 * hash(n, 21, 173) ** 1.3, high = c.endK * Math.max(0, 1 - out / 7) * Math.min(1.5, (c.yTop - FOOT_Y) * 0.12);
-      const r = 0.35 + 0.75 * hash(n, 22, 175) * (0.5 + 0.5 * c.endK);
+      const r = tail(n, 0.2, 1.1 * (0.5 + 0.5 * c.endK));
       const x = xf - out;
-      put(n, x, ground(x, z) - 0.35 * r + high, z, r, 0.42);
+      put(n, x, ground(x, z) - 0.3 * r + high, z, r, 0.5, 0.6);
     }
   }
-  // THE ENDS' BUTTRESS (fix round, the blind judge's fix 8 on F82-sea: "the wall's end shows as a thin cut slab with a
-  // jagged edge, like a cardboard veneer"). Along each end, where the face comes down, big fallen blocks (2-4 m) lean
-  // on the face and lie half sunk in the slope, highest where the wall is still tall, so the end runs out into rubble and
-  // slope instead of a thin cut edge
-  for (const [za, zb, s0] of [[WALL_Z0 + 2, WALL_Z0 + END_M * 0.9, 1], [WALL_Z1 - END_M * 0.9, WALL_Z1 - 2, 2]]) {
-    for (let i = 0; i < 10; i++) {
+  // THE ENDS' ROCKFALL (fix round, fix 4 on F82-sea: "the near end of the wall is a square-cut slab with a 90 degree end
+  // face: cut it into a broken buttress or rockfall"). Along each end, where the face comes down, big broken blocks (1.6-
+  // 3.6 m) lean on the face, stacked two high where the wall is tallest and tipped every way, with smaller pieces round
+  // them, so the end runs out into rubble and slope
+  for (const [za, zb, s0] of [[WALL_Z0 + 1, WALL_Z0 + END_M * 0.95, 1], [WALL_Z1 - END_M * 0.95, WALL_Z1 - 1, 2]]) {
+    for (let i = 0; i < 16; i++) {
       n++;
-      const z = za + (zb - za) * (i + 0.2 + 0.6 * hash(n, 50, 191)) / 10, c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
+      const z = za + (zb - za) * (i + 0.2 + 0.6 * hash(n, 50, 191)) / 16, c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
       const tall = Math.max(0, c.yTop - FOOT_Y);
-      const r = 1.6 + 1.6 * hash(n, 51, 193) * Math.min(1, 0.4 + tall / 14);   // (2-4 m at d8dc9d85: round boulders in F82-sea)
-      const x = xf - 0.35 * r - 1.2 * hash(n, 52, 195);
-      const lean = Math.min(0.55 * tall, 2.2) * hash(n, 53, 197);
-      kit.lump('talus', { x, y: ground(x, z) - 0.25 * r + lean, z }, { x: r * (0.8 + 0.3 * hash(n, 54, 199)), y: r * (0.38 + 0.18 * hash(n, 55, 201)), z: r * (1.0 + 0.4 * hash(n, 56, 203)) }, (n + s0) & 3, hash(n, 57, 205) * 6.28, mix(rockTint(n), tone(base[0], 0.7, 0), 0.4));
+      const r = 1.2 + 2.4 * hash(n, 51, 193) ** 1.5 * Math.min(1, 0.4 + tall / 14);
+      const x = xf - 0.3 * r - 1.6 * hash(n, 52, 195);
+      const lean = Math.min(0.5 * tall, 2.4) * hash(n, 53, 197);
+      shard(kit, 'talus', { x, y: ground(x, z) - 0.2 * r + lean, z }, { x: r * (0.7 + 0.4 * hash(n, 54, 199)), y: r * (0.5 + 0.35 * hash(n, 55, 201)), z: r * (0.9 + 0.5 * hash(n, 56, 203)) }, n + s0, hash(n, 57, 205) * 6.28, mix(rockTint(n), tone(base[0], 0.7, 0), 0.4), 0.6);
       talus++;
+      // a second block on the first where the wall is still tall
+      if (tall > 6 && hash(n, 58, 207) < 0.55) {
+        const r2 = r * (0.45 + 0.3 * hash(n, 59, 209));
+        shard(kit, 'talus', { x: x + 0.3 * r, y: ground(x, z) + lean + r * 0.55 + r2 * 0.3, z: z + (hash(n, 64, 211) - 0.5) * r }, { x: r2, y: r2 * 0.6, z: r2 * 1.1 }, n + 5, hash(n, 65, 213) * 6.28, mix(rockTint(n + 1), tone(base[0], 0.7, 0), 0.3), 0.7);
+        talus++;
+      }
     }
   }
-  // a talus fan under each great gully (fix 1): the rock the gully brought down, lying on its scree fan (bo3: was piled on
-  // the bench by a height of its own) and spreading 8 m out over the bench, bigger blocks rolled furthest; (bo3) the lesser
-  // gullies' fans carry a few blocks too, clear of every cable
-  for (const g of GULLIES) {
-    const N = g.great ? 26 : 2, reach = g.great ? 8 : 5.5;   // (a lesser fan: 2 blocks; 7 put the look over its 18 MB resident row)
+  // a fan of broken rock under each gully that has one (fix 3): the rock the gully brought down, lying on its scree fan,
+  // spilling unevenly to one side, bigger blocks rolled furthest; clear of every cable
+  GULLIES.forEach((g, gi) => {
+    if (!fanOf(gi)) return;
+    const N = g.great ? 30 : 4 + Math.floor(5 * hash(gi, 70, 631)), reach = (g.great ? 8 : 5.5) * (0.7 + 0.6 * hash(gi, 71, 633));
+    const fz = g.z + (hash(gi, 16, 515) - 0.5) * 1.6 * g.half, lean = 0.6 + 0.8 * hash(gi, 17, 517);
     for (let i = 0; i < N; i++) {
       n++;
-      const out = 0.3 + (reach - 0.3) * hash(n, 40, 181) ** (g.great ? 1.4 : 0.8), side = (hash(n, 41, 183) * 2 - 1) * (g.half * (g.great ? 1 : 0.7) + (g.great ? 0.5 : 0.3) * out);
-      const z = g.z + side, c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
-      const r = g.great ? 0.3 + (0.35 + 0.5 * out / 8) * hash(n, 42, 185) : 0.25 + (0.3 + 0.35 * out / reach) * hash(n, 42, 185);
-      if (!g.great && !clearOfCables(z, r + 0.3)) continue;
+      const out = 0.3 + (reach - 0.3) * hash(n, 40, 181) ** (g.great ? 1.2 : 0.8);
+      const sd = hash(n, 41, 183) * 2 - 1, side = sd * (g.half * (g.great ? 1 : 0.7) + (g.great ? 0.5 : 0.35) * out) * (sd > 0 ? lean : 2 - lean);
+      const z = fz + side, c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
+      const r = tail(n, g.great ? 0.15 : 0.12, (g.great ? 0.5 : 0.3) + (g.great ? 0.6 : 0.4) * out / reach);
+      if (!clearOfCables(z, r + 0.3)) continue;
       const x = xf + 0.6 - out;
-      put(n, x, ground(x, z) + screeAt(z, xf - x) - 0.3 * r, z, r, 0.5);
+      put(n, x, ground(x, z) + screeAt(z, xf - x) - 0.25 * r, z, r, 0.5, 0.6);
     }
+  });
+  // CAPROCK OUT OF LINE (fix round, fix 2: "drop some caprock blocks and ledges out of line so the top edge is not one even
+  // bevel"): along the top, about one block every 6-14 m, a slab of the dark cap 1.4-3.4 m long breaks from the edge:
+  // some jut out over the face (up to 1.6 m proud, tipped down a little), some sit back on the cap tilted, a few stand
+  // on end; none over a gully's notch
+  for (let z = WALL_Z0 + END_M * 0.5, i = 0; z < WALL_Z1 - END_M * 0.5; z += 6 + 8 * hash(i, 80, 641), i++) {
+    n++;
+    const c = column(z);
+    if (gullyAt(z).p > 0.05 || c.endK > 0.6) continue;
+    const kind = hash(i, 81, 643), L = 1.4 + 2.0 * hash(i, 82, 645), T = 0.5 + 0.6 * hash(i, 83, 647);
+    const top = faceX(c.x0, c.yTop, nb - 1);
+    const outM = kind < 0.5 ? 0.4 + 1.2 * hash(i, 84, 649) : -(0.6 + 2.0 * hash(i, 85, 651));
+    const yaw = Math.PI / 2 + (hash(i, 86, 653) - 0.5) * 0.9;
+    const col = tone(base[4], 0.8 + 0.25 * hash(i, 87, 655), 0);
+    if (kind > 0.85) {
+      // on end, half sunk in the cap
+      shard(kit, 'talus', { x: top + 1.2, y: c.yTop + L * 0.3, z }, { x: T, y: L * 0.7, z: L * 0.45 }, n, yaw, col, 0.25);
+    } else {
+      shard(kit, 'talus', { x: top - outM + L * 0.25, y: c.yTop + T * 0.15 - (outM > 0 ? 0.25 : 0), z }, { x: L * 0.55, y: T, z: L * 0.5 }, n, yaw, col, 0.18);
+    }
+    talus++;
   }
-  // (no loose blocks on the ends' broken steps any more: from F82-sea, at the wave 8 check at 2861b9b0, they stuck out of
-  // the wall's north end as a column of dark pegs; the end's own broken steps read as broken rock without them)
   return { columns: cols.length, triangles, talus };
 }

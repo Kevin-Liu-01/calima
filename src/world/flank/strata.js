@@ -75,7 +75,10 @@ export const CAP_VARNISH = Object.freeze({ from: 36, to: 40, dark: 0.7 });   // 
  * disc's foot down `len` m, `w` m wide at the top and spreading, broken into streaks; a faint halo round the disc. Only on
  * the wall's bands (stains: true).
  */
-export const ANCHOR_STAIN = Object.freeze({ len: 9, w: 0.75, spread: 0.07, halo: 0.45, strength: 0.72, tint: Object.freeze([0.085, 0.16, 0.14]) });   // tint: linear verdigris
+// (bo3 fix round, the blind judge on F83: "soft dark vertical smears right under each disc ... read as soot". The stain was
+// a dark teal (linear 0.085, 0.16, 0.14) at 0.72 over the cream tuff, the same under every head: now the copper salts'
+// own pale blue-green, each head's run its own length (0.35-1.2 of `len`), strength (0.35-1.0 of it) and drift to one side)
+export const ANCHOR_STAIN = Object.freeze({ len: 9, w: 0.6, spread: 0.07, halo: 0.45, strength: 0.6, tint: Object.freeze([0.15, 0.27, 0.23]) });   // tint: linear verdigris
 /**
  * LEDGE UNDERSIDES (same round: "no ledge shadows; the light bands look like they glow"): a face turned down (the
  * underside of a band that stands out) takes `under` of its colour, so each ledge draws a dark line under it.
@@ -213,12 +216,14 @@ ${stains ? `  {
     float st = 0.0;
     for (int i = 0; i < ${ANCHORS.length}; i++) {
       vec3 a = flAnc[i];
-      float dz = vFlW.z - a.z, below = (a.y - ${f(ANCHOR_DISC_R * 0.8)}) - vFlW.y;
+      float hi = fract(sin(float(i) * 12.9898 + 4.1) * 43758.5453), hj = fract(hi * 7.31 + 0.17), hk = fract(hi * 3.77 + 0.61);
+      float below = (a.y - ${f(ANCHOR_DISC_R * 0.8)}) - vFlW.y;
+      float dz = vFlW.z - a.z - (hk - 0.5) * 0.9 * clamp(below / 6.0, 0.0, 1.0);
       if (abs(dz) > 3.0) continue;
-      float w = ${f(ANCHOR_STAIN.w)} + ${f(ANCHOR_STAIN.spread)} * max(below, 0.0);
-      float run = exp(-(dz * dz) / (w * w)) * smoothstep(-0.6, 0.4, below) * smoothstep(${f(ANCHOR_STAIN.len)}, 0.0, below);
-      float halo = smoothstep(${f(ANCHOR_DISC_R + ANCHOR_STAIN.halo)}, ${f(ANCHOR_DISC_R)}, length(vec2(dz, vFlW.y - a.y)));
-      st = max(st, max(run, halo * 0.6));
+      float w = ${f(ANCHOR_STAIN.w)} * (0.6 + 0.7 * hj) + ${f(ANCHOR_STAIN.spread)} * max(below, 0.0);
+      float run = exp(-(dz * dz) / (w * w)) * smoothstep(-0.6, 0.4, below) * smoothstep(${f(ANCHOR_STAIN.len)} * (0.35 + 0.85 * hi), 0.0, below);
+      float halo = smoothstep(${f(ANCHOR_DISC_R + ANCHOR_STAIN.halo)}, ${f(ANCHOR_DISC_R)}, length(vec2(vFlW.z - a.z, vFlW.y - a.y)));
+      st = max(st, max(run, halo * 0.6) * (0.35 + 0.65 * hj));
     }
     // broken into streaks (thin, long down the face) by the scan's own height
     float sk = flNz(vec2(vFlW.z * 5.5, vFlW.y * 0.35)) * 0.7 + flNz(vec2(vFlW.z * 13.0, vFlW.y * 0.8)) * 0.3;
@@ -245,7 +250,7 @@ roughnessFactor = mix(roughnessFactor, ${f(wet.rough)}, vFlWet);` : ''}`)
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => `cal-flank-strata-12${stains ? '-st' : ''}${wet ? '-wet' : ''}`;
+  m.customProgramCacheKey = () => `cal-flank-strata-13${stains ? '-st' : ''}${wet ? '-wet' : ''}`;
   return m;
 }
 

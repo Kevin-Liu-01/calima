@@ -32,7 +32,10 @@ import { ANCHORS, ANCHOR_DISC_R, RELIEF, BATTER, FOOT_Y, wallColumnAt } from '..
  */
 export const HEAD = Object.freeze({ back: 0.15, plate: 0.1, rimH: 0.4, rimIn: 1.22, faceH: 0.18, boss: 0.42, bossH: 0.6, bolts: 12, boltR: 1.0, boltS: 0.12, boltH: 0.16, ribs: 6, ribW: 0.15, ribH: 0.13, eyeR: 0.2, eyeTube: 0.075 });
 /** The cable (m): its thickness, how far out from the plain face it runs down the wall, how deep it lies in the ground. */
-export const CABLE = Object.freeze({ r: 0.065, out: Math.max(...RELIEF) + 0.25, sink: 0.035, wander: 0.9, step: 0.6 });
+// (bo3 fix round, the blind judge's fix 6: "their cables are hairlines": 0.2 m rope, was 0.13; on the wall each hangs in its
+// own slack belly (`sag`: up to this far to one side and out, between the eye and the foot); on the bench it wanders
+// further and lies buried more of its length)
+export const CABLE = Object.freeze({ r: 0.1, out: Math.max(...RELIEF) + 0.25, sink: 0.05, wander: 1.6, step: 0.6, sag: 0.75 });
 
 const _up = new THREE.Vector3(0, 1, 0);
 
@@ -99,7 +102,11 @@ export function headMatrix(a) {
   const nx = new THREE.Vector3().crossVectors(_up, nz).normalize();
   const ny = new THREE.Vector3().crossVectors(nz, nx).normalize();
   // each head is turned a little on its own axis (HEAD_ROLL), so the twelve are not clones (the eye stays under the boss)
-  return new THREE.Matrix4().makeBasis(nx, ny, nz).setPosition(a.x, a.y, a.z).multiply(new THREE.Matrix4().makeRotationZ(headRoll(a)));
+  // (fix round, fix 6) and tipped a little off the face's plane, each its own way (HEAD_VARY.tilt): set by hand, not cast
+  const [tx, ty] = headTilt(a);
+  return new THREE.Matrix4().makeBasis(nx, ny, nz).setPosition(a.x, a.y, a.z)
+    .multiply(new THREE.Matrix4().makeRotationX(tx)).multiply(new THREE.Matrix4().makeRotationY(ty))
+    .multiply(new THREE.Matrix4().makeRotationZ(headRoll(a)));
 }
 /**
  * EACH HEAD ITS OWN (fix round after the eye judge at 17b6f251: "12 identical clones, same rotation, same dull bronze").
@@ -107,10 +114,13 @@ export function headMatrix(a) {
  * and weathered its own way: `verd` how much more verdigris (0-1), `tone` darker or more rubbed bronze (0-1). Hashed from
  * its number, the same every run.
  */
-export const HEAD_VARY = Object.freeze({ roll: 0.22 });
+export const HEAD_VARY = Object.freeze({ roll: 0.22, tilt: 0.05 });
 const anchorNo = (a) => Number(String(a.id).slice(-2)) || 0;
 export function headRoll(a) { return (hash(anchorNo(a), 501) * 2 - 1) * HEAD_VARY.roll; }
-export function headWeather(a) { const i = anchorNo(a); return { verd: hash(i, 502), tone: hash(i, 503) }; }
+/** (fix round, fix 6: "give each one its own tilt, wear and verdigris") the head's tip off the face, about its x and y. */
+export function headTilt(a) { const i = anchorNo(a); return [(hash(i, 504) * 2 - 1) * HEAD_VARY.tilt, (hash(i, 505) * 2 - 1) * HEAD_VARY.tilt]; }
+/** Its weathering: `verd` spread wide (a few heads crusted pale green, a few nearly bare), `tone` dark to rubbed. */
+export function headWeather(a) { const i = anchorNo(a), v = hash(i, 502); return { verd: v < 0.5 ? 0.5 * (2 * v) ** 1.6 : 1 - 0.5 * (2 - 2 * v) ** 1.6, tone: hash(i, 503) }; }
 
 const hash = (i, s) => { let h = Math.imul(i | 0, 374761393) + Math.imul(s | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const vnoise1 = (t, s) => { const i = Math.floor(t), u = t - i, k = u * u * (3 - 2 * u); return hash(i, s) * (1 - k) + hash(i + 1, s) * k; };
@@ -129,7 +139,10 @@ export function cablePoints(a, ground, i = 0) {
   pts.push(new THREE.Vector3(cx(yA), yA, a.z));
   const yFootG = ground(cx(FOOT_Y), a.z);
   const yFoot = Math.max(yFootG, col.yBottom) + CABLE.r;
-  for (let y = yA - 2; y > yFoot + 1; y -= 2) pts.push(new THREE.Vector3(cx(y), y, a.z));
+  // its slack belly: to one side and out from the face, most at the middle of its drop (none at the eye or the foot)
+  const sz = (hash(i, 511) * 2 - 1) * CABLE.sag, sx = 0.15 + 0.35 * hash(i, 513);
+  const belly = (y) => Math.sin(Math.PI * Math.min(1, Math.max(0, (yA - y) / Math.max(1, yA - yFoot - 0.6))));
+  for (let y = yA - 1.5; y > yFoot + 1; y -= 1.5) { const b = belly(y); pts.push(new THREE.Vector3(cx(y) - sx * b, y, a.z + sz * b)); }
   pts.push(new THREE.Vector3(cx(yFoot + 0.6), yFoot + 0.6, a.z));
   // the foot: it bends out onto the ground over 2 m
   let x0 = cx(yFoot) - 1.2;
@@ -145,7 +158,7 @@ export function cablePoints(a, ground, i = 0) {
     const side = CABLE.wander * env * (2 * vnoise1(d / 22, 10 + i) - 1 + 0.5 * (2 * vnoise1(d / 7, 30 + i) - 1));
     const x = x0 + ux * d + px * side, z = a.z + uz * d + pz * side;
     // buried in places: under the grit for a few metres (each cable its own stretches)
-    const bury = Math.max(0, (vnoise1(d / 9, 50 + i) - 0.62) / 0.38);
+    const bury = Math.max(0, (vnoise1(d / 7, 50 + i) - 0.5) / 0.5);
     const g = ground(x, z);
     const y = Math.max(g, -0.6) + CABLE.r - CABLE.sink - bury * (CABLE.r * 2.6);
     pts.push(new THREE.Vector3(x, y, z));
@@ -227,7 +240,7 @@ float brB;`)
 #ifdef USE_INSTANCING_COLOR
   hVerd = vColor.r; hTone = vColor.g;
 #endif
-  float headV = clamp(0.9 * trough + 0.8 * collar + 0.9 * boltFoot + 0.6 * run + (0.12 + 0.45 * hVerd) * smoothstep(0.62 - 0.22 * hVerd, 0.85, pch) * (dish + 0.5 * proudPre) , 0.0, 1.0);
+  float headV = clamp((0.45 + 0.75 * hVerd) * (0.9 * trough + 0.8 * collar + 0.9 * boltFoot + 0.6 * run) + (0.04 + 0.75 * hVerd) * smoothstep(0.62 - 0.22 * hVerd, 0.85, pch) * (dish + 0.5 * proudPre) , 0.0, 1.0);
   // how much a part stands up from the dish (rim lip, boss, bolt heads, rib tops): rubbed bronze catches the light
   float proud = smoothstep(${(HEAD.faceH + 0.08).toFixed(3)}, ${(HEAD.faceH + 0.16).toFixed(3)}, z);
   /* THE BOSS (bo3, the round 2 check: "the disc centres glow like lamps"). At ef0f1334 the boss's flat front was rubbed
@@ -241,7 +254,9 @@ float brB;`)
   // the cable: verdigris in the rope's grooves and over its top; the lay's three strands
   float lay = fract(vBrUv.y * 3.0 + vBrUv.x / 0.42);
   float groove = 1.0 - smoothstep(0.0, 0.18, min(lay, 1.0 - lay));
-  float onGround = smoothstep(1.5, 0.3, vBrW.y - 0.0);
+  // (fix round: was smoothstep on the world height from 0 m, so on the bench at 16 m no cable was ever 'on the ground'
+  // and every one lay across it in bright verdigris, the white lines of F83; the tube marks its ground stretch in uv.y + 2)
+  float onGround = smoothstep(1.2, 1.8, vBrUv.y);
   v = mix(v, clamp(0.35 + 0.5 * groove + 0.3 * top + 0.3 * smoothstep(0.55, 0.8, pch) - 0.3 * onGround, 0.0, 1.0), vRope);
   brV = v;
   /* (M4 build-out round 2, the director's row 12: "the anchor discs barely separate". At 5a17dbd0 the bare bronze was
@@ -253,7 +268,7 @@ float brB;`)
   vec3 bronze = mix(vec3(0.075, 0.05, 0.03), vec3(0.2, 0.125, 0.065), 1.0 - vRope);
   vec3 dark = mix(vec3(0.03, 0.024, 0.02), vec3(0.09, 0.06, 0.036), 1.0 - vRope);
   vec3 verd = vec3(0.16, 0.3, 0.25);
-  bronze *= mix(0.7, 1.45, hTone * (1.0 - vRope) + 0.5 * vRope);
+  bronze *= mix(0.55, 1.6, hTone * (1.0 - vRope) + 0.5 * vRope);
   vec3 c = mix(bronze, dark, 0.5 * brN(p * 3.1 + 7.0) * (1.0 - proud * (1.0 - vRope)));
   // rubbed edges on the proud parts: a little lighter, warmer bronze
   brP = proud * (1.0 - vRope) * (0.55 + 0.45 * smoothstep(0.3, 0.7, brN(p * 9.0))) * (1.0 - 0.85 * brB);
@@ -265,13 +280,13 @@ float brB;`)
   c = mix(c, verd * (0.75 + 0.4 * pch), v);
   c *= mix(1.0, 0.55 + 0.45 * smoothstep(0.1, 0.5, min(lay, 1.0 - lay) * 2.0), vRope);
   // dust and grit on the cable where it lies on the bench
-  c = mix(c, vec3(0.07, 0.06, 0.055), vRope * onGround * 0.7);
+  c = mix(c, vec3(0.06, 0.05, 0.045), vRope * onGround * 0.8);
   diffuseColor.rgb = c;
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(mix(0.5, 0.42, vRope), 0.3, brP), 0.62, brB), 0.92, brV);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(mix(mix(mix(0.9, 0.6, vRope), 1.0, brP), 0.8, brB), 0.0, brV);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-bronze-7';
+  m.customProgramCacheKey = () => 'cal-flank-bronze-8';
   return m;
 }
 
@@ -301,6 +316,11 @@ export function buildAnchors(ctx, { ground = null } = {}) {
   group.add(heads);
   // the cables, one geometry
   const tubes = ANCHORS.map((a, i) => tube(cablePoints(a, G, i), CABLE.r));
+  // its stretch on the ground: uv.y + 2 (the lay reads fract(uv.y * 3): unchanged), read by the material as onGround
+  for (const t of tubes) {
+    const P = t.attributes.position, U = t.attributes.uv;
+    for (let k = 0; k < P.count; k++) if (P.getY(k) < G(P.getX(k), P.getZ(k)) + 0.7) U.setY(k, U.getY(k) + 2);
+  }
   let n = 0, ni = 0;
   for (const t of tubes) { n += t.attributes.position.count; ni += t.index.count; }
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), rope = new Float32Array(n).fill(1);
