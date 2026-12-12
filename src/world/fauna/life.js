@@ -25,7 +25,10 @@ import * as THREE from 'three';
 /** The flocks, engine metres. c centre (x, z); y the height band [base, swing]; r the loop's radii (x, z); n birds. */
 export const FLOCKS = Object.freeze([
   // over the Pinned Cliff's wall (16-41 m), in front of its face and over its top: F82, F82-beauty, F82-sea
-  { id: 'wall-gulls', kind: 'gull', c: [-236, -112], y: [47, 7], r: [9, 30], n: 14, speed: 8.5 },
+  /* (fix round, the blind judge on F82: the loop's long axis ran north-south, across the lens's view east, so the birds
+   * flew side-on to it most of the loop with the span pointing at the lens: 2-4 px specks) a rounder loop, its long axis
+   * a little across the view still, its centre 8 m further out from the face (the nearest bird no closer to it than before) */
+  { id: 'wall-gulls', kind: 'gull', c: [-244, -112], y: [47, 7], r: [17, 24], n: 14, speed: 8.5 },
   // over the Boilers' headland (top 12.5-16.5 m): F84, F84-gold
   { id: 'boilers-gulls', kind: 'gull', c: [-450, 72], y: [21, 4], r: [12, 20], n: 8, speed: 7.5 },
   // the swell off the Boilers' face, 1.5-3.5 m over it
@@ -36,7 +39,9 @@ export const FLOCKS = Object.freeze([
 
 /** Colours (linear): gull mantle, gull underside and body, wingtip; shearwater over, under. */
 const KIND = {
-  gull: { top: [0.42, 0.44, 0.47], under: [0.78, 0.78, 0.76], tip: [0.03, 0.03, 0.035], span: 1.45 },
+  /* (fix round: pale grey over near-white read as dust against the lit slope and flat white over the sea) a darker-mantled
+   * gull, slate over, the underside off-white; the shading below (trailing edge, wing root) gives the wing its form */
+  gull: { top: [0.17, 0.18, 0.205], under: [0.66, 0.66, 0.64], tip: [0.02, 0.02, 0.025], span: 1.45 },
   shearwater: { top: [0.075, 0.06, 0.05], under: [0.62, 0.6, 0.56], tip: [0.05, 0.04, 0.035], span: 0.95 },
 };
 
@@ -70,7 +75,7 @@ attribute vec4 aBird2;   // flap rate (Hz), flap phase, size, direction (+-1)
 uniform float uTime;
 uniform vec4 uFlock;     // centre x, z, base height, swing
 uniform vec4 uFlock2;    // radius x, radius z, speed (m/s), kind (0 gull, 1 shearwater)
-varying vec2 vLPart;
+varying vec3 vLPart;
 `;
 const BIRD_BUILD = /* glsl */ `
 vec3 bP; vec3 objectNormal;
@@ -111,7 +116,7 @@ vec3 bP; vec3 objectNormal;
   float sz = aBird2.z;
   bP = c + (rt * lp.x + up * lp.y + f * lp.z) * sz;
   objectNormal = normalize(rt * ln.x + up * ln.y + f * ln.z);
-  vLPart = vec2(part, abs(position.x));
+  vLPart = vec3(part, abs(position.x), position.z);
 }
 `;
 const BIRD_FRAG_PARS = /* glsl */ `
@@ -119,7 +124,7 @@ const BIRD_FRAG_PARS = /* glsl */ `
 uniform vec3 uTop;
 uniform vec3 uUnder;
 uniform vec3 uTip;
-varying vec2 vLPart;
+varying vec3 vLPart;
 `;
 const BIRD_COLOR = /* glsl */ `
 #include <color_fragment>
@@ -128,6 +133,10 @@ const BIRD_COLOR = /* glsl */ `
   if (vLPart.x < 0.5) bc = mix(uUnder, uTop, 0.35);
   float tip = smoothstep(0.36, 0.42, vLPart.y);
   bc = mix(bc, uTip, tip);
+  /* (fix round: "flat white, no shading") the wing's form: the trailing edge's flight feathers a shade darker and
+   * see-through grey from under, the root and the body's flank in the wing's own shade */
+  if (vLPart.x > 0.5) bc *= mix(1.0, 0.72, smoothstep(-0.02, -0.08, vLPart.z + 0.05 * vLPart.y));
+  bc *= mix(0.7, 1.0, smoothstep(0.03, 0.16, vLPart.y));
   diffuseColor.rgb = bc;
 }
 `;
