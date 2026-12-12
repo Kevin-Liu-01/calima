@@ -49,6 +49,8 @@ export function hitPart(parts, id, kind) {
   if (kind === 'brine') p.state = 'seized';
   else if (kind === 'precision' && p.state === 'sealed') { if (++p.hits >= SCREED_RULES.sealHits) p.state = 'off'; }
   else if ((kind === 'pry' || kind === 'hookRip') && p.state === 'seized') p.state = 'off';
+  // (M4 area G-a, combat's smallest change here) the Bronze Gaff's hook-rip takes a seal off sealed or seized
+  else if (kind === 'bronzeRip') p.state = 'off';
   return p.state;
 }
 

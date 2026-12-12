@@ -20,6 +20,7 @@
  * so a lance variant is data (armory W1 final, W3 variants: `setUrl`).
  */
 import * as THREE from 'three';
+import { LATE_VARIANTS } from './weapons.js';
 
 /** The default held lance; armory points this at its final Shepherd's Lance. */
 export const HELD_LANCE_URL = '/models/hero/kit/lance-shepherd-v0.glb';
@@ -34,7 +35,9 @@ const DEFAULTS = { length: 1.55, grip: 0.20, grip2: 0.55 };
 export const LANCE_VARIANTS = {
   shepherd: { url: HELD_LANCE_URL, heavyTime: 1, knockdown: false },
   obsidian: { url: null, heavyTime: 1, knockdown: false },
-  counterweight: { url: null, heavyTime: 1.2, knockdown: true },
+  // (M4 area G-a: the made Counterweight Lance, its model and its heavy's numbers from weapons.js LATE_VARIANTS)
+  counterweight: { url: LATE_VARIANTS.counterweight.url, heavyTime: LATE_VARIANTS.counterweight.heavyTime,
+    heavyDamage: LATE_VARIANTS.counterweight.heavyDamage, knockdown: LATE_VARIANTS.counterweight.knockdown },
 };
 
 export function lanceOut(melee) { return !!melee && !!melee.lanceInHand; }
@@ -74,6 +77,9 @@ class HeldLance {
 
   /** Load a lance variant; resolves once it replaces the one in her hand. */
   async setUrl(url) {
+    /* (M4 area G-a, the smallest change here) a made variant keeps its own model: src/hero/index.js points the held
+     * prop at the Shepherd's row every frame it differs, which named the family's default, not the lance in her hand */
+    if (this.variant !== 'shepherd' && this.tuning?.url && url !== this.tuning.url) url = this.tuning.url;
     if (url === this.url && this.inner) return this;
     this.url = url;
     const loader = this.ctx.assets?.loader;

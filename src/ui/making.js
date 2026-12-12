@@ -1,6 +1,6 @@
 import './making.css';
 import TEXT from '../game/text/ui/making.json';
-import { AMMO } from '../combat/weapons.js';
+import { AMMO, LATE_VARIANTS } from '../combat/weapons.js';
 import { itemIcon } from './inventory.js';
 import { turntable } from './turntable.js';
 
@@ -96,8 +96,21 @@ export class MakingLedger {
     ctx.events?.on?.('item-gained', this._onChange);
   }
 
+  /** (M4 area G-a) A late variant's row (`once`): made one time, kept; the recipe and where through hero.loadout. */
+  _onceState(row) {
+    const L = this.ctx.player?.hero?.loadout, V = LATE_VARIANTS[row.variant];
+    const c = L?.canMake ? L.canMake(row.variant) : { ok: false, why: 'none', need: (V?.recipe || []).map(([id, n]) => ({ id, n, have: this.ctx.inventory?.count?.(id) ?? 0 })) };
+    const recipe = c.need.map((r) => ({ id: r.id, need: r.n, have: r.have, ok: r.have >= r.n }));
+    const made = c.why === 'made';
+    const short = recipe.filter((r) => !r.ok);
+    const why = made ? TEXT.madeOnce : c.why === 'forge' ? TEXT.atForge
+      : short.length ? fill(TEXT.short, { what: short.map((r) => (TEXT.materials[r.id] ?? r.id).toUpperCase()).join(' · ') }) : (c.ok ? null : TEXT.unlearned);
+    return { inKit: true, once: true, def: null, recipe, carried: made ? 1 : 0, cap: 1, batch: 1, can: !!c.ok, times: c.ok ? 1 : 0, why };
+  }
+
   /** The row's live state: ammo id, carried, cap, yield, recipe [{id, need, have, ok}], whether it can be made. */
   rowState(row) {
+    if (row.once) return this._onceState(row);
     const combat = this.ctx.combat;
     const inv = this.ctx.inventory;
     const def = row.ammo ? AMMO[row.ammo] : null;
@@ -140,6 +153,14 @@ export class MakingLedger {
   /** MAKE ×n: run the recipe up to n times through combat; returns how many were made. */
   make(rowId, n = 1) {
     const row = TEXT.rows.find((r) => r.id === rowId);
+    if (row?.once) {
+      // (M4 area G-a) MAKE x1 only: the loadout spends the recipe and carries it
+      const r = this.ctx.player?.hero?.loadout?.makeVariant?.(row.variant);
+      this.lastMade = r?.ok ? fill(TEXT.made, { n: 1, name: row.name }) : null;
+      this.ctx.events?.emit?.('ui-confirm', { label: TEXT.make1 });
+      if (this.root) this.paint();
+      return r?.ok ? 1 : 0;
+    }
     const combat = this.ctx.combat;
     if (!row?.ammo || !combat?.craftAmmo) return 0;
     const before = combat.ammo?.[row.ammo] ?? 0;
@@ -167,7 +188,7 @@ export class MakingLedger {
       const s = this.rowState(row);
       const b = h('button', `mk-row${row.id === this.sel ? ' on' : ''}${s.inKit ? '' : ' locked'}`, list);
       b.dataset.row = row.id;
-      h('span', 'mk-ico', b, row.ammo ? itemIcon(row.ammo) : itemIcon(row.group === 'nets' ? 'wire' : 'pot'));
+      h('span', 'mk-ico', b, row.ammo ? itemIcon(row.ammo) : itemIcon(row.group === 'nets' ? 'wire' : row.group === 'forge' ? 'metal-shards' : 'pot'));
       h('span', 'mk-name', b, row.name);
       const c = h('span', 'mk-carry', b, s.inKit ? `<b>${pad3(s.carried)}</b><i>/</i>${pad3(s.cap)}` : '<b>—</b>');
       if (s.inKit) {
@@ -192,7 +213,8 @@ export class MakingLedger {
     const stat = h('div', 'mk-stats', det);
     const line = (k, v) => { const r = h('div', 'mk-stat', stat); h('span', null, r, k); h('b', null, r, v); };
     line(TEXT.carried, s.inKit ? `${pad3(s.carried)} / ${pad3(s.cap)}` : '—');
-    line(fill(TEXT.makes, { n: s.inKit ? s.batch : (row.group === 'arrows' ? 6 : 1) }), '');
+    if (s.once) line(TEXT.once, '');
+    else line(fill(TEXT.makes, { n: s.inKit ? s.batch : (row.group === 'arrows' ? 6 : 1) }), '');
 
     h('div', 'mk-made-head', det, TEXT.madeFrom);
     const rec = h('div', 'mk-recipe', det);
@@ -207,13 +229,14 @@ export class MakingLedger {
     }
 
     const acts = h('div', 'mk-acts', det);
-    const b1 = h('button', `mk-btn${s.can ? '' : ' off'}`, acts, TEXT.make1);
-    const b6 = h('button', `mk-btn primary${s.can && s.times >= 1 ? '' : ' off'}`, acts, TEXT.make6);
-    b1.dataset.make = '1'; b6.dataset.make = '6';
+    const b1 = h('button', `mk-btn${s.once ? ' primary' : ''}${s.can ? '' : ' off'}`, acts, TEXT.make1);
+    // (M4 area G-a) a late variant is made once: MAKE x1 only
+    const b6 = s.once ? null : h('button', `mk-btn primary${s.can && s.times >= 1 ? '' : ' off'}`, acts, TEXT.make6);
+    b1.dataset.make = '1'; if (b6) b6.dataset.make = '6';
     if (s.can) {
       b1.addEventListener('click', () => this.make(row.id, 1));
-      b6.addEventListener('click', () => this.make(row.id, 6));
-    } else { b1.disabled = true; b6.disabled = true; }
+      b6?.addEventListener('click', () => this.make(row.id, 6));
+    } else { b1.disabled = true; if (b6) b6.disabled = true; }
     h('div', 'mk-why', det, this.lastMade ?? s.why ?? '');
     // the item turns once the page is laid out (the canvas sizes itself to its box)
     if (tt) tt.show(stage, row);

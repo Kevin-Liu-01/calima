@@ -3,7 +3,7 @@
   "about": "The Making ledger's words (BIBLE 9, 16, 18). Plain data, read by src/ui/making.js. The two verbs are the bible's: MAKE ×1 and MAKE ×6, and no other. Item rows follow BIBLE 16's table (five arrows, three pots, the net); there is no laid-trap row (Q8). Material names are the island's words, not the item catalogue's.",
   "head": "MAKING",
   "sub": "FROM WHAT THE SATCHEL HOLDS",
-  "groups": { "arrows": "ARROWS", "pots": "POTS", "nets": "NETS" },
+  "groups": { "arrows": "ARROWS", "pots": "POTS", "nets": "NETS", "forge": "AT ORO'S FORGE" },
   "carried": "CARRIED",
   "madeFrom": "MADE FROM",
   "makes": "MAKES {n} EACH TIME",
@@ -15,6 +15,10 @@
   "made": "+{n} {name}",
   "quick": "MAKE",
   "quickInterrupted": "MAKING BROKEN OFF",
+  "once": "MADE ONCE, KEPT",
+  "madeOnce": "MADE · IN HER KIT",
+  "atForge": "MADE AT ORO'S FORGE IN NINEWALLS",
+  "madeFromPart": "FROM {what}",
   "rows": [
     { "id": "reed",     "group": "arrows", "name": "REED ARROW",         "does": "A cane shaft, a gull-feather fletch. Blunt: knocks lamps and vials loose at full draw." },
     { "id": "barbed",   "group": "arrows", "name": "BARBED ARROW",       "does": "An obsidian barb that stays in. Pry: tears a tool off its Instrument." },
@@ -24,7 +28,10 @@
     { "id": "brinePot", "group": "pots",   "name": "BRINE POT",          "does": "A clay pot of brine mist. Slows, and quenches a firebox." },
     { "id": "cinderPot","group": "pots",   "name": "CINDER POT",         "does": "A clay pot of resin. Leaves a fire pool where it breaks." },
     { "id": "dustPot",  "group": "pots",   "name": "DUST POT",           "does": "A dust cloud that blinds and breaks an Instrument's lock." },
-    { "id": "net",      "group": "nets",   "name": "CAST NET",           "does": "Spun out over Pegs and Sickles; it fouls their legs." }
+    { "id": "net",      "group": "nets",   "name": "CAST NET",           "does": "Spun out over Pegs and Sickles; it fouls their legs." },
+    { "id": "wireNet",  "group": "nets",   "name": "WIRE NET",           "once": true, "variant": "wire",          "does": "Bronze cable from the Dredge reel. It holds 8 s, and a Sickle's spinning blades do not cut it." },
+    { "id": "cwLance",  "group": "forge",  "name": "COUNTERWEIGHT LANCE", "once": true, "variant": "counterweight", "does": "The Plumb bob rides the butt. Its heavy comes round slower and lands 40 % harder, and knocks what it hits off its feet." },
+    { "id": "bzGaff",   "group": "forge",  "name": "BRONZE GAFF",        "once": true, "variant": "bronze",        "does": "A Screed ram forged into a hook. Its hook-rip pulls a part off a large Instrument in one pull, no Brine first." }
   ],
   "planned": {
     "about": "Recipes for rows the kit cannot make yet (BIBLE 16), shown as tallies so the ledger reads whole.",
@@ -44,6 +51,10 @@
     "echo-shell": "Escapement",
     "clay": "Clay",
     "pumice": "Pumice",
-    "sinker": "Basalt sinker"
+    "sinker": "Basalt sinker",
+    "plumb-bob": "Plumb bob",
+    "bronze-pins": "Bronze pins",
+    "ram-cylinder": "Ram cylinder",
+    "bronze-cable": "Bronze cable"
   }
 }

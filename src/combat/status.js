@@ -79,10 +79,12 @@ export function tearSeized(part, base) {
  * medium kind any tearable part the hook catches comes off in one rip; on a large kind only a seized one does (the
  * Screed's ram seals, once Brine has seized them). Returns the tear to apply, or 0 (the rip only staggers).
  */
-export function hookRipTear(m, part) {
+export function hookRipTear(m, part, opts = null) {
   if (!m || !part || part.attached === false || !part.tearable || !Number.isFinite(part.tearHp)) return 0;
   const cls = m.sizeClass ?? m.constructor?.sizeClass ?? null;
   if (isSeized(part) || cls === 'small' || cls === 'medium') return part.tearHp + 1;
+  // (M4 area G-a) the Bronze Gaff (gaff.js GAFF_VARIANTS.bronze, `ripLarge`): a large kind's part in one pull, unseized
+  if (opts?.ripLarge && cls === 'large') return part.tearHp + 1;
   return 0;
 }
 

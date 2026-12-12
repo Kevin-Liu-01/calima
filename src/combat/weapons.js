@@ -290,3 +290,50 @@ export function itemIconSVG(id) {
 export function itemName(id) {
   return ITEMS[id]?.name ?? id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+/* =====================================================================================================================
+ * THE LATE VARIANTS (M4 area G-a; bible §8.1, §16): made, never bought. One number each, and the part of an Instrument
+ * it is made from. Every other lane reads these numbers from here (lanceStow.js LANCE_VARIANTS, gaff.js GAFF_VARIANTS,
+ * net.js NETS, the MAKING ledger, tools/gates/combat/m4/av-variants.mjs).
+ *
+ *   counterweight   the Counterweight Lance: a Pried Plumb bob as the butt weight and bronze x4 (four bronze bands).
+ *                   Its heavy: damage x HEAVY_DAMAGE, wind-up (and recover) x HEAVY_TIME, and the bob knocks what it
+ *                   lands on off its feet (a stagger). The bible states "heavy" and no factor; these are the area's
+ *                   stated factors (brief AV4: "by its stated factors +-5 %").
+ *   bronze          the Bronze Gaff: a Screed ram cylinder. Its hook-rip takes a tearable part off a LARGE kind in one
+ *                   pull, where the Boat Gaff needs it Seized first (status.js hookRipTear). Ruling default (brief rule
+ *                   30): the brief's AV4 says "a medium kind ... where the Boat Gaff needs Seized first", but the bible
+ *                   (§8.1, the whole gaff family: "hook-rip pulls a component off small and medium Instruments") and the
+ *                   game (status.js, kit-m2.test.mjs, KT8) give the Boat Gaff one pull on a medium kind already; so the
+ *                   Bronze Gaff's one number moves one class up. The old text is kept here and in the result.
+ *   wire            the Wire Net: bronze cable x3 from the Dredge's reel. Holds HOLD_S against the Hand Net's 5 s, and
+ *                   a Sickle's Clearcut does not cut it (a cord net is cut free: net.js `clearcut`).
+ * `giver`: 'making' (the MAKING ledger, anywhere) or 'oro' (Oro's forge in Ninewalls, bible §16). MAKE x1 only: each is
+ * one thing, kept for good; no level, no slot, no rarity, no price.
+ * ===================================================================================================================== */
+export const LATE_VARIANTS = Object.freeze({
+  counterweight: Object.freeze({
+    id: 'counterweight', family: 'lance', name: 'COUNTERWEIGHT LANCE', giver: 'oro',
+    recipe: Object.freeze([['plumb-bob', 1], ['bronze-pins', 4]]),
+    madeFrom: 'a Pried Plumb bob',
+    heavyDamage: 1.40, heavyTime: 1.20, knockdown: true,
+    url: '/models/armory/lance-counterweight.glb',
+    does: 'The Plumb bob rides the butt. Its heavy comes round slower and lands 40 % harder, and knocks what it hits off its feet.',
+  }),
+  bronze: Object.freeze({
+    id: 'bronze', family: 'gaff', name: 'BRONZE GAFF', giver: 'oro',
+    recipe: Object.freeze([['ram-cylinder', 1]]),
+    madeFrom: 'a Screed ram cylinder',
+    ripLarge: true,
+    url: '/models/armory/gaff-bronze.glb',
+    does: 'A Screed ram forged into a hook. Its hook-rip pulls a part off a large Instrument in one pull, no Brine first.',
+  }),
+  wire: Object.freeze({
+    id: 'wire', family: 'net', name: 'WIRE NET', giver: 'making',
+    recipe: Object.freeze([['bronze-cable', 3]]),
+    madeFrom: 'bronze cable from the Dredge reel',
+    holdS: 8.0, cutProof: true,
+    does: 'Bronze cable from the Dredge reel. It holds 8 s, and a Sickle\'s spinning blades do not cut it.',
+  }),
+});
+export const lateVariant = (id) => LATE_VARIANTS[id] ?? null;

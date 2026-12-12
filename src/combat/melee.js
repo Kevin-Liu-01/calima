@@ -2346,7 +2346,8 @@ export class Melee {
 
     // 3. damage. A DOWNED machine takes a Critical Hit instead of a poke.
     const downed = machine.state === 'downed';
-    let impact = heavy ? c.damage : c.damage[i];
+    // (M4 area G-a: the Counterweight's heavy lands harder by its stated factor, weapons.js LATE_VARIANTS)
+    let impact = heavy ? c.damage * (this.lance?.tuning?.heavyDamage || 1) : c.damage[i];
     let tear = heavy ? c.tear : c.tear[i];
     let crit = false;
     if (downed) {

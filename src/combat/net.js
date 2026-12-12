@@ -17,12 +17,27 @@
  * file. A cast net is a fishing net thrown over a thing; it is never laid on the ground ahead of anything.
  */
 import { G, castVelocity } from './pots.js';
+import { LATE_VARIANTS } from './weapons.js';
 
-/** The nets (bible §8.1). `openR` the open round's radius (m); `holdS` how long a fouled kind is held. */
+/**
+ * The nets (bible §8.1). `openR` the open round's radius (m); `holdS` how long a fouled kind is held. `cutProof`: a
+ * Sickle's Clearcut does not cut it (a cord net is cut free by the spinning blades: `NetKit.clearcut`). The look:
+ * `cord` and `sinker` colours, `metal` and `rough` for the mesh, `mesh` the diamond's spacing in texels (of 64) and
+ * `ply` the cord's width, `sinkerR` the sinker's radius (m).
+ *   Wire Net (M4 area G-a, weapons.js LATE_VARIANTS.wire): bronze cable x3 from the Dredge's reel: a wider, stiffer mesh
+ *   of thin bronze strand with cast bronze sinkers; it holds 8 s and the blades skate off it.
+ */
 export const NETS = Object.freeze({
   hand: Object.freeze({ id: 'hand', item: 'hand-net', word: 'HAND NET', openR: 1.5, holdS: 5.0, sinkers: 12, cord: '#A8916A', sinker: '#3A3836' }),
   basalt: Object.freeze({ id: 'basalt', item: 'basalt-net', word: 'BASALT NET', openR: 1.5, holdS: 6.5, sinkers: 16, cord: '#9A8462', sinker: '#26272A' }),
+  wire: Object.freeze({ id: 'wire', item: 'wire-net', word: 'WIRE NET', openR: 1.5, holdS: LATE_VARIANTS.wire.holdS, cutProof: !!LATE_VARIANTS.wire.cutProof,
+    sinkers: 10, cord: '#B0874A', sinker: '#7A5A2E', metal: 0.85, rough: 0.42, mesh: 32, ply: 3, sinkerR: 0.032 }),
 });
+/** How near a spinning Sickle's hub must stand to a held kind for its Clearcut to reach the net over it (m): the
+ *  Clearcut's own reach (sickle-rules.js PACK.clearcutHitM 2.8) less nothing: the blades sweep that round. */
+export const CLEARCUT_CUT_M = 2.8;
+/** The Clearcut's wind-up before the blades spin (sickle-rules.js SICKLE_RULES.clearcutWindupS). */
+export const CLEARCUT_WINDUP_S = 0.6;
 export const NET_CAP = 1;
 
 /** The kinds a net fouls (bible §8.1: Pegs and Sickles on the ground; a Sonde's fans in the air). */
@@ -156,6 +171,35 @@ export class NetKit {
     this.casts = 0; this.landed = []; this.fouled = [];
     this.view = null;
     this.onLand = null;
+    /** (M4 area G-a) Clearcuts on their way to the net: { m, at } (sim s left until the blades spin); what each did */
+    this.spins = []; this.cuts = [];
+    this._onSpin = (e) => { if (e?.machine) this.clearcut(e.machine); };
+    try { ctx.events?.on?.('sickle-clearcut', this._onSpin); } catch { /* no bus */ }
+  }
+
+  /**
+   * (M4 area G-a) A Sickle began a Clearcut (its 'sickle-clearcut' event). When its blades spin (after the wind-up), a
+   * cord net holding a kind within CLEARCUT_CUT_M of its hub is cut: that hold ends there and the kind walks out. The
+   * Wire Net (`cutProof`) is not cut: the hold runs on. `delay` the wind-up left (s; a Node row may pass 0).
+   */
+  clearcut(m, delay = CLEARCUT_WINDUP_S) {
+    if (!m || !this.holds.length) return false;
+    this.spins.push({ m, left: delay });
+    return true;
+  }
+
+  _spin(S) {
+    const m = S.m, P = m?.position, B = m?.brain;
+    const x = B && typeof B.x === 'number' ? B.x : P?.x, z = B && typeof B.z === 'number' ? B.z : P?.z;
+    if (x == null || m.alive === false || m._disposed) return;
+    for (let i = this.holds.length - 1; i >= 0; i--) {
+      const H = this.holds[i];
+      if (Math.hypot(H.x - x, H.z - z) > CLEARCUT_CUT_M) continue;
+      const rec = { kind: this.kind, held: H.m?.kind ?? null, by: m.kind ?? 'sickle', self: H.m === m, cut: !this.def.cutProof, leftS: +H.left.toFixed(2) };
+      this.cuts.push(rec); if (this.cuts.length > 16) this.cuts.shift();
+      if (rec.cut) { this._free(i); this.ctx.events?.emit?.('net-cut', rec); }
+      else this.ctx.events?.emit?.('net-held', rec);
+    }
   }
 
   get def() { return NETS[this.kind] ?? NETS.hand; }
@@ -226,6 +270,11 @@ export class NetKit {
       if (sonde) { this.flying = null; this._foulFans(sonde, { x: nx, y: ny, z: nz }, f); }
       else if (ny <= g || f.t > 4) { this.flying = null; this._land({ x: nx, y: g, z: nz }, f); }
       else { f.x = nx; f.y = ny; f.z = nz; }
+    }
+    for (let i = this.spins.length - 1; i >= 0; i--) {
+      const S = this.spins[i];
+      S.left -= dt;
+      if (S.left <= 0) { this.spins.splice(i, 1); this._spin(S); }
     }
     for (let i = this.holds.length - 1; i >= 0; i--) {
       const H = this.holds[i];
@@ -341,8 +390,18 @@ export class NetKit {
   holding(m) { return this.holds.some((H) => H.m === m); }
 
   dispose() {
+    try { this.ctx.events?.off?.('sickle-clearcut', this._onSpin); } catch { /* no bus */ }
+    this.spins.length = 0;
     for (let i = this.holds.length - 1; i >= 0; i--) this._free(i);
     this.view?.dispose(); this.view = null;
+  }
+
+  /** (M4 area G-a) Carry another net of the family (a made one: the Wire Net). Its look is made again on the next step. */
+  setKind(kind) {
+    if (!NETS[kind] || kind === this.kind) return false;
+    this.kind = kind;
+    if (this.view && !this.casting && !this.flying && !this.lying) { this.view.dispose(); this.view = null; }
+    return true;
   }
 }
 
@@ -352,12 +411,14 @@ export class NetKit {
  * made here) with its ring of basalt sinkers, flat and open in the air, draped over what it caught, flat on the ground.
  * ------------------------------------------------------------------------------------------------------------------- */
 const MESH_TEX = 64;
-function meshTexture() {
+function meshTexture(def = null) {
   const N = MESH_TEX, d = new Uint8Array(N * N * 4);
+  // (M4 area G-a: a net's own spacing and ply, NETS `mesh` / `ply`; the cord nets keep 16 and 2)
+  const M = def?.mesh ?? 16, W = def?.ply ?? 2;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     // a diamond mesh: two families of diagonal cords, 2 texels thick, a knot where they cross
-    const a = (x + y) % 16, b = (x - y + 64) % 16;
-    const cord = a < 2 || b < 2;
+    const a = (x + y) % M, b = (x - y + 64 * M) % M;
+    const cord = a < W || b < W;
     const i = (y * N + x) * 4;
     d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = cord ? 255 : 0;
   }
@@ -455,19 +516,22 @@ export class NetView {
   constructor(ctx, kit) {
     this.ctx = ctx; this.kit = kit;
     const def = kit.def;
-    this.tex = meshTexture();
-    this.bundleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    this.tex = meshTexture(def);
+    const metal = def.metal ?? 0, rough = def.rough ?? 0.95;
+    this.bundleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: def.metal ? rough + 0.1 : 0.95, metalness: metal * 0.8 });
     this.bundleGeo = bundleGeometry(def);
     this.held = new THREE.Mesh(this.bundleGeo, this.bundleMat); this.held.name = 'held-net'; this.held.visible = false; this.held.castShadow = true;
     this.belt = new THREE.Mesh(this.bundleGeo, this.bundleMat); this.belt.name = 'belt-net'; this.belt.visible = false; this.belt.castShadow = true;
     this.roundGeo = roundGeometry();
     const tex = this.tex.clone(); tex.needsUpdate = true; tex.repeat.set(7, 7);
     this.roundTex = tex;
-    this.roundMat = new THREE.MeshStandardMaterial({ color: def.cord, map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95, metalness: 0 });
+    // (64 / 16 texels a diamond at repeat 7; a wider mesh repeats less so its diamond stays as big on the ground as it is drawn)
+    tex.repeat.setScalar(7 * 16 / (def.mesh ?? 16));
+    this.roundMat = new THREE.MeshStandardMaterial({ color: def.cord, map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: rough, metalness: metal });
     this.round = new THREE.Mesh(this.roundGeo, this.roundMat); this.round.name = 'cast-net'; this.round.visible = false; this.round.castShadow = true;
     this.base = Float32Array.from(this.roundGeo.attributes.position.array);
     const N = def.sinkers;
-    this.sinkers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.026, 6, 4), new THREE.MeshStandardMaterial({ color: def.sinker, roughness: 0.8 }), N);
+    this.sinkers = new THREE.InstancedMesh(new THREE.SphereGeometry(def.sinkerR ?? 0.026, 6, 4), new THREE.MeshStandardMaterial({ color: def.sinker, roughness: def.metal ? 0.38 : 0.8, metalness: def.metal ? 0.9 : 0 }), N);
     this.sinkers.name = 'cast-net-sinkers'; this.sinkers.visible = false; this.sinkers.castShadow = true; this.sinkers.frustumCulled = false;
     ctx.scene?.add(this.round); ctx.scene?.add(this.sinkers);
     registerLook(ctx, [this.bundleMat, this.roundMat, this.sinkers.material], 'cal-net');

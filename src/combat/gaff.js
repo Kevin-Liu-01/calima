@@ -16,8 +16,19 @@
  */
 import * as THREE from 'three';
 import { adoptWeaponAtlas } from '../hero/weaponAtlas.js';
+import { LATE_VARIANTS } from './weapons.js';
 
 export const HELD_GAFF_URL = '/models/armory/gaff-boat.glb';
+/**
+ * (M4 area G-a) The gaff family as the hook-rip reads it (bible §8.1): `ripLarge` lets the hook-rip take a tearable part
+ * off a large kind in one pull (status.js hookRipTear; the Screed's seals through its own `kitBlow(.., 'bronzeRip')`).
+ * The models are armory's; the held prop keeps its group and swaps its mesh (`HeldGaff.setUrl`), so the animator's gaff
+ * layer, which holds the group in her hand, never sees a new object. The Rake Gaff is a later wave's.
+ */
+export const GAFF_VARIANTS = Object.freeze({
+  boat: Object.freeze({ id: 'boat', url: HELD_GAFF_URL, ripLarge: false }),
+  bronze: Object.freeze({ id: 'bronze', url: LATE_VARIANTS.bronze.url, ripLarge: !!LATE_VARIANTS.bronze.ripLarge }),
+});
 
 /** The held gaff: the GLB under one Group (butt at the origin, +Z along the haft to the beak, the hook on +Y). */
 export class HeldGaff {
@@ -29,7 +40,16 @@ export class HeldGaff {
     this.inner = null;
     this.sockets = null;
     this.length = 0.625;
+    this.url = url;
     this.ready = this._load(url);
+  }
+
+  /** (M4 area G-a) Another gaff of the family in the same group: resolves once the new mesh replaces the old one. */
+  setUrl(url) {
+    if (!url || url === this.url) return this.ready;
+    this.url = url;
+    this.ready = this._load(url);
+    return this.ready;
   }
 
   async _load(url) {
@@ -37,6 +57,15 @@ export class HeldGaff {
     if (!loader) return this;
     let gltf;
     try { gltf = await loader.loadAsync(url); } catch (e) { console.warn('[gaff] held gaff did not load', e); return this; }
+    if (url !== this.url || this._disposed) { gltf.scene.traverse((o) => { if (o.isMesh) { o.geometry?.dispose?.(); o.material?.dispose?.(); } }); return this; }
+    if (this.inner) {
+      const old = this.inner, meshes = [];
+      old.removeFromParent();
+      old.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      this.ctx.player?.releaseMaterialsOf?.(meshes);
+      for (const o of meshes) { o.geometry?.dispose?.(); o.material?.dispose?.(); }
+      this.inner = null;
+    }
     const root = gltf.scene;
     // the GLB is authored along +Y with its hook on +Z: lay +Y onto the group's +Z (the hook onto -Y, then turned to +Y)
     const inner = new THREE.Group();
@@ -62,6 +91,7 @@ export class HeldGaff {
   get gripY() { return this.sockets?.grip?.y ?? 0.098; }
 
   dispose() {
+    this._disposed = true;
     this.group.removeFromParent();
     this.group.traverse((o) => { if (o.isMesh) { o.geometry?.dispose?.(); o.material?.dispose?.(); } });
     this.inner = null;
@@ -77,6 +107,9 @@ export class GaffWeapon {
     this.prop = null;
     this.requests = 0;
     this.verbs = new GaffVerbs();
+    /** (M4 area G-a) which of the family is in her hand (GAFF_VARIANTS) and what its hook-rip reads */
+    this.variant = 'boat';
+    this.tuning = GAFF_VARIANTS.boat;
     /** combat's contact hook (set by combat.js; the animator calls it on the contact step, the pose set) */
     this.onContact = null;
   }
@@ -90,8 +123,17 @@ export class GaffWeapon {
   /** The hand-over: she owns it from now (the held mesh loads now, once). */
   grant() {
     this.owned = true;
-    if (!this.prop) this.prop = new HeldGaff(this.ctx);
+    if (!this.prop) this.prop = new HeldGaff(this.ctx, this.tuning.url);
     return this.prop.ready;
+  }
+
+  /** (M4 area G-a) Carry another gaff of the family (a made one): its model in the same held group, its hook-rip. */
+  setVariant(id) {
+    const t = GAFF_VARIANTS[id];
+    if (!t) return Promise.resolve(null);
+    this.variant = id;
+    this.tuning = t;
+    return this.prop ? this.prop.setUrl(t.url) : Promise.resolve(null);
   }
 
   /** Ask for it in her right hand (the lance goes back first: the layer waits for it). */

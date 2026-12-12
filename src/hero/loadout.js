@@ -19,13 +19,28 @@
  *   Brine-wade stimulus noise filter on footsteps in brine (the build-up half needs
  *              combat-kit's Brine build-up filter, W2; `pendingHooks` names it)
  *   Mist-fighter  her own Brine mist builds no Brine on her and does not slow her (src/combat/brineOnHer.js `mistFighter`)
+ *
+ * THE LATE VARIANTS (M4 area G-a; bible §8.1, §16; src/combat/weapons.js LATE_VARIANTS), made, never bought:
+ *   hero.loadout.canMake(id) -> { ok, why, need[] }   the recipe against the satchel, and where it is made
+ *   hero.loadout.makeVariant(id) -> { ok, why }        spends the recipe once (MAKE x1), keeps it for good, puts it in
+ *                                                     her hand's family (the lance, the gaff, the net)
+ *   hero.loadout.equipWeapon(id)                       carry a made one (or the family's first: 'shepherd', 'boat', 'hand')
+ *   hero.loadout.made / .weapons                       what she has made; what each family carries now
+ * The Counterweight Lance and the Bronze Gaff are made at Oro's forge in Ninewalls (within FORGE_M of his counter); the
+ * Wire Net anywhere (the MAKING ledger). One of each: no second making, no level, no slot.
  */
 import { ARMOR, DEFAULT_ARMOR } from './variants.js';
+import { LATE_VARIANTS } from '../combat/weapons.js';
+import { PLACES as NINEWALLS } from '../world/settlements/ninewalls-layout.js';
 import { ARMOR_ROWS } from './rows.js';
 import { ensureBrine } from '../combat/brineOnHer.js';
 import { ashStepFilter } from './ashStep.js';
 
 const WET_SURFACES = new Set(['brine', 'pan', 'flooded', 'water', 'shallow', 'wet', 'salt-pan']);
+/** Oro's forge: within this of his counter at the tube mouth (m, level). */
+export const FORGE_M = 7;
+/** The family's first of each (what a family goes back to). */
+const FIRST = Object.freeze({ lance: 'shepherd', gaff: 'boat', net: 'hand' });
 const FLAG_DEFAULT = 8;
 
 export const PERKS = {
@@ -67,6 +82,52 @@ export class HeroLoadout {
     this._pieceBits = -1;
     this._swapping = null;
     this._applyPerk(this.armorId);
+    /** (M4 area G-a) the late variants she has made, and what each family carries */
+    this.made = new Set();
+    this.weapons = { lance: FIRST.lance, gaff: FIRST.gaff, net: null };
+  }
+
+  /* ------------------------------------------------------------------ the late variants (M4 area G-a) */
+
+  /** Is she at Oro's forge (within FORGE_M of his counter)? */
+  atForge() {
+    const P = this.player?.position, c = NINEWALLS?.counter;
+    return !!(P && c && Math.hypot(P.x - c.x, P.z - c.z) <= FORGE_M);
+  }
+
+  /** The recipe against the satchel: { ok, why: null | 'made' | 'forge' | 'short', need: [{ id, n, have }] }. */
+  canMake(id) {
+    const V = LATE_VARIANTS[id];
+    if (!V) return { ok: false, why: 'none', need: [] };
+    const inv = this.ctx.inventory;
+    const need = V.recipe.map(([m, n]) => ({ id: m, n, have: inv?.count?.(m) ?? 0 }));
+    const why = this.made.has(id) ? 'made' : V.giver === 'oro' && !this.atForge() ? 'forge' : need.some((r) => r.have < r.n) ? 'short' : null;
+    return { ok: !why, why, need };
+  }
+
+  /** MAKE x1: spend the recipe once and carry it. */
+  makeVariant(id) {
+    const c = this.canMake(id);
+    if (!c.ok) return { ok: false, why: c.why };
+    const inv = this.ctx.inventory;
+    for (const r of c.need) inv.take(r.id, r.n);
+    this.made.add(id);
+    this.ctx.events?.emit?.('variant-made', { id, family: LATE_VARIANTS[id].family });
+    this.equipWeapon(id);
+    return { ok: true, why: null };
+  }
+
+  /** Carry `id` in its family: a made late variant, or the family's first. Returns the family's promise (or null). */
+  equipWeapon(id) {
+    const V = LATE_VARIANTS[id];
+    const fam = V ? V.family : Object.keys(FIRST).find((f) => FIRST[f] === id);
+    if (!fam || (V && !this.made.has(id))) return null;
+    const cmb = this.ctx.combat;
+    this.weapons[fam] = id;
+    if (fam === 'lance') return cmb?.melee?.lance?.setVariant?.(id) ?? null;
+    if (fam === 'gaff') return cmb?.gaff?.setVariant?.(id) ?? null;
+    if (fam === 'net') { const N = cmb?.net; if (N) { N.setKind(id); N.grant(id); } return null; }
+    return null;
   }
 
   _perception() { return this.ctx.machines?.perception ?? null; }
@@ -174,9 +235,13 @@ export class HeroLoadout {
     };
   }
 
-  /** What A65 persists (wired to save.js by progression at W3). */
-  save() { return { armor: this.armorId }; }
-  async restore(data) { if (data?.armor && ARMOR[data.armor]) await this.equipArmor(data.armor); }
+  /** What A65 persists (wired to save.js by progression at W3); M4 area G-a adds the made variants and what is carried. */
+  save() { return { armor: this.armorId, made: [...this.made], weapons: { ...this.weapons } }; }
+  async restore(data) {
+    if (data?.armor && ARMOR[data.armor]) await this.equipArmor(data.armor);
+    for (const id of data?.made || []) if (LATE_VARIANTS[id]) this.made.add(id);
+    for (const id of Object.values(data?.weapons || {})) if (id) this.equipWeapon(id);
+  }
 
   dispose() {
     if (this.perk && this._perkArmed) PERKS[this.perk]?.clear(this);

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { makeArrow, setArrowType, makeBombVisual } from '../combat/arrows.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { LATE_VARIANTS } from '../combat/weapons.js';
+import { adoptWeaponAtlas } from '../hero/weaponAtlas.js';
 
 /**
  * THE MAKING LEDGER'S TURNTABLE AND ITS MATERIAL PICTURES (M1.6d; BIBLE §9 "turntable, no glow plate").
@@ -77,6 +80,26 @@ function potItem(kind) {
   const g = new THREE.Group();
   g.add(body, cord, plug);
   return { root: g, size: 0.32 };
+}
+
+/**
+ * (M4 area G-a, the smallest change here) A made weapon from its own GLB on the weapon atlas (the Counterweight Lance,
+ * the Bronze Gaff), laid on a slant so its length reads in the ring; it appears once loaded.
+ */
+function weaponItem(V) {
+  const g = new THREE.Group();
+  const lance = V.family === 'lance';
+  new GLTFLoader().load(V.url, (gltf) => {
+    const root = gltf.scene;
+    adoptWeaponAtlas(root);
+    const len = lance ? 1.57 : 0.64;
+    root.position.y = -len / 2;
+    const tilt = new THREE.Group();
+    tilt.add(root);
+    tilt.rotation.z = lance ? -0.95 : -0.6;
+    g.add(calm(tilt));
+  }, undefined, () => {});
+  return { root: g, size: lance ? 1.25 : 0.56 };
 }
 
 function netItem() {
@@ -249,6 +272,8 @@ class Turntable {
     if (row._it) return row._it;
     if (row.group === 'arrows') return this._item(`a:${row.ammo || 'hunter'}`, () => arrowItem(row.ammo || 'hunter'));
     if (row.group === 'pots') return this._item(`p:${row.id}`, () => potItem(row.id));
+    const V = row.variant ? LATE_VARIANTS[row.variant] : null;
+    if (V?.url) return this._item(`v:${V.id}`, () => weaponItem(V));
     return this._item('n', netItem);
   }
 
