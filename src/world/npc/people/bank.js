@@ -175,10 +175,12 @@ export const NPC_EYE_PROBE = { value: new THREE.Vector2(0, 1) };
  *     and the skin look's sky band on the cornea x NPC_C_BAND (filmed at 36bd2c1a it drew a pale line across the iris under
  *     the upper lid and lifted the whole iris: the iris L 30 with it, 18 without, in F20-eyegold).
  */
-const NPC_W_DESAT = '0.85', NPC_W_TINT = 'vec3( 1.0, 0.95, 0.885 )', NPC_W_VAL = '0.42', NPC_W_FLAT = '0.35';
+const NPC_W_DESAT = '0.95', NPC_W_TINT = 'vec3( 1.0, 0.965, 0.92 )', NPC_W_VAL = '0.48', NPC_W_FLAT = '0.4';
 const NPC_W_ROUGH = '0.34', NPC_W_DSPEC = '0.5', NPC_W_ISPEC = '0.3';
 const NPC_WIN = 'smoothstep( 0.965, 0.99, dot( calR, calSun ) )';
 const NPC_C_ISPEC = '0.4', NPC_C_BAND = '0.45';
+// the eye light's wet point (the catch-light below): its cone and its strength (step 4: was 0.9935-0.9985 and 0.9)
+const NPC_SPOT = '0.990, 0.997', NPC_SPOT_K = '1.2';
 function npcFace(shader) {
   shader.uniforms.npcEyeProbe = NPC_EYE_PROBE;
   shader.fragmentShader = shader.fragmentShader
@@ -218,8 +220,8 @@ function npcFace(shader) {
     vec3 npcR = reflect( - geometryViewDir, geometryNormal );
     float npcSL = dot( hemisphereLights[ 0 ].skyColor, vec3( 0.2126, 0.7152, 0.0722 ) );
     vec3 npcHue = hemisphereLights[ 0 ].skyColor / max( npcSL, 1e-4 );
-    float npcSpot = smoothstep( 0.9935, 0.9985, dot( npcR, normalize( vec3( 0.32, 0.42, 1.0 ) ) ) );
-    reflectedLight.indirectSpecular += npcHue * ( 0.9 * npcSpot * smoothstep( 0.015, 0.08, npcSL ) * vCalZone.y );
+    float npcSpot = smoothstep( ${NPC_SPOT}, dot( npcR, normalize( vec3( 0.32, 0.42, 1.0 ) ) ) );
+    reflectedLight.indirectSpecular += npcHue * ( ${NPC_SPOT_K} * npcSpot * smoothstep( 0.015, 0.08, npcSL ) * vCalZone.y );
   }
 #endif
 #include <aomap_fragment>`);

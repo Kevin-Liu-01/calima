@@ -16,7 +16,8 @@
  * mean colour and of its lit half (lit: the pixels at or over the median L, the colour the white reads as, clear of the lids'
  * shade), the spread of L across the white (p90 - p10: a mirror's streak or gradient reads as a wide spread) and the
  * specular's share of its light (1 - linear mean without / with); the cornea's pixels, its mean L under 120 (the iris) and
- * the contrast white L / iris L (the iris reads when the white is well over it), its sheen (pixels at L >= 120: the pale
+ * the contrast white L / iris L (the iris reads when the white is well over it; contrastAll the same over every white pixel,
+ * its edge included: at 3 m a white is a few pixels wide), its sheen (pixels at L >= 120: the pale
  * mirror over the iris) and its glint (pixels at L >= 180: the wet point), each as a count and a share of the cornea.
  * Brea's eyes are not read (her skin is not the people's program).
  */
@@ -67,15 +68,16 @@ export async function probe(frame) {
     U.value.set(0, 1);
     if (L0?.set) L0.set({ bloomScale: bs0 });
     const sel = boxes.map((b, k) => {
-      const m = masks[k], W_ = [], C_ = [];
+      const m = masks[k], W_ = [], C_ = [], A_ = [];
       const isW = (i, j) => { if (i < 0 || j < 0 || i >= b.w || j >= b.h) return false; const o = (j * b.w + i) * 4; return m[o + 1] > m[o] + 60 && m[o + 1] > m[o + 2] + 60; };
       const isC = (i, j) => { const o = (j * b.w + i) * 4; return m[o + 2] > m[o] + 60 && m[o + 2] > m[o + 1] + 60; };
       for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
         const o = (j * b.w + i) * 4;
+        if (isW(i, j)) A_.push(o);
         if (isW(i, j) && isW(i - 1, j) && isW(i + 1, j) && isW(i, j - 1) && isW(i, j + 1)) W_.push(o);
         else if (isC(i, j)) C_.push(o);
       }
-      return { W: W_, C: C_ };
+      return { W: W_, C: C_, Wall: A_ };
     });
     // the white's and the cornea's numbers off one frame
     const stats = (shots) => sel.map((q, k) => {
@@ -87,7 +89,10 @@ export async function probe(frame) {
       for (const o of q.C) { const l = lum(f[o], f[o + 1], f[o + 2]); if (l >= 120) sheen++; if (l >= 180) glint++; if (l < 120) { ni++; li += l; } }
       const n = q.W.length, nc = q.C.length;
       const r = { whitePx: n, corneaPx: nc };
+      // every white pixel, the edge included (at 3 m a white is a few pixels wide and the one-pixel erosion leaves none)
+      if (q.Wall.length) { let la = 0; for (const o of q.Wall) la += lum(f[o], f[o + 1], f[o + 2]); r.whiteAllPx = q.Wall.length; r.whiteAllL = +(la / q.Wall.length).toFixed(1); }
       if (nc) Object.assign(r, { irisL: ni ? +(li / ni).toFixed(1) : null, sheenPx: sheen, sheen: +(sheen / nc).toFixed(3), glintPx: glint, glint: +(glint / nc).toFixed(3) });
+      if (r.whiteAllL != null && r.irisL) r.contrastAll = +(r.whiteAllL / Math.max(1, r.irisL)).toFixed(2);
       if (!n) return r;
       const mr = sr / n, mg = sg / n, mb = sb / n, mx = Math.max(mr, mg, mb), mn = Math.min(mr, mg, mb);
       let hue = 0;
