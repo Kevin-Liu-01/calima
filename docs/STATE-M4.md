@@ -2,6 +2,56 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 wave 24 fast final check (Dec 12 2026)
+
+Measured at **f3c0e2f2** (the head of `r5/m4` when this check started) in a clean detached worktree on ports 5300 and 5301.
+No code was edited and nothing was committed. Every session ended with 0 changed files in `src/` and `public/`.
+**a5aa95e1** was read in its own clean worktree for jog-panel only (the head's tool with `--root`). The stow-row a5aa95e1
+numbers are the recorded wave 23 ones (one tool, R-M4-74). The "before" films for the looks are the earlier runs at
+**9603462b**. The machine was busy (eight build-out lanes): 1-minute load 2.8-17, 55-80 % memory free, and one guard
+kill (see first hour).
+
+### Is the head fit to merge?
+
+**No.** Three rows fail:
+
+1. **The stow row fails on rungs 1 and 2.** It is deeper than a5aa95e1 on both, while the jog hole is closed. This is the
+   same reading the kit fix round got at 6e1c970a (the always-on leg fit). The jog hole and the stow row are not yet
+   held together by one commit.
+2. **The first hour: one of two complete chained runs failed** (21/28). The Screed cut 3 walls before both seals were
+   shot (`seal-1`, fail-soft), and the `screed-hull` shader was linked in play (28.1 ms first use).
+3. **The roll-flap row (R-M4-96) fails under its tool's grading:** 12 of 36 films stand a panel, all of them the c
+   moment (k 0.28, hips upside down). The b moment, where the flap stood before, is 0 of 12.
+
+### Rows
+
+| # | row | result at f3c0e2f2 | numbers |
+|---|---|---|---|
+| 1 | Tier 0 | **PASS 10/10** | build; name-lint 0 hits (1,706 files); licences; asset budgets 0 over; texture ledger 162 of 175 MB; shipped ledger first load 57.62 of 60 MB; import graph 0 broken; node-test 929 passed, 0 failed, 1 todo (174 files); boot 4.1 s, 0 errors; page name-lint 0 |
+| 2a | jog-panel.mjs (Node) | **PASS** | head 1.6 cm2 at k40 (bar 10); a5aa95e1 0 cm2. All 8 variants at the head pass: jog 1.6, gust15 2.4, steady 1.12, sprint 6.72, walk 1.44, roll 0.8, crouch 0.96, stand1 0.96 |
+| 2b | 4 kStarterJogBack films at the head | **PASS, 0 of 4 show the leg through** | every film looked at frames 100-281; at the stop (f240-281) the panel is solid in all 4. At 9603462b, all 4 showed a brown thigh patch through the panel at f261-264 |
+| 3a | stow row, 3 runs, medians vs a5aa95e1 | **FAIL (rungs 1, 2)** | rung 1 -73.5 mm / 549 steps (a5aa95e1 -63.3 / 1,867): FAIL. Rung 2 -76.7 / 680 (-62.9 / 1,864): FAIL. Rung 3 -70.4 / 561 (-104.6 / 1,905): PASS. Rung 4 -30.5 / 97 (-39.7 / 1,764): PASS; C1 0 frames (median 1.4 mm), C3 1.4762 median |
+| 3b | Node margins (10 pages) | **PASS** | rung 1: A100 0.0966 (need 0.09), A104 0.0388 (0.03), STOW 0.0755 (0.075). Rung 4: A100 0.095, A104 0.0489, STOW 0.0904 |
+| 4 | roll-flap row (R-M4-96), 4 films each of 9 frames | **FAIL 12/36** (b 0/12) | side, quarter and back c (k 0.28) stand 4/4 each: right panel tip up 0.59-0.78, only 31-34 deg off her hips' own down. a and b: 0/24 (b tip up 0.12-0.31). At 9603462b the b moment stood 5 of 12 |
+| 5 | first hour, chained, twice (R-M4-94) | **FAIL (1 of 2)** | run 1 lost to a guard kill (memory pressure level 2 killed every gate Chrome at 22:23 UTC), not counted; rerun. Run 2: 28/28, HR8 lowest hp 59, A-late-programs PASS, runner planned 1+5 walks, 0 stuck. Run 3: 21/28: leg 2 `seal-1` FAIL (the Screed cut wall-1..3; the left seal sealed, the right one not), leg 3 not run; A-late-programs FAIL (`r5-screed-hull` linked in play, 28.1 ms) |
+| 5t | C5 hitch (R-M4-93) | **PENDING** | run 2: 17 over 50 ms, max 788.4 ms (783 ms outside the game), read at load 5.6-6.8; needs a quiet rerun (load < 3), not done |
+| 6 | kept stack, 80 rows (official runner) | see below | |
+| 7a | A100 (crouch leg inside), A101, A-stow, A104, 2 fresh pages per outfit (Starter, Veil) | **PASS 16/16** | 655 s of Chrome, 0 console errors |
+| 7b | elbow-plane | **PASS 7/7** | default cases 7/7; the bow from stowed at 7 aim pitches 7/7 (8/8 with the level case) |
+
+**Kept stack (80 rows, official runner): PASS 80/80.** Batch 1: 25 pass and A9-perf-budget PENDING by the runner (load 3.88: median 59.9 fps, p95 17.6 ms, scene GPU 13.05 ms, 137 draws), which passes under R-M4-93/95 (load under 5). Batch 2: 25 of 25. Batch 3: 21 of 21 action rows, plus 8 visual rows judged by eye: each shows its subject; no hand or arm is behind her head; in V4's second lens the draw hand is at the jaw, in front of the face and outside the wrap, with the elbow level. Scene GPU in A9 is 13.05 ms against 11.26 ms at fbf42629 (not graded; the build-out round's world work is between them).
+
+### Looks (before 9603462b, after f3c0e2f2)
+
+| frame | verdict | what changed |
+|---|---|---|
+| kStarterJogBack, the stop | **better** | the thigh no longer shows through the back panel (4 of 4 films before, 0 of 4 after) |
+| F49 roll, side b | **better** | the tall dark flap standing up behind her hips is gone; the panel lies back over the quiver |
+| F49 roll, side c | **different, not better** | before, the panel stuck out back; now a narrow dark panel points straight up along her upside-down hips |
+| F49 roll, back c | **same** | a dark panel rises up and back over her in both |
+
+The owner page is at `review/m4-w24/20261212T2326Z/index.html` (outside the repo).
+
 ## Milestone 4 build-out round 2 show-and-check (Dec 12 2026)
 
 Measured at **fbf42629** (the head of `r5/m4` when this check started) in a clean detached worktree on port 5328. No code
