@@ -51,6 +51,7 @@ import { guardPort, profileDir, disposeProfile, installProfileCleanup } from '..
 import { takeMachineSlot, releaseMachineSlot } from '../../chrome-slot.mjs';
 import { runKit } from './kit-probe-page.mjs';
 import { installPad, padKeys, padState, uiChoose, stickFace, stickRelease } from '../../reach/pad-driver.mjs';
+import { planWay, followWay, walkStops, noteWay, WAYS, wayLine } from './walk-plan.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -560,26 +561,62 @@ const threatNear = (k, r) => {
  * through the herd, and the Tillers shoved her 6 times in 14 s on the way (100 hp). fight()'s own threat check runs only
  * between its steps, never inside a walk.
  */
-async function walkTo(page, K, target, radius, { up = 0, maxS = 150, sprint = true, stick = false, threat = null } = {}) {
+/*
+ * (M4 wave 24, R-M4-94) PATH PLANNING (walk-plan.mjs). A walk of more than its radius + 1 m first asks whether the straight
+ * line is open to her capsule; when it is not she walks the corners of a planned way round (the town's walk grid, else the
+ * nav grid) before the last leg. When she stops getting closer for `stallMs` on the way, she plans again from where she
+ * stands (up to 4 times; a way that is straight or missing becomes a 3 m step aside, one side first so she works along a wall), and only then
+ * hops as before. At 4fc6f798 (wave 23 final, fh1) the 'return' beat ran her into a Saltrow house wall with Matron Ansel
+ * on its far side: 12 hops, "stuck 9.4 m short". `plan: false` is the single-leg walk the plan's corners are walked with.
+ */
+async function walkTo(page, K, target, radius, opts = {}) {
+  const { up = 0, maxS = 150, sprint = true, stick = false, threat = null, plan = true, stallMs = 3000 } = opts;
   const t0 = Date.now();
-  let best = Infinity, bestAt = Date.now(), hop = 0;
-  await K.down('KeyW'); if (sprint) await K.down('ShiftLeft');
+  let best = Infinity, bestAt = Date.now(), hop = 0, replans = 0;
+  const left = () => Math.max(1, maxS - (Date.now() - t0) / 1000);
+  const leg = (pt, r) => walkTo(page, K, pt, r, { ...opts, up: 0, plan: false, maxS: Math.min(20, left()) });
+  const press = async () => { await K.down('KeyW'); if (sprint) await K.down('ShiftLeft'); };
+  const ways = [];
+  if (plan) {
+    const p0 = (await page.evaluate(probe)).p;
+    if (p0 && Math.hypot(p0.x - target.x, p0.z - target.z) > radius + 1) {
+      const w = await followWay(page, target, radius, leg);
+      if (w.legs) { noteWay('planned', { to: target, how: w.how, legs: w.legs }); ways.push({ how: w.how, legs: w.legs, of: w.of }); }
+      if (w.stop) return { ...w.stop, ways };
+    }
+  }
+  await press();
   try {
     for (;;) {
       const s = await page.evaluate(probe);
       if (s.state === 'dead' || s.state === 'death-menu' || s.deathCard) return { ok: false, why: 'died' };
       if (threat) { const th = await page.evaluate(threatNear, threat.kind, threat.r); if (th) return { ok: false, why: 'threat', threat: th }; }
-      if (s.busy) return { ok: true, interrupted: true };
+      const W = ways.length ? { ways } : {};
+      if (s.busy) return { ok: true, interrupted: true, ...W };
       if (s.state !== 'playing') return { ok: false, why: `the game left play (state ${s.state})` };
       const dx = s.p.x - target.x, dz = s.p.z - target.z, d = Math.hypot(dx, dz);
       if (d <= radius && (!up || s.p.y - s.p.g >= 0 || true)) {
-        if (!up) return { ok: true, d };
+        if (!up) return { ok: true, d, ...W };
         const h = s.p.y - (await page.evaluate((x, z) => window.__CTX__.terrain.getHeight(x, z), target.x, target.z));
-        if (h >= up) return { ok: true, d, h };
+        if (h >= up) return { ok: true, d, h, ...W };
       }
       if (d < best - 0.5) { best = d; bestAt = Date.now(); }
-      if (Date.now() - bestAt > 4000) { await K.tap('Space', 90); hop++; bestAt = Date.now(); if (hop > 12) return { ok: false, why: `stuck ${d.toFixed(1)} m short`, d }; }
-      if ((Date.now() - t0) / 1000 > maxS) return { ok: false, why: `timed out ${d.toFixed(1)} m short`, d };
+      if (plan && replans < 4 && d > radius + 0.8 && Date.now() - bestAt > stallMs) {
+        replans++;
+        const w = await followWay(page, target, radius, leg, { aside: 1 });
+        noteWay('unstuck', { to: target, d: +d.toFixed(1), how: w.how, legs: w.legs });
+        if (w.how === 'aside') noteWay('aside', {});
+        ways.push({ stall: +d.toFixed(1), how: w.how, legs: w.legs, of: w.of, plan: w.plan });
+        if (w.stop) return { ...w.stop, ways };
+        await press();
+        best = Infinity; bestAt = Date.now();
+        continue;
+      }
+      if (Date.now() - bestAt > 4000) {
+        await K.tap('Space', 90); hop++; bestAt = Date.now();
+        if (hop > 12) { if (plan) noteWay('stalls', { to: target, d: +d.toFixed(1) }); return { ok: false, why: `stuck ${d.toFixed(1)} m short`, d, ways }; }
+      }
+      if ((Date.now() - t0) / 1000 > maxS) return { ok: false, why: `timed out ${d.toFixed(1)} m short`, d, ...(ways.length ? { ways } : {}) };
       if (stick) await stickFace(page, target.x, target.z); else await page.evaluate(face, target.x, target.z);
       await sleep(120);
     }
@@ -1102,7 +1139,7 @@ async function beat(page, K, s) {
     await holdE(page, K, 500);
     await sleep(300);
     await playScene(page, K);
-    return { ok: true };
+    return { ok: true, ...(r.ways ? { ways: r.ways } : {}) };
   }
   if (s.type === 'gather') {
     if (st === 'make') {
@@ -1857,7 +1894,9 @@ if (IS_MAIN) try {
   if (profile) disposeProfile(profile);
   if (vite) { try { process.kill(-vite.pid, 'SIGTERM'); } catch { /* */ } }
   releaseMachineSlot(log);
+  report.ways = { planned: WAYS.planned, unstuck: WAYS.unstuck, aside: WAYS.aside, stalls: WAYS.stalls, log: WAYS.log };
   try { mkdirSync(runDir, { recursive: true }); writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2)); } catch { /* */ }
+  log(wayLine());
   log(`report: ${path.join(runDir, 'report.json')}`);
   log(`reached: ${(report.spine?.reached || []).join(' > ') || 'nothing'}; stopped at ${report.stoppedAt} (${report.why})`);
   process.exit(report.error ? 1 : 0);

@@ -49,6 +49,7 @@ import { takeMachineSlot, releaseMachineSlot } from '../../chrome-slot.mjs';
 import { fixture } from './first-hour-fixtures.mjs';
 import * as SH from './slice-hour.mjs';
 import { screedEdge, sealDraw } from './first-hour-drivers.mjs';
+import { followWay, noteWay, wayLine, WAYS } from './walk-plan.mjs';
 import { whyNotCounted, guardUnchained, writeOnStop } from './run-counts.mjs';
 import { armLateCheck, childExec, gradeLate, lateLine } from './late-check.mjs';
 import { installParts, nameCauses, preloadFrames } from './frame-cause.mjs';
@@ -216,19 +217,46 @@ const where = () => { const C = window.__CTX__, p = C.player, dc = document.quer
 
 /* ------------------------------------------------------------------ driving */
 
-async function walkTo(page, target, radius, maxS, { sprint = true } = {}) {
+/**
+ * (M4 wave 24, R-M4-94) with path planning, as slice-hour's walkTo (walk-plan.mjs): a blocked straight line is walked
+ * round on the town's walk grid or the nav grid first, and a stall plans again from where she stands (up to 4 times, a
+ * step aside when the way is straight or missing) before the hops. `plan: false` is the single-leg walk of a corner.
+ */
+async function walkTo(page, target, radius, maxS, { sprint = true, plan = true, stallMs = 3000 } = {}) {
   const t0 = Date.now();
-  let best = Infinity, bestAt = Date.now(), hops = 0;
-  await page.keyboard.down('KeyW'); if (sprint) await page.keyboard.down('ShiftLeft');
+  let best = Infinity, bestAt = Date.now(), hops = 0, replans = 0;
+  const leg = (pt, r) => walkTo(page, pt, r, Math.min(20, Math.max(1, maxS - (Date.now() - t0) / 1000)), { sprint, plan: false });
+  const press = async () => { await page.keyboard.down('KeyW'); if (sprint) await page.keyboard.down('ShiftLeft'); };
+  const ways = [];
+  if (plan) {
+    const s0 = await page.evaluate(where);
+    if (Math.hypot(s0.x - target.x, s0.z - target.z) > radius + 1) {
+      const w = await followWay(page, target, radius, leg);
+      if (w.legs) { noteWay('planned', { to: target, how: w.how, legs: w.legs }); ways.push({ how: w.how, legs: w.legs, of: w.of }); }
+      if (w.stop) return { ...w.stop, ways };
+    }
+  }
+  await press();
   try {
     for (;;) {
       const s = await page.evaluate(where);
       if (s.dead || s.state === 'dead' || s.state === 'death-menu') return { ok: false, why: 'died', d: null };
       if (s.state !== 'playing') return { ok: false, why: `left play (state ${s.state})` };
       const d = Math.hypot(s.x - target.x, s.z - target.z);
-      if (d <= radius) return { ok: true, d: +d.toFixed(1) };
+      if (d <= radius) return { ok: true, d: +d.toFixed(1), ...(ways.length ? { ways } : {}) };
       if (d < best - 0.5) { best = d; bestAt = Date.now(); }
-      if (Date.now() - bestAt > 4000) { await page.keyboard.down('Space'); await sleep(90); await page.keyboard.up('Space'); hops++; bestAt = Date.now(); if (hops > 10) return { ok: false, why: `stuck ${d.toFixed(1)} m short`, d: +d.toFixed(1) }; }
+      if (plan && replans < 4 && d > radius + 0.8 && Date.now() - bestAt > stallMs) {
+        replans++;
+        const w = await followWay(page, target, radius, leg, { aside: 1 });
+        noteWay('unstuck', { to: target, d: +d.toFixed(1), how: w.how, legs: w.legs });
+        if (w.how === 'aside') noteWay('aside', {});
+        ways.push({ stall: +d.toFixed(1), how: w.how, legs: w.legs, of: w.of });
+        if (w.stop) return { ...w.stop, ways };
+        await press();
+        best = Infinity; bestAt = Date.now();
+        continue;
+      }
+      if (Date.now() - bestAt > 4000) { await page.keyboard.down('Space'); await sleep(90); await page.keyboard.up('Space'); hops++; bestAt = Date.now(); if (hops > 10) { if (plan) noteWay('stalls', { to: target, d: +d.toFixed(1) }); return { ok: false, why: `stuck ${d.toFixed(1)} m short`, d: +d.toFixed(1), ...(ways.length ? { ways } : {}) }; } }
       if ((Date.now() - t0) / 1000 > maxS) return { ok: false, why: `timed out ${d.toFixed(1)} m short`, d: +d.toFixed(1) };
       await page.evaluate(face, target.x, target.z);
       await sleep(120);
@@ -2044,6 +2072,8 @@ try {
   report.latePrograms = gradeLate({ dir: lateArm.dir, legs: legWindows });
   const lows = report.legs.map((l) => l.hp?.min).filter((v) => v != null);
   report.hr8 = { bar: 'hp never under 25 on any frame in play (HR8)', lowest: lows.length ? Math.min(...lows) : null, pass: lows.length === report.legs.length && lows.every((v) => v >= 25) };
+  // (R-M4-94) legs 2 and 3's planned walks (leg 1's are in its own child report and log)
+  report.ways = { planned: WAYS.planned, unstuck: WAYS.unstuck, aside: WAYS.aside, stalls: WAYS.stalls, log: WAYS.log };
   writeFileSync(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
   stopGuard.done();
   log(`report: ${path.join(runDir, 'report.json')} (${report.counts ? 'counts for the row' : `does NOT count: ${report.countsWhy.join('; ')}`})`);
@@ -2054,6 +2084,7 @@ try {
     for (const f of report.hitch.causes.over33) log(`slow frame, leg ${f.leg} ${f.beat ?? '?'} at ${f.tPlay ?? '?'} s: ${f.words}`);
     log(`R-M4-16: ${report.hitch.causes.over50.length} frame(s) over 50 ms, ${report.hitch.causes.unnamed} with no named cause${report.hitch.causes.unnamed ? ' (FAIL: each must be named)' : ''}`);
   }
+  log(`legs 2-3 ${wayLine()}`);
   log(`beats ${report.beats}; ${report.chromeSeconds} s of Chrome; HR8 lowest hp ${report.hr8.lowest} (${report.hr8.pass ? 'PASS' : 'FAIL'})`);
   log(lateLine(report.latePrograms));
 }
