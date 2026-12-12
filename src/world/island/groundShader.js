@@ -1137,7 +1137,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       float mot = q1.g * 0.5 + q2.g * 0.5, spk = q1.a * 0.5 + q2.b * 0.5;
       col *= 1.0 + (mot - 0.5) * 0.4 * kMid + (spk - 0.5) * 0.45 * kFine;
       // (step 2: at 985f98ea F06's near sand fell 0.095 -> 0.063 in luminance and F30's pale grains read as terrazzo flakes)
-      float sDk = smoothstep(0.68, 0.8, q1.b), sPal = smoothstep(0.8, 0.92, q2.a) * kFine;
+      // (step 3: at 80d15b8d F30's 4 cm dark grains read as angular flakes at 2-4 m) the dark grains 2 cm, rarer
+      float sDk = smoothstep(0.72, 0.84, q1.a), sPal = smoothstep(0.8, 0.92, q2.a) * kFine;
       col *= mix(1.0, 0.62, sDk * kFine) * (1.0 + 0.06 * kFine) * (1.0 + 0.4 * sPal);
       rSum = mix(rSum, 0.42, sPal);
       pert += vec3(q1.r + q2.b - 1.0, 0.0, q1.g + q2.r - 1.0) * 0.32 * kMid;
@@ -1190,12 +1191,12 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       }
     }
     /* (M4 build-out 3 fix round, the blind judge on F06 and F30: "no stones read") the gravel above is 3-8 cm and goes in
-     * calima and by firelight; a sparse cobble lies over it: one 1.25 m cell in seven (two in five in the lag's patches)
+     * calima and by firelight; a sparse cobble lies over it: three 0.9 m cells in ten (seven in ten in the lag's patches)
      * holds a 6-14 cm stone of irregular outline, dark basalt, now and then a rust scoria or a pale pumice, its crown
      * paler with settled fines and its foot darker, a dome to the light and a shadow away from the sun, to 30 m */
     if (dCam < 30.0) {
       vec2 bR = vec2(dot(xz, vec2(0.951, 0.309)), dot(xz, vec2(-0.309, 0.951)));
-      vec2 bp = bR * 0.8 + 0.5;
+      vec2 bp = bR * 1.1 + 0.5;   // (step 3: one 1.25 m cell in seven filmed at 80d15b8d as none in F06 or F30)
       vec2 bc = floor(bp), bf = bp - bc;
       uvec2 bu = uvec2(ivec2(bc) + 65536);
       uint b0 = (bu.x * 83492791u) ^ (bu.y * 2654435761u) ^ 0x3c6ef372u;
@@ -1203,8 +1204,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       uint b1 = b0 * 747796405u + 2891336453u; b1 ^= b1 >> 15u; b1 *= 2246822519u; b1 ^= b1 >> 13u;
       vec4 bH = vec4(float(b0 & 1023u), float((b0 >> 10u) & 1023u), float((b0 >> 20u) & 1023u), float(b1 & 1023u)) / 1023.0;
       float bH5 = float((b1 >> 10u) & 1023u) / 1023.0, bH6 = float((b1 >> 20u) & 1023u) / 1023.0;
-      if (bH.x < 0.14 + 0.26 * sLag) {
-        float rr = mix(0.048, 0.112, bH.y);                 // radius in cells: 6-14 cm
+      if (bH.x < 0.3 + 0.4 * sLag) {
+        float rr = mix(0.067, 0.156, bH.y * bH.y);          // radius in cells: 6-14 cm, most small
         vec2 c0 = vec2(rr * 2.25) + (1.0 - 4.5 * rr) * bH.zw;
         float ang = bH5 * 6.2831853, ca = cos(ang), sa = sin(ang);
         vec2 el = rr * vec2(1.0, mix(0.55, 0.9, bH6));
@@ -1212,7 +1213,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
         vec2 q = vec2(ca * o.x + sa * o.y, -sa * o.x + ca * o.y) / el;
         float th = atan(q.y, q.x);
         float dS = length(q) * (1.0 + 0.1 * sin(3.0 * th + bH5 * 20.0) + 0.06 * sin(5.0 * th + bH6 * 31.0));
-        float pxC = max(length(vec2(length(dpx), length(dpy))), 1e-4) * 0.8;
+        float pxC = max(length(vec2(length(dpx), length(dpy))), 1e-4) * 1.1;
         float eS = pxC / rr;
         float inS = 1.0 - smoothstep(1.0 - eS, 1.0 + eS, dS);
         float kS = sdK * (1.0 - 0.5 * sTrod) * smoothstep(1.5, 3.0, rr / pxC) * (1.0 - smoothstep(22.0, 30.0, dCam));
