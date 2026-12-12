@@ -136,17 +136,20 @@ const KEYS = [
   { h: 12.0, sunI: 5.10, sun: '#FFF6E8', hemiI: 0.15, hSky: '#9cb8de', hGnd: '#7a6a56', env: 0.85,
     zen: '#3F78B5', mid: '#7ca2cf', hor: '#BFD3E0', fogH: '#CFD8DE', fogZ: '#5c86bb', fogSun: '#fff0d8',
     sea: '#F2F4F5', dens: 0.00100, mist: 0.0003, night: 0.00, ev: 0.00 },
+  // M4 director pass (16:30, 17:45, 18:45): fogH cooler (lavender-grey away from the sun; fogSun keeps the warm side),
+  // hSky bluer and env 0.82-0.88 (was 0.90-1.00), so the distance goes cool behind warm near ground and shade reads
+  // violet with a firmer key-to-fill ratio. Filmed at 73bc08b3: golden frames' mean b* 14 -> 8-10, shade b* 10 -> 1-6
   // 16:30 (L-03 new key, the light analyst's row)
-  { h: 16.5, sunI: 4.80, sun: '#FFD9A8', hemiI: 0.24, hSky: '#9a8cc0', hGnd: '#6e5640', env: 0.90,
-    zen: '#6F7FB8', mid: '#a49fc6', hor: '#E2BBAE', fogH: '#C89A88', fogZ: '#7d82b0', fogSun: '#ffc58c',
+  { h: 16.5, sunI: 4.80, sun: '#FFD9A8', hemiI: 0.24, hSky: '#8f90c6', hGnd: '#6e5640', env: 0.82,
+    zen: '#6F7FB8', mid: '#a49fc6', hor: '#E2BBAE', fogH: '#B4A2B2', fogZ: '#7d82b0', fogSun: '#ffc58c',
     sea: '#F3DDCF', dens: 0.00118, mist: 0.0005, night: 0.00, ev: 0.10 },
   // 17:45 (L-03 new key)
-  { h: 17.75, sunI: 4.20, sun: '#FFC48A', hemiI: 0.30, hSky: '#9a86b8', hGnd: '#6a4e3a', env: 0.95,
-    zen: '#62679f', mid: '#a493b4', hor: '#EBA98C', fogH: '#CF9A80', fogZ: '#6f6f9f', fogSun: '#ffae6a',
+  { h: 17.75, sunI: 4.20, sun: '#FFC48A', hemiI: 0.30, hSky: '#8c88c4', hGnd: '#6a4e3a', env: 0.82,
+    zen: '#62679f', mid: '#a493b4', hor: '#EBA98C', fogH: '#B89CAC', fogZ: '#6f6f9f', fogSun: '#ffae6a',
     sea: '#F2CDB6', dens: 0.00122, mist: 0.0006, night: 0.00, ev: 0.15 },
   // 18:45 golden (bible; zenith #555079 per R66 k)
-  { h: 18.75, sunI: 2.80, sun: '#FFB070', hemiI: 0.38, hSky: '#9a7fae', hGnd: '#5a4030', env: 1.00,
-    zen: '#555079', mid: '#9a7c98', hor: '#F08A5A', fogH: '#D9A37E', fogZ: '#5c5a85', fogSun: '#ff9a50',
+  { h: 18.75, sunI: 2.80, sun: '#FFB070', hemiI: 0.38, hSky: '#8e80b6', hGnd: '#5a4030', env: 0.88,
+    zen: '#555079', mid: '#9a7c98', hor: '#F08A5A', fogH: '#C39A98', fogZ: '#5c5a85', fogSun: '#ff9a50',
     sea: '#F2C0A0', dens: 0.00128, mist: 0.0007, night: 0.00, ev: 0.25 },
   // 19:20 (L-03 new key)
   { h: 19.333, sunI: 1.20, sun: '#FF9B52', hemiI: 0.45, hSky: '#8a76a6', hGnd: '#4a3428', env: 1.00,
