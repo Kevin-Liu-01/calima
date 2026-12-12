@@ -209,7 +209,7 @@ export default {
   /** P-03: the registry height (m) (`machines.heightOf`). */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'peg'); prepareTools(entry); wearEntry(); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'peg'); prepareTools(entry); wearEntry(entry); },
   tables: {
     perception: { gain: 2.4, periphRange: 7, scanSweep: 0.7, scanPeriod: 3.2, contactRange: 2.2 },
     engage: { archetype: 'pack', band: [1.2, 7], orbitSpeed: 1.2, backSpeed: 1.1 },

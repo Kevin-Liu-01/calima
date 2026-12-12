@@ -1,4 +1,6 @@
+import * as THREE from 'three';
 import { weatherTexture, weatherHull, DUST } from '../kinds/kiln/weathering.js';
+import { installHull } from './hull.js';
 
 /**
  * THE WORN HULL FOR THE M2 KINDS (M4 build-out 2, the creative director's change 5: "squat beige drums"; the binding
@@ -12,8 +14,9 @@ import { weatherTexture, weatherHull, DUST } from '../kinds/kiln/weathering.js';
  * asks the same options. Applied at once when the shared texture is made (`wearEntry` starts it as the model lands),
  * else as soon as it is.
  *
- *   wearEntry()                       start the shared texture (a kind's onEntry)
+ *   wearEntry(entry, opts)            start the shared texture and note the kind's options on its entry (onEntry)
  *   wearHull(machine, opts)           { dust: 'sand' | 'ash', clean, lift, chip }
+ *   warmWear(machines, entry)         the worn hull's programs linked before play (registry.js, as the model lands)
  *
  * (M4 build-out 2 fix round; the blind judge on F38: "a corroded old boiler, not precision survey equipment ... the
  * enamel should read about 85 % clean white at 5 m") clean 0.5 -> 0.8; `chip` 0.5: half the chips' cover, held to the
@@ -21,7 +24,60 @@ import { weatherTexture, weatherHull, DUST } from '../kinds/kiln/weathering.js';
  */
 export const WEAR_DEFAULT = Object.freeze({ dust: 'sand', clean: 0.8, lift: 0.35, chip: 0.5 });
 
-export function wearEntry() { weatherTexture(); }
+export function wearEntry(entry = null, opts = {}) {
+  weatherTexture();
+  if (entry) entry.wearOpts = { ...WEAR_DEFAULT, ...opts };
+}
+
+/**
+ * (M4 build-out 2 check fix; A-late-programs at fbf42629) THE WORN HULL'S PROGRAMS ARE LINKED WHEN THE MODEL LANDS,
+ * not when the first one is seen. The worn hull is its own shader (weatherHull's key: `cal-m3-weather-v1|<hull>|clean|
+ * chip`), and a kind first spawned in play built it on its first frame: the Screed outside Ninewalls' outer wall in the
+ * first hour's leg 2 (`r5-screed-hull`, first use 13.1 ms). As kiln/live-kind.js warmKind does for the M3 kinds: for each
+ * of the entry's hull materials one mesh, made the way a live one is made (installHull, then weatherHull with the kind's
+ * own options, registered with the world) but never shown, becomes a warm extra; the boot's warm-ups build and draw
+ * it under the loading sheet, and one that lands in play is built off the frame. A hull material that is not the one
+ * installHull patches (a second hull or a tool) is warmed both ways. Needs `wearEntry(entry, opts)` in onEntry.
+ */
+export function warmWear(machines, entry) {
+  const ctx = machines?.ctx, E = ctx?.engine, root = entry?.root || entry?.scene;
+  if (!entry?.wearOpts || entry.wearWarmed || !E?.addWarmExtra || !root || typeof window === 'undefined') return null;
+  entry.wearWarmed = true;
+  const w = entry.wearOpts;
+  const o = { dust: DUST[w.dust] || DUST.ash, clean: w.clean, lift: w.lift, chip: w.chip };
+  return weatherTexture().then(() => {
+    const srcs = [], seen = new Set();
+    root.traverse((q) => {
+      const m = q.isMesh && !Array.isArray(q.material) ? q.material : null;
+      if (!m?.userData?.instrumentHull || q.userData?.casterProxy || /-lod1$/.test(q.name || '') || seen.has(m)) return;
+      seen.add(m);
+      srcs.push(q);
+    });
+    const g = new THREE.Group();
+    const out = [];
+    try {
+      for (const src of srcs) {
+        for (const patched of srcs.length > 1 ? [true, false] : [true]) {
+          const keep = src.material.userData;
+          src.material.userData = { instrumentHull: true };
+          const mat = src.material.clone();
+          src.material.userData = keep;
+          const hull = new THREE.Mesh(src.geometry, mat);
+          hull.name = 'warm-worn-hull';
+          const part = new THREE.Group();
+          part.add(hull);
+          g.add(part);
+          if (patched) installHull({ root: part, manager: machines, ctx });
+          if (weatherHull(hull, part, o)) out.push(hull);
+        }
+      }
+    } catch (e) { console.warn('[instruments] worn hull warm-up skipped:', e?.message ?? e); }
+    for (const m of out) { ctx.environment?.registerMaterial?.(m.material); m.frustumCulled = false; m.castShadow = false; }
+    for (const m of out) E.addWarmExtra(m);
+    if (out.length && ctx.state === 'playing') return E.compileOffFrame?.(g);
+    return out.length;
+  }).catch((e) => { console.warn('[instruments] worn hull warm-up skipped:', e?.message ?? e); return 0; });
+}
 
 export function wearHull(machine, opts = {}) {
   const w = { ...WEAR_DEFAULT, ...opts };

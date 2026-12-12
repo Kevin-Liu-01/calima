@@ -651,7 +651,7 @@ export default {
   /** P-03: the registry height (m) (`machines.heightOf`). */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'gauge'); prepareTools(entry); wearEntry(); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'gauge'); prepareTools(entry); wearEntry(entry); },
   tables: {
     // neutral: its senses raise nothing (docile also keeps it in its own loop)
     perception: { gain: 0, periphRange: 0, scanSweep: 0.4, scanPeriod: 6.0, contactRange: 0 },

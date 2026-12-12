@@ -297,7 +297,7 @@ export default {
   /** P-03: the registry height (m) hero-body's big-fight framing reads (`machines.heightOf`). */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'tiller'); prepareTools(entry); wearEntry(); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'tiller'); prepareTools(entry); wearEntry(entry, TILLER_WEAR); },
   /** Bible §7.4 #3 attacks on generic builders: Auger Jab (rear), Hopper Burst, Herd Trample; windups 0.45-0.9 s (I-05). */
   tables: {
     perception: { gain: 2.1, periphRange: 9, scanSweep: 1.0, scanPeriod: 5.0, contactRange: 4.6 },

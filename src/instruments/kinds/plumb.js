@@ -534,7 +534,7 @@ export default {
   /** P-03: the registry height (m) at scale 1 (`machines.heightOf`); a scaled Plumb's is `machine.height`. */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'plumb'); prepareTools(entry); wearEntry(); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'plumb'); prepareTools(entry); wearEntry(entry); },
   tables: {
     /** the sentry: long sight, a slow fill, a 360-degree sweep; `flags: true` is the Sightline (the Flag) */
     perception: { gain: 1.7, periphRange: 12, scanSweep: 2.6, scanPeriod: 6.5, contactRange: 3.4, flags: true },

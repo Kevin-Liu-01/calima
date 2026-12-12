@@ -117,7 +117,7 @@ export function artKind({ id, kind, url, sizeClass, plannedRole, displayName, ga
     /** P-03: the registry height (m): the GLB's own r5Size[1], so the loader scales by 1 (body space == generator space) */
     height,
     spec: { url, targetHeight: height, yaw: 0 },
-    onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, id); wearEntry(); },
+    onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, id); wearEntry(entry); },
     tables: {
       perception: { gain: 0, periphRange: 0, scanSweep: 0.4, scanPeriod: 6.0, contactRange: 0 },
       engage: { archetype: 'skittish', band: [6, 14], orbitSpeed: 0.5, backSpeed: 0.6 },

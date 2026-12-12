@@ -5,6 +5,7 @@ import { loadKindModels } from '../entities/machines/variety-assets.js';
 import { ROLE_IDS, buildRoles } from './roles.js';
 import { CLASS_CAPS, ENCOUNTER, buildSizeClasses, encounterVerdict, encounterAllows } from './lib/sizeclass.js';
 import { TransitFar } from './far/transit.js';
+import { warmWear } from './lib/wear.js';
 
 /**
  * INSTRUMENT KIND AUTO-REGISTRATION (instruments-core, Round 5; contract
@@ -129,6 +130,8 @@ export function installInstruments(machines) {
         d.onEntry(entry);
         entry.instrumentEntry = id;
       }
+      // (M4 build-out 2 check fix) a worn kind's hull programs, linked before play (lib/wear.js warmWear)
+      warmWear(machines, entry);
       machines.registerKind(id, d.Cls);
     },
   }).then((res) => {
