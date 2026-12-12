@@ -681,9 +681,10 @@ function patchShaderChunks() {
     // hand-over stays clean)
     if ( calDust.x > 0.002 ) {
       vec2 calWa = vec2( 0.70710678, -0.70710678 );
-      vec2 calSt = vec2( dot( vFogWorldPos.xz, calWa ) * ( 1.0 / 70.0 ) + calCloudDrift.x * 60.0, dot( vFogWorldPos.xz, vec2( -calWa.y, calWa.x ) ) * ( 1.0 / 9.0 ) );
+      vec2 calSt = vec2( dot( vFogWorldPos.xz, calWa ) * ( 1.0 / 70.0 ) + calCloudDrift.x * 60.0, dot( vFogWorldPos.xz, vec2( -calWa.y, calWa.x ) ) * ( 1.0 / 13.0 ) );
       float calSn = calNoise2( calSt ) * 0.6 + calNoise2( calSt * vec2( 0.5, 2.3 ) + 4.7 ) * 0.4;
-      calTauM *= 1.0 + calDust.x * 0.32 * ( calSn * 2.0 - 1.0 ) * smoothstep( 8.0, 30.0, calDist );
+      // (fix step 4: at +-32 %, filmed at d9a2ee5c, the bands hardly read in F06's middle distance) +-45 %, 13 m across
+      calTauM *= 1.0 + calDust.x * 0.45 * ( calSn * 2.0 - 1.0 ) * smoothstep( 8.0, 30.0, calDist );
       calSky *= 1.0 + calDust.x * 0.25 * pow( max( calCos, 0.0 ), 2.0 );
     }
 
@@ -2860,8 +2861,10 @@ export class Environment {
           // (M4 build-out round 2, sky fix round, the blind judge: "stars show in the daylight sky and on top of clouds" in
           // F02, F02-beauty and F05) those dots were the sunlit pollen seen above the lens's eye line, 1-2 px points against
           // the open sky. Above the eye line (view ray 1-7 deg up and over) a pollen glint shows only inside the sun's own
-          // glow (within about 25 deg of it), where forward scatter lights it; against the grass and the ground it is unchanged
-          if (type < 0.5) vA *= mix(1.0, smoothstep(0.90, 0.985, dot(vdir, normalize(uSunDir))), smoothstep(0.015, 0.12, vdir.y));
+          // glow (within about 8 deg of it, where the aureole's own glare swallows a point), where forward scatter lights it;
+          // against the grass and the ground it is unchanged (fix step 4: at 25 deg, filmed at d9a2ee5c, F02's upper frame
+          // still held a few pale dots: F02 faces the sun, so its whole sky sits within 25-30 deg of it)
+          if (type < 0.5) vA *= mix(1.0, smoothstep(0.985, 0.998, dot(vdir, normalize(uSunDir))), smoothstep(0.015, 0.12, vdir.y));
           float size = type > 0.5 && type < 1.5 ? (0.020 + s * 0.016) : (0.028 + s * 0.020);
           gl_PointSize = clamp(size * uFocal / -mv.z, 1.0, 6.0);
           gl_Position = projectionMatrix * mv;
@@ -3156,7 +3159,9 @@ export class Environment {
             // near the horizon the field is not squeezed into dozens of thin bands per degree (at 1 deg up 18 km, was 57 km);
             // the haze still reads the flat plane's distance. Visible dome only: the IBL keeps the flat plane
             float t0 = 1000.0 / d.y;
-            float tC = 1000.0 / (d.y + 0.035 * (1.0 - uIbl));
+            // (fix step 4: filmed at d9a2ee5c the bend moved F02's heaps, one over the sun's disc; it now lives under about
+            // 10 deg only, 0.035 e^(-y/0.06): 0.0003 at the 17 deg sun, so the golden lenses keep their accepted cloud field)
+            float tC = 1000.0 / (d.y + 0.035 * exp(-d.y / 0.06) * (1.0 - uIbl));
             vec2 p = d.xz * tC - uDrift;
             float n = texture2D(uNoise, p * (1.0 / 4200.0)).r;
             float ero = texture2D(uNoise, p * (1.0 / 1150.0) + vec2(0.37, 0.61)).b;
@@ -3200,8 +3205,10 @@ export class Environment {
               c = mix(c, crownC, crownK * (0.45 + 0.55 * lightK) * volW);
               // a heap between the lens and a low sun is lit from behind: its thick core goes dark grey-violet (the silver
               // lining below then carries the light round its edge), up to 70 % of the way, thickest heaps most
-              vec3 backC = vec3(lumC2) * vec3(0.92, 0.84, 0.90) * 0.55;
-              c = mix(c, backC, 0.70 * goldV * toward * smoothstep(0.08, 0.32, sh));
+              // (fix step 4: at 0.55 x and 70 %, filmed at d9a2ee5c, the heap over F02's sun read a muddy grey-brown) a cooler
+              // grey-violet, 0.68 x its value, up to 55 %
+              vec3 backC = vec3(lumC2) * vec3(0.88, 0.84, 0.98) * 0.68;
+              c = mix(c, backC, 0.55 * goldV * toward * smoothstep(0.08, 0.32, sh));
             }
             // the sun's forward glow lights the thin fringe, not a thick core (a silver lining; the core in front of a low
             // sun must not clip into one blob with the disc)
