@@ -73,7 +73,7 @@ export function finishedWorld() {
   return {
     async world(f, api) {
       const C = api.C;
-      const flank = f.id === 'F99';
+      const flank = /^F99/.test(f.id);
       let B;
       try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C, { areas: ['A', 'B', 'D'], forest: false }); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
       api.undo(() => B.dispose());
