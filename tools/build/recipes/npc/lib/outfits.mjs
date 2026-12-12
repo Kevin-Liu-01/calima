@@ -24,7 +24,7 @@ import { ORO_PAINTERS } from './oro-sheet.mjs';
 import { KIT_PAINTERS } from './kit-sheet.mjs';
 import { CALLINGS } from './callings.mjs';
 
-const TR = CALLINGS.trader;
+const TR = CALLINGS.trader, SA = CALLINGS.sailor, HE = CALLINGS.healer, HA = CALLINGS.harvester;
 
 const mix = (a, b, t) => a + (b - a) * t;
 const panelUV = (name, W = 1024) => ({ rect: ATLAS.sw[name], period: ATLAS.sw[name][2], W, pxPerM: 1 / 0.0016, v: [0, 1] });
@@ -45,9 +45,9 @@ function sashEnd(ctx, { dye, pattern = null, x = 0.162, y = 0.985, z = 0.06, len
 }
 
 /** The belt at the waist: a band on the surface + a buckle. */
-function belt(ctx, { y = 1.03, h = 0.042, dye, buckle = true, swatch = 'leather', brass = '#B08A45', tilt = -0.01 }) {
+function belt(ctx, { y = 1.03, h = 0.042, dye, pattern = null, buckle = true, swatch = 'leather', brass = '#B08A45', tilt = -0.01 }) {
   const trunk = P.trunkSkin(ctx.J);
-  ctx.add(P.ring({ grid: ctx.grid(), y, h, lift: 0.0045, uv: ctx.rectUV(swatch), skin: (p) => trunk(p[1]), tilt }), { dye });
+  ctx.add(P.ring({ grid: ctx.grid(), y, h, lift: 0.0045, uv: ctx.rectUV(swatch), skin: (p) => trunk(p[1]), tilt }), { dye, pattern });
   if (buckle) {
     // a frame buckle with its prong and keeper (fix round 1: a strap-and-buckle kit, not a brass disc)
     const z = frontZ(ctx, 0.012, y) + 0.004;
@@ -118,9 +118,9 @@ function strapBuckled(ctx, pts, { width = 0.03, dye, metal = '#A07A3F', swatch =
  * body that hangs from the chest the way cloth does (it may only fall away from what it touched above), in long folds, with a
  * rolled hem at the waist. On the trunk above the waist, on the pelvis and thighs below.
  */
-function smock(ctx, { dye, y0 = 1.39, y1 = 0.96, rHem = 0.2, rFloor = 0.15, swatch = 'panelC', yoke = true, yokeDye = null, amp = 0.007, depth = 0.006, pleats = 9, seg = 34, rows = 8, hem = 0.0032, lift = 0.011 }) {
-  if (yoke) ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV(swatch), rows: 5, seg: 30, phi0: 64, phiFB: 12, phiSide: 16, lift: 0.007 }), { dye: yokeDye || dye, hide: true });
-  ctx.add(P.skirt({ grid: ctx.trunkGrid(), J: ctx.J, y0, y1, rHem, rFloor, rMax: 0.26, uv: ctx.rectUV(swatch), rows, seg, amp, depth, pleats, lift, follow: 0.2, cz: -0.012, skin: P.smockSkin(ctx.J, { waist: 1.02, follow: 0.2, y1 }), hem }), { dye, hide: true });
+function smock(ctx, { dye, pattern = null, y0 = 1.39, y1 = 0.96, rHem = 0.2, rFloor = 0.15, swatch = 'panelC', yoke = true, yokeDye = null, amp = 0.007, depth = 0.006, pleats = 9, seg = 34, rows = 8, hem = 0.0032, lift = 0.011 }) {
+  if (yoke) ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV(swatch), rows: 5, seg: 30, phi0: 64, phiFB: 12, phiSide: 16, lift: 0.007 }), { dye: yokeDye || dye, hide: true, pattern: yokeDye ? null : pattern });
+  ctx.add(P.skirt({ grid: ctx.trunkGrid(), J: ctx.J, y0, y1, rHem, rFloor, rMax: 0.26, uv: ctx.rectUV(swatch), rows, seg, amp, depth, pleats, lift, follow: 0.2, cz: -0.012, skin: P.smockSkin(ctx.J, { waist: 1.02, follow: 0.2, y1 }), hem }), { dye, hide: true, pattern });
 }
 
 /** A small pouch on the belt, rigid on the pelvis, with its flap as a second lobe. */
@@ -138,9 +138,9 @@ function pot(ctx, { x, y, z, dye, rim }) {
 }
 
 /** An apron string round the waist, tied behind. */
-function waistTie(ctx, { y, dye, h = 0.022 }) {
+function waistTie(ctx, { y, dye, pattern = null, h = 0.022 }) {
   const trunk = P.trunkSkin(ctx.J);
-  ctx.add(P.ring({ grid: ctx.grid(), y, h, lift: 0.0035, uv: ctx.rectUV('linen'), skin: (p) => trunk(p[1]) }), { dye });
+  ctx.add(P.ring({ grid: ctx.grid(), y, h, lift: 0.0035, uv: ctx.rectUV('linen'), skin: (p) => trunk(p[1]) }), { dye, pattern });
 }
 
 /** A rolled cuff at both sleeve ends. */
@@ -173,15 +173,17 @@ export const OUTFITS = {
   raker: {
     parts: [
       // (fix round 1: the MCO Peasant bodice's moulded bust read as plastic; a linen smock hangs in its place)
-      { part: 'Female_Peasant_Arms', dye: PAN.linenDirty, cutX: 0.40, target: 1000, cuff: PAN.linenDirty },
-      { part: 'Female_Peasant_Legs', dye: PAN.basalt, target: 1500 },
+      // (M4 build-out 2, the Harvester's palette and trim, lib/callings.mjs: a madder-checked smock, the orchil belt and sash
+      // with the ochre tick stitched along them; was linen and plain orchil)
+      { part: 'Female_Peasant_Arms', dye: HA.cloth.sleeve, cutX: 0.40, target: 1000, cuff: PAN.linenDirty },
+      { part: 'Female_Peasant_Legs', dye: HA.cloth.legs, target: 1500 },
       { part: 'Female_Peasant_Feet', dye: '#6C5A3F', target: 1500, shade: 0.9 },   // esparto worn in the pans: darkened by salt water and mud, never new straw
     ],
     pieces(ctx) {
-      smock(ctx, { dye: PAN.linenDirty, y0: 1.39, y1: 0.97, rHem: 0.195 });
-      belt(ctx, { y: 1.05, dye: PAN.orchilDeep, swatch: 'linen', buckle: false, h: 0.05 });
-      sashEnd(ctx, { dye: PAN.orchilDeep, y: 1.03 });
-      apron(ctx, { y0: 1.02, y1: 0.58, wTop: 0.15, wBot: 0.2, dye: PAN.salt, swatch: 'panelC', chainKey: 'apron', rows: 10, cols: 17, foldN: 3.7, foldAmp: 0.011, hemWave: 0.003, hem: 0.0035,
+      smock(ctx, { dye: HA.cloth.smock, pattern: HA.weave.smock, y0: 1.39, y1: 0.97, rHem: 0.195 });
+      belt(ctx, { y: 1.05, dye: HA.cloth.belt, pattern: HA.weave.belt, swatch: 'linen', buckle: false, h: 0.05 });
+      sashEnd(ctx, { dye: HA.cloth.belt, pattern: HA.weave.belt, y: 1.03 });
+      apron(ctx, { y0: 1.02, y1: 0.58, wTop: 0.15, wBot: 0.2, dye: HA.cloth.apron, swatch: 'panelC', chainKey: 'apron', rows: 10, cols: 17, foldN: 3.7, foldAmp: 0.011, hemWave: 0.003, hem: 0.0035,
         stain: { hex: '#BDB4A2', at: (p) => smooth(0.75, 0.6, p[1]) * 0.8 + 0.5 * smooth(0.55, 0.75, noise3(p[0] * 30, p[1] * 30, 4)) } });
       // the rake's carrying strap across her chest, left shoulder to right hip, buckled at the breast
       strapBuckled(ctx, [[0.11, 1.48, -0.02], [0.08, 1.38, 0.13], [-0.04, 1.2, 0.15], [-0.17, 1.06, 0.07]], { width: 0.034, dye: PAN.leather, metal: PAN.brass, bu: 0.42, along: 12 });
@@ -279,16 +281,18 @@ export const OUTFITS = {
     vNeck: true,
     parts: [
       // (M1.5c, Q6 and the Sailor calling: the cream shirt of the Pan Houses, tar only where his work puts it; was grey linen at 0.72)
-      { part: 'Male_Peasant_Body', dye: PAN.linenDirty, target: 3400, shade: 0.92, cutX: 0.345, collar: { y0: 1.44, push: 0.012 } },
-      { part: 'Male_Peasant_Arms', dye: PAN.linenDirty, target: 900, cutX: 0.36, cuff: PAN.orchilDeep, dropMat: /Regular/ },
-      { part: 'Male_Peasant_Legs', dye: PAN.tar, target: 1000, shade: 1.6 },
+      // (M4 build-out 2, the Sailor's palette and trim, lib/callings.mjs: the sea's indigo woven in bands across the cream shirt, a
+      // ticked indigo waist tie; was plain dirty linen)
+      { part: 'Male_Peasant_Body', dye: SA.cloth.shirt, pattern: SA.weave.shirt, target: 3400, shade: 0.92, cutX: 0.345, collar: { y0: 1.44, push: 0.012 } },
+      { part: 'Male_Peasant_Arms', dye: SA.cloth.sleeve, pattern: SA.weave.sleeve, target: 900, cutX: 0.36, cuff: PAN.orchilDeep, dropMat: /Regular/ },
+      { part: 'Male_Peasant_Legs', dye: SA.cloth.trousers, target: 1000, shade: 1.6 },
       { part: 'Male_Peasant_Feet', dye: PAN.leather, target: 1400 },
     ],
     pieces(ctx) {
       belt(ctx, { y: 1.03, dye: PAN.lapilli, swatch: 'rope', buckle: false });
       apron(ctx, { y0: 1.06, y1: 0.62, wTop: 0.17, wBot: 0.22, dye: PAN.leather, swatch: 'leather', lift: 0.012, chainKey: 'apron', foldAmp: 0.0045, foldN: 2.4, hemWave: 0.002, rows: 9, cols: 12, hem: 0.004,
         stain: { hex: PAN.tar, at: (p) => 0.55 * smooth(0.48, 0.72, noise3(p[0] * 22, p[1] * 22, 9)) + 0.3 * smooth(0.8, 0.64, p[1]) } });
-      waistTie(ctx, { y: 1.065, dye: PAN.lapilli });
+      waistTie(ctx, { y: 1.065, dye: SA.cloth.tie, pattern: SA.weave.tie, h: 0.028 });
       // the tar pot's strap, left shoulder to right hip, buckled on the chest; riveted where the apron's ties meet it
       strapBuckled(ctx, [[0.1, 1.49, -0.01], [0.09, 1.4, 0.13], [-0.05, 1.22, 0.16], [-0.2, 1.02, 0.06]], { width: 0.03, dye: PAN.leather, metal: PAN.iron, metalUV: 'iron', bu: 0.4, along: 12 });
       ctx.add(P.rivets([0.155, -0.155].map((x) => ({ p: [x, 1.055, frontZ(ctx, x, 1.055) + 0.017], n: [0, 0, 1] })), { r: 0.0055, skin: ctx.skinNear, uv: ctx.uvOf('iron') }), { dye: PAN.iron });
@@ -310,14 +314,16 @@ export const OUTFITS = {
   keeper: {
     legsHidden: 1.0,
     parts: [
-      { part: 'Female_Peasant_Arms', dye: PAN.linen, target: 3400, cutX: 0.615, cuff: PAN.orchil },
+      // (M4 build-out 2, the Healer's palette and trim, lib/callings.mjs: plum under an ochre-embroidered cream shawl, the long plum
+      // skirt in stitched rows, the oat cloak in a cream woven zig-zag; was oatmeal, grey and salt-white, all plain)
+      { part: 'Female_Peasant_Arms', dye: HE.cloth.sleeve, target: 3400, cutX: 0.615, cuff: PAN.orchil },
       { part: 'Female_Peasant_Feet', dye: PAN.leather, target: 1500, cutTop: 0.2 },
       // the hood only on a keeper who wears no wrap
       { part: 'Female_Ranger_Head_Hood', dye: PAN.linenDirty, target: 1500, swatch: 'felt', noHideOnBody: true, shade: 1.0, when: (spec) => spec.head?.kind === 'hood' },
     ],
     pieces(ctx) {
-      smock(ctx, { dye: '#9C9384', y0: 1.38, y1: 1.06, rHem: 0.18, amp: 0.005, depth: 0.004 });
-      ctx.add(P.skirt({ grid: ctx.grid(), J: ctx.J, y0: 1.1, y1: 0.08, rHem: 0.29, uv: ctx.rectUV('panelA'), rows: 10, seg: 44, rFloor: 0.18, amp: 0.011, pleats: 9, depth: 0.032, hem: 0.0045, seed: 7 }), { dye: '#6E675C', hide: true, shade: 1.0 });
+      smock(ctx, { dye: HE.cloth.smock, pattern: HE.weave.smock, y0: 1.38, y1: 1.06, rHem: 0.18, amp: 0.005, depth: 0.004 });
+      ctx.add(P.skirt({ grid: ctx.grid(), J: ctx.J, y0: 1.1, y1: 0.08, rHem: 0.29, uv: ctx.rectUV('panelA'), rows: 10, seg: 44, rFloor: 0.18, amp: 0.011, pleats: 9, depth: 0.032, hem: 0.0045, seed: 7 }), { dye: HE.cloth.skirt, pattern: HE.weave.skirt, hide: true, shade: 1.0 });
       belt(ctx, { y: 1.08, dye: PAN.lapilli, swatch: 'rope', buckle: false, h: 0.024 });
       pouch(ctx, { x: 0.19, y: 1.0, z: 0.05, r: [0.036, 0.046, 0.026], dye: PAN.leather });
       // the cloak: two chains from the shoulder blades, cloth between them
@@ -334,9 +340,9 @@ export const OUTFITS = {
           return v < 0.08 ? trunk(p[1]) : P.blendSkin(trunk(1.36), c, Math.min(1, t * 3));
         },
       });
-      ctx.add(P.twoSided(sheet, { inset: 0.003, shade: 0.5 }), { dye: '#B9A682', shade: 1.0 });
+      ctx.add(P.twoSided(sheet, { inset: 0.003, shade: 0.5 }), { dye: HE.cloth.cloak, pattern: HE.weave.cloak, shade: 1.0 });
       // the poncho-shawl over it (the Healer's layer): salt-white over the shoulders, its two ends down her front on chains in orchil
-      ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('panelC'), rows: 7, seg: 28, phiFB: -36, phiSide: 22 }), { dye: PAN.salt, hide: true });
+      ctx.add(P.capelet({ grid: ctx.grid(), skinNear: ctx.skinNear, uv: ctx.rectUV('panelC'), rows: 7, seg: 28, phiFB: -36, phiSide: 22 }), { dye: HE.cloth.shawl, pattern: HE.weave.shawl, hide: true });
       for (const [key, s] of [['shawlEndL', 1], ['shawlEndR', -1]]) {
         const x = s * 0.09, y = 1.34, z = frontZ(ctx, x, y) + 0.022;
         const pts = [[x, y, z], [x + s * 0.008, y - 0.1, z + 0.008], [x + s * 0.012, y - 0.2, z + 0.012], [x + s * 0.012, y - 0.31, z + 0.012]];

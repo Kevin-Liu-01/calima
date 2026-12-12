@@ -170,8 +170,10 @@ export const ARCHETYPES = [
     face: { noseBridge: [0, 2.0, 7.5], noseTip: [0, 1.5, 6.5], cheek: [-3.0, 2.5, 3.5], jaw: [-5.0, -7.0, -2.0], chin: [0, -8.0, 4.5], brow: [0, 2.0, 2.5], upperLip: [0, -1.5, 1.0] },
     head: { kind: 'scarf', dye: PAN.salt, lining: PAN.orchil, seed: 121, tail: 'left', knot: true },
     hat: 'none', earrings: { r: 0.014 }, marks: { paste: { xMax: 0.03, dx: 0.004 } },
-    // her accent the belt and sash's orchil, a brighter one; the apron undyed
-    dyes: { [PAN.orchilDeep]: PAN.orchil, [PAN.salt]: PAN.linen },
+    // her accent the belt and sash's orchil, a brighter one; the apron undyed. (M4 build-out 2: her smock the Harvester's ochre
+    // pinstripe where the first Harvester's is the madder check)
+    dyes: { [CALLINGS.harvester.cloth.belt]: PAN.orchil, [CALLINGS.harvester.cloth.apron]: PAN.linen },
+    patterns: { [CALLINGS.harvester.cloth.smock]: 'pinOchre' },
     outfit: { key: 'raker' },
     clips: { idle: ['Farm_Harvest', 'Idle_Loop', 'Consume'], walk: { clip: 'Walk_Loop', ts: 1.02, lean: 0.07, swing: 0.95 }, carry: 'rake' },
   },
@@ -195,8 +197,10 @@ export const ARCHETYPES = [
     head: { kind: 'band', dye: PAN.salt, lining: PAN.linenDirty, seed: 124, hair: 'crop', tail: 'left', beard: 'full' },
     earrings: { r: 0.011 }, faceK: 1.22,
     marks: { tar: true },
-    // his violet the cuffs alone; the shirt the cleaner linen
-    dyes: { [PAN.linenDirty]: PAN.linen },
+    // his violet the cuffs alone. (M4 build-out 2: the Sailor's other weave, the shirt sea indigo with cream pinstripes where the
+    // first Sailor's is cream banded in indigo; it was the cleaner linen)
+    dyes: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.cloth.shirtIndigo, [CALLINGS.sailor.cloth.sleeve]: '#384767' },
+    patterns: { [CALLINGS.sailor.cloth.shirt]: CALLINGS.sailor.weave.shirtIndigo, [CALLINGS.sailor.cloth.sleeve]: CALLINGS.sailor.weave.shirtIndigo },
     outfit: { key: 'caulker' },
     clips: { idle: ['Push_Loop', 'Fixing_Kneeling', 'Idle_Loop'], stage: ['Interact', 'Fixing_Kneeling', 'Idle_Loop'], walk: { clip: 'Walk_Loop', ts: 0.94, lean: 0.04, swing: 0.9, stance: 0.05 } },
   },
@@ -206,8 +210,10 @@ export const ARCHETYPES = [
     face: { noseBridge: [0, 0.5, 5.0], noseTip: [0, -1.0, 9.0], cheek: [-4.0, 1.0, -1.0], jaw: [-5.0, -4.0, -2.5], chin: [0, 1.0, 6.0], brow: [0, -2.0, 6.0], upperLip: [0, -2.0, 1.0] },
     head: { kind: 'scarf', dye: PAN.linen, lining: PAN.orchilDeep, seed: 125, tail: 'right' },
     earrings: { r: 0.009 }, marks: { paste: { xMax: 0.022, dx: -0.006 } }, faceK: 1.0,
-    // her shawl's ends the deeper orchil, her cloak a little greyer
-    dyes: { [PAN.orchil]: PAN.orchilDeep, '#B9A682': '#A89C84' },
+    // her shawl's ends the deeper orchil, her cloak a little greyer. (M4 build-out 2: the Healer's palette in a younger keeper's
+    // own proportion: a madder-brown smock, the skirt a deep plum in ochre weft bands, the cloak plain)
+    dyes: { [PAN.orchil]: PAN.orchilDeep, [CALLINGS.healer.cloth.cloak]: '#8E8166', [CALLINGS.healer.cloth.smock]: '#6A4436', [CALLINGS.healer.cloth.skirt]: '#3E2534' },
+    patterns: { [CALLINGS.healer.cloth.skirt]: 'bandOchre', [CALLINGS.healer.cloth.cloak]: 'plain' },
     outfit: { key: 'keeper' },
     clips: { idle: ['Idle_Rail_Call', 'Idle_Talking_Loop', 'Idle_Loop'], stage: ['Idle_Talking_Loop', 'Idle_Rail_Call', 'Idle_Loop'], walk: { clip: 'Walk_Loop', ts: 0.82, lean: 0.09, swing: 0.7 }, carry: 'cane' },
   },
