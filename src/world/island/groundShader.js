@@ -389,6 +389,11 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
 #define G_SEC0 100.0
 #define G_SEC1 130.0
 #endif
+#if defined(CAL_P_NOSANDD) || defined(CAL_FAR_BAKE)
+#define G_SAND_TEXRIP 1.0
+#else
+#define G_SAND_TEXRIP 0.3
+#endif
 {
   vec3 wn = normalize(vWNorm);
   vec2 xz = vWPos.xz;
@@ -675,12 +680,17 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       c *= mix(1.0, 0.86, dampC * (1.0 - crack));
     }
     col += c * b;
+    /* (M4 build-out 3, the round 2 check's look fix 2: "the repeating swirl on sand", F06, F30) the black sand's baked
+     * ripples bend round 1-2 m whorls inside its 3 m tile (gen-ground-layers.mjs sand: a phase warp of 3.4 cycles), and
+     * at a low sun they drew the same fingerprint every 3 m. The tile keeps its grain and a third of its ripple relief
+     * and trough shade; the ripples are drawn live below (SAND_TERM), long crests down the wind that turn along a slope */
+    float tRip = keepI[k] == 0 ? G_SAND_TEXRIP : 1.0;
     if (!(keepI[k] == 2 && slopeT > 0.0)) {
       vec2 t = keepN[k].xy * 2.0 - 1.0;
-      pert += vec3(t.x, 0.0, t.y) * b;
+      pert += vec3(t.x, 0.0, t.y) * b * tRip;
     }
     rSum += keepN[k].z * b;
-    aoSum += (keepN[k].a * 2.0 - 1.0) * b;
+    aoSum += mix(0.81, keepN[k].a * 2.0 - 1.0, tRip) * b;
   }
   pert *= mix(0.32, 1.0, nearK);
   #ifdef CAL_G_HOLDS
@@ -781,7 +791,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     vec3 grassNoVio = grass;
     /* (fix round: at half weight a drift's core read as a hard violet sheet past the cards, F03's band at the slope's foot)
      * the far drifts are florets among the straw: a third at the core, broken by the 9 m read */
-    grass = mix(grass, vec3(0.20, 0.09, 0.32), clump * 0.34 * (0.55 + 0.45 * gn.g));
+    /* (M4 build-out 3, look fix 6) a seventh at the core, the drift's outer third none: the blades' spikes are 7.5 % now */
+    grass = mix(grass, vec3(0.20, 0.09, 0.32), smoothstep(0.3, 1.0, clump) * 0.15 * (0.55 + 0.45 * gn.g));
     #ifndef CAL_FAR_BAKE
     float mGust = calMeadowGust(xz, vec2(-0.7071, 0.7071), uTime, 0.5 + 0.5 * sin(xz.x * 0.041 + xz.y * 0.029) * cos(xz.y * 0.023 - xz.x * 0.017));
     grass *= 1.0 + 0.3 * mGust;
@@ -942,6 +953,98 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   }
   #endif
 
+  /* -- the open sand (M4 build-out 3, the round 2 check's look fix 2: "the repeating swirl on sand is the most visible
+   *    tiling in F06, F30 and F23-tiller: break it with large patches, tracks, salt crust and stones"). Four terms, the
+   *    Pans' open sand only (no meadow, no blockout tint, so not the Flank, the Holds or the Cloudline; no rock or crust):
+   *    patches  wind-sorted pale fines, a coarse dark lag and a rust cast at 3-24 m, two turned reads at incommensurate
+   *             scales, so no read's repeat and not the 3 m tile carries the tone (to 260 m)
+   *    ripples  drawn live: 0.30 m crests down the trade wind, bent by a 7-14 m warp of under a metre (a bend of 20 deg
+   *             at most: the tile's 3.4-cycle warp at 1.5 m made whorls), turned along the contours on a slope (the
+   *             phase climbs with the height) and gone on a slip face; asymmetric (a long stoss, a short lee); they
+   *             break in 2-4 m patches and a second set 1.23 x finer takes over in others, so crests fork where they
+   *             meet; faded by the phase's own pixel step (no shimmer), to 60 m
+   *    stones   one per 0.76 m cell of a turned grid at most, 5-12 cm, kept in the lag's patches (6 % elsewhere): basalt,
+   *             rust scoria, a pale pumice now and then; a dome lit by the sun, a contact shade and a short shadow
+   *             away from the sun; gone under 2 px, to 40 m
+   *    crust    thin white salt on the flats in ragged patches, more in the pans' halo, smooth and dull (to 200 m) -- */
+  float sdK = 0.0;
+  #if !defined(CAL_P_NOSANDD) && !defined(CAL_FAR_BAKE)
+  sdK = gSkip ? 0.0 : smoothstep(0.08, 0.5, w[0]) * (1.0 - canopy) * (1.0 - tkR) * (1.0 - hk) * (1.0 - wRock) * (1.0 - wSalt);
+  if (sdK > 0.004 && dCam < 260.0) {
+    vec2 xzR = vec2(dot(xz, vec2(0.616, 0.788)), dot(xz, vec2(-0.788, 0.616)));
+    vec4 sM1 = gNoiseT(xz * 0.0052 + vec2(0.61, 0.23));     // cells 24, 12, 6, 3 m
+    vec4 sM2 = gNoiseT(xzR * 0.0179 + vec2(0.29, 0.83));    // cells 7, 3.5, 1.7, 0.87 m (turned)
+    float sPatch = sM1.r * 0.42 + sM1.g * 0.3 + sM2.r * 0.18 + sM2.g * 0.1;
+    float sPale = smoothstep(0.52, 0.72, sPatch), sLag = smoothstep(0.45, 0.28, sPatch);
+    vec3 sTone = mix(vec3(1.0), vec3(1.24, 1.18, 1.1), sPale * 0.85);          // wind-sorted fines: paler, warmer
+    sTone = mix(sTone, vec3(0.74, 0.72, 0.75), sLag * 0.75);                    // coarse dark lag
+    sTone *= mix(vec3(1.0), vec3(1.12, 0.97, 0.86), smoothstep(0.55, 0.8, sM1.b * 0.6 + sM2.b * 0.4) * 0.6);  // rust cast
+    col *= mix(vec3(1.0), sTone, sdK * (1.0 - smoothstep(140.0, 260.0, dCam)));
+    if (dCam < 60.0) {
+      vec2 wDir = vec2(-0.7071, 0.7071);                   // the trade wind blows toward the south-west (engine xz)
+      vec2 gY = -wn.xz / max(wn.y, 0.2);                    // the ground's own gradient, dy/dx and dy/dz
+      vec4 rW = gNoiseT(xz * 0.0091 + vec2(0.13, 0.57));    // cells 13.7, 6.9, 3.4, 1.7 m
+      float along = dot(xz, wDir) + (rW.r - 0.5) * 1.8 + (rW.g - 0.5) * 0.6 + 1.6 * vWPos.y;
+      vec2 kDir = wDir + 1.6 * gY;                          // d(along)/d(xz), the warp's few per cent left out
+      float ph1 = along * 3.3, ph2 = (along + (rW.b - 0.5) * 0.35) * 4.06 + 0.37;
+      float ripAA = 1.0 - smoothstep(0.16, 0.4, fwidth(ph2));
+      float rAmp = smoothstep(0.24, 0.62, rW.b * 0.55 + rW.a * 0.25 + sM2.g * 0.2);
+      float mixR = smoothstep(0.42, 0.58, sM2.a * 0.5 + rW.a * 0.5);
+      float a1 = 6.2831853 * fract(ph1), a2 = 6.2831853 * fract(ph2);
+      float dR = mix(cos(a1) + 0.45 * cos(2.0 * a1), (cos(a2) + 0.45 * cos(2.0 * a2)) * 1.23, mixR);
+      float hR = mix(sin(a1) + 0.225 * sin(2.0 * a1), sin(a2) + 0.225 * sin(2.0 * a2), mixR);
+      float rK = sdK * ripAA * rAmp * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - smoothstep(40.0, 60.0, dCam));
+      pert -= vec3(kDir.x, 0.0, kDir.y) * dR * 0.17 * rK;
+      col *= 1.0 + 0.14 * hR * rK;                          // crests sort paler; troughs keep the heavy dark grains
+    }
+    if (dCam < 40.0) {
+      vec2 sp = xzR * 1.31 + 0.5;
+      vec2 sCell = floor(sp), sf = sp - sCell;
+      uvec2 su = uvec2(ivec2(sCell) + 65536);
+      uint s0 = (su.x * 73856093u) ^ (su.y * 19349663u) ^ 0x9e3779b9u;
+      s0 ^= s0 >> 13u; s0 *= 1274126177u; s0 ^= s0 >> 16u;
+      uint s1 = s0 * 747796405u + 2891336453u; s1 ^= s1 >> 15u; s1 *= 2246822519u; s1 ^= s1 >> 13u;
+      vec4 sH = vec4(float(s0 & 1023u), float((s0 >> 10u) & 1023u), float((s0 >> 20u) & 1023u), float(s1 & 1023u)) / 1023.0;
+      float sH5 = float((s1 >> 10u) & 1023u) / 1023.0, sH6 = float((s1 >> 20u) & 1023u) / 1023.0;
+      if (sH.x < 0.06 + 0.4 * sLag) {
+        float rr = mix(0.065, 0.155, sH.y * sH.y);         // radius in cells: 5-12 cm
+        vec2 c0 = vec2(rr * 2.25) + (1.0 - 4.5 * rr) * sH.zw;
+        float ang = sH5 * 6.2831853, ca = cos(ang), sa = sin(ang);
+        vec2 el = rr * vec2(1.0, mix(0.6, 0.95, sH6));
+        vec2 o = sf - c0;
+        vec2 q = vec2(ca * o.x + sa * o.y, -sa * o.x + ca * o.y) / el;
+        float dS = length(q);
+        float pxC = max(length(vec2(length(dpx), length(dpy))), 1e-4) * 1.31;   // a pixel's footprint, in cells
+        float eS = pxC / rr;
+        float inS = 1.0 - smoothstep(1.0 - eS, 1.0 + eS, dS);
+        float kS = sdK * smoothstep(1.0, 2.5, rr / pxC) * (1.0 - smoothstep(28.0, 40.0, dCam));
+        // a short shadow away from the sun (the disc moved toward the light), and a contact shade round the foot
+        vec2 sunG = vec2(dot(uSunXZ, vec2(0.616, 0.788)), dot(uSunXZ, vec2(-0.788, 0.616)));
+        float sL = min(0.45 / max(uSunTan, 0.12), 1.0);
+        vec2 os = o + sunG * rr * sL;
+        float shd = (1.0 - smoothstep(0.75, 1.1, length(vec2(ca * os.x + sa * os.y, -sa * os.x + ca * os.y) / el))) * (1.0 - inS);
+        float ring = (1.0 - smoothstep(1.0, 1.4, dS)) * (1.0 - inS);
+        col *= mix(1.0, 0.6, max(shd * 0.85, ring * 0.6) * kS);
+        vec3 stC = sH6 < 0.6 ? vec3(0.045, 0.043, 0.046) : sH6 < 0.87 ? vec3(0.1, 0.05, 0.032) : vec3(0.27, 0.245, 0.2);
+        stC *= 0.8 + 0.4 * fract(sH.y * 7.13);
+        col = mix(col, stC, inS * kS);
+        vec2 oW = vec2(0.616, 0.788) * (o.x / rr) + vec2(-0.788, 0.616) * (o.y / rr);
+        pert = mix(pert, vec3(oW.x, 0.0, oW.y) * 1.5, inS * kS);
+        rSum = mix(rSum, 0.62, inS * kS);
+      }
+    }
+    if (dCam < 200.0) {
+      vec4 sC = gNoiseT(xz * 0.0293 + vec2(0.71, 0.37));    // cells 4.3, 2.1, 1.1, 0.53 m
+      float cN = sM1.g * 0.4 + sC.r * 0.35 + sC.b * 0.15 + sC.a * 0.1 + 0.1 * sh.a;
+      float cr = smoothstep(0.67, 0.71, cN) * (1.0 - smoothstep(0.04, 0.16, slope)) * sdK;
+      cr *= mix(0.55, 1.0, smoothstep(0.35, 0.65, sC.a * 0.6 + sM2.a * 0.4));   // thin at its ragged edge
+      col = mix(col, vec3(0.46, 0.44, 0.41) * (0.85 + 0.3 * sC.g), cr * 0.8);
+      pert *= 1.0 - 0.7 * cr;
+      rSum = mix(rSum, 0.95, cr);
+    }
+  }
+  #endif
+
   /* -- the ground at a pace (V32): pebbles at 6-15 cm and grit at 2-3 cm on sand, silt and
    *    shingle, each pebble with a lit and a shaded side; gone by 16 m, where they are sub-pixel */
   #ifndef CAL_P_NOPEB
@@ -958,6 +1061,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     vec3 pb = gVoro(xz * 9.0);
     // M1a round 2: a pebble fades out before its cell's edge, so two overlapping discs never meet on a straight cut
     float peb = smoothstep(0.42, 0.3, pb.y) * smoothstep(0.02, 0.16, pb.x) * step(0.58, pb.z) * gk;
+    // (M4 build-out 3) on open sand the stones above carry it: these pale 11 cm discs, two in five cells, read as polka dots in F30
+    peb *= 1.0 - 0.8 * sdK;
     float pa = pb.z * 40.7;
     vec2 pd = vec2(cos(pa), sin(pa)) * (0.22 + 0.28 * fract(pb.z * 17.3));
     col = mix(col, col * (0.6 + 0.9 * pb.z) + vec3(0.012, 0.011, 0.01) * pb.z, peb * 0.7);
@@ -1048,6 +1153,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
 #undef G_FARN1
 #undef G_SEC0
 #undef G_SEC1
+#undef G_SAND_TEXRIP
 #ifdef G_R1
 #undef G_R1
 #endif

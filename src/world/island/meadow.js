@@ -185,7 +185,10 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   // viborina: violet spikes in 3-9 m clumps, 8-25 % of the meadow (W-06)
   /* (row 17) in long drifts down the wind, dense at a drift's core and thinning to nothing at its edge (the square 6.5 m
    * cells read as salt and pepper from the rim) */
-  bool vib = u4 > 1.0 - mfd.y * 0.2;   // (fix round) fewer spikes in a drift: 20 %, was 40-46 (30 % refilmed as a lavender field)
+  bool vib = u4 > 1.0 - smoothstep(0.3, 1.0, mfd.y) * 0.075;   // (fix round) fewer spikes in a drift: 20 %, was 40-46 (30 % refilmed as a lavender field)
+  /* (M4 build-out 3, the round 2 check's look fix 6: at 20 % F02-beauty's foreground still read as a lavender field and
+   * pulled the eye from the Ring and the sun) 7.5 % at a drift's core and none on its outer third: the meadow reads gold,
+   * the violet comes as accents gathered in the drifts */
   // shape: height, half-width at the foot, facing, lean down-wind
   float hgt = (kind > 1.5 ? mix(0.42, 0.72, u2) : mix(0.36, 0.82, u2 * u2)) * (0.72 + 0.4 * dens) * grow;
   if (vib) hgt *= 1.22;                                     // the spikes stand clear of the straw
@@ -301,7 +304,8 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   if (vib) {
     vec3 flo = mix(vec3(0.1, 0.03, 0.2), vec3(0.16, 0.06, 0.3), u2);
     flo = mix(flo, vec3(0.24, 0.12, 0.34), smoothstep(0.82, 1.0, t) * u3);
-    vMColor = mix(vMColor * vec3(0.7, 0.78, 0.6), flo, smoothstep(0.58, 0.68, t));   // the top third: a head on a stem
+    // (build-out 3) the head the top quarter (was the top third), so a spike is mostly straw stem under a dark violet tip
+    vMColor = mix(vMColor * vec3(0.7, 0.78, 0.6), flo, smoothstep(0.7, 0.78, t));
   }
   vMT = t;
   vMCov = cov;
