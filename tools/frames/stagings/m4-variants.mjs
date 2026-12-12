@@ -19,7 +19,9 @@
  */
 export const lane = 'm4-variants';
 
-const STUDIO = { light: 'studio', hour: 13.0, weather: 'trade', at: 'place:openGround', bearing: 180 };
+// (the island's ground at a late-afternoon light, not the studio: the studio hides everything not under her model, and the
+// held gaff, the weapon beside her and the lying nets live in the scene)
+const STUDIO = { hour: 16.5, weather: 'trade', at: 'place:openGround', bearing: 180 };
 const HER = { name: 'Brea, the whole figure', kind: 'hero', minPx: 300 };
 const SIDE = { mode: 'orbit', yawRel: 90, dist: 3.6, height: 1.0, target: 'body', fov: 42 };
 const BACK = { mode: 'orbit', yawRel: 180, dist: 3.6, height: 1.1, target: 'body', fov: 42 };
@@ -101,9 +103,21 @@ const GAFF = `
   await (G.prop?.ready ?? Promise.resolve());
   await G.setVariant('bronze');
   if (!/bronze/.test(G.prop?.url || '')) api.standIn('the gaff is ' + G.prop?.url);
-  const drawGaff = async () => { if (C.quickslots?.select) C.quickslots.select(3); else G.draw(); await api.sleep(1200); if (!an?.gaffInHand?.()) api.standIn('the gaff is not in her hand after the draw'); };
+  const drawGaff = async () => { if (C.quickslots?.select) C.quickslots.select(3); else G.draw(); await api.sleep(1200); if (!an?.gaffInHand?.()) api.standIn('the gaff is not in her hand after the draw'); window.__gaGaff = { inHand: !!an?.gaffInHand?.(), url: G.prop?.url, parent: G.prop?.group?.parent?.name ?? null, visible: !!G.prop?.group?.visible }; };
 `;
 const NET = `
+  // (the net layer rides Oro's kit on her: granted as nets.mjs does it, then taken back)
+  const hero = p.hero;
+  if (hero?.grantOroKit) {
+    await hero.grantOroKit({ gaff: true, windwall: false, pots: 0 });
+    api.undo(() => {
+      const cb = C.combat, g = cb?.gaff;
+      if (g) { g.want = false; g.after = null; g.owned = false; g.verbs?.cancel?.(); if (g.prop?.group) { g.prop.group.visible = false; g.prop.group.removeFromParent(); } }
+      if (an) { an._gf = null; an._oroKit = null; }
+      const KO = hero.oro; hero.oro?.dispose?.(); if (KO) hero.oro = new KO.constructor(p);
+      if (cb) { cb.gaff = null; cb.windwall = null; cb.pots = null; cb.status = null; }
+    });
+  }
   const NM = await import('/src/combat/net.js');
   const N = NM.ensureNet(C);
   N.grant('wire'); N.setKind('wire');
@@ -130,7 +144,9 @@ const netAt = (atExpr) => hook(NET, `
   holdAt(N, 'step', () => N.casting?.t ?? 1e9, at);
   if (!N.cast(ahead(8))) { api.standIn('the net cast did not start'); return; }
   if (!(await waitFor(() => (N.casting?.t ?? 0) >= at - 0.002, 4000))) api.standIn('the cast did not reach its clock');
-  await api.sleep(400); freeze();
+  await api.sleep(400);
+  const I = an?.netInfo?.(); if (!I || I.w < 0.5) api.standIn('the net layer is not driving her arm: ' + JSON.stringify(I));
+  freeze();
 `);
 
 export const stagings = {
