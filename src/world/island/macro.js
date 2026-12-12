@@ -63,7 +63,7 @@ function runnels(out, S, GX, GZ, N) {
       }
     }
     // the line average loses contrast: stretch it back to about the noise's own spread; fade in with the slope
-    const v = 0.5 + (sum / wsum - 0.5) * 2.4;
+    const v = 0.5 + (sum / wsum - 0.5) * 3.2;
     R[k] = 0.5 + (v - 0.5) * ss(0.1, 0.3, Sh[k]);
   }
   for (let j = 0; j < N; j++) {

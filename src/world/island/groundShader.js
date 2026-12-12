@@ -925,7 +925,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
        * runnels and pale ribs down every real slope, the shape a smooth flank lacked; a ridge's rib catches more */
       float slK = smoothstep(0.18, 0.55, slope) * macK;
       float run = smoothstep(0.18, 0.82, mc.a);
-      col *= mix(1.0, 0.64 + 0.58 * run + 0.08 * mc.b, slK * 0.9);
+      col *= mix(1.0, 0.5 + 0.8 * run + 0.08 * mc.b, slK);   // (refilm: 0.64-1.22 at 0.9 barely read on the shaded flank)
       // gullies: the shaded cut, darker; warm-neutral (the cool tint went violet at the slope's foot under the sky fill)
       float gully = mc.r * (0.7 + 0.3 * nMac.b);
       col *= mix(vec3(1.0), vec3(0.6, 0.585, 0.57), gully * macK);
