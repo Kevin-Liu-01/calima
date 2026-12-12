@@ -536,7 +536,7 @@ export function buildWallRock(kit, ground, bandHex) {
   }
   // a heap at each end: rocks on a cone 3-7 m out from the face, highest against it
   for (const [za, zb] of [[WALL_Z0, WALL_Z0 + END_M * 0.8], [WALL_Z1 - END_M * 0.8, WALL_Z1]]) {
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 36; i++) {   // (46 before the fix round: ten of them are the buttress's blocks now, below)
       n++;
       const z = za + (zb - za) * hash(n, 20, 171), c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
       // (eye round at d42aaf31: big round rocks stacked high on the face read as eggs stuck to the wall's end in F82-sea:
@@ -545,6 +545,22 @@ export function buildWallRock(kit, ground, bandHex) {
       const r = 0.35 + 0.75 * hash(n, 22, 175) * (0.5 + 0.5 * c.endK);
       const x = xf - out;
       put(n, x, ground(x, z) - 0.35 * r + high, z, r, 0.42);
+    }
+  }
+  // THE ENDS' BUTTRESS (fix round, the blind judge's fix 8 on F82-sea: "the wall's end shows as a thin cut slab with a
+  // sawtooth edge, like a cardboard veneer"). Along each end, where the face comes down, big fallen blocks (2-4 m) lean
+  // on the face and lie half sunk in the slope, highest where the wall is still tall, so the end runs out into rubble and
+  // slope instead of a thin cut edge
+  for (const [za, zb, s0] of [[WALL_Z0 + 2, WALL_Z0 + END_M * 0.9, 1], [WALL_Z1 - END_M * 0.9, WALL_Z1 - 2, 2]]) {
+    for (let i = 0; i < 10; i++) {
+      n++;
+      const z = za + (zb - za) * (i + 0.2 + 0.6 * hash(n, 50, 191)) / 10, c = column(z), xf = faceX(c.x0, FOOT_Y, 0);
+      const tall = Math.max(0, c.yTop - FOOT_Y);
+      const r = 2.0 + 2.0 * hash(n, 51, 193) * Math.min(1, 0.4 + tall / 14);
+      const x = xf - 0.35 * r - 1.2 * hash(n, 52, 195);
+      const lean = Math.min(0.55 * tall, 2.2) * hash(n, 53, 197);
+      kit.lump('talus', { x, y: ground(x, z) - 0.25 * r + lean, z }, { x: r * (0.8 + 0.3 * hash(n, 54, 199)), y: r * (0.55 + 0.25 * hash(n, 55, 201)), z: r * (1.0 + 0.4 * hash(n, 56, 203)) }, (n + s0) & 3, hash(n, 57, 205) * 6.28, mix(rockTint(n), tone(base[0], 0.7, 0), 0.4));
+      talus++;
     }
   }
   // a talus fan under each great gully (fix 1): the rock the gully brought down, piled 2.4 m up its mouth and spreading
