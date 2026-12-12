@@ -448,7 +448,13 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
      * 0.48 m a texel it read as a lattice (A-anti-tile); two rotated lookups here do not */
     vec2 fr = vec2(dot(xz, vec2(0.8, 0.6)), dot(xz, vec2(-0.6, 0.8)));
     fineN = gNoiseT(xz * 0.0625 + 0.17).r * 0.55 + gNoiseT(fr * 0.0371 + 0.53).g * 0.45 - 0.5;
+    /* (M4 build-out 3, step 4: at df1c27d8 the near crust in F23-* and F25 was still dark blots of 0.5-2 m, the pan's silt
+     * showing through wherever this grain pulled a dry cell's crust under 1) a full dry cell keeps a quarter of it */
+    #ifdef CAL_P_NOSANDD
     crust = clamp(crust + fineN * 0.26 * inK, 0.0, 1.0);
+    #else
+    crust = clamp(crust + fineN * 0.26 * inK * (1.0 - 0.75 * smoothstep(0.8, 1.0, crust) * (1.0 - smoothstep(0.05, 0.3, brine))), 0.0, 1.0);
+    #endif
     brine = clamp(brine + fineN * 0.34 * inK, 0.0, 1.0);
     // M1a round 3: a pond's open water carries no crust (its cracks drew through the brine in F04)
     crust *= 1.0 - smoothstep(0.72, 0.95, brine);
@@ -712,7 +718,12 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
    * gaps and tilting the lit faces. Past 12 m it is under a pixel and the texture's own grit carries it */
   #ifndef CAL_P_NOGRAIN
   if (wSalt > 0.05 && dCam < 12.0 && !gSkip) {
+    #ifdef CAL_P_NOSANDD
     float sk = (1.0 - smoothstep(6.0, 12.0, dCam)) * wSalt * (1.0 - brine * 0.8);
+    #else
+    // (M4 build-out 3, step 4) gone by 9 m (was 12): at 6-12 m its 3-15 cm gaps are 1-3 px, a grey speckle over F23-* and F25
+    float sk = (1.0 - smoothstep(4.0, 9.0, dCam)) * wSalt * (1.0 - brine * 0.8);
+    #endif
     /* each read of the field noise repeats every 1/scale m: two turned reads at incommensurate scales for the clods, so no
      * one repeat carries more than half the grain (the first pass's single clod read showed at 4.77 m in the top-down) */
     vec2 xzS = vec2(dot(xz, vec2(0.8, 0.6)), dot(xz, vec2(-0.6, 0.8))), xzT = vec2(dot(xz, vec2(0.276, 0.961)), dot(xz, vec2(-0.961, 0.276)));
@@ -1009,11 +1020,15 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       float dR = mix(cos(a1) + 0.45 * cos(2.0 * a1), (cos(a2) + 0.45 * cos(2.0 * a2)) * 1.23, mixR);
       float hR = mix(sin(a1) + 0.225 * sin(2.0 * a1), sin(a2) + 0.225 * sin(2.0 * a2), mixR);
       float rK = sdK * (1.0 - 0.85 * sTrod) * ripAA * rAmp * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - smoothstep(40.0, 60.0, dCam));
-      pert -= vec3(kDir.x, 0.0, kDir.y) * dR * 0.17 * rK;
-      col *= 1.0 + 0.14 * hR * rK;                          // crests sort paler; troughs keep the heavy dark grains
+      // (step 4: at 0.17 and 0.14 the film at df1c27d8 read the near sand as smooth plastic, the ripples barely there)
+      pert -= vec3(kDir.x, 0.0, kDir.y) * dR * 0.36 * rK;
+      col *= 1.0 + 0.24 * hR * rK;                          // crests sort paler; troughs keep the heavy dark grains
     }
-    if (dCam < 40.0) {
-      vec2 sp = xzR * 1.31 + 0.5;
+    /* (step 4: one 5-12 cm stone a 0.76 m cell filmed at df1c27d8 as flat decals: rings with pale middles in F06 and pale
+     * 25 cm discs by the Brazier in F30) a gravel lag instead, one 3-8 cm stone a 0.38 m cell at most, dense in the lag's
+     * patches, its colour taken from the sand's own (darker basalt, warmer scoria, a few grey), so it reads at any light */
+    if (dCam < 25.0) {
+      vec2 sp = xzR * 2.63 + 0.5;
       vec2 sCell = floor(sp), sf = sp - sCell;
       uvec2 su = uvec2(ivec2(sCell) + 65536);
       uint s0 = (su.x * 73856093u) ^ (su.y * 19349663u) ^ 0x9e3779b9u;
@@ -1021,30 +1036,30 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       uint s1 = s0 * 747796405u + 2891336453u; s1 ^= s1 >> 15u; s1 *= 2246822519u; s1 ^= s1 >> 13u;
       vec4 sH = vec4(float(s0 & 1023u), float((s0 >> 10u) & 1023u), float((s0 >> 20u) & 1023u), float(s1 & 1023u)) / 1023.0;
       float sH5 = float((s1 >> 10u) & 1023u) / 1023.0, sH6 = float((s1 >> 20u) & 1023u) / 1023.0;
-      if (sH.x < 0.06 + 0.4 * sLag) {
-        float rr = mix(0.065, 0.155, sH.y * sH.y);         // radius in cells: 5-12 cm
+      if (sH.x < 0.05 + 0.5 * sLag) {
+        float rr = mix(0.08, 0.2, sH.y * sH.y);            // radius in cells: 3-8 cm
         vec2 c0 = vec2(rr * 2.25) + (1.0 - 4.5 * rr) * sH.zw;
         float ang = sH5 * 6.2831853, ca = cos(ang), sa = sin(ang);
         vec2 el = rr * vec2(1.0, mix(0.6, 0.95, sH6));
         vec2 o = sf - c0;
         vec2 q = vec2(ca * o.x + sa * o.y, -sa * o.x + ca * o.y) / el;
         float dS = length(q);
-        float pxC = max(length(vec2(length(dpx), length(dpy))), 1e-4) * 1.31;   // a pixel's footprint, in cells
+        float pxC = max(length(vec2(length(dpx), length(dpy))), 1e-4) * 2.63;   // a pixel's footprint, in cells
         float eS = pxC / rr;
         float inS = 1.0 - smoothstep(1.0 - eS, 1.0 + eS, dS);
-        float kS = sdK * (1.0 - 0.8 * sTrod) * smoothstep(1.0, 2.5, rr / pxC) * (1.0 - smoothstep(28.0, 40.0, dCam));
+        float kS = sdK * (1.0 - 0.8 * sTrod) * smoothstep(1.0, 2.5, rr / pxC) * (1.0 - smoothstep(16.0, 25.0, dCam));
         // a short shadow away from the sun (the disc moved toward the light), and a contact shade round the foot
         vec2 sunG = vec2(dot(uSunXZ, vec2(0.616, 0.788)), dot(uSunXZ, vec2(-0.788, 0.616)));
         float sL = min(0.45 / max(uSunTan, 0.12), 1.0);
         vec2 os = o + sunG * rr * sL;
         float shd = (1.0 - smoothstep(0.75, 1.1, length(vec2(ca * os.x + sa * os.y, -sa * os.x + ca * os.y) / el))) * (1.0 - inS);
         float ring = (1.0 - smoothstep(1.0, 1.4, dS)) * (1.0 - inS);
-        col *= mix(1.0, 0.6, max(shd * 0.85, ring * 0.6) * kS);
-        vec3 stC = sH6 < 0.6 ? vec3(0.045, 0.043, 0.046) : sH6 < 0.87 ? vec3(0.1, 0.05, 0.032) : vec3(0.27, 0.245, 0.2);
+        col *= mix(1.0, 0.62, max(shd * 0.85, ring * 0.45) * kS);
+        vec3 stC = col * (sH6 < 0.62 ? vec3(0.42, 0.43, 0.47) : sH6 < 0.92 ? vec3(1.45, 0.92, 0.68) : vec3(1.5, 1.48, 1.42));
         stC *= 0.8 + 0.4 * fract(sH.y * 7.13);
         col = mix(col, stC, inS * kS);
         vec2 oW = vec2(0.616, 0.788) * (o.x / rr) + vec2(-0.788, 0.616) * (o.y / rr);
-        pert = mix(pert, vec3(oW.x, 0.0, oW.y) * 1.5, inS * kS);
+        pert = mix(pert, vec3(oW.x, 0.0, oW.y) * 1.1, inS * kS);
         rSum = mix(rSum, 0.62, inS * kS);
       }
     }
