@@ -231,4 +231,25 @@ export const CLIPS = {
     js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
   gSprintSide: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 90, d: 3.0, h: 1.35, look: 1.1, fov: 46 },
     js: `${RESET} C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9);` },
+  /* M4 w23 hand lane (R-M4-90: "film every draw and stow from behind, side and three-quarter"): the same four takes at a jog
+   *  (W alone) and crouched, from straight behind, her left rear three-quarter and her left side; and the bow's draw to the
+   *  cheek (RMB from stowed, a full draw held, the loose) from the same three lenses */
+  gJogBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.5, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9); C.input.keys.clear();` },
+  gJog3q: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 135, d: 2.4, h: 1.45, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9); C.input.keys.clear();` },
+  gJogSide: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 90, d: 2.7, h: 1.35, look: 1.1, fov: 46 },
+    js: `${RESET} C.input.keys.add('KeyW'); await w(0.5); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9); C.input.keys.clear();` },
+  gCrouchBack: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.25, look: 0.8, fov: 46 },
+    js: `${RESET} p.setCrouch ? p.setCrouch(true) : (p.crouching = true); await w(0.6); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9); p.setCrouch ? p.setCrouch(false) : (p.crouching = false);` },
+  gCrouch3q: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 135, d: 2.4, h: 1.2, look: 0.8, fov: 46 },
+    js: `${RESET} p.setCrouch ? p.setCrouch(true) : (p.crouching = true); await w(0.6); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9); p.setCrouch ? p.setCrouch(false) : (p.crouching = false);` },
+  gCrouchSide: { sim: true, frame: 'F16', pose: 'idle', lens: { a: 90, d: 2.7, h: 1.1, look: 0.8, fov: 46 },
+    js: `${RESET} p.setCrouch ? p.setCrouch(true) : (p.crouching = true); await w(0.6); ${K2} await w(1.3); mel.holsterLance(); await w(1.0); ${K1} await w(1.2); C.combat._holsterT = 0.001; await w(0.9); p.setCrouch ? p.setCrouch(false) : (p.crouching = false);` },
+  aDrawBack: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: 180, d: 2.3, h: 1.6, look: 1.35, fov: 44 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.5);` },
+  aDraw3q: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: 135, d: 2.3, h: 1.6, look: 1.35, fov: 44 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.5);` },
+  aDrawSide: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: 90, d: 2.3, h: 1.6, look: 1.35, fov: 44 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.5);` },
 };
