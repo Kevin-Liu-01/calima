@@ -19,6 +19,8 @@
  *   WN4  wet ground: `wetAt` > 0 under rain and for 120 s after, 0 after that; her footstep's reach x1.5 on wet rock and
  *        sand, unchanged on grass and on dry rock; a machine's own step unchanged; rung 4's Ash-step does not silence a
  *        wet step (the Ash-step's own file must read `ev.wet`: reported, not hidden)
+ *
+ * Exits 1 when any row fails (a FAIL row is never printed under a green exit).
  */
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -148,4 +150,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     for (const r of R.rows) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.id}  ${r.name}  |  ${r.value}  (bar ${r.bar})`);
     console.log(`\n${R.pass} pass, ${R.fail} fail`);
   }
+  if (R.fail) process.exitCode = 1;
 }
