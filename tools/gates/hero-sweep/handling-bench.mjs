@@ -563,6 +563,14 @@ function record(t) {
   r.wristL = ch(b.handL.bone); r.wristR = ch(b.handR.bone); r.elbowL = ch(b.loArmL.bone); r.elbowR = ch(b.loArmR.bone); r.shL = ch(b.upArmL.bone); r.shR = ch(b.upArmR.bone);
   // (M4 w22: the head joint, char, for elbow-plane.mjs: both elbows in front of the head's frontal plane on the lance draw)
   r.headJ = ch(b.head.bone); r.stance = mel?.stance ?? null;
+  /* (M4 w23, R-M4-90: the head as the keep-out ellipsoid the rig guards, char: its centre, its live forward, up and right,
+   *  and its semi-axes (right, up, forward). elbow-plane.mjs reads "behind her head" off it) */
+  if (typeof an.skull === 'function') {
+    const sc = new THREE.Vector3(), sf = new THREE.Vector3(), SR = an.skull(sc, sf);
+    an._liveW(b.head.bone, _q); _q.multiply(b.head.invW);
+    r.skullC = sc.toArray(); r.skullF = sf.toArray(); r.skullR = [SR.x, SR.y, SR.z];
+    r.skullU = _v.set(0, 1, 0).applyQuaternion(_q).toArray(); r.skullX = _v.set(1, 0, 0).applyQuaternion(_q).toArray();
+  }
   an._liveW(b.handL.bone, _q); r.gripAxL = ml.gripDirLL.clone().applyQuaternion(_q).toArray();
   [r.wristFlexL, r.wristDevL] = wristAngles('L');
   r.kneeY = Math.min(ch(b.calfL.bone)[1], ch(b.calfR.bone)[1]);
