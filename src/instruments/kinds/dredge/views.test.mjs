@@ -16,7 +16,7 @@ test('loops: two draws (the rope and its shadow); slack on the sand with tails a
   const V = buildLoopsView({ groundAt: flat });
   const reel = { x: 0, y: 0.72, z: 8 };
   V.update(LOOPS, 0, reel);
-  let draws = 0; V.mesh.traverse((o) => { if (o.isMesh) draws++; });
+  let draws = 0; for (const m of [V.mesh, V.shadow]) m.traverse((o) => { if (o.isMesh) draws++; });
   const g = V.mesh.geometry, P = g.attributes.position;
   let maxY = 0; for (let i = 0; i < P.count; i++) maxY = Math.max(maxY, P.getY(i));
   const sing0 = Math.max(...Array.from(g.attributes.aSing.array).filter((_, i) => i % 2));

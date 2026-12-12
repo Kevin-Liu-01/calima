@@ -1,7 +1,8 @@
 /**
  * THE SLACK LOOPS ON THE SAND, DRAWN (Milestone 4 wave 2, area E; brief §8 DR4, DR11: the loops <= 2 draws). Reads the
  * slack cable seam (./cable.js LOOPS, taut) and draws every loop as one bronze wire rope lying in the sand: ONE mesh for all
- * of them, plus ONE soft contact-shadow ribbon under them (two draws), rebuilt only when the loops change or one is lifting.
+ * of them, plus ONE soft contact-shadow ribbon under them (two draws; the ribbon is `V.shadow`, added beside the rope, so a
+ * frame's subject is the rope, not its shadow), rebuilt only when the loops change or one is lifting.
  *
  *   const V = buildLoopsView({ groundAt });   V.mesh is named 'm4-dredge-loops' (V.shadow 'm4-dredge-loops-shadow')
  *   V.update(loops, t, reelAt?, spans?)        loops: cable.js LOOPS; t: the brain's clock; reelAt: { x, y, z } of the
@@ -59,7 +60,6 @@ export function buildLoopsView({ groundAt }) {
   const shadow = new THREE.Mesh(new THREE.BufferGeometry(), shMat);
   shadow.name = 'm4-dredge-loops-shadow';
   shadow.castShadow = false; shadow.receiveShadow = false; shadow.frustumCulled = false; shadow.renderOrder = 1;
-  mesh.add(shadow);
   const shapes = new Map();   // loop id -> its fixed irregularity (from its id)
   let key = '';
 
@@ -226,7 +226,7 @@ export function buildLoopsView({ groundAt }) {
     return true;
   }
 
-  function dispose() { mesh.parent?.remove(mesh); mesh.geometry.dispose(); mat.dispose(); shadow.geometry.dispose(); shMat.dispose(); }
+  function dispose() { mesh.parent?.remove(mesh); shadow.parent?.remove(shadow); mesh.geometry.dispose(); mat.dispose(); shadow.geometry.dispose(); shMat.dispose(); }
   return { mesh, shadow, update, dispose, material: mat };
 }
 

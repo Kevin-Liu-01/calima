@@ -138,7 +138,7 @@ function drum(b, i) {
     q.copy(p).applyMatrix4(I);
     const ph = Math.atan2(q.x, q.z), seams = [Math.PI / 3, Math.PI, -Math.PI / 3];
     const side = Math.min(...seams.map((a) => Math.abs(Math.atan2(Math.sin(ph - a), Math.cos(ph - a))))) * R, end = hh - col - Math.abs(q.y);
-    return 1 - Math.min(side, end) / 0.05;
+    return 1 - Math.min(side, end) / 0.025;   // 0.05 chipped every seam into a dotted line (F86 at 64653397)
   });
   const belly = [P(R * 0.975, -hh + col, 'graphite', C.GUNMETAL), P(R + 0.004, -hh + col + e, 'graphite', C.GUNMETAL), P(R + 0.004, hh - col - e, 'graphite', C.GUNMETAL), P(R * 0.975, hh - col, 'graphite', C.GUNMETAL)];
   lathe(b, belly, M, { segs: 10, phiStart: -Math.PI / 3 + 0.01, phiLength: (Math.PI * 2) / 3 - 0.02, wear: 0.35, crease: 40 });

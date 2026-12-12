@@ -124,6 +124,10 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
   const ex = model.extras, S = ex.r5Sockets || {}, order = ex.r5BoneOrder || [], rest = ex.r5Bones || {};
   const root = new THREE.Group();
   root.name = 'm4-dredge';
+  // what it lays on the world, not its body (the contact shadows, the lamp's glow and pool): their own group, added beside
+  // the root (a frame's subject is the machine, never its shadow on the sand: F87 at 64653397 counted them as hidden hull)
+  const decals = new THREE.Group();
+  decals.name = 'm4-dredge-decals';
   // the skeleton: one bone per label, its rest at the label's anchor (body frame), placed in world space each pose
   const bones = order.map((name) => { const b = new THREE.Bone(); b.name = `dredge-${name}`; const a = rest[name]?.at || [0, 0, 0]; b.position.set(a[0], a[1], a[2]); root.add(b); return b; });
   root.updateMatrixWorld(true);
@@ -211,16 +215,19 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
   halo.position.z = 0.03; halo.scale.setScalar(DREDGE_LOOK.halo.size); halo.renderOrder = 2;
   const poolMat = new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), poolMat); pool.name = 'lamp-pool';
+  const poolLocal = new THREE.Group(), haloLocal = new THREE.Group();
   pool.rotation.x = -Math.PI / 2;
   {
     const P = DREDGE_LOOK.pool, ax = lampAxis, yaw = Math.atan2(ax.x, ax.z);
     const g = new THREE.Group(); g.name = 'lamp-pool-frame';
     g.position.set(lampG.position.x + ax.x * P.ahead, -TRAIN.axisY + 0.015, lampG.position.z + ax.z * P.ahead);
     g.rotation.y = yaw; pool.scale.set(P.wide, P.len, 1);
-    g.add(pool); bones[0].add(g);
+    g.add(pool); poolLocal.add(g);
   }
   for (const m of [halo, pool]) { m.castShadow = false; m.receiveShadow = false; geos.push(m.geometry); }
-  lampG.add(halo);
+  // the glow and the pool ride drum 1 from the decals group: each frame their matrices are drum 1's times their own
+  haloLocal.add(halo);
+  for (const G of [poolLocal, haloLocal]) { G.matrixAutoUpdate = false; decals.add(G); }
   mats.push(haloMat, poolMat);
   // the contact shadows (FIX LIST 8): one soft dark card under each drum and each foot, laid on the sand under the
   // drum's live pose (a dead drum's settle never sinks them), one draw
@@ -237,7 +244,7 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
   const shMat = new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x000000, transparent: true, opacity: SH.k, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const shadow = new THREE.Mesh(shGeo, shMat); shadow.name = 'dredge-contact-shadow';
   shadow.frustumCulled = false; shadow.castShadow = false; shadow.receiveShadow = false; shadow.renderOrder = 1;
-  root.add(shadow); geos.push(shGeo); mats.push(shMat);
+  decals.add(shadow); geos.push(shGeo); mats.push(shMat);
   if (ctx?.environment?.registerMaterial) ctx.environment.registerMaterial(shMat);
   if (ctx?.environment?.registerMaterial) for (const m of [hull?.material, glass?.material, irisMat]) if (m) ctx.environment.registerMaterial(m);
 
@@ -380,6 +387,10 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
     const a = pose[0], z = pose[6];
     for (const m of [hull, glass, proxy]) if (m) { m.boundingSphere.center.set((a.x + z.x) / 2, (a.y + z.y) / 2, (a.z + z.z) / 2); m.boundingSphere.radius = Math.hypot(a.x - z.x, a.z - z.z) / 2 + 2.2; }
     root.updateMatrixWorld(true);
+    // the decals follow drum 1 (the root sits at the world's origin: its bones carry the pose)
+    poolLocal.matrix.copy(bones[0].matrixWorld);
+    haloLocal.matrix.copy(lampG.matrixWorld);
+    decals.updateMatrixWorld(true);
   }
 
   /** The lamp's rhythm, the seals, and the roller and the spool turning (rad/s set by applyPose's o.cutterW, o.reelW). */
@@ -391,6 +402,7 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
 
   function dispose() {
     root.parent?.remove(root);
+    decals.parent?.remove(decals);
     for (const g of geos) g.dispose();
     for (const m of mats) m.dispose?.();
     iris.geometry.dispose();
@@ -400,7 +412,7 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
   /** Triangles drawn (DR1: <= 80 k with the glass and the caster). */
   const triangles = () => [hull, glass, proxy].reduce((s, m) => s + (m ? (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 : 0), 0);
   paintLamp(0);
-  return { root, bones, skeleton, hull, glass, proxy, lamp: lampG, lens, halo, pool, shadow, applyPose, tick, dispose, triangles, cableGap, state: st, sockets: S };
+  return { root, decals, bones, skeleton, hull, glass, proxy, lamp: lampG, lens, halo, pool, shadow, applyPose, tick, dispose, triangles, cableGap, state: st, sockets: S };
 }
 
 /** The shared wear texture (made once; a staging awaits it before it builds a Dredge). */

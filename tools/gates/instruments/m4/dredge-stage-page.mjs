@@ -39,7 +39,7 @@ export async function stageDredgeAt(C, { pose, legs = null, lamp = 'calm', o = {
   const D = await build(C);
   D.applyPose(pose, legs, lamp, o);
   D.tick(0);
-  C.scene.add(D.root);
+  C.scene.add(D.root, D.decals);
   let T = null;
   if (walked?.length) {
     T = buildTracksView({ groundAt: (x, z) => C.terrain.getHeight(x, z) });
@@ -73,7 +73,7 @@ export async function stageDredge(C, id) {
   for (let i = 0; i < 6; i++) if (broken[i] || inert[i + 1]) D.state.seal[i] = 0;
   D.state.t = m.lampT ?? 0.1;
   D.tick(0);
-  C.scene.add(D.root);
+  C.scene.add(D.root, D.decals);
   const V = buildLoopsView({ groundAt: ground });
   // the reel's hub in the world (a lifting loop's lead runs to it)
   D.root.updateMatrixWorld(true);
@@ -83,7 +83,7 @@ export async function stageDredge(C, id) {
   const spans = [];
   for (let i = 0; i < 6; i++) if (broken[i]) { const [a, b] = D.cableGap(i); if (a.distanceTo(b) > 0.3) spans.push([a, b]); }
   V.update(CB.LOOPS, B.t, reelAt, spans);
-  C.scene.add(V.mesh);
+  C.scene.add(V.mesh, V.shadow);
   T.update();
   C.scene.add(T.mesh);
   let low = Infinity;
