@@ -204,6 +204,9 @@ export const CLIPS = {
   //  after an outfit goes on) and walked 4 s, then the Starter put back
   kStarterJogBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
     js: `${RESET} mel.holsterLance(); await w(0.6); C.input.keys.add('KeyW'); await w(3.5); C.input.keys.clear(); await w(0.6);` },
+  // (M4 w23 kit lane: kStarterJogBack with the back panel against her legs read every step in the page, rung4/jog-panel-page.mjs)
+  kpStarterJogBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
+    js: `${RESET} const __JP = await (await import('/tools/gates/rung4/jog-panel-page.mjs')).install(C, { dump: [200, 230, 255, 258, 260, 262, 264] }); mel.holsterLance(); await w(0.6); C.input.keys.add('KeyW'); await w(3.5); C.input.keys.clear(); await w(0.6); return __JP.done();` },
   kVeilWalkBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
     js: `${RESET} const L = C.player.hero.loadout, was = L.armorId; await L.equipArmor('pan-4'); p.hero.update?.(0); await w(0.4); mel.holsterLance(); await w(4.5); C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(4.0); C.input.keys.clear(); await w(0.6); await L.equipArmor(was || 'pan-1'); p.hero.update?.(0);` },
   gWalkBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
