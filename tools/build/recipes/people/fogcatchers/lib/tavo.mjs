@@ -2083,7 +2083,13 @@ function blouse(g, { y0 = 1.064, h = 0.11, amp = 0.011, cz = -0.012, seed = 5 })
 // saturated, 0.515 against 0.484; at the same lens his face's skin read V 0.467 on screen. #845445 -> #754D41 (x0.89 in value,
 // saturation 0.48 -> 0.45, the same hue): sheet hue 11.4 / sat 0.487 / V 0.421 (Brea 11.8 / 0.484 / 0.418). His lines, spots,
 // folds, the warm-cool zones and the mottle are layers over the tone and stay as they were.
-export const TAVO_TONE = '#754D41';
+// (M4 w23 fix round, step 2: on film, not only on the sheet. With his sheet at Brea's (V 0.415 against 0.418) his face still
+//  read lighter and redder than hers on film: at the lens where the sun is on both faces (F77-facesun, F77-breafacesun, their
+//  own shadows off; 642d4559) his skin read V 0.427 against her 0.374 and 0.355 (two runs), saturation 0.609 against 0.651
+//  and 0.691; with one flat colour painted on both faces (cheek-probe-page.mjs calFlat) his face still took 1.2-1.3x the
+//  light hers did at F77-face: his face is turned up into the light where hers is bowed. So his paint goes under hers by
+//  about that much: x0.88 in value and a little more saturated (0.45 -> 0.48, the same hue): #754D41 -> #674236)
+export const TAVO_TONE = '#674236';
 
 export const TAVO = {
   id: 'tavo', n: 12, rngN: 121, name: 'Elder Tavo', faction: 'fogcatchers', family: 'Ranger', sex: 'M', height: 1.7, age: 74, browK: 1.3,

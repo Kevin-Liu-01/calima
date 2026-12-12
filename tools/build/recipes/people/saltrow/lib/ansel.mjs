@@ -981,7 +981,11 @@ const BASE = ARCHETYPES.find((a) => a.id === 'guild-matron');
 // sheets: the light is the same (one skin program, the same material numbers), the paint was lighter. #955F4E -> #7D5144
 // (x0.84 in value, saturation 0.48 -> 0.46): sheet hue 12.4 / sat 0.487 / V 0.421 (Brea 11.8 / 0.484 / 0.418). Her folds,
 // spots, crepe and zones are layers over the tone and stay as they were.
-export const ANSEL_TONE = '#7D5144';
+// (M4 w23 fix round, step 2: on film, not only on the sheet. With her sheet at Brea's she still read lighter than Brea on
+//  film: F20-face V 0.391 against F20-breaface 0.278-0.316 (642d4559, 3229516a), and with the sun on her face (F20-facesun)
+//  0.407 against Brea's 0.355-0.374 in the sun at F77-breafacesun. x0.88 in value and a little more saturated (0.45 -> 0.48,
+//  the same hue), as Elder Tavo's: #7D5144 -> #6E4539)
+export const ANSEL_TONE = '#6E4539';
 export const ANSEL = Object.freeze({
   ...BASE,
   tone: ANSEL_TONE,
