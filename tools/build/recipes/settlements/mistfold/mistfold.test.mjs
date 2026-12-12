@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { inspectGlb, readGlbChunks } from '../../../../tier0/lib/glb.mjs';
 import { buildHutBody, buildHutFarBody, buildRoof, ROOFS, HUT, HUT_BUDGET, sodOffset, roofCourses } from './hut.mjs';
 import { buildHarp, HARP_ORIGIN, HARP_BUDGET } from './harp.mjs';
+import { basketCar } from './works.mjs';
 import { buildTown, TOWN_BUDGET } from './town.mjs';
 import { KIND } from './kit.mjs';
 import { MISTFOLD_FILES } from '../../../../../src/world/settlements/mistfold-files.js';
@@ -38,9 +39,12 @@ test('MF10/MF11: the hut file is a body and three roofs, near and far; one hut a
   assert.ok(g.triangles > 0);
 });
 
-test('MF10/MF11: the town piece is one draw, inside its budgets', () => {
+test('MF10/MF11: the town piece is one draw and the basket car one more (drawn once a basket), inside their budgets', () => {
   const b = glb('town.glb'), g = inspectGlb(b), { json } = readGlbChunks(b);
-  assert.equal(g.draws, TOWN_BUDGET.draws);
+  assert.deepEqual(json.meshes.map((m) => m.name).sort(), ['basket-car', 'town']);
+  assert.equal(g.draws, TOWN_BUDGET.draws + 1);
+  const car = basketCar().triangles;
+  assert.ok(car <= TOWN_BUDGET.carTriangles, `basket car ${car} triangles > ${TOWN_BUDGET.carTriangles}`);
   assert.ok(g.triangles <= TOWN_BUDGET.triangles, `town ${g.triangles} triangles > ${TOWN_BUDGET.triangles}`);
   assert.ok(b.length <= TOWN_BUDGET.shippedBytes, `town.glb ${b.length} bytes > ${TOWN_BUDGET.shippedBytes}`);
   for (const m of json.materials) assert.ok(!(m.emissiveFactor || []).some((v) => v > 0), `${m.name} glows`);
@@ -420,4 +424,71 @@ test('the ways round Mistfold are built paths and the basket ways have real cabl
   assert.ok(works.pathStones >= 100, `${works.pathStones} stones in the paths`);
   assert.ok(works.landings.length >= 2, `${works.landings.length} basket landings`);
   console.log(`# paths: ${MISTFOLD_PATHS.length} pieces, ${works.pathStones} stones; basket landings ${works.landings.length}`);
+});
+
+// (M4 build-out) the Harp is drawn as a harp: its outline alone says what it is
+test('the Harp reads as a harp: a tall pillar with a scroll, a swan neck, a soundboard, a comb longest at the pillar; all under F73\'s lens top', async () => {
+  const { neckAt, soundboardAt, alongSpan, HARP_CABLES: HC } = await import('../../../../../src/world/sites/fogharp-layout.js');
+  const { PILLAR_TOP, KNEE_TOP } = await import('./harp.mjs');
+  const { frame, lines } = buildHarp();
+  assert.ok(PILLAR_TOP - KNEE_TOP >= 5, `pillar ${PILLAR_TOP.toFixed(2)} vs knee ${KNEE_TOP.toFixed(2)}`);
+  // the neck rises off the pillar before it falls (a swan curve, not a straight beam)
+  let hi = -Infinity, at = 0;
+  for (let a = 0; a <= HARP_FRAME.span; a += 0.5) { const y = neckAt(a).y; if (y > hi) { hi = y; at = a; } }
+  assert.ok(at > 1 && at < HARP_FRAME.span / 3 && hi - neckAt(0).y > 0.4, `neck's crest at ${at} m, ${hi.toFixed(2)}`);
+  assert.ok(lines.comb >= 100, `${lines.comb} comb wires`);
+  const len = (a) => neckAt(a).y - neckAt(a).depth / 2 - soundboardAt(a);
+  const q = HARP_FRAME.span / 4;
+  assert.ok(len(q / 2) > 3 * len(HARP_FRAME.span - q / 2), `comb ${len(q / 2).toFixed(1)} m at the pillar, ${len(HARP_FRAME.span - q / 2).toFixed(1)} m at the knee`);
+  for (let a = 1.6; a < HARP_FRAME.span - 1.4; a += 0.8) assert.ok(len(a) > 1.5, `comb ${len(a).toFixed(2)} m at ${a}`);
+  // each tuned cable hangs from the neck's lower chord at its own station
+  for (const c of HC) { const n = neckAt(alongSpan(c.x, c.z)); assert.ok(Math.abs(c.y1 - (n.y - n.depth / 2)) < 0.01, c.id); }
+  // F73's frozen lens (aimed 103 m, 58 m off, fov 55) sees up to about 133 m at the Harp: nothing above 131.5
+  let top = -Infinity;
+  for (const B of [frame, lines]) for (let i = 1; i < B.pos.length; i += 3) top = Math.max(top, B.pos[i] + HARP_ORIGIN.y);
+  assert.ok(top <= 131.5, `the Harp's top at ${top.toFixed(2)} m`);
+  console.log(`# Harp: pillar ${PILLAR_TOP.toFixed(2)} m, knee ${KNEE_TOP.toFixed(2)} m, top ${top.toFixed(2)} m, crest at ${at} m, ${lines.comb} comb wires`);
+});
+
+test('MF5: a stranded basket hangs still (0 of 10); a running one shuttles end to end at 2.5 m/s +-0.1 and swings under 7 deg', async () => {
+  const S = await import('../../../../../src/world/settlements/mistfold-baskets.js');
+  S.resetBaskets();
+  for (const b of S.BASKETS) for (let k = 0; k < 10; k++) {
+    const c = S.carAt(b, 7.3 * k + 1.1);
+    assert.equal(c.along, b.along); assert.equal(c.v, 0); assert.equal(c.moving, false);
+  }
+  const b = S.BASKETS[0];
+  assert.equal(S.setRunning(b.id, true), 'running');
+  assert.equal(S.setRunning('basket-9', true), null);
+  const C = S.cycleOf(b);
+  let lo = 1, hi = 0, vmax = 0, pmax = 0, cruise = [];
+  for (let t = 0; t < C.T; t += 0.25) {
+    const c = S.carAt(b, t);
+    lo = Math.min(lo, c.along); hi = Math.max(hi, c.along); vmax = Math.max(vmax, Math.abs(c.v)); pmax = Math.max(pmax, Math.abs(c.pitch));
+    if (Math.abs(c.acc) < 1e-9 && c.moving) cruise.push(Math.abs(c.v));
+  }
+  assert.ok(lo === 0 && hi === 1, `runs ${lo}..${hi}`);
+  assert.ok(Math.abs(vmax - S.RIDE_SPEED_MS) <= 0.1 && cruise.every((v) => Math.abs(v - 2.5) <= 0.1), `vmax ${vmax}`);
+  assert.ok(pmax < (7 * Math.PI) / 180, `swing ${pmax.toFixed(3)} rad`);
+  // the same clock draws the same car (a frozen frame is the same every time)
+  assert.deepEqual(S.carAt(b, 33.3), S.carAt(b, 33.3));
+  S.resetBaskets();
+  assert.equal(S.isRunning(b.id), false);
+  console.log(`# basket-1 running: cycle ${C.T.toFixed(1)} s, ride ${C.run.T.toFixed(1)} s over ${C.L.toFixed(1)} m, swing <= ${(pmax * 180 / Math.PI).toFixed(1)} deg`);
+});
+
+test('MF8: the quest\'s \'mistfold:grown\' { baskets: running } sets every basket running; nothing else does', async () => {
+  const S = await import('../../../../../src/world/settlements/mistfold-baskets.js');
+  S.resetBaskets();
+  const subs = {};
+  const events = { on: (t, f) => { (subs[t] ||= []).push(f); return () => { subs[t] = subs[t].filter((g) => g !== f); }; } };
+  const off = S.listenForGrowth(events);
+  for (const f of subs['mistfold:grown'] || []) f({ by: 'the-harp', baskets: 'stranded' });
+  assert.ok(S.BASKETS.every((b) => !S.isRunning(b.id)), 'ran on a payload that does not say running');
+  for (const f of subs['mistfold:grown']) f({ by: 'the-harp', baskets: 'running' });
+  assert.ok(S.BASKETS.every((b) => S.isRunning(b.id)));
+  off();
+  assert.equal(subs['mistfold:grown'].length, 0);
+  assert.equal(typeof S.listenForGrowth(null), 'function');
+  S.resetBaskets();
 });

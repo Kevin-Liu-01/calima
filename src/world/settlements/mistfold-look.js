@@ -7,7 +7,7 @@ import { HARP_FRAME, HARP_CABLES, WINCHES } from '../sites/fogharp-layout.js';
 import { MISTFOLD_LOOK } from './mistfold-files.js';
 import { HUT_LOOKS, TOWN_ORIGIN, hutYaw } from './mistfold-huts.js';
 import { MISTFOLD_PATHS, PATH_HALF_M } from './mistfold-paths.js';
-import { BASKETS, cableAt } from './mistfold-baskets.js';
+import { BASKETS, cableAt, carAt } from './mistfold-baskets.js';
 import { buildMistfoldSkin } from './mistfold-skin.js';
 
 export { hutYaw };
@@ -290,6 +290,48 @@ if (diffuseColor.a < 0.004) discard;`);
   return { mesh, dispose() { g.dispose(); m.dispose(); } };
 }
 
+/**
+ * THE BASKETS MOVE (M4 build-out, behaviour; the brief's section 5, MF5): one car per basket, the car mesh of town.glb
+ * shared, each hung from its trolley on its cable. Each frame a car is placed by the baskets seam's own clock law
+ * (./mistfold-baskets.js carAt: a running basket shuttles end to end at 2.5 m/s with a wait at each end, a stranded one
+ * hangs where its record says) and swings under its trolley as a pendulum (pitch along the cable, roll in the wind).
+ * The clock is live (the page's time) unless a frame pins it: `out.setBasketClock(t)` (s), `null` back to live, so a
+ * frozen frame draws the same car in the same place every time (rule 32). 2 draws (one a car).
+ */
+function buildCars(carSrc, { group, useMat, count, depth, out }) {
+  const cars = BASKETS.map((b) => {
+    const pivot = new THREE.Group();
+    pivot.name = `mistfold-basket-${b.id}`;
+    pivot.rotation.set(0, Math.atan2(b.b.x - b.a.x, b.b.z - b.a.z), 0);
+    const swing = new THREE.Group();
+    const mesh = new THREE.Mesh(carSrc.geometry, useMat(carSrc.material));
+    mesh.name = `mistfold-basket-car-${b.id}`;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.customDepthMaterial = depth;
+    count(mesh);
+    swing.add(mesh);
+    pivot.add(swing);
+    group.add(pivot);
+    const car = { id: b.id, rec: b, pivot, swing, mesh, now: null, t: -1 };
+    mesh.onBeforeRender = () => { if (out.basketClock == null) place(car, performance.now() / 1000); };
+    return car;
+  });
+  const place = (car, t) => {
+    if (car.t === t) return;
+    car.t = t;
+    const c = carAt(car.rec, t), p = cableAt(car.rec, c.along);
+    car.now = c;
+    car.pivot.position.set(p.x, p.y, p.z);
+    // carAt's pitch is + toward end b (the pivot's +z); a turn about +x by +th swings the car toward -z
+    car.swing.rotation.set(-c.pitch, 0, c.roll);
+    car.pivot.updateMatrixWorld(true);
+  };
+  out.basketClock = null;
+  out.setBasketClock = (t) => { out.basketClock = t; if (t != null) for (const c of cars) place(c, t); };
+  for (const c of cars) place(c, 0);
+  return cars;
+}
+
 /** Bake a loaded mesh's own node transform (the quantised GLB's offset and scale) into its geometry, and free it to be
  * placed: three keeps that transform on the node, so setting the mesh's position would drop the offset. */
 function bake(mesh) {
@@ -414,10 +456,16 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
     const g = new THREE.Group();
     g.name = 'mistfold-town';
     g.position.set(o.x, o.y, o.z);
-    for (const m of K.meshes) g.add(take(bake(m), 'mistfold-town-piece'));
+    let carSrc = null;
+    for (const m of K.meshes) {
+      // (M4 build-out) the basket car is its own mesh: it is not part of the town piece, it moves on its cable
+      if (m.name === 'basket-car') { carSrc = bake(m); prepare(carSrc.geometry); continue; }
+      g.add(take(bake(m), 'mistfold-town-piece'));
+    }
     g.updateMatrixWorld(true);
     group.add(g);
     out.town = { group: g, origin: o };
+    if (carSrc) out.baskets = buildCars(carSrc, { group, useMat, count, depth, out });
     // (M4 w8) the town's worn ground over the island's grass: trodden lines, bare earth by the doors, long grass by the
     // walls, stones (./mistfold-skin.js). One draw, counted on its own (it is not in town.glb's 60,000)
     if (skin) {

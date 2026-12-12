@@ -297,7 +297,8 @@ export function twoSided(tris) {
 export function rod(B, kind, a, b, r0, r1, opts = {}) {
   const d = new THREE.Vector3().subVectors(b, a), L = d.length();
   if (L < 1e-4) return;
-  const g = new THREE.CylinderGeometry(r1, r0, L, opts.sides ?? 6, 1, false);
+  // (opts.open: no end caps, for lattice members whose ends are buried in a joint: half the triangles)
+  const g = new THREE.CylinderGeometry(r1, r0, L, opts.sides ?? 6, 1, !!opts.open);
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
   const m = new THREE.Matrix4().compose(new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1));
   B.put(kind, g, { ...opts, matrix: opts.matrix ? opts.matrix.clone().multiply(m) : m });

@@ -28,7 +28,7 @@ import { THREE, KitBucket, KIND, M, PAL, stoneGeo, flagGeo, stoneShade, flagSet,
 import { HUT, drystoneRing, band, netFrame, jar, bench, billets } from './hut.mjs';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { HUT_LOOKS, NET_LOOKS, FOLD_LOOK, TOWN_ORIGIN, builtGround } from '../../../../../src/world/settlements/mistfold-huts.js';
-import { cutWall, cutSteps, paths, baskets, terrace, fields, pathSurfaceAt } from './works.mjs';
+import { cutWall, cutSteps, paths, baskets, basketCar, terrace, fields, pathSurfaceAt } from './works.mjs';
 import { SUNK } from '../../../../../src/world/settlements/mistfold-ground.js';
 import { COUNTER, BRAZIER } from '../../../../../src/world/blockout/places.js';
 import { CISTERN as CISTERN_SPOT, offsetOn } from '../../../../../src/world/settlements/brazier-spots.js';
@@ -39,7 +39,9 @@ export const RECIPE = 'tools/build/recipes/settlements/mistfold/town.mjs';
 export const OUTPUTS = ['public/models/settlements/mistfold/town.glb'];
 // (R-M4-15: a lane may not raise its own budget; the town stays at 60k. The fog nets' cloth is a coarser grid to make
 // room for the terraces, Dec 6)
-export const TOWN_BUDGET = Object.freeze({ triangles: 60000, draws: 1, shippedBytes: 1500000 });
+/** (M4 build-out) the basket car is its own mesh in town.glb, drawn once a basket (it moves): `draws` is the town piece's
+ *  own, `car` the car's triangles (counted once: the two cars share it) */
+export const TOWN_BUDGET = Object.freeze({ triangles: 60000, draws: 1, shippedBytes: 1500000, carTriangles: 1500 });
 export { TOWN_ORIGIN };
 
 /**
@@ -369,8 +371,9 @@ export function buildTown() {
 
 export async function build({ out = ROOT } = {}) {
   const { bucket, found } = buildTown();
+  const car = basketCar();
   const file = path.join(out, OUTPUTS[0]);
-  const res = await writeGLB([{ bucket, material: { name: 'CAL.mistfold-kit' } }], {
+  const res = await writeGLB([{ bucket, material: { name: 'CAL.mistfold-kit' } }, { bucket: car, material: { name: 'CAL.mistfold-kit' } }], {
     file,
     provenance: { recipe: RECIPE, sources: [], licence: 'project-original' },
     extras: { r5Mistfold: { piece: 'town', origin: TOWN_ORIGIN, kinds: KIND, hOffset: 4, hRange: 40, budget: TOWN_BUDGET } },

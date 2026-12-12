@@ -397,53 +397,69 @@ export function baskets(B) {
       rod(B, KIND.rope, V(wx, wy + 1.0, wz), V(c.x, c.y - 0.35, c.z), 0.012, 0.012, { surf: 'rubber', tone: PAL.rope, wear: 0.2, sides: 4 });
       rod(B, KIND.bronze, V(wx + px * 0.5, wy + 0.8, wz + pz * 0.5), V(wx + px * 0.62, wy + 0.55, wz + pz * 0.62), 0.025, 0.025, { surf: 'bronze', tone: PAL.bronzeDk, wear: 0.3, sides: 5 });
     }
-    // the trolley on the cable: a bronze body round two wheels, its middle on the cable's line
-    const hg = hangerOf(bk), c = hg.cable, yaw = Math.atan2(ux, uz);
-    const tg = new THREE.BoxGeometry(TROLLEY.w, TROLLEY.h, TROLLEY.l);
-    B.put(KIND.bronze, tg, { matrix: M(c.x, c.y + 0.05, c.z, yaw), surf: 'bronze', tone: PAL.bronzeDk, wear: 0.4 });
-    tg.dispose();
-    for (const k of [-1, 1]) {
-      const wg = new THREE.CylinderGeometry(0.12, 0.12, TROLLEY.w + 0.04, 12);
-      wg.rotateZ(Math.PI / 2);
-      B.put(KIND.bronze, wg, { matrix: M(c.x + ux * k * 0.22, c.y + 0.12, c.z + uz * k * 0.22, yaw), surf: 'bronze', tone: PAL.bronze, wear: 0.4 });
-      wg.dispose();
-    }
-    // the hanger: an iron-shod laurel pole from the trolley down to a yoke over the car, then four cane stays
-    rod(B, KIND.timber, V(hg.top.x, hg.top.y - 0.1, hg.top.z), V(hg.bottom.x, hg.bottom.y + 0.35, hg.bottom.z), 0.05, 0.05, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
-    const yokeY = hg.bottom.y + 0.35, floorY = c.y - CAR_DROP_M;
-    rod(B, KIND.timber, V(c.x - ux * CAR.w * 0.5, yokeY, c.z - uz * CAR.w * 0.5), V(c.x + ux * CAR.w * 0.5, yokeY, c.z + uz * CAR.w * 0.5), 0.045, 0.045, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
-    for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
-      const cx = c.x + ux * sx * CAR.w * 0.47 + px * sz * CAR.d * 0.47, cz = c.z + uz * sx * CAR.w * 0.47 + pz * sz * CAR.d * 0.47;
-      rod(B, KIND.rope, V(c.x + ux * sx * CAR.w * 0.5, yokeY, c.z + uz * sx * CAR.w * 0.5), V(cx, floorY + CAR.h, cz), 0.012, 0.012, { surf: 'rubber', tone: PAL.rope, wear: 0.2, sides: 4 });
-    }
-    // the car: a wicker box, open at the top, its sides woven (bands of light and dark withies), a cane rim
-    const car = new KitBucket('car');
-    const weave = (p) => 0.8 + 0.32 * (Math.floor((p.y - floorY) / 0.09) % 2 ? 1 : 0) * (0.6 + 0.4 * vnoise3(p.x * 9, p.y * 2, p.z * 9));
-    for (const [w, d, inward] of [[CAR.w, CAR.d, false], [CAR.w - 0.08, CAR.d - 0.08, true]]) {
-      for (const [ax, sx2] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
-        const len = ax ? d : w, off = (ax ? w : d) / 2;
-        const pg = new THREE.PlaneGeometry(len, CAR.h, 6, 8);
-        // the side faces out (or in, for the inner face): a plane facing +z, turned
-        const turn = (ax ? Math.PI / 2 : 0) + (sx2 < 0 ? Math.PI : 0) + (inward ? Math.PI : 0);
-        const lx = ax ? sx2 * off : 0, lz = ax ? 0 : sx2 * off;
-        car.put(KIND.timber, pg, { matrix: M(c.x + ux * lx + px * lz, floorY + CAR.h / 2, c.z + uz * lx + pz * lz, yaw + turn + Math.PI / 2), surf: 'bisque', tone: 0x8a7350, wear: 0.3, colorFn: (p) => weave(p) * (inward ? 0.6 : 1) });
-        pg.dispose();
-      }
-    }
-    const fl = new THREE.PlaneGeometry(CAR.w, CAR.d);
-    fl.rotateX(-Math.PI / 2);
-    car.put(KIND.timber, fl, { matrix: M(c.x, floorY + 0.04, c.z, yaw + Math.PI / 2), surf: 'bisque', tone: 0x5e4c38, wear: 0.3 });
-    fl.dispose();
-    const fu = new THREE.PlaneGeometry(CAR.w, CAR.d);
-    fu.rotateX(Math.PI / 2);
-    car.put(KIND.timber, fu, { matrix: M(c.x, floorY, c.z, yaw + Math.PI / 2), surf: 'bisque', tone: 0x5e4c38, wear: 0.3 });
-    fu.dispose();
-    // the rim: four canes round the top
-    const corner = (sx, sz) => V(c.x + ux * sx * CAR.w / 2 + px * sz * CAR.d / 2, floorY + CAR.h, c.z + uz * sx * CAR.w / 2 + pz * sz * CAR.d / 2);
-    for (const [p, q] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) rod(car, KIND.timber, corner(...p), corner(...q), 0.03, 0.03, { surf: 'bisque', tone: PAL.laurel, wear: 0.4, sides: 6 });
-    for (let i = 0; i < car.pos.length / 3; i++) { B.pos.push(car.pos[i * 3], car.pos[i * 3 + 1], car.pos[i * 3 + 2]); B.nor.push(car.nor[i * 3], car.nor[i * 3 + 1], car.nor[i * 3 + 2]); B.col.push(car.col[i * 3], car.col[i * 3 + 1], car.col[i * 3 + 2]); B.uv.push(car.uv[i * 2], car.uv[i * 2 + 1]); B.labels.push(car.labels[i]); }
+    // (M4 build-out) the trolley, hanger and car move: they are built once by basketCar() as their own mesh, and the
+    // game runs each basket's car along its cable (src/world/settlements/mistfold-baskets.js carAt)
   }
   return BASKETS.flatMap((b) => [b.a, b.b].map((e) => ({ id: b.id, x: e.x, z: e.z })));
+}
+
+
+/**
+ * THE CAR, which moves (M4 build-out, behaviour): the trolley on the cable, its hanger, the yoke, four cane stays and the
+ * wicker car, built ONCE in the car's own frame (the trolley's middle on the cable at the origin, the cable along +z,
+ * up +y), so the game draws it twice (one per basket) and runs each along its cable. Same parts as wave 2's car.
+ */
+export function basketCar() {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const B = new KitBucket('basket-car');
+  const ux = 0, uz = 1, px = -1, pz = 0, yaw = 0;
+  const c = { x: 0, y: 0, z: 0 };
+  const hg = { cable: c, top: { x: 0, y: TROLLEY.h / 2, z: 0 }, bottom: { x: 0, y: -CAR_DROP_M + CAR.h, z: 0 } };
+  // the trolley on the cable: a bronze body round two wheels, its middle on the cable's line
+  const tg = new THREE.BoxGeometry(TROLLEY.w, TROLLEY.h, TROLLEY.l);
+  B.put(KIND.bronze, tg, { matrix: M(c.x, c.y + 0.05, c.z, yaw), surf: 'bronze', tone: PAL.bronzeDk, wear: 0.4 });
+  tg.dispose();
+  for (const k of [-1, 1]) {
+    const wg = new THREE.CylinderGeometry(0.12, 0.12, TROLLEY.w + 0.04, 12);
+    wg.rotateZ(Math.PI / 2);
+    B.put(KIND.bronze, wg, { matrix: M(c.x + ux * k * 0.22, c.y + 0.12, c.z + uz * k * 0.22, yaw), surf: 'bronze', tone: PAL.bronze, wear: 0.4 });
+    wg.dispose();
+  }
+  // the hanger: an iron-shod laurel pole from the trolley down to a yoke over the car, then four cane stays
+  rod(B, KIND.timber, V(hg.top.x, hg.top.y - 0.1, hg.top.z), V(hg.bottom.x, hg.bottom.y + 0.35, hg.bottom.z), 0.05, 0.05, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
+  const yokeY = hg.bottom.y + 0.35, floorY = c.y - CAR_DROP_M;
+  rod(B, KIND.timber, V(c.x - ux * CAR.w * 0.5, yokeY, c.z - uz * CAR.w * 0.5), V(c.x + ux * CAR.w * 0.5, yokeY, c.z + uz * CAR.w * 0.5), 0.045, 0.045, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
+  for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    const cx = c.x + ux * sx * CAR.w * 0.47 + px * sz * CAR.d * 0.47, cz = c.z + uz * sx * CAR.w * 0.47 + pz * sz * CAR.d * 0.47;
+    rod(B, KIND.rope, V(c.x + ux * sx * CAR.w * 0.5, yokeY, c.z + uz * sx * CAR.w * 0.5), V(cx, floorY + CAR.h, cz), 0.012, 0.012, { surf: 'rubber', tone: PAL.rope, wear: 0.2, sides: 4 });
+  }
+  // the car: a wicker box, open at the top, its sides woven (bands of light and dark withies), a cane rim
+  const car = new KitBucket('car');
+  const weave = (p) => 0.8 + 0.32 * (Math.floor((p.y - floorY) / 0.09) % 2 ? 1 : 0) * (0.6 + 0.4 * vnoise3(p.x * 9, p.y * 2, p.z * 9));
+  for (const [w, d, inward] of [[CAR.w, CAR.d, false], [CAR.w - 0.08, CAR.d - 0.08, true]]) {
+    for (const [ax, sx2] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
+      const len = ax ? d : w, off = (ax ? w : d) / 2;
+      const pg = new THREE.PlaneGeometry(len, CAR.h, 6, 8);
+      // the side faces out (or in, for the inner face): a plane facing +z, turned
+      const turn = (ax ? Math.PI / 2 : 0) + (sx2 < 0 ? Math.PI : 0) + (inward ? Math.PI : 0);
+      const lx = ax ? sx2 * off : 0, lz = ax ? 0 : sx2 * off;
+      car.put(KIND.timber, pg, { matrix: M(c.x + ux * lx + px * lz, floorY + CAR.h / 2, c.z + uz * lx + pz * lz, yaw + turn + Math.PI / 2), surf: 'bisque', tone: 0x8a7350, wear: 0.3, colorFn: (p) => weave(p) * (inward ? 0.6 : 1) });
+      pg.dispose();
+    }
+  }
+  const fl = new THREE.PlaneGeometry(CAR.w, CAR.d);
+  fl.rotateX(-Math.PI / 2);
+  car.put(KIND.timber, fl, { matrix: M(c.x, floorY + 0.04, c.z, yaw + Math.PI / 2), surf: 'bisque', tone: 0x5e4c38, wear: 0.3 });
+  fl.dispose();
+  const fu = new THREE.PlaneGeometry(CAR.w, CAR.d);
+  fu.rotateX(Math.PI / 2);
+  car.put(KIND.timber, fu, { matrix: M(c.x, floorY, c.z, yaw + Math.PI / 2), surf: 'bisque', tone: 0x5e4c38, wear: 0.3 });
+  fu.dispose();
+  // the rim: four canes round the top
+  const corner = (sx, sz) => V(c.x + ux * sx * CAR.w / 2 + px * sz * CAR.d / 2, floorY + CAR.h, c.z + uz * sx * CAR.w / 2 + pz * sz * CAR.d / 2);
+  for (const [p, q] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) rod(car, KIND.timber, corner(...p), corner(...q), 0.03, 0.03, { surf: 'bisque', tone: PAL.laurel, wear: 0.4, sides: 6 });
+  for (let i = 0; i < car.pos.length / 3; i++) { B.pos.push(car.pos[i * 3], car.pos[i * 3 + 1], car.pos[i * 3 + 2]); B.nor.push(car.nor[i * 3], car.nor[i * 3 + 1], car.nor[i * 3 + 2]); B.col.push(car.col[i * 3], car.col[i * 3 + 1], car.col[i * 3 + 2]); B.uv.push(car.uv[i * 2], car.uv[i * 2 + 1]); B.labels.push(car.labels[i]); }
+  return B;
 }
 
 /* ------------------------------------------------------------------ the field above the town */

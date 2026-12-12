@@ -88,6 +88,27 @@ export const FRAMES = Object.freeze([
     ref: { written: 'the frame at the ruled 60 m +-2, its cables countable, five winches or their footings in view; a built collector, never a stone gate or a tree. Wave 2: bronze lattice masts and beam, white graduated bands, five bronze cables, five winches' },
     note: 'M4 wave 2 look (area B): the Harp finished; the forest, paths and huts stay grey',
   },
+  // (M4 build-out, area B) the baskets MOVE: basket 1, freed after the quest (MF8), on its run across the barranco, filmed
+  // from the Harp's side of the floor at two clock times 6 s apart (the same lens), so the car is seen in two places;
+  // and the Harp from below, from Mistfold's street: the outline that says what it is (pillar, neck, soundboard, comb)
+  ...[['F72-basketa', 24], ['F72-basketb', 30]].map(([id, t]) => ({
+    id, subject: `basket 1 running across the barranco (clock ${t} s): the car on its cable, moving`, in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [171.1, 230.2] }, bearing: 38.5,
+    camera: { mode: 'eye', eye: 1.7, pitch: 10, fov: 55 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ hideHer: true, running: ['basket-1'], clock: t }),
+    subjects: [{ name: 'basket 1\'s car', kind: 'object', object: 'mistfold-basket-car-basket-1', minPx: 40, visible: 0.5 }],
+    ref: { written: 'the brief: a wicker and cane car on an endless cable driven from a hand winch at each end; after the quest the baskets run (MF5, MF8)' },
+    note: 'M4 build-out (area B): the baskets move',
+  })),
+  {
+    id: 'F73-town', subject: 'the Fog Harp from Mistfold\'s street, looking up the barranco', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [222, 261] }, bearing: 235,
+    camera: { mode: 'eye', eye: 1.7, pitch: 22, fov: 62 }, state: { pose: 'idle', hud: false, hideKit: true },
+    look: look({ hideHer: true, clock: 0 }),
+    subjects: [{ name: 'the finished Harp', kind: 'object', object: 'mistfold-harp', minPx: 200, visible: 0.3 }],
+    ref: { written: 'the Harp as the town sees it: a built collector over the barranco, a harp\'s outline (pillar and scroll, swan neck, soundboard, a comb of wires); never a gate, a tree or a tower with a glowing core' },
+    note: 'M4 build-out (area B): the Harp as a landmark',
+  },
   // (M4 w8, R-M4-29: the Harp's kit close, the brief's section 5) the winch where she will work, and the trough the
   // Harp's water runs to; Brea hidden at the lens's foot in each
   {
@@ -237,6 +258,15 @@ const staging = {
       api.undo(() => L.dispose());
       const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: !!want.harp, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
       api.undo(g.undo);
+      // (M4 build-out) the baskets: which run (the quest's state), and the clock their cars are placed by (pinned, so
+      // the frame is the same every time; F72-look and F73-look pin 0: both baskets stranded, as before the quest)
+      if (L.baskets) {
+        const S = await import('/src/world/settlements/mistfold-baskets.js');
+        for (const id of want.running || []) S.setRunning(id, true);
+        api.undo(() => S.resetBaskets());
+        L.setBasketClock(want.clock ?? 0);
+        window.__mistfoldBaskets = L.baskets.map((c) => ({ id: c.id, running: S.isRunning(c.id), ...c.now, at: c.pivot.position.toArray().map((v) => Math.round(v * 100) / 100) }));
+      }
       if (want.forest) {
         const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B });
         api.undo(() => P.dispose());

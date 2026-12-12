@@ -30,7 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGLB } from '../../../lib/glb.mjs';
 import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rod, rng, vnoise3 } from './kit.mjs';
-import { HARP_FRAME, WINCHES, HARP_CABLES } from '../../../../../src/world/sites/fogharp-layout.js';
+import { HARP_FRAME, WINCHES, HARP_CABLES, HARP_NECK, HARP_SOUNDBOARD, neckAt, soundboardAt, alongSpan } from '../../../../../src/world/sites/fogharp-layout.js';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { grid } from './life.mjs';
 
@@ -183,8 +183,8 @@ function footing(B, R, { cx, cz, half, yTop, seed, tone = PAL.basaltDressed, len
 }
 
 /* ------------------------------------------------------------------ a mast */
-function mast(B, along, groundY, R) {
-  const y0 = groundY + PLINTH_UP, y1 = CHORD_HI, H = y1 - y0;
+function mast(B, along, groundY, R, topY = CHORD_HI) {
+  const y0 = groundY + PLINTH_UP, y1 = topY, H = y1 - y0;
   const half = (y) => HALF_FOOT + (HALF_TOP - HALF_FOOT) * ((y - y0) / H);
   const corner = (y, sa, sc) => P(along + sa * half(y), y, sc * half(y));
   const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
@@ -250,7 +250,7 @@ function mast(B, along, groundY, R) {
   }
   // the legs, each with its bronze shoe bolted to the plinth
   for (const [sa, sc] of C) {
-    rod(B, KIND.bronze, corner(y0, sa, sc), corner(y1, sa, sc), 0.21, 0.15, { ...BR, sides: 8 });
+    rod(B, KIND.bronze, corner(y0, sa, sc), corner(y1, sa, sc), 0.21, 0.15, { ...BR, open: true, sides: 8 });
     const sh = corner(y0, sa, sc);
     const g = new THREE.BoxGeometry(0.7, 0.12, 0.7);
     B.put(KIND.bronze, g, { matrix: M(sh.x, sh.y + 0.06, sh.z, Math.atan2(U.x, U.z)), ...BRD });
@@ -268,11 +268,11 @@ function mast(B, along, groundY, R) {
     const y = y0 + (H * i) / n;
     for (let f = 0; f < 4; f++) {
       const [a0, c0] = C[f], [a1, c1] = C[(f + 1) % 4];
-      rod(B, KIND.bronze, corner(y, a0, c0), corner(y, a1, c1), 0.09, 0.09, { ...BR, sides: 5 });
+      rod(B, KIND.bronze, corner(y, a0, c0), corner(y, a1, c1), 0.09, 0.09, { ...BR, open: true, sides: 5 });
       if (i < n) {
         const yb = y0 + (H * (i + 1)) / n;
-        rod(B, KIND.bronze, corner(y, a0, c0), corner(yb, a1, c1), 0.065, 0.065, { ...BRD, sides: 4 });
-        rod(B, KIND.bronze, corner(y, a1, c1), corner(yb, a0, c0), 0.065, 0.065, { ...BRD, sides: 4 });
+        rod(B, KIND.bronze, corner(y, a0, c0), corner(yb, a1, c1), 0.065, 0.065, { ...BRD, open: true, sides: 4 });
+        rod(B, KIND.bronze, corner(y, a1, c1), corner(yb, a0, c0), 0.065, 0.065, { ...BRD, open: true, sides: 4 });
       }
     }
   }
@@ -287,11 +287,12 @@ function mast(B, along, groundY, R) {
     bar(B, KIND.bronze, a.clone().add(side.clone().multiplyScalar(0.17)), b.clone().add(side.clone().multiplyScalar(0.17)), 0.04, 0.05, out, BRD);
     bar(B, KIND.bronze, a.clone().add(side.clone().multiplyScalar(-0.17)), b.clone().add(side.clone().multiplyScalar(-0.17)), 0.04, 0.05, out, BRD);
     const L = yB - yA;
-    for (let k = 0; k * 0.1 <= L; k++) {
-      const y = yA + k * 0.1, len = k % 10 === 0 ? 0.24 : k % 5 === 0 ? 0.16 : 0.08;
+    // (M4 build-out: a tick every 0.2 m, long every metre; at 0.1 m the taller pillar's ticks cost 1,500 triangles)
+    for (let k = 0; k * 0.2 <= L; k++) {
+      const y = yA + k * 0.2, len = k % 5 === 0 ? 0.24 : 0.1;
       const p = P(along, y, sc * (half(y) + 0.045)).add(side.clone().multiplyScalar(-0.13 + len / 2));
       // (M4 w8: a painted mark is flat: one quad, not a box; the 10,000 triangles this saves pay for the water works)
-      const g = new THREE.PlaneGeometry(len, k % 10 === 0 ? 0.03 : 0.018);
+      const g = new THREE.PlaneGeometry(len, k % 5 === 0 ? 0.03 : 0.02);
       const m = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(p);   // 2.5 mm proud of the enamel
       B.put(KIND.ink, g, { matrix: m, surf: 'glaze', tone: PAL.ink, wear: 0 });
       g.dispose();
@@ -299,48 +300,129 @@ function mast(B, along, groundY, R) {
   }
 }
 
-/* ------------------------------------------------------------------ the beam */
-function beam(B) {
-  const a0 = 0, a1 = SPAN;
-  const chord = (y, c) => [P(a0, y, c * HALF_TOP), P(a1, y, c * HALF_TOP)];
-  for (const y of [CHORD_LO, CHORD_HI]) for (const c of [-1, 1]) rod(B, KIND.bronze, ...chord(y, c), 0.17, 0.17, { ...BR, sides: 8 });
-  const nb = Math.round(SPAN / 2.5);
+/* ------------------------------------------------------------------ the neck, the soundboard, the scrolls */
+/**
+ * THE HARP'S SHAPE (M4 build-out, look; fogharp-layout.js HARP_NECK): the old straight box beam read from across the
+ * ravine as a gantry or a road sign. The frame is now drawn as the harp it is named for, so its outline alone says
+ * what it is: the NECK, a box truss along the swan curve from the pillar's top down to the knee, deepest at the pillar;
+ * the SOUNDBOARD, a straight girder and gutter from the pillar's foot up to the knee, white graduated band on both faces;
+ * a cast SCROLL on the pillar's top and a small one on the knee. The ruled 60 m is still the span between the masts.
+ */
+const NECK_TOP_W = neckAt(0).y + neckAt(0).depth / 2, NECK_TOP_E = neckAt(SPAN).y + neckAt(SPAN).depth / 2;
+export const PILLAR_TOP = NECK_TOP_W + 0.05, KNEE_TOP = NECK_TOP_E + 0.05;
+
+function neck(B) {
+  const hw = HARP_NECK.halfW, nb = 24;
+  const st = [];
+  for (let i = 0; i <= nb; i++) { const a = (SPAN * i) / nb, n = neckAt(a); st.push({ a, lo: n.y - n.depth / 2, hi: n.y + n.depth / 2 }); }
   for (let i = 0; i <= nb; i++) {
-    const a = a0 + ((a1 - a0) * i) / nb, an = a0 + ((a1 - a0) * (i + 1)) / nb;
+    const s = st[i], q = st[i + 1];
     for (const c of [-1, 1]) {
-      rod(B, KIND.bronze, P(a, CHORD_LO, c * HALF_TOP), P(a, CHORD_HI, c * HALF_TOP), 0.085, 0.085, { ...BRD, sides: 5 });
-      if (i < nb) rod(B, KIND.bronze, i % 2 ? P(a, CHORD_LO, c * HALF_TOP) : P(a, CHORD_HI, c * HALF_TOP), i % 2 ? P(an, CHORD_HI, c * HALF_TOP) : P(an, CHORD_LO, c * HALF_TOP), 0.07, 0.07, { ...BRD, sides: 4 });
+      rod(B, KIND.bronze, P(s.a, s.lo, c * hw), P(s.a, s.hi, c * hw), 0.085, 0.085, { ...BRD, open: true, sides: 5 });
+      if (q) {
+        rod(B, KIND.bronze, P(s.a, s.lo, c * hw), P(q.a, q.lo, c * hw), 0.17, 0.17, { ...BR, open: true, sides: 8 });
+        rod(B, KIND.bronze, P(s.a, s.hi, c * hw), P(q.a, q.hi, c * hw), 0.17, 0.17, { ...BR, open: true, sides: 8 });
+        rod(B, KIND.bronze, i % 2 ? P(s.a, s.lo, c * hw) : P(s.a, s.hi, c * hw), i % 2 ? P(q.a, q.hi, c * hw) : P(q.a, q.lo, c * hw), 0.07, 0.07, { ...BRD, open: true, sides: 4 });
+      }
     }
-    rod(B, KIND.bronze, P(a, CHORD_HI, -HALF_TOP), P(a, CHORD_HI, HALF_TOP), 0.07, 0.07, { ...BRD, sides: 4 });
-    rod(B, KIND.bronze, P(a, CHORD_LO, -HALF_TOP), P(a, CHORD_LO, HALF_TOP), 0.07, 0.07, { ...BRD, sides: 4 });
-    if (i < nb && i % 2 === 0) rod(B, KIND.bronze, P(a, CHORD_HI, -HALF_TOP), P(an, CHORD_HI, HALF_TOP), 0.035, 0.035, { ...BRD, sides: 4 });
+    rod(B, KIND.bronze, P(s.a, s.hi, -hw), P(s.a, s.hi, hw), 0.07, 0.07, { ...BRD, open: true, sides: 4 });
+    rod(B, KIND.bronze, P(s.a, s.lo, -hw), P(s.a, s.lo, hw), 0.07, 0.07, { ...BRD, open: true, sides: 4 });
+    if (q && i % 2 === 0) rod(B, KIND.bronze, P(s.a, s.hi, -hw), P(q.a, q.hi, hw), 0.035, 0.035, { ...BRD, open: true, sides: 4 });
   }
-  // the graduated band along both faces, between the chords
-  const ym = (CHORD_LO + CHORD_HI) / 2;
+  // a pale enamel cap strip along the neck's top: from below and across the ravine its curve reads against the trees
+  for (let i = 0; i < nb; i++) {
+    const s = st[i], q = st[i + 1];
+    bar(B, KIND.enamel, P(s.a, s.hi + 0.19, 0), P(q.a, q.hi + 0.19, 0), 0.5, 0.04, new THREE.Vector3(W.x, 0, W.z), { surf: 'glaze', tone: PAL.enamel, wear: 0.25 });
+  }
+  // a black disc on each face of the neck at each tuned cable's station (the Survey's mark of a station)
   const side = new THREE.Vector3(U.x, 0, U.z);
   for (const c of [-1, 1]) {
     const out = new THREE.Vector3(W.x * c, 0, W.z * c);
-    const e = c * (HALF_TOP + 0.04);
-    bar(B, KIND.enamel, P(a0 + 1.6, ym, e), P(a1 - 1.6, ym, e), 0.42, 0.025, new THREE.Vector3(0, 1, 0), { surf: 'glaze', tone: PAL.enamel, wear: 0.15 });
-    for (const dy of [-0.23, 0.23]) bar(B, KIND.bronze, P(a0 + 1.6, ym + dy, e), P(a1 - 1.6, ym + dy, e), 0.05, 0.05, out, BRD);
-    for (let k = 0; a0 + 2 + k * 0.5 <= a1 - 2; k++) {
-      const a = a0 + 2 + k * 0.5, len = k % 10 === 0 ? 0.34 : k % 2 === 0 ? 0.2 : 0.11;
-      const p = P(a, ym - 0.19 + len / 2, c * (HALF_TOP + 0.055));
-      const g = new THREE.PlaneGeometry(k % 10 === 0 ? 0.05 : 0.03, len);
-      const m = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(p);   // 2.5 mm proud of the enamel
+    for (const w of WINCHES) {
+      const a = alongSpan(w.x, w.z), n = neckAt(a);
+      const g = new THREE.CylinderGeometry(0.22, 0.22, 0.012, 10);
+      g.rotateX(Math.PI / 2);
+      const m = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(P(a, n.y, c * (hw + 0.1)));
       B.put(KIND.ink, g, { matrix: m, surf: 'glaze', tone: PAL.ink, wear: 0 });
       g.dispose();
+      const e = new THREE.CylinderGeometry(0.34, 0.34, 0.01, 12);
+      e.rotateX(Math.PI / 2);
+      const me = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(P(a, n.y, c * (hw + 0.095)));
+      B.put(KIND.enamel, e, { matrix: me, surf: 'glaze', tone: PAL.enamel, wear: 0.15 });
+      e.dispose();
     }
-    // a black disc at each cable's station
-    for (const w of WINCHES) {
-      const a = (w.x - HARP_ORIGIN.x) * U.x + (w.z - HARP_ORIGIN.z) * U.z;
-      const g = new THREE.CylinderGeometry(0.15, 0.15, 0.012, 14);
-      g.rotateX(Math.PI / 2);
-      const m = new THREE.Matrix4().makeBasis(side, new THREE.Vector3(0, 1, 0), out).setPosition(P(a, ym + 0.08, c * (HALF_TOP + 0.058)));
+  }
+}
+
+function soundboard(B) {
+  const hw = HARP_SOUNDBOARD.halfW, d = HARP_SOUNDBOARD.depth, a0 = 0.9, a1 = SPAN - 0.9;
+  const top = (a) => soundboardAt(a), bot = (a) => soundboardAt(a) - d;
+  for (const c of [-1, 1]) {
+    rod(B, KIND.bronze, P(a0, top(a0), c * hw), P(a1, top(a1), c * hw), 0.13, 0.13, { ...BR, open: true, sides: 7 });
+    rod(B, KIND.bronze, P(a0, bot(a0), c * hw), P(a1, bot(a1), c * hw), 0.13, 0.13, { ...BR, open: true, sides: 7 });
+  }
+  const nb = 24;
+  for (let i = 0; i <= nb; i++) {
+    const a = a0 + ((a1 - a0) * i) / nb, an = a0 + ((a1 - a0) * (i + 1)) / nb;
+    for (const c of [-1, 1]) {
+      rod(B, KIND.bronze, P(a, bot(a), c * hw), P(a, top(a), c * hw), 0.06, 0.06, { ...BRD, open: true, sides: 4 });
+      if (i < nb) rod(B, KIND.bronze, i % 2 ? P(a, bot(a), c * hw) : P(a, top(a), c * hw), i % 2 ? P(an, top(an), c * hw) : P(an, bot(an), c * hw), 0.05, 0.05, { ...BRD, open: true, sides: 4 });
+    }
+    rod(B, KIND.bronze, P(a, bot(a), -hw), P(a, bot(a), hw), 0.05, 0.05, { ...BRD, open: true, sides: 4 });
+  }
+  // the gutter on its top: a bronze floor plate and two lips (the comb's water runs down it to the pillar's foot)
+  const up = new THREE.Vector3(0, 1, 0);
+  bar(B, KIND.bronze, P(a0, top(a0) + 0.1, 0), P(a1, top(a1) + 0.1, 0), hw * 2 + 0.1, 0.05, new THREE.Vector3(W.x, 0, W.z), BRD);
+  for (const c of [-1, 1]) bar(B, KIND.bronze, P(a0, top(a0) + 0.24, c * (hw + 0.03)), P(a1, top(a1) + 0.24, c * (hw + 0.03)), 0.28, 0.04, up, BR);
+  // the graduated band down both faces (the Survey's language): a tick every 0.5 m, a long one every 5 m
+  const side = new THREE.Vector3(U.x, 0, U.z), ym = (a) => top(a) - d / 2;
+  for (const c of [-1, 1]) {
+    const out = new THREE.Vector3(W.x * c, 0, W.z * c), e = c * (hw + 0.04);
+    bar(B, KIND.enamel, P(a0 + 1.2, ym(a0 + 1.2), e), P(a1 - 1.2, ym(a1 - 1.2), e), 0.5, 0.025, up, { surf: 'glaze', tone: PAL.enamel, wear: 0.15 });
+    for (let k = 0; a0 + 1.6 + k * 0.5 <= a1 - 1.6; k++) {
+      const a = a0 + 1.6 + k * 0.5, len = k % 10 === 0 ? 0.4 : k % 2 === 0 ? 0.24 : 0.13;
+      const p = P(a, ym(a) - 0.22 + len / 2, c * (hw + 0.055));
+      const g = new THREE.PlaneGeometry(k % 10 === 0 ? 0.06 : 0.035, len);
+      const m = new THREE.Matrix4().makeBasis(side, up, out).setPosition(p);
       B.put(KIND.ink, g, { matrix: m, surf: 'glaze', tone: PAL.ink, wear: 0 });
       g.dispose();
     }
   }
+  // where each tuned cable passes through it: a bronze sleeve (the fairlead) top to bottom
+  for (const w of WINCHES) {
+    const a = alongSpan(w.x, w.z);
+    rod(B, KIND.bronze, P(a, bot(a) - 0.25, 0), P(a, top(a) + 0.3, 0), 0.24, 0.24, { ...BRD, sides: 10 });
+  }
+  // the gutter's outfall: a downpipe from its low (west) end down the pillar's face to the plinth
+  rod(B, KIND.bronze, P(a0 + 0.3, top(a0) + 0.1, 0), P(1.5, HARP_FRAME.west.y + PLINTH_UP + 0.1, 0.9), 0.09, 0.09, { ...BRD, open: true, sides: 6 });
+}
+
+/**
+ * A cast bronze scroll on a mast's top, curling outward (`dir` -1 away from the span at the west, +1 at the east), in
+ * the harp's own plane: a flat spiral bar, two leaves 0.5 m apart with rungs between, thick at its foot and thin at its
+ * eye, a boss at the eye. `y` is the mast's top, `Rs` the spiral's first radius.
+ */
+function scroll(B, along, y, Rs, dir) {
+  const k = 0.14, n = 28, turns = 1.45 * Math.PI * 2;
+  const C = { a: along, y: y + Rs };
+  const pt = (th, c) => { const r = Rs * Math.exp(-k * th), ang = -Math.PI / 2 - th; return P(C.a - dir * Math.cos(ang) * r, C.y + Math.sin(ang) * r, c); };
+  const rr = (th) => 0.2 * Math.exp(-0.11 * th) * (Rs / 1.5) + 0.03;
+  for (const c of [-0.25, 0.25]) {
+    for (let i = 0; i < n; i++) {
+      const t0 = (turns * i) / n, t1 = (turns * (i + 1)) / n;
+      rod(B, KIND.bronze, pt(t0, c), pt(t1, c), rr(t0), rr(t1), { ...BR, open: true, sides: 6 });
+    }
+  }
+  for (let i = 0; i <= n; i += 3) { const t = (turns * i) / n; rod(B, KIND.bronze, pt(t, -0.25), pt(t, 0.25), rr(t) * 0.7, rr(t) * 0.7, { ...BRD, open: true, sides: 5 }); }
+  const g = new THREE.IcosahedronGeometry(rr(turns) * 2.4, 0);
+  const e = pt(turns, 0);
+  B.put(KIND.bronze, g, { matrix: M(e.x, e.y, e.z), ...BR });
+  g.dispose();
+  // the capital under it: a flared bronze block on the mast's top
+  const cap = new THREE.CylinderGeometry(0.95, 0.7, 0.5, 8);
+  const cp = P(along, y - 0.2, 0);
+  B.put(KIND.bronze, cap, { matrix: M(cp.x, cp.y, cp.z, Math.atan2(U.x, U.z) + Math.PI / 8), ...BRD });
+  cap.dispose();
 }
 
 /* ------------------------------------------------------------------ a winch */
@@ -562,13 +644,14 @@ function winchLife(B, w, R, at, yaw, f, ax) {
 function cables(B, R) {
   for (const cb of HARP_CABLES) {
     const w = WINCHES.find((x) => x.id === cb.winch);
-    const top = new THREE.Vector3(cb.x - HARP_ORIGIN.x, CHORD_LO - HARP_ORIGIN.y, cb.z - HARP_ORIGIN.z);
+    // (M4 build-out) from the neck's lower chord at its station (HARP_CABLES.y1), not a straight beam's
+    const top = new THREE.Vector3(cb.x - HARP_ORIGIN.x, cb.y1 - HARP_ORIGIN.y, cb.z - HARP_ORIGIN.z);
     const foot = new THREE.Vector3(cb.x - HARP_ORIGIN.x, w.y + 1.2 - HARP_ORIGIN.y, cb.z - HARP_ORIGIN.z);
     // (M4 w8 eye round: 3.5 m segments, not 1 m: the cable is straight, its lay is drawn in the shader, and the 3,000
     // triangles this saves pay for the trough's kerb and the stones round the masts' feet)
     const L = top.y - foot.y, n = Math.max(4, Math.round(L / 3.5));
     // the wire rope (its lay is drawn in the shader from the normal's angle and the height)
-    for (let k = 0; k < n; k++) rod(B, KIND.cable, foot.clone().lerp(top, k / n), foot.clone().lerp(top, (k + 1) / n), 0.09, 0.09, { surf: 'bronze', tone: PAL.bronze, wear: 0.3, sides: 8 });
+    for (let k = 0; k < n; k++) rod(B, KIND.cable, foot.clone().lerp(top, k / n), foot.clone().lerp(top, (k + 1) / n), 0.09, 0.09, { surf: 'bronze', tone: PAL.bronze, wear: 0.3, sides: 8, open: true });
     // the clamp under the beam and the fairlead over the drum
     rod(B, KIND.bronze, top.clone().add(new THREE.Vector3(0, -0.5, 0)), top.clone().add(new THREE.Vector3(0, 0.05, 0)), 0.17, 0.2, { ...BRD, sides: 8 });
     rod(B, KIND.bronze, foot.clone().add(new THREE.Vector3(0, 0.25, 0)), foot.clone().add(new THREE.Vector3(0, 0.45, 0)), 0.15, 0.13, { ...BRD, sides: 8 });
@@ -579,15 +662,31 @@ function cables(B, R) {
       rod(B, KIND.ink, p.clone().add(new THREE.Vector3(0, -0.035, 0)), p.clone().add(new THREE.Vector3(0, 0.035, 0)), 0.14, 0.14, { surf: 'glaze', tone: PAL.ink, wear: 0, sides: 10 });
     }
   }
+  // THE COMB (M4 build-out): fine bronze wires from the neck's lower chord down to the soundboard's gutter, 0.8 m apart,
+  // longest at the pillar and shortest at the knee, as a harp's strings; the fog's water runs down them into the gutter.
+  // None within 0.6 m of a tuned cable, so the five stand clear of them. 3 sides, one piece each: ~12 triangles a wire.
+  let comb = 0;
+  const stations = WINCHES.map((w) => alongSpan(w.x, w.z));
+  for (let a = 1.6; a <= SPAN - 1.4; a += 0.8) {
+    if (stations.some((s) => Math.abs(s - a) < 0.6)) continue;
+    const n = neckAt(a), lo = soundboardAt(a) + 0.12, hi = n.y - n.depth / 2;
+    if (hi - lo < 0.5) continue;
+    for (const c of [-0.18, 0.18]) {
+      rod(B, KIND.cable, P(a + c * 0.5, lo, c), P(a + c * 0.5, hi, c), 0.016, 0.016, { surf: 'bronze', tone: PAL.bronze, wear: 0.25, sides: 3, open: true });
+      comb++;
+    }
+  }
+  B.comb = comb;
   // the stays: from each mast top out along the span and across it, to a stone anchor in the slope
   const anchors = [];
   for (const [along, dir] of [[0, -1], [SPAN, 1]]) {
+    const mastTop = along === 0 ? PILLAR_TOP : KNEE_TOP;
     for (const [da, dc] of [[dir * 17, -7], [dir * 17, 7], [dir * 2, -15], [dir * 2, 15]]) {
       const a = along + da, c = dc;
       const wx = HARP_ORIGIN.x + U.x * a + W.x * c, wz = HARP_ORIGIN.z + U.z * a + W.z * c;
       const gy = heightAt(wx, wz);
-      const foot = P(a, gy + 0.35, c), top = P(along, CHORD_HI - 0.3, Math.sign(dc) * HALF_TOP);
-      rod(B, KIND.cable, top, foot, 0.035, 0.035, { surf: 'bronze', tone: PAL.bronzeDk, wear: 0.3, sides: 5 });
+      const foot = P(a, gy + 0.35, c), top = P(along, mastTop - 0.5, Math.sign(dc) * HALF_TOP);
+      rod(B, KIND.cable, top, foot, 0.035, 0.035, { surf: 'bronze', tone: PAL.bronzeDk, wear: 0.3, sides: 5, open: true });
       anchors.push({ at: foot, gy });
     }
   }
@@ -761,9 +860,13 @@ export function buildHarp() {
   const R = rng(9203);
   const frame = new KitBucket('harp-frame');
   const lines = new KitBucket('harp-cables');
-  mast(frame, 0, HARP_FRAME.west.y, R);
-  mast(frame, SPAN, HARP_FRAME.east.y, R);
-  beam(frame);
+  // the pillar (west, tall) and the knee (east), the neck between their tops, the soundboard below, a scroll on each
+  mast(frame, 0, HARP_FRAME.west.y, R, PILLAR_TOP);
+  mast(frame, SPAN, HARP_FRAME.east.y, R, KNEE_TOP);
+  neck(frame);
+  soundboard(frame);
+  scroll(frame, 0, PILLAR_TOP, 1.5, -1);
+  scroll(frame, SPAN, KNEE_TOP, 0.75, 1);
   const basins = WINCHES.map((w) => winch(frame, w, R));
   const anchors = cables(lines, R);
   stayAnchors(frame, anchors);
@@ -779,7 +882,7 @@ export async function build({ out = ROOT } = {}) {
   const res = await writeGLB([{ bucket: frame, material: { name: 'CAL.mistfold-kit' } }, { bucket: lines, material: { name: 'CAL.mistfold-kit' } }], {
     file,
     provenance: { recipe: RECIPE, sources: [], licence: 'project-original' },
-    extras: { r5Mistfold: { piece: 'harp', origin: HARP_ORIGIN, span: SPAN, beamY: HARP_FRAME.beamY, chord: [CHORD_LO, CHORD_HI], kinds: KIND, budget: HARP_BUDGET,
+    extras: { r5Mistfold: { piece: 'harp', origin: HARP_ORIGIN, span: SPAN, beamY: HARP_FRAME.beamY, neck: HARP_NECK, soundboard: HARP_SOUNDBOARD, top: { pillar: PILLAR_TOP, knee: KNEE_TOP }, kinds: KIND, budget: HARP_BUDGET,
       triangles: { frame: frame.triangles, cables: lines.triangles } } },
   });
   return { file, frameTris: frame.triangles, cableTris: lines.triangles, ...res };
