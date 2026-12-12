@@ -56,6 +56,15 @@ export class HarpQuest {
     // the field note carries the five ticks (HR2's sound-off row): {ticks} in the stage's note
     const noteText = this.spine.noteText.bind(this.spine);
     this.spine.noteText = () => fill(noteText(), { ticks: this.ticks() });
+    // a talk scene's end is the game's own event on the bus too ('scene-done' {scene, exit, questId}): the spine hears it
+    // first (the stage completes), then anything listening (the hour-three runner grades the Tavo and Nesra beats on it,
+    // rule 26; until this the page run saw the scenes end and the stage turn, but no event)
+    const notify = this.spine.notify.bind(this.spine);
+    this.spine.notify = (type, e = {}) => {
+      const r = notify(type, e);
+      if (type === 'scene-done') ctx.events?.emit?.('scene-done', { ...e, questId: HARP_ID });
+      return r;
+    };
     this.tuned = new Set();
     this.bar = { dir: 0, notchT: 0 };
     this.water = false;
