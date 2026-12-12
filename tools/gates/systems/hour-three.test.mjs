@@ -94,7 +94,10 @@ test('Node plays: leg 7\'s grey beats and "The Harp"\'s are played and marked gr
       // the Sonde in the fog: every piece it reads in Node is there (the kind, the quest, the bank on grey), and area E
       // has not given it a Node driver (rule 22)
       if (b.beat === 'sonde-fog') { assert.equal(b.ok, false); assert.equal(b.why, 'no Node driver: sonde-fog (rule 22)'); continue; }
-      assert.equal(b.ok, false); assert.equal(b.why, `not built: ${b.beat}`); assert.equal(b.hp.lowest, null);
+      // every other beat fails with no hp: "not built" while a piece it reads is missing, "no Node driver" once every
+      // piece stands and its area has not written the Node play (the Dredge's kind landed with area E: dredge-seen)
+      assert.equal(b.ok, false); assert.equal(b.hp.lowest, null);
+      assert.ok(b.why === `not built: ${b.beat}` || b.why === `no Node driver: ${b.beat} (rule 22)`, `${b.beat}: ${b.why}`);
     }
   }
   assert.equal(n, 34);
