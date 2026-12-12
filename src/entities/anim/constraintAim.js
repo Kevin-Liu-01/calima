@@ -595,6 +595,7 @@ export class ConstraintAim {
         P.addScaledVector(_lat, iUp ? -0.5 : 0.5).normalize();
       }
     }
+    if (R.clearHead) this._cRigClearHeadPole(R.clearHead, e);
 
     // (M1a r2 fix: the draw elbow's step limit. The elbows this wrist allows are a circle; if even its point nearest
     //  the elbow as rendered last step is further than the limit, the wrist target is drawn back toward last step's
@@ -680,6 +681,86 @@ export class ConstraintAim {
     // the aim layer's diagnostics now describe this rig (the next step's ray starts at this anchor)
     const D = this._aimDbg;
     if (D) { D.anchor.copy(C.hook); this._charOf(b.head.bone, D.headAt); D.d.copy(_d); }
+  }
+
+  /**
+   * M4 w23 (R-M4-90, the owner's bar "never an arm or hand behind the head"): a point's depth into the region behind
+   * her head, as tools/gates/hero-sweep/elbow-plane.mjs reads it, in the three frames a lens on any side sees it from
+   * (her own level frame, the head's heading laid flat, the head's own frame). The head is the keep-out ellipsoid
+   * (`_cRigHead` first: `_sk`, `_hq`); `floor` the head's height's floor (the chin's level or the lower shoulder).
+   * `elbow`: the elbow's clause (inside the width, at the height, behind the frontal plane); else the hand's (behind
+   * the back of the head's outline). m; > 0 is inside.
+   */
+  _cRigHeadDepth(P, floor, elbow) {
+    const H = this.T.headR;
+    _y.subVectors(P, _sk);
+    let worst = -9;
+    for (let f = 0; f < 3; f++) {
+      if (f === 0) { _x.set(1, 0, 0); _z.set(0, 0, 1); }
+      else {
+        _z.set(0, 0, 1).applyQuaternion(_hq);
+        if (f === 1) { _z.y = 0; if (_z.lengthSq() < 1e-8) continue; _z.normalize(); _x.set(_z.z, 0, -_z.x); }
+        else _x.set(1, 0, 0).applyQuaternion(_hq);
+      }
+      const lat = _y.dot(_x), fwd = _y.dot(_z);
+      let m = Math.min(H.x - Math.abs(lat), P.y - floor);
+      m = Math.min(m, elbow ? -fwd : -fwd - H.z * Math.sqrt(Math.max(0, 1 - (lat / H.x) ** 2)));
+      if (m > worst) worst = m;
+    }
+    return worst;
+  }
+
+  /**
+   * M4 w23 (R-M4-90): THE DRAW ELBOW OUT OF THE REGION BEHIND HER HEAD (profile `cRig.clearHead`: `margin` m, the
+   * height band `band` [lo, hi] m about the draw shoulder along the aim frame's up, `n` points). The elbows the wrist
+   * target allows are a circle about the shoulder -> wrist line; the pole the form chose (the shoulder's height, back
+   * along the arrow) put the elbow straight behind her head at the resting lens and the down aims (elbow-plane.mjs:
+   * 0.029 m in at the resting lens, 0.08 at 0.4-1.02). If that elbow is not `margin` clear, the pole turns to the
+   * circle's point inside the band that is the furthest out of the region (her right, beside her head), the nearest
+   * such point to the form's when several are clear. Runs before the step limit, which then carries it.
+   */
+  _cRigClearHeadPole(CH, e) {
+    const C = this._cr, b = this.b;
+    if (e < 0.05) return;
+    this._cRigHead();
+    this._charOf(b.upArmR.bone, _S);
+    this._charOf(b.upArmL.bone, _c);
+    const floor = Math.max(_sk.y - this.T.headR.y, Math.min(_S.y, _c.y));
+    const l1 = this._lenUpR, l2 = this._lenLoR;
+    _r.subVectors(_T, _S); const dd = clamp(_r.length(), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.995); _r.normalize();
+    const ca = clamp((l1 * l1 + dd * dd - l2 * l2) / (2 * l1 * dd), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    if (sa < 0.05) return;
+    _p.copy(_Pr).addScaledVector(_r, -_Pr.dot(_r));
+    if (_p.lengthSq() < 1e-10) return;
+    _p.normalize();
+    _E.copy(_S).addScaledVector(_r, l1 * ca).addScaledVector(_p, l1 * sa);
+    const m = CH.margin ?? 0.02;
+    const d0 = this._cRigHeadDepth(_E, floor, true);
+    C.clearD0 = d0; C.clearD = d0;
+    if (d0 <= -m) return;
+    // the circle's frame: _p (the form's pole) and _u2 = r x p
+    _u2.crossVectors(_r, _p);
+    _up.set(0, 1, 0).addScaledVector(_d, -_d.y).normalize();
+    const lo = CH.band?.[0] ?? -0.03, hi = CH.band?.[1] ?? 0.03, N = CH.n ?? 48, back = CH.behindHand ?? 0.06;
+    let best = d0, bestCost = Math.max(d0, -m), bestPhi = 0;
+    for (let k = 1; k < N; k++) {
+      const phi = (k <= N / 2 ? k : k - N) * 2 * Math.PI / N;
+      const cp = Math.cos(phi), sp = Math.sin(phi);
+      _e.copy(_S).addScaledVector(_r, l1 * ca).addScaledVector(_p, l1 * sa * cp).addScaledVector(_u2, l1 * sa * sp);
+      const h = _a.subVectors(_e, _S).dot(_up);
+      if (h < lo || h > hi) continue;
+      if (_a.subVectors(_e, _T).dot(_d) > -back) continue;                  // (back of the hand along the arrow)
+      const dk = this._cRigHeadDepth(_e, floor, true);
+      // clear by the margin counts as clear; among the clear, the nearest to the form's pole
+      const cost = Math.max(dk, -m) + 1e-3 * Math.abs(phi);
+      if (cost < bestCost - 1e-6) { bestCost = cost; best = dk; bestPhi = phi; }
+    }
+    if (bestPhi === 0) return;
+    // blend in with the aim weight's ease (a raise still travels out to her side)
+    const t = (CH.w ?? 1) * e;
+    _b.copy(_p).multiplyScalar(Math.cos(bestPhi * t)).addScaledVector(_u2, Math.sin(bestPhi * t));
+    _Pr.copy(_b);
+    C.clearD = best;
   }
 
   /** M1a r2 fix: a char-space wrist target no further back than `LOOSE_FRONT` off the back of the skull's plane.

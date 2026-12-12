@@ -822,6 +822,14 @@ export class AimRig {
       this._upT.copy(Y_AXIS).applyQuaternion(this._qT);
       this._fwdT.copy(Z_AXIS).applyQuaternion(this._qT);
       this._latT.set(1, 0, 0).applyQuaternion(this._qT);
+      /* M4 w23 (R-M4-90, `tune.downHeadUp`): at a down aim her head is raised on her neck by this share of the bent T's
+       * pitch. Turned rigidly with the T, the head bowed 41-88 deg at the 0.4-1.02 aims and the jaw-corner anchor rode up
+       * to the back of her head, the draw hand with it (elbow-plane.mjs: the fingers 1-4 cm into the region behind it) */
+      const dHU = this.T.downHeadUp ?? 0;
+      if (dHU > 0 && b.neck1) {
+        const pT = Math.asin(clamp(-this._fwdT.y, -1, 1));
+        if (pT > 0.02) { _tq2.setFromAxisAngle(this._latT, -dHU * pT); this._rotQL(b.neck1, _tq2); }
+      }
       this._tOff = false;
     } else { this._tOff = true; this._tW = 0; this._qTs.identity(); this._tAimW = aimW; }
     this._aimDbg.tBend = 2 * Math.acos(Math.min(1, Math.abs(this._qT.w)));
@@ -1569,7 +1577,7 @@ export class AimRig {
     } else this._knW0 = 0;
     this._curlFingers(this._fingerR,
       (0.45 + 0.3 * drawS) * aimW * qOpen * (1 - 0.9 * lk),
-      0.25 * aimW * (1 - 0.7 * lk));
+      (0.25 + (this.T.drawThumb ?? 0) * drawS) * aimW * (1 - 0.7 * lk));
     // W0b targeted fix 2: on the arm's final pose this frame
     this._clearArmOfRoots(drawS);
     // W0b targeted fix 3: then the whole arm's step from last step's — the

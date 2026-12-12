@@ -151,7 +151,7 @@ export class PlayerAnimator {
       drawRetractDown: tn?.drawRetractDown ?? 0.8,
       drawHandRoll: tn?.drawHandRoll ?? 0,
       looseOnJaw: !!tn?.looseOnJaw,
-      anchorNock: !!tn?.anchorNock, handOut: tn?.handOut ?? 0, drawWristExt: tn?.drawWristExt ?? 0,
+      anchorNock: !!tn?.anchorNock, handOut: tn?.handOut ?? 0, drawWristExt: tn?.drawWristExt ?? 0, drawThumb: tn?.drawThumb ?? 0, downHeadUp: tn?.downHeadUp ?? 0,
       gripOut: tn?.gripOut ?? 0.035,
       // R5 fix round 3 (null / 1 / 0 = the Round-4 behaviour): the closed-loop
       // chest blade, the bow shoulder's protraction share at a steep down aim,

@@ -118,7 +118,8 @@ export const UBC_TUNE = {
   // hip-quiver nock cluster the string hand dips to (stowkit-v0 quiverNocksGame)
   quiverHip: [-0.255, 1.205, 0.055],              // (-0.2, 1.02, -0.14)
   // the draw anchor on the right jaw corner, head-bind frame offset from `Head`
-  anchorOff: [-0.072, 0.034, 0.052],               // (-0.086, -0.024, 0.118)
+  // (M4 w23, R-M4-90: 0.07 m further forward along the head, with cRig.jaw: the hand at the cheek, not under the ear)
+  anchorOff: [-0.072, 0.034, 0.122],               // (-0.086, -0.024, 0.118)
   anchorDrop: 0.030,                               // 0.038
   handAnchorR: 0.060,                              // 0.064
   handAnchorFrom: 0.72,                            // 0.72
@@ -167,6 +168,12 @@ export const UBC_TUNE = {
   // ...and the wrist bent back this much (radians) at full draw, so the
   // knuckles ride outside the jaw and the hooked fingers curl in to the string
   drawWristExt: 0.35,
+  /* M4 w23 (R-M4-90, the owner's bar "never an arm or hand behind the head"): `drawThumb`, the draw thumb's curl over
+   *  the draw (added to the hold's 0.25; < 0 opens it): at 0.25 its tip pointed back to her nape; `downHeadUp`, the
+   *  share of the down aim's bent-T pitch her neck gives back (aimRig.js): turned rigidly, her head bowed 41-88 deg at the
+   *  0.4-1.02 aims and the jaw anchor, the hand on it, rode up to the back of her head */
+  drawThumb: -0.8,
+  downHeadUp: 0.7,
   // fix round 4 (judge r1, the 0.75 down aim: knuckle 0.109 m from the nock,
   // the fist on the headwrap): the hand is turned about the wrist until its
   // middle knuckle is within 0.052 m of the bow's RENDERED nock (level / up-aims
@@ -202,13 +209,17 @@ export const UBC_TUNE = {
   // the string-side scapula's retraction share at full draw (Round 4: 0.8):
   // with the shoulder lifted, less retraction keeps the elbow inside the
   // 0.10 m behind-the-skull bar (A-draw-elbow-level) with the forearm in line
-  drawRetract: -0.10,
+  // (M4 w23, R-M4-90: -0.10 -> -0.4, the draw shoulder brought forward a little more at full draw: the draw elbow
+  //  lies out beside her head, 0.02 m further from the region behind it, elbow-plane.mjs)
+  drawRetract: -0.4,
   // ...and at a steep down aim (Round 4: 0.8; fix round 1: 1.1), where the
   // elbow has to sit up-and-back of the hand along the falling arrow
   // (A-draw-elbow-level >= 0.05 m) AND level with the aim frame's shoulder
   // line: with the hand outside the jaw (fix round 2) 1.1 dropped it to
   // -0.036..-0.040 there; 0.5 reads -0.009, 0.055 behind the hand (Oct 22 probe)
-  drawRetractDown: 0.5,
+  // (M4 w23: 0.5 -> -0.4, as the level draw; the constraint rig places the elbow, and A16 / A-draw-elbow-level's
+  //  band holds at -0.010 on the aim-rig bench's 150 cells)
+  drawRetractDown: -0.4,
   // fix round 3: the bow shoulder's protraction share at a steep down aim
   // (1 = Round 4). The down aim's Lmax stood 0.02 m over the other three
   // pitches (0.553 vs 0.526-0.533), and the pull is cut to the largest, so the
@@ -337,8 +348,14 @@ export const UBC_TUNE = {
    *  1 cm further off the jaw along the skin's normal: the proxy +4.6 mm off her skin (+4.8 to +6.3 at the other pitches),
    *  the Veil's hood +6.7 mm; the knuckle 0.024 m from the anchor, inside A16 / A32's 0.03) */
   cRig: {
-    jaw: [-0.048, 0.002, -0.012], out: [-1, -0.35, -0.15], kOut: 0.024,
-    handL: [1, 0.5, -0.05], handP: [1, 0, 0],
+    /* (M4 w23 aim fix round, R-M4-90 and the owner's "bow draw hand at the cheek": the anchor 0.07 m forward along her
+     *  jaw (z -0.012 -> 0.058), the knuckle on the jaw under her cheek, not at its corner under her ear; the hook turned
+     *  further in to her face (handL lateral 0.5 -> 0.8), so the wrist and palm sit out beside her jaw. At the corner the
+     *  hand at full draw lay behind her head from a lens behind her (elbow-plane.mjs, the bow's aim: thumb and fingers
+     *  0.02-0.05 m into the region at the resting lens and the down aims) and the folded arm put the elbow straight
+     *  behind her head. The draw is recut to the new anchor (UBC_BOW.drawLength)) */
+    jaw: [-0.048, 0.002, 0.058], out: [-1, -0.35, -0.15], kOut: 0.024,
+    handL: [1, 0.8, -0.05], handP: [1, 0, 0],
     bowPole: [0.55, -0.8, 0.1], bowL: [-0.75, 0.45, 0.3], bowP: [0.8, -0.3, 0],
     elbowH: -0.01, hookBack: 0.25, kick: 0.09, kickOut: 1.25, qOut: 0.16, qFwd: 0.12, blendOut: 0.1, wrapK: 0.7, bowKeep: 1.0, bowFace: 0.24,
     loose: [0.95, 0.5],
@@ -375,6 +392,10 @@ export const UBC_TUNE = {
      *  anchor within the aim rig's 0.03 m knuckle bar. Turned 0.2 rad: the hood 7.4-13.6 mm off at every down aim (held
      *  11.2-14.1), the tails 51 mm at 0.75, the wrap 32-37 mm, her skin 18-22 mm */
     hoodDown: { cant: 0.72, neck: 0.2, at: [0.2, 0.45], roll: [[0.15, 0.7, 0.78, 0.9, 0.98]] },
+    /* (M4 w23, R-M4-90) `clearHead`: if the draw elbow the form chose is not `margin` m clear of the region behind her
+     *  head, the pole turns it on its circle to the clearest point inside `band` (m about the draw shoulder, aim frame) and
+     *  at least `behindHand` back of the wrist (constraintAim.js `_cRigClearHeadPole`); a guard, idle on the bench */
+    clearHead: { margin: 0.02, band: [-0.03, 0.03], n: 48 },
     twistMax: 0.6, twistRate: 14, twistSpare: 0.006,
     limits: { draw: { back: 0.95, up: 0.99 }, bow: { back: 0.75, up: 0.99 } },
   },
@@ -427,12 +448,16 @@ export const UBC_BOW = {
   // 0.5291-0.5306 / 0.5272-0.5296 / 0.5284-0.5323 (two runs). The draw is cut
   // just under the run-to-run maximum so the slide at the other pitches is
   // ~1 cm, not 2-4 (was drawLength 0.548, pull 0.603, arrow 0.803)
-  drawLength: 0.527,
+  // M4 w23 aim fix round (R-M4-90): the anchor 0.07 m forward along her jaw (cRig.jaw, anchorOff), so the draw is
+  // recut: the held Lmax at e8afc11a's code with it (aim-rig bench, stand.still.0) 0.4707 / 0.4704 / 0.4722 / 0.5062 /
+  // 0.5412 m at -1.15 / -0.55 / 0 / 0.75 / 1.02 (the down aims more, the head raised: downHeadUp); cut at the level
+  // and up aims' 0.47 less 5 mm, the slack 0.527 had at 0.533 (A-lmax-solve's max-over-pitches reads 0.506 at 0.75)
+  drawLength: 0.465,
   pitches: [-0.55, -0.4, 0, 0.75],
   lmaxMeasured: [[0.5285, 0.5301], [0.5291, 0.5306], [0.5272, 0.5296], [0.5284, 0.5323]],
   restZ: 0.055,
-  pull: 0.582,
-  arrowLen: 0.782,
+  pull: 0.52,
+  arrowLen: 0.72,
 };
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _ax = new THREE.Vector3();
