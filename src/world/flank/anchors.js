@@ -98,8 +98,19 @@ export function headMatrix(a) {
   const nz = new THREE.Vector3(a.normal.x, a.normal.y, a.normal.z).normalize();
   const nx = new THREE.Vector3().crossVectors(_up, nz).normalize();
   const ny = new THREE.Vector3().crossVectors(nz, nx).normalize();
-  return new THREE.Matrix4().makeBasis(nx, ny, nz).setPosition(a.x, a.y, a.z);
+  // each head is turned a little on its own axis (HEAD_ROLL), so the twelve are not clones (the eye stays under the boss)
+  return new THREE.Matrix4().makeBasis(nx, ny, nz).setPosition(a.x, a.y, a.z).multiply(new THREE.Matrix4().makeRotationZ(headRoll(a)));
 }
+/**
+ * EACH HEAD ITS OWN (fix round after the eye judge at 17b6f251: "12 identical clones, same rotation, same dull bronze").
+ * A head is turned on its axis by up to `roll` rad (the eye swings a little to one side; the cable still leaves from it),
+ * and weathered its own way: `verd` how much more verdigris (0-1), `tone` darker or more rubbed bronze (0-1). Hashed from
+ * its number, the same every run.
+ */
+export const HEAD_VARY = Object.freeze({ roll: 0.22 });
+const anchorNo = (a) => Number(String(a.id).slice(-2)) || 0;
+export function headRoll(a) { return (hash(anchorNo(a), 501) * 2 - 1) * HEAD_VARY.roll; }
+export function headWeather(a) { const i = anchorNo(a); return { verd: hash(i, 502), tone: hash(i, 503) }; }
 
 const hash = (i, s) => { let h = Math.imul(i | 0, 374761393) + Math.imul(s | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const vnoise1 = (t, s) => { const i = Math.floor(t), u = t - i, k = u * u * (3 - 2 * u); return hash(i, s) * (1 - k) + hash(i + 1, s) * k; };
@@ -201,6 +212,7 @@ float brV;`)
   vec3 L3 = vBrL + vec3(0.0, 0.0, ${HEAD.back.toFixed(3)});
   float r = length(L3.xy), z = L3.z;
   float dish = 1.0 - smoothstep(${(HEAD.faceH + 0.03).toFixed(3)}, ${(HEAD.faceH + 0.09).toFixed(3)}, z);
+  float proudPre = smoothstep(${(HEAD.faceH + 0.08).toFixed(3)}, ${(HEAD.faceH + 0.16).toFixed(3)}, z) * (1.0 - vRope);
   float trough = dish * smoothstep(0.85, 1.12, r) * (1.0 - smoothstep(1.2, 1.3, r));
   float collar = dish * (1.0 - smoothstep(0.5, 0.66, r));
   float ang = atan(L3.y, L3.x) * ${(HEAD.bolts / (2 * Math.PI)).toFixed(4)};
@@ -208,7 +220,12 @@ float brV;`)
   float dbolt = length(vec2(da, r - ${HEAD.boltR.toFixed(3)}));
   float boltFoot = dish * smoothstep(0.24, 0.13, dbolt);
   float run = dish * smoothstep(0.12, 0.02, da) * step(0.0, -L3.y) * smoothstep(0.55, 0.0, ${HEAD.boltR.toFixed(3)} - r) * smoothstep(0.35, 0.6, brN(vec2(ang * 3.0, r * 6.0)));
-  float headV = clamp(0.9 * trough + 0.8 * collar + 0.9 * boltFoot + 0.6 * run + 0.25 * smoothstep(0.55, 0.85, pch) * dish, 0.0, 1.0);
+  // this head's own weathering (HEAD_VARY: instance colour r = more verdigris, g = bronze tone); none on the cables
+  float hVerd = 0.5, hTone = 0.5;
+#ifdef USE_INSTANCING_COLOR
+  hVerd = vColor.r; hTone = vColor.g;
+#endif
+  float headV = clamp(0.9 * trough + 0.8 * collar + 0.9 * boltFoot + 0.6 * run + (0.12 + 0.45 * hVerd) * smoothstep(0.62 - 0.22 * hVerd, 0.85, pch) * (dish + 0.5 * proudPre) , 0.0, 1.0);
   // how much a part stands up from the dish (rim lip, boss, bolt heads, rib tops): rubbed bronze catches the light
   float proud = smoothstep(${(HEAD.faceH + 0.08).toFixed(3)}, ${(HEAD.faceH + 0.16).toFixed(3)}, z);
   float v = headV;
@@ -221,6 +238,7 @@ float brV;`)
   vec3 bronze = vec3(0.075, 0.05, 0.03);
   vec3 dark = vec3(0.03, 0.024, 0.02);
   vec3 verd = vec3(0.16, 0.3, 0.25);
+  bronze *= mix(0.7, 1.45, hTone * (1.0 - vRope) + 0.5 * vRope);
   vec3 c = mix(bronze, dark, 0.5 * brN(p * 3.1 + 7.0) * (1.0 - proud * (1.0 - vRope)));
   // rubbed edges on the proud parts: a little lighter, warmer bronze
   c = mix(c, vec3(0.12, 0.08, 0.045), 0.5 * proud * (1.0 - vRope) * smoothstep(0.4, 0.8, brN(p * 9.0)));
@@ -235,7 +253,7 @@ float brV;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.42, 0.92, brV);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.6, 0.0, brV);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-bronze-4';
+  m.customProgramCacheKey = () => 'cal-flank-bronze-5';
   return m;
 }
 
@@ -253,8 +271,13 @@ export function buildAnchors(ctx, { ground = null } = {}) {
   if (!headGeo.attributes.uv) headGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(headGeo.attributes.position.count * 2), 2));
   const heads = new THREE.InstancedMesh(headGeo, mat, ANCHORS.length);
   heads.name = 'flank-anchor-heads';
-  ANCHORS.forEach((a, i) => heads.setMatrixAt(i, headMatrix(a)));
+  ANCHORS.forEach((a, i) => {
+    heads.setMatrixAt(i, headMatrix(a));
+    const w = headWeather(a);
+    heads.setColorAt(i, new THREE.Color(w.verd, w.tone, 0));   // read by the bronze material (not a colour)
+  });
   heads.instanceMatrix.needsUpdate = true;
+  heads.instanceColor.needsUpdate = true;
   heads.computeBoundingSphere();
   heads.castShadow = true; heads.receiveShadow = true;
   group.add(heads);

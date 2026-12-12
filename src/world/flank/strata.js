@@ -19,6 +19,7 @@ import * as THREE from 'three';
 // (area I, EN1) the same weld as three's, keyed by numbers (src/engine/merge-vertices.js: byte for byte, several times faster)
 import { mergeVertices } from '../../engine/merge-vertices.js';
 import { STRATA_SCANS, BAND_LAYER, SHADE_TINT_GLSL } from './materials.js';
+import { ANCHORS, ANCHOR_DISC_R } from '../sites/pinned-layout.js';
 
 /**
  * The look's numbers (eye rounds of this wave):
@@ -46,7 +47,8 @@ export const ROCK_GAIN = Object.freeze({ basalt: 0.5, ash: 1.5, scoria: 0.9, tuf
  */
 export const ALONG = Object.freeze({
   cool: Object.freeze([[0.82, 0.88, 1.0], [0.88, 0.9, 0.95], [0.78, 0.68, 0.76], [1.0, 1.0, 0.94]]),
-  warm: Object.freeze([[1.3, 0.98, 0.72], [1.1, 1.0, 0.82], [1.1, 0.88, 0.74], [1.12, 0.98, 0.8]]),
+  // (ash [1.1, 1.0, 0.82] and tuff [1.12, 0.98, 0.8] at 17b6f251: the pale bands' warm stretches read orange, lit from inside)
+  warm: Object.freeze([[1.3, 0.98, 0.72], [1.05, 1.0, 0.9], [1.1, 0.88, 0.74], [1.06, 0.99, 0.9]]),
   light: [0.55, 1.35], fine: [0.12, 0.78], cracks: [0.25, 0.62], varnish: 0.6,
   // lenses of another rock inside a band (10-30 m long, 1-2.5 m thick; `lens`: the share of the band they cover, about),
   // each rock's lens drawn in a colour of its own against the band: basalt holds pale ash, ash holds dark scoria, scoria
@@ -61,6 +63,18 @@ export const ALONG = Object.freeze({
  * metres of the wall (from `from` to `to` m up) are darkened by up to `dark`. Not on the ledges above the wall.
  */
 export const CAP_VARNISH = Object.freeze({ from: 36, to: 40, dark: 0.7 });   // (0.58 at f959f554: 5.4 L*)   // (dark 0.42 from 37 m at 2c5519f9: 5.1 L*)
+/**
+ * VERDIGRIS BELOW THE HEADS (fix round after the eye judge at 17b6f251: "12 identical clones, no verdigris streaks running
+ * down the rock below them"). Rain off each bronze head carries copper salts down the face: a blue-green stain from the
+ * disc's foot down `len` m, `w` m wide at the top and spreading, broken into streaks; a faint halo round the disc. Only on
+ * the wall's bands (stains: true).
+ */
+export const ANCHOR_STAIN = Object.freeze({ len: 9, w: 0.75, spread: 0.07, halo: 0.45, strength: 0.62, tint: Object.freeze([0.55, 1.0, 0.92]) });
+/**
+ * LEDGE UNDERSIDES (same round: "no ledge shadows; the light bands look like they glow"): a face turned down (the
+ * underside of a band that stands out) takes `under` of its colour, so each ledge draws a dark line under it.
+ */
+export const LEDGE_SHADE = Object.freeze({ under: 0.5, from: -0.08, to: -0.45 });
 /** The talus draws the scan of the band each rock fell from: it has no band, so it draws basalt and ash by a noise. */
 const TALUS_LAYERS = Object.freeze([0, 1]);
 
@@ -71,7 +85,7 @@ const g3 = (c) => `vec3(${c.map(f).join(', ')})`;
  * The strata material for one scan layer (0..3; -1: the talus, two layers by a noise).
  * @param {{ strataA: THREE.Texture, strataN: THREE.Texture }} tex
  */
-export function strataMaterial(tex, layer, { capDark = true } = {}) {
+export function strataMaterial(tex, layer, { capDark = true, stains = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0 });
   m.name = layer < 0 ? 'flank-talus' : `flank-strata-${STRATA_SCANS.ids[layer]}`;
   const T = STRATA_SCANS.tile, ids = STRATA_SCANS.ids;
@@ -86,6 +100,7 @@ export function strataMaterial(tex, layer, { capDark = true } = {}) {
       flGain: { value: new THREE.Vector4(...ids.map((id) => ROCK_GAIN[id])) },
       flCap: { value: capDark && layer >= 0 ? CAP_VARNISH.dark : 0 },
     });
+    if (stains) s.uniforms.flAnc = { value: ANCHORS.map((a) => new THREE.Vector3(a.x, a.y, a.z)) };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFlW;\nvarying vec3 vFlN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -105,6 +120,7 @@ uniform vec2 flTile;
 uniform float flMix;
 uniform vec4 flGain;
 uniform float flCap;
+${stains ? `uniform vec3 flAnc[${ANCHORS.length}];` : ''}
 varying vec3 vFlW;
 varying vec3 vFlN;
 vec3 flDec(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -181,6 +197,26 @@ vec4 flTri(float L, float tile, vec3 p, vec3 w, out vec4 nX, out vec4 nY, out ve
   diffuseColor.rgb *= gain;
   // the wall's top metres darkened by rock varnish (CAP_VARNISH)
   diffuseColor.rgb *= 1.0 - flCap * smoothstep(${f(CAP_VARNISH.from)}, ${f(CAP_VARNISH.to)}, vFlW.y) * (0.75 + 0.5 * flNz(vec2(vFlW.z * 0.3, 1.0)));
+  // a ledge's underside (LEDGE_SHADE)
+  diffuseColor.rgb *= mix(1.0, ${f(LEDGE_SHADE.under)}, smoothstep(${f(LEDGE_SHADE.from)}, ${f(LEDGE_SHADE.to)}, nW.y) * alongK);
+${stains ? `  {
+    // verdigris run down from each anchor head (ANCHOR_STAIN)
+    float st = 0.0;
+    for (int i = 0; i < ${ANCHORS.length}; i++) {
+      vec3 a = flAnc[i];
+      float dz = vFlW.z - a.z, below = (a.y - ${f(ANCHOR_DISC_R * 0.8)}) - vFlW.y;
+      if (abs(dz) > 3.0) continue;
+      float w = ${f(ANCHOR_STAIN.w)} + ${f(ANCHOR_STAIN.spread)} * max(below, 0.0);
+      float run = exp(-(dz * dz) / (w * w)) * smoothstep(-0.6, 0.4, below) * smoothstep(${f(ANCHOR_STAIN.len)}, 0.0, below);
+      float halo = smoothstep(${f(ANCHOR_DISC_R + ANCHOR_STAIN.halo)}, ${f(ANCHOR_DISC_R)}, length(vec2(dz, vFlW.y - a.y)));
+      st = max(st, max(run, halo * 0.6));
+    }
+    // broken into streaks (thin, long down the face) by the scan's own height
+    float sk = flNz(vec2(vFlW.z * 5.5, vFlW.y * 0.35)) * 0.7 + flNz(vec2(vFlW.z * 13.0, vFlW.y * 0.8)) * 0.3;
+    st *= smoothstep(0.3, 0.7, sk + (flAc.a - 0.5) * 0.3 + 0.12);
+    vec3 lumC = vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, lumC * ${g3(ANCHOR_STAIN.tint)} * 0.9, st * ${f(ANCHOR_STAIN.strength)});
+  }` : ''}
 }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${SHADE_TINT_GLSL}`)
@@ -197,7 +233,7 @@ roughnessFactor = max(${f(STRATA_LOOK.rough)}, flNc[0].b * flW3.x + flNc[1].b * 
   normal = normalize((viewMatrix * vec4(nN, 0.0)).xyz);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-strata-7';
+  m.customProgramCacheKey = () => `cal-flank-strata-8${stains ? '-st' : ''}`;
   return m;
 }
 
@@ -248,7 +284,7 @@ export function dressStrata(blockout, tex) {
   let before = 0, after = 0, triangles = 0;
   const swap = (mesh, layer) => {
     const g0 = mesh.geometry, m0 = mesh.material;
-    const g = packWall(g0, layer < 0), m = strataMaterial(tex, layer);
+    const g = packWall(g0, layer < 0), m = strataMaterial(tex, layer, { stains: layer >= 0 });
     before += geometryBytes(g0); after += geometryBytes(g);
     triangles += g.index.count / 3;
     mesh.geometry = g; mesh.material = m; mats.push(m); meshes.push(mesh);
