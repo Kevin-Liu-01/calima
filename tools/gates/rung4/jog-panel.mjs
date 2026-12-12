@@ -18,9 +18,15 @@
  * (the back panel's stave on): 340.6 at k264 (the stop; the page read 350.2 at k263 at 1c2b903c, 40.8 at 2fbf19e2).
  * Also printed (not graded): the deepest panel particle and drawn vertex inside a leg's cloth capsule, and the least
  * gap from a panel particle to the stowed bow's stave.
+ * M4 w24 fix round (the panel judge's FIX LIST 2-3): --variant <name> reads the same clip with other wind or another way
+ * into and out of the run (jog, gust15, steady, sprint, walk, roll, crouch, stand1; see VARIANTS below), on the same bar;
+ * --variant all runs every one, one process each, at most 3 at a time, and passes only if all pass. Node, every variant:
+ * a5aa95e1 fails sprint 127.8, walk 310.1 and crouch 49.0 cm^2 (the rest 0); bcd11a5d fails all eight (jog 340.3).
  * --root: import the game and the bench from another tree (a clean detached worktree of an older commit).
  * Probes: --trace (HOLE k area panel [depth percentiles]), --ppm k,.. --side k,.. --ppm-dir d (pictures), --legfit k,..
- * (her drawn leg vertices outside the leg capsules), --contact (the panel's gaps to the stowed kit's capsules), --grid,
+ * (her drawn leg vertices outside the leg capsules), --bulge k,.. [--bulge-near m] (what each panel particle near a leg needs
+ * and has, legX), --fitdbg k,.. (each particle's bin in the left legs' fit tables, cloth/rig.js PANEL_LEG_FIT), --contact
+ * (the panel's gaps to the stowed kit's capsules), --grid,
  * --dump, --trace-kit, --gust-scale f, --steady-wind, --no-cam.
  */
 const args = process.argv.slice(2);
@@ -30,6 +36,30 @@ const path = await import('node:path');
 const { fileURLToPath, pathToFileURL } = await import('node:url');
 const ROOT = path.resolve(flag('--root') ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..'));
 const imp = (q) => import(pathToFileURL(path.join(ROOT, q)).href);
+// (M4 w24, the blind judge's FIX LIST 2-3) --variant <name>: the same clip with other wind or another way into and out of
+//  the run. Each is graded on the same bar. `all` runs every variant, one process each (at most 3 at a time), and passes
+//  only if all pass. The variants:
+//    jog       the clip as the page films it (the default)
+//    gust15    the clip's gusts 1.5 times as strong              steady    a steady 6.87 m/s wind
+//    sprint    a sprint (6.8 m/s, sprinting) 3.5 s and the stop  walk      a walk (1.5 m/s) 3.5 s and the stop
+//    roll      a roll straight into the jog                      crouch    1 s crouched, straight into the jog
+//    stand1    only 1 s on her mark before the jog (no 3 s wait after the slate's holster: 0 s)
+const VARIANTS = {
+  jog: {}, gust15: { gust: 1.5 }, steady: { steady: true }, sprint: { speed: 'sprint', sprint: true }, walk: { speed: 'walk' },
+  roll: { pre: 'roll' }, crouch: { pre: 'crouch' }, stand1: { mark: 0, stand: 60 },
+};
+const VNAME = flag('--variant') ?? 'jog';
+if (VNAME === 'all') {
+  const { spawn } = await import('node:child_process');
+  const names = Object.keys(VARIANTS), out = {}, rest = args.filter((a, i) => a !== '--variant' && args[i - 1] !== '--variant' && a !== '--json' && args[i - 1] !== '--json');
+  const run1 = (nm) => new Promise((ok) => { let buf = ''; const ch = spawn(process.execPath, [fileURLToPath(import.meta.url), ...rest, '--variant', nm], { stdio: ['ignore', 'pipe', 'inherit'] }); ch.stdout.on('data', (d) => { buf += d; }); ch.on('close', () => { const m = buf.match(/@@RESULT (.*)/); out[nm] = m ? JSON.parse(m[1]) : { ok: false, err: 'no result' }; ok(); }); });
+  const q = [...names]; await Promise.all([0, 1, 2].map(async () => { while (q.length) await run1(q.shift()); }));
+  for (const nm of names) console.log(nm.padEnd(8), out[nm].ok ? 'PASS' : 'FAIL', 'hole max', out[nm].holeMaxCm2, 'cm2 at k', out[nm].holeMaxK, 'sum', out[nm].holeSumCm2);
+  const res = { ok: names.every((nm) => out[nm].ok), variants: out };
+  if (flag('--json')) (await import('node:fs')).writeFileSync(flag('--json'), JSON.stringify(res, null, 1));
+  console.log('@@RESULT', JSON.stringify({ ok: res.ok, max: Object.fromEntries(names.map((nm) => [nm, out[nm].holeMaxCm2])) }));
+  process.exit(res.ok ? 0 : 1);
+}
 const RIG = await imp('src/entities/anim/cloth/rig.js');
 const PC = await imp('src/entities/anim/cloth/propCaps.js');
 const { makeBench, step, reset, SPEEDS } = await imp('tools/gates/hero-sweep/bench.mjs');
@@ -51,15 +81,17 @@ const CAM = new THREE.PerspectiveCamera(46, 16 / 9, 0.05, 200);
 if (!args.includes('--no-cam')) R.ctx.camera = CAM;
 const camFollow = () => { const h = p.heading; CAM.position.set(p.position.x - Math.sin(h) * 2.8, p.position.y + 1.45, p.position.z - Math.cos(h) * 2.8); CAM.lookAt(p.position.x, p.position.y + 1.05, p.position.z); CAM.updateMatrixWorld(true); };
 const WIND = [90, 6.87];
+const VARIANTS0 = { gust15: { gust: 1.5 }, steady: { steady: true } };
 // (the page's wind on the clip's steps: the trade wind's gusts on the film's own clock, read off the cloth's wind in the
 //  page every 10th step of kStarterJogBack (rung4/jog-panel-page.mjs at 1c2b903c, m/s; its bearing does not move). In a
 //  steady 6.87 m/s the hair and the wrap's tails stood further out at a jog and the lance's search laid the lance flatter
 //  on her back than on film, and the bow lay 0.1 m further out. --steady-wind: the steady wind)
 const GUST = [6.929, 7.034, 7.099, 7.119, 7.095, 7.026, 6.915, 6.767, 6.585, 6.377, 6.151, 5.915, 5.676, 5.444, 5.24, 5.091, 4.969, 4.877, 4.817, 4.79, 4.796, 4.832, 4.896, 4.982, 5.084, 5.197, 5.313, 5.425, 5.528];
 let clipK = 0;
-const GSCALE = +(flag("--gust-scale") ?? 1);
+const GSCALE = +(flag("--gust-scale") ?? 1) * (VARIANTS0[flag('--variant') ?? 'jog']?.gust ?? 1);
+const STEADY = args.includes("--steady-wind") || !!VARIANTS0[flag('--variant') ?? 'jog']?.steady;
 const gust = (k) => GSCALE * gust0(k);
-const gust0 = (k) => { if (args.includes("--steady-wind")) return WIND[1]; const u = Math.max(0, k - 1) / 10, i = Math.min(GUST.length - 2, Math.floor(u)), f = Math.min(1, u - i); return GUST[i] + (GUST[i + 1] - GUST[i]) * f; };
+const gust0 = (k) => { if (STEADY) return WIND[1]; const u = Math.max(0, k - 1) / 10, i = Math.min(GUST.length - 2, Math.floor(u)), f = Math.min(1, u - i); return GUST[i] + (GUST[i + 1] - GUST[i]) * f; };
 const holdWind = () => { camFollow?.(); const h = p.heading, d = WIND[0] * Math.PI / 180, sp = clipK > 0 ? gust(clipK) : WIND[1]; const sx = Math.cos(d) * Math.sin(h) - Math.sin(d) * Math.cos(h), sz = Math.cos(d) * Math.cos(h) + Math.sin(d) * Math.sin(h); an.wind.x = -sx * sp; an.wind.z = -sz * sp; };
 const rig = RIG.peekClothRig(an), P = rig.pieces.find((x) => x.name === 'panelB');
 if (!P) { console.log('@@RESULT', JSON.stringify({ ok: false, err: 'no panelB' })); process.exit(1); }
@@ -80,12 +112,15 @@ const _v = new (R.model.position.constructor)();
 // (the film's slate, tools/frames/page.mjs: the lance drawn and put back once (its hand, carry and stow fields are unset
 //  until the first draw: without it the stowed kit hangs some 0.1 m further off her back than on the page), then 3 s on
 //  her mark; then the clip's own holster)
+const VAR = VARIANTS[VNAME];
+if (!VAR) { console.log('@@RESULT', JSON.stringify({ ok: false, err: `no variant ${VNAME}` })); process.exit(1); }
+const MARK = VAR.mark ?? 3, STAND = VAR.stand ?? 36, RUN_SPEED = SPEEDS[VAR.speed ?? 'jog'];
 const M = R.melee;
 M.drawLance(0.2);
 for (let i = 0; i < 120 && !(M.stance === 'ready' || M.lanceInHand === true); i++) { holdWind(); step(R, 1 / 60); }
 for (let i = 0; i < 240; i++) { if (!M.active && M.stance !== 'holstered' && M.stance !== 'holster') M.holsterLance(true); if (!M.active && M.stance === 'holstered') break; holdWind(); step(R, 1 / 60); }
 p.velocity.set(0, 0, 0); p.moveSpeed = 0;
-for (let i = 0; i < 180; i++) { holdWind(); step(R, 1 / 60); }
+for (let i = 0; i < Math.round(MARK * 60); i++) { holdWind(); step(R, 1 / 60); }
 M.holsterLance();
 let t = 0, n = 0, bad = 0, vbad = 0, vsum = 0;
 const HOLE = await import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), 'panel-hole.mjs')).href);
@@ -104,12 +139,18 @@ const vmost = { n: 0, t: 0 }; let staveGap = 9, staveMin = 9;
 const vworst = { d: -1, t: 0, leg: '', vt: 0 };
 const worst = { d: -1, t: 0, leg: '', row: -1, col: -1, stave: false };
 const holdIdle = () => { p.velocity.set(0, 0, 0); p.moveSpeed = 0; };
-for (let i = 0; i < 36; i++) { clipK = i + 1; holdIdle(); holdWind(); step(R, 1 / 60); }
+for (let i = 0; i < STAND; i++) { clipK = Math.min(36, i + 1); holdIdle(); holdWind(); step(R, 1 / 60); }
+// (w24 variants: what comes straight before the run. A roll (0.82 s, 3.4 m, as player.js runs it) or a crouch (1 s still)
+//  ends on the run's first step; the hole is graded from the run's first step, as in the default clip)
+if (VAR.pre === 'roll') { p.dodging = true; const N = Math.round(0.82 * 60); for (let i = 0; i <= N; i++) { p.dodgeK = i / N; fwd(3.4 / 0.82); holdWind(); step(R, 1 / 60); } p.dodging = false; p.dodgeK = 1; }
+if (VAR.pre === 'crouch') { p.crouching = true; for (let i = 0; i < 60; i++) { holdIdle(); holdWind(); step(R, 1 / 60); } p.crouching = false; }
+if (VAR.sprint) p.sprinting = true;
 // (the page's player: her speed eases to the asked one, THREE.MathUtils.damp at 5.5/s (player.js), and she stops the same way)
 const steps = Math.round(SECS * 60), STOP = Math.round(+(flag('--stop') ?? 0.6) * 60), ease = 1 - Math.exp(-5.5 / 60);
 let sp = 0;
 for (let s = 0; s < steps + STOP; s++) {
-  sp += ((s < steps ? SPEEDS.jog : 0) - sp) * ease;
+  if (s === steps) p.sprinting = false;
+  sp += ((s < steps ? RUN_SPEED : 0) - sp) * ease;
   globalThis.__jpK?.(s + 37); clipK = s + 37;
   fwd(sp); holdWind(); step(R, 1 / 60); t += 1 / 60; n++;
   let d = -1, leg = '', at = -1;
@@ -159,15 +200,29 @@ for (let s = 0; s < steps + STOP; s++) {
     const lines = [];
     for (let i = C; i < C * Rr; i++) {
       let best = null, bd = 9; for (const K of LG) { const q = -depth(K, X[i * 3], X[i * 3 + 1], X[i * 3 + 2]); if (q < bd) { bd = q; best = K; } }
-      if (!best || bd > 0.013) continue;
+      if (!best || bd > +(flag('--bulge-near') ?? 0.013)) continue;
       const g0 = geo(best, X[i * 3], X[i * 3 + 1], X[i * 3 + 2]); let mx = -9;
       for (let j = 0; j < pts.length; j += 3) { const g1 = geo(best, pts[j], pts[j + 1], pts[j + 2]); if (Math.abs(g1.u - g0.u) * g1.L > 0.04 || g1.u < -0.05 || g1.u > 1.05) continue; const c = g1.dir[0] * g0.dir[0] + g1.dir[1] * g0.dir[1] + g1.dir[2] * g0.dir[2]; if (c < 0.906) continue; if (g1.out > mx) mx = g1.out; }
       const bk = -(g0.dir[0] * F[0] + g0.dir[1] * F[1] + g0.dir[2] * F[2]);
-      lines.push(`r${Math.floor(i / C)}c${i % C}:${best.name}@u${g0.u.toFixed(2)} gap${(bd * 1000).toFixed(0)} need${(mx * 1000).toFixed(0)} back${bk.toFixed(2)}`);
+      const cb = rig.sys.colliders.indexOf(best), has = P.legX ? P.legX[i * P.legNC + cb] : 0;
+      lines.push(`r${Math.floor(i / C)}c${i % C}:${best.name}@u${g0.u.toFixed(2)} gap${(bd * 1000).toFixed(0)} need${(mx * 1000).toFixed(0)} has${(has * 1000).toFixed(0)} back${bk.toFixed(2)}`);
     }
     console.log('BULGE', s + 37, lines.join('  '));
     for (const K of LG) { const sec = [[], [], []]; for (let j = 0; j < pts.length; j += 3) { let own = K, od = 9; for (const K2 of LG) { const q = -depth(K2, pts[j], pts[j + 1], pts[j + 2]); if (q < od) { od = q; own = K2; } } if (own !== K) continue; const g1 = geo(K, pts[j], pts[j + 1], pts[j + 2]); if (g1.u < 0 || g1.u > 1) continue; const ap = g1.ax[0] * F[0] + g1.ax[1] * F[1] + g1.ax[2] * F[2], bx = -(F[0] - g1.ax[0] * ap), by = -(F[1] - g1.ax[1] * ap), bz = -(F[2] - g1.ax[2] * ap), bl = Math.hypot(bx, by, bz) || 1; const c = (g1.dir[0] * bx + g1.dir[1] * by + g1.dir[2] * bz) / bl; const sct = c > 0.7 ? 0 : c > -0.3 ? 1 : 2; const ub = Math.min(4, Math.floor(g1.u * 5)); (sec[sct][ub] || (sec[sct][ub] = [])).push(g1.out); }
       console.log('LEGOUT', s + 37, K.name, ['back', 'side', 'front'].map((nm, si) => nm + ' ' + sec[si].map((a) => { if (!a) return '-'; a.sort((x, y) => x - y); return `${(a[Math.floor(a.length * 0.5)] * 1000).toFixed(0)}/${(a[Math.floor(a.length * 0.9)] * 1000).toFixed(0)}/${(a[a.length - 1] * 1000).toFixed(0)}`; }).join(' ')).join(' | ')); }
+  }
+  if ((flag('--fitdbg') || '').split(',').map(Number).includes(s + 37) && P.legT) {
+    // (a probe: each panel particle's place in each left leg capsule's fit table, its lookup now and its legX)
+    const cols = rig.sys.colliders, F = P.legFit, M4 = new THREE.Matrix4();
+    for (const tb of P.legT) { const K = cols[tb.c]; if (!/L$/.test(tb.name)) continue; const e = M4.copy(K.boneA.matrixWorld).invert().elements, out = [];
+      for (let i = C; i < C * Rr; i++) { const x = X[i * 3], y = X[i * 3 + 1], z = X[i * 3 + 2];
+        const lx = e[0] * x + e[4] * y + e[8] * z + e[12] - tb.aL[0], ly = e[1] * x + e[5] * y + e[9] * z + e[13] - tb.aL[1], lz = e[2] * x + e[6] * y + e[10] * z + e[14] - tb.aL[2];
+        const ax = tb.ax, u = (lx * ax[0] + ly * ax[1] + lz * ax[2]) / tb.L, uc = Math.max(0, Math.min(1, u)), rx = lx - ax[0] * uc * tb.L, ry = ly - ax[1] * uc * tb.L, rz = lz - ax[2] * uc * tb.L;
+        const ang = Math.atan2(rx * tb.e2[0] + ry * tb.e2[1] + rz * tb.e2[2], rx * tb.e1[0] + ry * tb.e1[1] + rz * tb.e1[2]), gap = Math.hypot(rx, ry, rz) * tb.s - (K.r0 + (K.r1 - K.r0) * uc);
+        if (gap > 0.12) continue;
+        const iu = Math.floor((u - F.u0) / (F.u1 - F.u0) * F.nu), ia = Math.floor((ang + Math.PI) / (2 * Math.PI) * F.na);
+        out.push(`r${Math.floor(i / C)}c${i % C}:u${u.toFixed(2)}/a${ia} gap${(gap * 1000).toFixed(0)} tab${iu >= 0 && iu < F.nu ? Math.round(tb.tab[iu * F.na + ia] * 1000) : '-'} lx${Math.round(P.legX[i * P.legNC + tb.c] * 1000)}`); }
+      console.log('FIT', s + 37, tb.name, out.join('  ')); }
   }
   if (SIDE.includes(s + 37)) {
     // (a probe: her left side, b back / y up, from x right > -0.05 (her left half): grey leg vertices, magenta panel ones, blue panel particles)
@@ -187,7 +242,7 @@ for (let s = 0; s < steps + STOP; s++) {
   if (TRACE && (s % 6 === 0 || s >= steps - 2)) console.log('k', s + 37, 'T', t.toFixed(2), 'deepest', (d * 1000).toFixed(1), 'mm', leg, 'row', Math.floor(at / C), 'stave', stave(), 'vert', (dv * 1000).toFixed(1), vleg, 'vt', (+vat).toFixed(2), 'sp', sp.toFixed(2), 'w', rig.sys.wind.x.toFixed(2), rig.sys.wind.z.toFixed(2), 'nin', nin, 'staveGap', (staveGap * 1000).toFixed(1));
 }
 const HOLE_BAR = +(flag('--hole-bar') ?? 10);
-const res = { ok: holeMax.a <= HOLE_BAR, holeBar: HOLE_BAR, bar: BAR, steps: n, badSteps: bad, worstMm: +(worst.d * 1000).toFixed(1), worstT: +worst.t.toFixed(3), worstLeg: worst.leg, worstRow: worst.row, worstCol: worst.col, rows: Rr, staveOnAtWorst: worst.stave, verts: VERTS.length, vertBadSteps: vbad, vertWorstMm: +(vworst.d * 1000).toFixed(1), vertWorstT: +vworst.t.toFixed(3), vertWorstLeg: vworst.leg, vertWorstAlong: +(+vworst.vt).toFixed(2), vertsInMost: vmost.n, vertsInMostT: +vmost.t.toFixed(3), vertsInSum: vsum, staveGapMinMm: +(staveMin * 1000).toFixed(1), holeMaxCm2: holeMax.a, holeMaxK: holeMax.k, holeSumCm2: +holeSum.toFixed(1), root: ROOT };
+const res = { variant: VNAME, ok: holeMax.a <= HOLE_BAR, holeBar: HOLE_BAR, bar: BAR, steps: n, badSteps: bad, worstMm: +(worst.d * 1000).toFixed(1), worstT: +worst.t.toFixed(3), worstLeg: worst.leg, worstRow: worst.row, worstCol: worst.col, rows: Rr, staveOnAtWorst: worst.stave, verts: VERTS.length, vertBadSteps: vbad, vertWorstMm: +(vworst.d * 1000).toFixed(1), vertWorstT: +vworst.t.toFixed(3), vertWorstLeg: vworst.leg, vertWorstAlong: +(+vworst.vt).toFixed(2), vertsInMost: vmost.n, vertsInMostT: +vmost.t.toFixed(3), vertsInSum: vsum, staveGapMinMm: +(staveMin * 1000).toFixed(1), holeMaxCm2: holeMax.a, holeMaxK: holeMax.k, holeSumCm2: +holeSum.toFixed(1), root: ROOT };
 if (flag('--json')) (await import('node:fs')).writeFileSync(flag('--json'), JSON.stringify(res, null, 1));
 console.log('@@RESULT', JSON.stringify(res));
 process.exit(res.ok ? 0 : 1);

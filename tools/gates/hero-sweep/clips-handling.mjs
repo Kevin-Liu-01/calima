@@ -207,6 +207,20 @@ export const CLIPS = {
   // (M4 w23 kit lane: kStarterJogBack with the back panel against her legs read every step in the page, rung4/jog-panel-page.mjs)
   kpStarterJogBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
     js: `${RESET} const __JP = await (await import('/tools/gates/rung4/jog-panel-page.mjs')).install(C, { dump: [200, 230, 255, 258, 260, 262, 264] }); mel.holsterLance(); await w(0.6); C.input.keys.add('KeyW'); await w(3.5); C.input.keys.clear(); await w(0.6); return __JP.done();` },
+  // (M4 w24 kit lane fix round, the panel judge's FIX LIST 3: kStarterJogBack's lens and slate, other ways into and out of
+  //  the run, as rung4/jog-panel.mjs --variant sprint, walk, roll, crouch and stand1 read them in Node)
+  kStarterSprintStopBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
+    js: `${RESET} mel.holsterLance(); await w(0.6); C.input.keys.add('KeyW'); C.input.keys.add('ShiftLeft'); await w(3.5); C.input.keys.clear(); await w(0.8);` },
+  kStarterWalkStopBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
+    js: `${RESET} mel.holsterLance(); await w(0.6); C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(3.5); C.input.keys.clear(); await w(0.8);` },
+  kStarterRollJogBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
+    js: `${RESET} mel.holsterLance(); await w(0.6); p.dodge(); await w(0.82); C.input.keys.add('KeyW'); await w(3.0); C.input.keys.clear(); await w(0.6);` },
+  kStarterCrouchJogBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
+    js: `${RESET} mel.holsterLance(); await w(0.6); p.setCrouch(true); await w(1.0); p.setCrouch(false); C.input.keys.add('KeyW'); await w(3.0); C.input.keys.clear(); await w(0.6);` },
+  kStarterStand1JogBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.8, h: 1.45, look: 1.05, fov: 46 },
+    js: `${RESET} mel.holsterLance(); await w(1.0); C.input.keys.add('KeyW'); await w(3.5); C.input.keys.clear(); await w(0.6);` },
+  // (...and kStarterJogBack itself under three more names, so one session films it four times, as R-M4-96's rows are filmed)
+  kStarterJogBack2: null, kStarterJogBack3: null, kStarterJogBack4: null,
   kVeilWalkBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
     js: `${RESET} const L = C.player.hero.loadout, was = L.armorId; await L.equipArmor('pan-4'); p.hero.update?.(0); await w(0.4); mel.holsterLance(); await w(4.5); C.input.keys.add('KeyW'); C.input.keys.add('AltLeft'); await w(4.0); C.input.keys.clear(); await w(0.6); await L.equipArmor(was || 'pan-1'); p.hero.update?.(0);` },
   gWalkBack: { sim: true, frame: 'F15', pose: 'idle', lens: { a: 180, d: 2.6, h: 1.5, look: 1.1, fov: 46 },
@@ -259,3 +273,4 @@ export const CLIPS = {
   aDrawDown3q: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, aimPitch: 0.75, lens: { a: -135, d: 2.3, h: 2.1, look: 1.3, fov: 44 },
     js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.8); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.5);` },
 };
+for (const k of ['kStarterJogBack2', 'kStarterJogBack3', 'kStarterJogBack4']) CLIPS[k] = CLIPS.kStarterJogBack;
