@@ -261,46 +261,112 @@ export function buildForestFloor(ctx, tex = null) {
  * (M4 area A look, F69/F71) THE FAR FLOOR: THE SHADE UNDER THE WHOLE CANOPY. Past the near floor's window the ground
  * under the forest was the slope's bright grass tint, so from below (F69), from above (F71, F72-look) and in flight the
  * gaps between crowns showed a sunlit lawn and the forest read as trees stood on a park. Under a closed laurel canopy
- * the floor is deep shade: dark humus and moss. This layer lies over the whole forest band on every `stride`-th node of
- * the terrain's own grid, its opacity the floor's crown weight (`floorWeight`) times FAR_FLOOR.alpha, a dark damp
- * colour broken by a slow noise, and fades in from `fade` m (where the near floor's window ends) so the two never
- * double. Blended, no depth write, a little lifted with a polygon offset. One draw, built once (static).
+ * the floor is deep shade: dark humus and moss. This layer lies over the whole forest band on the terrain's own grid,
+ * its opacity the floor's crown weight (`floorWeight`) times FAR_FLOOR.alpha, a dark damp colour broken by a slow noise,
+ * and fades in from `fade` m (where the near floor's window ends) so the two never double. Blended, no depth write, a
+ * little lifted with a polygon offset. One draw, built once (static).
+ *
+ * (cloudline fix round, judge's fix 2) IT LIES ON THE GROUND. At e4b03d44 it was built on every 2nd node of the grid
+ * with a 0.22 m lift, so over a barranco's lip or a cliff's foot it cut across the drawn ground: a Node model found it
+ * floating 8.5 m at (142, -157) and buried 6 m at (64, -328). Now each 2x2 cell of the grid is drawn coarse (2
+ * triangles, the ground's own diagonal) only where all five of its inner nodes lie within `tol` of the coarse cell;
+ * any other cell is drawn on every node with the ground's own diagonals (8 triangles), so it is the drawn ground. The
+ * coarse diagonal runs the same way as the fine ones, so the five inner nodes are where the error is largest. A coarse
+ * cell beside a fine one takes the shared edge's middle node too (no crack). The lift is `lift` m.
  */
-export const FAR_FLOOR = Object.freeze({ stride: 2, lift: 0.22, alpha: 0.86, fade: [30, 44], colour: [0.03, 0.036, 0.02], moss: [0.035, 0.05, 0.022] });
+export const FAR_FLOOR = Object.freeze({ tol: 0.2, lift: 0.12, alpha: 0.86, fade: [30, 44], colour: [0.03, 0.036, 0.02], moss: [0.035, 0.05, 0.022] });
 
-export function buildFarFloor(ctx, { box = null } = {}) {
+/**
+ * The far floor's geometry (Node-safe): positions, normals, crown weights and the index, on the terrain grid `hg`
+ * ({ n, step, half, H }) or, without one, on a 1.94 m grid read from `getHeight`.
+ */
+export function farFloorGeometry(ctx, { box = null } = {}) {
   const T = ctx.terrain;
   const hg = T?._hg || null;
-  const step = (hg ? hg.step : 1.94) * FAR_FLOOR.stride;
+  const s1 = hg ? hg.step : 1.94;
   const half = hg ? hg.half : 0;
   const B = box || { x0: -100, x1: 330, z0: -370, z1: -125 };
-  const node = (x, z) => {
-    if (hg) {
-      const ix = Math.round((x + half) / hg.step), iz = Math.round((z + half) / hg.step);
-      if (ix >= 0 && iz >= 0 && ix < hg.n && iz < hg.n) return hg.H[iz * hg.n + ix];
-    }
-    return T?.getHeight ? T.getHeight(x, z) : 0;
-  };
-  // the grid snapped to the terrain's nodes (every `stride`-th)
-  const i0 = Math.floor((B.x0 + half) / step), i1 = Math.ceil((B.x1 + half) / step);
-  const j0 = Math.floor((B.z0 + half) / step), j1 = Math.ceil((B.z1 + half) / step);
-  const NX = i1 - i0 + 1, NZ = j1 - j0 + 1;
-  const pos = new Float32Array(NX * NZ * 3), nrm = new Float32Array(NX * NZ * 3), w = new Float32Array(NX * NZ);
+  const hAt = (ix, iz) => (hg && ix >= 0 && iz >= 0 && ix < hg.n && iz < hg.n ? hg.H[iz * hg.n + ix]
+    : (T?.getHeight ? T.getHeight(ix * s1 - half, iz * s1 - half) : 0));
+  // the fine nodes, snapped so the coarse cells (2 x 2) start on an even node
+  const I0 = Math.floor((B.x0 + half) / s1 / 2) * 2, I1 = Math.ceil((B.x1 + half) / s1 / 2) * 2;
+  const J0 = Math.floor((B.z0 + half) / s1 / 2) * 2, J1 = Math.ceil((B.z1 + half) / s1 / 2) * 2;
+  const NX = I1 - I0 + 1, NZ = J1 - J0 + 1, CX = (NX - 1) / 2, CZ = (NZ - 1) / 2;
+  const Hn = new Float32Array(NX * NZ), Wn = new Float32Array(NX * NZ);
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-    const k = j * NX + i, X = (i0 + i) * step - half, Z = (j0 + j) * step - half;
-    const y = node(X, Z);
-    pos[k * 3] = X; pos[k * 3 + 1] = y + FAR_FLOOR.lift; pos[k * 3 + 2] = Z;
-    const hx = node(X + step, Z) - node(X - step, Z), hz = node(X, Z + step) - node(X, Z - step);
-    const l = Math.hypot(hx, 2 * step, hz);
-    nrm[k * 3] = -hx / l; nrm[k * 3 + 1] = (2 * step) / l; nrm[k * 3 + 2] = -hz / l;
-    w[k] = floorWeight(X, Z);
+    const k = j * NX + i;
+    Hn[k] = hAt(I0 + i, J0 + j);
+    Wn[k] = floorWeight((I0 + i) * s1 - half, (J0 + j) * s1 - half);
   }
+  const at = (i, j) => Hn[j * NX + i];
+  const tol = FAR_FLOOR.tol;
+  // edges: hE along x (cell row j, columns i..i+2), vE along z; `true` = its middle node is drawn
+  const hE = new Uint8Array(CX * (CZ + 1)), vE = new Uint8Array((CX + 1) * CZ);
+  for (let j = 0; j <= CZ; j++) for (let i = 0; i < CX; i++) {
+    const x = 2 * i, z = 2 * j;
+    hE[j * CX + i] = Math.abs(at(x + 1, z) - 0.5 * (at(x, z) + at(x + 2, z))) > tol ? 1 : 0;
+  }
+  for (let j = 0; j < CZ; j++) for (let i = 0; i <= CX; i++) {
+    const x = 2 * i, z = 2 * j;
+    vE[j * (CX + 1) + i] = Math.abs(at(x, z + 1) - 0.5 * (at(x, z) + at(x, z + 2))) > tol ? 1 : 0;
+  }
+  // cells: kept where any of its nine nodes is under a crown; fine where an edge's middle or the centre is off
+  const keep = new Uint8Array(CX * CZ), fine = new Uint8Array(CX * CZ);
+  for (let j = 0; j < CZ; j++) for (let i = 0; i < CX; i++) {
+    const x = 2 * i, z = 2 * j;
+    let any = 0;
+    for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) any += Wn[(z + b) * NX + x + a] > 0 ? 1 : 0;
+    if (!any) continue;
+    keep[j * CX + i] = 1;
+    // the centre lies on the coarse diagonal (b-d)
+    const centre = Math.abs(at(x + 1, z + 1) - 0.5 * (at(x, z + 2) + at(x + 2, z))) > tol;
+    if (centre || hE[j * CX + i] || hE[(j + 1) * CX + i] || vE[j * (CX + 1) + i] || vE[j * (CX + 1) + i + 1]) fine[j * CX + i] = 1;
+  }
+  // a fine cell's four edges carry their middle node, so a coarse neighbour takes it too
+  for (let j = 0; j < CZ; j++) for (let i = 0; i < CX; i++) if (fine[j * CX + i]) {
+    hE[j * CX + i] = hE[(j + 1) * CX + i] = 1; vE[j * (CX + 1) + i] = vE[j * (CX + 1) + i + 1] = 1;
+  }
+  // vertices: only the nodes used
+  const vid = new Int32Array(NX * NZ).fill(-1);
+  const pos = [], nrm = [], w = [];
+  const v = (i, j) => {
+    const k = j * NX + i;
+    if (vid[k] >= 0) return vid[k];
+    const X = (I0 + i) * s1 - half, Z = (J0 + j) * s1 - half, y = Hn[k];
+    const hx = hAt(I0 + i + 1, J0 + j) - hAt(I0 + i - 1, J0 + j), hz = hAt(I0 + i, J0 + j + 1) - hAt(I0 + i, J0 + j - 1);
+    const l = Math.hypot(hx, 2 * s1, hz);
+    vid[k] = w.length;
+    pos.push(X, y + FAR_FLOOR.lift, Z); nrm.push(-hx / l, (2 * s1) / l, -hz / l); w.push(Wn[k]);
+    return vid[k];
+  };
   const idx = [];
-  for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
-    const a = j * NX + i, b = (j + 1) * NX + i, c = (j + 1) * NX + i + 1, d = j * NX + i + 1;
-    if (w[a] + w[b] + w[c] + w[d] <= 0) continue;
-    idx.push(a, b, d, b, c, d);
+  // the ground's own diagonals (terrain.js _chunkGeo): (a, b, d) and (b, c, d), a = (x0, z0), b = (x0, z1), c = (x1, z1), d = (x1, z0)
+  const quad = (x, z, s) => { const a = v(x, z), b = v(x, z + s), c = v(x + s, z + s), d = v(x + s, z); idx.push(a, b, d, b, c, d); };
+  let fineCells = 0;
+  for (let j = 0; j < CZ; j++) for (let i = 0; i < CX; i++) {
+    if (!keep[j * CX + i]) continue;
+    const x = 2 * i, z = 2 * j;
+    if (fine[j * CX + i]) { fineCells++; quad(x, z, 1); quad(x + 1, z, 1); quad(x, z + 1, 1); quad(x + 1, z + 1, 1); continue; }
+    const mN = hE[j * CX + i], mS = hE[(j + 1) * CX + i], mW = vE[j * (CX + 1) + i], mE = vE[j * (CX + 1) + i + 1];
+    const a = v(x, z), b = v(x, z + 2), c = v(x + 2, z + 2), d = v(x + 2, z);
+    // triangle (a, b, d): edges a-d (row z, mN) and a-b (column x, mW) may carry a middle node
+    if (mN && mW) { const p = v(x + 1, z), q = v(x, z + 1); idx.push(a, q, p, q, b, d, q, d, p); }
+    else if (mN) { const p = v(x + 1, z); idx.push(a, b, p, p, b, d); }
+    else if (mW) { const q = v(x, z + 1); idx.push(a, q, d, q, b, d); }
+    else idx.push(a, b, d);
+    // triangle (b, c, d): edges b-c (row z + 2, mS) and c-d (column x + 2, mE)
+    if (mS && mE) { const p = v(x + 1, z + 2), q = v(x + 2, z + 1); idx.push(b, p, d, p, q, d, p, c, q); }
+    else if (mS) { const p = v(x + 1, z + 2); idx.push(b, p, d, p, c, d); }
+    else if (mE) { const q = v(x + 2, z + 1); idx.push(b, c, q, b, q, d); }
+    else idx.push(b, c, d);
   }
+  return { position: new Float32Array(pos), normal: new Float32Array(nrm), weight: new Float32Array(w), index: idx,
+    triangles: idx.length / 3, fineCells, cells: keep.reduce((n, k) => n + k, 0) };
+}
+
+export function buildFarFloor(ctx, opts = {}) {
+  const G = farFloorGeometry(ctx, opts);
+  const pos = G.position, nrm = G.normal, w = G.weight, idx = G.index;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));

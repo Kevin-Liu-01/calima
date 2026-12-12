@@ -11,7 +11,9 @@
  *         patch.js); moss on north-facing bark >= 3x the moss of south-facing bark (laurel.js mossAt)
  *   CL11  the Cloudline's shipped files (materials.js CLOUDLINE_FILES): <= 20 MB on disk; 0 of them in the first load
  *         (Tier 0's ledger reads that line; here only the bytes)
- *   look  the far floor's triangles (floor.js buildFarFloor) and the crown tint's range (patch.js CROWN_TINT)
+ *   look  the far floor's triangles (floor.js buildFarFloor), how far it lies off the drawn ground (the terrain's own
+ *         1.94 m grid and diagonals, rebuilt here from heightAt as island/bake.js bakes it: worst float and burial at
+ *         sample points inside its triangles, under 2 m off the lift), and the crown tint's range (patch.js CROWN_TINT)
  *
  * Exit 0 when every row passes, 1 otherwise.
  */
@@ -22,7 +24,8 @@ import { FOREST, FOREST_BAND, isCloudline } from '../../src/world/cloudline/fore
 import { laurelGeometry, mossAt, LAUREL_BUDGET } from '../../src/world/cloudline/laurel.js';
 import { heatherGeometry, fernGeometry } from '../../src/world/cloudline/understory.js';
 import { CLOUDLINE_FILES } from '../../src/world/cloudline/materials.js';
-import { buildFarFloor } from '../../src/world/cloudline/floor.js';
+import { buildFarFloor, farFloorGeometry, FAR_FLOOR } from '../../src/world/cloudline/floor.js';
+import { GRID } from '../../src/world/island/bake.js';
 import { CROWN_TINT } from '../../src/world/cloudline/patch.js';
 import { heightAt } from '../../src/world/island/recipe.js';
 import { HUTS, PATHS, LANDING_FIELDS } from '../../src/world/blockout/places.js';
@@ -93,9 +96,45 @@ for (const f of CLOUDLINE_FILES) { try { bytes += statSync(path.join(ROOT, 'publ
 row('CL11', "the Cloudline's shipped files on disk", bytes <= 20e6 && !missing.length, `${(bytes / 1e6).toFixed(2)} MB${missing.length ? `, missing ${missing.join(', ')}` : ''}`, '<= 20 MB');
 
 /* ---- look ---- */
-const far = buildFarFloor({ terrain: { getHeight: heightAt } });
+// the terrain's own grid over the forest box (terrain.js _hg; island/bake.js bakes H[iz][ix] = heightAt on float32 coords)
+const HG = (() => {
+  const n = GRID.side, H = new Float32Array(n * n), X = new Float32Array(n);
+  for (let k = 0; k < n; k++) X[k] = k * GRID.step - GRID.half;
+  const lo = (v) => Math.max(0, Math.floor((v + GRID.half) / GRID.step) - 4), hi = (v) => Math.min(n - 1, Math.ceil((v + GRID.half) / GRID.step) + 4);
+  for (let iz = lo(-370); iz <= hi(-125); iz++) for (let ix = lo(-100); ix <= hi(330); ix++) H[iz * n + ix] = heightAt(X[ix], X[iz]);
+  return { n, step: GRID.step, half: GRID.half, H };
+})();
+const far = buildFarFloor({ terrain: { _hg: HG } });
 row('look', 'the far floor (one draw)', far.triangles > 0 && far.triangles <= 20000, `${far.triangles} triangles`, '<= 20,000');
 far.dispose();
+{
+  // the drawn ground: the fine grid's triangles (a, b, d), (b, c, d), a = (x0, z0), b = (x0, z1), d = (x1, z0)
+  const ground = (x, z) => {
+    const fx = (x + HG.half) / HG.step, fz = (z + HG.half) / HG.step, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, w = fz - iz;
+    const h = (i, j) => HG.H[j * HG.n + i];
+    if (u + w <= 1) return h(ix, iz) + (h(ix + 1, iz) - h(ix, iz)) * u + (h(ix, iz + 1) - h(ix, iz)) * w;
+    return h(ix + 1, iz + 1) + (h(ix, iz + 1) - h(ix + 1, iz + 1)) * (1 - u) + (h(ix + 1, iz) - h(ix + 1, iz + 1)) * (1 - w);
+  };
+  const G = farFloorGeometry({ terrain: { _hg: HG } });
+  const P = G.position, I = G.index;
+  let n = 0, below = 0, up = 0, down = 0, upAt = null, downAt = null, over = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+    for (let p = 1; p <= 4; p++) for (let q = 1; q <= 5 - p; q++) {
+      const l1 = p / 6, l2 = q / 6, l0 = 1 - l1 - l2;
+      const x = P[a] * l0 + P[b] * l1 + P[c] * l2, y = P[a + 1] * l0 + P[b + 1] * l1 + P[c + 1] * l2, z = P[a + 2] * l0 + P[b + 2] * l1 + P[c + 2] * l2;
+      const d = y - ground(x, z);
+      n++; if (d < 0) below++;
+      if (Math.abs(d - FAR_FLOOR.lift) > 0.5) over++;
+      if (d > up) { up = d; upAt = [x, z]; }
+      if (d < down) { down = d; downAt = [x, z]; }
+    }
+  }
+  const at = (p) => (p ? ` at (${p[0].toFixed(0)}, ${p[1].toFixed(0)})` : '');
+  row('look', 'the far floor on the drawn ground (worst float / burial)', up <= FAR_FLOOR.lift + 0.5 && down >= -0.5,
+    `+${up.toFixed(2)} m${at(upAt)} / ${down.toFixed(2)} m${at(downAt)}; ${(100 * below / n).toFixed(2)} % of ${n} samples below, ${over} more than 0.5 m off the lift; ${G.fineCells} of ${G.cells} cells drawn fine`,
+    '<= lift + 0.5 m up, >= -0.5 m');
+}
 row('look', "the crown tint's brightness range", CROWN_TINT.value[0] >= 0.8 && CROWN_TINT.value[1] <= 1.15, `${CROWN_TINT.value.join('-')}`, '0.8-1.15');
 
 if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 1));
