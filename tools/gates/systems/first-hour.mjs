@@ -245,7 +245,7 @@ async function walkTo(page, target, radius, maxS, { sprint = true, plan = true, 
       const d = Math.hypot(s.x - target.x, s.z - target.z);
       if (d <= radius) return { ok: true, d: +d.toFixed(1), ...(ways.length ? { ways } : {}) };
       if (d < best - 0.5) { best = d; bestAt = Date.now(); }
-      if (plan && replans < 4 && d > radius + 0.8 && Date.now() - bestAt > stallMs) {
+      if (plan && replans < 4 && d > radius + 2 && Date.now() - bestAt > stallMs) {
         replans++;
         const w = await followWay(page, target, radius, leg, { aside: 1 });
         noteWay('unstuck', { to: target, d: +d.toFixed(1), how: w.how, legs: w.legs });

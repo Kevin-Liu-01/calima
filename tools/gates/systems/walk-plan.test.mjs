@@ -9,7 +9,8 @@
 //   1. slice-hour walkTo, planning on: she reaches the person (within 2.5 m), round the house on the walk grid.
 //   2. the control, planning off (the walk as it was): stuck at the wall, short of the ring.
 //   3. no grid at all (the cast sees the wall, no grid holds it): the stall re-plans into steps aside along the wall.
-//   4. first-hour.mjs's own walkTo carries the same planning (source check: it runs a browser when imported).
+//   4. a climb (`up`) is never planned (db08f871: planning pulled her off T1's pillar).
+//   5. first-hour.mjs's own walkTo carries the same planning (source check: it runs a browser when imported).
 //
 // Browser-free: node --test tools/gates/systems/walk-plan.test.mjs
 import { test } from 'node:test';
@@ -110,6 +111,15 @@ test('an open line is walked straight, as before (no plan, no extra leg)', async
   const r = await SH.walkTo(W.page, W.K, { x: 10, z: 5 }, 1.5, { maxS: 20, stallMs: 600 });
   assert.equal(r.ok, true);
   assert.equal(r.ways, undefined);
+});
+
+test('a climb (`up`, T1\'s pillar) is never planned round: it presses in and hops as before', async () => {
+  // db08f871 (w24runner-fh1): the climb's stalls 2.3 m from the pillar's top became steps aside off the pillar; timed out
+  const W = fakeWorld();
+  const r = await SH.walkTo(W.page, W.K, { x: 0, z: 20 }, 1.2, { up: 3, maxS: 4, stallMs: 600 });
+  assert.equal(r.ok, false);
+  assert.equal(r.ways, undefined, JSON.stringify(r.ways));
+  assert.ok(Math.abs(W.P.x - FROM.x) < 0.5, 'she stayed on her line to the pillar');
 });
 
 test('first-hour.mjs (legs 2 and 3) walks with the same planning', () => {

@@ -566,11 +566,14 @@ const threatNear = (k, r) => {
  * line is open to her capsule; when it is not she walks the corners of a planned way round (the town's walk grid, else the
  * nav grid) before the last leg. When she stops getting closer for `stallMs` on the way, she plans again from where she
  * stands (up to 4 times; a way that is straight or missing becomes a 3 m step aside, one side first so she works along a wall), and only then
- * hops as before. At 4fc6f798 (wave 23 final, fh1) the 'return' beat ran her into a Saltrow house wall with Matron Ansel
+ * hops as before (a stall within radius + 2 m of the target, or any climb, only hops). At 4fc6f798 (wave 23 final, fh1) the 'return' beat ran her into a Saltrow house wall with Matron Ansel
  * on its far side: 12 hops, "stuck 9.4 m short". `plan: false` is the single-leg walk the plan's corners are walked with.
  */
 async function walkTo(page, K, target, radius, opts = {}) {
-  const { up = 0, maxS = 150, sprint = true, stick = false, threat = null, plan = true, stallMs = 3000 } = opts;
+  const { up = 0, maxS = 150, sprint = true, stick = false, threat = null, stallMs = 3000 } = opts;
+  // a climb (`up`: T1's pillar) presses into its target and hops up it: never planned round (db08f871, w24runner-fh1: the
+  // climb's stalls at 2.3 m became steps aside off the pillar and it timed out)
+  const plan = opts.plan !== false && !up;
   const t0 = Date.now();
   let best = Infinity, bestAt = Date.now(), hop = 0, replans = 0;
   const left = () => Math.max(1, maxS - (Date.now() - t0) / 1000);
@@ -601,7 +604,7 @@ async function walkTo(page, K, target, radius, opts = {}) {
         if (h >= up) return { ok: true, d, h, ...W };
       }
       if (d < best - 0.5) { best = d; bestAt = Date.now(); }
-      if (plan && replans < 4 && d > radius + 0.8 && Date.now() - bestAt > stallMs) {
+      if (plan && replans < 4 && d > radius + 2 && Date.now() - bestAt > stallMs) {
         replans++;
         const w = await followWay(page, target, radius, leg, { aside: 1 });
         noteWay('unstuck', { to: target, d: +d.toFixed(1), how: w.how, legs: w.legs });
