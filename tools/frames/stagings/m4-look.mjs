@@ -94,7 +94,8 @@ export const FRAMES = Object.freeze([
   ...[['F72-basketa', 24], ['F72-basketb', 30]].map(([id, t]) => ({
     id, subject: `basket 1 running across the barranco (clock ${t} s): the car on its cable, moving`, in: 'M4', hour: 15.0, weather: 'trade',
     at: { en: [171.1, 230.2] }, bearing: 38.5,
-    camera: { mode: 'eye', eye: 1.7, pitch: 10, fov: 55 }, state: { pose: 'idle', hud: false, hideKit: true },
+    // (a Node render of this lens at pitch 10: two thirds sky) 5 deg up, so the far slope and Mistfold's side show
+    camera: { mode: 'eye', eye: 1.7, pitch: 5, fov: 55 }, state: { pose: 'idle', hud: false, hideKit: true },
     look: look({ hideHer: true, running: ['basket-1'], clock: t }),
     subjects: [{ name: 'basket 1\'s car', kind: 'object', object: 'mistfold-basket-car-basket-1', minPx: 40, visible: 0.5 }],
     ref: { written: 'the brief: a wicker and cane car on an endless cable driven from a hand winch at each end; after the quest the baskets run (MF5, MF8)' },
