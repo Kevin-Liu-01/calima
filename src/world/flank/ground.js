@@ -155,7 +155,7 @@ roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
       // turned the whole bench pink; the ground takes its own gentler one, GROUND_LIGHT_GLSL)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${GROUND_LIGHT_GLSL}
-${shade ? 'reflectedLight.indirectDiffuse *= 1.0 - 0.9 * vFgShade;' : ''}
+${shade ? 'reflectedLight.indirectDiffuse *= 1.0 - 0.9 * vFgShade;\n// (and the sun: under the rock the roof keeps it off, shadow map or not; at 17b6f251 mouth-2\'s floor read sunlit)\nreflectedLight.directDiffuse *= 1.0 - 0.85 * vFgShade;\nreflectedLight.directSpecular *= 1.0 - 0.85 * vFgShade;' : ''}
 #if NUM_DIR_LIGHTS > 0
 {
   // the sky's light follows the swells: brighter on faces turned toward the sun's side of the sky
@@ -179,7 +179,7 @@ ${shade ? 'reflectedLight.indirectDiffuse *= 1.0 - 0.9 * vFgShade;' : ''}
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (shade ? 'cal-flank-rise-1' : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-9');
+  m.customProgramCacheKey = () => (shade ? 'cal-flank-rise-2' : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-9');
   return m;
 }
 
@@ -204,7 +204,9 @@ export function buildBenchGround(ctx, tex, { slope = false, win = null } = {}) {
   const sh = win?.shade ? new Float32Array(NX * NZ) : null;
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const q = j * NX + i, X = (i0 + i) * step - half, Z = (j0 + j) * step - half, y = node(i0 + i, j0 + j);
-    pos[q * 3] = X; pos[q * 3 + 1] = y + W.lift; pos[q * 3 + 2] = Z;
+    // (under rock the window stands a little higher, so the island's own finer ground never shows through it on a cave's steep floor)
+    const sv = win?.shade ? win.shade(X, Z, y) : 0;
+    pos[q * 3] = X; pos[q * 3 + 1] = y + W.lift + 0.25 * sv; pos[q * 3 + 2] = Z;
     const hx = node(i0 + i + 1, j0 + j) - node(i0 + i - 1, j0 + j), hz = node(i0 + i, j0 + j + 1) - node(i0 + i, j0 + j - 1);
     const l = Math.hypot(hx, 2 * step, hz);
     nrm[q * 3] = -hx / l; nrm[q * 3 + 1] = (2 * step) / l; nrm[q * 3 + 2] = -hz / l;
@@ -214,7 +216,7 @@ export function buildBenchGround(ctx, tex, { slope = false, win = null } = {}) {
     const up = win ? win.up(X, Z, y) : slope ? smooth(TOP_Y - 2, TOP_Y + 3, y) : 1 - smooth(FOOT_Y + 1, FOOT_Y + 6, y);
     k[q * 2] = Math.max(0, Math.min(1, rim)) * up;
     k[q * 2 + 1] = win ? win.scree(X, Z, y) : slope ? 0 : screeWeight(X, Z);
-    if (sh) sh[q] = win.shade(X, Z, y);
+    if (sh) sh[q] = sv;
   }
   const idx = [];
   for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {

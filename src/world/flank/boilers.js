@@ -100,12 +100,13 @@ export const SWELL = Object.freeze({
   /** metres of travel a period (the swell arrives from the west: a point x m nearer the sea is reached x / wave earlier) */
   wave: 30,
   /** how high it stands over the still sea: far out, at the face, and up a cave's floor (added) */
-  amp: Object.freeze({ sea: 0.25, face: 1.5, cave: 2.4 }),
+  // (face 1.5, cave 2.4 at 17b6f251: the surge stood as a 4 m cone in front of mouth-1)
+  amp: Object.freeze({ sea: 0.25, face: 0.9, cave: 1.5 }),
   /** the still sea's height under the sheet (the game's sea is drawn at SEA_LEVEL + 0.34: src/world/water.js) */
   base: SEA_LEVEL + 0.36,
 });
 /** The spray: puffs per wet mouth, from the blowhole, hanging at the foot; each puff's life (s). */
-export const SPRAY = Object.freeze({ mouth: 18, jet: 22, haze: 16, life: Object.freeze([2.4, 2.8]), opacity: Object.freeze([0.85, 0.8, 0.16]) });
+export const SPRAY = Object.freeze({ mouth: 18, jet: 22, haze: 16, life: Object.freeze([2.4, 2.8]), opacity: Object.freeze([0.5, 0.5, 0.12]) });   // (0.85, 0.8, 0.16 at 17b6f251: opaque cotton puffs)
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -263,7 +264,7 @@ export function headlandGeometry(ground = heightAt) {
       k *= lerp(0.5, 1, smooth(wetTop - 0.5, wetTop + 0.3, y));
       k *= 1 + 0.16 * smooth(wetTop + 0.2, wetTop + 0.6, y) * (1 - smooth(wetTop + 1.0, wetTop + 1.9, y));
       const deep = cut / Math.max(cutMax, 1e-3);
-      k *= 1 - 0.9 * smooth(0.12, 0.8, deep);
+      k *= 1 - 0.78 * smooth(0.12, 0.8, deep);   // (0.9 at 17b6f251: the arch's inside read as flat black)
       col[v * 3] = cc.r * k; col[v * 3 + 1] = cc.g * k; col[v * 3 + 2] = cc.b * k;
       dark[v] = deep;
       v++;
@@ -395,30 +396,36 @@ function surgeMaterial(U) {
       .replace('#include <common>', `#include <common>\n${SURGE_FRAG}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
+  // (fix round after the film at 17b6f251: the sheet read as an opaque white cone in mouth-1, "a snow pile", and a solid
+  // white ribbon ran along the whole foot. Now the water is see-through and sea-tinted, darker and more opaque only at a
+  // grazing look; the foam is broken lace in streaks along the shore, never a solid sheet, and grey-white, not paper white)
   vec2 p = vBoW.xz;
   float depth = vBoY - vSw.x;               // water over the ground here (m)
   float s = vSw.y, intoFace = vSw.z, fun = vSw.w;
-  // foam: churning at the face's foot all the time; riding the surge; lining the swash's edge on the ground
-  float n1 = boN(p * 0.8 + vec2(uBoT * 0.21, -uBoT * 0.13)), n2 = boN(p * 2.7 - vec2(uBoT * 0.37, uBoT * 0.29)), n3 = boN(p * 7.0 + uBoT * 0.5);
-  float atFace = exp(-max(0.0, -intoFace) / 3.5);
-  float churn = 0.55 * atFace + 0.35 * fun;
-  float ride = s * (smoothstep(-30.0, -4.0, intoFace) * 0.9 + fun);
-  float edge = (1.0 - smoothstep(0.0, 0.45, depth)) * smoothstep(0.02, 0.2, s + atFace * 0.3);
-  float lace = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
-  float foam = clamp((churn + ride * 1.2 + edge * 0.9) * (0.35 + lace) - 0.25, 0.0, 1.0);
-  foam = smoothstep(0.1, 0.55, foam);
-  // the body: water standing over ground the still sea does not reach (up the cave's floor, over the beach)
-  float body = smoothstep(0.02, 0.25, depth) * smoothstep(0.5, 0.75, vBoY) * 0.88;
-  float a = max(foam, body);
+  float n1 = boN(p * vec2(0.5, 1.4) + vec2(uBoT * 0.21, -uBoT * 0.13)), n2 = boN(p * 2.7 - vec2(uBoT * 0.37, uBoT * 0.29)), n3 = boN(p * 7.0 + uBoT * 0.5);
+  float cells = boN(p * vec2(0.9, 0.35) + vec2(-uBoT * 0.05, uBoT * 0.08));
+  // foam: a thin churn at the face's foot; the surge's white riding in over the shallows and up the cave; the swash's edge
+  float atFace = exp(-max(0.0, -intoFace) / 1.6);
+  float churn = 0.42 * atFace + 0.3 * fun;
+  float ride = s * (smoothstep(-14.0, -2.0, intoFace) * 0.55 + fun * 0.9);
+  float edge = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.05, 0.35, s + atFace * 0.2);
+  float lace = n1 * 0.5 + n2 * 0.33 + n3 * 0.17;
+  float f = (churn + ride + edge * 0.8) * (0.2 + lace * 1.1);
+  float foam = smoothstep(0.34, 0.66, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * 0.9;
+  // the body: sea water standing over ground the still sea does not reach (up the cave's floor, over the beach)
+  vec3 nV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  float fres = pow(1.0 - abs(dot(normalize(vViewPosition), nV)), 3.0);
+  float body = smoothstep(0.02, 0.4, depth) * smoothstep(0.5, 0.75, vBoY) * (0.42 + 0.4 * fres);
+  float a = foam + body * (1.0 - foam);
   if (a < 0.02 || depth < 0.0) discard;
-  vec3 bodyCol = vec3(0.018, 0.045, 0.05) * (0.8 + 0.4 * n1);
-  diffuseColor.rgb = mix(bodyCol, vec3(0.86, 0.9, 0.9) * (0.85 + 0.15 * n3), foam / max(a, 1e-3));
+  vec3 bodyCol = vec3(0.03, 0.1, 0.105) * (0.75 + 0.5 * n1) + vec3(0.02, 0.05, 0.05) * smoothstep(0.6, 0.0, depth);
+  diffuseColor.rgb = mix(bodyCol, vec3(0.66, 0.72, 0.74) * (0.8 + 0.2 * n3), foam / max(a, 1e-3));
   diffuseColor.a = a;
-  boRough = mix(0.12, 0.85, foam / max(a, 1e-3));
+  boRough = mix(0.08, 0.8, foam / max(a, 1e-3));
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = boRough;');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-1';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-2';
   return m;
 }
 
@@ -437,7 +444,8 @@ function buildSwell(ground, U) {
       const w = Math.exp(-(((z - c.z) / 7) ** 2));
       off += w * SWELL.offsets[c.id]; wsum += w;
       const side = Math.abs(z - c.z) / (c.half + 0.5);
-      if (into > -6) fun = Math.max(fun, (1 - smooth(0.7, 1.4, side)) * smooth(-6, -0.5, into) * (1 - smooth(c.D - 1, c.D + 1, into)));
+      // only inside the mouth, between the cave's walls (at 17b6f251 it began 6 m out on the beach: a cone on the sand)
+      if (into > -2) fun = Math.max(fun, (1 - smooth(0.6, 1.1, side)) * smooth(-1.5, 1.5, into) * (1 - smooth(c.D - 1, c.D + 1, into)));
     }
     sw[q * 4] = ground(x, z); sw[q * 4 + 1] = off / wsum; sw[q * 4 + 2] = into; sw[q * 4 + 3] = fun;
   }
@@ -507,15 +515,16 @@ float spN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
 {
   float r2 = dot(vSp.xy, vSp.xy);
   float torn = spN(vSp.xy * 2.3) * 0.6 + spN(vSp.xy * 5.1 + 3.0) * 0.4;
-  float a = vSp.z * pow(max(0.0, 1.0 - r2), 1.4) * smoothstep(0.2, 0.75, torn + (1.0 - r2) * 0.35);
+  // wisps torn at the edge, thin in the middle (not a cotton ball)
+  float a = vSp.z * pow(max(0.0, 1.0 - r2), 2.0) * smoothstep(0.35, 0.85, torn + (1.0 - r2) * 0.25);
   if (a < 0.01) discard;
-  diffuseColor.rgb = vec3(0.9, 0.93, 0.94);
+  diffuseColor.rgb = vec3(0.78, 0.84, 0.86);
   diffuseColor.a = a;
 }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-normal = normalize(vec3(vSp.xy * 0.8, sqrt(max(0.05, 1.0 - 0.64 * dot(vSp.xy, vSp.xy)))));`);
+normal = normalize(vec3(vSp.xy * 0.35, 1.0));`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-spray-1';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-spray-2';
   return m;
 }
 
@@ -541,6 +550,37 @@ function buildSpray(ground, U) {
   const iO = new Float32Array(n * 4), iV = new Float32Array(n * 4), iP = new Float32Array(n * 4);
   list.forEach((p, k) => { iO.set(p.slice(0, 4), k * 4); iV.set(p.slice(4, 8), k * 4); iP.set(p.slice(8, 12), k * 4); });
   return { iO, iV, iP, n };
+}
+
+/* --------------------------------------------------------------------------- the island's reef stones ---- */
+/**
+ * The island's own reef boulders (src/world/vegetation.js 'rocks-basalt', one instanced draw) were scattered before the
+ * headland stood here: at 17b6f251 grey round stones sat inside mouth-2 and against the face (F84). Those standing on or
+ * inside the headland's foot are hidden (scale 0) while the look is up; the reef out in the surf stays.
+ * @returns {{ hidden: number, undo: () => void }}
+ */
+export function hideReefStones(scene) {
+  const meshes = [];
+  scene?.traverse?.((o) => { if (o.isInstancedMesh && o.name === 'rocks-basalt') meshes.push(o); });
+  const m4 = new THREE.Matrix4(), w = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const keep = [];
+  let hidden = 0;
+  for (const mesh of meshes) {
+    mesh.updateMatrixWorld(true);
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m4);
+      p.setFromMatrixPosition(w.multiplyMatrices(mesh.matrixWorld, m4));
+      if (p.z < HEADLAND.z[0] - 3 || p.z > HEADLAND.z[1] + 3 || p.x > -400) continue;
+      if (p.x < faceFoot(Math.max(HEADLAND.z[0], Math.min(HEADLAND.z[1], p.z))) - 2.5) continue;
+      keep.push([mesh, i, m4.clone()]);
+      mesh.setMatrixAt(i, zero); hidden++;
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  return {
+    hidden,
+    undo() { for (const [mesh, i, m] of keep) { mesh.setMatrixAt(i, m); mesh.instanceMatrix.needsUpdate = true; } keep.length = 0; },
+  };
 }
 
 /* ------------------------------------------------------------------------------------------ the build ---- */
@@ -627,16 +667,18 @@ export function buildBoilers(ctx, tex) {
     },
   };
   ctx.game?.systems?.push(system);
+  const reef = hideReefStones(ctx.scene);
   const bytes = G.pos.byteLength + G.normal.byteLength + G.color.byteLength + idxBytes + rise.stats.bytes + sw.bytes + sp.iO.byteLength * 3 + quad.attributes.position.array.byteLength * 3;
   return {
     group, caves: CAVES, system, rock, rise, swell: sw.mesh, spray,
     materials: [...rock.map((m) => m.material), rise.material, sw.mesh.material, spMat],
-    stats: { vertices: G.vertices, triangles: rockTris + rise.stats.triangles + sw.triangles + sp.n * 2, rockTriangles: rockTris, draws: rock.length + 3, puffs: sp.n, shelfM: R(G.shelfMax), caveDepthM: CAVES.map((c) => R(c.D)), bytes },
+    stats: { vertices: G.vertices, triangles: rockTris + rise.stats.triangles + sw.triangles + sp.n * 2, rockTriangles: rockTris, draws: rock.length + 3, puffs: sp.n, reefHidden: reef.hidden, shelfM: R(G.shelfMax), caveDepthM: CAVES.map((c) => R(c.D)), bytes },
     update: tick,
     colliders,
     dispose() {
       if (ctx.game?.systems) { const i = ctx.game.systems.indexOf(system); if (i >= 0) ctx.game.systems.splice(i, 1); }
       for (const id of colliders) ctx.collision?.unregister?.(id);
+      reef.undo();
       group.removeFromParent();
       rise.dispose();
       for (const o of own) o.dispose();
