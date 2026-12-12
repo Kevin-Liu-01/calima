@@ -155,13 +155,41 @@ const NPC_PRE_CHROMA = '0.5';
  * in the probe's no-specular frame (the specular's share of a white is read from the two). Nothing in the game sets it.
  */
 export const NPC_EYE_PROBE = { value: new THREE.Vector2(0, 1) };
+/*
+ * (M4 side run, the people's eyes; the wave 23 final on Matron Ansel: "the whites still read tan/brass, with a metallic sheen";
+ * the director's row 16: wet eyes.) Three things made a white read as polished brass, all in the shared skin look, which the
+ * people take as Brea's: the white's painted gloss (roughness 0.1) mirrored the world sharply on a small ball (the bright sky
+ * over the horizon a streak across it, the dark ground under it), the skin's sun-rim (calRim: the sun's own warm colour at a
+ * grazing view, 0.55 of it) ran on the ball's sides too, and the paint's warm tan (hue 30, saturation 0.13) under a golden
+ * sun. For the people alone, never on her:
+ *   - THE WHITE'S COLOUR: NPC_W_DESAT of the way to a soft off-white (NPC_W_TINT), at the paint's own value taken NPC_W_FLAT of
+ *     the way to NPC_W_VAL (linear): the people's paint falls to the skin's own brown from a fifth of the way to each corner (the
+ *     profile's 'pale wedge' fix), so most of a white was painted skin, and under the brow's shade it filmed red-brown; the
+ *     lids' painted shade still darkens it, half as much;
+ *   - ITS SHEEN: the white's roughness at least NPC_W_ROUGH (a wet sheen, not a mirror), its specular x NPC_W_DSPEC from the
+ *     sun and x NPC_W_ISPEC from the sky (the socket, the brow and the lids hide most of the sky from a white), and no sun-rim
+ *     on any eye;
+ *   - THE WET POINT stays on the cornea alone (the skin look's sun glint and window, and the eye light below), the window a
+ *     third its size (NPC_WIN: a small bright point, not a pale smear over the iris), and the sky's own mirror on the cornea
+ *     x NPC_C_ISPEC (the brow and the upper lid hide the sky over the eye: unshaded it laid a pale patch over the iris' top).
+ */
+const NPC_W_DESAT = '0.85', NPC_W_TINT = 'vec3( 1.0, 0.95, 0.885 )', NPC_W_VAL = '0.42', NPC_W_FLAT = '0.35';
+const NPC_W_ROUGH = '0.34', NPC_W_DSPEC = '0.5', NPC_W_ISPEC = '0.3';
+const NPC_WIN = 'smoothstep( 0.965, 0.99, dot( calR, calSun ) )';
+const NPC_C_ISPEC = '0.4';
 function npcFace(shader) {
   shader.uniforms.npcEyeProbe = NPC_EYE_PROBE;
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform vec2 npcEyeProbe;')
     // the eye's white: the eye (w) outside the cornea (y)
     .replace('#include <map_fragment>', `#include <map_fragment>
-  float npcScl = vCalZone.w * ( 1.0 - vCalZone.y );`)
+  float npcScl = vCalZone.w * ( 1.0 - vCalZone.y );
+  {
+    float npcWl = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, ${NPC_W_TINT} * mix( npcWl, ${NPC_W_VAL}, ${NPC_W_FLAT} ), ${NPC_W_DESAT} * npcScl );
+  }`)
+    .replace('( 0.55 * calSkinK * sh * rimV', '( 0.55 * calSkinK * sh * ( 1.0 - vCalZone.w ) * rimV')
+    .replace('smoothstep( 0.90, 0.975, dot( calR, calSun ) )', NPC_WIN)
     .replace('#include <dithering_fragment>', `#include <dithering_fragment>
   if ( npcEyeProbe.x > 0.5 ) gl_FragColor = vec4( 0.0, npcScl > 0.5 ? 1.0 : 0.0, vCalZone.y > 0.5 ? 1.0 : 0.0, 1.0 );`)
     .replace('float rInv = calCurvMin + calCurv * calCurvK;', `float rInv = calCurvMin + min( calCurv * calCurvK, ${NPC_CURV_MAX} );`)
@@ -170,6 +198,7 @@ function npcFace(shader) {
     .replace('float calDet = calDetailK * vCalZone.x', 'float calDet = 1.5 * calDetailK * vCalZone.x')
     .replace('( 1.0 - smoothstep( 1.5, 3.0, length( vViewPosition ) ) )', '( 1.0 - smoothstep( 2.5, 5.0, length( vViewPosition ) ) )')
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( roughnessFactor, max( roughnessFactor, ${NPC_W_ROUGH} ), npcScl );
 #if defined( USE_NORMALMAP_TANGENTSPACE )
   {
     float npcBk = texture2D( calMicro, vNormalMapUv * 6.0 + vec2( 0.37, 0.11 ) ).a;
@@ -178,8 +207,9 @@ function npcFace(shader) {
   }
 #endif`)
     .replace('#include <aomap_fragment>', `
-  reflectedLight.directSpecular *= mix( 1.0, npcEyeProbe.y, npcScl );
-  reflectedLight.indirectSpecular *= mix( 1.0, npcEyeProbe.y, npcScl );
+  reflectedLight.directSpecular *= mix( 1.0, ${NPC_W_DSPEC} * npcEyeProbe.y, npcScl );
+  reflectedLight.indirectSpecular *= mix( 1.0, ${NPC_W_ISPEC} * npcEyeProbe.y, npcScl );
+  reflectedLight.indirectSpecular *= mix( 1.0, ${NPC_C_ISPEC}, vCalZone.w * vCalZone.y );
 #if NUM_HEMI_LIGHTS > 0
   if ( vCalZone.y > 0.01 ) {
     vec3 npcR = reflect( - geometryViewDir, geometryNormal );
