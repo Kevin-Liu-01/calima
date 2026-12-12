@@ -185,7 +185,7 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   // viborina: violet spikes in 3-9 m clumps, 8-25 % of the meadow (W-06)
   /* (row 17) in long drifts down the wind, dense at a drift's core and thinning to nothing at its edge (the square 6.5 m
    * cells read as salt and pepper from the rim) */
-  bool vib = u4 > 1.0 - mfd.y * (kind > 0.5 ? 0.3 : 0.32);   // (fix round) fewer spikes in a drift: 30 %, was 40-46
+  bool vib = u4 > 1.0 - mfd.y * 0.2;   // (fix round) fewer spikes in a drift: 20 %, was 40-46 (30 % refilmed as a lavender field)
   // shape: height, half-width at the foot, facing, lean down-wind
   float hgt = (kind > 1.5 ? mix(0.42, 0.72, u2) : mix(0.36, 0.82, u2 * u2)) * (0.72 + 0.4 * dens) * grow;
   if (vib) hgt *= 1.22;                                     // the spikes stand clear of the straw
@@ -301,7 +301,7 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   if (vib) {
     vec3 flo = mix(vec3(0.1, 0.03, 0.2), vec3(0.16, 0.06, 0.3), u2);
     flo = mix(flo, vec3(0.24, 0.12, 0.34), smoothstep(0.82, 1.0, t) * u3);
-    vMColor = mix(vMColor * vec3(0.7, 0.78, 0.6), flo, smoothstep(0.36, 0.5, t));
+    vMColor = mix(vMColor * vec3(0.7, 0.78, 0.6), flo, smoothstep(0.58, 0.68, t));   // the top third: a head on a stem
   }
   vMT = t;
   vMCov = cov;

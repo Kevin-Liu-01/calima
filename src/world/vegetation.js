@@ -111,7 +111,10 @@ function marramGeo(blades, segs, seed, widthK = 1) {
   /* M1a fix round (F31's written target, pale carrizo, never gold grass): the straw tips were #cdbf8b / #9aa35c and read
    * hue 32 deg at saturation 0.62 in the 17:00 light, the meadow's own gold. Now a pale grey straw and a grey-green, about a
    * third of the chroma, so the golden light warms them and they still read pale against the meadow */
-  const base = new THREE.Color('#5c6243'), tip = new THREE.Color('#cfccb6'), tip2 = new THREE.Color('#a7ae92');
+  /* (M4 build-out 2, land fix round: F02's "pale, frosty white grass band across the mid-distance reads as snow" is the
+   * marram-mid ring, 16-44 m, 73 % of the band's pixels (a hide probe at 73346c82), backlit at golden hour) the tips a step
+   * darker and warmer, still greyer and paler than the meadow's gold */
+  const base = new THREE.Color('#5c6243'), tip = new THREE.Color('#b3a888'), tip2 = new THREE.Color('#959a7c');
   const c0 = new THREE.Color(), c1 = new THREE.Color();
   for (let b = 0; b < blades; b++) {
     const a = (b / blades) * 6.2832 + R() * 0.9;
