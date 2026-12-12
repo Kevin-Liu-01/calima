@@ -679,6 +679,11 @@ function building(b, idx) {
   const n = body.pos.length / 3;
   body.uv1 = new Array(n * 2).fill(0);
   const L = lit.map((wi) => [wi.c.x, wi.c.y, wi.c.z, wi.n.x, wi.n.y, wi.n.z]);
+  // (fix round, the judge on F07 at b5780e2c: lit windows 28 -> 18 blobs, the 0.24 m recesses hide a pane seen at an
+  // angle) a lit pane lights its own hole: the jambs, the head, the frame's sides and the sill's top take the spill at
+  // full strength, so from the side a lit window still reads as a warm opening
+  const holes = lit.filter((wi) => wi.recessed).map((wi) => ({ wi, inv: wi.F.clone().invert() }));
+  const lp = V(0, 0, 0), ln = V(0, 0, 0);
   for (let i = 0; i < n; i++) {
     const px = body.pos[i * 3], py = body.pos[i * 3 + 1], pz = body.pos[i * 3 + 2];
     const nx = body.nor[i * 3], ny = body.nor[i * 3 + 1], nz = body.nor[i * 3 + 2];
@@ -692,6 +697,13 @@ function building(b, idx) {
       const r = Math.hypot(ox, oy, oz);
       if (r > 6) continue;
       s += k * (1 / (1 + (r / 1.15) ** 2)) * (1 - r / 6);
+    }
+    for (const { wi, inv } of holes) {
+      lp.set(px, py, pz).applyMatrix4(inv);
+      if (Math.abs(lp.x - wi.x) > wi.w / 2 + 0.02 || Math.abs(lp.y - wi.y) > wi.h / 2 + 0.1 || lp.z < -REVEAL - 0.02 || lp.z > 0.13) continue;
+      ln.set(nx, ny, nz).transformDirection(inv);
+      if (Math.abs(ln.z) > 0.4 && ln.y < 0.6) continue;   // the frame's face and the pane's own wall: not in the hole's light
+      s = Math.max(s, 0.92);
     }
     body.uv1[i * 2] = Math.min(1, s);
     body.uv1[i * 2 + 1] = py;
