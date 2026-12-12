@@ -147,7 +147,14 @@ export const COAT_HEM = { on: true, T: 0.6, BAND: 0.6, SPRING: 22, DAMP: 5, GRAV
  *    IN 0.9, OUT 0.5, SIDE 0.25: the bounds.
  *  Node rung4/row.mjs, the dev tree: C3 per clock 1.4548 / 1.4736 / 1.5017 (head 1.4548 / 1.4737 / 1.5018), C1 0 frames
  *  each, the back hems' fold in the roll up to 0.9 rad (mean 0.14-0.2) where the panels were flat.) */
-export const COAT_BACK_HEM = { on: true, T: 0.15, BAND: 0.65, LIN: 1, SPRING: 20, DAMP: 5, GRAV: 30, INERT: 0.6, LP: 0.08, LAG: 0.5, IN: 0.9, OUT: 0.5, SIDE: 0.25, STILL: 6, ITER: 4, A_MAX: 60, AIR: 3, EDGE: 1, LEN: 0.3, RATE: 8, HALVE: 4 };
+/*  (step 2, on film at 4a599629 (F49-rollfoursideb, rollfourbackb): the right panel stood straight up behind her at k 0.2.
+ *  Logged (hero-sweep/roll-kit.mjs, the stand roll): the hem drooped toward the ground in the dive and the panel's own
+ *  hold, which read the hem's points too, turned the whole panel up off the ground (its line 0.8 up at k 0.2; 0.31 with
+ *  the hem stiff), and the air of her dive threw the hem back over it. Now OWN 0.5: a point the hem carries more than
+ *  half of is the hem's alone to hold (_kitInit); AIR 0; RATE 16 (at 8 a hem folded down while the panel rose stayed
+ *  folded the same way after she turned over, pointing up); and what it cannot clear keeps the least deep of its folds
+ *  (_hemDepth: laid straight where the panel lay on the ground it went 0.07-0.09 m under it at k 0.39).) */
+export const COAT_BACK_HEM = { on: true, T: 0.15, BAND: 0.65, LIN: 1, SPRING: 20, DAMP: 5, GRAV: 30, INERT: 0.6, LP: 0.08, LAG: 0.5, IN: 0.9, OUT: 0.5, SIDE: 0.25, STILL: 6, ITER: 4, A_MAX: 60, AIR: 0, EDGE: 1, LEN: 0.3, RATE: 16, HALVE: 4, OWN: 0.5 };
 export const COAT_ARMS = { on: true, HAND: 0.035, ARM: 0.038, KEEP: 0.005, MAX: 0.08, LO: 0.1, RISE: 30, FALL: 6 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
@@ -718,15 +725,19 @@ export class CoatSwing {
       const others = new Map();
       for (let i = 0; i < pos.count; i++) {
         if (!used[i]) continue;
-        let wh = 0;
+        let wh = 0, wHem = 0;
         const w3 = [0, 0, 0], ob = [], ow = [];
         for (let k = 0; k < 4; k++) {
           const w = sw.getComponent(i, k);
           if (!(w > 0)) continue;
           const b = bones[si.getComponent(i, k)], sh = shareOf.get(b);
-          if (sh != null && sh >= 0) { w3[sh] += w; wh += w; } else { if (!others.has(b)) others.set(b, others.size); ob.push(others.get(b)); ow.push(w); }
+          if (sh != null && sh >= 0) { w3[sh] += w; wh += w; } else { if (b.parent === J.bone && /_hem$/.test(b.name)) wHem += w; if (!others.has(b)) others.set(b, others.size); ob.push(others.get(b)); ow.push(w); }
         }
         if (wh < 0.02) continue;
+        /* (COAT_BACK_HEM.OWN: a point the panel's hem carries more of than HOLD is the hem's to hold (its own hold keeps it
+         *  off her legs, the kit and the ground). Read by the panel's hold too, a hem that drooped toward the ground in
+         *  the roll's dive turned the whole panel up off it: the right panel stood up at k 0.2, not 0.27) */
+        if (wHem > (COAT_BACK_HEM.OWN ?? 2)) continue;
         v.fromBufferAttribute(pos, i).applyMatrix4(own.bindMatrix);
         BV.push(v.x, v.y, v.z);
         v.applyMatrix4(inv);
@@ -948,9 +959,20 @@ export class CoatSwing {
       // (a back hem: the legs' and the kit's push never takes it past its bounds either)
       if (S.back) {
         this._hemClamp(S, _q1); this._hemWrite(S, _q1);
-        // (COAT_BACK_HEM.HALVE: what it cannot clear has its fold halved back toward the panel's line, at most HALVE times,
-        //  before it is laid along the panel (laid straight at once, it snapped bound to line to bound frame to frame))
-        for (let k = 0; k < (H.HALVE | 0) && this._hemIn(S, gy0); k++) { d.lerp(_v1, 0.5).normalize(); vv.multiplyScalar(0.5); this._hemWrite(S, _q1); }
+        /* (COAT_BACK_HEM.HALVE: what it cannot clear has its fold halved back toward the panel's line, at most HALVE times,
+         *  then laid along the panel; of those, the one least deep in her legs, the kit or the ground is kept (laid straight
+         *  at once, it snapped bound to line to bound frame to frame; and in the roll, laid straight where the panel
+         *  itself lies on the ground, it went 0.07-0.09 m under it: hero-sweep/roll-kit.mjs, jog and crouch, k 0.39)) */
+        if (this._hemIn(S, gy0)) {
+          let best = this._hemDepth(S, gy0), bd = (M.bd || (M.bd = new THREE.Vector3())).copy(d), bk = 0;
+          for (let k = 1; k <= (H.HALVE | 0) + 1 && best > 0; k++) {
+            if (k > (H.HALVE | 0)) d.copy(_v1); else d.lerp(_v1, 0.5).normalize();
+            this._hemWrite(S, _q1);
+            const e = this._hemDepth(S, gy0);
+            if (e < best - 1e-4) { best = e; bd.copy(d); bk = k; }
+          }
+          d.copy(bd); vv.multiplyScalar(0.5 ** bk); this._hemWrite(S, _q1);
+        }
       }
       /* (a side hem the drape has folded into its OWN thigh, which the push cannot always clear in its rounds (the roll,
        *  her knee folded to 44 deg: the left hem 12 mm into the left thigh at k 0.27, rung 4 C1 on the jit2 clock): its
@@ -962,8 +984,8 @@ export class CoatSwing {
        *  thigh). Its swing starts again from there) */
       const hin = this._hemIn(S, gy0);
       if (CoatSwing.debug) CoatSwing.debug('hem', S.back ? 'back' : 'side', S.s, 'in', hin, 'turn', +d.angleTo(_v1).toFixed(3), 'pushes', M.pushes);
-      // (a back hem that cannot clear is laid back along its panel, whose own hold keeps it off her legs and the kit)
-      if (hin && S.back) { this._hemRest(M); d.copy(_v1); vv.set(0, 0, 0); M.straight++; }
+      // (a back hem that cannot clear keeps the least deep of its folds, above)
+      if (hin && S.back) M.straight++;
       else if (hin) {
         this._hemRest(M);
         d.copy(_v1); vv.set(0, 0, 0);
@@ -1095,6 +1117,20 @@ export class CoatSwing {
       for (let c = 0; c < S.nIn; c++) if (caps[c * 7 + 6] - segPt(caps, c * 7, x, y, z) > COAT_SIDE.GAP) return true;
     }
     return false;
+  }
+
+  /** (COAT_BACK_HEM) how deep S's hem is at most: under the ground `gy` or inside one of its capsules past GAP (m, 0 clear) */
+  _hemDepth(S, gy) {
+    const M = S.hem, caps = S.capW, u = M.u;
+    _mT.multiplyMatrices(_mL, M.bone.matrixWorld);
+    const E = _mT.elements;
+    let m = 0;
+    for (let i = 0; i < u.length; i += 3) {
+      const x = E[0] * u[i] + E[4] * u[i + 1] + E[8] * u[i + 2] + E[12], y = E[1] * u[i] + E[5] * u[i + 1] + E[9] * u[i + 2] + E[13], z = E[2] * u[i] + E[6] * u[i + 1] + E[10] * u[i + 2] + E[14];
+      if (gy - y > m) m = gy - y;
+      for (let c = 0; c < S.nIn; c++) { const e = caps[c * 7 + 6] - COAT_SIDE.GAP - segPt(caps, c * 7, x, y, z); if (e > m) m = e; }
+    }
+    return m;
   }
 
   /** (COAT_HEM) is a point of side hem S more than GAP inside its own thigh's capsule (the last of S.caps)? */
