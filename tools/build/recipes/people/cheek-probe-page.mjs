@@ -9,6 +9,8 @@
  *   nonormal the normal map off (normalScale 0);
  *   noao     the baked occlusion off (aoMapIntensity 0);
  *   noscat   the skin's own light off (calSkinK 0: plain Lambert, no wrap, no rim, no transmission).
+ * And `uv`: a ray every 6 frame pixels over the box and the sheet place (u, v, v down) its hit on the skin lies at, so a mark
+ * on screen is found on the sheet.
  * A mark that stays in `flat` is the light's (the shape or its normals); one that goes is the paint's. Nothing in the game
  * reads this; every change is put back.
  */
@@ -66,6 +68,23 @@ export async function probe(frame) {
   const out = { who: who || 'brea', box, px: [w, h] };
   try {
     out.base = read();
+    // where each place on screen lies on the skin's sheet: a ray every 6 frame pixels over the box, its hit's uv (u, v in 0..1,
+    // v down as the sheet's image rows) or null, so a mark on screen can be found on the sheet
+    {
+      const THREE = await import('/tools/look/three.mjs');
+      const rc = new THREE.Raycaster(), nd = new THREE.Vector2(), cam = C.camera;
+      out.uvStep = 6; out.uv = [];
+      for (let py = box[1]; py < box[3]; py += 6) {
+        const row = [];
+        for (let px = box[0]; px < box[2]; px += 6) {
+          nd.set((px * fx) / W * 2 - 1, -((py * fy) / H * 2 - 1));
+          rc.setFromCamera(nd, cam);
+          const hit = rc.intersectObject(mesh, false)[0];
+          row.push(hit?.uv ? [+hit.uv.x.toFixed(4), +hit.uv.y.toFixed(4)] : null);   // glTF uv: v already runs down the image (flipY false)
+        }
+        out.uv.push(row);
+      }
+    }
     if (U?.calFlat) { const f0 = U.calFlat.value.clone(); U.calFlat.value.set(FLAT[0], FLAT[1], FLAT[2], 1); out.flat = read(); U.calFlat.value.copy(f0); }
     if (mat.normalScale) { const n0 = mat.normalScale.clone(); mat.normalScale.set(0, 0); out.nonormal = read(); mat.normalScale.copy(n0); }
     if (mat.aoMap) { const a0 = mat.aoMapIntensity; mat.aoMapIntensity = 0; out.noao = read(); mat.aoMapIntensity = a0; }
