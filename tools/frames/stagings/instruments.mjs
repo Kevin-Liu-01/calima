@@ -39,7 +39,7 @@ export const FRAMES = [
     camera: { mode: 'orbit', yawRel: 14, dist: 9.5, height: 1.35, target: { fwd: 0, side: 1.9, up: 1.55 }, fov: 45 },
     state: { pose: 'idle', hud: false, actors: [{ type: 'instrument', kind: 'tiller', dist: 3.4, side: 90, face: 'brea', calm: true }] },
     ref: { crops: ['inst-tiller', 'inst-lineup'] },
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200 }, { name: 'the tiller', kind: 'machines', machine: 'tiller', min: 1, minPx: 200 }],
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 160 }, { name: 'the tiller', kind: 'machines', machine: 'tiller', min: 1, minPx: 240 }],   // Brea 1.72 m beside a 3.44 m machine: about 190 px at this lens
     note: 'R-M4-99: the Tiller about twice her height (3.44 m to the mast\'s spike, hers 1.72 m), its legs hung from the raised hip yokes, the lamp at the bow toward her. Judge the outline against the line-up: tall, long-legged, a mast and finials, the skirt not one dark slab.',
   },
   {
