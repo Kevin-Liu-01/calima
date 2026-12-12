@@ -378,10 +378,10 @@ function soundboard(B) {
   const side = new THREE.Vector3(U.x, 0, U.z), ym = (a) => top(a) - d / 2;
   for (const c of [-1, 1]) {
     const out = new THREE.Vector3(W.x * c, 0, W.z * c), e = c * (hw + 0.04);
-    bar(B, KIND.enamel, P(a0 + 1.2, ym(a0 + 1.2), e), P(a1 - 1.2, ym(a1 - 1.2), e), 0.5, 0.025, up, { surf: 'glaze', tone: PAL.enamel, wear: 0.15 });
+    bar(B, KIND.enamel, P(a0 + 1.2, ym(a0 + 1.2), e), P(a1 - 1.2, ym(a1 - 1.2), e), 0.34, 0.025, up, { surf: 'glaze', tone: PAL.enamel, wear: 0.15 });
     for (let k = 0; a0 + 1.6 + k * 0.5 <= a1 - 1.6; k++) {
       const a = a0 + 1.6 + k * 0.5, len = k % 10 === 0 ? 0.4 : k % 2 === 0 ? 0.24 : 0.13;
-      const p = P(a, ym(a) - 0.22 + len / 2, c * (hw + 0.055));
+      const p = P(a, ym(a) - 0.15 + len / 2, c * (hw + 0.055));
       const g = new THREE.PlaneGeometry(k % 10 === 0 ? 0.06 : 0.035, len);
       const m = new THREE.Matrix4().makeBasis(side, up, out).setPosition(p);
       B.put(KIND.ink, g, { matrix: m, surf: 'glaze', tone: PAL.ink, wear: 0 });
@@ -406,7 +406,7 @@ function scroll(B, along, y, Rs, dir) {
   const k = 0.14, n = 28, turns = 1.45 * Math.PI * 2;
   const C = { a: along, y: y + Rs };
   const pt = (th, c) => { const r = Rs * Math.exp(-k * th), ang = -Math.PI / 2 - th; return P(C.a - dir * Math.cos(ang) * r, C.y + Math.sin(ang) * r, c); };
-  const rr = (th) => 0.2 * Math.exp(-0.11 * th) * (Rs / 1.5) + 0.03;
+  const rr = (th) => 0.26 * Math.exp(-0.11 * th) * (Rs / 1.5) + 0.04;
   for (const c of [-0.25, 0.25]) {
     for (let i = 0; i < n; i++) {
       const t0 = (turns * i) / n, t1 = (turns * (i + 1)) / n;
