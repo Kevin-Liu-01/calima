@@ -418,7 +418,7 @@ export class MalpaisRegion {
       step('add', now() - tb);
       ST.colliders = (block.stats.colliders || 0) + held.colliderIds.length;
       ST.tris = Math.round(tris);
-      ST.draws = held.tiles.length + 4 + block.stats.draws + 2 + steam.counts.draws + 2;   // (wave 3) + the Brazier's stone and ash
+      ST.draws = held.tiles.length + 4 + block.stats.draws + ky.counts.draws + steam.counts.draws + 2;   // (wave 3) + the Brazier's stone and ash
       ST.totalMs = Math.round(now() - t0);
       ST.builds++;
       const ds = now() - sliceT;

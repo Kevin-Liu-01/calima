@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { patchAerial, patchDeck } from '../island/aerial.js';
-import { YARDS, WELLHEADS, rackPosts } from './kilnyards-layout.js';
+import { YARDS, WELLHEADS, rackPosts, wellheadState, onWellheadChange } from './kilnyards-layout.js';
 import { rng } from '../island/recipe.js';
 
 /**
@@ -22,7 +22,12 @@ import { rng } from '../island/recipe.js';
  *   - a wellhead: a cast pad, the body, a flanged spool and a gate valve with its handwheel, and the cap: the one thing
  *     that glows, bone-gold #F2EAD3 (MP1: only wellheads and Kilns glow).
  *
- *   const ky = buildKilnYardsNear({ ground })   ky.group (2 draws) · ky.counts · ky.materials · ky.dispose()
+ * (M4 build-out 2, the creative director's row 24, F57: "the stacks and the ground are the same dark value, so the strong
+ * silhouettes lose their base") the yard's ground dressing, draped on the ground in one draw: a pale ash apron round
+ * every tower's and stack's foot and round each wellhead's pad, and each hot wellhead's warm light pooled on the ground
+ * round it (out when the wellhead is quenched).
+ *
+ *   const ky = buildKilnYardsNear({ ground })   ky.group (3 draws) · ky.counts · ky.materials · ky.dispose()
  */
 const TILE = new THREE.Color(0x55574f), TILE_DARK = new THREE.Color(0x3a3b37), SOOT = new THREE.Color(0x1f1d1b),
   BRICK = new THREE.Color(0x4a3026), BRICK_SOOT = new THREE.Color(0x221d1b), STEEL = new THREE.Color(0x3d3f40),
@@ -369,6 +374,105 @@ function wellheadNear(w, ground) {
   return { parts, glow };
 }
 
+/* ------------------------------------------------------------------ the ground dressing */
+/** Pale ash (sRGB): spent fuel and calcined dust over the dark cinder, a few steps lighter than the ground. */
+const ASH = new THREE.Color(0x8e887e);
+/** The wellheads' light on the ground: calm bone-gold #F2EAD3 warmed a step toward the fire it is (linear, x strength). */
+const POOL = new THREE.Color(0xf6d9a8);
+const POOL_R = 5.2, POOL_K = 0.3;
+
+/**
+ * A disc draped on the ground: rings about a metre apart, segs round, each vertex at the ground plus `lift`, carrying
+ * aDress (offset x and z from the centre over the radius, kind: 0 ash, 1 pool, seed) and aWell (the wellhead's index, or
+ * -1). Indexed.
+ */
+function drapedDisc(cx, cz, r, kind, seed, well, ground, lift = 0.1) {
+  const rings = Math.max(3, Math.ceil(r / 0.9)), segs = Math.max(24, Math.round(r * 5));
+  const pos = [], dress = [], wl = [], idx = [];
+  pos.push(cx, ground(cx, cz) + lift, cz); dress.push(0, 0, kind, seed); wl.push(well);
+  for (let i = 1; i <= rings; i++) {
+    const rr = r * i / rings;
+    for (let j = 0; j < segs; j++) {
+      const a = (j / segs) * Math.PI * 2, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
+      pos.push(x, ground(x, z) + lift, z); dress.push((x - cx) / r, (z - cz) / r, kind, seed); wl.push(well);
+    }
+  }
+  for (let j = 0; j < segs; j++) idx.push(0, 1 + (j + 1) % segs, 1 + j);
+  for (let i = 1; i < rings; i++) {
+    const a0 = 1 + (i - 1) * segs, a1 = 1 + i * segs;
+    for (let j = 0; j < segs; j++) {
+      const j1 = (j + 1) % segs;
+      idx.push(a0 + j, a0 + j1, a1 + j1, a0 + j, a1 + j1, a1 + j);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('aDress', new THREE.Float32BufferAttribute(dress, 4));
+  g.setAttribute('aWell', new THREE.Float32BufferAttribute(wl, 1));
+  g.setIndex(idx);
+  return g;
+}
+
+/** The ground dressing's discs (one job): ash round the towers, the stacks and the pads; a light pool per wellhead. */
+function groundDressing(ground) {
+  const out = [];
+  YARDS.towers.forEach((t, i) => out.push(drapedDisc(t.x, t.z, t.r0 + 4.5, 0, 0.13 + i * 0.29, -1, ground)));
+  YARDS.stacks.forEach((s, i) => out.push(drapedDisc(s.x, s.z, s.r + 3.6, 0, 0.41 + i * 0.17, -1, ground)));
+  WELLHEADS.forEach((w, i) => {
+    out.push(drapedDisc(w.x, w.z, 3.4, 0, 0.71 + i * 0.07, -1, ground));
+    out.push(drapedDisc(w.x, w.z, POOL_R, 1, 0.5, i, ground, 0.12));
+  });
+  return out;
+}
+
+/** The dressing's material: lit ash (premultiplied, so the pool's light adds where there is no ash), the pool after. */
+function dressMaterial(uHot) {
+  const m = new THREE.MeshStandardMaterial({ color: ASH, roughness: 1, metalness: 0, transparent: true, premultipliedAlpha: true,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  m.name = 'kiln-yards-near-dressing';
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uHot = uHot;
+    shader.uniforms.uPool = { value: new THREE.Vector3(POOL.r * POOL_K, POOL.g * POOL_K, POOL.b * POOL_K) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aDress;\nattribute float aWell;\nvarying vec4 vDress;\nvarying float vWell;\nvarying vec3 vDressW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDress = aDress; vWell = aWell; vDressW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec4 uHot; uniform vec3 uPool;
+varying vec4 vDress; varying float vWell; varying vec3 vDressW;
+float dsH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float dsN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(dsH(i), dsH(i + vec2(1, 0)), f.x), mix(dsH(i + vec2(0, 1)), dsH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec3 calPool = vec3(0.0);
+{
+  float d = length(vDress.xy);
+  vec2 w = vDressW.xz;
+  if (vDress.z < 0.5) {
+    // ash: a ragged edge (two octaves of metre-scale noise), drifts and bare patches inside, a fine grain
+    float e = dsN(w * 0.35 + vDress.w * 17.0) * 0.6 + dsN(w * 1.3) * 0.4;
+    float a = 1.0 - smoothstep(0.42, 1.0, d + (e - 0.5) * 0.55);
+    float bare = smoothstep(0.62, 0.8, dsN(w * 0.8 + 3.1));
+    a *= 0.9 - 0.55 * bare;
+    float grain = dsN(w * 7.0) * 0.6 + dsN(w * 23.0) * 0.4;
+    diffuseColor.rgb *= 0.78 + 0.34 * e + 0.16 * (grain - 0.5);
+    diffuseColor.a = a;
+  } else {
+    // a hot wellhead's light on the ground: brightest at the pad's edge, gone by POOL_R
+    float hot = vWell < 0.5 ? uHot.x : vWell < 1.5 ? uHot.y : vWell < 2.5 ? uHot.z : uHot.w;
+    float f = pow(max(0.0, 1.0 - d), 2.2) * (0.85 + 0.3 * dsN(w * 1.7));
+    calPool = uPool * f * hot * (1.0 - smoothstep(90.0, 220.0, length(vViewPosition)));
+    diffuseColor.a = 0.0;
+  }
+}`)
+      .replace('#include <premultiplied_alpha_fragment>', '#include <premultiplied_alpha_fragment>\ngl_FragColor.rgb += calPool;');
+    patchAerial(shader); patchDeck(shader);
+  };
+  m.customProgramCacheKey = () => 'cal-kiln-yards-near-dressing';
+  return m;
+}
+
 /* ------------------------------------------------------------------ the material */
 const KIT_PARS = /* glsl */ `
 #include <common>
@@ -453,6 +557,7 @@ export function kilnYardsNearJobs({ ground = () => 0 } = {}) {
   YARDS.stacks.forEach((s, i) => jobs.push(() => { const g0 = ground(s.x, s.z) - 0.6; const parts = stackNear(s, i, (lx, lz) => ground(s.x + lx, s.z + lz) - g0); for (const g of parts) g.translate(s.x, g0, s.z); return { parts, glow: [] }; }));
   for (const r of YARDS.racks) jobs.push(() => ({ parts: rackNear(r, ground), glow: [] }));
   jobs.push(() => { const parts = [], glow = []; for (const w of WELLHEADS) { const o = wellheadNear(w, ground); parts.push(...o.parts); glow.push(...o.glow); } return { parts, glow }; });
+  jobs.push(() => ({ parts: [], glow: [], dress: groundDressing(ground) }));
   return jobs;
 }
 
@@ -460,9 +565,9 @@ export function buildKilnYardsNear({ ground = () => 0 } = {}) {
   return finishKilnYardsNear(kilnYardsNearJobs({ ground }).map((j) => j()));
 }
 
-/** Merge the jobs' results into the near form: two draws (the ruin, the wellheads' caps). */
+/** Merge the jobs' results into the near form: three draws (the ruin, the wellheads' caps, the ground dressing). */
 export function finishKilnYardsNear(results) {
-  const parts = results.flatMap((r) => r.parts), glow = results.flatMap((r) => r.glow);
+  const parts = results.flatMap((r) => r.parts), glow = results.flatMap((r) => r.glow), dress = results.flatMap((r) => r.dress || []);
   const geo = mergeGeometries(parts);
   for (const g of parts) g.dispose();
   geo.computeBoundingSphere();
@@ -485,14 +590,27 @@ export function finishKilnYardsNear(results) {
   glowMat.customProgramCacheKey = () => 'cal-kiln-yards-near-glow';
   const caps = new THREE.Mesh(glowGeo, glowMat);
   caps.name = 'kiln-yards-near-wellheads';
+  // the ground dressing (one draw): the ash and the pools, after the ground and the ruin (transparent)
+  const dressGeo = mergeGeometries(dress);
+  for (const g of dress) g.dispose();
+  dressGeo.computeBoundingSphere();
+  const uHot = { value: new THREE.Vector4(1, 1, 1, 1) };
+  const readHot = () => { const v = WELLHEADS.map((w) => (wellheadState(w.id)?.state === 'quenched' ? 0 : 1)); uHot.value.set(v[0] ?? 1, v[1] ?? 1, v[2] ?? 1, v[3] ?? 1); };
+  readHot();
+  const unHot = onWellheadChange(readHot);
+  const dressMat = dressMaterial(uHot);
+  const dressing = new THREE.Mesh(dressGeo, dressMat);
+  dressing.name = 'kiln-yards-near-dressing';
+  dressing.renderOrder = 1;
+  dressing.castShadow = false; dressing.receiveShadow = true;
   const group = new THREE.Group();
   group.name = 'kiln-yards-near';
-  group.add(mesh, caps);
+  group.add(mesh, caps, dressing);
   const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   return {
-    group, mesh, caps,
-    counts: { towers: YARDS.towers.length, stacks: YARDS.stacks.length, racks: YARDS.racks.length, wellheads: WELLHEADS.length, triangles: Math.round(tri(geo) + tri(glowGeo)), draws: 2 },
-    materials: [mat, glowMat],
-    dispose() { geo.dispose(); glowGeo.dispose(); mat.dispose(); glowMat.dispose(); group.parent?.remove(group); },
+    group, mesh, caps, dressing,
+    counts: { towers: YARDS.towers.length, stacks: YARDS.stacks.length, racks: YARDS.racks.length, wellheads: WELLHEADS.length, triangles: Math.round(tri(geo) + tri(glowGeo) + tri(dressGeo)), draws: 3 },
+    materials: [mat, glowMat, dressMat],
+    dispose() { unHot(); geo.dispose(); glowGeo.dispose(); dressGeo.dispose(); mat.dispose(); glowMat.dispose(); dressMat.dispose(); group.parent?.remove(group); },
   };
 }

@@ -63,7 +63,7 @@ test('MP11: the Malpais ships two KTX2 arrays, at most 14 MB, at most 16 MiB res
 test('MP5: the Yards\' near form has the layout\'s counts and its four caps stand on the four wellheads within 0.1 m', () => {
   const ky = buildKilnYardsNear({ ground: (x, z) => heightAt(x, z) });
   assert.deepEqual([ky.counts.towers, ky.counts.stacks, ky.counts.racks, ky.counts.wellheads], [YARDS.towers.length, YARDS.stacks.length, YARDS.racks.length, 4]);
-  assert.equal(ky.counts.draws, 2);
+  assert.equal(ky.counts.draws, 3);   // (M4 build-out 2) the ruin, the caps and the ground dressing (ash, wellhead light)
   const p = ky.caps.geometry.attributes.position;
   const sum = WELLHEADS.map(() => [0, 0, 0]);
   for (let i = 0; i < p.count; i++) {
