@@ -6,14 +6,14 @@
  * the Harp) over the grey blockout, and the forest's one finished laurel patch, as the settlements lane's F72-look does.
  *
  *   F95  squall on the windward slope: the Harp and Mistfold in a squall at 16:00. The lens stands 50 m south-east of
- *        the Harp's middle, (211.4, -193.6), on the barranco's east side (ground 108.3 m, the Harp's beam at 120 m), and
- *        looks north-west along it (bearing 315), so the trade's lean (every streak's foot to the SW) reads across the
+ *        the Harp's middle, (221.4, -193.6), on the barranco's east side (eye at 110.8 m, the Harp's beam at 120 m), and
+ *        looks north-west along it (bearing 315, pitch 1: the town's roofs below the masts, 4 of 12 huts in the lens), so the trade's lean (every streak's foot to the SW) reads across the
  *        frame, right to left. Mistfold is windward (0.707 (x - z) = 286 m along the wind axis, past its 140 m ramp),
  *        so it rains here. The written target (brief): rain streaks leaning SW, wet rock, no kite; plus (this lane's)
  *        the far rain as curtains hanging from the cloud, no radial shafts, the Harp's cables still countable.
- *   F97  Mistfold at night, 21:00: (189.8, -196.9), 65 m south-south-west of the town, eye 1.7 m, bearing 20, looking
- *        across the barranco under the Harp's east end to the huts. From here 8 of the 12 doors face the lens and no
- *        ground or hut stands between (Node: hut-1, 2, 7, 8, 9, 10, 11, 12). Every hut's hearth is lit at night
+ *   F97  Mistfold at night, 21:00: (164.3, -253), on the slope 48 m west of the town and 24 m above it, eye 1.7 m,
+ *        bearing 84, pitch -19, looking down across the twelve huts (all 12 and every doorway in the lens; 8 doors face
+ *        it). (The first lens, 65 m SSW at pitch 3, looked over the town: Mistfold sits 40 m under that ridge.) Every hut's hearth is lit at night
  *        (src/world/weather/hearths.js: the doorway, the light on the ground before it, the smoke hole). The written
  *        target (brief): >= 8 lit doors or windows; no sky pixel brighter than the brightest lamp; the frame's mean
  *        luminance 4-9 %.
@@ -33,7 +33,7 @@ const doorShapes = HUT_LOOKS.map((h) => ({ id: `door-${h.id}`, kind: 'cylinder',
 export const FRAMES = Object.freeze([
   {
     id: 'F95', subject: 'squall on the windward slope: the Fog Harp and Mistfold in the rain', in: 'M4', hour: 16.0, weather: 'squall',
-    at: { en: [211.4, 193.6] }, bearing: 315, camera: { mode: 'eye', eye: 1.7, pitch: 4, fov: 60 }, state: { pose: 'idle', hud: false },
+    at: { en: [221.4, 193.6] }, bearing: 315, camera: { mode: 'eye', eye: 1.7, pitch: 1, fov: 60 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the Harp\'s two masts', kind: 'shapes', min: 2, minPx: 40, shapes: mastShapes },
       { name: 'the Harp\'s cables (>= 4 countable)', kind: 'shapes', min: 4, minPx: 20, visible: 0.5, shapes: cableShapes },
@@ -44,7 +44,7 @@ export const FRAMES = Object.freeze([
   },
   {
     id: 'F97', subject: 'Mistfold at night: the hearths lit, under the Fog Harp', in: 'M4', hour: 21.0, weather: 'trade',
-    at: { en: [189.8, 196.9] }, bearing: 20, camera: { mode: 'eye', eye: 1.7, pitch: 3, fov: 55 }, state: { pose: 'idle', hud: false },
+    at: { en: [164.3, 253] }, bearing: 84, camera: { mode: 'eye', eye: 1.7, pitch: -19, fov: 55 }, state: { pose: 'idle', hud: false },
     subjects: [
       { name: 'the lit doorways facing the lens (>= 8)', kind: 'shapes', min: 8, minPx: 4, visible: 0.3, shapes: doorShapes },
       { name: 'Mistfold\'s huts (>= 8)', kind: 'shapes', min: 8, minPx: 20, shapes: hutShapes },
