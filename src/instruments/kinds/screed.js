@@ -45,7 +45,9 @@ const WALLS = Object.freeze({ segmentHitsWall, setWallCut, wallState });
 
 const base = artKind({
   id: 'screed', kind: 'screed', url: URL, sizeClass: 'large', plannedRole: 'heavy', displayName: 'Screed',
-  height: 3.8, bodyRadius: 1.8,
+  // the GLB's own r5Size[1] (the loader scales the bbox to it, so it must match): 4.2 m since the M4 build-out 3 fix
+  // round lifted the hull 0.4 m over the blade (R-M4-99; was the roster's 3.8)
+  height: 4.2, bodyRadius: 1.8,
   // the two ram seals (IN6: both `off` drop the blade): seals[0] is the right ram (+x), seals[1] the left
   weak: (S) => (Array.isArray(S.seals) ? S.seals.map((at, i) => ({ name: i === 0 ? 'sealR' : 'sealL', at, r: (S.sealR ?? 0.18) * 1.2, mult: 2.5 })) : []),
   gait: {

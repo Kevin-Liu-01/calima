@@ -26,7 +26,9 @@ const ARENA = Object.freeze({ x: NW_CENTRE.x, z: NW_CENTRE.z, r: 220 });
 
 const base = artKind({
   id: 'sickle', kind: 'sickle', url: URL, sizeClass: 'medium', plannedRole: 'flanker', displayName: 'Sickle',
-  height: 1.7, bodyRadius: 0.75,
+  // the GLB's own r5Size[1] (the loader scales the bbox to it, so it must match: at 1.7 the 2.3 m art of M4 build-out 3
+  // step 2 drew at 0.74 and its lamp's iris, placed from the unscaled socket, floated over the body; R-M4-99's 2.5 m since the fix round)
+  height: 2.5, bodyRadius: 0.75,
   // the hub bearing: live only in the Clearcut wind-up (IN8)
   weak: (S) => (Array.isArray(S.hub) ? [{ name: 'hub bearing', at: S.hub, r: (S.hubR ?? 0.13) * 1.3, mult: 2.5 }] : []),
   gait: {
