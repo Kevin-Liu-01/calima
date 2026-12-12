@@ -7,7 +7,7 @@
  * OUTPUT public/models/armory/gaff-bronze.glb — ONE mesh, no textures (the shared weapon atlas at runtime).
  *
  * What it reads as at 3 m, against the Boat Gaff beside it (an original design, from the Instrument's own part):
- *   - THE RAM. The head is a Screed ram cylinder cut down: a cast bronze barrel (0.15 m, 0.043 m across) where the
+ *   - THE RAM. The head is a Screed ram cylinder cut down: a planished bronze barrel (0.15 m, 0.050 m across) where the
  *     Boat Gaff has a slim socket, with the Screed's own seal read: a dark rubber collar between two brass rings near
  *     its root. The piston rod comes out of its top as the beak, polished, ending in a square point.
  *   - THE HOOK. Forged from the ram's rod-end eye: heavier and deeper than the Boat Gaff's (a 0.038 m bight against
@@ -26,9 +26,12 @@ export const OUTPUTS = ['public/models/armory/gaff-bronze.glb'];
 const RECIPE = 'tools/build/recipes/weapons/gaff-bronze.mjs';
 
 export const BGAFF = {
-  length: 0.640, r: 0.0152, rHead: 0.0138,
+  // (fix round, AV1: 0.640 -> 0.625, the Boat Gaff's length. At 0.640 the beak's point rose 0.005 m over her shoulder
+  // line for one step of the second light in gaff-bench's lightsThenHookRip, at the idle phase the full run reaches it)
+  length: 0.625, r: 0.0152, rHead: 0.0138,
   grip: [0.030, 0.176],
-  ram: [0.392, 0.545], ramR: 0.0215,
+  // (fix round: the barrel 0.043 -> 0.050 m across, so the ram reads against the Boat Gaff's slim socket at 3 m)
+  ram: [0.392, 0.545], ramR: 0.025,
   seal: [0.418, 0.440],
 };
 const HOOK = { cy: 0.522, cz: 0.058, rho: 0.038, a0: 165, a1: -58 };
@@ -121,16 +124,19 @@ export function bronzeGaffGeo(cell) {
   }
   // the ram cylinder: a bronze barrel, brass end rings, the dark seal collar between two brass rings near its root
   const R = L.ramR;
-  merge(g, lathe([[L.rHead + 0.0008, L.ram[0]], [R - 0.002, L.ram[0] + 0.004], [R, L.ram[0] + 0.010], [R, L.seal[0] - 0.006]],
-    { sides: 14, rect: cell('bronzeCast'), uAlong: true }));
+  // (fix round, the judge: "the head looks dark brown, not bronze": the cast cell is half green-black patina. The barrel
+  // takes the planished blade bronze's bright band round its girth, so it turns in the light as a machined part does)
+  const BARREL = { sides: 16, rect: cell('bronzeBlade'), uAlong: true, vRange: [0.78, 0.90] };
+  merge(g, lathe([[L.rHead + 0.0008, L.ram[0]], [R - 0.002, L.ram[0] + 0.004], [R, L.ram[0] + 0.010], [R, L.seal[0] - 0.006]], BARREL));
   merge(g, lathe([[R, L.seal[0] - 0.006], [R + 0.0032, L.seal[0] - 0.005], [R + 0.0032, L.seal[0] - 0.001], [R + 0.001, L.seal[0]]],
     { sides: 14, rect: cell('brass'), uAlong: false }));
   merge(g, lathe([[R + 0.001, L.seal[0]], [R + 0.0026, L.seal[0] + 0.004], [R + 0.0030, (L.seal[0] + L.seal[1]) / 2], [R + 0.0026, L.seal[1] - 0.004], [R + 0.001, L.seal[1]]],
     { sides: 14, rect: cell('leatherDark'), uAlong: false }));
   merge(g, lathe([[R + 0.001, L.seal[1]], [R + 0.0032, L.seal[1] + 0.001], [R + 0.0032, L.seal[1] + 0.005], [R, L.seal[1] + 0.006]],
     { sides: 14, rect: cell('brass'), uAlong: false }));
-  merge(g, lathe([[R, L.seal[1] + 0.006], [R, L.ram[1] - 0.012], [R + 0.0028, L.ram[1] - 0.010], [R + 0.0028, L.ram[1] - 0.003], [0.0105, L.ram[1]]],
-    { sides: 14, rect: cell('bronzeCast'), uAlong: true }));
+  merge(g, lathe([[R, L.seal[1] + 0.006], [R, L.ram[1] - 0.014], [R + 0.0001, L.ram[1] - 0.012]], BARREL));
+  merge(g, lathe([[R + 0.0001, L.ram[1] - 0.012], [R + 0.0036, L.ram[1] - 0.010], [R + 0.0036, L.ram[1] - 0.003], [0.0105, L.ram[1]]],
+    { sides: 16, rect: cell('brass'), uAlong: false }));
   // the piston rod out of its top, polished, into a square point (the beak)
   merge(g, lathe([[0.0105, L.ram[1]], [0.0085, L.ram[1] + 0.004], [0.0082, L.length - 0.050]], { sides: 10, rect: cell('bronzeBlade'), uAlong: true, vRange: [0.6, 0.9] }));
   merge(g, lathe([[0.0098, L.length - 0.050], [0.0090, L.length - 0.040], [0.0060, L.length - 0.020], [0.0004, L.length]],
