@@ -299,8 +299,11 @@ export class ImpostorForest {
     this.radii = new Float32Array(count);
     const c = new THREE.Vector3(...bake.centre);
     trees.forEach((t, i) => {
-      _q.setFromAxisAngle(_y, t.yaw); _s.setScalar(t.scale); _p.set(t.x, t.y, t.z);
-      _m.compose(_p, _q, _s); _m.toArray(this.matrices, i * 16);
+      // (M4 build-out round 2, area A) a tree may bring its own matrix (a lean, a crown wider or narrower than its height
+      // says); `scale` is then its largest scale, for its sphere
+      if (t.matrix) _m.fromArray(t.matrix);
+      else { _q.setFromAxisAngle(_y, t.yaw); _s.setScalar(t.scale); _p.set(t.x, t.y, t.z); _m.compose(_p, _q, _s); }
+      _m.toArray(this.matrices, i * 16);
       const w = c.clone().applyMatrix4(_m);
       this.centres[i * 3] = w.x; this.centres[i * 3 + 1] = w.y; this.centres[i * 3 + 2] = w.z;
       this.radii[i] = bake.radius * t.scale;

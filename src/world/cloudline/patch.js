@@ -30,8 +30,10 @@ import { heatherGeometry, fernGeometry, herbGeometry } from './understory.js';
 import { buildDressing } from './dressing-mesh.js';
 import { buildForestFloor, buildFarFloor, FLOOR_LOOK } from './floor.js';
 import { buildCloudlinePaths, foldCloudlineGrey } from './paths.js';
+import { buildCloudDeck } from './deck.js';
 import { prebakeLaurel, prebakeHeather, prebakeUnderstory } from '../impostors/prebake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
+import { DECK } from '../island/aerial.js';
 
 /** The patch: engine (x, z) of its middle and its radius (m). */
 export const PATCH = Object.freeze({ x: 246, z: -228, r: 22 });
@@ -296,6 +298,39 @@ if (calFogA.w > 0.0) { reflectedLight.directDiffuse *= ${f(FAR_SHADE)}; reflecte
   return m;
 }
 
+/**
+ * THE CLOUD DECK ON THE FOREST (build-out round 2, fix round: the blind judge's fix 1 and 3, F99's hard white band on the
+ * slope below the forest and F71's opaque cream sheet with a cut-out edge). The trade deck (environment.js, the windward
+ * slab 105-150 m) is optical depth laid on each fragment along its ray, so a lens above it saw it only on the materials
+ * that do not take the ground's cap (island/aerial.js DECK): the ground and the sea take none of it, but the far floor,
+ * the paths, the trees and their impostors took it whole, and drew the slab's shape on the slope as a painted sheet that
+ * stopped where the floor stopped. Every material of the forest now takes the ground's cap, so the slope reads the same
+ * on the floor, the paths and the bare ground; the trees in the slab no longer dissolve into dithered white. The deck as
+ * cloud is ./deck.js's (a soft layer of its own), not a colour on the ground.
+ */
+const DECK_RAW = 'calTauC = calFogD.x * calSeg * calWw * calBreak;';
+const DECK_CAPPED = 'calTauC = min( min( calFogD.x * calSeg * calWw * calBreak, uDeck.x * max( 0.0, - calVd.y - 0.02 ) ), uDeck.y );';
+const BASE_KEY = THREE.Material.prototype.customProgramCacheKey;
+/** A material's fog takes the ground's deck cap (after its own patches; its program key gains '|cl-deck'). */
+export function capDeck(m) {
+  if (!m || m.userData.calDeck) return m;
+  m.userData.calDeck = true;
+  const prior = m.onBeforeCompile;
+  const priorKey = m.customProgramCacheKey;
+  // three's own key is the onBeforeCompile's source: keep the material's own before it is wrapped
+  const base = priorKey === BASE_KEY ? String(prior) : null;
+  m.onBeforeCompile = function (s, r) {
+    prior?.call(this, s, r);
+    const fs = s.fragmentShader.replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment);
+    if (!fs.includes(DECK_RAW)) return;
+    s.uniforms.uDeck = DECK;
+    s.fragmentShader = 'uniform vec2 uDeck;\n' + fs.replace(DECK_RAW, DECK_CAPPED);
+  };
+  m.customProgramCacheKey = function () { return `${base ?? priorKey.call(this)}|cl-deck`; };
+  m.needsUpdate = true;
+  return m;
+}
+
 /** The understory's material: vertex colours, both faces for the fern; the heather's plumes get a fine needle texture. */
 function understoryMaterial(kind) {
   const leafy = kind === 'fern' || kind === 'herb';
@@ -380,6 +415,48 @@ function nearInstanced(geo, mat, places, reach, ground, name) {
 }
 
 /**
+ * EACH TREE ITS OWN (build-out round 2 fix round, the blind judge's fix 4: "the crowns are evenly gridded and identical,
+ * orchard umbrellas; vary spacing, scale and crown shape"; on F69: "the trunks are all the same thickness and the same
+ * lean, so it reads as a planted row"). The forest's data (./forest.js: the places, the heights, the crown radii the
+ * other lanes read) is unchanged; only the drawing varies. Each tree, by a pick of its own (its index) and its stand's
+ * (a slow pattern about 60 m across, so neighbours in a grove are alike and groves differ):
+ *   - its crown wider or narrower than its height says (`spread`, the width's share of the height's scale): broad, low
+ *     crowns on the open spurs, narrow tall ones crowded in the groves;
+ *   - a lean of up to `lean` degrees, mostly down the slope (toward the open air and the light), some across it.
+ * The trunk's foot is the turn's pivot, so it stays in the ground.
+ */
+export const DRAW_VARY = Object.freeze({
+  laurel: Object.freeze({ spread: Object.freeze([0.8, 1.3]), lean: 7 }),
+  heather: Object.freeze({ spread: Object.freeze([0.85, 1.2]), lean: 5 }),
+});
+const _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dy = new THREE.Vector3(0, 1, 0);
+const _dm = new THREE.Matrix4(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3();
+const pick = (i, k) => { const h = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); };
+const vn = (x, z) => {
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const h = (a, b) => pick(a * 57 + b * 131, 7);
+  return h(i, j) + (h(i + 1, j) - h(i, j)) * u + (h(i, j + 1) - h(i, j)) * v + (h(i, j) - h(i + 1, j) - h(i, j + 1) + h(i + 1, j + 1)) * u * v;
+};
+function drawnTree(t, y, scale, ground, vary) {
+  const i = t.index ?? 0;
+  const stand = vn(t.x / 60 + 3.1, t.z / 60 - 7.7);
+  const k = Math.min(1, Math.max(0, 0.55 * pick(i, 1) + 0.45 * stand));
+  const spread = vary.spread[0] + (vary.spread[1] - vary.spread[0]) * k;
+  // down the slope, turned by up to 70 deg either way; the lean grows with the slope
+  const gx = ground(t.x + 1.5, t.z) - ground(t.x - 1.5, t.z), gz = ground(t.x, t.z + 1.5) - ground(t.x, t.z - 1.5);
+  const slope = Math.min(1, Math.hypot(gx, gz) / 3);
+  const dir = Math.atan2(-gz, -gx) + (pick(i, 2) - 0.5) * 2.4;
+  const lean = (vary.lean * (0.35 + 0.65 * slope) * (0.3 + 0.7 * pick(i, 3)) * Math.PI) / 180;
+  // the axis of the lean is square to its direction, in the ground's plane
+  _dax.set(-Math.sin(dir), 0, Math.cos(dir));
+  _dq.setFromAxisAngle(_dy, t.yaw ?? 0);
+  _dq2.setFromAxisAngle(_dax, -lean);   // (a positive turn about this axis tips the top up the slope)
+  _dq.premultiply(_dq2);
+  _dm.compose(_dp.set(t.x, y, t.z), _dq, _ds.set(scale * spread, scale, scale * spread));
+  return { x: t.x, y, z: t.z, yaw: t.yaw ?? 0, scale: scale * Math.max(1, spread), matrix: _dm.toArray(new Float32Array(16)) };
+}
+
+/**
  * The forest's textures: the scanned bark and floor (KTX2, ./materials.js; loaded as data and decoded from sRGB in the
  * shaders, as the ground's layers are) and the leaf atlas (./leafcard.js, made here). A file that fails to load is
  * replaced by a flat stand-in texel and `scanned` says so (the frame notes it).
@@ -427,11 +504,13 @@ async function loadForestTextures(atlas) {
  * that judged it (F69, F71, F99 and their -look twins, F70-rays), off elsewhere (stains at the forest's open edge, F73-look).
  * `paths` (build-out round 2, default on, `extent: 'forest'` only): the ways up as trodden earth and stone (./paths.js),
  * the grey decks under them, the landing fields' discs and the falls' slabs folded away (`blockout` given).
+ * `deck` (build-out round 2 fix round, default on, `extent: 'forest'` only): the trade deck seen from over it, as cloud
+ * (./deck.js); every material here takes the ground's deck cap (capDeck), so the deck is never a colour on the slope.
  */
 // near 26 / far 34 (step 2 of the floor dressing: 28 / 36 at 0bbc4059, where F96's laurels cost 3.4 ms, over their 3.2 ms
 // line) (32 / 40 at 5f1f8996, where F96's laurels cost 3.6 ms, on their 3.6 ms bar; 40 / 48 at a726973c):
 // past 30 m the bank's fog takes most of a tree, and the impostor is far cheaper
-export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true, areaLook = true, farFloor: withFarFloor = false, paths: withPaths = true } = {}) {
+export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true, areaLook = true, farFloor: withFarFloor = false, paths: withPaths = true, deck: withDeck = true } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   // (area I, EN1) the laurel's arrays, the leaf atlas and both bakes in a worker (the same code in the thread where none starts)
@@ -462,7 +541,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
     for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; lo = Math.min(lo, ground(x + Math.cos(a) * r, z + Math.sin(a) * r)); }
     return Math.max(lo, ground(x, z) - 0.6);
   };
-  const trees = laurels.map((t) => ({ x: t.x, y: footGround(t.x, t.z, 0.95 * t.height / geo.height) - 0.12, z: t.z, yaw: t.yaw ?? 0, scale: t.height / geo.height }));
+  const trees = laurels.map((t) => drawnTree(t, footGround(t.x, t.z, 0.95 * t.height / geo.height) - 0.12, t.height / geo.height, ground, DRAW_VARY.laurel));
   // the wood is the forest's own draw (opaque, no discard); the leaf cards a part with the same trees (alpha cut)
   const forest = new ImpostorForest({ geo: wood, bake: { n: b.n, centre: b.centre, radius: b.radius, pad: b.pad }, textures, trees, near, far,
     parts: [{ name: 'laurel-leaves', geo: leaves, attributes: { aUv: { array: leaves.uv, size: 2 } } }],
@@ -520,7 +599,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       const { geo: hg, bake: hb } = await heatherPre;
       hTextures = makeAtlasTextures({ albedo: hb.albedo, normal: hb.normal, format: 'rgba8', srgb: true });
       heathers = new ImpostorForest({ geo: hg, bake: { n: hb.n, centre: hb.centre, radius: hb.radius, pad: hb.pad }, textures: hTextures,
-        trees: hList.map((t) => ({ x: t.x, y: ground(t.x, t.z) - 0.15, z: t.z, yaw: t.yaw ?? 0, scale: t.height / hg.height })), near, far });
+        trees: hList.map((t) => drawnTree(t, ground(t.x, t.z) - 0.15, t.height / hg.height, ground, DRAW_VARY.heather)), near, far });
       heathers.solid.name = 'heather-near'; heathers.band.name = 'heather-band'; heathers.impostors.name = 'heather-far';
       heathers.group.name = 'heather-trees';
       forest.group.add(heathers.group);
@@ -568,6 +647,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   const paths = withPaths && extent !== 'patch' ? buildCloudlinePaths(ctx, tex) : null;
   const greyFold = paths && blockout ? foldCloudlineGrey(blockout) : null;
   await slice('paths');
+  // (build-out round 2 fix round, the blind judge's fix 3) the trade deck seen from over it, as cloud (./deck.js)
+  const deck = withDeck && extent !== 'patch' ? buildCloudDeck(ctx) : null;
   // (area I, EN4: tools/perf/forest-window-probe.mjs) the near floor (8 m step) and the dressing's wood (8 m step) both
   // rebuild a window on the CPU and crossed their steps on the same frame, so one frame carried both; the floor now
   // looks on odd frames only, so a step's two rebuilds land on two frames
@@ -583,6 +664,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
     for (const u of under) u.update(ctx.camera.position);
     if (tick & 1) floor?.update(ctx.camera.position);
     dressing?.update(ctx.camera.position);
+    deck?.update(ctx.camera);
   };
   // (area I, EN1) the first fills of the CPU windows (the near floor, then the dressing's wood and rocks in update()
   // below) on frames of their own
@@ -609,12 +691,14 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   if (farFloor) materials.push(farFloor.material);
   if (dressing) materials.push(...dressing.materials);
   if (paths) materials.push(paths.material);
-  for (const m of materials) ctx.environment?.registerMaterial?.(m);
+  if (deck) materials.push(deck.material);
+  for (const m of materials) { capDeck(m); ctx.environment?.registerMaterial?.(m); }
   (parent || ctx.scene)?.add(forest.group);
   if (floor) (parent || ctx.scene)?.add(floor.mesh);
   if (farFloor) (parent || ctx.scene)?.add(farFloor.mesh);
   if (dressing) (parent || ctx.scene)?.add(dressing.group);
   if (paths) (parent || ctx.scene)?.add(paths.mesh);
+  if (deck) (parent || ctx.scene)?.add(deck.mesh);
   if (under.length) (parent || ctx.scene)?.add(underGroup);
   const stats = {
     trees: trees.length, heathers: hList.length, triangles: geo.tris, woodTriangles: wood.tris, leafCards: geo.cards, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
@@ -623,6 +707,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
     greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`), floor: !!floor, farFloorTriangles: farFloor ? farFloor.triangles : 0,
     dressing: dressing ? { ...dressing.stats } : null,
     paths: paths ? { ...paths.stats, folded: greyFold?.folded ?? null } : null,
+    deckTriangles: deck ? deck.triangles : 0,
   };
   return {
     group: forest.group, forest, heathers, shadow, trees: list, stats, update,
@@ -640,6 +725,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       farFloor?.dispose();
       dressing?.dispose();
       paths?.dispose();
+      deck?.dispose();
       greyFold?.undo();
     },
   };
