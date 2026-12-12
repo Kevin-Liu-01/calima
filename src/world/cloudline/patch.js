@@ -102,9 +102,20 @@ function addBark(m, key, tex, prior = null) {
     prior?.call(this, s, r);
     Object.assign(s.uniforms, { calBarkA: { value: tex.barkA }, calBarkN: { value: tex.barkN }, calFloorA: { value: tex.floorA } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aUv;\nvarying vec2 vCalUv;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 aUv;\nvarying vec2 vCalUv;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;\nvarying vec3 vCalTree;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
+  // (build-out round 3, F69: "trunks one tan, one thickness") each tree its own girth, bark and moss, from its own place
+  vCalTree = vec3(0.5);
+#ifdef USE_INSTANCING
+  {
+    vec2 calTp = instanceMatrix[3].xz;
+    vCalTree = fract(sin(vec3(dot(calTp, vec2(12.9898, 78.233)), dot(calTp, vec2(39.3468, 11.135)), dot(calTp, vec2(73.156, 52.235)))) * 43758.5453);
+    // girth: the stems swell (or thin) along their own normals, most at the foot, none by the crown's base (local metres)
+    float calG = mix(${f(TRUNK_VARY.girth[0])}, ${f(TRUNK_VARY.girth[1])}, vCalTree.x * vCalTree.x);
+    transformed += objectNormal * calG * (1.0 - smoothstep(1.2, ${f(TRUNK_VARY.girthTop)}, transformed.y));
+  }
+#endif
   vec4 calP = vec4(transformed, 1.0);
   vec3 calN = objectNormal;
   float calRootY = 0.0;
@@ -127,6 +138,7 @@ varying vec2 vCalUv;
 varying vec3 vCalW;
 varying vec3 vCalN;
 varying float vCalH;
+varying vec3 vCalTree;
 ${SHARED_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec4 calBa = texture2D(calBarkA, vCalUv);
@@ -138,12 +150,15 @@ float calM;
   // its warm brown read red-brown down the lit edge of every trunk at dusk), its lichen kept
   float calL = dot(calBark, vec3(0.2126, 0.7152, 0.0722));
   calBark = mix(calBark, calL * ${v3(BARK_LOOK.tint)}, ${f(BARK_LOOK.grey)}) * ${f(BARK_LOOK.gain)};
+  // (build-out round 3) each tree its own bark: darker or paler, warmer or greyer-green (lichen), from its own pick
+  calBark *= mix(${f(TRUNK_VARY.value[0])}, ${f(TRUNK_VARY.value[1])}, vCalTree.y) * mix(${v3(TRUNK_VARY.cool)}, ${v3(TRUNK_VARY.warm)}, vCalTree.z);
   diffuseColor.rgb *= calBark;
   vec3 calNw = normalize(vCalN);
   // (forest fix round, Dec 6) no up-face moss on the foot: its top faces up, and at 508d62b6 the foot between twin stems
   // read as a smooth green hump
   float calS = ${f(MOSS.north)} * max(0.0, -calNw.z) + ${f(MOSS.up)} * max(0.0, calNw.y) * smoothstep(0.9, 1.6, vCalH)
     + ${f(MOSS.low)} * (1.0 - smoothstep(0.3, 3.0, vCalH)) + ${f(MOSS.noise)} * (calN3(vCalW * vec3(2.3, 1.1, 2.3)) - 0.5);
+  calS += mix(${f(TRUNK_VARY.moss[0])}, ${f(TRUNK_VARY.moss[1])}, fract(vCalTree.x * 7.13 + vCalTree.z));
   calM = smoothstep(${f(MOSS.edge0)}, ${f(MOSS.edge1)}, calS) * ${f(MOSS.amount)};
   // the moss sits in the bark's hollows first (the scan's height)
   calM = clamp(calM * (1.25 - 0.5 * calBa.a), 0.0, 1.0);
@@ -217,6 +232,50 @@ if (length(vViewPosition) < 30.0) {
 }
 
 /**
+ * THE LEAVES' DEPTH FIRST (build-out round 3, the cost line CL10: F69-look read 16.0 ms at 4fc6f798, the alpha-cut leaves
+ * alone 7.2-7.8 ms against the forest's 4 ms share). A crown is hundreds of overlapping cut-out cards, and a fragment
+ * shader with a `discard` keeps the GPU from hiding what is behind (Apple GPUs shade every layer of a cut-out card in
+ * order), so every layer of leaves ran the full lit, fogged leaf shader. Now the cards are drawn twice: first DEPTH ONLY,
+ * with the same cut (the atlas alpha at 0.5, the band's screen-door fade) and nothing else, pushed back a hair by a
+ * polygon offset; then the lit leaf shader with depth writes off and the usual less-or-equal test, so only the nearest
+ * leaf at each pixel passes and is shaded once (a card's empty corners still cut themselves out, cheaply, before any
+ * light is read). The picture is the same; the leaves' vertices run twice (a few tens of thousands of triangles).
+ */
+function leafDepthMaterial(tex, dither) {
+  const m = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  m.name = dither ? 'laurel-leaves-band-depth' : 'laurel-leaves-depth';
+  m.onBeforeCompile = function (s) {
+    s.uniforms.calLeafA = { value: tex.leafA };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec2 aUv;\nvarying vec2 vCalUv;${dither ? '\nattribute float aFade;\nvarying float vImpFade;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvCalUv = aUv;${dither ? '\nvImpFade = aFade;' : ''}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D calLeafA;
+varying vec2 vCalUv;
+${dither ? 'varying float vImpFade;\nfloat impIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }' : ''}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+if (texture2D(calLeafA, vCalUv).a < 0.5) discard;
+${dither ? 'if (impIgn(gl_FragCoord.xy) >= vImpFade) discard;' : ''}`);
+  };
+  m.customProgramCacheKey = () => (dither ? 'cal-laurel-leaves-band-depth-1' : 'cal-laurel-leaves-depth-1');
+  return m;
+}
+/** The depth-first draw of one leaf part (`im`, the solid or the band): its geometry and instances, drawn just before it. */
+function leafDepthPass(im, tex, dither) {
+  const pre = new THREE.InstancedMesh(im.geometry, leafDepthMaterial(tex, dither), im.instanceMatrix.count);
+  pre.instanceMatrix = im.instanceMatrix;
+  pre.name = `${im.name}-depth`;
+  pre.frustumCulled = false; pre.castShadow = false; pre.receiveShadow = false; pre.count = 0;
+  pre.raycast = () => {};
+  // before every opaque draw of order 0 (it only writes depth; the leaves themselves and the ground behind them are then
+  // shaded once, where they show)
+  pre.renderOrder = -1;
+  im.material.depthWrite = false;
+  return pre;
+}
+
+/**
  * (M4 area A look, F69/F71) EACH CROWN ITS OWN GREEN. A laurel forest is never one green: some crowns are dark and
  * blue-green, some carry a yellow-olive flush of new leaves, and neighbours of one kind stand together. Every laurel's
  * leaves (near mesh, band and far impostor alike, so the cross-fade never changes a tree's colour) take a multiplier
@@ -254,6 +313,14 @@ vCalTint = vec3(1.0);
 // brighter than the old one on average (linear 0.269 against 0.068), so the same on-screen brightness needs about 0.29x
 // the gain; its cracks give the relief the old smooth scan lacked
 export const BARK_LOOK = Object.freeze({ gain: 0.30, relief: 1.6, grey: 0.72, tint: [1.0, 0.98, 0.93] });
+/**
+ * (build-out round 3, the director's F69 note: "trunks still one tan, one thickness, one lean") EACH TRUNK ITS OWN, by a
+ * pick from the tree's own place (no attribute, no draw): `girth` metres (local, at scale 1) added along the stems'
+ * normals at the foot, gone by `girthTop` m (under the crown's base, so limbs and twigs keep their place); the bark's
+ * `value` (dark, wet-looking trunks beside pale ones) and its hue between a cool lichen grey-green and a warm brown;
+ * `moss` added to the moss's sum (bare trunks beside green-clad ones).
+ */
+export const TRUNK_VARY = Object.freeze({ girth: [-0.035, 0.13], girthTop: 4.6, value: [0.62, 1.12], cool: [0.9, 1.0, 0.98], warm: [1.08, 0.98, 0.86], moss: [-0.22, 0.26] });
 export const LEAF_LOOK = Object.freeze({ back: 1.3, relief: 0.8 });
 
 /** The far trees (impostors): the same gloss with the glint held down. */
@@ -426,7 +493,9 @@ function nearInstanced(geo, mat, places, reach, ground, name) {
  * The trunk's foot is the turn's pivot, so it stays in the ground.
  */
 export const DRAW_VARY = Object.freeze({
-  laurel: Object.freeze({ spread: Object.freeze([0.8, 1.3]), lean: 7 }),
+  // (build-out round 3: lean 7 -> 10, a third of the trees leaning their own way, not down the slope: F69 at fbf42629
+  // still read "one lean", every trunk tipped the same way down the slope)
+  laurel: Object.freeze({ spread: Object.freeze([0.8, 1.3]), lean: 10, free: 0.35 }),
   heather: Object.freeze({ spread: Object.freeze([0.85, 1.2]), lean: 5 }),
 });
 const _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dy = new THREE.Vector3(0, 1, 0);
@@ -445,8 +514,9 @@ function drawnTree(t, y, scale, ground, vary) {
   // down the slope, turned by up to 70 deg either way; the lean grows with the slope
   const gx = ground(t.x + 1.5, t.z) - ground(t.x - 1.5, t.z), gz = ground(t.x, t.z + 1.5) - ground(t.x, t.z - 1.5);
   const slope = Math.min(1, Math.hypot(gx, gz) / 3);
-  const dir = Math.atan2(-gz, -gx) + (pick(i, 2) - 0.5) * 2.4;
-  const lean = (vary.lean * (0.35 + 0.65 * slope) * (0.3 + 0.7 * pick(i, 3)) * Math.PI) / 180;
+  const free = pick(i, 4) < (vary.free ?? 0);
+  const dir = free ? pick(i, 2) * Math.PI * 2 : Math.atan2(-gz, -gx) + (pick(i, 2) - 0.5) * 2.4;
+  const lean = (vary.lean * (free ? 0.6 : 0.35 + 0.65 * slope) * (0.12 + 0.88 * pick(i, 3) ** 1.5) * Math.PI) / 180;
   // the axis of the lean is square to its direction, in the ground's plane
   _dax.set(-Math.sin(dir), 0, Math.cos(dir));
   _dq.setFromAxisAngle(_dy, t.yaw ?? 0);
@@ -552,12 +622,15 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   forest.solid.name = 'laurel-near'; forest.band.name = 'laurel-band'; forest.impostors.name = 'laurel-far';
   forest.group.name = 'laurel-patch';
   for (const im of [forest.solid, forest.band]) im.geometry.setAttribute('aUv', new THREE.BufferAttribute(wood.uv, 2));
-  addBark(forest.solid.material, 'cal-laurel-wood-2', tex);
-  addBark(forest.band.material, 'cal-laurel-wood-band-2', tex, forest.band.material.onBeforeCompile);
+  addBark(forest.solid.material, 'cal-laurel-wood-3', tex);
+  addBark(forest.band.material, 'cal-laurel-wood-band-3', tex, forest.band.material.onBeforeCompile);
   const lp = forest.parts[0];
   lp.solid.material.dispose(); lp.band.material.dispose();
   lp.solid.material = leafMaterial(tex, false, areaLook ? 'cal-laurel-leaves-4' : 'cal-laurel-leaves-3', areaLook);
   lp.band.material = leafMaterial(tex, true, areaLook ? 'cal-laurel-leaves-band-4' : 'cal-laurel-leaves-band-3', areaLook);
+  // (build-out round 3, CL10) the leaves' depth first, then the lit leaves shaded once a pixel (leafDepthPass)
+  const leafDepth = [leafDepthPass(lp.solid, tex, false), leafDepthPass(lp.band, tex, true)];
+  forest.group.add(...leafDepth);
   // A ray (three's Raycaster: the frame subject check, any pick) meets a leaf card only where the card draws a leaf
   // (atlas alpha >= 0.5, as the shader cuts it). Without this a ray through the gaps between leaves stopped on the
   // card's empty corners, so trunks behind a crown counted as hidden when the frame shows them.
@@ -657,6 +730,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
     if (!ctx.camera) return;
     tick++;
     const st = forest.update(ctx.camera);
+    leafDepth[0].count = lp.solid.count; leafDepth[1].count = lp.band.count;
     shadow.instanceMatrix.array.set(forest.casters.subarray(0, st.casters * 16), 0);
     shadow.count = st.casters;
     shadow.instanceMatrix.needsUpdate = true;
@@ -717,6 +791,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       if (ctx.game?.systems) { const i = ctx.game.systems.indexOf(system); if (i >= 0) ctx.game.systems.splice(i, 1); }
       for (const u of undo.reverse()) u();
       forest.dispose(); lowGeo.dispose(); lowMat.dispose(); shadow.dispose();
+      for (const d of leafDepth) { d.material.dispose(); d.dispose(); }
       textures.albedo.dispose(); textures.normal.dispose();
       for (const t of tex.own) t.dispose();
       if (heathers) { heathers.dispose(); hTextures.albedo.dispose(); hTextures.normal.dispose(); }

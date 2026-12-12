@@ -396,13 +396,16 @@ export function bankDensity({ depth, x, y, z, hour, calima = 0, rain = 0 }) {
  * F99-look's height went a milky near-white, the Pans' bright noon fog over a lens 200 m up; 0.55 keeps a little of the
  * cloud forest's cooler grey-green depth in the distance)
  */
-export const CLOUDLINE_AIR = Object.freeze({ noonDens: 1.25, noonTint: 0.55, rampH: 1.6 });
+// (build-out round 3: the morning's own ramp `rampAmH` 2.4, so the damp air lifts by about 10:40, not 9:50: F69 at 10:00
+// read flat from the near trunks to the top of the slope, with no cooler, softer step in the distance; the evening's
+// ramp, noon and 15:00 unchanged)
+export const CLOUDLINE_AIR = Object.freeze({ noonDens: 1.25, noonTint: 0.55, rampH: 1.6, rampAmH: 2.4 });
 /** How much of the Cloudline's damp air the hour holds (0-1): 1 from the dusk bank through the night to the dawn bank's lifting, 0 in the clear day. */
 export function cloudlineAirWeight(h) {
   const q = ((h % 24) + 24) % 24;
-  const a = BANK.dawn[1], b = BANK.dusk[0], r = CLOUDLINE_AIR.rampH;
+  const a = BANK.dawn[1], b = BANK.dusk[0], r = CLOUDLINE_AIR.rampH, ra = CLOUDLINE_AIR.rampAmH ?? r;
   if (q <= a || q >= b) return 1;
-  return Math.max(1 - smoothK(a, a + r, q), smoothK(b - r, b, q));
+  return Math.max(1 - smoothK(a, a + ra, q), smoothK(b - r, b, q));
 }
 
 /** Wet ground lasts this long after the rain stops (s, WN4). */

@@ -60,7 +60,10 @@ export const LEAF_SHADE = 0.55;
 export const LAUREL_COLOURS = Object.freeze({
   barkMul: [1.0, 1.0, 1.0],
   footMul: [0.62, 0.64, 0.6],      // the foot, damp, near the ground
-  barkMean: [0.078, 0.066, 0.042], // the scan's mean colour (sRGB about #54473a), linear
+  // (build-out round 3: was [0.078, 0.066, 0.042], the old scan's warm mean. F71-look at dusk read the far trunks red-orange
+  // under dark crowns: the far tree is the bake, lit whole by the low sun, while a near trunk is greyed (patch.js
+  // BARK_LOOK) and stands in its crown's shadow. Now the near look's grey-brown times the crown's shade, about 0.55)
+  barkMean: [0.047, 0.044, 0.038], // the bark the far tree is baked with, linear
   leafMul: [1.0, 1.0, 1.0],
   tipMul: [1.32, 1.34, 0.92],      // a card's sky-facing tip: lighter, a little yellower (new growth in the light)
 });

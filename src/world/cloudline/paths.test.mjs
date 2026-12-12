@@ -51,8 +51,10 @@ test('the path mesh: one draw, every number real, its vertices on the ground giv
 
 test('the Cloudline\'s air: the bible\'s x3 whenever the bank is about (dawn, dusk, night), clear in the middle of the day', () => {
   for (const h of [0, 3, 4.6, 6, 7.5, 8.2, 18.4, 19, 20.5, 23]) assert.equal(cloudlineAirWeight(h), 1, `hour ${h}`);
-  for (const h of [9.8, 11, 12, 13, 15, 16.8]) assert.equal(cloudlineAirWeight(h), 0, `hour ${h}`);
-  for (const h of [9, 17.5]) { const w = cloudlineAirWeight(h); assert.ok(w > 0 && w < 1, `hour ${h}: ${w}`); }
+  // (build-out round 3) the morning's damp air lifts over CLOUDLINE_AIR.rampAmH (2.4 h, to 10.6 h): F69 at 10:00 keeps a little
+  for (const h of [10.6, 11, 12, 13, 15, 16.8]) assert.equal(cloudlineAirWeight(h), 0, `hour ${h}`);
+  for (const h of [9, 10, 17.5]) { const w = cloudlineAirWeight(h); assert.ok(w > 0 && w < 1, `hour ${h}: ${w}`); }
+  assert.ok(cloudlineAirWeight(10) < 0.25, `10:00 keeps under a quarter: ${cloudlineAirWeight(10)}`);
   // wherever the bank's hour weight is up, the air is full
   for (let h = 0; h < 24; h += 0.05) if (bankHourWeight(h) > 0) assert.equal(cloudlineAirWeight(h), 1, `hour ${h.toFixed(2)}`);
   assert.ok(CLOUDLINE_AIR.noonDens >= 1 && CLOUDLINE_AIR.noonDens < 3);
