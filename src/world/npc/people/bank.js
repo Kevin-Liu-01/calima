@@ -171,12 +171,14 @@ export const NPC_EYE_PROBE = { value: new THREE.Vector2(0, 1) };
  *     on any eye;
  *   - THE WET POINT stays on the cornea alone (the skin look's sun glint and window, and the eye light below), the window a
  *     third its size (NPC_WIN: a small bright point, not a pale smear over the iris), and the sky's own mirror on the cornea
- *     x NPC_C_ISPEC (the brow and the upper lid hide the sky over the eye: unshaded it laid a pale patch over the iris' top).
+ *     x NPC_C_ISPEC (the brow and the upper lid hide the sky over the eye: unshaded it laid a pale patch over the iris' top),
+ *     and the skin look's sky band on the cornea x NPC_C_BAND (filmed at 36bd2c1a it drew a pale line across the iris under
+ *     the upper lid and lifted the whole iris: the iris L 30 with it, 18 without, in F20-eyegold).
  */
 const NPC_W_DESAT = '0.85', NPC_W_TINT = 'vec3( 1.0, 0.95, 0.885 )', NPC_W_VAL = '0.42', NPC_W_FLAT = '0.35';
 const NPC_W_ROUGH = '0.34', NPC_W_DSPEC = '0.5', NPC_W_ISPEC = '0.3';
 const NPC_WIN = 'smoothstep( 0.965, 0.99, dot( calR, calSun ) )';
-const NPC_C_ISPEC = '0.4';
+const NPC_C_ISPEC = '0.4', NPC_C_BAND = '0.45';
 function npcFace(shader) {
   shader.uniforms.npcEyeProbe = NPC_EYE_PROBE;
   shader.fragmentShader = shader.fragmentShader
@@ -190,6 +192,7 @@ function npcFace(shader) {
   }`)
     .replace('( 0.55 * calSkinK * sh * rimV', '( 0.55 * calSkinK * sh * ( 1.0 - vCalZone.w ) * rimV')
     .replace('smoothstep( 0.90, 0.975, dot( calR, calSun ) )', NPC_WIN)
+    .replace('calHue * ( calSkyK * calF * calBand + ', `calHue * ( ${NPC_C_BAND} * calSkyK * calF * calBand + `)
     .replace('#include <dithering_fragment>', `#include <dithering_fragment>
   if ( npcEyeProbe.x > 0.5 ) gl_FragColor = vec4( 0.0, npcScl > 0.5 ? 1.0 : 0.0, vCalZone.y > 0.5 ? 1.0 : 0.0, 1.0 );`)
     .replace('float rInv = calCurvMin + calCurv * calCurvK;', `float rInv = calCurvMin + min( calCurv * calCurvK, ${NPC_CURV_MAX} );`)

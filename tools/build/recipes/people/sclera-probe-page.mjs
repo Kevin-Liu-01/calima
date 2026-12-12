@@ -9,11 +9,12 @@
  *   2. the game's own frame (the canvas, read after the engine's own render), the same boxes: per eye, the white's pixels
  *      (green in the mask, one pixel in from its edge, so no lid or lash is counted) and the cornea's (blue in the mask);
  *   3. the same frame again with one light term off at a time, to say what draws the white and the cornea: the whites' own
- *      specular (NPC_EYE_PROBE y = 0), the skin look's sky band and sun window on the cornea (calSkyK, calWinK), the
- *      image-based sky light on the skin (envMapIntensity 0) and the sun.
+ *      specular (NPC_EYE_PROBE y = 0) and the skin look's sky band and sun window on the cornea (calSkyK, calWinK). (The
+ *      sun's intensity and the material's envMapIntensity are set again by the frame itself: off here they changed nothing.)
  *
  * Per eye: whitePx; the white's mean sRGB, its mean luminance L (Rec. 709 on sRGB bytes), HSV hue / saturation / value of the
- * mean colour, the spread of L across the white (p90 - p10: a mirror's streak or gradient reads as a wide spread) and the
+ * mean colour and of its lit half (lit: the pixels at or over the median L, the colour the white reads as, clear of the lids'
+ * shade), the spread of L across the white (p90 - p10: a mirror's streak or gradient reads as a wide spread) and the
  * specular's share of its light (1 - linear mean without / with); the cornea's pixels, its mean L under 120 (the iris) and
  * the contrast white L / iris L (the iris reads when the white is well over it), its sheen (pixels at L >= 120: the pale
  * mirror over the iris) and its glint (pixels at L >= 180: the wet point), each as a count and a share of the cornea.
@@ -94,6 +95,15 @@ export async function probe(frame) {
       Ls.sort((a, c) => a - c);
       const qq = (p) => Ls[Math.min(Ls.length - 1, Math.floor(p * Ls.length))];
       const L = lum(mr, mg, mb);
+      // the lit half of the white (its pixels at or over the median L): the colour the white reads as, clear of the lids' shade
+      const med = qq(0.5);
+      let tr = 0, tg = 0, tb = 0, tn = 0;
+      for (const o of q.W) if (lum(f[o], f[o + 1], f[o + 2]) >= med) { tr += f[o]; tg += f[o + 1]; tb += f[o + 2]; tn++; }
+      tr /= tn; tg /= tn; tb /= tn;
+      const tx = Math.max(tr, tg, tb), tm = Math.min(tr, tg, tb);
+      let th = 0;
+      if (tx > tm) { th = tx === tr ? ((tg - tb) / (tx - tm)) % 6 : tx === tg ? (tb - tr) / (tx - tm) + 2 : (tr - tg) / (tx - tm) + 4; th *= 60; if (th < 0) th += 360; }
+      r.lit = { rgb: [Math.round(tr), Math.round(tg), Math.round(tb)], L: +lum(tr, tg, tb).toFixed(1), hue: +th.toFixed(1), sat: +(tx > 0 ? (tx - tm) / tx : 0).toFixed(3) };
       return Object.assign(r, {
         rgb: [Math.round(mr), Math.round(mg), Math.round(mb)], L: +L.toFixed(1), hue: +hue.toFixed(1), sat: +(mx > 0 ? (mx - mn) / mx : 0).toFixed(3),
         val: +(mx / 255).toFixed(3), spread: +(qq(0.9) - qq(0.1)).toFixed(1), p90: +qq(0.9).toFixed(1), linL: lf / n,
@@ -114,9 +124,6 @@ export async function probe(frame) {
       out.terms[`${k}=0`] = brief(stats(render()));
       SU[k].value = was;
     }
-    if (mat) { const e0 = mat.envMapIntensity; mat.envMapIntensity = 0; out.terms['env=0'] = brief(stats(render())); mat.envMapIntensity = e0; }
-    const sun = C.environment?.sun;
-    if (sun) { const i0 = sun.intensity; sun.intensity = 0; out.terms['sun=0'] = brief(stats(render())); sun.intensity = i0; }
     E.render(0);
     full.forEach((e, k) => {
       const b = bare[k];
