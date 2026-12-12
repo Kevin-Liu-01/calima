@@ -79,7 +79,7 @@ export function screeWeight(x, z) {
   return w;
 }
 
-function benchMaterial(tex, slope = false) {
+function benchMaterial(tex, slope = false, shade = false) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.name = 'flank-bench';
@@ -87,14 +87,15 @@ function benchMaterial(tex, slope = false) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { fgA: { value: tex.groundA }, fgN: { value: tex.groundN } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aBench;\nvarying vec2 vFgK;\nvarying vec3 vFgW;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFgK = aBench;\nvFgW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', `#include <common>\nattribute vec2 aBench;\nvarying vec2 vFgK;\nvarying vec3 vFgW;${shade ? '\nattribute float aShade;\nvarying float vFgShade;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFgK = aBench;\nvFgW = (modelMatrix * vec4(transformed, 1.0)).xyz;${shade ? '\nvFgShade = aShade;' : ''}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray fgA;
 uniform highp sampler2DArray fgN;
 varying vec2 vFgK;
 varying vec3 vFgW;
+${shade ? 'varying float vFgShade;' : ''}
 vec3 fgDec(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 float fgH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float fgNz(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q);
@@ -141,6 +142,7 @@ float fgHt2(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS
   float dip = smoothstep(0.46, 0.3, hb + (gA.a - 0.5) * 0.12), crest = smoothstep(0.58, 0.74, hb);
   c = mix(c, ${v3(BENCH_LOOK.ash)} * (0.85 + 0.3 * gA.a), dip * (1.0 - sk) * 0.7);
   c *= 1.0 - 0.35 * crest * (1.0 - sk);
+  ${shade ? '// under the rock (a cave\'s floor, the foot of an overhang): wet and dark\n  c *= mix(1.0, 0.45, smoothstep(0.05, 0.4, vFgShade)) * (1.0 - 0.9 * smoothstep(0.35, 1.0, vFgShade));' : ''}
   diffuseColor.rgb = c;
   fgNc = mix(texture(fgN, vec3(p / ${f(T.grit)}, 0.0)), texture(fgN, vec3(p / ${f(T.scree)}, 1.0)), sk);
   // the edge of the window: ragged and soft
@@ -153,6 +155,7 @@ roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
       // turned the whole bench pink; the ground takes its own gentler one, GROUND_LIGHT_GLSL)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${GROUND_LIGHT_GLSL}
+${shade ? 'reflectedLight.indirectDiffuse *= 1.0 - 0.9 * vFgShade;' : ''}
 #if NUM_DIR_LIGHTS > 0
 {
   // the sky's light follows the swells: brighter on faces turned toward the sun's side of the sky
@@ -176,16 +179,21 @@ ${GROUND_LIGHT_GLSL}
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (slope ? 'cal-flank-slope-6' : 'cal-flank-bench-9');
+  m.customProgramCacheKey = () => (shade ? 'cal-flank-rise-1' : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-9');
   return m;
 }
 
 /**
  * @param {object} ctx  the game's context (terrain with `_hg` { n, step, half, H } or `getHeight`)
  * @param {{ groundA: THREE.Texture, groundN: THREE.Texture }} tex
+ * @param {{ slope?: boolean, win?: { name: string, x: number[], z: number[], lift: number, edge: number,
+ *   up: (x: number, z: number, y: number) => number, scree: (x: number, z: number, y: number) => number,
+ *   shade?: (x: number, z: number, y: number) => number } | null }} [opts]
+ *   win: a window of the ground's own (the Boilers' rise: ./boilers.js) with its own reach (`up`), scree and, if given,
+ *   `shade` (0-1: under rock, wet and dark; a program of its own). The bench and the slope are unchanged.
  */
-export function buildBenchGround(ctx, tex, { slope = false } = {}) {
-  const W = slope ? SLOPE : BENCH;
+export function buildBenchGround(ctx, tex, { slope = false, win = null } = {}) {
+  const W = win || (slope ? SLOPE : BENCH);
   const T = ctx.terrain, hg = T?._hg || null;
   const step = hg ? hg.step : 1.94, half = hg ? hg.half : 0;
   const node = (ix, iz) => (hg && ix >= 0 && iz >= 0 && ix < hg.n && iz < hg.n ? hg.H[iz * hg.n + ix] : (T?.getHeight ? T.getHeight(ix * step - half, iz * step - half) : 0));
@@ -193,6 +201,7 @@ export function buildBenchGround(ctx, tex, { slope = false } = {}) {
   const j0 = Math.floor((W.z[0] + half) / step), j1 = Math.ceil((W.z[1] + half) / step);
   const NX = i1 - i0 + 1, NZ = j1 - j0 + 1;
   const pos = new Float32Array(NX * NZ * 3), nrm = new Float32Array(NX * NZ * 3), k = new Float32Array(NX * NZ * 2);
+  const sh = win?.shade ? new Float32Array(NX * NZ) : null;
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const q = j * NX + i, X = (i0 + i) * step - half, Z = (j0 + j) * step - half, y = node(i0 + i, j0 + j);
     pos[q * 3] = X; pos[q * 3 + 1] = y + W.lift; pos[q * 3 + 2] = Z;
@@ -202,9 +211,10 @@ export function buildBenchGround(ctx, tex, { slope = false } = {}) {
     // the window's edge (none on the wall's own face: the layer stops where the ground climbs past the wall's foot)
     const rim = Math.min(X - W.x[0], W.x[1] - X, Z - W.z[0], W.z[1] - Z) / W.edge;
     // the bench: up to the wall's foot; the slope: from over the wall's top (2 m under it, so no seam shows at its back)
-    const up = slope ? smooth(TOP_Y - 2, TOP_Y + 3, y) : 1 - smooth(FOOT_Y + 1, FOOT_Y + 6, y);
+    const up = win ? win.up(X, Z, y) : slope ? smooth(TOP_Y - 2, TOP_Y + 3, y) : 1 - smooth(FOOT_Y + 1, FOOT_Y + 6, y);
     k[q * 2] = Math.max(0, Math.min(1, rim)) * up;
-    k[q * 2 + 1] = slope ? 0 : screeWeight(X, Z);
+    k[q * 2 + 1] = win ? win.scree(X, Z, y) : slope ? 0 : screeWeight(X, Z);
+    if (sh) sh[q] = win.shade(X, Z, y);
   }
   const idx = [];
   for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
@@ -216,14 +226,15 @@ export function buildBenchGround(ctx, tex, { slope = false } = {}) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   g.setAttribute('aBench', new THREE.BufferAttribute(k, 2));
+  if (sh) g.setAttribute('aShade', new THREE.BufferAttribute(sh, 1));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const mat = benchMaterial(tex, slope);
+  const mat = benchMaterial(tex, slope, !!sh);
   const mesh = new THREE.Mesh(g, mat);
-  mesh.name = slope ? 'flank-slope' : 'flank-bench';
+  mesh.name = win ? win.name : slope ? 'flank-slope' : 'flank-bench';
   mesh.receiveShadow = true; mesh.castShadow = false;
   mesh.renderOrder = -1;
   mesh.raycast = () => {};
-  const bytes = pos.byteLength + nrm.byteLength + k.byteLength + idx.length * 4;
+  const bytes = pos.byteLength + nrm.byteLength + k.byteLength + (sh ? sh.byteLength : 0) + idx.length * 4;
   return { mesh, material: mat, stats: { vertices: NX * NZ, triangles: idx.length / 3, bytes }, dispose() { mesh.removeFromParent(); g.dispose(); mat.dispose(); } };
 }

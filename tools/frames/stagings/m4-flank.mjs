@@ -14,6 +14,8 @@
  * 18:40 the sun (bearing 273, 12 deg up) is 85 deg to the right of the lens: it lights the wall's face from the side,
  * so the north side of every gully, rib and cap is in the wall's own shadow.
  */
+import { BOILERS } from '../../../src/world/blockout/places.js';
+
 export const lane = 'm4-flank';
 
 export const FRAMES = Object.freeze([
@@ -27,9 +29,22 @@ export const FRAMES = Object.freeze([
     ref: { written: "KEY's dusk vista for light only: layered headlands against the sky and the sea, warm on the lit rock, rose in the shade; 4-6 silhouette layers" },
     note: 'M4 wave 2 look (area D): added at the eye round after 21066b1c; F82 itself is unchanged',
   },
+  {
+    // THE BOILERS AT GOLDEN HOUR (M4 build-out, area D; beside F84, which is frozen at noon from the sea). From the
+    // shallows south-west of the headland (-470, 100) engine, 4 m up, looking north-north-east (bearing 25) along the
+    // cliff: the face on the right running away with both wet mouths and the dry cave's shelf, the sea on the left, the
+    // sun (bearing about 273, low) from behind the left shoulder lighting the face across its buttresses.
+    id: 'F84-gold', subject: "the Boilers' headland, its sea caves and the swell at golden hour (build-out look)", in: 'M4', hour: 18.67, weather: 'trade',
+    at: { en: [-470, -100] }, bearing: 25, camera: { mode: 'eye', eye: 4, pitch: 3, fov: 55 }, state: { pose: 'idle', hud: false },
+    subjects: [
+      { name: 'the cave mouths (>= 2)', kind: 'shapes', min: 2, minPx: 20, shapes: BOILERS.mouths.map((m) => ({ id: m.id, kind: 'cylinder', x: m.x, z: m.z, r: m.w / 2, h: m.h, y0: Math.max(m.y, 0) })) },
+    ],
+    ref: { written: "KEY's dusk vista for light only: the sea cliff warm where the low sun lights it, its caves dark, white water in one mouth" },
+    note: 'M4 build-out (area D): a lane lens beside F84; F84 itself is unchanged',
+  },
 ]);
 
-export const STAGED = { 'F82-sea': 'wall' };
+export const STAGED = { 'F82-sea': 'wall', 'F84-gold': 'wall' };
 
 /** The grey blockout, then the Flank's look over it (as F82 and F83: tools/frames/stagings/m4-blockout.mjs). */
 const flankLook = {
@@ -45,4 +60,4 @@ const flankLook = {
     window.__flankLookStats = L?.stats ?? null;
   },
 };
-export const STAGINGS = Object.freeze({ 'F82-sea': flankLook });
+export const STAGINGS = Object.freeze({ 'F82-sea': flankLook, 'F84-gold': flankLook });

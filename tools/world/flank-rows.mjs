@@ -117,13 +117,81 @@ const row = (id, name, pass, numbers) => rows.push({ id, name, pass: !!pass, num
   const resident = L.stats.residentBytes; L.dispose();
   const budgets = JSON.parse(readFileSync(path.join(ROOT, 'tools/tier0/budgets.json'), 'utf8'));
   const deferred = budgets.shipped.deferred.some((d) => d.module === 'src/world/flank/materials.js' && d.export === 'FLANK_FILES');
-  // who imports the look: every .js / .mjs under src outside src/world/flank
-  const importers = [];
-  const walk = (dir) => { for (const n of readdirSync(dir)) { const p = path.join(dir, n); if (statSync(p).isDirectory()) walk(p); else if (/\.m?js$/.test(n) && !p.includes(`${path.sep}flank${path.sep}`) && /world\/flank\/|\.\/flank\//.test(readFileSync(p, 'utf8'))) importers.push(path.relative(ROOT, p)); } };
+  // who imports the look STATICALLY: every .js / .mjs under src outside src/world/flank (a dynamic `import()` loads it
+  // only when called: src/world/regions.js, the engine lane's region stream, which main.js itself imports only on demand)
+  const importers = [], dynamic = [];
+  const STATIC = /(^|\n)\s*(import|export)\s[^;(]*?from\s*['"][^'"]*(world\/flank\/|\.\/flank\/)/;
+  const ANY = /world\/flank\/|\.\/flank\//;
+  const walk = (dir) => { for (const n of readdirSync(dir)) { const p = path.join(dir, n); if (statSync(p).isDirectory()) walk(p); else if (/\.m?js$/.test(n) && !/\.test\.m?js$/.test(n) && !p.includes(`${path.sep}flank${path.sep}`)) { const src = readFileSync(p, 'utf8'); if (STATIC.test(src)) importers.push(path.relative(ROOT, p)); else if (ANY.test(src)) dynamic.push(path.relative(ROOT, p)); } } };
   walk(path.join(ROOT, 'src'));
   row('DF11-memory', '<= 18 MB resident, <= 14 MB shipped, fetched with the look, 0 bytes in the first load',
     resident <= 18e6 && shipped <= 14e6 && deferred && importers.length === 0,
-    { shippedMB: r2(shipped / 1e6), residentMB: r2(resident / 1e6), geometryMB: r2(L.stats.geometryBytes / 1e6), textureMB: r2(L.stats.textureBytes / 1e6), deferredSet: deferred, bootImporters: importers });
+    { shippedMB: r2(shipped / 1e6), residentMB: r2(resident / 1e6), geometryMB: r2(L.stats.geometryBytes / 1e6), textureMB: r2(L.stats.textureBytes / 1e6), boilersMB: r2((L.stats.boilers?.bytes ?? 0) / 1e6), deferredSet: deferred, bootImporters: importers, dynamicImporters: dynamic });
+}
+
+/* DF5: the Boilers (M4 build-out) */
+{
+  const B = await import('../../src/world/flank/boilers.js');
+  const wet = B.CAVES.filter((c) => c.wet), dry = B.CAVES.find((c) => !c.wet);
+  // a wet mouth is AT the waterline: its opening reaches under the still sea and the face it is cut in stands in the
+  // shallows (its foot under the 1.1 m line)
+  const atLine = wet.filter((c) => c.floor < 0 && heightAt(c.fx, c.z) < 1.1);
+  // the swell's period, and the boom against the surge's peak: the system run at 60 steps a second for 3 minutes of
+  // game time on a fake game (the engine's simulation clock), every event's time against the peak it belongs to
+  const events = [];
+  const ctx = { environment: { time: 13, timeFrozen: false, dayLengthSeconds: 1800 }, engine: { simTime: 0 }, events: { emit: (n, e) => events.push({ n, e, at: ctx.engine.simTime }) }, game: { systems: [] }, terrain: { getHeight: heightAt } };
+  // the system alone (no meshes): the same code buildBoilers pushes
+  let last = null;
+  for (let k = 0; k <= 180 * 60; k++) {
+    ctx.engine.simTime = k / 60;
+    const t = B.boilersClock(ctx);
+    if (last != null && t > last) for (const b of B.boomTimes(last, t)) ctx.events.emit('boilers:boom', { mouth: b.mouth, t: b.t });
+    last = t;
+  }
+  let worstLagMs = 0, worstPeakOff = 0;
+  for (const ev of events) {
+    worstLagMs = Math.max(worstLagMs, (ev.at - ev.e.t) * 1000);
+    // the surge at the event's own time is at its peak (1.0) at that mouth
+    worstPeakOff = Math.max(worstPeakOff, 1 - B.surgeAt(B.swellPhase(ev.e.t, ev.e.mouth)));
+  }
+  const perMouth = Object.fromEntries(wet.map((c) => [c.id, events.filter((e) => e.e.mouth === c.id).length]));
+  // the dry cave: its floor (the island's ground, which she walks) from the mouth to its back: the steepest step (bar: the
+  // player's slide limit, src/entities/player.js SLIDE_DEG 50) and the least headroom under the arch over the first 2 m
+  let steep = 0, head = Infinity;
+  for (let d = 0; d < dry.D; d += 0.25) {
+    const a = heightAt(dry.x + d, dry.z), b = heightAt(dry.x + d + 0.25, dry.z);
+    steep = Math.max(steep, (Math.atan2(Math.abs(b - a), 0.25) * 180) / Math.PI);
+    if (d <= 2) head = Math.min(head, dry.top - a);
+  }
+  const G = B.headlandGeometry(heightAt);
+  row('DF5-boilers', '>= 2 cave mouths at the waterline; the swell on a period, the boom with it (<= 100 ms); a dry cave she walks into; no water volume',
+    atLine.length >= 2 && B.SWELL.period > 0 && worstLagMs <= 100 && worstPeakOff < 1e-6 && Object.values(perMouth).every((n) => n >= 14) && steep <= 50 && head >= 1.9,
+    { wetMouthsAtLine: atLine.map((c) => c.id), periodS: B.SWELL.period, offsets: B.SWELL.offsets, booms3min: perMouth, worstEventLagMs: r2(worstLagMs), worstPeakOff: r2(worstPeakOff),
+      dryCave: { depthM: dry.D, floorSteepestDeg: r2(steep), headroomFirst2M: r2(head) }, caveDepthsM: B.CAVES.map((c) => r2(c.D)), headland: { vertices: G.vertices, triangles: Object.values(G.idx).reduce((s, a) => s + a.length / 3, 0), shelfM: r2(G.shelfMax) },
+      waterVolumes: 'none added (the swell is a drawn sheet; the game\'s sea and pools are unchanged)' });
+}
+
+/* DF6: the Muster's kit (M4 build-out) */
+{
+  const M = await import('../../src/world/flank/muster.js');
+  const { LINES, TRIPODS, PEG_STRIDE_M } = await import('../../src/world/sites/muster-layout.js');
+  const K = M.buildMuster({ terrain: { getHeight: heightAt } });
+  // pegs as data and mesh: each instance's foot on its record (within 1 mm), the stride along each line
+  const m = new THREE.Matrix4(), p = new THREE.Vector3();
+  const pegs = LINES.flatMap((L) => L.pegs);
+  let worstPeg = 0;
+  pegs.forEach((g, i) => { K.pegs.getMatrixAt(i, m); p.setFromMatrixPosition(m); worstPeg = Math.max(worstPeg, Math.hypot(p.x - g.x, p.z - g.z)); });
+  const strides = LINES.flatMap((L) => L.pegs.slice(1).map((g, i) => Math.hypot(g.x - L.pegs[i].x, g.z - L.pegs[i].z)));
+  const strideOff = Math.max(...strides.map((d) => Math.abs(d - 0.8)));
+  // nothing that reads as a fort or a war band's quarters: the kit is tripods, pegs and cords only, all under 2 m
+  K.group.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(K.group);
+  const tallest = r2(Math.max(TRIPODS[0].h, M.MUSTER_KIT.peg.up));
+  K.dispose();
+  row('DF6-muster', ">= 5 banded tripods; 3 pegged lines as data and mesh, pegs at 0.80 m; nothing built that reads as a fort or a war band's quarters",
+    TRIPODS.length >= 5 && LINES.length === 3 && worstPeg <= 0.001 && strideOff <= 0.005 && PEG_STRIDE_M === 0.8 && tallest <= 2 && K.group.children.length === 3,
+    { tripods: TRIPODS.length, lines: LINES.length, pegs: pegs.length, cords: K.stats.cords, worstPegOffM: r2(worstPeg), strideOffM: r2(strideOff), tallestM: tallest,
+      pieces: ['tripods', 'pegs', 'cords'], kitBoxM: [r2(box.max.x - box.min.x), r2(box.max.y - box.min.y), r2(box.max.z - box.min.z)], triangles: K.stats.triangles });
 }
 
 if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 1));

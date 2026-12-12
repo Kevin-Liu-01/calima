@@ -190,4 +190,7 @@ const flankLook = {
     window.__flankLookStats = L?.stats ?? null;
   },
 };
-export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, f.id === 'F82' || f.id === 'F83' ? flankLook : blockout])));
+// (M4 build-out, area D: F84 and F85 film the Flank's look too: the Boilers' headland, caves and swell, and the bench
+// under the Muster; their lenses, subjects and hours are as frozen)
+const LOOK_FRAMES = new Set(['F82', 'F83', 'F84', 'F85']);
+export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, LOOK_FRAMES.has(f.id) ? flankLook : blockout])));
