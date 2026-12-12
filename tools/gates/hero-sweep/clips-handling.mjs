@@ -252,4 +252,10 @@ export const CLIPS = {
     js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.5);` },
   aDrawSide: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, lens: { a: 90, d: 2.3, h: 1.6, look: 1.35, fov: 44 },
     js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.6); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.5);` },
+  /* (M4 w23 aim fix round, R-M4-90 at a DOWN aim: the same draw with the aim held at camera pitch 0.75, the lens straight
+   *  behind her and over her right rear three-quarter, higher, as a player looking down at a target below sees her) */
+  aDrawDownBack: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, aimPitch: 0.75, lens: { a: 180, d: 2.3, h: 2.1, look: 1.3, fov: 44 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.8); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.5);` },
+  aDrawDown3q: { sim: true, frame: 'F16', pose: 'idle', aimLens: true, aimPitch: 0.75, lens: { a: -135, d: 2.3, h: 2.1, look: 1.3, fov: 44 },
+    js: `${RESET} await w(0.2); C.input.mouse.buttons |= 4; await w(0.8); C.input.mouse.buttons |= 1; await w(1.2); C.input.mouse.buttons &= ~1; await w(0.3); C.input.mouse.buttons &= ~4; await w(0.5);` },
 };
