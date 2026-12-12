@@ -151,9 +151,9 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const hemAt = (z) => T.skirtBot + (T.skirtEnd - T.skirtBot) * Math.pow(Math.min(1, Math.abs(z) / 1.66), 2.2);
   const LW = 0.26, PSI = 0.12;
   // each lamella tapers to 0.72 of its head at the hem, so the run hangs as a fringe with light between the tips
-  const lamella = (bone, c, xA, zA, yb, w, tone, k) => {
+  const lamella = (bone, c, xA, zA, yb, w, tone, k, taper = 0.72) => {
     const h = T.skirtTop - yb, M = basis(xA, V(0, 1, 0), zA, V(c.x, yb + h / 2, c.z));
-    const ch = 0.05, wb = w * 0.72;
+    const ch = taper < 1 ? 0.05 : 0.02, wb = w * taper;
     plate(H(bone), [[-wb / 2, -h / 2 + ch], [-wb / 2 + ch, -h / 2], [wb / 2 - ch, -h / 2], [wb / 2, -h / 2 + ch], [w / 2, h / 2 - 0.3], [w / 2, h / 2], [-w / 2, h / 2], [-w / 2, h / 2 - 0.3]], T.skirtD, 0.006, M,
       { surf: 'graphite', tone, wear: 0.45 });
     // a raised spine down its middle and one brass cap rivet at its head
@@ -177,13 +177,14 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       }
     }
   }
-  // bow and stern: four lamellae each to 0.9 m
+  // bow and stern: four lamellae each to 0.9 m, square-cut and level (filmed at 9676a7c1: tapered and notched under the
+  // lamp they read as a row of teeth under an eye, a face; BIBLE: never a face)
   for (const [z, s, bone] of [[1.62, 1, 'chest'], [-1.66, -1, 'pelvis']]) {
     const w = 1.12;
     for (let k = 0; k < 4; k++) {
       const x = -w / 2 + (w * (k + 0.5)) / 4;
       const xA = V(-s * Math.cos(PSI * 0.6), 0, s * Math.sin(PSI * 0.6)), zA = V(s * Math.sin(PSI * 0.6), 0, s * Math.cos(PSI * 0.6));
-      lamella(bone, V(x, 0, z), xA, zA, T.endPlateBot + (k % 2 ? 0.05 : 0), w / 4 + 0.04, k % 2 ? SKIRT_B : SKIRT, k);
+      lamella(bone, V(x, 0, z), xA, zA, T.endPlateBot, w / 4 + 0.04, k % 2 ? SKIRT_B : SKIRT, k, 1);
     }
     strut(H(bone), V(-w / 2, T.skirtTop - 0.01, z - s * 0.01), V(w / 2, T.skirtTop - 0.01, z - s * 0.01), 0.022, 0.022, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
   }
@@ -264,7 +265,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   // (fix round) the mast group reads from far: a stepped gunmetal mast foot on the crown, the main mast twice as thick
   // with a bigger finial, a second spike beside it and a third, short, raked aft (three verticals, not two hairs)
   {
-    const MF = V(0.03, A0.y - 0.06, T.mastZ);
+    const MF = V(0.03, A0.y - 0.1, T.mastZ);   // sunk into the crown so its gunmetal foot never shows as a dark sliver
     lathe(H('pelvis'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.17, 0, 'graphite', C.GUNMETAL), P(0.16, 0.05, 'glaze', EN), P(0.12, 0.09, 'glaze', EN),
       P(0.11, 0.1, 'bronze', C.BRASS), P(0.07, 0.13, 'bronze', C.BRASS), P(0, 0.13, 'bronze', C.BRASS)], at(MF.x, MF.y, MF.z), { segs: 20, wear: 0.5, crease: 30 });
     rivetRing(H('pelvis'), MF.clone().add(V(0, 0.07, 0)), V(0, 1, 0), 0.15, 8, 0.009, { radial: true });
