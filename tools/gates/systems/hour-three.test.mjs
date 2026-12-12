@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BEATS, LEGS, NEEDS, PLACES, DRIVE, OPEN_DRIVE, LEG_OPEN, ROW0_DEFAULTS, BUDGETS, LEG_CAP_S, HP_FLOOR, NODE_PLAYS, beatsOfLeg,
-  legCheck, gradeBeat, combineStarts, payloadMatches, fixtureStart } from './hour-three.mjs';
+  legCheck, gradeBeat, combineStarts, payloadMatches, fixtureStart, RETRY_ON, SETTLE_S } from './hour-three.mjs';
+import { gradeLate } from './late-check.mjs';
 import { nodePlays, playLeg } from './hour-three-play.mjs';
 
 const ORDER = {
@@ -196,4 +197,15 @@ test('rule 13: a beat that passes only from its fixture fails; both starts must 
   assert.match(combineStarts(P, null).why, /passes only from its fixture \(rule 13\)/);
   assert.equal(combineStarts(F, P).ok, false);
   assert.equal(combineStarts(null, P).ok, true);
+});
+
+test('(M4, area F, FIX LIST 1) a page that detached or loaded again is booted once more; a leg that played nothing is not covered', () => {
+  for (const m of ['Error: Attempted to use detached Frame \'A1\'.', 'Execution context was destroyed, most likely because of a navigation.',
+    'Error: reload: the page loaded again 2.0 s after CONTINUE', 'Protocol error: Target closed']) assert.match(m, RETRY_ON);
+  for (const m of ['continue: no CONTINUE on the title', 'port 5314 already in use', 'slot1 not available within 3600 s']) assert.doesNotMatch(m, RETRY_ON);
+  assert.ok(SETTLE_S >= 4);
+  // the judge's hollow PASS: a leg that died before its first step must not grade A-late-programs PASS
+  const g = gradeLate({ dir: '/nonexistent-late-dir', legs: [{ leg: 7, from: new Date().toISOString(), to: new Date().toISOString(), ran: false }] });
+  assert.equal(g.pass, false);
+  assert.match(g.why, /no leg ran/);
 });

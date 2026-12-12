@@ -58,6 +58,10 @@ export const LEG_CAP_S = 420;
 /** Rule 22 (HR4): 10 seeded plays per danger beat, lowest hp >= 25. */
 export const HP_FLOOR = 25;
 export const NODE_PLAYS = 10;
+/** (M4, area F) The page is settled after CONTINUE when it keeps one document, in play, this long (s). */
+export const SETTLE_S = 6;
+/** (M4, area F) A leg whose page detached or loaded again under it is booted once more from the same save. */
+export const RETRY_ON = /detached Frame|Execution context was destroyed|Target closed|Session closed|^Error: reload:|reload:/;
 /** Rule 29: no budget is frozen before the blockout. `at` is the commit they were frozen at. */
 export const BUDGETS = Object.freeze({ frozen: false, at: null, rule: 'blockout nav-grid time + 10 %, frozen at the end of wave 1' });
 
@@ -749,7 +753,24 @@ async function main() {
     if (cont) throw new Error(`continue: ${cont}`);
     await page.waitForFunction(() => window.__CTX__?.state === 'playing', { timeout: 60000, polling: 50 });
     await page.waitForFunction(() => { const L = document.getElementById('loading'); return !L || L.classList.contains('hidden'); }, { timeout: 60000, polling: 100 }).catch(() => {});
-    await sleep(2000);
+    await settle(page);
+  }
+
+  /**
+   * (M4, area F, the judge's FIX LIST 1) After CONTINUE the page can load once more by itself (Vite's first-run dependency
+   * step, or the game's own reload after a lost WebGL context), and the leg then died with "detached Frame". The page is
+   * settled when it has kept the same document, in play, for SETTLE_S seconds on end; a new document inside that window
+   * throws a reload error (the leg is then booted once more: RETRY below).
+   */
+  async function settle(page) {
+    const origin = () => page.evaluate(() => (window.__CTX__?.state === 'playing' ? performance.timeOrigin : null));
+    const first = await origin();
+    if (first == null) throw new Error('reload: not in play after CONTINUE');
+    for (let t = 0; t < SETTLE_S * 4; t++) {
+      await sleep(250);
+      const now = await origin().catch((e) => { throw new Error(`reload: ${String(e).slice(0, 120)}`); });
+      if (now !== first) throw new Error(`reload: the page loaded again ${((t + 1) / 4).toFixed(1)} s after CONTINUE`);
+    }
   }
 
   async function runLeg(leg, startRec, startName, nodeHp) {
@@ -772,7 +793,11 @@ async function main() {
       browser = await puppeteer.launch({ headless: 'new', userDataDir: profile, protocolTimeout: 240000,
         args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--window-size=1600,940',
           '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
+      // (M4, area F, FIX LIST 1) one more boot from the same save if the page detached or loaded again under the leg
+      let livePage = null;
+      const attempt = async () => {
       const page = await browser.newPage();
+      livePage = page;
       await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1.25 });
       page.on('console', (m) => { if (m.type() === 'error') L.console.push(m.text().slice(0, 300)); });
       page.on('pageerror', (e) => L.console.push(`pageerror: ${String(e).slice(0, 300)}`));
@@ -813,6 +838,8 @@ async function main() {
       };
       if (LEG_OPEN[leg]) L.open = await step(LEG_OPEN[leg], OPEN_DRIVE[LEG_OPEN[leg].id]);
       for (const b of beatsOfLeg(leg)) L.beats.push(await step(b, DRIVE[b.id]));
+      // (M4, area F) F89, the Harp read on the HUD: the field note with its five ticks, after the last beat of leg 8
+      if (leg === 8) { await sleep(600); await page.__shoot('F89-fieldnote'); L.fieldNote = await page.evaluate(() => { const t = document.querySelector('.cal-track'); return t ? { text: t.innerText.slice(0, 300), opacity: +getComputedStyle(t).opacity } : null; }).catch(() => null); }
       // (M4) the game time each step that played took, against the leg's budget sum (rule 29: 420 s cap)
       const played = [L.open, ...L.beats].filter((r) => r && Number.isFinite(r.tookS));
       L.time = { steps: Object.fromEntries(played.map((r) => [r.beat, r.tookS])), sumS: +played.reduce((a, r) => a + r.tookS, 0).toFixed(1),
@@ -821,11 +848,27 @@ async function main() {
       L.refusals = await page.evaluate(() => window.__h3.refusals.slice(0, 100));
       L.endRecordFull = await page.evaluate(() => { const S = window.__CTX__.progression.saves.store, n = S.continueSlot(); return n ? S.latest(n) : null; }).catch(() => null);
       L.end = await page.evaluate(() => ({ systemErrors: (window.__GAME__?.systemErrors || []).map((e) => `${e.key}: ${e.message}`).slice(0, 8), state: window.__CTX__.state }));
+      };
+      for (let n = 1; ; n++) {
+        try { await attempt(); break; } catch (e) {
+          const msg = String(e?.message || e);
+          if (n >= 2 || !RETRY_ON.test(msg)) throw e;
+          L.retried = { after: msg.slice(0, 300), beatsLost: [L.open, ...L.beats].filter(Boolean).map((r) => r.beat) };
+          log(`leg ${leg}: ${msg.slice(0, 160)}; booting once more from the same save`);
+          try { await livePage?.close(); } catch { /* */ }
+          L.beats = []; L.open = undefined; L.console.push(`retry after: ${msg.slice(0, 200)}`);
+          await sleep(3000);
+        }
+      }
     } catch (e) {
       L.error = String(e?.stack || e).slice(0, 1200);
       log(`leg ${leg} error: ${L.error.slice(0, 300)}`);
     } finally {
-      L.chromeSeconds = Math.round((Date.now() - t0) / 1000) - (L.slotWaitS ?? 0);
+      // (M4, area F) Chrome time is counted from the slot taken; a leg that never got the slot ran no Chrome (the judge:
+      // 3601 s of slot wait was reported as Chrome time)
+      if (!slotTaken) { L.slotWaitS = Math.round((Date.now() - t0) / 1000); L.chromeSeconds = 0; }
+      else L.chromeSeconds = Math.round((Date.now() - t0) / 1000) - L.slotWaitS;
+      L.ran = [L.open, ...L.beats].some((r) => r && (r.driven || r.tookS != null || r.drove));
       try { await browser?.close(); } catch { /* */ }
       if (profile) disposeProfile(profile);
       if (vite) { try { process.kill(-vite.pid, 'SIGTERM'); } catch { /* */ } }
@@ -853,7 +896,7 @@ async function main() {
       const np = nodePlays(leg, NODE_PLAYS);
       const nodeHp = Object.fromEntries(np.beats.filter((x) => x.danger).map((x) => [x.beat, x.hp]));
       let start = null, name = null;
-      if (FIXTURE) {
+      if (FIXTURE && !(CHAIN && carry && !FIXTURE_LEGS.includes(leg))) {
         const f = fixtureStart(leg);
         if (!f.ok) { report.legs.push({ leg, from: 'fixture', legCheck: lc, nodePlays: np.summary, error: f.why, beats: beatsOfLeg(leg).map((b) => ({ leg, beat: b.id, owner: b.owner, ok: false, why: `not run: ${f.why}` })), passed: `0/${beatsOfLeg(leg).length}` }); continue; }
         start = f.record; name = `leg ${leg}'s fixture (${f.from.run}, leg ${f.from.leg}'s end save)`;
@@ -867,6 +910,9 @@ async function main() {
       legWindows.push(win);
       const L = await runLeg(leg, start, name, nodeHp);
       win.to = new Date().toISOString();
+      // (M4, area F) A-late-programs grades only legs that played a step: a leg that died before its first step is 'not
+      // run', so a run with no leg played is 'no leg ran', never a PASS (the judge: run 20261212T075650Z read PASS)
+      win.ran = !!L.ran;
       L.legCheck = lc;
       L.nodePlays = np.summary;
       carry = L.endRecordFull ?? null;
