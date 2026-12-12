@@ -115,8 +115,12 @@ export const SWELL = Object.freeze({
   base: SEA_LEVEL + 0.36,
 });
 /** The spray: puffs per wet mouth, from the blowhole, hanging at the foot; each puff's life (s). */
-export const SPRAY = Object.freeze({ mouth: 18, jet: 22, haze: 16, life: Object.freeze([2.4, 2.8]), opacity: Object.freeze([0.5, 0.5, 0.12]) });   // (0.85, 0.8, 0.16 at 17b6f251: opaque cotton puffs)
+// (fix round, the blind judge's fix 5: "the spray is grey and looks like smoke": brighter, a little denser in its core,
+// smaller and finer-torn puffs, and lit through from behind: SPRAY_LIGHT)
+export const SPRAY = Object.freeze({ mouth: 18, jet: 22, haze: 16, life: Object.freeze([2.4, 2.8]), opacity: Object.freeze([0.62, 0.6, 0.1]), size: 0.75 });   // (0.85, 0.8, 0.16 at 17b6f251: opaque cotton puffs)
 
+/** The spray's light through it: a wrap (share of the sun's light it scatters whichever way it is seen) and a forward lobe. */
+export const SPRAY_LIGHT = Object.freeze({ wrap: 0.3, forward: 2.2 });
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -348,7 +352,10 @@ export const RISE = Object.freeze({ name: 'flank-boilers-ground', x: [-472, -384
 function riseWindow() {
   return {
     ...RISE,
-    up: (x, z, y) => smooth(0.45, 1.0, y),
+    // (fix round, fix 4: down to the waterline, so the sand strip under the headland is the rise's own dark wet grit and
+    // its ragged wet top, not a straight orange line; was 0.45-1.0 m)
+    up: (x, z, y) => smooth(-0.2, 0.3, y),
+    wetY: SWELL.base + WET_BAND.over,
     scree: (x, z) => { const d = x - faceFoot(Math.max(HEADLAND.z[0], Math.min(HEADLAND.z[1], z))); return (1 - smooth(-1, 6, -d)) * (d > -8 ? 1 : 0) * smooth(HEADLAND.z[0] - 6, HEADLAND.z[0] + 4, z) * smooth(HEADLAND.z[1] + 6, HEADLAND.z[1] - 4, z); },
     shade: (x, z, y) => {
       let s = 0;
@@ -400,7 +407,10 @@ function surgeMaterial(U) {
   float amp = mix(${SWELL.amp.sea.toFixed(2)}, ${SWELL.amp.face.toFixed(2)}, face) + ${SWELL.amp.cave.toFixed(2)} * aSw.w;
   // a low chop that never stops
   float chop = 0.06 * sin(position.x * 0.9 + uBoT * 1.7) * sin(position.z * 0.7 - uBoT * 1.3);
-  transformed.y += amp * s + chop;
+  // (fix round, the blind judge's fix 5: the surge up a cave read as "an opaque white-blue lump, like ice or plastic":
+  // the burst is broken water, its top heaving in lumps a metre or so across while it is up)
+  float boil = aSw.w * s * 0.32 * sin(position.x * 1.9 + uBoT * 3.1 + position.z * 0.6) * sin(position.z * 2.3 - uBoT * 2.7);
+  transformed.y += amp * s + chop + boil;
   vSw = vec4(aSw.x, s, aSw.z, aSw.w);
   vBoY = transformed.y;
   vBoW = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -424,17 +434,22 @@ function surgeMaterial(U) {
   // on the surge's front only, not over the whole tongue of water)
   // (step 5, after the film at 79c7511a: in F84-gold the riding lace lay 2-14 m out along the whole face, a pale band with a
   // straight outer edge on the darker sea; it rides the last few metres to the rock only)
-  float ride = s * (smoothstep(-7.0, -1.5, intoFace) * 0.35 + fun * 0.42);
+  // (fix round, fix 5: the swell bursts WHITE at the mouth and drains back: up a wet cave the ride is foam over most of
+  // the surge (more the higher it stands), aerated by the finest noise; it thins to lace as the surge falls)
+  float burst = fun * smoothstep(0.35, 0.9, s);
+  float ride = s * (smoothstep(-7.0, -1.5, intoFace) * 0.35 + fun * 0.42) + burst * 0.75;
   float edge = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.05, 0.35, s + atFace * 0.2);
   float lace = n1 * 0.5 + n2 * 0.33 + n3 * 0.17;
   float f = (churn + ride + edge * 0.5) * (0.2 + lace * 1.1);
-  float foam = smoothstep(0.4, 0.74, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * 0.85;
+  float foam = smoothstep(0.4, 0.74, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * mix(0.85, 0.97, burst);
+  // aerated: small dark holes of clear water through the burst's white
+  foam *= 1.0 - 0.45 * burst * smoothstep(0.62, 0.8, n3);
   // the body: sea water standing over ground the still sea does not reach (up the cave's floor, over the beach)
   vec3 nV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float fres = pow(1.0 - abs(dot(normalize(vViewPosition), nV)), 3.0);
   // (only over ground the still sea leaves dry or nearly: at c9ad0861 the body stood over the open sea in F84-gold as a
   // pale wedge with the sheet's straight outer edge)
-  float body = smoothstep(0.02, 0.4, depth) * smoothstep(0.5, 0.75, vBoY) * smoothstep(${(SWELL.base - 0.7).toFixed(2)}, ${(SWELL.base - 0.15).toFixed(2)}, vSw.x) * (0.42 + 0.4 * fres);
+  float body = smoothstep(0.02, 0.4, depth) * smoothstep(0.5, 0.75, vBoY) * smoothstep(${(SWELL.base - 0.7).toFixed(2)}, ${(SWELL.base - 0.15).toFixed(2)}, vSw.x) * (0.3 + 0.38 * fres);
   float a = foam + body * (1.0 - foam);
   // the sheet fades out well inside its own edges (west and both ends), so no straight edge is ever drawn
   a *= smoothstep(-16.0, -7.0, intoFace) * smoothstep(${(HEADLAND.z[0] - 6).toFixed(1)}, ${(HEADLAND.z[0] + 2).toFixed(1)}, p.y) * smoothstep(${(HEADLAND.z[1] + 6).toFixed(1)}, ${(HEADLAND.z[1] - 2).toFixed(1)}, p.y);
@@ -442,15 +457,16 @@ function surgeMaterial(U) {
   // the body is the sea's own deep blue-green (src/world/water.js), a little paler where it is thin over the sand
   vec3 bodyCol = vec3(0.010, 0.072, 0.082) * (0.8 + 0.4 * n1) + vec3(0.016, 0.04, 0.036) * smoothstep(0.6, 0.0, depth);
   boFoamK = foam / max(a, 1e-3);
-  diffuseColor.rgb = mix(bodyCol, vec3(0.52, 0.56, 0.57) * (0.8 + 0.2 * n3), boFoamK);
+  // foam grey-white as it lies on the shallows, near white in the burst (0.52 at a13932d9: the burst read as a grey smudge)
+  diffuseColor.rgb = mix(bodyCol, mix(vec3(0.55, 0.58, 0.59), vec3(0.8, 0.82, 0.82), burst) * (0.84 + 0.16 * n3), boFoamK);
   diffuseColor.a = a;
-  boRough = mix(0.12, 0.8, boFoamK);
+  boRough = mix(0.2, 0.85, boFoamK);
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = boRough;')
       // (director's row 11: the flat sheet mirrored the bright sky whole at a grazing look, a pale band along the foot)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(0.32, 0.8, boFoamK);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-7';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-8';
   return m;
 }
 
@@ -539,17 +555,27 @@ float spN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   float r2 = dot(vSp.xy, vSp.xy);
-  float torn = spN(vSp.xy * 2.3) * 0.6 + spN(vSp.xy * 5.1 + 3.0) * 0.4;
+  float torn = spN(vSp.xy * 3.1) * 0.55 + spN(vSp.xy * 7.3 + 3.0) * 0.45;
   // wisps torn at the edge, thin in the middle (not a cotton ball)
   float a = vSp.z * pow(max(0.0, 1.0 - r2), 2.0) * smoothstep(0.35, 0.85, torn + (1.0 - r2) * 0.25);
   if (a < 0.01) discard;
-  diffuseColor.rgb = vec3(0.78, 0.84, 0.86);
+  diffuseColor.rgb = vec3(0.93, 0.95, 0.96);
   diffuseColor.a = a;
 }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-normal = normalize(vec3(vSp.xy * 0.35, 1.0));`);
+normal = normalize(vec3(vSp.xy * 0.35, 1.0));`)
+      // spray is water in droplets: it lets the sun through, brightest looking toward the sun (a forward lobe), and some of
+      // the sun's light scatters out of it whichever way it is seen (a wrap), so it is never a grey cloud in shade
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+{
+  vec3 sunV = directionalLights[0].direction;
+  float fwd = pow(max(0.0, dot(normalize(-vViewPosition), sunV)), 5.0);
+  reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * (${SPRAY_LIGHT.wrap.toFixed(2)} + ${SPRAY_LIGHT.forward.toFixed(2)} * fwd) * RECIPROCAL_PI;
+}
+#endif`);
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-spray-2';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-spray-3';
   return m;
 }
 
@@ -560,12 +586,12 @@ function buildSpray(ground, U) {
   for (const c of WET) {
     for (let i = 0; i < SPRAY.mouth; i++) {
       const y = Math.max(c.y, 0.5) + rnd() * 3.2, z = c.z + (rnd() - 0.5) * c.half * 1.4;
-      list.push([c.fx - 0.6, y, z, 0, -(3.5 + rnd() * 6), 2.5 + rnd() * 6, (rnd() - 0.5) * 4, rnd(), SWELL.offsets[c.id], rnd() * 0.3, SPRAY.life[0] * (0.7 + 0.5 * rnd()), 2.4 + rnd() * 2.6]);
+      list.push([c.fx - 0.6, y, z, 0, -(3.5 + rnd() * 6), 2.5 + rnd() * 6, (rnd() - 0.5) * 4, rnd(), SWELL.offsets[c.id], rnd() * 0.3, SPRAY.life[0] * (0.7 + 0.5 * rnd()), (2.4 + rnd() * 2.6) * SPRAY.size]);
     }
   }
   const bh = { x: BLOWHOLE.x, z: BLOWHOLE.z };
   for (let i = 0; i < SPRAY.jet; i++) {
-    list.push([bh.x + (rnd() - 0.5) * 0.8, 0, bh.z + (rnd() - 0.5) * 0.8, 1, (rnd() - 0.5) * 2.4, 8 + rnd() * 8, (rnd() - 0.5) * 2.4, rnd(), SWELL.offsets[WET[0].id], 0.15 + rnd() * 0.3, SPRAY.life[1] * (0.7 + 0.5 * rnd()), 1.6 + rnd() * 2.4]);
+    list.push([bh.x + (rnd() - 0.5) * 0.8, 0, bh.z + (rnd() - 0.5) * 0.8, 1, (rnd() - 0.5) * 2.4, 8 + rnd() * 8, (rnd() - 0.5) * 2.4, rnd(), SWELL.offsets[WET[0].id], 0.15 + rnd() * 0.3, SPRAY.life[1] * (0.7 + 0.5 * rnd()), (1.6 + rnd() * 2.4) * SPRAY.size]);
   }
   for (let i = 0; i < SPRAY.haze; i++) {
     const z = HEADLAND.z[0] + 8 + rnd() * (HEADLAND.z[1] - HEADLAND.z[0] - 16), x = faceFoot(z) - 1 - rnd() * 6;

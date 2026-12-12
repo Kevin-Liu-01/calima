@@ -51,6 +51,11 @@ export const BENCH_LOOK = Object.freeze({ grit: [0.32, 0.335, 0.38], scree: [0.7
 // `skyTurn` per unit of turn, kept between skyClamp.)
 export const SWELLS = Object.freeze({ amp: 1.7, scales: [0.09, 0.27, 0.8], weights: [0.6, 0.3, 0.1], far: 260, skyTurn: 4.0, skyClamp: [0.5, 1.5] });
 
+/**
+ * THE WET FOOT (a window with `wetY`: the Boilers' rise). Under `wetY` m (ragged by `rag` m) the ground is wet: `dark` of its
+ * colour, roughness `rough`; the scree at the foot is dark basalt shingle (`shingle` of the pale scan's colour).
+ */
+export const WET_GROUND = Object.freeze({ dark: 0.45, rough: 0.28, rag: 0.7, shingle: 0.6 });
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const f = (v) => Number(v).toFixed(4);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -84,7 +89,7 @@ export function screeWeight(x, z) {
   return w;
 }
 
-function benchMaterial(tex, slope = false, shade = false) {
+function benchMaterial(tex, slope = false, shade = false, wetY = null) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.name = 'flank-bench';
@@ -110,6 +115,7 @@ float fgS;
 vec2 fgG;
 vec3 fgNflat;
 vec3 fgNswell;
+float fgWet = 0.0;
 // the swells' height at p (0-1) and its slope (per m)
 float fgHt2(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS.weights[0])} + fgNz(p * ${f(SWELLS.scales[1])} + 7.0) * ${f(SWELLS.weights[1])}; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -148,6 +154,14 @@ float fgHt2(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS
   c = mix(c, ${v3(slope ? BENCH_LOOK.slope.ash : BENCH_LOOK.ash)} * (0.85 + 0.3 * gA.a), dip * (1.0 - sk) * ${slope ? '0.7' : f(BENCH_LOOK.dipShare)});
   c *= 1.0 - 0.35 * crest * (1.0 - sk);
   ${shade ? '// under the rock (a cave\'s floor, the foot of an overhang): wet and dark\n  c *= mix(1.0, 0.45, smoothstep(0.05, 0.4, vFgShade)) * (1.0 - 0.9 * smoothstep(0.35, 1.0, vFgShade));' : ''}
+  ${wetY != null ? `// (M4 build-out 2 fix round, the blind judge's fix 6 on F84: "a uniform grey gravel apron skirts the headland and hides
+  // the wet band"; fix 4: "a ruler-straight shoreline"). The shingle at the foot is dark basalt, not pale grey, and
+  // everything the swell reaches is wet: darker and glossy, its top ragged, so the wet band runs on from the rock's foot
+  // down over the shingle and the sand to the water
+  c *= mix(1.0, ${f(WET_GROUND.shingle)}, sk);
+  float wetTop = ${f(wetY)} + ${f(WET_GROUND.rag)} * (fgNz(p * 0.31 + 4.0) - 0.5) + ${f(WET_GROUND.rag * 0.45)} * (fgNz(p * 1.7) - 0.5);
+  fgWet = 1.0 - smoothstep(wetTop - 0.2, wetTop + 0.2, vFgW.y);
+  c *= mix(1.0, ${f(WET_GROUND.dark)}, fgWet);` : ''}
   diffuseColor.rgb = c;
   fgNc = mix(texture(fgN, vec3(p / ${f(T.grit)}, 0.0)), texture(fgN, vec3(p / ${f(T.scree)}, 1.0)), sk);
   // the edge of the window: ragged and soft
@@ -155,7 +169,7 @@ float fgHt2(vec2 p) { return fgNz(p * ${f(SWELLS.scales[0])} + 3.0) * ${f(SWELLS
   diffuseColor.a = smoothstep(0.0, 0.35, e);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});`)
+roughnessFactor = max(fgNc.b, ${f(BENCH_LOOK.rough)});${wetY != null ? `\nroughnessFactor = mix(roughnessFactor, ${f(WET_GROUND.rough)}, fgWet);` : ''}`)
       // (the rose shade tint of the rock is NOT on the ground: at d42aaf31 the sky lights most of the bench, so the tint
       // turned the whole bench pink; the ground takes its own gentler one, GROUND_LIGHT_GLSL)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -184,7 +198,7 @@ ${shade ? 'reflectedLight.indirectDiffuse *= 1.0 - 0.9 * vFgShade;\n// (and the 
   normal = normalize(tx * t.x + tz * t.y + nv * sqrt(max(0.0, 1.0 - dot(t, t))));
 }`);
   };
-  m.customProgramCacheKey = () => (shade ? 'cal-flank-rise-4' : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-11');
+  m.customProgramCacheKey = () => (shade ? `cal-flank-rise-5${wetY != null ? '-wet' : ''}` : slope ? 'cal-flank-slope-6' : 'cal-flank-bench-11');
   return m;
 }
 
@@ -236,7 +250,7 @@ export function buildBenchGround(ctx, tex, { slope = false, win = null } = {}) {
   if (sh) g.setAttribute('aShade', new THREE.BufferAttribute(sh, 1));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const mat = benchMaterial(tex, slope, !!sh);
+  const mat = benchMaterial(tex, slope, !!sh, win?.wetY ?? null);
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = win ? win.name : slope ? 'flank-slope' : 'flank-bench';
   mesh.receiveShadow = true; mesh.castShadow = false;
