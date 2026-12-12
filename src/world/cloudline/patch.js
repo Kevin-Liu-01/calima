@@ -320,7 +320,8 @@ export const BARK_LOOK = Object.freeze({ gain: 0.30, relief: 1.6, grey: 0.72, ti
  * `value` (dark, wet-looking trunks beside pale ones) and its hue between a cool lichen grey-green and a warm brown;
  * `moss` added to the moss's sum (bare trunks beside green-clad ones).
  */
-export const TRUNK_VARY = Object.freeze({ girth: [-0.035, 0.13], girthTop: 4.6, value: [0.62, 1.12], cool: [0.9, 1.0, 0.98], warm: [1.08, 0.98, 0.86], moss: [-0.22, 0.26] });
+// (step 3: girth to +0.2, value 0.62-1.12 -> 0.42-1.08, moss to +0.34: at dabc6e9a F69's trunks still read one pale tan)
+export const TRUNK_VARY = Object.freeze({ girth: [-0.04, 0.2], girthTop: 4.6, value: [0.42, 1.08], cool: [0.86, 1.0, 0.98], warm: [1.12, 0.97, 0.82], moss: [-0.22, 0.34] });
 export const LEAF_LOOK = Object.freeze({ back: 1.3, relief: 0.8 });
 
 /** The far trees (impostors): the same gloss with the glint held down. */

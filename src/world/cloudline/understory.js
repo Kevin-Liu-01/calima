@@ -26,7 +26,7 @@ export const HEATHER_BUDGET = Object.freeze({ triangles: 6000 });
 export const UNDERSTORY_COLOURS = Object.freeze({
   // (build-out round 3: stem 0.11/0.085/0.065, needles 0.035/0.06/0.03, tips 0.07/0.1/0.04: in F71-look's low sun the
   // tree heathers read as olive-brown lumps on orange-red stems) a grey-brown stem, darker and cooler needles, fresher tips
-  heatherStem: [0.072, 0.062, 0.052],   // grey-brown, shredding bark
+  heatherStem: [0.055, 0.048, 0.042],   // grey-brown, shredding bark (0.072/0.062/0.052 at dabc6e9a still read orange in the low sun)
   heather: [0.026, 0.054, 0.03],         // dark green needle leaves
   heatherTip: [0.062, 0.1, 0.036],       // the new shoots, lighter
   // (eye round, Dec 7) a little lighter (0.06, 0.13, 0.03): in F70's dusk fog the ferns were faint
@@ -118,14 +118,15 @@ export function heatherGeometry({ seed = 5, height = 2.6 } = {}) {
       const t = 0.5 + 0.5 * ((k + 1) / n);
       const i = Math.min(5, Math.round(t * 5));
       const c = add(pts[i], [(R() - 0.5) * 0.15, 0.05, (R() - 0.5) * 0.15]);
-      const r = (big ? 0.5 : 0.24) * (0.8 + 0.4 * R()) * (0.7 + 0.3 * t);
+      // (build-out round 3) the tree heather's lumps smaller (0.5 -> 0.4): its longer fringe carries the outline (below)
+      const r = (big ? 0.4 : 0.24) * (0.8 + 0.4 * R()) * (0.7 + 0.3 * t);
       plumes.push({ c, r, h: r * (2.6 + 0.8 * R()), s: s * 10 + k });
     }
   }
   // the plumes: lumpy, taller than wide, darker inside and underneath
   const [IV, IF] = ICO1;
   const lumpy = (L, v) => {
-    const k = 1 + 0.3 * (Math.sin(v[0] * 5.1 + L.s) * Math.sin(v[1] * 4.3 + L.s * 0.7) * Math.sin(v[2] * 5.7 - L.s)) + 0.14 * Math.sin(v[0] * 13 + v[1] * 11 - v[2] * 12 + L.s * 2.3);
+    const k = 1 + (big ? 0.42 : 0.3) * (Math.sin(v[0] * 5.1 + L.s) * Math.sin(v[1] * 4.3 + L.s * 0.7) * Math.sin(v[2] * 5.7 - L.s)) + (big ? 0.2 : 0.14) * Math.sin(v[0] * 13 + v[1] * 11 - v[2] * 12 + L.s * 2.3);
     return add(L.c, [v[0] * L.r * k, v[1] * L.h * 0.5 * k, v[2] * L.r * k]);
   };
   const shade = (p, L) => {
@@ -149,9 +150,11 @@ export function heatherGeometry({ seed = 5, height = 2.6 } = {}) {
     const L = plumes[Math.floor(R() * plumes.length)];
     const d = norm([R() * 2 - 1, R() * 2 - 0.6, R() * 2 - 1]);
     const p = lumpy(L, d);
-    const ax = norm(add(d, [0, 1.4, 0]));
+    const ax = norm(add(d, [0, big ? 0.9 : 1.4, 0]));
     const side = norm(cross(ax, Math.abs(ax[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0]));
-    const len = (big ? 0.18 : 0.1) * (0.6 + 0.8 * R()), wid = len * 0.14;
+    // (build-out round 3: the tree heather's tufts 0.18 -> 0.34 m and leaning further out: at fbf42629-dabc6e9a F71-look's
+    // tree heathers read as stacked smooth lumps; a broken, needled outline now stands off every lump)
+    const len = (big ? 0.34 : 0.1) * (0.6 + 0.8 * R()), wid = len * (big ? 0.1 : 0.14);
     const base0 = add(p, mul(side, -wid)), base1 = add(p, mul(side, wid)), tip = add(p, mul(ax, len));
     const n = norm(cross(side, ax));
     const col = mix(UNDERSTORY_COLOURS.heather, UNDERSTORY_COLOURS.heatherTip, R() * 0.8);
