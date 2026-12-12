@@ -110,10 +110,10 @@ const HOURS = Object.freeze({ newGame: 7.0, title: 17.75, shot: 17.75 });
  * the colours the tables leave blank are this lane's, chosen to interpolate between them.
  */
 const KEYS = [
-  { h: 0.0, sunI: 0.45, sun: '#9FB3D6', hemiI: 0.80, hSky: '#3a4c78', hGnd: '#161922', env: 1.00,
+  { h: 0.0, sunI: 0.24, sun: '#9FB3D6', hemiI: 0.42, hSky: '#3a4c78', hGnd: '#161922', env: 0.55,
     zen: '#0D1220', mid: '#121a2f', hor: '#1B2438', fogH: '#20283A', fogZ: '#0c1222', fogSun: '#3d4a6a',
     sea: '#2a3146', dens: 0.00110, mist: 0.0012, night: 1.00, ev: 1.30 },
-  { h: 4.6, sunI: 0.42, sun: '#9fb0d2', hemiI: 0.78, hSky: '#3d4c78', hGnd: '#191b21', env: 1.00,
+  { h: 4.6, sunI: 0.24, sun: '#9fb0d2', hemiI: 0.44, hSky: '#3d4c78', hGnd: '#191b21', env: 0.60,
     zen: '#121a31', mid: '#1b2440', hor: '#2f3550', fogH: '#2f3546', fogZ: '#111830', fogSun: '#4f5a80',
     sea: '#363c55', dens: 0.00120, mist: 0.0016, night: 0.95, ev: 1.25 },
   // hand-over trough 05:24
@@ -141,12 +141,16 @@ const KEYS = [
   // violet with a firmer key-to-fill ratio. Filmed at 73bc08b3: golden frames' mean b* 14 -> 8-10, shade b* 10 -> 1-6
   // (director fix round, the blind judge's FIX LIST 2: shade went magenta, a* +12-18) the hemisphere sky and the far fog
   // lose their red: hSky Lab a* +12-17 -> +5-8 (blue-violet fill, b* -28 to -32), fogH a* +9-15 -> +3-7 (lavender-grey)
+  // (M4 build-out round 2, sky: the director's change 1, "lit salt at 16:30-17:45 reads mauve") the sun a step stronger and
+  // yellower at the two L-03 keys (sunI 4.80 / 4.20 -> 5.10 / 4.70, 17:45 #FFC48A -> #FFCC8C, 16:30 #FFD9A8 -> #FFDBA6): the
+  // rose-grey crust (terrain.js CRUST) under the blue-violet sky light read L* 50-66 a* +8 b* +5-13 in F16 at 7761809d; the
+  // key's share on lit salt rises, its green with it, so lit salt leans white-gold and the shade keeps its violet
   // 16:30 (L-03 new key, the light analyst's row)
-  { h: 16.5, sunI: 4.80, sun: '#FFD9A8', hemiI: 0.24, hSky: '#7E95CB', hGnd: '#6e5640', env: 0.82,
+  { h: 16.5, sunI: 5.10, sun: '#FFDBA6', hemiI: 0.24, hSky: '#7E95CB', hGnd: '#6e5640', env: 0.82,
     zen: '#6F7FB8', mid: '#a49fc6', hor: '#E2BBAE', fogH: '#A7A7B7', fogZ: '#7d82b0', fogSun: '#ffc58c',
     sea: '#F3DDCF', dens: 0.00118, mist: 0.0005, night: 0.00, ev: 0.10 },
   // 17:45 (L-03 new key)
-  { h: 17.75, sunI: 4.20, sun: '#FFC48A', hemiI: 0.30, hSky: '#758DC6', hGnd: '#6a4e3a', env: 0.82,
+  { h: 17.75, sunI: 4.70, sun: '#FFCC8C', hemiI: 0.30, hSky: '#758DC6', hGnd: '#6a4e3a', env: 0.82,
     zen: '#62679f', mid: '#a493b4', hor: '#EBA98C', fogH: '#A4A1B1', fogZ: '#6f6f9f', fogSun: '#ffae6a',
     sea: '#F2CDB6', dens: 0.00122, mist: 0.0006, night: 0.00, ev: 0.15 },
   // 18:45 golden (bible; zenith #555079 per R66 k)
@@ -165,16 +169,22 @@ const KEYS = [
   { h: 19.9, sunI: 0.10, sun: '#8f7a96', hemiI: 0.55, hSky: '#5a5f88', hGnd: '#2a2426', env: 1.00,
     zen: '#252a50', mid: '#3e3a5c', hor: '#8a5a6c', fogH: '#5f5466', fogZ: '#22284a', fogSun: '#7a5068',
     sea: '#6a6078', dens: 0.00145, mist: 0.0017, night: 0.55, ev: 0.85 },
+  // (M4 build-out round 2, sky: the director's change 19, "at 21:00 the mountain and sky are lit nearly as bright as a
+  // cloudy day, so the lamps do not rule the frame") THE NIGHT KEY, 21:00 to 04:36: the land a stop darker under the moon,
+  // the moon's direct light, the hemisphere fill and the sky light each about halved (sunI 0.42-0.45 -> 0.22-0.24, hemiI
+  // 0.78-0.80 -> 0.42-0.44, env 1.00 -> 0.55-0.60); the hour's exposure (ev) is unchanged, so the lamps, the windows and
+  // their spill keep their level. The sky's own colours keep the gated 23:00 key; 21:00's dome and far air a step darker
+  // (21:00 is this lane's key, not a gated one)
   // (M4 area H fix round, the judge's FIX LIST 4: F07 read "blue day") 21:00's zenith and mid band a step toward violet
   // (was #121831 / #182035 / #222a40: a clear blue dome under exposure +1.25); 23:00 stays the bible's gated key
-  { h: 21.0, sunI: 0.42, sun: '#9FB3D6', hemiI: 0.80, hSky: '#3a4c78', hGnd: '#1a1c22', env: 1.00,
-    zen: '#15143a', mid: '#1a1b3a', hor: '#232841', fogH: '#262d40', fogZ: '#0e1426', fogSun: '#45527a',
+  { h: 21.0, sunI: 0.22, sun: '#9FB3D6', hemiI: 0.42, hSky: '#3a4c78', hGnd: '#1a1c22', env: 0.55,
+    zen: '#100f2e', mid: '#14152f', hor: '#1b1f35', fogH: '#1d2333', fogZ: '#0b101f', fogSun: '#374263',
     sea: '#30374d', dens: 0.00118, mist: 0.0013, night: 0.92, ev: 1.25 },
   // 23:00 night (bible): moon #9FB3D6
-  { h: 23.0, sunI: 0.45, sun: '#9FB3D6', hemiI: 0.80, hSky: '#3a4c78', hGnd: '#161922', env: 1.00,
+  { h: 23.0, sunI: 0.24, sun: '#9FB3D6', hemiI: 0.42, hSky: '#3a4c78', hGnd: '#161922', env: 0.55,
     zen: '#0D1220', mid: '#121a2f', hor: '#1B2438', fogH: '#20283A', fogZ: '#0c1222', fogSun: '#3d4a6a',
     sea: '#2a3146', dens: 0.00110, mist: 0.0012, night: 1.00, ev: 1.30 },
-  { h: 24.0, sunI: 0.45, sun: '#9FB3D6', hemiI: 0.80, hSky: '#3a4c78', hGnd: '#161922', env: 1.00,
+  { h: 24.0, sunI: 0.24, sun: '#9FB3D6', hemiI: 0.42, hSky: '#3a4c78', hGnd: '#161922', env: 0.55,
     zen: '#0D1220', mid: '#121a2f', hor: '#1B2438', fogH: '#20283A', fogZ: '#0c1222', fogSun: '#3d4a6a',
     sea: '#2a3146', dens: 0.00110, mist: 0.0012, night: 1.00, ev: 1.30 },
 ];
@@ -494,6 +504,24 @@ function patchShaderChunks() {
       roughnessFactor = mix( roughnessFactor, roughnessFactor * 0.26, calWetK * ( 0.30 + 0.70 * calUpW ) );
     #endif
   }
+#endif
+#if defined( USE_FOG ) && ! defined( CAL_NO_DUST )
+  // (M4 build-out round 2, sky: the director's change 23, "in calima the near ground is a flat dark brown with no dust on
+  // it") THE DUST FILM: in calima (calDust.x, the state's weight; 0 in every other weather, so the branch is not taken)
+  // the near ground's up-facing surfaces and her boots take an ochre film of the settled dust. The ground: faces turned
+  // up, under a height that grows with the distance from her (0.4 m at her, +0.35 m a metre: her shoulders, head and kit
+  // never take it), up to 62 %; her boots and shins: anything within 0.25-0.5 m of her feet's height and 1.1 m of her,
+  // 45 % whichever way it faces. Gone by 60 m, where the dust's own air has the ground
+  if ( calDust.x > 0.002 ) {
+    float calUpD = clamp( dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), 0.0, 1.0 );
+    float calNearD = 1.0 - smoothstep( 18.0, 60.0, length( vFogWorldPos - calCamPos ) );
+    float calPr = length( vFogWorldPos.xz - calDust.zw );
+    float calHy = vFogWorldPos.y - calDust.y;
+    float calBoot = ( 1.0 - smoothstep( 0.25, 0.5, calHy ) ) * ( 1.0 - smoothstep( 0.8, 1.4, calPr ) );
+    float calLow = 1.0 - smoothstep( 0.4 + 0.35 * calPr, 0.9 + 0.35 * calPr, calHy );
+    float calDw = clamp( calDust.x, 0.0, 1.0 ) * calNearD * max( calUpD * calUpD * calLow * 0.62, calBoot * 0.45 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.52, 0.32, 0.14 ), calDw );
+  }
 #endif`;
 
   C.fog_pars_vertex = /* glsl */`
@@ -549,6 +577,8 @@ function patchShaderChunks() {
   uniform vec2 calCloudOff;
   // wetness, gust, windX, windZ — world-ground's surface + foliage contract
   uniform vec4 calWeather;
+  // (M4 build-out round 2) calima's dust film: weight, her feet's height, her x, her z
+  uniform vec4 calDust;
 
   float calHash21( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
   float calNoise2( vec2 p ) {
@@ -907,6 +937,8 @@ export class Environment {
       calCloudTex: { value: null },
       calCloudOff: { value: new THREE.Vector2() },
       calWeather: { value: new THREE.Vector4(0, 0, -Math.SQRT1_2, Math.SQRT1_2) },
+      /** (M4 build-out round 2) calima's dust film on the near ground and her boots: weight (0 out of calima), her feet's y, x, z */
+      calDust: { value: new THREE.Vector4(0, -1e4, 0, 0) },
       /** the direct sun (or moon) as the cascades light it: linear colour × intensity */
       calSunCol: { value: new THREE.Color() },
       /** the sun disc's HDR radiance (sunCol × 40 × visibility), for sea glitter (W-09) */
@@ -2061,6 +2093,13 @@ export class Environment {
       this._wetLook = wetLook;
       this.u.calWeather.value.set(wetLook, this.wind.gust, this.wind.x * st, this.wind.z * st);
     }
+    // (M4 build-out round 2) the dust film's weight and her feet (calDust; the branch is skipped out of calima)
+    {
+      const dw = Math.min(1, Math.max(0, w.calima || 0));
+      const P = this.ctx.player?.position;
+      if (dw > 0 && P) this.u.calDust.value.set(dw, P.y, P.x, P.z);
+      else if (this.u.calDust.value.x !== 0) this.u.calDust.value.x = 0;
+    }
     // perception (bible §2.3): fogbank only inside the bank (camera below 140–170 m)
     if (snap || w.fogbank > 0 || this._percK !== this._apN) {
       this._percK = this._apN;
@@ -2912,7 +2951,12 @@ export class Environment {
           float az = max(dot(hz, sz), 0.0);
           vec3 horizon = mix(uHorizon * 0.86, uHorizon, pow(az, 2.0));
           vec3 col = mix(horizon, uMid, smoothstep(0.0, 0.30, h));
-          col = mix(col, uZenith, smoothstep(0.20, 0.95, h));
+          // (M4 build-out round 2, sky: the director's change 6, "no deep blue-violet zenith shows") at a golden sun the
+          // zenith's blue-violet comes down the dome (half at 22 deg up, was 37 deg), so a golden lens's upper frame (a chase
+          // lens at pitch 4 sees to about 20 deg) shows the cool zenith over the warm low band. Visible dome only (uIbl):
+          // the sky light on the ground is unchanged
+          float goldV = uRim * day * (1.0 - cal) * (1.0 - uIbl);
+          col = mix(col, uZenith, smoothstep(mix(0.20, 0.06, goldV), mix(0.95, 0.62, goldV), h));
           // the low band toward the sun glows gold; M1.1f doubles it at golden hours (uRim), but not within ~6° of
           // the disc, where the corona and the bloom already carry it (a low sun's clipped blob must end inside 4°)
           col += uSunCol * pow(az, 6.0) * (1.0 - smoothstep(0.0, 0.40, h)) * (0.18 + 0.20 * uRim * (1.0 - pow(sunD, 60.0))) * day;
@@ -2929,7 +2973,11 @@ export class Environment {
             // (after the film at 38012bc: skyAway read Lab 54 10 14 against the crop's 54 19 6, right in value but tan, not
             // rose: the rose is pinker and the peach is kept to the sun's own azimuth, pow 6 not pow 2)
             vec3 warmT = mix(vec3(1.34, 0.80, 0.94), vec3(1.30, 0.92, 0.66), pow(az, 6.0));
-            col = mix(col, lumC * warmT * mix(1.9, 1.15, pow(az, 3.0)), gw);
+            // (M4 build-out round 2, sky: the director's change 6) the rose and peach lift is the low band's only; above
+            // about 12 deg the gaps keep the zenith's blue-violet, lifted a little (x1.35) and a step bluer, so the clear sky
+            // between the heaps reads cool over the warm horizon (KEY), not one pink-beige sheet (its own hue, x1.2-1.5)
+            float upW = smoothstep(0.10, 0.30, h);
+            col = mix(col, mix(lumC * warmT * mix(1.9, 1.15, pow(az, 3.0)), col * vec3(1.20, 1.28, 1.50), upW), gw);
           }
 
           // ---- calima (L-14): the gradient flattens to ochre, a broad coral glow at the sun
@@ -3008,6 +3056,11 @@ export class Environment {
           float cover = 0.0;
           if (d.y > 0.012 && cal < 0.98) {
             float thr = mix(0.58, 0.30, uCloud.x);
+            // (M4 build-out round 2, sky: the director's change 6, "less cover over the golden lenses") under a golden sun in
+            // a fair sky (cover under 0.5: trade) the heaps thin and part: the threshold +0.075 (over the baked noise, partial
+            // cover 77 % -> 53 %, solid 31 % -> 12 %), so they read as separate heaps with the blue-violet zenith between.
+            // Visible dome only (goldV): the sky light on the ground and the ground's cloud shadows are unchanged
+            thr += 0.075 * goldV * (1.0 - smoothstep(0.5, 0.8, uCloud.x));
             // (M4 area H fix round, the judge's FIX LIST 4: in F07 the moonlit heaps were big bright grey-white puffs that
             // competed with the lamps) the moonlit side a third darker and a little violet, was (0.050, 0.058, 0.085)
             vec3 lit = mix(vec3(1.10, 1.02, 0.94) * (0.55 + 0.45 * uSunCol), vec3(0.034, 0.036, 0.060), uNight);
@@ -3042,6 +3095,11 @@ export class Environment {
             // under a heavy sky (squall, overcast: cover over 0.6) the heaps' lit side falls toward a storm grey
             lit = mix(lit, mix(vec3(0.30, 0.31, 0.35), vec3(0.030, 0.032, 0.050), uNight), smoothstep(0.6, 0.92, uCloud.x) * 0.75);
             vec3 c = mix(shadeC, lit, clamp(0.30 + 0.70 * lightK - 0.30 * th * (1.0 - lightK), 0.0, 1.0));
+            // (M4 build-out round 2, sky: the director's change 6, "cloud undersides are no darker than tops") a golden heap's
+            // thick belly, away from the sun and off its lit flank, falls to a cool lavender-grey a third under its top
+            // (KEY's heaps: gold crowns, grey-violet bases). Visible dome only (goldV)
+            float belly = goldV * th * (1.0 - 0.65 * lightK) * (1.0 - toward);
+            c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.80, 0.82, 1.02) * 0.70, 0.60 * belly);
             // the sun's forward glow lights the thin fringe, not a thick core (a silver lining; the core in front of a low
             // sun must not clip into one blob with the disc)
             // within ~8 deg of the disc the fringe's glow and rim give way to the disc's own aureole (at cffa5a3 lit rims
@@ -3058,7 +3116,8 @@ export class Environment {
             // M1a round 3: the near-sun damping of the rim (it was pow 60, half strength 8 deg out, so the heap just
             // above F02's sun had no peach edge at all) now hugs the disc (pow 400: half at 3 deg, a tenth at 6 deg); the
             // clipped blob is read from the disc's centre, and the aureole between them does not clip
-            c += vec3(1.0, 0.66, 0.50) * (0.55 + 0.45 * uSunCol) * rimW * (0.30 + 1.25 * pow(sunD, 6.0) * (1.0 - 0.85 * pow(sunD, 400.0))) * uRim * day;
+            // (M4 build-out round 2, sky: change 6) the rim gold, not peach-pink (was 1.0, 0.66, 0.50)
+            c += vec3(1.0, 0.76, 0.46) * (0.55 + 0.45 * uSunCol) * rimW * (0.30 + 1.25 * pow(sunD, 6.0) * (1.0 - 0.85 * pow(sunD, 400.0))) * uRim * day;
             cover = a * (1.0 - cal);
             float haze = exp(-t0 / 14000.0);
             vec3 cc = mix(horizon, c, haze);
@@ -3100,6 +3159,18 @@ export class Environment {
             // 2.5 deg glow with no hard disc in F02), the wide lobe a third weaker
             col += uSunCol * (pow(sunD, 12000.0) * 1.2 + pow(sunD, 160.0) * 0.20) * clear;
             col += uSunCol * pow(sunD, 12.0) * 0.05 * clamp(uFogDens, 0.5, 4.0) * occl * horizonDim * day * (1.0 - cal);
+            // (M4 build-out round 2, sky: the director's change 7, "the low sun is a small white dot with almost no aureole")
+            // THE LOW SUN'S AUREOLE: the haze's forward (Mie) scatter, a broad warm-gold glow round a sun under about 20 deg
+            // (full under 17.5 deg, none over 23.6 deg): two exponential lobes on the angle from the sun, 0.30 e^(-a/5 deg)
+            // and 0.16 e^(-a/18 deg) of the sun's colour half-way to gold (0.46 at the disc, 0.26 at 4 deg, 0.13 at 10 deg, 0.06 at 20 deg),
+            // so it floods the sun's quarter of the sky without lifting the clipped core past the 4 deg bar; the haze in front
+            // of a heap scatters too, so cloud dims it only by 45 %. Not bloom: no pass, no texture, one exp pair a sky pixel
+            float lowSun = smoothstep(-0.03, 0.03, sd.y) * (1.0 - smoothstep(0.30, 0.40, sd.y));
+            if (lowSun > 0.001) {
+              float aur = 0.30 * exp(-ang / 0.0873) + 0.16 * exp(-ang / 0.314);
+              col += mix(uSunCol, vec3(1.0, 0.82, 0.55), 0.5) * aur * lowSun * day * (1.0 - cal) * (1.0 - uBank) * (1.0 - 0.45 * cover)
+                     * smoothstep(-0.06, 0.0, d.y);
+            }
             // calima: a soft coral disc that SHOWS as #F2A27E (solved on the CPU)
             if (cal > 0.001) {
               // M2 fix wave (EN3): the disc on the camera's own ray, not the dome's (vView above): it now stands where the
