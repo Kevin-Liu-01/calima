@@ -25,6 +25,7 @@
  * crater alone: at 69544b6 it banded every tinted steep face, the caldera's flank above the Holds in F33 among them.
  */
 import { SCAR } from './sites.js';
+import { MEADOW_FIELD_GLSL } from './meadowField.js';
 /* (M3 wave 2, area A: the smallest change here) the Malpais' term, compiled only under CAL_G_MALPAIS (sites/malpais-region.js) */
 import { MALPAIS_PARS, MALPAIS_TERM } from '../sites/malpais-shader.js';
 const _sl = Math.hypot(SCAR.b.x - SCAR.a.x, SCAR.b.z - SCAR.a.z);
@@ -96,6 +97,8 @@ uniform vec2 uScale2;   // 1/tile: silt, shingle
  * skyline's eight bearings (512², clamped by hand: the array repeats for the noise) */
 uniform highp sampler2DArray tField;
 #define gNoiseT(uv) texture(tField, vec3((uv) * 0.25, 0.0))
+#define CAL_MF_TEX(uv) gNoiseT(uv)
+${MEADOW_FIELD_GLSL}
 uniform vec4 uHzW0;     // the light's bearing as weights over the 8 skyline channels
 uniform vec4 uHzW1;
 uniform float uSunTan;  // tan(elevation) of the sun or moon
@@ -764,9 +767,20 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     vec3 grass = mix(vec3(0.578, 0.352, 0.074), vec3(0.694, 0.431, 0.117), gn.r);   // #C9A04E..#D9B060
     float wave = sin(dot(xz, vec2(-0.7071, -0.7071)) * 0.21 + uTime * 1.3 + gn.g * 3.0);
     grass *= 0.62 * (1.0 + 0.08 * wave) * (0.72 + 0.5 * gn.b);
-    float clump = smoothstep(0.66, 0.8, gNoiseT(xz * 0.0187 + 0.61).a);
+    /* (M4 build-out 2, the director's row 17) the meadow's field (island/meadowField.js), the blades' own: the clumps'
+     * tone (gaps dark, clumps rich), the viborina in long drifts (the old speckle read 0.8 m blots, salt and pepper from
+     * the rim), and the gust band running across the far meadow as it runs across the blades */
+    vec2 mfd = calMeadowField(xz);
+    float mTone = mix(0.6, 1.12, mfd.x);
+    grass *= mTone;
+    float clump = mfd.y;
     vec3 grassNoVio = grass;
-    grass = mix(grass, vec3(0.20, 0.10, 0.30), clump * 0.4 * smoothstep(0.4, 0.7, gn.a));
+    grass = mix(grass, vec3(0.20, 0.10, 0.30), clump * 0.5);
+    #ifndef CAL_FAR_BAKE
+    float mGust = calMeadowGust(xz, vec2(-0.7071, 0.7071), uTime, 0.5 + 0.5 * sin(xz.x * 0.041 + xz.y * 0.029) * cos(xz.y * 0.023 - xz.x * 0.017));
+    grass *= 1.0 + 0.3 * mGust;
+    grassNoVio *= 1.0 + 0.3 * mGust;
+    #endif
     float gTone = 1.0;
     // dark culms and gaps between the drifts read as texture from the rim, never a flat fill
     // two incommensurate, turned reads: one read of the periodic noise repeated every 16.4 m (M1.1e tiling check)
@@ -789,6 +803,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     /* and within the blades' ring the gap is the stand's lower golden straw (light through and off the blades),
      * not its darkest foot: a dark gap falls under the grade's violet floor and reads as soil (M1.1b soil line) */
     litter = mix(litter, grassL * 0.85, 0.75 * (1.0 - smoothstep(8.0, 30.0, dCam)));
+    // (row 17) the gaps between the clumps are dark: thin, short blades over shaded duff (the blades' gap tone, meadow.js)
+    litter *= mix(0.5, 1.0, smoothstep(0.08, 0.45, mfd.x));
     col = mix(col, mix(litter, grass, farG), mk);
     canopy = mk * (1.0 - farG);
     pert *= 1.0 - mk * mix(0.75, 0.5, farG);
@@ -876,6 +892,42 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     float rill = gNoiseT(vec2(q.x * 0.0131, q.y * 0.0019)).b * 0.7 + gNoiseT(vec2(q.x * 0.031, q.y * 0.0047) + 0.37).a * 0.3;
     col *= mix(1.0, 0.66 + 0.62 * rill, rillK * 0.85);
   }
+
+  /* -- the land's macro albedo (M4 build-out 2, the director's row 21: "seen from height, the far field and the caldera
+   *    flank are one smooth tan"). The macro map (island/macro.js, mask layer 4): gullies darker and cooler, talus fans
+   *    paler and greyer below the cliffs, lichen crusting the crests and the rock; over all of it colour bands at 50-200 m
+   *    (cool ash to warm ochre) and the slopes' tephra beds. Bare ground only (no salt, no meadow, the tint's grass half
+   *    of it), gentler under her feet; the far field's bake (CAL_FAR_BAKE, dCam 200) takes all of it -- */
+  #ifndef CAL_P_NOMACRO
+  {
+    vec4 mc = texture(tMask, vec3(muv, 4.0));
+    float bare = (1.0 - wSalt) * (1.0 - canopy) * (1.0 - 0.5 * tkG) * (1.0 - 0.6 * inK);
+    float macK = bare * mix(0.5, 1.0, smoothstep(25.0, 140.0, dCam)) * mix(0.45, 1.0, smoothstep(0.05, 0.3, slope));
+    if (macK > 0.004) {
+      vec2 xzB = vec2(dot(xz, vec2(0.906, 0.423)), dot(xz, vec2(-0.423, 0.906)));
+      vec4 nB = gNoiseT(xzB * 0.00104 + vec2(0.47, 0.19));          // cells 120, 60, 30, 15 m
+      float band = smoothstep(0.3, 0.7, nB.r * 0.62 + nB.g * 0.38);
+      float bv = 0.84 + 0.3 * smoothstep(0.25, 0.75, nB.b * 0.55 + nB.a * 0.15 + band * 0.3);
+      vec3 bandTint = mix(vec3(0.9, 0.93, 1.02), vec3(1.1, 1.0, 0.84), band) * bv;
+      // the slopes' tephra beds: thin bands along the contours, broken by the 60 m read
+      float bed = sin(vWPos.y * 0.62 + nB.g * 7.0 + nB.b * 3.0);
+      bandTint *= 1.0 + 0.09 * smoothstep(0.3, 0.95, bed) * smoothstep(0.2, 0.6, slope) - 0.06 * smoothstep(0.5, 1.0, -bed) * smoothstep(0.2, 0.6, slope);
+      col *= mix(vec3(1.0), bandTint, macK);
+      // gullies: the wet, shaded cut, darker and a little cooler; broadest from height
+      float gully = mc.r * (0.7 + 0.3 * nMac.b);
+      col *= mix(vec3(1.0), vec3(0.56, 0.58, 0.63), gully * macK);
+      // talus fans below the cliffs: paler, greyer, coarse
+      float scree = mc.g * (0.75 + 0.25 * nMac.a);
+      vec3 talus = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.45) * 1.32 + vec3(0.01, 0.01, 0.011);
+      col = mix(col, talus, scree * 0.8 * macK);
+      // lichen: pale grey-green and rust-ochre crust on the crests and the rock, in blots
+      float lb = gNoiseT(xz * 0.0167 + vec2(0.11, 0.83)).a * 0.6 + gNoiseT(xz * 0.0043 + vec2(0.59, 0.37)).b * 0.4;
+      float lich = smoothstep(0.5, 0.72, lb) * max(mc.b, 0.6 * wRock) * (1.0 - 0.85 * w[0]) * macK;   // rock and lava, not sand
+      vec3 lCol = mix(vec3(0.16, 0.165, 0.12), vec3(0.2, 0.13, 0.06), smoothstep(0.4, 0.7, nB.a));
+      col = mix(col, lCol, lich * 0.55);
+    }
+  }
+  #endif
 
   /* -- the ground at a pace (V32): pebbles at 6-15 cm and grit at 2-3 cm on sand, silt and
    *    shingle, each pebble with a lit and a shaded side; gone by 16 m, where they are sub-pixel */

@@ -8,6 +8,7 @@ import { BIOMES, CURRENT_DEPTH, biomesAt, heightAt, coverAt, authored } from './
 import { GRID, MASK_N, PAN_N, PAN_BOX, SHORE_ENC, SKYLINE_N, bakeShade, maskTexel } from './island/bake.js';
 import { bakeIsland } from './island/pool.js';
 import { LAYER_ARRAY } from './island/layers.js';
+import { bakeMacro, MACRO_N } from './island/macro.js';
 import { fieldReader } from './island/scatter.js';
 import {
   GROUND_VERT_PARS, GROUND_VERT_WORLD, TERRAIN_FRAG_PARS, TERRAIN_COLOR,
@@ -212,8 +213,13 @@ const { side: GS, step: GSTEP, half: GHALF } = GRID;
  * shore texture, the gates) keeps reading BAKE.maskA / maskB / shore / pan: they are views of it now. */
 if (PAN_N !== MASK_N) throw new Error(`terrain: the mask array needs PAN_N (${PAN_N}) === MASK_N (${MASK_N})`);
 const MASK_BYTES = MASK_N * MASK_N * 4;
-const MASKS = new Uint8Array(MASK_BYTES * 4);
+/* (M4 build-out 2, the director's row 21) a fifth layer: the land's macro map (island/macro.js: gully, scree, ridge, slope),
+ * read off the finished heights here, 1 MB, for the ground's large shapes from height and in the far field's bake */
+if (MACRO_N !== MASK_N) throw new Error(`terrain: the mask array needs MACRO_N (${MACRO_N}) === MASK_N (${MASK_N})`);
+const MASKS = new Uint8Array(MASK_BYTES * 5);
 ['maskA', 'maskB', 'shore', 'pan'].forEach((k, i) => { MASKS.set(BAKE[k], i * MASK_BYTES); BAKE[k] = MASKS.subarray(i * MASK_BYTES, (i + 1) * MASK_BYTES); });
+MASKS.set(bakeMacro(H, GRID), 4 * MASK_BYTES);
+BAKE.macro = MASKS.subarray(4 * MASK_BYTES, 5 * MASK_BYTES);
 
 /* M1.1a terrain chunks and LOD (see _buildMesh) */
 const TCHUNK = 64;                       // grid segments per chunk side (124 m); the last row and column are 46
@@ -529,7 +535,7 @@ export class Terrain {
     };
     this._maskData.tex = [this._maskTextures.a, this._maskTextures.b, this._maskTextures.shore];
     {
-      const t = new THREE.DataArrayTexture(MASKS, MASK_N, MASK_N, 4);
+      const t = new THREE.DataArrayTexture(MASKS, MASK_N, MASK_N, 5);
       t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
       t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;

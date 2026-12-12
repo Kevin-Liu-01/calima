@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD_SIZE } from './extent.js';
+import { MEADOW_FIELD_GLSL, meadowFieldAt, gapKeep } from './meadowField.js';
 
 /**
  * THE GOLDEN MEADOW, TO THE WRITTEN BLADE BUDGET (M1.1b, TECH §5 and §3).
@@ -129,6 +130,9 @@ uniform vec4 uStab;               // M1a round 2, the crawl at 12-30 m: x tip li
 uniform vec4 uStab2;              // M1a round 3, the same band: x normals up, y blades square to the lens, z sway damped, w one stand tone
 uniform vec4 uStand;              // M1a round 3 fix: the stand tone (rgb) and its weight (w)
 varying float vMTr;
+varying vec3 vMStand;             // M4 build-out 2: the stand tone, toned by the meadow's field (the soft edge's target)
+uniform highp sampler2DArray tField;
+${MEADOW_FIELD_GLSL}
 uint mPcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
 float mU(uint v) { return float(mPcg(v)) * (1.0 / 4294967296.0); }
 float mHeight(vec2 xz) {
@@ -162,7 +166,13 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   float kIn = uRing.x > 0.0 ? smoothstep(uRing.x - uRing.z, uRing.x, dCam) : 1.0;
   float kOut = 1.0 - smoothstep(uRing.y - uRing.w, uRing.y, dCam);
   float dens = texture2D(tMeadowD, root * uWorldInv + 0.5).r;
-  float keepP = dens * kIn * kOut;
+  /* M4 build-out 2 (the director's row 17: "an even orange carpet: same height, same value, no clumps or gaps"): the
+   * meadow's field (island/meadowField.js), shared with the ground under and past the blades. x the clumps: a gap keeps
+   * under half its blades, short and dark, a clump stands tall and rich; y the viborina's drifts. Smooth over a metre
+   * and more, so neighbouring blades share it: no new edge for the walk's crawl */
+  vec2 mfd = calMeadowField(root);
+  float mGap = 0.45 + 0.55 * smoothstep(0.1, 0.4, mfd.x);   // meadowField.js gapKeep
+  float keepP = dens * kIn * kOut * mGap;
   mKeep = u1 < keepP && uDebug.y < 0.5;
   #ifdef CAL_M_EARLY
   if (mKeep) {
@@ -173,12 +183,13 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   float side = aBlade.x, t = position.y;
   float y0 = mHeight(root) - 0.02;
   // viborina: violet spikes in 3-9 m clumps, 8-25 % of the meadow (W-06)
-  vec2 cc = floor(root / 6.5 + vec2(0.37, 0.71) * floor(root.yx / 23.0));
-  float clump = fract(sin(dot(cc, vec2(12.9898, 78.233))) * 43758.5453);
-  bool vib = clump > 0.8 && u4 > (kind > 0.5 ? 0.8 : 0.86);
+  /* (row 17) in long drifts down the wind, dense at a drift's core and thinning to nothing at its edge (the square 6.5 m
+   * cells read as salt and pepper from the rim) */
+  bool vib = u4 > 1.0 - mfd.y * (kind > 0.5 ? 0.46 : 0.4);
   // shape: height, half-width at the foot, facing, lean down-wind
   float hgt = (kind > 1.5 ? mix(0.42, 0.72, u2) : mix(0.36, 0.82, u2 * u2)) * (0.72 + 0.4 * dens) * grow;
   if (vib) hgt *= 1.12;
+  hgt *= mix(0.58, 1.18, mfd.x);                           // (row 17) short in the gaps, tall in the clumps
   // widths: TECH §5's lever when the counts do not close the ground ("blade width and clump width, not count")
   float w0 = kind > 1.5 ? mix(0.26, 0.4, u3) : kind > 0.5 ? mix(0.02, 0.032, u3) : mix(0.008, 0.013, u3);
   /* M1.1b fix round 1: the clumps crawled at 12-30 m (133 events per mille walking, 342 sprinting): their tips
@@ -217,7 +228,9 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   float ph = dot(root, uWind) * 0.09 - uTime * 1.5 + root.x * 0.21;
   float gust = 0.55 + 0.45 * sin(dot(root, uWind) * 0.021 - uTime * 0.46);
   float sway = (sin(ph) * 0.05 + sin(ph * 2.3 + root.y) * 0.02 * (1.0 - uStab2.z * stK)) * (0.4 + gust) * 1.6 * (1.0 - 0.6 * uStab2.z * stK);
-  vec2 bend = leanDir * lean + uWind * (sway + 0.04 * gust);
+  /* (row 17) the gust band (meadowField.js): a front every 70 m running down-wind, under which the grass lies over */
+  float mGust = calMeadowGust(root, uWind, uTime, 0.5 + 0.5 * sin(root.x * 0.041 + root.y * 0.029) * cos(root.y * 0.023 - root.x * 0.017));
+  vec2 bend = leanDir * lean + uWind * (sway + 0.04 * gust + 0.34 * mGust);
   // she parts it as she walks
   vec2 push = vec2(0.0); float press = 0.0;
   for (int a = 0; a < 4; a++) {
@@ -248,6 +261,13 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   // and the clumps' foot-to-tip ramp flattens with distance, as the ground under them does (less to crawl)
   base = mix(base, tip * 0.6, 0.5 * midK);
   tip = mix(tip, vec3(0.62, 0.5, 0.26), 0.25 * step(0.86, u3));          // a few pale, bleached heads
+  /* (row 17) the clump's tone: a gap's blades darker and a little greyer (dry, shaded), a clump's richer; the stand tone
+   * (past 6-14 m every blade's) takes the same, so the clumps hold their value to the rim */
+  float mTone = mix(0.6, 1.12, mfd.x);
+  tip = mix(vec3(dot(tip, vec3(0.3, 0.59, 0.11))), tip, mix(0.78, 1.0, mfd.x)) * mTone;
+  base *= mix(0.7, 1.0, mfd.x);
+  vec3 mStand = uStand.rgb * mTone;
+  vMStand = mStand;
   float ramp = kind > 1.5 ? 0.55 + 0.45 * t : pow(t, 0.8);
   vMColor = mix(base, tip, ramp);
   if (kind < 1.5) {
@@ -261,8 +281,10 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
      * feet and the gaps between blades, and the up-turned normals take the whole violet sky fill). The tone is that
      * on-screen mean: 0.6 of the old luminance, richer in chroma (uStand, so a probe can try others); it also narrows the
      * step from a blade to the ground between, which is what the walk's crawl counts */
-    vMColor = mix(vMColor, uStand.rgb, uStab2.w * stK * uStand.w);
+    vMColor = mix(vMColor, mStand, uStab2.w * stK * uStand.w);
   }
+  // (row 17) under the gust the blades lie over and show their pale backs to the light
+  vMColor *= 1.0 + 0.4 * mGust * (0.35 + 0.65 * t);
   vMTr = 1.0 - uStab.x * smoothstep(8.0, 24.0, dCam);
   // a viborina spike is a straw stem with violet florets on its upper half
   if (vib) vMColor = mix(vMColor, mix(vec3(0.13, 0.05, 0.2), vec3(0.2, 0.1, 0.32), u2), smoothstep(0.55, 0.7, t));
@@ -298,6 +320,7 @@ varying float vMSeed;
 varying vec2 vFloraXZ;
 uniform vec4 uDebug;
 varying float vMTr;
+varying vec3 vMStand;
 uniform float uKind;
 uniform float uIdPass;
 uniform vec4 uStand;
@@ -350,7 +373,7 @@ else {
      * tone and F02's violet fell from 1.51 % of the meadow to 0.17-0.25 %, a 6x loss of M1.1b's violet clumps) a violet
      * floret (blue above green in vMColor; straw and gold never are) keeps its own tone at the edge */
     float vio = clamp((vMColor.b - vMColor.g) * 25.0, 0.0, 1.0);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uStand.rgb, sK * (1.0 - cv) * (1.0 - vio));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vMStand, sK * (1.0 - cv) * (1.0 - vio));
   }
   #endif
 }
@@ -642,6 +665,9 @@ export class Meadow {
       return ((a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz) / 255;
     };
     const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    // (M4 build-out 2) the gaps between the clumps keep under half their blades (meadowField.js, the shader's mGap)
+    const nz = this.ctx.terrain?._maskTextures?.noiseG?.image;
+    const gap = nz ? (x, z) => gapKeep(meadowFieldAt(nz.data, nz.width, x, z)[0]) : () => 1;
     for (const R of this.rings) {
       const { ring } = R, tris = TRIS[ring.kind], C = ring.chunk, off = Math.ceil(HALF / C) + 8;
       const sub = R.mesh.count * R.blades * tris;
@@ -660,7 +686,7 @@ export class Meadow {
             const d = Math.hypot(rx - camera.position.x, rz - camera.position.z);
             const kIn = ring.rIn > 0 ? ss(ring.rIn - ring.bandIn, ring.rIn, d) : 1, kOut = 1 - ss(ring.rOut - ring.bandOut, ring.rOut, d);
             const u1 = pcg(bladeKey(ck, i)) / 4294967296;
-            if (u1 < dens(rx, rz) * kIn * kOut) kept++;
+            if (u1 < dens(rx, rz) * kIn * kOut * gap(rx, rz)) kept++;
           }
         }
         row.drawnBlades = kept;
