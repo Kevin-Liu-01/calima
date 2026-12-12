@@ -431,8 +431,8 @@ function partyWall(b, sideSign) {
  * then the rest. A finished house: its windows and door in holes in the wall (REVEAL), each sill throwing a drip shadow
  * down the wash under it, a dark painted socle round its foot (SOCLE), a cap on every parapet that overhangs both faces
  * with a moulding under it (CAP). None of it draws from R(). */
-const FINISH = new Set(['r1']);
-const finished = (b) => FINISH.has(b.id);
+/* (step 1 finished r1 alone and filmed it in F22; step 3 carries it to every house) */
+const finished = () => true;
 const SOCLE = [0x4f4945, 0x5a4c40, 0x464c48, 0x5e5248, 0x4a4442];   // dark lime-and-soot washes, basalt grey, umber, sea-grey
 const SOCLE_OUT = 0.055, CAP_H = 0.09, CAP_OUT = 0.075, CAP_IN = 0.03;
 
@@ -440,9 +440,14 @@ function building(b, idx) {
   const R = rng(0x5a17 + idx * 977);
   const fin = finished(b);
   const body = new Bucket(`b-${b.id}-body`), glass = new Bucket(`b-${b.id}-glass`), flora = new Bucket(`b-${b.id}-flora`);
-  // M1a world debt (F24): each house's wash is its tone renewed in its own year: value +-6 %, a little warmer or cooler
-  const hv = hash01(idx * 7.3, 1.1), hw = hash01(idx * 3.7, 2.3);
-  const tone = toneMul(TONES[b.tone], 0.94 + 0.12 * hv + 0.02 * (hw - 0.5), 0.94 + 0.12 * hv, 0.94 + 0.12 * hv - 0.045 * (hw - 0.5));
+  // M1a world debt (F24): each house's wash is its tone renewed in its own year. M4 build-out 2 (the director's row 8,
+  // "lime-wash value variation house to house"): +-6 % read as one white at 30-90 m, so each house is one of three ages,
+  // by its own hash (no R() draw): a fresh coat (a third: value 1.02-1.06, a hair cooler), a weathered one (most: 0.93-0.99)
+  // or an old coat gone grey-warm (about one in four: 0.85-0.89, its blue down a step), each a little warmer or cooler
+  const hv = hash01(idx * 7.3, 1.1), hw = hash01(idx * 3.7, 2.3), age = hash01(idx * 5.9, 7.7);
+  const val = age < 0.33 ? 1.02 + 0.04 * hv : age < 0.76 ? 0.93 + 0.06 * hv : 0.85 + 0.04 * hv;
+  const blueAge = age < 0.33 ? 0.012 : age < 0.76 ? 0 : -0.035;
+  const tone = toneMul(TONES[b.tone], val + 0.02 * (hw - 0.5), val, val - 0.05 * (hw - 0.5) + blueAge);
   const wash = toneMul(tone, 0.86, 0.85, 0.83);
   const guild = b.kind === 'guild';
   const w = b.w, d = b.d, roofY = b.h - PARAPET;
