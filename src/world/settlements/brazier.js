@@ -389,13 +389,13 @@ void main() {
   vec2 xz = w * bend + side * wave + jit;
   vec3 c = vec3(xz.x, h, xz.y);
   vec4 mv = modelViewMatrix * vec4(c, 1.0);
-  float size = (0.2 + 2.0 * pow(life, 0.85)) * (0.8 + 0.4 * aSeed.z);
+  float size = (0.22 + 1.55 * pow(life, 0.85)) * (0.8 + 0.4 * aSeed.z);
   float ang = aSeed.x * 6.283 + uTime * 0.12 * (aSeed.y - 0.5);
   mv.xy += mat2(cos(ang), sin(ang), -sin(ang), cos(ang)) * aCorner * size;
   vSmH = life; vSmC = aCorner; vSmS = aSeed.y;
   // thin at the flame (mostly heat there), densest at about a metre over it, then thinning as each puff swells:
   // the plume fades into the air, never ends in a hard top; gone past 90 m
-  vSmA = smoothstep(0.0, 0.07, life) * pow(1.0 - life, 1.6) * (0.55 / (0.55 + size)) * uK * (1.0 - smoothstep(40.0, 90.0, -mv.z));
+  vSmA = smoothstep(0.0, 0.07, life) * pow(1.0 - life, 1.3) * (1.2 / (0.6 + size)) * uK * (1.0 - smoothstep(40.0, 90.0, -mv.z));
   gl_Position = projectionMatrix * mv;
 }`;
 const SMOKE_FS = /* glsl */`
@@ -415,11 +415,11 @@ void main() {
   // the air's grey: a touch darker where the billows are thick, paler where they thin; the foot lit by the fire
   vec3 c = uCol * mix(0.85, 1.12, smoothstep(0.0, 0.6, vSmH)) * (0.88 + 0.28 * e);
   c += vec3(1.0, 0.42, 0.12) * uFire * (1.0 - smoothstep(0.0, 0.08, vSmH));
-  gl_FragColor = vec4(c, min(a, 0.42));
+  gl_FragColor = vec4(c, min(a, 0.6));
 }`;
 /** The smoke's colour (linear) by day and at dusk and night: a pale grey-brown on the dark rock by day, a grey-violet
  * veil against the dusk sky (round 3: 0.09, was 0.03, which read as a black pillar). */
-const SMOKE_DAY = new THREE.Color(0.2, 0.192, 0.182), SMOKE_NIGHT = new THREE.Color(0.085, 0.08, 0.092);
+const SMOKE_DAY = new THREE.Color(0.22, 0.212, 0.202), SMOKE_NIGHT = new THREE.Color(0.12, 0.115, 0.13);
 function smokeMaterial(uTime, uK, wind) {
   const m = new THREE.ShaderMaterial({
     uniforms: { uTime, uK, uWind: { value: new THREE.Vector3(wind.x, wind.z, SMOKE_WIND.carry) }, uCol: { value: SMOKE_DAY.clone() }, uFire: { value: 0 } },

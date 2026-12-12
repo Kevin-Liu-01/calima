@@ -102,7 +102,9 @@ export function saltrowStreetGrid(ground) {
   }
   for (let i = 0; i < rows; i++) for (let c = 0; c + 1 < G.cols; c++) {
     const a = i * G.cols + c, b = a + G.cols;
-    idx.push(a, b, a + 1, a + 1, b, b + 1);
+    // wound counter-clockwise seen from above (up the street x across it points down: the first film at c0100126
+    // drew every triangle face-down, culled)
+    idx.push(a, a + 1, b, a + 1, b + 1, b);
   }
   return { pos, nrm, st, op, idx, rows: rows + 1 };
 }
@@ -173,7 +175,8 @@ float stRough;`)
   float ra = abs(abs(rc) - ${f(L.gauge)});
   float rutK = smoothstep(-4.5, -2.0, s) * (1.0 - smoothstep(38.0, 41.0, s)) * (0.7 + 0.3 * stN(vec2(s * 0.45, rc * 2.0)));
   float rut = exp(-(ra * ra) / (0.11 * 0.11)) * rutK;
-  float lip = exp(-pow((ra - 0.19) / 0.05, 2.0)) * rutK;
+  float lz = (ra - 0.19) / 0.05;
+  float lip = exp(-lz * lz) * rutK;
   float stri = (stN(vec2(s * 0.7, rc * 60.0)) - 0.5) * 0.24 * mid;
   earth = mix(earth, earth * ${v3(L.rut)} * (1.0 + stri), rut * 0.85);
   earth *= 1.0 + 0.09 * lip;
@@ -194,7 +197,8 @@ float stRough;`)
   earth = mix(earth, earth * 1.13 + ${v3(L.dust)} * 0.05, 0.6 * foot * step(d, 20.0));
   // the gutter: damp and dark at the kerb's foot, a salt tide on its outer edge, and the kerb's riser in shadow
   float gut = (1.0 - smoothstep(0.05, 0.3, dk)) * step(0.0, dk);
-  float tide = exp(-pow((dk - 0.3 - 0.06 * (stN(vec2(al * 2.3, 1.0)) - 0.5)) / 0.025, 2.0)) * smoothstep(0.35, 0.6, stN(vec2(al * 0.9, 7.0)));
+  float tz = (dk - 0.3 - 0.06 * (stN(vec2(al * 2.3, 1.0)) - 0.5)) / 0.025;
+  float tide = exp(-tz * tz) * smoothstep(0.35, 0.6, stN(vec2(al * 0.9, 7.0)));
   earth = mix(earth, earth * vec3(0.66, 0.64, 0.62), 0.8 * gut);
   earth = mix(earth, ${v3(L.salt)}, 0.55 * tide * mid);
   earth *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, dk)) * step(0.0, dk);
@@ -220,7 +224,7 @@ float stRough;`)
   float joint = smoothstep(0.006, 0.018, min(fe, fd));
   float fv = stH(vec2(fid, course * 3.0 + 1.0));
   vec3 flag = ${v3(L.lime)} * (0.86 + 0.18 * fv);
-  float wear = smoothstep(0.35, 0.8, 0.55 * stN(p * 1.4 + fid) + 0.5 * exp(-pow((d - 0.45) / 0.25, 2.0)) * (0.6 + 0.4 * fv) + 0.25 * stN(p * 6.0));
+  float wear = smoothstep(0.35, 0.8, 0.55 * stN(p * 1.4 + fid) + 0.5 * exp(-(d - 0.45) * (d - 0.45) / 0.0625) * (0.6 + 0.4 * fv) + 0.25 * stN(p * 6.0));
   flag = mix(flag, ${v3(L.stone)} * (0.85 + 0.3 * n3), 0.8 * wear);
   flag = mix(flag, ${v3(L.lime)} * 1.08, 0.6 * (1.0 - smoothstep(0.03, 0.14, d)));
   flag *= 0.9 + 0.1 * smoothstep(0.0, 0.08, min(fe, fd));

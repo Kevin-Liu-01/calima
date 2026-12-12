@@ -39,3 +39,14 @@ test('the open foot frays out: alpha 0 at the first row, 1 by the second metre',
   const mid = row * cols + (cols >> 1);
   assert.equal(g.op[mid * 2], 1);
 });
+
+test('every triangle faces up (front-facing from above: the material draws front faces only)', () => {
+  let down = 0;
+  for (let k = 0; k < g.idx.length; k += 3) {
+    const [a, b, c] = [g.idx[k], g.idx[k + 1], g.idx[k + 2]].map((i) => [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]]);
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const ny = u[2] * v[0] - u[0] * v[2];
+    if (ny <= 0) down++;
+  }
+  assert.equal(down, 0, `${down} triangles face down`);
+});

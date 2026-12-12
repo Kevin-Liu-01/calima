@@ -367,10 +367,13 @@ if (calSalt > 0.5) {
     float wet = 1.0 - smoothstep(wl - 0.06, wl + 0.01, vH);
     so *= mix(1.0, mix(0.5, 0.68, smoothstep(0.3, wl, vH)) * (0.9 + 0.2 * sg), wet);
     // the salt line: a white crust along the wet's top, broken, its bloom fading 0.15 m up the dry render
-    float line = exp(-pow((vH - wl - 0.015) / 0.022, 2.0)) * smoothstep(0.3, 0.6, calN3(vec3(vCalW.x * 3.1, vH * 4.0, vCalW.z * 3.1)));
-    float bloom = (1.0 - smoothstep(wl, wl + 0.16 + 0.08 * sg, vH)) * (1.0 - wet) * smoothstep(0.45, 0.8, sp);
-    vec3 salt = vec3(0.66, 0.655, 0.625);
-    so = mix(so, salt, clamp(0.85 * line + 0.45 * bloom, 0.0, 1.0));
+    // (after the film at c0100126: a clean white line read as a painted squiggle) thin, broken into crust and gaps, its
+    // top feathered up into the bloom, never one even stroke
+    float lz = (vH - wl - 0.01 - 0.03 * (sp - 0.5)) / mix(0.012, 0.03, sf);
+    float line = exp(-lz * lz) * smoothstep(0.42, 0.72, calN3(vec3(vCalW.x * 4.3, vH * 6.0, vCalW.z * 4.3)) * 0.7 + sp * 0.3);
+    float bloom = (1.0 - smoothstep(wl, wl + 0.12 + 0.12 * sg, vH)) * (1.0 - wet) * smoothstep(0.5, 0.85, sp * 0.6 + sf * 0.4);
+    vec3 salt = vec3(0.6, 0.595, 0.57);
+    so = mix(so, salt, clamp(0.6 * line + 0.35 * bloom, 0.0, 1.0));
     // the dry render over it: flecks of salt and a little grime in the pores
     so = mix(so, salt * 0.9, 0.25 * step(0.86, sp) * (1.0 - wet));
     diffuseColor.rgb = so;
