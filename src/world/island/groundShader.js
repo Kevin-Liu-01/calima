@@ -981,6 +981,8 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   float sdK = 0.0;
   #if !defined(CAL_P_NOSANDD) && !defined(CAL_FAR_BAKE)
   sdK = gSkip ? 0.0 : smoothstep(0.08, 0.5, w[0]) * (1.0 - canopy) * (1.0 - tkR) * (1.0 - hk) * (1.0 - wRock) * (1.0 - wSalt);
+  // the packed tracks (mask B g) are trodden flat: their ripples and stones go, their patches and crust stay
+  float sTrod = smoothstep(0.1, 0.8, mB.g);
   if (sdK > 0.004 && dCam < 260.0) {
     vec2 xzR = vec2(dot(xz, vec2(0.616, 0.788)), dot(xz, vec2(-0.788, 0.616)));
     vec4 sM1 = gNoiseT(xz * 0.0052 + vec2(0.61, 0.23));     // cells 24, 12, 6, 3 m
@@ -998,13 +1000,15 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       float along = dot(xz, wDir) + (rW.r - 0.5) * 1.8 + (rW.g - 0.5) * 0.6 + 1.6 * vWPos.y;
       vec2 kDir = wDir + 1.6 * gY;                          // d(along)/d(xz), the warp's few per cent left out
       float ph1 = along * 3.3, ph2 = (along + (rW.b - 0.5) * 0.35) * 4.06 + 0.37;
-      float ripAA = 1.0 - smoothstep(0.16, 0.4, fwidth(ph2));
+      // the finer set's phase step a pixel, from the ground's own derivatives (taken outside every branch: fwidth here would
+      // be read across a quad whose other pixels skipped this branch)
+      float ripAA = 1.0 - smoothstep(0.16, 0.4, 4.06 * (abs(dot(dpx, kDir)) + abs(dot(dpy, kDir))));
       float rAmp = smoothstep(0.24, 0.62, rW.b * 0.55 + rW.a * 0.25 + sM2.g * 0.2);
       float mixR = smoothstep(0.42, 0.58, sM2.a * 0.5 + rW.a * 0.5);
       float a1 = 6.2831853 * fract(ph1), a2 = 6.2831853 * fract(ph2);
       float dR = mix(cos(a1) + 0.45 * cos(2.0 * a1), (cos(a2) + 0.45 * cos(2.0 * a2)) * 1.23, mixR);
       float hR = mix(sin(a1) + 0.225 * sin(2.0 * a1), sin(a2) + 0.225 * sin(2.0 * a2), mixR);
-      float rK = sdK * ripAA * rAmp * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - smoothstep(40.0, 60.0, dCam));
+      float rK = sdK * (1.0 - 0.85 * sTrod) * ripAA * rAmp * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - smoothstep(40.0, 60.0, dCam));
       pert -= vec3(kDir.x, 0.0, kDir.y) * dR * 0.17 * rK;
       col *= 1.0 + 0.14 * hR * rK;                          // crests sort paler; troughs keep the heavy dark grains
     }
@@ -1028,7 +1032,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
         float pxC = max(length(vec2(length(dpx), length(dpy))), 1e-4) * 1.31;   // a pixel's footprint, in cells
         float eS = pxC / rr;
         float inS = 1.0 - smoothstep(1.0 - eS, 1.0 + eS, dS);
-        float kS = sdK * smoothstep(1.0, 2.5, rr / pxC) * (1.0 - smoothstep(28.0, 40.0, dCam));
+        float kS = sdK * (1.0 - 0.8 * sTrod) * smoothstep(1.0, 2.5, rr / pxC) * (1.0 - smoothstep(28.0, 40.0, dCam));
         // a short shadow away from the sun (the disc moved toward the light), and a contact shade round the foot
         vec2 sunG = vec2(dot(uSunXZ, vec2(0.616, 0.788)), dot(uSunXZ, vec2(-0.788, 0.616)));
         float sL = min(0.45 / max(uSunTan, 0.12), 1.0);
