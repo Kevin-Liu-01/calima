@@ -3,15 +3,15 @@
  * weapon it is made from standing beside it (the Shepherd's Lance, the Boat Gaff; a Hand Net lying open beside the Wire
  * Net). Contract: ./index.mjs. Filmed only when named.
  *
- *   GA-cw-held-side / -back   the Counterweight Lance in the guard; the Shepherd's Lance upright on its butt beside her
- *   GA-cw-wind / GA-cw-hit    its heavy at the top of the wind-up / at the contact, side-on (the body turns it)
- *   GA-cw-stowed              holstered, from behind
- *   GA-bz-held-side / -back   the Bronze Gaff in her right hand; the Boat Gaff upright beside her
- *   GA-bz-rip                 its hook-rip at the contact, side-on
- *   GA-bz-stowed              granted, not drawn, from behind
- *   GA-wn-spin / GA-wn-rel    the Wire Net mid-spin beside her hip (side) / at the release (behind); a Hand Net lying
+ *   F92-held / -back   the Counterweight Lance in the guard; the Shepherd's Lance upright on its butt beside her
+ *   F92-wind / F92-hit    its heavy at the top of the wind-up / at the contact, side-on (the body turns it)
+ *   F92-stowed              holstered, from behind
+ *   F93-held / -back   the Bronze Gaff in her right hand; the Boat Gaff upright beside her
+ *   F93-rip                 its hook-rip at the contact, side-on
+ *   F93-stowed              granted, not drawn, from behind
+ *   F94-spin / F94-release    the Wire Net mid-spin beside her hip (side) / at the release (behind); a Hand Net lying
  *                             open beside her
- *   GA-wn-lying               the Wire Net lying open on the ground beside a Hand Net
+ *   F94-lying               the Wire Net lying open on the ground beside a Hand Net
  *
  * Each hook freezes the world (a time-scale request of its own) at its beat; everything it changes is undone.
  * The owner's bars these show: the weapon in the hand at its sockets, never an arm or hand behind the head, the body
@@ -27,18 +27,18 @@ const BARS = "the owner's bars: the weapon held at its sockets, never an arm or 
 const fr = (id, subject, camera, extra = {}) => ({ id, subjects: [HER], subject, in: 'M4', ...STUDIO, camera, state: { pose: 'idle', hud: false }, ref: { written: BARS }, note: 'M4 area G-a', ...extra });
 
 export const frames = [
-  fr('GA-cw-held-side', 'the Counterweight Lance in the guard, side-on; the Shepherd\'s Lance standing beside her', SIDE),
-  fr('GA-cw-held-back', 'the Counterweight Lance in the guard, from behind; the Shepherd\'s Lance standing beside her', BACK),
-  fr('GA-cw-wind', 'the Counterweight\'s heavy at the top of its wind-up, side-on', SIDE),
-  fr('GA-cw-hit', 'the Counterweight\'s heavy at the contact, side-on', SIDE),
-  fr('GA-cw-stowed', 'the Counterweight Lance holstered, from behind', BACK),
-  fr('GA-bz-held-side', 'the Bronze Gaff in her right hand, side-on; the Boat Gaff standing beside her', SIDE),
-  fr('GA-bz-held-back', 'the Bronze Gaff in her right hand, from behind; the Boat Gaff standing beside her', BACK),
-  fr('GA-bz-rip', 'the Bronze Gaff\'s hook-rip at the contact, side-on', SIDE),
-  fr('GA-bz-stowed', 'the Bronze Gaff carried, not drawn, from behind', BACK),
-  fr('GA-wn-spin', 'the Wire Net mid-spin beside her hip, side-on; a Hand Net lying open beside her', SIDE),
-  fr('GA-wn-rel', 'the Wire Net at the release, from behind; a Hand Net lying open beside her', BACK),
-  fr('GA-wn-lying', 'the Wire Net lying open beside a Hand Net', { mode: 'orbit', yawRel: 30, dist: 6.5, height: 2.6, target: { fwd: 3.0, side: 0, up: 0.2 }, fov: 45 },
+  fr('F92-held', 'the Counterweight Lance in the guard, side-on; the Shepherd\'s Lance standing beside her', SIDE),
+  fr('F92-back', 'the Counterweight Lance in the guard, from behind; the Shepherd\'s Lance standing beside her', BACK),
+  fr('F92-wind', 'the Counterweight\'s heavy at the top of its wind-up, side-on', SIDE),
+  fr('F92-hit', 'the Counterweight\'s heavy at the contact, side-on', SIDE),
+  fr('F92-stowed', 'the Counterweight Lance holstered, from behind', BACK),
+  fr('F93-held', 'the Bronze Gaff in her right hand, side-on; the Boat Gaff standing beside her', SIDE),
+  fr('F93-back', 'the Bronze Gaff in her right hand, from behind; the Boat Gaff standing beside her', BACK),
+  fr('F93-rip', 'the Bronze Gaff\'s hook-rip at the contact, side-on', SIDE),
+  fr('F93-stowed', 'the Bronze Gaff carried, not drawn, from behind', BACK),
+  fr('F94-spin', 'the Wire Net mid-spin beside her hip, side-on; a Hand Net lying open beside her', SIDE),
+  fr('F94-release', 'the Wire Net at the release, from behind; a Hand Net lying open beside her', BACK),
+  fr('F94-lying', 'the Wire Net lying open beside a Hand Net', { mode: 'orbit', yawRel: 30, dist: 6.5, height: 2.6, target: { fwd: 3.0, side: 0, up: 0.2 }, fov: 45 },
     { subjects: [{ name: 'the nets on the ground', kind: 'object', object: 'cast-net', minPx: 40 }] }),
 ];
 export const STAGED = Object.fromEntries(frames.map((f) => [f.id, 'wall']));
@@ -134,14 +134,14 @@ const netAt = (atExpr) => hook(NET, `
 `);
 
 export const stagings = {
-  'GA-cw-held-side': { beforeFreeze: lanceHeld },
-  'GA-cw-held-back': { beforeFreeze: lanceHeld },
-  'GA-cw-wind': { beforeFreeze: hook(LANCE, `await heavyAt(() => M.heavy && M.phase === 'windup' && M._phaseEnd > 0 && M._t / M._phaseEnd >= 0.92);`) },
-  'GA-cw-hit': { beforeFreeze: hook(LANCE, `await heavyAt(() => M.heavy && M.phase === 'strike' && M._struck);`) },
-  'GA-cw-stowed': { beforeFreeze: hook(LANCE, `M.holsterLance(); if (!(await waitFor(() => M.stance === 'holstered', 4000))) api.standIn('the lance did not holster'); await api.sleep(500); freeze();`) },
-  'GA-bz-held-side': { beforeFreeze: gaffHeld },
-  'GA-bz-held-back': { beforeFreeze: gaffHeld },
-  'GA-bz-rip': { beforeFreeze: hook(GAFF, `
+  'F92-held': { beforeFreeze: lanceHeld },
+  'F92-back': { beforeFreeze: lanceHeld },
+  'F92-wind': { beforeFreeze: hook(LANCE, `await heavyAt(() => M.heavy && M.phase === 'windup' && M._phaseEnd > 0 && M._t / M._phaseEnd >= 0.92);`) },
+  'F92-hit': { beforeFreeze: hook(LANCE, `await heavyAt(() => M.heavy && M.phase === 'strike' && M._struck);`) },
+  'F92-stowed': { beforeFreeze: hook(LANCE, `M.holsterLance(); if (!(await waitFor(() => M.stance === 'holstered', 4000))) api.standIn('the lance did not holster'); await api.sleep(500); freeze();`) },
+  'F93-held': { beforeFreeze: gaffHeld },
+  'F93-back': { beforeFreeze: gaffHeld },
+  'F93-rip': { beforeFreeze: hook(GAFF, `
     await drawGaff();
     const V = G.verbs, GM = await import('/src/combat/gaff.js'), at = GM.HOOK_RIP.W + GM.HOOK_RIP.H;
     if (!V.hookRip()) api.standIn('the hook-rip did not start');
@@ -149,10 +149,10 @@ export const stagings = {
     if (!(await waitFor(() => V.verb && V.t >= at - 0.002, 2000))) api.standIn('the hook-rip did not reach the contact');
     await api.sleep(300); freeze();
   `) },
-  'GA-bz-stowed': { beforeFreeze: hook(GAFF, `await api.sleep(600); freeze();`) },
-  'GA-wn-spin': { beforeFreeze: netAt('NM.NET_CAST.phases[0][1] + NM.NET_CAST.phases[1][1] * 0.5') },
-  'GA-wn-rel': { beforeFreeze: netAt('NM.NET_CAST.releaseAt - 0.004') },
-  'GA-wn-lying': { beforeFreeze: hook(NET, `
+  'F93-stowed': { beforeFreeze: hook(GAFF, `await api.sleep(600); freeze();`) },
+  'F94-spin': { beforeFreeze: netAt('NM.NET_CAST.phases[0][1] + NM.NET_CAST.phases[1][1] * 0.5') },
+  'F94-release': { beforeFreeze: netAt('NM.NET_CAST.releaseAt - 0.004') },
+  'F94-lying': { beforeFreeze: hook(NET, `
     const a = ahead(3.4);
     handBeside(fx * 3.4 + rx * 3.3, fz * 3.4 + rz * 3.3);
     if (!N.cast(a)) { api.standIn('the net cast did not start'); return; }
