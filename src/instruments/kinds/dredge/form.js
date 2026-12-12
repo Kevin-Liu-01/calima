@@ -28,9 +28,9 @@ export const TRAIN = Object.freeze({
   couplingW: 0.30, footX: 0.70, padR: 0.11, legR: 0.08,
   // fix round (the judge's FIX LIST 3): each leg rakes fore or aft like a survey tripod's (the right leg's foot ahead of
   // its hip, the left leg's behind), so from either side both legs of a pair read as an open V: 14 legs countable. The
-  // foot lands past the drum's end (0.62 > 0.60), so even from above the far leg's foot shows beside the coupling
+  // foot lands past the drum's end (0.70 > 0.60, in the coupling's gap), so even from above the far foot shows there
   // (filmed at 64653397 with 0.30: from F23's and F86's raised lenses the far foot hid behind its own drum)
-  hipZ: 0.15, footZ: 0.62,
+  hipZ: 0.15, footZ: 0.70,
   // fix round (FIX LIST 5): the cutter roller sits off the centre line, toward its arm's side (left), so the train's nose
   // is asymmetric: a roller on an arm, never a jaw under a face
   cutterX: -0.2,

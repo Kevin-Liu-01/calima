@@ -217,7 +217,7 @@ function hipAndSleeve(b, i, sx) {
   strut(b, hip.clone().add(V(0, 0, -0.16)), hip.clone().add(V(0, 0, 0.16)), 0.045, 0.045, { ...IRON, sides: 12 });
   for (const s of [-1, 1]) { strut(b, hip.clone().add(V(0, 0, s * 0.16)), hip.clone().add(V(0, 0, s * 0.18)), 0.05, 0.04, { ...BRASS, sides: 12 }); rivet(b, hip.clone().add(V(0, 0, s * 0.182)), V(0, 0, s), 0.012); }
   // the sleeve: enamel with the graduations, a brass collar at each end, a clamp screw on the lower collar
-  const s0 = top.clone(), s1 = top.clone().addScaledVector(d, L * 0.5);
+  const s0 = top.clone(), s1 = top.clone().addScaledVector(d, L * 0.68);   // the banded sleeve runs two thirds down: the far leg reads under the belly
   staff(b, s0, s1, 0.074, 0.068, { sides: 10, face: V(sx, 0, 0) });
   for (const [q, rr] of [[s0, 0.083], [s1, 0.078]]) strut(b, q.clone().addScaledVector(d, -0.025), q.clone().addScaledVector(d, 0.025), rr, rr, { ...BRASS, sides: 10 });
   // the knee: a gunmetal clamp block at the sleeve's mouth with a brass wing screw (the leg's joint reads at 9-14 m)
@@ -231,10 +231,10 @@ function hipAndSleeve(b, i, sx) {
 /** The sliding lower leg (its own label): a gunmetal tube with a worn bright band, a brass collar, a rubber-soled foot. */
 function lowerLeg(b, line) {
   const { top, foot, d, L } = line;
-  const a = top.clone().addScaledVector(d, L * 0.38), e = foot.clone().addScaledVector(d, -0.05);
-  strut(b, a, e, 0.052, 0.05, { ...IRON, sides: 12 });
+  const a = top.clone().addScaledVector(d, L * 0.56), e = foot.clone().addScaledVector(d, -0.05);
+  strut(b, a, e, 0.052, 0.05, { surf: 'chrome', tone: C.CHROME, sides: 12, wear: 0.35 });   // worn bright steel: it shows on dark sand
   // the band the sleeve wipes bright (worn steel) just below the sleeve's mouth
-  strut(b, top.clone().addScaledVector(d, L * 0.52), top.clone().addScaledVector(d, L * 0.6), 0.053, 0.053, { surf: 'chrome', tone: C.CHROME, sides: 12, wear: 0.2 });
+  strut(b, top.clone().addScaledVector(d, L * 0.7), top.clone().addScaledVector(d, L * 0.76), 0.054, 0.054, { ...IRON, sides: 12 });
   strut(b, e.clone().addScaledVector(d, -0.04), e, 0.062, 0.062, { ...BRASS, sides: 12 });
   // the foot: an ankle ball, a pad with a rubber sole (flat on the sand)
   const y0 = foot.y - 0.03, M = at(foot.x, y0, foot.z);

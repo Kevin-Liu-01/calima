@@ -204,9 +204,11 @@ export function buildLoopsView({ groundAt }) {
       const head = tailOf(C.pts, false, C.sh), end = tailOf(C.pts, true, C.sh);
       rope(parts, shads, head, 0, 16);
       rope(parts, shads, end, 0, 16);
-      // the lead back to the reel (or, too far from it, on to the next newer loop: one cable paid out)
+      // ONE cable paid out: each loop's lead runs on to the next newer loop, the newest loop's back up to the reel (at
+      // 37779917 every loop ran its own lead to the reel: parallel lines across the beach, and F87's loop hid behind the train)
       const p = end[end.length - 1];
-      if (reelAt && Math.hypot(reelAt.x - p.x, reelAt.z - p.z) <= L.leadMaxM) rope(parts, shads, leadOf(p, reelAt, 0, C.sh), 0);
+      const newest = li + 1 >= live.length || live.slice(li + 1).every((q) => q.state !== 'slack');
+      if (newest && reelAt && Math.hypot(reelAt.x - p.x, reelAt.z - p.z) <= L.leadMaxM) rope(parts, shads, leadOf(p, reelAt, 0, C.sh), 0);
       else if (li + 1 < live.length) {
         const nx = shapeOf(live[li + 1]), q = { x: nx.cx, y: 0, z: nx.cz }, D = Math.hypot(q.x - p.x, q.z - p.z);
         if (D <= L.leadMaxM) { const h = leadOf(p, { x: q.x, y: groundAt(q.x, q.z) + L.r, z: q.z }, 0, C.sh); rope(parts, shads, h.slice(0, Math.max(2, h.length - Math.round(2 / 0.5))), 0); }

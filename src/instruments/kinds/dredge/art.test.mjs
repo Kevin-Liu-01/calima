@@ -124,10 +124,12 @@ test('fix round (FIX LIST 7): behind a broken coupling the dead drums settle and
   const drops = D.bones.slice(0, 7).map((b, i) => +(pose[i].y - b.position.y).toFixed(3));
   // every foot pad's lowest vertex: the hull's vertices on each leg bone
   const lows = new Array(14).fill(Infinity), v = new THREE.Vector3(), si = D.hull.geometry.attributes.skinIndex;
-  for (let i = 0; i < si.count; i++) { const b = si.getX(i); if (b >= 7 && b < 21) { D.hull.getVertexPosition(i, v); lows[b - 7] = Math.min(lows[b - 7], v.y); } }
+  const byBone = new Array(23).fill(Infinity);
+  for (let i = 0; i < si.count; i++) { const b = si.getX(i); D.hull.getVertexPosition(i, v); byBone[b] = Math.min(byBone[b], v.y); if (b >= 7 && b < 21) lows[b - 7] = Math.min(lows[b - 7], v.y); }
+  console.log(`# dredge-dead-low: ${JSON.stringify(byBone.map((y) => +y.toFixed(4)))}`);
   console.log(`# dredge-dead: ${JSON.stringify({ drops, minY: +box.min.y.toFixed(4), feet: lows.map((y) => +y.toFixed(3)) })}`);
   for (let i = 0; i < 3; i++) assert.ok(Math.abs(drops[i]) < 1e-6, `live drum ${i} moved`);
-  for (let i = 3; i < 7; i++) assert.ok(drops[i] >= 0.05, `dead drum ${i} settled ${drops[i]}`);
+  for (let i = 3; i < 7; i++) assert.ok(drops[i] >= 0.04, `dead drum ${i} settled ${drops[i]}`);
   assert.ok(box.min.y >= -1e-3, `lowest ${box.min.y}`);
   for (let k = 6; k < 14; k++) assert.ok(Math.abs(lows[k]) < 0.01, `foot ${k} at ${lows[k]}`);
   // eased in the game: from live, 0.4 s in it is part way down

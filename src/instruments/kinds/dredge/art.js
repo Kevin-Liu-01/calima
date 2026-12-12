@@ -58,7 +58,7 @@ export const DREDGE_LOOK = Object.freeze({
   clean: 0.62, wearLift: 0.85,
   halo: Object.freeze({ size: 0.75, gain: 0.55 }),
   pool: Object.freeze({ len: 3.2, wide: 2.0, ahead: 1.5, gain: Object.freeze({ calm: 0.14, wary: 0.26, hostile: 0.36 }) }),
-  dead: Object.freeze({ settle: 0.075, roll: 0.07, easeS: 0.8 }),
+  dead: Object.freeze({ settle: 0.06, roll: 0.06, easeS: 0.8 }),   // the long sleeves leave their knees 0.13 m over the sand: no more
   shadow: Object.freeze({ drum: Object.freeze([1.55, 1.75]), foot: 0.42, k: 0.62 }),
 });
 
@@ -361,7 +361,7 @@ export function buildDredgeArt(model, { ctx = null, dust = DUST.ash, installHull
       if (d && (rolls[i] || sags[i])) {
         // keep the foot where the live drum would set it: telescope in by the settle and the roll at the foot
         const sx = side === 'R' ? 1 : -1, r = rolls[i];
-        lift += -TRAIN.axisY + sags[i] - sx * TRAIN.footX * Math.sin(r) + TRAIN.axisY * Math.cos(r) + 0.135 * Math.abs(Math.sin(r));   // + the tilted pad's rim
+        lift += -TRAIN.axisY + sags[i] - sx * TRAIN.footX * Math.sin(r) + TRAIN.axisY * Math.cos(r) + 0.16 * Math.abs(Math.sin(r));   // + the tilted pad's rim
         dy = d.x * Math.sin(r) + d.y * Math.cos(r);
       }
       const off = d && Math.abs(dy) > 1e-3 ? lift / dy : 0;
