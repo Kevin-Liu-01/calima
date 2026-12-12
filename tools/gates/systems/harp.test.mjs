@@ -97,12 +97,13 @@ test('HR2: given by Tavo only with the Fog-Netters present (or the grey blockout
 });
 
 test('the field note\'s five ticks: one per winch, west to east, lit when tuned; every winch note carries them', () => {
-  assert.equal(tickLine([], harp.ticks), '· · · · ·');
-  assert.equal(tickLine(['winch-1', 'winch-3'], harp.ticks), '| · | · ·');
-  assert.equal(tickLine(new Set(WINCH_IDS), harp.ticks), '| | | | |');
+  assert.equal(tickLine([], harp.ticks), '[ ][ ][ ][ ][ ]');
+  assert.equal(tickLine(['winch-1', 'winch-3'], harp.ticks), '[x][ ][x][ ][ ]');
+  assert.equal(tickLine(new Set(WINCH_IDS), harp.ticks), '[x][x][x][x][x]');
   for (const s of harp.stages) if (winchOfStage(s.id)) assert.match(s.note, /\{ticks\}/, s.id);
-  // a note with its ticks fits the field note (W1's line bar)
-  for (const s of harp.stages) assert.ok(s.note.replace('{ticks}', '| | | | |').length <= index.rules.lineMax, s.id);
+  // a note with its ticks fits the field note (W1's line bar), and (fix round: F89 at 8e3b2d91 wrapped the dots onto a
+  // second line, where they read as stray specks) one line of the note's box: 40 characters
+  for (const s of harp.stages) assert.ok(s.note.replace('{ticks}', '[x][x][x][x][x]').length <= Math.min(40, index.rules.lineMax), s.id);
 });
 
 /** A player at the stand-in bar: E held until the prompt reads 'true', then let go and wait. Returns the seconds taken. */

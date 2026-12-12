@@ -71,7 +71,7 @@ test(`no card over ${cardLinesMax} lines; no line over ${lineMax} characters (ca
   const lines = [];
   for (const c of allCards) for (const l of c.lines) lines.push([c.at, l]);
   for (const q of Object.values(quests)) {
-    for (const s of q.stages) { lines.push([`${q.id}/${s.id}/note`, s.note.replace('{ticks}', '| | | | |')]); lines.push([`${q.id}/${s.id}/log`, s.log]); }
+    for (const s of q.stages) { lines.push([`${q.id}/${s.id}/note`, s.note.replace('{ticks}', '[x][x][x][x][x]')]); lines.push([`${q.id}/${s.id}/log`, s.log]); }
     lines.push([`${q.id}/closing`, q.closing.note], [`${q.id}/logEnd`, q.closing.logEnd], ...q.closing.reward.map((r) => [`${q.id}/reward`, r]));
     for (const [k, v] of Object.entries(q.refusals || {})) for (const l of v) lines.push([`${q.id}/refusal/${k}`, l]);
   }
