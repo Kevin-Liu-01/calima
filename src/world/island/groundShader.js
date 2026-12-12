@@ -107,6 +107,9 @@ uniform float uHzK;     // shadow strength: 1, or the calima's 0.45
 uniform vec4 uGroundR2; // M1a round 2: x the shade fill's chroma kept out (GROUND_AO), y the meadow gap tone variant
 uniform vec4 uCrust;    // M1a debt: the salt crust's x gain, y cool (1 = round 3's tint), z rose-grey, w grain depth (terrain.js CRUST)
 vec3 gN; float gRough; float gAO; float gLiquid; float gSunVis = 1.0;
+#ifdef CAL_DBG_SAND
+vec4 gDbg = vec4(0.0);   // (M4 build-out 3 fix) the ground's masks for the film's probe: never compiled in the game
+#endif
 /** Is the light above the terrain's skyline here? Long soft shadows from one lookup. */
 float gSkylineVis(vec2 xz) {
   vec2 uv = clamp(xz * uHzWorldInv + 0.5, vec2(0.5 / 512.0), vec2(1.0 - 0.5 / 512.0));
@@ -549,6 +552,18 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       && texture(tMalZ, mzuv).r * (1.0 - hold) * uMalK.x * (1.0 - smoothstep(uMalK.y, uMalK.z, dCam)) > 0.985) gSkip = true;
   }
   #endif
+  /* (M4 build-out 3 fix round, the blind judge: F06's and F30's near sand lost 54-57 % of its fine detail) the open sand
+   * term's own weight, known before the layers: the baked ripples are cut only where the live sand draws, so where a
+   * mask turns that off (meadow, tint, the Holds, rock, crust) the tile keeps its whole relief and trough shade */
+  float sdE = 0.0;
+  #if !defined(CAL_P_NOSANDD) && !defined(CAL_FAR_BAKE)
+  {
+    float cE = mB.a > 0.01 ? smoothstep(0.02, 0.6, mB.a) * (1.0 - wSalt) * (1.0 - wRock) * (1.0 - smoothstep(52.0, 82.0, dCam)) : 0.0;
+    float tE = vTint.a * (1.0 - hold) > 0.004 ? vTint.a * (1.0 - hold) * (1.0 - 0.6 * wRock) : 0.0;
+    sdE = gSkip ? 0.0 : smoothstep(0.08, 0.5, w[0]) * (1.0 - cE) * (1.0 - tE) * (1.0 - hk) * (1.0 - wRock) * (1.0 - wSalt);
+    sdE = smoothstep(0.02, 0.35, sdE);
+  }
+  #endif
   vec2 sWarp = vec2(0.0);
   /* M1a round 3 (F04 and the 1 m swatches: the black sand and the flat basalt read as wood grain and marble, the ripples
    * bent round 2.5-5 m whorls): the displacement is a broad field (16-40 m cells) of up to about 1.3 m, which still moves
@@ -559,7 +574,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   if (!gSkip && (w[0] > 0.012 || w[2] > 0.012) && dCam < 60.0) { vec4 nw = gNoiseT(xz * 0.025 + 0.77); sWarp = ((nw.rg - 0.5) * vec2(2.6, 2.2) + (nw.ba - 0.5) * vec2(0.5, 0.4)) * (1.0 - smoothstep(40.0, 60.0, dCam)); }
   #endif
   vec3 col = vec3(0.0), pert = vec3(0.0);
-  float hMax = -9.0, wTot = 0.0, rSum = 0.0, aoSum = 0.0;
+  float hMax = -9.0, wTot = 0.0, rSum = 0.0, aoSum = 0.0, dampS = 0.0;
   vec4 keepA[3]; vec4 keepN[3]; float keepW[3]; int keepI[3]; int nKeep = 0;
   for (int i = 0; i < 5; i++) {
     if (gSkip || hSkip) break;
@@ -646,6 +661,10 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     bl[k] = max((keepA[k].a * 2.0 - 1.0) + keepW[k] * 1.6 - hBest + 0.28, 0.0);
     bs += bl[k];
   }
+  #ifdef CAL_DBG_SAND
+  vec3 gDbgL = vec3(0.0);   // the blend's share of salt, silt and sand
+  for (int k = 0; k < nKeep; k++) gDbgL += (keepI[k] == 1 ? vec3(1.0, 0.0, 0.0) : keepI[k] == 3 ? vec3(0.0, 1.0, 0.0) : keepI[k] == 0 ? vec3(0.0, 0.0, 1.0) : vec3(0.0)) * bl[k] / bs;
+  #endif
   for (int k = 0; k < nKeep; k++) {
     float b = bl[k] / bs;
     vec3 c = pow(keepA[k].rgb, vec3(2.2));
@@ -677,7 +696,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       cMu = mix(vec3(dot(cMu, vec3(0.2126, 0.7152, 0.0722))), cMu, 0.1) * 0.97 * uCrust.x;
       c = mix(cMu, c, 0.5);
       vec4 nPa = gNoiseT(vec2(dot(xz, vec2(0.83, 0.56)), dot(xz, vec2(-0.56, 0.83))) * 0.0037 + vec2(0.27, 0.71));
-      c *= mix(0.86, 1.06, smoothstep(0.38, 0.68, nPa.r * 0.5 + nPa.g * 0.3 + nPa.b * 0.2));
+      float fresh = smoothstep(0.38, 0.68, nPa.r * 0.5 + nPa.g * 0.3 + nPa.b * 0.2);
+      // (fix round: "no bright white" against the reference's Pans) the fresh crust a step whiter: 0.9-1.12 (was 0.86-1.06)
+      c *= mix(0.9, 1.12, fresh);
       #endif
       /* salt runs white → brine pink → crystalliser rust, by cell */
       float hue = pan.b;
@@ -687,7 +708,13 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       /* (M1a debt fix round 1: F04's palette 15.6 at 49aae31 against the bar's 12, the crust boxes L* 74-85 a* 0.9 against
        * the swatch's 56.2 6.5 0.4: the swatch's crust is a rose-grey bed of crystals, not chalk) the rose-grey of the
        * swatch, its linear ratio 1 : 0.78 : 0.83 against the frame's 1 : 0.96 : 0.94, by uCrust.z */
+      #ifdef CAL_P_NOSANDD
       c *= mix(vec3(1.0), vec3(1.0, 0.82, 0.86), uCrust.z);
+      #else
+      /* (M4 build-out 3 fix round: the crust read lilac-grey at 3-60 m, the rose-grey under the violet sky's fill) the
+       * rose-grey is the older crust's; a fresh patch past 3-6 m is white salt (the 1 m swatch keeps its rose) */
+      c *= mix(vec3(1.0), vec3(1.0, 0.82, 0.86), uCrust.z * (1.0 - 0.7 * fresh * smoothstep(3.0, 6.0, dCam)));
+      #endif
       // and the grain in the crust's own tone: the texture repeats, this does not
       c *= 1.0 + fineN * 0.22;
       // polygons, their raised white rims with a grey crack in each, and the rake's furrows
@@ -699,14 +726,20 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       c *= 1.0 - 0.1 * pits;   // (build-out 3) shallower blots: 0.2 read as dirt in F23-* and F25
       // wet crust: big damp patches go grey and dull, dry ones stay chalk
       float dampC = smoothstep(0.55, 0.8, gNoiseT(xz * 0.0053 + 0.41).g);
+      #ifdef CAL_P_NOSANDD
       c *= mix(1.0, 0.86, dampC * (1.0 - crack));
+      #else
+      // (fix round: "no wet sheen, no sky reflection") a damp patch is a shade greyer and glossy: the sky lies in it (below)
+      c *= mix(1.0, 0.9, dampC * (1.0 - crack));
+      dampS = max(dampS, dampC * (1.0 - crack) * b);
+      #endif
     }
     col += c * b;
     /* (M4 build-out 3, the round 2 check's look fix 2: "the repeating swirl on sand", F06, F30) the black sand's baked
      * ripples bend round 1-2 m whorls inside its 3 m tile (gen-ground-layers.mjs sand: a phase warp of 3.4 cycles), and
      * at a low sun they drew the same fingerprint every 3 m. The tile keeps its grain and a third of its ripple relief
      * and trough shade; the ripples are drawn live below (SAND_TERM), long crests down the wind that turn along a slope */
-    float tRip = keepI[k] == 0 ? G_SAND_TEXRIP : 1.0;
+    float tRip = keepI[k] == 0 ? mix(1.0, G_SAND_TEXRIP, sdE) : 1.0;
     if (!(keepI[k] == 2 && slopeT > 0.0)) {
       vec2 t = keepN[k].xy * 2.0 - 1.0;
       pert += vec3(t.x, 0.0, t.y) * b * tRip;
@@ -744,10 +777,43 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     // (round 3 fix) shallower still: 0.62 to 1.04, mean about 0.88
     /* (M1a debt fix round 1: the crust at 1 m read smooth plaster with dark dots, 25.4 dE2000 from the swatch) the gaps go
      * back down by uCrust.w: 0.62 to 1.04 at 0, 0.32 to 1.10 at 1, so the crystals stand out of dark gaps as the swatch's do */
+    #ifdef CAL_P_NOSANDD
     col *= mix(1.0, mix(0.62, 0.32, uCrust.w) + mix(0.42, 0.78, uCrust.w) * sGrain, sk);
+    #else
+    /* (M4 build-out 3 fix round, the blind judge on F23-sickle: "the near crust is still lilac-grey camouflage blotches")
+     * the clods' dark gaps (0.32 at uCrust.w 1) are the 1 m swatch's: at 2-9 m, F23-* and F25's near crust, a 15 cm clod
+     * is 10-40 px and its gap a lilac blot in the sky's fill. Full depth to 1.5 m, a quarter of it from 4 m: the crystals
+     * stay, the camouflage goes */
+    float skG = sk * mix(1.0, 0.25, smoothstep(1.5, 4.0, dCam));
+    col *= mix(1.0, mix(0.62, 0.32, uCrust.w) + mix(0.42, 0.78, uCrust.w) * sGrain, skG);
+    #endif
     pert += vec3(gA4.b + gB4.b - 1.0, 0.0, gD4.g + gC4.b - 1.0) * 0.45 * sk;
     /* (a 1-2 cm crystal bed from gVoro(xz * 62) was tried at a000205 and taken out: at 1 m it read as a regular honeycomb of
      * equal cells with a straight shear in it, the cell hash losing precision at coordinates near 20,000) */
+  }
+  #endif
+
+  /* (M4 build-out 3 fix round, the blind judge on F25: "flat lino rather than crystal crust: no relief, no glint") the
+   * crust's crystal faces, one per 1.8 cm cell: a cell in two has a face tilted up to 17 deg, and where that face is the
+   * half-way between the sun and the lens it is a mirror for a moment, a point of the sun in the salt. To 14 m, gone as a
+   * cell nears a pixel, and only on dry crust in the sun */
+  float glintK = 0.0;
+  #ifndef CAL_P_NOSANDD
+  if (wSalt > 0.3 && dCam < 14.0 && !gSkip && uSunTan > 0.03) {
+    vec2 gq = floor(xz * 55.0);
+    uvec2 gu = uvec2(ivec2(gq) + 4194304);
+    uint g0 = (gu.x * 73856093u) ^ (gu.y * 19349663u) ^ 0x6a09e667u;
+    g0 ^= g0 >> 13u; g0 *= 1274126177u; g0 ^= g0 >> 16u;
+    vec3 gh = vec3(float(g0 & 1023u), float((g0 >> 10u) & 1023u), float((g0 >> 20u) & 1023u)) / 1023.0;
+    vec3 fN = normalize(vec3((gh.x - 0.5) * 0.6, 1.0, (gh.y - 0.5) * 0.6));
+    vec3 Ls = normalize(vec3(uSunXZ.x, uSunTan, uSunXZ.y));
+    vec3 Hv = normalize(Ls + normalize(cameraPosition - vWPos));
+    float pxM = max(length(dpx), length(dpy));
+    glintK = smoothstep(0.9965, 0.9993, dot(fN, Hv)) * step(gh.z, 0.5) * smoothstep(0.3, 0.6, wSalt) * (1.0 - brine)
+           * (1.0 - smoothstep(0.009, 0.018, pxM)) * (1.0 - smoothstep(10.0, 14.0, dCam));
+    pert = mix(pert, Hv - wn, glintK);
+    rSum = mix(rSum, 0.2, glintK);
+    col *= 1.0 + 0.4 * glintK;
   }
   #endif
 
@@ -849,13 +915,25 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     litter = mix(litter, grassL * 0.85, 0.75 * (1.0 - smoothstep(8.0, 30.0, dCam)));
     // (row 17) the gaps between the clumps are dark: thin, short blades over shaded duff (the blades' gap tone, meadow.js)
     litter *= mix(0.5, 1.0, smoothstep(0.08, 0.45, mfd.x));
+    #ifndef CAL_P_NOSANDD
+    /* (M4 build-out 3 fix round: F02's grey-beige band) past the blades the ground is the stand, and toward a low sun the
+     * stand glows (meadow.js MEADOW_TRANSL): the far meadow takes the same lift, so it holds its gold to the rim */
+    {
+      vec3 Lg = normalize(vec3(uSunXZ.x, uSunTan, uSunXZ.y));
+      float bk = clamp(dot(normalize(vWPos - cameraPosition), Lg), 0.0, 1.0);
+      grass *= 1.0 + 0.6 * bk * bk * bk * smoothstep(0.0, 0.08, uSunTan);
+    }
+    #endif
     col = mix(col, mix(litter, grass, farG), mk);
     canopy = mk * (1.0 - farG);
     pert *= 1.0 - mk * mix(0.75, 0.5, farG);
   }
   // packed tracks: pale, smooth, salt-dusted
   if (mB.g > 0.01) {
-    float tr = smoothstep(0.1, 0.8, mB.g) * (0.6 + 0.4 * macA);
+    /* (fix round, the blind judge on F30: "the pale sand meets the dark track in hard straight edges") the track's edge
+     * frays: the mask's 1 m texels give way to a ragged edge of 0.4-0.9 m tongues */
+    vec4 tE = gNoiseT(xz * 0.071 + vec2(0.31, 0.62));
+    float tr = smoothstep(0.1, 0.8, mB.g + (tE.g * 0.6 + tE.b * 0.4 - 0.5) * 0.45 * (1.0 - smoothstep(0.85, 1.0, mB.g))) * (0.6 + 0.4 * macA);
     col = mix(col, vec3(0.152, 0.124, 0.088) * (0.6 + 0.6 * gNoiseT(xz * 0.031).b), tr * 0.8);   // warm dust, not grey
     pert *= 1.0 - 0.6 * tr;
     rSum = mix(rSum, 0.82, tr);
@@ -1015,19 +1093,46 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       vec4 rW = gNoiseT(xz * 0.0091 + vec2(0.13, 0.57));    // cells 13.7, 6.9, 3.4, 1.7 m
       float along = dot(xz, wDir) + (rW.r - 0.5) * 1.8 + (rW.g - 0.5) * 0.6 + 1.6 * vWPos.y;
       vec2 kDir = wDir + 1.6 * gY;                          // d(along)/d(xz), the warp's few per cent left out
-      float ph1 = along * 3.3, ph2 = (along + (rW.b - 0.5) * 0.35) * 4.06 + 0.37;
+      /* (fix round, the blind judge on F06: "evenly spaced, straight, parallel lines, like combed corduroy; real ripples
+       * fork, break off and change spacing") a read stretched along the crests (1.4 and 0.7 m along, 0.57 and 0.28 m
+       * across): each crest wanders a third of a spacing along its length, the spacing breathes about 15 % over 3-7 m
+       * (a phase field, so no crest is ever cut), and the crests break off in 0.4-1.2 m gaps, a fifth of the ground */
+      vec4 rC = gNoiseT(vec2(dot(xz, vec2(0.7071, 0.7071)) * 0.045, dot(xz, wDir) * 0.11) + vec2(0.37, 0.19));
+      float phC = 1.4 * (rW.b - 0.5) + 0.8 * (rW.a - 0.5) + 0.45 * (rC.g - 0.5) + 0.3 * (rC.b - 0.5);
+      float brk = smoothstep(0.24, 0.46, rC.g * 0.55 + rC.b * 0.45);
+      float ph1 = along * 3.3 + phC, ph2 = (along + (rW.b - 0.5) * 0.35) * 4.06 + 0.37 + 1.2 * phC;
       // the finer set's phase step a pixel, from the ground's own derivatives (taken outside every branch: fwidth here would
       // be read across a quad whose other pixels skipped this branch)
       float ripAA = 1.0 - smoothstep(0.16, 0.4, 4.06 * (abs(dot(dpx, kDir)) + abs(dot(dpy, kDir))));
       float rAmp = smoothstep(0.24, 0.62, rW.b * 0.55 + rW.a * 0.25 + sM2.g * 0.2);
-      float mixR = smoothstep(0.42, 0.58, sM2.a * 0.5 + rW.a * 0.5);
+      float mixR = smoothstep(0.46, 0.54, sM2.a * 0.5 + rW.a * 0.5);   // (fix round) a narrower seam: the sets fork there
       float a1 = 6.2831853 * fract(ph1), a2 = 6.2831853 * fract(ph2);
       float dR = mix(cos(a1) + 0.45 * cos(2.0 * a1), (cos(a2) + 0.45 * cos(2.0 * a2)) * 1.23, mixR);
       float hR = mix(sin(a1) + 0.225 * sin(2.0 * a1), sin(a2) + 0.225 * sin(2.0 * a2), mixR);
-      float rK = sdK * (1.0 - 0.7 * sTrod) * ripAA * rAmp * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - smoothstep(40.0, 60.0, dCam));
+      float rK = sdK * (1.0 - 0.7 * sTrod) * ripAA * rAmp * (0.25 + 0.75 * brk) * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - smoothstep(40.0, 60.0, dCam));
       // (step 4: at 0.17 and 0.14 the film at df1c27d8 read the near sand as smooth plastic, the ripples barely there)
       pert -= vec3(kDir.x, 0.0, kDir.y) * dR * 0.36 * rK;
       col *= 1.0 + 0.24 * hR * rK;                          // crests sort paler; troughs keep the heavy dark grains
+      aoSum -= 0.09 * (1.0 - hR) * rK;                      // (fix round) and the troughs hold a shade, as the tile's did
+    }
+    /* (fix round, the blind judge: "fine detail in the near sand fell 54 % (F30) and 57 % (F06)": the tile's grain went with
+     * its ripples) the grain drawn live, to 25 m: clots of 7-11 cm and grains of 2-4 cm in the sand's own tone, heavy black
+     * grains, and one in ten a pale grain (pumice, salt) that catches a low sun or the fire. Each size fades as it nears a
+     * pixel, so it never shimmers; packed tracks keep it (trodden sand is still grains) */
+    if (dCam < 25.0) {
+      float pxM = max(length(dpx), length(dpy));            // a pixel's footprint, metres
+      vec4 q1 = gNoiseT(xzR * 0.83 + vec2(0.41, 0.07));     // turned: cells 15, 7.5, 3.8, 1.9 cm
+      vec4 q2 = gNoiseT(xz * 0.57 + vec2(0.13, 0.66));      // cells 22, 11, 5.5, 2.7 cm
+      float gF = sdK * (1.0 - smoothstep(14.0, 25.0, dCam));
+      float kFine = gF * (1.0 - smoothstep(0.012, 0.03, pxM));
+      float kMid = gF * (1.0 - smoothstep(0.04, 0.09, pxM));
+      float mot = q1.g * 0.5 + q2.g * 0.5, spk = q1.a * 0.5 + q2.b * 0.5;
+      col *= 1.0 + (mot - 0.5) * 0.4 * kMid + (spk - 0.5) * 0.45 * kFine;
+      col *= mix(1.0, 0.55, smoothstep(0.66, 0.8, q1.b) * kFine);
+      float sPal = smoothstep(0.76, 0.9, q2.a) * kFine;
+      col *= 1.0 + 0.7 * sPal;
+      rSum = mix(rSum, 0.42, sPal);
+      pert += vec3(q1.r + q2.b - 1.0, 0.0, q1.g + q2.r - 1.0) * 0.32 * kMid;
     }
     /* (step 4: one 5-12 cm stone a 0.76 m cell filmed at df1c27d8 as flat decals: rings with pale middles in F06 and pale
      * 25 cm discs by the Brazier in F30) a gravel lag instead, one 3-8 cm stone a 0.38 m cell at most, dense in the lag's
@@ -1086,6 +1191,17 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       rSum = mix(rSum, 0.95, cr);
     }
   }
+  #endif
+  #ifdef CAL_DBG_SAND
+  #if CAL_DBG_SAND == 1
+  gDbg = vec4(sdK, canopy, tkR, 1.0);
+  #elif CAL_DBG_SAND == 2
+  gDbg = vec4(smoothstep(0.1, 0.8, mB.g), w[0], hk, 1.0);
+  #elif CAL_DBG_SAND == 3
+  gDbg = vec4(wSalt, gSkip ? 1.0 : 0.0, wRock, 1.0);
+  #elif CAL_DBG_SAND == 4
+  gDbg = vec4(gDbgL.x, gDbgL.y, gDbgL.z, 1.0);
+  #endif
   #endif
 
   /* -- the ground at a pace (V32): pebbles at 6-15 cm and grit at 2-3 cm on sand, silt and
@@ -1150,6 +1266,10 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
   pert *= 1.0 - gLiquid * 0.86;
   // fine black sand has a sheen at a low angle: the sky in it, and the ripples through it
   gLiquid = max(gLiquid, 0.025 * smoothstep(0.1, 0.7, w[0]));
+  #ifndef CAL_P_NOSANDD
+  gLiquid = max(gLiquid, 0.3 * dampS * (1.0 - smoothstep(60.0, 120.0, dCam)));
+  gLiquid = max(gLiquid, 0.8 * glintK);
+  #endif
   gRough = mix(clamp(rSum, 0.25, 1.0), mix(0.3, 0.07, smoothstep(0.3, 0.9, brine)), gLiquid);
   // (M4 w2 look, settlements, the smallest change) under the blockout tint the sand's ripple occlusion is smoothed out
   aoSum = mix(aoSum, 0.85, 0.85 * tkR);

@@ -185,7 +185,13 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   // viborina: violet spikes in 3-9 m clumps, 8-25 % of the meadow (W-06)
   /* (row 17) in long drifts down the wind, dense at a drift's core and thinning to nothing at its edge (the square 6.5 m
    * cells read as salt and pepper from the rim) */
-  bool vib = u4 > 1.0 - smoothstep(0.3, 1.0, mfd.y) * 0.075;   // (fix round) fewer spikes in a drift: 20 %, was 40-46 (30 % refilmed as a lavender field)
+  /* (M4 build-out 3 fix round, the blind judge on F02-beauty: "the violet is now single flat lavender slivers that look
+   * like confetti; the reference shows a few clustered flower heads") a drift's spikes stand in tufts of 0.6-1.2 m, about
+   * a sixth of a drift's core, nearly half the stems in flower inside one, none between: the same share of the meadow
+   * (about 7 % at a core), gathered into heads that read as clumps of flowers, not scattered tips */
+  vec2 vrT = vec2(dot(root, vec2(0.276, 0.961)), dot(root, vec2(-0.961, 0.276)));
+  float vTuft = smoothstep(0.6, 0.74, CAL_MF_TEX(vrT * 0.0137 + vec2(0.83, 0.41)).a * 0.7 + CAL_MF_TEX(root * 0.0211 + vec2(0.07, 0.92)).b * 0.3);
+  bool vib = u4 > 1.0 - smoothstep(0.3, 1.0, mfd.y) * vTuft * 0.45;   // (fix round) fewer spikes in a drift: 20 %, was 40-46 (30 % refilmed as a lavender field)
   /* (M4 build-out 3, the round 2 check's look fix 6: at 20 % F02-beauty's foreground still read as a lavender field and
    * pulled the eye from the Ring and the sun) 7.5 % at a drift's core and none on its outer third: the meadow reads gold,
    * the violet comes as accents gathered in the drifts */
@@ -226,7 +232,8 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
    * thin stem under a spindle of florets: narrow to a third of its height, broadest (1.7 x the blade's foot, 3-4.5 cm) at
    * two thirds, to a point at the top; a clump's spikes no wider than its straw (refilm: 2.6 and 1.9 x made a lavender
    * field of pale lilac paddles, 13 % of the lower frame) */
-  if (vib) taper = kind > 0.5 ? (t < 0.5 ? 0.45 : 0.9) : (t < 0.2 ? 0.55 : t < 0.5 ? 0.6 : 1.7);
+  // (fix round) a blade's head a fuller spindle: 2.1 x the foot over its top third (was 1.7), round-shouldered
+  if (vib) taper = kind > 0.5 ? (t < 0.5 ? 0.45 : 0.9) : (t < 0.2 ? 0.55 : t < 0.6 ? 0.6 : 2.1 * (1.0 - 0.6 * smoothstep(0.9, 1.0, t)));
   float hw = w0 * taper;
   // wind from 045: a lean to the SW, a sway and a gust wave that run with it (the flora's terms)
   vec2 rnd2 = vec2(cos(u4 * 6.2831853), sin(u4 * 6.2831853));
@@ -297,7 +304,12 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
   if (kind > 1.5) vMColor = mix(vMColor, mStand * mix(0.8, 1.25, ramp), 0.85 * uStand.w);
   // (row 17) under the gust the blades lie over and show their pale backs to the light
   vMColor *= 1.0 + 0.4 * mGust * (0.35 + 0.65 * t);
-  vMTr = 1.0 - uStab.x * smoothstep(8.0, 24.0, dCam);
+  /* (M4 build-out 3 fix round, the blind judge on F02 and F02-beauty: "a grey-beige band where the near grass gives way to
+   * the far grass, a visible step from warm gold to grey straw") past 24 m the backlit glow went to nothing, so toward a
+   * low sun the far stand lost its gold and took the sky's grey fill. The glow is a smooth function of the view and the
+   * sun, not of a blade's facing; the walk's crawl band (12-30 m) keeps none, and past it the glow comes back to 0.55
+   * by 45 m (the cards 0.65), so the far stand holds its gold toward the sun */
+  vMTr = 1.0 - uStab.x * (smoothstep(8.0, 24.0, dCam) - smoothstep(30.0, 45.0, dCam) * (kind > 1.5 ? 0.65 : 0.55));
   // a viborina spike is a straw stem with violet florets on its upper half
   /* (fix round) the florets a richer violet, the spike's crown paler and pinker (the newest flowers), the stem under them
    * a dark green-straw: a head, not a tint */
