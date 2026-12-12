@@ -42,11 +42,20 @@ export function mergeVertices(geometry, tolerance = 1e-4) {
   for (const a of attrs) K += a.itemSize;
   const half = tolerance * 0.5, mult = Math.pow(10, Math.log10(1 / tolerance)), add = half * mult;
   // every reference's rounded values, then classes by an open-addressed table keyed on a hash of them
+  // (a plain attribute is read from its array, as its getX would read it; an interleaved or normalized one through
+  // the getters, which unpack it)
   const q = new Float64Array(count * K);
-  for (let i = 0; i < count; i++) {
-    const index = indices ? indices.getX(i) : i;
-    let o = i * K;
-    for (const a of attrs) for (let k = 0; k < a.itemSize; k++) q[o++] = Math.trunc(a[GET[k]](index) * mult + add);
+  const idx = indices ? indices.array : null;
+  let off = 0;
+  for (const a of attrs) {
+    const n = a.itemSize, plain = !a.isInterleavedBufferAttribute && !a.normalized, arr = a.array;
+    for (let i = 0; i < count; i++) {
+      const index = idx ? idx[i] : i;
+      const o = i * K + off;
+      if (plain) for (let k = 0; k < n; k++) q[o + k] = Math.trunc(arr[index * n + k] * mult + add);
+      else for (let k = 0; k < n; k++) q[o + k] = Math.trunc(a[GET[k]](index) * mult + add);
+    }
+    off += n;
   }
   let size = 1; while (size < count * 2) size <<= 1;
   const table = new Int32Array(size).fill(-1);   // -> the first reference i of the class
@@ -65,7 +74,7 @@ export function mergeVertices(geometry, tolerance = 1e-4) {
     let s = (h >>> 0) & (size - 1);
     for (;;) {
       const j = table[s];
-      if (j < 0) { table[s] = i; classOf[i] = next; src.push(indices ? indices.getX(i) : i); newIndices[i] = next++; break; }
+      if (j < 0) { table[s] = i; classOf[i] = next; src.push(idx ? idx[i] : i); newIndices[i] = next++; break; }
       let eq = true;
       const p = j * K;
       for (let k = 0; k < K; k++) if (!same(q[o + k], q[p + k])) { eq = false; break; }
