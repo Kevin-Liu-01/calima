@@ -65,6 +65,8 @@ export const OUTPUTS = ['public/models/instruments/tiller.glb'];
  */
 const EN = C.WHITE;
 const ENAMEL_LOW = C.WHITE_LOW;
+/** (fix round, fix 2) the nose: a dark lacquered iron, a step lighter than the joints' gunmetal so its plates read */
+const NOSE = 0x3b3c40;
 /**
  * The skirt's two gunmetals (a little lighter than the joints', so its plates and rivets still read). M4 build-out 2 fix
  * round (the blind judge: "a flat dark panel with brass slats, like a radiator ... the largest dark shape in the frame"):
@@ -100,8 +102,11 @@ export const TILLER = Object.freeze({
   // the main mast on the middle yoke to 3.44 m (twice her 1.72 m), the hopper aft of it
   hipX: 0.84, hipY: 2.62, hipZ: 1.3, footX: 0.80, footZ: 1.48, footY: 0.13, thigh: 1.12, shin: 1.82, pad: 0.12,
   yokeY: 2.66,
-  chinY: 1.54, chinZ0: 1.52, chinZ1: 2.02,
-  drumC: [0, 1.86, 1.56], drumR: 0.16, drumDepth: 0.44, drumOX: 0.22,
+  // (M4 build-out 3 fix round, the blind judge's fix 2: "the white oval cheek plate, the single lamp and the dark bracket
+  // under it still make a one-eyed face") the turret and the drum stand 0.40 m higher, on one raked column, so the lens
+  // sits above the bow's crown line (1.94-2.10 m) against the yokes, not on the white nose; the nose is dark iron
+  chinY: 1.94, chinZ0: 1.52, chinZ1: 2.02, noseZ: 1.40,
+  drumC: [0, 2.26, 1.56], drumR: 0.16, drumDepth: 0.44, drumOX: 0.22,
   hopperZ: -0.62, mastZ: 0, top: 3.44,
 });
 
@@ -118,12 +123,13 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const shellOpts = {
     // (fix round) the crown plate wider (its two seams at 0.06 / 0.94 ran mast to lens as one chipped line: "a crack");
     // the plates shade stiff (`stiff`: the judge's "inflated, padded vinyl")
-    seamsU: [0.11, 0.22, 0.33, 0.5, 0.67, 0.78, 0.89], seamsZ: [-1.2, -0.45, T.split, 1.05],
+    seamsU: [0.11, 0.22, 0.33, 0.5, 0.67, 0.78, 0.89], seamsZ: [-1.2, -0.45, T.split, 1.05, T.noseZ],
     rivetEvery: 0.25, uSteps: 40, zStep: 0.12, tone: EN, edgeField: true, stiff: 0.6,
-    plateTone: (u0, u1) => ((u0 >= 0.33 && u1 <= 0.67) ? ENAMEL_LOW : EN),
+    // (fix round, fix 2) the bow's last plates and its cap a dark lacquered iron: the white oval behind the lens is gone
+    plateTone: (u0, u1, z0) => (z0 >= T.noseZ - 1e-6 ? NOSE : (u0 >= 0.33 && u1 <= 0.67) ? ENAMEL_LOW : EN),
   };
   const rear = loftShell(H('pelvis'), T.sections, { ...shellOpts, zMax: T.split, caps: [true, false] });
-  loftShell(H('chest'), T.sections, { ...shellOpts, zMin: T.split, caps: [false, true] });
+  loftShell(H('chest'), T.sections, { ...shellOpts, zMin: T.split, caps: [false, true], capTone: NOSE, capSurf: 'graphite' });
   const skin = rear;   // at(u, z) reads the whole run (the sections are shared)
 
   // the brass rubbing strake along each flank, just above the widest line
@@ -236,7 +242,10 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const TUR = V(OX, T.chinY + 0.04, T.drumC[2] + 0.12);
   lathe(H('chest'), [P(0, 0, 'graphite', C.GUNMETAL), P(0.07, 0, 'graphite', C.GUNMETAL), P(0.1, 0.05, 'graphite', C.GUNMETAL), P(0.13, 0.1, 'bronze', C.BRASS), P(0.12, 0.12, 'graphite', C.GUNMETAL), P(0, 0.12, 'graphite', C.GUNMETAL)],
     at(TUR.x, TUR.y - 0.13, TUR.z), { segs: 16, wear: 0.4, crease: 30 });
-  for (const s of [1, -1]) strut(H('chest'), V(OX + s * 0.11, TUR.y - 0.1, TUR.z + 0.02), V(OX * 0.5 + s * 0.12, 1.42, 1.42), 0.026, 0.02, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
+  // (fix round, fix 2) one raked gunmetal column from the boss back into the nose's crown, a brass collar at its foot
+  // (the two raked arms under the lens read as a mouth)
+  strut(H('chest'), V(OX, TUR.y - 0.12, TUR.z), V(OX * 0.8, 1.84, T.noseZ + 0.02), 0.06, 0.045, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
+  strut(H('chest'), V(OX * 0.86, 1.96, T.noseZ + 0.18), V(OX * 0.84, 1.93, T.noseZ + 0.13), 0.062, 0.062, { surf: 'bronze', tone: C.BRASS, sides: 10, wear: 0.6 });
   limbRing(H('chest'), at(TUR.x, TUR.y, TUR.z), 0.12, 0.25, 0.022, { ticks: 24, faceSurf: 'bronze', faceTone: C.BRASS });
   rivetRing(H('chest'), TUR.clone().add(V(0, 0.012, 0)), V(0, 1, 0), 0.235, 10, 0.009);
   // the yoke (head bone): a gunmetal post, a cross bar, two enamel cheeks with brass trunnions
