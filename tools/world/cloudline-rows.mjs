@@ -8,7 +8,8 @@
  *         on a landing field, a path or a hut ring; F69's lens (the Node model of its canopy subject): canopy on
  *         >= 70 % of the slope's pixels and the forest >= 30 % of the frame
  *   CL2   laurel <= 12,000 triangles at LOD0, tree heather <= 6,000, fern instanced (one shape, drawn instanced by
- *         patch.js); moss on north-facing bark >= 3x the moss of south-facing bark (laurel.js mossAt)
+ *         patch.js); moss on north-facing bark >= 3x the moss of south-facing bark (laurel.js mossAt), and on
+ *         north-facing rock (aspect within 60 deg) >= 3x the south faces' (dressing.js rockMossAt, the rock shader's score)
  *   CL11  the Cloudline's shipped files (materials.js CLOUDLINE_FILES): <= 20 MB on disk; 0 of them in the first load
  *         (Tier 0's ledger reads that line; here only the bytes)
  *   look  the far floor's triangles (floor.js buildFarFloor), how far it lies off the drawn ground (the terrain's own
@@ -23,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { FOREST, FOREST_BAND, isCloudline } from '../../src/world/cloudline/forest.js';
 import { laurelGeometry, mossAt, LAUREL_BUDGET } from '../../src/world/cloudline/laurel.js';
 import { heatherGeometry, fernGeometry } from '../../src/world/cloudline/understory.js';
+import { rockMossAt, rockPlaces } from '../../src/world/cloudline/dressing.js';
 import { CLOUDLINE_FILES } from '../../src/world/cloudline/materials.js';
 import { buildFarFloor, farFloorGeometry, FAR_FLOOR } from '../../src/world/cloudline/floor.js';
 import { GRID } from '../../src/world/island/bake.js';
@@ -88,6 +90,27 @@ for (let i = 0; i < 4000; i++) {
   south += mossAt(Math.sin(a) * 0.2, ny, 0.98, wx, wy, wz, wy);
 }
 row('CL2', 'moss on north-facing bark against south-facing', north >= 3 * south, `${(north / Math.max(1e-6, south)).toFixed(2)}x`, '>= 3x');
+
+// CL2 as written: moss on north-facing ROCK (aspect within 60 deg of north) >= 3x the south faces' (aspect within 60 deg
+// of south). The rock shader's own score (dressing.js rockMossAt) over every scanned rock's place, faces of every tilt
+// from 30 deg below level to 60 deg above, the scan's height 0.3-0.9
+{
+  const rocks = rockPlaces();
+  let nN = 0, nS = 0, mN = 0, mS = 0;
+  for (let i = 0; i < 24000; i++) {
+    const r = rocks[i % rocks.length];
+    const az = ((i * 0.618034) % 1) * 2 * Math.PI, el = (-30 + 90 * ((i * 0.7548777) % 1)) * Math.PI / 180;
+    const nx = Math.cos(el) * Math.sin(az), ny = Math.sin(el), nz = -Math.cos(el) * Math.cos(az);   // az 0 = north (-z)
+    const a = 0.3 + 0.6 * ((i * 0.5698403) % 1);
+    const wx = r.x + nx * 0.8 + ((i * 0.31) % 1), wy = (r.y ?? 0) + ny * 0.8 + ((i * 0.17) % 1), wz = r.z + nz * 0.8 + ((i * 0.43) % 1);
+    const m = rockMossAt(nx, ny, nz, wx, wy, wz, a, 0);
+    const deg = (az * 180 / Math.PI) % 360;
+    if (deg <= 60 || deg >= 300) { nN++; mN += m; } else if (deg >= 120 && deg <= 240) { nS++; mS += m; }
+  }
+  const cN = mN / nN, cS = mS / nS;
+  row('CL2', 'moss on north-facing rock against south-facing (the rock shader, aspect within 60 deg)', cN >= 3 * cS,
+    `${(cN / Math.max(1e-6, cS)).toFixed(2)}x (north ${(100 * cN).toFixed(1)} %, south ${(100 * cS).toFixed(1)} % cover)`, '>= 3x');
+}
 
 /* ---- CL11 ---- */
 let bytes = 0;

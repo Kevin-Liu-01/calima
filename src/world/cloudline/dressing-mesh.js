@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three';
 import { ROCKS, ROCK_FILES, FLOOR_LAYERS } from './materials.js';
-import { rockPlaces, dressingGeometry, dressingBuffers, ROCK_LOOK } from './dressing.js';
+import { rockPlaces, dressingGeometry, dressingBuffers, ROCK_LOOK, ROCK_MOSS } from './dressing.js';
 import { seepPath, seepFallIndex, seepRocks, seepFoamAt, SEEP } from './seep.js';
 
 export const ROCK_NEAR_M = 14;
@@ -106,10 +106,11 @@ float calRm;`)
   calC = mix(calC, calL * ${v3(ROCK_LOOK.tint)}, ${f(ROCK_LOOK.grey)}) * ${f(ROCK_LOOK.gain)} * mix(0.55, 1.0, calRa.a);
   vec3 calNw = normalize(vCalN);
   // moss on the faces that look up (and a little more on the north side), broken by a noise, in the hollows first
-  float calS = 0.95 * calNw.y + 0.35 * max(0.0, -calNw.z) + 0.9 * (calN3(vCalW * 2.2) - 0.5) + 0.25 * (1.0 - calRa.a);
+  // (area A fix round) the weights are ./dressing.js ROCK_MOSS, so Node measures the same moss (rockMossAt, CL2)
+  float calS = ${f(ROCK_MOSS.up)} * calNw.y + ${f(ROCK_MOSS.north)} * -calNw.z + ${f(ROCK_MOSS.noise)} * (calN3(vCalW * ${f(ROCK_MOSS.scale)}) - 0.5) + ${f(ROCK_MOSS.hollow)} * (1.0 - calRa.a);
   // (fix round, Dec 7) less of it (0.42-0.7 before): at 2861b9b0 the rocks on F96's slope wore olive moss over most of
   // their tops and read as moss lumps on the green floor, not as rock
-  calRm = smoothstep(0.56, 0.86, calS) * (1.0 - 0.65 * vCalWet);
+  calRm = smoothstep(${f(ROCK_MOSS.edge[0])}, ${f(ROCK_MOSS.edge[1])}, calS) * (1.0 - ${f(ROCK_MOSS.wet)} * vCalWet);
   // (eye round) a rock by the seep's water is wet: darker and glossy, its moss only on its top
   calC *= mix(1.0, 0.5, vCalWet);
   diffuseColor.rgb = mix(calC, calMossCol(vCalW, calNw), calRm);
@@ -121,7 +122,7 @@ float calRm;`)
   normal = calPerturb(normal, -vViewPosition, vCalUv, calT);
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-rock-4';
+  m.customProgramCacheKey = () => 'cal-cloudline-rock-5';
   return m;
 }
 

@@ -46,6 +46,39 @@ export const DRESSING = Object.freeze({
 // (step 4) gain 0.5 -> 0.62: at 71e1c756 the few rocks that showed in F70 were as dark as the leaf floor round them
 // (eye round, Dec 7) gain 0.62 -> 0.85, grey 0.82 -> 0.7: in F72-laurel's noon light the rocks were black dots that read as holes
 export const ROCK_LOOK = Object.freeze({ grey: 0.7, tint: [0.92, 0.96, 1.0], gain: 0.85, relief: 1.2 });
+/**
+ * Moss on the rocks (./dressing-mesh.js rock shader; CL2: moss on north-facing rock >= 3x the south faces'). A face's
+ * score: `up` x its normal's up, `north` x how much it faces north (-z; facing south counts against it), a noise (`noise`, value noise at `scale` per m,
+ * centred), `hollow` x the scan's hollows (1 - height); the moss covers smoothstep(`edge`) of the score, less where wet.
+ */
+// (area A fix round) the north term counts both ways now (a sunny south face is drier, so it loses moss), weight 0.4 (0.35,
+// north only): CL2's moss had only ever been measured on bark; on the rocks it was 1.91x north against south (bar 3x),
+// now 5.88x (north faces 44.9 % covered, 41.8 before; south 7.6 %, 21.9 before; tools/world/cloudline-rows.mjs)
+export const ROCK_MOSS = Object.freeze({ up: 0.95, north: 0.4, noise: 0.9, scale: 2.2, hollow: 0.25, edge: [0.56, 0.86], wet: 0.65 });
+const fract = (v) => v - Math.floor(v);
+function h3(x, y, z) {
+  x = fract(x * 0.1031); y = fract(y * 0.1031); z = fract(z * 0.1031);
+  const d = x * (z + 31.32) + y * (y + 31.32) + z * (x + 31.32);
+  x += d; y += d; z += d;
+  return fract((x + y) * z);
+}
+/** The shader's calN3 (./patch.js SHARED_GLSL), value noise 0-1. */
+export function valueNoise3(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  let qx = x - ix, qy = y - iy, qz = z - iz;
+  qx = qx * qx * (3 - 2 * qx); qy = qy * qy * (3 - 2 * qy); qz = qz * qz * (3 - 2 * qz);
+  const m = (a, b, t) => a + (b - a) * t;
+  return m(m(m(h3(ix, iy, iz), h3(ix + 1, iy, iz), qx), m(h3(ix, iy + 1, iz), h3(ix + 1, iy + 1, iz), qx), qy),
+    m(m(h3(ix, iy, iz + 1), h3(ix + 1, iy, iz + 1), qx), m(h3(ix, iy + 1, iz + 1), h3(ix + 1, iy + 1, iz + 1), qx), qy), qz);
+}
+/** How much moss a rock face carries, 0-1: normal (nx, ny, nz), world point (wx, wy, wz), the scan's height `a`, `wet`. */
+export function rockMossAt(nx, ny, nz, wx, wy, wz, a = 0.6, wet = 0) {
+  const M = ROCK_MOSS;
+  const sc = M.up * ny + M.north * -nz + M.noise * (valueNoise3(wx * M.scale, wy * M.scale, wz * M.scale) - 0.5) + M.hollow * (1 - a);
+  const t = Math.min(1, Math.max(0, (sc - M.edge[0]) / (M.edge[1] - M.edge[0])));
+  return t * t * (3 - 2 * t) * (1 - M.wet * wet);
+}
+
 /** The dressing's colours (linear multipliers on the scanned bark; the moss is the floor's). Dead wood is greyer. */
 // (step 1b) roots and fallen branches lighter: at step 1 they were near black on the dark leaves
 // (area A fix round, judge's fix 6) root 0.62 -> 0.7: on F70 at bd358b94 a root running down the slope at the lens read as
