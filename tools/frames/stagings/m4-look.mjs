@@ -91,14 +91,18 @@ export const FRAMES = Object.freeze([
   // (M4 build-out, area B) the baskets MOVE: basket 1, freed after the quest (MF8), on its run across the barranco, filmed
   // from the Harp's side of the floor at two clock times 6 s apart (the same lens), so the car is seen in two places;
   // and the Harp from below, from Mistfold's street: the outline that says what it is (pillar, neck, soundboard, comb)
-  ...[['F72-basketa', 24], ['F72-basketb', 30]].map(([id, t]) => ({
-    id, subject: `basket 1 running across the barranco (clock ${t} s): the car on its cable, moving`, in: 'M4', hour: 15.0, weather: 'trade',
-    at: { en: [171.1, 230.2] }, bearing: 38.5,
-    // (a Node render of this lens at pitch 10: two thirds sky) 5 deg up, so the far slope and Mistfold's side show
-    camera: { mode: 'eye', eye: 1.7, pitch: 5, fov: 55 }, state: { pose: 'idle', hud: false, hideKit: true },
+  // (fix round, the blind judge: "about 96 % sky: two crate-like cars on lines across an empty sky"; the old lens stood on
+  // the floor and looked up past the cars at the sky) from the west rim, 4.4 m beside basket 1's west landing, looking
+  // DOWN its cable as the car leaves for Mistfold: the cable a leading line, the car against the far slope and the
+  // town's sod domes below it. At clocks 18 s and 22 s the car is 21 m and 27 m out (about 220 and
+  // 140 px tall at fov 45); a Node check of the island's own ground along the lens puts ground, not sky, behind it.
+  ...[['F72-basketa', 18], ['F72-basketb', 22]].map(([id, t]) => ({
+    id, subject: `basket 1 leaving the west landing for Mistfold (clock ${t} s): the car on its cable, moving`, in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [150.9, 267.1] }, bearing: 115,
+    camera: { mode: 'eye', eye: 1.7, pitch: -17, fov: 45 }, state: { pose: 'idle', hud: false, hideKit: true },
     look: look({ hideHer: true, running: ['basket-1'], clock: t }),
-    subjects: [{ name: 'basket 1\'s car', kind: 'object', object: 'mistfold-basket-car-basket-1', minPx: 40, visible: 0.5 }],
-    ref: { written: 'the brief: a wicker and cane car on an endless cable driven from a hand winch at each end; after the quest the baskets run (MF5, MF8)' },
+    subjects: [{ name: 'basket 1\'s car', kind: 'object', object: 'mistfold-basket-car-basket-1', minPx: 120, visible: 0.5 }],
+    ref: { written: 'the brief: a wicker and cane car on an endless cable driven from a hand winch at each end; after the quest the baskets run (MF5, MF8). Fix round: the car against the ground (the far slope, the town), not the sky; at least 120 px; it reads as a basket (dark rim, weave, one coloured cloth)' },
     note: 'M4 build-out (area B): the baskets move',
   })),
   {
