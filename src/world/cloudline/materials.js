@@ -25,7 +25,8 @@ export const FLOOR_LAYERS = Object.freeze({
   /** layer order in the arrays */
   ids: Object.freeze(['litter', 'soil', 'moss']),
   /** metres a tile, by layer */
-  tile: Object.freeze({ litter: 1.1, soil: 1.6, moss: 0.9 }),
+  // (area A fix round, judge's fix 5) litter 1.1 -> 0.8 m: its leaves read too big near the lens (F70, F96)
+  tile: Object.freeze({ litter: 0.8, soil: 1.6, moss: 0.9 }),
   files: Object.freeze({ a: 'textures/cloudline/floor_a.ktx2', n: 'textures/cloudline/floor_n.ktx2' }),
 });
 

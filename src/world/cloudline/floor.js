@@ -32,7 +32,10 @@ export const FLOOR = Object.freeze({ window: 90, step: 8, lift: 0.015 });
 // (forest fix round, Dec 6) moss [0.24, 0.25, 0.13] (it was [0.22, 0.27, 0.19]): an olive moss, not a blue-green one, so the
 // cool fog does not turn it teal
 // (eye round, Dec 7) litter 1.55 -> 1.38: in F72-laurel's noon sun the slope read as an over-bright sandy dune
-export const FLOOR_LOOK = Object.freeze({ litter: [1.38, 1.4, 1.46], soil: [2.0, 2.0, 2.0], soilGrey: 0.35, moss: [0.24, 0.25, 0.13], relief: 1.0 });
+// (area A fix round, judge's fix 5) litter 1.38 -> [1.0, 0.92, 0.84] and `litterGrey` 0.4 of the way to its own grey: on
+// F70, F96 and F72-laurel at bd358b94 the scanned leaves read as yellow confetti, too bright and too yellow for laurel
+// litter (dark olive-brown leathery leaves)
+export const FLOOR_LOOK = Object.freeze({ litter: [1.0, 0.92, 0.84], litterGrey: 0.4, soil: [2.0, 2.0, 2.0], soilGrey: 0.35, moss: [0.24, 0.25, 0.13], relief: 1.0 });
 /**
  * Where each layer lies (eye round, Dec 6): fallen leaves cover most of the floor (about 70 %); soil shows in small
  * patches (about a metre across, about 10 %); moss grows in patches 1-2 m across (about 20 %; 2-3 m patches read as
@@ -44,7 +47,13 @@ export const FLOOR_LOOK = Object.freeze({ litter: [1.38, 1.4, 1.46], soil: [2.0,
 // (forest fix round, Dec 6) moss [0.6, 0.8] on a warped noise (it was [0.58, 0.72] on a plain one): at 508d62b6 the moss
 // lay in smooth oval patches with clean edges, and read as flat blue-grey or teal decals. Now it grows in ragged
 // tongues, and fallen leaves lie on it (`litterOnMoss`: how much the leaves' own height wins over the moss).
-export const FLOOR_MIX = Object.freeze({ soil: [0.6, 0.78], moss: [0.6, 0.8], blend: 0.3, litterOnMoss: 0.55 });
+// (area A fix round, judge's fix 5) soil [0.5, 0.7] (it was [0.6, 0.78]) and the hollows take leaves, not soil
+// (`hollowLeaves`): at bd358b94 the leaves lay as one even sheet; now they thin out on the open slope, gather in the
+// hollows and against the uphill side of each trunk (`dam`, folded into the floor's hollowness, FLOOR_DAM)
+export const FLOOR_MIX = Object.freeze({ soil: [0.5, 0.7], moss: [0.6, 0.8], blend: 0.3, litterOnMoss: 0.55, hollowLeaves: 0.45 });
+/** The leaves dammed against a trunk's uphill side: from `r` [inner, outer] m off the trunk's axis (plus its radius),
+ * within `cone` (cosine) of straight uphill, as `gain` of a full hollow. */
+export const FLOOR_DAM = Object.freeze({ r: [0.2, 1.8], cone: 0.2, gain: 0.9 });
 /**
  * How rough each layer is at least (forest fix round, Dec 6). The moss scan's own roughness is about 0.5: at a low
  * angle it mirrored the pale fog and the sky, so its patches read as flat blue-grey and teal puddles (F70, F96) and as
@@ -82,6 +91,18 @@ export function floorWeight(x, z) {
   if (!t) return 0;
   const d = Math.hypot(t.x - x, t.z - z), r = t.crownR || 3;
   return 1 - smooth(0.75 * r, r + 7, d);
+}
+
+/** How much fallen leaves dam against a trunk's uphill side at (x, z), 0-FLOOR_DAM.gain; (gx, gz) the ground's slope. */
+export function floorDam(x, z, gx, gz) {
+  const g = Math.hypot(gx, gz);
+  if (g < 0.05) return 0;
+  const t = trunkNear({ x, z }, FLOOR_DAM.r[1] + 1.2);
+  if (!t) return 0;
+  const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz) - (t.trunkR || 0.3);
+  if (d > FLOOR_DAM.r[1]) return 0;
+  const up = (dx * gx + dz * gz) / (Math.hypot(dx, dz) * g || 1);   // 1 straight uphill of the trunk
+  return FLOOR_DAM.gain * smooth(FLOOR_DAM.cone, 0.85, up) * (1 - smooth(FLOOR_DAM.r[0], FLOOR_DAM.r[1], d)) * smooth(0.05, 0.25, g);
 }
 
 const f = (v) => v.toFixed(4);
@@ -128,7 +149,7 @@ vec3 calW;`)
   // (eye round) the ground's shape: hollows damp, ridges dry; and big patches (3-6 m) of bare soil and of moss
   float calHol = smoothstep(0.05, 0.8, vCalWet), calRid = smoothstep(-0.1, -0.7, vCalWet);
   float calBig = calN2(calP * ${f(FLOOR_WET.patch)} + 13.0);
-  float calSoilK = smoothstep(${f(FLOOR_MIX.soil[0])}, ${f(FLOOR_MIX.soil[1])}, calN2(calP * 0.55 + 4.0) * 0.6 + calN2(calP * 1.9) * 0.4 + 0.45 * calRid + 0.5 * smoothstep(0.62, 0.8, calBig) + 0.3 * calHol);
+  float calSoilK = smoothstep(${f(FLOOR_MIX.soil[0])}, ${f(FLOOR_MIX.soil[1])}, calN2(calP * 0.55 + 4.0) * 0.6 + calN2(calP * 1.9) * 0.4 + 0.45 * calRid + 0.5 * smoothstep(0.62, 0.8, calBig) - ${f(FLOOR_MIX.hollowLeaves)} * calHol);
   // the moss's noise is warped (ragged tongues, not ovals) and has a fine part (its edge breaks up into tufts)
   vec2 calQ = calP * 0.75 + 1.6 * vec2(calN2(calP * 0.6 + 3.1), calN2(calP * 0.6 + 8.7));
   float calMn = calN2(calQ) * 0.5 + calN2(calP * 2.4) * 0.3 + calN2(calP * 7.0) * 0.2;
@@ -143,7 +164,9 @@ vec3 calW;`)
   calW = w;
   vec3 calSo = calDec(aS.rgb);
   calSo = mix(calSo, vec3(dot(calSo, vec3(0.2126, 0.7152, 0.0722))), ${f(FLOOR_LOOK.soilGrey)});
-  vec3 calCol = calDec(aL.rgb) * ${v3(FLOOR_LOOK.litter)} * w.x + calSo * ${v3(FLOOR_LOOK.soil)} * w.y + calDec(aM.rgb) * ${v3(FLOOR_LOOK.moss)} * w.z;
+  vec3 calLi = calDec(aL.rgb);
+  calLi = mix(calLi, vec3(dot(calLi, vec3(0.2126, 0.7152, 0.0722))), ${f(FLOOR_LOOK.litterGrey)});
+  vec3 calCol = calLi * ${v3(FLOOR_LOOK.litter)} * w.x + calSo * ${v3(FLOOR_LOOK.soil)} * w.y + calDec(aM.rgb) * ${v3(FLOOR_LOOK.moss)} * w.z;
   // light and dark over the floor: damp hollows over metres, and drifts of older (greyer) and newer (redder) leaves
   calCol *= ${f(FLOOR_WET.brightness[0])} + ${f(FLOOR_WET.brightness[1] - FLOOR_WET.brightness[0])} * calN2(calP * 0.3 + 7.0);
   // the damp hollows: darker, and the soil there wet and nearly black
@@ -175,7 +198,7 @@ vec3 calW;`)
   float calCut = smoothstep(-0.1, 0.06, aL.a - 0.95 + 1.05 * calE);
   float calLeafA = smoothstep(0.0, 0.12, calE) * mix(calCut, smoothstep(0.05, 0.85, calE), smoothstep(6.0, 18.0, length(vViewPosition)));
   // the humus: the soil scan, darker, flecked with the leaf scan's colour
-  vec3 calHu = mix(calSo * ${v3(FLOOR_LOOK.soil)}, calDec(aL.rgb) * ${v3(FLOOR_LOOK.litter)}, 0.35 + 0.3 * aL.a) * ${f(FLOOR_EDGE.humus)};
+  vec3 calHu = mix(calSo * ${v3(FLOOR_LOOK.soil)}, calLi * ${v3(FLOOR_LOOK.litter)}, 0.35 + 0.3 * aL.a) * ${f(FLOOR_EDGE.humus)};
   diffuseColor.rgb = mix(calHu, diffuseColor.rgb, calLeafA);
   diffuseColor.a = max(calLeafA, calWash);
   calW = mix(vec3(0.0, 1.0, 0.0), calW, calLeafA);
@@ -192,7 +215,7 @@ roughnessFactor = max(calFn.b, ${f(FLOOR_ROUGH.litter)} * calW.x + ${f(FLOOR_ROU
   normal = normalize(calTx * calT.x + calTz * calT.y + calNv * sqrt(max(0.0, 1.0 - dot(calT, calT))));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-floor-9';
+  m.customProgramCacheKey = () => 'cal-cloudline-floor-10';
   return m;
 }
 
@@ -242,7 +265,7 @@ export function buildForestFloor(ctx, tex = null) {
       // (eye round) how hollow the ground is here: the mean of the ground two nodes round, less its own height (-1 a
       // ridge, +1 a hollow; FLOOR_WET.span m of hollow is full)
       const lap = (node(i0 + i + 2, j0 + j) + node(i0 + i - 2, j0 + j) + node(i0 + i, j0 + j + 2) + node(i0 + i, j0 + j - 2)) / 4 - y;
-      wet[k] = Math.max(-1, Math.min(1, lap / FLOOR_WET.span));
+      wet[k] = Math.max(-1, Math.min(1, lap / FLOOR_WET.span + floorDam(X, Z, hx / (2 * step), hz / (2 * step))));
       any += w[k] > 0 ? 1 : 0;
     }
     pa.needsUpdate = true; na.needsUpdate = true; wa.needsUpdate = true; we.needsUpdate = true;

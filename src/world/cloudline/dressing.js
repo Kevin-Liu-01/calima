@@ -48,7 +48,9 @@ export const DRESSING = Object.freeze({
 export const ROCK_LOOK = Object.freeze({ grey: 0.7, tint: [0.92, 0.96, 1.0], gain: 0.85, relief: 1.2 });
 /** The dressing's colours (linear multipliers on the scanned bark; the moss is the floor's). Dead wood is greyer. */
 // (step 1b) roots and fallen branches lighter: at step 1 they were near black on the dark leaves
-export const DRESSING_COLOURS = Object.freeze({ root: [0.62, 0.6, 0.56], branch: [1.25, 1.2, 1.1], log: [0.8, 0.77, 0.7], moss: [1, 1, 1] });
+// (area A fix round, judge's fix 6) root 0.62 -> 0.7: on F70 at bd358b94 a root running down the slope at the lens read as
+// a black upright sliver against the bright leaves
+export const DRESSING_COLOURS = Object.freeze({ root: [0.7, 0.68, 0.62], branch: [1.25, 1.2, 1.1], log: [0.8, 0.77, 0.7], moss: [1, 1, 1] });
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -291,6 +293,7 @@ function treeRoots(o, t, index, ground, ridges) {
   const C = DRESSING.roots;
   const [dx, dz] = downhill(t.x, t.z);
   const down = Math.atan2(dz, dx);
+  const steep = Math.min(1, Math.hypot(heightAt(t.x + 1.2, t.z) - heightAt(t.x - 1.2, t.z), heightAt(t.x, t.z + 1.2) - heightAt(t.x, t.z - 1.2)) / 2.4);
   const list = ridges && ridges.length ? ridges : Array.from({ length: 5 }, (_, i) => ({ a: (i / 5) * Math.PI * 2, main: true }));
   const yaw = t.yaw ?? 0;
   // the flare: offset from the tree's middle (m at scale 1), height over the ground there, radius against the root's own
@@ -305,7 +308,9 @@ function treeRoots(o, t, index, ground, ridges) {
     let a = rd.a - yaw + (R() - 0.5) * 0.2;
     const dd = Math.cos(a - down);
     const main = rd.main !== false;
-    const len = (C.len[0] + (C.len[1] - C.len[0]) * R()) * sc * (0.7 + 0.55 * Math.max(0, dd)) * (main ? 1 : 0.55);
+    // (area A fix round, judge's fix 6) the downhill roots 1.25x the others at most (they were 1.8x): a long root straight
+    // down a steep slope, seen from below, stood up in the frame as a dark blade (F70 at bd358b94)
+    const len = (C.len[0] + (C.len[1] - C.len[0]) * R()) * sc * (0.75 + 0.2 * Math.max(0, dd)) * (main ? 1 : 0.55);
     const r0 = (C.r[0] + (C.r[1] - C.r[0]) * R()) * sc * (main ? 1 : 0.7);
     const pts = [], radii = [];
     for (const [off, h, rk] of FLARE) {
@@ -321,9 +326,10 @@ function treeRoots(o, t, index, ground, ridges) {
       const st = (len - f0 * 0.5) / SEG;
       x += Math.cos(a) * st; z += Math.sin(a) * st;
       const r = r0 * (0.9 - 0.8 * f) + 0.01 * sc;
-      pts.push([x, ground(x, z) + r * (0.35 - 1.3 * f * f), z]); radii.push(r);
+      // (fix 6) sunk deeper on a steep slope (`steep` 0-1), so from below its underside does not stand off the ground
+      pts.push([x, ground(x, z) + r * (0.35 - 0.4 * steep - 1.3 * f * f), z]); radii.push(r);
     }
-    if (!tube(o, pts, radii, 8, DRESSING_COLOURS.root, 0.3, false, 0.8)) return;
+    if (!tube(o, pts, radii, 8, DRESSING_COLOURS.root, 0.5, false, 0.8)) return;
     // a fork now and then, out of the root's middle, the same way
     if (main && R() < 0.45) {
       const k0 = FLARE.length + 1 + Math.floor(R() * 2);
@@ -336,9 +342,9 @@ function treeRoots(o, t, index, ground, ridges) {
         const f = k / 4;
         b += (R() - 0.5) * 0.4; fx += Math.cos(b) * fl / 4; fz += Math.sin(b) * fl / 4;
         const r = radii[k0] * 0.7 * (1 - 0.75 * f) + 0.006;
-        fp.push([fx, ground(fx, fz) + r * (0.3 - 1.3 * f * f), fz]); fr.push(r);
+        fp.push([fx, ground(fx, fz) + r * (0.3 - 0.4 * steep - 1.3 * f * f), fz]); fr.push(r);
       }
-      if (!tube(o, fp, fr, 6, DRESSING_COLOURS.root, 0.2, false, 0.8)) return;
+      if (!tube(o, fp, fr, 6, DRESSING_COLOURS.root, 0.4, false, 0.8)) return;
     }
     // (step 2) no moss cushion in the crooks: at f7701a15 they read as green blobs on stalks over the leaves
   });

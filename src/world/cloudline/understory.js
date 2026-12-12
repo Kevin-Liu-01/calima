@@ -268,9 +268,10 @@ export function herbGeometry({ seed = 4 } = {}) {
 // the biggest in the middle; the herb carpets (`herbs`) the same way, smaller and denser. Ferns keep 1.5 m off a trunk (the
 // laurel's own shade and roots keep its foot bare, and at 0.9 m the ferns hid the trunks' feet in F70 at 629977f6). Tree
 // heather shrubs need light: they grow only in the gaps between crowns, 3 m or more from any trunk (2.2 m cells, 7 %).
+// (area A fix round, judge's fix 7) clumpTryArea 7 -> 5.5, fernsPerClump [3, 11] -> [4, 12]: the ferns read thin in F70 at bd358b94
 export const UNDERSTORY = Object.freeze({ seed: 6131, cell: 2.2, heatherShare: 0.2, trunkKeep: 1.7, shrubKeep: 2.6, clumpKeep: 2.4, herbKeep: 0.9,
   loneTryArea: 9, loneKeep: 1.5, edgeReach: 6.5, openReach: 14, edgeTryArea: 9,
-  clumpTryArea: 7, fernsPerClump: [3, 11], clumpR: [0.6, 2.4], herbTryArea: 22, herbsPerPatch: [4, 14], herbR: [0.4, 1.6] });
+  clumpTryArea: 5.5, fernsPerClump: [4, 12], clumpR: [0.6, 2.4], herbTryArea: 22, herbsPerPatch: [4, 14], herbR: [0.4, 1.6] });
 
 /** smooth value noise 0-1 (the damp and dry of the floor) */
 function vnoise(x, z) {
