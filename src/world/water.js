@@ -121,7 +121,8 @@ const SEA_COLOR = /* glsl */ `
    * steeply out of the water: rockK) the swell breaks against its foot as a churn of white that each wave renews) */
   float surfVar = 1.0, rockK = 0.0;
   if (kSurf > 0.0 && off < 130.0) {
-    surfVar = mix(1.0, 0.12 + 1.05 * smoothstep(0.22, 0.78, wNoise(vec2(sA * 0.043, 7.3)) * 0.7 + wNoise(vec2(sA * 0.17, 2.9)) * 0.3), kSurf);
+    // (step 2: 0.12-1.17 at 062bcb43 left F84-gold's beach with almost no surf: the weak stretches still break, thinly)
+    surfVar = mix(1.0, 0.5 + 0.75 * smoothstep(0.22, 0.78, wNoise(vec2(sA * 0.043, 7.3)) * 0.7 + wNoise(vec2(sA * 0.17, 2.9)) * 0.3), kSurf);
     if (off < 14.0) {
       float e = 2.5 * uWorldInv;
       float gx = texture2D(tCoastF, clamp(muv + vec2(e, 0.0), 0.0, 1.0)).g, gz = texture2D(tCoastF, clamp(muv + vec2(0.0, e), 0.0, 1.0)).g;
@@ -170,6 +171,17 @@ const SEA_COLOR = /* glsl */ `
     // (bo3) the lip is broken: it frays into dashes and gaps along the shore, and is fainter where the surf is weak
     lipLine *= mix(1.0, smoothstep(0.25, 0.6, wNoise(vec2(sA * 0.31, floor(sArg) * 3.7)) * 0.6 + n2 * 0.4) * min(1.0, surfVar), kSurf);
     cover = max(cover, lipLine * 0.9);
+    /* (bo3 step 2, F84 at 062bcb43: the beach's surf was still one thin straight line, its lip) THE WHITE WATER: the
+     * broken waves' foam rides in over the last of the shallows as a ragged band, 0.06-0.5 m of water deep (a few metres
+     * wide on a flat beach, a narrow fringe on a steep one), its width wandering along the shore over 8-30 m, torn into
+     * lace and holes, and renewed with each bore */
+    if (kSurf > 0.0 && off < 16.0) {
+      float wA = wNoise(vec2(sA * 0.09, 3.3)) * 0.65 + wNoise(vec2(sA * 0.27, 8.1 + floor(sArg) * 1.3)) * 0.35;
+      float wd = 0.06 + 0.44 * smoothstep(0.2, 0.85, wA) * min(1.0, surfVar);
+      float band = 1.0 - smoothstep(wd * 0.45, wd, depth + 0.04 * (n1 - 0.5));
+      float torn = smoothstep(0.38, 0.72, lace + 0.25 * (n3 - 0.5) + 0.15 * exp(-s * 2.0));
+      cover = max(cover, band * (0.4 + 0.45 * exp(-s * 1.8) * sIn + 0.15 * strk) * torn * kSurf);
+    }
     // (bo3) the rock foot: each wave bursts white against it and leaves a churn that thins into lace 2-6 m out
     if (rockK > 0.0) {
       float reach = 1.5 + 4.5 * wNoise(vec2(sA * 0.11, 1.9)) * surfVar;

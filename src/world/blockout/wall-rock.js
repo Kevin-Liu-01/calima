@@ -108,14 +108,14 @@ export const GULLIES = Object.freeze((() => {
     out.push(Object.freeze(great
       ? { z, great: true, half: 2.0 + 0.6 * hash(i, 2, 205), depth: 2.6 + 0.8 * hash(i, 3, 207), notch: 2.0 + 1.0 * hash(i, 5, 209), y0: reach[0], y1: reach[1] }
       // (bo3: inside the discs' stretch 1.8-2.6 m wide and 1.3-2.3 m deep away from the discs' band, was 1.4-1.9 and 0.7-1.6)
-      : { z, great: false, half: inAnchors ? 0.9 + 0.4 * w : 0.8 + 0.6 * hash(i, 2, 205), depth: (inAnchors ? 1.3 : 0.7) + (inAnchors ? 1.0 : 0.9) * hash(i, 3, 207), notch: 0.4 + 1.1 * hash(i, 5, 209), y0: reach[0], y1: reach[1] }));
+      : { z, great: false, half: inAnchors ? (reach[1] < 30 ? 1.15 : 0.9) + 0.4 * w : 0.8 + 0.6 * hash(i, 2, 205), depth: (inAnchors ? 1.3 : 0.7) + (inAnchors ? 1.0 : 0.9) * hash(i, 3, 207), notch: 0.4 + 1.1 * hash(i, 5, 209), y0: reach[0], y1: reach[1] }));
   });
   return out;
 })());
 /** The lesser gullies cut this much deeper than they did, outside the discs' band. */
 const GULLY_GAIN = 1.5;
 /** (bo3) A gully's floor is this much darker (0.2 at ef0f1334), and its face this much washed toward GULLY_WASH. */
-const GULLY_DARK = 0.5, GULLY_WASH_K = 0.45;
+const GULLY_DARK = 0.55, GULLY_WASH_K = 0.7;   // (bo3 step 2: 0.5, 0.45 at 062bcb43: the bands' stripes still ran on through each gully)
 const ANCHOR_BAND_K = 3;
 /** How much of the nearest gully is at z (0..1, its cross-section) and that gully. */
 function gullyAt(z) {
@@ -280,8 +280,21 @@ const DIP = 0.045;
 const STACK_AMP = 1.6, OWN_AMP = Object.freeze([0, 1.6, 1.6, 1.0, 1.3, 1.8]), OWN_BIAS = Object.freeze([0, 0.2, -0.2, -0.9, 1.0, 0.4]);
 const STRETCH = Object.freeze([Math.min(...ANCHORS.map((a) => a.z)) - 3, Math.max(...ANCHORS.map((a) => a.z)) + 3]);
 const n11 = (v) => 2 * v - 1;
+/**
+ * FAULTS AT THE GULLIES (bo3 step 2: at 062bcb43 the gullies read as dark streaks but every band still ran unbroken
+ * from end to end, the layer cake). Water cuts its gullies along the rock's joints and small faults, so the beds do not
+ * line up across a gully: between each pair of gullies the whole stack of beds stands up to FAULT m higher or lower
+ * than its neighbours, the step made inside the gully (where it is dark and washed). The discs' rules still hold after.
+ */
+const FAULT = 1.0;
+function faultAt(z) {
+  const off = (i) => (i === 0 ? 0 : (hash(i, 12, 221) - 0.5) * 2 * FAULT);
+  let v = off(0);
+  GULLIES.forEach((g, i) => { v += (off(i + 1) - off(i)) * smooth(g.z - 0.6 * g.half, g.z + 0.6 * g.half, z); });
+  return v;
+}
 function drawnCuts(z, data) {
-  const stack = STACK_AMP * n11(0.7 * vnoise(z / 46, 0.5, 151) + 0.3 * vnoise(z / 19, 1.5, 151)) + DIP * (z + 112.5);
+  const stack = STACK_AMP * n11(0.7 * vnoise(z / 46, 0.5, 151) + 0.3 * vnoise(z / 19, 1.5, 151)) + DIP * (z + 112.5) + faultAt(z);
   const c = data.map((v, k) => (k === 0 ? v : v + stack + OWN_BIAS[k] + OWN_AMP[k] * n11(0.65 * vnoise(z / 31 + 7 * k, k, 153) + 0.35 * vnoise(z / 11 + 3 * k, k, 155)) + 0.07 * n11(vnoise(z * 2.3, k, 157))));
   // how strictly the discs' rules hold here: 1 inside the stretch, fading to 0 over 8 m beyond it
   const inS = 1 - smooth(0, 8, Math.max(STRETCH[0] - z, z - STRETCH[1], 0));
