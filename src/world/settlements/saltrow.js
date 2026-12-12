@@ -332,10 +332,13 @@ if (calSalt > 0.5) {
     // spent under the socle) rising damp: the wash over the socle is wet and dark up to a ragged tide line 0.95-1.35 m up
     // (the wall's own noise along it, a metre and a hand's span), a pale salt bloom along the line, the splash's
     // speckle in it; the socle's hard top is lost in it
-    float dTop = 0.95 + 0.26 * calN3(vec3((vCalW.x + vCalW.z) * 1.1, 0.0, 3.0)) + 0.14 * calN3(vec3((vCalW.x - vCalW.z) * 4.3, 1.0, 9.0));
+    // (step 6, after the film at 92ea82b7: F22 unchanged, F20's wash above the socle clean) the socle's top is 0.94-1.16 m
+    // over the floor (PLINTH 0.32 + 0.62-0.84) and the foot byte stops at 1.4 m: the tide is read on aH (unclamped),
+    // 1.3-1.75 m up, so the damp shows 0.2-0.6 m above the socle
+    float dTop = 1.3 + 0.3 * calN3(vec3((vCalW.x + vCalW.z) * 1.1, 0.0, 3.0)) + 0.15 * calN3(vec3((vCalW.x - vCalW.z) * 4.3, 1.0, 9.0));
     float splash = clamp(0.45 + 1.1 * (g2 - 0.5) + 0.6 * (calN3(vec3(vCalW.x * 9.0, vCalW.y * 2.5, vCalW.z * 9.0)) - 0.5), 0.0, 1.0);
-    float dirt = (1.0 - smoothstep(dTop - 0.34, dTop, vFoot)) * step(-0.5, vFoot) * mix(0.6, 1.0, splash);
-    float tide = smoothstep(dTop - 0.1, dTop - 0.03, vFoot) * (1.0 - smoothstep(dTop - 0.01, dTop + 0.06, vFoot)) * step(-0.5, vFoot);
+    float dirt = (1.0 - smoothstep(dTop - 0.34, dTop, vH)) * step(-0.5, vFoot) * mix(0.6, 1.0, splash);
+    float tide = smoothstep(dTop - 0.1, dTop - 0.03, vH) * (1.0 - smoothstep(dTop - 0.01, dTop + 0.06, vH)) * step(-0.5, vFoot);
     vec3 w = c * (1.0 + grain);
     w = mix(w, c * vec3(0.74, 0.71, 0.66), worn * 0.4);
     w = mix(w, c * vec3(0.56, 0.51, 0.45), dirt * 0.8);
@@ -349,8 +352,9 @@ if (calSalt > 0.5) {
     float sg = calN3(vCalW * 2.2 + 5.0), sf = calN3(vCalW * 11.0);
     vec3 so = c * (0.8 + 0.34 * sg + 0.16 * (sf - 0.5));
     so *= mix(0.74, 1.06, smoothstep(0.0, 0.7, vFoot));
-    float run = smoothstep(0.62, 0.78, calN3(vec3(vCalW.x * 3.0, vCalW.y * 0.9, vCalW.z * 3.0) + 2.0)) * smoothstep(0.25, 0.75, vFoot);
-    so = mix(so, vec3(0.42, 0.40, 0.36), run * 0.45);
+    // (step 6: at 0.45 over broad patches F20's socle read as a pale grey band) thin runs, a third as strong
+    float run = smoothstep(0.7, 0.84, calN3(vec3(vCalW.x * 6.0, vCalW.y * 0.6, vCalW.z * 6.0) + 2.0)) * smoothstep(0.55, 1.0, vH);
+    so = mix(so, vec3(0.42, 0.40, 0.36), run * 0.3);
     diffuseColor.rgb = so;
   }
 }`)
@@ -388,7 +392,7 @@ if (vFoot > 97.5 && uLamp.w > 0.0) {
   totalEmissiveRadiance += diffuseColor.rgb * uLampCol * uLamp.w * lam * fall * smoothstep(0.65, 0.85, ax);
 }`);
     };
-    m.customProgramCacheKey = () => 'cal-saltrow-body-6';
+    m.customProgramCacheKey = () => 'cal-saltrow-body-7';
     m.needsUpdate = true;
     return m;
   }

@@ -474,6 +474,9 @@ vec3 calPool = vec3(0.0);
     // a hot wellhead's light on the ground: brightest at the pad's edge, gone by POOL_R
     float hot = vWell < 0.5 ? uHot.x : vWell < 1.5 ? uHot.y : vWell < 2.5 ? uHot.z : uHot.w;
     float f = pow(max(0.0, 1.0 - d), 2.2) * (0.85 + 0.3 * dsN(w * 1.7));
+    // (step 6, after the film at 92ea82b7: the pool, 0.12 m up, still lit the pad's top to the ground's value) not on the pad
+    vec2 qp = abs(vDress.xy) * ${POOL_R.toFixed(2)};
+    f *= smoothstep(${PAD_HALF.toFixed(2)}, ${(PAD_HALF + 0.08).toFixed(2)}, max(qp.x, qp.y));
     calPool = uPool * f * hot * (1.0 - smoothstep(90.0, 220.0, length(vViewPosition)));
     diffuseColor.a = 0.0;
   }

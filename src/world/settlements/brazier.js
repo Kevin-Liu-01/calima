@@ -194,7 +194,7 @@ void main() {
  * (the same quads, clock and visibility): its colour is set per frame from the hour (uCol: a pale grey-brown by day, a
  * dark wood-smoke grey at dusk and night, so it stands dark against the sky), its foot lit by the fire (uFire).
  */
-const SMOKE_N = 14;
+const SMOKE_N = 22;
 /**
  * The flame: three tongues of different height and phase, each a soft teardrop with a hot white root, an orange
  * body and a red tip, licked sideways by noise. Every edge fades (round 1 read as one soft cone in a rectangular
@@ -370,15 +370,17 @@ varying vec2 vSmC; varying float vSmA; varying float vSmH;
 void main() {
   float life = fract(uTime * 0.07 + aSeed.x);
   float sw = sin(uTime * 0.45 + aSeed.x * 12.0) * 0.22 * life;
-  // from the flame's tip (1.15 m) up about 4.4 m, leaning down the wind's side as it climbs
-  vec3 c = vec3((aSeed.y - 0.5) * 0.18 + life * life * 1.2 + sw, 1.15 + life * 4.4, (aSeed.z - 0.5) * 0.18 + sw * 0.6);
+  // from the flame's tip (1.1 m) up about 4.6 m, slow off the fire and quicker as it climbs (life^1.35), leaning down the
+  // wind's side. (step 6, after the film at 92ea82b7: F30 frames 1.1-2.2 m over the bowl, where a linear climb kept 3 of
+  // 14 puffs, the young ones, fire-lit to the sky's own orange: the column did not read) 22 puffs, half of them in that metre
+  vec3 c = vec3((aSeed.y - 0.5) * 0.18 + life * life * 1.2 + sw, 1.1 + 4.6 * pow(life, 1.35), (aSeed.z - 0.5) * 0.18 + sw * 0.6);
   vec4 mv = modelViewMatrix * vec4(c, 1.0);
   float size = (0.2 + 0.85 * life) * (0.8 + 0.4 * aSeed.z);
   float ang = aSeed.x * 6.283 + uTime * 0.15 * (aSeed.y - 0.5);
   mv.xy += mat2(cos(ang), sin(ang), -sin(ang), cos(ang)) * aCorner * size;
   vSmH = life; vSmC = aCorner;
   // thin at the flame (it is mostly heat there), densest at a metre, thinning out; gone past 90 m
-  vSmA = smoothstep(0.0, 0.16, life) * pow(1.0 - life, 1.1) * uK * (1.0 - smoothstep(40.0, 90.0, -mv.z));
+  vSmA = smoothstep(0.0, 0.06, life) * pow(1.0 - life, 1.1) * uK * (1.0 - smoothstep(40.0, 90.0, -mv.z));
   gl_Position = projectionMatrix * mv;
 }`;
 const SMOKE_FS = /* glsl */`
@@ -391,11 +393,11 @@ void main() {
   float r = length(vSmC);
   float e = smN(vSmC * 2.2 + vec2(vSmH * 3.0, uTime * 0.12)) * 0.55 + smN(vSmC * 5.0 - uTime * 0.2) * 0.25;
   float blob = 1.0 - smoothstep(0.25, 1.0, r + (e - 0.4) * 0.7);
-  float a = blob * vSmA * 0.62;
+  float a = blob * vSmA * 0.7;
   if (a < 0.004) discard;
   // young smoke darker and browner, old smoke thinning to the air's grey; the foot lit by the fire under it
   vec3 c = uCol * mix(0.7, 1.1, smoothstep(0.0, 0.6, vSmH)) * (0.85 + 0.3 * e);
-  c += vec3(1.0, 0.42, 0.12) * uFire * (1.0 - smoothstep(0.0, 0.22, vSmH));
+  c += vec3(1.0, 0.42, 0.12) * uFire * (1.0 - smoothstep(0.0, 0.07, vSmH));
   gl_FragColor = vec4(c, a);
 }`;
 /** The smoke's colour (linear) by day and at dusk and night: it reads pale on the dark rock by day, dark against the sky after. */
@@ -661,7 +663,7 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
       const dk = Math.max(0, Math.min(1, dayK));
       smokeK.value = state.k * (0.6 + 0.4 * dk);
       smokeMat.uniforms.uCol.value.copy(SMOKE_DAY).lerp(SMOKE_NIGHT, dk);
-      smokeMat.uniforms.uFire.value = 0.32 * state.k * dk * flicker(t);
+      smokeMat.uniforms.uFire.value = 0.2 * state.k * dk * flicker(t);
       embers.visible = smoke.visible = state.burning || state.k > 0.02;
       const f = flicker(t);
       // (7 at 1.4 m until M4 build-out 2: at 18 the blades within a metre blew out to white and her violet turned pink,
