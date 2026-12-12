@@ -41,14 +41,15 @@ export const FRAMES = Object.freeze([
     // (415, -130) saw mostly bare ground under 60 m: the forest was a strip on the skyline (4.5 % of the frame was slope).
     // Node model at this lens (src/world/blockout/canopy.js, the crowns as the grey tree's ellipsoids, 96 x 54 rays):
     // canopy 83.6 % of the slope's pixels, the forest 48.9 % of the frame.
-    id: 'F69', subject: 'the Cloudline from below: the forest vista (grey blockout)', in: 'M4', hour: 10.0, weather: 'trade',
+    id: 'F69', subject: 'the Cloudline from below: the forest vista', in: 'M4', hour: 10.0, weather: 'trade',
     at: { en: [326, 134] }, bearing: 305, camera: { mode: 'eye', eye: 1.7, pitch: 26, fov: 40 }, state: { pose: 'idle', hud: false },
     subjects: [
         // CL1's frame half, the brief's own line: canopy on >= 70 % of the slope's pixels (the slope: the Cloudline's ground
       // 60-215 m). And the frame is OF the forest: it is >= 30 % of the picture. (The count of every 10th tree's crown
       // is gone from F69: from below, the near crowns hide the far ones, so 2 of 199 passed at f82db1a0 in a frame that
       // is half forest. The canopy share reads the drawn forest instead.)
-      { name: "the canopy (>= 70 % of the slope's pixels, >= 30 % of the frame)", kind: 'canopy', path: 'blockout.forest.group', region: 'cloudline', band: [60, 215], minShare: 0.7, minFrame: 0.3 },
+      // (build-out round 2) the canopy is the finished forest's (the grey forest is no longer built for this lens)
+      { name: "the canopy (>= 70 % of the slope's pixels, >= 30 % of the frame)", kind: 'canopy', path: 'cloudlineLook.forest', region: 'cloudline', band: [60, 215], minShare: 0.7, minFrame: 0.3 },
     ],
     ref: { written: "BOARD's forest thumbnail for density and green only: canopy over 70 % of the slope's pixels; fog top at 110-150 m; no giant tree. Wave 1: grey tree cards over the slope, the barranco's line, no texture" },
     note: 'M4 wave 1 blockout (area A); a timed frame: its cost is measured at blockout (CL10)',
@@ -57,7 +58,7 @@ export const FRAMES = Object.freeze([
     // B8 snapped off its 66 deg face to (72.2, -292.9), 207 m; looking south-east and down over the crowns below the
     // spur. B8 keeps 24 m of open ground (forest.js B8_CLEAR_M): at 12 m the crowns round it hid the slope below and 8
     // passed (a8b3f622). Node precheck at this lens (ground and near crowns): 40 of 199 crowns pass.
-    id: 'F71', subject: "above the cloud from Benchmark 8's spur (grey blockout)", in: 'M4', hour: 18.5, weather: 'trade',
+    id: 'F71', subject: "above the cloud from Benchmark 8's spur", in: 'M4', hour: 18.5, weather: 'trade',
     // (wave 1 close) the lens stands 5 m on from B8 along its bearing, (76.3, -290.0): on B8 itself it stood on the end
     // of trail-t4's deck, which filled the lower right fifth of the frame (f82db1a0)
     at: { en: [76.3, 290.0] }, bearing: 125, camera: { mode: 'eye', eye: 1.7, pitch: -20, fov: 60 }, state: { pose: 'idle', hud: false },
@@ -68,7 +69,7 @@ export const FRAMES = Object.freeze([
   {
     // from the barranco's west-north-west rim (150, -268), about 100 m, 9 m up (lower, the ground hides the fold and the nets), looking east across the ravine at Mistfold's street
     // (204-239, -261), 66-72 m
-    id: 'F72', subject: 'Mistfold across the ravine (grey blockout)', in: 'M4', hour: 12.0, weather: 'trade',
+    id: 'F72', subject: 'Mistfold across the ravine', in: 'M4', hour: 12.0, weather: 'trade',
     // pitch -28 (was -20): six huts now stand up the west lane, 30-40 m below the lens; at -20 three of them fell under the frame
     at: { en: [150, 268] }, bearing: 92, camera: { mode: 'eye', eye: 9, pitch: -28, fov: 55 }, state: { pose: 'idle', hud: false },
     subjects: [
@@ -84,7 +85,7 @@ export const FRAMES = Object.freeze([
   {
     // Brea at winch-3 on the barranco's floor (176, -229), facing north-east down the barranco; the lens 58 m in front of
     // her and 24 m up (at 9 m the trees down the barranco hid winch-2 and winch-4: the page at 3a5973d7), looking back at the frame broadside (the span runs across the lens)
-    id: 'F73', subject: 'the Fog Harp, whole, Brea at its foot (grey blockout)', in: 'M4', hour: 15.0, weather: 'trade',
+    id: 'F73', subject: 'the Fog Harp, whole, Brea at its foot', in: 'M4', hour: 15.0, weather: 'trade',
     // she stands 4 m north-east of winch-3, on the lens's side of it and 2.5 m clear of every trail deck: behind the
     // winch 34 % of her was seen (894970ad), and on the trails' junction 55 % (44b134ca)
     at: { en: [176, 225] }, bearing: Math.round(HARP_FRAME.bearing - 90),
@@ -151,9 +152,9 @@ export const FRAMES = Object.freeze([
     // chase camera is about 10 s in (80 m out, (-8.5, -286.2)), 205 m up (T4's top is 214 m; the kite sinks 1.5 m/s),
     // looking along the glide and down at the canopy and on to the Flank and the sea: the costliest view of the glide.
     // Node model: canopy 87.5 % of the slope's pixels, the forest 23.6 % of the frame.
-    id: 'F99', subject: 'flight over the forest, cost stand-in (grey blockout, a fixed lens on the glide from T4)', in: 'M4', hour: 13.0, weather: 'trade',
+    id: 'F99', subject: 'flight over the forest, cost stand-in (a fixed lens on the glide from T4)', in: 'M4', hour: 13.0, weather: 'trade',
     at: { en: [-8.5, 286.2] }, bearing: 245, camera: { mode: 'eye', eye: +(205 - heightAt(-8.5, -286.2)).toFixed(1), pitch: -25, fov: 60 }, state: { pose: 'idle', hud: false },
-    subjects: [{ name: "the canopy under the glide (>= 70 % of the slope's pixels, >= 15 % of the frame)", kind: 'canopy', path: 'blockout.forest.group', region: 'cloudline', band: [60, 215], minShare: 0.7, minFrame: 0.15 }],
+    subjects: [{ name: "the canopy under the glide (>= 70 % of the slope's pixels, >= 15 % of the frame)", kind: 'canopy', path: 'cloudlineLook.forest', region: 'cloudline', band: [60, 215], minShare: 0.7, minFrame: 0.15 }],
     ref: { written: 'measured only: the frame bar, draws <= 350, triangles <= 6.5 M, no pop over 3 px in the 10 s before the freeze. Blockout: the cost of the view only (no flight, no kite, no Brea)' },
     note: 'M4 wave 1 blockout (area A/I): F99 cost stand-in; the real F99 is a flight frame (engine lane)',
   },
@@ -193,4 +194,18 @@ const flankLook = {
 // (M4 build-out, area D: F84 and F85 film the Flank's look too: the Boilers' headland, caves and swell, and the bench
 // under the Muster; their lenses, subjects and hours are as frozen)
 const LOOK_FRAMES = new Set(['F82', 'F83', 'F84', 'F85']);
-export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, LOOK_FRAMES.has(f.id) ? flankLook : blockout])));
+/**
+ * (M4 build-out round 2, area A; the creative director's change 9: "the Cloudline is still grey lollipop trees and white
+ * trail decks") F69, F71, F72, F73 and F99 film the FINISHED Cloudline, as the game's own stream builds it
+ * (./m4-cloudline.mjs finishedWorld: Mistfold and the Harp finished, the finished forest whole, the ways up as earth and
+ * stone; F99, which looks west over the Flank, the Flank's look too). Their lenses, subjects and hours are as frozen;
+ * F69's and F99's canopy is read on the finished forest. The grey blockout's own cost record is in the films before this
+ * change (rule 28).
+ */
+const CLOUDLINE_FRAMES = new Set(['F69', 'F71', 'F72', 'F73', 'F99']);
+const finished = (flank) => ({
+  async world(f, api) { await (await import('/tools/frames/stagings/m4-cloudline.mjs')).finishedWorld({ flank }).world(f, api); },
+  async beforeFreeze(f, api) { await (await import('/tools/frames/stagings/m4-cloudline.mjs')).finishedWorld({ flank }).beforeFreeze(f, api); },
+});
+export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id,
+  LOOK_FRAMES.has(f.id) ? flankLook : CLOUDLINE_FRAMES.has(f.id) ? finished(f.id === 'F99') : blockout])));

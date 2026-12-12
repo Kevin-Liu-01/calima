@@ -29,6 +29,7 @@ import { BARK, FLOOR_LAYERS } from './materials.js';
 import { heatherGeometry, fernGeometry, herbGeometry } from './understory.js';
 import { buildDressing } from './dressing-mesh.js';
 import { buildForestFloor, buildFarFloor, FLOOR_LOOK } from './floor.js';
+import { buildCloudlinePaths, foldCloudlineGrey } from './paths.js';
 import { prebakeLaurel, prebakeHeather, prebakeUnderstory } from '../impostors/prebake.js';
 import { makeAtlasTextures, ImpostorForest } from '../impostors/forest.js';
 
@@ -419,14 +420,17 @@ async function loadForestTextures(atlas) {
  * The grey trees they stand in for are taken out of the grey forest (moved out of every frustum; `dispose` puts them back).
  * @param {object} ctx  the game's context (scene, terrain, camera, game, environment)
  * @param {{ blockout?: { forest?: ImpostorForest } | null, near?: number, far?: number, parent?: THREE.Object3D,
- *   extent?: 'forest' | 'patch', understory?: boolean, areaLook?: boolean }} [opts]
- * `areaLook` (area A's look frames, tools/frames/stagings/m4-cloudline.mjs, until their film is judged): each crown its
- * own green (CROWN_TINT) and the far floor (./floor.js buildFarFloor). Off, the forest draws as before them.
+ *   extent?: 'forest' | 'patch', understory?: boolean, areaLook?: boolean, paths?: boolean }} [opts]
+ * `areaLook` (on by default since build-out round 2: filmed in F69-look, F71-look and F99-look and taken everywhere the
+ * forest stands, the game's own stream included): each crown its own green (CROWN_TINT) and the far floor (./floor.js
+ * buildFarFloor). Off, the forest draws as before them.
+ * `paths` (build-out round 2, default on, `extent: 'forest'` only): the ways up as trodden earth and stone (./paths.js),
+ * the grey decks under them, the landing fields' discs and the falls' slabs folded away (`blockout` given).
  */
 // near 26 / far 34 (step 2 of the floor dressing: 28 / 36 at 0bbc4059, where F96's laurels cost 3.4 ms, over their 3.2 ms
 // line) (32 / 40 at 5f1f8996, where F96's laurels cost 3.6 ms, on their 3.6 ms bar; 40 / 48 at a726973c):
 // past 30 m the bank's fog takes most of a tree, and the impostor is far cheaper
-export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true, areaLook = false } = {}) {
+export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 34, parent = null, extent = 'forest', understory = true, areaLook = true, paths: withPaths = true } = {}) {
   const t0 = performance.now();
   const ground = ctx.terrain?.getHeight ? (x, z) => ctx.terrain.getHeight(x, z) : () => 0;
   // (area I, EN1) the laurel's arrays, the leaf atlas and both bakes in a worker (the same code in the thread where none starts)
@@ -556,6 +560,11 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   const dressing = understory ? await buildDressing(ctx, tex, { shared: SHARED_GLSL, bark: BARK_LOOK, floorMoss: FLOOR_LOOK.moss }, { loadKTX2: tex.loadKTX2, ridges: geo.footRidges }) : null;
 
   await slice('dressing');
+  // (build-out round 2, the director's change 9) the ways up as trodden earth and stone (./paths.js), not white decks,
+  // and the grey stand-ins under them (the decks, the landing fields' discs, the falls' slabs) folded away
+  const paths = withPaths && extent !== 'patch' ? buildCloudlinePaths(ctx, tex) : null;
+  const greyFold = paths && blockout ? foldCloudlineGrey(blockout) : null;
+  await slice('paths');
   // (area I, EN4: tools/perf/forest-window-probe.mjs) the near floor (8 m step) and the dressing's wood (8 m step) both
   // rebuild a window on the CPU and crossed their steps on the same frame, so one frame carried both; the floor now
   // looks on odd frames only, so a step's two rebuilds land on two frames
@@ -596,11 +605,13 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
   if (floor) materials.push(floor.material);
   if (farFloor) materials.push(farFloor.material);
   if (dressing) materials.push(...dressing.materials);
+  if (paths) materials.push(paths.material);
   for (const m of materials) ctx.environment?.registerMaterial?.(m);
   (parent || ctx.scene)?.add(forest.group);
   if (floor) (parent || ctx.scene)?.add(floor.mesh);
   if (farFloor) (parent || ctx.scene)?.add(farFloor.mesh);
   if (dressing) (parent || ctx.scene)?.add(dressing.group);
+  if (paths) (parent || ctx.scene)?.add(paths.mesh);
   if (under.length) (parent || ctx.scene)?.add(underGroup);
   const stats = {
     trees: trees.length, heathers: hList.length, triangles: geo.tris, woodTriangles: wood.tris, leafCards: geo.cards, lowTriangles: geo.low.tris, bakeMs, buildMs: Math.round(performance.now() - t0),
@@ -608,6 +619,7 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
     atlasBytes: textures.bytes.albedo + textures.bytes.normal + (hTextures ? hTextures.bytes.albedo + hTextures.bytes.normal : 0),
     greyHidden: grey ? laurels.length + hList.length : 0, understory: under.map((u) => `${u.mesh.name} ${u.mesh.count}`), floor: !!floor, farFloorTriangles: farFloor ? farFloor.triangles : 0,
     dressing: dressing ? { ...dressing.stats } : null,
+    paths: paths ? { ...paths.stats, folded: greyFold?.folded ?? null } : null,
   };
   return {
     group: forest.group, forest, heathers, shadow, trees: list, stats, update,
@@ -624,6 +636,8 @@ export async function buildLaurelPatch(ctx, { blockout = null, near = 26, far = 
       floor?.dispose();
       farFloor?.dispose();
       dressing?.dispose();
+      paths?.dispose();
+      greyFold?.undo();
     },
   };
 }

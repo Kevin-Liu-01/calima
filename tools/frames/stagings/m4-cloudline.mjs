@@ -60,39 +60,56 @@ export const FRAMES = Object.freeze([
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
 
-/** Build the grey blockout, Mistfold and the Harp finished, and the whole finished forest over it (self-contained). */
-const cloudline = {
-  async world(f, api) {
-    const C = api.C;
-    let B;
-    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
-    api.undo(() => B.dispose());
-    try {
-      const M = await import('/src/world/settlements/mistfold-look.js');
-      const L = await M.buildMistfoldLook(C, { huts: 'all', town: true, harp: true });
-      api.undo(() => L.dispose());
-      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: true, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
-      api.undo(g.undo);
-    } catch (e) { api.standIn(`Mistfold's look did not build: ${String(e?.message || e).slice(0, 200)}`); }
-    try {
-      const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B, areaLook: true });
-      api.undo(() => P.dispose());
-      window.__laurelPatch = P.stats;
-      const prev = C.cloudlineLook;
-      C.cloudlineLook = { forest: P.group };
-      api.undo(() => { C.cloudlineLook = prev; });
-    } catch (e) { api.standIn(`the finished forest did not build: ${String(e?.message || e).slice(0, 200)}`); }
-    try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
-    window.__blockoutStats = B.stats;
-  },
-  /** the frame before must not tint this one (./m4-fog.mjs says why): wait for the hour's grade, solve the light, bake the sky light */
-  async beforeFreeze(f, api) {
-    const E = api.C.environment;
-    if (!E) return;
-    await api.frames?.(32);
-    E._lightDirty = true;
-    await api.frames?.(2);
-    if (typeof E._bakeIBL === 'function') { E._bakeIBL(); await api.frames?.(2); }
-  },
-};
+/**
+ * The finished Cloudline, as the game's own stream builds it (src/world/regions.js RECIPES.cloudline): the grey shapes
+ * with no grey forest, Mistfold and the Harp finished with the grey under them folded away, the finished forest whole
+ * (its understory, floor, far floor, crown greens and, since build-out round 2, the ways up as earth and stone with the
+ * grey decks, fields and falls folded: src/world/cloudline/paths.js). `flank`: the Flank's look over area D too (a lens
+ * that sees the west, F99). Self-contained: each hook is serialised on its own.
+ */
+export function finishedWorld({ flank = false } = {}) {
+  return {
+    async world(f, api) {
+      const C = api.C;
+      let B;
+      try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C, { areas: ['A', 'B', 'D'], forest: false }); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
+      api.undo(() => B.dispose());
+      try {
+        const M = await import('/src/world/settlements/mistfold-look.js');
+        const L = await M.buildMistfoldLook(C, { huts: 'all', town: true, harp: true });
+        api.undo(() => L.dispose());
+        const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: true, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
+        api.undo(g.undo);
+      } catch (e) { api.standIn(`Mistfold's look did not build: ${String(e?.message || e).slice(0, 200)}`); }
+      try {
+        const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B, areaLook: true });
+        api.undo(() => P.dispose());
+        window.__laurelPatch = P.stats;
+        const prev = C.cloudlineLook;
+        C.cloudlineLook = { forest: P.group };
+        api.undo(() => { C.cloudlineLook = prev; });
+      } catch (e) { api.standIn(`the finished forest did not build: ${String(e?.message || e).slice(0, 200)}`); }
+      if (flank) {
+        try {
+          const L = await (await import('/src/world/flank/region.js')).buildFlankLook(C, { blockout: B });
+          api.undo(() => L.dispose());
+          if (!L.stats.scanned) api.standIn('a Flank texture did not load: flat stand-in');
+          window.__flankLookStats = L.stats;
+        } catch (e) { api.standIn(`the Flank's look did not build: ${String(e?.message || e).slice(0, 160)}`); }
+      }
+      try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
+      window.__blockoutStats = B.stats;
+    },
+    /** the frame before must not tint this one (./m4-fog.mjs says why): wait for the hour's grade, solve the light, bake the sky light */
+    async beforeFreeze(f, api) {
+      const E = api.C.environment;
+      if (!E) return;
+      await api.frames?.(32);
+      E._lightDirty = true;
+      await api.frames?.(2);
+      if (typeof E._bakeIBL === 'function') { E._bakeIBL(); await api.frames?.(2); }
+    },
+  };
+}
+const cloudline = finishedWorld();
 export const STAGINGS = Object.freeze(Object.fromEntries(FRAMES.map((f) => [f.id, cloudline])));
