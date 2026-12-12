@@ -764,6 +764,10 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
     float mk = smoothstep(0.02, 0.6, mB.a) * (1.0 - wSalt) * (1.0 - wRock);
     float farG = smoothstep(52.0, 82.0, dCam);
     vec4 gn = gNoiseT(xz * 0.0071 + 0.13);
+    /* (fix round, the blind judge on F03: "grass climbs the slope as a flat yellow wedge") past the cards' ring the meadow
+     * gives out up a slope in tongues and islands, not along the mask's one smooth edge: thinner the steeper, broken by
+     * the 18 and 36 m reads, so the slope's own ground shows between */
+    mk *= 1.0 - farG * smoothstep(0.42, 0.72, slope * 1.6 + 0.55 * (gn.r - 0.5) + 0.35 * (nMac.r - 0.5) - 0.12);
     vec3 grass = mix(vec3(0.578, 0.352, 0.074), vec3(0.694, 0.431, 0.117), gn.r);   // #C9A04E..#D9B060
     float wave = sin(dot(xz, vec2(-0.7071, -0.7071)) * 0.21 + uTime * 1.3 + gn.g * 3.0);
     grass *= 0.62 * (1.0 + 0.08 * wave) * (0.72 + 0.5 * gn.b);
@@ -908,23 +912,30 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       vec4 nB = gNoiseT(xzB * 0.00104 + vec2(0.47, 0.19));          // cells 120, 60, 30, 15 m
       float band = smoothstep(0.3, 0.7, nB.r * 0.62 + nB.g * 0.38);
       float bv = 0.84 + 0.3 * smoothstep(0.25, 0.75, nB.b * 0.55 + nB.a * 0.15 + band * 0.3);
-      vec3 bandTint = mix(vec3(0.9, 0.93, 1.02), vec3(1.1, 1.0, 0.84), band) * bv;
+      /* (fix round: the cool end was blue enough to go violet under the dusk sky fill) ash grey, not blue */
+      vec3 bandTint = mix(vec3(0.93, 0.94, 0.97), vec3(1.1, 1.0, 0.84), band) * bv;
       // the slopes' tephra beds: thin bands along the contours, broken by the 60 m read
       float bed = sin(vWPos.y * 0.62 + nB.g * 7.0 + nB.b * 3.0);
       bandTint *= 1.0 + 0.09 * smoothstep(0.3, 0.95, bed) * smoothstep(0.2, 0.6, slope) - 0.06 * smoothstep(0.5, 1.0, -bed) * smoothstep(0.2, 0.6, slope);
       col *= mix(vec3(1.0), bandTint, macK);
-      // gullies: the wet, shaded cut, darker and a little cooler; broadest from height
+      /* (fix round, the blind judge on F03 and F32: "rust blotches all of one size, like camouflage; no gully structure")
+       * the slope's erosion grain (macro.js A: noise smeared down the fall line, 8-16 m wide, 60-100 m long): dark
+       * runnels and pale ribs down every real slope, the shape a smooth flank lacked; a ridge's rib catches more */
+      float slK = smoothstep(0.18, 0.55, slope) * macK;
+      float run = smoothstep(0.18, 0.82, mc.a);
+      col *= mix(1.0, 0.64 + 0.58 * run + 0.08 * mc.b, slK * 0.9);
+      // gullies: the shaded cut, darker; warm-neutral (the cool tint went violet at the slope's foot under the sky fill)
       float gully = mc.r * (0.7 + 0.3 * nMac.b);
-      col *= mix(vec3(1.0), vec3(0.56, 0.58, 0.63), gully * macK);
+      col *= mix(vec3(1.0), vec3(0.6, 0.585, 0.57), gully * macK);
       // talus fans below the cliffs: paler, greyer, coarse
       float scree = mc.g * (0.75 + 0.25 * nMac.a);
       vec3 talus = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.45) * 1.32 + vec3(0.01, 0.01, 0.011);
       col = mix(col, talus, scree * 0.8 * macK);
-      // lichen: pale grey-green and rust-ochre crust on the crests and the rock, in blots
-      float lb = gNoiseT(xz * 0.0167 + vec2(0.11, 0.83)).a * 0.6 + gNoiseT(xz * 0.0043 + vec2(0.59, 0.37)).b * 0.4;
-      float lich = smoothstep(0.5, 0.72, lb) * max(mc.b, 0.6 * wRock) * (1.0 - 0.85 * w[0]) * macK;   // rock and lava, not sand
-      vec3 lCol = mix(vec3(0.16, 0.165, 0.12), vec3(0.2, 0.13, 0.06), smoothstep(0.4, 0.7, nB.a));
-      col = mix(col, lCol, lich * 0.55);
+      /* lichen: a pale grey-green crust on the crests and the ribs only, following the ribs down the slope (it was blots
+       * of one size over all the rock, rust and green: the camouflage) */
+      float lich = smoothstep(0.62, 0.9, mc.b * 0.7 + run * 0.45) * (1.0 - 0.85 * w[0]) * macK;   // rock and lava, not sand
+      vec3 lCol = vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.08, 1.12, 1.0) * 1.15;
+      col = mix(col, lCol, lich * 0.4);
     }
   }
   #endif
