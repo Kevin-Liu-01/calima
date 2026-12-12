@@ -5,6 +5,7 @@ import {
   BUILDINGS, CONES, HARBOUR, BREAKWATER_LAMP, BREAKWATER_LENS, GUILD_STUD, STREET, CREW, CART, placeOf, streetPoint, townColliders,
 } from './saltrow-layout.js';
 import { SightingKite } from './saltrow-kite.js';
+import { buildSaltrowStreet } from './saltrow-street.js';
 import { CRUST } from '../terrain.js';
 
 /**
@@ -23,7 +24,7 @@ import { CRUST } from '../terrain.js';
  *   town.colliderCount         colliders registered (a box per block and roof block, a capsule per cone, the mole)
  *   town.dispose()
  *
- * DRAWS: the whole town is two meshes. Every building, the salt cones, the ramp and the breakwater are merged in the
+ * DRAWS: the whole town is two meshes (and the street's ground, ./saltrow-street.js, a third, blended, casting nothing). Every building, the salt cones, the ramp and the breakwater are merged in the
  * world frame into ONE vertex-coloured mesh on the kit's one material (palette roughness/metal, KTX2), which casts and
  * takes shadows; every window pane and lamp glass is ONE more mesh (no shadow). 2 draws + 1 shadow caster.
  *
@@ -244,9 +245,12 @@ export class Saltrow {
     this.glass.name = 'saltrow-glass';
     this.glass.castShadow = false; this.glass.receiveShadow = false;
     this.group.add(this.body, this.glass);
+    // (M4 build-out 3) the main street's own ground: packed earth, ruts, kerbs and lime-washed paving (./saltrow-street.js)
+    this.street = buildSaltrowStreet(this.ctx);
+    this.group.add(this.street.mesh);
     this.stats.tris = (bodyGeo.index ? bodyGeo.index.count : bodyGeo.attributes.position.count) / 3
-      + (glassGeo.index ? glassGeo.index.count : glassGeo.attributes.position.count) / 3;
-    this.stats.draws = 2;
+      + (glassGeo.index ? glassGeo.index.count : glassGeo.attributes.position.count) / 3 + this.street.stats.triangles;
+    this.stats.draws = 3;
     this.stats.loadMs = +(performance.now() - t0).toFixed(1);
     this.loaded = true;
     this.update(0);
@@ -345,16 +349,37 @@ if (calSalt > 0.5) {
     w = mix(w, c * vec3(1.05, 1.04, 1.01), tide * 0.5 * (0.4 + 0.6 * g2));
     diffuseColor.rgb = mix(c, w, lime);
   }
-  // the socle and the plinth (dark, unsaturated, in the first metre; not wood, not the salt): a worn paint, darker and
-  // wetter at the street, mottled, with the lime wash run down over it in patches near its top
+  // the socle and the plinth (dark, unsaturated, in the first metre; not wood, not the salt)
+  // (M4 build-out 3, the round 2 check on F22-beauty: "the new base band reads as a flat near-black stripe") the socle
+  // (over the plinth's top, 0.32 m, to about 1.2 m) is a lime render now, kept damp by the street: a grey-ochre a step
+  // under the wash, tinted by its house's own baked tone, wet and darker under a ragged line 0.5-0.8 m up, a white salt
+  // crust along that line with its bloom fading up the dry render over it, and the dry render mottled and flecked with
+  // salt. The basalt plinth under it keeps its dark stone, dusted by the street. A door painted sea-grey (its blue over
+  // its red) is not the socle and keeps its paint.
   float sat = (mx - mn) / max(mx, 1e-3);
-  if (lime < 0.5 && calSalt < 0.5 && vFoot > -0.5 && vFoot < 1.0 && lum < 0.2 && sat < 0.3) {
+  bool socleLike = lime < 0.5 && calSalt < 0.5 && vFoot > -0.5 && vFoot < 1.45 && lum < 0.2 && sat < 0.3;
+  if (socleLike && vH > 0.3 && vH < 1.25 && c.b < c.r * 1.25) {
+    float sg = calN3(vCalW * 2.2 + 5.0), sf = calN3(vCalW * 11.0), sp = calN3(vCalW * 37.0 + 1.7);
+    vec3 tint = clamp(c / max(lum, 1e-3), vec3(0.75), vec3(1.3));
+    vec3 so = vec3(0.415, 0.398, 0.36) * mix(vec3(1.0), tint, 0.3) * (0.88 + 0.2 * sg + 0.1 * (sf - 0.5));
+    // the wet: under a ragged line 0.5-0.8 m over the floor, darkest at the foot, in tongues where the damp climbs
+    float wl = 0.5 + 0.2 * calN3(vec3(vCalW.x * 1.3, 4.0, vCalW.z * 1.3)) + 0.08 * calN3(vec3(vCalW.x * 5.0, 1.0, vCalW.z * 5.0)) + 0.06 * (sf - 0.5);
+    float wet = 1.0 - smoothstep(wl - 0.06, wl + 0.01, vH);
+    so *= mix(1.0, mix(0.5, 0.68, smoothstep(0.3, wl, vH)) * (0.9 + 0.2 * sg), wet);
+    // the salt line: a white crust along the wet's top, broken, its bloom fading 0.15 m up the dry render
+    float line = exp(-pow((vH - wl - 0.015) / 0.022, 2.0)) * smoothstep(0.3, 0.6, calN3(vec3(vCalW.x * 3.1, vH * 4.0, vCalW.z * 3.1)));
+    float bloom = (1.0 - smoothstep(wl, wl + 0.16 + 0.08 * sg, vH)) * (1.0 - wet) * smoothstep(0.45, 0.8, sp);
+    vec3 salt = vec3(0.66, 0.655, 0.625);
+    so = mix(so, salt, clamp(0.85 * line + 0.45 * bloom, 0.0, 1.0));
+    // the dry render over it: flecks of salt and a little grime in the pores
+    so = mix(so, salt * 0.9, 0.25 * step(0.86, sp) * (1.0 - wet));
+    diffuseColor.rgb = so;
+  } else if (socleLike && vFoot < 1.0) {
     float sg = calN3(vCalW * 2.2 + 5.0), sf = calN3(vCalW * 11.0);
     vec3 so = c * (0.8 + 0.34 * sg + 0.16 * (sf - 0.5));
     so *= mix(0.74, 1.06, smoothstep(0.0, 0.7, vFoot));
-    // (step 6: at 0.45 over broad patches F20's socle read as a pale grey band) thin runs, a third as strong
-    float run = smoothstep(0.7, 0.84, calN3(vec3(vCalW.x * 6.0, vCalW.y * 0.6, vCalW.z * 6.0) + 2.0)) * smoothstep(0.55, 1.0, vH);
-    so = mix(so, vec3(0.42, 0.40, 0.36), run * 0.3);
+    // the street's dust settles on the plinth's stone, most at its foot
+    so = mix(so, vec3(0.2, 0.17, 0.13), 0.22 * (1.0 - smoothstep(0.0, 0.3, vH)) * (0.5 + sg));
     diffuseColor.rgb = so;
   }
 }`)
@@ -392,7 +417,7 @@ if (vFoot > 97.5 && uLamp.w > 0.0) {
   totalEmissiveRadiance += diffuseColor.rgb * uLampCol * uLamp.w * lam * fall * smoothstep(0.65, 0.85, ax);
 }`);
     };
-    m.customProgramCacheKey = () => 'cal-saltrow-body-7';
+    m.customProgramCacheKey = () => 'cal-saltrow-body-8';
     m.needsUpdate = true;
     return m;
   }
@@ -497,6 +522,7 @@ if (vFoot > 97.5 && uLamp.w > 0.0) {
     const C = this.ctx.collision;
     if (C?.unregister && this._colliderIds.length) C.unregister(this._colliderIds);
     this._colliderIds.length = 0;
+    this.street?.dispose();
     for (const m of [this.body, this.glass]) {
       if (!m) continue;
       m.geometry.dispose();
