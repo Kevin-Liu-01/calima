@@ -15,7 +15,8 @@
  * lines and tripods, or the scree at the wall's foot; a few stand within 60 m of F82's lens (its near layer).
  */
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+// (area I, EN1) the same weld as three's, keyed by numbers (src/engine/merge-vertices.js: byte for byte, several times faster)
+import { mergeVertices } from '../../engine/merge-vertices.js';
 import { heightAt } from '../island/recipe.js';
 import { ANCHORS, wallColumnAt } from '../sites/pinned-layout.js';
 import { LINES, TRIPODS } from '../sites/muster-layout.js';

@@ -16,7 +16,8 @@
  * Nothing is emissive. Each band keeps its one draw.
  */
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+// (area I, EN1) the same weld as three's, keyed by numbers (src/engine/merge-vertices.js: byte for byte, several times faster)
+import { mergeVertices } from '../../engine/merge-vertices.js';
 import { STRATA_SCANS, BAND_LAYER, SHADE_TINT_GLSL } from './materials.js';
 
 /**
