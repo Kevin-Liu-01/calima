@@ -267,13 +267,20 @@
    numerals hold on a bright sky by their own ink underlay (`.u`, the text's paint-order stroke).
    M4 build-out 2 (director's row 25, F03 and F26: "grey on grey over a bright sky"): a slim dark-glass plate under
    the strip, the HUD's own glass (0.70, square, the corner ticks), 80 % of the strip's width and only its band of
-   cardinals, ticks and numerals (45 px), its ends inside the window's fade so the strip runs out past the glass. */
+   cardinals, ticks and numerals (45 px), its ends inside the window's fade so the strip runs out past the glass.
+   Fix round (the blind judge on F03/F26 at b5780e2c: "narrower than the strip: ticks, 330/120/E/090 and the POI pips
+   below hang outside it, grey on the bright sky"; "no keyline"): the plate runs under all of the strip that shows
+   (4-96 %, the window's fade reaches 0 at its ends) and down over the pips' band (13-83 px), with a calm bone-gold
+   keyline along its top and bottom (#F2EAD3 at 0.5) over the glass's own pale frame line. */
 .cal-compass-plate {
   position: absolute;
-  left: 10%; right: 10%;
-  top: calc(15px * var(--s));
-  height: calc(45px * var(--s));
+  left: 4%; right: 4%;
+  top: calc(13px * var(--s));
+  height: calc(70px * var(--s));
   pointer-events: none;
+}
+.cal-compass-plate.cal-glass {
+  box-shadow: inset 0 1px 0 rgba(242, 234, 211, 0.5), inset 0 -1px 0 rgba(242, 234, 211, 0.5), inset 0 0 0 1px var(--cal-glass-line);
 }
 .cal-compass-window {
   position: absolute; left: 0; right: 0; top: calc(14px * var(--s));
