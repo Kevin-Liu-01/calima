@@ -140,9 +140,27 @@ export const QUIVER_SEAT_TURN = [-0.35, -0.15];
 /** (M4 w16) ...and in a roll, the seat it had before (the roll's press, QUIVER_ROLL_PRESS, was tuned on it) */
 const QUIVER_ROLL_SEAT = [0.02, 0, -0.06];
 const _vCoat = new THREE.Vector3();
-/** (M4 w22) the quiver's strap over a long coat (_quiverStrap): its width and thickness (m) and its leather */
-const STRAP_W = 0.028, STRAP_T = 0.006, STRAP_COLOR = 0x3b2a1c;
+/** (M4 w22) the quiver's strap over a long coat (_quiverStrap): its width and thickness (m) and its leather.
+ *  (M4 w23, R-M4-82 item 3: 0.028 -> 0.036 wide, and it hangs: filmed from behind the straight 0.028 m box read as a
+ *  stick, or not at all. STRAP_SAG: how far its middle hangs below the straight line, band to belt (m; a strap 15 % longer
+ *  than the gap); STRAP_TAIL: the free end hanging down from the belt's buckle (m); STRAP_N: segments along it) */
+const STRAP_W = 0.036, STRAP_T = 0.006, STRAP_COLOR = 0x4a3220, STRAP_SAG = 0.045, STRAP_TAIL = 0.075, STRAP_N = 10;
 const _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _sD = new THREE.Vector3(), _sY = new THREE.Vector3(0, 1, 0);
+const _sG = new THREE.Vector3(), _sK = new THREE.Vector3(), _sW = new THREE.Vector3(), _sN = new THREE.Vector3(), _sP = new THREE.Vector3(), _sT = new THREE.Vector3(), _sM = new THREE.Matrix4();
+/** (M4 w23) the strap's strip: rings of 4 corners (a flat box section) along the main run, STRAP_N + 1 of them, then the
+ *  tail's 3; the quads between consecutive rings of each run, and an end cap at each end of each run */
+function strapGeometry() {
+  const runs = [[0, STRAP_N + 1], [STRAP_N + 1, 3]], R = STRAP_N + 4, idx = [];
+  for (const [r0, n] of runs) {
+    for (let r = r0; r < r0 + n - 1; r++) for (let c = 0; c < 4; c++) { const a = r * 4 + c, b = r * 4 + (c + 1) % 4, d = a + 4, e = b + 4; idx.push(a, d, b, b, d, e); }
+    const f = r0 * 4, l = (r0 + n - 1) * 4;
+    idx.push(f, f + 1, f + 2, f, f + 2, f + 3, l, l + 2, l + 1, l, l + 3, l + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(R * 4 * 3), 3));
+  g.setIndex(idx);
+  return g;
+}
 const _mL = new THREE.Matrix4();   // (M4 w17: the lance's ends into the frame of the bone it rides, _lanceCap)
 /** M4 wave 0 (w0c): the gap the lance's lower part keeps from her legs' lines (m, axis to axis), and its largest kick (m). */
 const LANCE_LEG_CLEAR = 0.15, LANCE_KICK_MAX = 0.07;
@@ -622,6 +640,10 @@ export class HeroStowKit {
    * now) in to her belt (where the band sits on the Starter's seat, QUIVER_SEAT, under the coat's side): STRAP_W wide,
    * STRAP_T thick. Only over a long coat (on the Starter the tube hangs against her hip). A child of the hanger's parent
    * (the pelvis), set in its frame each frame; one draw, no shadow.
+   * (M4 w23, R-M4-82 item 3) it HANGS: filmed from behind, the straight box read as a stick. Now a strip of leather with a
+   * flat section (STRAP_W by STRAP_T) whose middle drops STRAP_SAG below the line (down, square to it), its broad face
+   * turned toward her back, and the strap's free end hanging STRAP_TAIL straight down from the buckle at her belt. Its
+   * corners are written in the pelvis's frame each frame (no allocation; 56 vertices).
    */
   _quiverStrap(sock, par, bind) {
     const ud = this.player.model.userData, coat = ud.quiverOut > 0 || ud.clothPad > 0;
@@ -629,12 +651,13 @@ export class HeroStowKit {
     const on = coat && this.attached && !!this._quiverHang;
     if (!on) { if (S) S.visible = false; return; }
     if (!S) {
-      S = this._qStrap = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: STRAP_COLOR, roughness: 0.85, metalness: 0 }));
+      S = this._qStrap = new THREE.Mesh(strapGeometry(), new THREE.MeshStandardMaterial({ color: STRAP_COLOR, roughness: 0.8, metalness: 0 }));
       S.name = 'quiverStrap'; S.castShadow = false; S.receiveShadow = true; S.frustumCulled = false; S.matrixAutoUpdate = true;
       S.userData.heroPart = 'stowkit:strap';
     }
     if (S.parent !== par) par.add(S);
     S.visible = true;
+    S.position.set(0, 0, 0); S.quaternion.identity(); S.scale.set(1, 1, 1);
     const pe = par.matrixWorld.elements, sc = (pe[0] * pe[0] + pe[1] * pe[1] + pe[2] * pe[2]) ** 0.5 || 1;
     // the band now (the pelvis's frame): the hanger's pivot as posed
     _sA.copy(this._quiverHang).applyQuaternion(sock.quaternion).add(sock.position);
@@ -643,9 +666,44 @@ export class HeroStowKit {
     _sD.subVectors(_sA, _sB);
     const L = _sD.length();
     if (L < 1e-6) { S.visible = false; return; }
-    S.position.addVectors(_sA, _sB).multiplyScalar(0.5);
-    S.quaternion.setFromUnitVectors(_sY, _sD.multiplyScalar(1 / L));
-    S.scale.set(STRAP_W / sc, L, STRAP_T / sc);
+    _sD.multiplyScalar(1 / L);
+    // the world's down and her back, in the pelvis's frame (unit)
+    _sM.copy(par.matrixWorld).invert();
+    _sG.set(0, -1, 0).transformDirection(_sM);
+    const me = this.player.model.matrixWorld.elements;
+    _sK.set(-me[8], -me[9], -me[10]).transformDirection(_sM);
+    // the sag: down, square to the line (a strap hung from both ends drops its middle; none if the line is plumb)
+    _sN.copy(_sG).addScaledVector(_sD, -_sG.dot(_sD));
+    const sagL = _sN.length();
+    if (sagL > 1e-4) _sN.multiplyScalar(1 / sagL);
+    const sag = STRAP_SAG / sc * Math.min(1, sagL * 1.5);
+    const w = STRAP_W / sc / 2, t = STRAP_T / sc / 2;
+    const pos = S.geometry.getAttribute('position'), a = pos.array;
+    // its broad face toward her back (the lens behind her), square to the strip; the width across it
+    const ring = (r, P, T) => {
+      _sN.copy(_sK).addScaledVector(T, -_sK.dot(T));
+      if (_sN.lengthSq() < 1e-8) _sN.copy(_sG).addScaledVector(T, -_sG.dot(T));
+      _sN.normalize(); _sW.crossVectors(T, _sN).normalize();
+      for (let c = 0; c < 4; c++) {
+        const sw = c === 0 || c === 3 ? -w : w, sn = c < 2 ? -t : t, q = (r * 4 + c) * 3;
+        a[q] = P.x + _sW.x * sw + _sN.x * sn; a[q + 1] = P.y + _sW.y * sw + _sN.y * sn; a[q + 2] = P.z + _sW.z * sw + _sN.z * sn;
+      }
+    };
+    // the run, belt to band: the straight line dropped by sag * 4u(1-u) (a parabola); its tangent by the same
+    const nSag = _sP.copy(_sG).addScaledVector(_sD, -_sG.dot(_sD)); if (nSag.lengthSq() > 1e-8) nSag.normalize();
+    const nx = nSag.x, ny = nSag.y, nz = nSag.z;
+    for (let r = 0; r <= STRAP_N; r++) {
+      const u = r / STRAP_N, h = sag * 4 * u * (1 - u), dh = sag * 4 * (1 - 2 * u) / L;
+      _sA.set(_sB.x + _sD.x * L * u + nx * h, _sB.y + _sD.y * L * u + ny * h, _sB.z + _sD.z * L * u + nz * h);
+      _sT.set(_sD.x + nx * dh, _sD.y + ny * dh, _sD.z + nz * dh).normalize();
+      ring(r, _sA, _sT);
+    }
+    // the free end from the buckle at her belt, straight down
+    _sT.copy(_sG);
+    for (let r = 0; r < 3; r++) { _sA.copy(_sB).addScaledVector(_sG, STRAP_TAIL / sc * r / 2).addScaledVector(_sK, STRAP_T / sc); ring(STRAP_N + 1 + r, _sA, _sT); }
+    pos.needsUpdate = true;
+    S.geometry.computeVertexNormals();
+    S.geometry.computeBoundingSphere();
   }
 
   /**
