@@ -100,7 +100,7 @@ export const COAT_SIDE = { on: true, GAP: 0.007, ITER: 6, RELAX: 12, MAX: 0.9, M
  *  one flat board to the knee; now it bends down there toward plumb. A turn across the panel's own plane bends about the
  *  edge it swings away from (EDGE, _hemWrite: that edge keeps its length, the other gathers), not about the middle, where
  *  one edge stretched (rung 4 C3). */
-export const COAT_HEM = { on: true, T: 0.6, BAND: 0.6, SPRING: 22, DAMP: 5, GRAV: 26, INERT: 0.6, LP: 0.08, LAG: 0.5, MAX: 0.45, FOLD_IN: 0.05, IN_MAX: 0.8, STILL: 6, ITER: 4, A_MAX: 60, EDGE: 1 };
+export const COAT_HEM = { on: true, T: 0.6, BAND: 0.6, SPRING: 22, DAMP: 5, GRAV: 26, INERT: 0.6, LP: 0.08, LAG: 0.5, MAX: 0.45, FOLD_IN: 0.05, IN_MAX: 0.8, STILL: 6, ITER: 4, A_MAX: 60, EDGE: 1, HALVE: 4 };
 /** (M4 w23, rung 4 skirtHands: the coat holds her free hands out of it.) Standing with her hands at her sides (the idle,
  *  the alidade's free left hand) her hand and forearm hung 1-2.6 cm inside the coat's side panels at the hip (rung4/row.mjs
  *  skirtHands, fixed run 157 steps against the Starter's own side pieces' 149: idle 53 / 36, alidade 24 / 0): the arm
@@ -921,6 +921,10 @@ export class CoatSwing {
       this._hemSolve(S, gy, _q1);
       // (a back hem: the legs' and the kit's push never takes it past its bounds either)
       if (S.back) { this._hemClamp(S, _q1); this._hemWrite(S, _q1); }
+      /* (a side hem the drape has folded into its OWN thigh, which the push cannot always clear in its rounds (the roll,
+       *  her knee folded to 44 deg: the left hem 12 mm into the left thigh at k 0.27, rung 4 C1 on the jit2 clock): its
+       *  fold is halved back toward the panel's line until it is out, at most HALVE times) */
+      else for (let k = 0; k < COAT_HEM.HALVE && this._hemOwn(S); k++) { d.lerp(_v1, 0.5).normalize(); vv.multiplyScalar(0.5); this._hemWrite(S, _q1); }
       /* (what the hem's own turn cannot clear, near its hinge (a shin across the blend: in the roll's push her right shin
        *  went 12-21 mm into the left hem there): the hem is laid straight again, and the whole panel turns out of it about
        *  her hip as one, as before the hem had a joint (the panel's own points with it, so it is not turned into its own
@@ -1058,6 +1062,19 @@ export class CoatSwing {
       const x = E[0] * u[i] + E[4] * u[i + 1] + E[8] * u[i + 2] + E[12], y = E[1] * u[i] + E[5] * u[i + 1] + E[9] * u[i + 2] + E[13], z = E[2] * u[i] + E[6] * u[i + 1] + E[10] * u[i + 2] + E[14];
       if (gy - y > 1e-3) return true;
       for (let c = 0; c < S.nIn; c++) if (caps[c * 7 + 6] - segPt(caps, c * 7, x, y, z) > COAT_SIDE.GAP) return true;
+    }
+    return false;
+  }
+
+  /** (COAT_HEM) is a point of side hem S more than GAP inside its own thigh's capsule (the last of S.caps)? */
+  _hemOwn(S) {
+    const M = S.hem, caps = S.capW, u = M.u, c = (S.caps.length - 1) * 7;
+    if (c < 0) return false;
+    _mT.multiplyMatrices(_mL, M.bone.matrixWorld);
+    const E = _mT.elements;
+    for (let i = 0; i < u.length; i += 3) {
+      const x = E[0] * u[i] + E[4] * u[i + 1] + E[8] * u[i + 2] + E[12], y = E[1] * u[i] + E[5] * u[i + 1] + E[9] * u[i + 2] + E[13], z = E[2] * u[i] + E[6] * u[i + 1] + E[10] * u[i + 2] + E[14];
+      if (caps[c + 6] - segPt(caps, c, x, y, z) > COAT_SIDE.GAP) return true;
     }
     return false;
   }
