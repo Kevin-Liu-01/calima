@@ -102,8 +102,10 @@ test('the field note\'s five ticks: one per winch, west to east, lit when tuned;
   assert.equal(tickLine(new Set(WINCH_IDS), harp.ticks), '[x][x][x][x][x]');
   for (const s of harp.stages) if (winchOfStage(s.id)) assert.match(s.note, /\{ticks\}/, s.id);
   // a note with its ticks fits the field note (W1's line bar), and (fix round: F89 at 8e3b2d91 wrapped the dots onto a
-  // second line, where they read as stray specks) one line of the note's box: 40 characters
-  for (const s of harp.stages) assert.ok(s.note.replace('{ticks}', '[x][x][x][x][x]').length <= Math.min(40, index.rules.lineMax), s.id);
+  // second line, where they read as stray specks; at 0a51eeb1 38 characters still wrapped the last box) one line of the
+  // note's box: 34 characters, HTML's one space for the two
+  for (const s of harp.stages) assert.ok(s.note.replace('{ticks}', '[x][x][x][x][x]').length <= index.rules.lineMax, s.id);
+  for (const s of harp.stages) if (/\{ticks\}/.test(s.note)) assert.ok(s.note.replace('{ticks}', '[x][x][x][x][x]').replace(/ +/g, ' ').length <= 34, s.id);
 });
 
 /** A player at the stand-in bar: E held until the prompt reads 'true', then let go and wait. Returns the seconds taken. */

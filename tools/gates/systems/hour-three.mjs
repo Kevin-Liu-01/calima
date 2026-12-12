@@ -829,17 +829,23 @@ async function main() {
           if (s0 != null && last != null && last >= s0) tookS = +(last - s0).toFixed(1);
         }
         const events = await page.evaluate(() => window.__h3.events.slice());
-        const g = gradeBeat(b, { missing: pr.missing, reached: pr.reached, events, tookS, driven, nodeHp: nodeHp[b.id] ?? null });
+        // (M4, area F fix round) the stage is read AFTER the drive: read before it, a beat whose drive reaches its stage
+        // (every winch at 0a51eeb1, run 20261212T093552Z) failed 'stage not reached'
         const after = await page.evaluate(beatProbe, { id: b.id, quest: b.quest }, []);
+        const g = gradeBeat(b, { missing: pr.missing, reached: pr.reached || after.reached, events, tookS, driven, nodeHp: nodeHp[b.id] ?? null });
         const row = { ...g, ...(pr.grey.length ? { grey: pr.grey } : {}), hp: after.hp, hour: after.hour, weather: after.weather, at: after.at, region: after.region, drove };
         if (drove) await page.__shoot(`${b.id}-end`);
+        // (M4, area F) F89, the Harp read on the HUD: the field note with its ticks, the moment the last winch's tick lights
+        // (the note hides after 26 s with no change, so at the leg's end it had faded to 0.12)
+        if (b.id === 'winch-5' && drove) {
+          await page.__shoot('F89-fieldnote');
+          L.fieldNote = await page.evaluate(() => { const t = document.querySelector('.cal-track'); return t ? { text: t.innerText.slice(0, 300), opacity: +getComputedStyle(t).opacity } : null; }).catch(() => null);
+        }
         log(`leg ${leg} ${b.id}: ${row.ok ? 'PASS' : 'FAIL'}${row.grey ? ' ON GREY' : ''} hp ${row.hp} hour ${row.hour}${row.tookS != null ? ` ${row.tookS} s of ${b.budgetS}` : ''} (${row.why ?? ''}${row.missing?.length ? `; missing ${row.missing.join(', ')}` : ''})`);
         return row;
       };
       if (LEG_OPEN[leg]) L.open = await step(LEG_OPEN[leg], OPEN_DRIVE[LEG_OPEN[leg].id]);
       for (const b of beatsOfLeg(leg)) L.beats.push(await step(b, DRIVE[b.id]));
-      // (M4, area F) F89, the Harp read on the HUD: the field note with its five ticks, after the last beat of leg 8
-      if (leg === 8) { await sleep(600); await page.__shoot('F89-fieldnote'); L.fieldNote = await page.evaluate(() => { const t = document.querySelector('.cal-track'); return t ? { text: t.innerText.slice(0, 300), opacity: +getComputedStyle(t).opacity } : null; }).catch(() => null); }
       // (M4) the game time each step that played took, against the leg's budget sum (rule 29: 420 s cap)
       const played = [L.open, ...L.beats].filter((r) => r && Number.isFinite(r.tookS));
       L.time = { steps: Object.fromEntries(played.map((r) => [r.beat, r.tookS])), sumS: +played.reduce((a, r) => a + r.tookS, 0).toFixed(1),

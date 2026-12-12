@@ -11,12 +11,12 @@
   "stages": [
     { "id": "tavo-harp",      "type": "talk",  "note": "Talk to Elder Tavo at the archive door", "log": "Elder Tavo asked me to retune the Fog Harp." },
     { "id": "nesra",          "type": "talk",  "note": "Find Nesra at the net frames", "log": "Found my mother at the nets. She whistled me the pattern." },
-    { "id": "winch-1",        "type": "event", "note": "Tune the first winch  {ticks}", "log": "The first cable holds still on its note." },
+    { "id": "winch-1",        "type": "event", "note": "Tune the winches  {ticks}", "log": "The first cable holds still on its note." },
     { "id": "sonde-fog",      "type": "event", "note": "Get past the Sonde in the fog", "log": "Got past the Sonde in the fog." },
-    { "id": "winch-2",        "type": "event", "note": "Tune the second winch  {ticks}", "log": "The second cable holds still on its note." },
-    { "id": "winch-3",        "type": "event", "note": "Tune the middle winch  {ticks}", "log": "The middle cable holds still on its note." },
-    { "id": "winch-4",        "type": "event", "note": "Tune the fourth winch  {ticks}", "log": "The fourth cable holds still on its note." },
-    { "id": "winch-5",        "type": "event", "note": "Tune the last winch  {ticks}", "log": "All five cables hold still. The Harp sings true." },
+    { "id": "winch-2",        "type": "event", "note": "Tune the winches  {ticks}", "log": "The second cable holds still on its note." },
+    { "id": "winch-3",        "type": "event", "note": "Tune the winches  {ticks}", "log": "The middle cable holds still on its note." },
+    { "id": "winch-4",        "type": "event", "note": "Tune the winches  {ticks}", "log": "The fourth cable holds still on its note." },
+    { "id": "winch-5",        "type": "event", "note": "Tune the winches  {ticks}", "log": "All five cables hold still. The Harp sings true." },
     { "id": "water-returns",  "type": "event", "note": "Watch the trough  {ticks}", "log": "Water ran down the cables into the trough." },
     { "id": "mistfold-grows", "type": "talk",  "note": "Tell Elder Tavo the Harp is singing", "log": "Tavo says the baskets will run again." }
   ],
