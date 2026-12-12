@@ -8,9 +8,16 @@
  *     the weather. `sight` is the environment's Instrument sight where she stands (perceptionAt), `scale` the number the
  *     Instruments read today (perceptionScale);
  *   - emits `site-reached` { site: 'mistfold' } once when she reaches Mistfold's street.
- * `ctx.hour3` = { grey: true, bank: { inside, entered }, mistfold: { reached } } for the runner's probes.
+ * `ctx.hour3` = { grey: true, bank: { inside, entered }, mistfold: { reached }, harp, brazierObj } for the runner's probes.
+ *
+ * (M4, area F) It also stands up "The Harp" (./harp.js: Tavo, Nesra, the five winches, the water, the reward) and Mistfold's
+ * Brazier object on the street (the settlements' own builder, read only), which the Braziers adopt as the Cloudline's
+ * ('mistfold', src/game/brazier/rules.js) until Mistfold's region builds its own.
  */
 import { BANK, inBankEdge, mistfoldReached } from './plan.js';
+import { installHarp } from './harp.js';
+import { buildBrazier } from '../../world/settlements/brazier.js';
+import { MISTFOLD_BRAZIER } from '../brazier/rules.js';
 
 export function installHour3Grey(ctx) {
   if (ctx.hour3) return ctx.hour3;
@@ -40,5 +47,13 @@ export function installHour3Grey(ctx) {
     },
   };
   ctx.game?.systems?.push(system);
+  try {
+    const B = MISTFOLD_BRAZIER;
+    const o = buildBrazier({ terrain: ctx.terrain, x: B.x, z: B.z, yaw: B.yaw, cistern: false, seed: 41 });
+    o.group.name = 'mistfold-brazier-grey';
+    ctx.scene?.add(o.group);
+    S.brazierObj = o;
+  } catch (e) { console.warn('[hour3] the Mistfold Brazier:', e?.message || e); }
+  try { installHarp(ctx, S); } catch (e) { console.warn('[hour3] "The Harp":', e?.message || e); }
   return S;
 }

@@ -59,9 +59,10 @@ test('rule 30: each row-0 default is applied, with the old text kept beside it',
   assert.equal(BEATS.length, 34, 'the opening is not a beat');
 });
 
-test('Node plays: leg 7\'s three grey beats are played and marked grey; every other beat fails "not built: <beat>" with no hp', () => {
+test('Node plays: leg 7\'s grey beats and "The Harp"\'s are played and marked grey; the Sonde has no Node driver; every other beat fails "not built: <beat>" with no hp', () => {
   let n = 0;
-  const GREY = ['walk-north', 'fog-edge', 'mistfold'];
+  // (M4, area F) "The Harp" on grey (src/game/hour3/harp.js stand-ins, harp-plan.js's bar through the winches seam)
+  const GREY = ['walk-north', 'fog-edge', 'mistfold', 'tavo-harp', 'nesra', 'brazier-mistfold', 'winch-1', 'winch-2', 'winch-4', 'winch-5', 'water-returns', 'mistfold-grows'];
   for (const leg of LEGS) {
     const P = nodePlays(leg, NODE_PLAYS);
     assert.equal(P.plays, 10);
@@ -90,6 +91,9 @@ test('Node plays: leg 7\'s three grey beats are played and marked grey; every ot
         continue;
       }
       if (GREY.includes(b.beat)) { assert.ok(b.grey?.length, `${b.beat} is marked grey`); assert.equal(b.passed, '10/10', `${b.beat}: ${b.why}`); assert.ok(b.slowestS <= b.budgetS, b.beat); continue; }
+      // the Sonde in the fog: every piece it reads in Node is there (the kind, the quest, the bank on grey), and area E
+      // has not given it a Node driver (rule 22)
+      if (b.beat === 'sonde-fog') { assert.equal(b.ok, false); assert.equal(b.why, 'no Node driver: sonde-fog (rule 22)'); continue; }
       assert.equal(b.ok, false); assert.equal(b.why, `not built: ${b.beat}`); assert.equal(b.hp.lowest, null);
     }
   }
@@ -142,12 +146,14 @@ test('the page grade: a missing piece is "not built: <beat>" with the pieces nam
 });
 
 test('rule 14: everything built and no driver fails "no driver", charged to the area that builds the beat', () => {
-  assert.deepEqual(Object.keys(DRIVE), ['walk-north', 'fog-edge', 'mistfold', 'muster']);
-  const b = BEATS.find((x) => x.id === 'nesra');
-  assert.equal(DRIVE.nesra, undefined);
+  // (M4, area F) "The Harp"'s beats have their drivers (Tavo, Nesra, the Brazier, the winches, the water)
+  assert.deepEqual(Object.keys(DRIVE), ['walk-north', 'fog-edge', 'mistfold', 'muster', 'tavo-harp', 'nesra', 'brazier-mistfold',
+    'winch-1', 'winch-2', 'winch-3', 'winch-4', 'winch-5', 'water-returns', 'mistfold-grows']);
+  const b = BEATS.find((x) => x.id === 'netter-whistle');
+  assert.equal(DRIVE['netter-whistle'], undefined);
   const g = gradeBeat(b, { missing: [], reached: true, events: [], tookS: null, driven: false });
   assert.equal(g.ok, false);
-  assert.match(g.why, /^no driver \(rule 14\): nesra, charged to area C$/);
+  assert.match(g.why, /^no driver \(rule 14\): netter-whistle, charged to area C$/);
 });
 
 test('rule 22: a danger beat is not graded on the page until 10 Node plays read lowest hp >= 25', () => {

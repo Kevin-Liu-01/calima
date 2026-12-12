@@ -51,7 +51,18 @@ export const BRAZIERS = Object.freeze([
   // object is the one the Malpais builds on approach (src/world/sites/malpais-region.js), so it stands only while the
   // region does (src/game/brazier/braziers.js adopts it)
   Object.freeze({ id: 'tube-shelter', home: false, litAtStart: false, locked: false, region: 'malpais' }),
+  // Milestone 4 (area F, hour three's 'brazier-mistfold'): Mistfold's, on the street beside its cistern (MISTFOLD_BRAZIER).
+  // Open to kindle, as any Brazier she finds. `region`: its object is the Cloudline's (built with Mistfold; on the grey
+  // blockout by src/game/hour3/grey.js), adopted as the tube shelter's is
+  Object.freeze({ id: 'mistfold', home: false, litAtStart: false, locked: false, region: 'cloudline' }),
 ]);
+
+/**
+ * Where Mistfold's Brazier stands (engine x, z; yaw 0): the blockout's spot on the street (src/world/blockout/places.js
+ * BRAZIER, which the Mistfold look builds its Brazier on too). Kept here as numbers so the first load reads none of the
+ * Cloudline's files; tools/gates/systems/harp.test.mjs checks the two agree.
+ */
+export const MISTFOLD_BRAZIER = Object.freeze({ x: 236.5, z: -261.5, yaw: 0 });
 
 /** Is any Instrument within REFUSE_RADIUS of (x, z) wary or hostile? machines: [{ x, z, lamp }] */
 export function refusedBy(x, z, machines, radius = REFUSE_RADIUS) {

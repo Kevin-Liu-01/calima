@@ -287,6 +287,16 @@ export class QuestSpine {
     return true;
   }
 
+  /**
+   * (M4, "The Harp") One of Brea's own turns, fired by the live quest for a thing no stage starts or ends on (a Sonde in
+   * the bank, a bar turned past its note). Shown once, as every turn; false when it has been shown or has no text.
+   */
+  say(on, vars = {}) {
+    if (!this.started || this.seen.turns.has(on) || !this.S.turn(on)) return false;
+    this._turn(on, vars);
+    return true;
+  }
+
   /** The player spoke to `npc`. Returns the scene to play, or null when the quest has nothing to say. */
   talk(npc) {
     const s = this.current();

@@ -1,5 +1,5 @@
 import { buildBrazier, makeFireLight, vec3 } from '../../world/settlements/brazier.js';
-import { BRAZIERS, KINDLE_HOLD, dialogFor, REST_HOURS, NOON, NOON_WAKE, TIDE_REST } from './rules.js';
+import { BRAZIERS, KINDLE_HOLD, dialogFor, REST_HOURS, NOON, NOON_WAKE, TIDE_REST, MISTFOLD_BRAZIER } from './rules.js';
 import { REST } from '../../world/island/sites.js';
 import { HOME_BRAZIER, BRAZIER_YAW, T1_SPOTS, clearOfFrames } from '../../world/settlements/brazier-spots.js';
 import { lampStateFor } from '../../instruments/lamps.js';
@@ -58,6 +58,8 @@ export class Braziers {
     if (def.id === 'ninewalls') return { x: NW_PLACES.brazier.x, z: NW_PLACES.brazier.z, yaw: (NW_PLACES.brazier.b ?? 218) * Math.PI / 180 };
     // (M3 wave 3c) the tube shelter's: the Malpais' own spot (the region builds it there, yaw 0)
     if (def.id === 'tube-shelter') return { x: TUBE_SHELTER.brazier.x, z: TUBE_SHELTER.brazier.z, yaw: 0 };
+    // (M4, hour three) Mistfold's, on the street (rules.js MISTFOLD_BRAZIER)
+    if (def.id === 'mistfold') return { x: MISTFOLD_BRAZIER.x, z: MISTFOLD_BRAZIER.z, yaw: MISTFOLD_BRAZIER.yaw };
     // at the pillar's foot, 7 m off it on its landward side, on the flattest spot that no accepted frame's lens sees
     // (5baa3e7 took the flattest of four round the pillar: its cistern stood in F05's right foreground beside her)
     let best = null;
@@ -114,6 +116,9 @@ export class Braziers {
 
   /** The region's own Brazier object, when it stands (the Malpais: terrain.malpais, ready). Read only. */
   _regionObj(rec) {
+    // (M4, hour three) the Cloudline's Mistfold Brazier: the object hour three stands on the grey blockout
+    // (src/game/hour3/grey.js `ctx.hour3.brazierObj`) until Mistfold's own region builds one
+    if (rec.def.region === 'cloudline') { const c = this.ctx.hour3?.brazierObj ?? null; return c && c.group?.parent ? c : null; }
     if (rec.def.region !== 'malpais') return null;
     const M = this.ctx.terrain?.malpais;
     const o = M?.state === 'ready' ? M._held?.brazier ?? null : null;

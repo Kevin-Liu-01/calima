@@ -43,6 +43,9 @@ export const AREA_FIELDS = Object.freeze({
    *  `{ quests: { [id]: spine serialize() }, kite: bool, sonde: 'moored'|'cut'|'sunk', wellheads: { [id]: 'hot'|'quenched' },
    *  nets: { [id]: n }, rungs: [id], held: [id] }` (src/game/hour2/plan.js names the quests) */
   hour2: Object.freeze({ owner: 'systems', file: 'src/game/hour2/**' }),
+  /** systems (Milestone 4, area F, HR6): hour three's state, `{ harp: { quest: spine serialize(), winches: { [id]: { pitch,
+   *  tuned } }, water: bool, grown: bool } }` (src/game/hour3/harp.js); a record from before M4 has none (a fresh state) */
+  hour3: Object.freeze({ owner: 'systems', file: 'src/game/hour3/**' }),
 });
 
 const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
@@ -59,6 +62,11 @@ export class SaveFields {
     if (typeof pair?.get !== 'function' || typeof pair?.set !== 'function') throw new Error(`save field '${id}' needs { get, set }`);
     if (this.pairs.has(id)) throw new Error(`save field '${id}' is registered twice`);
     this.pairs.set(id, pair);
+    // (M4) an area installed after a record was applied (hour three loads late, with its region) is handed its state from
+    // that record now, so a Continue that landed first does not start it fresh
+    if (this.applied && Object.prototype.hasOwnProperty.call(this.applied, id)) {
+      try { pair.set(clone(this.applied[id])); } catch (err) { console.warn(`[CAL] save field ${id}: set threw:`, err?.message || err); }
+    }
     return () => this.pairs.delete(id);
   }
 
@@ -73,6 +81,7 @@ export class SaveFields {
 
   /** Hand each registered area its state from a record's `areas` (null when absent: a fresh state). */
   apply(areas) {
+    this.applied = areas && typeof areas === 'object' ? clone(areas) : null;
     for (const [id, pair] of this.pairs) {
       const v = areas && Object.prototype.hasOwnProperty.call(areas, id) ? clone(areas[id]) : null;
       try { pair.set(v); } catch (err) { console.warn(`[CAL] save field ${id}: set threw:`, err?.message || err); }

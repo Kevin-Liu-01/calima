@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "set": "W4",
+  "place": "Mistfold and the Fog Harp",
+  "about": "Fogcatcher barks: one short line each, said as Brea passes within a few metres, never a conversation. A netter's whistle is shown as its meaning in brackets: the Fogcatchers whistle across the ravine, and the subtitle says what the whistle says. Nobody here is named but Tavo and Nesra: the speaker label is the calling. The lookout set's last line is the all-clear.",
+  "sets": [
+    {
+      "id": "lookout-mistfold",
+      "who": "FOG-NETTER",
+      "when": "an Instrument within 80 m of a netter (40 m in the bank); the people system picks the line",
+      "lines": [
+        ["(whistled) Instrument. Coming up the barranco."],
+        ["(whistled) Instrument in the fog. West side, low."],
+        ["(whistled) Lamp in the bank. Off the nets, everyone."],
+        ["(whistled) Sonde over the Harp. Stay under the frame."],
+        ["(whistled) Gone up the ridge. Back to the nets."]
+      ]
+    },
+    {
+      "id": "netter-notes",
+      "who": "NESRA",
+      "when": "while Brea works a winch in 'The Harp': the note of the winch she stands at, then the line that says it is true",
+      "lines": [
+        ["(whistled) The first note. Low and long."],
+        ["(whistled) The second. One step up."],
+        ["(whistled) The third. That one's your name's end."],
+        ["(whistled) The fourth. A jump, then hold it."],
+        ["(whistled) The fifth. Highest. Bright as a gull."],
+        ["(whistled) There. That's it. Leave it there."]
+      ]
+    },
+    {
+      "id": "netters",
+      "who": "FOG-NETTER",
+      "when": "on the street and at the net frames, before the Harp is tuned",
+      "lines": [
+        ["The nets fill and the Harp drops it", "all into the wind. Forty days of that."],
+        ["Mind the frames. A torn net is", "a week of knotting."],
+        ["You've got the coast on your boots.", "Salt and black sand."],
+        ["We whistle so the fog can't eat it.", "A shout goes nowhere in here."],
+        ["Two buckets up from the falls,", "twenty metres of climb. Every trip."],
+        ["Nesra's girl? The one with the kite?", "She talks about you at the nets."]
+      ]
+    },
+    {
+      "id": "vaulter",
+      "who": "VAULTER",
+      "when": "at the goat fold and on the ravine side, his pole in hand",
+      "lines": [
+        ["The goats go where the grass is.", "I go where the goats are."],
+        ["Four metres of pole. Plant it,", "lean out, swing over. Don't look down."],
+        ["A Sickle took two kids last spring.", "Now I whistle before I swing."],
+        ["Stay off the edge in the fog.", "The ravine doesn't care who you are."]
+      ]
+    },
+    {
+      "id": "apprentice",
+      "who": "ARCHIVE APPRENTICE",
+      "when": "at the archive and the counter",
+      "lines": [
+        ["Wet hands off the books, please.", "Paper is all we have that lasts."],
+        ["The Elder's book has the Harp's", "pattern in the Survey's own marks."],
+        ["Every field book up here was copied", "twice. The fog gets into the first."],
+        ["Salt for felt, salt for cheese.", "The counter only takes salt."]
+      ]
+    },
+    {
+      "id": "mistfold-market",
+      "who": "FOG-NETTER",
+      "when": "after the Harp is tuned (market day and plain days)",
+      "lines": [
+        ["Troughs full by noon. My mother", "says she never saw that."],
+        ["Market's at the counter. Bring salt.", "We've got felt and cheese."],
+        ["The baskets are running. Two", "families came down off the high folds."],
+        ["Listen to it. All five, together.", "That's how it sounded when I was small."]
+      ]
+    }
+  ]
+}

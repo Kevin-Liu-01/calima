@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "set": "W4",
+  "id": "the-harp",
+  "title": "THE HARP",
+  "giver": "tavo",
+  "place": "Mistfold",
+  "logSummary": "Five winches on the Fog Harp, retuned to the netters' whistle, so the fog runs down the cables and Mistfold has water again.",
+  "kicker": "FIELD NOTE",
+
+  "stages": [
+    { "id": "tavo-harp",      "type": "talk",  "note": "Talk to Elder Tavo at the archive door", "log": "Elder Tavo asked me to retune the Fog Harp." },
+    { "id": "nesra",          "type": "talk",  "note": "Find Nesra at the net frames", "log": "Found my mother at the nets. She whistled me the pattern." },
+    { "id": "winch-1",        "type": "event", "note": "Tune the first winch to its note   {ticks}", "log": "The first cable holds still on its note." },
+    { "id": "sonde-fog",      "type": "event", "note": "Get past the Sonde in the fog", "log": "Got past the Sonde in the fog." },
+    { "id": "winch-2",        "type": "event", "note": "Tune the second winch to its note   {ticks}", "log": "The second cable holds still on its note." },
+    { "id": "winch-3",        "type": "event", "note": "Tune the middle winch to its note   {ticks}", "log": "The middle cable holds still on its note." },
+    { "id": "winch-4",        "type": "event", "note": "Tune the fourth winch to its note   {ticks}", "log": "The fourth cable holds still on its note." },
+    { "id": "winch-5",        "type": "event", "note": "Tune the last winch to its note   {ticks}", "log": "All five cables hold still. The Harp sings true." },
+    { "id": "water-returns",  "type": "event", "note": "Watch the trough under the Harp   {ticks}", "log": "Water ran down the cables into the trough." },
+    { "id": "mistfold-grows", "type": "talk",  "note": "Tell Elder Tavo the Harp is singing", "log": "Tavo says the baskets will run again." }
+  ],
+
+  "closing": {
+    "note": "Mistfold has water. The baskets run.",
+    "reward": ["MISTFOLD GROWS", "THE CABLE BASKETS RUN"],
+    "logEnd": "The Harp sings true, and Mistfold has water again."
+  },
+
+  "prompts": {
+    "talk": "TALK · {name}",
+    "winch": "TURN THE BAR",
+    "slack": "SLACK",
+    "tight": "TIGHT",
+    "true": "ON THE NOTE",
+    "tuned": "TUNED"
+  },
+
+  "ticks": { "on": "|", "off": "·", "gap": " " },
+
+  "refusals": {
+    "no-netters": ["The netters are still out on the nets.", "Come back when they're in to hear it."]
+  },
+
+  "scenes": [
+    {
+      "id": "harp",
+      "at": "leg 7",
+      "where": "the archive door, two netters at the street's edge",
+      "cast": ["tavo", "brea"],
+      "cards": [
+        { "who": "tavo", "lines": ["You came up the north path in the fog.", "Not many from the coast do that."] },
+        { "who": "brea", "measure": true, "lines": ["Five hundred metres from Ninewalls,", "the last hundred of it in the fog."] },
+        { "who": "tavo", "lines": ["Then you heard our Harp on the way.", "Five cables, and not one singing true."] },
+        { "who": "brea", "measure": true, "lines": ["Two of them beat against each other.", "Like a slack sail in a gust."] },
+        { "who": "tavo", "lines": ["A cable in tune holds still, and the", "fog runs down it to the trough. Out of", "tune, it shakes the water into the wind."] },
+        { "who": "tavo", "lines": ["The troughs have been dry forty days.", "We carry it up from the falls."] },
+        { "who": "brea", "measure": true, "lines": ["Twenty metres of climb with two", "buckets. Who's been turning the winches?"] },
+        { "who": "tavo", "lines": ["Nobody. A Sonde walks the fog over the", "barranco since summer, and the winches", "stand in the open under it."] },
+        { "who": "brea", "measure": true, "lines": ["Five winches, twelve metres apart.", "I can work between its passes."] },
+        { "who": "tavo", "lines": ["You have her kite on your back.", "Go to the nets first. Nesra knows", "the pattern better than my book does."] }
+      ]
+    },
+    {
+      "id": "nesra",
+      "at": "leg 7",
+      "where": "the net frames at the street's west end",
+      "cast": ["nesra", "brea"],
+      "cards": [
+        { "who": "nesra", "lines": ["That's my kite. I'd know that", "violet cell anywhere. I dyed it twice."] },
+        { "who": "brea", "measure": true, "lines": ["Nine years on the guild house beam.", "New spars, new cloth. It flies true."] },
+        { "who": "nesra", "lines": ["Nine years. Look at you.", "You still measure everything first."] },
+        { "who": "brea", "measure": true, "lines": ["You said the pans were a hundred", "steps too many for your knees."] },
+        { "who": "nesra", "lines": ["Up here it's ladders instead.", "Worse for the knees. Kinder air."] },
+        { "who": "nesra", "lines": ["Listen. The Harp's pattern.", "West to east, one note to a winch."] },
+        { "who": "brea", "measure": true, "lines": ["Nought, two, four, seven, nine.", "The first three are my name."] },
+        { "who": "nesra", "lines": ["Your name came off the Harp.", "I whistled it to you the night", "you were born, down on the pans."] },
+        { "who": "nesra", "lines": ["Go and make it sing. I'll stand", "on the slope and whistle each note", "as you reach its bar."] }
+      ]
+    },
+    {
+      "id": "harp-done",
+      "at": "leg 8",
+      "where": "the archive door, the troughs running",
+      "cast": ["tavo", "nesra", "brea"],
+      "cards": [
+        { "who": "tavo", "lines": ["Forty days dry, and by noon", "the troughs are running over."] },
+        { "who": "brea", "measure": true, "lines": ["About a bucket a minute off each", "cable. More when the bank is thick."] },
+        { "who": "tavo", "lines": ["Two families will come back down", "from the high folds for this.", "And the baskets can run again."] },
+        { "who": "nesra", "lines": ["I whistled every note, and you", "found every one. Come up more often."] },
+        { "who": "brea", "measure": true, "lines": ["Two baskets across the ravine now.", "That's a shorter walk than the pans."] }
+      ]
+    }
+  ],
+
+  "breaAlone": {
+    "about": "Brea's own turns in the field on 'The Harp': one card each, shown as a subtitle when its trigger first happens. Each trigger shows once.",
+    "cards": [
+      { "on": "winch-start", "measure": true, "lines": ["Bar's stiff. A quarter turn and", "the cable climbs a step."] },
+      { "on": "tuned-1", "measure": true, "lines": ["One. It hangs still, and the beads", "run down it instead of off."] },
+      { "on": "tuned-2", "measure": true, "lines": ["Two of five. The beat between", "the first two cables is gone."] },
+      { "on": "tuned-3", "measure": true, "lines": ["Three. The middle one, right over", "the floor of the barranco."] },
+      { "on": "tuned-4", "measure": true, "lines": ["Four. One more and the frame", "is a chord, not an argument."] },
+      { "on": "tuned-5", "measure": true, "lines": ["Five. Listen to that."] },
+      { "on": "overshot", "lines": ["Too far. Back off a notch."] },
+      { "on": "sonde-near", "measure": true, "lines": ["Sonde in the bank, upslope.", "It sees half as far in this fog."] },
+      { "on": "water", "measure": true, "lines": ["Water in the trough. A thin line,", "then a hand wide, then over the lip."] },
+      { "on": "nesra-whistle", "lines": ["She's still whistling. Same note,", "until I find it."] }
+    ]
+  }
+}

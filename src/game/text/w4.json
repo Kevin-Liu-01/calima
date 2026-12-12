@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "set": "W4",
+  "about": "Writing for hour three, first part: 'The Harp' (Elder Tavo, Nesra, the five winches), the Fogcatchers' barks and whistles. The same rules as W1 (index.json `rules`); checked by node --test src/game/hour3/writing-w4.test.mjs. 'The Muster', Chainman Isk, the six Field Books and the Dredge's Sighting card come next. W4 is kept out of index.json so that the first load carries no byte of hour three (EN3): its speakers and placeholder are here, and the live quest merges them (src/game/hour3/harp.js).",
+  "files": {
+    "quests": [
+      "quests/the-harp.json"
+    ],
+    "barks": "barks/mistfold.json"
+  },
+  "speakers": {
+    "tavo": {
+      "name": "TAVO",
+      "sub": "Field-Book Elder"
+    },
+    "nesra": {
+      "name": "NESRA",
+      "sub": "Fog-Netter"
+    }
+  },
+  "placeholders": {
+    "{ticks}": "(W4, 'The Harp') the five winches' ticks, one per winch west to east, lit when tuned (src/game/quest/harp-plan.js tickLine)"
+  },
+  "worldFacts": {
+    "about": "Fixed numbers in the W4 lines that the world must agree with, and where each comes from.",
+    "items": [
+      {
+        "line": "five hundred metres from Ninewalls",
+        "source": "hour-three.mjs PLACES.oro (3, 206.5) to Mistfold's street (221, -261): 516 m straight"
+      },
+      {
+        "line": "five cables; five winches, twelve metres apart",
+        "source": "src/world/sites/fogharp-layout.js WINCHES (5), WINCH_STEP_M 12"
+      },
+      {
+        "line": "twenty metres of climb from the falls",
+        "source": "src/world/blockout/places.js fall-1 top 47.5 m; Mistfold's street 66-72 m"
+      },
+      {
+        "line": "nought, two, four, seven, nine: one note to a winch, west to east",
+        "source": "fogharp-layout.js TARGETS 0, 200, 400, 700, 900 cents (whole tones and more: MF6), winch-1 the westmost"
+      },
+      {
+        "line": "the bank sees half as far",
+        "source": "src/world/environment.js BANK.sight 0.5 (HR fog-edge reads 0.47-0.53)"
+      },
+      {
+        "line": "two baskets across the ravine",
+        "source": "src/world/settlements/mistfold-baskets.js BASKETS (2)"
+      },
+      {
+        "line": "nine years on the guild house beam",
+        "source": "bible 6.2 Nesra: went up to Mistfold nine years ago; W3 'glass-line' (Ansel)"
+      }
+    ]
+  }
+}

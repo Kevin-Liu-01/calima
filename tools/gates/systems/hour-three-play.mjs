@@ -31,6 +31,10 @@ import { BASKETS } from '../../../src/world/settlements/mistfold-baskets.js';
 import { worldHands } from '../../../src/entities/anim/worldHands.js';
 import { LOOPS } from '../../../src/instruments/kinds/dredge/cable.js';
 import { FOGCATCHERS, TAVO_ANCHOR } from '../../../src/world/npc/people/fogcatchers.js';
+import { BRAZIERS, MISTFOLD_BRAZIER, KINDLE_HOLD } from '../../../src/game/brazier/rules.js';
+import { NETS } from '../../../src/world/blockout/places.js';
+import { WINCH_IDS, WATER_AFTER_S, crankStep, pitchWord } from '../../../src/game/quest/harp-plan.js';
+import { turn as turnWinch, winchNow, resetWinches, winchById } from '../../../src/world/sites/fogharp-layout.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const has = (rel) => existsSync(path.join(REPO, rel));
@@ -67,6 +71,13 @@ export const NODE_NEEDS = Object.freeze({
  * played in Node, and its row lists the piece under `grey`.
  */
 export const NODE_GREY = Object.freeze({
+  // (M4, area F: "The Harp") the quest's own stand-ins on the grey blockout (src/game/hour3/harp.js): the netters' presence
+  // for HR2, Nesra's prompt at the net frames, the winch's bar (harp-plan.js crankStep through the seam's turn()), and
+  // Mistfold's Brazier object (the record is the game's, the object the grey's)
+  'people:netters': () => has('src/game/hour3/harp.js'),
+  'person:nesra': () => has('src/game/hour3/harp.js'),
+  'bar:winch': () => has('src/game/quest/harp-plan.js') && has('src/game/hour3/harp.js'),
+  'brazier:mistfold': () => BRAZIERS.some((b) => b.id === 'mistfold') && has('src/game/hour3/grey.js'),
   'region:cloudline': () => has('src/world/blockout/index.js') && regionById('cloudline') != null,
   'weather:fogbank': () => has('src/game/hour3/grey.js'),
   'site:mistfold': () => has('src/world/blockout/places.js') && has('src/game/hour3/grey.js'),
@@ -82,7 +93,10 @@ export const PLAY_MODULES = Object.freeze(['src/game/hour3/plan.js']);
  */
 export function playLeg(leg, seed) {
   const modules = PLAY_MODULES.filter((m) => !has(m));
-  const grey = leg === 7 && !modules.length ? leg7Grey(seed) : null;
+  const grey7 = leg === 7 && !modules.length ? leg7Grey(seed) : null;
+  // (M4, area F) "The Harp" on grey: leg 7's tail from where she reached Mistfold, leg 8 from the Mistfold Brazier
+  const harp = (leg === 7 || leg === 8) && !modules.length ? harpGrey(leg, seed, grey7?.mistfold?.numbers?.reachedAt ?? null) : null;
+  const grey = grey7 || harp ? { ...(grey7 || {}), ...(harp || {}) } : null;
   return beatsOfLeg(leg).map((b) => {
     const greyIds = b.needs.filter((id) => !(NODE_NEEDS[id]?.() ?? false) && (NODE_GREY[id]?.() ?? false));
     const missing = b.needs.filter((id) => !(NODE_NEEDS[id]?.() ?? false) && !greyIds.includes(id));
@@ -290,6 +304,97 @@ export function leg7Grey(seed, { startHour = REST_HOURS.dawn } = {}) {
     mistfold: at.mistfold ? { tookS: r1(at.mistfold.t - (at.bank?.t ?? at.enter?.t ?? 0)), hp, why: null, numbers: { reachedAt: { x: r1(at.mistfold.x), z: r1(at.mistfold.z) }, hour: +at.mistfold.hour.toFixed(2) } }
       : { why: 'the route never reached Mistfold\'s street', hp },
   };
+}
+
+/* ------------------------------------------------------------------ "The Harp" on grey, in Node */
+
+/** The runner's pace through a scene (hour-three.mjs talkTo: slice-hour's playScene taps Space every 260 ms) and its E hold. */
+const SCENE_CARD_S = 0.3, TALK_HOLD_S = 0.3;
+/** A rest's own time-lapse (src/game/brazier/braziers.js: env.rest({ seconds: 2.4 })) and the sit (E, 0.4 s). */
+const REST_LAPSE_S = 2.4, SIT_S = 0.4;
+
+/**
+ * One seeded play of "The Harp"'s beats on grey (src/game/quest/harp-plan.js and the winches seam, read from their files):
+ * the walks on the game's nav graph at her sprint, slowed on slopes by the game's own law (as leg7Grey); each scene at
+ * the runner's pace (its card count from the-harp.json x SCENE_CARD_S); the Brazier's kindle hold and rest lapse; each
+ * winch tuned by eye with the stand-in bar's law (crankStep) through the seam's own turn() at 60 steps a second, let go
+ * the step the pitch reads 'true' (as the page driver lets go the animation frame it does); the water WATER_AFTER_S
+ * after the fifth. The seed moves where she stands at each start (up to 1.5 m) and how long she takes to let go (0-3
+ * steps). hp: no fight is played here; a play that passes inside a live Instrument's sight (the start save's roster)
+ * has no Node hp and fails by name.
+ */
+export function harpGrey(leg, seed, from7 = null) {
+  const G = readGame(), { nav } = navAndMap(), R = rng(seed * 7919 + leg);
+  const start = fixture(7);
+  if (!start.ok) return {};
+  const rec = start.record, hp0 = rec.vitals?.health ?? null;
+  const live = (rec.legacy?.roster || []).filter((m) => (m.hp ?? 1) > 0);
+  const text = JSON.parse(readFileSync(path.join(REPO, 'src/game/text/quests/the-harp.json'), 'utf8'));
+  const cards = (id) => text.scenes.find((x) => x.id === id).cards.length;
+  const nudge = (p) => { const a = R() * Math.PI * 2, r = R() * 1.5; return { x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r }; };
+  let seen = [];
+  const walk = (a, b) => {
+    const pts = navPath(nav, a, b);
+    if (!pts) return null;
+    let t = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i - 1], p1 = pts[i], d = Math.hypot(p1.x - p0.x, p1.z - p0.z), n = Math.max(1, Math.ceil(d / 0.5));
+      for (let k = 1; k <= n; k++) {
+        const x = p0.x + ((p1.x - p0.x) * k) / n, z = p0.z + ((p1.z - p0.z) * k) / n;
+        t += d / n / (G.sprintMS * gradeScale(G, x, z, p1.x - p0.x, p1.z - p0.z));
+        for (const m of live) { const dm = Math.hypot(m.x - x, m.z - z), sr = G.sight(m.kind); if (dm <= sr && !seen.some((q) => q.site === m.site)) seen.push({ kind: m.kind, site: m.site, d: +dm.toFixed(1) }); }
+      }
+    }
+    return { t, end: pts.at(-1) };
+  };
+  const r1 = (v) => +v.toFixed(1);
+  const out = {};
+  const row = (id, t, numbers, why = null) => { out[id] = { tookS: t == null ? null : r1(t), hp: seen.length ? null : hp0, why: why ?? (seen.length ? `no Node hp: she passes inside an Instrument's sight (${seen.map((q) => `${q.kind} ${q.d} m`).join('; ')})` : null), numbers }; };
+  const tavo = { x: TAVO_ANCHOR.x, z: TAVO_ANCHOR.z }, nesra = { x: NETS[0].x, z: NETS[0].z + 2.5 }, brazier = { x: MISTFOLD_BRAZIER.x, z: MISTFOLD_BRAZIER.z };
+  if (leg === 7) {
+    const here = nudge(from7 ?? { x: 200, z: -261 });
+    const a = walk(here, tavo);
+    if (!a) return { 'tavo-harp': { why: 'no way on the walk graph to Tavo' } };
+    row('tavo-harp', a.t + TALK_HOLD_S + cards('harp') * SCENE_CARD_S, { walkS: r1(a.t), cards: cards('harp') });
+    const b = walk(a.end, nesra);
+    if (!b) return { ...out, nesra: { why: 'no way on the walk graph to Nesra' } };
+    row('nesra', b.t + TALK_HOLD_S + cards('nesra') * SCENE_CARD_S, { walkS: r1(b.t), cards: cards('nesra') });
+    const c = walk(b.end, brazier);
+    if (!c) return { ...out, 'brazier-mistfold': { why: 'no way on the walk graph to the Brazier' } };
+    row('brazier-mistfold', c.t + KINDLE_HOLD + SIT_S + REST_LAPSE_S, { walkS: r1(c.t), kindleS: KINDLE_HOLD, lapseS: REST_LAPSE_S });
+    return out;
+  }
+  // leg 8: from the Brazier's seat, the winches west to east, the water, back to Tavo
+  resetWinches();
+  let at = nudge(brazier);
+  const tunes = {};
+  let lastT = 0;
+  for (const id of WINCH_IDS) {
+    const w = winchById(id);
+    const a = walk(at, { x: w.x, z: w.z });
+    if (!a) { out[id] = { why: `no way on the walk graph to ${id}` }; return out; }
+    at = a.end;
+    // the bar, by eye: E held until the pitch reads 'true', let go 0-3 steps late, the pawl holds it for the seam's 1.0 s
+    const bar = { dir: 0, notchT: 0 }, dt = 1 / 60, late = Math.floor(R() * 4);
+    let t = 0, held = true, lateN = 0, holds = 1;
+    while (t < 60 && !winchNow(id).tuned) {
+      const now = winchNow(id), word = pitchWord(now.pitch, w.target);
+      if (held && word === 'true' && lateN++ >= late) held = false;
+      if (!held && word !== 'true') { held = true; lateN = 0; holds++; }
+      const st = crankStep(bar, held, now.pitch, w.target, dt);
+      turnWinch(id, st.dir, st.dt);
+      t += dt;
+    }
+    tunes[id] = { walkS: r1(a.t), tuneS: r1(t), holds, cents: r1(winchNow(id).pitch - w.target) };
+    lastT = a.t + t;
+    row(id, lastT, tunes[id], winchNow(id).tuned ? null : `${id} not tuned in 60 s`);
+  }
+  row('water-returns', WATER_AFTER_S, { afterS: WATER_AFTER_S });
+  const back = walk(at, tavo);
+  if (!back) { out['mistfold-grows'] = { why: 'no way on the walk graph back to Tavo' }; return out; }
+  row('mistfold-grows', back.t + TALK_HOLD_S + cards('harp-done') * SCENE_CARD_S, { walkS: r1(back.t), cards: cards('harp-done') });
+  resetWinches();
+  return out;
 }
 
 /**

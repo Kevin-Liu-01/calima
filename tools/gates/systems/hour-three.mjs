@@ -113,16 +113,31 @@ export const NEEDS = Object.freeze({
   'weather:fogbank': { what: 'the fog seam: fogAt and inBank (src/world/environment.js, area H)', probe: `typeof E?.inBank === 'function' && typeof E?.fogAt === 'function'`,
     grey: `!!C.hour3?.grey` },
   'people:fogcatchers': { what: 'the Fogcatchers and their lookout whistle (area C)', probe: `!!C.people?.cloudline?.lookout` },
+  // (M4, area F: "The Harp") HR2: Tavo gives the quest only with the Fog-Netters present. The quest reads area C's roster
+  // (Mistfold persons whose id starts 'netter', src/game/hour3/harp.js netters()); on grey its stand-in says so
+  'people:netters': { what: 'Fog-Netters standing with Tavo at Mistfold (area C; HR2: "The Harp" is given only with them present)',
+    probe: `(() => { const M = C.people?.fogcatchers?.persons; let n = 0; M?.forEach?.((p, id) => { if (/^netter/.test(String(id))) n++; }); return n > 0; })()`,
+    grey: `!!C.hour3?.harp?.standIn?.netters` },
   'site:mistfold': { what: 'Mistfold built (src/world/settlements/mistfold*.js, area B)', probe: `!!C.settlements?.mistfold`,
     grey: `!!C.blockout?.stats?.areas?.includes('B') && !!C.hour3?.grey` },
   'person:tavo': { what: 'Elder Tavo (area C)', probe: `!!C.people?.byId?.('tavo')` },
-  'person:nesra': { what: 'Nesra (area C; W4 writes her)', probe: `!!C.people?.byId?.('nesra')` },
-  'brazier:mistfold': { what: 'the Mistfold Brazier (systems)', probe: `!!C.braziers?.byId?.('mistfold')` },
+  'person:nesra': { what: 'Nesra (area C; W4 writes her)', probe: `!!C.people?.byId?.('nesra')`, grey: `!!C.hour3?.harp?.standIn?.nesra` },
+  // (M4, area F) the record and its prompt are the game's (src/game/brazier/rules.js 'mistfold'); the object it adopts is
+  // the grey blockout's until Mistfold's region builds one, so on grey it is listed as grey
+  'brazier:mistfold': { what: 'the Mistfold Brazier (systems; its object built with Mistfold)', probe: `!!C.braziers?.byId?.('mistfold')?.obj && !C.hour3?.brazierObj`,
+    grey: `!!C.braziers?.byId?.('mistfold')?.obj` },
   'brazier:ninewalls': { what: 'the Ninewalls Brazier, lit (M2; leg 7\'s opening rest)', probe: `!!C.braziers?.byId?.('ninewalls') && !!C.braziers?.lit?.has?.('ninewalls')` },
-  'site:winches': { what: 'the five winches (src/world/sites/fogharp-layout.js, area B)', probe: `(C.world?.winches?.length ?? 0) === 5` },
+  'site:winches': { what: 'the five winches (src/world/sites/fogharp-layout.js, area B)', probe: `(C.world?.winches?.length ?? 0) === 5`,
+    grey: `!!C.hour3?.harp?.standIn?.winches` },
   'hands:world': { what: 'her hands on a prop: player.ride and worldHands (src/entities/anim/worldHands.js, hero-anim)', probe: `typeof P?.ride === 'string'` },
+  // (M4, area F) her hands on a winch's bar: area B's winch verb through worldHands (MF3). On grey, "The Harp"'s stand-in
+  // bar (src/game/quest/harp-plan.js crankStep) turns the winch through the seam with no hands on it, and says so
+  'bar:winch': { what: 'the winch verb, her hands on the bar (area B through worldHands, MF3)', probe: `typeof P?.ride === 'string' && C.harpWinches?.live === true`,
+    grey: `!!C.hour3?.harp?.standIn?.winches` },
   'kind:sonde': { what: 'the Sonde (instruments)', probe: `!!M?.canSpawn?.('sonde')` },
   'kind:sickle': { what: 'the Sickle (instruments)', probe: `!!M?.canSpawn?.('sickle')` },
+  // (M4, area F) winch-3's danger is a Sickle pack met on the way; the kind existing is not the pack being there (rule 26)
+  'pack:winch-3': { what: 'a Sickle pack placed on the way to the Harp\'s third winch (instruments, area E)', probe: `!!C.hour3?.packs?.['winch-3'] || !!M?.list?.some?.((m) => m.kind === 'sickle' && m.alive !== false && Math.hypot(m.position.x - 176, m.position.z + 229) < 90)` },
   'site:baskets': { what: 'the cable baskets (src/world/settlements/mistfold-baskets.js, area B)', probe: `(C.world?.baskets?.length ?? 0) > 0` },
   'cache:basket': { what: 'cache 7 in the stranded basket (area F)', probe: `!!C.caches?.byId?.('cache-7')` },
   'bm:b7': { what: 'Benchmark 7 under the Harp\'s south footing (area F row 0 picks the benchmark table)', probe: `!!C.travel?.benchmark?.('b7')` },
@@ -177,26 +192,26 @@ export const BEATS = Object.freeze([
   beat({ id: 'mistfold', leg: 7, quest: null, events: [{ name: 'site-reached', where: { site: 'mistfold' } }], budgetS: 30, place: 'mistfold', owner: 'B',
     needs: ['region:cloudline', 'site:mistfold'] }),
   beat({ id: 'tavo-harp', leg: 7, quest: HARP_ID, events: [{ name: 'scene-done', where: { scene: 'harp' } }], budgetS: 60, place: 'mistfold', owner: 'F',
-    needs: ['quest:the-harp', 'site:mistfold', 'person:tavo', 'people:fogcatchers'], note: 'given by Tavo only with the Fog-Netters present (HR2)' }),
+    needs: ['quest:the-harp', 'site:mistfold', 'person:tavo', 'people:netters'], note: 'given by Tavo only with the Fog-Netters present (HR2)' }),
   beat({ id: 'nesra', leg: 7, quest: HARP_ID, events: [{ name: 'scene-done', where: { scene: 'nesra' } }], budgetS: 45, place: 'mistfold', owner: 'C',
     needs: ['quest:the-harp', 'person:nesra'] }),
   beat({ id: 'brazier-mistfold', leg: 7, quest: null, events: [{ name: 'brazier-rest', where: { id: 'mistfold' } }], budgetS: 45, place: 'mistfold', owner: 'F',
     needs: ['brazier:mistfold'] }),
   // ---- leg 8: from leg 7's save - the five winches
   beat({ id: 'winch-1', leg: 8, quest: HARP_ID, events: [{ name: 'winch:tuned', where: { id: 'winch-1' } }], budgetS: 45, place: 'harp', owner: 'B',
-    needs: ['quest:the-harp', 'site:winches', 'hands:world'], note: 'tuned: its pitch held within 10 cents of its target for 1.0 s' }),
+    needs: ['quest:the-harp', 'site:winches', 'bar:winch'], note: 'tuned: its pitch held within 10 cents of its target for 1.0 s' }),
   beat({ id: 'sonde-fog', leg: 8, quest: HARP_ID, events: [{ name: 'sonde-fog', where: { outcome: ['unseen', 'cut'] } }], budgetS: 60, place: 'harp', owner: 'E',
     needs: ['quest:the-harp', 'kind:sonde', 'weather:fogbank'], danger: 'sonde-fog', note: 'passed unseen or its tether cut' }),
   beat({ id: 'winch-2', leg: 8, quest: HARP_ID, events: [{ name: 'winch:tuned', where: { id: 'winch-2' } }], budgetS: 40, place: 'harp', owner: 'B',
-    needs: ['quest:the-harp', 'site:winches', 'hands:world'] }),
+    needs: ['quest:the-harp', 'site:winches', 'bar:winch'] }),
   beat({ id: 'winch-3', leg: 8, quest: HARP_ID, events: [{ name: 'winch:tuned', where: { id: 'winch-3' } }], budgetS: 60, place: 'harp', owner: 'B',
-    needs: ['quest:the-harp', 'site:winches', 'hands:world', 'kind:sickle'], danger: 'winch-3', note: 'a Sickle pack met on the way (HR4: lowest hp >= 25)' }),
+    needs: ['quest:the-harp', 'site:winches', 'bar:winch', 'kind:sickle', 'pack:winch-3'], danger: 'winch-3', note: 'a Sickle pack met on the way (HR4: lowest hp >= 25)' }),
   beat({ id: 'winch-4', leg: 8, quest: HARP_ID, events: [{ name: 'winch:tuned', where: { id: 'winch-4' } }], budgetS: 40, place: 'harp', owner: 'B',
-    needs: ['quest:the-harp', 'site:winches', 'hands:world'] }),
+    needs: ['quest:the-harp', 'site:winches', 'bar:winch'] }),
   beat({ id: 'winch-5', leg: 8, quest: HARP_ID, events: [{ name: 'winch:tuned', where: { id: 'winch-5' } }], budgetS: 40, place: 'harp', owner: 'B',
-    needs: ['quest:the-harp', 'site:winches', 'hands:world'] }),
+    needs: ['quest:the-harp', 'site:winches', 'bar:winch'] }),
   beat({ id: 'water-returns', leg: 8, quest: HARP_ID, events: [{ name: 'harp:water' }], budgetS: 30, place: 'harp', owner: 'F',
-    needs: ['quest:the-harp', 'site:winches'] }),
+    needs: ['quest:the-harp', 'site:winches', 'bar:winch'] }),
   beat({ id: 'mistfold-grows', leg: 8, quest: HARP_ID, events: [{ name: 'quest-rewarded', where: { quest: HARP_ID } }], budgetS: 45, place: 'mistfold', owner: 'F',
     needs: ['quest:the-harp', 'site:mistfold', 'site:baskets'], note: 'the reward is Mistfold\'s growth and the baskets, nothing else' }),
   // ---- leg 9: from leg 8's save - the baskets, B7, T4, B8 (the Cloudline figure), the kite west, the Muster
@@ -502,12 +517,100 @@ const walkUntil = (placeKey, shortM = 45) => async (page, K, b, maxS) => {
   return { walk, seen: !!(await waitUntil(fired, 3000)) };
 };
 
+/**
+ * (M4, area F: "The Harp") In the page: the quest's state for its drivers (src/game/hour3/harp.js report() and its prompts).
+ * Read only; the drivers act by keys.
+ */
+function harpNow() {
+  const C = window.__CTX__, H = C.hour3?.harp, p = C.player.position;
+  if (!H) return null;
+  const r = H.report();
+  const ent = (e) => (e ? { x: +e.position.x.toFixed(2), z: +e.position.z.toFixed(2), disabled: !!e.disabled, label: e.label ?? null } : null);
+  return { stage: r.stage, reached: r.reached, tuned: r.tuned, pitches: r.pitches, water: r.water, ticks: r.ticks, standIn: r.standIn,
+    busy: !!C.systemsGame?.present?.busy, tavo: ent(H.entry.tavo), nesra: ent(H.entry.nesra), winches: (H.entry.winches || []).map(ent),
+    at: { x: +p.x.toFixed(2), z: +p.z.toFixed(2) }, prompt: C.interactables?.current?.label ?? null };
+}
+
+/**
+ * TALK at Tavo or Nesra, as a player does: walk to the prompt (Tavo's follows him on his loop, so the walk is asked again
+ * from where he is now), wait until it is the nearest prompt, E held until the scene opens, then the scene played through
+ * (slice-hour's playScene: Space a card, the exit station last).
+ */
+const talkTo = (who) => async (page, K, b, maxS) => {
+  const SH = await sh();
+  const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
+  const out = { who, tries: [] };
+  for (let k = 0; k < 6 && left() > 3; k++) {
+    const h = await page.evaluate(harpNow);
+    const e = h?.[who];
+    if (!e) { out.why = `no ${who} prompt (ctx.hour3.harp)`; return out; }
+    if (e.disabled && !h.busy) { out.tries.push(`${who}'s prompt is off at stage ${h.stage}`); await sleep(600); continue; }
+    out.walk = await walkRepath(page, K, e, 1.3, Math.max(3, left() - 5));
+    const label = await waitUntil(async () => { const l = (await page.evaluate(harpNow))?.prompt; return l && new RegExp(who, 'i').test(l) ? l : null; }, 1500, 80);
+    out.tries.push(label ?? (await page.evaluate(harpNow))?.prompt ?? null);
+    if (!label) continue;
+    const open = await holdE(K, async () => (await page.evaluate(harpNow))?.busy, 4000);
+    if (!open) continue;
+    out.played = await SH.playScene(page, K, 60);
+    return out;
+  }
+  return out;
+};
+
+/**
+ * A winch tuned by eye, as a player does with the sound off: walk to its bar, E held while the prompt reads SLACK or
+ * TIGHT, let go the frame it reads ON THE NOTE (the page is watched every animation frame), and wait while the pawl holds
+ * it there for the seam's 1.0 s. A hold that turned past the note is followed by another (the bar turns back).
+ */
+const winchDrive = (id) => async (page, K, b, maxS) => {
+  const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
+  const k = Number(id.slice(6)) - 1;
+  const out = { id, holds: [], tuned: false };
+  const h0 = await page.evaluate(harpNow);
+  const e = h0?.winches?.[k];
+  if (!e) { out.why = `no prompt at ${id}`; return out; }
+  out.walk = await walkRepath(page, K, e, 1.2, Math.max(5, left() - 15));
+  const fired = beatFired(page, b, null);
+  for (let n = 0; n < 12 && left() > 0; n++) {
+    if (await fired()) break;
+    const P = (await page.evaluate(harpNow))?.pitches?.[id];
+    if (!P) break;
+    if (P.tuned) { await waitUntil(fired, 1500); break; }
+    if (Math.abs(P.pitch - P.target) <= 10) { await sleep(250); continue; }
+    await K.down('KeyE');
+    let hit = null;
+    try {
+      hit = await page.waitForFunction((wid) => { const q = window.__CTX__.hour3?.harp?.report?.().pitches?.[wid]; return q && Math.abs(q.pitch - q.target) <= 10 ? q.pitch : false; },
+        { polling: 'raf', timeout: Math.max(1000, Math.min(20000, left() * 1000)) }, id).then((x) => x.jsonValue()).catch(() => null);
+    } finally { await K.up('KeyE'); }
+    out.holds.push(hit);
+    await sleep(120);
+  }
+  out.tuned = !!(await waitUntil(fired, 3000));
+  out.at = (await page.evaluate(harpNow))?.pitches?.[id] ?? null;
+  return out;
+};
+
+/** Wait for the game's own event (no input: the water runs down the tuned cables by itself). */
+const waitBeat = async (page, K, b, maxS) => ({ seen: !!(await waitUntil(beatFired(page, b, null), maxS * 1000, 200)) });
+
 /** @type {Record<string, Function>} */
 export const DRIVE = Object.freeze({
   'walk-north': walkBeat(4),
   'fog-edge': walkUntil('mistfold'),
   mistfold: walkBeat(8),
   muster: walkBeat(8),
+  // (M4, area F) "The Harp" on grey: Tavo, Nesra, Mistfold's Brazier (rest to dusk: leg 8's fog), the winches, the water
+  'tavo-harp': talkTo('tavo'),
+  nesra: talkTo('nesra'),
+  'brazier-mistfold': restAt('mistfold', 'dusk'),
+  'winch-1': winchDrive('winch-1'),
+  'winch-2': winchDrive('winch-2'),
+  'winch-3': winchDrive('winch-3'),
+  'winch-4': winchDrive('winch-4'),
+  'winch-5': winchDrive('winch-5'),
+  'water-returns': waitBeat,
+  'mistfold-grows': talkTo('tavo'),
 });
 /** The opening steps' drivers (LEG_OPEN). @type {Record<string, Function>} */
 export const OPEN_DRIVE = Object.freeze({
