@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { weatherRows } from '../../../tools/world/weather-rows.mjs';
-import { hearthK, hearthCards, HEARTH_KIT } from './hearths.js';
+import { hearthK, hearthCards, HEARTH_KIT, HEARTH_GLOW } from './hearths.js';
 import { HUT_LOOKS } from '../settlements/mistfold-huts.js';
 
 const R = await weatherRows();
@@ -36,5 +36,12 @@ test('hearths: dark by day, lit from just after sunset, every hut has a door, a 
     const h = huts[i], q = C.door[i].q, mid = q.reduce((a, [p]) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0]);
     const out = (mid[0] - h.x) * Math.sin(h.yaw) + (mid[2] - h.z) * Math.cos(h.yaw);
     assert.ok(out > 0 && out < HEARTH_KIT.r * h.s, `hut ${i + 1}: door card ${out.toFixed(2)} m out from the middle`);
+  }
+  // (fix round) the far glow: on the doorway's outer face, proud of the far hut's dark doorway card (r + 0.005)
+  assert.equal(C.glow.length, 12);
+  for (let i = 0; i < huts.length; i++) {
+    const h = huts[i], mid = C.glow[i].q.reduce((a, [p]) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0]);
+    const out = ((mid[0] - h.x) * Math.sin(h.yaw) + (mid[2] - h.z) * Math.cos(h.yaw)) / h.s;
+    assert.ok(Math.abs(out - HEARTH_GLOW.out) < 1e-6 && out > HEARTH_KIT.r + 0.005, `hut ${i + 1}: glow ${out.toFixed(3)} m out`);
   }
 });

@@ -10,6 +10,7 @@ import { MISTFOLD_PATHS, PATH_HALF_M } from './mistfold-paths.js';
 import { BASKETS, cableAt, carAt } from './mistfold-baskets.js';
 import { buildBarrancoMist } from './mistfold-mist.js';
 import { buildMistfoldSkin } from './mistfold-skin.js';
+import { buildHearths } from '../weather/hearths.js';
 
 export { hutYaw };
 
@@ -387,7 +388,7 @@ async function loadKit(L, rel) {
  * @param {{ huts?: 'all' | string[] | null, hut?: string, town?: boolean, harp?: boolean, parent?: THREE.Object3D }} [opts]
  *   `hut: 'hut-1'` (the old one-hut call) is the same as `huts: ['hut-1']`.
  */
-export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null, brazier = town, skin = town, mist = harp } = {}) {
+export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null, brazier = town, skin = town, mist = harp, hearths = town } = {}) {
   const t0 = performance.now();
   const L = ctx.assets?.loader;
   if (!L) throw new Error('mistfold-look: ctx.assets.loader missing');
@@ -477,6 +478,15 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
       group.add(out.smoke.mesh);
       stats.draws++; stats.triangles += lit.length * 8 * 2;
     }
+    // (M4 area H, the sky-look lane's smallest change here) every hut's hearth lit at night, in play as in the frames
+    // (src/world/weather/hearths.js: the doorway, its spill, the smoke hole, the far glow; 4 draws, dark and hidden by
+    // day). Before this only the night frame's own setup lit them: a look the player never met
+    if (hearths && out.huts.length) {
+      const T = ctx.terrain;
+      out.hearths = buildHearths(ctx, out.huts, { groundAt: T?.getHeight ? (x, z) => T.getHeight(x, z) : null });
+      group.add(out.hearths.group);
+      stats.draws += out.hearths.stats.draws; stats.triangles += out.hearths.stats.triangles;
+    }
   }
   if (town) {
     const K = await loadKit(L, MISTFOLD_LOOK.town);
@@ -561,6 +571,7 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
   (parent || ctx.scene)?.add(group);
   stats.loadMs = Math.round(performance.now() - t0);
   out.dispose = () => {
+    out.hearths?.dispose();
     out.brazier?.dispose();
     out.smoke?.dispose();
     out.skin?.dispose();

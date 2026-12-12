@@ -2,8 +2,8 @@
  * MILESTONE 4, AREA H: THE SQUALL AND NIGHT FRAMES (sky-look; M4-BRIEFS §11 WN5, WN6; §3.3 F95, F97). Contract:
  * ./index.mjs. Filmed only when named (`film.mjs --only F95,F97`). The fog frames (F70, F96) are ./m4-fog.mjs.
  *
- * Both stand at Mistfold with its finished look (src/world/settlements/mistfold-look.js: the twelve huts, the town piece,
- * the Harp) over the grey blockout, and the forest's one finished laurel patch, as the settlements lane's F72-look does.
+ * Both stand in the Cloudline region as play builds it (src/world/regions.js RECIPES.cloudline: the finished Mistfold,
+ * its hearths, the Harp, the laurel forest; fix round).
  *
  *   F95  squall on the windward slope: the Harp in a squall at 16:00. The lens stands 50 m south-east of
  *        the Harp's middle, (211.4, -193.6), on the barranco's east side (ground 108.3 m, the Harp's beam at 120 m), and
@@ -13,9 +13,10 @@
  *        right to left. Mistfold is windward (0.707 (x - z) = 286 m along the wind axis, past its 140 m ramp),
  *        so it rains here. The written target (brief): rain streaks leaning SW, wet rock, no kite; plus (this lane's)
  *        the far rain as curtains hanging from the cloud, no radial shafts, the Harp's cables still countable.
- *   F97  Mistfold at night, 21:00: (164.3, -253), on the slope 48 m west of the town and 24 m above it, eye 1.7 m,
- *        bearing 84, pitch -19, looking down across the twelve huts (all 12 and every doorway in the lens; 8 doors face
- *        it). (The first lens, 65 m SSW at pitch 3, looked over the town: Mistfold sits 40 m under that ridge.) Every hut's hearth is lit at night
+ *   F97  Mistfold at night, 21:00: (146, -239), on the spur west of the town, 31-44 m above its floors, eye 1.7 m,
+ *        bearing 73, pitch -21, fov 46, looking down across the twelve huts (all 12 in the lens; 8 lit doors turned
+ *        to it, see F97_EN). (The first lens, 65 m SSW at pitch 3, looked over the town; the second, (164.3, -253),
+ *        had only 7 doors turned to it.) Every hut's hearth is lit at night
  *        (src/world/weather/hearths.js: the doorway, the light on the ground before it, the smoke hole). The written
  *        target (brief): >= 8 lit doors or windows; no sky pixel brighter than the brightest lamp; the frame's mean
  *        luminance 4-9 %.
@@ -25,17 +26,36 @@ export const lane = 'm4-weather';
 import { HUTS, HUT_WALL_M, HUT_ROOF_M } from '../../../src/world/blockout/places.js';
 import { HARP_FRAME, HARP_CABLES } from '../../../src/world/sites/fogharp-layout.js';
 import { HUT_LOOKS } from '../../../src/world/settlements/mistfold-huts.js';
+import { HEARTH_GLOW } from '../../../src/world/weather/hearths.js';
 
 const hutShapes = HUTS.map((h) => ({ id: h.id, kind: 'cylinder', x: h.x, z: h.z, r: h.r, h: HUT_WALL_M + HUT_ROOF_M, y0: h.floor }));
 const mastShapes = [HARP_FRAME.west, HARP_FRAME.east].map((f, i) => ({ id: `mast-${i}`, kind: 'cylinder', x: f.x, z: f.z, r: 1.0, h: HARP_FRAME.beamY - f.y, y0: f.y }));
 const cableShapes = HARP_CABLES.map((c) => ({ id: c.id, kind: 'cylinder', x: c.x, z: c.z, r: 0.09, h: c.y1 - c.y0, y0: c.y0 }));
 /**
- * each hut's lit doorway (1.62 m tall, in the hut's own turn and size) as a thin upright just outside the wall's outer
- * face (2.6 + 0.275 + 0.2 m out): the page tests occlusion against every drawn mesh, so a shape inside the wall (the
- * first one, at 2.6 m and 0.5 m round) was hidden by its own hut and by the lit doorway card (31e47683: 5 of 12)
+ * (fix round, the judge's FIX LIST 2) THE LIT DOOR CARDS THEMSELVES, each tested for facing the lens. The page tests a
+ * shape's samples for occlusion against every drawn mesh, less 0.3 m in front of each sample. Each door is a thin
+ * upright (r 0.15 m) at its lit card on the doorway's outer face (src/world/weather/hearths.js HEARTH_GLOW.out, 2.63 m
+ * out from the hut's middle, in the hut's own turn and size), from 0.2 m to 1.4 m up: the hut's own wall and doorway
+ * stand within 0.3 m of it and are not counted, but the hut's far side (a door turned away), another hut, a roof or
+ * the ground are. Only doors turned to the lens are listed at all: the card's normal within 75 deg of the lens (cos >=
+ * 0.25, the lit opening at least a quarter of its width as seen). The stand-in it replaces was a cylinder 0.2 m outside
+ * each wall whatever its turn (a side-on door's cylinder showed past its hut's edge while the card was edge-on).
  */
-const DOOR_OUT = 2.6 + 0.275 + 0.2;
-const doorShapes = HUT_LOOKS.map((h) => ({ id: `door-${h.id}`, kind: 'cylinder', x: h.x + Math.sin(h.yaw) * DOOR_OUT * h.s, z: h.z + Math.cos(h.yaw) * DOOR_OUT * h.s, r: 0.18 * h.s, h: 1.62 * h.s, y0: h.floor }));
+const DOOR_FACING = 0.25;
+const doorShapesFor = (en) => {
+  const lx = en[0], lz = -en[1];
+  return HUT_LOOKS.filter((h) => {
+    const dx = lx - h.x, dz = lz - h.z, d = Math.hypot(dx, dz);
+    return (Math.sin(h.yaw) * dx + Math.cos(h.yaw) * dz) / d >= DOOR_FACING;
+  }).map((h) => ({ id: `door-${h.id}`, kind: 'cylinder', x: h.x + Math.sin(h.yaw) * HEARTH_GLOW.out * h.s, z: h.z + Math.cos(h.yaw) * HEARTH_GLOW.out * h.s, r: 0.15, h: 1.2 * h.s, y0: h.floor + 0.2 * h.s }));
+};
+/**
+ * F97's lens (fix round): the town's doors face four ways (huts 1-3 south, 4-6 north-west, 7-9 and 11 east, 10 and 12
+ * west), so from the old lens (164.3, -253) only 7 cards met cos >= 0.25 (hut 3 at 0.17). A Node search over the slope
+ * west of the town (the cards, the ground and the huts as cylinders) found 8 facing and unhidden only from the spur at
+ * (146, -239), 115 m, 31-44 m above the floors and 60-90 m off: the doors of huts 1-6, 10 and 12.
+ */
+const F97_EN = [146, 239];
 
 export const FRAMES = Object.freeze([
   {
@@ -50,9 +70,9 @@ export const FRAMES = Object.freeze([
   },
   {
     id: 'F97', subject: 'Mistfold at night: the hearths lit, under the Fog Harp', in: 'M4', hour: 21.0, weather: 'trade',
-    at: { en: [164.3, 253] }, bearing: 84, camera: { mode: 'eye', eye: 1.7, pitch: -19, fov: 55 }, state: { pose: 'idle', hud: false },
+    at: { en: F97_EN }, bearing: 73, camera: { mode: 'eye', eye: 1.7, pitch: -21, fov: 46 }, state: { pose: 'idle', hud: false },
     subjects: [
-      { name: 'the lit doorways facing the lens (>= 8)', kind: 'shapes', min: 8, minPx: 4, visible: 0.3, shapes: doorShapes },
+      { name: 'the lit door cards turned to the lens (>= 8; cos >= 0.25)', kind: 'shapes', min: 8, minPx: 8, visible: 0.5, shapes: doorShapesFor(F97_EN) },
       { name: 'Mistfold\'s huts (>= 8)', kind: 'shapes', min: 8, minPx: 20, shapes: hutShapes },
     ],
     ref: { written: 'WN6 night (after F07): >= 8 lit doors or windows; no sky pixel brighter than the brightest lamp; frame mean luminance 4-9 %; Brea\'s violet still the most saturated cloth in frame; lamps rule the frame' },
@@ -62,38 +82,40 @@ export const FRAMES = Object.freeze([
 
 export const STAGED = Object.fromEntries(FRAMES.map((f) => [f.id, 'wall']));
 
-/** Build the grey blockout, the finished Mistfold and the laurel patch; light the hearths (self-contained hooks). */
+/**
+ * (fix round, the judge's FIX LIST 2-3) The world AS PLAY BUILDS IT: the Cloudline region's own recipe
+ * (src/world/regions.js RECIPES.cloudline: the blockout's areas A and B without the grey forest, the finished Mistfold
+ * with its hearths, the laurel forest at every tree of the forest data), on a build context made as the region
+ * streamer makes it (the game's, with its own scene group), and its materials registered with the environment as the
+ * streamer does. Before this the frames built the whole grey blockout with its grey forest recoloured dark green, and
+ * lit the hearths themselves: a look the player never met (process rule 34).
+ */
 const staging = {
   async world(f, api) {
     const C = api.C;
-    let B;
-    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); return; }
-    api.undo(() => B.dispose());
-    for (const m of B.forest ? [B.forest.solid.material, B.forest.band.material, B.forest.impostors.material] : []) {
-      const c = m.color.clone();
-      m.color.setRGB(0.16, 0.2, 0.15);
-      api.undo(() => m.color.copy(c));
-    }
+    // the region's own group, an Object3D of the page's own three (Scene's parent class; hooks run serialised alone)
+    const group = new (Object.getPrototypeOf(C.scene.constructor))();
+    group.name = 'frame-region-cloudline';
+    C.scene.add(group);
+    const kept = [];
+    api.undo(() => { for (const p of kept.reverse()) { try { p.dispose?.(); } catch { /* the next undo still runs */ } } group.removeFromParent(); });
+    let out = null;
     try {
-      const M = await import('/src/world/settlements/mistfold-look.js');
-      const L = await M.buildMistfoldLook(C, { huts: 'all', town: true, harp: true });
-      api.undo(() => L.dispose());
-      const g = M.hideGreyUnder(B, { huts: L.huts.map((h) => h.id), harp: true, nets: !!L.town, fold: !!L.town, paths: !!L.town, baskets: !!L.town });
-      api.undo(g.undo);
-      const P = await (await import('/src/world/cloudline/patch.js')).buildLaurelPatch(C, { blockout: B });
-      api.undo(() => P.dispose());
-      // the hearths (night): every hut's fire is in at night; the settlement's builder may already light them
-      if (!C.scene.getObjectByName('hearths')) {
-        const H = await import('/src/world/weather/hearths.js');
-        const T = C.terrain;
-        const hh = H.buildHearths(C, L.huts, { groundAt: T?.getHeight ? (x, z) => T.getHeight(x, z) : null });
-        C.scene.add(hh.group);
-        api.undo(() => hh.dispose());
-        window.__hearths = hh.stats;
-      }
-    } catch (e) { api.standIn(`Mistfold's look did not build: ${String(e?.message || e).slice(0, 200)}`); }
+      const R = await import('/src/world/regions.js');
+      const h = Object.create(C);
+      h.scene = group;
+      h.game = Object.create(C.game || null);
+      h.game.systems = [];
+      h.slice = async () => {};
+      h.keep = (piece) => { if (piece) kept.push(piece); return piece; };
+      out = await R.RECIPES.cloudline(h);
+      const env = C.environment;
+      if (env?.registerMaterial) group.traverse((o) => { const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) env.registerMaterial(m); });
+    } catch (e) { api.standIn(`the Cloudline region did not build: ${String(e?.message || e).slice(0, 200)}`); return; }
+    if (!C.scene.getObjectByName('hearths')) api.standIn('the Mistfold look built no hearths');
+    window.__hearths = out?.mistfold?.hearths?.stats ?? null;
     try { C.engine.compileAsDrawn?.(C.scene, C.camera, C.scene); await C.engine._awaitProgramsReady?.(15000); } catch (e) { api.standIn(`program warm: ${e.message}`); }
-    window.__blockoutStats = B.stats;
+    window.__blockoutStats = out?.blockout?.stats ?? null;
   },
   async beforeFreeze(f, api) {
     // the frame before must not tint this one (m4-fog.mjs says why): wait for the hour's grade, solve the light again,

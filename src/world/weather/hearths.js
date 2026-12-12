@@ -10,8 +10,13 @@
  *   spill   the same light thrown out over the threshold and the ground in front of the door: a soft fan, added over
  *           the ground (it lights only what is there, never the air).
  *   hole    the smoke hole lit from below: a dim glowing ring at the roof's top, and the smoke over it catches it.
+ *   glow    (fix round) the doorway seen from FAR off (src/world/settlements/mistfold-look.js FAR_HUT_M, 40 m): the far
+ *           hut is a closed wall with a dark doorway card just proud of it, so the door card inside the wall is hidden
+ *           past 40 m and a lit town read dark (the judge, FIX LIST 2). An additive card on the doorway's outer face,
+ *           the light of the opening (brightest low and on the curtain's drawn-back third, the felt glowing dimly
+ *           across the rest), faded in from 34 to 40 m so up close the real opening and its curtain carry it.
  *
- * Three draws for every hut at once. Each card follows its hut's own frame (place, door's turn, size), read from the
+ * Four draws for every hut at once. Each card follows its hut's own frame (place, door's turn, size), read from the
  * records the settlement's builder returns (`{ x, y, z, yaw, s }`, src/world/settlements/mistfold-look.js). Lit from
  * dusk (the sun 7 deg up) to dawn, by the environment's own sun: never by a timer of its own.
  *
@@ -22,6 +27,8 @@ import * as THREE from 'three';
 
 /** The hut kit's measures this reads (tools/build/recipes/settlements/mistfold/hut.mjs HUT). */
 export const HEARTH_KIT = Object.freeze({ r: 2.6, thick: 0.55, doorHalf: 0.46, doorH: 1.62, top: 4.6, holeR: 0.34 });
+/** The far glow's place (m out from the hut's middle: 0.03 proud of the far hut's doorway card at r + 0.005) and its fade. */
+export const HEARTH_GLOW = Object.freeze({ out: 2.63, near: 34, far: 40, gain: 3.2, felt: 0.32 });
 /** Bone-gold firelight, a little deeper than the calm lamp (#F2EAD3) so a hearth never reads as an Instrument. */
 export const HEARTH = Object.freeze({ color: [1.0, 0.58, 0.26], door: 5.2, spill: 0.55, hole: 1.4, sunOn: 0.12, sunFull: -0.02 });
 
@@ -64,6 +71,43 @@ const DOOR_FS = /* glsl */`
   }
 `;
 
+const GLOW_VS = /* glsl */`
+  attribute vec3 aLocal;
+  attribute float aPhase;
+  varying vec2 vL;
+  varying float vPh;
+  varying float vDist;
+  void main() {
+    vL = aLocal.xy;
+    vPh = aPhase;
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vDist = distance(w.xyz, cameraPosition);
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }
+`;
+
+const GLOW_FS = /* glsl */`
+  uniform float uK, uTime, uGain, uFelt;
+  uniform vec3 uCol;
+  uniform vec2 uSize;        // half width, height
+  uniform vec2 uFade;        // near, far (m)
+  varying vec2 vL;
+  varying float vPh;
+  varying float vDist;
+  ${FLICK}
+  void main() {
+    float f = smoothstep(uFade.x, uFade.y, vDist);
+    if (uK <= 0.002 || f <= 0.002) discard;
+    float x = vL.x / uSize.x, y = vL.y / uSize.y;
+    // the curtain's drawn-back third (x > 0.24 of the half width, the kit's u > 0.62) lets the fire through; the felt
+    // across the rest glows dimly; brightest low (the fire is on the floor), the lintel's shadow at the top
+    float gap = smoothstep(0.16, 0.34, x) * (1.0 - smoothstep(0.9, 1.0, x));
+    float g = mix(uFelt, 1.0, gap) * (1.0 - smoothstep(0.2, 1.0, y) * 0.75) * (1.0 - smoothstep(0.9, 1.0, abs(x)) * 0.6);
+    vec3 c = uCol * mix(vec3(1.0), vec3(1.0, 0.82, 0.62), y) * g * uGain * flick(uTime, vPh);
+    gl_FragColor = vec4(c * uK * f, 1.0);
+  }
+`;
+
 const SPILL_FS = /* glsl */`
   uniform float uK, uTime, uGain;
   uniform vec3 uCol;
@@ -98,7 +142,7 @@ const HOLE_FS = /* glsl */`
 
 /** Hut records -> three cards each, in world space (one geometry per kind of card). */
 export function hearthCards(huts, kit = HEARTH_KIT) {
-  const door = [], spill = [], hole = [];
+  const door = [], spill = [], hole = [], glow = [];
   huts.forEach((h, i) => {
     const s = h.s ?? 1, yaw = h.yaw ?? 0, ph = ((i * 0.618) % 1);
     const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
@@ -106,6 +150,9 @@ export function hearthCards(huts, kit = HEARTH_KIT) {
     // the door card: across the opening just inside the wall's inner face (behind the felt), facing out
     const zi = kit.r - kit.thick - 0.04, W = kit.doorHalf + 0.06, H = kit.doorH;
     door.push({ ph, q: [[at(-W, 0, zi), [-W, 0]], [at(W, 0, zi), [W, 0]], [at(W, H, zi), [W, H]], [at(-W, H, zi), [-W, H]]] });
+    // the far glow: the opening's own width on the doorway's outer face (seen past 40 m, where the far hut stands)
+    const zo = HEARTH_GLOW.out, GW = kit.doorHalf;
+    glow.push({ ph, q: [[at(-GW, 0.02, zo), [-GW, 0]], [at(GW, 0.02, zo), [GW, 0]], [at(GW, H, zo), [GW, H]], [at(-GW, H, zo), [-GW, H]]] });
     // the spill: on the ground out from the threshold (3.5 m), tilted to the ground at its far corners by the caller
     const z0 = kit.r - 0.1, L = 3.6, SW = 2.2;
     spill.push({ ph, q: [[at(-0.5, 0.03, z0), [-0.5, 0]], [at(0.5, 0.03, z0), [0.5, 0]], [at(SW, 0.03, z0 + L), [SW, L]], [at(-SW, 0.03, z0 + L), [-SW, L]]] });
@@ -113,7 +160,7 @@ export function hearthCards(huts, kit = HEARTH_KIT) {
     const R = kit.holeR * 1.8;
     hole.push({ ph, q: [[at(-R, kit.top, -R), [-R, -R]], [at(R, kit.top, -R), [R, -R]], [at(R, kit.top, R), [R, R]], [at(-R, kit.top, R), [-R, R]]] });
   });
-  return { door, spill, hole };
+  return { door, spill, hole, glow };
 }
 
 function geoOf(cards, groundAt = null) {
@@ -143,8 +190,8 @@ export function buildHearths(ctx, huts, { groundAt = null, kit = HEARTH_KIT } = 
   const cards = hearthCards(huts, kit);
   const col = new THREE.Color(...HEARTH.color);
   const uK = { value: 0 }, uTime = { value: 0 };
-  const mk = (fs, gain, extra, additive) => new THREE.ShaderMaterial({
-    name: 'hearth', vertexShader: VS, fragmentShader: fs,
+  const mk = (fs, gain, extra, additive, vs = VS) => new THREE.ShaderMaterial({
+    name: 'hearth', vertexShader: vs, fragmentShader: fs,
     uniforms: { uK, uTime, uGain: { value: gain }, uCol: { value: col }, ...extra },
     transparent: !!additive, depthWrite: !additive, depthTest: true, side: THREE.DoubleSide,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -156,6 +203,7 @@ export function buildHearths(ctx, huts, { groundAt = null, kit = HEARTH_KIT } = 
     ['hearth-doors', geoOf(cards.door), mk(DOOR_FS, HEARTH.door, { uSize: { value: new THREE.Vector2(kit.doorHalf + 0.06, kit.doorH) } }, false)],
     ['hearth-spill', geoOf(cards.spill, groundAt), mk(SPILL_FS, HEARTH.spill, {}, true)],
     ['hearth-holes', geoOf(cards.hole), mk(HOLE_FS, HEARTH.hole, { uR: { value: kit.holeR * 1.6 } }, true)],
+    ['hearth-glow', geoOf(cards.glow), mk(GLOW_FS, HEARTH_GLOW.gain, { uSize: { value: new THREE.Vector2(kit.doorHalf, kit.doorH) }, uFade: { value: new THREE.Vector2(HEARTH_GLOW.near, HEARTH_GLOW.far) }, uFelt: { value: HEARTH_GLOW.felt } }, true, GLOW_VS)],
   ];
   const env = ctx?.environment;
   for (const [name, g, m] of parts) {
@@ -176,7 +224,7 @@ export function buildHearths(ctx, huts, { groundAt = null, kit = HEARTH_KIT } = 
   const untick = env?.addTick ? env.addTick(tick) : null;
   tick();
   return {
-    group, cards, stats: { draws: 3, huts: huts.length, triangles: huts.length * 6 },
+    group, cards, stats: { draws: 4, huts: huts.length, triangles: huts.length * 8 },
     /** for a staged frame: set the light now (the onBeforeRender hook does it each frame) */
     update: tick,
     dispose() { untick?.(); for (const m of group.children) { m.geometry.dispose(); m.material.dispose(); } group.removeFromParent(); },
