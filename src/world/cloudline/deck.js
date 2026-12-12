@@ -30,10 +30,10 @@ import { BOX, FOREST_BAND } from './forest.js';
 /**
  * `top` the mean top (m) and `heap` how far the heaps rise and sink (+- m); `base` the deck's floor (m); `step` the
  * sheet's grid (m); `low` the ground heights (m) over which the deck thins out toward the coast (none below the first);
- * `density` the extinction per metre at a deck strength of 1 (scaled by the world's own calFogD.x / SEA_K); `camFade`
+ * `density` the extinction per metre at a deck strength of 1 (scaled by the world's own calFogD.x / SEA_K, to the power `hourPow`); `camFade`
  * the lens heights (m) over which the deck comes in.
  */
-export const DECK_LOOK = Object.freeze({ top: 133, heap: 15, base: 100, step: 4, low: Object.freeze([28, 78]), density: 0.055, camFade: Object.freeze([142, 165]) });
+export const DECK_LOOK = Object.freeze({ top: 133, heap: 15, base: 100, step: 4, low: Object.freeze([80, 112]), density: 0.03, hourPow: 1.6, camFade: Object.freeze([142, 165]) });
 /** environment.js SEA_CLOUD.density: calFogD.x at the deck's full strength (dawn, the trade's own deck). */
 const SEA_K = 0.065;
 /** The box the sheet covers: the Cloudline's (./forest.js BOX) and 60 m out toward the coast on each side. */
@@ -126,13 +126,17 @@ float dkN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
   // banks and gaps (about 140 m and 45 m, drifting with the clouds) and a fine tear at the edges (12 m)
   float bank = dkN(p / 140.0 - drift * 4.0 + 2.0) * 0.62 + dkN(p / 45.0 + drift * 6.0 - 5.0) * 0.38;
   float tear = dkN(p / 12.0 + drift * 9.0);
-  float br = smoothstep(0.3, 0.62, bank + 0.16 * (tear - 0.5));
+  float br = smoothstep(0.4, 0.72, bank + 0.22 * (tear - 0.5));
+  // the heaps' cauliflower lumps (about 18 m and 7 m), in the light and at the torn edges
+  float billow = dkN(p / 18.0 + drift * 8.0 + 1.3) * 0.6 + dkN(p / 7.0 - drift * 5.0) * 0.4;
   // the cloud under this top along the view: its depth over the view's sine (a thin deck seen from above is faint)
   float depth = max(vDeck.x - 9.0 * (1.0 - br) - 3.0 * tear, 0.0);
   float sinV = max(abs(vd.y), 0.1);
-  float a = 1.0 - exp(-${f(L.density)} * uDeckK * mix(0.25, 1.0, br) * depth / sinV);
+  float a = 1.0 - exp(-${f(L.density)} * uDeckK * (0.6 + 0.8 * billow) * depth / sinV);
+  a *= br;
   // the edges: up the slope (thin cloud over the ground) and out toward the coast, through the same noise, never a line
-  a *= smoothstep(0.0, 14.0, depth) * smoothstep(0.0, 1.0, vDeck.y * (0.55 + 0.9 * br) - 0.25 * tear);
+  a *= smoothstep(0.0, 14.0, depth) * smoothstep(0.0, 1.0, vDeck.y * (0.55 + 0.9 * br) - 0.3 * tear - 0.2 * billow);
+  a = min(a, 0.9);
   a *= uDeckCam;
   if (a < 0.004) discard;
   // the light: the heaps' sunward faces bright, a cool shade in the troughs and on the lee side
@@ -140,7 +144,7 @@ float dkN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
   float sunUp = clamp(sunD.y * 4.0 + 0.15, 0.0, 1.0);
   float lit = clamp(dot(n, sunD) * 0.5 + 0.5, 0.0, 1.0);
   float heap = clamp((vDeckW.y - ${f(L.top - L.heap)}) / ${f(2 * L.heap)}, 0.0, 1.0);
-  float shade = mix(0.62, 1.0, mix(0.5, lit, sunUp)) * mix(0.86, 1.06, heap) * mix(0.9, 1.0, br);
+  float shade = mix(0.62, 1.0, mix(0.5, lit, sunUp)) * mix(0.84, 1.06, heap) * mix(0.8, 1.06, billow) * mix(0.88, 1.0, br);
   vec3 cold = seaC * vec3(0.78, 0.82, 0.92);
   diffuseColor.rgb = mix(cold, seaC, smoothstep(0.55, 0.95, shade)) * shade;
   // the sun's glow through the thin edges when the lens looks toward it
@@ -148,17 +152,19 @@ float dkN(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3.0 - 2.0 * q)
   diffuseColor.a = a * 0.96;
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-deck-1';
+  m.customProgramCacheKey = () => 'cal-cloudline-deck-2';
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'cloudline-deck';
   mesh.castShadow = false; mesh.receiveShadow = false;
-  // after the forest and its blended floor and paths
-  mesh.renderOrder = 3;
+  // after the forest, its blended floor and paths, and every blended thing laid on the ground (a ground decal drawn
+  // after it showed through it as pale lines: the first film at 6ae64348)
+  mesh.renderOrder = 10;
   mesh.raycast = () => {};
   // the deck's strength is the world's at the hour; it comes in as the lens rises over the heaps
   mesh.onBeforeRender = (renderer, scene, camera) => {
     const fd = ctx.environment?.u?.calFogD?.value;
-    U.uDeckK.value = fd ? Math.max(0, fd.x) / SEA_K : 0.7;
+    // thick at dawn and dusk, thin and broken at noon: the world's strength, sharpened
+    U.uDeckK.value = Math.pow(fd ? Math.max(0, fd.x) / SEA_K : 0.7, L.hourPow);
     U.uDeckCam.value = smooth(L.camFade[0], L.camFade[1], camera.position.y);
   };
   /** a lens under the heaps draws none of it (no fragment is shaded for it) */
