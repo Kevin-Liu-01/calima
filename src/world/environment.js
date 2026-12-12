@@ -2989,7 +2989,16 @@ export class Environment {
             // step 2, after the film at 091bb27c, F02's top band read Lab 56 +7.7 -4.0, a lavender: x (1.00, 1.18, 1.62),
             // was x (1.20, 1.28, 1.50))
             float upW = smoothstep(0.10, 0.30, h);
-            col = mix(col, mix(lumC * warmT * mix(1.9, 1.15, pow(az, 3.0)), col * vec3(1.00, 1.18, 1.62), upW), gw);
+            // (sky fix round, the blind judge on F22-beauty, looking away from an 18:00 sun: "saturated cobalt ... a cartoon
+            // sky") the blue step is the sun's half of the dome's (x 1.62 blue toward it); across the sky from the sun the gaps
+            // keep a softer, lighter blue-violet (x (1.06, 1.14, 1.34) of their own), as a golden sky's far side is milky
+            float azA = max(dot(hz, -sz), 0.0);
+            vec3 upT = mix(vec3(1.00, 1.18, 1.62), vec3(1.06, 1.14, 1.34), smoothstep(0.0, 0.8, azA));
+            col = mix(col, mix(lumC * warmT * mix(1.9, 1.15, pow(az, 3.0)), col * upT, upW), gw);
+            // and the low sky opposite a low sun takes its rose band (the anti-twilight arch, 3-17 deg up, strongest straight
+            // across from the sun): the lit air there reads soft, light and warm under the blue, never a hard cobalt to the hills
+            float belt = gw * pow(azA, 1.5) * smoothstep(0.03, 0.10, h) * (1.0 - smoothstep(0.16, 0.30, h));
+            col = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.30, 1.06, 1.02) * 1.18, 0.55 * belt);
           }
 
           // ---- calima (L-14): the gradient flattens to ochre, a broad coral glow at the sun
@@ -3024,6 +3033,21 @@ export class Environment {
             col = mix(col, lid, smoothstep(0.34, 0.95, uCloud.x) * 0.88 * (1.0 - cal));
           }
 
+          // ---- (M4 build-out round 2, sky fix round, the blind judge on F07 at 21:00: "the sky is still a saturated royal blue
+          // ... it reads as a day scene darkened, not as night") THE VISIBLE NIGHT DOME: under the night exposure the keys'
+          // navy read royal blue. With the dark (night 0.55-0.92) the dome loses half its saturation toward a cool slate of
+          // its own value and falls off overhead (x1.18 at the horizon's moonlit air to x0.70 at the zenith), so the land's
+          // skyline and the lamps lead and the stars read. Visible dome only: the sky light on the ground (IBL) is unchanged,
+          // so F07's land and its 4-9 % frame mean keep their level
+          {
+            float nk = smoothstep(0.55, 0.92, uNight) * (1.0 - uIbl) * (1.0 - cal);
+            if (nk > 0.001) {
+              float ln = dot(col, vec3(0.2126, 0.7152, 0.0722));
+              vec3 slate = vec3(ln) * vec3(0.86, 0.94, 1.16);
+              vec3 nc = mix(col, slate, 0.5) * mix(1.18, 0.70, smoothstep(0.02, 0.70, h));
+              col = mix(col, nc, nk);
+            }
+          }
           // ---- stars: stable 3D hash cells, fading with daylight (night only)
           // (M4 build-out round 2, sky fix round, the blind judge: "stars show in the upper sky while the clouds are still lit
           // by the sun" in F05 at 19:36, night 0.29) the stars come out only with the dark: none under night 0.55 (19:54),
@@ -3079,13 +3103,20 @@ export class Environment {
             thr += 0.075 * goldV * (1.0 - smoothstep(0.5, 0.8, uCloud.x));
             // (M4 area H fix round, the judge's FIX LIST 4: in F07 the moonlit heaps were big bright grey-white puffs that
             // competed with the lamps) the moonlit side a third darker and a little violet, was (0.050, 0.058, 0.085)
-            vec3 lit = mix(vec3(1.10, 1.02, 0.94) * (0.55 + 0.45 * uSunCol), vec3(0.034, 0.036, 0.060), uNight);
+            // (sky fix round, F07: "brightly lit cloud puffs") the visible moonlit heaps a step dimmer and greyer still (0.034,
+            // 0.036, 0.060 -> 0.026, 0.028, 0.040), so they sit at about the night dome's own value as soft grey masses and the
+            // moon gives them a silver edge (below); the IBL keeps the old value
+            vec3 lit = mix(vec3(1.10, 1.02, 0.94) * (0.55 + 0.45 * uSunCol), mix(vec3(0.034, 0.036, 0.060), vec3(0.026, 0.028, 0.040), 1.0 - uIbl), uNight);
             // golden hours (uRim): the heaps toward the sun take the sun's gold, the heaps across the sky from it fall
             // to a dimmer mauve-rose (the sun grazes them; their lit sides face away from the lens)
             float toward = pow(sunD, 3.0);
             // (director fix round, the blind judge's FIX LIST 2: the golden heaps were one pink-beige sheet) away from the sun
             // the lit sides fall to a cool lavender-grey, not mauve-rose (0.74, 0.57, 0.62): gold toward the sun, cool away
-            lit = mix(lit, lit * mix(vec3(0.60, 0.64, 0.86), vec3(1.14, 0.90, 0.60) * (0.6 + 0.4 * uSunCol), toward), uRim);
+            // (sky fix round, the blind judge on F22-beauty: "saturated cobalt with white cut-out clouds ... a toy game") across
+            // the sky from a low sun the heaps are front-lit by it: their lit side a soft cream-peach a step under white (was
+            // a cold lavender-white, x (0.60, 0.64, 0.86)); the cool now lives in the bases (the crown and base below)
+            vec3 litAway = mix(vec3(0.60, 0.64, 0.86), vec3(0.84, 0.76, 0.76), 1.0 - uIbl);
+            lit = mix(lit, lit * mix(litAway, vec3(1.14, 0.90, 0.60) * (0.6 + 0.4 * uSunCol), toward), uRim);
             vec3 shadeC = mix(mix(uMid, uHorizon, 0.5) * 0.72, vec3(0.010, 0.011, 0.021), uNight);
             // (director fix round) the undersides away from the sun slate-violet (were x (0.92, 0.80, 0.88), a rose shade)
             shadeC = mix(shadeC, vec3(dot(shadeC, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.80, 0.84, 1.06), uRim * (1.0 - toward));
@@ -3096,13 +3127,20 @@ export class Environment {
             // (director fix round) a warm taupe, not a rose: the gold rim and fringe carry the colour (was 1.20, 0.86, 0.96)
             shadeC = mix(shadeC, vec3(dot(shadeC, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.16, 0.95, 0.86) * 1.25, 0.75 * uRim * toward);
             shadeC = mix(shadeC, vec3(0.26, 0.28, 0.33), uCloud.y);
+            // (M4 build-out round 2, sky fix round, the blind judge: "the thin streak clouds near the horizon repeat as parallel
+            // stripes") the cloud plane bends down with the earth: the ray meets it at 1000 / (d.y + 0.035) m, not 1000 / d.y, so
+            // near the horizon the field is not squeezed into dozens of thin bands per degree (at 1 deg up 18 km, was 57 km);
+            // the haze still reads the flat plane's distance. Visible dome only: the IBL keeps the flat plane
             float t0 = 1000.0 / d.y;
-            vec2 p = d.xz * t0 - uDrift;
+            float tC = 1000.0 / (d.y + 0.035 * (1.0 - uIbl));
+            vec2 p = d.xz * tC - uDrift;
             float n = texture2D(uNoise, p * (1.0 / 4200.0)).r;
             float ero = texture2D(uNoise, p * (1.0 / 1150.0) + vec2(0.37, 0.61)).b;
             // +0.12: the same mean cover as round 1's four slices over the baked noise (0.53 at trade's 0.30, node)
             float sh = n - thr + 0.12 + (ero - 0.5) * 0.12;
-            float a = smoothstep(0.0, 0.15, sh);
+            // and the edges soften toward the horizon (the alpha band 0.15 wide over 9 deg up, 0.32 at the horizon), so a far
+            // heap melts into the haze instead of ending in a hard ribbon
+            float a = smoothstep(0.0, mix(0.32, 0.15, smoothstep(0.03, 0.16, d.y)), sh);
             float th = smoothstep(0.02, 0.30, sh);
             vec2 sxz = normalize(sd.xz + vec2(1e-5));
             float shS = texture2D(uNoise, (p + sxz * 300.0) * (1.0 / 4200.0)).r - thr + 0.12;
@@ -3117,6 +3155,30 @@ export class Environment {
             // read) up to 75 % toward luma x 0.66, was 60 % toward x 0.70
             float belly = goldV * th * (1.0 - 0.65 * lightK) * (1.0 - toward);
             c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.80, 0.82, 1.02) * 0.66, 0.75 * belly);
+            // (M4 build-out round 2, sky fix round, the blind judge: "flat painted cut-outs with one gold tint ... no bellies or
+            // volume"; the sheets: heaped clouds with lit tops, cool grey-blue bellies) EVERY HEAP A CROWN AND A BASE. Seen from
+            // under the deck, a heap's part nearer the lens stands higher in the frame and its far part lower; one more fetch
+            // of the field 420 m further along the view says which edge a pixel is on: where the field thins further on it is
+            // the heap's lower edge (its flat base, shaded, cool grey-blue), where it thickens further on it is the upper
+            // edge (the crown, lit). By day and golden hours, a fair sky only (fades out over cover 0.5-0.8), visible dome only
+            float volW = day * (1.0 - cal) * (1.0 - uIbl) * (1.0 - smoothstep(0.5, 0.8, uCloud.x));
+            if (volW > 0.001) {
+              vec2 vxz = normalize(d.xz + vec2(1e-5));
+              float shF = texture2D(uNoise, (p + vxz * 420.0) * (1.0 / 4200.0)).r - thr + 0.12 + (ero - 0.5) * 0.12;
+              float baseK = clamp((sh - shF) * 4.5, 0.0, 1.0) * smoothstep(0.02, 0.20, sh);
+              float crownK = clamp((shF - sh) * 4.5, 0.0, 1.0);
+              float lumC2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+              // the base: a cool grey-blue a third under the heap's own value (gold hours a slate-violet), the thicker the darker
+              vec3 baseC = vec3(lumC2) * mix(vec3(0.82, 0.88, 1.02), vec3(0.80, 0.80, 1.00), uRim) * mix(0.78, 0.60, th);
+              c = mix(c, baseC, baseK * 0.72 * volW);
+              // the crown: lit a step brighter in the light's own colour (gold toward a low sun, cream-peach across the sky)
+              vec3 crownC = c * mix(vec3(1.10, 1.06, 1.00), mix(vec3(1.18, 1.04, 0.90), vec3(1.26, 1.06, 0.80), toward), uRim);
+              c = mix(c, crownC, crownK * (0.45 + 0.55 * lightK) * volW);
+              // a heap between the lens and a low sun is lit from behind: its thick core goes dark grey-violet (the silver
+              // lining below then carries the light round its edge), up to 70 % of the way, thickest heaps most
+              vec3 backC = vec3(lumC2) * vec3(0.92, 0.84, 0.90) * 0.55;
+              c = mix(c, backC, 0.70 * goldV * toward * smoothstep(0.08, 0.32, sh));
+            }
             // the sun's forward glow lights the thin fringe, not a thick core (a silver lining; the core in front of a low
             // sun must not clip into one blob with the disc)
             // within ~8 deg of the disc the fringe's glow and rim give way to the disc's own aureole (at cffa5a3 lit rims
@@ -3134,7 +3196,10 @@ export class Environment {
             // above F02's sun had no peach edge at all) now hugs the disc (pow 400: half at 3 deg, a tenth at 6 deg); the
             // clipped blob is read from the disc's centre, and the aureole between them does not clip
             // (M4 build-out round 2, sky: change 6) the rim gold, not peach-pink (was 1.0, 0.66, 0.50)
-            c += vec3(1.0, 0.76, 0.46) * (0.55 + 0.45 * uSunCol) * rimW * (0.30 + 1.25 * pow(sunD, 6.0) * (1.0 - 0.85 * pow(sunD, 400.0))) * uRim * day;
+            // (sky fix round) the backlit heaps' lining stronger now their cores go dark (1.25 -> 2.0 toward the sun)
+            c += vec3(1.0, 0.76, 0.46) * (0.55 + 0.45 * uSunCol) * rimW * (0.30 + mix(1.25, 2.0, 1.0 - uIbl) * pow(sunD, 6.0) * (1.0 - 0.85 * pow(sunD, 400.0))) * uRim * day;
+            // (sky fix round) the moon's silver lining on the heaps' thin edges near it (within about 25 deg), night only
+            c += vec3(0.50, 0.56, 0.72) * 0.05 * edge * pow(moonD, 10.0) * uNight * (1.0 - uIbl);
             cover = a * (1.0 - cal);
             float haze = exp(-t0 / 14000.0);
             vec3 cc = mix(horizon, c, haze);
@@ -3184,7 +3249,10 @@ export class Environment {
             // of a heap scatters too, so cloud dims it only by 45 %. Not bloom: no pass, no texture, one exp pair a sky pixel
             float lowSun = smoothstep(-0.03, 0.03, sd.y) * (1.0 - smoothstep(0.30, 0.40, sd.y));
             if (lowSun > 0.001) {
-              float aur = 0.30 * exp(-ang / 0.0873) + 0.16 * exp(-ang / 0.314);
+              // (sky fix round, the blind judge: "the sun is a small 0.9 deg white disc with a weak glow") the near lobe a third
+              // stronger (0.30 -> 0.40) and a tight 1.5 deg glow (0.35 e^(-a/1.5 deg)) round the disc; the clipped blob is read
+              // from the film against the 4 deg bar
+              float aur = 0.40 * exp(-ang / 0.0873) + 0.16 * exp(-ang / 0.314) + 0.35 * exp(-ang / 0.0262);
               col += mix(uSunCol, vec3(1.0, 0.82, 0.55), 0.5) * aur * lowSun * day * (1.0 - cal) * (1.0 - uBank) * (1.0 - 0.45 * cover)
                      * smoothstep(-0.06, 0.0, d.y);
             }
