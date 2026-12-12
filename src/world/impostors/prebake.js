@@ -14,7 +14,7 @@
  *                                                  same spec gets it. Nothing is kept once taken (no memory held)
  *   prebakeStats()                                 { worker: n, thread: n, failed: n, lastMs }
  *
- * `?prebake=0` forces the thread path (to compare, byte for byte).
+ * `?prebake=0` (or `window.__calPrebake = false` before a build) forces the thread path (to compare, byte for byte).
  */
 import { computeLaurel, computeHeather, computeUnderstory } from './prebake-jobs.js';
 import { macroShared } from '../island/recipe.js';
@@ -24,6 +24,8 @@ const early = new Map();
 
 function workersOk() {
   if (typeof Worker !== 'function') return false;
+  // (tools/perf/m4-stream.mjs `<crossing>:thread`, a before/after in one session) the page's thread path, as before the prebake
+  if (globalThis.__calPrebake === false) return false;
   try { return new URLSearchParams(globalThis.location?.search || '').get('prebake') !== '0'; } catch { return true; }
 }
 

@@ -16,6 +16,9 @@
  * CROSSINGS (EN1): tools/perf/region-paths-m4.mjs, each at a jog (carried, snapped to the ground), from cold (the
  *   region entered is cold and the one left is built before the count starts). Bar each way: 0 over 50 ms, at most 1
  *   over 33 ms; every frame over 33 ms carries the streams' states (which region was building, at which step).
+ * BEFORE/AFTER IN ONE SESSION: a crossing named `<id>:thread` in --only runs again with the forest's prebake in the
+ *   thread (`window.__calPrebake = false`: src/world/impostors/prebake.js, the build as it was before the worker), so
+ *   `--only malpais-cloudline-jog,malpais-cloudline-jog:thread` is the worker against the thread on one page.
  * Frames F99-glide10 and F99-glide20 (10 s and 20 s into the glide) are shot after the timed runs, the lens held there.
  *
  * Writes <out>/m4-stream.json and the shots.
@@ -255,9 +258,13 @@ try {
   }
 
   /* ---------------- the crossings (EN1) */
-  for (const c of M4_CROSSINGS.filter((x) => want(x.id))) {
-    const X = { id: c.id, from: c.from, to: c.to, mode: c.mode, speed: c.speed };
+  const runs = ONLY.length
+    ? ONLY.filter((id) => id !== 'glide').map((id) => { const [base, how] = id.split(':'); const c = M4_CROSSINGS.find((x) => x.id === base); return c ? { ...c, runId: id, thread: how === 'thread' } : null; }).filter(Boolean)
+    : M4_CROSSINGS.map((c) => ({ ...c, runId: c.id, thread: false }));
+  for (const c of runs) {
+    const X = { id: c.runId, from: c.from, to: c.to, mode: c.mode, speed: c.speed, prebake: c.thread ? 'thread' : 'worker' };
     try {
+      await page.evaluate((t) => { window.__calPrebake = t ? false : undefined; }, c.thread);
       const at = { x: c.a.x, z: c.a.z, yaw: Math.atan2(-(c.b.x - c.a.x), -(c.b.z - c.a.z)), pitch: -0.1 };
       await page.evaluate((a) => { const p = window.__CTX__.player; p.flight = 'none'; p.position.x = a.x; p.position.z = a.z; p._snapToGround?.(p.position.y + 300); }, at);
       await page.evaluate(hold, at, 2000);
@@ -278,11 +285,12 @@ try {
       X.long = R.long.map((f) => ({ ...f, t: f.t - R.tX }));
       X.marks = R.marks.filter((m) => m.t >= R.tX).map((m) => ({ ...m, t: m.t - R.tX }));
       X.after = await streams();
+      X.forestBuild = await page.evaluate(() => { const f = window.__CTX__.regionStreams?.cloudline?.out?.forest?.stats; return f ? { bakeMs: f.bakeMs, buildMs: f.buildMs } : null; });
       X.hp = await page.evaluate(() => ({ hp: Math.round(window.__CTX__.player.health ?? 0), dead: !!document.querySelector('.mn-death.show') }));
       const builtTo = !X.after[c.to] || X.after[c.to].state === 'ready' || c.to === 'malpais';
       X.pass = X.settle.ok && builtTo && !X.hp.dead && X.frames.over50 === 0 && X.frames.over33 <= 1;
       X.verdict = !X.settle.ok ? 'VOID (did not start from cold)' : X.pass ? 'PASS' : 'FAIL';
-      log(`${c.id}: ${X.frames.frames} frames, ${X.frames.over33} over 33, ${X.frames.over50} over 50 (max ${X.frames.maxMs}); ${c.to} ${X.after[c.to]?.state ?? X.after.malpais}; ${X.verdict}`);
+      log(`${c.runId}: ${X.frames.frames} frames, ${X.frames.over33} over 33, ${X.frames.over50} over 50 (max ${X.frames.maxMs}); ${c.to} ${X.after[c.to]?.state ?? X.after.malpais}; ${X.verdict}`);
     } catch (e) { X.error = String(e?.stack || e).slice(0, 600); X.verdict = 'ERROR'; log(`${c.id} error: ${X.error.slice(0, 200)}`); }
     report.crossings.push(X);
     save();
