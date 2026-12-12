@@ -175,28 +175,57 @@ export const NPC_EYE_PROBE = { value: new THREE.Vector2(0, 1) };
  *     and the skin look's sky band on the cornea x NPC_C_BAND (filmed at 36bd2c1a it drew a pale line across the iris under
  *     the upper lid and lifted the whole iris: the iris L 30 with it, 18 without, in F20-eyegold).
  */
-const NPC_W_DESAT = '1.0', NPC_W_TINT = 'vec3( 1.0, 0.98, 0.955 )', NPC_W_VAL = '0.5', NPC_W_FLAT = '0.4';
+/*
+ * (fix round, the blind eye judge at 046a2cf4: "the whites are now flat, bright, grey-white shapes with no shading, two to five
+ * times brighter than the skin right under the eye ... at golden hour the shaded half turns lavender or mauve ... no shadow from
+ * the upper lid on the eyeball and no pink inner corner"; Brea's whites "warmer and darker", "shaded by the lid".)
+ *   - THE WHITE'S SHADE (face.js eyeShade, per ball vertex: its place in the opening): the upper lid's shadow over the top of the
+ *     ball (to NPC_OCC_UP of the light at the lid's edge, gone 15 deg under it), the lower lid's softer one, and the fall-off into
+ *     both corners (NPC_OCC_LAT at the corner, gone 3.2 mm in), on the white's albedo and its specular; the iris under the upper
+ *     lid in the same shade, and the cornea's sky band under it too (the lid hides that sky);
+ *   - THE WHITE'S VALUE x NPC_W_GAIN and a warm ivory NPC_W_TINT (was a near-neutral 1.0/0.98/0.955 at x 1): the judge's 1.3-1.8 x
+ *     the lids' skin beside it, not a paper sticker;
+ *   - THE SHADED HALF warm: the white's sky light (the hemisphere's blue) taken to its own luminance in NPC_W_BOUNCE (the socket
+ *     sees the skin round it more than the sky), which had read lavender under the golden grade;
+ *   - THE INNER CORNER (the caruncle) the paint's own skin colour, rosier (NPC_CAR), over the inner 0.5-2.6 mm;
+ *   - THE IRIS x NPC_IRIS (a darker disc, so the white can be dimmer and the iris still read at 3 m);
+ *   - THE WET POINT's eye light lower (NPC_SPOT_DIR: was 0.32/0.42/1.0, on Elder Tavo's heavy upper lid at noon) and its cone wider.
+ */
+const NPC_W_DESAT = '1.0', NPC_W_TINT = 'vec3( 1.0, 0.955, 0.9 )', NPC_W_VAL = '0.5', NPC_W_FLAT = '0.4', NPC_W_GAIN = '0.78';
 const NPC_W_ROUGH = '0.34', NPC_W_DSPEC = '0.5', NPC_W_ISPEC = '0.3';
 const NPC_WIN = 'smoothstep( 0.965, 0.99, dot( calR, calSun ) )';
 const NPC_C_ISPEC = '0.4', NPC_C_BAND = '0.45';
+const NPC_OCC_UP = '0.40', NPC_OCC_LO = '0.72', NPC_OCC_LAT = '0.55', NPC_IRIS = '0.8';
+const NPC_W_BOUNCE = 'vec3( 1.18, 0.96, 0.74 )', NPC_CAR = 'vec3( 1.25, 0.80, 0.80 )';
 // the eye light's wet point (the catch-light below): its cone and its strength (step 4: was 0.9935-0.9985 and 0.9; step 5 1.6)
-const NPC_SPOT = '0.990, 0.997', NPC_SPOT_K = '1.6';
+const NPC_SPOT = '0.986, 0.996', NPC_SPOT_K = '1.6', NPC_SPOT_DIR = 'vec3( 0.30, 0.25, 1.0 )';
 function npcFace(shader) {
   shader.uniforms.npcEyeProbe = NPC_EYE_PROBE;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec4 _npceye;\nvarying vec4 vNpcEye;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvNpcEye = _npceye;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform vec2 npcEyeProbe;')
-    // the eye's white: the eye (w) outside the cornea (y)
+    .replace('#include <common>', '#include <common>\nuniform vec2 npcEyeProbe;\nvarying vec4 vNpcEye;')
+    // the eye's white: the eye (w) outside the cornea (y); its shade by its place in the opening (vNpcEye, face.js eyeShade)
     .replace('#include <map_fragment>', `#include <map_fragment>
   float npcScl = vCalZone.w * ( 1.0 - vCalZone.y );
+  float npcUp = smoothstep( 0.0, 0.25, vNpcEye.x );
+  float npcOcc = mix( ${NPC_OCC_UP}, 1.0, npcUp ) * mix( ${NPC_OCC_LO}, 1.0, smoothstep( 0.0, 0.12, vNpcEye.y ) )
+    * mix( ${NPC_OCC_LAT}, 1.0, smoothstep( 0.0, 0.2, min( vNpcEye.z, vNpcEye.w ) ) );
   {
-    float npcWl = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-    diffuseColor.rgb = mix( diffuseColor.rgb, ${NPC_W_TINT} * mix( npcWl, ${NPC_W_VAL}, ${NPC_W_FLAT} ), ${NPC_W_DESAT} * npcScl );
+    vec3 npcPaint = diffuseColor.rgb;
+    float npcWl = dot( npcPaint, vec3( 0.2126, 0.7152, 0.0722 ) );
+    vec3 npcW = ${NPC_W_TINT} * ( mix( npcWl, ${NPC_W_VAL}, ${NPC_W_FLAT} ) * ${NPC_W_GAIN} * npcOcc );
+    npcW = mix( npcW, min( npcPaint * ${NPC_CAR}, vec3( 1.0 ) ) * mix( npcOcc, 1.0, 0.5 ), 0.85 * ( 1.0 - smoothstep( 0.03, 0.16, vNpcEye.z ) ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, npcW, ${NPC_W_DESAT} * npcScl );
+    diffuseColor.rgb *= mix( 1.0, ${NPC_IRIS} * mix( 0.5, 1.0, npcUp ), vCalZone.w * vCalZone.y );
   }`)
     .replace('( 0.55 * calSkinK * sh * rimV', '( 0.55 * calSkinK * sh * ( 1.0 - vCalZone.w ) * rimV')
     .replace('smoothstep( 0.90, 0.975, dot( calR, calSun ) )', NPC_WIN)
-    .replace('calHue * ( calSkyK * calF * calBand + ', `calHue * ( ${NPC_C_BAND} * calSkyK * calF * calBand + `)
+    .replace('calHue * ( calSkyK * calF * calBand + ', `calHue * ( ${NPC_C_BAND} * mix( 0.3, 1.0, npcUp ) * calSkyK * calF * calBand + `)
+    // the probe's mask: the white green, the cornea blue, the rest of the skin red (the lids' skin beside the white)
     .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-  if ( npcEyeProbe.x > 0.5 ) gl_FragColor = vec4( 0.0, npcScl > 0.5 ? 1.0 : 0.0, vCalZone.y > 0.5 ? 1.0 : 0.0, 1.0 );`)
+  if ( npcEyeProbe.x > 0.5 ) gl_FragColor = vec4( vCalZone.w < 0.5 ? 1.0 : 0.0, npcScl > 0.5 ? 1.0 : 0.0, vCalZone.y > 0.5 ? 1.0 : 0.0, 1.0 );`)
     .replace('float rInv = calCurvMin + calCurv * calCurvK;', `float rInv = calCurvMin + min( calCurv * calCurvK, ${NPC_CURV_MAX} );`)
     .replace('vec3 pre = texture2D( calPreLUT, uvL ).rgb;', `vec3 pre = texture2D( calPreLUT, uvL ).rgb;
 			pre = mix( vec3( dot( pre, vec3( 0.2126, 0.7152, 0.0722 ) ) ), pre, ${NPC_PRE_CHROMA} );`)
@@ -212,15 +241,16 @@ function npcFace(shader) {
   }
 #endif`)
     .replace('#include <aomap_fragment>', `
-  reflectedLight.directSpecular *= mix( 1.0, ${NPC_W_DSPEC} * npcEyeProbe.y, npcScl );
-  reflectedLight.indirectSpecular *= mix( 1.0, ${NPC_W_ISPEC} * npcEyeProbe.y, npcScl );
-  reflectedLight.indirectSpecular *= mix( 1.0, ${NPC_C_ISPEC}, vCalZone.w * vCalZone.y );
+  reflectedLight.directSpecular *= mix( 1.0, ${NPC_W_DSPEC} * npcEyeProbe.y * npcOcc, npcScl );
+  reflectedLight.indirectSpecular *= mix( 1.0, ${NPC_W_ISPEC} * npcEyeProbe.y * npcOcc, npcScl );
+  reflectedLight.indirectSpecular *= mix( 1.0, ${NPC_C_ISPEC} * mix( 0.35, 1.0, npcUp ), vCalZone.w * vCalZone.y );
+  reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, vec3( dot( reflectedLight.indirectDiffuse, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * ${NPC_W_BOUNCE}, npcScl );
 #if NUM_HEMI_LIGHTS > 0
   if ( vCalZone.y > 0.01 ) {
     vec3 npcR = reflect( - geometryViewDir, geometryNormal );
     float npcSL = dot( hemisphereLights[ 0 ].skyColor, vec3( 0.2126, 0.7152, 0.0722 ) );
     vec3 npcHue = hemisphereLights[ 0 ].skyColor / max( npcSL, 1e-4 );
-    float npcSpot = smoothstep( ${NPC_SPOT}, dot( npcR, normalize( vec3( 0.32, 0.42, 1.0 ) ) ) );
+    float npcSpot = smoothstep( ${NPC_SPOT}, dot( npcR, normalize( ${NPC_SPOT_DIR} ) ) );
     reflectedLight.indirectSpecular += npcHue * ( ${NPC_SPOT_K} * npcSpot * smoothstep( 0.015, 0.08, npcSL ) * vCalZone.y );
   }
 #endif
@@ -499,6 +529,12 @@ export class NpcBank {
         const g = o.geometry, n = g.getAttribute('position').count;
         if (!g.getAttribute('_calzone')) g.setAttribute('_calzone', new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true));
         if (!g.getAttribute('_calthin')) g.setAttribute('_calthin', new THREE.BufferAttribute(new Uint8Array(n), 1, true));
+        // (M4 side run, the people's eyes) the white's shade place (npcFace): the face rig's per-vertex eyeShade on the near
+        // skin, 1 (no shade) on any other tier or a skin without a rig
+        if (!g.getAttribute('_npceye')) {
+          const sh = g.userData.faceRig?.eyeShade;
+          g.setAttribute('_npceye', new THREE.BufferAttribute(sh && sh.length === n * 4 ? sh : new Int8Array(n * 4).fill(127), 4, true));
+        }
       });
       applySkinLook(e.skinMat, { tier });
       const skinHook = e.skinMat.onBeforeCompile, skinMat = e.skinMat;

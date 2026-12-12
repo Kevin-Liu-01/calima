@@ -230,12 +230,25 @@ export function buildFaceRig(P0, index, eye, head) {
   // ---- lids: per eye, the opening is the band of the ball no skin covers, seen from the front (ray-cast per 1 mm column)
   const lids = [];
   const tris = eyeTriangles(P, index, eye);
-  for (const E of eyes) {
+  // (M4 side run, the people's eyes, fix round) where each ball vertex sits in its opening, for the white's shade (bank.js npcFace):
+  // x the angle under the upper lid's edge, y over the lower lid's (both /60 deg), z from the inner corner, w from the outer
+  // (both /16 mm); negative under the skin. 1 everywhere else (nothing shaded). Static on the ball: a turned eye carries it.
+  const eyeShade = new Float32Array(n * 4).fill(1);
+  for (const [s, E] of eyes.entries()) {
     const op = opening(P, tris, E, K);
     if (op.error) { lids.push(op); continue; }
     const { b0, b1, up, lo } = op;
     const clampB = (u) => Math.min(b1, Math.max(b0, Math.round(u * 1000)));
     const thUp = (u) => up.get(clampB(u)), thLo = (u) => lo.get(clampB(u));
+    // the nose is at x 0: the left eye's (s 0, +x) inner corner is its b0 column, the right eye's its b1
+    for (const i of E.list) {
+      const u = P[i * 3] - E.c[0], th = Math.atan2(P[i * 3 + 1] - E.c[1], P[i * 3 + 2] - E.c[2]), uu = u * 1000;
+      const o = i * 4, cl = (v) => Math.max(-1, Math.min(1, v));
+      eyeShade[o] = cl((thUp(u) - th) / (60 * D2R));
+      eyeShade[o + 1] = cl((th - thLo(u)) / (60 * D2R));
+      eyeShade[o + 2] = cl((s === 0 ? uu - b0 : b1 - uu) / 16);
+      eyeShade[o + 3] = cl((s === 0 ? b1 - uu : uu - b0) / 16);
+    }
     const cand = [];
     for (let i = 0; i < n; i++) {
       if (eye[i] || !head[i]) continue;
@@ -389,7 +402,7 @@ export function buildFaceRig(P0, index, eye, head) {
     upperLip: S.filter((v) => (below.get(v) || 0) <= 0).sort((a, b) => Math.abs(P[a * 3]) - Math.abs(P[b * 3]))[0] ?? -1,
   };
   return {
-    targets, eyes: eyes.map((E) => ({ c: [E.c[0] + x0, E.c[1], E.c[2]], R: E.R, pole: E.pole, axis: E.axis, prof: E.prof, n: E.list.length })), lids,
+    targets, eyes: eyes.map((E) => ({ c: [E.c[0] + x0, E.c[1], E.c[2]], R: E.R, pole: E.pole, axis: E.axis, prof: E.prof, n: E.list.length })), lids, eyeShade,
     mouth: { ...mouth, cavity: { ...mouth.cavity, c: [mouth.cavity.c[0] + x0, mouth.cavity.c[1], mouth.cavity.c[2]] } },
     stats: { n, eyeGapMm: +(gap * 1000).toFixed(2), K: +K.toFixed(3), x0Mm: +(x0 * 1000).toFixed(2) },
     // (M4 w15) the jaw in the rig's own frame (x not re-centred), for what hangs from it on other meshes (jawFollowWeight)
@@ -594,6 +607,8 @@ export function installFaceGeometry(mesh, eyePatch) {
     stats: rig.stats,
     // (M4 w15) for installJawFollow: the jaw in the rig's frame, and this skin's map to the Head joint's frame
     jaw: rig.jaw, headM: _m.clone(),
+    // (M4 side run, the people's eyes) the white's shade place per vertex (buildFaceRig eyeShade), as bytes for bank.js
+    eyeShade: Int8Array.from(rig.eyeShade, (v) => Math.round(v * 127)),
   };
   geo.userData.faceRig = rec;
   mesh.updateMorphTargets();

@@ -19,6 +19,10 @@
  * the contrast white L / iris L (the iris reads when the white is well over it; contrastAll the same over every white pixel,
  * its edge included: at 3 m a white is a few pixels wide), its sheen (pixels at L >= 120: the pale
  * mirror over the iris) and its glint (pixels at L >= 180: the wet point), each as a count and a share of the cornea.
+ * (Fix round, the blind eye judge at 046a2cf4.) The mask draws the rest of the people's skin red: per eye also lidPx / lidL (the
+ * skin within about 3 mm of the white or the cornea) and overLid (whiteAllL / lidL: the judge's bar 1.3-1.8); and over every
+ * white pixel, the edge included (so a 3 m white of a few pixels is read too): `whole` (the mean colour), `shade` (its pixels under
+ * the median L: the half that read lavender) and `litAll` (the rest), each { rgb, L, hue, sat }.
  * Brea's eyes are not read (her skin is not the people's program).
  */
 export async function probe(frame) {
@@ -68,16 +72,30 @@ export async function probe(frame) {
     U.value.set(0, 1);
     if (L0?.set) L0.set({ bloomScale: bs0 });
     const sel = boxes.map((b, k) => {
-      const m = masks[k], W_ = [], C_ = [], A_ = [];
+      const m = masks[k], W_ = [], C_ = [], A_ = [], S_ = [];
       const isW = (i, j) => { if (i < 0 || j < 0 || i >= b.w || j >= b.h) return false; const o = (j * b.w + i) * 4; return m[o + 1] > m[o] + 60 && m[o + 1] > m[o + 2] + 60; };
       const isC = (i, j) => { const o = (j * b.w + i) * 4; return m[o + 2] > m[o] + 60 && m[o + 2] > m[o + 1] + 60; };
+      const isS = (i, j) => { const o = (j * b.w + i) * 4; return m[o] > m[o + 1] + 60 && m[o] > m[o + 2] + 60; };
       for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
         const o = (j * b.w + i) * 4;
         if (isW(i, j)) A_.push(o);
         if (isW(i, j) && isW(i - 1, j) && isW(i + 1, j) && isW(i, j - 1) && isW(i, j + 1)) W_.push(o);
         else if (isC(i, j)) C_.push(o);
       }
-      return { W: W_, C: C_, Wall: A_ };
+      // (fix round) the lids' skin beside the eye: skin pixels (red in the mask) within D of a white or cornea pixel, D a fifth of
+      // the box's half-width (about 3 mm), at least 2 px
+      const D = Math.max(2, Math.round(b.w * 0.1)), eyePx = new Uint8Array(b.w * b.h);
+      for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) if (isW(i, j) || isC(i, j)) eyePx[j * b.w + i] = 1;
+      for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
+        if (!isS(i, j)) continue;
+        let near = false;
+        for (let dj = -D; dj <= D && !near; dj++) for (let di = -D; di <= D; di++) {
+          const ii = i + di, jj = j + dj;
+          if (ii >= 0 && jj >= 0 && ii < b.w && jj < b.h && eyePx[jj * b.w + ii] && di * di + dj * dj <= D * D) { near = true; break; }
+        }
+        if (near) S_.push((j * b.w + i) * 4);
+      }
+      return { W: W_, C: C_, Wall: A_, S: S_ };
     });
     // the white's and the cornea's numbers off one frame
     const stats = (shots) => sel.map((q, k) => {
@@ -93,6 +111,31 @@ export async function probe(frame) {
       if (q.Wall.length) { let la = 0; for (const o of q.Wall) la += lum(f[o], f[o + 1], f[o + 2]); r.whiteAllPx = q.Wall.length; r.whiteAllL = +(la / q.Wall.length).toFixed(1); }
       if (nc) Object.assign(r, { irisL: ni ? +(li / ni).toFixed(1) : null, sheenPx: sheen, sheen: +(sheen / nc).toFixed(3), glintPx: glint, glint: +(glint / nc).toFixed(3) });
       if (r.whiteAllL != null && r.irisL) r.contrastAll = +(r.whiteAllL / Math.max(1, r.irisL)).toFixed(2);
+      // (fix round) the lids' skin beside it, and the white over it (the judge's bar: 1.3-1.8)
+      if (q.S.length) {
+        let ls = 0; for (const o of q.S) ls += lum(f[o], f[o + 1], f[o + 2]);
+        r.lidPx = q.S.length; r.lidL = +(ls / q.S.length).toFixed(1);
+        if (r.whiteAllL != null) r.overLid = +(r.whiteAllL / Math.max(1, r.lidL)).toFixed(2);
+      }
+      // the colour of every white pixel (lit and shaded) and of its shaded half (under the median L): the judge's mauve
+      const hsv = (cr, cg, cb) => {
+        const x = Math.max(cr, cg, cb), m_ = Math.min(cr, cg, cb);
+        let h = 0;
+        if (x > m_) { h = x === cr ? ((cg - cb) / (x - m_)) % 6 : x === cg ? (cb - cr) / (x - m_) + 2 : (cr - cg) / (x - m_) + 4; h *= 60; if (h < 0) h += 360; }
+        return { rgb: [Math.round(cr), Math.round(cg), Math.round(cb)], L: +lum(cr, cg, cb).toFixed(1), hue: +h.toFixed(1), sat: +(x > 0 ? (x - m_) / x : 0).toFixed(3) };
+      };
+      if (q.Wall.length) {
+        const Ls = q.Wall.map((o) => lum(f[o], f[o + 1], f[o + 2])).sort((a, c) => a - c), md = Ls[Ls.length >> 1];
+        let ar = 0, ag = 0, ab = 0, dr = 0, dg = 0, db = 0, dn = 0, lr = 0, lg = 0, lb = 0, ln = 0;
+        for (const o of q.Wall) {
+          ar += f[o]; ag += f[o + 1]; ab += f[o + 2];
+          if (lum(f[o], f[o + 1], f[o + 2]) < md) { dr += f[o]; dg += f[o + 1]; db += f[o + 2]; dn++; } else { lr += f[o]; lg += f[o + 1]; lb += f[o + 2]; ln++; }
+        }
+        const na = q.Wall.length;
+        r.whole = hsv(ar / na, ag / na, ab / na);
+        if (dn) r.shade = hsv(dr / dn, dg / dn, db / dn);
+        if (ln) r.litAll = hsv(lr / ln, lg / ln, lb / ln);
+      }
       if (!n) return r;
       const mr = sr / n, mg = sg / n, mb = sb / n, mx = Math.max(mr, mg, mb), mn = Math.min(mr, mg, mb);
       let hue = 0;
