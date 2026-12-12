@@ -640,7 +640,10 @@ export function buildWallRock(kit, ground, bandHex) {
         let col = p.col;
         const below = hi - y;
         // (bo3: 0.42 over 1.3 m at ef0f1334: under a 2.5 m brow the shade reaches further down the face)
-        if (over > 0) col = col.map((v) => v * (1 - (0.42 + 0.16 * clamp((over - 0.8) / 1.2, 0, 1)) * clamp(over / 0.4, 0, 1) * Math.max(0, 1 - below / (1.3 + 0.5 * clamp(over - 0.8, 0, 1.5)))));
+        // (fix round, fix 7: "a brow shadow the shadow cascade actually reaches at 85 m": from the bench the cascade's texels
+        // are wider than the brow's own shadow, so the shade under a lip is laid in the rock's colour: 0.5-0.72 dark, reaching
+        // 1.6-2.8 m down under the 2.5 m brow; was 0.42-0.58 over 1.3-2.05 m)
+        if (over > 0) col = col.map((v) => v * (1 - (0.5 + 0.22 * clamp((over - 0.8) / 1.2, 0, 1)) * clamp(over / 0.4, 0, 1) * Math.max(0, 1 - below / (1.6 + 0.8 * clamp(over - 0.8, 0, 1.5)))));
         else if (over < 0) col = mix(col, DUST, 0.35 * clamp(-over / 0.4, 0, 1) * Math.max(0, 1 - below / 0.5));
         P.set([p.x, y, c.z], (i * R + r) * 3); C.set(col, (i * R + r) * 3);
         if (r === 0) edgeBottom[k][i] = { p: [p.x, y, c.z], col };

@@ -37,7 +37,8 @@ export const STRATA_LOOK = Object.freeze({ detail: 1.0, hue: 0.18, cracks: 0.45,
  */
 // (M4 build-out round 2, the director's row 12: "one red-brown hue from sea to sky, the strata barely separate". The three
 // rocks are told apart by value AND hue now: black basalt, pale cream tuff and grey ash, rust scoria between them)
-export const ROCK_GAIN = Object.freeze({ basalt: 0.34, ash: 1.5, scoria: 1.0, tuff: 1.6 });   // (0.5 / 1.5 / 0.9 / 1.45 at 5a17dbd0) (0.62 / 1.35 / 0.95 / 1.3 at d42aaf31: neighbours still only 4.8 L* apart at 200 m)
+// (bo3 fix round, the blind judge's fix 7: "lower the contrast of the pale bands": ash 1.38, tuff 1.48, were 1.5, 1.6)
+export const ROCK_GAIN = Object.freeze({ basalt: 0.34, ash: 1.38, scoria: 1.0, tuff: 1.48 });   // (0.5 / 1.5 / 0.9 / 1.45 at 5a17dbd0) (0.62 / 1.35 / 0.95 / 1.3 at d42aaf31: neighbours still only 4.8 L* apart at 200 m)
 /**
  * EACH BAND CHANGES ALONG THE WALL (fix round after the wave 8 check at 2861b9b0: "the bands are still near-even stripes;
  * vary each band's colour and texture along the wall, not only its thickness"). Over 8-40 m each rock drifts between two

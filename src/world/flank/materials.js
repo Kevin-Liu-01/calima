@@ -74,7 +74,9 @@ export const FLANK_LIGHT = Object.freeze({
   // (M4 build-out 2 fix round, the blind judge's fix 7: "the bench is uniform violet sky-light; warm its fill". The sky's
   // share on the ground was turned blue-violet (0.74, 0.75, 0.9 at a13932d9); the fill under a golden sky is partly the
   // light thrown back off the sunlit wall and ground: neutral-warm now, blue held lowest so it cannot go pink)
-  ground: Object.freeze({ sun: Object.freeze([1.4, 1.34, 1.0]), sky: Object.freeze([0.84, 0.79, 0.74]) }),   // (0.8, 0.76, 0.86 at 65b6559f: the bench still read pink)
+  // (bo3 fix round, the blind judge's fix 7: "a deeper violet-rose in the shadows instead of the lavender-grey murk": the
+  // sky's share on the bench a step darker and rose, green held lowest, blue under red so it cannot go lavender; was 0.84, 0.79, 0.74)
+  ground: Object.freeze({ sun: Object.freeze([1.4, 1.34, 1.0]), sky: Object.freeze([0.8, 0.68, 0.72]) }),   // (0.8, 0.76, 0.86 at 65b6559f: the bench still read pink)
 });
 const g3 = (c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 export const SHADE_TINT_GLSL = `reflectedLight.indirectDiffuse *= ${g3(SHADE_TINT)};
