@@ -151,16 +151,19 @@ const EYE_FACE = { dist: 1.0, height: 1.55, target: { fwd: 0, side: 0, up: 1.52 
 const EYE_FAR = { dist: 3.0, height: 1.58, target: { fwd: 0, side: 0, up: 1.52 }, fov: 30 };
 const FACE_BARS = { minPx: 400, inLens: 0.08, visible: 0.6 }, FAR_BARS = { minPx: 300, inLens: 0.2, visible: 0.6 };
 const eyeLens = (base, id, hour, cam, bars, extra = {}) => ({
-  ...base, id, hour, subject: `${base.subject.replace(/: .*$/, '')}: the eyes, ${cam === EYE_FAR ? '3 m' : '1 m'} at ${hour === GOLD ? 'golden hour' : 'noon'}`,
+  ...base, id, hour, subject: `${base.subject.replace(/: .*$/, '')}: the eyes, ${cam.dist > 2 ? '3 m' : '1 m'} at ${hour === GOLD ? 'golden hour' : 'noon'}`,
   camera: { mode: 'orbit', yawRel: 20, ...cam }, look: { ...base.look, centreHead: true, ...extra.look },
   subjects: base.subjects.map((x) => ({ ...x, ...bars, ...(extra.object ? { name: extra.name, object: extra.object } : {}) })),
   ...(extra.ref ? { ref: extra.ref } : {}),
   note: 'M4 side run (people\'s eyes): soft off-white whites, a small wet highlight, an iris that reads at 3 m',
 });
 const CALLINGS = [
-  { tag: 'healer', person: 'lantern-keeper', name: 'the Healer (Lantern-Keeper Mise)' },
-  { tag: 'trader', person: 'salt-porter-2', name: 'the Trader (the second Salt Porter)' },
+  // (up: the lens's aim and height raised by the person's own eye height over Ansel's, read off the first film at ad40e60a:
+  //  at Ansel's 1.52 m the Trader's eyes sat at the frame's top edge, 0.115 m over hers; the Healer's 0.047 m)
+  { tag: 'healer', person: 'lantern-keeper', name: 'the Healer (Lantern-Keeper Mise)', up: 0.047 },
+  { tag: 'trader', person: 'salt-porter-2', name: 'the Trader (the second Salt Porter)', up: 0.115 },
 ];
+const raise = (cam, up) => ({ ...cam, height: +(cam.height + up).toFixed(3), target: { ...cam.target, up: +(cam.target.up + up).toFixed(3) } });
 for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
   FRAME_LIST.push(
     eyeLens(byId('F20-face'), `F20-eye${ht}`, h, EYE_FACE, FACE_BARS),
@@ -172,10 +175,12 @@ for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
     const more = { look: { person: c.person, personId: `${c.tag}-turn`, clip: 'Idle_Loop' }, name: c.name, object: `person-${c.tag}-turn`,
       ref: { written: `${c.name}: the eyes soft off-white whites in sun and shade (no metal, no brass, no glint smear), a small wet highlight, an iris that reads at 3 m; the skin in Brea's range` } };
     FRAME_LIST.push(
-      { ...eyeLens(byId('F20-face'), `F21-${c.tag}${ht}`, h, EYE_FACE, FACE_BARS, more), subject: `${c.name}: the eyes, 1 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
-      { ...eyeLens(byId('F20-face'), `F21-${c.tag}far${ht}`, h, EYE_FAR, FAR_BARS, more), subject: `${c.name}: the eyes, 3 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
+      { ...eyeLens(byId('F20-face'), `F21-${c.tag}${ht}`, h, raise(EYE_FACE, c.up), FACE_BARS, more), subject: `${c.name}: the eyes, 1 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
+      { ...eyeLens(byId('F20-face'), `F21-${c.tag}far${ht}`, h, raise(EYE_FAR, c.up), FAR_BARS, more), subject: `${c.name}: the eyes, 3 m at ${ht === 'gold' ? 'golden hour' : 'noon'}` },
     );
   }
+  // Brea at the face lens in the same light, for the skin's range (skin-tone.mjs --frames)
+  FRAME_LIST.push(breaAt(byId(`F20-eye${ht}`), `F20-breaeye${ht}`, 'head'));
 }
 
 export const FRAMES = Object.freeze(FRAME_LIST);

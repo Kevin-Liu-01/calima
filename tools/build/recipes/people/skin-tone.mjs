@@ -30,6 +30,13 @@ export const FACE_BOX = {
   'F77-facesun': [680, 430, 890, 595],
   'F77-breafacesun': [530, 520, 720, 700],
   'F20-facesun': [655, 450, 840, 665],
+  // (M4 side run, the people's eyes) the eye lenses at 1 m (stagings/people.mjs eyeLens: the face lenses' own cameras, the head
+  // on the mark, at golden hour and noon) and Brea at Ansel's in the same light
+  'F20-eyegold': [655, 450, 840, 665], 'F20-eyenoon': [655, 450, 840, 665],
+  'F77-eyegold': [680, 430, 890, 595], 'F77-eyenoon': [680, 430, 890, 595],
+  'F21-healergold': [655, 450, 840, 665], 'F21-healernoon': [655, 450, 840, 665],
+  'F21-tradergold': [655, 450, 840, 665], 'F21-tradernoon': [655, 450, 840, 665],
+  'F20-breaeyegold': [725, 380, 925, 560], 'F20-breaeyenoon': [725, 380, 925, 560],
 };
 const SHEET_BOX = [150, 120, 640, 500];
 
