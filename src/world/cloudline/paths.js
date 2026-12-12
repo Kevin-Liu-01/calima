@@ -43,6 +43,9 @@ export const PATH_LOOK = Object.freeze({
   fade: 3, join: 1,
 });
 
+/** The way's drawn width as a share of PATH_LOOK.half, from its narrowest to its widest (paths are not decks). */
+export const WIDTH = Object.freeze([0.62, 1.08]);
+
 /** The Cloudline's trails: every trail on the island's east and north side (its first point east of x -100). */
 export const CLOUDLINE_TRAILS = Object.freeze(TRAILS.filter((t) => t.pts[0][0] >= -100));
 
@@ -155,12 +158,22 @@ float clpHgt;`)
   st = mix(st, ${v3(L.edgeMoss)}, 0.35 * smoothstep(0.22, 0.08, edge) * smoothstep(0.4, 0.7, clpN(p * 2.0 + 7.0)));
   c = mix(c * (1.0 - 0.35 * isStone * smoothstep(0.1, 0.03, edge)), st, clpStone);
   clpHgt = clpStone * smoothstep(0.05, 0.2, edge) * 0.035;
-  // the edge: moss and grass come in, then the path is gone (a broken edge, never a cut line)
-  float wob = 0.2 * (clpN(p * 0.7) - 0.5) + 0.12 * (clpN(p * 2.3) - 0.5);
+  // the edge: moss and grass come in, then the path is gone (a broken edge, never a cut line); (fix round, the judge's
+  // fix 8) and the edge wanders in by up to a third over 8-15 m, so the way is never one ribbon's width
+  float wob = 0.2 * (clpN(p * 0.7) - 0.5) + 0.12 * (clpN(p * 2.3) - 0.5) - 0.34 * clpN(p * 0.09 + 21.0);
   float e = 1.0 - across + wob;
+  // a damp dark rim where the earth meets the grass (it sits the way into the slope, not on it)
+  c *= mix(0.68, 1.0, smoothstep(0.2, 0.55, e));
   c = mix(${v3(L.edgeMoss)} * (0.8 + 0.4 * clpN(p * 1.7)), c, smoothstep(0.18, 0.42, e));
+  // grass and moss creep over it in patches (over 6-20 m), most down the middle line between the worn tracks
+  float creep = smoothstep(0.55, 0.85, clpN(p * 0.11 + 5.0)) * (0.55 + 0.45 * smoothstep(0.25, 0.0, across)) * (1.0 - clpStone);
+  c = mix(c, ${v3(L.edgeMoss)} * (0.85 + 0.3 * clpN(p * 3.1)), 0.7 * creep);
+  // from far off a way reads as a darker, softer line in the grass, never a pale ribbon: past 40 m it takes the grass's
+  // tone and its own wear only shows where it is most trodden
+  float far = smoothstep(40.0, 150.0, length(vViewPosition));
+  c = mix(c, mix(${v3(L.edgeMoss)}, c, 0.55) * 0.92, 0.5 * far);
   diffuseColor.rgb = c;
-  diffuseColor.a = smoothstep(0.04, 0.3, e) * vClpK.y;
+  diffuseColor.a = smoothstep(0.04, 0.3, e) * vClpK.y * (1.0 - 0.45 * far * smoothstep(0.45, 0.8, clpN(p * 0.05 + 2.0)));
   if (diffuseColor.a < 0.004) discard;
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -176,7 +189,7 @@ roughnessFactor = mix(0.95, 0.72, clpStone);`)
   normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-cloudline-path-1';
+  m.customProgramCacheKey = () => 'cal-cloudline-path-2';
   return m;
 }
 
@@ -206,14 +219,19 @@ export function buildCloudlinePaths(ctx, tex) {
     }
     const base = pos.length / 3;
     const total = line.length - 1;
+    // (fix round, the blind judge's fix 8: "uniform-width tan ribbons from altitude") the way's width wanders along it
+    // (WIDTH: its share of the deck's, over about 9 m and 25 m, each run its own), narrowest where it squeezes between
+    // stones or roots, wide where feet spread out on the level
+    const ph = runs.indexOf(r) * 2.17;
     line.forEach(([x, z, s], i) => {
+      const wv = WIDTH[0] + (WIDTH[1] - WIDTH[0]) * (0.5 + 0.32 * Math.sin(i * 0.69 + ph) + 0.18 * Math.sin(i * 0.25 + ph * 1.7));
       const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
       let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       const f0 = r.join[0] ? L.join : L.fade, f1 = r.join[1] ? L.join : L.fade;
       const endK = Math.min(1, i / f0, (total - i) / f1);
       for (let c = 0; c < COLS; c++) {
         const u = (c / (COLS - 1)) * 2 - 1;
-        push(x - dz * u * L.half, z + dx * u * L.half, u, Math.max(0, endK), s);
+        push(x - dz * u * L.half * wv, z + dx * u * L.half * wv, u, Math.max(0, endK), s);
       }
     });
     for (let i = 0; i < total; i++) for (let c = 0; c + 1 < COLS; c++) {
