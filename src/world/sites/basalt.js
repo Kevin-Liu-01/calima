@@ -86,14 +86,79 @@ const ORGAN_LIGHT_GLSL = /* glsl */ `
   reflectedLight.indirectDiffuse += oFillY * oGlow * pow(1.0 - oNv, 3.0) * oSide * oBack * uOrganLight.y;
 }
 #endif`;
+/**
+ * THE ROCK'S SURFACE (M4 build-out 2, the director's row 18: "the Organ Shelf columns read as matte grey-brown boxes
+ * with no edge light"). On the columns' faces, from the across-facet coordinate (aEdge, pushColumn):
+ *   BEVEL   the last 14 % of a facet toward each vertical arris turns its normal toward the next facet (31 deg at the
+ *           arris, halfway between the two), so a low sun draws a lit line down every arris that turns toward it, and
+ *           the chipped edge is a little paler and less rough (fresh rock)
+ *   SEAM    the last 2-4 % is the dark crease where two packed columns meet (x 0.35)
+ *   LICHEN  crust in blots (world-space value noise, 1.1 m and 0.37 m), most on the tops and the faces toward the trade
+ *           wind (from 045): pale grey-green, and rust-orange in some blots
+ *   STAIN   dark streaks running down the faces from the joints (water and iron), x 0.82-1.06
+ * Value noise by an arithmetic hash (no sines); one more varying pair. Measured with the frames (see the lane result).
+ */
+const ORGAN_ROCK_VERT = /* glsl */ `
+attribute float aEdge;
+varying float vOEdge;
+varying vec3 vOWPos;
+varying vec3 vONw;`;
+const ORGAN_ROCK_PARS = /* glsl */ `
+varying float vOEdge;
+varying vec3 vOWPos;
+varying vec3 vONw;
+float oHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float oNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(oHash(i), oHash(i + vec3(1, 0, 0)), f.x), mix(oHash(i + vec3(0, 1, 0)), oHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(oHash(i + vec3(0, 0, 1)), oHash(i + vec3(1, 0, 1)), f.x), mix(oHash(i + vec3(0, 1, 1)), oHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`;
+const ORGAN_ROCK_COLOR = /* glsl */ `
+#ifndef CAL_O_NOROCK
+{
+  float oE = abs(vOEdge);
+  float oSeam = smoothstep(0.955, 0.992, oE);
+  float oArris = smoothstep(0.74, 0.93, oE) * (1.0 - oSeam);
+  vec3 oNw = normalize(vONw);
+  // stains down the faces from the joints
+  float oSt = oNoise(vec3(vOWPos.x * 2.3, vOWPos.y * 0.11, vOWPos.z * 2.3));
+  diffuseColor.rgb *= mix(1.0, 0.82 + 0.24 * oSt, 1.0 - abs(oNw.y));
+  // lichen crust
+  float oL = oNoise(vOWPos * 0.9) * 0.62 + oNoise(vOWPos * 2.7 + 3.1) * 0.38;
+  float oUpK = smoothstep(-0.1, 0.75, oNw.y), oWind = smoothstep(-0.3, 0.8, dot(oNw.xz, vec2(0.7071, -0.7071)));
+  float oLich = smoothstep(0.6, 0.72, oL + 0.2 * oUpK + 0.1 * oWind - 0.12) * (1.0 - oSeam);
+  vec3 oLc = mix(vec3(0.21, 0.22, 0.175), vec3(0.33, 0.165, 0.05), step(0.64, oNoise(vOWPos * 0.37 + 7.0)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, oLc * (0.85 + 0.3 * oL), oLich * 0.8);
+  // the arris a little paler (chipped, fresh), the seam dark
+  diffuseColor.rgb *= (1.0 + 0.2 * oArris) * mix(1.0, 0.35, oSeam);
+}
+#endif`;
+const ORGAN_ROCK_NORMAL = /* glsl */ `
+#include <normal_fragment_maps>
+#ifndef CAL_O_NOROCK
+{
+  float oB = smoothstep(0.74, 0.97, abs(vOEdge));
+  if (oB > 0.001) {
+    vec3 oUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    vec3 oT = cross(normal, oUpV);
+    float oTl = length(oT);
+    if (oTl > 0.2) normal = normalize(normal + (oT / oTl) * sign(vOEdge) * 0.62 * oB);
+  }
+}
+#endif`;
 function organLight(mat) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = function (shader, renderer) {
     if (typeof prev === 'function') prev.call(this, shader, renderer);
     shader.uniforms.uOrganLight = ORGAN_LIGHT;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>${ORGAN_ROCK_VERT}`)
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvOEdge = aEdge;\nvOWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvONw = normalize(mat3(modelMatrix) * objectNormal);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec4 uOrganLight;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uOrganLight.z;\n#ifdef USE_FOG\ndiffuseColor.rgb *= 1.0 + uOrganLight.w * (1.0 - smoothstep(140.0, 320.0, length(vFogWorldPos - cameraPosition)));\n#endif')
+      .replace('#include <common>', `#include <common>\nuniform vec4 uOrganLight;${ORGAN_ROCK_PARS}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= uOrganLight.z;\n#ifdef USE_FOG\ndiffuseColor.rgb *= 1.0 + uOrganLight.w * (1.0 - smoothstep(140.0, 320.0, length(vFogWorldPos - cameraPosition)));\n#endif${ORGAN_ROCK_COLOR}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#ifndef CAL_O_NOROCK\nroughnessFactor *= mix(1.0, 0.62, smoothstep(0.74, 0.93, abs(vOEdge)));\n#endif')
+      .replace('#include <normal_fragment_maps>', ORGAN_ROCK_NORMAL)
       .replace('#include <lights_fragment_end>', ORGAN_LIGHT_GLSL);
   };
   mat.customProgramCacheKey = () => 'cal-organ-light';
@@ -147,7 +212,7 @@ const D2R = Math.PI / 180;
  *  - the fracture planes are steeper and more of them (60 % at 27-43 deg), the spalls deeper.
  */
 function pushColumn(out, cx, cz, rad, y0, y1, rot, seed, tone, lean = [0, 0]) {
-  const P = out.pos, N = out.nor, C = out.col;
+  const P = out.pos, N = out.nor, C = out.col, E = out.edge;
   const R = mulberry32(seed);
   const cham = Math.min(0.06 + rad * 0.05, (y1 - y0) * 0.1);
   const JC = Math.min(0.045, 0.02 + rad * 0.04), JG = 0.016;       // joint bevel, half the groove
@@ -176,15 +241,18 @@ function pushColumn(out, cx, cz, rad, y0, y1, rot, seed, tone, lean = [0, 0]) {
     const a = rot + (i / 6) * Math.PI * 2; const g = seg[si];
     return [cx + Math.cos(a) * r * g[2] + g[0] + lx(yy), cz + Math.sin(a) * r * g[2] + g[1] + lz(yy)];
   };
-  const tri = (ax, ay, az, bx, by, bz, cx2, cy2, cz2, nx, ny, nz, ka, kb, kc) => {
+  // (M4 build-out 2) ea..ec: the across-facet coordinate, -1 at the facet's left arris (corner s) to +1 at its right
+  // (corner s + 1), 0 on tops and fractures: the shader's bevel, lit arris and dark seam (ORGAN_ROCK_*)
+  const tri = (ax, ay, az, bx, by, bz, cx2, cy2, cz2, nx, ny, nz, ka, kb, kc, ea = 0, eb = 0, ec = 0) => {
     P.push(ax, ay, az, bx, by, bz, cx2, cy2, cz2);
     N.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
     C.push(br * ka, bg * ka, bb * ka, br * kb, bg * kb, bb * kb, br * kc, bg * kc, bb * kc);
+    E.push(ea, eb, ec);
   };
   // a quad a(lo, left) b(lo, right) c(hi, right) d(hi, left), one normal, tone left/right at lo/hi
   const quad = (a, b, c2, d, n, kl, kr, klh = kl, krh = kr) => {
-    tri(a[0], a[1], a[2], c2[0], c2[1], c2[2], b[0], b[1], b[2], n[0], n[1], n[2], kl, krh, kr);
-    tri(a[0], a[1], a[2], d[0], d[1], d[2], c2[0], c2[1], c2[2], n[0], n[1], n[2], kl, klh, krh);
+    tri(a[0], a[1], a[2], c2[0], c2[1], c2[2], b[0], b[1], b[2], n[0], n[1], n[2], kl, krh, kr, -1, 1, 1);
+    tri(a[0], a[1], a[2], d[0], d[1], d[2], c2[0], c2[1], c2[2], n[0], n[1], n[2], kl, klh, krh, -1, -1, 1);
   };
   const shadeAt = (yy) => {
     // wet foot, vertical streaks
@@ -238,8 +306,8 @@ function pushColumn(out, cx, cz, rad, y0, y1, rot, seed, tone, lean = [0, 0]) {
     const nx = mx / ml, nz = mz / ml;
     // the side wall rises to the fracture line (a broken column shows its full face up to the break)
     const kc = k0 * facetK[s];
-    tri(ax, yt, az, ib, hB, ibz, bx, yt, bz, nx, 0.25, nz, kc * 1.1, kc * 1.2, kc * 0.86);
-    tri(ax, yt, az, ia, hA, iaz, ib, hB, ibz, nx, 0.25, nz, kc * 1.1, kc * 1.25, kc * 1.2);
+    tri(ax, yt, az, ib, hB, ibz, bx, yt, bz, nx, 0.25, nz, kc * 1.1, kc * 1.2, kc * 0.86, -1, 1, 1);
+    tri(ax, yt, az, ia, hA, iaz, ib, hB, ibz, nx, 0.25, nz, kc * 1.1, kc * 1.25, kc * 1.2, -1, -1, 1);
     // the fracture: fresh, rough, lighter than the weathered faces; lichen and salt on the old flat tops
     const hc = topAt(cx + lx(y1), cz + lz(y1));
     const lich = steep < 0.2 && vnoise(cx * 0.9 + s, cz * 0.9) > 0.62 ? 1.6 : 1.3;
@@ -256,7 +324,7 @@ function pushColumn(out, cx, cz, rad, y0, y1, rot, seed, tone, lean = [0, 0]) {
  */
 const _tm = new THREE.Matrix4(), _tv = new THREE.Vector3(), _tn = new THREE.Vector3(), _tq = new THREE.Quaternion(), _te = new THREE.Euler(), _ts = new THREE.Vector3(1, 1, 1);
 function pushTalus(out, x, y, z, rad, len, yaw, tip, roll, tone, R) {
-  const P = out.pos, N = out.nor, C = out.col;
+  const P = out.pos, N = out.nor, C = out.col, E = out.edge;
   _tm.compose(_tv.set(x, y, z), _tq.setFromEuler(_te.set(roll, yaw, Math.PI / 2 + tip, 'YXZ')), _ts);
   _c.setHex(tone).convertSRGBToLinear();
   const k0 = 0.8 + R() * 0.3;
@@ -274,7 +342,7 @@ function pushTalus(out, x, y, z, rad, len, yaw, tip, roll, tone, R) {
     if (_tn.x * (pa[0] + pb[0] + pc[0] - 3 * x) + _tn.y * (pa[1] + pb[1] + pc[1] - 3 * y) + _tn.z * (pa[2] + pb[2] + pc[2] - 3 * z) < 0) {
       _tn.negate(); P.push(...pa, ...pc, ...pb);
     } else P.push(...pa, ...pb, ...pc);
-    for (let i = 0; i < 3; i++) { N.push(_tn.x, _tn.y, _tn.z); C.push(_c.r * k, _c.g * k, _c.b * k); }
+    for (let i = 0; i < 3; i++) { N.push(_tn.x, _tn.y, _tn.z); C.push(_c.r * k, _c.g * k, _c.b * k); E.push(0); }
   };
   for (let i = 0; i < 6; i++) {
     const j = (i + 1) % 6, k = k0 * (0.85 + 0.3 * (i % 2));
@@ -290,7 +358,7 @@ function pushTalus(out, x, y, z, rad, len, yaw, tip, roll, tone, R) {
  * `terrain` is ctx.terrain.
  */
 export function buildOrganShelf(terrain, clusters = ORGAN) {
-  const out = { pos: [], nor: [], col: [] };
+  const out = { pos: [], nor: [], col: [], edge: [] };
   const columns = [];
   const report = [];
   const clusterRecs = [];
@@ -364,6 +432,7 @@ export function buildOrganShelf(terrain, clusters = ORGAN) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(out.nor, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(out.col, 3));
+  geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(out.edge, 1));
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0.02, name: 'r5-organ-basalt' });
