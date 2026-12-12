@@ -40,19 +40,22 @@ import { fileURLToPath } from 'node:url';
 import { V, strut, ball, rbox, torus, plate, lathe, basis, at, AXIS_Z, cable } from '../lib/hs.mjs';
 import {
   THREE, C, KBucket, mergeLabelled, finish, writeInstrument, solveKnee, numeralUV, lod1From, BAND, bandV,
-  resetKitStats, rivet, rivetRing, lampDrum, limbRing, gyroRing, antenna, banner, levelVial,
+  resetKitStats, rivet, rivetRing, lampDrum, limbRing, gyroRing, antenna, levelVial,
 } from './parts/kit.mjs';
-import { loftShell, surveyLeg, skirtPlate } from './parts/shell.mjs';
+import { loftShell, jointedLeg, skirtPlate } from './parts/shell.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const LANE = 'instruments';
 export const RECIPE = 'tools/build/instruments/gen-tiller.mjs';
 export const OUTPUTS = ['public/models/instruments/tiller.glb'];
 
-/** The banner: the Gauge's sun-bleached orchil with a pale linen hem (it reads against basalt and crust by value). */
-const BANNER_PALE = 0xa392ab;
-/** A slightly dustier enamel for the belly plates (they sit in the hull's own shade). */
-const ENAMEL_LOW = 0xd8cdb8;
+/**
+ * M4 build-out 2 (the creative director's change 5: "squat beige drums on stick legs"): the enamel is WHITE, as the
+ * binding line-up's (the kit's #E6DCC8 bone read beige under the golden grade); the game's wear chips it to the iron at
+ * every plate's seam (the edge field, loftShell `edgeField`) and yellows it in patches. The belly plates a step down.
+ */
+const EN = 0xefebe2;
+const ENAMEL_LOW = 0xdcd6ca;
 /** The skirt's two gunmetals (a little lighter than the joints', so its plates and rivets still read). */
 const SKIRT = 0x46474b, SKIRT_B = 0x3d3e42;
 
@@ -87,8 +90,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   /* ------------------------------- the plated hull --------------------------- */
   const shellOpts = {
     seamsU: [0.06, 0.2, 0.33, 0.5, 0.67, 0.8, 0.94], seamsZ: [-1.2, -0.45, T.split, 1.05],
-    rivetEvery: 0.25, uSteps: 44, zStep: 0.12,
-    plateTone: (u0, u1) => ((u0 >= 0.33 && u1 <= 0.67) ? ENAMEL_LOW : C.ENAMEL),
+    rivetEvery: 0.25, uSteps: 40, zStep: 0.12, tone: EN, edgeField: true,
+    plateTone: (u0, u1) => ((u0 >= 0.33 && u1 <= 0.67) ? ENAMEL_LOW : EN),
   };
   const rear = loftShell(H('pelvis'), T.sections, { ...shellOpts, zMax: T.split, caps: [true, false] });
   loftShell(H('chest'), T.sections, { ...shellOpts, zMin: T.split, caps: [false, true] });
@@ -184,7 +187,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
    * instruments, never as a pair of eyes. */
   const OX = T.drumOX;
   const CHZ = (T.chinZ0 + T.chinZ1) / 2;
-  rbox(H('chest'), V(OX, T.chinY, CHZ), [0.44, 0.07, T.chinZ1 - T.chinZ0], 0.02, { surf: 'glaze', tone: C.ENAMEL, wear: 0.4 });
+  rbox(H('chest'), V(OX, T.chinY, CHZ), [0.44, 0.07, T.chinZ1 - T.chinZ0], 0.02, { surf: 'glaze', tone: EN, wear: 0.4 });
   strut(H('chest'), V(OX - 0.22, T.chinY - 0.035, T.chinZ1 - 0.01), V(OX + 0.22, T.chinY - 0.035, T.chinZ1 - 0.01), 0.016, 0.016, { surf: 'bronze', tone: C.BRASS, sides: 8, wear: 0.6 });
   for (const s of [1, -1]) strut(H('chest'), V(OX + s * 0.17, T.chinY - 0.03, T.chinZ0 + 0.02), V(OX * 0.6 + s * 0.12, 1.36, 1.5), 0.026, 0.022, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
   const TUR = V(OX, T.chinY + 0.04, T.drumC[2] + 0.12);
@@ -196,7 +199,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   strut(H('head'), V(OX - 0.27, TUR.y + 0.07, DC.z), V(OX + 0.27, TUR.y + 0.07, DC.z), 0.03, 0.03, { surf: 'graphite', tone: C.GUNMETAL, sides: 8 });
   for (const s of [1, -1]) {
     plate(H('head'), [[-0.07, -0.02], [0.07, -0.02], [0.05, 0.27], [-0.05, 0.27]], 0.024, 0.005,
-      basis(V(0, 0, -s), V(0, 1, 0), V(s, 0, 0), V(OX + s * 0.255, TUR.y + 0.07, DC.z)), { surf: 'glaze', tone: C.ENAMEL, wear: 0.45 });
+      basis(V(0, 0, -s), V(0, 1, 0), V(s, 0, 0), V(OX + s * 0.255, TUR.y + 0.07, DC.z)), { surf: 'glaze', tone: EN, wear: 0.45 });
     strut(H('head'), V(OX + s * (T.drumR + 0.005), DC.y, DC.z), V(OX + s * 0.285, DC.y, DC.z), 0.042, 0.042, { surf: 'bronze', tone: C.BRASS, sides: 12, wear: 0.6 });
     rivet(H('head'), V(OX + s * 0.286, DC.y, DC.z), V(s, 0, 0), 0.012);
   }
@@ -216,7 +219,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     for (let u = 0.5, best = Infinity; u <= 1; u += 0.005) { const q = skin.at(u, SZ).p; if (q.y > 1.66 && Math.abs(q.x - SX) < best) { best = Math.abs(q.x - SX); y0s = q.y; } }
     const y1s = y0s + 0.5;
     strut(H('chest'), V(SX, y0s - 0.05, SZ), V(SX, y0s + 0.04, SZ), 0.05, 0.045, { surf: 'graphite', tone: C.GUNMETAL, sides: 10 });
-    strut(H('chest'), V(SX, y0s + 0.04, SZ), V(SX, y1s, SZ), 0.024, 0.022, { surf: 'glaze', tone: C.ENAMEL, sides: 8, wear: 0.4 });
+    strut(H('chest'), V(SX, y0s + 0.04, SZ), V(SX, y1s, SZ), 0.024, 0.022, { surf: 'glaze', tone: EN, sides: 8, wear: 0.4 });
     for (let k = 1; k <= 4; k++) {
       const y = y0s + 0.04 + (k * (y1s - y0s - 0.04)) / 5;
       strut(H('chest'), V(SX, y - 0.012, SZ), V(SX, y + 0.012, SZ), 0.0255, 0.0255, { surf: 'glaze', tone: C.VERM, sides: 8 });
@@ -229,8 +232,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const HOP = crown(T.hopperZ).clone().add(V(0, -0.03, 0));
   const hopMk = H('pelvis').mark();
   lathe(H('pelvis'), [
-    P(0, 0, 'graphite', C.GUNMETAL), P(0.26, 0, 'graphite', C.GUNMETAL), P(0.27, 0.04, 'glaze', C.ENAMEL),
-    P(0.29, 0.10, 'glaze', C.ENAMEL), P(0.30, 0.13, 'bronze', C.BRASS), P(0.315, 0.16, 'bronze', C.BRASS),
+    P(0, 0, 'graphite', C.GUNMETAL), P(0.26, 0, 'graphite', C.GUNMETAL), P(0.27, 0.04, 'glaze', EN),
+    P(0.29, 0.10, 'glaze', EN), P(0.30, 0.13, 'bronze', C.BRASS), P(0.315, 0.16, 'bronze', C.BRASS),
     P(0.28, 0.17, 'graphite', C.GUNMETAL), P(0.22, 0.09, 'graphite', C.GUNMETAL), P(0, 0.09, 'graphite', C.GUNMETAL),
   ], at(HOP.x, HOP.y, HOP.z), { segs: 36, wear: 0.4, crease: 30 });
   H('pelvis').decalSince(hopMk, { frame: at(HOP.x, HOP.y, HOP.z), uPeriod: 6, fn: (p) => (p.y > 0.125 && p.y < 0.165 && Math.hypot(p.x, p.z) > 0.29
@@ -243,23 +246,21 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     strut(H('pelvis'), V(s * 0.2, HOP.y + 0.16, HOP.z), V(s * 0.12, VC.y - 0.035, VC.z), 0.016, 0.014, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.6 });
   }
   gyroRing(H('pelvis'), VC, V(0, Math.cos(0.35), Math.sin(0.35)), 0.21, 0.013, { pivot: V(1, 0, 0), radial: 40 });
-  // two antennae aft, the taller with a banner yard
+  // two antennae aft
   const A0 = crown(T.mastZ);
   for (const [x, top, cross] of [[0.14, T.top, 0.05], [-0.16, T.top - 0.16, 0]]) {
     const base = V(x, A0.y - 0.04, T.mastZ);
     lathe(H('pelvis'), [P(0, 0, 'bronze', C.BRASS), P(0.05, 0, 'bronze', C.BRASS), P(0.045, 0.04, 'bronze', C.BRASS), P(0.025, 0.06, 'bronze', C.BRASS)], at(base.x, base.y, base.z), { segs: 12, wear: 0.6 });
     antenna(H('pelvis'), base.clone().add(V(0, 0.05, 0)), V(x, top, T.mastZ), { r: 0.012, finial: 0.1, cross });
   }
-  {
-    const yz = T.mastZ, yy = 2.6;
-    strut(H('pelvis'), V(0.14, yy, yz), V(0.14, yy, yz - 0.38), 0.009, 0.009, { surf: 'bronze', tone: C.BRASS, sides: 6, wear: 0.6 });
-    banner(H('pelvis'), V(0.14, yy - 0.012, yz - 0.2), V(0, 0, -1), { w: 0.28, h: 0.34, out: V(1, 0, 0), tone: BANNER_PALE, hem: C.STAFF });
-  }
+  // (M4 build-out 2) no banner: BIBLE §7.3's banner rule hangs them only from the Gauge, the Plumb, the Screed's mast and
+  // the Transit; the taller antenna carries a brass gyroscope ring at its yard height instead
+  gyroRing(H('pelvis'), V(0.14, 2.5, T.mastZ), V(0, 1, 0), 0.07, 0.008, { radial: 24 });
 
   /* ------------------------------- the stern collar and the auger -------------- */
   const TAIL0 = V(0, 1.66, -1.74), TAIL1 = V(0, 1.6, -1.98), TIP = V(0, 1.4, -2.42);
   lathe(H('tail1'), [
-    P(0, 0, 'graphite', C.GUNMETAL), P(0.25, 0, 'graphite', C.GUNMETAL), P(0.26, 0.03, 'glaze', C.ENAMEL), P(0.24, 0.13, 'glaze', C.ENAMEL),
+    P(0, 0, 'graphite', C.GUNMETAL), P(0.25, 0, 'graphite', C.GUNMETAL), P(0.26, 0.03, 'glaze', EN), P(0.24, 0.13, 'glaze', EN),
     P(0.235, 0.15, 'bronze', C.BRASS), P(0.2, 0.2, 'bronze', C.BRASS), P(0.15, 0.24, 'graphite', C.GUNMETAL), P(0, 0.24, 'graphite', C.GUNMETAL),
   ], at(TAIL0.x, TAIL0.y, TAIL0.z, new THREE.Matrix4().makeRotationX(-Math.PI / 2)), { segs: 28, wear: 0.4, panels: 4, gap: 3 });
   rivetRing(H('tail1'), TAIL0.clone().add(V(0, 0, -0.16)), V(0, 0, -1), 0.236, 10, 0.009, { radial: true });
@@ -287,7 +288,10 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       LEGS.push({ id, parent, hinge, hip, knee, ankle, toe, s, zs: Math.sign(az) });
     }
   }
-  for (const Lg of LEGS) surveyLeg(H, Lg, { thighR: 0.052, shinR: 0.043, shin: 'enamel', pad: T.pad, boss: Lg.parent });
+  // (M4 build-out 2) the line-up's jointed frames: gunmetal bars with actuators under white-enamel guards rimmed in brass,
+  // facing out of the body (and a little fore or aft by row), a big knee hub; was the M2 stick (a thin enamel greave and
+  // an enamel staff shin, 0.052 / 0.043 m)
+  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.072, shinR: 0.064, pad: T.pad, boss: Lg.parent, tone: EN });
 
   /* ------------------------------- recentre ----------------------------------- */
   const all = [...hull.values(), ...glass.values(), AUGER];
@@ -337,7 +341,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   const glassAll = mergeLabelled(glass, BONE_ORDER, 'tiller-vial');
   finish(AUGER, { occluders: [hullAll], rays: 28, dist: 0.4, footBand: 0, lamps: [], verdigris: 0.3 });
   const fin = finish(hullAll, { occluders: [glassAll, AUGER], rays: 28, dist: 0.4, footBand: 0.6, lamps: [], verdigris: 0.3 });
-  const lod1 = await lod1From(hullAll, 0.3, 'tiller-lod1');   // I-04: LOD1 <= 40 % of LOD0
+  const lod1 = await lod1From(hullAll, 0.22, 'tiller-lod1');   // I-04: LOD1 <= 40 % of LOD0 (0.3 until M4 build-out 2: the jointed legs' triangles)
 
   const ICE = new THREE.Color(C.ICE);
   const target = file || path.join(out, OUTPUTS[0]);

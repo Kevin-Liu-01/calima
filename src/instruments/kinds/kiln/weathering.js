@@ -196,7 +196,7 @@ const _m = new THREE.Matrix4();
  * Wear one hull mesh. Its material becomes its own clone (a tool node's matrix to the body frame is not the hull's); the
  * hull's own patch (lib/hull.js: the rim, the flash), if it has one, runs first. Returns the material.
  */
-export function weatherHull(mesh, bodyRoot, { dust = DUST.ash, tex = made } = {}) {
+export function weatherHull(mesh, bodyRoot, { dust = DUST.ash, tex = made, clean = 0, lift = 0 } = {}) {
   if (!mesh?.isMesh || !mesh.material || Array.isArray(mesh.material) || !tex) return null;
   bodyRoot.updateWorldMatrix(true, false); mesh.updateWorldMatrix(true, false);
   const src = mesh.material, prev = Object.prototype.hasOwnProperty.call(src, 'onBeforeCompile') ? src.onBeforeCompile : null;
@@ -207,9 +207,25 @@ export function weatherHull(mesh, bodyRoot, { dust = DUST.ash, tex = made } = {}
   src.userData = keep;
   mat.userData = { ...keep };                           // the hull look's uniforms stay shared, never copied
   const u = { uWeather: { value: tex }, uDust: { value: new THREE.Vector3(...dust) }, uWxBody: { value: new THREE.Matrix4().copy(_m.copy(bodyRoot.matrixWorld).invert()).multiply(mesh.matrixWorld) } };
+  if (lift) u.uWxBody.value.premultiply(_m.makeTranslation(0, lift, 0));
   mat.userData.weatherU = u;
-  mat.onBeforeCompile = function (shader, renderer) { if (prev) prev.call(mat, shader, renderer); patchWeather(shader, u); };
-  mat.customProgramCacheKey = () => `${KEY}|${prevKey}`;
+  // (M4 build-out 2) `clean`: the share of the enamel's wear taken back off between the chips (the Dredge's own patch,
+  // dredge/art.js, as an option): the M3 wear is tuned for the Malpais' 3 m kinds and yellows a white hull to salmon
+  // under the golden grade; the chips at the seams stay. `lift` (m) raises the wear's body frame (its foot grime)
+  const uClean = clean > 0 ? { value: clean } : null;
+  if (uClean) u.uWxClean = uClean;
+  mat.onBeforeCompile = function (shader, renderer) {
+    if (prev) prev.call(mat, shader, renderer);
+    patchWeather(shader, u);
+    if (uClean) {
+      shader.uniforms.uWxClean = uClean;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uWxClean;')
+        .replace('vec3 wc = diffuseColor.rgb;', 'vec3 wc = diffuseColor.rgb;\n  vec3 wxBase = wc;')
+        .replace('metalnessFactor = mix(metalnessFactor, 0.35, wxChip);', 'metalnessFactor = mix(metalnessFactor, 0.35, wxChip);\n    wc = mix(wc, wxBase, uWxClean * (1.0 - wxChip));\n    roughnessFactor = mix(roughnessFactor, 0.34, uWxClean * (1.0 - wxChip));');
+    }
+  };
+  mat.customProgramCacheKey = () => `${KEY}|${prevKey}${uClean ? '|clean' : ''}`;
   mat.needsUpdate = true;
   mesh.material = mat;
   return mat;

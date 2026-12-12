@@ -18,7 +18,8 @@
  * Space: metres, +Y up, +Z forward. Deterministic (no clocks, no Math.random).
  */
 import { THREE, C, rivet, staff } from './kit.mjs';
-import { V, strut, ball, lathe, plate, rbox, at } from '../../lib/hs.mjs';
+import { V, strut, ball, lathe, plate, rbox, at, basis, SURF, PALETTE_W } from '../../lib/hs.mjs';
+import { DRESS } from '../gen-m3-art.mjs';
 
 const sgnpow = (t, e) => Math.sign(t) * Math.pow(Math.abs(t), e);
 
@@ -53,6 +54,9 @@ function ringPoint(s, u, inset = 0) {
  *   skip(u0, u1, z0, z1)  return true to leave a plate out (a hatch, a skirt's seat)
  *   plateTone(u0, u1, z0, z1)  a plate's tone (default `tone`)
  *   rivetSkip(p, u, z) return true to leave a rivet out
+ *   edgeField  (M4 build-out 2) write the M3 kinds' edge field into the plates' uv0.x (0 in a plate's middle, 1 on its
+ *              seam, `edgeIn` m in: 0.09): the game's wear (src/instruments/kinds/kiln/weathering.js) chips the enamel
+ *              to the iron there. Off by default (a recipe that does not ask is unchanged)
  */
 export function loftShell(b, sections, opts = {}) {
   const S = sections;
@@ -83,8 +87,9 @@ export function loftShell(b, sections, opts = {}) {
   // panel cells: between consecutive U seams (cyclic) and Z seams
   const uEdges = seamsU.length ? seamsU : [0];
   const zEdges = [z0, ...seamsZ, z1];
-  const quad = (pos, nor, A, B, Cc, D, nA, nB, nC, nD) => {
+  const quad = (pos, nor, A, B, Cc, D, nA, nB, nC, nD, ef = null, e = null) => {
     // (A, D, B) and (B, D, C): counter-clockwise seen from outside for a grid running +u then +z
+    if (ef) ef.push(e[0], e[3], e[1], e[1], e[3], e[2]);
     pos.push(A.x, A.y, A.z, D.x, D.y, D.z, B.x, B.y, B.z, B.x, B.y, B.z, D.x, D.y, D.z, Cc.x, Cc.y, Cc.z);
     nor.push(nA.x, nA.y, nA.z, nD.x, nD.y, nD.z, nB.x, nB.y, nB.z, nB.x, nB.y, nB.z, nD.x, nD.y, nD.z, nC.x, nC.y, nC.z);
   };
@@ -127,16 +132,21 @@ export function loftShell(b, sections, opts = {}) {
     const ua = ua0 + gu, ub = ub0 - gu;
     const za = za0 + (za0 > z0 || !caps[0] ? gap / 2 : 0), zb = zb0 - (zb0 < z1 || !caps[1] ? gap / 2 : 0);
     const nu = Math.max(2, Math.ceil((ub - ua) * uSteps)), nz = Math.max(1, Math.ceil((zb - za) / zStep));
-    const pos = [], nor = [];
+    const pos = [], nor = [], ef = opts.edgeField ? [] : null, eIn = opts.edgeIn ?? 0.09;
     const grid = [];
     for (let j = 0; j <= nz; j++) {
       const row = [];
-      for (let i = 0; i <= nu; i++) { const u = ua + (ub - ua) * i / nu, z = za + (zb - za) * j / nz; row.push({ p: P(u, z), n: N(u, z), u, z }); }
+      for (let i = 0; i <= nu; i++) {
+        const u = ua + (ub - ua) * i / nu, z = za + (zb - za) * j / nz;
+        const s2 = sec(z), g2 = Math.PI * (s2.w + (s2.yt - s2.yb) / 2);
+        const e = 1 - Math.min(Math.min(u - ua, ub - u) * g2, Math.min(z - za, zb - z)) / eIn;
+        row.push({ p: P(u, z), n: N(u, z), u, z, e: Math.max(0, Math.min(1, e)) });
+      }
       grid.push(row);
     }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nu; i++) {
       const A = grid[j][i], B = grid[j][i + 1], Cc = grid[j + 1][i + 1], D = grid[j + 1][i];
-      quad(pos, nor, A.p, B.p, Cc.p, D.p, A.n, B.n, Cc.n, D.n);
+      quad(pos, nor, A.p, B.p, Cc.p, D.p, A.n, B.n, Cc.n, D.n, ef, [A.e, B.e, Cc.e, D.e]);
     }
     // the lip: each edge turns in by `lip` (the plate's thickness at the seam)
     const edge = (pts) => {
@@ -145,14 +155,16 @@ export function loftShell(b, sections, opts = {}) {
         const ai = a.p.clone().addScaledVector(a.n, -lip), ci = c.p.clone().addScaledVector(c.n, -lip);
         const t = c.p.clone().sub(a.p).normalize();
         const out = new THREE.Vector3().crossVectors(t, a.n).normalize();
-        quad(pos, nor, a.p, c.p, ci, ai, out, out, out, out);
+        quad(pos, nor, a.p, c.p, ci, ai, out, out, out, out, ef, [1, 1, 1, 1]);
       }
     };
     const bottom = grid[0], top = grid[nz];
     edge(bottom.slice().reverse()); edge(top);
     edge(grid.map((r) => r[0])); edge(grid.map((r) => r[nu]).reverse());
     const t = opts.plateTone ? opts.plateTone(ua0, ub0, za0, zb0) : tone;
+    const mk = b.pos.length / 3;
     emit(pos, nor, 'glaze', t);
+    if (ef) for (let i = 0; i < ef.length; i++) b.uv[(mk + i) * 2] = (SURF.glaze.slot + 0.5 + 0.4 * ef[i]) / PALETTE_W;
     // rivets down the plate's edges, inset from them
     if (every > 0) {
       const lenZ = zb - za;
@@ -281,4 +293,101 @@ export function skirtPlate(b, outline, M, { d = 0.03, foot = true, every = 0.16,
       if (rows > 1) rivet(b, loc(x, y0 + inset + 0.03, d / 2), out, 0.01);
     }
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* M4 build-out 2: the jointed frame (the binding line-up's legs)       */
+/* ------------------------------------------------------------------ */
+const IRON = { surf: 'graphite', tone: C.GUNMETAL, wear: 0.3 };
+const BRASS = { surf: 'bronze', tone: C.BRASS, wear: 0.6 };
+
+/**
+ * One limb of the line-up's jointed frames, A -> B, radius `r` (the M3 kinds' `limb`, gen-m3-art.mjs, turned so its
+ * guard faces any side): a dark gunmetal bar; a pin across each end (`ends`) with brass caps; one or two hydraulic
+ * actuators beside it (a gunmetal barrel, a bright rod, a brass gland), both ends on the same bone so a walk never
+ * pulls them apart; and a white-enamel GUARD shell over the bar's `out` side, `span` rad round, outlined by a brass
+ * bead and riveted, its vertices carrying the edge field (the wear chips it to the iron along its rims).
+ */
+export function frameLimb(b, A, B, r, { out, guard = true, pistons = 2, ends = [true, true], span = 2.6, tone = C.ENAMEL, guardFrom = 0.14, guardTo = 0.84, rivets = true } = {}) {
+  const { edges, bead } = DRESS;
+  const d = B.clone().sub(A), L = d.length(); d.normalize();
+  const fwd = out.clone().addScaledVector(d, -out.dot(d)).normalize();
+  const side = new THREE.Vector3().crossVectors(d, fwd).normalize();
+  strut(b, A, B, r * 0.62, r * 0.56, { ...IRON, sides: 10 });
+  [A, B].forEach((q, i) => {
+    if (!ends[i]) return;
+    strut(b, q.clone().addScaledVector(side, -r * 1.1), q.clone().addScaledVector(side, r * 1.1), r * 0.92, r * 0.92, { ...IRON, sides: 14 });
+    for (const s of [-1, 1]) strut(b, q.clone().addScaledVector(side, s * r * 1.1), q.clone().addScaledVector(side, s * r * 1.28), r * 0.62, r * 0.5, { ...BRASS, sides: 12 });
+  });
+  // the actuators sit behind the bar (away from the guard), one each side when there are two
+  for (const s of pistons > 1 ? [-1, 1] : [1]) {
+    const o = side.clone().multiplyScalar(s * r * 0.82).addScaledVector(fwd, -r * 0.42);
+    const P0 = A.clone().addScaledVector(d, L * 0.1).add(o), P1 = A.clone().addScaledVector(d, L * 0.56).add(o), P2 = A.clone().addScaledVector(d, L * 0.9).add(o);
+    strut(b, P0, P1, r * 0.27, r * 0.27, { ...IRON, sides: 8 });
+    strut(b, P1, P2, r * 0.15, r * 0.15, { surf: 'chrome', tone: C.CHROME, sides: 6, wear: 0.2 });
+    strut(b, P1.clone().addScaledVector(d, -0.012), P1.clone().addScaledVector(d, 0.016), r * 0.33, r * 0.33, { ...BRASS, sides: 8 });
+    for (const q of [P0, P2]) strut(b, q, q.clone().addScaledVector(o, -0.8), r * 0.12, r * 0.12, { ...IRON, sides: 5 });
+  }
+  if (!guard) return;
+  const y0 = L * guardFrom, y1 = L * guardTo, R0 = r * 1.16, R1 = r * 1.0, N = 6;
+  const z = new THREE.Vector3().crossVectors(side, d);
+  const Mg = basis(side, d, z, A);
+  const zf = z.dot(fwd) > 0 ? 0 : Math.PI;
+  const mk = b.mark(), ym = (y0 + y1) / 2;
+  const Gp = (rr, y) => ({ r: rr, h: y, surf: 'glaze', tone });
+  const opt = { segs: N, phiStart: zf - span / 2, phiLength: span, wear: 0.45, crease: 50 };
+  lathe(b, [Gp(R0 * 0.94, y0), Gp(R0, y0 + L * 0.05), Gp(R0 * 1.02, ym), Gp(R1, y1 - L * 0.04), Gp(R1 * 0.92, y1)], Mg, opt);
+  const I = Mg.clone().invert(), q = V(0, 0, 0);
+  edges(b, mk, (pt) => { q.copy(pt).applyMatrix4(I); const a = Math.abs(Math.atan2(Math.sin(Math.atan2(q.x, q.z) - zf), Math.cos(Math.atan2(q.x, q.z) - zf))); return 1 - Math.min((span / 2 - a) * r, q.y - y0, y1 - q.y) / Math.max(0.05, r * 0.7); });
+  const G = (rr, y) => ({ r: rr, h: y, surf: 'graphite', tone: C.GUNMETAL });
+  lathe(b, [G(R1 * 0.9, y1), G(R1 * 0.96, y1 - L * 0.04), G(R0 * 0.97, ym), G(R0 * 0.9, y0)], Mg, { ...opt, wear: 0.2 });
+  const rim = (y, rr) => { const pts = []; for (let i = 0; i <= N; i++) { const a = zf - span / 2 + (i / N) * span; pts.push(V(Math.sin(a) * rr, y, Math.cos(a) * rr).applyMatrix4(Mg)); } return pts; };
+  const br = Math.max(0.007, Math.min(0.012, r * 0.12));
+  bead(b, rim(y0, R0 * 0.94), br); bead(b, rim(y1, R1 * 0.92), br);
+  for (const s of [-1, 1]) { const a = zf + s * span / 2; bead(b, [[y0, R0 * 0.94], [ym, R0 * 1.02], [y1, R1 * 0.92]].map(([y, rr]) => V(Math.sin(a) * rr, y, Math.cos(a) * rr).applyMatrix4(Mg)), br); }
+  if (rivets) for (const y of [y0 + 0.045, y1 - 0.045]) for (const s of [-1, 1]) { const a = zf + s * span * 0.34; rivet(b, V(Math.sin(a) * R0, y, Math.cos(a) * R0).applyMatrix4(Mg), V(Math.sin(a), 0, Math.cos(a)).transformDirection(Mg), 0.01); }
+}
+
+/**
+ * One stilt leg in the line-up's jointed-frame language (M4 build-out 2; `surveyLeg`'s bones, joints and foot, so a
+ * gait reads it unchanged): a brass hip saddle, a gunmetal hip ball, the thigh and the shin as `frameLimb`s (gunmetal
+ * bars, actuators, enamel guards facing out of the body with brass rims), a big gunmetal knee hub with brass axle
+ * bosses, a bright piston to the ankle, the riveted disc foot. opts: { thighR, shinR, pad, padSegs, boss, out, tone }.
+ */
+export function jointedLeg(H, Lg, opts = {}) {
+  const thigh = `${Lg.id}_thigh`, shin = `${Lg.id}_shin`, foot = `${Lg.id}_foot`;
+  const tr = opts.thighR ?? 0.075, sr = opts.shinR ?? 0.065, padR = opts.pad ?? 0.13;
+  const P = (r, h, surf, tone) => ({ r, h, surf, tone });
+  const out = (opts.out || new THREE.Vector3(Lg.s, 0, 0.45 * (Lg.zs ?? 0))).clone().normalize();
+  if (opts.boss) {
+    const o = new THREE.Vector3(Lg.s, 0, 0);
+    rbox(H(opts.boss), Lg.hip.clone().addScaledVector(o, -0.07), [0.12, tr * 2.4, tr * 3.0], 0.012, { ...BRASS, segs: 1 });
+    strut(H(opts.boss), Lg.hip.clone().add(new THREE.Vector3(0, 0, -tr * 1.8)), Lg.hip.clone().add(new THREE.Vector3(0, 0, tr * 1.8)), tr * 0.55, tr * 0.55, { ...IRON, sides: 8 });
+  }
+  ball(H(thigh), Lg.hip, tr * 1.05, { ...IRON, w: 12, h: 8 });
+  frameLimb(H(thigh), Lg.hip, Lg.knee, tr, { out, ends: [false, false], pistons: 2, tone: opts.tone, guardFrom: 0.2, guardTo: 0.86 });
+  // the knee hub: a big gunmetal ball, a brass axle through it, rivets on its bosses
+  const axle = new THREE.Vector3().crossVectors(Lg.knee.clone().sub(Lg.hip), Lg.ankle.clone().sub(Lg.knee)).normalize();
+  if (axle.x * Lg.s < 0) axle.negate();
+  ball(H(thigh), Lg.knee, tr * 1.3, { ...IRON, w: 14, h: 10 });
+  strut(H(thigh), Lg.knee.clone().addScaledVector(axle, -tr * 1.45), Lg.knee.clone().addScaledVector(axle, tr * 1.45), tr * 0.9, tr * 0.9, { ...BRASS, sides: 14 });
+  for (const e of [1, -1]) rivet(H(thigh), Lg.knee.clone().addScaledVector(axle, e * tr * 1.46), axle.clone().multiplyScalar(e), 0.012);
+  const sd = Lg.ankle.clone().sub(Lg.knee).normalize();
+  const shinLen = Lg.ankle.distanceTo(Lg.knee);
+  const s0 = Lg.knee.clone().addScaledVector(sd, tr * 1.1);
+  const sEnd = Lg.ankle.clone().addScaledVector(sd, -Math.min(0.36, shinLen * 0.2));
+  frameLimb(H(shin), s0, sEnd, sr, { out, ends: [false, true], pistons: 1, tone: opts.tone, guardFrom: 0.05, guardTo: 0.55, span: 2.2 });
+  strut(H(shin), sEnd, Lg.ankle, sr * 0.42, sr * 0.36, { surf: 'chrome', tone: C.CHROME, sides: 8, wear: 0.2 });
+  strut(H(shin), sEnd.clone().addScaledVector(sd, 0.02), sEnd.clone().addScaledVector(sd, 0.06), sr * 0.6, sr * 0.5, { ...BRASS, sides: 10 });
+  ball(H(foot), Lg.ankle, sr * 0.62, { ...IRON, w: 10, h: 6 });
+  const pad = V(Lg.ankle.x, 0, Lg.ankle.z);
+  lathe(H(foot), [P(0, 0, 'rubber', C.RUBBER), P(padR, 0, 'rubber', C.RUBBER), P(padR * 1.04, padR * 0.16, 'bronze', C.BRASS), P(padR * 0.72, padR * 0.44, 'graphite', C.GUNMETAL), P(padR * 0.32, padR * 0.6, 'graphite', C.GUNMETAL), P(0, padR * 0.62, 'graphite', C.GUNMETAL)],
+    at(pad.x, pad.y, pad.z), { segs: opts.padSegs ?? 14, wear: 0.6 });
+  const rr = padR * 0.82;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    rivet(H(foot), V(pad.x + Math.sin(a) * rr, padR * 0.3, pad.z + Math.cos(a) * rr), V(Math.sin(a), 0.6, Math.cos(a)).normalize(), 0.012);
+  }
+  strut(H(foot), Lg.ankle, V(pad.x, padR * 0.55, pad.z), sr * 0.48, sr * 0.55, { ...IRON, sides: 8 });
+  return { axle, sd };
 }

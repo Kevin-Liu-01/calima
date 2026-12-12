@@ -29,7 +29,7 @@ export const FRAMES = [
     camera: { mode: 'orbit', yawRel: 155, dist: 5.0, height: 1.8, target: { fwd: 4.5, side: 0, up: 1.25 }, fov: 50 },
     state: actor('tiller'),
     ref: { crops: ['inst-tiller', 'inst-lineup'] },
-    note: 'M2 wave 2 art: the corrected Tiller (2.7 m, about 4.5 x 1.8 m): a plated white-enamel hull with brass hoops and strakes, the dust skirt to 0.5 m (the herd\'s cover, IN0), six high-kneed stilts outside it, the lamp drum in a yoke at the bow, a seed hopper with a level vial and a gyroscope ring, two antennae and a banner, the auger at the stern. Judge the shared language against the crop; the skirt is the cover the herd beat needs.',
+    note: 'M2 wave 2 art: the corrected Tiller (2.7 m, about 4.5 x 1.8 m): a plated white-enamel hull with brass hoops and strakes, the dust skirt to 0.5 m (the herd\'s cover, IN0), six high-kneed stilts outside it, the lamp drum in a yoke at the bow, a seed hopper with a level vial and a gyroscope ring, two antennae (no banner: BIBLE banner rule), the auger at the stern. M4 build-out 2: white enamel chipped to the iron at the seams (the wear shader), legs as gunmetal jointed frames with actuators under brass-rimmed enamel guards. Judge the shared language against the crop; the skirt is the cover the herd beat needs.',
   },
   {
     id: 'F23-sickle', subject: 'the Sickle with Brea at 6 m', in: 'M2', ...SLATE,

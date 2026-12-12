@@ -12,6 +12,7 @@ import { installHerdRipple, fileStep, fileHold, rippleTick, herdIgnores } from '
 import { hullShapes, hullShapesInto } from '../lib/blockout.js';
 import { setOccluder, clearOccluders, sightBlocked } from '../lib/sight.js';
 import { HOT } from '../lib/hot.js';
+import { weatherTexture, weatherHull, DUST } from './kiln/weathering.js';
 
 /**
  * TILLER — bible §7.4 #3 (medium; the herd, role `herd`). A glazed boat-hull on
@@ -65,6 +66,14 @@ const OCC_FORM = 'built';
 let _occSerial = 0;
 /** The herd-lee report: how often the leader asks (s of sim time) and how near a hull she must be (m). */
 const LEE_DT = 0.2, LEE_NEAR = 6;
+/**
+ * THE WEAR (M4 build-out 2, the creative director's change 5): the M3 kinds' worn enamel (kiln/weathering.js) on the
+ * Tiller's hull: the white enamel chipped to the iron along every plate's seam (the generator's edge field), faded and
+ * yellowed in patches, the brass tarnished, the gunmetal rust-bloomed, the Pans' salt dust on what faces up. `clean`
+ * takes this share of the wear back off the enamel between the chips (a white hull, not a salmon one, in the golden
+ * grade); `lift` raises the foot grime off the skirt onto the legs. Per Tiller one material clone, the program shared.
+ */
+export const TILLER_WEAR = Object.freeze({ dust: 'sand', clean: 0.5, lift: 0.35 });
 
 const HEX_WALK = { stride: 0.95, duty: 0.6, lift: 0.15,
   offsets: { LF: 0, RM: 0, LH: 0, RF: 0.5, LM: 0.5, RH: 0.5 } };       // alternating tripod
@@ -128,12 +137,29 @@ export class Tiller extends ExpansionMachine {
     foldMachineMeshes(this);
     snapSockets(this);
     installHull(this);
+    this._wear();
     // the striking ends' glints (I-05): auger tip, drum lamp, hopper lantern
     this._gAuger = glintAnchor(this, 'tail2', S.auger);
     this._gDrum = glintAnchor(this, 'head', S.lens);
     this._gHopper = glintAnchor(this, 'pelvis', S.lantern);
     this._deathRoll = 0.3;
     this._deathSink = 0.03;
+  }
+
+  /** The worn hull (TILLER_WEAR): now if the shared wear texture is made (onEntry starts it), else when it is. */
+  _wear() {
+    const o = { dust: DUST[TILLER_WEAR.dust] || DUST.ash, clean: TILLER_WEAR.clean, lift: TILLER_WEAR.lift };
+    const apply = () => {
+      if (this._disposed || this._worn) return true;
+      const list = [];
+      this.root.traverse((q) => { if (q.isMesh && q.material?.userData?.instrumentHull && !q.userData?.casterProxy && !q.material.userData.weatherU) list.push(q); });
+      if (!list.length) return true;
+      if (!weatherHull(list[0], this.root, o)) return false;   // the shared texture is not made yet
+      for (let i = 1; i < list.length; i++) weatherHull(list[i], this.root, o);
+      this._worn = true;
+      return true;
+    };
+    if (!apply()) weatherTexture().then(apply);
   }
 
   /** Generator labels vs the weights the rig binds (A-weights-authored). */
@@ -284,7 +310,7 @@ export default {
   /** P-03: the registry height (m) hero-body's big-fight framing reads (`machines.heightOf`). */
   height: HEIGHT,
   spec: { url: URL, targetHeight: HEIGHT, yaw: 0 },
-  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'tiller'); prepareTools(entry); },
+  onEntry: (entry) => { liftExtras(entry); prepareEntry(entry, 'tiller'); prepareTools(entry); weatherTexture(); },
   /** Bible §7.4 #3 attacks on generic builders: Auger Jab (rear), Hopper Burst, Herd Trample; windups 0.45-0.9 s (I-05). */
   tables: {
     perception: { gain: 2.1, periphRange: 9, scanSweep: 1.0, scanPeriod: 5.0, contactRange: 4.6 },
