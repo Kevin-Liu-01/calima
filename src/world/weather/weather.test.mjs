@@ -10,13 +10,13 @@ const R = await weatherRows();
 const ASH = /Ash-step does not silence/;
 
 // The Ash-step row FAILS today: src/hero/ashStep.js (the hero lane's file) drops a walk's step on sand before it reads
-// `ev.wet`. Tier 0 runs this file, so it cannot hold a red test; it holds a TRIPWIRE instead, named as the failure it
+// `ev.wet`. Tier 0 runs this file, so it cannot hold a red test; it holds a KNOWN-FAIL GUARD instead, named as the failure it
 // is: it passes while the row fails (WN4 is NOT met), and turns red the day the hero lane's fix lands, so that this
 // block is deleted and the row's own test (below) takes over. tools/world/weather-rows.mjs exits 1 on the same row.
 for (const r of R.rows) {
   if (ASH.test(r.name)) {
-    test(`KNOWN FAIL, WN4 not met: ${r.id} ${r.name} (${r.value}); delete this tripwire when it turns red`, () => {
-      assert.equal(r.pass, false, 'the Ash-step now hears a wet step: delete the tripwire, the row\'s own test takes over');
+    test(`KNOWN FAIL, WN4 not met: ${r.id} ${r.name} (${r.value}); delete this known-fail guard when it turns red`, () => {
+      assert.equal(r.pass, false, 'the Ash-step now hears a wet step: delete the known-fail guard, the row\'s own test takes over');
     });
     continue;
   }
