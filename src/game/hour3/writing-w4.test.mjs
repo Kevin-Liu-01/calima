@@ -148,3 +148,17 @@ test('Field Books 19 to 24 (the last six of 24): each one ruled page, a sketch, 
   }
   assert.doesNotMatch(books.flatMap((b) => b.page).join(' '), /\bforest\b|\bjungle\b|\bwoods\b/i);
 });
+
+test('the Dredge\'s Sighting card: W1\'s shape (KIND · WORK · VALUE; LAMP, WEAK, CARRIES only; one plain sentence), its numbers the bible\'s', () => {
+  const sc = load(W4.sighting).cards;
+  assert.deepEqual(sc.map((c) => c.id), ['dredge']);
+  const c = sc[0];
+  assert.equal(c.line.split(' · ').length, 3);
+  assert.ok(c.line.startsWith(`${c.kind} · `));
+  assert.deepEqual(Object.keys(c.lamp), ['calm', 'wary', 'hostile', 'dark']);
+  assert.deepEqual(Object.keys(c).filter((k) => !['id', 'at', 'line', 'kind', 'work', 'read'].includes(k)), ['lamp', 'weak', 'carries']);
+  assert.match(c.weak.join(' '), /COUPLINGS ×6/);
+  assert.match(c.carries.join(' '), /CABLE REEL/);
+  for (const l of [c.line, ...Object.values(c.lamp), ...c.weak, ...c.carries]) assert.ok(l.length <= lineMax, l);
+  assert.equal(c.read.split(/(?<=[.!?])\s/).length, 1, 'one plain sentence');
+});

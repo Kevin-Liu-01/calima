@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "set": "W4",
+  "about": "Sighting cards for hour three, in W1's shape: 'line' is the header exactly as printed (KIND · WORK · VALUE); the rows are LAMP, WEAK and CARRIES and no others; 'read' is one plain sentence under the rows.",
+  "cards": [
+    {
+      "id": "dredge",
+      "at": "leg 10",
+      "line": "DREDGE · ANCHOR CABLES · 12 OF 12 HOLDING",
+      "kind": "DREDGE",
+      "work": "CABLE LAYER",
+      "lamp": {
+        "calm": "CALM · laying cable",
+        "wary": "WARY · its reel has stopped",
+        "hostile": "HOSTILE · it is hauling taut",
+        "dark": "DARK"
+      },
+      "weak": [
+        "COUPLINGS ×6 · break 2 to still its back half",
+        "CUTTER HEAD"
+      ],
+      "carries": [
+        "CABLE REEL · bronze cable"
+      ],
+      "read": "It keeps the cables that hold the flank to the rock, and the slack loops behind it are what hurts."
+    }
+  ]
+}
