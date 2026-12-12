@@ -31,7 +31,7 @@
  * round the shoulder-wrist line in a step, deg; handling-row.mjs grades it as W11).
  * Exit code 1 when the bar fails in any case.
  *
- *   node tools/gates/hero-sweep/elbow-plane.mjs [--cases lanceDraw,...|--all] [--log <a handling-bench --log json>] [--json out]
+ *   node tools/gates/hero-sweep/elbow-plane.mjs [--cases lanceDraw,...|--all] [--aim-pitches -1.15,0,0.4] [--log <a handling-bench --log json>] [--json out]
  */
 import { spawnSync } from 'child_process';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'fs';
@@ -57,6 +57,18 @@ else {
   try { logs = JSON.parse(readFileSync(f, 'utf8')); } catch { console.error(r.stdout.slice(-2000), r.stderr.slice(-2000)); process.exit(2); }
   rmSync(tmp, { recursive: true, force: true });
 }
+/* --aim-pitches p,q,...: the bow's aim (rmbFromStowed) again at each lens pitch (the bench's --pitch: + is the lens above
+ * her, the aim down), one process each, as rmbFromStowed@p (aim steps counted apart) */
+if (flag('--aim-pitches')) {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'elbow-plane-')), procs = [];
+  for (const p of flag('--aim-pitches').split(',')) {
+    const f = path.join(tmp, `aim${p}.json`);
+    spawnSync(process.execPath, [path.join(HERE, 'handling-bench.mjs'), '--case', 'rmbFromStowed', '--pitch', p, '--log-to', f], { stdio: 'ignore' });
+    try { logs[`rmbFromStowed@${p}`] = JSON.parse(readFileSync(f, 'utf8')); CASES.push(`rmbFromStowed@${p}`); } catch { /* reported as missing below */ CASES.push(`rmbFromStowed@${p}`); }
+    procs.push(p);
+  }
+  rmSync(tmp, { recursive: true, force: true });
+}
 const sub = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a) => Math.hypot(...a), nrm = (a) => { const l = len(a); return a.map((x) => x / l); };
 const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
@@ -72,7 +84,7 @@ function depth(p, c, X, F, R, floor, elbow) {
   return Math.min(m, -fwd - R[2] * Math.sqrt(Math.max(0, 1 - (lat / R[0]) ** 2)));
 }
 const out = { bar: 'R-M4-90', cases: {}, pass: true };
-const AIM = new Set(['rmbFromStowed']);
+const AIM = new Set(['rmbFromStowed']); for (const k of Object.keys(logs)) if (/^rmbFromStowed/.test(k)) AIM.add(k);   // (also rmbFromStowed@<pitch>)
 for (const c of CASES) {
   const L = logs[c];
   if (!Array.isArray(L) || !L.length || !L[0].skullC) { out.cases[c] = { error: 'no step log with skullC' }; out.pass = false; console.log(`${c.padEnd(17)} ERROR no step log with skullC`); continue; }
