@@ -166,6 +166,47 @@ export async function stageFrame(f, o = {}) {
     // (M4 director fix round, the blind judge's FIX LIST 5: a flat warm-grey studio) the binding turnaround's ground is a
     // grey-violet; her violet and skin read against it, and a cool rim (below) separates her from it
     if (Col) sc.background = new Col('#57516a');
+    // (M4 build-out 2, Brea's look, director row 13) the turnaround's ground is not flat: a dark violet-grey at the top
+    // of the sheet to a pale grey-lavender floor at her feet (sampled off the sheet's open ground: top 49,40,57, mid
+    // 82,71,93, low 121,107,128, floor 143,129,147). A screen-space gradient (a 1 x 256 sRGB texture as the scene's
+    // background: never lit, never graded here), and a soft contact shadow on the floor under her feet
+    const T3 = await import('/tools/look/three.mjs');
+    {
+      const N = 256, px = new Uint8Array(N * 4);
+      const stops = [[0, [40, 33, 48]], [0.3, [62, 53, 74]], [0.55, [86, 75, 98]], [0.78, [116, 103, 124]], [1, [138, 124, 143]]];
+      for (let i = 0; i < N; i++) {
+        const t = i / (N - 1);   // row 0 is the bottom of the screen (a DataTexture is not flipped)
+        const s = 1 - t;          // 0 at the top of the screen
+        let k = 0; while (k < stops.length - 2 && s > stops[k + 1][0]) k++;
+        const [s0, c0] = stops[k], [s1, c1] = stops[k + 1], u = Math.min(1, Math.max(0, (s - s0) / (s1 - s0))), e = u * u * (3 - 2 * u);
+        for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.round(c0[c] + (c1[c] - c0[c]) * e);
+        px[i * 4 + 3] = 255;
+      }
+      const bgTex = new T3.DataTexture(px, 1, N, T3.RGBAFormat, T3.UnsignedByteType);
+      bgTex.colorSpace = T3.SRGBColorSpace; bgTex.magFilter = T3.LinearFilter; bgTex.minFilter = T3.LinearFilter; bgTex.needsUpdate = true;
+      sc.background = bgTex;
+      undo.push(() => bgTex.dispose());
+    }
+    let studioFloor = null;
+    {
+      const N = 64, a = new Uint8Array(N * N * 4);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const dx = (x + 0.5) / N * 2 - 1, dy = (y + 0.5) / N * 2 - 1, r = Math.hypot(dx, dy);
+        // a dense core under the soles and a wide soft falloff (the sheet's figures stand in a pool of their own shade)
+        const v = 0.62 * Math.exp(-((r / 0.32) ** 2)) + 0.30 * Math.max(0, 1 - r) ** 2;
+        const o = (y * N + x) * 4; a[o] = a[o + 1] = a[o + 2] = Math.round(255 * Math.min(1, v)); a[o + 3] = 255;
+      }
+      const aTex = new T3.DataTexture(a, N, N, T3.RGBAFormat, T3.UnsignedByteType);
+      aTex.magFilter = T3.LinearFilter; aTex.minFilter = T3.LinearFilter; aTex.needsUpdate = true;
+      const mat = new T3.MeshBasicMaterial({ color: 0x120c18, alphaMap: aTex, transparent: true, depthWrite: false, fog: false });
+      const geo = new T3.PlaneGeometry(1.7, 1.7); geo.rotateX(-Math.PI / 2);
+      studioFloor = new T3.Mesh(geo, mat);
+      studioFloor.name = 'studio-floor-shade';
+      studioFloor.position.set(p.position.x, p.position.y + 0.004, p.position.z);
+      studioFloor.renderOrder = -1; studioFloor.castShadow = false; studioFloor.receiveShadow = false;
+      sc.add(studioFloor);
+      undo.push(() => { sc.remove(studioFloor); geo.dispose(); mat.dispose(); aTex.dispose(); });
+    }
     sc.environmentIntensity = 0.35;
     undo.push(() => { sc.background = bg0; sc.environment = envMap0; sc.environmentIntensity = envI0; });
     if (sc.fog && 'density' in sc.fog) { const d0 = sc.fog.density; sc.fog.density = 0; undo.push(() => { sc.fog.density = d0; }); }
@@ -190,7 +231,8 @@ export async function stageFrame(f, o = {}) {
       // (director fix round) a cool rim from behind her right shoulder and above, fixed in HER frame, no shadow
       const DL = csm.lights[0]?.constructor;
       if (DL) {
-        const rim = new DL(0xc9d4f2, 1.5);
+        // (M4 build-out 2, row 13) a step stronger, so the cool edge reads on her shoulder, wrap and sash against the dark top
+        const rim = new DL(0xc9d4f2, 2.1);
         rim.castShadow = false;
         rim.position.copy(p.position).addScaledVector(fw, -3).addScaledVector(left, -2).add(new V3(0, 3.2, 0));
         rim.target.position.copy(p.position).add(new V3(0, 1.1, 0));
@@ -214,7 +256,7 @@ export async function stageFrame(f, o = {}) {
     // everything drawn that is not Brea (and what she carries) is hidden, and kept hidden every frame:
     // terrain chunks and scatter re-show themselves as the lens moves
     const heroRoot = p.model;
-    const isHers = (o) => { for (let q = o; q; q = q.parent) if (q === heroRoot) return true; return false; };
+    const isHers = (o) => { if (o === studioFloor) return true; for (let q = o; q; q = q.parent) if (q === heroRoot) return true; return false; };
     const hidden = new Set();
     studioTick = () => {
       sc.traverseVisible((o) => {
