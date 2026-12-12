@@ -444,8 +444,11 @@ function surgeMaterial(U) {
   float foam = smoothstep(0.4, 0.74, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * mix(0.85, 0.97, burst);
   // (fix round, fix 1 on F84: "broken foam where the swell hits the cave mouths and the headland foot") white water churned
   // against the face's foot, its own term (not put through the lace above): solid at the rock, breaking into blobs 2-5 m out
-  float rockW = 1.3 * exp(-max(0.0, -intoFace) / (2.2 + 2.0 * s)) + (n1 - 0.5) * 0.8 + (n2 - 0.5) * 0.45 + 0.25 * s;
-  foam = max(foam, smoothstep(0.46, 0.58, rockW) * (0.75 + 0.2 * s));
+  // (step 5: the noise at full strength at any distance laid white slabs over the shallows in F84-gold; it now only breaks
+  // the churn's own edge, and nothing is drawn past 9 m from the rock)
+  float rockC = 1.3 * exp(-max(0.0, -intoFace) / (1.8 + 1.6 * s)) + 0.2 * s;
+  float rockW = rockC + ((n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.4) * smoothstep(0.15, 0.6, rockC);
+  foam = max(foam, smoothstep(0.5, 0.6, rockW) * (0.75 + 0.2 * s) * (1.0 - smoothstep(6.0, 9.0, -intoFace)));
   // aerated: small dark holes of clear water through the burst's white
   foam *= 1.0 - 0.45 * burst * smoothstep(0.62, 0.8, n3);
   // the body: sea water standing over ground the still sea does not reach (up the cave's floor, over the beach)
@@ -730,9 +733,10 @@ export function buildBoilers(ctx, tex) {
   ctx.game?.systems?.push(system);
   const reef = hideReefStones(ctx.scene);
   // the sea's own white water against the headland's foot (water.js ROCK SURF; M4 build-out 3 fix round, fix 1 on F84):
-  // from the face out to sea over the headland's length, cleared again when the look is taken down
+  // over the headland's length (its west edge far out to sea, so the surf is bounded by its own distance from the shore and
+  // no box edge is drawn across the water: step 5, a seam 12 m west of F84-gold's lens), cleared when the look is taken down
   const water = ctx.terrain?.water ?? ctx.water;
-  const unSurf = water?.setRockSurf?.(-482, HEADLAND.z[0] + 4, -440, HEADLAND.z[1] - 4) ?? (() => {});
+  const unSurf = water?.setRockSurf?.(-560, HEADLAND.z[0] + 2, -436, HEADLAND.z[1] + 2) ?? (() => {});
   const bytes = G.pos.byteLength + G.normal.byteLength + G.color.byteLength + G.wet.byteLength + idxBytes + rise.stats.bytes + sw.bytes + sp.iO.byteLength * 3 + quad.attributes.position.array.byteLength * 3;
   return {
     group, caves: CAVES, system, rock, rise, swell: sw.mesh, spray,

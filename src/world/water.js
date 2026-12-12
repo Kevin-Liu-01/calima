@@ -161,18 +161,25 @@ const SEA_COLOR = /* glsl */ `
      * of two sizes, and past it foam trails the backwash draws out to sea, 25 m at most. */
     if (uRockSurf.z > uRockSurf.x) {
       vec2 bo = max(uRockSurf.xy - p, p - uRockSurf.zw);
-      float rk = 1.0 - smoothstep(-6.0, 6.0, max(bo.x, bo.y));
+      float rk = 1.0 - smoothstep(-12.0, 4.0, max(bo.x, bo.y));
       if (rk > 0.0) {
         float rSet = 0.5 + 0.5 * sin(uTime * 0.52 + sA * 0.021);
-        float W = (4.5 + 6.0 * wNoise(vec2(sA * 0.045, 2.3)) + 4.0 * rSet) * rk;   // (step 4: 3-12 m at f3c0e2f2 read as a thin line from F84)
+        // (step 5, after the film at 3e3821ff: with the band 4.5-14.5 m deep and the noise added at full strength at any
+        // distance, flat white slabs 5-10 m across lay 30 m out in F84 and over F84-gold's shallows like sheets of ice)
+        float W = (3.5 + 5.0 * wNoise(vec2(sA * 0.045, 2.3)) + 3.0 * rSet) * rk;
+        float core = 1.35 * exp(-off / max(W, 0.5));
         float b1 = wNoise(vec2(sA * 0.31, off * 0.42 - uTime * 0.35));
         float b2 = wNoise(vec2(sA * 0.93 + 7.1, off * 1.25 - uTime * 0.8));
-        float F = 1.35 * exp(-off / max(W, 0.5)) + (b1 - 0.5) * 0.8 + (b2 - 0.5) * 0.42;
-        float churn = smoothstep(0.44, 0.56, F);
+        float b3 = wNoise(vec2(sA * 2.3 + 1.7, off * 2.9 - uTime * 1.3));
+        float F = core + (b1 - 0.5) * 0.7 + (b2 - 0.5) * 0.38 + (b3 - 0.5) * 0.16;
+        // solid white only near the rock (where the core is high); further out only the rims of the foam's cells (lace)
+        float solid = smoothstep(0.52, 0.62, F) * smoothstep(0.3, 0.75, core);
+        float rim = smoothstep(0.4, 0.46, F) * (1.0 - smoothstep(0.5, 0.58, F));
+        float churn = max(solid, rim * 0.85) * (1.0 - smoothstep(W * 1.5, W * 2.2, off));
         // the trails: streaks across the shore (fine along it, long across it), their own bright filaments
         float tr = smoothstep(0.6, 0.78, wNoise(vec2(sA * 0.42 + 3.3, off * 0.07 - uTime * 0.04)))
-                 * smoothstep(0.42, 0.62, wNoise(vec2(sA * 1.7, off * 0.6 + 1.9)))
-                 * exp(-off / 14.0) * smoothstep(W * 0.4, W * 1.1, off) * (1.0 - smoothstep(22.0, 26.0, off));
+                 * smoothstep(0.45, 0.55, b3) * (1.0 - smoothstep(0.6, 0.7, b3))
+                 * exp(-off / 12.0) * smoothstep(W * 0.4, W * 1.1, off) * (1.0 - smoothstep(18.0, 24.0, off));
         rockFoam = max(churn, tr * 0.75) * rk;
         foam = max(foam, rockFoam);
       }
