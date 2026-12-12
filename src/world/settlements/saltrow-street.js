@@ -160,7 +160,7 @@ export const STREET_LOOK = Object.freeze({
   earth: [0.098, 0.088, 0.077],      // trodden volcanic dust: a dark warm grey (black sand worn with salt and lime)
   dust: [0.215, 0.205, 0.188],        // the pale dust and salt blown into the lee of the walls
   ash: [0.062, 0.058, 0.056],         // the black sand showing through where the dust is thin
-  rut: [0.74, 0.73, 0.72],            // a rut's factor on the earth: darker (packed, damp)
+  rut: [0.58, 0.57, 0.56],            // a rut's factor on the earth: darker (packed, damp); 0.74 vanished at 4f80cfb7 (F22)
   lime: [0.60, 0.585, 0.53],          // lime wash on the flags
   stone: [0.165, 0.156, 0.142],       // the flags' own grey tuff where the wash is worn through
   basalt: [0.052, 0.049, 0.046],      // the kerbs and pebbles
@@ -213,8 +213,9 @@ float stRough;`)
   vec2 gi = floor(gc), gf = fract(gc) - 0.5;
   float gh = stH(gi + 11.0), gr = 0.12 + 0.2 * stH(gi + 2.3);
   float gm = (1.0 - smoothstep(gr * 0.5, gr, length(gf - (vec2(stH(gi + 5.0), stH(gi + 6.0)) - 0.5) * 0.5))) * far;
-  vec3 gCol = gh < 0.35 ? ${v3(L.ash)} * 0.7 : (gh < 0.6 ? ${v3(L.dust)} * 1.25 : vec3(0.15, 0.085, 0.06));
-  earth = mix(earth, gCol, gm * step(0.55, stH(gi + 9.0)) * 0.55);
+  vec3 gCol = gh < 0.35 ? ${v3(L.ash)} * 0.7 : (gh < 0.6 ? ${v3(L.dust)} * 0.9 : vec3(0.15, 0.085, 0.06));
+  // (after the film at 4f80cfb7: these read as polka dots, pale discs evenly over the street in F22 and F30) rarer, fainter
+  earth = mix(earth, gCol, gm * step(0.74, stH(gi + 9.0)) * 0.28);
   // the 10 cm stones in loose drifts (most cells empty), each its own size, half sunk in the dust
   vec2 pc = p * vec2(9.0, 10.0);
   vec2 pi = floor(pc), pf = fract(pc) - 0.5;
@@ -262,8 +263,9 @@ float stRough;`)
   vec2 hc = vec2(s * 3.2, r * 4.5);
   vec2 hi = floor(hc), hf = fract(hc) - 0.5;
   float hp = (1.0 - smoothstep(0.18, 0.34, length((hf - (vec2(stH(hi + 1.0), stH(hi + 2.0)) - 0.5) * 0.4) * vec2(1.0, 1.4))))
-           * step(0.62, stH(hi + 3.0)) * (0.3 + 0.7 * min(trod + 0.4 * smoothstep(1.5, 0.5, abs(r)), 1.0)) * rutK * mid;
-  earth *= 1.0 - 0.28 * hp;
+           * step(0.84, stH(hi + 3.0)) * (0.0 + 1.0 * min(trod + 0.4 * smoothstep(1.5, 0.5, abs(r)), 1.0)) * rutK * mid;
+  // (after the film at 4f80cfb7: the prints read as an even pocking of ovals over the whole street) a few, in the trodden middle only
+  earth *= 1.0 - 0.16 * hp;
   hEarth += -0.012 * hp;
   hEarth += -0.04 * rut + 0.012 * min(lip, 1.0);
   float roughE = 0.95 - 0.1 * rut - 0.05 * min(trod, 1.0);
@@ -340,7 +342,7 @@ roughnessFactor = stRough;`)
   normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2));
 }`);
   };
-  m.customProgramCacheKey = () => 'cal-saltrow-street-2';
+  m.customProgramCacheKey = () => 'cal-saltrow-street-3';
   return m;
 }
 

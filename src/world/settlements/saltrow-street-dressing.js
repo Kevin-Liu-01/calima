@@ -182,22 +182,28 @@ export function saltrowStreetDressing(ground) {
   }
 
   // ---- spilled salt: drifts round the cones' feet and along the cart's way, low lumpy mounds with a damp edge
-  const SALT = L.salt, DAMP = shade(L.salt, 0.55);
+  // (after the film at 4f80cfb7: the spills read as flat white paper sheets, sharp-edged and too bright) each spill is
+  // a few small lumps run together, a dusty grey-white a step under the cones' salt, a ragged outline (radius 0.45-1.35
+  // of its mean round its rim), a damp darker skirt, and its top broken by bumps
+  const SALT = shade(L.salt, 0.72), DAMP = shade(L.salt, 0.32);
   const spillAt = (x, z, rad, hgt) => {
-    const segs = 11, rings = [0, 0.45, 0.8, 1];
-    const wob = Array.from({ length: segs }, () => 0.7 + 0.5 * R());
+    const segs = 14, rings = [0, 0.4, 0.72, 1];
+    const wob = Array.from({ length: segs }, () => 0.45 + 0.9 * R());
+    for (let i = 0; i < segs; i++) wob[i] = (wob[i] * 2 + wob[(i + 1) % segs] + wob[(i + segs - 1) % segs]) / 4;
+    const bump = rings.map(() => Array.from({ length: segs }, () => 0.5 + R()));
     const ring = (k, i) => {
-      const a = (i / segs) * Math.PI * 2, rr = rad * rings[k] * wob[i % segs];
+      const a = (i / segs) * Math.PI * 2, rr = rad * rings[k] * wob[i % segs] * (k === 3 ? 0.9 + 0.3 * R() : 1);
       const xx = x + Math.cos(a) * rr, zz = z + Math.sin(a) * rr;
-      const hh = hgt * (1 - rings[k] * rings[k]) * (0.8 + 0.4 * R());
-      return [xx, ground(xx, zz) + (k === 3 ? -0.004 : hh + 0.003), zz];
+      const hh = hgt * (1 - rings[k] * rings[k]) * bump[k][i];
+      return [xx, ground(xx, zz) + (k === 3 ? -0.004 : hh + 0.002), zz];
     };
     const P = rings.map((_, k) => Array.from({ length: segs }, (_, i) => ring(k, i)));
-    const cTop = shade(SALT, 0.9 + 0.2 * R());
+    const cTop = shade(SALT, 0.85 + 0.25 * R());
     for (let i = 0; i < segs; i++) {
       const j = (i + 1) % segs;
-      tri(P[0][0], P[1][j], P[1][i], cTop);
-      quad(P[1][i], P[1][j], P[2][j], P[2][i], shade(cTop, 0.95));
+      const v = 0.9 + 0.2 * R();
+      tri(P[0][0], P[1][j], P[1][i], shade(cTop, v));
+      quad(P[1][i], P[1][j], P[2][j], P[2][i], shade(cTop, 0.92 * v));
       quad(P[2][i], P[2][j], P[3][j], P[3][i], DAMP);
     }
     counts.spills++;
@@ -207,7 +213,7 @@ export function saltrowStreetDressing(ground) {
       const a = R() * Math.PI * 2, d = c.r + 0.1 + R() * 0.9;
       const x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
       if (!KO.slice(0, CREW.length + 1).every((q) => Math.hypot(x - q.x, z - q.z) > q.r)) continue;
-      spillAt(x, z, 0.25 + 0.4 * R(), 0.03 + 0.04 * R());
+      spillAt(x, z, 0.16 + 0.26 * R(), 0.025 + 0.035 * R());
     }
   }
   tries = 0;
@@ -215,7 +221,7 @@ export function saltrowStreetDressing(ground) {
     const s = 6 + R() * 34, r = CART_R + (R() - 0.5) * 2.2;
     const p = streetPoint(s, r);
     if (!free(p.x, p.z, 0.3)) continue;
-    spillAt(p.x, p.z, 0.08 + 0.18 * R(), 0.01 + 0.02 * R());
+    spillAt(p.x, p.z, 0.06 + 0.12 * R(), 0.008 + 0.014 * R());
   }
   return { pos, nrm, col, idx, counts };
 }
