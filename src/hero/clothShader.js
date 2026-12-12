@@ -90,10 +90,11 @@ function buildDetail() {
  * the gold-ochre embroidery, grey trousers and blue never pass):
  *   - the albedo one step darker (the bright violets most, x 0.62 / 0.70 / 0.78 on r / g / b: a little toward the
  *     bible's orchil #6B3F73 from the sash's magenta; the dark top only partly)
- *   - value noise at the weave's scale and above (about 4 mm, 1.7 cm and 7 cm cells), each octave faded where a pixel
- *     can no longer see it: dye taken unevenly, never a print
+ *   - value noise at the weave's scale and above (about 4 mm, 1.7 cm and 7 cm cells, +-26 % at most), each octave faded
+ *     where a pixel can no longer see it: dye taken unevenly, never a print (step 2: was +-16 %, unseen at 2.5 m)
  *   - where the direct light does not reach (folds, the shade side), the light it returns turns deep plum
  *   - a sheen lobe at grazing view, driven by the light that is there (the key and the cool rim): lit edges go lilac
+ *     (step 2: (1 - N.V)^3 x 0.15, was ^2.4 x 0.22: on the bunched neck scarf at 0.8 m the lobe washed whole folds lilac-grey)
  * ALU only: no texture, attribute or draw added.
  */
 const DYE_PARS = `
@@ -115,7 +116,7 @@ const DYE_ALBEDO = `
     float vn = calDyeOct( dUv * 6.0 + vec2( 3.1, 7.7 ) ) * 0.35 + calDyeOct( dUv * 1.5 + vec2( 11.3, 2.9 ) ) * 0.4
       + calDyeOct( dUv * 0.35 + vec2( 5.7, 13.1 ) ) * 0.5;
     vec3 darker = mix( vec3( 1.0 ), vec3( 0.62, 0.70, 0.78 ), smoothstep( 0.04, 0.22, mx ) );
-    diffuseColor.rgb = mix( c, c * darker * ( 1.0 + 0.16 * vn ), dyeK );
+    diffuseColor.rgb = mix( c, c * darker * ( 1.0 + 0.26 * vn ), dyeK );
   }`;
 const DYE_LIGHT = `
     if ( dyeK > 0.0 ) {
@@ -126,8 +127,8 @@ const DYE_LIGHT = `
       // folds and the shade side deep plum (the light it returns loses green and some blue)
       outgoingLight *= mix( vec3( 1.0 ), vec3( 0.86, 0.64, 0.80 ), dyeK * ( 1.0 - smoothstep( 0.12, 0.55, litK ) ) );
       // the sheen: the light on it (back out of the dye) at grazing view, lilac
-      float sh = pow( 1.0 - nv, 2.4 );
-      outgoingLight += vec3( 0.66, 0.54, 0.86 ) * ( lumD + 0.35 * lumI ) / alb * sh * 0.22 * dyeK;
+      float sh = pow( 1.0 - nv, 3.0 );
+      outgoingLight += vec3( 0.66, 0.54, 0.86 ) * ( lumD + 0.35 * lumI ) / alb * sh * 0.15 * dyeK;
     }`;
 
 /** Install the hook on an outfit's (source) material, once. `rep`: tiles per atlas uv. Returns the piece uniform. */
