@@ -8,9 +8,14 @@
  *         times its length), its rise in the world: sin of its angle over the horizon. Hanging it is about -1; flat 0;
  *         straight up 1.
  *   rel   the same line's angle off her pelvis's own down (deg): how far the panel is turned off her hips.
- * A panel "stands up" when, at any step of k 0.1-0.3, `up` is over UP_BAR (0.5: 30 deg over the horizon), however far
- * off her hips it is turned (w24 fix round, the blind judge: e41aed31's rule also asked rel over REL_BAR, 40 deg, and so
- * hid the hips-up rise at k 0.27-0.3). Also read: by band, the dive (k 0.1-0.22, the film's b moment), her hips turning
+ *   away  (R-M4-103) the tip's line in her hips' own frame (the pelvis's turn x the joint's bind turn), its level part
+ *         along the panel's "away" line (half back, half out to the panel's own side): > 0 points away from her body.
+ * THE GRADE (R-M4-103, the orchestrator's ruling on the wave 24 final): each panel in HER HIPS' OWN FRAME. A panel within
+ * REL_BAR (40 deg) of her hips' own down LIES, however her hips are turned in the world (upside down at k 0.28 too, where
+ * the tip rises 0.6-0.8 in the world but is only 31-34 deg off her hips). A panel more than REL_BAR off her hips' down
+ * that points away from her body STANDS. A page stands when any panel stands at any step of k 0.1-0.3. (The world rule
+ * of the w24 fix round, tip up over UP_BAR 0.5, is still read and printed, not graded; the same hips rule on k 0.3-0.6
+ * is read only.) Also read: by band, the dive (k 0.1-0.22, the film's b moment), her hips turning
  * over (k 0.22-0.3, the c moment) and k 0.3-0.6; and `jump`, the tip's and the back hem's own line's biggest change of
  * rise in one step (k 0.05-0.6; bar JUMP_BAR 0.5 for the tip). The row: 0 of the pages may stand up or jump. Prints one
  * line a page, the bands and a summary.
@@ -52,23 +57,33 @@ const V3 = THREE.Vector3, a = new V3(), h = new V3(), t = new V3(), pl = new V3(
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s / 4294967296; }; }
 const fwd = (s) => { p.velocity.set(Math.sin(p.heading) * s, 0, Math.cos(p.heading) * s); p.moveSpeed = s; };
-/** each back panel now: [up, rel, panel up, panel rel, hem line's y]. The tip: the hem's (its hinge plus its line times
+/** each back panel now: [up, rel, panel up, panel rel, hem line's y, away]. The tip: the hem's (its hinge plus its line times
  *  its length) where the coat has back hems (COAT_BACK_HEM), else the panel's own line down from its pivot. */
 const ang = (x, y) => Math.acos(Math.max(-1, Math.min(1, x.dot(y)))) * 180 / Math.PI;
+const tl = new V3(), qi = new THREE.Quaternion();
 function read() {
   R.model.updateMatrixWorld(true);
-  return coat.joints.map((J) => {
+  return coat.joints.map((J, j) => {
     const S = coat.backs?.find((x) => x.bone === J.bone), M = S?.hem;
     a.setFromMatrixPosition(J.bone.matrixWorld);
     // (her hips' own down for this panel: the joint's frame at no swing, the pelvis's turn on its bind frame; and the
     //  panel's own down: the same axis in the joint's frame as it is turned now)
-    J.pelvis.getWorldQuaternion(q); q.multiply(J.bindQ); dn.set(0, -1, 0).applyQuaternion(q);
+    J.pelvis.getWorldQuaternion(q); q.multiply(J.bindQ); dn.set(0, -1, 0).applyQuaternion(q); qi.copy(q).invert();
     J.bone.getWorldQuaternion(q); pl.set(0, -1, 0).applyQuaternion(q);
     if (M) { h.setFromMatrixPosition(M.bone.matrixWorld); t.copy(h).addScaledVector(M.d, M.len).sub(a).normalize(); } else t.copy(pl);
-    return [t.y, ang(t, dn), pl.y, ang(pl, dn), M ? M.d.y : pl.y];
+    // (the tip's line in her hips' own frame: its level part along OUT, > 0 when it points away from her body)
+    tl.copy(t).applyQuaternion(qi);
+    return [t.y, ang(t, dn), pl.y, ang(pl, dn), M ? M.d.y : pl.y, tl.x * OUT[j].x + tl.z * OUT[j].z];
   });
 }
 const sideOf = (j) => (coat.joints[j].side > 0 ? 'L' : 'R');
+// (R-M4-103: "away from her body" for each panel, in her hips' own frame (the pelvis's turn x the joint's bind turn: x
+//  her left, y up, z ahead): level, half out to the panel's own side (the side its pivot sits on, read off the pelvis bone's
+//  origin) and half back. A tip whose level part points that way (dot > 0: back, out to its side, or both) points away
+//  from her; one that points ahead or in across her (into her legs or belly) does not. The pivots sit straight out to the
+//  side of the pelvis's origin (|x| 1.00, z -0.05), so the pivot line alone would not count "straight back" as away.)
+const OUT = coat.joints.map((J) => { const o = J.bindPos.clone().applyQuaternion(J.bindQ.clone().invert()); return new V3(Math.sign(o.x) || J.side, 0, -1).normalize(); });
+if (args.includes('--out')) quiet('  out (hips frame x left, z ahead): ' + coat.joints.map((J, j) => `${sideOf(j)} ${OUT[j].x.toFixed(2)},${OUT[j].z.toFixed(2)}`).join('  '));
 
 const out = { upBar: UP_BAR, relBar: REL_BAR, k: [K0, K1], pages: [] };
 let stood = 0, jumped = 0;
@@ -85,7 +100,7 @@ for (let n = FROM; n < FROM + PAGES; n++) {
   for (let i = 0; i < 45; i++) step(R, 1 / 60);
   let tt = 0, prog0 = an.rollProgress(0) ?? 0;
   p.dodging = true;
-  const pg = { page: n, wait, worst: [-9, -9], at: [null, null], rel: [0, 0], relMax: [0, 0], late: [-9, -9], jump: [0, 0], jumpAt: [null, null], dive: [-9, -9], turn: [-9, -9], hemJump: [0, 0], hemJumpAt: [null, null] };
+  const pg = { page: n, wait, stand: [null, null], offMax: [0, 0], offAt: [null, null], offAway: [0, 0], lateStand: [null, null], worst: [-9, -9], at: [null, null], rel: [0, 0], relMax: [0, 0], late: [-9, -9], jump: [0, 0], jumpAt: [null, null], dive: [-9, -9], turn: [-9, -9], hemJump: [0, 0], hemJumpAt: [null, null] };
   let prev = null;
   for (let i = 0; i < 200; i++) {
     const dt = n % 2 ? (1 - 0.06 * rand()) / 60 : 1 / 60;
@@ -103,29 +118,44 @@ for (let n = FROM; n < FROM + PAGES; n++) {
     if (k >= K0 && k <= K1) r.forEach(([u], j) => { const b = k <= KD ? pg.dive : pg.turn; if (u > b[j]) b[j] = +u.toFixed(3); });
     if (k >= K0 && k <= K1) r.forEach(([u, rel], j) => { if (rel > pg.relMax[j]) pg.relMax[j] = +rel.toFixed(1); if (u > pg.worst[j]) { pg.worst[j] = +u.toFixed(3); pg.at[j] = +k.toFixed(3); pg.rel[j] = +rel.toFixed(1); } });
     if (k > K1 && k <= 0.6) r.forEach(([u], j) => { if (u > pg.late[j]) pg.late[j] = +u.toFixed(3); });
+    // (R-M4-103, THE GRADE: in her hips' own frame. A step stands a panel when its tip's line is more than REL_BAR off her
+    //  hips' own down AND points away from her body (away > 0); within REL_BAR it lies, however her hips are turned in the
+    //  world (upside down at k 0.28 too). Kept per panel: the first standing step of k 0.1-0.3 [k, rel, away, up]; the
+    //  most a panel is turned off her hips there and that step's away; the same rule on k 0.3-0.6, read only.)
+    r.forEach(([u, rel, , , , aw], j) => {
+      const st = rel > REL_BAR && aw > 0;
+      if (k >= K0 && k <= K1) {
+        if (rel > pg.offMax[j]) { pg.offMax[j] = +rel.toFixed(1); pg.offAt[j] = +k.toFixed(3); pg.offAway[j] = +aw.toFixed(2); }
+        if (st && !pg.stand[j]) pg.stand[j] = [+k.toFixed(3), +rel.toFixed(1), +aw.toFixed(2), +u.toFixed(3)];
+      } else if (k > K1 && k <= 0.6 && st && !pg.lateStand[j]) pg.lateStand[j] = [+k.toFixed(3), +rel.toFixed(1), +aw.toFixed(2), +u.toFixed(3)];
+    });
     if (prev && k >= 0.05 && k <= 0.6) r.forEach((x, j) => { const d = Math.abs(x[4] - prev[j][4]); if (d > pg.hemJump[j]) { pg.hemJump[j] = +d.toFixed(3); pg.hemJumpAt[j] = +k.toFixed(3); } });
     if (prev && k >= 0.05 && k <= 0.6) r.forEach(([u], j) => { const d = Math.abs(u - prev[j][0]); if (d > pg.jump[j]) { pg.jump[j] = +d.toFixed(3); pg.jumpAt[j] = +k.toFixed(3); } });
     prev = r;
     if (k >= 1) break;
   }
   p.dodging = false; p.dodgeK = 1; fwd(0);
-  pg.stood = pg.worst.some((u) => u > UP_BAR);
+  pg.stood = pg.stand.some(Boolean);
+  pg.stoodWorld = pg.worst.some((u) => u > UP_BAR);
   pg.jumped = pg.jump.some((d) => d > JUMP_BAR);
   if (pg.stood) stood++;
   if (pg.jumped) jumped++;
   out.pages.push(pg);
-  quiet(`page ${n} (wait ${wait}${n % 2 ? ', uneven steps' : ''}): ${coat.joints.map((J, j) => `${J.side > 0 ? 'left' : 'right'} up ${pg.worst[j]} at k ${pg.at[j]} (${pg.rel[j]} deg off her hips; most ${pg.relMax[j]} deg; k 0.3-0.6 up ${pg.late[j]}; jump ${pg.jump[j]} at k ${pg.jumpAt[j]}; hem line jump ${pg.hemJump[j]} at k ${pg.hemJumpAt[j]})`).join(', ')}${pg.stood ? '  STANDS UP' : ''}${pg.jumped ? '  JUMPS' : ''}`);
+  quiet(`page ${n} (wait ${wait}${n % 2 ? ', uneven steps' : ''}): ${coat.joints.map((J, j) => `${J.side > 0 ? 'left' : 'right'} ${pg.stand[j] ? `STANDS at k ${pg.stand[j][0]} (${pg.stand[j][1]} deg off her hips' down, away ${pg.stand[j][2]})` : 'lies'}; most off her hips ${pg.offMax[j]} deg at k ${pg.offAt[j]} (away ${pg.offAway[j]})${pg.lateStand[j] ? `; k 0.3-0.6 stands at k ${pg.lateStand[j][0]} (${pg.lateStand[j][1]} deg)` : ''}; world up ${pg.worst[j]} at k ${pg.at[j]} (${pg.rel[j]} deg off her hips; most ${pg.relMax[j]} deg; k 0.3-0.6 up ${pg.late[j]}; jump ${pg.jump[j]} at k ${pg.jumpAt[j]}; hem line jump ${pg.hemJump[j]} at k ${pg.hemJumpAt[j]})`).join(', ')}${pg.stood ? '  STANDS UP' : ''}${pg.jumped ? '  JUMPS' : ''}`);
 }
 out.stood = stood; out.jumped = jumped; out.jumpBar = JUMP_BAR; out.pass = stood === 0 && jumped === 0;
 out.worst = Math.max(...out.pages.flatMap((x) => x.worst));
 out.late = Math.max(...out.pages.flatMap((x) => x.late));
 out.jump = Math.max(...out.pages.flatMap((x) => x.jump));
 out.hemJump = Math.max(...out.pages.flatMap((x) => x.hemJump));
+out.offMax = Math.max(...out.pages.flatMap((x) => x.offMax));
+out.stoodWorld = out.pages.filter((x) => x.stoodWorld).length;
+out.lateStood = out.pages.filter((x) => x.lateStand.some(Boolean)).length;
 const med = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
 out.bands = { dive: { k: [K0, KD], max: Math.max(...out.pages.flatMap((x) => x.dive)), median: med(out.pages.map((x) => Math.max(...x.dive))), over: out.pages.filter((x) => x.dive.some((u) => u > UP_BAR)).length },
   turn: { k: [KD, K1], max: Math.max(...out.pages.flatMap((x) => x.turn)), median: med(out.pages.map((x) => Math.max(...x.turn))), over: out.pages.filter((x) => x.turn.some((u) => u > UP_BAR)).length },
   late: { k: [K1, 0.6], max: out.late, median: med(out.pages.map((x) => Math.max(...x.late))) } };
 quiet(`  by band (highest up of the worse panel a page: most / median / pages over ${UP_BAR}): dive k ${K0}-${KD} ${out.bands.dive.max} / ${out.bands.dive.median} / ${out.bands.dive.over}; her hips turning over k ${KD}-${K1} ${out.bands.turn.max} / ${out.bands.turn.median} / ${out.bands.turn.over}; k ${K1}-0.6 ${out.bands.late.max} / ${out.bands.late.median}`);
-quiet(`roll-flap: ${stood} of ${PAGES} pages stand a back panel up (up > ${UP_BAR} at any step of k ${K0}-${K1}); highest up ${out.worst}; k 0.3-0.6 highest up ${out.late}; ${jumped} pages jump over ${JUMP_BAR} in one step (most ${out.jump}; the back hem's own line, rise, most ${out.hemJump}): ${out.pass ? 'PASS' : 'FAIL'}`);
+quiet(`roll-flap: ${stood} of ${PAGES} pages stand a back panel (R-M4-103: in her hips' own frame, more than ${REL_BAR} deg off her hips' down and pointing away from her body, at any step of k ${K0}-${K1}); most off her hips ${out.offMax} deg; k 0.3-0.6 (read only) ${out.lateStood} pages; the old world rule (tip up > ${UP_BAR}, not graded) ${out.stoodWorld} pages, highest up ${out.worst}, k 0.3-0.6 ${out.late}; ${jumped} pages jump over ${JUMP_BAR} in one step (most ${out.jump}; the back hem's own line, rise, most ${out.hemJump}): ${out.pass ? 'PASS' : 'FAIL'}`);
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(out, null, 1));
 process.exit(0);
