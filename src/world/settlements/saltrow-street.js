@@ -159,14 +159,19 @@ float stRough;`)
   earth *= 1.0 + ((n3 - 0.5) * 0.16 + (n4 - 0.5) * 0.14 * fine) * mix(0.4, 1.0, mid);
   float drift = smoothstep(0.55, 0.85, stN(p * vec2(0.18, 0.5) + 7.0)) * (0.35 + 0.65 * smoothstep(3.0, 1.2, d));
   earth = mix(earth, ${v3(L.dust)} * (0.9 + 0.2 * n2), 0.55 * drift);
-  // pebbles: a few cells in ten hold one, 2-5 cm, basalt or pale tuff
-  vec2 pc = p * vec2(6.0, 7.0);
+  // (after the film at 52433f53: the earth read as smooth clay and its pebbles as an even grid of dots) the earth
+  // mottled at a metre and darker in broad trodden-damp patches; the pebbles in loose drifts (most cells empty, more
+  // where the drift noise runs high), each its own size, half sunk in the dust
+  earth *= 0.9 + 0.2 * stN(p * 0.85 + 13.0);
+  earth = mix(earth, earth * vec3(0.8, 0.77, 0.74), 0.6 * smoothstep(0.55, 0.8, stN(p * vec2(0.11, 0.17) + 31.0)));
+  vec2 pc = p * vec2(9.0, 10.0);
   vec2 pi = floor(pc), pf = fract(pc) - 0.5;
-  vec2 po = (vec2(stH(pi + 3.1), stH(pi + 7.7)) - 0.5) * 0.5;
-  float pr = 0.06 + 0.1 * stH(pi + 4.4);
-  float peb = (1.0 - smoothstep(pr * 0.7, pr, length(pf - po))) * step(0.8, stH(pi)) * mid;
-  vec3 pebC = mix(${v3(L.basalt)} * 1.6, ${v3(L.dust)} * 1.15, step(0.55, stH(pi + 1.9)));
-  earth = mix(earth, pebC, peb * 0.9);
+  vec2 po = (vec2(stH(pi + 3.1), stH(pi + 7.7)) - 0.5) * 0.6;
+  float pr = 0.05 + 0.17 * stH(pi + 4.4) * stH(pi + 8.2);
+  float pk = stH(pi) + 0.22 * (stN(p * 0.6 + 2.0) - 0.5);
+  float peb = (1.0 - smoothstep(pr * 0.55, pr, length(pf - po))) * step(0.9, pk) * mid;
+  vec3 pebC = mix(${v3(L.basalt)} * 2.2, ${v3(L.dust)} * 1.1, step(0.6, stH(pi + 1.9)));
+  earth = mix(earth, pebC, peb * 0.6);
   float hEarth = peb * 0.012;
 
   // ---- the ruts: a cart's gauge, wandering a hand's width along the street; gone in the square
