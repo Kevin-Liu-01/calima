@@ -175,5 +175,10 @@ test('the talk shot turns the look off the speaker to the side that puts the spe
     assert.ok(r.front, 'the speaker is in front of the camera');
     assert.ok(r.sep >= 0.22, `speaker ${r.speakerX} against her ${r.herX}`);
     assert.ok(r.speakerX > r.herX, 'the speaker is on the open side (her head sits left of centre)');
+    // a person who has walked off the quest's anchor is framed where she stands
+    globalThis.window.__CTX__.systemsGame = { people: { ansel: { group: { position: { x: 1.5, z: 2 } } } } };
+    const q = await SH.speakerOff(0, 2.4, 25, 'ansel');
+    assert.equal(q.d, 2.5);
+    assert.ok(q.sep >= 0.22 && q.front, JSON.stringify(q));
   } finally { globalThis.window = prev; globalThis.requestAnimationFrame = prevRaf; }
 });

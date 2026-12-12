@@ -531,12 +531,16 @@ function face(x, z) {
 }
 
 /**
- * in-page (M4 w24 fix round): her distance to a speaker at (x, z) and, with `deg`, the look turned `deg` off the speaker
+ * in-page (M4 w24 fix round): her distance to a speaker at (x, z) (or person `npc` where it stands) and, with `deg`, the look turned `deg` off the speaker
  * (of the two sides, the one that puts the speaker's head farther from hers on screen, read after the camera has followed): { d, deg,
  * speakerX, herX } (screen x, -1..1)
  */
-async function speakerOff(x, z, deg) {
+async function speakerOff(x, z, deg, npc = null) {
   const C = window.__CTX__, p = C.player, P = p.position, cam = C.camera;
+  // the speaker where the person stands now (Ansel walks her rounds: at c5ed3b73 the 'tell' and 'return' anchors were
+  // 1-3 m off her, and the turn put the anchor, not Ansel, clear of Brea's head), else the quest's anchor
+  const live = npc ? C.systemsGame?.people?.[npc]?.group?.position : null;
+  if (live) { x = live.x; z = live.z; }
   const d = +Math.hypot(x - P.x, z - P.z).toFixed(2);
   if (!deg) return { d };
   const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -1240,13 +1244,13 @@ async function beat(page, K, s) {
     let r2 = { ok: true };
     if (!r.interrupted) { r2 = await walkTo(page, K, s.anchor, 2.5, { stick: PAD, sprint: false, maxS: 40 }); if (!r2.ok) return { ...r2, ways: [...(r.ways || []), ...(r2.ways || [])] }; }
     await sleep(400);
-    const standOff = await page.evaluate(speakerOff, s.anchor.x, s.anchor.z, 0);
+    const standOff = await page.evaluate(speakerOff, s.anchor.x, s.anchor.z, 0, s.npc);
     await holdE(page, K, 500);
     await sleep(300);
     await playScene(page, K);
     // and the shot: the look turned 25 deg off the speaker (to whichever side puts the speaker clear of her), so the
     // speaker stands beside her in the frame, not behind her head
-    const framed = await page.evaluate(speakerOff, s.anchor.x, s.anchor.z, 25);
+    const framed = await page.evaluate(speakerOff, s.anchor.x, s.anchor.z, 25, s.npc);
     await sleep(500);
     const ways = [...(r.ways || []), ...(r2.ways || [])];
     return { ok: true, standOffM: standOff?.d ?? null, framed, ...(ways.length ? { ways } : {}) };
