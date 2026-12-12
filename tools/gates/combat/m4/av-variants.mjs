@@ -167,7 +167,7 @@ function seal(seed, bronze) {
  * and the other held. Also read: whether a packmate's Clearcut could reach the held one (the cut rule needs the
  * spinner within 2.8 m of it; from the ring the pack only lunges, the Clearcut starts within 4 m of her).
  */
-function pack(seed, kind) {
+function pack(seed, kind, full = false) {
   const R = rng(seed), NET = NETS[kind];
   const t0 = R() * 6;
   const S = [0, 1].map((i) => ({ i, hp: STATED.sickleHp, down: false, heldUntil: -1, pin: null }));
@@ -191,7 +191,8 @@ function pack(seed, kind) {
       arrow = null;
     }
     const live = S.filter((s) => !s.down);
-    if (live.length === 0 || (live.length === 1 && held(live[0], t))) return { t, shots, clearcuts, net: S.some((s) => s.pin) ? 'held' : netUsed ? 'missed' : 'unused' };
+    // (full: the fight to its end, both down: the fix round's reported row NT5-full; NT5 itself stops at one down, one held)
+    if (live.length === 0 || (!full && live.length === 1 && held(live[0], t))) return { t, shots, clearcuts, net: S.some((s) => s.pin) ? 'held' : netUsed ? 'missed' : 'unused' };
     if (t >= busy && !arrow) {
       const target = live.length === 2 ? S[0] : live.sort((a, b) => Math.hypot(pos(a, t).x, pos(a, t).z) - Math.hypot(pos(b, t).x, pos(b, t).z))[0];
       const other = S[1 - target.i];
@@ -242,6 +243,9 @@ const T_sh = runs((s) => tiller(s, 'shepherd-heavy')), T_sl = runs((s) => tiller
 const base0 = mean(T_sh.map((r) => r.t)) <= mean(T_sl.map((r) => r.t)) ? T_sh : T_sl;
 const G_boat = runs((s) => seal(s, false)), G_bronze = runs((s) => seal(s, true));
 const N_hand = runs((s) => pack(s, 'hand')), N_wire = runs((s) => pack(s, 'wire'));
+// (fix round: NT5 played to its end, both Sickles down, the same player and the same seeds. Reported beside AV5, not in
+// place of it: the frozen row is NT5, where a longer hold cannot count. For the owner's ruling on the Wire Net's AV5)
+const NF_hand = runs((s) => pack(s, 'hand', true)), NF_wire = runs((s) => pack(s, 'wire', true));
 out.AV0 = {
   tiller: { what: "fell one Tiller with the lance alone, the Shepherd's Lance (heavies back to back; lights reported)", heavyRuns: T_sh.map((r) => r2(r.t)), lightRuns: T_sl.map((r) => r2(r.t)), takenHeavy: T_sh.map((r) => r.taken), chosen: base0 === T_sh ? 'heavies' : 'lights' },
   seal: { what: 'one ram seal off a walking Screed with the Boat Gaff and the Brine Pot', runs: G_boat.map((r) => r2(r.t)), pots: G_boat.map((r) => r.pots), off: G_boat.map((r) => r.off) },
@@ -270,6 +274,7 @@ out.AV5 = {
   bronze: { ...row('AV5-bronze', G_boat, G_bronze, 'one ram seal off a walking Screed (s); the M2.4 Brine row'), potsBase: r2(mean(G_boat.map((r) => r.pots))) },
   wire: { ...row('AV5-wire', N_hand, N_wire, 'NT5: a pack of two Sickles stopped (s), the M2.4 net row'), nets: N_wire.map((r) => r.net) },
 };
+out.AV5.wireFull = { ...row('AV5-wire-full (reported, not the frozen row)', NF_hand, NF_wire, 'NT5 to its end: both Sickles down (s), the same player and seeds'), shotsBase: r2(mean(NF_hand.map((r) => r.shots))), shotsWith: r2(mean(NF_wire.map((r) => r.shots))), timedOut: NF_wire.filter((r) => r.timedOut).length + NF_hand.filter((r) => r.timedOut).length };
 // AV6: made, not bought (the words and the recipes; the MAKING ledger's rows)
 const BANNED = /\b(level|lvl|slot|rarity|rare|epic|legendary|common|uncommon|buy|bought|price|cost|purchase|shop|upgrade|tier)\b/i;
 const making = JSON.parse(readFileSync(path.join(ROOT, 'src/game/text/ui/making.json'), 'utf8'));
@@ -295,6 +300,7 @@ console.log(`AV4  ${P(out.AV4.counterweight.pass)} Counterweight: wind-up ${out.
 console.log(`AV4  ${P(out.AV4.bronze.pass)} Bronze Gaff: large kind one pull Boat ${out.AV4.bronze.largeBoat} / Bronze ${out.AV4.bronze.largeBronze}; Screed seal unseized Boat '${sealBoat}' / Bronze '${sealBronze}'; medium (Boat) ${out.AV4.bronze.mediumBoat}`);
 console.log(`AV4  ${P(out.AV4.wire.pass)} Wire Net: holds ${NETS.wire.holdS} s (Hand ${NETS.hand.holdS} s); a packmate's Clearcut: Hand cut=${hcH.cut} held ${hcH.heldS} s, Wire cut=${hcW.cut} held ${hcW.heldS} s`);
 for (const k of ['counterweight', 'bronze', 'wire']) { const r = out.AV5[k]; console.log(`AV5  ${P(r.pass)} ${r.id}: ${r.what}: baseline ${r.baselineS} s, with ${r.withS} s, ${r.betterPct} % less`); }
+{ const r = out.AV5.wireFull; console.log(`AV5  (reported) ${r.id}: ${r.what}: Hand Net ${r.baselineS} s, Wire Net ${r.withS} s, ${r.betterPct} % less (shots ${r.shotsBase} -> ${r.shotsWith}; timed out ${r.timedOut})`); }
 console.log(`AV5  (reported) Counterweight health lost: ${out.AV5.counterweight.takenBase} -> ${out.AV5.counterweight.takenWith}; Bronze: Brine Pots spent ${out.AV5.bronze.potsBase} -> 0`);
 console.log(`AV6  ${P(out.AV6.pass)} ${Object.entries(av6).map(([k, r]) => `${k}: ${r.giver}, ${r.recipe.join(' + ')}, ledger ${r.inLedger}, once ${r.once}, bible recipe ${r.bibleRecipe}, banned word ${r.banned ?? 'none'}`).join('; ')}`);
 console.log(`AV10 ${P(out.AV10.pass)} shipped ${out.AV10.shippedMB} MB (bar 5): ${files.map((f) => `${path.basename(f)} ${sz(f)} B`).join(', ')}; Wire Net 0 B`);
