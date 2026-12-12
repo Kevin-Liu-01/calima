@@ -271,6 +271,23 @@ export function surveyLeg(H, Lg, opts = {}) {
   // the foot: a ball joint, a riveted disc pad
   ball(H(foot), Lg.ankle, sr * 0.95, { surf: 'graphite', tone: C.GUNMETAL, w: 10, h: 6 });
   const pad = V(Lg.ankle.x, 0, Lg.ankle.z);
+  if (mass) {
+    // the tripod foot: a gunmetal hub over a small rubber sole, three gunmetal claws arched up and down to the ground
+    // (fore, aft and inboard) with brass knuckles; the plant point (the ankle over the pad) unchanged, and no claw
+    // reaches past the old disc's radius fore, aft or outboard, so the footprint and the design box stay
+    lathe(H(foot), [P(0, 0, 'rubber', C.RUBBER), P(padR * 0.62, 0, 'rubber', C.RUBBER), P(padR * 0.66, padR * 0.2, 'graphite', C.GUNMETAL), P(padR * 0.5, padR * 0.55, 'graphite', C.GUNMETAL), P(0, padR * 0.62, 'graphite', C.GUNMETAL)],
+      at(pad.x, pad.y, pad.z), { segs: 10, wear: 0.6 });
+    for (const [dd, reach] of [[V(0, 0, 1), 1.0], [V(0, 0, -1), 1.0], [V(-Lg.s, 0, 0), 1.7]]) {
+      const a0 = pad.clone().addScaledVector(dd, padR * 0.3).add(V(0, padR * 0.5, 0));
+      const a1 = pad.clone().addScaledVector(dd, padR * reach * 0.62).add(V(0, padR * 0.85, 0));
+      const a2 = pad.clone().addScaledVector(dd, padR * reach - sr * 0.2).add(V(0, sr * 0.2, 0));
+      strut(H(foot), a0, a1, sr * 0.42, sr * 0.36, { ...IRON, sides: 6 });
+      strut(H(foot), a1, a2, sr * 0.36, sr * 0.18, { ...IRON, sides: 6 });
+      ball(H(foot), a1, sr * 0.4, { ...BRASS, w: 6, h: 4 });
+    }
+    strut(H(foot), Lg.ankle, V(pad.x, padR * 0.55, pad.z), sr * 0.48, sr * 0.55, { ...IRON, sides: 8 });
+    return { axle, sd };
+  }
   lathe(H(foot), [P(0, 0, 'rubber', C.RUBBER), P(padR, 0, 'rubber', C.RUBBER), P(padR * 1.04, padR * 0.16, 'bronze', C.BRASS), P(padR * 0.72, padR * 0.44, 'bronze', C.BRASS), P(padR * 0.32, padR * 0.6, 'graphite', C.GUNMETAL), P(0, padR * 0.62, 'graphite', C.GUNMETAL)],
     at(pad.x, pad.y, pad.z), { segs: opts.padSegs ?? 16, wear: 0.6 });
   const rr = padR * 0.82;
@@ -364,7 +381,13 @@ export function frameLimb(b, A, B, r, { out, guard = true, pistons = 2, ends = [
  */
 export function jointedLeg(H, Lg, opts = {}) {
   const thigh = `${Lg.id}_thigh`, shin = `${Lg.id}_shin`, foot = `${Lg.id}_foot`;
-  const tr = opts.thighR ?? 0.075, sr = opts.shinR ?? 0.065, padR = opts.pad ?? 0.13;
+  // `mass` (M4 build-out 3 fix round, the blind judge's fix 5: "the legs are thin pins with knobs and mushroom feet ...
+  // the sheet's legs are the main mass"): the thigh 1.35x thicker over a gunmetal spindle (a dark muscle behind its
+  // enamel guard), dark flanged knee caps on the axle, and a three-clawed tripod foot in place of the disc pad. Off by
+  // default: a recipe that does not ask builds as before
+  const mass = !!opts.mass;
+  // tr: the knee's hub, axle and caps (unchanged, so the design box and the footprint stay); tt: the thigh itself
+  const tr = opts.thighR ?? 0.075, tt = tr * (mass ? 1.35 : 1), sr = opts.shinR ?? 0.065, padR = opts.pad ?? 0.13;
   const P = (r, h, surf, tone) => ({ r, h, surf, tone });
   const out = (opts.out || new THREE.Vector3(Lg.s, 0, 0.45 * (Lg.zs ?? 0))).clone().normalize();
   if (opts.boss) {
@@ -372,14 +395,31 @@ export function jointedLeg(H, Lg, opts = {}) {
     rbox(H(opts.boss), Lg.hip.clone().addScaledVector(o, -0.07), [0.12, tr * 2.4, tr * 3.0], 0.012, { ...BRASS, segs: 1 });
     strut(H(opts.boss), Lg.hip.clone().add(new THREE.Vector3(0, 0, -tr * 1.8)), Lg.hip.clone().add(new THREE.Vector3(0, 0, tr * 1.8)), tr * 0.55, tr * 0.55, { ...IRON, sides: 8 });
   }
-  ball(H(thigh), Lg.hip, tr * 1.05, { ...IRON, w: 12, h: 8 });
-  frameLimb(H(thigh), Lg.hip, Lg.knee, tr, { out, ends: [false, false], pistons: 2, tone: opts.tone, guardFrom: 0.2, guardTo: 0.86 });
+  ball(H(thigh), Lg.hip, tt * 1.05, { ...IRON, w: 12, h: 8 });
+  frameLimb(H(thigh), Lg.hip, Lg.knee, tt, { out, ends: [false, false], pistons: 2, tone: opts.tone, guardFrom: 0.2, guardTo: 0.86 });
+  if (mass) {
+    // the spindle: gunmetal, widest a third of the way down, just inside the guard (R0 = 1.16 tr), so the guard stands
+    // proud on the outer face and the dark mass shows behind and inside it
+    const dT = Lg.knee.clone().sub(Lg.hip), LT = dT.length(); dT.normalize();
+    const Ms = new THREE.Matrix4().compose(Lg.hip, new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dT), V(1, 1, 1));
+    lathe(H(thigh), [P(tt * 0.7, LT * 0.04, 'graphite', C.GUNMETAL), P(tt * 1.0, LT * 0.12, 'graphite', C.GUNMETAL), P(tt * 1.1, LT * 0.32, 'graphite', C.GUNMETAL),
+      P(tt * 0.98, LT * 0.62, 'graphite', C.GUNMETAL), P(tt * 0.72, LT * 0.86, 'graphite', C.GUNMETAL), P(tt * 0.6, LT * 0.92, 'graphite', C.GUNMETAL)], Ms, { segs: 8, wear: 0.3, crease: 40 });
+  }
   // the knee hub: a big gunmetal ball, a brass axle through it, rivets on its bosses
   const axle = new THREE.Vector3().crossVectors(Lg.knee.clone().sub(Lg.hip), Lg.ankle.clone().sub(Lg.knee)).normalize();
   if (axle.x * Lg.s < 0) axle.negate();
   ball(H(thigh), Lg.knee, tr * 1.3, { ...IRON, w: 14, h: 10 });
   strut(H(thigh), Lg.knee.clone().addScaledVector(axle, -tr * 1.45), Lg.knee.clone().addScaledVector(axle, tr * 1.45), tr * 0.9, tr * 0.9, { ...BRASS, sides: 14 });
   for (const e of [1, -1]) rivet(H(thigh), Lg.knee.clone().addScaledVector(axle, e * tr * 1.46), axle.clone().multiplyScalar(e), 0.012);
+  if (mass) {
+    // a dark flanged knee cap on the hub's outboard face (the axle points outboard), a brass lip on it: the joint
+    // reads as a machined knuckle
+    for (const e of [1]) {
+      const Mk = new THREE.Matrix4().compose(Lg.knee.clone().addScaledVector(axle, e * tr * 0.95), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), axle.clone().multiplyScalar(e)), V(1, 1, 1));
+      lathe(H(thigh), [P(tr * 0.8, 0, 'graphite', C.GUNMETAL), P(tr * 1.22, tr * 0.06, 'graphite', C.GUNMETAL), P(tr * 1.28, tr * 0.18, 'bronze', C.BRASS), P(tr * 1.12, tr * 0.3, 'graphite', C.GUNMETAL), P(tr * 0.92, tr * 0.34, 'graphite', C.GUNMETAL)],
+        Mk, { segs: 10, wear: 0.45, crease: 40 });
+    }
+  }
   const sd = Lg.ankle.clone().sub(Lg.knee).normalize();
   const shinLen = Lg.ankle.distanceTo(Lg.knee);
   const s0 = Lg.knee.clone().addScaledVector(sd, tr * 1.1);
@@ -389,6 +429,23 @@ export function jointedLeg(H, Lg, opts = {}) {
   strut(H(shin), sEnd.clone().addScaledVector(sd, 0.02), sEnd.clone().addScaledVector(sd, 0.06), sr * 0.6, sr * 0.5, { ...BRASS, sides: 10 });
   ball(H(foot), Lg.ankle, sr * 0.62, { ...IRON, w: 10, h: 6 });
   const pad = V(Lg.ankle.x, 0, Lg.ankle.z);
+  if (mass) {
+    // the tripod foot: a gunmetal hub over a small rubber sole, three gunmetal claws arched up and down to the ground
+    // (fore, aft and inboard) with brass knuckles; the plant point (the ankle over the pad) unchanged, and no claw
+    // reaches past the old disc's radius fore, aft or outboard, so the footprint and the design box stay
+    lathe(H(foot), [P(0, 0, 'rubber', C.RUBBER), P(padR * 0.62, 0, 'rubber', C.RUBBER), P(padR * 0.66, padR * 0.2, 'graphite', C.GUNMETAL), P(padR * 0.5, padR * 0.55, 'graphite', C.GUNMETAL), P(0, padR * 0.62, 'graphite', C.GUNMETAL)],
+      at(pad.x, pad.y, pad.z), { segs: 10, wear: 0.6 });
+    for (const [dd, reach] of [[V(0, 0, 1), 1.0], [V(0, 0, -1), 1.0], [V(-Lg.s, 0, 0), 1.7]]) {
+      const a0 = pad.clone().addScaledVector(dd, padR * 0.3).add(V(0, padR * 0.5, 0));
+      const a1 = pad.clone().addScaledVector(dd, padR * reach * 0.62).add(V(0, padR * 0.85, 0));
+      const a2 = pad.clone().addScaledVector(dd, padR * reach - sr * 0.2).add(V(0, sr * 0.2, 0));
+      strut(H(foot), a0, a1, sr * 0.42, sr * 0.36, { ...IRON, sides: 6 });
+      strut(H(foot), a1, a2, sr * 0.36, sr * 0.18, { ...IRON, sides: 6 });
+      ball(H(foot), a1, sr * 0.4, { ...BRASS, w: 6, h: 4 });
+    }
+    strut(H(foot), Lg.ankle, V(pad.x, padR * 0.55, pad.z), sr * 0.48, sr * 0.55, { ...IRON, sides: 8 });
+    return { axle, sd };
+  }
   lathe(H(foot), [P(0, 0, 'rubber', C.RUBBER), P(padR, 0, 'rubber', C.RUBBER), P(padR * 1.04, padR * 0.16, 'bronze', C.BRASS), P(padR * 0.72, padR * 0.44, 'graphite', C.GUNMETAL), P(padR * 0.32, padR * 0.6, 'graphite', C.GUNMETAL), P(0, padR * 0.62, 'graphite', C.GUNMETAL)],
     at(pad.x, pad.y, pad.z), { segs: opts.padSegs ?? 14, wear: 0.6 });
   const rr = padR * 0.82;

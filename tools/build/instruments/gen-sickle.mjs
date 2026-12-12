@@ -193,7 +193,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     }
   }
   // M4 build-out 2: the line-up's jointed frames (shell.mjs jointedLeg; was surveyLeg's 0.045 / 0.036 m stick)
-  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.058, shinR: 0.05, pad: S.pad, boss: Lg.parent, padSegs: 14, tone: C.WHITE });
+  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.058, shinR: 0.05, pad: S.pad, boss: Lg.parent, padSegs: 14, tone: C.WHITE, mass: true });   // fix round, fix 5
 
   /* ------------------------------- recentre, rig, write ------------------------- */
   const all = [...hull.values(), ...glass.values()];

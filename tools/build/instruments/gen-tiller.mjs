@@ -183,8 +183,8 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
     const ch = taper < 1 ? 0.05 : 0.02, wb = w * taper;
     plate(H(bone), [[-wb / 2, -h / 2 + ch], [-wb / 2 + ch, -h / 2], [wb / 2 - ch, -h / 2], [wb / 2, -h / 2 + ch], [w / 2, h / 2 - 0.3], [w / 2, h / 2], [-w / 2, h / 2], [-w / 2, h / 2 - 0.3]], T.skirtD, 0.006, M,
       { surf: 'graphite', tone, wear: 0.45 });
-    // a raised spine down its middle and one brass cap rivet at its head
-    strut(H(bone), new THREE.Vector3(0, -h / 2 + 0.06, T.skirtD / 2 + 0.004).applyMatrix4(M), new THREE.Vector3(0, h / 2 - 0.06, T.skirtD / 2 + 0.004).applyMatrix4(M), 0.012, 0.012, { surf: 'graphite', tone: C.GUNMETAL, sides: 5 });
+    // one brass cap rivet at its head (fix round: the raised spine down its middle is gone, unseen in the hull's shade,
+    // its triangles to the legs' mass)
     rivet(H(bone), new THREE.Vector3(0, h / 2 - 0.045, T.skirtD / 2).applyMatrix4(M), zA, k % 2 ? 0.016 : 0.013);
   };
   for (const s of [1, -1]) {
@@ -338,7 +338,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
   // (M4 build-out 2) the line-up's jointed frames: gunmetal bars with actuators under white-enamel guards rimmed in brass,
   // facing out of the body (and a little fore or aft by row), a big knee hub; was the M2 stick (a thin enamel greave and
   // an enamel staff shin, 0.052 / 0.043 m)
-  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.072, shinR: 0.064, pad: T.pad, boss: Lg.parent, tone: EN });
+  for (const Lg of LEGS) jointedLeg(H, Lg, { thighR: 0.072, shinR: 0.064, pad: T.pad, boss: Lg.parent, tone: EN, mass: true });   // fix round, fix 5: the massed thigh, knee caps, tripod foot
   // R-M4-99 (M4 build-out 3; the binding line-up: tall, slender, long-legged, the legs hanging from a raised hip
   // housing, not bolted to the sides): three HIP YOKES stand over the deck, one per leg row. Each is a gunmetal box
   // beam across the hull under a white enamel cap with brass beads, carried on an A-frame pylon at each shoulder (two
@@ -365,7 +365,7 @@ export async function build({ out = ROOT, file = null, preview = false } = {}) {
       const M = basis(V(0, s, 0), V(s, 0, 0), V(0, 0, -1), V(x0, T.hipY, z));
       lathe(B, [P(0, -0.02, 'graphite', C.GUNMETAL), P(0.12, -0.02, 'graphite', C.GUNMETAL), P(0.15, 0.03, 'graphite', C.GUNMETAL), P(0.165, 0.06, 'glaze', EN),
         P(0.17, reach * 0.62, 'glaze', EN), P(0.155, reach * 0.8, 'bronze', C.BRASS), P(0.135, reach, 'bronze', C.BRASS), P(0.1, reach + 0.01, 'graphite', C.GUNMETAL), P(0.06, reach + 0.01, 'graphite', C.GUNMETAL)],
-        M, { segs: 22, wear: 0.45, crease: 30 });
+        M, { segs: 18, wear: 0.45, crease: 30 });
       rivetRing(B, V(x0 + s * reach * 0.36, T.hipY, z), V(s, 0, 0), 0.172, 8, 0.01, { radial: true });
       if (fin) {
         const fb = V(x0 + s * reach * 0.4, T.hipY + 0.165, z);
