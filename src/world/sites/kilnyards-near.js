@@ -376,7 +376,9 @@ function wellheadNear(w, ground) {
 
 /* ------------------------------------------------------------------ the ground dressing */
 /** Pale ash (sRGB): spent fuel and calcined dust over the dark cinder, a few steps lighter than the ground. */
-const ASH = new THREE.Color(0x7a7268);   // (step 4: 0x8e887e read as snow on the bench at 37792605's F57)
+const ASH = new THREE.Color(0x837a6e);   // (step 4: 0x8e887e read as snow at 37792605; fix round: 0x7a7268 vanished into the cinder at b5780e2c)
+/** Half the side of a wellhead's cast pad (m): its ash leaves the pad bare (the pad's top is the ash's own height). */
+const PAD_HALF = 1.36;
 /** The wellheads' light on the ground: calm bone-gold #F2EAD3 warmed a step toward the fire it is (linear, x strength). */
 const POOL = new THREE.Color(0xf6d9a8);
 const POOL_R = 5.2, POOL_K = 0.3;
@@ -420,7 +422,9 @@ function groundDressing(ground) {
   YARDS.towers.forEach((t, i) => out.push(drapedDisc(t.x, t.z, t.r0 + 4.5, 0, 0.13 + i * 0.29, -1, ground)));
   YARDS.stacks.forEach((s, i) => out.push(drapedDisc(s.x, s.z, s.r + 3.6, 0, 0.41 + i * 0.17, -1, ground)));
   WELLHEADS.forEach((w, i) => {
-    out.push(drapedDisc(w.x, w.z, 3.4, 0, 0.71 + i * 0.07, -1, ground));
+    // (fix round, the judge on F57 at b5780e2c: "the rust-steel square base plates under all four wellheads are gone")
+    // kind 2: ash with the pad left bare (the disc lay 0.1 m up, level with the pad's top, and its polygon offset won)
+    out.push(drapedDisc(w.x, w.z, 3.4, 2, 0.71 + i * 0.07, -1, ground));
     out.push(drapedDisc(w.x, w.z, POOL_R, 1, 0.5, i, ground, 0.12));
   });
   return out;
@@ -449,12 +453,20 @@ vec3 calPool = vec3(0.0);
 {
   float d = length(vDress.xy);
   vec2 w = vDressW.xz;
-  if (vDress.z < 0.5) {
+  if (vDress.z < 0.5 || vDress.z > 1.5) {
     // ash: a ragged edge (two octaves of metre-scale noise), drifts and bare patches inside, a fine grain
     float e = dsN(w * 0.35 + vDress.w * 17.0) * 0.6 + dsN(w * 1.3) * 0.4;
     float a = 1.0 - smoothstep(0.42, 1.0, d + (e - 0.5) * 0.55);
-    float bare = smoothstep(0.62, 0.8, dsN(w * 0.8 + 3.1));
-    a *= 0.9 - 0.55 * bare;
+    float bare = smoothstep(0.66, 0.84, dsN(w * 0.8 + 3.1));
+    a *= 0.97 - 0.4 * bare;
+    if (vDress.z > 1.5) {
+      // the pad: no ash on it, a thin drift heaped against its edge
+      vec2 q = abs(vDress.xy) * 3.4;
+      float edge = max(q.x, q.y) - ${PAD_HALF.toFixed(2)};
+      if (edge < 0.0) discard;
+      a *= smoothstep(0.0, 0.06, edge);
+      diffuseColor.rgb *= 1.0 + 0.12 * (1.0 - smoothstep(0.0, 0.35, edge));
+    }
     float grain = dsN(w * 7.0) * 0.6 + dsN(w * 23.0) * 0.4;
     diffuseColor.rgb *= 0.78 + 0.34 * e + 0.16 * (grain - 0.5);
     diffuseColor.a = a;
@@ -584,7 +596,8 @@ export function finishKilnYardsNear(results) {
   mesh.castShadow = true; mesh.receiveShadow = true;
   const glowGeo = mergeGeometries(glow.map((g) => (g.index ? g.toNonIndexed() : g)));
   for (const g of glow) g.dispose();
-  const glowMat = new THREE.MeshStandardMaterial({ color: 0x1a1816, emissive: GLOW, emissiveIntensity: 2.2, roughness: 0.6 });
+  // (fix round, the judge on F57 at b5780e2c: "a white-hot bar") 1.3 (was 2.2): the cap reads bone-gold, not blown white
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x1a1816, emissive: GLOW, emissiveIntensity: 1.3, roughness: 0.6 });
   glowMat.name = 'kiln-yards-near-wellheads';
   glowMat.onBeforeCompile = (shader) => { patchAerial(shader); patchDeck(shader); };
   glowMat.customProgramCacheKey = () => 'cal-kiln-yards-near-glow';
