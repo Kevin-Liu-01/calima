@@ -2122,11 +2122,13 @@ export class Environment {
       this.u.calWeather.value.set(wetLook, this.wind.gust, this.wind.x * st, this.wind.z * st);
     }
     // (M4 build-out round 2) the dust film's weight and her feet (calDust; the branch is skipped out of calima)
-    {
+    // (a Node harness that builds its own uniform set without calDust skips this; the page always has it)
+    const calDust = this.u.calDust;
+    if (calDust) {
       const dw = Math.min(1, Math.max(0, w.calima || 0));
       const P = this.ctx.player?.position;
-      if (dw > 0 && P) this.u.calDust.value.set(dw, P.y, P.x, P.z);
-      else if (this.u.calDust.value.x !== 0) this.u.calDust.value.x = 0;
+      if (dw > 0 && P) calDust.value.set(dw, P.y, P.x, P.z);
+      else if (calDust.value.x !== 0) calDust.value.x = 0;
     }
     // perception (bible §2.3): fogbank only inside the bank (camera below 140–170 m)
     if (snap || w.fogbank > 0 || this._percK !== this._apN) {
