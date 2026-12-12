@@ -204,6 +204,30 @@ function calPale(c) {
   return c.setRGB((c.r + (l * t[0] - c.r) * k) * m, (c.g + (l * t[1] - c.g) * k) * m, (c.b + (l * t[2] - c.b) * k) * m);
 }
 /** Calima, any hour (bible §2.3, §2.4, §9.3; LOOK L-14). */
+/**
+ * (M4 build-out round 3, sky fix round, the blind judge on F06: "the top 45 % of the frame is an empty flat slab: no
+ * bright patch where the sun is, no veils, no change in depth") CALIMA'S VEILS, one function the dome and the fog both
+ * take, so a far ridge lost in the dust still has no outline against the sky (the step 2 veils were the dome's only and
+ * drew F06's far hill as a curved seam at 4669cb16). Over about 4 deg up: the dust's quarter of the sky toward the sun's
+ * azimuth up to 22 % brighter and warmer even under a high sun (the forward scatter of a low dust layer), and slow sheets
+ * of thicker and thinner dust (two reads of the sky noise at a fixed mip, so the dome and a surface read the same value;
+ * 4.5 times faster up the dome than round it, so they lie along the horizon; drifting with the clouds) moving the light
+ * about +-7 % (one sigma). Returns the multiplier on the dust's light at full calima.
+ */
+const CAL_VEIL_GLSL = /* glsl */`
+  vec3 calVeilK( vec3 d, vec3 sd, sampler2D tex, vec2 drift ) {
+    float h = clamp( d.y, -0.08, 1.0 );
+    float vW = smoothstep( 0.04, 0.16, h );
+    if ( vW < 0.001 ) return vec3( 1.0 );
+    vec2 hz = normalize( d.xz + vec2( 1e-5 ) ), sz = normalize( sd.xz + vec2( 1e-5 ) );
+    float az = max( dot( hz, sz ), 0.0 );
+    float sunQ = az * az * ( 1.0 - 0.5 * smoothstep( 0.3, 0.8, h ) );
+    vec2 vp = hz * 0.35 + vec2( h * 1.6, h * 1.1 ) + drift * 1.5;
+    float vn = textureLod( tex, vp + vec2( 0.23, 0.57 ), 1.0 ).b * 0.65 + textureLod( tex, vp * 2.3 + vec2( 0.61, 0.19 ), 1.0 ).g * 0.35;
+    return ( 1.0 + vW * 0.22 * sunQ * vec3( 1.0, 0.97, 0.90 ) ) * ( 1.0 + vW * 0.30 * ( vn - 0.5 ) * 2.0 * ( 1.0 - 0.6 * smoothstep( 0.4, 0.9, h ) ) );
+  }
+`;
+
 const CALIMA = Object.freeze({
   zen: '#B9875C', hor: '#D2A274', fog: '#C98B4E', disc: '#F2A27E', sun: '#F7B276', haze: '#D58A63',
 });
@@ -648,6 +672,7 @@ function patchShaderChunks() {
   float calHG( float g, float c ) {
     return ( 1.0 - g * g ) / pow( max( 1.0 + g * g - 2.0 * g * c, 1e-4 ), 1.5 );
   }
+  ${CAL_VEIL_GLSL}
   // (M4 build-out round 3, R-M4-100) calima's depth gradient. The fog's colours already carry the far dust, pale
   // (Environment CAL_PALE, so the dome, the far ridges' own air and the sea's sky all meet it); near the lens the dust's
   // light is the warm ochre it was: its chroma x1.55 and a step darker, by weight w (the state's) and near (1 at the lens)
@@ -725,6 +750,8 @@ function patchShaderChunks() {
       // and the dust's light runs from a warm ochre near to the pale amber far (the fog's own colours) by 190 m
       calTauM *= 1.0 - calDust.x * 0.55 * ( 1.0 - smoothstep( 4.0, 35.0, calDist ) );
       calSky = calWarm( calSky, calDust.x, 1.0 - smoothstep( 20.0, 190.0, calDist ) );
+      // (sky fix round) the veils, as the dome takes them (CAL_VEIL_GLSL): a far ridge in the dust meets the sky clean
+      calSky *= mix( vec3( 1.0 ), calVeilK( calVd, calSunDir, calCloudTex, calCloudDrift ), calDust.x );
     }
 
     vec3 calTau = ( calTauM + calTauV ) * calFogExt + vec3( calTauC );
@@ -2984,6 +3011,7 @@ export class Environment {
         calFogSun: this.u.calFogSun,
         calFogB: this.u.calFogB,
         calFogG: this.u.calFogG,
+        calCloudDrift: this.u.calCloudDrift,
       },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
@@ -3010,12 +3038,16 @@ export class Environment {
         uniform sampler2D uNoise;
         uniform vec3 calFogHorizon, calFogZenith, calFogSun;
         uniform vec4 calFogB, calFogG;
+        uniform vec2 calCloudDrift;
+        ${CAL_VEIL_GLSL}
 
         float hash3(vec3 p){ return fract(sin(dot(p, vec3(12.99,78.23,45.16)))*43758.5453); }
         float hg(float g, float c) { return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5); }
         // (round 3) a cumulus heap's height (0-1 of its tallest) from the field over its threshold: 0 at its edge, a
         // rounded crown (0.7 power) where the field is 0.34 over the threshold
-        float cumProf(float s) { return pow(smoothstep(0.0, 0.34, s), 0.7); }
+        // (sky fix round, step 4: at 723bdcaf a heap's side seen across the deck showed thin vertical streaks, its near-vertical
+        // wall at the edge extruding the field's finest detail into curtains) the edge a little less steep (0.8 power, was 0.7)
+        float cumProf(float s) { return pow(smoothstep(0.0, 0.34, s), 0.8); }
         // the integral of clamp(g / 90, 0, 1) dg (the soft heap edge's ramp), for a segment's exact mean density
         float cumRamp(float g) { return g <= 0.0 ? 0.0 : (g < 90.0 ? g * g / 180.0 : g - 45.0); }
         // (sky fix round) one stretch of the heaps' march, g running linearly from ga to gb over the part t0-t1 of a segment
@@ -3101,21 +3133,8 @@ export class Environment {
               // (sky fix round) the dust a quarter brighter toward the sun, the fog's own term (fog_fragment), so they meet
               dust *= 1.0 + 0.25 * pow(max(dc, 0.0), 2.0);
               cg = mix(dust, cg, smoothstep(0.45, 0.95, h));
-              // (sky fix round, the blind judge on F06: "the top 45 % of the frame is an empty flat slab: no bright patch
-              // where the sun is, no veils, no change in depth") on the visible dome over about 4 deg up (the hand-over
-              // below stays the fog's, so a far ridge still melts into it): the dust's quarter of the sky toward the sun's
-              // azimuth up to 22 % brighter and warmer even under a high sun (the forward scatter of a low dust layer),
-              // and slow VEILS, thicker and thinner sheets of dust (two broad noise reads on the dome, drifting with
-              // the clouds, stretched along the horizon) moving the light about +-7 % (one sigma)
-              float vW = (1.0 - uIbl) * smoothstep(0.04, 0.16, h);
-              if (vW > 0.001) {
-                float sunQ = pow(az, 2.0) * (1.0 - 0.5 * smoothstep(0.3, 0.8, h));
-                cg *= 1.0 + vW * 0.22 * sunQ * vec3(1.0, 0.97, 0.90);
-                // (the noise runs 4.5 times faster up the dome than round it, so the sheets lie along the horizon)
-                vec2 vp = hz * 0.35 + vec2(h * 1.6, h * 1.1) + uDrift * 0.00002;
-                float vn = texture2D(uNoise, vp + vec2(0.23, 0.57)).b * 0.65 + texture2D(uNoise, vp * 2.3 + vec2(0.61, 0.19)).g * 0.35;
-                cg *= 1.0 + vW * 0.30 * (vn - 0.5) * 2.0 * (1.0 - 0.6 * smoothstep(0.4, 0.9, h));
-              }
+              // (sky fix round, the blind judge on F06) the veils and the sun's quarter (CAL_VEIL_GLSL), the fog's own
+              if (uIbl < 0.5) cg *= calVeilK(d, sd, uNoise, calCloudDrift);
             }
             // M1.1i: the coral aureole hugs the disc (pow 3000: half at 1.2 deg, nothing by 4 deg); it was pow 10 (a tenth
             // of the disc's colour still 45 % up at 20 deg: a glow over a third of the sky). At cc64d0d pow 2000 x 0.22
@@ -3242,13 +3261,13 @@ export class Environment {
             // (M4 build-out round 3, sky fix round, the blind judge's FIX LIST 2 and 3: "cloud covers 64-71 % of the sky box at
             // nearly one size all the way to the horizon ... the lower field reads as wallpaper") on the visible dome in a fair
             // sky the heaps gather in CLUSTERS with open sky between them: a slow field (one fetch, a 38 km tile, cells about
-            // 5 km) moves the threshold +-0.06 round a mean a step higher (+0.035), so a cluster holds big merged heaps and the
+            // 5 km) moves the threshold +-0.06 round a mean a step higher (+0.06; +0.035 at 77956ac3-723bdcaf), so a cluster holds big merged heaps and the
             // gaps between clusters only the odd small one; and toward the horizon the threshold climbs a further 0.05 under
             // about 17 deg up, so the far field is fewer, smaller heaps that melt into the haze (below). The IBL capture (the
             // sky light on the ground) and the ground's cloud shadows keep the old field
             float visD = (1.0 - uIbl) * day * (1.0 - cal) * (1.0 - smoothstep(0.5, 0.8, uCloud.x));
             float clu = texture2D(uNoise, p * (1.0 / 38000.0) + vec2(0.71, 0.13)).g;
-            thr += visD * (0.035 - (clu - 0.5) * 0.55 + 0.05 * (1.0 - smoothstep(0.05, 0.30, d.y)));
+            thr += visD * (0.06 - (clu - 0.5) * 0.55 + 0.05 * (1.0 - smoothstep(0.05, 0.30, d.y)));
             // (step 3: F05 at 77956ac3, "heaped cream clouds bury the dusk's glowing band") under a sun below about 8 deg
             // the band round its azimuth up to about 20 deg high clears (+0.12 at the horizon under the sun), so the glow
             // stands in an open lane with the heaps above and beside it
@@ -3309,8 +3328,10 @@ export class Environment {
               // segment runs over 55 m along the ground, and (c) the field is read at the mip that matches the step (and the
               // pixel), so a long step averages the field instead of skipping over it. No dither, no noise: no grain
               float hpm = length(dxz) / CUM_BASE;
-              float nF = clamp(ceil(max(CUM_TOP / 16.0, CUM_TOP * hpm / 55.0)), 26.0, float(CUM_MAX));
-              int nS = int(nF);
+              // (step 4) the count is not rounded: the step moves smoothly with the view and the last segment is cut short at
+              // the slab's top, so no seam lies where a whole step is added
+              float nF = clamp(max(CUM_TOP / 16.0, CUM_TOP * hpm / 55.0), 26.0, float(CUM_MAX));
+              int nS = int(ceil(nF));
               float dz = CUM_TOP / nF;
               // the field's texel is 4200 / 256 = 16.4 m: the mip for half a step along the ground, and for the pixel's own
               // footprint on the plane (taken here, outside the loop, where the derivatives are defined)
@@ -3322,7 +3343,7 @@ export class Environment {
               vec2 sxzV = normalize(sd.xz + vec2(1e-5));
               float hTop = CUM_TOP * hS;
               // ray length per metre climbed, and the density's strength (per metre of ray)
-              float dl = dz * tC / CUM_BASE;
+              float dlz = tC / CUM_BASE;
               float lumS = dot(shadeC, vec3(0.2126, 0.7152, 0.0722));
               // (sky fix round, FIX LIST 4: the bellies read brown-taupe, rgb 127-150, 99-107 blue, under the golden grade) the
               // shade is the shade colour's value in a cool violet-grey, with none of its warm hue left (was 12 %), bluer at
@@ -3337,13 +3358,14 @@ export class Environment {
               float Tv = 1.0;
               vec3 Cv = vec3(0.0);
               float edgeAcc = 0.0;
-              float gP = 0.0;
+              float gP = 0.0, zP = 0.0;
               vec3 LP = vec3(0.0);
               for (int i = 0; i <= CUM_MAX; i++) {
                 if (i > nS) break;
-                float z = float(i) * dz;
+                float z = min(float(i) * dz, CUM_TOP);
                 vec2 q = dxz * (1.0 + z / CUM_BASE) - uDrift;
-                float lod = max(max(lodSt, lodPx + log2(1.0 + z / CUM_BASE)), 0.0);
+                // (step 4) never finer than mip 1 (33 m): the field's finest octave drew the streaks on a heap's side
+                float lod = max(max(lodSt, lodPx + log2(1.0 + z / CUM_BASE)), 1.0);
                 float sq = textureLod(uNoise, q * (1.0 / 4200.0), lod).r - thr + 0.12 + eroB;
                 float g = hTop * cumProf(sq) - z;
                 vec3 Ls = LP;
@@ -3359,13 +3381,17 @@ export class Environment {
                   Ls = mix(mix(ambLo, ambHi, hiK), litV * mix(0.94, 1.08, hiK), sunK);
                   if (i == 0 || gP <= -90.0) LP = Ls;
                 }
-                if (i > 0 && (g > 0.0 || gP > 0.0)) {
+                // (step 4) a segment whose ends are both outside the heap but within 150 m of it is read at its middle too,
+                // so a heap's thin top between two samples is not missed on one pixel and found on the next
+                if (i > 0 && max(g, gP) > -150.0) {
                   // (step 3: filmed at 77956ac3 the slices were gone but fine contour lines, 3-4 px apart, still traced the
                   // field at each sample height in F17: g is not linear between samples where the heap's soft edge crosses
                   // the ray) a segment in the soft edge (g within -60 to +120 m at either end) is cut in two at its middle,
                   // one more read of the field, so the linear-g error there is a quarter of what it was
-                  if (max(g, gP) > -60.0 && min(g, gP) < 120.0) {
-                    float zm = z - 0.5 * dz;
+                  float dl = (z - zP) * dlz;
+                  // (step 4: the band widened, -150 to +150 m, so the refined and the plain segments meet where neither changes)
+                  if (max(g, gP) > -150.0 && min(g, gP) < 150.0) {
+                    float zm = 0.5 * (z + zP);
                     vec2 qm = dxz * (1.0 + zm / CUM_BASE) - uDrift;
                     float gm = hTop * cumProf(textureLod(uNoise, qm * (1.0 / 4200.0), lod).r - thr + 0.12 + eroB) - zm;
                     cumAcc(gP, gm, 0.0, 0.5, 0.5 * dl, LP, Ls, Tv, Cv, edgeAcc);
@@ -3375,7 +3401,7 @@ export class Environment {
                   }
                   if (Tv < 0.02) break;
                 }
-                gP = g; LP = Ls;
+                gP = g; LP = Ls; zP = z;
               }
               float aV = 1.0 - Tv;
               if (aV > 0.001) {
@@ -3439,6 +3465,8 @@ export class Environment {
             float k = 1.0 - smoothstep(-0.004, 0.065, d.y);
             // (round 3, R-M4-100) in calima the hand-over takes the dust's sun-side quarter, as the fog and the dome above do
             if (cal > 0.001) fogC *= 1.0 + 0.25 * cal * pow(max(c, 0.0), 2.0);
+            // (sky fix round) and the veils, as the fog takes them
+            if (cal > 0.001 && uIbl < 0.5) fogC *= mix(vec3(1.0), calVeilK(d, sd, uNoise, calCloudDrift), cal);
             // (M4 area H) inside the fog bank there is no sky to see: the whole dome is the fog's own light
             k = max(k, uBank);
             col = mix(col, fogC, k);
