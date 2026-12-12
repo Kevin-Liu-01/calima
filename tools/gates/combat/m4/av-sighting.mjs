@@ -139,10 +139,16 @@ row('AV3-steady', Math.abs(stS.holdS - 6) <= 1 / 30 && Math.abs(stB.holdS - 4) <
       // the zoom while aimed, exactly as combat writes it (the lens narrows; the rig is told)
       an.aimZoom = p.aiming ? zoomK : 1;
       camera.fov = zoomFov(SIGHT.aimFov, an.aimZoom); camera.updateProjectionMatrix?.();
-      const lmb = (T > 0.25 && T < 2.4) || (T > 2.8 && T < 3.55);
+      const lmb = (T > 0.25 && T < 2.4) || (T > 2.75 && T < 3.55);
       if (p.aiming && lmb) { if (!drawing) { drawing = true; c.drawStrength = 0; } else c.drawStrength = Math.min(1, c.drawStrength + dt / drawS); }
       else { if (drawing && p.aiming && c.drawStrength > 0.02) { loosed++; R.events.emit('arrow-fired', {}); M.loose(T); } drawing = false; c.drawStrength = 0; }
-      if (sweep && T > 1.2 && T < 2.2) { const ph = (T - 1.2) * sweep, A2 = 0.6; p.camYaw = yaw0 + A2 * Math.sin(ph * 2 * Math.PI / (4 * A2)); } else if (sweep) p.camYaw = yaw0;
+      // (the bench's own sweep: a triangle 1.2 rad each way, whole periods from 1.0 s, so the camera never jumps back)
+      const per = sweep ? 4 * 1.2 / sweep : 0, sEnd = sweep ? 1.0 + per * Math.max(1, Math.round(1.2 / per)) : 0;
+      if (sweep && T > 1.0 && T < sEnd) {
+        const ph = (T - 1.0) * sweep, A2 = 1.2;
+        const tri = (x) => { const m = x % (4 * A2); return m < A2 ? m : m < 3 * A2 ? 2 * A2 - m : m - 4 * A2; };
+        p.camYaw = yaw0 + tri(ph);
+      } else if (sweep && T >= sEnd) p.camYaw = yaw0;
       step(R, dt, { move: mv });
       M.sample({ T, aiming: p.aiming, draw: c.drawStrength });
       if (!loosed && c.drawStrength >= 0.999 && p.aiming) { an._charOf(an.bones.index_01_r, knuck); kn = Math.max(kn, knuck.distanceTo(M.jawChar(jaw))); }
