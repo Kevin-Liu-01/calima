@@ -23,11 +23,12 @@ import { CUES, filesOf, COUNTED, M2_COUNTED, M3_COUNTED } from '../../../src/aud
 import * as R1 from '../../../src/audio/slice/recipes.js';
 import { GROUPS as R2 } from '../../../src/audio/m2/recipes.js';
 import { GROUPS as R3 } from '../../../src/audio/m3/groups.js';
+import { GROUPS as R4 } from '../../../src/audio/m4/recipes.js';
 import { SR } from '../../../src/audio/slice/dsp.js';
 import { integratedLufs, truePeakDb } from './lufs.mjs';
 
 /** The recipe groups: the slice's, the first hour's (src/audio/m2/recipes.js) and hour two's (src/audio/m3/groups.js). */
-const R = { ...R1, ...R2, ...R3 };
+const R = { ...R1, ...R2, ...R3, ...R4 };
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const OUT = path.join(REPO, 'public/audio');
 const args = process.argv.slice(2);
@@ -130,7 +131,7 @@ async function main() {
       }
       rows.push({
         id: k ? `${c.set}#${k + 1}` : c.set, set: c.set, file: rel, bytes, dur: +dur.toFixed(3), ch: c.ch, gain: c.gain, loop: !!c.loop,
-        tags: [c.bus, c.set.split('/')[0]], license: 'CC0-1.0', source: `synthesized by src/audio/${c.m3 ? (c.voice ? 'm3/voices.js' : c.music ? 'm3/score.js' : 'm3/recipes.js') : `${c.m2 ? 'm2' : 'slice'}/recipes.js`}`,
+        tags: [c.bus, c.set.split('/')[0]], license: 'CC0-1.0', source: `synthesized by src/audio/${c.m4 ? 'm4/recipes.js' : c.m3 ? (c.voice ? 'm3/voices.js' : c.music ? 'm3/score.js' : 'm3/recipes.js') : `${c.m2 ? 'm2' : 'slice'}/recipes.js`}`,
         author: 'CALIMA project (synthesized, no third-party audio)',
         // the load phase (src/audio/m2/cues.js `load`): 'late' rows are fetched after control, nearest place first
         ...(c.load === 'late' ? { load: 'late', place: c.place } : {}),

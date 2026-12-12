@@ -36,6 +36,7 @@ import { ZoneEmitters } from './zones.js';
 import { SliceAudio, ATTACK_CUES } from './slice/director.js';
 import { HourAudio } from './m2/director.js';
 import { HourTwoAudio } from './m3/director.js';
+import { NorthAudio } from './m4/director.js';
 import { FOLEY, cappedGain } from './slice/mix.js';
 
 const PENTA = [220.0, 261.63, 293.66, 329.63, 392.0, 440.0]; // A min pentatonic
@@ -365,6 +366,9 @@ export class GameAudio {
     // come in packs by region, so nothing of it is fetched before control but its tells
     this.m3 = new HourTwoAudio(this);
     this.m3.start();
+    // Milestone 4 (area H): the squall's rain and gusts, the Cloudline's drip, the Fog Harp, the north's steps
+    this.m4 = new NorthAudio(this);
+    this.m4.start();
     // the tells first (a blow's warning: the manifest's `tell` rows and every wind-up in the attack table), then the rest
     const first = new Set(this.bank.manifest.filter((e) => e.tell).map((e) => e.set));
     for (const v of Object.values(ATTACK_CUES)) for (const [ph, set] of (Array.isArray(v[0]) ? v : [v])) if (ph === 'windup') first.add(set);
@@ -1661,7 +1665,8 @@ export class GameAudio {
     const vol = crouched ? 0.045 : 0.09 + speedN * 0.1;
     // audio-04 — per-surface sets from terrain.surfaceAt(); the synthesized
     // step below stays as the fallback until the bank has decoded.
-    const set = this._footSet();
+    // Milestone 4: leaf litter under the laurels; a splash over the step on wet rock and sand (./m4/director.js)
+    const set = this.m4 ? this.m4.onStep(this._footSet(), speedN, crouched) : this._footSet();
     if (this.bank.has(set)) {
       this._counts.steps++;
       const played = this.play2D(set, {
@@ -3387,6 +3392,7 @@ export class GameAudio {
       this.hour?.update(rdt, playing);     // first: the zones' levels the slice's places read
       this.slice.update(rdt, playing);
       this.m3?.update(rdt, playing);
+      this.m4?.update(rdt, playing);
     }
 
     // --- footsteps synced to the animator gait (same formula, one footfall

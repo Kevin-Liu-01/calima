@@ -77,7 +77,7 @@ test('m2-cues-30: 30 or more new counted cues on disk with CC0 rows; public/audi
   assert.deepEqual(missing, []);
   const sets = new Set(CUES.map((c) => c.set));
   assert.equal(sets.size, CUES.length, 'a set listed twice');
-  const hour2 = new Set(CUES.filter((c) => c.m3).flatMap(filesOf).map((f) => path.join(AUDIO, f)));
+  const hour2 = new Set(CUES.filter((c) => c.m3 || c.m4).flatMap(filesOf).map((f) => path.join(AUDIO, f)));
   const bytes = walkFiles(AUDIO).filter((f) => !hour2.has(f)).reduce((a, f) => a + statSync(f).size, 0);
   console.log(`# m2-cues-30: ${M2_COUNTED.length} new counted cues (${M2_CUES.reduce((a, c) => a + c.n, 0)} files); public/audio ${(bytes / 1048576).toFixed(3)} MB`);
   assert.ok(bytes <= 12 * 1048576, `public/audio: ${(bytes / 1048576).toFixed(3)} MB`);

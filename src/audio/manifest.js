@@ -351,6 +351,25 @@ export const MANIFEST = [
   {id: 'music/cloudline', set: 'music/cloudline', file: 'music/cloudline.ogg', bytes: 666267, dur: 40, ch: 2, gain: 0.869, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'cloudline', music: 'cloudline'},
   {id: 'music/flank', set: 'music/flank', file: 'music/flank.ogg', bytes: 671422, dur: 40, ch: 2, gain: 0.869, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'flank', music: 'flank'},
   {id: 'music/caldera', set: 'music/caldera', file: 'music/caldera.ogg', bytes: 656887, dur: 40, ch: 2, gain: 0.87, loop: true, tags: ['music','music'], license: 'CC0-1.0', source: 'synthesized by src/audio/m3/score.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'holds', region: 'caldera', music: 'caldera'},
+  {id: 'weather/rain', set: 'weather/rain', file: 'weather/rain.ogg', bytes: 87087, dur: 8, ch: 2, gain: 1, loop: true, tags: ['ambience','weather'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'weather/drip', set: 'weather/drip', file: 'weather/drip.ogg', bytes: 98151, dur: 8, ch: 2, gain: 1, loop: true, tags: ['ambience','weather'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'weather/gust', set: 'weather/gust', file: 'weather/gust-1.ogg', bytes: 25404, dur: 4.5, ch: 1, gain: 0.7, loop: false, tags: ['ambience','weather'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'weather/gust#2', set: 'weather/gust', file: 'weather/gust-2.ogg', bytes: 26400, dur: 4.5, ch: 1, gain: 0.7, loop: false, tags: ['ambience','weather'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'weather/gust#3', set: 'weather/gust', file: 'weather/gust-3.ogg', bytes: 25974, dur: 4.5, ch: 1, gain: 0.7, loop: false, tags: ['ambience','weather'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'harp/note-1', set: 'harp/note-1', file: 'harp/note-1.ogg', bytes: 36407, dur: 6, ch: 1, gain: 0.55, loop: true, tags: ['sfx','harp'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'harp/note-2', set: 'harp/note-2', file: 'harp/note-2.ogg', bytes: 38251, dur: 6, ch: 1, gain: 0.55, loop: true, tags: ['sfx','harp'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'harp/note-3', set: 'harp/note-3', file: 'harp/note-3.ogg', bytes: 37915, dur: 6, ch: 1, gain: 0.55, loop: true, tags: ['sfx','harp'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'harp/note-4', set: 'harp/note-4', file: 'harp/note-4.ogg', bytes: 40807, dur: 6, ch: 1, gain: 0.55, loop: true, tags: ['sfx','harp'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'harp/note-5', set: 'harp/note-5', file: 'harp/note-5.ogg', bytes: 43290, dur: 6, ch: 1, gain: 0.55, loop: true, tags: ['sfx','harp'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'harp/beat', set: 'harp/beat', file: 'harp/beat.ogg', bytes: 28374, dur: 4, ch: 1, gain: 0.35, loop: true, tags: ['sfx','harp'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'foot/leaf', set: 'foot/leaf', file: 'foot/leaf-1.ogg', bytes: 2459, dur: 0.42, ch: 1, gain: 0.85, loop: false, tags: ['brea','foot'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'foot/leaf#2', set: 'foot/leaf', file: 'foot/leaf-2.ogg', bytes: 2365, dur: 0.42, ch: 1, gain: 0.85, loop: false, tags: ['brea','foot'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'foot/leaf#3', set: 'foot/leaf', file: 'foot/leaf-3.ogg', bytes: 2443, dur: 0.42, ch: 1, gain: 0.85, loop: false, tags: ['brea','foot'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'foot/leaf#4', set: 'foot/leaf', file: 'foot/leaf-4.ogg', bytes: 2459, dur: 0.42, ch: 1, gain: 0.85, loop: false, tags: ['brea','foot'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'foot/wet', set: 'foot/wet', file: 'foot/wet-1.ogg', bytes: 4517, dur: 0.45, ch: 1, gain: 0.7, loop: false, tags: ['brea','foot'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'foot/wet#2', set: 'foot/wet', file: 'foot/wet-2.ogg', bytes: 3867, dur: 0.45, ch: 1, gain: 0.7, loop: false, tags: ['brea','foot'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'foot/wet#3', set: 'foot/wet', file: 'foot/wet-3.ogg', bytes: 4537, dur: 0.45, ch: 1, gain: 0.7, loop: false, tags: ['brea','foot'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
+  {id: 'foot/wet#4', set: 'foot/wet', file: 'foot/wet-4.ogg', bytes: 4596, dur: 0.45, ch: 1, gain: 0.7, loop: false, tags: ['brea','foot'], license: 'CC0-1.0', source: 'synthesized by src/audio/m4/recipes.js', author: 'CALIMA project (synthesized, no third-party audio)', load: 'late', place: 'cloudline', region: 'cloudline'},
 ];
 
 /** set id -> the manifest rows in that set, in round-robin order. */
@@ -359,7 +378,7 @@ export const SETS = MANIFEST.reduce((m, e) => {
   return m;
 }, /** @type {Record<string, typeof MANIFEST>} */({}));
 
-export const BANK_BYTES = 9740609;
+export const BANK_BYTES = 10255912;
 
 /**
  * The load phases. 'boot' rows (every row without `load: 'late'`) load when the title first takes a key or a click;
@@ -368,6 +387,6 @@ export const BANK_BYTES = 9740609;
  */
 export const LATE_SETS = new Set(MANIFEST.filter((e) => e.load === 'late').map((e) => e.set));
 export const BOOT_BYTES = 3800644;
-export const LATE_BYTES = 5939965;
+export const LATE_BYTES = 6455268;
 /** The deferred files, relative to public/ (what the ledger leaves out of the first load). */
 export const DEFERRED_FILES = MANIFEST.filter((e) => e.load === 'late').map((e) => AUDIO_BASE.slice(1) + e.file);

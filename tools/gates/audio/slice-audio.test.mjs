@@ -82,7 +82,7 @@ test('six-buses: ambience, world SFX, Instruments, Brea, UI and music each reach
 });
 
 test('size-8mb: the slice\'s files are 8 MB or less', () => {
-  const later = new Set(CUES.filter((c) => c.m2 || c.m3).flatMap(filesOf));
+  const later = new Set(CUES.filter((c) => c.m2 || c.m3 || c.m4).flatMap(filesOf));
   const files = walk(AUDIO).files.filter((f) => !later.has(f));
   const bytes = files.reduce((a, f) => a + statSync(path.join(AUDIO, f)).size, 0);
   assert.ok(bytes <= 8 * 1048576, `public/audio: ${(bytes / 1048576).toFixed(3)} MB`);

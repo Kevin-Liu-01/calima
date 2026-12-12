@@ -5,10 +5,10 @@ Every file in `public/audio/` is **synthesized by this repository's own code** a
 
 | field | value |
 |---|---|
-| files | 342 |
-| sets | 243 (228 counted cues: 77 the slice's, 45 the first hour's, 106 hour two's) |
-| total size | 9.29 MB (budget 8 MB in Milestone 1, 12 MB in Milestone 2, 30 MB in all) |
-| load | boot 3.62 MB (177 files, before control); late 5.66 MB (165 files, after New Game or Continue gives control; 107 of them, 4.21 MB, only near their region) |
+| files | 361 |
+| sets | 254 (239 counted cues: 88 the slice's, 45 the first hour's, 106 hour two's) |
+| total size | 9.78 MB (budget 8 MB in Milestone 1, 12 MB in Milestone 2, 30 MB in all) |
+| load | boot 3.62 MB (177 files, before control); late 6.16 MB (184 files, after New Game or Continue gives control; 126 of them, 4.70 MB, only near their region) |
 | format | Ogg Opus, 48 kHz (48 kb/s mono point sources, 96 kb/s stereo beds and music) |
 | recipes | `src/audio/slice/recipes.js`, `src/audio/m2/recipes.js`, `src/audio/m3/{voices,recipes,score}.js` (deterministic; seeds per set in `tools/gates/audio/build-bank.mjs`) |
 | cue list | `src/audio/slice/cues.js` with `src/audio/m2/cues.js` and `src/audio/m3/cues.js` (bus, range, place, level) |
@@ -360,3 +360,22 @@ Brea's breath and effort set (`brea/`) is the existing synthesized set, kept unt
 | `music/cloudline.ogg` | `music/cloudline` | 2 | 40.00 s | 650.7 KB | music | late (region cloudline) |
 | `music/flank.ogg` | `music/flank` | 2 | 40.00 s | 655.7 KB | music | late (region flank) |
 | `music/caldera.ogg` | `music/caldera` | 2 | 40.00 s | 641.5 KB | music | late (region caldera) |
+| `weather/rain.ogg` | `weather/rain` | 2 | 8.00 s | 85.0 KB | ambience | late (region cloudline) |
+| `weather/drip.ogg` | `weather/drip` | 2 | 8.00 s | 95.9 KB | ambience | late (region cloudline) |
+| `weather/gust-1.ogg` | `weather/gust` | 1 | 4.50 s | 24.8 KB | ambience | late (region cloudline) |
+| `weather/gust-2.ogg` | `weather/gust` | 1 | 4.50 s | 25.8 KB | ambience | late (region cloudline) |
+| `weather/gust-3.ogg` | `weather/gust` | 1 | 4.50 s | 25.4 KB | ambience | late (region cloudline) |
+| `harp/note-1.ogg` | `harp/note-1` | 1 | 6.00 s | 35.6 KB | sfx | late (region cloudline) |
+| `harp/note-2.ogg` | `harp/note-2` | 1 | 6.00 s | 37.4 KB | sfx | late (region cloudline) |
+| `harp/note-3.ogg` | `harp/note-3` | 1 | 6.00 s | 37.0 KB | sfx | late (region cloudline) |
+| `harp/note-4.ogg` | `harp/note-4` | 1 | 6.00 s | 39.9 KB | sfx | late (region cloudline) |
+| `harp/note-5.ogg` | `harp/note-5` | 1 | 6.00 s | 42.3 KB | sfx | late (region cloudline) |
+| `harp/beat.ogg` | `harp/beat` | 1 | 4.00 s | 27.7 KB | sfx | late (region cloudline) |
+| `foot/leaf-1.ogg` | `foot/leaf` | 1 | 0.42 s | 2.4 KB | brea | late (region cloudline) |
+| `foot/leaf-2.ogg` | `foot/leaf` | 1 | 0.42 s | 2.3 KB | brea | late (region cloudline) |
+| `foot/leaf-3.ogg` | `foot/leaf` | 1 | 0.42 s | 2.4 KB | brea | late (region cloudline) |
+| `foot/leaf-4.ogg` | `foot/leaf` | 1 | 0.42 s | 2.4 KB | brea | late (region cloudline) |
+| `foot/wet-1.ogg` | `foot/wet` | 1 | 0.45 s | 4.4 KB | brea | late (region cloudline) |
+| `foot/wet-2.ogg` | `foot/wet` | 1 | 0.45 s | 3.8 KB | brea | late (region cloudline) |
+| `foot/wet-3.ogg` | `foot/wet` | 1 | 0.45 s | 4.4 KB | brea | late (region cloudline) |
+| `foot/wet-4.ogg` | `foot/wet` | 1 | 0.45 s | 4.5 KB | brea | late (region cloudline) |
