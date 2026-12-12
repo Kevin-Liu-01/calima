@@ -985,7 +985,11 @@ const BASE = ARCHETYPES.find((a) => a.id === 'guild-matron');
 //  film: F20-face V 0.391 against F20-breaface 0.278-0.316 (642d4559, 3229516a), and with the sun on her face (F20-facesun)
 //  0.407 against Brea's 0.355-0.374 in the sun at F77-breafacesun. x0.88 in value and a little more saturated (0.45 -> 0.48,
 //  the same hue), as Elder Tavo's: #7D5144 -> #6E4539)
-export const ANSEL_TONE = '#6E4539';
+// (M4 build-out 2, the director's change 16 and the owner's "no sunburnt red": on film at 2b78c759 her face's skin read hue
+//  17.9 deg and saturation 0.731 at F20-face (17.0 / 0.712 in the sun at F20-facesun) against Brea's 21.8 / 0.632 at
+//  F77-breaface: redder and much hotter than hers. 4 deg toward the warm brown and less saturated at a little under the same
+//  value: #6E4539 -> #6A4B3E, hue 13.6 -> 17.7 deg, saturation 0.48 -> 0.415, value 0.431 -> 0.416)
+export const ANSEL_TONE = '#6A4B3E';
 export const ANSEL = Object.freeze({
   ...BASE,
   tone: ANSEL_TONE,

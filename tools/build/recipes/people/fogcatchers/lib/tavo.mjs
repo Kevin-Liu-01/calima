@@ -2089,7 +2089,11 @@ function blouse(g, { y0 = 1.064, h = 0.11, amp = 0.011, cz = -0.012, seed = 5 })
 //  and 0.691; with one flat colour painted on both faces (cheek-probe-page.mjs calFlat) his face still took 1.2-1.3x the
 //  light hers did at F77-face: his face is turned up into the light where hers is bowed. So his paint goes under hers by
 //  about that much: x0.88 in value and a little more saturated (0.45 -> 0.48, the same hue): #754D41 -> #674236)
-export const TAVO_TONE = '#674236';
+// (M4 build-out 2, the director's change 16 and the owner's "no sunburnt red": on film at 2b78c759 his face's skin read hue
+//  17.7 deg against Brea's 21.8 at F77-breaface (skin-tone.mjs --frames), the same saturation (0.627 / 0.632) and value
+//  (0.390 / 0.385): redder than hers by about 4 deg, which reads as sunburn. The tone turns 5 deg toward her warm brown at the
+//  same value and saturation: #674236 -> #674636, hue 14.7 -> 19.6 deg)
+export const TAVO_TONE = '#674636';
 
 export const TAVO = {
   id: 'tavo', n: 12, rngN: 121, name: 'Elder Tavo', faction: 'fogcatchers', family: 'Ranger', sex: 'M', height: 1.7, age: 74, browK: 1.3,
