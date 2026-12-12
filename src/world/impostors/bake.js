@@ -58,6 +58,9 @@ export function bakeImpostor(geo, { n = 12, frame = 128, ss = 4, atlas = null } 
       sy[v] = ((x * up[0] + y * up[1] + z * up[2]) / half * 0.5 + 0.5) * S;
       sz[v] = x * d[0] + y * d[1] + z * d[2];
     }
+    // (M4 area I, EN1) the same arithmetic as before, term for term (the bake is byte-identical: tools/perf/bake-encode.test.mjs
+    // and the laurel's hash in its commit), with each triangle's and each row's constants read once
+    const r0 = right[0], r1 = right[1], r2 = right[2], u0 = up[0], u1 = up[1], u2 = up[2], d0 = d[0], d1 = d[1], d2 = d[2];
     for (let t = 0; t < T; t++) {
       const a = t * 3, b = a + 1, c = a + 2;
       const x0 = sx[a], y0 = sy[a], x1 = sx[b], y1 = sy[b], x2 = sx[c], y2 = sy[c];
@@ -68,37 +71,44 @@ export function bakeImpostor(geo, { n = 12, frame = 128, ss = 4, atlas = null } 
       const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2))), maxX = Math.min(S - 1, Math.ceil(Math.max(x0, x1, x2)));
       const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2))), maxY = Math.min(S - 1, Math.ceil(Math.max(y0, y1, y2)));
       const inv = 1 / ((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0));
+      const za = sz[a], zb = sz[b], zc = sz[c];
+      const ca0 = Cc[a * 3], ca1 = Cc[a * 3 + 1], ca2 = Cc[a * 3 + 2], cb0 = Cc[b * 3], cb1 = Cc[b * 3 + 1], cb2 = Cc[b * 3 + 2], cc0 = Cc[c * 3], cc1 = Cc[c * 3 + 1], cc2 = Cc[c * 3 + 2];
+      const na0 = Nn[a * 3], na1 = Nn[a * 3 + 1], na2 = Nn[a * 3 + 2], nb0 = Nn[b * 3], nb1 = Nn[b * 3 + 1], nb2 = Nn[b * 3 + 2], nc0 = Nn[c * 3], nc1 = Nn[c * 3 + 1], nc2 = Nn[c * 3 + 2];
+      const ua = card ? UV[a * 2] : 0, va = card ? UV[a * 2 + 1] : 0, ub = card ? UV[b * 2] : 0, vb = card ? UV[b * 2 + 1] : 0, uc = card ? UV[c * 2] : 0, vc = card ? UV[c * 2 + 1] : 0;
       for (let py = minY; py <= maxY; py++) {
         const cy = py + 0.5;
+        const e0 = y0 - cy, e1 = y1 - cy, e2 = y2 - cy;
+        const row = py * S;
         for (let px = minX; px <= maxX; px++) {
           const cx = px + 0.5;
-          const w0 = ((x1 - cx) * (y2 - cy) - (x2 - cx) * (y1 - cy)) * inv;
+          const w0 = ((x1 - cx) * e2 - (x2 - cx) * e1) * inv;
           if (w0 < 0) continue;
-          const w1 = ((x2 - cx) * (y0 - cy) - (x0 - cx) * (y2 - cy)) * inv;
+          const w1 = ((x2 - cx) * e0 - (x0 - cx) * e2) * inv;
           if (w1 < 0) continue;
           const w2 = 1 - w0 - w1;
           if (w2 < 0) continue;
-          const z = w0 * sz[a] + w1 * sz[b] + w2 * sz[c];
-          const k = py * S + px;
+          const z = w0 * za + w1 * zb + w2 * zc;
+          const k = row + px;
           if (z <= depth[k]) continue;
           let tr = 1, tg = 1, tb = 1;
           if (card) {
-            const u = w0 * UV[a * 2] + w1 * UV[b * 2] + w2 * UV[c * 2], v = w0 * UV[a * 2 + 1] + w1 * UV[b * 2 + 1] + w2 * UV[c * 2 + 1];
+            const u = w0 * ua + w1 * ub + w2 * uc, v = w0 * va + w1 * vb + w2 * vc;
             const X = Math.min(AL.width - 1, Math.max(0, Math.floor(u * AL.width))), Y = Math.min(AL.height - 1, Math.max(0, Math.floor(v * AL.height)));
             const o = (Y * AL.width + X) * 4;
             if (AL.data[o + 3] < 128) continue;
             tr = LIN[AL.data[o]]; tg = LIN[AL.data[o + 1]]; tb = LIN[AL.data[o + 2]];
           }
           depth[k] = z; cov[k] = 1;
-          col[k * 3] = (w0 * Cc[a * 3] + w1 * Cc[b * 3] + w2 * Cc[c * 3]) * tr;
-          col[k * 3 + 1] = (w0 * Cc[a * 3 + 1] + w1 * Cc[b * 3 + 1] + w2 * Cc[c * 3 + 1]) * tg;
-          col[k * 3 + 2] = (w0 * Cc[a * 3 + 2] + w1 * Cc[b * 3 + 2] + w2 * Cc[c * 3 + 2]) * tb;
-          const nx = w0 * Nn[a * 3] + w1 * Nn[b * 3] + w2 * Nn[c * 3];
-          const ny = w0 * Nn[a * 3 + 1] + w1 * Nn[b * 3 + 1] + w2 * Nn[c * 3 + 1];
-          const nz = w0 * Nn[a * 3 + 2] + w1 * Nn[b * 3 + 2] + w2 * Nn[c * 3 + 2];
-          nrm[k * 3] = nx * right[0] + ny * right[1] + nz * right[2];
-          nrm[k * 3 + 1] = nx * up[0] + ny * up[1] + nz * up[2];
-          nrm[k * 3 + 2] = nx * d[0] + ny * d[1] + nz * d[2];
+          const k3 = k * 3;
+          col[k3] = (w0 * ca0 + w1 * cb0 + w2 * cc0) * tr;
+          col[k3 + 1] = (w0 * ca1 + w1 * cb1 + w2 * cc1) * tg;
+          col[k3 + 2] = (w0 * ca2 + w1 * cb2 + w2 * cc2) * tb;
+          const nx = w0 * na0 + w1 * nb0 + w2 * nc0;
+          const ny = w0 * na1 + w1 * nb1 + w2 * nc1;
+          const nz = w0 * na2 + w1 * nb2 + w2 * nc2;
+          nrm[k3] = nx * r0 + ny * r1 + nz * r2;
+          nrm[k3 + 1] = nx * u0 + ny * u1 + nz * u2;
+          nrm[k3 + 2] = nx * d0 + ny * d1 + nz * d2;
         }
       }
     }
@@ -220,23 +230,54 @@ export function toSRGB(v) {
 }
 
 /**
+ * (M4 area I, EN1: the bake's share of the Cloudline's build) THE sRGB ENCODE AS A TABLE, EXACT. The 8-bit sRGB value
+ * of a linear value v is Math.round(toSRGB(v) * 255), a step function of v: it is k for v from SRGB8_STEP[k] up to the
+ * next step. Each step is found once, by bisection on the doubles with toSRGB itself, so the table gives the same byte
+ * as the formula for every input (tools/perf/bake-encode.test.mjs checks every float32 round each step), in 8
+ * comparisons in place of a Math.pow per channel (the encode was 230-460 ms of the laurel's 8-bit pack in Node).
+ */
+const enc8 = (v) => Math.round(toSRGB(v) * 255);
+export const SRGB8_STEP = (() => {
+  const T = new Float64Array(256);
+  T[0] = -Infinity;
+  for (let k = 1; k < 256; k++) {
+    let lo = 0, hi = 1;                 // enc8(lo) < k <= enc8(hi)
+    for (let it = 0; it < 200; it++) {
+      const mid = (lo + hi) / 2;
+      if (mid <= lo || mid >= hi) break;
+      if (enc8(mid) >= k) hi = mid; else lo = mid;
+    }
+    T[k] = hi;
+  }
+  return T;
+})();
+/** The 8-bit sRGB value of linear v (the same byte as Math.round(toSRGB(v) * 255); NaN gives 0, as a Uint8Array stores it). */
+export function srgb8(v) {
+  if (!(v >= SRGB8_STEP[1])) return 0;
+  let lo = 1, hi = 255;                 // the largest k with SRGB8_STEP[k] <= v
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (SRGB8_STEP[m] <= v) lo = m; else hi = m - 1; }
+  return lo;
+}
+const unorm8 = (v) => Math.round((Math.max(-1, Math.min(1, v)) * 0.5 + 0.5) * 255);
+
+/**
  * The float levels as 8-bit RGBA: albedo in sRGB with alpha; normals as (x, y, 0, depth) in 0..255.
  * @param {{ width: number, height: number, data: Float32Array }[]} levels
  * @param {'albedo' | 'normal'} kind
  */
 export function toRGBA8(levels, kind) {
   return levels.map((L) => {
-    const out = new Uint8Array(L.width * L.height * 4);
-    for (let k = 0; k < L.width * L.height; k++) {
-      const s = L.data;
-      if (kind === 'albedo') {
-        out[k * 4] = Math.round(toSRGB(s[k * 4]) * 255);
-        out[k * 4 + 1] = Math.round(toSRGB(s[k * 4 + 1]) * 255);
-        out[k * 4 + 2] = Math.round(toSRGB(s[k * 4 + 2]) * 255);
-        out[k * 4 + 3] = Math.round(Math.max(0, Math.min(1, s[k * 4 + 3])) * 255);
-      } else {
-        const u = (v) => Math.round((Math.max(-1, Math.min(1, v)) * 0.5 + 0.5) * 255);
-        out[k * 4] = u(s[k * 4]); out[k * 4 + 1] = u(s[k * 4 + 1]); out[k * 4 + 2] = 0; out[k * 4 + 3] = u(s[k * 4 + 2]);
+    const n = L.width * L.height, out = new Uint8Array(n * 4), s = L.data;
+    if (kind === 'albedo') {
+      for (let k = 0; k < n; k++) {
+        const o = k * 4;
+        out[o] = srgb8(s[o]); out[o + 1] = srgb8(s[o + 1]); out[o + 2] = srgb8(s[o + 2]);
+        out[o + 3] = Math.round(Math.max(0, Math.min(1, s[o + 3])) * 255);
+      }
+    } else {
+      for (let k = 0; k < n; k++) {
+        const o = k * 4;
+        out[o] = unorm8(s[o]); out[o + 1] = unorm8(s[o + 1]); out[o + 2] = 0; out[o + 3] = unorm8(s[o + 2]);
       }
     }
     return { width: L.width, height: L.height, data: out };

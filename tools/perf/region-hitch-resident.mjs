@@ -52,8 +52,23 @@ export const PLAN_LINES = Object.freeze([
   { id: 'rung', label: 'G: one rung worn', mb: 5 },
 ]);
 
-/** The four places (engine x, z) and how she is there. */
-export function places() {
+/**
+ * (M4 area I, EN2) The M4 places of the seven (M4-BRIEFS §1: Saltrow, Ninewalls, the Yards, Mistfold, in the forest at
+ * Benchmark 8, the Muster, in flight over the forest), read after the M3 four on the same path. The flight over the
+ * forest is the F99 stand-in's point (80 m out from T4 on the glide, M4-FREEZE §1), 60 m over the canopy.
+ */
+export const M4_PLACES = Object.freeze([
+  Object.freeze({ id: 'mistfold', label: 'Mistfold (the street)', x: 222, z: -261, mode: 'walk' }),
+  Object.freeze({ id: 'forest-b8', label: 'in the forest at Benchmark 8', x: 72, z: -293, mode: 'walk' }),
+  Object.freeze({ id: 'muster', label: 'the Muster (the middle of its lines)', x: -297, z: -146, mode: 'walk' }),
+  Object.freeze({ id: 'flight-forest', label: 'in flight over the forest (the glide off T4, 80 m out)', x: -8.5, z: -286.2, mode: 'flight', altitude: 60 }),
+]);
+/** (M4, EN2) the M4 brief's resident lines not in the regions' stand-ins (§13: G weapons and customization 4, H sound 0). */
+export const M4_PLAN_LINES = Object.freeze([{ id: 'late-weapons', label: 'G: late weapons, customization', mb: 4 }]);
+
+/** The four places (engine x, z) and how she is there; with `m4`, the M4 places after them (seven in all). */
+export function places({ m4 = false } = {}) {
+  if (m4) return [...places(), ...M4_PLACES];
   const yards = siteById('kiln-yards'), ring = siteById('sounding-ring'), nw = siteById('ninewalls');
   return [
     { id: 'saltrow', label: 'Saltrow (the guild-house stud)', x: GUILD_STUD.x, z: GUILD_STUD.z, mode: 'walk' },
@@ -83,7 +98,7 @@ async function castFiles(root, cast) {
  * The ledger. `assets` and `map` may be handed in (tests). Returns { regions: { id: { mb, files, standIn } }, always,
  * places: [{ id, regions, byRegion, today, withPlan, top5, pass }], ... }.
  */
-export async function residentLedger({ root = REPO, assets = null, map = null, regions = REGIONS } = {}) {
+export async function residentLedger({ root = REPO, assets = null, map = null, regions = REGIONS, m4 = false } = {}) {
   const A = assets || readAssets(root);
   const M = map || new RegionMap({ regions }).build();
   const owner = new Map();   // public file -> region id
@@ -119,11 +134,11 @@ export async function residentLedger({ root = REPO, assets = null, map = null, r
   const nearAt = (p) => regions.filter((r) => M.regionAt(p.x, p.z) === r.id || M.depth(r.id, p.x, p.z) >= -approachOf(r, p.mode)).map((r) => r.id);
   // the worst of the hysteresis: a region approached before is still held until it is HYSTERESIS_M past its approach
   const heldAt = (p, ids) => ids.filter((id) => { const r = regions.find((q) => q.id === id); return M.regionAt(p.x, p.z) === id || M.depth(id, p.x, p.z) >= -(approachOf(r, p.mode) + HYSTERESIS_M); });
-  const planMb = PLAN_LINES.reduce((s, l) => s + l.mb, 0);
+  const planMb = PLAN_LINES.reduce((s, l) => s + l.mb, 0) + (m4 ? M4_PLAN_LINES.reduce((s, l) => s + l.mb, 0) : 0);
   const out = [];
   const sofar = new Set();
   const sum = (ids) => always + ids.reduce((s, id) => s + regionInfo[id].bytes, 0);
-  for (const p of places()) {
+  for (const p of places({ m4 })) {
     const near = nearAt(p);
     for (const id of near) sofar.add(id);
     // the game's set at the place: the worst point of it (the Yards: its wellheads, B5, the tube's Brazier)
@@ -149,7 +164,8 @@ export async function residentLedger({ root = REPO, assets = null, map = null, r
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const args = process.argv.slice(2);
   const j = args.indexOf('--json');
-  const L = await residentLedger();
+  // --m4: the seven places of M4-BRIEFS §1 (EN2), the M4 brief's G line added to the plan lines
+  const L = await residentLedger({ m4: args.includes('--m4') });
   console.log(`resident textures per place (MiB, cap ${L.capMb}); always resident ${L.alwaysMb}; M3 plan lines not on disk ${L.planMb}`);
   for (const [id, r] of Object.entries(L.regions)) console.log(`  region ${id.padEnd(9)} ${String(r.mb).padStart(7)} MB${r.standIn ? ' (stand-in)' : ''}  ${r.files} files, cast ${r.cast}; approach ${r.approach.walk} m walk / ${r.approach.flight} m flight`);
   for (const p of L.places) {

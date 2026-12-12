@@ -49,3 +49,19 @@ test('EF2 with the plan lines (M3 wave 2): the game holds <= 175 MB at all four 
   assert.ok(!y.regionsHeld.includes('holds'), 'the Holds\' cast is out of memory at every Yards point');
   console.log(`  the Yards: ${y.withPlan} MB with the plan lines (${y.regionsHeld.join('+')}, worst at ${y.worstPoint ?? 'the site'}); nothing unloaded it would be ${y.noUnloadWithPlan}`);
 });
+
+test('(M4 area I, EN2) the seven places: the four, then Mistfold, the forest at B8, the Muster and the flight over the forest, each read with its sums (the verdict on EN2 is the ledger run\'s, not this test\'s)', async () => {
+  const L7 = await residentLedger({ root: REPO, assets, m4: true });
+  assert.deepEqual(L7.places.map((p) => p.id), ['saltrow', 'ninewalls', 'kiln-yards', 'flight-pans', 'mistfold', 'forest-b8', 'muster', 'flight-forest']);
+  const by = Object.fromEntries(L7.places.map((p) => [p.id, p]));
+  assert.equal(by.mistfold.region, 'cloudline');
+  assert.equal(by['forest-b8'].region, 'cloudline');
+  assert.equal(by.muster.region, 'flank');
+  assert.equal(by['flight-forest'].mode, 'flight');
+  assert.ok(by.mistfold.regionsHeld.includes('cloudline'));
+  assert.ok(!by.muster.regionsHeld.includes('cloudline'), 'the Cloudline has departed at the Muster');
+  for (const p of L7.places.slice(4)) {
+    assert.equal(p.top5.length, 5);
+    console.log(`  ${p.id}: today ${p.today} (${p.regionsHeld.join('+')}), with the plan lines ${p.withPlan} (cap ${CAP_MB})`);
+  }
+});
