@@ -324,11 +324,15 @@ if (calSalt > 0.5) {
     float run = calN3(vec3((vCalW.x + vCalW.z) * 2.6, vCalW.y * 0.3, 5.0));
     grain += (g0 - 0.5) * 0.12 - smoothstep(0.58, 0.82, run) * 0.08 * smoothstep(0.8, 3.0, vH);
     float worn = smoothstep(0.73, 0.79, pw * 0.75 + g2 * 0.25);
-    float dirtTop = 0.5 + 0.4 * g1;
-    float dirt = (1.0 - smoothstep(0.0, dirtTop, vFoot)) * step(-0.5, vFoot);
+    // M4 build-out 2 (director's row 8: "no base grime"): the splash off the street climbs the wash over the house's
+    // first 1.0-1.35 m (above a finished house's dark socle, which is not lime and takes none of it), heaviest low,
+    // broken into the speckle and runs a rain splash leaves (the 14 per metre grain), never one flat band
+    float dirtTop = 1.0 + 0.35 * g1;
+    float splash = clamp(0.45 + 1.1 * (g2 - 0.5) + 0.6 * (calN3(vec3(vCalW.x * 9.0, vCalW.y * 2.5, vCalW.z * 9.0)) - 0.5), 0.0, 1.0);
+    float dirt = pow(1.0 - smoothstep(0.0, dirtTop, vFoot), 1.3) * step(-0.5, vFoot) * mix(0.55, 1.0, splash);
     vec3 w = c * (1.0 + grain);
     w = mix(w, c * vec3(0.74, 0.71, 0.66), worn * 0.4);
-    w = mix(w, c * vec3(0.58, 0.52, 0.46), dirt * 0.6);
+    w = mix(w, c * vec3(0.55, 0.49, 0.43), dirt * 0.72);
     diffuseColor.rgb = mix(c, w, lime);
   }
 }`)
@@ -366,7 +370,7 @@ if (vFoot > 97.5 && uLamp.w > 0.0) {
   totalEmissiveRadiance += diffuseColor.rgb * uLampCol * uLamp.w * lam * fall * smoothstep(0.65, 0.85, ax);
 }`);
     };
-    m.customProgramCacheKey = () => 'cal-saltrow-body-4';
+    m.customProgramCacheKey = () => 'cal-saltrow-body-5';
     m.needsUpdate = true;
     return m;
   }

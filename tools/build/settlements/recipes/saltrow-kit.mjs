@@ -152,25 +152,38 @@ function quoins(bucket, cx, cz, sx, sz, y0, y1, R, wash = null) {
  * a painted frame, a basalt sill, a lintel and, on some, two open shutter leaves. Returns the window record
  * { c: world-in-building Vector3, n: Vector3, lit } for the spill bake.
  */
-function windowAt(body, glass, F, x, y, w, h, R, { lit, surround = false, shutters = true }) {
+function windowAt(body, glass, F, x, y, w, h, R, { lit, surround = false, shutters = true, recess = null }) {
   const at = (lx, ly, lz) => V(lx, ly, lz).applyMatrix4(F);
-  const M = (lx, ly, lz) => F.clone().multiply(mat(lx, ly, lz));
-  // pane, slightly proud of the wall so it never fights it
+  const M = (lx, ly, lz, ry = 0, rx = 0) => F.clone().multiply(mat(lx, ly, lz, ry, rx));
+  /* M4 build-out 2 (director's row 8: "the windows sit flush"): with `recess` (the house's lime tone) the window sits in
+   * a hole in the wall (the facade is built round it, holedFace), the pane and its frame REVEAL m back, the reveal's
+   * jambs and head in the wall's own lime a step darker (the light does not reach in), the sill a basalt slab from the
+   * pane out 0.12 m past the wall. No R() draw is added or moved (the lit pattern F07 counts stays the kit's). */
+  const zb = recess != null ? -REVEAL : 0;
+  // pane, slightly proud of its plane so it never fights it
   const pg = new THREE.PlaneGeometry(w - 0.1, h - 0.1);
   const glow = lit ? GLOW[(R() * GLOW.length) | 0] : 0x000000;
   const gk = 0.75 + R() * 0.5;
-  glass.add(pg, { surf: 'glaze', tone: glow, wear: 0, matrix: M(x, y, 0.02), colorFn: () => gk });
+  glass.add(pg, { surf: 'glaze', tone: glow, wear: 0, matrix: M(x, y, zb + 0.02), colorFn: () => gk });
   pg.dispose();
   // a dark reveal round it (the wall's depth), then the painted frame
   const frameTone = SHUTTER[(R() * SHUTTER.length) | 0];
   const t = 0.06;
   for (const [fx, fy, fw, fh] of [[x, y + h / 2 - t / 2, w, t], [x, y - h / 2 + t / 2, w, t], [x - w / 2 + t / 2, y, t, h], [x + w / 2 - t / 2, y, t, h]]) {
     const g = new THREE.BoxGeometry(fw, fh, 0.06);
-    body.add(g, { surf: 'bisque', tone: frameTone, wear: 0.8, matrix: M(fx, fy, 0.04) });
+    body.add(g, { surf: 'bisque', tone: frameTone, wear: 0.8, matrix: M(fx, fy, zb + 0.04) });
     g.dispose();
   }
   const sillTone = surround ? BASALT_HI : BASALT;
-  { const g = new THREE.BoxGeometry(w + 0.22, 0.08, 0.2); body.add(g, { surf: 'bisque', tone: sillTone, wear: 1.1, matrix: M(x, y - h / 2 - 0.04, 0.08) }); g.dispose(); }
+  if (recess != null) {
+    reveal(body, M, x, y, w, h, recess);
+    // the sill: from the pane out past the wall, its top the hole's floor, its front a little proud and its underside
+    // the drip that throws the sill's shadow
+    const sd = REVEAL + 0.12;
+    const g = new THREE.BoxGeometry(w + 0.24, 0.09, sd);
+    body.add(g, { surf: 'bisque', tone: sillTone, wear: 1.1, matrix: M(x, y - h / 2 - 0.045, 0.12 - sd / 2), colorFn: basaltShade(x * 3 + y) });
+    g.dispose();
+  } else { const g = new THREE.BoxGeometry(w + 0.22, 0.08, 0.2); body.add(g, { surf: 'bisque', tone: sillTone, wear: 1.1, matrix: M(x, y - h / 2 - 0.04, 0.08) }); g.dispose(); }
   if (surround) {
     for (const [fx, fy, fw, fh] of [[x, y + h / 2 + 0.11, w + 0.36, 0.22], [x - w / 2 - 0.09, y, 0.18, h], [x + w / 2 + 0.09, y, 0.18, h]]) {
       const g = new THREE.BoxGeometry(fw, fh, 0.08);
@@ -196,18 +209,83 @@ function windowAt(body, glass, F, x, y, w, h, R, { lit, surround = false, shutte
       }
     }
   }
-  return { c: at(x, y, 0), n: V(0, 0, 1).transformDirection(F), lit };
+  return { c: at(x, y, 0), n: V(0, 0, 1).transformDirection(F), lit, F, x, y, w, h, recessed: recess != null };
+}
+
+/** How deep a window's pane and a door's leaf sit behind the wall's face (m): the lime walls are thick. */
+const REVEAL = 0.24, DOOR_REVEAL = 0.2;
+
+/**
+ * The reveal of an opening (x, y the centre, w x h) in facade frame M: two jambs and a head, from the wall's face back
+ * `depth` m, in the house's lime one step down (the jambs) and two (the head, which the sky does not reach). Each a
+ * plane facing into the hole, so from outside the opening reads as a hole with a lit side and a shaded side.
+ */
+function reveal(body, M, x, y, w, h, tone, depth = REVEAL) {
+  const ny = Math.max(1, Math.round(h / SEG));
+  const jamb = new THREE.PlaneGeometry(depth, h, 2, ny);
+  body.add(jamb, { surf: 'bisque', tone, wear: 0.5, matrix: M(x - w / 2, y, -depth / 2, Math.PI / 2), colorFn: (p, n, k) => k * 0.84 });
+  body.add(jamb, { surf: 'bisque', tone, wear: 0.5, matrix: M(x + w / 2, y, -depth / 2, -Math.PI / 2), colorFn: (p, n, k) => k * 0.84 });
+  jamb.dispose();
+  const head = new THREE.PlaneGeometry(w, depth, Math.max(1, Math.round(w / SEG)), 2);
+  body.add(head, { surf: 'bisque', tone, wear: 0.5, matrix: M(x, y + h / 2, -depth / 2, 0, Math.PI / 2), colorFn: (p, n, k) => k * 0.9 });
+  head.dispose();
+}
+
+/**
+ * A wall plane like face(), but with rectangular holes cut in it (the openings, in the plane's own frame: x along it,
+ * y up from its centre) and extra columns and rows at `lines` ({ x, y }, local): a grid of cells on the SEG spacing that also runs along
+ * every hole edge, each cell a quad, the cells inside a hole left out. `shadeAt(lx, ly)` multiplies a vertex's tone
+ * (the sills' drip shadow). The same mottling, damp and spill bake as face(): its vertices are on the same grid.
+ */
+function holedFace(bucket, x, y, z, w, h, ry, opts, holes, lines = { x: [], y: [] }, shadeAt = null) {
+  const cuts = (lo, hi, extra) => {
+    const n = Math.max(1, Math.round((hi - lo) / SEG));
+    const v = [];
+    for (let i = 0; i <= n; i++) v.push(lo + (hi - lo) * i / n);
+    for (const e of extra) if (e > lo + 0.01 && e < hi - 0.01) v.push(e);
+    v.sort((a, b) => a - b);
+    const out = [v[0]];
+    for (const q of v) if (q - out[out.length - 1] > 0.03) out.push(q); else if (extra.includes(q)) out[out.length - 1] = q;
+    if (out[out.length - 1] !== hi) out[out.length - 1] = hi;
+    return out;
+  };
+  const xs = cuts(-w / 2, w / 2, [...holes.flatMap((o) => [o.x0, o.x1]), ...lines.x]);
+  const ys = cuts(-h / 2, h / 2, [...holes.flatMap((o) => [o.y0, o.y1]), ...lines.y]);
+  const pos = [], nor = [], uv = [];
+  for (let j = 0; j < ys.length - 1; j++) {
+    for (let i = 0; i < xs.length - 1; i++) {
+      const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2;
+      if (holes.some((o) => cx > o.x0 && cx < o.x1 && cy > o.y0 && cy < o.y1)) continue;
+      const a = [xs[i], ys[j]], b = [xs[i + 1], ys[j]], c = [xs[i + 1], ys[j + 1]], d = [xs[i], ys[j + 1]];
+      for (const [px, py] of [a, b, c, a, c, d]) { pos.push(px, py, 0); nor.push(0, 0, 1); uv.push(0, 0); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const m = mat(x, y, z, ry), inv = m.clone().invert(), lp = new THREE.Vector3();
+  const fn = opts.colorFn;
+  const colorFn = shadeAt ? (p, n, k) => { const k1 = fn ? fn(p, n, k) : k; lp.copy(p).applyMatrix4(inv); return k1 * shadeAt(lp.x, lp.y + y); } : fn;
+  bucket.add(g, { ...opts, colorFn, matrix: m });
+  g.dispose();
 }
 
 /** A plank door on a basalt step, under a lintel. */
-function doorAt(body, F, x, w, h, tone, { surround = false, double = false } = {}) {
-  const M = (lx, ly, lz) => F.clone().multiply(mat(lx, ly, lz));
+function doorAt(body, F, x, w, h, tone, { surround = false, double = false, recess = null } = {}) {
+  const M = (lx, ly, lz, ry = 0, rx = 0) => F.clone().multiply(mat(lx, ly, lz, ry, rx));
   const add = (gw, gh, gd, lx, ly, lz, o) => { const g = new THREE.BoxGeometry(gw, gh, gd); body.add(g, { ...o, matrix: M(lx, ly, lz) }); g.dispose(); };
-  add(w, h, 0.06, x, PLINTH + h / 2, 0.02, { surf: 'bisque', tone, wear: 1.2 });
+  // (M4 build-out 2, row 8) with `recess` the leaf hangs DOOR_REVEAL m back in its hole, on a basalt threshold
+  const zb = recess != null ? -DOOR_REVEAL : 0;
+  add(w, h, 0.06, x, PLINTH + h / 2, zb + 0.02, { surf: 'bisque', tone, wear: 1.2 });
   const planks = Math.round(w / 0.16);
-  for (let i = 1; i < planks; i++) add(0.015, h - 0.06, 0.02, x - w / 2 + i * (w / planks), PLINTH + h / 2, 0.06, { surf: 'bisque', tone: WOOD_DK, wear: 0.6 });
-  if (double) add(0.03, h, 0.03, x, PLINTH + h / 2, 0.065, { surf: 'bisque', tone: WOOD_DK, wear: 0.6 });
-  add(0.06, 0.06, 0.04, x + w * 0.32, PLINTH + 1.0, 0.08, { surf: 'graphite', tone: IRON, wear: 0.4 });    // the latch
+  for (let i = 1; i < planks; i++) add(0.015, h - 0.06, 0.02, x - w / 2 + i * (w / planks), PLINTH + h / 2, zb + 0.06, { surf: 'bisque', tone: WOOD_DK, wear: 0.6 });
+  if (double) add(0.03, h, 0.03, x, PLINTH + h / 2, zb + 0.065, { surf: 'bisque', tone: WOOD_DK, wear: 0.6 });
+  add(0.06, 0.06, 0.04, x + w * 0.32, PLINTH + 1.0, zb + 0.08, { surf: 'graphite', tone: IRON, wear: 0.4 });    // the latch
+  if (recess != null) {
+    reveal(body, M, x, PLINTH + h / 2, w, h, recess, DOOR_REVEAL);
+    add(w + 0.02, 0.1, DOOR_REVEAL + 0.04, x, PLINTH - 0.05, -DOOR_REVEAL / 2 + 0.02, { surf: 'bisque', tone: BASALT_HI, wear: 1.2, colorFn: basaltShade(x + 1) });
+  }
   add(w + 0.5, 0.18, 0.62, x, PLINTH - 0.08, 0.3, { surf: 'bisque', tone: BASALT, wear: 1.2, colorFn: basaltShade(x) });  // step
   if (surround) {
     add(w + 0.6, 0.3, 0.1, x, PLINTH + h + 0.15, 0.04, { surf: 'bisque', tone: BASALT_HI, wear: 1.1, colorFn: basaltShade(3) });
@@ -348,8 +426,19 @@ function partyWall(b, sideSign) {
   return false;
 }
 
+/* M4 build-out 2 (the creative director's row 8, F15-F20 and F22: "flat white boxes: no eaves, sills or base grime,
+ * and their windows sit flush"). PROCESS step D: one finished house first (r1, the balconied house on F22's right),
+ * then the rest. A finished house: its windows and door in holes in the wall (REVEAL), each sill throwing a drip shadow
+ * down the wash under it, a dark painted socle round its foot (SOCLE), a cap on every parapet that overhangs both faces
+ * with a moulding under it (CAP). None of it draws from R(). */
+const FINISH = new Set(['r1']);
+const finished = (b) => FINISH.has(b.id);
+const SOCLE = [0x4f4945, 0x5a4c40, 0x464c48, 0x5e5248, 0x4a4442];   // dark lime-and-soot washes, basalt grey, umber, sea-grey
+const SOCLE_OUT = 0.055, CAP_H = 0.09, CAP_OUT = 0.075, CAP_IN = 0.03;
+
 function building(b, idx) {
   const R = rng(0x5a17 + idx * 977);
+  const fin = finished(b);
   const body = new Bucket(`b-${b.id}-body`), glass = new Bucket(`b-${b.id}-glass`), flora = new Bucket(`b-${b.id}-flora`);
   // M1a world debt (F24): each house's wash is its tone renewed in its own year: value +-6 %, a little warmer or cooler
   const hv = hash01(idx * 7.3, 1.1), hw = hash01(idx * 3.7, 2.3);
@@ -362,13 +451,34 @@ function building(b, idx) {
 
   // plinth: basalt from 3 m down to the socle
   box(body, 0, PLINTH - 1.6, 0, w + 0.14, 3.2, d + 0.14, { surf: 'bisque', tone: BASALT, wear: 1.2, colorFn: basaltShade(idx) });
-  // the main block, parapet, its lime coping
-  limeBlock(body, 0, 0, w, d, PLINTH, roofY, lime);
+  // the main block, parapet, its lime coping (a finished house's four walls are built at the end, round its openings)
+  if (fin) {
+    const g = new THREE.PlaneGeometry(w, d, Math.max(1, Math.round(w / 1.2)), Math.max(1, Math.round(d / 1.2)));
+    body.add(g, { ...lime, matrix: mat(0, roofY, 0, 0, -Math.PI / 2) });
+    g.dispose();
+  } else limeBlock(body, 0, 0, w, d, PLINTH, roofY, lime);
   for (const [px, pz, pw, pd] of [[0, d / 2 - 0.11, w, 0.22], [0, -d / 2 + 0.11, w, 0.22], [w / 2 - 0.11, 0, 0.22, d - 0.44], [-w / 2 + 0.11, 0, 0.22, d - 0.44]]) {
     limeBlock(body, px, pz, pw, pd, roofY, b.h, lime);
   }
-  box(body, 0, b.h + 0.03, d / 2 - 0.11, w + 0.06, 0.06, 0.28, { surf: 'bisque', tone, wear: 0.8 });
-  box(body, 0, b.h + 0.03, -d / 2 + 0.11, w + 0.06, 0.06, 0.28, { surf: 'bisque', tone, wear: 0.8 });
+  const capOpts = { surf: 'bisque', tone: toneMul(tone, 0.95, 0.94, 0.92), wear: 0.9, colorFn: limeShade(idx * 5.1 + 3, b.h - 2) };
+  if (fin) {
+    // the parapet cap: a lime slab over every parapet, overhanging its outer face by CAP_OUT and its inner by CAP_IN,
+    // its underside the shadow line along the roof; a moulding band 5 cm under it on the outer faces, a second line
+    const cz = d / 2 - 0.11 + (CAP_OUT - CAP_IN) / 2, cd = 0.22 + CAP_OUT + CAP_IN, cy = b.h + CAP_H / 2;
+    box(body, 0, cy, cz, w + 2 * CAP_OUT, CAP_H, cd, capOpts);
+    box(body, 0, cy, -cz, w + 2 * CAP_OUT, CAP_H, cd, capOpts);
+    const cx = w / 2 - 0.11 + (CAP_OUT - CAP_IN) / 2;
+    box(body, cx, cy, 0, cd, CAP_H, d - 0.44, capOpts);
+    box(body, -cx, cy, 0, cd, CAP_H, d - 0.44, capOpts);
+    const MB = 0.07, MO = 0.035, my = b.h - 0.05 - MB / 2;
+    box(body, 0, my, d / 2 + MO / 2, w + 2 * MO, MB, MO, capOpts);
+    box(body, 0, my, -d / 2 - MO / 2, w + 2 * MO, MB, MO, capOpts);
+    box(body, w / 2 + MO / 2, my, 0, MO, MB, d, capOpts);
+    box(body, -w / 2 - MO / 2, my, 0, MO, MB, d, capOpts);
+  } else {
+    box(body, 0, b.h + 0.03, d / 2 - 0.11, w + 0.06, 0.06, 0.28, { surf: 'bisque', tone, wear: 0.8 });
+    box(body, 0, b.h + 0.03, -d / 2 + 0.11, w + 0.06, 0.06, 0.28, { surf: 'bisque', tone, wear: 0.8 });
+  }
   // quoins at the four corners
   for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) quoins(body, sx * w / 2, sz * d / 2, sx, sz, PLINTH, b.h, R, wash);
   if (guild) {
@@ -380,7 +490,8 @@ function building(b, idx) {
   if (b.step) {
     const s = b.step, y1 = roofY + s.h;
     limeBlock(body, s.x, s.z, s.w, s.d, roofY - 0.02, y1, { ...lime, colorFn: limeShade(idx * 13.7 + 5, roofY) });
-    box(body, s.x, y1 + 0.03, s.z, s.w + 0.08, 0.06, s.d + 0.08, { surf: 'bisque', tone, wear: 0.8 });
+    if (fin) box(body, s.x, y1 + CAP_H / 2, s.z, s.w + 2 * CAP_OUT, CAP_H, s.d + 2 * CAP_OUT, capOpts);
+    else box(body, s.x, y1 + 0.03, s.z, s.w + 0.08, 0.06, s.d + 0.08, { surf: 'bisque', tone, wear: 0.8 });
     for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) quoins(body, s.x + sx * s.w / 2, s.z + sz * s.d / 2, sx, sz, roofY, y1, R, wash);
     // a small window on its front
     const F = mat(s.x, 0, s.z + s.d / 2);
@@ -392,7 +503,8 @@ function building(b, idx) {
   if (b.hut) {
     const s = b.hut, y1 = roofY + s.h;
     limeBlock(body, s.x, s.z, s.w, s.d, roofY - 0.02, y1, { ...lime, colorFn: limeShade(idx * 13.7 + 9, roofY) });
-    box(body, s.x, y1 + 0.03, s.z, s.w + 0.1, 0.06, s.d + 0.1, { surf: 'bisque', tone, wear: 0.8 });
+    if (fin) box(body, s.x, y1 + CAP_H / 2, s.z, s.w + 2 * CAP_OUT, CAP_H, s.d + 2 * CAP_OUT, capOpts);
+    else box(body, s.x, y1 + 0.03, s.z, s.w + 0.1, 0.06, s.d + 0.1, { surf: 'bisque', tone, wear: 0.8 });
     box(body, s.x, roofY + 0.9, s.z + s.d / 2 + 0.02, 0.78, 1.75, 0.05, { surf: 'bisque', tone: WOOD_DK, wear: 1.1 });
     box(body, s.x, roofY + 1.82, s.z + s.d / 2 + 0.04, 0.95, 0.1, 0.08, { surf: 'bisque', tone: WOOD_DK, wear: 1 });
     /* wave 4 fix (F24 judge: "the huts are plain cubes"): the stair's run comes up to the hut on its inner side as two
@@ -446,6 +558,7 @@ function building(b, idx) {
     return (wx * tl.x + wz * tl.z) / tlL > 0.34;
   };
   const doorX = guild ? 0 : (R() < 0.5 ? -1 : 1) * Math.min(1.4, w * 0.18);
+  const rec = fin ? tone : null, doors = [];
   for (const fa of facades) {
     const { F, len } = fa;
     const cols = Math.max(1, Math.floor((len - 1.4) / (guild ? 2.4 : 2.6)));
@@ -457,26 +570,27 @@ function building(b, idx) {
       // ground floor
       if (!(fa.front && Math.abs(x - doorX) < (guild ? 1.8 : 1.1))) {
         windows.push(windowAt(body, glass, F, x, PLINTH + 1.55, guild ? 0.95 : 0.78, guild ? 1.35 : 1.05, R,
-          { lit: guild || R() < litOdds, surround: guild, shutters: !guild && R() < 0.6 }));
+          { lit: guild || R() < litOdds, surround: guild, shutters: !guild && R() < 0.6, recess: rec }));
       }
       // upper floor (the balcony's door takes the middle bay of the front)
       if (two) {
         const balc = (b.balcony && fa.front && Math.abs(x) < len / cols * 0.6) || (fa.side && fa.side === b.sideBalcony && Math.abs(x) < 1.5);
         if (!balc) windows.push(windowAt(body, glass, F, x, 4.3, guild ? 0.95 : 0.78, guild ? 1.25 : 1.0, R,
-          { lit: guild || R() < litOdds * 0.9, surround: guild, shutters: !guild && R() < 0.5 }));
+          { lit: guild || R() < litOdds * 0.9, surround: guild, shutters: !guild && R() < 0.5, recess: rec }));
       }
     }
     if (fa.side && fa.side === b.sideBalcony && two) {
       balconyAt(body, F, 0, 3.05, Math.min(2.6, len - 2.2), 0.85);
-      windows.push(windowAt(body, glass, F, 0, 3.15 + 0.95, 1.0, 1.75, R, { lit: true, shutters: false }));
+      windows.push(windowAt(body, glass, F, 0, 3.15 + 0.95, 1.0, 1.75, R, { lit: true, shutters: false, recess: rec }));
     }
     if (fa.front) {
-      doorAt(body, F, doorX, guild ? 1.7 : 1.05, guild ? 2.45 : 2.1, guild ? WOOD : DOOR[idx % DOOR.length], { surround: guild, double: guild });
+      doorAt(body, F, doorX, guild ? 1.7 : 1.05, guild ? 2.45 : 2.1, guild ? WOOD : DOOR[idx % DOOR.length], { surround: guild, double: guild, recess: rec });
+      if (fin) doors.push({ F, x: doorX, y: PLINTH + (guild ? 2.45 : 2.1) / 2, w: guild ? 1.7 : 1.05, h: guild ? 2.45 : 2.1, guild });
       if (b.balcony && two) {
         const bw = Math.min(3.4, w - 2.2);
         balconyAt(body, F, 0, 3.05, bw, 0.9);
         // the balcony door: a tall glazed leaf pair
-        windows.push(windowAt(body, glass, F, 0, 3.15 + 0.95, 1.0, 1.75, R, { lit: R() < 0.7, shutters: false }));
+        windows.push(windowAt(body, glass, F, 0, 3.15 + 0.95, 1.0, 1.75, R, { lit: R() < 0.7, shutters: false, recess: rec }));
       }
       if (b.flora) bougainvillea(flora, body, F, (doorX > 0 ? -1 : 1) * (len / 2 - 0.55), roofY + 0.2, doorX, R);
     }
@@ -511,6 +625,48 @@ function building(b, idx) {
     rg.dispose();
     // the broad guild step across the front
     box(body, 0, PLINTH - 0.1, d / 2 + 0.55, 4.6, 0.22, 1.1, { surf: 'bisque', tone: BASALT, wear: 1.2, colorFn: basaltShade(77) });
+  }
+
+  if (fin) {
+    // the four walls round their openings, each sill's drip shadow down the wash under it, and the socle
+    const ym = (PLINTH + roofY) / 2, hh = roofY - PLINTH;
+    const hs = (guild ? 0.6 : 0.62 + 0.22 * hash01(idx * 2.9, 4.4));
+    const socTone = SOCLE[(hash01(idx * 1.7, 8.8) * SOCLE.length) | 0];
+    const socleFn = (p, n, k) => k * (0.9 + 0.2 * vnoise3(p.x * 2.3 + idx, p.y * 2.3, p.z * 2.3)) * (p.y < PLINTH + 0.25 ? 0.9 : 1);
+    const walls = [[0, d / 2, w, 0], [0, -d / 2, w, Math.PI], [w / 2, 0, d, Math.PI / 2], [-w / 2, 0, d, -Math.PI / 2]];
+    walls.forEach(([fx, fz, len, ry], k) => {
+      const F = facades[k].F;
+      const open = [...windows.filter((o) => o.F === F && o.recessed), ...doors.filter((o) => o.F === F)];
+      const sills = windows.filter((o) => o.F === F && o.recessed);
+      const holes = open.map((o) => ({ x0: o.x - o.w / 2, x1: o.x + o.w / 2, y0: o.y - o.h / 2 - ym, y1: o.y + o.h / 2 - ym }));
+      const lines = { x: sills.flatMap((o) => [o.x - o.w / 2 - 0.14, o.x + o.w / 2 + 0.14]), y: [PLINTH + hs + 0.02 - ym, ...sills.flatMap((o) => [o.y - o.h / 2 - 0.1 - ym, o.y - o.h / 2 - 0.55 - ym])] };
+      const shadeAt = (lx, yy) => {
+        let k1 = 1;
+        for (const o of sills) {
+          const top = o.y - o.h / 2 - 0.09, dy = top - yy;
+          if (dy < -0.005 || dy > 0.5) continue;
+          const side = Math.abs(lx - o.x) - o.w / 2;
+          if (side > 0.15) continue;
+          const lat = side <= 0.13 ? 1 : 0.4;
+          k1 *= 1 - 0.34 * lat * Math.pow(Math.max(0, 1 - dy / 0.5), 1.5);
+        }
+        return k1;
+      };
+      holedFace(body, fx, ym, fz, len, hh, ry, lime, holes, lines, shadeAt);
+      // the socle: a band of dark wash SOCLE_OUT proud, round the corners on the front and back, broken by the door
+      // (a party wall's corner is not wrapped: the neighbour's own socle runs on there)
+      if (k >= 2 && partyWall(b, k === 2 ? 1 : -1)) return;
+      const endP = k === 0 ? (partyWall(b, 1) ? 0 : SOCLE_OUT) : k === 1 ? (partyWall(b, -1) ? 0 : SOCLE_OUT) : 0;
+      const endM = k === 0 ? (partyWall(b, -1) ? 0 : SOCLE_OUT) : k === 1 ? (partyWall(b, 1) ? 0 : SOCLE_OUT) : 0;
+      const cuts = doors.filter((o) => o.F === F).map((o) => [o.x - o.w / 2 - (o.guild ? 0.24 : 0.0), o.x + o.w / 2 + (o.guild ? 0.24 : 0.0)]);
+      let runs = [[-len / 2 - endM, len / 2 + endP]];
+      for (const [a, c] of cuts) runs = runs.flatMap(([u, v]) => (c <= u || a >= v ? [[u, v]] : [[u, a], [c, v]].filter(([p, q]) => q - p > 0.05)));
+      for (const [u, v] of runs) {
+        const g = new THREE.BoxGeometry(v - u, hs, SOCLE_OUT, Math.max(1, Math.round((v - u) / SEG)), 2, 1);
+        body.add(g, { surf: 'bisque', tone: socTone, wear: 1.0, matrix: F.clone().multiply(mat((u + v) / 2, PLINTH + hs / 2, SOCLE_OUT / 2)), colorFn: socleFn });
+        g.dispose();
+      }
+    });
   }
 
   // the window spill bake: lit windows light their own facade at night (falls off within ~6 m)
