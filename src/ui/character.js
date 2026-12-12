@@ -1,6 +1,7 @@
 import './character.css';
 import TEXT from '../game/text/ui/character.json';
 import { figureSvg } from './figures.js';
+import { wearRows, applyWear, wearState } from './wear.js';
 
 /**
  * THE CHARACTER PAGE (M1.6i; BIBLE §8.4 the armour ladder, §18 "Character": header, the worn set on a turntable,
@@ -18,7 +19,9 @@ import { figureSvg } from './figures.js';
  *     Whites: armory's `pan-1` and `pan-2`); rung 2 shows in colour and waits until it is hers (Raker's Morning,
  *     `systemsGame.rung === 'scout'`); M3 G1: rung 3 (Brine-Cured, `pan-3`) is a black silhouette until it is hers
  *     ("The Wrong Tide"); rungs 4-8 are black silhouettes, LOCKED;
- *   - customization: the wrap's violet, locked (BIBLE §8.4), and the variant rows, none cut yet.
+ *   - customization (M4 area G-b, ./wear.js): the wrap's violet, locked (BIBLE §8.4); per wearable rung a COLOUR SCHEME and a
+ *     TRIM (palette rows on the set's own sheet: no violet texel is ever recoloured, her head wrap never touched), put on her
+ *     the moment it is chosen, while she wears that rung; WRAP STYLE and the HALF-CAPE say plainly they are not cut yet.
  * No level, experience, points or purchase anywhere (IP-PRIVATE §P2).
  *
  * WEAR goes through armory's published `player.hero.loadout.equipArmor(id)` (the deferred row loads, the old one
@@ -49,6 +52,12 @@ const h = (tag, cls, parent, html) => {
 };
 const fill = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 const pad2 = (n) => String(n).padStart(2, '0');
+/** (M4 G-b) a chip's swatch: the rung's own cloth colour (its second swatch; its third for a trim) under the row's tint */
+const chipColour = (rung, kind, tint) => {
+  const hex = (rung.swatches || [])[kind === 'trim' ? 2 : 1] || '#D9CFBA';
+  const n = parseInt(hex.slice(1), 16), k = (v, t) => Math.max(0, Math.min(255, Math.round(v * t)));
+  return `rgb(${k(n >> 16, tint[0])}, ${k((n >> 8) & 255, tint[1])}, ${k(n & 255, tint[2])})`;
+};
 const reducedMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
 /**
@@ -157,6 +166,8 @@ export class CharacterPage {
     this.lens = new StageLens(ctx);
     this._log = [];
     this._onRung = () => { if (this.root) this.paint(); };
+    /** (M4 G-b) each rung's chosen scheme and trim (ids; the row's first is the set as made) */
+    this.wearChoice = {};
     ctx.events?.on?.('rung-granted', this._onRung);
   }
 
@@ -261,6 +272,8 @@ export class CharacterPage {
       // the piece mask (the hat on her head or her back): settled now, the world is frozen under the hub
       this.ctx.player?.hero?.update?.(0);
       ok = this.wornRung() === rungId;
+      // (M4 G-b) the rung's own scheme and trim go back on with it (the swap made new materials)
+      if (ok) this._applyWear(rungId);
     } catch (err) {
       console.warn('[character] wear:', err?.message || err);
     }
@@ -319,12 +332,36 @@ export class CharacterPage {
     h('span', null, cw, TEXT.custom.wrap);
     h('b', null, cw, `<i style="background:${(TEXT.rungs[0].swatches || [])[0]}"></i>${TEXT.custom.wrapValue}`);
     h('em', null, cw, TEXT.custom.wrapLocked);
-    for (const row of TEXT.custom.rows.slice(1)) {
+    // (M4 G-b) the rung's rows: wrap style and the half-cape not cut; trim and scheme chosen here while she wears it
+    const rows = locked ? null : wearRows(rung.id);
+    const worn = st === 'worn';
+    const pick = this.wearChoice[rung.id] ?? {};
+    const [styleW, capeW, trimW, schemeW] = TEXT.custom.rows;
+    for (const w of [styleW, capeW]) {
       const r = h('div', 'ch-crow none', right);
-      h('span', null, r, row);
+      h('span', null, r, w);
       h('b', null, r, '—');
+      if (rows) h('em', null, r, TEXT.custom.notCut);
     }
-    h('p', 'ch-note', right, TEXT.custom.none);
+    const chips = (word, kind, list) => {
+      const r = h('div', `ch-crow${list ? '' : ' none'}`, right);
+      r.dataset.wearRow = kind;
+      h('span', null, r, word);
+      if (!list) { h('b', null, r, '—'); return; }
+      const cur = pick[kind] ?? list[0].id;
+      const box = h('div', 'ch-chips', r);
+      for (const c of list) {
+        const b = h('button', `ch-chip${c.id === cur ? ' on' : ''}${worn ? '' : ' off'}`, box);
+        b.dataset.wear = `${kind}:${c.id}`;
+        h('i', null, b).style.background = chipColour(rung, kind, c.tint);
+        h('span', null, b, c.name);
+        if (worn) b.addEventListener('click', () => this.choose(rung.id, kind, c.id));
+        else b.disabled = true;
+      }
+    };
+    chips(trimW, 'trim', rows?.trims ?? null);
+    chips(schemeW, 'scheme', rows?.schemes ?? null);
+    h('p', 'ch-note', right, !rows ? TEXT.custom.none : worn ? TEXT.custom.chosen : TEXT.custom.wearFirst);
 
     const cards = h('div', 'ch-cards', R);
     for (const r of TEXT.rungs) {
@@ -348,6 +385,22 @@ export class CharacterPage {
       c.addEventListener('click', () => { this.sel = r.id; this.paint(); });
       c.addEventListener('dblclick', () => this.wear(r.id));
     }
+  }
+
+  /** (M4 G-b) A trim or a scheme for the rung she wears: on her at once (the world is frozen under the hub; one frame shows it). */
+  choose(rungId, kind, id) {
+    if (this.wornRung() !== rungId) return false;
+    const c = (this.wearChoice[rungId] ??= {});
+    c[kind] = id;
+    this._applyWear(rungId);
+    this.ctx.events?.emit?.('ui-confirm', { label: TEXT.wear });
+    if (this.root) this.paint();
+    return true;
+  }
+
+  _applyWear(rungId) {
+    const c = this.wearChoice[rungId] ?? {};
+    try { this._wearLast = applyWear(this.ctx.player, { rung: rungId, scheme: c.scheme, trim: c.trim }); } catch (err) { console.warn('[character] wear choice:', err?.message || err); }
   }
 
   _bindDrag(stage) {
@@ -380,6 +433,8 @@ export class CharacterPage {
       lens: { ...this.lens.info },
       frostCut: this._cut ?? null,
       log: this._log.slice(),
+      wear: { ...wearState(this.ctx.player), last: this._wearLast ?? null,
+        rows: R ? [...R.querySelectorAll('[data-wear-row]')].map((r) => ({ row: r.dataset.wearRow, chips: [...r.querySelectorAll('.ch-chip')].map((b) => ({ id: b.dataset.wear, on: b.classList.contains('on'), enabled: !b.disabled })) })) : [] },
     };
   }
 

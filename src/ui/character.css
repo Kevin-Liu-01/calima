@@ -130,6 +130,11 @@ body.cal-gs .mn-hub[data-tab='character'] .mn-hub-body::after { display: none; }
   border: 1px solid rgba(241, 238, 230, 0.6); border-top-width: 3px;
 }
 .ch-crow.none b { color: rgba(241, 238, 230, 0.36); }
+.ch-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+.ch-chip { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 5px; border: 1px solid rgba(241, 238, 230, 0.18); background: rgba(10, 10, 12, 0.25); color: var(--cal-glass-text, #F1EEE6); font-family: var(--cal-font-mono); font-size: 11px; letter-spacing: 0.06em; cursor: pointer; }
+.ch-chip i { display: block; width: 12px; height: 12px; box-shadow: inset 0 0 0 1px rgba(241, 238, 230, 0.3); }
+.ch-chip.on { border-color: #F2EAD3; box-shadow: inset 0 0 0 1px #F2EAD3; }
+.ch-chip.off { opacity: 0.45; cursor: default; }
 .ch-note { margin: 12px 0 0; font-family: var(--cal-font-mono); font-size: 12px; line-height: 1.5; color: var(--cal-glass-text-2); }
 
 /* ---- the eight rung cards ---- */

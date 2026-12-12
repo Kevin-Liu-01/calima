@@ -18,7 +18,10 @@
     "wrapValue": "ORCHIL VIOLET",
     "wrapLocked": "the wrap's violet is hers on every rung",
     "rows": ["WRAP STYLE", "HALF-CAPE", "TRIM", "COLOUR SCHEME"],
-    "none": "No variants are cut for this rung yet."
+    "none": "No variants are cut for this rung yet.",
+    "notCut": "not cut yet",
+    "wearFirst": "WEAR this rung to choose its trim and colours.",
+    "chosen": "Each choice goes on her at once. The violet never changes."
   },
   "rungs": [
     { "id": "starter",   "n": 1, "tier": "STARTER",   "tagline": "Trusted gear for the long road.", "name": "Raker's Whites",
