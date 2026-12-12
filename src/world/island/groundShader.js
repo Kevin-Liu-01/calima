@@ -660,6 +660,17 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       /* (M1a debt: F04 34.7 % at fb6d5f0 against the bar's 40, the crust b* 2 against about 1) the gain and the cool are
        * uCrust (terrain.js CRUST), measured as variants */
       c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.1) * 0.97 * uCrust.x;
+      #ifndef CAL_P_NOSANDD
+      /* (M4 build-out 3, look fix 2's crust half: F23-tiller, F23-*, F25 read the pan as one dirty mottle, grey blots of
+       * 0.3-1 m in the 10 m tile's dirt and cream that came round again every tile) the tile keeps half its spread about
+       * its own mean (its smallest mip, one texel for the whole frame), and the pan takes its variation from large patches
+       * instead: fresh white crust and older grey-cream crust in 4-34 m patches on a turned read, the tile's repeat in none */
+      vec3 cMu = pow(textureLod(tA, vec3(0.5, 0.5, 1.0), 12.0).rgb, vec3(2.2));
+      cMu = mix(vec3(dot(cMu, vec3(0.2126, 0.7152, 0.0722))), cMu, 0.1) * 0.97 * uCrust.x;
+      c = mix(cMu, c, 0.5);
+      vec4 nPa = gNoiseT(vec2(dot(xz, vec2(0.83, 0.56)), dot(xz, vec2(-0.56, 0.83))) * 0.0037 + vec2(0.27, 0.71));
+      c *= mix(0.86, 1.06, smoothstep(0.38, 0.68, nPa.r * 0.5 + nPa.g * 0.3 + nPa.b * 0.2));
+      #endif
       /* salt runs white → brine pink → crystalliser rust, by cell */
       float hue = pan.b;
       vec3 tintC = hue < 0.5 ? mix(vec3(1.0), vec3(0.93, 0.62, 0.52), smoothstep(0.15, 0.5, hue) * 0.4)
@@ -674,7 +685,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       // polygons, their raised white rims with a grey crack in each, and the rake's furrows
       c *= 1.0 + crustDet - rake * 0.12;
       c = mix(c, c * vec3(0.62, 0.6, 0.58), crack * 0.32);
-      c *= 1.0 - 0.2 * pits;
+      c *= 1.0 - 0.1 * pits;   // (build-out 3) shallower blots: 0.2 read as dirt in F23-* and F25
       // wet crust: big damp patches go grey and dull, dry ones stay chalk
       float dampC = smoothstep(0.55, 0.8, gNoiseT(xz * 0.0053 + 0.41).g);
       c *= mix(1.0, 0.86, dampC * (1.0 - crack));
