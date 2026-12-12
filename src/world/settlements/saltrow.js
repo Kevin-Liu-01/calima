@@ -327,13 +327,31 @@ if (calSalt > 0.5) {
     // M4 build-out 2 (director's row 8: "no base grime"): the splash off the street climbs the wash over the house's
     // first 1.0-1.35 m (above a finished house's dark socle, which is not lime and takes none of it), heaviest low,
     // broken into the speckle and runs a rain splash leaves (the 14 per metre grain), never one flat band
-    float dirtTop = 1.0 + 0.35 * g1;
+    // (fix round, the judge on F22/F20 at b5780e2c: "the socle is a flat, hard-edged two-tone stripe ... no ragged
+    // rising-damp edge, no gradient"; "the splash grime is not visible in any frame": the old ramp from the ground was
+    // spent under the socle) rising damp: the wash over the socle is wet and dark up to a ragged tide line 0.95-1.35 m up
+    // (the wall's own noise along it, a metre and a hand's span), a pale salt bloom along the line, the splash's
+    // speckle in it; the socle's hard top is lost in it
+    float dTop = 0.95 + 0.26 * calN3(vec3((vCalW.x + vCalW.z) * 1.1, 0.0, 3.0)) + 0.14 * calN3(vec3((vCalW.x - vCalW.z) * 4.3, 1.0, 9.0));
     float splash = clamp(0.45 + 1.1 * (g2 - 0.5) + 0.6 * (calN3(vec3(vCalW.x * 9.0, vCalW.y * 2.5, vCalW.z * 9.0)) - 0.5), 0.0, 1.0);
-    float dirt = pow(1.0 - smoothstep(0.0, dirtTop, vFoot), 1.3) * step(-0.5, vFoot) * mix(0.55, 1.0, splash);
+    float dirt = (1.0 - smoothstep(dTop - 0.34, dTop, vFoot)) * step(-0.5, vFoot) * mix(0.6, 1.0, splash);
+    float tide = smoothstep(dTop - 0.1, dTop - 0.03, vFoot) * (1.0 - smoothstep(dTop - 0.01, dTop + 0.06, vFoot)) * step(-0.5, vFoot);
     vec3 w = c * (1.0 + grain);
     w = mix(w, c * vec3(0.74, 0.71, 0.66), worn * 0.4);
-    w = mix(w, c * vec3(0.55, 0.49, 0.43), dirt * 0.72);
+    w = mix(w, c * vec3(0.56, 0.51, 0.45), dirt * 0.8);
+    w = mix(w, c * vec3(1.05, 1.04, 1.01), tide * 0.5 * (0.4 + 0.6 * g2));
     diffuseColor.rgb = mix(c, w, lime);
+  }
+  // the socle and the plinth (dark, unsaturated, in the first metre; not wood, not the salt): a worn paint, darker and
+  // wetter at the street, mottled, with the lime wash run down over it in patches near its top
+  float sat = (mx - mn) / max(mx, 1e-3);
+  if (lime < 0.5 && calSalt < 0.5 && vFoot > -0.5 && vFoot < 1.0 && lum < 0.2 && sat < 0.3) {
+    float sg = calN3(vCalW * 2.2 + 5.0), sf = calN3(vCalW * 11.0);
+    vec3 so = c * (0.8 + 0.34 * sg + 0.16 * (sf - 0.5));
+    so *= mix(0.74, 1.06, smoothstep(0.0, 0.7, vFoot));
+    float run = smoothstep(0.62, 0.78, calN3(vec3(vCalW.x * 3.0, vCalW.y * 0.9, vCalW.z * 3.0) + 2.0)) * smoothstep(0.25, 0.75, vFoot);
+    so = mix(so, vec3(0.42, 0.40, 0.36), run * 0.45);
+    diffuseColor.rgb = so;
   }
 }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -370,7 +388,7 @@ if (vFoot > 97.5 && uLamp.w > 0.0) {
   totalEmissiveRadiance += diffuseColor.rgb * uLampCol * uLamp.w * lam * fall * smoothstep(0.65, 0.85, ax);
 }`);
     };
-    m.customProgramCacheKey = () => 'cal-saltrow-body-5';
+    m.customProgramCacheKey = () => 'cal-saltrow-body-6';
     m.needsUpdate = true;
     return m;
   }
