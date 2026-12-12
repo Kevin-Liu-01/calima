@@ -24,9 +24,10 @@ export const bearingOf = (dx, dz) => ((Math.atan2(dx, -dz) * 180) / Math.PI + 36
 /**
  * Run the brain to moment `id`. Returns { brain, events, her: { x, z, bearing } }.
  * @param {'f86'|'f87'|'f88'} id
- * @param {{ R: object, CB: object, heightAt: (x:number,z:number)=>number }} deps  rules.js, cable.js, recipe heightAt
+ * @param {{ R: object, CB: object, heightAt: (x:number,z:number)=>number, onStep?: (brain: object) => void }} deps  rules.js,
+ *   cable.js, recipe heightAt; onStep (optional) sees the brain after every step (the page records the train's marks)
  */
-export function runToMoment(id, { R, CB, heightAt }) {
+export function runToMoment(id, { R, CB, heightAt, onStep = null }) {
   const m = DREDGE_MOMENTS[id];
   if (!m) throw new Error(`no Dredge moment '${id}'`);
   CB.clearLoops();
@@ -40,7 +41,7 @@ export function runToMoment(id, { R, CB, heightAt }) {
   const until = (m.intoLoop ? m.t : m.t - (m.seeS ?? 0)) - 1e-9;
   while (B.t < until) {
     while (breaks.length && B.t >= breaks[0][0] - 1e-9) { const [, k] = breaks.shift(); if (m.struck) B.struckBy(); B.hitCoupling(k, 1e9); }
-    B.step(STEP_S, null);
+    B.step(STEP_S, null); onStep?.(B);
   }
   // her place: `herSide` m off the train's left (the sea side; negative: its right, the loops' and the lamp's side),
   // facing its middle drum; or in the newest loop
@@ -54,7 +55,7 @@ export function runToMoment(id, { R, CB, heightAt }) {
     // in the loop, she steps: the brain reads her there and picks Haul Taut; run 0.6 s into the lift
     let t0 = null;
     for (let k = 0; k < 400; k++) {
-      B.step(STEP_S, her);
+      B.step(STEP_S, her); onStep?.(B);
       const lifting = CB.LOOPS.find((l) => l.state === 'lifting');
       if (lifting && t0 === null) t0 = lifting.liftStart;
       if (t0 !== null && B.t - t0 >= m.haulS - 1e-9) break;
@@ -63,7 +64,7 @@ export function runToMoment(id, { R, CB, heightAt }) {
     her = { x: mid.x + lx * m.herSide, z: mid.z + lz * m.herSide };
     while (B.t < m.t - 1e-9) {
       while (breaks.length && B.t >= breaks[0][0] - 1e-9) { const [, k] = breaks.shift(); if (m.struck) B.struckBy(); B.hitCoupling(k, 1e9); }
-      B.step(STEP_S, her);
+      B.step(STEP_S, her); onStep?.(B);
     }
   }
   her.bearing = bearingOf(mid.x - her.x, mid.z - her.z);

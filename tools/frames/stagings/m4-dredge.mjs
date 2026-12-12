@@ -111,7 +111,7 @@ const flankDredge = (id) => ({
     try {
       if (B) C.engine?.compileAsDrawn?.(B.group, C.camera, C.scene);
       if (L) C.engine?.compileAsDrawn?.(L.group, C.camera, C.scene);
-      C.engine?.compileAsDrawn?.(st.D.root, C.camera, C.scene); C.engine?.compileAsDrawn?.(st.V.mesh, C.camera, C.scene);
+      C.engine?.compileAsDrawn?.(st.D.root, C.camera, C.scene); C.engine?.compileAsDrawn?.(st.V.mesh, C.camera, C.scene); C.engine?.compileAsDrawn?.(st.T.mesh, C.camera, C.scene);
       await C.engine?._awaitProgramsReady?.(15000);
     } catch (e) { api.standIn(`programs warm: ${e.message}`); }
     window.__dredgeFrame = { ...st.stats, her: api.rec };
@@ -136,7 +136,9 @@ export const stagings = {
       // the front drum stands 3 pitches ahead of the middle one along the path
       const pose = RU.trainPose(path, 30 + 3 * 1.5, ground);
       let st = null;
-      try { st = await S.stageDredgeAt(C, { pose, legs: RU.legLifts(0.15), lamp: 'calm' }); api.undo(() => st.dispose()); } catch (e) { api.standIn(`the Dredge did not stage: ${String(e?.message || e).slice(0, 200)}`); return; }
+      // the 20 m it walked to stand here, so its furrow and foot pocks lie behind it (fix round, FIX LIST 8)
+      const walked = []; for (let s = 14.5; s <= 34.5; s += 0.25) walked.push(RU.trainPose(path, s, ground));
+      try { st = await S.stageDredgeAt(C, { pose, legs: RU.legLifts(0.15), lamp: 'calm', walked }); api.undo(() => st.dispose()); } catch (e) { api.standIn(`the Dredge did not stage: ${String(e?.message || e).slice(0, 200)}`); return; }
       // the Leveler: 1.3 m to her left, facing as she faces, a person while the frame stands
       const at = { x: her.x - right.x * 1.3, z: her.z - right.z * 1.3 };
       const rec = LV.makeLeveler('leveler-slate', { x: at.x, y: ground(at.x, at.z), z: at.z });
