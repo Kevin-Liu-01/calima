@@ -200,7 +200,7 @@ void main() {
  * fades into the air. Its colour is the air's (a grey-violet veil at dusk, never near-black: SMOKE_NIGHT 0.09, was 0.03),
  * each puff at most about a third opaque, with wisps torn out of its edge.
  */
-const SMOKE_N = 40;
+const SMOKE_N = 48;
 /** The wind the smoke bends with: the meadow's (src/world/vegetation.js windDir, engine x/z) and how far it carries it. */
 const SMOKE_WIND = Object.freeze({ x: -0.7071, z: 0.7071, carry: 4.2 });
 /**
@@ -248,7 +248,9 @@ void main() {
 const POOL_VS = /* glsl */`
 varying vec2 vXZ;
 void main() { vXZ = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const POOL_GAIN = '5.5';
 const POOL_FS = /* glsl */`
+#define POOL_GAIN ${POOL_GAIN}
 uniform float uK; uniform float uR;
 varying vec2 vXZ;
 void main() {
@@ -257,7 +259,9 @@ void main() {
   // the bowl's feet falling off fast (half by 0.8 m), and a faint deep-orange tail to the light's reach
   float f = exp(-d * d * 11.0) * 1.15 + pow(max(0.0, 1.0 - d), 3.0) * 0.18;
   vec3 col = mix(vec3(1.0, 0.36, 0.1), vec3(1.0, 0.56, 0.24), exp(-d * d * 14.0));
-  gl_FragColor = vec4(col * f * uK, 1.0);
+  // (M4 build-out 3, fix round 2, F30: 'one washed-out peach pool with no texture') the pool LIGHTS the ground under
+  // it instead of painting over it: blended as dst * (1 + src), so the earth's grain, its stones and ruts stay in it
+  gl_FragColor = vec4(col * f * uK * POOL_GAIN, 1.0);
 }`;
 
 /**
@@ -374,7 +378,7 @@ const SMOKE_VS = /* glsl */`
 attribute vec3 aSeed;     // phase, side, size
 attribute vec2 aCorner;
 uniform float uTime; uniform float uK; uniform vec3 uWind;   // xz the wind in the brazier's frame, z its carry (m)
-varying vec2 vSmC; varying float vSmA; varying float vSmH; varying float vSmS;
+varying vec2 vSmC; varying float vSmA; varying float vSmH; varying float vSmS; varying float vSmUp;
 void main() {
   float life = fract(uTime * 0.05 + aSeed.x);
   // the climb: slow off the fire, then a steady rise to about 6.3 m
@@ -389,18 +393,22 @@ void main() {
   vec2 xz = w * bend + side * wave + jit;
   vec3 c = vec3(xz.x, h, xz.y);
   vec4 mv = modelViewMatrix * vec4(c, 1.0);
-  float size = (0.22 + 1.55 * pow(life, 0.85)) * (0.8 + 0.4 * aSeed.z);
+  // (fix round 2, F30: 'a broad, flat, grey veil already wide at the bowl ... no narrow root') a narrow root: a
+  // puff leaves the flame a hand across and swells late, most of it past the first two metres
+  float size = (0.1 + 1.75 * pow(life, 1.35)) * (0.8 + 0.4 * aSeed.z);
   float ang = aSeed.x * 6.283 + uTime * 0.12 * (aSeed.y - 0.5);
-  mv.xy += mat2(cos(ang), sin(ang), -sin(ang), cos(ang)) * aCorner * size;
+  mat2 rot = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));
+  mv.xy += rot * aCorner * size;
   vSmH = life; vSmC = aCorner; vSmS = aSeed.y;
+  vSmUp = (rot * aCorner).y;     // the corner's height on screen: a puff's top catches the sky, its belly the fire
   // thin at the flame (mostly heat there), densest at about a metre over it, then thinning as each puff swells:
   // the plume fades into the air, never ends in a hard top; gone past 90 m
-  vSmA = smoothstep(0.0, 0.07, life) * pow(1.0 - life, 1.3) * (1.2 / (0.6 + size)) * uK * (1.0 - smoothstep(40.0, 90.0, -mv.z));
+  vSmA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 1.3) * (1.0 / (0.45 + size)) * uK * (1.0 - smoothstep(40.0, 90.0, -mv.z));
   gl_Position = projectionMatrix * mv;
 }`;
 const SMOKE_FS = /* glsl */`
 uniform float uTime; uniform vec3 uCol; uniform float uFire;
-varying vec2 vSmC; varying float vSmA; varying float vSmH; varying float vSmS;
+varying vec2 vSmC; varying float vSmA; varying float vSmH; varying float vSmS; varying float vSmUp;
 float smH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float smN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(smH(i), smH(i + vec2(1, 0)), f.x), mix(smH(i + vec2(0, 1)), smH(i + vec2(1, 1)), f.x), f.y); }
@@ -409,13 +417,17 @@ void main() {
   // billows that turn over slowly, and wisps torn out of the edge (more as the puff ages)
   vec2 q = vSmC * 1.7 + vec2(vSmS * 13.0, vSmH * 2.0);
   float e = smN(q + vec2(0.0, -uTime * 0.1)) * 0.6 + smN(q * 2.3 + uTime * 0.07) * 0.28 + smN(q * 5.1) * 0.12;
-  float blob = 1.0 - smoothstep(0.1, 1.0, r + (e - 0.45) * mix(0.6, 1.1, vSmH));
-  float a = blob * blob * vSmA * (0.6 + 0.6 * e);
+  float blob = 1.0 - smoothstep(0.05, 1.0, r + (e - 0.45) * mix(0.8, 1.3, vSmH));
+  float a = blob * blob * vSmA * (0.45 + 0.9 * e);
   if (a < 0.003) discard;
-  // the air's grey: a touch darker where the billows are thick, paler where they thin; the foot lit by the fire
-  vec3 c = uCol * mix(0.85, 1.12, smoothstep(0.0, 0.6, vSmH)) * (0.88 + 0.28 * e);
-  c += vec3(1.0, 0.42, 0.12) * uFire * (1.0 - smoothstep(0.0, 0.08, vSmH));
-  gl_FragColor = vec4(c, min(a, 0.6));
+  // (fix round 2, F30: 'no billows, and no fire-lit underside') each puff shaded as a lump: its top (on screen, and
+  // where its billows stand proud) catches the sky and goes paler, its belly darker; the low puffs' bellies glow with
+  // the fire under them
+  float up = clamp(vSmUp * 0.8 + (e - 0.5) * 1.1, -1.0, 1.0);
+  vec3 c = uCol * mix(0.9, 1.1, smoothstep(0.0, 0.6, vSmH)) * mix(0.68, 1.28, up * 0.5 + 0.5);
+  float belly = smoothstep(0.35, -0.7, up) * (1.0 - smoothstep(0.04, 0.34, vSmH));
+  c += vec3(1.0, 0.42, 0.12) * uFire * (2.6 * belly + (1.0 - smoothstep(0.0, 0.08, vSmH)));
+  gl_FragColor = vec4(c, min(a, 0.62));
 }`;
 /** The smoke's colour (linear) by day and at dusk and night: a pale grey-brown on the dark rock by day, a grey-violet
  * veil against the dusk sky (round 3: 0.09, was 0.03, which read as a black pillar). */
@@ -641,7 +653,8 @@ export function buildBrazier({ terrain, x, z, yaw = 0, cistern = true, seed = 7,
   }
   const poolMat = new THREE.ShaderMaterial({
     uniforms: { uK: { value: 0 }, uR: { value: POOL_R } }, vertexShader: POOL_VS, fragmentShader: POOL_FS,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor,
   });
   const pool = new THREE.Mesh(poolGeo, poolMat);
   pool.renderOrder = 1;
