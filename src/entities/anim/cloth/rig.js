@@ -169,6 +169,35 @@ export const TAIL_ARM = { names: ['foreArmR'], reach: 0.06, pad: 0.008 };
 export const PANEL_STAVE = ['dyn_panelB'];
 /** ...and which of the stave's capsules they meet (propCaps.js STAVE_SLOTS, lowest first, and the string) */
 export const PANEL_STAVE_SLOTS = ['stowStave1', 'stowStave2', 'stowStave3', 'stowStave4', 'stowString'];
+/** (M4 w24 kit lane, the jog's hole) THE BACK PANEL LIES ON HER DRAWN TROUSERS, NOT INSIDE THEM. With the stave on
+ *  (1c2b903c) the back panel hangs close behind her, and the cloth kept its particles 1 cm off the legs' and hips' cloth
+ *  capsules while her drawn trousers stand well outside those in two places (Node rung4/jog-panel.mjs --bulge):
+ *  - BEHIND THE CALF (`u`, `pad`, `side`): the trousers bag out behind the shin's capsule, max 50 / 67 / 55 / 29 / 20 mm
+ *    over its fifths from the knee down, 35-45 mm at its sides (in front of and behind the THIGH they lie inside its
+ *    capsule). Where a leg came back into the panel (a jog's back stroke, the stop after it) the lower rows lay on the
+ *    shin and the film showed her leg through the panel (Node 340 cm^2 at the stop, k264). The panel's particles keep that
+ *    much more off a shin: read each frame along the shin (linear between the fifths' middles) and by how far behind it the
+ *    particle is (`side`: none at that cosine of the angle between the particle's way off the axis and her back, all at
+ *    the second, eased), plus `pad` (the drawn sheet sags between particles). Only in a stride on her feet
+ *    (LEG_OFF_RATE: over `v` m/s for `after` s, not at a sprint, held `hold` s after she slows; eased on and off; never
+ *    in a roll, a climb, a crouch, a slide, a ride or the air), so a stand, a draw and a climb hang the panel as before.
+ *  - THE SEAT (`seat`): standing, the panel's upper rows lie on the hips' capsule and the trousers' seat stands about
+ *    3 cm outside it (Node 22 cm^2 of it through the panel on her mark before the jog, k37). The panel keeps `add` m more
+ *    off the hips' capsule behind and below its axis (`side` as above; `down`: the cosine of the way off the axis with
+ *    straight down, none at the first, all at the second), once she has been on her feet `still` s (standing or moving;
+ *    it goes in a roll, a climb, a crouch, a slide, a ride or the air, and waits `still` s again after).
+ *  Tried and not kept: w23's 4 cm off the thighs and 10 cm off the shins all round on rows 0.4-0.7 (b229cb7b: the panel
+ *  39 deg out at a jog in still air, flap-jog bar 35; rung 1's stow row worse); the calf term on at every speed (the
+ *  stowed kit's tests went over their bars: bow-quiver at a sprint's start, stow-gap's lance on the steps, tail-side's
+ *  lance draw 0.102 of her face); the seat only while she moves (the hole on her mark stays); the seat always, or always
+ *  but in a roll (stow-gap's lance over 50 mm, or rung 2's stow row -75.9 / -88.6 mm, rung4/row.mjs --three). The
+ *  `after`, `sprint` and `still` waits keep both terms out of the kit's short Node clips (each starts 1.5 s after a
+ *  reset): with them the stow rows read as the parent's. These read on knife edges at the parent too (Node: bow-quiver's
+ *  sprint string 2 mm, bar 0; stow-gap's lance 47-50 mm on the climbs, bar 50) */
+export const PANEL_SHIN_BULGE = { dyn_panelB: { u: [0.050, 0.067, 0.055, 0.029, 0.020], pad: 0.0143, side: [-0.4, 0.7], seat: { add: 0.0306, side: [-0.07, 0.6], down: [-0.26, 0.5] } } };
+/** ...the terms' ease (per s, on and off); the calf term's speed (m/s), the time in that stride before it (`after`, s),
+ *  its hold after she slows (s), and not at a sprint (`sprint` false); the seat's time on her feet before it (`still`, s) */
+export const LEG_OFF_RATE = { on: 3, off: 12, v: 1.25, hold: 1.34, after: 0.6, sprint: false, still: 5.5 };
 /** (the flap, round 2) The stowed lance's radius for the cloth (m). The stow kit's capsule (`an._stowCap`, r 0.11) is the
  *  spring chains' keep-out (the wrap tail and the braid >= 0.06 m off the shaft, A100), not the lance: its haft is
  *  0.014 m (p50 of its vertices off the carry's axis; p95 0.017 along the shaft, 0.044 at the butt and head caps, Node,
@@ -640,6 +669,9 @@ export class BreaCloth {
     //  back panel came within 2.9-3.0 mm of the stowed lance's lower end in a slide and a roll (the stow row's bar is 4 mm))
     { const k = cols.findIndex((c) => c.name === 'stowLance'); if (k >= 0) offC[k] += STOW_LANCE_ADD; }
     const P = new ClothPiece({ name, mat, C, R, X, Q0, root, pinned, cons, lraPin, mass, area, mask, off, offPerCollider: offC });
+    // (PANEL_SHIN_BULGE: the extra stand-off per particle and collider, written each frame by _legOffTick; solver.js reads legX)
+    { const B = PANEL_SHIN_BULGE[stem], sc = B ? cols.map((K, c) => (K.leg && /^shin/.test(K.name) ? c : -1)).filter((c) => c >= 0) : [];
+      if (sc.length) { P.shinB = B; P.shinCols = sc; P.seatCol = cols.findIndex((K) => K.name === 'hips'); P.legX = new Float64Array(n * cols.length); P.legNC = cols.length; P.legMax = 0; P.legOffW = 0; } }
     P.fwd = fwd; P.stem = stem; P.kind = 'panel'; P.lee = PANEL_LEE[name] ?? 0.17; P.edges = true; P.sQ = sQ;
     // (fix round 1: no sleep with a free column more than SLEEP_PLUMB.panel deg off plumb, solver.js _plumb)
     P.plumbCos = Math.cos(SLEEP_PLUMB.panel * Math.PI / 180);
@@ -1487,6 +1519,7 @@ export class BreaCloth {
     const k1 = pf ? S.clock() : 0;
     S.wind.x = Number.isFinite(wind?.x) ? wind.x : 0; S.wind.z = Number.isFinite(wind?.z) ? wind.z : 0;
     this._unhang(dt);
+    this._legOffTick(dt);
     S.update(dt, t);
     const k2 = pf ? S.clock() : 0;
     // (fix round 1: the kept chains first (they read the particles only): the tail's cl_ bones hang under its chain's
@@ -1551,6 +1584,71 @@ export class BreaCloth {
         const c = i % C, over = x[i * 3 + 1] - (x[c * 3 + 1] - 0.92 * P.lraMax[i] * (P.restScale || 1));
         if (over > 0) { const d = over < step ? over : step; x[i * 3 + 1] -= d; P.xp[i * 3 + 1] -= d; }
       }
+    }
+  }
+
+  /** (PANEL_SHIN_BULGE) each frame, each listed panel particle's extra stand-off from each shin and from the hips (`legX`,
+   *  particle x collider): from a shin by where along it and how far behind it the particle is, in a stride
+   *  (LEG_OFF_RATE); from the hips behind and below their axis (the seat), once she has been on her feet a while */
+  _legOffTick(dt) {
+    let feet = -1;
+    const d = dt > 0 ? dt : 0;
+    for (const P of this.pieces) {
+      if (!P.legX) continue;
+      if (feet < 0) {
+        const p = this.an.ctx?.player, v = p?.velocity, sp = v ? Math.sqrt(v.x * v.x + v.z * v.z) : 0, G = LEG_OFF_RATE;
+        const onFeet = p && (p.dodging || p.mantling || p.climbing || p.sliding || p.riding || p.crouching || p.grounded === false || (this.an._srW ?? 0) > 0.02) ? 0 : 1;
+        // (the calf term: after `after` s in a stride over `v` m/s on her feet, not at a sprint (G.sprint), held `hold` s after)
+        const stride = onFeet && sp > G.v && !(G.sprint === false && p?.sprinting);
+        this._legRunT = stride ? (this._legRunT || 0) + d : 0;
+        this._legHold = stride && this._legRunT >= (G.after || 0) ? G.hold : Math.max(0, (this._legHold || 0) - d);
+        feet = this._legHold > 0 ? 1 : 0;
+        // (the seat term: once she has been on her feet `still` s, standing or moving, until a roll, a climb, a crouch...)
+        this._legFeetT = onFeet ? (this._legFeetT || 0) + d : 0;
+        this._legSeat = onFeet && this._legFeetT >= (G.still || 0);
+      }
+      let w = P.legOffW + (feet ? LEG_OFF_RATE.on : -LEG_OFF_RATE.off) * d; w = w < 0 ? 0 : w > 1 ? 1 : w;
+      P.legOffW = w;
+      let ws = (P.seatW ?? 1) + (this._legSeat ? LEG_OFF_RATE.on : -LEG_OFF_RATE.off) * d; ws = ws < 0 ? 0 : ws > 1 ? 1 : ws;
+      P.seatW = ws;
+      const L = P.legX, NC = P.legNC, X = P.x, n = P.n;
+      const e = this.model.matrixWorld.elements, fl = Math.hypot(e[8], e[9], e[10]) || 1, fx = e[8] / fl, fy = e[9] / fl, fz = e[10] / fl;
+      const ul = Math.hypot(e[4], e[5], e[6]) || 1, ux = e[4] / ul, uy = e[5] / ul, uz = e[6] / ul;
+      const B = P.shinB, U = B.u, s0 = B.side[0], s1 = B.side[1], cols = this.sys.colliders;
+      let mx = 0;
+      for (const c of P.shinCols) {
+        const K = cols[c], a = K.a, b = K.b, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l2 = dx * dx + dy * dy + dz * dz;
+        if (w === 0 || !K.on || l2 < 1e-8) { for (let i = 0; i < n; i++) L[i * NC + c] = 0; continue; }
+        const il = 1 / Math.sqrt(l2), ax = dx * il, ay = dy * il, az = dz * il, fa = fx * ax + fy * ay + fz * az;
+        // (her back, square to the shin)
+        let bx = -(fx - ax * fa), by = -(fy - ay * fa), bz = -(fz - az * fa); const bl = Math.hypot(bx, by, bz) || 1; bx /= bl; by /= bl; bz /= bl;
+        for (let i = 0; i < n; i++) {
+          const q = i * 3, px = X[q] - a[0], py = X[q + 1] - a[1], pz = X[q + 2] - a[2];
+          let u = (px * dx + py * dy + pz * dz) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+          const ex = px - dx * u, ey = py - dy * u, ez = pz - dz * u, er = Math.sqrt(ex * ex + ey * ey + ez * ez);
+          let k = er > 1e-6 ? (ex * bx + ey * by + ez * bz) / er : 0; k = (k - s0) / (s1 - s0); k = k < 0 ? 0 : k > 1 ? 1 : k;
+          let x0 = 0;
+          if (k > 0) { const f = u * U.length - 0.5, j = f < 0 ? 0 : f >= U.length - 1 ? U.length - 2 : Math.floor(f), t = f < 0 ? 0 : f > U.length - 1 ? 1 : f - j; x0 = w * k * k * (3 - 2 * k) * (U[j] + (U[j + 1] - U[j]) * t + B.pad); }
+          L[i * NC + c] = x0; if (x0 > mx) mx = x0;
+        }
+      }
+      // (the seat: behind and below the hips' axis)
+      const SB = B.seat, c = P.seatCol, K = c >= 0 ? cols[c] : null;
+      if (SB && K && K.on && ws > 0) {
+        const a = K.a, b = K.b, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l2 = dx * dx + dy * dy + dz * dz || 1e-9;
+        const il = 1 / Math.sqrt(l2), ax = dx * il, ay = dy * il, az = dz * il, fa = fx * ax + fy * ay + fz * az;
+        let bx = -(fx - ax * fa), by = -(fy - ay * fa), bz = -(fz - az * fa); const bl = Math.hypot(bx, by, bz) || 1; bx /= bl; by /= bl; bz /= bl;
+        for (let i = 0; i < n; i++) {
+          const q = i * 3, px = X[q] - a[0], py = X[q + 1] - a[1], pz = X[q + 2] - a[2];
+          let u = (px * dx + py * dy + pz * dz) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+          const ex = px - dx * u, ey = py - dy * u, ez = pz - dz * u, er = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-9;
+          let kb = ((ex * bx + ey * by + ez * bz) / er - SB.side[0]) / (SB.side[1] - SB.side[0]); kb = kb < 0 ? 0 : kb > 1 ? 1 : kb;
+          let kd = (-(ex * ux + ey * uy + ez * uz) / er - SB.down[0]) / (SB.down[1] - SB.down[0]); kd = kd < 0 ? 0 : kd > 1 ? 1 : kd;
+          const x0 = ws * kb * kb * (3 - 2 * kb) * kd * kd * (3 - 2 * kd) * SB.add;
+          L[i * NC + c] = x0; if (x0 > mx) mx = x0;
+        }
+      } else if (c >= 0) for (let i = 0; i < n; i++) L[i * NC + c] = 0;
+      P.legMax = mx;
     }
   }
 

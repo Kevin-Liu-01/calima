@@ -93,6 +93,7 @@ const HOLE_FROM = +(flag('--hole-from') ?? 37);
 let holeSum = 0; const holeMax = { a: 0, k: 0, panel: 0 };
 const CONTACT = args.includes('--contact');
 const LEGFIT = (flag('--legfit') || '').split(',').filter(Boolean).map(Number);
+const BULGE = (flag('--bulge') || '').split(',').filter(Boolean).map(Number);
 const SIDE = (flag('--side') || '').split(',').filter(Boolean).map(Number);
 const PPM = (flag('--ppm') || '').split(',').filter(Boolean).map(Number);
 const GRID = (flag('--grid') || '').split(',').filter(Boolean).map(Number);
@@ -146,6 +147,27 @@ for (let s = 0; s < steps + STOP; s++) {
     const LG = rig.sys.colliders.filter((c) => /^(thigh|shin)[LR]$/.test(c.name)), by = {};
     R.model.traverseVisible((m) => { if (!m.isSkinnedMesh) return; const g = m.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), n = g.getAttribute('position').count, bones = m.skeleton.bones; for (let i = 0; i < n; i++) { let bw = -1, bb = 0; for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bb = si.getComponent(i, c); } } const nm = bones[bb]?.name || ''; if (!/thigh|calf|knee/i.test(nm) || /^cl_|^dyn_|coat_/.test(nm)) continue; m.getVertexPosition(i, _v); _v.applyMatrix4(m.matrixWorld); let o = -9; for (const K of LG) o = Math.max(o, depth(K, _v.x, _v.y, _v.z)); const key = m.name + '|' + nm; (by[key] || (by[key] = [])).push(-o); } });
     for (const [k2, a] of Object.entries(by)) { a.sort((x, y) => x - y); console.log('LEGFIT', s + 37, k2, a.length, [0.5, 0.9, 0.99, 1].map((f) => (a[Math.min(a.length - 1, Math.floor(f * a.length))] * 1000).toFixed(0)).join('/')); }
+  }
+  if (BULGE.includes(s + 37)) {
+    // (a probe: per panel particle on a leg capsule (within its stand-off + 3 mm), how far her drawn leg (trousers, wraps)
+    //  stands outside that capsule in the particle's own direction off its axis (vertices within 25 deg and 4 cm along it):
+    //  the stand-off the particle would need there; and per leg, the drawn leg's outward extent by sector and along it)
+    const LG = rig.sys.colliders.filter((c) => /^(thigh|shin)[LR]$/.test(c.name)), pts = [];
+    R.model.traverseVisible((m) => { if (!m.isSkinnedMesh || m.material?.colorWrite === false) return; const g = m.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), n = g.getAttribute('position').count, bones = m.skeleton.bones; if (!si) return; for (let i = 0; i < n; i++) { let bw = -1, bb = 0; for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bb = si.getComponent(i, c); } } const nm = bones[bb]?.name || ''; if (!/thigh|calf|knee/i.test(nm) || /^cl_|^dyn_|coat_/.test(nm)) continue; m.getVertexPosition(i, _v); _v.applyMatrix4(m.matrixWorld); pts.push(_v.x, _v.y, _v.z); } });
+    const e = R.model.matrixWorld.elements, fl = Math.hypot(e[8], e[9], e[10]), F = [e[8] / fl, e[9] / fl, e[10] / fl];
+    const geo = (K, x, y, z) => { const a = K.a, b = K.b, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz), ax = [dx / L, dy / L, dz / L]; let u = ((x - a[0]) * ax[0] + (y - a[1]) * ax[1] + (z - a[2]) * ax[2]) / L; const uc = u < 0 ? 0 : u > 1 ? 1 : u; const ex = x - a[0] - dx * uc, ey = y - a[1] - dy * uc, ez = z - a[2] - dz * uc, r = Math.hypot(ex, ey, ez); return { u, r, out: r - (K.r0 + (K.r1 - K.r0) * uc), dir: [ex / r, ey / r, ez / r], ax, L }; };
+    const lines = [];
+    for (let i = C; i < C * Rr; i++) {
+      let best = null, bd = 9; for (const K of LG) { const q = -depth(K, X[i * 3], X[i * 3 + 1], X[i * 3 + 2]); if (q < bd) { bd = q; best = K; } }
+      if (!best || bd > 0.013) continue;
+      const g0 = geo(best, X[i * 3], X[i * 3 + 1], X[i * 3 + 2]); let mx = -9;
+      for (let j = 0; j < pts.length; j += 3) { const g1 = geo(best, pts[j], pts[j + 1], pts[j + 2]); if (Math.abs(g1.u - g0.u) * g1.L > 0.04 || g1.u < -0.05 || g1.u > 1.05) continue; const c = g1.dir[0] * g0.dir[0] + g1.dir[1] * g0.dir[1] + g1.dir[2] * g0.dir[2]; if (c < 0.906) continue; if (g1.out > mx) mx = g1.out; }
+      const bk = -(g0.dir[0] * F[0] + g0.dir[1] * F[1] + g0.dir[2] * F[2]);
+      lines.push(`r${Math.floor(i / C)}c${i % C}:${best.name}@u${g0.u.toFixed(2)} gap${(bd * 1000).toFixed(0)} need${(mx * 1000).toFixed(0)} back${bk.toFixed(2)}`);
+    }
+    console.log('BULGE', s + 37, lines.join('  '));
+    for (const K of LG) { const sec = [[], [], []]; for (let j = 0; j < pts.length; j += 3) { let own = K, od = 9; for (const K2 of LG) { const q = -depth(K2, pts[j], pts[j + 1], pts[j + 2]); if (q < od) { od = q; own = K2; } } if (own !== K) continue; const g1 = geo(K, pts[j], pts[j + 1], pts[j + 2]); if (g1.u < 0 || g1.u > 1) continue; const ap = g1.ax[0] * F[0] + g1.ax[1] * F[1] + g1.ax[2] * F[2], bx = -(F[0] - g1.ax[0] * ap), by = -(F[1] - g1.ax[1] * ap), bz = -(F[2] - g1.ax[2] * ap), bl = Math.hypot(bx, by, bz) || 1; const c = (g1.dir[0] * bx + g1.dir[1] * by + g1.dir[2] * bz) / bl; const sct = c > 0.7 ? 0 : c > -0.3 ? 1 : 2; const ub = Math.min(4, Math.floor(g1.u * 5)); (sec[sct][ub] || (sec[sct][ub] = [])).push(g1.out); }
+      console.log('LEGOUT', s + 37, K.name, ['back', 'side', 'front'].map((nm, si) => nm + ' ' + sec[si].map((a) => { if (!a) return '-'; a.sort((x, y) => x - y); return `${(a[Math.floor(a.length * 0.5)] * 1000).toFixed(0)}/${(a[Math.floor(a.length * 0.9)] * 1000).toFixed(0)}/${(a[a.length - 1] * 1000).toFixed(0)}`; }).join(' ')).join(' | ')); }
   }
   if (SIDE.includes(s + 37)) {
     // (a probe: her left side, b back / y up, from x right > -0.05 (her left half): grey leg vertices, magenta panel ones, blue panel particles)

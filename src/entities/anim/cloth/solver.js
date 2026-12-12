@@ -607,6 +607,8 @@ export class ClothSystem {
     // stand-off, its sweep and the frame's travel of both (the collider's ends and the particle) of either of its
     // frame's segments. A particle meets 0-3 colliders, not the piece's 10-17: the substeps test only those
     const KMAX = PL_K, pl = p.pl || (p.pl = new Int32Array(N * KMAX)), pc = p.pc || (p.pc = new Uint8Array(N));
+    // (M4 w24, cloth/rig.js PANEL_SHIN_BULGE: a piece's per particle extra stand-off from a collider, `legX`, and its most)
+    const lX = p.legX && p.legMax > 0 ? p.legX : null, lNC = p.legNC, lM = lX ? p.legMax : 0;
     for (let i = 0; i < N; i++) {
       pc[i] = 0;
       if (w[i] === 0) continue;
@@ -617,8 +619,8 @@ export class ClothSystem {
         const K = C[act[a2]];
         // (round 3, cost: first the collider's swept bounding sphere, then this frame's segment with the frame's travel
         //  of its ends added (2 mv), not both frames' segments: half the per-particle tests, and most fail the sphere)
-        const m = (K.r0 > K.r1 ? K.r0 : K.r1) + PL_MARGIN + pv + 2 * K.mv;
-        const ex = px - K.cx, ey = py - K.cy, ez = pz - K.cz, er = K.cr + PL_MARGIN + pv;
+        const m = (K.r0 > K.r1 ? K.r0 : K.r1) + PL_MARGIN + pv + 2 * K.mv + lM;
+        const ex = px - K.cx, ey = py - K.cy, ez = pz - K.cz, er = K.cr + PL_MARGIN + pv + lM;
         if (ex * ex + ey * ey + ez * ez > er * er) continue;
         if (segD2(K.a, K.b, px, py, pz) < m * m) pl[i * KMAX + k++] = act[a2];
       }
@@ -727,10 +729,10 @@ export class ClothSystem {
         const px = x[i * 3], py = x[i * 3 + 1], pz = x[i * 3 + 2];
         const o = i * KMAX, nk = pc[i];
         for (let a2 = 0; a2 < nk; a2++) {
-          const c = pl[o + a2], B = C[c].box;
-          if (px < B[0] || px > B[3] || py < B[1] || py > B[4] || pz < B[2] || pz > B[5]) continue;
+          const c = pl[o + a2], B = C[c].box, lx = lX ? lX[i * lNC + c] : 0;
+          if (px < B[0] - lx || px > B[3] + lx || py < B[1] - lx || py > B[4] + lx || pz < B[2] - lx || pz > B[5] + lx) continue;
           const kc = kickC ? kickC[c] : 0, q3 = i * 3, b0 = kc > 0 ? x[q3] : 0, b1 = kc > 0 ? x[q3 + 1] : 0, b2 = kc > 0 ? x[q3 + 2] : 0;
-          const hc = collideCapsule(C[c], x, xp, i, offC ? offC[c] : p.off, muC ? muC[c] : mu, h, _n);
+          const hc = collideCapsule(C[c], x, xp, i, (offC ? offC[c] : p.off) + lx, muC ? muC[c] : mu, h, _n);
           // (w16 fix round: `kickC` of this collider's push is not taken as speed: the particle is moved out, not thrown)
           if (hc > 0 && kc > 0) { xp[q3] += (x[q3] - b0) * kc; xp[q3 + 1] += (x[q3 + 1] - b1) * kc; xp[q3 + 2] += (x[q3 + 2] - b2) * kc; }
           bdy += hc;
