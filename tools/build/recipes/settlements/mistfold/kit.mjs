@@ -35,6 +35,9 @@ export const KIND = Object.freeze({
   // drew them as pale buttons at sunset); and a grass blade: drawn as sod, but it casts no shadow (the blades' shadows
   // drew the top half of every roof dark at sunset, F77)
   cobble: 15, blade: 16,
+  // (M4 build-out fix round) a Fog Harp comb wire: drawn as cable, but the game keeps it at least 0.6 px wide and fades
+  // it by its true cover, so a wire far off never breaks into dashes
+  comb: 17,
 });
 
 /** Height over the floor -> TEXCOORD_0.y (and back, in the shader: y = v * 40 - 4). */

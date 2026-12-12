@@ -8,6 +8,7 @@ import { MISTFOLD_LOOK } from './mistfold-files.js';
 import { HUT_LOOKS, TOWN_ORIGIN, hutYaw } from './mistfold-huts.js';
 import { MISTFOLD_PATHS, PATH_HALF_M } from './mistfold-paths.js';
 import { BASKETS, cableAt, carAt } from './mistfold-baskets.js';
+import { buildBarrancoMist } from './mistfold-mist.js';
 import { buildMistfoldSkin } from './mistfold-skin.js';
 
 export { hutYaw };
@@ -52,7 +53,18 @@ export { hutYaw };
  * 26 bytes a vertex instead of 48. stats.residentBytes counts every geometry's arrays once, and the palette texture.
  */
 
-const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13, flag: 14, cobble: 15, blade: 16 });
+const KIND = Object.freeze({ stone: 1, sod: 2, earth: 3, timber: 4, felt: 5, rope: 6, bronze: 7, enamel: 8, dark: 9, cable: 10, water: 11, ink: 12, net: 13, flag: 14, cobble: 15, blade: 16, comb: 17 });
+/**
+ * (M4 build-out fix round) THE HARP'S COMB: its wires are 0.06 m thick (the recipe's COMB_R), about one pixel at F73's
+ * 58 m and under one further off, where a thin triangle breaks into dotted dashes that crawl as the lens moves. The
+ * kit's vertex program pushes each comb wire out along its own normal so it is never under COMB_MIN_PX on screen, and
+ * hands the fragment its true cover (true radius over drawn radius); the fragment keeps that share of its pixels by a
+ * fixed screen pattern. Far off the comb is an even, faint veil of strings; near, the wires are their true size.
+ * CAL_VIEW_H is the height in pixels of the target the kit is drawn into (set by the Harp's cables before each draw).
+ */
+const COMB_R = 0.03, COMB_MIN_PX = 0.6;
+const CAL_VIEW_H = { value: 1080 };
+const _calSize = new THREE.Vector2();
 const H_OFFSET = 4, H_RANGE = 40;
 /** The Harp's GLB is built about the west footing at its ground (the recipe's HARP_ORIGIN). */
 const HARP_ORIGIN = Object.freeze({ x: HARP_FRAME.west.x, y: HARP_FRAME.west.y, z: HARP_FRAME.west.z });
@@ -91,12 +103,22 @@ function kitMaterial(src) {
   m.vertexColors = true;
   m.side = THREE.FrontSide;
   m.name = 'CAL.mistfold-kit';
-  m.customProgramCacheKey = () => 'CAL.mistfold-kit.4';
+  m.customProgramCacheKey = () => 'CAL.mistfold-kit.5';
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.uCalViewH = CAL_VIEW_H;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;')
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;\nvarying vec3 vCalW;\nvarying vec3 vCalN;\nvarying float vCalH;\nvarying float vCalCov;\nuniform float uCalViewH;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vKind = aKind;
+vCalCov = 1.0;
+if (floor(aKind + 0.5) == ${KIND.comb}.0) {
+  // metres per pixel at this vertex: the wire is drawn at least ${COMB_MIN_PX} px wide, and keeps its true cover
+  float calDist = max(-(modelViewMatrix * vec4(transformed, 1.0)).z, 0.01);
+  float calMpp = 2.0 * calDist / (projectionMatrix[1][1] * uCalViewH);
+  float calRd = max(${COMB_R.toFixed(3)}, ${COMB_MIN_PX.toFixed(2)} * calMpp);
+  transformed += normalize(objectNormal) * (calRd - ${COMB_R.toFixed(3)});
+  vCalCov = ${COMB_R.toFixed(3)} / calRd;
+}
 vCalW = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vCalN = normalize(mat3(modelMatrix) * objectNormal);
 vCalH = uv.y * ${H_RANGE.toFixed(1)} - ${H_OFFSET.toFixed(1)};`);
@@ -106,6 +128,7 @@ varying float vKind;
 varying vec3 vCalW;
 varying vec3 vCalN;
 varying float vCalH;
+varying float vCalCov;
 float calH3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float calN3(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -118,6 +141,12 @@ vec3 calNw = normalize(vCalN);
 float calG1 = calN3(vCalW * 6.0), calG2 = calN3(vCalW * 21.0), calG3 = calN3(vCalW * 1.3 + 5.0);
 float calPat = 0.0;
 float calRelief = 0.0;
+if (calK == ${KIND.comb}.0) {
+  // the comb wire keeps its true cover of the pixels it is drawn over (a fixed screen pattern, so it does not crawl)
+  float calIgnC = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+  if (calIgnC > vCalCov) discard;
+  calK = ${KIND.cable}.0;
+}
 if (calK == ${KIND.stone}.0) {
   diffuseColor.rgb *= 0.80 + 0.32 * calG1 + 0.14 * (calG2 - 0.5);
   float calLich = smoothstep(0.60, 0.74, calN3(vCalW * 2.7 + 7.0)) * (0.5 + 0.5 * calG2);
@@ -358,7 +387,7 @@ async function loadKit(L, rel) {
  * @param {{ huts?: 'all' | string[] | null, hut?: string, town?: boolean, harp?: boolean, parent?: THREE.Object3D }} [opts]
  *   `hut: 'hut-1'` (the old one-hut call) is the same as `huts: ['hut-1']`.
  */
-export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null, brazier = town, skin = town } = {}) {
+export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = true, harp = true, parent = null, brazier = town, skin = town, mist = harp } = {}) {
   const t0 = performance.now();
   const L = ctx.assets?.loader;
   if (!L) throw new Error('mistfold-look: ctx.assets.loader missing');
@@ -484,10 +513,22 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
     const g = new THREE.Group();
     g.name = 'mistfold-harp';
     g.position.set(o.x, o.y, o.z);
-    for (const m of K.meshes) g.add(take(bake(m), `mistfold-${m.name || 'harp'}`));
+    for (const m of K.meshes) {
+      const mm = take(bake(m), `mistfold-${m.name || 'harp'}`);
+      // the comb's least width is in pixels of the target it is drawn into (see COMB_R)
+      if (/cables/.test(mm.name)) mm.onBeforeRender = (renderer) => { const rt = renderer.getRenderTarget(); CAL_VIEW_H.value = rt ? rt.height : renderer.getDrawingBufferSize(_calSize).y; };
+      g.add(mm);
+    }
     g.updateMatrixWorld(true);
     group.add(g);
     out.harp = { group: g, origin: o, span: K.extras.span ?? HARP_FRAME.span, beamY: K.extras.beamY ?? HARP_FRAME.beamY };
+    // (fix round) the cloud's low bank in the barranco's floor under the Harp (./mistfold-mist.js): one draw
+    if (mist) {
+      out.mist = buildBarrancoMist({ scene: ctx.scene ?? null });
+      group.add(out.mist.mesh);
+      stats.draws++;
+      stats.mistTriangles = out.mist.triangles;
+    }
   }
   if (brazier) {
     // (R-M4-18) the street's Brazier and its cistern as built kit, not the grey stand-in drums: the settlements' own
@@ -523,6 +564,7 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
     out.brazier?.dispose();
     out.smoke?.dispose();
     out.skin?.dispose();
+    out.mist?.dispose();
     out.brazierMat?.dispose();
     depth.dispose();
     group.removeFromParent();

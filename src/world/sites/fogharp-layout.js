@@ -83,21 +83,25 @@ export const WINCHES = Object.freeze([0, 1, 2, 3, 4].map((i) => {
  * collector's own way: vertical wires, not a net), longest at the pillar and shortest at the knee, as a harp's strings.
  * The five tuned cables hang from the neck through the soundboard to their winches: the longest (winch 1, the lowest
  * note) by the pillar, the shortest (winch 5, the highest) by the knee. The ruled 60 m is still the span between the
- * two masts (HARP_FRAME is unchanged); beamY stays the knee's height. Everything stays under 131 m, so F73's frozen lens
+ * two masts (HARP_FRAME is unchanged); beamY is the record's beam height (the blockout's), not the drawn knee's. Everything stays under 131 m, so F73's frozen lens
  * (aimed 103 m, 58 m off, fov 55) holds the whole Harp.
  *
  * Heights are world m; `a` is m along the span from the west footing (0) to the east one (HARP_FRAME.span).
  */
 /** The neck's centre line: a cubic Bezier in (a, y) from the pillar's top to the knee. */
 export const HARP_NECK = Object.freeze({
-  p: Object.freeze([[0, 127.4], [14, 133.2], [36, 113.4], [R(SPAN), 121.2]].map((q) => Object.freeze(q))),
+  // (M4 build-out fix round, the blind judge: "pillar 128.5 vs knee 121.85, about 5 % apart: the outline is still a
+  // goalpost with a sagging top; one strong pillar and a clear triangle") the neck sweeps down from the pillar's top to a
+  // LOW knee 12.7 m over the east footing, so the Harp is a triangle: the tall pillar, the falling swan neck, the
+  // soundboard along its foot
+  p: Object.freeze([[0, 127.4], [16, 133.0], [34, 110.0], [R(SPAN), 112.2]].map((q) => Object.freeze(q))),
   /** the truss's depth at the pillar and at the knee, m (it tapers) */
-  depth0: 2.1, depth1: 1.2,
+  depth0: 2.1, depth1: 1.0,
   /** its half width across the span, m */
   halfW: 0.62,
 });
 /** The soundboard: a straight bronze gutter girder from the pillar's foot to the knee (its top edge's height). */
-export const HARP_SOUNDBOARD = Object.freeze({ y0: 108.6, y1: 118.0, depth: 0.9, halfW: 0.45 });
+export const HARP_SOUNDBOARD = Object.freeze({ y0: 108.6, y1: 109.6, depth: 0.9, halfW: 0.45 });
 
 const bez = (p0, p1, p2, p3, t) => { const u = 1 - t; return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3; };
 /** The neck at `a`: its centre height and depth (x(t) rises with t, so `a` is found by halving). */
