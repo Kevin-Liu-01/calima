@@ -580,11 +580,12 @@ export function buildWallRock(kit, ground, bandHex) {
     // some end blocks sit further back: broken, not cut. (bo3 fix round, fix 4 on F82-sea: "a square-cut slab with a 90
     // degree end face". Each block's setback was a step at one z the full height of the wall: the joint between blocks now
     // wanders 1.6 m along the wall as it goes up and is sloped over 0.9 m, and the whole end bends back into the slope, up
-    // to 2.4 m at the very end, so the end is a broken buttress going into the hill)
+    // to 4.5 m at the very end (more high up than at the foot, so it leans back like a buttress; step 4: 2.4 m at f3c0e2f2
+    // still read as a square end in F82-sea), so the end is a broken buttress going into the hill)
     if (c.endK > 0) {
       const zz = c.z + 1.6 * (vnoise(y * 0.28, c.z * 0.05, 147) - 0.5);
       const sb = (q) => { const b = endBlock(q); return b ? 0.9 * hash(b.i, 2, 145) : 0; };
-      d -= c.endK * (sb(zz - 0.45) + sb(zz) + sb(zz + 0.45)) / 3 + 2.4 * c.endK * c.endK * (0.7 + 0.3 * vnoise(y * 0.2, c.z * 0.1, 149));
+      d -= c.endK * (sb(zz - 0.45) + sb(zz) + sb(zz + 0.45)) / 3 + 4.5 * c.endK ** 1.5 * (0.7 + 0.3 * vnoise(y * 0.2, c.z * 0.1, 149)) * (0.6 + 0.4 * smooth(FOOT_Y, FOOT_Y + 12, y));
     }
     d = Math.min(d, OUT_MAX[k]);
     // the band's own depth (DEPTH), never behind the island's ground

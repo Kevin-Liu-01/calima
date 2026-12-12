@@ -442,6 +442,10 @@ function surgeMaterial(U) {
   float lace = n1 * 0.5 + n2 * 0.33 + n3 * 0.17;
   float f = (churn + ride + edge * 0.5) * (0.2 + lace * 1.1);
   float foam = smoothstep(0.4, 0.74, f) * mix(0.45, 1.0, smoothstep(0.32, 0.68, cells)) * mix(0.85, 0.97, burst);
+  // (fix round, fix 1 on F84: "broken foam where the swell hits the cave mouths and the headland foot") white water churned
+  // against the face's foot, its own term (not put through the lace above): solid at the rock, breaking into blobs 2-5 m out
+  float rockW = 1.3 * exp(-max(0.0, -intoFace) / (2.2 + 2.0 * s)) + (n1 - 0.5) * 0.8 + (n2 - 0.5) * 0.45 + 0.25 * s;
+  foam = max(foam, smoothstep(0.46, 0.58, rockW) * (0.75 + 0.2 * s));
   // aerated: small dark holes of clear water through the burst's white
   foam *= 1.0 - 0.45 * burst * smoothstep(0.62, 0.8, n3);
   // the body: sea water standing over ground the still sea does not reach (up the cave's floor, over the beach)
@@ -449,7 +453,11 @@ function surgeMaterial(U) {
   float fres = pow(1.0 - abs(dot(normalize(vViewPosition), nV)), 3.0);
   // (only over ground the still sea leaves dry or nearly: at c9ad0861 the body stood over the open sea in F84-gold as a
   // pale wedge with the sheet's straight outer edge)
-  float body = smoothstep(0.02, 0.4, depth) * smoothstep(0.5, 0.75, vBoY) * smoothstep(${(SWELL.base - 0.7).toFixed(2)}, ${(SWELL.base - 0.15).toFixed(2)}, vSw.x) * (0.3 + 0.38 * fres);
+  // (bo3 fix round, fix 5 on F84-gold: "the smooth pale strip along the beach reads like a road". The body stood over ground
+  // down to 0.7 m under the swell's base, where the sea itself already lies as a thin sheet: two waters, the upper one
+  // mirroring the bright sky as a smooth pale band. Now only over ground the still sea leaves dry (from 0.12 m up), so the
+  // sea's own surf and lace show through)
+  float body = smoothstep(0.02, 0.4, depth) * smoothstep(0.5, 0.75, vBoY) * smoothstep(0.12, 0.4, vSw.x) * (0.3 + 0.38 * fres);
   float a = foam + body * (1.0 - foam);
   // the sheet fades out well inside its own edges (west and both ends), so no straight edge is ever drawn
   a *= smoothstep(-16.0, -7.0, intoFace) * smoothstep(${(HEADLAND.z[0] - 6).toFixed(1)}, ${(HEADLAND.z[0] + 2).toFixed(1)}, p.y) * smoothstep(${(HEADLAND.z[1] + 6).toFixed(1)}, ${(HEADLAND.z[1] - 2).toFixed(1)}, p.y);
@@ -466,7 +474,7 @@ function surgeMaterial(U) {
       // (director's row 11: the flat sheet mirrored the bright sky whole at a grazing look, a pale band along the foot)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(0.32, 0.8, boFoamK);');
   };
-  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-8';
+  m.customProgramCacheKey = () => 'cal-flank-boilers-swell-9';
   return m;
 }
 

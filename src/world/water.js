@@ -164,7 +164,7 @@ const SEA_COLOR = /* glsl */ `
       float rk = 1.0 - smoothstep(-6.0, 6.0, max(bo.x, bo.y));
       if (rk > 0.0) {
         float rSet = 0.5 + 0.5 * sin(uTime * 0.52 + sA * 0.021);
-        float W = (3.0 + 5.5 * wNoise(vec2(sA * 0.045, 2.3)) + 3.5 * rSet) * rk;
+        float W = (4.5 + 6.0 * wNoise(vec2(sA * 0.045, 2.3)) + 4.0 * rSet) * rk;   // (step 4: 3-12 m at f3c0e2f2 read as a thin line from F84)
         float b1 = wNoise(vec2(sA * 0.31, off * 0.42 - uTime * 0.35));
         float b2 = wNoise(vec2(sA * 0.93 + 7.1, off * 1.25 - uTime * 0.8));
         float F = 1.35 * exp(-off / max(W, 0.5)) + (b1 - 0.5) * 0.8 + (b2 - 0.5) * 0.42;
