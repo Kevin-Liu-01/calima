@@ -155,6 +155,19 @@ export const COAT_HEM = { on: true, T: 0.6, BAND: 0.6, SPRING: 22, DAMP: 5, GRAV
  *  folded the same way after she turned over, pointing up); and what it cannot clear keeps the least deep of its folds
  *  (_hemDepth: laid straight where the panel lay on the ground it went 0.07-0.09 m under it at k 0.39).) */
 export const COAT_BACK_HEM = { on: true, T: 0.15, BAND: 0.65, LIN: 1, SPRING: 20, DAMP: 5, GRAV: 30, INERT: 0.6, LP: 0.08, LAG: 0.5, IN: 0.9, OUT: 0.5, SIDE: 0.25, STILL: 6, ITER: 4, A_MAX: 60, AIR: 0, EDGE: 1, LEN: 0.3, RATE: 16, HALVE: 4, OWN: 0.5 };
+/** (M4 w24, R-M4-96: the roll's back flap.) In the roll's dive (k under ROLL_GROUND's first) a back panel is never turned
+ *  back so far that its line rises more than RISE (sin of its angle over the horizon) in the world. The flap that stood
+ *  straight up behind her (F49-rollfoursideb, 2 of 4 films at 4fc6f798's code, and from behind and three-quarter) was the
+ *  RIGHT back panel: as she dove its hem met the stowed quiver's foot (the kit's lowest capsules) and the kit hold
+ *  (_kitHold, ROLL_TURN 8 times the turn a frame in a roll) turned the whole panel back out of it, 0.37 rad in one frame,
+ *  to 0.85-1.05 rad off her hips with no thigh pushing it (read live: rung4/roll-flap-page.mjs; in Node, roll-flap.mjs,
+ *  the same on 7 of 12 pages at 9603462b, 9903e546 and the head alike: it is older than 9903e546 and comes and goes with
+ *  where her legs and the kit are when the roll starts). A heavy coat trails or falls in a dive; it does not stand up.
+ *  Now the back angle comes down toward the thigh's floor (never under it) until the line rises no more than RISE (with
+ *  her hips themselves up-ended, onto the floor); the back hem is brought toward its panel's line until it rises no more
+ *  than HEM or that line. What the panel then meets of the kit is the kit's to clear (kitClear.js reads the coat as free
+ *  cloth). Not on the ground (k 0.28 on): there the ground turns the panels and hems up off it (_groundCap, _hemSolve). */
+export const COAT_ROLL_RISE = { on: true, RISE: 0.25, HEM: 0.25, W0: 0.02 };
 export const COAT_ARMS = { on: true, HAND: 0.035, ARM: 0.038, KEEP: 0.005, MAX: 0.08, LO: 0.1, RISE: 30, FALL: 6 };
 export const COAT_SWING = { PUSH: 1.1, PUSH_FOOT: 1.25, DRAG: 0.05, DRAG_MAX: 0.3, OMEGA2: 45, DAMP: 6.5, GAIN: 0.45, LP: 0.08, GRAV: 0.9, G_MAX: 0.6, A_MAX: 1.4, Q_MAX: 0.5 };
 
@@ -415,7 +428,7 @@ export class CoatSwing {
       n++;
     }
     const K = this._capW, nk = K ? this._nKitP | 0 : 0;
-    for (let c = 0; c < nk && n < KIT_MAX; c++, n++) { const o = n * 7, q = c * 7; for (let k = 0; k < 6; k++) W[o + k] = K[q + k]; W[o + 6] = K[q + 6] + COAT_KIT.KIT_GAP; }
+    for (let c = 0; c < nk && n < KIT_MAX; c++, n++) { const o = n * 7, q = c * 7; for (let k = 0; k < 6; k++) W[o + k] = K[q + k]; W[o + 6] = K[q + 6] + COAT_KIT.KIT_GAP }
     S.nCap = n; S.nIn = n;
   }
 
@@ -890,6 +903,8 @@ export class CoatSwing {
       swing(J.Q, gQ + J.fQ, pushQ, C.Q_MAX, h, n, C);
       // (M4 w0d, R-M4-3) off the stowed kit
       if (nCap) this._kitHold(J, nCap, C);
+      // (M4 w24, COAT_ROLL_RISE) never stood up by the hold in a roll
+      if (roll > COAT_ROLL_RISE.W0 && COAT_ROLL_RISE.on && this._diving()) this._rollRise(J);
       // write the joint (its bind place, its bind turn, then the hang) and its steps (their share of the hang)
       this._write(J, J.bone, 1);
       for (const S of J.steps) this._write(J, S.bone, S.k);
@@ -1011,6 +1026,17 @@ export class CoatSwing {
         this._hemSolve(S, gy, _q1);
         M.straight++;
         if (CoatSwing.debug) CoatSwing.debug('hem', S.s, 'straight: side turn', +S.turn.toFixed(3), 'still in', this._hemIn(S, gy0));
+      }
+      // (M4 w24, COAT_ROLL_RISE.HEM: in a roll a back hem is not folded up over its panel: while the panel's own line
+      //  rises no more than HEM, the hem's rises no more than HEM or the panel's line, the higher; it is brought back toward
+      //  the panel's line until it does)
+      const RR = COAT_ROLL_RISE, hy = Math.max(RR.HEM, _v1.y);
+      if (S.back && roll && RR.on && d.y > hy && this._diving()) {
+        _vP.copy(d);
+        let a = 0, b = 1;
+        for (let i = 0; i < 10; i++) { const m = (a + b) / 2; d.copy(_vP).lerp(_v1, m).normalize(); if (d.y > hy) a = m; else b = m; }
+        d.copy(_vP).lerp(_v1, b).normalize(); vv.multiplyScalar(1 - b);
+        this._hemWrite(S, _q1);
       }
       M.turn = d.angleTo(_v1);
       (M.dl || (M.dl = new THREE.Vector3())).copy(d).applyQuaternion(_q3.copy(_q1).invert());
@@ -1544,6 +1570,32 @@ export class CoatSwing {
       M[o + 3] = 2 * (x * y + z * ww); M[o + 4] = 1 - 2 * (x * x + z * z); M[o + 5] = 2 * (y * z - x * ww);
       M[o + 6] = 2 * (x * z - y * ww); M[o + 7] = 2 * (y * z + x * ww); M[o + 8] = 1 - 2 * (x * x + y * y);
     }
+  }
+
+  /** (COAT_ROLL_RISE) is she in the roll's dive, before she is on the ground (its k under ROLL_GROUND's first)? On the
+   *  ground the panels and hems turn up off it (_groundCap, _hemSolve) and are not brought down */
+  _diving() { const k = this.player.animator?._srK; return k != null && k < ROLL_GROUND[0]; }
+
+  /** (COAT_ROLL_RISE) the rise in the world (y of the unit line) of panel J's line at angles p, q */
+  _riseAt(J, p, q) {
+    this._kitRot(J, p, q);
+    // (the joint's line down, (0, -1, 0) in its frame, turned by the hang; then into the world by the pelvis and bindQ)
+    _v3.set(-_R[1], -_R[4], -_R[7]);
+    return _v3.applyQuaternion(_qR.copy(this._qPel).multiply(J.bindQ)).y;
+  }
+
+  /** (COAT_ROLL_RISE) panel J's back angle brought down toward its floor until its line rises no more than RISE */
+  _rollRise(J) {
+    const R = COAT_ROLL_RISE.RISE, p0 = J.P[0], q0 = J.Q[0];
+    (this._qPel || (this._qPel = new THREE.Quaternion()));
+    J.pelvis.getWorldQuaternion(this._qPel);
+    if (this._riseAt(J, p0, q0) <= R) return;
+    const lo = Math.min(p0, Math.max(0, J.pushP));
+    // (her hips themselves up-ended (over her shoulder, her legs over her): the panel lies on its floor, riding her thighs)
+    if (this._riseAt(J, lo, q0) > R) { J.P[0] = lo; if (J.P[1] > 0) J.P[1] = 0; return; }
+    let a = lo, b = p0;
+    for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (this._riseAt(J, m, q0) > R) b = m; else a = m; }
+    J.P[0] = a; if (J.P[1] > 0) J.P[1] = 0;
   }
 
   _write(J, b, k) {
