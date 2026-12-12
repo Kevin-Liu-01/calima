@@ -190,8 +190,8 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
    * a sixth of a drift's core, nearly half the stems in flower inside one, none between: the same share of the meadow
    * (about 7 % at a core), gathered into heads that read as clumps of flowers, not scattered tips */
   vec2 vrT = vec2(dot(root, vec2(0.276, 0.961)), dot(root, vec2(-0.961, 0.276)));
-  float vTuft = smoothstep(0.6, 0.74, CAL_MF_TEX(vrT * 0.0137 + vec2(0.83, 0.41)).a * 0.7 + CAL_MF_TEX(root * 0.0211 + vec2(0.07, 0.92)).b * 0.3);
-  bool vib = u4 > 1.0 - smoothstep(0.3, 1.0, mfd.y) * vTuft * 0.45;   // (fix round) fewer spikes in a drift: 20 %, was 40-46 (30 % refilmed as a lavender field)
+  float vTuft = smoothstep(0.64, 0.75, CAL_MF_TEX(vrT * 0.0137 + vec2(0.83, 0.41)).a * 0.7 + CAL_MF_TEX(root * 0.0211 + vec2(0.07, 0.92)).b * 0.3);
+  bool vib = u4 > 1.0 - smoothstep(0.3, 1.0, mfd.y) * vTuft * 0.6;   // (fix round) fewer spikes in a drift: 20 %, was 40-46 (30 % refilmed as a lavender field)
   /* (M4 build-out 3, the round 2 check's look fix 6: at 20 % F02-beauty's foreground still read as a lavender field and
    * pulled the eye from the Ring and the sun) 7.5 % at a drift's core and none on its outer third: the meadow reads gold,
    * the violet comes as accents gathered in the drifts */
@@ -302,6 +302,9 @@ vec3 mP = vec3(0.0); vec3 objectNormal = vec3(0.0, 1.0, 0.0); bool mKeep = false
    * fill: 2-2.5 x the stand tone the blades and clumps take past 14 m, and greyer. They take that tone too now (dark
    * at the foot, a little lighter at the top), so the meadow holds one gold to the cards' rim and the ground past it */
   if (kind > 1.5) vMColor = mix(vMColor, mStand * mix(0.8, 1.25, ramp), 0.85 * uStand.w);
+  /* (M4 build-out 3 fix round step 2: F02-beauty's band at 30-80 m read grey straw, saturation 0.45-0.58 against the
+   * blades' 0.72-0.76; the probe found it the cards, not the ground) the cards a richer gold, their luminance kept */
+  if (kind > 1.5) { float cL = dot(vMColor, vec3(0.2126, 0.7152, 0.0722)); vMColor = max(vec3(cL) + (vMColor - vec3(cL)) * 1.35, vec3(0.0)); }
   // (row 17) under the gust the blades lie over and show their pale backs to the light
   vMColor *= 1.0 + 0.4 * mGust * (0.35 + 0.65 * t);
   /* (M4 build-out 3 fix round, the blind judge on F02 and F02-beauty: "a grey-beige band where the near grass gives way to

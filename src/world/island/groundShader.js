@@ -694,7 +694,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
        * instead: fresh white crust and older grey-cream crust in 4-34 m patches on a turned read, the tile's repeat in none */
       vec3 cMu = pow(textureLod(tA, vec3(0.5, 0.5, 1.0), 12.0).rgb, vec3(2.2));
       cMu = mix(vec3(dot(cMu, vec3(0.2126, 0.7152, 0.0722))), cMu, 0.1) * 0.97 * uCrust.x;
-      c = mix(cMu, c, 0.5);
+      c = mix(cMu, c, mix(0.5, 0.34, smoothstep(6.0, 12.0, dCam)));   // (fix round step 2) a third past 12 m
       vec4 nPa = gNoiseT(vec2(dot(xz, vec2(0.83, 0.56)), dot(xz, vec2(-0.56, 0.83))) * 0.0037 + vec2(0.27, 0.71));
       float fresh = smoothstep(0.38, 0.68, nPa.r * 0.5 + nPa.g * 0.3 + nPa.b * 0.2);
       // (fix round: "no bright white" against the reference's Pans) the fresh crust a step whiter: 0.9-1.12 (was 0.86-1.06)
@@ -716,7 +716,15 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       c *= mix(vec3(1.0), vec3(1.0, 0.82, 0.86), uCrust.z * (1.0 - 0.7 * fresh * smoothstep(3.0, 6.0, dCam)));
       #endif
       // and the grain in the crust's own tone: the texture repeats, this does not
+      #ifdef CAL_P_NOSANDD
       c *= 1.0 + fineN * 0.22;
+      #else
+      /* (fix round step 2: at 985f98ea F25's crust at 6-30 m still read as 1-3 m lilac-grey mottle; the probe found it all
+       * crust, no silt: this grain and the tile's own spread) the 1-2 m grain at a third past 4-8 m, the tile's spread
+       * a further third down */
+      float fK = smoothstep(4.0, 8.0, dCam);
+      c *= 1.0 + fineN * mix(0.22, 0.08, fK);
+      #endif
       // polygons, their raised white rims with a grey crack in each, and the rake's furrows
       c *= 1.0 + crustDet - rake * 0.12;
       c = mix(c, c * vec3(0.62, 0.6, 0.58), crack * 0.32);
@@ -1113,7 +1121,7 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       // (step 4: at 0.17 and 0.14 the film at df1c27d8 read the near sand as smooth plastic, the ripples barely there)
       pert -= vec3(kDir.x, 0.0, kDir.y) * dR * 0.36 * rK;
       col *= 1.0 + 0.24 * hR * rK;                          // crests sort paler; troughs keep the heavy dark grains
-      aoSum -= 0.09 * (1.0 - hR) * rK;                      // (fix round) and the troughs hold a shade, as the tile's did
+      aoSum += 0.08 * hR * rK;                              // (fix round) and the troughs hold a shade, as the tile's did (mean kept)
     }
     /* (fix round, the blind judge: "fine detail in the near sand fell 54 % (F30) and 57 % (F06)": the tile's grain went with
      * its ripples) the grain drawn live, to 25 m: clots of 7-11 cm and grains of 2-4 cm in the sand's own tone, heavy black
@@ -1128,9 +1136,9 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
       float kMid = gF * (1.0 - smoothstep(0.04, 0.09, pxM));
       float mot = q1.g * 0.5 + q2.g * 0.5, spk = q1.a * 0.5 + q2.b * 0.5;
       col *= 1.0 + (mot - 0.5) * 0.4 * kMid + (spk - 0.5) * 0.45 * kFine;
-      col *= mix(1.0, 0.55, smoothstep(0.66, 0.8, q1.b) * kFine);
-      float sPal = smoothstep(0.76, 0.9, q2.a) * kFine;
-      col *= 1.0 + 0.7 * sPal;
+      // (step 2: at 985f98ea F06's near sand fell 0.095 -> 0.063 in luminance and F30's pale grains read as terrazzo flakes)
+      float sDk = smoothstep(0.68, 0.8, q1.b), sPal = smoothstep(0.8, 0.92, q2.a) * kFine;
+      col *= mix(1.0, 0.62, sDk * kFine) * (1.0 + 0.06 * kFine) * (1.0 + 0.4 * sPal);
       rSum = mix(rSum, 0.42, sPal);
       pert += vec3(q1.r + q2.b - 1.0, 0.0, q1.g + q2.r - 1.0) * 0.32 * kMid;
     }
@@ -1179,6 +1187,47 @@ diffuseColor.rgb = vec3(0.1); gN = vec3(0.0); gRough = 1.0; gAO = 1.0; gLiquid =
         vec2 oW = vec2(0.616, 0.788) * (o.x / rr) + vec2(-0.788, 0.616) * (o.y / rr);
         pert = mix(pert, vec3(oW.x, 0.0, oW.y) * 0.45, inS * kS);   // (step 5: 1.1 drew a dark rim all round under a soft sky)
         rSum = mix(rSum, 0.62, inS * kS);
+      }
+    }
+    /* (M4 build-out 3 fix round, the blind judge on F06 and F30: "no stones read") the gravel above is 3-8 cm and goes in
+     * calima and by firelight; a sparse cobble lies over it: one 1.25 m cell in seven (two in five in the lag's patches)
+     * holds a 6-14 cm stone of irregular outline, dark basalt, now and then a rust scoria or a pale pumice, its crown
+     * paler with settled fines and its foot darker, a dome to the light and a shadow away from the sun, to 30 m */
+    if (dCam < 30.0) {
+      vec2 bR = vec2(dot(xz, vec2(0.951, 0.309)), dot(xz, vec2(-0.309, 0.951)));
+      vec2 bp = bR * 0.8 + 0.5;
+      vec2 bc = floor(bp), bf = bp - bc;
+      uvec2 bu = uvec2(ivec2(bc) + 65536);
+      uint b0 = (bu.x * 83492791u) ^ (bu.y * 2654435761u) ^ 0x3c6ef372u;
+      b0 ^= b0 >> 15u; b0 *= 2246822519u; b0 ^= b0 >> 13u; b0 *= 3266489917u; b0 ^= b0 >> 16u;
+      uint b1 = b0 * 747796405u + 2891336453u; b1 ^= b1 >> 15u; b1 *= 2246822519u; b1 ^= b1 >> 13u;
+      vec4 bH = vec4(float(b0 & 1023u), float((b0 >> 10u) & 1023u), float((b0 >> 20u) & 1023u), float(b1 & 1023u)) / 1023.0;
+      float bH5 = float((b1 >> 10u) & 1023u) / 1023.0, bH6 = float((b1 >> 20u) & 1023u) / 1023.0;
+      if (bH.x < 0.14 + 0.26 * sLag) {
+        float rr = mix(0.048, 0.112, bH.y);                 // radius in cells: 6-14 cm
+        vec2 c0 = vec2(rr * 2.25) + (1.0 - 4.5 * rr) * bH.zw;
+        float ang = bH5 * 6.2831853, ca = cos(ang), sa = sin(ang);
+        vec2 el = rr * vec2(1.0, mix(0.55, 0.9, bH6));
+        vec2 o = bf - c0;
+        vec2 q = vec2(ca * o.x + sa * o.y, -sa * o.x + ca * o.y) / el;
+        float th = atan(q.y, q.x);
+        float dS = length(q) * (1.0 + 0.1 * sin(3.0 * th + bH5 * 20.0) + 0.06 * sin(5.0 * th + bH6 * 31.0));
+        float pxC = max(length(vec2(length(dpx), length(dpy))), 1e-4) * 0.8;
+        float eS = pxC / rr;
+        float inS = 1.0 - smoothstep(1.0 - eS, 1.0 + eS, dS);
+        float kS = sdK * (1.0 - 0.5 * sTrod) * smoothstep(1.5, 3.0, rr / pxC) * (1.0 - smoothstep(22.0, 30.0, dCam));
+        vec2 sunB = vec2(dot(uSunXZ, vec2(0.951, 0.309)), dot(uSunXZ, vec2(-0.309, 0.951)));
+        float sL = min(0.6 / max(uSunTan, 0.12), 1.6);
+        vec2 os = o + sunB * rr * sL;
+        float shd = (1.0 - smoothstep(0.8, 1.15, length(vec2(ca * os.x + sa * os.y, -sa * os.x + ca * os.y) / el))) * (1.0 - inS);
+        col *= mix(1.0, 0.55, shd * kS);
+        vec3 stC = col * (bH6 < 0.7 ? vec3(0.4, 0.41, 0.45) : bH6 < 0.9 ? vec3(1.3, 0.85, 0.62) : vec3(1.6, 1.55, 1.45));
+        float rad = clamp(dS, 0.0, 1.0);
+        stC *= mix(1.25, 0.8, rad * rad);
+        col = mix(col, stC, inS * kS);
+        vec2 oW = (vec2(0.951, 0.309) * o.x + vec2(-0.309, 0.951) * o.y) / rr;
+        pert = mix(pert, vec3(oW.x, 0.0, oW.y) * 0.5, inS * kS);
+        rSum = mix(rSum, 0.6, inS * kS);
       }
     }
     if (dCam < 200.0) {
