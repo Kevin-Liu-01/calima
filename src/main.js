@@ -178,6 +178,12 @@ class Game {
     // (M4 runners, systems: the smallest change here) with the blockout, hour three's leg 7 on grey: the bank stand-in and
     // Mistfold reached (src/game/hour3/grey.js)
     if (params.get('blockout') === '1') import('./game/hour3/grey.js').then((m) => m.installHour3Grey(ctx)).catch((e) => console.warn('[CAL] hour3 grey:', e?.message || e));
+    // (M4 area I, engine: the smallest change here) the Cloudline and the Flank built on their approach and taken down on
+    // their depart (src/world/regions.js), once src/core/regions.js marks them built, or with the dev flag `?regions=m4`
+    // (not with `?blockout=1`, which builds the same grey shapes for good); loaded late, so none of it is in the first load
+    if (params.get('blockout') !== '1' && (params.get('regions') === 'm4' || engine.regions?.map?.regions?.some((r) => (r.id === 'cloudline' || r.id === 'flank') && r.built))) {
+      import('./world/regions.js').then((m) => m.installRegionStreams(ctx, { force: params.get('regions') === 'm4' })).catch((e) => console.warn('[CAL] region streams:', e?.message || e));
+    }
 
     const loadingEl = document.getElementById('loading');
     if (params.has('shot')) loadingEl?.remove();
