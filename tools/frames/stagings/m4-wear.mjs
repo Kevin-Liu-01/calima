@@ -4,7 +4,7 @@
  *
  *   F93          the Character page (the brief's F93: "wrap style, half-cape, trim, scheme; no violet control"), the
  *                Starter worn with DUNE and OXBLOOD chosen on the page itself (CharacterPage.choose)
- *   F93-salt     Brea in the Starter as made (SALT WHITE, PLUM LEATHER), three-quarter front, in the late sun
+ *   F93-salt     Brea in the Starter as made (BASALT, PLUM LEATHER; the frame id keeps its first name), three-quarter front, in the late sun
  *   F93-dune     the same lens: DUNE and OXBLOOD
  *   F93-ash      the same lens: ASH GREY and TAR BLACK
  * In each, her head wrap and every violet of the set must be the same violet as in F93-salt.
@@ -24,7 +24,7 @@ export const frames = [
     camera: { mode: 'screen', screen: 'character' }, state: { pose: 'idle', hud: true },
     subjects: [{ name: 'the customization rows', kind: 'dom', selector: '[data-wear-row="scheme"]', minPx: 16 }],
     ref: { written: 'wrap style, half-cape, trim, scheme; the wrap locked violet; no violet control; the word WEAR; no level, XP or purchase' }, note: 'M4 area G-b' },
-  look('F93-salt', 'SALT WHITE and PLUM LEATHER (as made)'),
+  look('F93-salt', 'BASALT and PLUM LEATHER (as made)'),
   look('F93-dune', 'DUNE and OXBLOOD'),
   look('F93-ash', 'ASH GREY and TAR BLACK'),
 ];
@@ -34,15 +34,15 @@ export const STAGED = Object.fromEntries(frames.map((f) => [f.id, f.id === 'F93'
 
 async function worldLook(f, api) {
   const C = api.C, W = await import('/src/ui/wear.js');
-  const pick = { 'F93-salt': ['salt', 'plum'], 'F93-dune': ['dune', 'oxblood'], 'F93-ash': ['ash', 'tar'] }[f.id];
+  const pick = { 'F93-salt': ['basalt', 'plum'], 'F93-dune': ['dune', 'oxblood'], 'F93-ash': ['ash', 'tar'] }[f.id];
   W.applyWear(C.player, { rung: 'starter', scheme: pick[0], trim: pick[1] });
-  api.undo(() => W.applyWear(C.player, { rung: 'starter', scheme: 'salt', trim: 'plum' }));
+  api.undo(() => W.applyWear(C.player, { rung: 'starter', scheme: 'basalt', trim: 'plum' }));
 }
 
 /** Put on again last (the pose and the hour may have swapped her materials), then record what it reached. */
 async function lookFreeze(f, api) {
   const C = api.C, W = await import('/src/ui/wear.js');
-  const pick = { 'F93-salt': ['salt', 'plum'], 'F93-dune': ['dune', 'oxblood'], 'F93-ash': ['ash', 'tar'] }[f.id];
+  const pick = { 'F93-salt': ['basalt', 'plum'], 'F93-dune': ['dune', 'oxblood'], 'F93-ash': ['ash', 'tar'] }[f.id];
   const r = W.applyWear(C.player, { rung: 'starter', scheme: pick[0], trim: pick[1] });
   await api.sleep(400);
   // what the choice reached (run.json sim.out.wear): each outfit mesh, its material, whether it has a sheet and the step
@@ -54,7 +54,7 @@ async function lookFreeze(f, api) {
     others: [] };
   C.player?.model?.traverse?.((o) => { if (o.isMesh && o.visible && !(O?.meshes || []).includes(o)) wear.others.push(`${o.name}:${mt0(o)?.name}`); });
   if (api.sim?.out) api.sim.out.wear = wear;
-  if (!r.materials && pick[0] !== 'salt') api.standIn('the choice reached no outfit material: ' + JSON.stringify(r));
+  if (!r.materials && pick[0] !== 'basalt') api.standIn('the choice reached no outfit material: ' + JSON.stringify(r));
   if (wear.state.wrapTouched) api.standIn('her wrap carries the step');
 }
 
@@ -63,7 +63,7 @@ async function pageWear(f, api) {
   if (!P?.choose) { api.standIn('no Character page with customization in this build'); return; }
   if (P.wornRung() !== 'starter') api.standIn('she does not wear the Starter: ' + P.wornRung());
   const a = P.choose('starter', 'scheme', 'dune'), b = P.choose('starter', 'trim', 'oxblood');
-  api.undo(() => { P.choose('starter', 'scheme', 'salt'); P.choose('starter', 'trim', 'plum'); });
+  api.undo(() => { P.choose('starter', 'scheme', 'basalt'); P.choose('starter', 'trim', 'plum'); });
   if (!a || !b) api.standIn('the page refused the choice');
   await api.sleep(700);
 }

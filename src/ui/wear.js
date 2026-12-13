@@ -8,6 +8,12 @@
  *   COLOUR SCHEME   re-dyes every texel of the set's sheet OUTSIDE the trim strip (the linen, the canvas, the wool)
  *   TRIM            re-dyes every texel INSIDE the trim strip (the sheet's bottom TRIM_ROWS of 1024: belts, straps,
  *                   bindings, the sash band; the Pan set's `panTrim`, tools/build/recipes/outfit-pan-1.mjs TRIM_H 214)
+ *   BY MATERIAL     (the eye judge at 2f28c6c4: "the re-dye flattens her": trousers and boots one tan mass, the gloves
+ *                   red, the brass gone) a texel takes the dye by WHAT IT IS, read off the set's own ORM sheet (the
+ *                   atlas's R = detail class: 1 weave, 0.66 knit, 0.33 grain, ~0.2 the gloves' fine grain, 0 none;
+ *                   B = metal; tools/build/recipes/armor/lib/atlas.mjs): cloth (knit, weave) all of it; the boots'
+ *                   grain leather a third (they stay darker than the trousers); the gloves none; metal none (brass
+ *                   stays brass). In the trim strip every leather takes it and metal none
  *   THE VIOLET      no choice touches a violet texel: a texel whose hue is in the orchil band (VIOLET_HUE, saturation
  *                   over VIOLET_SAT) keeps its colour on every row. Her head wrap is its own mesh and material
  *                   (Brea_HairWrap) and is never touched at all: its albedo's hue is the Starter's on every choice (AV7)
@@ -39,16 +45,20 @@ export const VIOLET_SAT = 0.16;
  * A row RE-DYES (the first film showed a plain multiply too faint to read on her dark leathers): each texel takes the row's
  * colour at its own light and dark (its luminance, times `lift`), by `amt`; `swatch` is the colour the chip shows. */
 const row = (id, name, swatch, lift, amt) => Object.freeze({ id, name, swatch, lift, amt });
+// (the first scheme was SALT WHITE: nothing on her is white; the set as made is basalt brown-grey work cloth)
 const SCHEMES = Object.freeze([
-  row('salt', 'SALT WHITE', null, 1, 0),
-  row('dune', 'DUNE', '#C9A574', 1.7, 0.85),
-  row('ash', 'ASH GREY', '#8E8E8A', 1.25, 0.9),
+  row('basalt', 'BASALT', null, 1, 0),
+  row('dune', 'DUNE', '#C2A27A', 1.45, 0.85),
+  row('ash', 'ASH GREY', '#8E8E8A', 1.2, 0.85),
 ]);
+// (OXBLOOD was #7A231C at 0.9: a saturated red on her leathers; now a brown-red, and a little of each strap's own grain shows)
 const TRIMS = Object.freeze([
   row('plum', 'PLUM LEATHER', null, 1, 0),
-  row('oxblood', 'OXBLOOD', '#7A231C', 1.1, 0.9),
-  row('tar', 'TAR BLACK', '#24211F', 0.45, 0.9),
+  row('oxblood', 'OXBLOOD', '#6E352C', 1.0, 0.8),
+  row('tar', 'TAR BLACK', '#24211F', 0.45, 0.85),
 ]);
+/** How much of the dye a texel takes, by its ORM sheet's detail class (R) and metal (B): see BY MATERIAL above. */
+export const TAKE = Object.freeze({ cloth: [0.42, 0.58], grain: [0.24, 0.3], grainAmt: 0.33, trimFrom: [0.08, 0.2], metal: [0.25, 0.5] });
 const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 export const LUMA = Object.freeze([0.2126, 0.7152, 0.0722]);
 /** A row's uniform: rgb = its colour (linear) over its own luminance, times lift (so a texel keeps its light and dark); a = amt. */
@@ -84,9 +94,21 @@ const STEP = `
 		float calWsat = ( calWmx - calWmn ) / max( calWmx, 1e-4 );
 		float calWh = calWearHue( calWc );
 		float calWviolet = smoothstep( ${(VIOLET_SAT - 0.04).toFixed(3)}, ${(VIOLET_SAT + 0.04).toFixed(3)}, calWsat ) * smoothstep( ${(VIOLET_HUE[0] - VIOLET_FEATHER).toFixed(1)}, ${VIOLET_HUE[0].toFixed(1)}, calWh ) * ( 1.0 - smoothstep( ${VIOLET_HUE[1].toFixed(1)}, ${(VIOLET_HUE[1] + VIOLET_FEATHER).toFixed(1)}, calWh ) );
-		vec4 calWt = vMapUv.y >= ${TRIM_V0.toFixed(5)} ? calWearTrim : calWearScheme;
+		bool calWtrim = vMapUv.y >= ${TRIM_V0.toFixed(5)};
+		vec4 calWt = calWtrim ? calWearTrim : calWearScheme;
+		// what the texel is (the set's ORM sheet: R detail class, B metal): cloth takes all, boots' grain a third,
+		// the gloves none, metal none; in the trim strip every leather takes it
+		float calWcls = 1.0, calWmetal = 0.0;
+		#ifdef USE_METALNESSMAP
+			vec4 calWorm = texture2D( metalnessMap, vMetalnessMapUv );
+			calWcls = calWorm.r; calWmetal = calWorm.b;
+		#endif
+		float calWcloth = smoothstep( ${TAKE.cloth[0].toFixed(3)}, ${TAKE.cloth[1].toFixed(3)}, calWcls );
+		float calWtake = calWtrim ? smoothstep( ${TAKE.trimFrom[0].toFixed(3)}, ${TAKE.trimFrom[1].toFixed(3)}, calWcls )
+			: calWcloth + ${TAKE.grainAmt.toFixed(3)} * smoothstep( ${TAKE.grain[0].toFixed(3)}, ${TAKE.grain[1].toFixed(3)}, calWcls ) * ( 1.0 - calWcloth );
+		calWtake *= 1.0 - smoothstep( ${TAKE.metal[0].toFixed(3)}, ${TAKE.metal[1].toFixed(3)}, calWmetal );
 		vec3 calWdyed = dot( diffuseColor.rgb, vec3( ${LUMA.join(', ')} ) ) * calWt.rgb;
-		diffuseColor.rgb = mix( diffuseColor.rgb, calWdyed, calWt.a * ( 1.0 - calWviolet ) );
+		diffuseColor.rgb = mix( diffuseColor.rgb, calWdyed, calWt.a * calWtake * ( 1.0 - calWviolet ) );
 	}
 #endif`;
 
@@ -105,7 +127,7 @@ function patch(material) {
       .replace('#include <common>', `#include <common>${FRAG}`)
       .replace('#include <map_fragment>', `#include <map_fragment>${STEP}`);
   };
-  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|calWear2`;
+  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|calWear3`;
   PATCHED.set(material, U);
   material.needsUpdate = true;
   return U;

@@ -54,6 +54,8 @@ const fill = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 const pad2 = (n) => String(n).padStart(2, '0');
 /** (M4 G-b) a chip's swatch: the row's dye, or for the set as made the rung's own cloth (its second swatch; its third for a trim) */
 const chipColour = (rung, kind, row) => row.swatch || (rung.swatches || [])[kind === 'trim' ? 2 : 1] || '#D9CFBA';
+/** (M4 G-b) a padlock, drawn: the wrap's violet is locked by the bible */
+const LOCK_SVG = '<svg class="ch-lock" viewBox="0 0 11 13" aria-hidden="true"><path d="M2.75 6V4.2a2.75 2.75 0 0 1 5.5 0V6"/><rect x="0.5" y="6" width="10" height="6.5" rx="1"/></svg>';
 const reducedMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
 /**
@@ -297,6 +299,9 @@ export class CharacterPage {
       h('div', 'ch-name', det, TEXT.locked);
     } else {
       h('div', 'ch-name', det, rung.name);
+      // (M4 G-b) the look chosen for this rung, under its name, while it is not the set as made
+      const look = this._lookOf(rung);
+      if (look.words) h('div', 'ch-look', det, look.words).dataset.look = look.ids;
       h('div', 'ch-tagline', det, `“${rung.tagline}”`);
       const pk = h('div', 'ch-perk', det);
       h('span', null, pk, TEXT.perk);
@@ -304,7 +309,7 @@ export class CharacterPage {
       h('p', null, pk, rung.does);
       const sw = h('div', 'ch-swatches big', det);
       h('span', 'ch-k', sw, TEXT.colours);
-      for (const c of rung.swatches || []) h('i', null, sw).style.background = c;
+      for (const c of this._lookOf(rung).swatches) h('i', null, sw).style.background = c;
     }
     const acts = h('div', 'ch-acts', left);
     const wearBtn = h('button', `ch-wear${st === 'owned' && !this.busy ? '' : ' off'}`, acts, TEXT.wear);
@@ -325,7 +330,7 @@ export class CharacterPage {
     const right = h('section', 'ch-col ch-right gs-glass', R);
     h('div', 'ch-sub', right, TEXT.custom.head);
     const cw = h('div', 'ch-crow locked', right);
-    h('span', null, cw, TEXT.custom.wrap);
+    h('span', null, cw, TEXT.custom.wrap + LOCK_SVG);
     h('b', null, cw, `<i style="background:${(TEXT.rungs[0].swatches || [])[0]}"></i>${TEXT.custom.wrapValue}`);
     h('em', null, cw, TEXT.custom.wrapLocked);
     // (M4 G-b) the rung's rows: wrap style and the half-cape not cut; trim and scheme chosen here while she wears it
@@ -369,18 +374,34 @@ export class CharacterPage {
       h('span', 'ch-n', top, pad2(r.n));
       h('b', 'ch-t', top, r.tier);
       if (s === 'worn') h('i', 'ch-mark', top);
-      h('div', 'ch-card-fig', c, figureSvg(r.id, { swatches: r.swatches, locked: s === 'locked' }));
+      // (M4 G-b) the card's figure and swatches wear the rung's chosen trim and scheme
+      const sws = s === 'locked' ? r.swatches : this._lookOf(r).swatches;
+      h('div', 'ch-card-fig', c, figureSvg(r.id, { swatches: sws, locked: s === 'locked' }));
       if (s === 'locked') {
         h('div', 'ch-card-name', c, TEXT.locked);
       } else {
         h('div', 'ch-card-name', c, r.name);
         h('div', 'ch-card-tag', c, r.tagline);
         const sw = h('div', 'ch-swatches', c);
-        for (const col of r.swatches || []) h('i', null, sw).style.background = col;
+        for (const col of sws || []) h('i', null, sw).style.background = col;
       }
       c.addEventListener('click', () => { this.sel = r.id; this.paint(); });
       c.addEventListener('dblclick', () => this.wear(r.id));
     }
+  }
+
+  /** (M4 G-b) A rung's chosen look: its swatches with the scheme's dye on the cloth (the second) and the trim's on the
+   * leather (the third), and the words "DUNE · OXBLOOD" (empty for the set as made). */
+  _lookOf(rung) {
+    const sw = [...(rung.swatches || [])];
+    const rows = wearRows(rung.id), pick = this.wearChoice[rung.id] ?? {};
+    if (!rows) return { swatches: sw, words: '', ids: '' };
+    const sch = rows.schemes.find((x) => x.id === pick.scheme) ?? rows.schemes[0];
+    const trm = rows.trims.find((x) => x.id === pick.trim) ?? rows.trims[0];
+    if (sch.swatch && sw.length > 1) sw[1] = sch.swatch;
+    if (trm.swatch && sw.length > 2) sw[2] = trm.swatch;
+    const plain = !sch.swatch && !trm.swatch;
+    return { swatches: sw, words: plain ? '' : `${sch.name} · ${trm.name}`, ids: `${sch.id}:${trm.id}` };
   }
 
   /** (M4 G-b) A trim or a scheme for the rung she wears: on her at once (the world is frozen under the hub; one frame shows it). */

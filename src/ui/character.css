@@ -124,11 +124,14 @@ body.cal-gs .mn-hub[data-tab='character'] .mn-hub-body::after { display: none; }
 .ch-crow b { font-family: var(--cal-font-mono); font-weight: 500; font-size: 12px; display: flex; align-items: center; gap: 8px; }
 .ch-crow b i { display: block; width: 12px; height: 12px; box-shadow: inset 0 0 0 1px rgba(241, 238, 230, 0.3); }
 .ch-crow em { grid-column: 1 / -1; font-style: normal; font-family: var(--cal-font-mono); font-size: 11px; color: var(--cal-glass-text-2); }
-/* locked by the bible, not by the player: a small padlock shape beside the word */
-.ch-crow.locked span::after {
-  content: ''; display: inline-block; width: 7px; height: 6px; margin-left: 8px; vertical-align: 0;
-  border: 1px solid rgba(241, 238, 230, 0.6); border-top-width: 3px;
-}
+/* locked by the bible, not by the player: a padlock (shackle and body) beside the word (M4 G-b: the first one read as an
+   empty checkbox) */
+.ch-crow.locked span { display: flex; align-items: center; gap: 8px; }
+.ch-lock { display: inline-block; width: 11px; height: 13px; flex: none; }
+.ch-lock path { fill: none; stroke: rgba(241, 238, 230, 0.78); stroke-width: 1.5; }
+.ch-lock rect { fill: rgba(241, 238, 230, 0.78); }
+/* the look she wears on this rung, under its name (M4 G-b: the page follows the choice) */
+.ch-look { font-family: var(--cal-font-mono); font-size: 11px; letter-spacing: 0.12em; color: #F2EAD3; margin-top: 2px; }
 .ch-crow.none b { color: rgba(241, 238, 230, 0.36); }
 .ch-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
 .ch-chip { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 5px; border: 1px solid rgba(241, 238, 230, 0.18); background: rgba(10, 10, 12, 0.25); color: var(--cal-glass-text, #F1EEE6); font-family: var(--cal-font-mono); font-size: 11px; letter-spacing: 0.06em; cursor: pointer; }

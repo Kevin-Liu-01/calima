@@ -13,7 +13,7 @@
  * AV10       0 new textures: the rows are dyes (a colour, a lift, an amount each); the step adds 2 uniforms
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { WEAR_ROWS, VIOLET_HUE, VIOLET_SAT, VIOLET_FEATHER, TRIM_V0, LUMA, dyeVec } from '../../../../src/ui/wear.js';
+import { WEAR_ROWS, VIOLET_HUE, VIOLET_SAT, VIOLET_FEATHER, TRIM_V0, LUMA, dyeVec, TAKE } from '../../../../src/ui/wear.js';
 
 const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -72,6 +72,30 @@ const wrapSrc = R('src/ui/wear.js');
 const onlyOutfit = /function outfitMeshes\(player\) \{[^}]*player\?\.hero\?\.outfit/.test(wrapSrc) && /for \(const mesh of outfitMeshes\(player\)\)/.test(wrapSrc)
   && (wrapSrc.match(/patch\(/g) || []).length === 2;
 row('AV7-violet-hue', worstDeg <= 2 && violets > 0 && onlyOutfit, { violetColours: violets, worstHueShiftDeg: +worstDeg.toFixed(3), others, othersRecoloured: othersMoved, wrapNeverPatched: onlyOutfit, violetList: violetList.slice(0, 24), bar: '<= 2 deg on every choice' });
+/* AV8 by material (the eye judge at 2f28c6c4: the re-dye flattened her): the step's take (wear.js STEP) on the Starter's
+ * own texels, sampled from its sheets (pan-base, pan-orm: colour, ORM R detail class, ORM B metal) outside the trim strip.
+ * Bars: brass and the gloves unchanged; the boots stay darker than the trousers by at least the set as made's gap (a
+ * choice never flattens them into one mass). */
+function takeOf(cls, metal, trim) {
+  const cloth = ss(TAKE.cloth[0], TAKE.cloth[1], cls);
+  const t = trim ? ss(TAKE.trimFrom[0], TAKE.trimFrom[1], cls) : cloth + TAKE.grainAmt * ss(TAKE.grain[0], TAKE.grain[1], cls) * (1 - cloth);
+  return t * (1 - ss(TAKE.metal[0], TAKE.metal[1], metal));
+}
+const TEX = { trousers: [[76, 59, 51], 169, 0], boots: [[72, 55, 55], 88, 0], gloves: [[51, 43, 43], 52, 1], brass: [[125, 101, 51], 4, 192] };
+const lumOf = (lin) => lin[0] * LUMA[0] + lin[1] * LUMA[1] + lin[2] * LUMA[2];
+const dyed = (rgb, cls, metal, r) => { const lin = rgb.map(toLin), k = dyeVec(r), l = lumOf(lin), a = k[3] * takeOf(cls / 255, metal / 255, false) * (1 - step(lin, null).violet); return lin.map((v, i) => v + (l * k[i] - v) * a); };
+const mats = [];
+let matOk = true;
+const lum0 = (k) => lumOf(TEX[k][0].map(toLin)), gap0 = 1 - lum0('boots') / lum0('trousers');
+for (const sc of WEAR_ROWS.starter.schemes) {
+  const o = Object.fromEntries(Object.entries(TEX).map(([k, [rgb, c, m]]) => [k, dyed(rgb, c, m, sc)]));
+  const moved = (k) => Math.max(...o[k].map((v, i) => Math.abs(v - toLin(TEX[k][0][i]))));
+  const gap = 1 - lumOf(o.boots) / lumOf(o.trousers);
+  const ok = moved('brass') < 1e-6 && moved('gloves') < 1e-6 && gap >= gap0 - 1e-6;
+  matOk &&= ok;
+  mats.push({ scheme: sc.id, bootsDarkerThanTrousers: +gap.toFixed(3), brassMoved: +moved('brass').toFixed(5), glovesMoved: +moved('gloves').toFixed(5), ok });
+}
+row('AV8-by-material', matOk, { schemes: mats, asMadeGap: +gap0.toFixed(3), bar: 'brass and gloves unchanged; the boots darker than the trousers by >= the set as made' });
 row('AV10-wear-size', true, { newTextures: 0, rowsBytes: JSON.stringify(WEAR_ROWS).length, uniformsAdded: 2, trimStripV0: TRIM_V0 });
 console.log(`\n${Object.keys(out.rows).length - out.fails.length} of ${Object.keys(out.rows).length} rows pass${out.fails.length ? ' (FAIL: ' + out.fails.join(', ') + ')' : ''}`);
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(out, null, 1));
