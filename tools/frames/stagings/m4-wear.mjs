@@ -37,6 +37,13 @@ async function worldLook(f, api) {
   C.player?._collectMaterials?.();
   const r = W.applyWear(C.player, { rung: 'starter', scheme: pick[0], trim: pick[1] });
   api.undo(() => W.applyWear(C.player, { rung: 'starter', scheme: 'salt', trim: 'plum' }));
+  // what the choice reached (run.json sim.out.wear): each outfit mesh, its material, whether it has a sheet and the step
+  const O = C.player?.hero?.outfit;
+  api.sim.out.wear = { pick, r, state: W.wearState(C.player), armorId: C.player?.hero?.loadout?.armorId ?? null,
+    meshes: (O?.meshes || []).map((m) => { const mt = Array.isArray(m.material) ? m.material[0] : m.material;
+      return { name: m.name, mat: mt?.name, map: !!mt?.map, key: typeof mt?.customProgramCacheKey === 'function' ? String(mt.customProgramCacheKey()) : null, fade: !!mt?.userData?.fadeU, visible: m.visible }; }),
+    others: [] };
+  C.player?.model?.traverse?.((o) => { if (o.isMesh && !(O?.meshes || []).includes(o) && o.visible) api.sim.out.wear.others.push(`${o.name}:${(Array.isArray(o.material) ? o.material[0] : o.material)?.name}`); });
   if (!r.materials && pick[0] !== 'salt') api.standIn('the choice reached no outfit material: ' + JSON.stringify(r));
   if (W.wearState(C.player).wrapTouched) api.standIn('her wrap carries the step');
 }
