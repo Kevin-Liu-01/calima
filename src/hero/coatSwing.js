@@ -1650,31 +1650,34 @@ export class CoatSwing {
     // (outward from last frame's angle both ways, every SD rad: the nearest whose line rises no more than R; else the
     //  lowest line seen)
     const SD = 0.05, n = Math.ceil(RR.STEP / SD);
-    let bp = p0, bestR = r0, bestO = over(r0, e0);
+    let bp = p0, bestR = r0, bestE = e0, bestO = over(r0, e0);
     for (let i = 1; i <= n; i++) {
       for (const sg of [1, -1]) {
         const p = pr + sg * Math.min(i * SD, RR.STEP);
         if (p > A || p < 0 || Math.abs(p - p0) < 1e-4) continue;
-        const r = this._riseAt(J, p, q0), o = over(r, this._relNow(J));
+        const r = this._riseAt(J, p, q0), e = this._relNow(J), o = over(r, e);
         if (o >= bestO - 1e-3 || (gOk && this._kitGap(J, p, q0, nCap, K.gap0) < g0)) continue;
-        bp = p; bestR = r; bestO = o;
+        bp = p; bestR = r; bestE = e; bestO = o;
         if (o <= 0) { i = n + 1; break; }
       }
     }
     // (M4 w25: still over REL at the back angle found (its out angle alone turns it that far: the kit hold off the quiver,
     //  up to 0.8 rad), the out angle comes in, at most STEP a frame, never under the thigh's floor nor into her legs or
-    //  the ground)
+    //  the ground, nor so its line rises more. Only for REL: brought in for the rise as well (her hips up-ended, k
+    //  0.22-0.3), it stretched the skirts' edges in the roll (rung4/row.mjs C3, jitter seeds 1 and 2: 12 and 15 steps
+    //  over 1.46, was 2 and 3))
     let bq = q0;
-    if (bestO > 0) {
-      const q1 = Math.max(0, J.pushQ);
+    if (bestE > E) {
+      const q1 = Math.max(0, J.pushQ), rMax = Math.max(R, bestR) + 1e-3;
       for (let i = 1; i <= n; i++) {
         const q = q0 - Math.min(i * SD, RR.STEP);
         if (q < q1) break;
-        const r = this._riseAt(J, bp, q), o = over(r, this._relNow(J));
-        if (o >= bestO - 1e-3 || (gOk && this._kitGap(J, bp, q, nCap, K.gap0) < g0)) continue;
-        bq = q; bestR = r; bestO = o;
-        if (o <= 0) break;
+        const r = this._riseAt(J, bp, q), e = this._relNow(J);
+        if (e >= bestE - 1e-3 || r > rMax || (gOk && this._kitGap(J, bp, q, nCap, K.gap0) < g0)) continue;
+        bq = q; bestR = r; bestE = e;
+        if (e <= E) break;
       }
+      bestO = over(bestR, bestE);
     }
     if (gOk) _capOn.set(_capSave.subarray(0, nk));
     if (CoatSwing.debug) CoatSwing.debug('rise', J.side, 'p0', +p0.toFixed(3), 'q0', +q0.toFixed(3), 'r0', +r0.toFixed(3), 'rel0', +e0.toFixed(3), 'R', +R.toFixed(3), 'p', +bp.toFixed(3), 'q', +bq.toFixed(3), 'r', +bestR.toFixed(3), 'over', +bestO.toFixed(3));
