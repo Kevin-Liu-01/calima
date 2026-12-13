@@ -1663,11 +1663,12 @@ export class CoatSwing {
     }
     // (M4 w25: still over REL at the back angle found (its out angle alone turns it that far: the kit hold off the quiver,
     //  up to 0.8 rad), the out angle comes in, at most STEP a frame, never under the thigh's floor nor into her legs or
-    //  the ground, nor so its line rises more. Only for REL: brought in for the rise as well (her hips up-ended, k
-    //  0.22-0.3), it stretched the skirts' edges in the roll (rung4/row.mjs C3, jitter seeds 1 and 2: 12 and 15 steps
-    //  over 1.46, was 2 and 3))
+    //  the ground, nor so its line rises more. Only for REL, and only once the back angle has met RISE: brought in for
+    //  the rise as well (her hips up-ended, k 0.22-0.3) it stretched the skirts' edges in the roll (rung4/row.mjs C3,
+    //  jitter seeds 1 and 2: 12 and 15 steps over 1.46, was 2 and 3), and brought in for REL while the rise was still
+    //  over, the fixed-step roll put a skirt 41 mm into her leg (C1, 2 frames) and stretched an edge 1.82 times (C3))
     let bq = q0;
-    if (bestE > E) {
+    if (bestE > E && bestR <= R) {
       const q1 = Math.max(0, J.pushQ), rMax = Math.max(R, bestR) + 1e-3;
       for (let i = 1; i <= n; i++) {
         const q = q0 - Math.min(i * SD, RR.STEP);
