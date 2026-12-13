@@ -52,12 +52,8 @@ const h = (tag, cls, parent, html) => {
 };
 const fill = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 const pad2 = (n) => String(n).padStart(2, '0');
-/** (M4 G-b) a chip's swatch: the rung's own cloth colour (its second swatch; its third for a trim) under the row's tint */
-const chipColour = (rung, kind, tint) => {
-  const hex = (rung.swatches || [])[kind === 'trim' ? 2 : 1] || '#D9CFBA';
-  const n = parseInt(hex.slice(1), 16), k = (v, t) => Math.max(0, Math.min(255, Math.round(v * t)));
-  return `rgb(${k(n >> 16, tint[0])}, ${k((n >> 8) & 255, tint[1])}, ${k(n & 255, tint[2])})`;
-};
+/** (M4 G-b) a chip's swatch: the row's dye, or for the set as made the rung's own cloth (its second swatch; its third for a trim) */
+const chipColour = (rung, kind, row) => row.swatch || (rung.swatches || [])[kind === 'trim' ? 2 : 1] || '#D9CFBA';
 const reducedMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
 /**
@@ -353,7 +349,7 @@ export class CharacterPage {
       for (const c of list) {
         const b = h('button', `ch-chip${c.id === cur ? ' on' : ''}${worn ? '' : ' off'}`, box);
         b.dataset.wear = `${kind}:${c.id}`;
-        h('i', null, b).style.background = chipColour(rung, kind, c.tint);
+        h('i', null, b).style.background = chipColour(rung, kind, c);
         h('span', null, b, c.name);
         if (worn) b.addEventListener('click', () => this.choose(rung.id, kind, c.id));
         else b.disabled = true;

@@ -7,13 +7,13 @@
  *            are counted as they stand (0 cut: FAIL until they are)
  * AV7 hue    THE VIOLET: every colour the Pan sets are painted from (each hex literal in the outfit recipes, and each
  *            rung's swatches) is put through the material step (a JS copy of wear.js's GLSL, the same constants: the
- *            orchil band, the saturation, the linear->sRGB read) under every scheme and every trim; each one the step
+ *            orchil band, the saturation, the linear->sRGB read) under every scheme and every trim (each row re-dyes: a texel takes the row's colour at its own luminance); each one the step
  *            counts as violet keeps its hue within 2 deg; her head wrap is its own mesh and is never patched (wear.js
  *            touches only `hero.outfit.meshes`; checked by its source)
- * AV10       0 new textures: the rows are tints (3 floats each); the step adds 2 uniforms
+ * AV10       0 new textures: the rows are dyes (a colour, a lift, an amount each); the step adds 2 uniforms
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { WEAR_ROWS, VIOLET_HUE, VIOLET_SAT, VIOLET_FEATHER, TRIM_V0 } from '../../../../src/ui/wear.js';
+import { WEAR_ROWS, VIOLET_HUE, VIOLET_SAT, VIOLET_FEATHER, TRIM_V0, LUMA, dyeVec } from '../../../../src/ui/wear.js';
 
 const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -37,11 +37,13 @@ function hueOf([r, g, b]) {
   return h * 60;
 }
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-function step(lin, tint) {
+function step(lin, row) {
+  const k = dyeVec(row), l = lin[0] * LUMA[0] + lin[1] * LUMA[1] + lin[2] * LUMA[2];
   const c = lin.map(toS);
   const mx = Math.max(...c), mn = Math.min(...c), sat = (mx - mn) / Math.max(mx, 1e-4), h = hueOf(c);
   const violet = ss(VIOLET_SAT - 0.04, VIOLET_SAT + 0.04, sat) * ss(VIOLET_HUE[0] - VIOLET_FEATHER, VIOLET_HUE[0], h) * (1 - ss(VIOLET_HUE[1], VIOLET_HUE[1] + VIOLET_FEATHER, h));
-  return { out: lin.map((v, i) => v * tint[i] * (1 - violet) + v * violet), violet };
+  const a = k[3] * (1 - violet);
+  return { out: lin.map((v, i) => v + (l * k[i] - v) * a), violet };
 }
 const hexes = new Set();
 for (const f of ['tools/build/recipes/outfit-pan-1.mjs', 'tools/build/recipes/armor/pan-2.mjs', 'tools/build/recipes/armor/pan-3.mjs', 'tools/build/recipes/armor/pan-4.mjs']) {
@@ -56,13 +58,13 @@ const violetList = [];
 for (const hx of hexes) {
   const n = parseInt(hx, 16), lin = [n >> 16, (n >> 8) & 255, n & 255].map(toLin);
   const h0 = hueOf(lin.map(toS));
-  const v = step(lin, [1, 1, 1]).violet;
+  const v = step(lin, null).violet;
   if (v > 0.999) {
     violets++; violetList.push(`#${hx}`);
-    for (const t of tints) { const o = step(lin, t.tint).out; const dh = Math.abs(((hueOf(o.map(toS)) - h0 + 540) % 360) - 180); worstDeg = Math.max(worstDeg, dh); }
+    for (const t of tints) { const o = step(lin, t).out; const dh = Math.abs(((hueOf(o.map(toS)) - h0 + 540) % 360) - 180); worstDeg = Math.max(worstDeg, dh); }
   } else if (v < 0.001) {
     others++;
-    if (tints.some((t) => t.tint.some((k) => k !== 1) && step(lin, t.tint).out.some((x, i) => Math.abs(x - lin[i]) > 1e-4))) othersMoved++;
+    if (tints.some((t) => t.amt > 0 && step(lin, t).out.some((x, i) => Math.abs(x - lin[i]) > 1e-4))) othersMoved++;
   }
 }
 const wrapSrc = R('src/ui/wear.js');

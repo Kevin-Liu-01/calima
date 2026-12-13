@@ -2,11 +2,11 @@
  * WEAR: the rung customization (M4 area G-b; bible §8.4 "Variants within a rung are customization only (wrap style, a
  * half-cape, trim, colour scheme; the wrap's violet is locked)", §18 Character "customization | WEAR").
  *
- * Trims and schemes are PALETTE ROWS, not new atlases (brief AV10): each is one tint per rung, put on her outfit's own
+ * Trims and schemes are PALETTE ROWS, not new atlases (brief AV10): each is one dye colour per rung, put on her outfit's own
  * material by a small fragment step on the material she already wears (her fade clone), so a choice is a uniform write:
  * no texture, no geometry, no new program after the first.
- *   COLOUR SCHEME   multiplies every texel of the set's sheet OUTSIDE the trim strip (the linen, the canvas, the wool)
- *   TRIM            multiplies every texel INSIDE the trim strip (the sheet's bottom TRIM_ROWS of 1024: belts, straps,
+ *   COLOUR SCHEME   re-dyes every texel of the set's sheet OUTSIDE the trim strip (the linen, the canvas, the wool)
+ *   TRIM            re-dyes every texel INSIDE the trim strip (the sheet's bottom TRIM_ROWS of 1024: belts, straps,
  *                   bindings, the sash band; the Pan set's `panTrim`, tools/build/recipes/outfit-pan-1.mjs TRIM_H 214)
  *   THE VIOLET      no choice touches a violet texel: a texel whose hue is in the orchil band (VIOLET_HUE, saturation
  *                   over VIOLET_SAT) keeps its colour on every row. Her head wrap is its own mesh and material
@@ -14,12 +14,12 @@
  * WRAP STYLE and the HALF-CAPE are geometry and cloth (her wrap, a new cloth panel): not cut in this build; the rows say
  * so in plain words and offer nothing.
  *
- *   wearRows(rungId)            -> { schemes: [...], trims: [...] } (each { id, name, tint: [r, g, b] }) or null
+ *   wearRows(rungId)            -> { schemes: [...], trims: [...] } (each { id, name, swatch, lift, amt }) or null
  *   applyWear(player, choice)   -> { meshes, materials } the choice on every outfit mesh she wears now
  *   wearState(player)           -> what is on her: { scheme, trim, meshes, wrapTouched }
  */
 
-import { Color } from 'three';
+import { Vector4 } from 'three';
 
 /** Patched materials -> their uniforms (a WeakMap, not userData: a material's clone deep-copies its userData). */
 const PATCHED = new WeakMap();
@@ -35,18 +35,29 @@ export const VIOLET_HUE = Object.freeze([268, 311]);
 export const VIOLET_FEATHER = 3;
 export const VIOLET_SAT = 0.16;
 
-const ONE = Object.freeze([1, 1, 1]);
-/** Plain words, a smart high schooler's: what the cloth looks like, not a rarity. The first of each is the set as made. */
+/** Plain words, a smart high schooler's: what the cloth looks like, not a rarity. The first of each is the set as made.
+ * A row RE-DYES (the first film showed a plain multiply too faint to read on her dark leathers): each texel takes the row's
+ * colour at its own light and dark (its luminance, times `lift`), by `amt`; `swatch` is the colour the chip shows. */
+const row = (id, name, swatch, lift, amt) => Object.freeze({ id, name, swatch, lift, amt });
 const SCHEMES = Object.freeze([
-  Object.freeze({ id: 'salt', name: 'SALT WHITE', tint: ONE }),
-  Object.freeze({ id: 'dune', name: 'DUNE', tint: Object.freeze([1.0, 0.9, 0.74]) }),
-  Object.freeze({ id: 'ash', name: 'ASH GREY', tint: Object.freeze([0.8, 0.8, 0.8]) }),
+  row('salt', 'SALT WHITE', null, 1, 0),
+  row('dune', 'DUNE', '#C9A574', 1.7, 0.85),
+  row('ash', 'ASH GREY', '#8E8E8A', 1.25, 0.9),
 ]);
 const TRIMS = Object.freeze([
-  Object.freeze({ id: 'plum', name: 'PLUM LEATHER', tint: ONE }),
-  Object.freeze({ id: 'oxblood', name: 'OXBLOOD', tint: Object.freeze([1.22, 0.78, 0.72]) }),
-  Object.freeze({ id: 'tar', name: 'TAR BLACK', tint: Object.freeze([0.62, 0.6, 0.6]) }),
+  row('plum', 'PLUM LEATHER', null, 1, 0),
+  row('oxblood', 'OXBLOOD', '#7A231C', 1.1, 0.9),
+  row('tar', 'TAR BLACK', '#24211F', 0.45, 0.9),
 ]);
+const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+export const LUMA = Object.freeze([0.2126, 0.7152, 0.0722]);
+/** A row's uniform: rgb = its colour (linear) over its own luminance, times lift (so a texel keeps its light and dark); a = amt. */
+export function dyeVec(r) {
+  if (!r?.swatch || !r.amt) return [1, 1, 1, 0];
+  const n = parseInt(r.swatch.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => lin(v / 255));
+  const l = c[0] * LUMA[0] + c[1] * LUMA[1] + c[2] * LUMA[2];
+  return [...c.map((v) => (v / l) * r.lift), r.amt];
+}
 /** Per wearable rung (character.js ARMOR_OF): rows cut. Rungs not listed have none yet. */
 export const WEAR_ROWS = Object.freeze({
   starter: Object.freeze({ schemes: SCHEMES, trims: TRIMS }),
@@ -56,8 +67,8 @@ export const WEAR_ROWS = Object.freeze({
 export const wearRows = (rungId) => WEAR_ROWS[rungId] ?? null;
 
 const FRAG = `
-uniform vec3 calWearScheme;
-uniform vec3 calWearTrim;
+uniform vec4 calWearScheme;
+uniform vec4 calWearTrim;
 float calWearHue( vec3 c ) {
 	float mx = max( c.r, max( c.g, c.b ) ), mn = min( c.r, min( c.g, c.b ) ), d = mx - mn;
 	if ( d < 1e-5 ) return 0.0;
@@ -73,8 +84,9 @@ const STEP = `
 		float calWsat = ( calWmx - calWmn ) / max( calWmx, 1e-4 );
 		float calWh = calWearHue( calWc );
 		float calWviolet = smoothstep( ${(VIOLET_SAT - 0.04).toFixed(3)}, ${(VIOLET_SAT + 0.04).toFixed(3)}, calWsat ) * smoothstep( ${(VIOLET_HUE[0] - VIOLET_FEATHER).toFixed(1)}, ${VIOLET_HUE[0].toFixed(1)}, calWh ) * ( 1.0 - smoothstep( ${VIOLET_HUE[1].toFixed(1)}, ${(VIOLET_HUE[1] + VIOLET_FEATHER).toFixed(1)}, calWh ) );
-		vec3 calWt = vMapUv.y >= ${TRIM_V0.toFixed(5)} ? calWearTrim : calWearScheme;
-		diffuseColor.rgb = mix( diffuseColor.rgb * calWt, diffuseColor.rgb, calWviolet );
+		vec4 calWt = vMapUv.y >= ${TRIM_V0.toFixed(5)} ? calWearTrim : calWearScheme;
+		vec3 calWdyed = dot( diffuseColor.rgb, vec3( ${LUMA.join(', ')} ) ) * calWt.rgb;
+		diffuseColor.rgb = mix( diffuseColor.rgb, calWdyed, calWt.a * ( 1.0 - calWviolet ) );
 	}
 #endif`;
 
@@ -83,7 +95,7 @@ function patch(material) {
   if (!material) return null;
   if (PATCHED.has(material)) return PATCHED.get(material);
   if (!material.map) return null;
-  const U = { calWearScheme: { value: new Color(1, 1, 1) }, calWearTrim: { value: new Color(1, 1, 1) } };
+  const U = { calWearScheme: { value: new Vector4(1, 1, 1, 0) }, calWearTrim: { value: new Vector4(1, 1, 1, 0) } };
   const prev = typeof material.onBeforeCompile === 'function' ? material.onBeforeCompile : null;
   const prevKey = typeof material.customProgramCacheKey === 'function' ? material.customProgramCacheKey.bind(material) : null;
   material.onBeforeCompile = function (shader, renderer) {
@@ -93,7 +105,7 @@ function patch(material) {
       .replace('#include <common>', `#include <common>${FRAG}`)
       .replace('#include <map_fragment>', `#include <map_fragment>${STEP}`);
   };
-  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|calWear1`;
+  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|calWear2`;
   PATCHED.set(material, U);
   material.needsUpdate = true;
   return U;
@@ -112,7 +124,7 @@ export function applyWear(player, choice = {}) {
   const rows = wearRows(choice.rung);
   const sch = rows?.schemes.find((s) => s.id === choice.scheme) ?? rows?.schemes[0] ?? SCHEMES[0];
   const trm = rows?.trims.find((s) => s.id === choice.trim) ?? rows?.trims[0] ?? TRIMS[0];
-  const plain = sch.tint === ONE && trm.tint === ONE;
+  const plain = !sch.amt && !trm.amt;
   let meshes = 0, materials = 0;
   const seen = new Set();
   for (const mesh of outfitMeshes(player)) {
@@ -123,8 +135,8 @@ export function applyWear(player, choice = {}) {
       // the set as made needs no step: a material never patched stays as it was (no program is linked for nothing)
       const U = plain ? (PATCHED.get(mat) ?? null) : patch(mat);
       if (!U) continue;
-      U.calWearScheme.value.setRGB(...sch.tint);
-      U.calWearTrim.value.setRGB(...trm.tint);
+      U.calWearScheme.value.set(...dyeVec(sch));
+      U.calWearTrim.value.set(...dyeVec(trm));
       materials++;
     }
   }
