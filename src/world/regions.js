@@ -103,7 +103,12 @@ export const RECIPES = Object.freeze({
     const { buildFlankLook } = await import('./flank/region.js');
     const L = h.keep(await buildFlankLook(h, { blockout: B }));
     await h.slice('look');
-    return { blockout: B, look: L };
+    // (M4 build-out 4, area E's smallest change here) the Dredge on its round: its model and kind made ready in the build
+    const { dredgeSystem } = await import('../instruments/kinds/dredge/flank.js');
+    const D = h.keep(dredgeSystem(h.machines?.ctx ?? h));
+    await D.ready; h.game.systems.push(D);
+    await h.slice('dredge');
+    return { blockout: B, look: L, dredge: D };
   },
 });
 

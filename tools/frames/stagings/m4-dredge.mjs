@@ -93,7 +93,42 @@ export const frames = [
   },
 ];
 
-export const STAGED = { 'F23-dredge': 'wall', F86: 'wall', F87: 'wall', F88: 'wall' };
+/*
+ * THE FIGHT FROM HER CAMERA (M4 build-out 4, area E: behaviour). The same moments, but the Dredge is the LIVE kind
+ * (src/instruments/kinds/dredge/kind.js: spawned through the machine stack, its hit hulls, seals and reel part on it) with
+ * the brain run to the moment handed to it, and the lens is the game's own chase camera behind her:
+ *   F86-play   she comes down the beach: the train at a stop 9 m ahead, its loops between her and it (dredge-seen)
+ *   F87-play   Haul Taut round her, 0.6 s into the lift: the loop up off the sand, the lamp hostile, the reel hauling
+ *   F88-play   two couplings broken: the rear four dark and still, the front three walking on, the lamp wary
+ *   F89-play   the Coil Sweep's tell: she 3 m off a middle drum's flank, 0.35 s into the 0.7 s wind-up (the lamp hostile,
+ *              the coil drawn back on her side): the moment she reads it and rolls
+ */
+const PLAY_SUBJECTS = [
+  { name: 'the Dredge, whole', kind: 'object', object: 'm4-dredge', minPx: 70, inLens: 0.7 },
+  { name: 'Brea', kind: 'hero', minPx: 150, inLens: 0.9 },
+];
+const COIL = (() => {
+  // the coil's moment: the F86 run, then she steps 3 m off the middle drum's loop side and it winds up
+  const r = runToMoment('f86', { R, CB, heightAt }), B = r.brain, q = B.pose[3];
+  for (const k of Object.keys(B.cool)) if (k !== 'coil') B.cool[k] = 1e9;
+  const her = { x: q.x - Math.cos(q.yaw) * 3, z: q.z + Math.sin(q.yaw) * 3 };
+  her.bearing = ((Math.atan2(q.x - her.x, -(q.z - her.z)) * 180) / Math.PI + 360) % 360;
+  CB.clearLoops();
+  return { her };
+})();
+const playFrame = (id, base, over) => ({
+  id, in: 'M4', hour: base.hour, weather: 'trade', at: base.at, bearing: base.bearing,
+  camera: { mode: 'chase', pitch: 6, fov: 55 }, state: { pose: 'idle', hud: false }, subjects: PLAY_SUBJECTS, ...over,
+});
+const F = Object.fromEntries(frames.map((x) => [x.id, x]));
+frames.push(
+  playFrame('F86-play', F.F86, { subject: 'from her camera: the Dredge at a stop 9 m ahead, its loops on the sand between', ref: { written: 'the whole train readable from her shoulder: seven drums, the cutter, the reel, the loops; one calm lamp' }, note: `M4 build-out 4 (area E): the live kind at F86's moment, her chase camera. ${ORIGINALITY}.` }),
+  playFrame('F87-play', F.F87, { subject: 'from her camera: Haul Taut, the loop round her 0.6 s into its lift', ref: { written: 'the loop up off the sand round her, its lead to the reel, the lamp hostile: the tell is readable from her own view' }, note: `M4 build-out 4 (area E): the live kind at F87's moment, her chase camera. ${ORIGINALITY}.` }),
+  playFrame('F88-play', F.F88, { subject: 'from her camera: two couplings broken, the rear dark and still', ref: { written: 'the rear four drums dark, settled and still; the front three walking on; the lamp wary' }, note: `M4 build-out 4 (area E): the live kind at F88's moment, her chase camera. ${ORIGINALITY}.` }),
+  playFrame('F89-play', { hour: 18.2, at: { en: en(COIL.her) }, bearing: bear(COIL.her) }, { subject: 'from her camera: the Coil Sweep\'s tell 0.35 s into its 0.7 s wind-up', ref: { written: 'the lamp hostile and the coil drawn back on her side, 3 m away: readable before it strikes' }, note: `M4 build-out 4 (area E): the live kind's Coil Sweep wind-up, her chase camera. ${ORIGINALITY}.` }),
+);
+
+export const STAGED = { 'F23-dredge': 'wall', F86: 'wall', F87: 'wall', F88: 'wall', 'F86-play': 'wall', 'F87-play': 'wall', 'F88-play': 'wall', 'F89-play': 'wall' };
 
 /** The Flank's look under F86-F88 (as F82-sea), then the Dredge at the frame's moment. */
 const flankDredge = (id) => ({
@@ -118,7 +153,60 @@ const flankDredge = (id) => ({
   },
 });
 
+/**
+ * The live Dredge at a moment, from her camera (see F86-play .. F89-play above). Self-contained: the page serialises it
+ * (stagings/index.mjs), so it reads only its arguments and what it imports.
+ */
+const playDredge = {
+  async world(f, api) {
+    const C = api.C;
+    const id = { 'F86-play': 'f86', 'F87-play': 'f87', 'F88-play': 'f88', 'F89-play': 'coil' }[f.id];
+    let B = null, L = null;
+    try { B = await (await import('/src/world/blockout/index.js')).buildBlockout(C); api.undo(() => B.dispose()); } catch (e) { api.standIn(`the blockout did not build: ${String(e?.message || e).slice(0, 160)}`); }
+    if (B) {
+      try { L = await (await import('/src/world/flank/region.js')).buildFlankLook(C, { blockout: B }); } catch (e) { api.standIn(`the Flank's look did not build: ${String(e?.message || e).slice(0, 160)}`); }
+      if (L) { api.undo(() => L.dispose()); if (!L.stats.scanned) api.standIn('a Flank texture did not load: flat stand-in'); }
+    }
+    const K = await import('/src/instruments/kinds/dredge/kind.js');
+    const RU = await import('/src/instruments/kinds/dredge/rules.js');
+    const CP = await import('/src/instruments/kinds/dredge/cable.js');
+    const MO = await import('/tools/gates/instruments/m4/dredge-moments.mjs');
+    const RE = await import('/src/world/island/recipe.js');
+    let m = null;
+    try {
+      if (!(await K.prepareDredge(C))) { api.standIn('the live Dredge kind did not load'); return; }
+      m = K.spawnDredge(C, { s: 0 });
+      if (!m) { api.standIn('the live Dredge did not spawn'); return; }
+      api.undo(() => K.despawnLive(C, m));
+    } catch (e) { api.standIn(`the live Dredge did not spawn: ${String(e?.message || e).slice(0, 200)}`); return; }
+    let run;
+    if (id === 'coil') {
+      run = MO.runToMoment('f86', { R: RU, CB: CP, heightAt: RE.heightAt });
+      const Bn = run.brain, q = Bn.pose[3];
+      for (const k of Object.keys(Bn.cool)) if (k !== 'coil') Bn.cool[k] = 1e9;
+      const her = { x: q.x - Math.cos(q.yaw) * 3, z: q.z + Math.sin(q.yaw) * 3 };
+      let t0 = null;
+      for (let k = 0; k < 200; k++) { Bn.step(0.01, her); if (Bn.attack?.id === 'coil' && t0 === null) t0 = Bn.t; if (t0 !== null && Bn.t - t0 >= 0.35 - 1e-9) break; }
+    } else run = MO.runToMoment(id, { R: RU, CB: CP, heightAt: RE.heightAt });
+    m.adoptBrain(run.brain, { hold: true });
+    m.update(0, 0);
+    try {
+      if (B) C.engine?.compileAsDrawn?.(B.group, C.camera, C.scene);
+      if (L) C.engine?.compileAsDrawn?.(L.group, C.camera, C.scene);
+      C.engine?.compileAsDrawn?.(m.root, C.camera, C.scene); C.engine?.compileAsDrawn?.(m.loopsView.mesh, C.camera, C.scene); C.engine?.compileAsDrawn?.(m.tracks.mesh, C.camera, C.scene);
+      await C.engine?._awaitProgramsReady?.(15000);
+    } catch (e) { api.standIn(`programs warm: ${e.message}`); }
+    const Bn = m.brain;
+    window.__dredgePlay = { id: f.id, t: +Bn.t.toFixed(2), state: Bn.state, attack: Bn.attack?.id ?? null, phase: Bn.attack?.phase ?? null, lamp: Bn.lamp, broken: Bn.couplings.map((c) => c.broken),
+      loops: CP.LOOPS.map((l) => l.state), live: { kind: m.kind, weakPoints: m.weakPoints.length, reelPart: !!m.reelPart, down: m._toppleT >= 0, inList: C.machines.list.includes(m) }, her: api.rec };
+  },
+};
+
 export const stagings = {
+  'F86-play': playDredge,
+  'F87-play': playDredge,
+  'F88-play': playDredge,
+  'F89-play': playDredge,
   'F23-dredge': {
     async world(f, api) {
       const C = api.C;
