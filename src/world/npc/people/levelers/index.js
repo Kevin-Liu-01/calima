@@ -92,6 +92,8 @@ export class LevelerSystem {
 
   spawn() {
     const g = (x, z) => this.groundAt(x, z);
+    // (the first film found them drawn nowhere: the group was never in the scene)
+    if (!this.group.parent && this.ctx.scene?.add) this.ctx.scene.add(this.group);
     for (const P of posts()) {
       const rec = makeLeveler(P.id, { x: P.line.pegs[0].x, y: g(P.line.pegs[0].x, P.line.pegs[0].z), z: P.line.pegs[0].z });
       rec.line = P.line.id;
@@ -193,5 +195,5 @@ export class LevelerSystem {
     return { state: this.state, dark: [...this.dark], stats: { ...this.stats }, isk: this.isk ? { x: +this.isk.position.x.toFixed(2), z: +this.isk.position.z.toFixed(2), heading: +this.isk.heading.toFixed(2), state: this.isk.day.state } : null, levelers: this.list.map((r) => ({ id: r.id, line: r.line, state: r.day.state, passes: r.day.passes, lamp: r.lamp.state, x: +r.position.x.toFixed(2), z: +r.position.z.toFixed(2), head: +r.day.head.toFixed(2) })) };
   }
 
-  dispose() { this.despawnAll(); }
+  dispose() { this.despawnAll(); this.group.parent?.remove(this.group); }
 }
