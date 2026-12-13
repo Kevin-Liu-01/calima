@@ -64,6 +64,13 @@ export async function measureHold(C, { seconds = 3, basket = null, weapons = fal
       carMatrix(b, basketClock(), M);
       inv.copy(M).invert();
       acc.feetFrames++;
+      // her root (P.position) and the model's, in the car's frame: where the hold put her and where she is drawn
+      if (acc.feetFrames === 1 || acc.feetFrames % 60 === 0) {
+        const r = P.position.clone().applyMatrix4(inv), mo = P.model.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+        const pe = P.model.getObjectByName('pelvis')?.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+        const fl = bones.map((bo) => bo.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)).map((u) => [r4(u.x), r4(u.y), r4(u.z)]);
+        (acc.where ||= []).push({ root: [r4(r.x), r4(r.y), r4(r.z)], model: [r4(mo.x), r4(mo.y), r4(mo.z)], pelvis: pe && [r4(pe.x), r4(pe.y), r4(pe.z)], feet: fl, terrain: C.terrain?.getHeight === undefined ? null : 'own' });
+      }
       let out = false;
       for (const bo of bones) {
         bo.getWorldPosition(v).applyMatrix4(inv);

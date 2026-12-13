@@ -366,6 +366,9 @@ const mfBasket = {
   async beforeFreeze(f, api) {
     const play = api.C.mistfoldPlay;
     if (!play?.h.active || play.h.phase !== 'ride') api.standIn(`she is not riding at the freeze (${play?.h.phase})`);
+    // the ride read again after the page's settle (the world() window read her 0.66 m off the floor; the still did not)
+    const HM = await import('/tools/frames/stagings/settlements-hands.js');
+    (window.__mistfoldHands ||= {})[f.id] = { ...(window.__mistfoldHands?.[f.id] || {}), rideLate: await HM.measureHold(api.C, { seconds: 2, basket: 'basket-1', weapons: true, label: `${f.id} ride late` }) };
     const R = play?.lastRead;
     const S = await import('/src/world/settlements/mistfold-baskets.js');
     const c = S.carAt(S.basketById('basket-1'), S.basketClock());
