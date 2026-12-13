@@ -732,7 +732,8 @@ export async function stageFrame(f, o = {}) {
   //  turned: the F11 films at aba90a3, 1130696 and a9c481d differ by more than fa45e47 and 02f7125 with no idle code
   //  between them. On simulation time from the constructor clocks no break starts and the head repeats)
   const SIM_IDLE = ['F14', 'F08', 'F11', 'F13'];
-  const onSim = SIM_POSES.includes(pose) || (pose === 'idle' && SIM_IDLE.includes(f.id));
+  // (M4 G-b, the smallest change here) a lane frame may ask for its idle on the pinned clock: `state.simIdle: true`
+  const onSim = SIM_POSES.includes(pose) || (pose === 'idle' && (SIM_IDLE.includes(f.id) || f.state?.simIdle === true));
   const sim = onSim && o.wallClock !== true ? simClock() : null;
   if (onSim && !sim && o.wallClock !== true) standIns.push(`pose ${pose}: the game loop cannot be driven from the page (no __GAME__._frame or engine.clock): staged on the wall clock, it will not repeat`);
   if (pose === 'idle' && sim) {

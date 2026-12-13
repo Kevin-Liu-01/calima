@@ -17,7 +17,7 @@ const PLACE = { hour: 16.5, weather: 'trade', at: { en: [-316.9, -264.9] }, bear
 const HER = [{ name: 'Brea, the whole figure', kind: 'hero', minPx: 300 }];
 const WRITTEN = 'the same violet on her wrap and her smock in every choice; the linen and the leather visibly re-dyed';
 const look = (id, what) => ({ id, subject: `Brea in the Starter, ${what}, three-quarter front`, in: 'M4', ...PLACE, camera: LENS,
-  state: { pose: 'idle', hud: false }, subjects: HER, ref: { written: WRITTEN }, note: 'M4 area G-b' });
+  state: { pose: 'idle', hud: false, simIdle: true }, subjects: HER, ref: { written: WRITTEN }, note: 'M4 area G-b' });
 
 export const frames = [
   { id: 'F93', subject: 'the Character page: the Starter worn, DUNE and OXBLOOD chosen', in: 'M4', hour: 16, weather: 'trade', at: 'rest', bearing: 200,
@@ -28,24 +28,34 @@ export const frames = [
   look('F93-dune', 'DUNE and OXBLOOD'),
   look('F93-ash', 'ASH GREY and TAR BLACK'),
 ];
-export const STAGED = Object.fromEntries(frames.map((f) => [f.id, 'wall']));
+// the three looks on the pinned clock (her idle at one phase in all three, so only the cloth's colour differs)
+export const STAGED = Object.fromEntries(frames.map((f) => [f.id, f.id === 'F93' ? 'wall' : 'sim']));
 
 
 async function worldLook(f, api) {
   const C = api.C, W = await import('/src/ui/wear.js');
   const pick = { 'F93-salt': ['salt', 'plum'], 'F93-dune': ['dune', 'oxblood'], 'F93-ash': ['ash', 'tar'] }[f.id];
-  C.player?._collectMaterials?.();
-  const r = W.applyWear(C.player, { rung: 'starter', scheme: pick[0], trim: pick[1] });
+  W.applyWear(C.player, { rung: 'starter', scheme: pick[0], trim: pick[1] });
   api.undo(() => W.applyWear(C.player, { rung: 'starter', scheme: 'salt', trim: 'plum' }));
+}
+
+/** Put on again last (the pose and the hour may have swapped her materials), then record what it reached. */
+async function lookFreeze(f, api) {
+  const C = api.C, W = await import('/src/ui/wear.js');
+  const pick = { 'F93-salt': ['salt', 'plum'], 'F93-dune': ['dune', 'oxblood'], 'F93-ash': ['ash', 'tar'] }[f.id];
+  const r = W.applyWear(C.player, { rung: 'starter', scheme: pick[0], trim: pick[1] });
+  await api.sleep(400);
   // what the choice reached (run.json sim.out.wear): each outfit mesh, its material, whether it has a sheet and the step
   const O = C.player?.hero?.outfit;
-  api.sim.out.wear = { pick, r, state: W.wearState(C.player), armorId: C.player?.hero?.loadout?.armorId ?? null,
-    meshes: (O?.meshes || []).map((m) => { const mt = Array.isArray(m.material) ? m.material[0] : m.material;
-      return { name: m.name, mat: mt?.name, map: !!mt?.map, key: typeof mt?.customProgramCacheKey === 'function' ? String(mt.customProgramCacheKey()) : null, fade: !!mt?.userData?.fadeU, visible: m.visible }; }),
+  const mt0 = (m) => (Array.isArray(m.material) ? m.material[0] : m.material);
+  const wear = { pick, r, state: W.wearState(C.player), armorId: C.player?.hero?.loadout?.armorId ?? null,
+    meshes: (O?.meshes || []).map((m) => ({ name: m.name, mat: mt0(m)?.name, map: !!mt0(m)?.map, fade: !!mt0(m)?.userData?.fadeU, visible: m.visible,
+      key: typeof mt0(m)?.customProgramCacheKey === 'function' ? String(mt0(m).customProgramCacheKey()) : null })),
     others: [] };
-  C.player?.model?.traverse?.((o) => { if (o.isMesh && !(O?.meshes || []).includes(o) && o.visible) api.sim.out.wear.others.push(`${o.name}:${(Array.isArray(o.material) ? o.material[0] : o.material)?.name}`); });
+  C.player?.model?.traverse?.((o) => { if (o.isMesh && o.visible && !(O?.meshes || []).includes(o)) wear.others.push(`${o.name}:${mt0(o)?.name}`); });
+  if (api.sim?.out) api.sim.out.wear = wear;
   if (!r.materials && pick[0] !== 'salt') api.standIn('the choice reached no outfit material: ' + JSON.stringify(r));
-  if (W.wearState(C.player).wrapTouched) api.standIn('her wrap carries the step');
+  if (wear.state.wrapTouched) api.standIn('her wrap carries the step');
 }
 
 async function pageWear(f, api) {
@@ -60,7 +70,7 @@ async function pageWear(f, api) {
 
 export const stagings = {
   F93: { beforeFreeze: pageWear },
-  'F93-salt': { world: worldLook },
-  'F93-dune': { world: worldLook },
-  'F93-ash': { world: worldLook },
+  'F93-salt': { world: worldLook, beforeFreeze: lookFreeze },
+  'F93-dune': { world: worldLook, beforeFreeze: lookFreeze },
+  'F93-ash': { world: worldLook, beforeFreeze: lookFreeze },
 };
