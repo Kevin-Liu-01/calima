@@ -14,5 +14,12 @@ export const DREDGE_CUES = Object.freeze({
   lashWindup: 'dredge-lash-windup', lash: 'dredge-cable-lash',
   couplingBreak: 'dredge-coupling-break',
   reelPried: 'dredge-reel-pried',
+  // (M4 build-out 4, behaviour) the fight's own beats
+  recover: 'dredge-recover',           // a blow spent: it gathers itself (the lamp drops to wary)
+  resume: 'dredge-resume',             // back to its work (walking or standing at its stop)
+  cableCut: 'dredge-cable-cut',        // her blade through a loop's rope
+  netted: 'dredge-netted', free: 'dredge-free',   // a net over the front drums, and off again
+  stagger: 'dredge-stagger',           // a heavy blow or a coupling's break jolts the train off its stride
   calm: 'dredge-lamp-calm', wary: 'dredge-lamp-wary', hostile: 'dredge-lamp-hostile',
+  dark: 'dredge-lamp-dark',            // Dust on its lamp (blind 6 s), or dead
 });

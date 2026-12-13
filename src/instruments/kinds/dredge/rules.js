@@ -23,7 +23,7 @@
  * Values marked * are starting values (rule 29): frozen at the end of wave 1 from the blockout.
  */
 import { TRAIN, SEG_BELOW, SEG_REACH } from './form.js';
-import { HAUL_LIFT_S, loopShape, payOut, takeUp, loopAt, startHaul, stepLoops, LOOPS } from './cable.js';
+import { HAUL_LIFT_S, loopShape, payOut, takeUp, loopAt, startHaul, stepLoops, LOOPS, cutLoop, dropHaul } from './cable.js';
 import { DREDGE_CUES } from './cues.js';
 import { ANCHORS } from '../../../world/sites/pinned-layout.js';
 
@@ -37,10 +37,32 @@ export const DREDGE_RULES = Object.freeze({
   wakeR: 12,                // DR8: calm unless she is inside 12 m*
   inertS: 0.6,              // DR6: the rear winds down in 0.6 s (bar 1.0 s)
   couplingHp: 120,          // each coupling*
-  haul: Object.freeze({ liftS: HAUL_LIFT_S, damage: 30, knockdown: true, coolS: 8 }),   // the bible gives no number: 30*
-  coil: Object.freeze({ windupS: 0.6, reachM: 4.0, damage: 14, coolS: 5 }),             // the train sweeps its loose coil sideways*
-  drag: Object.freeze({ windupS: 0.7, reachM: 3.0, damage: 20, coolS: 6 }),             // the cutter rolls forward along the sand*
-  lash: Object.freeze({ windupS: 0.5, reachM: 7.0, damage: 12, coolS: 4 }),             // a length of cable flicked off the reel*
+  // (M4 build-out 4, behaviour) every blow has the same grammar: a WIND-UP read from the lamp (hostile, steady and brighter;
+  // the aim is taken when it starts, so a dodge in the wind-up clears it), a STRIKE of its own length, then a RECOVERY with
+  // the lamp down to wary in which nothing new starts, then `breathS` more before the next wind-up: two blows never chain.
+  // Wind-ups were 0.6 / 0.7 / 0.5 s (wave 1); a lash at 0.5 s left 0.15 s after a 0.35 s reaction, so all three are longer.
+  haul: Object.freeze({ liftS: HAUL_LIFT_S, damage: 30, knockdown: true, coolS: 8, recoverS: 1.4 }),   // the bible gives no number: 30*
+  coil: Object.freeze({ windupS: 0.7, strikeS: 0.3, reachM: 4.0, damage: 14, coolS: 5, recoverS: 0.9 }),   // the loose coil swept off one flank*
+  drag: Object.freeze({ windupS: 0.8, strikeS: 0.4, reachM: 3.0, lungeM: 3.0, wideM: 1.1, damage: 20, coolS: 6, recoverS: 1.1 }),   // the train lunges, the roller ahead*
+  lash: Object.freeze({ windupS: 0.65, strikeS: 0.25, reachM: 7.0, wideM: 0.9, damage: 12, coolS: 4, recoverS: 0.8 }),   // a length of cable flicked off the reel at where she stood*
+  breathS: 0.6,             // after a recovery, this long before the next wind-up*
+  // the kit and the blows that answer it (bible §8.3; the live kind reads the statuses and the hits)
+  seized: Object.freeze({ speedK: 0.25, windupK: 1.6 }),   // Brine: its joints lock 8 s, it crawls and winds up slower
+  blindS: 6,                // Dust on the lamp: dark 6 s, it loses her (struck forgotten); no blow is chosen blind
+  staggerS: 1.1,            // a heavy blow on a drum (the live kind's heavy impact): the train jolts off its stride
+  breakStaggerS: 0.8,       // a coupling breaking jolts the whole train
+  heavyImpact: 38,          // the impact a blow needs to stagger it (the Counterweight Lance's heavy; the Boat Gaff's lights do not)
+  // (M4 build-out 4) THE HUNT. Struck, or with her inside 12 m, it leaves its round and comes at her cutter first, along a
+  // path it lays as it goes (so every joint still bends only as far as that path turns: DR3). It never turns tighter than
+  // `turnR`, never walks into the sea (ground under `shoreM`) or up a step (`stepM` in half a metre). Unprovoked for
+  // `calmS` it steers back onto its round and takes up its work at the next stop.
+  hunt: Object.freeze({ speed: 1.35, turnR: 6.0, replanS: 1.2, leadM: 14, closeM: 3.2, farM: 40, calmS: 6, struckS: 20, shoreM: 1.0, stepM: 0.45,
+    // THE CHARGE: with her 6-16 m dead ahead of the roller (inside 25 deg), it surges at 2.6 m/s, the roller spinning:
+    // she outruns it at her jog (5 m/s) but not standing still to draw
+    charge: Object.freeze({ speed: 2.6, minM: 6, maxM: 16, coneDeg: 25 }) }),
+  // (M4 build-out 4) THE LASH LAYS A LOOP: the flung cable lands as a coil round where she stood (1.6 m round, on sand
+  // above the 1.1 m line). Stand in it and Haul Taut follows after the breath: step out, roll out, or cut it
+  lashLoopR: 1.6,
 });
 
 /* ------------------------------------------------------------------ the path ------------------------------------------ */
@@ -257,9 +279,29 @@ export function legLifts(gait, out = []) {
 
 /* -------------------------------------------------------------- the brain --------------------------------------------- */
 
+const ATTACKS = Object.freeze(['coil', 'drag', 'lash']);
+
 /**
  * The Dredge's brain. `step(dt, her)` advances it; `her` is { x, z } (or null when she is not in the region).
- * Events go out through `emit(type, payload)`: 'cue' { id }, 'damage' { target, amount, knockdown, attack }.
+ * Events go out through `emit(type, payload)`:
+ *   'cue'            { id, t }                        every state change (DR9)
+ *   'damage'         { target, amount, knockdown, attack, t }   (target 'brea' or a person: the persons law drops those)
+ *   'phase'          { attack, phase, t }             phase: 'windup' | 'strike' | 'recover' | 'cancel' (the live kind
+ *                                                     sends these as every kind's 'machine-attack-phase')
+ *   'haul-survived'  { loop, how, t }                 a Haul Taut she stood in at its start and was not hurt by:
+ *                                                     how 'out' (she left the loop), 'cut' (she cut it), 'dropped' (netted)
+ *   'cut'            { loop, during, t }              her blade through a loop's rope
+ *
+ * (M4 build-out 4, behaviour) THE FIGHT'S GRAMMAR. Each blow: a wind-up (the lamp hostile, steady and brighter: the
+ * aim is taken HERE, her place and the side she stands on, so a roll or a run in the wind-up clears it), a strike of its
+ * own length, a recovery (lamp wary, nothing new), a breath. Coil Sweep: the coil off ONE flank of the nearest working
+ * drum, the flank she stood on at the wind-up. Cutter Drag: the whole train lunges 3 m along its path, the roller ahead;
+ * anything in the corridor in front of the roller is hit once. Cable Lash: a line from the reel to where she stood at the
+ * wind-up. Haul Taut: the 1.2 s lift is its own wind-up.
+ *   Her answers: cut the loop (`cutLoop`: a lifting loop cut never snaps), a net over the front drums (`netHold`: it
+ *   stands and no blow starts; a lifting loop drops), a heavy blow (`stagger`), Brine (`seize`: it crawls and winds up
+ *   x1.6 slower), Dust (`blind`: dark lamp, she is lost), two couplings (`hitCoupling`: the rear and its REEL go inert:
+ *   no Haul Taut and no Lash from a dead reel), the reel Pried (`pryReel`).
  */
 export class DredgeBrain {
   /**
@@ -274,7 +316,8 @@ export class DredgeBrain {
     this.path = path; this.groundAt = groundAt; this.emit = emit; this.people = people;
     this._stops = stops ? [...stops] : DREDGE_PLACE.stopsAt.map((f) => f * path.len);
     this.t = 0; this.s = s; this.gait = 0;
-    this.state = 'walk';            // 'walk' | 'stop' | 'windup' | 'attack'  (never hidden; alive until it dies)
+    this.state = 'walk';            // 'walk' | 'stop' | 'windup' | 'attack' | 'recover' | 'held' | 'staggered'
+    this.working = 'walk';          // its work under the fight: 'walk' | 'stop' (a blow at a stop goes back to the stop)
     this.lamp = 'calm';             // 'calm' | 'wary' | 'hostile' | 'dark'
     this.alive = true; this.visible = true;
     this.reel = true;               // DR7: false once Pried off
@@ -282,79 +325,337 @@ export class DredgeBrain {
     this.inertFrom = 7;             // the first drum behind the first break (7: none broken)
     this.inertAtOf = Array(7).fill(Infinity);   // when each drum goes inert
     this.frozen = Array(7).fill(null);          // each inert drum's last pose, held from then on
-    this.stopIdx = 0; this.stopT = 0; this.loopIds = [];
-    this.attack = null;             // { id, t0, windupS, loopId? }
+    // the first stop at or ahead of where it starts (stop 0 from a start past the last one)
+    const s0 = ((this.s % this.path.len) + this.path.len) % this.path.len, ahead = (this.stops || []).findIndex((x) => x >= s0 - 1e-6);
+    this.stopIdx = ahead < 0 ? 0 : ahead; this.stopT = 0; this.loopIds = [];
+    this.attack = null;             // { id, t0, windupS, phase, aim, side, drum, loopId, herIn, hit }
     this.cool = { haul: 0, coil: 0, drag: 0, lash: 0 };
-    this.struck = false;            // she struck it: it wakes whatever the distance
+    this.recoverT = 0; this.recoverUntil = 0; this.breathUntil = -Infinity; this.holdT = 0; this.staggerT = 0; this.seizedT = 0; this.blindT = 0;
+    this.struckAt = -Infinity;      // she struck it: it wakes whatever the distance (for hunt.struckS)
+    this.round = path;              // its work round; `path` is the line it walks now (the round, or a hunt it laid)
+    this.mode = 'round';            // 'round' | 'hunt' | 'return'
+    this.planT = 0; this.calmT = 0; this.joinAt = null;
     this.pose = trainPose(path, this.s, groundAt);
     this.legs = legLifts(0);
     this.decisions = [];            // every attack choice: { t, id }
+    this.stats = { blows: 0, hits: 0, dodged: 0, cuts: 0, held: 0, staggers: 0, survived: 0 };
   }
 
   /** The stops as distances along the path. */
   get stops() { return this._stops; }
 
-  /** She struck it (an arrow, a lance): it wakes. */
-  struckBy() { this.struck = true; }
+  /** Is the reel able to haul or lash? (on, and its drum not inert behind a break) */
+  get reelLive() { return this.reel && !this.inert(6); }
 
-  /** Damage on a coupling (0-5). The first break makes the rear inert inside 1.0 s. */
+  /** She struck it (an arrow, a lance): it wakes (for `hunt.struckS` s after the last blow). */
+  struckBy() { this.struck = true; }
+  get struck() { return this.t - this.struckAt < DREDGE_RULES.hunt.struckS; }
+  set struck(v) { this.struckAt = v ? this.t : -Infinity; }
+
+  _cue(id, extra) { this.emit('cue', { id, t: this.t, ...extra }); }
+  _phase(attack, phase) { this.emit('phase', { attack, phase, t: this.t }); }
+
+  /** Damage on a coupling (0-5). The first break makes the rear inert inside 1.0 s; every break jolts the train. */
   hitCoupling(k, amount) {
     const c = this.couplings[k];
-    if (!c || c.broken) return false;
+    if (!c || c.broken || !this.alive) return false;
+    this.struck = true;
     c.hp -= amount;
     if (c.hp > 0) return false;
     c.broken = true; c.brokeAt = this.t;
-    this.emit('cue', { id: DREDGE_CUES.couplingBreak, t: this.t, coupling: k });
+    this._cue(DREDGE_CUES.couplingBreak, { coupling: k });
     this.inertFrom = Math.min(this.inertFrom, k + 1);
     for (let i = k + 1; i < 7; i++) this.inertAtOf[i] = Math.min(this.inertAtOf[i], this.t + DREDGE_RULES.inertS);
+    this.stagger(DREDGE_RULES.breakStaggerS);
     return true;
   }
 
+  /** How many couplings are broken. */
+  get broken() { return this.couplings.filter((c) => c.broken).length; }
+
   /** The reel Pried off (DR7): bronze cable x3, and Haul Taut is never chosen again. */
-  pryReel() { if (!this.reel) return 0; this.reel = false; this.emit('cue', { id: DREDGE_CUES.reelPried, t: this.t }); return 3; }
+  pryReel() {
+    if (!this.reel) return 0;
+    this.reel = false;
+    this._cue(DREDGE_CUES.reelPried);
+    // a haul in its lift has nothing left to haul it: the loop drops back slack
+    if (this.attack?.id === 'haul') this._breakOff('dropped');
+    return 3;
+  }
 
   /** Is drum i inert now? */
   inert(i) { return this.t >= this.inertAtOf[i]; }
+
+  /* ----------------------------------------------------------- her answers -------------------------------------------- */
+
+  /** Her blade through a loop's rope. A lifting loop cut never snaps. Returns true when a loop was cut. */
+  cutLoop(loopId) {
+    const lifting = this.attack?.id === 'haul' && this.attack.loopId === loopId;
+    const L = cutLoop(loopId);
+    if (!L) return false;
+    this.loopIds = this.loopIds.filter((i) => i !== loopId);
+    this.stats.cuts++;
+    this.struck = true;
+    this._cue(DREDGE_CUES.cableCut, { loop: loopId });
+    this.emit('cut', { loop: loopId, during: lifting ? 'haul' : null, t: this.t });
+    if (lifting) this._endHaul('cut');
+    return true;
+  }
+
+  /** A net over its front drums (the Hand Net 5 s, the Basalt Net 6.5 s, the Wire Net 8 s): it stands, no blow starts. */
+  netHold(seconds) {
+    if (!this.alive || !(seconds > 0)) return false;
+    this.struck = true;
+    if (this.attack) this._breakOff('dropped');
+    const was = this.state;
+    this.holdT = Math.max(this.holdT, seconds); this.staggerT = 0; this.recoverT = 0;
+    this.state = 'held'; this.stats.held++;
+    if (was !== 'held') this._cue(DREDGE_CUES.netted);
+    this._lamp();
+    return true;
+  }
+
+  /** A heavy blow (or a coupling's break): the train jolts off its stride; a wind-up or a lift is broken off. */
+  stagger(seconds = DREDGE_RULES.staggerS) {
+    if (!this.alive || this.state === 'held') return false;
+    if (this.attack) this._breakOff('dropped');
+    const was = this.state;
+    this.staggerT = Math.max(this.staggerT, seconds); this.recoverT = 0;
+    this.state = 'staggered'; this.stats.staggers++;
+    if (was !== 'staggered') this._cue(DREDGE_CUES.stagger);
+    this._lamp();
+    return true;
+  }
+
+  /** Brine (Seized): it crawls and winds up slower for `seconds`. */
+  seize(seconds = 8) { this.seizedT = Math.max(this.seizedT, seconds); }
+
+  /** Dust (Clouded): the lamp dark, she is lost (a strike forgotten), a wind-up broken off. */
+  blind(seconds = DREDGE_RULES.blindS) {
+    if (!this.alive) return false;
+    this.blindT = Math.max(this.blindT, seconds); this.struck = false;
+    if (this.attack && this.attack.id !== 'haul' && this.attack.phase === 'windup') this._breakOff('dropped');
+    this._lamp();
+    return true;
+  }
+
+  /** Dead (its body's health spent): the lamp dark, nothing moves again. */
+  kill() {
+    if (!this.alive) return;
+    if (this.attack) this._breakOff('dropped');
+    this.alive = false; this.lamp = 'dark';
+    this._cue(DREDGE_CUES.dark);
+  }
+
+  /* -------------------------------------------------------------- the step -------------------------------------------- */
 
   step(dt, her) {
     if (!this.alive) return;
     this.t += dt;
     const R = DREDGE_RULES, d = her ? Math.hypot(her.x - this.pose[0].x, her.z - this.pose[0].z) : Infinity;
-    const awake = this.struck || d <= R.wakeR;
     for (const k of Object.keys(this.cool)) this.cool[k] = Math.max(0, this.cool[k] - dt);
+    this.seizedT = Math.max(0, this.seizedT - dt);
+    this.blindT = Math.max(0, this.blindT - dt);
+    const blind = this.blindT > 0;
+    const awake = this.struck || (!blind && d <= R.wakeR);
+    this.awake = awake;
 
     // the loops: a lifting loop snaps at 1.2 s
     for (const id of stepLoops(this.t)) this._snap(id, her);
 
-    if (this.attack) this._stepAttack(her);
-    else if (awake) this._choose(her, d);
+    if (this.state === 'held') {
+      this.holdT -= dt;
+      if (this.holdT <= 0) { this.holdT = 0; this._resume(DREDGE_CUES.free); }
+    } else if (this.state === 'staggered') {
+      this.staggerT -= dt;
+      if (this.staggerT <= 0) { this.staggerT = 0; this._resume(DREDGE_CUES.resume); }
+    } else if (this.state === 'recover') {
+      // timed from the blow's end on the brain's own clock (not counted down: a snap at the top of a step lost a tick)
+      this.recoverT = Math.max(0, this.recoverUntil - this.t);
+      if (this.t >= this.recoverUntil - 1e-9) { this.recoverT = 0; this.breathUntil = this.t + R.breathS; this._resume(DREDGE_CUES.resume); }
+    } else if (this.attack) this._stepAttack(dt, her);
+    else if (awake && !blind && this.t >= this.breathUntil - 1e-9) this._choose(her, d);
 
-    const lampWas = this.lamp;
-    this.lamp = this.attack ? 'hostile' : awake ? 'wary' : 'calm';
-    if (this.lamp !== lampWas) this.emit('cue', { id: DREDGE_CUES[this.lamp], t: this.t });
+    this._lamp();
 
-    // work: walk the round, stop at each stop, pay out there (it keeps working while wary; it halts in an attack)
-    if (!this.attack) this._work(dt);
+    // work: walk the round, stop at each stop, pay out there (it keeps working while wary; it halts in a blow, a hold,
+    // a stagger and a recovery)
+    if (!this.attack && (this.state === 'walk' || this.state === 'stop')) {
+      this._mode(dt, her, awake);
+      if (this.mode === 'round') this._work(dt); else this._hunt(dt, her);
+    }
     this._pose();
+  }
+
+  /* -------------------------------------------------------------- the hunt -------------------------------------------- */
+
+  /** Round, hunt or return: struck or near, it hunts her; unprovoked for `calmS` it goes back to its round. */
+  _mode(dt, her, awake) {
+    const H = DREDGE_RULES.hunt;
+    const provoked = !!her && awake && this.blindT <= 0 && Math.hypot(her.x - this.pose[0].x, her.z - this.pose[0].z) <= H.farM;
+    this.calmT = provoked ? 0 : this.calmT + dt;
+    if (provoked && this.mode !== 'hunt') {
+      if (this._nearestDrum(her).d <= H.closeM) return;      // she is beside it: it works on and strikes from where it is
+      this.mode = 'hunt'; this.joinAt = null;
+      if (this.state === 'stop') { this.state = this.working = 'walk'; this._cue(DREDGE_CUES.walk); }
+      this._plan(her);
+    } else if (this.mode === 'hunt' && this.calmT >= H.calmS) {
+      this.mode = 'return';
+      this._planReturn();
+    }
+  }
+
+  /** Walk the hunt (or the way back) it laid; lay more as it goes. */
+  _hunt(dt, her) {
+    const R = DREDGE_RULES, H = R.hunt;
+    this.state = this.working = 'walk';
+    if (this.mode === 'hunt') {
+      this.planT += dt;
+      const left = this.path.len - this.s;
+      // she is beside it: it stands and lets the blows do the work
+      const close = her && this._nearestDrum(her).d <= H.closeM;
+      if (her && (this.planT >= H.replanS || left < 3) && !close) this._plan(her);
+      if (close || left < 0.5) return;
+    }
+    this.charging = this.mode === 'hunt' && !!her && this._ahead(her, H.charge);
+    const speed = (this.charging ? H.charge.speed : H.speed) * (this.seizedT > 0 ? R.seized.speedK : 1);
+    const ds = Math.min(speed * dt, Math.max(0, this.path.len - this.s - 0.05));
+    this.s += ds; this.gait += ds / R.strideM;
+    // back on its round: once every drum is on the round's own line, it walks the round again
+    if (this.mode === 'return' && this.joinAt && this.s >= this.joinAt.s + 7 * TRAIN.pitch) {
+      const sR = this.joinAt.sRound + (this.s - this.joinAt.s), len = this.round.len;
+      this.path = this.round; this.s = ((sR % len) + len) % len; this.mode = 'round'; this.joinAt = null;
+      // the next stop ahead of where it joined
+      let best = 0, bd = Infinity;
+      this.stops.forEach((q, i) => { const ahead = (((q - this.s) % len) + len) % len; if (ahead > 1 && ahead < bd) { bd = ahead; best = i; } });
+      this.stopIdx = best;
+    } else if (this.mode === 'return' && this.s >= this.path.len - 0.1) this._planReturn();
+  }
+
+  /** Is she `minM`-`maxM` dead ahead of the roller (inside `coneDeg`)? */
+  _ahead(p, C) {
+    const f = this._local(0, p), d = Math.hypot(f.along, f.across);
+    return d >= C.minM && d <= C.maxM && f.along > 0 && Math.abs(Math.atan2(f.across, f.along)) <= (C.coneDeg * Math.PI) / 180;
+  }
+
+  /** The 14 m of line behind the front drum on the line it walks now (so the drums behind stay where they are). */
+  _trail() {
+    const out = [], back = 7 * TRAIN.pitch + 1.5;
+    for (let u = this.s - back; u <= this.s + 1e-6; u += 0.25) { const q = this.path.at(u); out.push({ x: q.x, z: q.z }); }
+    return out;
+  }
+
+  /** Lay a line from the front drum toward `goal(x, z)` (a point, or a carrot along the round): turn no tighter than turnR. */
+  _steer(pts, goal, maxM, until = null) {
+    const H = DREDGE_RULES.hunt, step = 0.25, dTurn = step / H.turnR;
+    let a = pts[pts.length - 2], b = pts[pts.length - 1], h = Math.atan2(b.x - a.x, b.z - a.z), x = b.x, z = b.z;
+    let gy = this.groundAt(x, z);
+    for (let m = 0; m < maxM; m += step) {
+      const g = goal(x, z), want = Math.atan2(g.x - x, g.z - z), e = Math.atan2(Math.sin(want - h), Math.cos(want - h));
+      // the turn toward the goal if the sand runs on a turning circle ahead of it (7 m: it can still turn along a straight
+      // edge from there), else the hardest turn toward the higher sand: it turns from the water's edge before it reaches it
+      const turns = [Math.max(-dTurn, Math.min(dTurn, e)), -dTurn, dTurn];
+      let pick = null, best = -Infinity;
+      for (let k = 0; k < turns.length; k++) {
+        const hh = h + turns[k], nx = x + Math.sin(hh) * step, nz = z + Math.cos(hh) * step, ny = this.groundAt(nx, nz);
+        // never into the sea, never up or down a step
+        if (ny < H.shoreM || Math.abs(ny - gy) > H.stepM * 0.5) continue;
+        // what lies ahead on this turn: straight on for a gentle one, round its turning circle (to a half turn) for a hard one
+        let ahead = Infinity;
+        if (Math.abs(turns[k]) < dTurn - 1e-9) ahead = Math.min(this.groundAt(x + Math.sin(hh) * 3.5, z + Math.cos(hh) * 3.5), this.groundAt(x + Math.sin(hh) * (H.turnR + 1), z + Math.cos(hh) * (H.turnR + 1)));
+        else for (let u = 1; u <= 6; u++) {
+          const sg = Math.sign(turns[k]), ang = (u / 6) * Math.PI, cx = x + Math.cos(hh) * H.turnR * sg, cz = z - Math.sin(hh) * H.turnR * sg;
+          ahead = Math.min(ahead, this.groundAt(cx - Math.cos(hh + sg * ang) * H.turnR * sg, cz + Math.sin(hh + sg * ang) * H.turnR * sg));
+        }
+        if (k === 0 && ahead >= H.shoreM) { pick = { h: hh, nx, nz, ny }; break; }
+        if (k > 0 && ahead > best) { best = ahead; pick = { h: hh, nx, nz, ny }; }
+      }
+      if (!pick) break;
+      h = pick.h; x = pick.nx; z = pick.nz; gy = pick.ny;
+      pts.push({ x, z });
+      if (until && until(x, z, h)) { pts.met = true; break; }
+    }
+    return pts;
+  }
+
+  /** A hunt toward her: the trail behind it, then a line toward her and on past her place (it lunges through). */
+  _plan(her) {
+    this.planT = 0;
+    const H = DREDGE_RULES.hunt, pts = this._trail(), n0 = pts.length;
+    const gx = her.x, gz = her.z;
+    this._steer(pts, () => ({ x: gx, z: gz }), H.leadM, (x, z) => Math.hypot(x - gx, z - gz) < 0.6);
+    // and on straight past her place a little, so the roller rolls through where she stood
+    const a = pts[pts.length - 2], b = pts[pts.length - 1];
+    if (pts.length > n0 && a && b) { const L = Math.hypot(b.x - a.x, b.z - a.z) || 1; this._steer(pts, (x, z) => ({ x: x + (b.x - a.x) / L * 10, z: z + (b.z - a.z) / L * 10 }), 3); }
+    if (pts.length - n0 < 2) return;              // nowhere to go (the sea, a step): it stands its ground
+    this._swap(pts);
+  }
+
+  /** The way back: the trail, then pure pursuit of a point 6 m ahead on the round until it runs on the round's own line. */
+  _planReturn() {
+    const pts = this._trail(), R = this.round;
+    this._steer(pts, (x, z) => { const q = R.at(R.nearestS(x, z) + 6); return { x: q.x, z: q.z }; }, 120, (x, z, h) => {
+      const sR = R.nearestS(x, z), q = R.at(sR);
+      return Math.hypot(q.x - x, q.z - z) < 0.12 && Math.abs(Math.atan2(Math.sin(Math.atan2(q.tx, q.tz) - h), Math.cos(Math.atan2(q.tx, q.tz) - h))) < 0.06;
+    });
+    if (!pts.met) {
+      // not on its round yet (a step or the sea in the way, or the line ran out): walk what it laid and lay more at its end
+      if (pts.length > this._trail().length + 1) this._swap(pts);
+      return;
+    }
+    const last = pts[pts.length - 1], sRound = R.nearestS(last.x, last.z);
+    const join = this._swap(pts, true);
+    // then the round itself for the train's length and more
+    const P = [...this.path.pts];
+    for (let u = 0.25; u <= 7 * TRAIN.pitch + 6; u += 0.25) { const q = R.at(sRound + u); P.push({ x: q.x, z: q.z }); }
+    const s = this.s;
+    this.path = makePath(P, false); this.s = s;
+    this.joinAt = { s: join, sRound };
+  }
+
+  /** Walk `pts` from now: the front drum stays where it stands. Returns the new path's length (the join, for a return). */
+  _swap(pts, keepLen = false) {
+    const P = makePath(pts, false), back = 7 * TRAIN.pitch + 1.5;
+    this.path = P; this.s = back;
+    return keepLen ? P.len : back;
+  }
+
+  /** The lamp by state (bible §7.3): dark while blind, hostile in a blow's wind-up and strike, wary awake, else calm. */
+  _lamp() {
+    const was = this.lamp;
+    const blow = this.attack && (this.attack.phase === 'windup' || this.attack.phase === 'strike' || this.attack.id === 'haul');
+    this.lamp = !this.alive || this.blindT > 0 ? 'dark' : blow ? 'hostile'
+      : this.awake || this.struck || this.state === 'held' || this.state === 'staggered' || this.state === 'recover' ? 'wary' : 'calm';
+    if (this.lamp !== was) this._cue(DREDGE_CUES[this.lamp]);
+  }
+
+  /** Back to its work after a blow, a hold or a stagger (a blow at a stop goes back to the stop, its clock kept). */
+  _resume(cue) {
+    this.state = this.working;
+    this._cue(cue);
   }
 
   _work(dt) {
     const R = DREDGE_RULES, stops = this.stops, len = this.path.len;
     if (this.state === 'stop') {
       this.stopT += dt;
-      if (this.stopT >= R.stopS) { this.state = 'walk'; this.stopIdx = (this.stopIdx + 1) % stops.length; this.emit('cue', { id: DREDGE_CUES.walk, t: this.t }); }
+      if (this.stopT >= R.stopS) { this.state = this.working = 'walk'; this.stopIdx = (this.stopIdx + 1) % stops.length; this._cue(DREDGE_CUES.walk); }
       return;
     }
-    this.state = 'walk';
+    this.state = this.working = 'walk';
     const lap = Math.floor(this.s / len), target = lap * len + stops[this.stopIdx];
-    const want = target > this.s ? target : target + len;
-    const ds = Math.min(R.speed * dt, want - this.s);
+    // the stop's target ahead of it (a lunge may have carried it a little past: then the stop is where it stands)
+    let want = target > this.s ? target : target + len;
+    if (want - this.s > len - 4) want = this.s;
+    const speed = R.speed * (this.seizedT > 0 ? R.seized.speedK : 1);
+    const ds = Math.min(speed * dt, want - this.s);
     this.s += ds; this.gait += ds / R.strideM;
-    if (want - this.s < 1e-6) { this.state = 'stop'; this.stopT = 0; this.emit('cue', { id: DREDGE_CUES.stop, t: this.t }); this._payOut(); }
+    if (want - this.s < 1e-6) { this.state = this.working = 'stop'; this.stopT = 0; this._cue(DREDGE_CUES.stop); this._payOut(); }
   }
 
   /** At a stop: lay a loop inside the round beside the middle drums; take the oldest up past maxLoops. */
   _payOut() {
+    if (!this.reelLive) return;
     const mid = this.pose[3];
     // to the round's inside from the middle drum (the side whose point 1 m out lies inside the closed round): 0.4 m clear
     // of its legs, plus the loop's radius
@@ -363,67 +664,150 @@ export class DredgeBrain {
     const id = payOut(loopShape(x, z, mid.yaw, DREDGE_RULES.loopR, DREDGE_RULES.loopR), this.groundAt);
     if (!id) return;
     this.loopIds.push(id);
-    this.emit('cue', { id: DREDGE_CUES.payOut, t: this.t, loop: id });
-    while (this.loopIds.length > DREDGE_RULES.maxLoops) { takeUp(this.loopIds.shift()); this.emit('cue', { id: DREDGE_CUES.takeUp, t: this.t }); }
+    this._cue(DREDGE_CUES.payOut, { loop: id });
+    while (this.loopIds.length > DREDGE_RULES.maxLoops) { takeUp(this.loopIds.shift()); this._cue(DREDGE_CUES.takeUp); }
+  }
+
+  /** Her place in drum i's frame: { along, across } (along its heading; across to its right). */
+  _local(i, p) {
+    const q = this.pose[i], sx = Math.sin(q.yaw), cz = Math.cos(q.yaw), rx = p.x - q.x, rz = p.z - q.z;
+    return { along: rx * sx + rz * cz, across: rx * cz - rz * sx };
   }
 
   _choose(her, d) {
     if (!her) return;
-    const R = DREDGE_RULES, front = this.pose[0];
+    const R = DREDGE_RULES;
     const L = loopAt(her);
     let pick = null;
-    if (L && this.reel && this.cool.haul <= 0 && L.state === 'slack' && this.loopIds.includes(L.id)) pick = { id: 'haul', windupS: 0, loopId: L.id };
+    if (L && this.reelLive && this.cool.haul <= 0 && L.state === 'slack' && this.loopIds.includes(L.id)) pick = { id: 'haul', windupS: 0, loopId: L.id, herIn: true };
     else {
       // her place in the front drum's frame
-      const sx = Math.sin(front.yaw), cz = Math.cos(front.yaw), rx = her.x - front.x, rz = her.z - front.z;
-      const along = rx * sx + rz * cz, across = rx * cz - rz * sx;
-      if (along > 0 && along <= R.drag.reachM && Math.abs(across) < 1.5 && this.cool.drag <= 0) pick = { id: 'drag', windupS: R.drag.windupS };
-      // the coil is swept off the train's flank: its reach is read from the nearest working drum
-      else if (this._nearestDrum(her) <= R.coil.reachM && this.cool.coil <= 0) pick = { id: 'coil', windupS: R.coil.windupS };
-      else if (this.reel && Math.hypot(her.x - this.pose[6].x, her.z - this.pose[6].z) <= R.lash.reachM && this.cool.lash <= 0) pick = { id: 'lash', windupS: R.lash.windupS };
+      const f = this._local(0, her), near = this._nearestDrum(her);
+      if (f.along > 0 && f.along <= R.drag.reachM && Math.abs(f.across) < 1.5 && this.cool.drag <= 0) pick = { id: 'drag' };
+      // the coil is swept off the train's flank: its reach is read from the nearest working drum, on her side of it
+      else if (near.d <= R.coil.reachM && this.cool.coil <= 0) pick = { id: 'coil', drum: near.i, side: Math.sign(this._local(near.i, her).across) || 1 };
+      else if (this.reelLive && Math.hypot(her.x - this.pose[6].x, her.z - this.pose[6].z) <= R.lash.reachM && this.cool.lash <= 0) pick = { id: 'lash' };
+      if (pick) pick.windupS = R[pick.id].windupS * (this.seizedT > 0 ? R.seized.windupK : 1);
     }
     if (!pick) return;
     this.decisions.push({ t: this.t, id: pick.id });
-    this.attack = { ...pick, t0: this.t };
-    this.state = pick.windupS > 0 ? 'windup' : 'attack';
+    this.stats.blows++;
+    // the aim is taken now: where she stands (Lash), the flank she is on (Coil), the roller's corridor (Drag)
+    this.attack = { ...pick, t0: this.t, aim: { x: her.x, z: her.z }, phase: pick.id === 'haul' ? 'strike' : 'windup', hit: false, s0: this.s };
+    this.state = pick.id === 'haul' ? 'attack' : 'windup';
     if (pick.id === 'haul') {
       startHaul(pick.loopId, this.t);
-      this.emit('cue', { id: DREDGE_CUES.haulSing, t: this.t, loop: pick.loopId });
-    } else this.emit('cue', { id: DREDGE_CUES[`${pick.id}Windup`], t: this.t });
+      this._cue(DREDGE_CUES.haulSing, { loop: pick.loopId });
+      this._phase('haul', 'windup');
+    } else { this._cue(DREDGE_CUES[`${pick.id}Windup`]); this._phase(pick.id, 'windup'); }
   }
 
-  /** Her distance to the nearest drum that is not inert (m). */
+  /** Her distance to the nearest drum that is not inert (m), and which. */
   _nearestDrum(p) {
-    let d = Infinity;
-    for (let i = 0; i < 7; i++) if (!this.inert(i)) d = Math.min(d, Math.hypot(p.x - this.pose[i].x, p.z - this.pose[i].z));
-    return d;
+    let d = Infinity, i0 = -1;
+    for (let i = 0; i < 7; i++) if (!this.inert(i)) { const e = Math.hypot(p.x - this.pose[i].x, p.z - this.pose[i].z); if (e < d) { d = e; i0 = i; } }
+    return { d, i: i0 };
   }
 
-  _stepAttack(her) {
+  /** Does the blow land on `p` now? (one reading per strike step; the aim is the wind-up's) */
+  _reaches(A, p) {
+    const R = DREDGE_RULES, spec = R[A.id];
+    if (A.id === 'coil') {
+      const i = this.inert(A.drum) ? this._nearestDrum(p).i : A.drum;
+      if (i < 0) return false;
+      const q = this.pose[i];
+      return Math.hypot(p.x - q.x, p.z - q.z) <= spec.reachM && Math.sign(this._local(i, p).across) === A.side;
+    }
+    if (A.id === 'drag') {
+      // the corridor ahead of the roller as the train lunges: from the front drum's face to the roller's reach
+      const f = this._local(0, p);
+      return f.along > -0.2 && f.along <= TRAIN.cutterAhead + 0.9 && Math.abs(f.across) <= spec.wideM;
+    }
+    if (A.id === 'lash') {
+      // the line from the reel toward where she stood at the wind-up, `reachM` long
+      const r = this.pose[6], ax = A.aim.x - r.x, az = A.aim.z - r.z, L = Math.hypot(ax, az) || 1, ux = ax / L, uz = az / L;
+      const u = Math.max(0, Math.min(spec.reachM, (p.x - r.x) * ux + (p.z - r.z) * uz));
+      return Math.hypot(r.x + ux * u - p.x, r.z + uz * u - p.z) <= spec.wideM;
+    }
+    return false;
+  }
+
+  _stepAttack(dt, her) {
     const A = this.attack, R = DREDGE_RULES;
     if (A.id === 'haul') return;                     // the loop's own clock ends it (_snap)
-    const into = this.t - A.t0;
-    if (into < A.windupS) return;
-    // the strike: one reading of reach at the end of the wind-up
-    const spec = R[A.id], front = this.pose[0], back = this.pose[6];
-    const from = A.id === 'lash' ? back : front;
-    const reach = (p) => (A.id === 'coil' ? this._nearestDrum(p) : Math.hypot(p.x - from.x, p.z - from.z)) <= spec.reachM;
-    if (her && reach(her)) this.emit('damage', { target: 'brea', amount: spec.damage, knockdown: false, attack: A.id, t: this.t });
-    for (const p of this.people()) if (reach(p)) this.emit('damage', { target: p, amount: spec.damage, knockdown: false, attack: A.id, t: this.t });
-    this.emit('cue', { id: DREDGE_CUES[A.id], t: this.t });
+    const spec = R[A.id], into = this.t - A.t0;
+    if (A.phase === 'windup') {
+      if (into < A.windupS) return;
+      A.phase = 'strike'; A.ts = this.t; this.state = 'attack';
+      this._cue(DREDGE_CUES[A.id]);
+      this._phase(A.id, 'strike');
+    }
+    // the strike: the drag lunges the train along its path; every strike reads its reach each step until it lands once
+    if (A.id === 'drag') {
+      const k = Math.min(1, (this.t - A.ts) / spec.strikeS), want = A.s0 + spec.lungeM * k * k * (3 - 2 * k), ds = Math.max(0, want - this.s);
+      this.s += ds; this.gait += ds / R.strideM;
+      this._pose();
+    }
+    if (!A.hit && her && this._reaches(A, her)) { A.hit = true; this.stats.hits++; this.emit('damage', { target: 'brea', amount: spec.damage, knockdown: false, attack: A.id, t: this.t }); }
+    for (const p of this.people()) if (!A.people && this._reaches(A, p)) { A.people = true; this.emit('damage', { target: p, amount: spec.damage, knockdown: false, attack: A.id, t: this.t }); }
+    if (this.t - A.ts < spec.strikeS - 1e-9) return;
+    if (!A.hit) this.stats.dodged++;
+    if (A.id === 'lash') this._lashLoop(A.aim);
     this.cool[A.id] = spec.coolS;
-    this.attack = null; this.state = 'walk';
+    this._recover(A.id, spec.recoverS);
+  }
+
+  /** The flung cable lands as a coil round where she stood (sand above the 1.1 m line only); the oldest is taken up. */
+  _lashLoop(at) {
+    if (!this.reelLive) return;
+    const id = payOut(loopShape(at.x, at.z, this.pose[6].yaw, R_LASH(), R_LASH()), this.groundAt);
+    if (!id) return;
+    this.loopIds.push(id);
+    this._cue(DREDGE_CUES.payOut, { loop: id, lash: true });
+    while (this.loopIds.length > DREDGE_RULES.maxLoops) { takeUp(this.loopIds.shift()); this._cue(DREDGE_CUES.takeUp); }
+  }
+
+  _recover(id, s) {
+    this.attack = null;
+    this.state = 'recover'; this.recoverT = s; this.recoverUntil = this.t + s;
+    this._cue(DREDGE_CUES.recover);
+    this._phase(id, 'recover');
+  }
+
+  /** A blow broken off (a net, a stagger, a pried reel, Dust in its wind-up): a lifting loop drops slack. */
+  _breakOff(how) {
+    const A = this.attack;
+    if (!A) return;
+    if (A.id === 'haul') { dropHaul(A.loopId); this._endHaul(how, true); return; }
+    this.cool[A.id] = R_COOL(A.id);
+    this.attack = null;
+    this.state = this.working;
+    this._phase(A.id, 'cancel');
+  }
+
+  /** A haul that ends without hurting her: she stood in the loop at its start, so she survived it. */
+  _endHaul(how, quiet = false) {
+    const A = this.attack;
+    if (!A || A.id !== 'haul') return;
+    if (A.herIn) { this.stats.survived++; this.emit('haul-survived', { loop: A.loopId, how, t: this.t }); }
+    this.cool.haul = DREDGE_RULES.haul.coolS;
+    if (quiet) { this.attack = null; this.state = this.working; this._phase('haul', 'cancel'); return; }
+    this._recover('haul', DREDGE_RULES.haul.recoverS);
   }
 
   _snap(loopId, her) {
     const R = DREDGE_RULES.haul, L = LOOPS.find((l) => l.id === loopId);
-    this.emit('cue', { id: DREDGE_CUES.haulSnap, t: this.t, loop: loopId });
-    if (L && her && loopAt(her)?.id === loopId) this.emit('damage', { target: 'brea', amount: R.damage, knockdown: R.knockdown, attack: 'haul', t: this.t });
+    this._cue(DREDGE_CUES.haulSnap, { loop: loopId });
+    this._phase('haul', 'strike');
+    const inside = !!(L && her && loopAt(her)?.id === loopId);
+    if (inside) { this.stats.hits++; this.emit('damage', { target: 'brea', amount: R.damage, knockdown: R.knockdown, attack: 'haul', t: this.t }); }
     for (const p of this.people()) if (loopAt(p)?.id === loopId) this.emit('damage', { target: p, amount: R.damage, knockdown: R.knockdown, attack: 'haul', t: this.t });
     // the snapped loop is wound back onto the reel
     takeUp(loopId); this.loopIds = this.loopIds.filter((i) => i !== loopId);
-    this.cool.haul = R.coolS;
-    if (this.attack?.id === 'haul') { this.attack = null; this.state = 'walk'; }
+    if (this.attack?.id === 'haul' && this.attack.loopId === loopId) {
+      if (inside) { this.cool.haul = R.coolS; this._recover('haul', R.recoverS); }
+      else { this.stats.dodged++; this._endHaul('out'); }
+    } else this.cool.haul = R.coolS;
   }
 
   _pose() {
@@ -439,3 +823,7 @@ export class DredgeBrain {
     for (let i = 0; i < 7; i++) if (this.inert(i)) { g[i * 2].lift = 0; g[i * 2 + 1].lift = 0; g[i * 2].stands = g[i * 2 + 1].stands = true; }
   }
 }
+
+/** A broken-off blow's cool-down: half its own (it was never spent). */
+const R_LASH = () => DREDGE_RULES.lashLoopR;
+const R_COOL = (id) => (DREDGE_RULES[id]?.coolS ?? 4) * 0.5;

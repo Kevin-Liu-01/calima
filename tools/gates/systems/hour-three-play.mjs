@@ -30,6 +30,7 @@ import { ANCHORS, ANCHOR_COUNT } from '../../../src/world/sites/pinned-layout.js
 import { BASKETS } from '../../../src/world/settlements/mistfold-baskets.js';
 import { worldHands } from '../../../src/entities/anim/worldHands.js';
 import { LOOPS } from '../../../src/instruments/kinds/dredge/cable.js';
+import { playDredgeFight } from '../instruments/m4/dredge-fight.mjs';
 import { FOGCATCHERS, TAVO_ANCHOR } from '../../../src/world/npc/people/fogcatchers.js';
 import { BRAZIERS, MISTFOLD_BRAZIER, KINDLE_HOLD } from '../../../src/game/brazier/rules.js';
 import { NETS } from '../../../src/world/blockout/places.js';
@@ -96,7 +97,10 @@ export function playLeg(leg, seed) {
   const grey7 = leg === 7 && !modules.length ? leg7Grey(seed) : null;
   // (M4, area F) "The Harp" on grey: leg 7's tail from where she reached Mistfold, leg 8 from the Mistfold Brazier
   const harp = (leg === 7 || leg === 8) && !modules.length ? harpGrey(leg, seed, grey7?.mistfold?.numbers?.reachedAt ?? null) : null;
-  const grey = grey7 || harp ? { ...(grey7 || {}), ...(harp || {}) } : null;
+  // (M4 build-out 4, area E's smallest change here) leg 10's Dredge beats: the fight played in Node on the game's brain
+  // (tools/gates/instruments/m4/dredge-fight.mjs: her input's rules, her numbers read from the game's files)
+  const dredge = leg === 10 && !modules.length ? dredgeBeats(seed) : null;
+  const grey = grey7 || harp || dredge ? { ...(grey7 || {}), ...(harp || {}), ...(dredge || {}) } : null;
   return beatsOfLeg(leg).map((b) => {
     const greyIds = b.needs.filter((id) => !(NODE_NEEDS[id]?.() ?? false) && (NODE_GREY[id]?.() ?? false));
     const missing = b.needs.filter((id) => !(NODE_NEEDS[id]?.() ?? false) && !greyIds.includes(id));
@@ -107,6 +111,18 @@ export function playLeg(leg, seed) {
     const over = g.tookS != null && g.tookS > b.budgetS;
     return { ...base, ok: !g.why && !over, why: g.why ?? (over ? `over budget: ${g.tookS} s against ${b.budgetS} s` : null), hp: g.hp, tookS: g.tookS, numbers: g.numbers };
   });
+}
+
+/** Leg 10's Dredge beats from one seeded fight (rung 3): each beat's time from the last, her hp at it, the fight's numbers. */
+function dredgeBeats(seed) {
+  const r = playDredgeFight({ seed, rung: 3 });
+  const n = { blows: r.numbers.blows, hitsOnHer: r.numbers.hitsTaken.length, dodged: r.numbers.dodged, arrows: r.numbers.arrows, arrowHits: r.numbers.arrowHits, lowestHp: r.lowestHp };
+  const out = {};
+  for (const id of ['dredge-seen', 'haul-taut', 'couplings', 'reel']) {
+    const b = r.beats[id];
+    out[id] = b ? { tookS: b.tookS, hp: b.hp, why: r.lowestHp < HP_FLOOR ? `lowest hp ${r.lowestHp}` : null, numbers: n } : { tookS: null, hp: r.hp, why: r.why ?? `not reached: ${id}`, numbers: n };
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ leg 7 on grey, in Node */

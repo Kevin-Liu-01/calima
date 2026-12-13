@@ -126,6 +126,53 @@ export function taut(loopId, t) {
 }
 
 /**
+ * (M4 build-out 4, behaviour) Cut a loop where it lies: a blade through the rope (her lance's strike on it), slack or
+ * lifting. The loop is gone from the sand (the cut ends are wound back by the reel); a lifting loop cut mid-lift never
+ * snaps. Returns the cut loop (its last state and points), or null.
+ * @param {string} loopId
+ * @returns {Readonly<CableLoop> | null}
+ */
+export function cutLoop(loopId) {
+  const l = STORE.get(loopId);
+  if (!l || l.state === 'taut') return null;
+  const out = Object.freeze({ ...l });
+  STORE.delete(loopId);
+  publish();
+  return out;
+}
+
+/**
+ * (M4 build-out 4) A lifting loop let go (the train netted or knocked off its stride mid-haul): it drops back slack on
+ * the sand. @param {string} loopId @returns {boolean}
+ */
+export function dropHaul(loopId) {
+  const l = STORE.get(loopId);
+  if (!l || l.state !== 'lifting') return false;
+  l.state = 'slack'; l.liftStart = -1;
+  publish();
+  return true;
+}
+
+/**
+ * The nearest point of any loop's rope to `pos` (m), and that loop: what a blade at `pos` can reach.
+ * @param {{ x: number, z: number }} pos
+ * @returns {{ loop: Readonly<CableLoop>, d: number, x: number, z: number } | null}
+ */
+export function nearestRope(pos) {
+  let best = null;
+  for (const l of LOOPS) {
+    const P = l.points;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((pos.x - a.x) * dx + (pos.z - a.z) * dz) / L2));
+      const x = a.x + dx * u, z = a.z + dz * u, d = Math.hypot(pos.x - x, pos.z - z);
+      if (!best || d < best.d) best = { loop: l, d, x, z };
+    }
+  }
+  return best;
+}
+
+/**
  * Advance the loops to time t: a lifting loop whose lift is done is `taut` (the snap). Returns the ids that snapped now.
  * @param {number} t
  * @returns {string[]}
