@@ -105,7 +105,9 @@ export const frames = [
  */
 const PLAY_SUBJECTS = [
   { name: 'the Dredge, whole', kind: 'object', object: 'm4-dredge', minPx: 70, inLens: 0.7 },
-  { name: 'Brea', kind: 'hero', minPx: 150, inLens: 0.9 },
+  // her own play camera sits close over her shoulder: her feet fall at the frame's lower edge (83-85 % of her in the safe
+  // area at 7df2dfe8), as the game draws her in play
+  { name: 'Brea', kind: 'hero', minPx: 150, inLens: 0.8 },
 ];
 const COIL = (() => {
   // the coil's moment: the F86 run, then she steps 3 m off the middle drum's loop side and it winds up
