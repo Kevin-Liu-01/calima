@@ -1,6 +1,6 @@
 /**
- * THE GREY LEVELER (Milestone 4 wave 1 blockout, area C; brief §6, F80's written target). Plain grey shapes: proportion
- * and silhouette only. A hood over a blank mask, a long cloak, a banded sash across the chest, a banded staff held in the
+ * THE GREY LEVELER (Milestone 4 wave 1 blockout, area C; brief §6, F80's written target). Plain shapes: proportion
+ * and silhouette only (build-out 4: in the bible's flat colours, see GREYS). A hood over a blank mask, a long cloak, a banded sash across the chest, a banded staff held in the
  * right hand with one lamp at its top. No weapon. The mask is a re-used lamp housing with its iris shut: a shallow dome
  * with a closed ring, no lens, no light, no face drawn on it. The staff lamp is the ONLY lit part, and it is calm.
  *
@@ -33,14 +33,23 @@ export const HAND_LOW = Object.freeze({ x: 0.27, y: 0.95, z: 0.14 });
 /** The staff (m): its length to the lamp's cap. */
 export const STAFF_M = 2.16;
 
-const GREYS = { cloak: 0x2b2b2b, under: 0x4a4a48, mask: 0xd6d3cc, bandA: 0x8c8c88, bandB: 0xd0d0cc, staff: 0x6a6a66, skin: 0x8a8580 };
+/**
+ * (build-out 4) The bible's colours on the grey shapes (bible §4, the Levelers' column; brief §6): a lapilli-black wool
+ * cloak and hood, undyed grey-brown wool under it, the blank mask kaolin-white ceramic with its shut iris in dark bronze,
+ * the sash vermilion and white, the staff's bands kaolin and soot black as a levelling staff's (the Muster's tripods carry
+ * the same), the staff laurel wood, the hands in grey wool gloves. Flat colours and roughness only: no texture, nothing
+ * emissive but the one lamp.
+ */
+const GREYS = { cloak: 0x1a1918, under: 0x4d463e, mask: 0xe6e1d5, bandA: 0xb8331f, bandB: 0xe8e3d6, staff: 0x5b4632, skin: 0x8a8580, sootBand: 0x1c1b1a, bronze: 0x5e4a2c };
+const ROUGH = { cloak: 0.97, under: 0.95, mask: 0.42, bandA: 0.85, bandB: 0.85, staff: 0.75, skin: 0.9, sootBand: 0.8, bronze: 0.45 };
+const METAL = { bronze: 0.7 };
 const HAND_UP = Object.freeze({ x: 0.3, y: HAND_Y, z: 0.3 });
 
 export function buildLevelerGrey() {
   const root = new THREE.Group();
   root.name = 'm4-leveler-grey';
   const geos = [], mats = {};
-  const mat = (k) => mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: GREYS[k], roughness: 0.9 }));
+  const mat = (k) => mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: GREYS[k], roughness: ROUGH[k] ?? 0.9, metalness: METAL[k] ?? 0 }));
   const add = (geo, k, pos, rot, parent = root, name) => {
     const m = new THREE.Mesh(geo, typeof k === 'string' ? mat(k) : k);
     m.position.set(...pos); if (rot) m.rotation.set(...rot);
@@ -88,7 +97,7 @@ export function buildLevelerGrey() {
   add(new THREE.ConeGeometry(0.11, 0.2, 12), 'cloak', [0, 0.12, -0.16], [-Math.PI / 2 - 0.5, 0, 0], head);
   const mask = add(new THREE.SphereGeometry(0.115, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), 'mask', [0, 0.11, 0.085], [Math.PI / 2, 0, 0], head, 'mask');
   mask.scale.set(1, 0.55, 1.15);
-  add(new THREE.TorusGeometry(0.06, 0.008, 6, 20), 'under', [0, 0.115, 0.15], null, head, 'mask-iris-shut');   // the shut iris
+  add(new THREE.TorusGeometry(0.06, 0.008, 6, 20), 'bronze', [0, 0.115, 0.15], null, head, 'mask-iris-shut');   // the shut iris
   // the banded sash: right shoulder to left hip, eight bands in two greys (vermilion and white at the look): one mesh a grey
   const band = (k) => { const u = (k + 0.5) / 8; return { geo: new THREE.BoxGeometry(0.075, 0.07, 0.03), pos: [0.16 - 0.32 * u, 1.44 - 0.5 * u, 0.2 + 0.02 * Math.sin(u * Math.PI)], rot: [0, 0, 0.9] }; };
   add(merged([0, 2, 4, 6].map(band)), 'bandB', [0, 0, 0], null, body, 'sash');
@@ -119,10 +128,10 @@ export function buildLevelerGrey() {
   add(new THREE.CylinderGeometry(0.022, 0.025, 2.0, 10), 'staff', [0, 1.0, 0], null, staff);
   // the bands start above the hand, so the hand closes on the bare staff: one mesh a grey
   const sband = (k) => ({ geo: new THREE.CylinderGeometry(0.027, 0.027, 0.07, 10), pos: [0, 1.42 + k * 0.07, 0] });
-  add(merged([1, 3, 5, 7].map(sband)), 'bandA', [0, 0, 0], null, staff, 'staff-bands');
+  add(merged([1, 3, 5, 7].map(sband)), 'sootBand', [0, 0, 0], null, staff, 'staff-bands');
   add(merged([0, 2, 4, 6].map(sband)), 'bandB', [0, 0, 0], null, staff, 'staff-bands-2');
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: new THREE.Color(LEVELER.lamp), emissiveIntensity: 1.6, roughness: 0.4 });
-  add(merged([{ geo: new THREE.CylinderGeometry(0.05, 0.05, 0.08, 14), pos: [0, 2.0, 0] }, { geo: new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14), pos: [0, 2.15, 0] }]), 'under', [0, 0, 0], null, staff, 'staff-lamp-cage');
+  add(merged([{ geo: new THREE.CylinderGeometry(0.05, 0.05, 0.08, 14), pos: [0, 2.0, 0] }, { geo: new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14), pos: [0, 2.15, 0] }]), 'bronze', [0, 0, 0], null, staff, 'staff-lamp-cage');
   const lamp = add(new THREE.CylinderGeometry(0.042, 0.042, 0.1, 14), lampMat, [0, 2.09, 0], null, staff, 'staff-lamp');
   const LAMP_ON = lampMat.emissiveIntensity;
 
