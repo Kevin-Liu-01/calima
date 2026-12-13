@@ -676,13 +676,17 @@ body.cal-sighting .cal-objmark { opacity: 0; }
   background: var(--cal-staff);
   box-shadow: 0 0 0 1px var(--cal-under), 0 0 0 2px rgba(20, 22, 26, 0.16);
 }
-.cal-hair.hl { top: -0.5px; height: 1px; right: calc(11px * var(--s)); width: calc(30px * var(--s)); }
-.cal-hair.hr { top: -0.5px; height: 1px; left: calc(11px * var(--s)); width: calc(30px * var(--s)); }
-.cal-hair.vb { left: -0.5px; width: 1px; top: calc(11px * var(--s)); height: calc(20px * var(--s)); }
+.cal-hair.hl { top: -0.5px; height: 1px; right: calc(11px * var(--s) * var(--z, 1)); width: calc(30px * var(--s) * var(--z, 1)); }
+.cal-hair.hr { top: -0.5px; height: 1px; left: calc(11px * var(--s) * var(--z, 1)); width: calc(30px * var(--s) * var(--z, 1)); }
+.cal-hair.vb { left: -0.5px; width: 1px; top: calc(11px * var(--s) * var(--z, 1)); height: calc(20px * var(--s) * var(--z, 1)); }
 /* the stadia: two ticks that close on the centre as the draw tightens */
-.cal-hair.st, .cal-hair.sb { left: calc(-7px * var(--s)); width: calc(14px * var(--s)); height: 1px; transition: top 0.08s linear; }
-.cal-hair.st { top: calc(var(--spread) * -1 * var(--s)); }
-.cal-hair.sb { top: calc(var(--spread) * var(--s)); }
+.cal-hair.st, .cal-hair.sb { left: calc(-7px * var(--s) * var(--z, 1)); width: calc(14px * var(--s) * var(--z, 1)); height: 1px; transition: top 0.08s linear; }
+.cal-hair.st { top: calc(var(--spread) * -1 * var(--s) * var(--z, 1)); }
+.cal-hair.sb { top: calc(var(--spread) * var(--s) * var(--z, 1)); }
+/* (M4 G-b) the Sighting Bow's x2: the hairs scale with the zoom (--z, hud.js), drawn 1.5 px; the field note and tips step aside */
+.cal-sighted .cal-hair { height: 1.5px; }
+.cal-sighted .cal-hair.vb { height: calc(20px * var(--s) * var(--z, 1)); width: 1.5px; }
+.cal-sighted .cal-track, .cal-sighted .cal-tip { opacity: 0 !important; transition: opacity 0.2s ease; }
 
 .cal-drawscale {
   position: absolute;

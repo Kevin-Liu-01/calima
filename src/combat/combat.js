@@ -900,6 +900,8 @@ export class Combat {
     const anZ = player?.animator;
     if (anZ && anZ.aimZoom !== zoom) anZ.aimZoom = zoom;
     this.aimZoom = zoom;
+    // (M4 G-b) where the x2 lens sits (player._updateCamera reads it; null at x1)
+    this.aimLens = zoom > 1 ? (w?.aimLens ?? null) : null;
     const aimFov = (w?.noZoom) ? FOV_HIP : zoomFov(w?.aimFov ?? 44, zoom);
     // M1.8c (engine lane, the smallest change): off the aim the lens eases to the player's own FOV (the settings' FOV
     // and the sprint's widening, player._updateFov), not a fixed 55: the two eases fought, and the FOV slider read 77.6

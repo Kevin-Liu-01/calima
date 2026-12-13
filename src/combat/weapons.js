@@ -186,6 +186,8 @@ export const WEAPON_DEFS = [
      * the draw hand stays at the jaw corner (the rig never reads the zoom). See SIGHTING below. */
     id: 'sighting-bow', name: 'Sighting Bow', slot: 2,
     drawTime: 0.9, nockTime: 0.46, aimFov: 44, aimZoom: 2, steadyHoldS: 6, weakMul: 1.5,
+    // the x2 lens's place (SIGHTING.lens): further back, further out and higher than the Sabina's aim boom
+    aimLens: { back: 0.6, side: 0.15, lift: 0.2 },
     ammoTypes: ['hunter', 'hardpoint', 'fire'],
     stats: { damage: 0.62, speed: 0.42, range: 0.92, tear: 0.4 },
   },
@@ -357,6 +359,11 @@ export const SIGHTING = Object.freeze({
   id: 'sighting-bow', name: 'SIGHTING BOW',
   drawS: 0.9, zoom: 2, steadyHoldS: 6, weakMul: 1.5,
   triangles: 3, handInM: 6,
+  /* The x2 lens's place (the eye judge on F91 at d8bd7351: at the Sabina's 1.75 m boom the x2 view was 40 % her, her
+   * draw elbow end-on in the foreground). Aimed at x2 the boom is `back` m longer, the shoulder offset `side` m wider
+   * and the pivot `lift` m higher (standing only: A31's crouch pivot bar), so she sits in the lower-left third and the
+   * reticle's field is clear. The zoom is still the fov alone (x2.000); 0.6 m further back is 3 % at a 22 m target. */
+  lens: WEAPON_DEFS.find((w) => w.id === 'sighting-bow').aimLens,
   url: '/models/armory/bow-sighting.glb', row: 'armoryBowSighting',
   madeFrom: 'an old survey alidade',
   does: 'A long laminated bow with the guild\'s sight vane on its riser. Twice the view when drawn, a longer breath, and a weak point struck x1.5.',

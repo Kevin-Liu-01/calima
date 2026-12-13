@@ -2153,6 +2153,14 @@ export class HUD {
 
   _updateReticle(p) {
     const aiming = !!p.aiming;
+    // (M4 G-b, the smallest change in this file) the Sighting Bow's x2 (combat.aimZoom): the stadia scale with the zoom
+    // and the field note and the tips step aside, so the zoomed view is the target and the hairs only
+    const zoom = aiming ? (this.ctx.combat?.aimZoom ?? 1) : 1;
+    if (zoom !== this._lastZoom) {
+      this._lastZoom = zoom;
+      this.rootEl.classList.toggle('cal-sighted', zoom > 1);
+      this._crossEl.style.setProperty('--z', String(zoom > 1 ? zoom : 1));
+    }
     if (aiming !== this._lastAim) {
       this._lastAim = aiming;
       this._drawEl.classList.toggle('show', aiming);

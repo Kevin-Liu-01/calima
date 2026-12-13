@@ -4043,7 +4043,14 @@ void main() {
     this.recoil.pitch = this._recoilS.x;
     this.recoil.yaw = this._recoilY.x;
 
-    const targetDist = this.aiming ? CAM_DIST_AIM
+    /* (M4 G-b, the smallest change in this file) the Sighting Bow's x2 lens (combat.aimLens, weapons.js SIGHTING.lens):
+     * aimed at x2 the boom eases longer, wider and higher so she sits in the lower-left third; 0 at x1 (every aim row
+     * with the Sabina is unchanged). */
+    const zLens = this.aiming ? ctx.combat?.aimLens : null;
+    this._zoomK = THREE.MathUtils.damp(this._zoomK ?? 0, zLens ? 1 : 0, 6, dt);
+    if (zLens) this._zoomLens = zLens;
+    const zK = this._zoomK > 1e-3 && this._zoomLens ? this._zoomK : 0, zL = this._zoomLens;
+    const targetDist = this.aiming ? CAM_DIST_AIM + (zK ? zL.back * zK : 0)
       : this.crouching ? CAM_DIST_CROUCH : CAM_DIST;
     this._camTick = (this._camTick || 0) + 1;
     /* Her bones are read as of the LAST render; after a teleport (respawn, a
@@ -4129,8 +4136,8 @@ void main() {
     const runF = this.aiming ? 0 : leanK * runK;
     this.camRunK = runF;
     this._floorDrop = RUN_FLOOR_DROP * runF;
-    const shoulder = this.aiming ? 0.52 : 0.3;
-    const pivot = _pivot.set(this.position.x, this.position.y + this.pivotHeight + pivotLift, this.position.z);
+    const shoulder = this.aiming ? 0.52 + (zK ? zL.side * zK : 0) : 0.3;
+    const pivot = _pivot.set(this.position.x, this.position.y + this.pivotHeight + pivotLift + (zK && !this.crouching ? zL.lift * zK : 0), this.position.z);
     // STANCE FOLLOW (see `HEAD_REST`)
     let hd = 0;
     if (this._deepK > 1e-3 && !this.crouching && runF < 1 && this._headWorld()) {
