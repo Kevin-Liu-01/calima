@@ -190,9 +190,9 @@ for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
  *             head look: she is in front of him and inside 5.5 m). The lens low behind her right shoulder, 16:12
  *   F80       a Leveler on a pegged line ahead of a Screed (the brief's frame, sim time): the Muster's look (area D) built;
  *             the Levelers' own system (src/world/npc/people/levelers/) run on a fixed 1/30 s clock from its first frame
- *             to the first moment Leveler 1 is on line-2's middle with its staff planted and its hood on her; a Screed held on
- *             the line 6 m behind it. Brea 3.5 m south of the line, facing west along it; the lens behind her left
- *             shoulder, 17:36, into the low sun
+ *             to the first moment Leveler 1 walks line-2 back west toward her, its staff planted and its hood on her; a
+ *             Screed held on the line 11 m behind it. Brea 1.4 m south of the line near its west end, facing east along it;
+ *             the lens low behind her left shoulder, 17:42, the sun at its back
  */
 FRAME_LIST.push(
   {
@@ -204,9 +204,10 @@ FRAME_LIST.push(
     //  the two: she fills the left of the frame, he kneels whole right of the middle, his face turned up to her from his
     //  left; 16:12, the sun still over the caldera's rim, behind the lens's left)
     at: { en: [198.28, 258.46] }, bearing: 45,
-    camera: { mode: 'orbit', yawRel: -158, dist: 3.4, height: 1.45, target: { fwd: 2.2, side: -0.35, up: 0.85 }, fov: 34 },
+    // (first film of the fix at ef569ac2 refused it: Tavo 164 px tall at fov 34; the lens 0.4 m nearer and longer, fov 26)
+    camera: { mode: 'orbit', yawRel: -158, dist: 3.0, height: 1.4, target: { fwd: 2.5, side: -0.25, up: 0.75 }, fov: 26 },
     state: { pose: 'idle', hud: false }, look: { ...look, mend: true },
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'Elder Tavo', kind: 'object', object: 'person-tavo-mend', minPx: 220, visible: 0.6 }],
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'Elder Tavo', kind: 'object', object: 'person-tavo-mend', minPx: 200, visible: 0.6 }],
     ref: { written: 'an old man knelt at a drystone fold wall, his hands at the stones, his head turned up to a woman standing near: work, then attention; no stare, no weapon, no hand above the shoulder' },
     note: 'M4 build-out 4 (area C, behaviour): his day\'s work and his look at her',
   },
@@ -214,7 +215,7 @@ FRAME_LIST.push(
     id: 'F80', subject: 'a Leveler on a pegged line ahead of a Screed, its hood turned to Brea', in: 'M4', hour: 17.7, weather: 'trade',
     // (fix round after the eye judge at 4606ad3d: into the sun the Leveler was a 166 px black shape half behind her bow, the
     //  Screed beside it and winning the frame, the lamp lost in the canopy. Now the Leveler walks line-2 back west toward
-    //  her (its second pass), the Screed 9 m behind it on the same line; she stands 1.4 m south of line-2 near its west
+    //  her (its second pass), the Screed 11 m behind it on the same line; she stands 1.4 m south of line-2 near its west
     //  end, facing east up the line; the lens low behind her left shoulder (between her and the line), the sun at its
     //  back: the Leveler large, front-lit, on the line's pegs, its lamp above the Screed's back against the east sky)
     at: { en: [-302.5, 144.6] }, bearing: 90,
@@ -381,12 +382,13 @@ const levelerLine = {
       if (r.day.state === 'walk' && Math.sin(r.heading) < -0.9 && P.phase > 0.1 && P.phase < 0.4 && x > -301 && x < -298.5 && r.day.watching(her)) { found = { t: +t.toFixed(2), x: +x.toFixed(2), phase: +P.phase.toFixed(2), head: +P.headYaw.toFixed(2) }; break; }
     }
     if (!found) api.standIn('no moment in 240 s with Leveler 1 walking line-2 west near her, staff planted and its hood on her: the last moment is filmed');
-    // the Screed, held on the line 9 m behind it (east), facing along the line toward it (west)
+    // the Screed, held on the line 11 m behind it (east), facing along the line toward it (west) (at 9 m, ef569ac2's film,
+    // the Screed's own lamp stood right behind the staff lamp: two lamps in one spot)
     let sc = null;
     try {
       const M = C.machines, t0 = performance.now();
       while (!M?.expansionReady && performance.now() - t0 < 60000) await api.sleep(200);
-      const r = S.byId('leveler-1'), at = { x: r.position.x + 9, z: r.position.z }, hd = -Math.PI / 2;
+      const r = S.byId('leveler-1'), at = { x: r.position.x + 11, z: r.position.z }, hd = -Math.PI / 2;
       sc = M.spawn('screed', at.x, at.z, { heading: hd });
       if (sc) {
         api.undo(() => { try { if (M.sites?.dispose) M.sites.dispose(sc); else sc.dispose?.(); } catch { try { sc.dispose?.(); } catch { /* */ } } });

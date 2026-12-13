@@ -50,7 +50,8 @@ const METAL = { bronze: 0.7 };
  * lost") The wool: a sheen layer (the fibres' grazing highlight), so the black cloak and hood carry a pale edge where the
  * low sun rakes them. Still no texture, nothing emissive.
  */
-const SHEEN = { cloak: { sheen: 1, sheenColor: 0x8c8274, sheenRoughness: 0.55 } };
+// (first film of the fix at ef569ac2: a pale sheen colour washed the whole front-lit cloak brown; now darker and only at grazing)
+const SHEEN = { cloak: { sheen: 0.8, sheenColor: 0x4e483f, sheenRoughness: 0.4 } };
 /** The lamp's soft halo (a camera-facing card, additive): a radial falloff made in code (no canvas, so Node builds it). */
 function haloTexture(n = 32) {
   const d = new Uint8Array(n * n * 4);
