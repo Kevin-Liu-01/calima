@@ -186,8 +186,8 @@ for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
 /*
  * (M4 build-out 4, behaviour) people at their day's work, with her there:
  *   F77-mend  Elder Tavo knelt at the goat fold's wall (his day's 'fold' step: fogcatchers.js tavoPlaces().mend, facing the
- *             fold's middle, Fixing_Kneeling), Brea standing 3 m off on his left; his head turned up to her (the head look:
- *             she is in front of him and inside 5.5 m). The lens over her left shoulder, golden 17:30
+ *             fold's middle, Fixing_Kneeling), Brea standing 3 m off on his left, facing him; his head turned up to her (the
+ *             head look: she is in front of him and inside 5.5 m). The lens low behind her right shoulder, 16:12
  *   F80       a Leveler on a pegged line ahead of a Screed (the brief's frame, sim time): the Muster's look (area D) built;
  *             the Levelers' own system (src/world/npc/people/levelers/) run on a fixed 1/30 s clock from its first frame
  *             to the first moment Leveler 1 is on line-2's middle with its staff planted and its hood on her; a Screed held on
@@ -196,24 +196,33 @@ for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
  */
 FRAME_LIST.push(
   {
-    id: 'F77-mend', subject: 'Elder Tavo at his work (knelt at the goat fold\'s wall), his head turned up to Brea 3 m off', in: 'M4', hour: 17.5, weather: 'trade',
-    at: { en: [199.0, 257.9] }, bearing: 28,
-    // (first film at d15c321e: over her shoulder he was 131 px, 6 m off; now the lens stands 3.8 m south-east of her, off to
-    //  the side of the two, aimed between them: his face turned to her reads from his left)
-    camera: { mode: 'orbit', yawRel: -85.2, dist: 3.8, height: 1.6, target: { fwd: 1.51, side: 0.01, up: 0.8 }, fov: 44 },
+    id: 'F77-mend', subject: 'Elder Tavo at his work (knelt at the goat fold\'s wall), his head turned up to Brea 3 m off', in: 'M4', hour: 16.2, weather: 'trade',
+    // (fix round after the eye judge at 4606ad3d: he was a grey sack from behind in the bottom-right corner, his legs cut,
+    //  4-5 m off and below her, she turned to the wall, the light grey-violet at 17:30 with the caldera's shadow on the
+    //  village. Now she stands 3.0 m from him on his left, 25 deg toward his front (fogcatchers.js tavoPlaces().mend), and
+    //  faces him (bearing 45, straight at him); the lens stands behind her right shoulder, low, a long lens aimed between
+    //  the two: she fills the left of the frame, he kneels whole right of the middle, his face turned up to her from his
+    //  left; 16:12, the sun still over the caldera's rim, behind the lens's left)
+    at: { en: [198.28, 258.46] }, bearing: 45,
+    camera: { mode: 'orbit', yawRel: -158, dist: 3.4, height: 1.45, target: { fwd: 2.2, side: -0.35, up: 0.85 }, fov: 34 },
     state: { pose: 'idle', hud: false }, look: { ...look, mend: true },
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'Elder Tavo', kind: 'object', object: 'person-tavo-mend', minPx: 150, visible: 0.5 }],
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'Elder Tavo', kind: 'object', object: 'person-tavo-mend', minPx: 220, visible: 0.6 }],
     ref: { written: 'an old man knelt at a drystone fold wall, his hands at the stones, his head turned up to a woman standing near: work, then attention; no stare, no weapon, no hand above the shoulder' },
     note: 'M4 build-out 4 (area C, behaviour): his day\'s work and his look at her',
   },
   {
-    id: 'F80', subject: 'a Leveler on a pegged line ahead of a Screed, its hood turned to Brea', in: 'M4', hour: 17.6, weather: 'trade',
-    at: { en: [-293, 142.5] }, bearing: 270,
-    camera: { mode: 'orbit', yawRel: 160, dist: 5.0, height: 2.3, target: { fwd: 6.0, side: -2.2, up: 1.1 }, fov: 52 },
+    id: 'F80', subject: 'a Leveler on a pegged line ahead of a Screed, its hood turned to Brea', in: 'M4', hour: 17.7, weather: 'trade',
+    // (fix round after the eye judge at 4606ad3d: into the sun the Leveler was a 166 px black shape half behind her bow, the
+    //  Screed beside it and winning the frame, the lamp lost in the canopy. Now the Leveler walks line-2 back west toward
+    //  her (its second pass), the Screed 9 m behind it on the same line; she stands 1.4 m south of line-2 near its west
+    //  end, facing east up the line; the lens low behind her left shoulder (between her and the line), the sun at its
+    //  back: the Leveler large, front-lit, on the line's pegs, its lamp above the Screed's back against the east sky)
+    at: { en: [-302.5, 144.6] }, bearing: 90,
+    camera: { mode: 'orbit', yawRel: 166, dist: 3.0, height: 1.0, target: { fwd: 5.0, side: 0.95, up: 1.45 }, fov: 36 },
     state: { pose: 'idle', hud: false }, look: { muster: true },
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'the Leveler on line-2', kind: 'object', object: 'm4-leveler-leveler-1', minPx: 120, inLens: 0.9 }],
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'the Leveler on line-2', kind: 'object', object: 'm4-leveler-leveler-1', minPx: 300, inLens: 0.9 }],
     ref: { written: 'hood, blank kaolin mask, black cloak, banded sash, banded staff with one lamp; no weapon in any hand; stride marks at 0.80 m (the pegs); a Screed behind it on the line; banded tripods' },
-    note: 'M4 build-out 4 (area C, behaviour): the Leveler grey (its look is not built); sim moment from its own day',
+    note: 'M4 build-out 4 (area C, behaviour): the Leveler figure in the bible\'s colours (pleated cloak and mantle, hood, kaolin mask, sash, banded staff, one lamp); sim moment from its own day',
   },
 );
 
@@ -359,24 +368,25 @@ const levelerLine = {
     const S = new LS.LevelerSystem(C);
     S.force = true;
     api.undo(() => S.dispose());
-    // its own clock: 1/30 s steps from its first frame to the first moment Leveler 1 is mid-line, staff planted, hood on her
+    // its own clock: 1/30 s steps from its first frame to the first moment Leveler 1 walks line-2 back west toward her
+    // (heading west), 5.5 m in front of the lens, its staff planted and its hood on her
     const her = C.player.position;
     S.update(1 / 30);
     let t = 0, found = null;
-    for (; t < 60; t += 1 / 30) {
+    for (; t < 240; t += 1 / 30) {
       S.update(1 / 30);
       const r = S.byId('leveler-1');
       if (!r) break;
       const P = r.day.pose(), x = r.position.x;
-      if (r.day.state === 'walk' && P.phase > 0.15 && P.phase < 0.35 && x > -299 && x < -295 && r.day.watching(her)) { found = { t: +t.toFixed(2), x: +x.toFixed(2), phase: +P.phase.toFixed(2), head: +P.headYaw.toFixed(2) }; break; }
+      if (r.day.state === 'walk' && Math.sin(r.heading) < -0.9 && P.phase > 0.1 && P.phase < 0.4 && x > -301 && x < -298.5 && r.day.watching(her)) { found = { t: +t.toFixed(2), x: +x.toFixed(2), phase: +P.phase.toFixed(2), head: +P.headYaw.toFixed(2) }; break; }
     }
-    if (!found) api.standIn('no moment in 60 s with Leveler 1 mid-line, staff planted and its hood on her: the last moment is filmed');
-    // the Screed, held on the line 6 m behind it, facing along the line
+    if (!found) api.standIn('no moment in 240 s with Leveler 1 walking line-2 west near her, staff planted and its hood on her: the last moment is filmed');
+    // the Screed, held on the line 9 m behind it (east), facing along the line toward it (west)
     let sc = null;
     try {
       const M = C.machines, t0 = performance.now();
       while (!M?.expansionReady && performance.now() - t0 < 60000) await api.sleep(200);
-      const r = S.byId('leveler-1'), at = { x: r.position.x - 6, z: r.position.z }, hd = Math.PI / 2;
+      const r = S.byId('leveler-1'), at = { x: r.position.x + 9, z: r.position.z }, hd = -Math.PI / 2;
       sc = M.spawn('screed', at.x, at.z, { heading: hd });
       if (sc) {
         api.undo(() => { try { if (M.sites?.dispose) M.sites.dispose(sc); else sc.dispose?.(); } catch { try { sc.dispose?.(); } catch { /* */ } } });
