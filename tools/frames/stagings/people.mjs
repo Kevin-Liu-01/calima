@@ -186,8 +186,8 @@ for (const [h, ht] of [[GOLD, 'gold'], [NOON, 'noon']]) {
 /*
  * (M4 build-out 4, behaviour) people at their day's work, with her there:
  *   F77-mend  Elder Tavo knelt at the goat fold's wall (his day's 'fold' step: fogcatchers.js tavoPlaces().mend, facing the
- *             fold's middle, Fixing_Kneeling), Brea standing 3 m off on his left, facing him; his head turned up to her (the
- *             head look: she is in front of him and inside 5.5 m). The lens low behind her right shoulder, 16:12
+ *             fold's middle, Fixing_Kneeling), Brea standing on the street 3 m off on his right, facing him; his head turned
+ *             up to her (the head look: she is in front of him and inside 5.5 m). The lens behind her right shoulder, 16:12
  *   F80       a Leveler on a pegged line ahead of a Screed (the brief's frame, sim time): the Muster's look (area D) built;
  *             the Levelers' own system (src/world/npc/people/levelers/) run on a fixed 1/30 s clock from its first frame
  *             to the first moment Leveler 1 walks line-2 back west toward her, its staff planted and its hood on her; a
@@ -198,14 +198,14 @@ FRAME_LIST.push(
   {
     id: 'F77-mend', subject: 'Elder Tavo at his work (knelt at the goat fold\'s wall), his head turned up to Brea 3 m off', in: 'M4', hour: 16.2, weather: 'trade',
     // (fix round after the eye judge at 4606ad3d: he was a grey sack from behind in the bottom-right corner, his legs cut,
-    //  4-5 m off and below her, she turned to the wall, the light grey-violet at 17:30 with the caldera's shadow on the
-    //  village. Now she stands 3.0 m from him on his left, 25 deg toward his front (fogcatchers.js tavoPlaces().mend), and
-    //  faces him (bearing 45, straight at him); the lens stands behind her right shoulder, low, a long lens aimed between
-    //  the two: she fills the left of the frame, he kneels whole right of the middle, his face turned up to her from his
-    //  left; 16:12, the sun still over the caldera's rim, behind the lens's left)
-    at: { en: [198.28, 258.46] }, bearing: 45,
-    // (first film of the fix at ef569ac2 refused it: Tavo 164 px tall at fov 34; the lens 0.4 m nearer and longer, fov 26)
-    camera: { mode: 'orbit', yawRel: -158, dist: 3.0, height: 1.4, target: { fwd: 2.5, side: -0.25, up: 0.75 }, fov: 26 },
+    //  4-5 m off and 1.5 m below her on the slope, she turned to the wall, the light grey-violet at 17:30 with the
+    //  caldera's shadow on the village. Now she stands on the street 3.0 m from him, 75 deg to his right off his work
+    //  (fogcatchers.js tavoPlaces().mend), on ground 0.19 m under his (recipe heightAt; the first try, on his left, stood
+    //  her 1.53 m above him and the lens lost him under the frame's foot: ef569ac2 164 px, a1ee44f9 90 px), facing him
+    //  (bearing 185); the lens behind her right shoulder, clear of hut-1 (4.4 m) and the fold (5.4 m), aimed between the
+    //  two: she on the left, he knelt whole right of the middle, his face turned up to her; 16:12, the sun from the right)
+    at: { en: [200.66, 263.57] }, bearing: 185,
+    camera: { mode: 'orbit', yawRel: -155, dist: 3.0, height: 1.5, target: { fwd: 2.6, side: 0.2, up: 0.85 }, fov: 30 },
     state: { pose: 'idle', hud: false }, look: { ...look, mend: true },
     subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'Elder Tavo', kind: 'object', object: 'person-tavo-mend', minPx: 200, visible: 0.6 }],
     ref: { written: 'an old man knelt at a drystone fold wall, his hands at the stones, his head turned up to a woman standing near: work, then attention; no stare, no weapon, no hand above the shoulder' },
