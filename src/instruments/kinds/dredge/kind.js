@@ -52,7 +52,9 @@ const _m = new THREE.Matrix4(), _v = new THREE.Vector3();
 
 export class DredgeLive extends Base {
   constructor(ctx, manager, opts = {}) {
-    super(ctx, manager, { standoffHalfLen: 5.4, ...opts });
+    // her standoff capsule ends at the cutter's face (front drum 4.5 m + the cutter 0.85 m from the middle drum, less its 0.9 m radius): at
+    // 5.4 m it held her 2.2 m ahead of the front drum, outside the Cutter Drag's corridor, so the drag could never land (page row, 71e40767)
+    super(ctx, manager, { standoffHalfLen: 4.4, ...opts });
     this.size = new THREE.Vector3(12.6, 1.46, 12.6); this.height = 1.46;
     const W = opts.round ?? workRound();
     this._evs = [];

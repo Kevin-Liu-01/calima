@@ -113,8 +113,11 @@ const UNTIL_WINDUP = (intoS, ms) => new Promise((r) => {
   const f = () => {
     const B = m.brain, A = B.attack;
     if (A && (A.id === window.__DR.only || window.__DR.only == null)) { if (w === null) w = B.t; }
-    if (w !== null && B.t - w >= intoS) { r({ ok: true, attack: A?.id ?? null, phase: A?.phase ?? null, lamp: B.lamp, t: B.t }); return; }
-    if (performance.now() - t0 > ms) { r({ ok: false, state: B.state, attack: A?.id ?? null, lamp: B.lamp, decisions: B.decisions.slice(-3) }); return; }
+    const P = window.__DR.C.player.position;
+    let nd = Infinity; for (let i = 0; i < 7; i++) nd = Math.min(nd, Math.hypot(P.x - B.pose[i].x, P.z - B.pose[i].z));
+    const her = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), nearestDrumM: +nd.toFixed(2) };
+    if (w !== null && B.t - w >= intoS) { r({ ok: true, attack: A?.id ?? null, phase: A?.phase ?? null, lamp: B.lamp, t: B.t, her }); return; }
+    if (performance.now() - t0 > ms) { r({ ok: false, state: B.state, attack: A?.id ?? null, lamp: B.lamp, decisions: B.decisions.slice(-3), her, stopT: B.stopT, awake: B.awake }); return; }
     requestAnimationFrame(f);
   };
   f();
@@ -170,13 +173,19 @@ const COUPLINGS = async () => {
   }
   await new Promise((r) => setTimeout(r, 1500));
   const mine = ev.slice(n0);
-  return { shots, broken: B.couplings.map((c) => c.broken), counts: mine.filter((e) => e.n === 'coupling:broken').map((e) => e.count), sealHits: m.fight.arrowsOnSeals,
+  const set = C.hitHulls?.sets?.get?.(m) || C.hitHulls?.build?.(m);
+  const H = set?.hulls || [];
+  const diag = { hulls: H.length, first: H.slice(0, 3).map((h) => [h.wax, h.way, h.waz, h.wr].map((v) => +(+v).toFixed(2))), pos: [m.position.x, m.position.y, m.position.z].map((v) => +v.toFixed(2)),
+    seal3: (() => { const v = m._seals[3].obj.getWorldPosition(new (C.camera.position.constructor)()); return [v.x, v.y, v.z].map((x) => +x.toFixed(2)); })(), artW: m.art.root.matrixWorld.elements.slice(12, 15).map((v) => +v.toFixed(2)), height: m.height, size: m.size && [m.size.x, m.size.y, m.size.z] };
+  return { diag, shots, broken: B.couplings.map((c) => c.broken), counts: mine.filter((e) => e.n === 'coupling:broken').map((e) => e.count), sealHits: m.fight.arrowsOnSeals,
     inert: Array.from({ length: 7 }, (_, i) => B.inert(i)), down: m._toppleT >= 0 };
 };
 
 /** She stands by the reel: the PRY prompt and the PRY. */
 const REEL = async () => {
   const { C, m, ev, RU } = window.__DR, B = m.brain, p = C.player;
+  let fallback = false;
+  if (!B.inert(6)) { fallback = true; B.hitCoupling(4, 1e9); await new Promise((res) => setTimeout(res, 1500)); }
   const n0 = ev.length;
   const r = m.reelPart.mesh.getWorldPosition(new (C.camera.position.constructor)());
   const q = B.pose[6], side = { x: Math.cos(q.yaw), z: -Math.sin(q.yaw) };
@@ -189,7 +198,7 @@ const REEL = async () => {
   const started = prompt ? M.pry() : null;
   await new Promise((res) => setTimeout(res, 2500));
   const mine = ev.slice(n0);
-  return { down: m._toppleT >= 0, prompt, started: !!started, pry: mine.filter((e) => e.n === 'pry').map((e) => e.part), reel: B.reel, attached: m.reelPart.attached, decisionsAfter: null };
+  return { fallback, down: m._toppleT >= 0, prompt, started: !!started, pry: mine.filter((e) => e.n === 'pry').map((e) => e.part), reel: B.reel, attached: m.reelPart.attached, decisionsAfter: null };
 };
 
 const COST = () => {
