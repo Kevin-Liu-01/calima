@@ -600,6 +600,45 @@ const winchDrive = (id) => async (page, K, b, maxS) => {
   return out;
 };
 
+/**
+ * (M4 build-out 4, area B: its own beat's driver, the smallest change here) A basket ridden as a player rides it: walk to
+ * the nearest running basket's landing prompt (src/world/settlements/mistfold-play.js), and by its words: RIDE THE BASKET,
+ * E held until she takes the rim; CALL THE BASKET, E held once and wait while THE BASKET IS COMING; then wait for the
+ * game's own 'basket:crossed' at the far landing. Read only in the page; the driver acts by keys.
+ */
+function basketNow() {
+  const C = window.__CTX__, M = C.mistfoldPlay, p = C.player.position;
+  if (!M) return null;
+  return { at: { x: +p.x.toFixed(2), z: +p.z.toFixed(2) }, holding: !!M.h.active, phase: M.h.phase ?? null, rideState: C.player.rideState ?? null,
+    prompt: C.interactables?.current?.label ?? null,
+    landings: M.entries.baskets.map((e) => ({ basket: e.basket, end: e.end, x: +e.position.x.toFixed(2), z: +e.position.z.toFixed(2), label: e.label, disabled: !!e.disabled,
+      d: +Math.hypot(e.position.x - p.x, e.position.z - p.z).toFixed(1) })) };
+}
+const basketDrive = async (page, K, b, maxS) => {
+  const t0 = Date.now(), left = () => maxS - (Date.now() - t0) / 1000;
+  const fired = beatFired(page, b, null);
+  const out = { tries: [] };
+  const n0 = await page.evaluate(basketNow);
+  if (!n0) { out.why = 'no Mistfold play (ctx.mistfoldPlay)'; return out; }
+  const L = n0.landings.filter((l) => !/STRANDED/.test(l.label)).sort((a, c) => a.d - c.d)[0];
+  if (!L) { out.why = 'every basket stranded'; out.labels = n0.landings.map((l) => l.label); return out; }
+  out.landing = L;
+  out.walk = await walkRepath(page, K, L, 1.0, Math.max(5, left() - 50));
+  for (let k = 0; k < 20 && left() > 0; k++) {
+    if (await fired()) break;
+    const n = await page.evaluate(basketNow);
+    if (n.holding) { out.tries.push(`riding (${n.phase})`); await waitUntil(fired, Math.max(1000, left() * 1000), 250); break; }
+    const l = n.landings.find((x) => x.basket === L.basket && x.end === L.end);
+    out.tries.push(l.label);
+    if (/RIDE/.test(l.label)) await holdE(K, async () => (await page.evaluate(basketNow))?.holding, 2500);
+    else if (/CALL/.test(l.label)) { await holdE(K, async () => /COMING/.test((await page.evaluate(basketNow))?.landings?.find((x) => x.basket === L.basket && x.end === L.end)?.label ?? ''), 2500); }
+    else await waitUntil(async () => /RIDE/.test((await page.evaluate(basketNow))?.landings?.find((x) => x.basket === L.basket && x.end === L.end)?.label ?? ''), Math.min(50000, left() * 1000), 300);
+  }
+  out.crossed = !!(await fired());
+  out.end = await page.evaluate(basketNow);
+  return out;
+};
+
 /** Wait for the game's own event (no input: the water runs down the tuned cables by itself). */
 const waitBeat = async (page, K, b, maxS) => ({ seen: !!(await waitUntil(beatFired(page, b, null), maxS * 1000, 200)) });
 
@@ -620,6 +659,7 @@ export const DRIVE = Object.freeze({
   'winch-5': winchDrive('winch-5'),
   'water-returns': waitBeat,
   'mistfold-grows': talkTo('tavo'),
+  'basket-cross': basketDrive,
 });
 /** The opening steps' drivers (LEG_OPEN). @type {Record<string, Function>} */
 export const OPEN_DRIVE = Object.freeze({

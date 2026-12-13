@@ -152,7 +152,9 @@ test('the page grade: a missing piece is "not built: <beat>" with the pieces nam
 test('rule 14: everything built and no driver fails "no driver", charged to the area that builds the beat', () => {
   // (M4, area F) "The Harp"'s beats have their drivers (Tavo, Nesra, the Brazier, the winches, the water)
   assert.deepEqual(Object.keys(DRIVE), ['walk-north', 'fog-edge', 'mistfold', 'muster', 'tavo-harp', 'nesra', 'brazier-mistfold',
-    'winch-1', 'winch-2', 'winch-3', 'winch-4', 'winch-5', 'water-returns', 'mistfold-grows']);
+    'winch-1', 'winch-2', 'winch-3', 'winch-4', 'winch-5', 'water-returns', 'mistfold-grows',
+    // (M4 build-out 4, area B) its own beat's driver: a basket ridden by its landing prompt
+    'basket-cross']);
   const b = BEATS.find((x) => x.id === 'netter-whistle');
   assert.equal(DRIVE['netter-whistle'], undefined);
   const g = gradeBeat(b, { missing: [], reached: true, events: [], tookS: null, driven: false });

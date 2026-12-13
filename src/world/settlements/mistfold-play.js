@@ -49,7 +49,7 @@ export const RELEASE_S = 0.3;
 export const REACH_S = 0.4, VAULT_S = 0.75, LETGO_S = 0.3;
 /** the car's own frame (its trolley on the cable at the origin, the cable along +z toward end b): m */
 export const CAR_SPOT = Object.freeze({ inside: 0.5, outside: 1.26, rim: CAR.w / 2 + 0.02, rimY: -CAR_DROP_M + CAR.h, rimR: 0.055, floorY: -CAR_DROP_M + 0.04, grip: 0.22 });
-const WINCH_PROMPT_R = 1.9, BASKET_PROMPT_R = 2.2, HOLD_S = 0.3;
+const WINCH_PROMPT_R = 2.6, BASKET_PROMPT_R = 2.2, HOLD_S = 0.3;
 const smooth = (k) => { const x = Math.min(1, Math.max(0, k)); return x * x * (3 - 2 * x); };
 const wrapPi = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
@@ -173,8 +173,9 @@ export class MistfoldPlay {
     const I = this.C.interactables;
     if (!I?.register || this.entries.winches.length) return;
     for (const w of WINCHES) {
-      const s = standOf(w);
-      this.entries.winches.push(I.register({ position: { x: s.x, y: s.y, z: s.z }, radius: WINCH_PROMPT_R, hold: HOLD_S, label: harpText.prompts.winch, once: false,
+      // (on the winch itself, as the quest's own stand-in prompt was: she may come at it from any side; the grip slides
+      // her to its bar)
+      this.entries.winches.push(I.register({ position: { x: w.x, y: w.y, z: w.z }, radius: WINCH_PROMPT_R, hold: HOLD_S, label: harpText.prompts.winch, once: false,
         winch: w.id, onInteract: () => this.gripWinch(w.id) }));
     }
     for (const b of BASKETS) for (const end of [0, 1]) {
