@@ -61,10 +61,12 @@ test('R-M4-15: the town file and its worn-ground layer fit the town\'s 60,000 tr
   sk.dispose();
 });
 
-test('MF10/MF11: the Harp is two draws (frame, cables), inside its budgets, with nothing glowing (MF2: 0 emissive)', () => {
+test('MF10/MF11: the Harp is two draws (frame, cables) and the winch lever one mesh drawn once a winch, inside its budgets, with nothing glowing (MF2: 0 emissive)', () => {
   const b = glb('harp.glb'), g = inspectGlb(b), { json } = readGlbChunks(b);
-  assert.equal(g.draws, HARP_BUDGET.draws);
-  assert.deepEqual(json.meshes.map((m) => m.name).sort(), ['harp-cables', 'harp-frame']);
+  // (M4 build-out 4) the lever moves, so it is its own mesh: the file holds three, the frame and cables draw once each
+  assert.equal(g.draws, HARP_BUDGET.draws + 1);
+  assert.equal(HARP_BUDGET.levers, WINCHES.length);
+  assert.deepEqual(json.meshes.map((m) => m.name).sort(), ['harp-cables', 'harp-frame', 'winch-lever']);
   assert.ok(g.triangles <= HARP_BUDGET.triangles, `harp ${g.triangles} triangles > ${HARP_BUDGET.triangles}`);
   assert.ok(b.length <= HARP_BUDGET.shippedBytes);
   for (const m of json.materials) assert.ok(!(m.emissiveFactor || []).some((v) => v > 0), `${m.name} glows`);

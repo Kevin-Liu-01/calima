@@ -410,6 +410,9 @@ export function baskets(B) {
  * wicker car, built ONCE in the car's own frame (the trolley's middle on the cable at the origin, the cable along +z,
  * up +y), so the game draws it twice (one per basket) and runs each along its cable. Same parts as wave 2's car.
  */
+/** m: the car's yoke over its floor (over her head: she is about 1.7 m tall) */
+export const YOKE_OVER_FLOOR = 2.05;
+
 export function basketCar() {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const B = new KitBucket('basket-car');
@@ -426,9 +429,11 @@ export function basketCar() {
     B.put(KIND.bronze, wg, { matrix: M(c.x + ux * k * 0.22, c.y + 0.12, c.z + uz * k * 0.22, yaw), surf: 'bronze', tone: PAL.bronze, wear: 0.4 });
     wg.dispose();
   }
-  // the hanger: an iron-shod laurel pole from the trolley down to a yoke over the car, then four cane stays
-  rod(B, KIND.timber, V(hg.top.x, hg.top.y - 0.1, hg.top.z), V(hg.bottom.x, hg.bottom.y + 0.35, hg.bottom.z), 0.05, 0.05, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
-  const yokeY = hg.bottom.y + 0.35, floorY = c.y - CAR_DROP_M;
+  // the hanger: an iron-shod laurel pole from the trolley down to a yoke over the car, then four cane stays.
+  // (M4 build-out 4: she stands in the car) the yoke rides YOKE_OVER_FLOOR over the floor, over her head, not across her
+  // chest at 1.35 m; the stays run from its ends down to the rim's corners, clear of her
+  const floorY = c.y - CAR_DROP_M, yokeY = floorY + YOKE_OVER_FLOOR;
+  rod(B, KIND.timber, V(hg.top.x, hg.top.y - 0.1, hg.top.z), V(hg.bottom.x, yokeY, hg.bottom.z), 0.05, 0.05, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
   rod(B, KIND.timber, V(c.x - ux * CAR.w * 0.5, yokeY, c.z - uz * CAR.w * 0.5), V(c.x + ux * CAR.w * 0.5, yokeY, c.z + uz * CAR.w * 0.5), 0.045, 0.045, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 6 });
   for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
     const cx = c.x + ux * sx * CAR.w * 0.47 + px * sz * CAR.d * 0.47, cz = c.z + uz * sx * CAR.w * 0.47 + pz * sz * CAR.d * 0.47;
@@ -484,7 +489,7 @@ export function basketCar() {
   // pale stripes: the one warm colour on the car, so the eye finds it on its cable
   {
     const bw = 0.62, hang = 0.5, inner = 0.34;
-    const bx = 0.18;
+    const bx = 0.0;   // (M4 build-out 4) over the middle of the long side, clear of where she stands at either end
     const stripe = (p) => { const t = p.x * ux + p.z * uz; return Math.abs(t - bx + 0.12) < 0.035 || Math.abs(t - bx - 0.12) < 0.035 ? 1.9 : 1.0; };
     const out = new THREE.PlaneGeometry(bw, hang, 3, 2);
     car.put(KIND.felt, out, { matrix: M(c.x + ux * bx - px * (CAR.d / 2 + 0.035), floorY + CAR.h - hang / 2 + 0.03, c.z + uz * bx - pz * (CAR.d / 2 + 0.035), yaw + Math.PI / 2, 0.04), surf: 'rubber', tone: 0x7e2a1e, wear: 0.3, colorFn: (p, n, k) => k * stripe(p) * (0.85 + 0.25 * vnoise3(p.x * 11, p.y * 11, p.z * 11)) });
@@ -502,15 +507,18 @@ export function basketCar() {
     rod(car, KIND.timber, V(cx, floorY + 0.02, cz), V(cx, floorY + CAR.h + 0.06, cz), 0.035, 0.03, { surf: 'bisque', tone: PAL.laurelDk, wear: 0.5, sides: 5 });
     rod(car, KIND.rope, V(cx, floorY + CAR.h - 0.08, cz), V(cx, floorY + CAR.h + 0.02, cz), 0.045, 0.045, { surf: 'rubber', tone: PAL.rope, wear: 0.2, sides: 5 });
   }
-  wovenBasket(car, R, M(ux * 0.45 + px * 0.25, floorY + 0.05, uz * 0.45 + pz * 0.25, 0.3), 1.15);
+  // (M4 build-out 4) the load stands along the car's middle, against its long sides: she stands at either end (MF4's
+  // floor: her feet on the clear boards 0.5 m from the middle, toward the end she travels to)
+  wovenBasket(car, R, M(ux * 0.0 + px * 0.33, floorY + 0.05, uz * 0.0 + pz * 0.33, 0.3), 1.15);
   {
     const sack = new THREE.IcosahedronGeometry(0.24, 1);
     sack.scale(1, 1.35, 0.9);
-    car.put(KIND.felt, sack, { matrix: M(-ux * 0.45 - px * 0.3, floorY + 0.36, -uz * 0.45 - pz * 0.3, 0.6, 0.12), surf: 'rubber', tone: 0x8c8068, wear: 0.4, colorFn: (p, n, k) => k * (0.85 + 0.25 * vnoise3(p.x * 14, p.y * 14, p.z * 14)) });
+    car.put(KIND.felt, sack, { matrix: M(ux * 0.05 - px * 0.34, floorY + 0.36, uz * 0.05 - pz * 0.34, 0.6, 0.12), surf: 'rubber', tone: 0x8c8068, wear: 0.4, colorFn: (p, n, k) => k * (0.85 + 0.25 * vnoise3(p.x * 14, p.y * 14, p.z * 14)) });
     sack.dispose();
     const coil = new THREE.TorusGeometry(0.16, 0.035, 4, 12);
     coil.rotateX(Math.PI / 2);
-    car.put(KIND.rope, coil, { matrix: M(-ux * 0.2 + px * 0.3, floorY + 0.08, -uz * 0.2 + pz * 0.3), surf: 'rubber', tone: PAL.rope, wear: 0.2 });
+    // (on the sack, not underfoot)
+    car.put(KIND.rope, coil, { matrix: M(ux * 0.05 - px * 0.34, floorY + 0.7, uz * 0.05 - pz * 0.34, 0, 0.2), surf: 'rubber', tone: PAL.rope, wear: 0.2 });
     coil.dispose();
   }
   for (let i = 0; i < car.pos.length / 3; i++) { B.pos.push(car.pos[i * 3], car.pos[i * 3 + 1], car.pos[i * 3 + 2]); B.nor.push(car.nor[i * 3], car.nor[i * 3 + 1], car.nor[i * 3 + 2]); B.col.push(car.col[i * 3], car.col[i * 3 + 1], car.col[i * 3 + 2]); B.uv.push(car.uv[i * 2], car.uv[i * 2 + 1]); B.labels.push(car.labels[i]); }

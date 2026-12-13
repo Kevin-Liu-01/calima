@@ -3,11 +3,12 @@ import { dequantiseRoot } from '../../core/assets.js';
 import { HUTS, NETS, GOAT_FOLD, BRAZIER, CISTERN, COUNTER } from '../blockout/places.js';
 import { buildBrazier } from './brazier.js';
 import { CISTERN as CISTERN_SPOT, offsetOn } from './brazier-spots.js';
-import { HARP_FRAME, HARP_CABLES, WINCHES } from '../sites/fogharp-layout.js';
+import { HARP_FRAME, HARP_CABLES, WINCHES, LEVER, leverAngle, winchNow } from '../sites/fogharp-layout.js';
+import { installMistfoldPlay } from './mistfold-play.js';
 import { MISTFOLD_LOOK } from './mistfold-files.js';
 import { HUT_LOOKS, TOWN_ORIGIN, hutYaw } from './mistfold-huts.js';
 import { MISTFOLD_PATHS, PATH_HALF_M } from './mistfold-paths.js';
-import { BASKETS, cableAt, carAt } from './mistfold-baskets.js';
+import { BASKETS, cableAt, carAt, basketClock } from './mistfold-baskets.js';
 import { buildBarrancoMist } from './mistfold-mist.js';
 import { buildMistfoldSkin } from './mistfold-skin.js';
 import { buildHearths } from '../weather/hearths.js';
@@ -343,7 +344,9 @@ function buildCars(carSrc, { group, useMat, count, depth, out }) {
     pivot.add(swing);
     group.add(pivot);
     const car = { id: b.id, rec: b, pivot, swing, mesh, now: null, t: -1 };
-    mesh.onBeforeRender = () => { if (out.basketClock == null) place(car, performance.now() / 1000); };
+    // (M4 build-out 4) the cars run on the baskets seam's clock (the game's sim time once the play is installed), so the
+    // car she rides is the car drawn
+    mesh.onBeforeRender = () => { if (out.basketClock == null) place(car, basketClock()); };
     return car;
   });
   const place = (car, t) => {
@@ -364,6 +367,38 @@ function buildCars(carSrc, { group, useMat, count, depth, out }) {
 
 /** Bake a loaded mesh's own node transform (the quantised GLB's offset and scale) into its geometry, and free it to be
  * placed: three keeps that transform on the node, so setting the mesh's position would drop the offset. */
+/**
+ * THE WINCH LEVERS MOVE (M4 build-out 4, behaviour; MF3): the Harp's `winch-lever` mesh drawn once a winch, its pivot on
+ * the drum's axle (LEVER.axleY over the pad), turned to the winch's heading, and pitched about the axle by the cable's
+ * pitch now (fogharp-layout.js leverAngle(winchNow(id).pitch)), placed as it is drawn. 5 draws, one geometry.
+ */
+function buildLevers(src, { parent, origin, useMat, count, depth }) {
+  return WINCHES.map((w) => {
+    const pivot = new THREE.Group();
+    pivot.name = `mistfold-winch-lever-${w.id}`;
+    pivot.position.set(w.x - origin.x, w.y + LEVER.axleY - origin.y, w.z - origin.z);
+    pivot.rotation.set(0, w.heading, 0, 'YXZ');
+    const mesh = new THREE.Mesh(src.geometry, useMat(src.material));
+    mesh.name = `mistfold-lever-${w.id}`;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.customDepthMaterial = depth;
+    count(mesh);
+    pivot.add(mesh);
+    parent.add(pivot);
+    let last = NaN;
+    const place = () => {
+      const p = winchNow(w.id)?.pitch ?? w.pitch;
+      if (p === last) return;
+      last = p;
+      pivot.rotation.x = leverAngle(p);
+      pivot.updateMatrixWorld(true);
+    };
+    place();
+    mesh.onBeforeRender = place;
+    return { id: w.id, pivot, mesh, place };
+  });
+}
+
 function bake(mesh) {
   mesh.updateMatrixWorld(true);
   mesh.geometry.applyMatrix4(mesh.matrixWorld);
@@ -523,12 +558,16 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
     const g = new THREE.Group();
     g.name = 'mistfold-harp';
     g.position.set(o.x, o.y, o.z);
+    let leverSrc = null;
     for (const m of K.meshes) {
+      // (M4 build-out 4) the winch lever is its own mesh: it is drawn once a winch, turned as she works the bar
+      if (m.name === 'winch-lever') { leverSrc = bake(m); prepare(leverSrc.geometry); continue; }
       const mm = take(bake(m), `mistfold-${m.name || 'harp'}`);
       // the comb's least width is in pixels of the target it is drawn into (see COMB_R)
       if (/cables/.test(mm.name)) mm.onBeforeRender = (renderer) => { const rt = renderer.getRenderTarget(); CAL_VIEW_H.value = rt ? rt.height : renderer.getDrawingBufferSize(_calSize).y; };
       g.add(mm);
     }
+    if (leverSrc) out.levers = buildLevers(leverSrc, { parent: g, origin: o, useMat, count, depth });
     g.updateMatrixWorld(true);
     group.add(g);
     out.harp = { group: g, origin: o, span: K.extras.span ?? HARP_FRAME.span, beamY: K.extras.beamY ?? HARP_FRAME.beamY };
@@ -570,6 +609,8 @@ export async function buildMistfoldLook(ctx, { huts = null, hut = null, town = t
   stats.geometries = geos.size;
   (parent || ctx.scene)?.add(group);
   stats.loadMs = Math.round(performance.now() - t0);
+  // (M4 build-out 4) the winches and the baskets are played wherever Mistfold stands (./mistfold-play.js, once a game)
+  try { out.play = installMistfoldPlay(ctx); if (out.play) out.play.look = out; } catch (e) { console.warn('[mistfold-look] play:', e?.message || e); }
   out.dispose = () => {
     out.hearths?.dispose();
     out.brazier?.dispose();

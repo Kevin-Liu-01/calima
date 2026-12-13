@@ -22,7 +22,8 @@
  *   - five tuned cables hanging from bronze clamps under the neck to five winches at the frame's foot (WINCHES: place,
  *     height and heading are the data's); each a dark 0.24 m bronze wire rope with a white enamel collar every 4 m;
  *   - each winch: a dressed-stone pad, two laurel trestles, a bronze drum with ratchet wheels and pawls, two lever arms
- *     and the bar she pumps (1.6 m across her at 1.0 m, 0.7 m in front of the drum: the blockout's bar), a pitch dial.
+ *     and the bar she pumps (1.6 m across her at 1.0 m, 0.7 m in front of the drum: the blockout's bar), a pitch dial;
+ *     the lever (arms, bar, grips) is its own mesh, `winch-lever`, which the game turns as she works it.
  *
  * Built in the world's frame (x east, z = minus north) less an origin: the west footing at its ground (HARP_ORIGIN), so
  * the runtime places the whole Harp with one translation. Two meshes, one material: `harp-frame` (masts, beam, plinths,
@@ -32,7 +33,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGLB } from '../../../lib/glb.mjs';
 import { THREE, KitBucket, KIND, M, PAL, stoneGeo, stoneShade, rod, rng, vnoise3 } from './kit.mjs';
-import { HARP_FRAME, WINCHES, HARP_CABLES, HARP_NECK, HARP_SOUNDBOARD, neckAt, soundboardAt, alongSpan } from '../../../../../src/world/sites/fogharp-layout.js';
+import { HARP_FRAME, WINCHES, HARP_CABLES, HARP_NECK, HARP_SOUNDBOARD, LEVER, neckAt, soundboardAt, alongSpan } from '../../../../../src/world/sites/fogharp-layout.js';
 import { heightAt } from '../../../../../src/world/island/recipe.js';
 import { grid } from './life.mjs';
 
@@ -43,7 +44,8 @@ export const OUTPUTS = ['public/models/settlements/mistfold/harp.glb'];
 
 /** The origin the GLB is built about: the west footing at its ground (the runtime adds it back). */
 export const HARP_ORIGIN = Object.freeze({ x: HARP_FRAME.west.x, y: HARP_FRAME.west.y, z: HARP_FRAME.west.z });
-export const HARP_BUDGET = Object.freeze({ triangles: 40000, draws: 2, shippedBytes: 900000 });
+/** draws: the frame and the cables; `levers`: the winch lever, one mesh drawn once a winch (five draws), its triangles in `triangles` */
+export const HARP_BUDGET = Object.freeze({ triangles: 40000, draws: 2, levers: 5, shippedBytes: 900000 });
 
 const SPAN = HARP_FRAME.span;
 const U = { x: (HARP_FRAME.east.x - HARP_FRAME.west.x) / SPAN, z: (HARP_FRAME.east.z - HARP_FRAME.west.z) / SPAN };
@@ -491,11 +493,10 @@ function winch(B, w, R) {
     B.put(KIND.cable, g, { matrix: m, surf: 'bronze', tone: PAL.bronzeDk, wear: 0.3 });
     g.dispose();
   }
-  // the lever arms, from the axle's ends to the bar, and the bar (1.6 m, at 1.0 m, 0.7 m in front: the blockout's)
-  const side = new THREE.Vector3(0, 1, 0);
-  for (const s of [-1, 1]) bar(B, KIND.bronze, at(s * 0.64, 1.0, 0), at(s * 0.74, 1.0, -0.7), 0.07, 0.035, side, BR);
-  rod(B, KIND.timber, at(-0.8, 1.0, -0.7), at(0.8, 1.0, -0.7), 0.035, 0.035, { ...timber, tone: PAL.laurelSilver, sides: 8 });
-  for (const s of [-0.36, 0.36]) rod(B, KIND.felt, at(s - 0.12, 1.0, -0.7), at(s + 0.12, 1.0, -0.7), 0.043, 0.043, { surf: 'rubber', tone: 0x3e3329, wear: 0.2, sides: 8 });
+  // (M4 build-out 4, behaviour) the lever arms and the bar she pumps MOVE: they are built once by winchLever() as their
+  // own mesh, and the game turns each winch's lever about its axle as she works it (src/world/sites/fogharp-layout.js
+  // LEVER, leverAngle); the frame keeps the axle and its two bronze bosses at the arms' roots
+  for (const s of [-1, 1]) rod(B, KIND.bronze, at(s * 0.61, 1.0, 0), at(s * 0.68, 1.0, 0), 0.075, 0.075, { ...BRD, sides: 10 });
   // the pitch gauge on the left trestle, facing her
   // (M4 w8 eye round: a round white face with a rim and twelve ticks read as a wall clock) a Survey gauge: a bronze
   // housing with a half-round enamel window, seven ticks on its arc (the middle one long: the note), a bronze needle
@@ -887,6 +888,27 @@ function waterWorks(B, R, basins) {
   return { x: tx, z: tz, top, length: L, pipes: basins.length, pipeM: Math.round(pipeM * 10) / 10 };
 }
 
+/**
+ * THE WINCH LEVER, which moves (M4 build-out 4, behaviour; MF3): two bronze lever arms from the axle's ends to the bar she
+ * pumps, the laurel bar (1.6 m across her) and its two felt grips where her hands go, built ONCE in the lever's own
+ * frame: the axle along +x at the origin, the bar toward her along -z (she faces +z, the drum), up +y. The game draws it
+ * once a winch, turned about the axle by the winch's lever angle (src/world/sites/fogharp-layout.js LEVER).
+ */
+export function winchLever() {
+  const B = new KitBucket('winch-lever');
+  const timber = { surf: 'bisque', tone: PAL.laurelSilver, wear: 0.6, sides: 8 };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const L = LEVER.arm, half = LEVER.halfBar, g = LEVER.grip;
+  for (const s of [-1, 1]) bar(B, KIND.bronze, V(s * 0.645, 0, 0), V(s * (half - 0.06), 0, -L), 0.07, 0.035, V(0, 1, 0), BR);
+  rod(B, KIND.timber, V(-half, 0, -L), V(half, 0, -L), 0.035, 0.035, timber);
+  // the bar's ends bound in bronze (where the arms take it)
+  for (const s of [-1, 1]) rod(B, KIND.bronze, V(s * (half - 0.1), 0, -L), V(s * (half - 0.02), 0, -L), 0.046, 0.046, { ...BRD, sides: 8 });
+  // the two grips, dark felt worn by hands: centred where her palms go (LEVER.grip)
+  for (const s of [-g, g]) rod(B, KIND.felt, V(s - 0.11, 0, -L), V(s + 0.11, 0, -L), 0.043, 0.043, { surf: 'rubber', tone: 0x3e3329, wear: 0.2, sides: 8 });
+  if (B.labels.length !== B.pos.length / 3) throw new Error('winch-lever: kind bytes do not match vertices');
+  return B;
+}
+
 /* ------------------------------------------------------------------ the Harp */
 export function buildHarp() {
   const R = rng(9203);
@@ -910,12 +932,13 @@ export function buildHarp() {
 
 export async function build({ out = ROOT } = {}) {
   const { frame, lines } = buildHarp();
+  const lever = winchLever();
   const file = path.join(out, OUTPUTS[0]);
-  const res = await writeGLB([{ bucket: frame, material: { name: 'CAL.mistfold-kit' } }, { bucket: lines, material: { name: 'CAL.mistfold-kit' } }], {
+  const res = await writeGLB([{ bucket: frame, material: { name: 'CAL.mistfold-kit' } }, { bucket: lines, material: { name: 'CAL.mistfold-kit' } }, { bucket: lever, material: { name: 'CAL.mistfold-kit' } }], {
     file,
     provenance: { recipe: RECIPE, sources: [], licence: 'project-original' },
     extras: { r5Mistfold: { piece: 'harp', origin: HARP_ORIGIN, span: SPAN, beamY: HARP_FRAME.beamY, neck: HARP_NECK, soundboard: HARP_SOUNDBOARD, top: { pillar: PILLAR_TOP, knee: KNEE_TOP }, kinds: KIND, budget: HARP_BUDGET,
-      triangles: { frame: frame.triangles, cables: lines.triangles } } },
+      triangles: { frame: frame.triangles, cables: lines.triangles, lever: lever.triangles }, lever: LEVER } },
   });
   return { file, frameTris: frame.triangles, cableTris: lines.triangles, ...res };
 }

@@ -263,6 +263,16 @@ export class HarpQuest {
     const live = this._liveWinches();
     this.standIn.winches = !live && !!this.H?.grey;
     const entries = this.entry.winches || [];
+    // (M4 build-out 4, area B, the smallest change here) Nesra whistles each note as Brea reaches its bar with area B's
+    // winch verb live too, so the quest still reads with the sound off
+    if (active && live) {
+      const Q = this.ctx.player?.position;
+      if (Q) for (const id of WINCH_IDS) {
+        if (this.tuned.has(id) || this.noted.has(id)) continue;
+        const w = winchById(id);
+        if (Math.hypot(Q.x - w.x, Q.z - w.z) <= NOTE_R) { this.noted.add(id); this._whistle(this.notes[WINCH_IDS.indexOf(id)]); }
+      }
+    }
     if (!active || live) { for (const E of entries) E.disabled = true; this.bar.dir = 0; this.barId = null; return; }
     const P = this.ctx.player?.position;
     if (!P) return;

@@ -16,6 +16,7 @@
  */
 import { BANK, inBankEdge, mistfoldReached } from './plan.js';
 import { installHarp } from './harp.js';
+import { installMistfoldPlay } from '../../world/settlements/mistfold-play.js';
 import { buildBrazier } from '../../world/settlements/brazier.js';
 import { MISTFOLD_BRAZIER } from '../brazier/rules.js';
 
@@ -55,5 +56,7 @@ export function installHour3Grey(ctx) {
     S.brazierObj = o;
   } catch (e) { console.warn('[hour3] the Mistfold Brazier:', e?.message || e); }
   try { installHarp(ctx, S); } catch (e) { console.warn('[hour3] "The Harp":', e?.message || e); }
+  // (M4 build-out 4, area B, one line) the winches and baskets are played on grey too
+  try { installMistfoldPlay(ctx); } catch (e) { console.warn('[hour3] Mistfold play:', e?.message || e); }
   return S;
 }

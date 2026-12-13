@@ -2038,6 +2038,14 @@ void main() {
       this._finishFrame(dt, t, realDt);
       return;
     }
+    // (M4 build-out 4, area B, the smallest change here) her hands on a prop in the world: the Harp's winch bar, a basket's
+    // rim. The hold places her each step (src/world/settlements/mistfold-play.js); no walking, no aim, the lens hers
+    if (this.worldHold?.active) {
+      this.aiming = false; this.sprinting = false; this.crouchAim = false;
+      this.worldHold.step(dt, t, realDt);
+      this._finishFrame(dt, t, realDt);
+      return;
+    }
     // (M3 wave 3, area B) in flight the kite's law moves her (src/hero/kiteFlight.js)
     if (this.flight !== 'none' && this.kitePilot?.active) { this.kitePilot.step(dt, t, realDt); return; }
     // (M2 area D, the smallest change: RMB is the Windwall's guard while the gaff is out, src/combat/kitverbs.js)

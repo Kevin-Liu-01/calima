@@ -1,0 +1,15 @@
+{
+  "schema": "mistfold-words/1",
+  "note": "Mistfold's baskets and winches: the words on their prompts (M4 build-out 4, area B). Plain words, read at a glance.",
+  "basket": {
+    "ride": "RIDE THE BASKET",
+    "call": "CALL THE BASKET",
+    "coming": "THE BASKET IS COMING",
+    "stranded": "STRANDED · THE HARP IS OUT OF TUNE",
+    "strandedLine": "It won't run. Not until the Harp sings true again."
+  },
+  "winch": {
+    "work": "HOLD TO WORK THE BAR",
+    "tuned": "TUNED"
+  }
+}

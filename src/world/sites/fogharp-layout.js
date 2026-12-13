@@ -162,3 +162,75 @@ export function winchNow(id) {
 
 /** Back to the starting state (a new game, a test). */
 export function resetWinches() { live.clear(); }
+
+/* ------------------------------------------------------------------ the bar she works (M4 build-out 4, behaviour; MF3) */
+/**
+ * THE LEVER. Each winch is worked by a pump lever: two bronze arms from the drum's axle (1.0 m over the pad) to a laurel
+ * bar across her, LEVER.arm (0.7 m) toward her. Its mesh is the Harp's `winch-lever` (tools/build/recipes/settlements/
+ * mistfold/harp.mjs winchLever), drawn once a winch and turned about the axle by `leverAngle(pitch)`.
+ *
+ * The lever's angle is a function of the cable's pitch alone: one full stroke (down and back up) for every
+ * LEVER.centsPerStroke of pitch, so a fast turn far from the note pumps it (120 cents a second: 1.3 strokes a second),
+ * each pawl notch near the note clicks it a short way, and the pawl holding the note holds the lever still. A frozen
+ * frame of a pitch draws the same lever, and her hands follow it (rule 32).
+ *
+ * The bar rides between 0.98 m and 1.16 m over the pad (rest 0.10 rad up, 0.13 rad each way): between her hip and her
+ * chest (F74's bar), never near her shoulders (Kevin's bars: no wrist above its shoulder joint).
+ */
+export const LEVER = Object.freeze({
+  /** m: the axle over the pad; the bar's distance from the axle */
+  axleY: 1.0, arm: 0.7,
+  /** m: the bar's half length; her grips' half spread (the felt grips' centres) */
+  halfBar: 0.8, grip: 0.27,
+  /** m: the bar's radius at the grip (the felt) */
+  gripR: 0.043,
+  /** rad: the lever's rest (up from level) and its stroke each way */
+  rest: 0.10, stroke: 0.13,
+  /** cents of pitch to one full stroke */
+  centsPerStroke: 90,
+  /** m: where she stands, behind the bar's line at rest (her root, toward her own back) */
+  standBack: 0.32,
+});
+
+/** The lever's angle (rad, + raises the bar) at `pitch` (cents). */
+export const leverAngle = (pitch) => LEVER.rest + LEVER.stroke * Math.sin((2 * Math.PI * (Number(pitch) || 0)) / LEVER.centsPerStroke);
+
+/** Winch `w`'s frame: `f` the way she faces (toward the drum), `ax` across her (the axle, her left when she faces f). */
+export function winchAxes(w) {
+  const f = { x: Math.sin(w.heading), z: Math.cos(w.heading) };
+  return { f, ax: { x: f.z, z: -f.x } };
+}
+
+/**
+ * The bar at `pitch`: its middle, its two grips (her left hand's and her right's) and the way a palm closes on it, world
+ * frame. The palm frames are worldHands' HandFrame: `pos` the palm's centre on the felt (on its top and her side, the
+ * grip radius out from the bar's line), `normal` the way the palm faces (into the bar), `along` the bar's direction.
+ * @param {Readonly<Winch>} w
+ * @param {number} [pitch]   cents (default: the winch's live pitch)
+ */
+export function barFrames(w, pitch = winchNow(w.id)?.pitch ?? w.pitch) {
+  const { f, ax } = winchAxes(w);
+  const th = leverAngle(pitch);
+  // the bar's line: the axle (0, axleY, 0) plus the arm turned by th, toward her (-f): local (y, z) = (L sin th, -L cos th)
+  const ly = LEVER.arm * Math.sin(th), lz = -LEVER.arm * Math.cos(th);
+  const mid = { x: w.x + f.x * lz, y: w.y + LEVER.axleY + ly, z: w.z + f.z * lz };
+  // the palm sits on the bar's top and her side: the arm's own up turned by th, leaned toward her
+  const upY = Math.cos(th), upZ = Math.sin(th);             // the lever's local up (perpendicular to the arm, in its plane)
+  const toHerY = Math.sin(th), toHerZ = -Math.cos(th);      // the arm's direction (toward her)
+  const ny = 0.72 * upY + 0.69 * toHerY, nz = 0.72 * upZ + 0.69 * toHerZ, nl = Math.hypot(ny, nz);
+  const out = { x: f.x * (nz / nl), y: ny / nl, z: f.z * (nz / nl) };   // from the bar's line out to the palm
+  const r = LEVER.gripR;
+  const grip = (s) => Object.freeze({
+    pos: Object.freeze({ x: mid.x + ax.x * s * LEVER.grip + out.x * r, y: mid.y + out.y * r, z: mid.z + ax.z * s * LEVER.grip + out.z * r }),
+    normal: Object.freeze({ x: -out.x, y: -out.y, z: -out.z }),
+    along: Object.freeze({ x: ax.x, y: 0, z: ax.z }),
+  });
+  return { angle: th, mid, axis: Object.freeze({ x: ax.x, y: 0, z: ax.z }), left: grip(1), right: grip(-1) };
+}
+
+/** Where she stands to work winch `w` (her root on the pad, facing `heading`). */
+export function standOf(w) {
+  const { f } = winchAxes(w);
+  const back = LEVER.arm * Math.cos(LEVER.rest) + LEVER.standBack;
+  return { x: w.x - f.x * back, y: w.y, z: w.z - f.z * back, heading: w.heading };
+}

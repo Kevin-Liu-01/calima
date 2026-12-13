@@ -133,10 +133,10 @@ export const NEEDS = Object.freeze({
   'brazier:ninewalls': { what: 'the Ninewalls Brazier, lit (M2; leg 7\'s opening rest)', probe: `!!C.braziers?.byId?.('ninewalls') && !!C.braziers?.lit?.has?.('ninewalls')` },
   'site:winches': { what: 'the five winches (src/world/sites/fogharp-layout.js, area B)', probe: `(C.world?.winches?.length ?? 0) === 5`,
     grey: `!!C.hour3?.harp?.standIn?.winches` },
-  'hands:world': { what: 'her hands on a prop: player.ride and worldHands (src/entities/anim/worldHands.js, hero-anim)', probe: `typeof P?.ride === 'string'` },
+  'hands:world': { what: 'her hands on a prop: player.rideState and the hold (src/world/settlements/mistfold-play.js, area B)', probe: `typeof P?.rideState === 'string'` },
   // (M4, area F) her hands on a winch's bar: area B's winch verb through worldHands (MF3). On grey, "The Harp"'s stand-in
   // bar (src/game/quest/harp-plan.js crankStep) turns the winch through the seam with no hands on it, and says so
-  'bar:winch': { what: 'the winch verb, her hands on the bar (area B through worldHands, MF3)', probe: `typeof P?.ride === 'string' && C.harpWinches?.live === true`,
+  'bar:winch': { what: 'the winch verb, her hands on the bar (area B through worldHands, MF3)', probe: `typeof P?.rideState === 'string' && C.harpWinches?.live === true`,
     grey: `!!C.hour3?.harp?.standIn?.winches` },
   'kind:sonde': { what: 'the Sonde (instruments)', probe: `!!M?.canSpawn?.('sonde')` },
   'kind:sickle': { what: 'the Sickle (instruments)', probe: `!!M?.canSpawn?.('sickle')` },

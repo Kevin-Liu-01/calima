@@ -213,3 +213,161 @@ STAGINGS['F39-look'] = {
     await api.frames(3);
   },
 };
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * F74, F75 (M4 build-out 4, area B behaviour; M4-BRIEFS §5 MF3, MF4, MF9): her hands on the gear, filmed from the side
+ * and from behind. Mistfold and the Harp are built as F72-look builds them (tools/frames/stagings/m4-look.mjs), and the
+ * play (src/world/settlements/mistfold-play.js) holds her:
+ *   F74-winch, F74-back   Brea at winch 3's bar, working it: the side lens (her left, 90 deg) and the lens behind her.
+ *        Before the settle the staging measures a whole cycle in the page (./settlements-hands.js): the grip from the
+ *        prompt, 3 s of pumping the bar, the let-go, then grips again; the still is frozen with the lever low in its
+ *        stroke (her weight over the bar)
+ *   F75-basket, F75-back  Brea riding basket 1 across the barranco, standing at the car's front, both hands on its front
+ *        rim: side-on (90 deg) and from behind. The staging measures a boarding at the west landing (reach, over the
+ *        rim, the run's first seconds), 4 s of the ride with both mouse buttons held (no weapon verb may answer), and
+ *        the climb out at the east landing; then she rides from 0.35 of the way and the still is frozen over the ravine
+ * ------------------------------------------------------------------------------------------------------------------ */
+import { WINCHES as MF_WINCHES, standOf as mfStandOf } from '../../../src/world/sites/fogharp-layout.js';
+import { BASKETS as MF_BASKETS, cableAt as mfCableAt } from '../../../src/world/settlements/mistfold-baskets.js';
+
+const mfDeg = (h) => (180 - (h * 180) / Math.PI + 720) % 360;
+const W3 = mfStandOf(MF_WINCHES.find((w) => w.id === 'winch-3'));
+const B1 = MF_BASKETS.find((b) => b.id === 'basket-1');
+const B1MID = mfCableAt(B1, 0.5), B1H = Math.atan2(B1.b.x - B1.a.x, B1.b.z - B1.a.z);
+const mfLook = { huts: 'all', town: true, harp: true, forest: true };
+
+FRAMES.push(
+  {
+    id: 'F74-winch', subject: 'Brea working winch 3\'s bar, from her left side', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [W3.x, -W3.z] }, bearing: mfDeg(W3.heading),
+    camera: { mode: 'orbit', yawRel: 90, dist: 3.4, height: 1.25, target: { fwd: 0.35, side: 0, up: 1.0 }, fov: 45 },
+    state: { pose: 'idle', hud: false }, look: { ...mfLook },
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 300 }],
+    ref: { written: 'F74 (Kevin\'s bars): both hands on the bar between hip and chest, no wrist above its shoulder, the body turning the bar; the cable\'s wave visible' },
+    note: 'M4 build-out 4 (area B): the winch verb; the page measure is ./settlements-hands.js (run.json probe)',
+  },
+  {
+    id: 'F74-back', subject: 'Brea working winch 3\'s bar, from behind', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [W3.x, -W3.z] }, bearing: mfDeg(W3.heading),
+    camera: { mode: 'orbit', yawRel: 180, dist: 3.0, height: 1.7, target: { fwd: 0.5, side: 0, up: 1.05 }, fov: 50 },
+    state: { pose: 'idle', hud: false }, look: { ...mfLook },
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 300 }],
+    ref: { written: 'F74 from behind: both hands on the bar in front of her, below her shoulders; no hand or arm behind her head' },
+    note: 'M4 build-out 4 (area B)',
+  },
+  {
+    id: 'F75-basket', subject: 'Brea riding basket 1 across the barranco, side-on', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [B1MID.x, -B1MID.z] }, bearing: mfDeg(B1H),
+    camera: { mode: 'orbit', yawRel: 90, dist: 5.5, height: 0.6, target: { fwd: 0.2, side: 0, up: 0.6 }, fov: 45 },
+    state: { pose: 'idle', hud: false }, look: { ...mfLook, running: ['basket-1', 'basket-2'] },
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200 }],
+    ref: { written: 'F75 (Kevin\'s bars): both hands on the rim at or below the chest; she stands in the basket; nothing hauled overhead' },
+    note: 'M4 build-out 4 (area B): the basket ride; the page measure is ./settlements-hands.js (run.json probe)',
+  },
+  {
+    id: 'F75-back', subject: 'Brea riding basket 1 across the barranco, from behind', in: 'M4', hour: 15.0, weather: 'trade',
+    at: { en: [B1MID.x, -B1MID.z] }, bearing: mfDeg(B1H),
+    camera: { mode: 'orbit', yawRel: 180, dist: 4.2, height: 1.5, target: { fwd: 0.6, side: 0, up: 0.9 }, fov: 50 },
+    state: { pose: 'idle', hud: false }, look: { ...mfLook, running: ['basket-1', 'basket-2'] },
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200 }],
+    ref: { written: 'F75 from behind: both hands on the front rim in front of her, below her shoulders; she stands inside the car' },
+    note: 'M4 build-out 4 (area B)',
+  },
+);
+for (const id of ['F74-winch', 'F74-back', 'F75-basket', 'F75-back']) STAGED[id] = 'wall';
+
+const mfWinch = {
+  async world(f, api) {
+    const C = api.C;
+    const base = (await import('/tools/frames/stagings/m4-look.mjs')).STAGINGS['F72-look'];
+    await base.world(f, api);
+    const play = C.mistfoldPlay;
+    if (!play) { api.standIn('no Mistfold play in this build (src/world/settlements/mistfold-play.js)'); return; }
+    const FL = await import('/src/world/sites/fogharp-layout.js');
+    const HM = await import('/tools/frames/stagings/settlements-hands.js');
+    api.undo(() => { play.debug.work = null; play.cancel(); FL.resetWinches(); });
+    const id = 'winch-3';
+    const out = { id };
+    // the grip: from the prompt to both hands on the bar (MF3: 400-600 ms)
+    play.debug.work = { dir: 1 };
+    if (!play.gripWinch(id)) { api.standIn('the winch refused the grip'); return; }
+    // 3 s of work: the lever pumped (TURN_CENTS_S, 0.75 s a stroke), every drawn frame read
+    out.work = await HM.measureHold(C, { seconds: 3.6, label: `${f.id} work` });
+    out.gripMs = play.stats.gripMs.slice(-1)[0] ?? null;
+    // the let-go (MF3: <= 400 ms): E up
+    play.debug.work = null;
+    out.release = await HM.measureHold(C, { seconds: 0.6, label: `${f.id} release` });
+    out.releaseMs = play.stats.releaseMs.slice(-1)[0] ?? null;
+    out.after = { active: play.h.active, rideState: C.player.rideState };
+    // and the hold for the still: hands on the bar, the bar still
+    play.debug.work = { dir: 0 };
+    play.gripWinch(id);
+    (window.__mistfoldHands ||= {})[f.id] = out;
+  },
+  async beforeFreeze(f, api) {
+    const play = api.C.mistfoldPlay;
+    if (!play?.h.active) { api.standIn('she is not at the bar at the freeze'); return; }
+    // the lever low in its stroke: the pitch moved on to where sin(2 pi p / 90) = -0.7 (her weight over the bar)
+    const FL = await import('/src/world/sites/fogharp-layout.js');
+    const p = FL.winchNow('winch-3').pitch, want = 57.4, d = (((want - p) % 90) + 90) % 90;
+    FL.turn('winch-3', 1, d / FL.TURN_CENTS_S);
+    await api.frames(12);
+    const R = play.lastRead;
+    (window.__mistfoldHands ||= {})[f.id] = { ...(window.__mistfoldHands?.[f.id] || {}), still: R && JSON.parse(JSON.stringify(R)), lever: FL.barFrames(FL.winchById('winch-3')).angle };
+  },
+};
+
+const mfBasket = {
+  async world(f, api) {
+    const C = api.C;
+    const base = (await import('/tools/frames/stagings/m4-look.mjs')).STAGINGS['F72-look'];
+    await base.world(f, api);
+    const play = C.mistfoldPlay;
+    if (!play) { api.standIn('no Mistfold play in this build (src/world/settlements/mistfold-play.js)'); return; }
+    const S = await import('/src/world/settlements/mistfold-baskets.js');
+    const HM = await import('/tools/frames/stagings/settlements-hands.js');
+    // the cars on the game's clock again (the look pins them for its own stills)
+    play.look?.setBasketClock(null);
+    api.undo(() => { play.cancel(); S.resetBaskets(); });
+    const id = 'basket-1', out = { id };
+    const crossed = [];
+    api.undo(C.events.on('basket:crossed', (e) => crossed.push(e)));
+    // 1. a boarding at the west landing: the car held there, she stands at its landing spot and takes it
+    const t = S.basketClock();
+    S.holdCar(id, 0, t);
+    const o = play.outsideSpot(S.basketById(id), 0);
+    C.player.position.set(o.x, o.y, o.z); C.player.heading = o.heading;
+    await api.frames(3);
+    out.boardOk = play.boardBasket(id, 0);
+    out.board = await HM.measureHold(C, { seconds: 2.4, basket: id, label: `${f.id} board` });
+    play.cancel();
+    // 2. the ride with both mouse buttons down (no weapon verb), from a quarter of the way
+    out.rideOk = play.rideAt(id, 0, 0.25);
+    out.ride = await HM.measureHold(C, { seconds: 4, basket: id, weapons: true, label: `${f.id} ride` });
+    play.cancel();
+    // 3. the end of a ride: the last 1.5 m, the car stops at the east landing and she climbs out over its front rim
+    out.endOk = play.rideAt(id, 0, 0.985);
+    out.alight = await HM.measureHold(C, { seconds: 4.2, basket: id, label: `${f.id} alight` });
+    out.crossed = crossed.slice();
+    out.after = { active: play.h.active, rideState: C.player.rideState, saveRefusals: play.stats.saveRefusals };
+    play.cancel();
+    // 4. and the ride for the still: from 0.35 of the way, so she is over the ravine through the settle
+    out.stillOk = play.rideAt(id, 0, 0.35);
+    // a save asked for while she rides is refused (MF5)
+    const sv = C.progression?.saves;
+    out.save = sv?._rideGuard ? sv.write('frames-probe', 'riding') : 'no save guard';
+    (window.__mistfoldHands ||= {})[f.id] = out;
+  },
+  async beforeFreeze(f, api) {
+    const play = api.C.mistfoldPlay;
+    if (!play?.h.active || play.h.phase !== 'ride') api.standIn(`she is not riding at the freeze (${play?.h.phase})`);
+    const R = play?.lastRead;
+    const S = await import('/src/world/settlements/mistfold-baskets.js');
+    const c = S.carAt(S.basketById('basket-1'), S.basketClock());
+    (window.__mistfoldHands ||= {})[f.id] = { ...(window.__mistfoldHands?.[f.id] || {}), still: R && JSON.parse(JSON.stringify(R)), along: c.along, v: c.v };
+  },
+};
+STAGINGS['F74-winch'] = mfWinch;
+STAGINGS['F74-back'] = mfWinch;
+STAGINGS['F75-basket'] = mfBasket;
+STAGINGS['F75-back'] = mfBasket;
