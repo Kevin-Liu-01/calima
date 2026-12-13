@@ -2,6 +2,87 @@
 
 Milestone 4 works on branch `r5/m4`, started from main at 3b5bb20d (all of Milestone 3). Newest entries first.
 
+## Milestone 4 side run (Area G-a and the people's eyes) show-and-check (Dec 12 2026)
+
+Measured at **5b168670** (the head of `r5/m4` when this check started) in a clean detached worktree on port 5332. No code
+was edited and nothing was committed; the head worktree had 0 changed files at the end of every session. `r5/m4` moved on
+during the check (to 2cf2a00f and later); those commits are **not measured** here.
+
+"Before" for each area:
+
+- **Area G-a** (Counterweight Lance, Bronze Gaff, Wire Net): the variants did not exist before this run. Their frames are
+  compared with the lane's last film at **bf5665e7** (`20261212T191052Z-bf5665e7-arealg-fix-partial`), same frame ids
+  and lenses. No G-a file changed between bf5665e7 and the head; what changed in those frames is the world around them.
+- **The people's eyes:** the eye lenses at **89817e04** (`20261212T202223Z-89817e04-people-eyes-before-headprobe-partial`;
+  89817e04 has the old eye look, only tools changed), and F21 at **fbf42629**
+  (`20261212T190744Z-fbf42629-bo2-show-after-partial`). Same frame ids and lenses.
+
+The after film is `20261212T220312Z-5b168670-ga-show-head-partial` (21 frames, 146 s of Chrome, 0 console errors, every
+subject check PASS). The machine was busy throughout: 1-minute load 4.4-9.8, 60-84 % memory free, pressure level 1,
+up to 4 sessions queued for slot1. Node test runs were capped at 3 processes.
+
+### Wave 0 lines
+
+| line | result | numbers at 5b168670 |
+|---|---|---|
+| Tier 0 | **PASS (10 of 10)** | build (5.57 MB of code); name-lint 0 hits; licences (475 files, 58 rows); asset budgets 0 over a cap; texture ledger 162 of 175 MB; shipped ledger first load 57.61 of 60 MB (57.05 at fbf42629); import graph 0 broken; node-test 929 passed, 0 failed, 1 todo in 174 files; boot 3.9 s, 0 errors; page name-lint 0. The node-test pool ran at concurrency 3 (the machine rule), not on every core as `run.mjs` does; same files, same reporter. |
+| Kept stack (official runner, 80 rows, three sessions) | **PASS 79, A9 PENDING** | A, first 26: 25 pass. `A9-perf-budget` PENDING: load 7.03 at its turn, not a quiet box; 59.9 fps, p95 17.9 ms, 137 draws, **scene GPU 19.71 ms** (11.26 ms at fbf42629 at load 8.98). A, next 25: 25 of 25. B: 21 of 21 action rows, plus 8 visual rows judged by eye: each shows its subject; no hand or arm is behind her head; V4's second lens has the draw hand at the jaw, in front of the face and outside the wrap, elbow at shoulder height. Session B took 16.4 min of wall time (over the 12-minute rule). |
+| First hour, chained, once | **PASS on beats; C5 FAIL; A-late-programs FAIL** | 28/28 (14/14, 8/8, 6/6), counts. HR8 lowest hp 65. 1,673 s of Chrome. **C5 FAIL:** 77,274 frames in 13.67 min, 72 over 33 ms (52.66 per 10 min), 15 over 50 ms, max 174.9 ms, 0 unnamed. 1-minute load was 5.8 at the start and 5.1 at the end, over the timing rule's 3, so this is not a valid timing reading. **A-late-programs FAIL, 4 programs:** leg 1 `r5-peg-hull` linked in play twice (the Peg's hull, first use 40.5 ms, and its rack, 12.5 ms); leg 2 `r5-screed-hull` (13.5 ms); leg 3 `r5-peg-hull` (28.3 ms). Each is the worn hull's program (`cal-m3-weather-v1|cal-instrument-hull-v2|clean|chip`). |
+| A-late-programs first bad commit (the Peg) | bisected | **713fe587** (Instruments outline fix round step 7: the leg atlas's ticks, with the Tiller, Plumb, Peg, Sickle, Gauge and Screed rebuilt from their recipes). Leg 1 alone, unchained, with the head's `tools/gates/systems/`, `tools/perf/hour-hitch-preload.mjs`, `tools/chrome-profile.mjs` and `tools/chrome-slot.mjs` copied over so every commit used one tool: 9b8f95af 0 linked (PASS), b7b69cd3 0 (PASS), its parent **6a495d08 0 (PASS)**, **713fe587** `r5-peg-hull` linked in play (first use 45.0 ms) and the rack (14.3 ms) (FAIL). These four runs do not count for the row (one leg, unchained, copied tools); they only place the commit. Beats 14/14 in each. |
+| Screed late program | not bisected | The Screed hull was linked in play at fbf42629 too (first bad 8a24b8da, found by the build-out round 2 check). The fix 4a505c04 (warm the worn hull as each model lands) does not hold at the head: the Screed is linked in play in leg 2 at 5b168670. 713fe587 rebuilt the Screed too, so it is the likely place the fix stopped working; that was not measured (a leg 2 run per commit). |
+
+What got better on the wave 0 lines since fbf42629: Tier 0 passes in full (name-lint and the fog-edge test are fixed).
+What got worse: a new late shader (the Peg) and the Screed's late shader is still there; A9's scene GPU reading rose
+from 11.26 to 19.71 ms on a busy machine (not a quiet-box number; see the GPU pair below).
+
+**GPU pair** (`tools/perf/attrib.mjs`, the M0.8 back-to-back readback, median ms; run head, then fbf42629, then the head
+again, each in its own clean detached worktree; fbf42629 with the head's `tools/chrome-profile.mjs` copied in for the port
+guard, tools only; 1-minute load 7.5-12, so not a quiet box):
+
+| frame | 5b168670 (1st) | fbf42629 | 5b168670 (2nd) | draws (head / fbf42629) |
+|---|---|---|---|---|
+| F02 | 10.1 | 9.6 | 10.3 | 103 / 103 |
+| F06 | 12.6 | 12.1 | 12.7 | 151 / 150 |
+| F21 | 11.5 | 10.8 | 11.6 | 101 / 101 |
+
+The head costs about 0.5-0.8 ms more GPU per frame than fbf42629 in all three frames, in both head runs. A9's 19.71 ms
+was the busy machine, not the game.
+
+### The late variants (Area G-a), re-run in Node at 5b168670
+
+| row | result |
+|---|---|
+| AV1 handling (`av-swap.mjs`, all 19 cases) | **PASS**, 19/19, 0 failing clauses. Draw 0.333 s; lance-to-gaff and gaff-to-lance swaps 0.65 s each (bar 650 ms) |
+| AV2 the owner's bars (`av-lance.mjs`) | **PASS**. Counterweight heavy: palms worst 0.024 m, 0 steps with a hand behind the head, hip lead 0.147 s |
+| AV4 | **PASS**. Counterweight wind-up x1.2 (bench 0.517 -> 0.617 s), heavy x1.4 (78 -> 109.2). Bronze Gaff: a large kind's part in one pull (Boat Gaff cannot). Wire Net holds 8 s (Hand Net 5 s); a Sickle's Clearcut cuts the Hand Net at 1.6 s and not the Wire Net (held 8.02 s) |
+| AV5 worth | Counterweight **PASS** (35 % faster Tiller kill); Bronze Gaff **PASS** (42.4 %); **Wire Net FAIL, 0 %** (13.33 s both; played to its end, -0.2 %) |
+| AV6 made, not bought | **PASS** |
+| AV10 size | **PASS**, 0.16 MB shipped |
+
+These match the lane's numbers at bf5665e7.
+
+### Looks (same lens; before as listed above, after 5b168670)
+
+| area | frame | verdict | what changed |
+|---|---|---|---|
+| Late variants | F92-hit (Counterweight heavy at contact, a Tiller) | same | the lunge and the lance read as before; the Tiller behind now has a dark iron skirt and dark jointed legs (Instruments lane), the salt crust is whiter with clean cracks (ground lane) |
+| Late variants | F92-held | closer | she holds the Counterweight in her hand; at bf5665e7 a second, loose lance stood upright in the air beside her |
+| Late variants | F92-back | same, still FAIL | a loose lance stands upright in the air beside her, not in her guard (both films) |
+| Late variants | F93-rip | same, still FAIL | she stands with the Bronze Gaff low by her side, 3 m from the Sickle: no hook, no pull |
+| Late variants | F94-release | same, still FAIL | no net in the air; she stands with her back to the lens |
+| Late variants | F94-lying | slightly further | both nets read on the ground (the wire one a bright bronze grid, the cord one fine mesh); new salt-crystal glints scatter around them like glitter |
+| People's eyes | F20-eyegold (Ansel, golden, 1 m) | **much closer** | the whites were brass with a mirror streak; now a soft ivory, shaded under the upper lid, with a dark brown iris and one small catch-light |
+| People's eyes | F21 (three people, noon, 4 m) | **closer** | at fbf42629 the whites read as metal strips; now dim and shaded; no glowing-sticker look (which 046a2cf4 had) |
+| People's eyes | F77-eyegold / F77-eyenoon (Tavo) | closer | no brass; the whites read a little cool grey against his warm skin at golden hour |
+| People's eyes | F21-tradergold / F21-healergold | closer | the brass streak is gone; the Trader's lit-side white is still a touch bright and blue-grey |
+| People's eyes | F20-breaeyegold (Brea, control) | same | her eyes were not touched, as intended |
+
+Seen in every film of this check and not part of either area: the clouds now show fine horizontal stripes (a sliced,
+smeared look; compare F94-release's sky with bf5665e7's). The sky lane's commits since 25c5f8b1 are where this comes
+from; it is still there at 6a495d08 (in the head).
+
+The owner page is at `review/m4-ga/20261212T222824Z/index.html` (outside the repo).
+
 ## Milestone 4 wave 24 fast final check (Dec 12 2026)
 
 Measured at **f3c0e2f2** (the head of `r5/m4` when this check started) in a clean detached worktree on ports 5300 and 5301.
