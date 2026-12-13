@@ -82,6 +82,7 @@ const SETUP = async () => {
 /** A fresh hand-over of F86's moment; `only` the blow it may choose; her placed for it, facing `face` ('roll' dir). */
 const STAGE = async ({ only, struck }) => {
   const { C, m, MO, RU, CP, RE, ev } = window.__DR;
+  C.state = 'playing';
   const run = MO.runToMoment('f86', { R: RU, CB: CP, heightAt: RE.heightAt });
   const B = run.brain;
   for (const k of Object.keys(B.cool)) if (only && k !== only) B.cool[k] = 1e9;
@@ -115,7 +116,7 @@ const UNTIL_WINDUP = (intoS, ms) => new Promise((r) => {
     if (A && (A.id === window.__DR.only || window.__DR.only == null)) { if (w === null) w = B.t; }
     const P = window.__DR.C.player.position;
     let nd = Infinity; for (let i = 0; i < 7; i++) nd = Math.min(nd, Math.hypot(P.x - B.pose[i].x, P.z - B.pose[i].z));
-    const her = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), nearestDrumM: +nd.toFixed(2) };
+    const her = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), nearestDrumM: +nd.toFixed(2), ctxState: window.__DR.C.state, hp: window.__DR.C.player.health };
     if (w !== null && B.t - w >= intoS) { r({ ok: true, attack: A?.id ?? null, phase: A?.phase ?? null, lamp: B.lamp, t: B.t, her }); return; }
     if (performance.now() - t0 > ms) { r({ ok: false, state: B.state, attack: A?.id ?? null, lamp: B.lamp, decisions: B.decisions.slice(-3), her, stopT: B.stopT, awake: B.awake }); return; }
     requestAnimationFrame(f);
@@ -155,6 +156,7 @@ const SETTLE = (ms) => new Promise((r) => {
 const COUPLINGS = async () => {
   const { C, m, ev } = window.__DR, B = m.brain, p = C.player;
   const n0 = ev.length, shots = [];
+  m.holdBrain = false;
   B.cool.haul = B.cool.coil = B.cool.drag = B.cool.lash = 1e9;     // a quiet target: the arrows' own path is what is read
   for (const k of [3, 4]) {
     for (let i = 0; i < 3 && !B.couplings[k].broken; i++) {

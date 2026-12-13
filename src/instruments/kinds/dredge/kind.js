@@ -48,7 +48,7 @@ function stubEntry() {
 
 const Base = liveKindClass({ id: DREDGE_ID, displayName: 'Dredge', bodyRadius: 0.9, maxHealth: 3000 });
 
-const _m = new THREE.Matrix4(), _v = new THREE.Vector3();
+const _v = new THREE.Vector3();
 
 export class DredgeLive extends Base {
   constructor(ctx, manager, opts = {}) {
@@ -65,7 +65,12 @@ export class DredgeLive extends Base {
     this._ground = ground;
     const A = buildDredgeArt(MODEL, { ctx, installHull, groundAt: ground });
     this.art = A;
-    A.root.matrixAutoUpdate = false;
+    // the art is at the world's frame whatever the machine's root does (its heading, its interpolation between steps):
+    // its world matrix is the identity, its children are placed from it (at 71e40767 a counter-transform computed in
+    // update() was stale by render time and the seals' weak points stood 380 m off in the hit sweep)
+    A.root.matrixAutoUpdate = false; A.root.matrix.identity();
+    A.root.updateMatrixWorld = function () { this.matrixWorld.identity(); this.matrixWorldNeedsUpdate = false; for (const c of this.children) c.updateMatrixWorld(true); };
+    A.root.updateWorldMatrix = function (ups, downs) { this.matrixWorld.identity(); if (downs) for (const c of this.children) c.updateWorldMatrix(false, true); };
     this.root.add(A.root);
     A.root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.userData.noSizeCull = true; } });
     this.loopsView = buildLoopsView({ groundAt: ground });
@@ -130,16 +135,6 @@ export class DredgeLive extends Base {
     }
   }
 
-  /** The machine's root undone under the art (the art is at the world's frame). */
-  _unroot() {
-    const r = this.root;
-    r.updateMatrix();
-    _m.copy(r.matrix);
-    if (r.parent && r.parent.matrixWorld) { r.parent.updateWorldMatrix(true, false); _m.premultiply(r.parent.matrixWorld); }
-    this.art.root.matrix.copy(_m).invert();
-    this.art.root.matrixWorldNeedsUpdate = true;
-  }
-
   update(dt, t) {
     if (this._disposed) return undefined;
     const B = this.brain, ctx = this.ctx, P = ctx.player;
@@ -164,7 +159,6 @@ export class DredgeLive extends Base {
     this.lampWant = B.lamp === 'dark' ? 'dark' : B.lamp;
     const r = super.update(dt, t);
     this._pose(h);
-    this._unroot();
     this._views(h);
     return r;
   }
