@@ -64,8 +64,36 @@ export function createHandsLayer(an) {
     return out;
   };
 
+  // the bones this layer turns: when the animator did not pose them again since this layer's last step (a frozen
+  // frame: its update at dt 0 leaves the pose as it was drawn), the layer must not turn them again (the lean and the
+  // tuck add up step after step: at a film's freeze she folded over in 28 steps)
+  const touched = [];
+  const addBone = (bo) => { if (bo && !touched.includes(bo)) touched.push(bo); };
+  for (const [k] of LEAN) addBone(b[k]?.bone);
+  for (const k of ['thighL', 'thighR', 'calfL', 'calfR', 'upArmL', 'upArmR', 'loArmL', 'loArmR', 'handL', 'handR']) addBone(b[k]?.bone);
+  for (const e of [...(an._fingerL || []), ...(an._fingerR || [])]) addBone(e.bone);
+  // per bone: what the animator gave (in) and what this layer left (out). A bone still as this layer left it was not
+  // posed again, so it goes back to what the animator gave before this step turns it (no turn is ever added twice)
+  const IN = new Float64Array(touched.length * 4), OUT = new Float64Array(touched.length * 4);
+  let primed = false;
+  const unwind = () => {
+    let n = 0;
+    for (let i = 0; i < touched.length; i++) {
+      const q = touched[i].quaternion, j = i * 4;
+      if (primed && q.x === OUT[j] && q.y === OUT[j + 1] && q.z === OUT[j + 2] && q.w === OUT[j + 3]) { q.set(IN[j], IN[j + 1], IN[j + 2], IN[j + 3]); n++; }
+      IN[j] = q.x; IN[j + 1] = q.y; IN[j + 2] = q.z; IN[j + 3] = q.w;
+    }
+    return n;
+  };
+  const keep = () => {
+    for (let i = 0; i < touched.length; i++) { const q = touched[i].quaternion, j = i * 4; OUT[j] = q.x; OUT[j + 1] = q.y; OUT[j + 2] = q.z; OUT[j + 3] = q.w; }
+    primed = true;
+  };
+
   function apply(H) {
     if (!b.upArmL || !b.upArmR || !b.handL || !b.handR || !b.head) return;
+    read.unwound = unwind();
+    if (read.unwound) model.updateMatrixWorld(true);
     const w = Math.max(0, Math.min(1, H.w ?? 0));
     read.w = w;
     const lean = H.lean ?? 0, tuck = H.tuck ?? 0;
@@ -100,11 +128,22 @@ export function createHandsLayer(an) {
         charOf(E.up.bone, _sh);
         if (_g.y > _sh.y - SAFE.underShoulder) _g.y = _sh.y - SAFE.underShoulder;
         if (_g.z < _hd.z + SAFE.frontOfHead) _g.z = _hd.z + SAFE.frontOfHead;
-        an._ikArm(s, _g, POLE[s], w, null);
-        // the hand set to its turned orientation (char), under its parent's solved one
-        model.updateMatrixWorld(true);
-        an._liveW(E.hand.bone.parent, _qp);
-        E.hand.bone.quaternion.copy(_qp.invert().multiply(_qd)).normalize();
+        // two passes: the second takes up what the first left between the palm and its frame (the arm solve's own
+        // lengths and its reach clamp left a steady 25 mm in the first film), the clamps above kept
+        const goal = _g.clone(), want = toChar(_n.set(F.pos.x, F.pos.y, F.pos.z), new THREE.Vector3());
+        for (let pass = 0; pass < 2; pass++) {
+          an._ikArm(s, _g, POLE[s], w, null);
+          // the hand set to its turned orientation (char), under its parent's solved one
+          model.updateMatrixWorld(true);
+          an._liveW(E.hand.bone.parent, _qp);
+          E.hand.bone.quaternion.copy(_qp.invert().multiply(_qd)).normalize();
+          model.updateMatrixWorld(true);
+          if (pass === 1 || w < 0.999) break;
+          palmOf(s, _m);
+          _g.copy(goal).add(want.sub(_m));
+          if (_g.y > _sh.y - SAFE.underShoulder) _g.y = _sh.y - SAFE.underShoulder;
+          if (_g.z < _hd.z + SAFE.frontOfHead) _g.z = _hd.z + SAFE.frontOfHead;
+        }
       }
       // the fingers close round it
       const curl = (H.curl ?? 1) * w;
@@ -125,6 +164,7 @@ export function createHandsLayer(an) {
       const F = s === 'l' ? H.left : H.right;
       if (F) { palmOf(s, _m); toChar(_n.set(F.pos.x, F.pos.y, F.pos.z), _n); read.palmErr[i] = _m.distanceTo(_n); } else read.palmErr[i] = NaN;
     }
+    keep();
   }
 
   return { apply, read };

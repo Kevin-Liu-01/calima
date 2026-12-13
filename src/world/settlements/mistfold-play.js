@@ -131,6 +131,9 @@ export class MistfoldPlay {
         const H = self.h;
         if (!H.active || !self._floor) return self._after(u0(dt, t));
         // her feet stand on the pad or the car's floor for this step (the ground her animator reads)
+        // the feet's world locks let go while the floor carries her (a car's floor, the slide to the bar): planted, they
+        // stayed where the car had been and dragged her legs 0.66 m out of it (first film)
+        if (dt > 0 && (H.kind === 'basket' || H.phase === 'grip')) an.replant?.();
         const T = C.terrain;
         const proxy = self._proxy || (self._proxy = Object.create(T));
         proxy.getHeight = (x, z) => self._floor(x, z);

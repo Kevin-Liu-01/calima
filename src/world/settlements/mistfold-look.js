@@ -346,6 +346,9 @@ function buildCars(carSrc, { group, useMat, count, depth, out }) {
     const car = { id: b.id, rec: b, pivot, swing, mesh, now: null, t: -1 };
     // (M4 build-out 4) the cars run on the baskets seam's clock (the game's sim time once the play is installed), so the
     // car she rides is the car drawn
+    // (bo4) never culled: placed as it is drawn, a car culled where it last stood was never moved again (the first F75 film
+    // drew her riding no car); two cars, one draw each
+    mesh.frustumCulled = false;
     mesh.onBeforeRender = () => { if (out.basketClock == null) place(car, basketClock()); };
     return car;
   });

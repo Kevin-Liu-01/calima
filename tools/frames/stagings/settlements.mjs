@@ -238,9 +238,10 @@ const mfLook = { huts: 'all', town: true, harp: true, forest: true };
 
 FRAMES.push(
   {
-    id: 'F74-winch', subject: 'Brea working winch 3\'s bar, from her left side', in: 'M4', hour: 15.0, weather: 'trade',
+    id: 'F74-winch', subject: 'Brea working winch 3\'s bar, from her right side', in: 'M4', hour: 15.0, weather: 'trade',
     at: { en: [W3.x, -W3.z] }, bearing: mfDeg(W3.heading),
-    camera: { mode: 'orbit', yawRel: 90, dist: 3.4, height: 1.25, target: { fwd: 0.35, side: 0, up: 1.0 }, fov: 45 },
+    // (the first film's lens on her left stood in the hill beside the pad: 48 % of her seen) her right side, toward the sea
+    camera: { mode: 'orbit', yawRel: -90, dist: 3.4, height: 1.25, target: { fwd: 0.35, side: 0, up: 1.0 }, fov: 45 },
     state: { pose: 'idle', hud: false }, look: { ...mfLook },
     subjects: [{ name: 'Brea', kind: 'hero', minPx: 300 }],
     ref: { written: 'F74 (Kevin\'s bars): both hands on the bar between hip and chest, no wrist above its shoulder, the body turning the bar; the cable\'s wave visible' },
@@ -249,7 +250,8 @@ FRAMES.push(
   {
     id: 'F74-back', subject: 'Brea working winch 3\'s bar, from behind', in: 'M4', hour: 15.0, weather: 'trade',
     at: { en: [W3.x, -W3.z] }, bearing: mfDeg(W3.heading),
-    camera: { mode: 'orbit', yawRel: 180, dist: 3.0, height: 1.7, target: { fwd: 0.5, side: 0, up: 1.05 }, fov: 50 },
+    // (behind her and a little to her right, so one hand on the bar shows past her body)
+    camera: { mode: 'orbit', yawRel: -160, dist: 3.0, height: 1.8, target: { fwd: 0.5, side: 0, up: 1.0 }, fov: 50 },
     state: { pose: 'idle', hud: false }, look: { ...mfLook },
     subjects: [{ name: 'Brea', kind: 'hero', minPx: 300 }],
     ref: { written: 'F74 from behind: both hands on the bar in front of her, below her shoulders; no hand or arm behind her head' },
