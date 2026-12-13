@@ -198,7 +198,9 @@ FRAME_LIST.push(
   {
     id: 'F77-mend', subject: 'Elder Tavo at his work (knelt at the goat fold\'s wall), his head turned up to Brea 3 m off', in: 'M4', hour: 17.5, weather: 'trade',
     at: { en: [199.0, 257.9] }, bearing: 28,
-    camera: { mode: 'orbit', yawRel: 150, dist: 3.4, height: 1.75, target: { fwd: 2.4, side: 0.3, up: 0.7 }, fov: 46 },
+    // (first film at d15c321e: over her shoulder he was 131 px, 6 m off; now the lens stands 3.8 m south-east of her, off to
+    //  the side of the two, aimed between them: his face turned to her reads from his left)
+    camera: { mode: 'orbit', yawRel: -85.2, dist: 3.8, height: 1.6, target: { fwd: 1.51, side: 0.01, up: 0.8 }, fov: 44 },
     state: { pose: 'idle', hud: false }, look: { ...look, mend: true },
     subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'Elder Tavo', kind: 'object', object: 'person-tavo-mend', minPx: 150, visible: 0.5 }],
     ref: { written: 'an old man knelt at a drystone fold wall, his hands at the stones, his head turned up to a woman standing near: work, then attention; no stare, no weapon, no hand above the shoulder' },
@@ -209,7 +211,7 @@ FRAME_LIST.push(
     at: { en: [-293, 142.5] }, bearing: 270,
     camera: { mode: 'orbit', yawRel: 160, dist: 5.0, height: 2.3, target: { fwd: 6.0, side: -2.2, up: 1.1 }, fov: 52 },
     state: { pose: 'idle', hud: false }, look: { muster: true },
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'the Leveler on line-2', kind: 'object', object: 'm4-leveler-grey', minPx: 120, inLens: 0.9 }],
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 150 }, { name: 'the Leveler on line-2', kind: 'object', object: 'm4-leveler-leveler-1', minPx: 120, inLens: 0.9 }],
     ref: { written: 'hood, blank kaolin mask, black cloak, banded sash, banded staff with one lamp; no weapon in any hand; stride marks at 0.80 m (the pegs); a Screed behind it on the line; banded tripods' },
     note: 'M4 build-out 4 (area C, behaviour): the Leveler grey (its look is not built); sim moment from its own day',
   },

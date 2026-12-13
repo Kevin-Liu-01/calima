@@ -63,8 +63,9 @@ export async function levelerRows() {
     const her = { x: SYS.MUSTER_CENTRE.x + 30, z: SYS.MUSTER_CENTRE.z };
     const ctx = fakeCtx(her);
     const S = new SYS.LevelerSystem(ctx); S.force = true; S.update(0.1);
-    const bad = S.list.filter((r) => /attack|health|"hp"|maxHealth|damage/i.test(JSON.stringify({ ...r, day: undefined, grey: undefined })) || r.weapon !== null || !PS.isPerson(r));
-    row('FP5-data', 'no attack table, no health field, no weapon; isPerson true (every Leveler at the Muster)', '0 of n bad', { levelers: S.list.map((r) => r.id), bad: bad.length }, S.list.length === 3 && bad.length === 0);
+    const all = [...S.list, S.isk].filter(Boolean);
+    const bad = all.filter((r) => /attack|health|"hp"|maxHealth|damage/i.test(JSON.stringify({ ...r, day: undefined, grey: undefined, group: undefined })) || r.weapon !== null || !PS.isPerson(r));
+    row('FP5-data', 'no attack table, no health field, no weapon; isPerson true (every Leveler at the Muster, and Isk)', '0 of n bad', { people: all.map((r) => r.id), bad: bad.length }, all.length === 4 && bad.length === 0);
     S.dispose();
     const left = S.list.length;
     row('FP5-gone', 'a Leveler that leaves is no longer a person anyone can aim at', '0 registered after despawn', { registered: left }, left === 0);
@@ -244,7 +245,8 @@ export async function levelerRows() {
           if (r.position.x > x0 + 0.1 && r.position.x < x1 - 0.1 && Math.abs(r.position.z - z) < 0.15) q.onCord++;
         }
       }
-      for (let i = 0; i < S.list.length; i++) for (let j = i + 1; j < S.list.length; j++) close = Math.min(close, Math.hypot(S.list[i].position.x - S.list[j].position.x, S.list[i].position.z - S.list[j].position.z));
+      const W = S.isk ? [...S.list, S.isk] : S.list;
+      for (let i = 0; i < W.length; i++) for (let j = i + 1; j < W.length; j++) close = Math.min(close, Math.hypot(W[i].position.x - W[j].position.x, W[i].position.z - W[j].position.z));
     }
     const out = Object.fromEntries(Object.entries(per).map(([id, q]) => [id, { changes: q.changes, worstStillS: +q.worstStill.toFixed(1), nearestTripodM: +q.nearTripod.toFixed(2), samplesOnAnotherLinesCord: q.onCord }]));
     const ok = Object.values(per).every((q) => q.changes >= 3 && q.worstStill <= 90 && q.nearTripod >= 0.6 && q.onCord === 0) && close >= 0.7;
@@ -270,6 +272,28 @@ export async function levelerRows() {
     let stare = 0, worstStare = 0, looked = 0;
     for (let t = 0; t < 60; t += 0.05) { S.update(0.05); if (r.day.watching(her)) { stare += 0.05; looked += 0.05; worstStare = Math.max(worstStare, stare); } else stare = 0; }
     row('L-brea', 'she stands on its line: it stops on its peg and waits (never within 0.5 m of her); off the line it watches her a few seconds at a time', 'waits; nearest >= 0.5 m; longest look <= 4.5 s; looks > 0', { waitedS: +waited.toFixed(1), nearestM: +nearest.toFixed(2), lookedS: +looked.toFixed(1), longestLookS: +worstStare.toFixed(2) }, waitedOk && nearest >= 0.5 && worstStare <= 4.5 && looked > 0);
+    S.dispose();
+  }
+
+  // ---- FP10 Isk: he stands at the Muster, never follows her, faces her when she comes, says nothing outside his scenes
+  {
+    const her = { x: SYS.MUSTER_CENTRE.x + 30, z: SYS.MUSTER_CENTRE.z };
+    const ctx = fakeCtx(her);
+    const S = new SYS.LevelerSystem(ctx); S.force = true; S.update(0.1);
+    const I = S.isk, home = { x: I.position.x, z: I.position.z };
+    let moved = 0, faced = 0, near = 0, worstLook = 0, look = 0;
+    // she walks circles round him at 2-20 m for 10 minutes (in and out of his 10 m)
+    for (let t = 0; t < 600; t += 0.1) {
+      const r = 2 + 18 * (0.5 + 0.5 * Math.sin(t / 37)), a = t / 9;
+      her.x = home.x + Math.cos(a) * r; her.z = home.z + Math.sin(a) * r;
+      S.update(0.1);
+      moved = Math.max(moved, Math.hypot(I.position.x - home.x, I.position.z - home.z));
+      // faced: his BODY toward her (his hood glances away and back)
+      if (r < 9) { near++; const off = Math.atan2(her.x - I.position.x, her.z - I.position.z) - I.heading; if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.6) faced++; }
+      if (I.day.watching(her) && r < 10) { look += 0.1; worstLook = Math.max(worstLook, look); } else look = 0;
+    }
+    const barks = ctx._events.filter((e) => /bark|subtitle|say/i.test(e.name)).length;
+    row('FP10-isk', 'Isk stands at the Muster and never follows her; turns to her when she comes (10 min, she circles 2-20 m); no bark (he speaks only in his scenes)', 'moved <= 0.5 m; faced >= 80 % of near samples; longest look <= 4.5 s; 0 barks', { movedM: +moved.toFixed(3), facedShare: +(faced / Math.max(1, near)).toFixed(2), longestLookS: +worstLook.toFixed(1), barks, isPerson: PS.isPerson(I) }, moved <= 0.5 && faced / Math.max(1, near) >= 0.8 && worstLook <= 4.5 && barks === 0 && PS.isPerson(I), 'his lines (W4) are area F\'s quest scenes; his look is not built (the grey figure without staff or lamp)');
     S.dispose();
   }
 

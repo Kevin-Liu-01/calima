@@ -263,3 +263,69 @@ export class LevelerDay {
     return o;
   }
 }
+
+/**
+ * CHAINMAN ISK AT THE MUSTER (bible §4, §6.2; brief §6 FP10). He stands at his place by the lines and never leaves it: he
+ * never follows her. Inside ISK.FACE_R he turns to face her (the body at most TURN rad/s once she is more than 0.5 rad off,
+ * the hood the rest of the way), looks at her a few seconds at a time and away to the lines; outside it he turns back to
+ * the lines. He has no bark: he speaks only in "The Muster"'s scenes (area F's), and nothing here says a word.
+ */
+export const ISK = Object.freeze({ FACE_R: 10, TURN: 1.0, settle: 0.5 });
+
+export class IskStand {
+  /** @param {{ position:{x:number,y:number,z:number}, heading:number }} rec @param {{ rest: number, seed?: number }} o */
+  constructor(rec, o) {
+    this.rec = rec; this.rest = o.rest; this.seed = o.seed ?? 9; this.t = 0;
+    this.home = { x: rec.position.x, z: rec.position.z };
+    this.head = 0; this.turning = 0; this.state = 'stand';
+    this.watch = { on: false, t: 0, end: 0, k: 0 };
+    this.log = [];
+  }
+
+  update(dt, her) {
+    this.t += dt;
+    const g = this.rec.position;
+    const d = her ? Math.hypot(her.x - g.x, her.z - g.z) : Infinity;
+    const want = d < ISK.FACE_R ? Math.atan2(her.x - g.x, her.z - g.z) : this.rest;
+    const off = wrap(want - this.rec.heading);
+    // the body turns once she is well off to the side (and back to the lines when she goes)
+    this.turning = Math.abs(off) > ISK.settle ? Math.sign(off) * Math.min(Math.abs(off), ISK.TURN * dt) : 0;
+    this.rec.heading = wrap(this.rec.heading + this.turning);
+    const st = d < ISK.FACE_R ? 'face' : 'stand';
+    if (st !== this.state) { this.state = st; this.log.push({ t: +this.t.toFixed(2), state: st }); if (this.log.length > 100) this.log.shift(); }
+    // the hood: on her a few seconds at a time, else along the lines
+    const w = this.watch;
+    let h = 0;
+    if (d < ISK.FACE_R) {
+      w.t += dt;
+      if (w.t >= w.end) { w.on = !w.on; w.t = 0; w.end = span(w.on ? DAY.watchOnS : [2, 4], hash01(this.seed + 7, w.k++)); }
+      if (w.on) h = wrap(Math.atan2(her.x - g.x, her.z - g.z) - this.rec.heading);
+      else {
+        // away from her: back along the lines, or (when she stands toward the lines) a glance 0.8 rad to her other side
+        const b = wrap(Math.atan2(her.x - g.x, her.z - g.z) - this.rec.heading);
+        h = wrap(this.rest - this.rec.heading);
+        if (Math.abs(h - b) < 0.6) h = b + (b >= 0 ? -0.8 : 0.8);
+      }
+    } else { w.on = false; w.t = 0; w.end = 0; }
+    h = Math.max(-DAY.headMax, Math.min(DAY.headMax, h));
+    this.head += (h - this.head) * Math.min(1, 3 * dt);
+  }
+
+  /** Is the hood on her now? */
+  watching(her) {
+    if (!her) return false;
+    const g = this.rec.position, b = wrap(Math.atan2(her.x - g.x, her.z - g.z) - this.rec.heading);
+    return Math.abs(b - this.head) < 0.25;
+  }
+
+  /** He carries no lamp: nothing to put out. */
+  darken() { return false; }
+
+  pose() {
+    const o = this._pose || (this._pose = { phase: 0, stride: 0, staff: { foot: 0, lift: 0 }, lowered: 0, headYaw: 0, bob: 0, lampLit: false });
+    o.phase = this.turning ? (this.t * 0.8) % 1 : 0; o.stride = this.turning ? 0.25 : 0;
+    o.headYaw = this.head;
+    o.bob = 0.006 * Math.sin(this.t * 1.6);   // breath
+    return o;
+  }
+}

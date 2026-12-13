@@ -366,7 +366,7 @@ export class PeopleSystem {
   }
 
   /** A cast member standing now, by id (M2 wave 3: the Holds' cast, Oro among them), or null. */
-  person(id) { return this.holds?.person(id) || this.fogcatchers?.person(id) || null; }
+  person(id) { return this.holds?.person(id) || this.fogcatchers?.person(id) || this.levelers?.byId(id) || null; }
   /** The same lookup by the name the hour-three runner probes (tools/gates/systems/hour-three.mjs 'person:tavo'). */
   byId(id) { return this.person(id); }
 

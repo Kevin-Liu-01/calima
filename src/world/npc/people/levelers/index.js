@@ -19,7 +19,9 @@
  * (FP8: nothing in this folder imports from src/instruments/).
  *
  *   levelers.list            the live records (makeLeveler's), each with `day` (./day.js) and `grey` (the figure)
- *   levelers.byId(id)        a live record, or null
+ *   levelers.byId(id)        a live record ('isk' too), or null
+ *   levelers.isk             Chainman Isk's record while the Muster stands (./day.js IskStand: he stands at ISK_AT, turns
+ *                            to face her inside 10 m, never leaves his place, says nothing outside his quest's scenes)
  *   levelers.darken(id, by)  put a lamp out (what an arrow through it does; a probe's way in)
  *   levelers.lampAt(id)      the lamp's middle in the world { x, y, z }, or null
  *   levelers.dark            the ids whose lamps are out this session
@@ -30,7 +32,7 @@ import { LINES, TRIPODS, GATES, LINES_BOX } from '../../../sites/muster-layout.j
 import { heightAt } from '../../../island/recipe.js';
 import { makeLeveler, removeLeveler } from '../leveler.js';
 import { buildLevelerGrey } from '../leveler-grey.js';
-import { LevelerDay } from './day.js';
+import { LevelerDay, IskStand } from './day.js';
 
 /** The middle of the Muster's lines (engine x, z). */
 export const MUSTER_CENTRE = Object.freeze({ x: (LINES_BOX.x0 + LINES_BOX.x1) / 2, z: (LINES_BOX.z0 + LINES_BOX.z1) / 2 });
@@ -46,6 +48,12 @@ export const HOME = Object.freeze({ x: GATES.south.x, z: GATES.south.z + 1.5 });
 export const LAMP_R = 0.16;
 /** The arrow's head ahead of its tail (m; src/combat/arrows.js ARROW_LEN). */
 const ARROW_LEN = 0.78;
+
+/**
+ * (build-out 4) Chainman Isk's place: by the lines' east ends, 3 m past line-2's last peg, looking back west along them (the
+ * quest's 'isk' anchor; his look is not built: the grey figure without staff or lamp, his chain at the hip).
+ */
+export const ISK_AT = Object.freeze({ x: LINES_BOX.x1 + 3, z: (LINES_BOX.z0 + LINES_BOX.z1) / 2, rest: -Math.PI / 2 });
 
 /** Who walks which line: every line the layout names a Leveler for, each its own seed and starting peg. */
 export function posts() {
@@ -77,7 +85,7 @@ export class LevelerSystem {
   }
 
   live() { return this.force || !this.ctx.params?.has?.('shot'); }
-  byId(id) { return this.list.find((r) => r.id === id) || null; }
+  byId(id) { return id === 'isk' ? this.isk || null : this.list.find((r) => r.id === id) || null; }
   groundAt(x, z) { const T = this.ctx.terrain; return T?.getHeight ? T.getHeight(x, z) : heightAt(x, z); }
   /** Is the Muster built (the Flank's region ready), or forced? */
   musterStands() { return this.force || this.ctx.regionStreams?.flank?.state === 'ready'; }
@@ -94,12 +102,23 @@ export class LevelerSystem {
         rec.position.x = HOME.x + (this.list.length - 1) * 1.1; rec.position.z = HOME.z; rec.position.y = g(rec.position.x, rec.position.z);
       }
       rec.grey = buildLevelerGrey();
-      rec.grey.root.name = `m4-leveler-grey`;
+      rec.grey.root.name = `m4-leveler-${P.id}`;   // one name a Leveler (a frame's subject names the one it films)
       rec.grey.root.userData.person = P.id;
+      rec.group = rec.grey.root;
       this.group.add(rec.grey.root);
       this.list.push(rec);
       this.stats.spawns++;
     }
+    // Chainman Isk: a person (no attack table, no health field, no weapon), no lamp, standing at his place
+    const ik = makeLeveler('isk', { x: ISK_AT.x, y: g(ISK_AT.x, ISK_AT.z), z: ISK_AT.z });
+    ik.calling = 'chainman'; ik.lamp = { lit: false, state: 'none', colour: null }; ik.heading = ISK_AT.rest;
+    ik.day = new IskStand(ik, { rest: ISK_AT.rest, seed: 4417 });
+    ik.grey = buildLevelerGrey({ isk: true });
+    ik.grey.root.userData.person = 'isk';
+    ik.group = ik.grey.root;
+    this.group.add(ik.grey.root);
+    this.isk = ik;
+    this.stats.spawns++;
     if (!this.group.parent && this.ctx.scene) this.ctx.scene.add(this.group);
     this.state = 'in';
   }
@@ -107,6 +126,7 @@ export class LevelerSystem {
   despawnAll() {
     for (const r of this.list) { removeLeveler(r); r.grey.dispose(); this.stats.despawns++; }
     this.list.length = 0;
+    if (this.isk) { removeLeveler(this.isk); this.isk.grey.dispose(); this.isk = null; this.stats.despawns++; }
     this.group.removeFromParent();
     this.state = 'out';
   }
@@ -165,11 +185,12 @@ export class LevelerSystem {
       const pose = r.day.pose();
       r.grey.place(r, pose.phase, pose);
     }
+    if (this.isk) { this.isk.day.update(dt, her); const q = this.isk.day.pose(); this.isk.grey.place(this.isk, q.phase, q); }
     this._sweepArrows();
   }
 
   info() {
-    return { state: this.state, dark: [...this.dark], stats: { ...this.stats }, levelers: this.list.map((r) => ({ id: r.id, line: r.line, state: r.day.state, passes: r.day.passes, lamp: r.lamp.state, x: +r.position.x.toFixed(2), z: +r.position.z.toFixed(2), head: +r.day.head.toFixed(2) })) };
+    return { state: this.state, dark: [...this.dark], stats: { ...this.stats }, isk: this.isk ? { x: +this.isk.position.x.toFixed(2), z: +this.isk.position.z.toFixed(2), heading: +this.isk.heading.toFixed(2), state: this.isk.day.state } : null, levelers: this.list.map((r) => ({ id: r.id, line: r.line, state: r.day.state, passes: r.day.passes, lamp: r.lamp.state, x: +r.position.x.toFixed(2), z: +r.position.z.toFixed(2), head: +r.day.head.toFixed(2) })) };
   }
 
   dispose() { this.despawnAll(); }

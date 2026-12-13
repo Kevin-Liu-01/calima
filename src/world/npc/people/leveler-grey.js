@@ -45,9 +45,14 @@ const ROUGH = { cloak: 0.97, under: 0.95, mask: 0.42, bandA: 0.85, bandB: 0.85, 
 const METAL = { bronze: 0.7 };
 const HAND_UP = Object.freeze({ x: 0.3, y: HAND_Y, z: 0.3 });
 
-export function buildLevelerGrey() {
+/**
+ * @param {{ isk?: boolean }} [o]  (build-out 4) `isk`: Chainman Isk's stand-in, the sect's voice at the Muster: the same
+ *   hood, mask, cloak and sash, but no staff and no lamp (he walks no line); both arms down, and the surveyor's chain he is
+ *   named for coiled at his left hip. No weapon.
+ */
+export function buildLevelerGrey(o = {}) {
   const root = new THREE.Group();
-  root.name = 'm4-leveler-grey';
+  root.name = o.isk ? 'm4-isk-grey' : 'm4-leveler-grey';
   const geos = [], mats = {};
   const mat = (k) => mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: GREYS[k], roughness: ROUGH[k] ?? 0.9, metalness: METAL[k] ?? 0 }));
   const add = (geo, k, pos, rot, parent = root, name) => {
@@ -134,6 +139,12 @@ export function buildLevelerGrey() {
   add(merged([{ geo: new THREE.CylinderGeometry(0.05, 0.05, 0.08, 14), pos: [0, 2.0, 0] }, { geo: new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14), pos: [0, 2.15, 0] }]), 'bronze', [0, 0, 0], null, staff, 'staff-lamp-cage');
   const lamp = add(new THREE.CylinderGeometry(0.042, 0.042, 0.1, 14), lampMat, [0, 2.09, 0], null, staff, 'staff-lamp');
   const LAMP_ON = lampMat.emissiveIntensity;
+  // (Isk) no staff: the grip and its lamp are not drawn; his chain, 20 links' worth coiled in three turns at the left hip
+  if (o.isk) {
+    grip.visible = false;
+    const coil = merged([0, 1, 2].map((k) => ({ geo: new THREE.TorusGeometry(0.15 - k * 0.012, 0.011, 6, 28), pos: [-0.27, 0.98 - k * 0.025, 0.06], rot: [Math.PI / 2 - 0.25, 0.35, 0] })));
+    add(coil, 'bronze', [0, 0, 0], null, body, 'chain-coil');
+  }
 
   const _hand = new THREE.Vector3();
   /**
@@ -149,7 +160,7 @@ export function buildLevelerGrey() {
     head.rotation.y = Math.max(-1.1, Math.min(1.1, pose?.headYaw ?? 0));
     head.rotation.x = (pose?.lowered ?? 0) * 0.35;   // the head bows as the staff is lowered
     const low = Math.max(0, Math.min(1, pose?.lowered ?? 0));
-    armUp.visible = low < 0.5; armLow.visible = low >= 0.5;
+    armUp.visible = !o.isk && low < 0.5; armLow.visible = !!o.isk || low >= 0.5;
     _hand.set(HAND_UP.x + (HAND_LOW.x - HAND_UP.x) * low, HAND_UP.y + (HAND_LOW.y - HAND_UP.y) * low + (pose?.bob ?? 0), HAND_UP.z + (HAND_LOW.z - HAND_UP.z) * low);
     grip.position.copy(_hand);
     // carried: the foot `foot` m ahead of the hand, slid through the hand so the foot meets the ground (less the lift)
@@ -161,7 +172,7 @@ export function buildLevelerGrey() {
     grip.rotation.set(th, 0, 0);
     staff.position.y = -slide;
     cloak.rotation.z = Math.sin(phase * Math.PI * 2) * 0.03 * (pose?.stride ?? 1);
-    const lit = pose?.lampLit ?? true;
+    const lit = !o.isk && (pose?.lampLit ?? true);
     lampMat.emissiveIntensity = lit ? LAMP_ON : 0;
     lampMat.color.setHex(lit ? 0x333333 : 0x1c1c1c);
     lamp.name = lit ? 'staff-lamp' : 'staff-lamp-dark';
