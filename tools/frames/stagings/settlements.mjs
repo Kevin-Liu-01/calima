@@ -243,7 +243,8 @@ FRAMES.push(
     // (the first film's lens on her left stood in the hill beside the pad: 48 % of her seen) her right side, toward the sea
     camera: { mode: 'orbit', yawRel: -90, dist: 3.4, height: 1.25, target: { fwd: 0.35, side: 0, up: 1.0 }, fov: 45 },
     state: { pose: 'idle', hud: false }, look: { ...mfLook },
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 300 }],
+    // (her far arm and hip are behind the winch's frame from the side: 58 % of her seen in the second film)
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 300, visible: 0.45 }],
     ref: { written: 'F74 (Kevin\'s bars): both hands on the bar between hip and chest, no wrist above its shoulder, the body turning the bar; the cable\'s wave visible' },
     note: 'M4 build-out 4 (area B): the winch verb; the page measure is ./settlements-hands.js (run.json probe)',
   },
@@ -262,7 +263,8 @@ FRAMES.push(
     at: { en: [B1MID.x, -B1MID.z] }, bearing: mfDeg(B1H),
     camera: { mode: 'orbit', yawRel: 90, dist: 5.5, height: 0.6, target: { fwd: 0.2, side: 0, up: 0.6 }, fov: 45 },
     state: { pose: 'idle', hud: false }, look: { ...mfLook, running: ['basket-1', 'basket-2'] },
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200 }],
+    // (she stands IN the car: its sides hide her below the hip, its hanger and load more; 33-56 % of her seen)
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200, visible: 0.25 }],
     ref: { written: 'F75 (Kevin\'s bars): both hands on the rim at or below the chest; she stands in the basket; nothing hauled overhead' },
     note: 'M4 build-out 4 (area B): the basket ride; the page measure is ./settlements-hands.js (run.json probe)',
   },
@@ -271,7 +273,8 @@ FRAMES.push(
     at: { en: [B1MID.x, -B1MID.z] }, bearing: mfDeg(B1H),
     camera: { mode: 'orbit', yawRel: 180, dist: 4.2, height: 1.5, target: { fwd: 0.6, side: 0, up: 0.9 }, fov: 50 },
     state: { pose: 'idle', hud: false }, look: { ...mfLook, running: ['basket-1', 'basket-2'] },
-    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200 }],
+    // (she stands IN the car: its sides hide her below the hip, its hanger and load more; 33-56 % of her seen)
+    subjects: [{ name: 'Brea', kind: 'hero', minPx: 200, visible: 0.25 }],
     ref: { written: 'F75 from behind: both hands on the front rim in front of her, below her shoulders; she stands inside the car' },
     note: 'M4 build-out 4 (area B)',
   },
