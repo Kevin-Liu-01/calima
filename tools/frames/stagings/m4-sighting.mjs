@@ -25,7 +25,8 @@ const F91_TARGET = 'the Sighting Bow at x2: stadia hairs, no scope ring, no glin
 export const frames = [
   { id: 'F91', subject: 'the Sighting Bow drawn at x2 over her shoulder, a Plumb 22 m down her line, the HUD on', in: 'M4', ...PLACE,
     at: { en: [-314, -267.8] }, bearing: 300, camera: { mode: 'chase', pitch: 2 }, state: { pose: 'draw', hud: true },
-    subjects: [{ name: 'Brea drawing', kind: 'hero', minPx: 120 }, { name: 'the Plumb down her line', kind: 'machines', machine: 'plumb', min: 1, minPx: 12 }],
+    // at x2 over her shoulder her legs fall below the frame (the game's own aimed view): half of her in the safe area is the bar
+    subjects: [{ name: 'Brea drawing (her upper body)', kind: 'hero', minPx: 120, inLens: 0.5 }, { name: 'the Plumb down her line', kind: 'machines', machine: 'plumb', min: 1, minPx: 12 }],
     ref: { written: F91_TARGET }, note: 'M4 area G-b' },
   { id: 'F91-side', subject: 'the Sighting Bow at full draw, side-on from her bow side', in: 'M4', ...PLACE,
     at: { en: [-316.9, -264.9] }, bearing: 315, camera: { mode: 'orbit', yawRel: 90, dist: 3.5, height: 1.3, target: 'body', fov: 42, lensAfterPose: true },
