@@ -12,7 +12,7 @@
  *   - LAMINATED: a pale juniper back and a dark resin-pine belly strip glued down its length, so its edge reads in
  *     two tones from any side;
  *   - a long dark leather riser between brass ferrules, a horn arrow shelf;
- *   - the guild's SIGHT VANE on the riser's outer face: a slim bronze frame with one hair slot, taken from an old
+ *   - the guild's SIGHT VANE on the riser's outer face: a bronze frame with a polished brass edge and one hair slot, from an old
  *     alidade (a surveyor's open sight, the kind on a plane table). It is a vane, not a ring: no lens, no scope, no
  *     glint (F91's written target);
  *   - a ranging rod's paint on the upper limb's back: three vermilion and white 0.1 m bands (the survey's own scale);
@@ -155,30 +155,41 @@ function box(cell, name, [x0, y0, z0], [x1, y1, z1]) {
 }
 
 /**
- * The sight vane: a slim bronze frame on the riser's outer (+X) face above the grip, standing out 3 cm: two uprights,
- * a top and a foot bar, and between them one hair (a 1 mm bronze wire) down its middle. The archer's eye sees the hair
+ * The sight vane: a bronze frame on the riser's outer (+X) face above the grip, standing out 3 cm: two uprights, a top
+ * and a foot bar, and between them one hair (a 1 mm bronze wire) down its middle. The archer's eye sees the hair
  * against the target at the cheek: an open sight, as on a plane table's alidade.
+ * (fix round, the eye judge at a1ee44f9: "a thin bracket you barely see") the frame is half again as wide and tall
+ * (48 x 132 mm, was 24 x 92) with 7 mm bars, and its outer edges carry a polished brass bevel that takes the low sun:
+ * a lit edge that draws the frame at arm's length. Still a vane: no lens, no ring, nothing that glints like glass.
  */
 function vaneGeo(cell) {
   const g = G();
-  const x0 = 0.022, x1 = 0.046;           // out from the riser's face
-  const y0 = 0.104, y1 = 0.196;           // over the upper ferrule
-  const zc = 0.006, zt = 0.0016;          // thin plate, edge-on to the arrow line
-  const bar = 0.0042;
-  // the mount: a bronze strap round the riser to the frame's foot
-  merge(g, box(cell, 'bronzeCast', [0.012, y0 - 0.01, zc - 0.006], [x0 + 0.002, y0 + 0.004, zc + 0.006]));
+  const x0 = 0.022, x1 = 0.070;           // out from the riser's face
+  const y0 = 0.098, y1 = 0.230;           // over the upper ferrule
+  const zc = 0.006, zt = 0.0028;          // a bronze plate, edge-on to the arrow line
+  const bar = 0.007, lip = 0.0018;        // the frame's bars; the polished bevel on its outer edges
+  // the mount: a bronze strap round the riser to the frame's foot, and a brace to its top
+  merge(g, box(cell, 'bronzeCast', [0.012, y0 - 0.012, zc - 0.008], [x0 + 0.002, y0 + 0.006, zc + 0.008]));
+  merge(g, box(cell, 'bronzeCast', [0.012, y1 - 0.016, zc - 0.005], [x0 + 0.002, y1 - 0.004, zc + 0.005]));
   // uprights, top, foot
   merge(g, box(cell, 'bronzeCast', [x0, y0, zc - zt], [x0 + bar, y1, zc + zt]));
   merge(g, box(cell, 'bronzeCast', [x1 - bar, y0, zc - zt], [x1, y1, zc + zt]));
   merge(g, box(cell, 'bronzeCast', [x0, y1 - bar, zc - zt], [x1, y1, zc + zt]));
   merge(g, box(cell, 'bronzeCast', [x0, y0, zc - zt], [x1, y0 + bar, zc + zt]));
+  // the lit edge: a polished brass bevel round the frame's outside, proud of the plate on both faces
+  merge(g, box(cell, 'brass', [x1, y0 - lip, zc - zt - lip], [x1 + lip, y1 + lip, zc + zt + lip]));
+  merge(g, box(cell, 'brass', [x0 - lip, y0 - lip, zc - zt - lip], [x0, y1 + lip, zc + zt + lip]));
+  merge(g, box(cell, 'brass', [x0, y1, zc - zt - lip], [x1, y1 + lip, zc + zt + lip]));
+  merge(g, box(cell, 'brass', [x0, y0 - lip, zc - zt - lip], [x1, y0, zc + zt + lip]));
   // the one hair, down the middle of the slot
   const xm = (x0 + x1) / 2;
-  merge(g, box(cell, 'brass', [xm - 0.0005, y0 + bar, zc - 0.0005], [xm + 0.0005, y1 - bar, zc + 0.0005]));
-  // a short bronze tick each side of the hair at the frame's middle: the stadia's centre mark
+  merge(g, box(cell, 'brass', [xm - 0.0007, y0 + bar, zc - 0.0007], [xm + 0.0007, y1 - bar, zc + 0.0007]));
+  // two bronze ticks each side of the hair: the stadia's centre mark and one above it
   const ym = (y0 + y1) / 2;
-  merge(g, box(cell, 'bronzeCast', [x0 + bar, ym - 0.0006, zc - 0.0007], [x0 + bar + 0.004, ym + 0.0006, zc + 0.0007]));
-  merge(g, box(cell, 'bronzeCast', [x1 - bar - 0.004, ym - 0.0006, zc - 0.0007], [x1 - bar, ym + 0.0006, zc + 0.0007]));
+  for (const yy of [ym, ym + 0.03]) {
+    merge(g, box(cell, 'bronzeCast', [x0 + bar, yy - 0.001, zc - 0.001], [x0 + bar + 0.007, yy + 0.001, zc + 0.001]));
+    merge(g, box(cell, 'bronzeCast', [x1 - bar - 0.007, yy - 0.001, zc - 0.001], [x1 - bar, yy + 0.001, zc + 0.001]));
+  }
   return { g, at: [xm, ym, zc] };
 }
 
