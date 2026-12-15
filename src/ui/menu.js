@@ -122,6 +122,7 @@ const CREDITS_LICENSED = [
 // </credits:generated>
 const CREDITS = [
   { head: 'CALIMA', rows: [
+    ['<a href="https://www.kevinliu.studio">Kevin Liu</a>', 'Author'],
     ['An original game', 'Orchil, its Instruments and its people are original to CALIMA'],
     ['Built with', 'Claude Code: parallel agents, literal tests, filmed checks'],
   ] },

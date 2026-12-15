@@ -1109,6 +1109,8 @@ body.cal-title-live #title.overlay {
 .mn-cred-row { display: grid; grid-template-columns: minmax(220px, 1fr) 1fr; gap: 16px; padding: 2px 0; }
 .mn-cred-a { font-size: var(--cal-type-note); color: var(--cal-ink); }
 .mn-cred-b { font-size: var(--cal-type-micro); color: var(--cal-ink-62); }
+.mn-cred-a a { color: inherit; text-decoration: none; }
+.mn-cred-a a:hover { text-decoration: underline; }
 
 .mn-diff {
   display: flex; flex-direction: column; gap: 2px; width: 100%;

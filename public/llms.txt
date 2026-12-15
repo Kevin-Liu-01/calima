@@ -1,0 +1,18 @@
+# CALIMA
+
+> A third-person browser game on Orchil, a fictional volcanic island. Brea, a salt-pan surveyor, hunts the survey machines that hold it to an 800-year-old map.
+
+CALIMA is set on Orchil, a fictional island in Macaronesia. Calima is the Canary Islands' word for the Saharan dust haze
+that turns the sky ochre. Brea, a salt-pan surveyor with a brass alidade, a juniper bow and a shepherd's lance, hunts the
+Instruments: theodolite tripods, soil samplers, a road grader, a pottery kiln and a tide gauge that still keep the island
+true to the Datum. It runs in the browser on three.js, with keyboard and mouse, and is being rebuilt (Round 5).
+
+## Play
+
+- [CALIMA](https://calima.kevinliu.studio/): the game. WASD to move, right mouse to aim, left mouse to draw and loose; the Field Manual on the title screen lists every key.
+
+## Source
+
+- [Kevin-Liu-01/calima](https://github.com/Kevin-Liu-01/calima): the code, MIT licensed; third-party assets and their licences are listed in public/LICENSES.json.
+
+Made by [Kevin Liu](https://www.kevinliu.studio).

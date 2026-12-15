@@ -1033,6 +1033,25 @@
       "retrieved": "2026-12-06",
       "modified": "meshes cut to 1,800 and 420 triangles (meshoptimizer), stood on y = 0; maps scaled to 512 x 512, normal green turned over (+v), packed into two-layer arrays and encoded by tools/build/recipes/plants/cloudline-rocks.mjs",
       "attribution": null
+    },
+    {
+      "id": "calima-site-meta",
+      "paths": [
+        "public/og.png",
+        "public/robots.txt",
+        "public/sitemap.xml",
+        "public/llms.txt"
+      ],
+      "title": "CALIMA share image, robots.txt, sitemap and llms.txt",
+      "author": "CALIMA project",
+      "source_url": "public/og.png",
+      "licence": "project-original",
+      "licence_text": null,
+      "archive_sha256": null,
+      "retrieved": null,
+      "modified": "share image rendered from the loading screen's lockup (plumb line only, no spark) in Chakra Petch SemiBold",
+      "attribution": null,
+      "note": "search and share metadata for calima.kevinliu.studio"
     }
   ]
 }
